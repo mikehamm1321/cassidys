@@ -8,6 +8,7 @@ import type {
 } from '@cassidys/contracts';
 import { add, cents, formatCents, subtract, type Cents } from '@cassidys/domain';
 import { priceCombos, suggestCombos, validateCombos } from './combos';
+import { applyCoupons } from './coupons';
 import { ErrorCollector } from './errors';
 import { priceLine, subtotalOf } from './lines';
 import { indexMenu } from './menu-index';
@@ -25,7 +26,7 @@ import { validateCart } from './validate';
  *  3. modifiers           ✓ portions, actions, specialties, half-and-half
  *  4. extended = unit × quantity ✓
  *  5. combos              ✓
- *  6. discounts/coupons   M2-T09
+ *  6. discounts/coupons   ✓ automatic deals, codes, manual (stacking per Q-05)
  *  7. fees                M2-T11
  *  8. tax                 ✓ per category, half-up, on post-discount taxable
  *  9. tips are not pricing
@@ -46,6 +47,12 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
   const combos = priceCombos(comboGroups, lines, index);
   adjustments.push(...combos.adjustments);
   warnings.push(...combos.warnings);
+
+  const coupons = applyCoupons(cart, resolved, lines, index, ctx, errors);
+  // Length check, not the getter: TS narrowed hasErrors to false after the early return above.
+  if (errors.errors.length > 0) return { ok: false, errors: errors.errors };
+  adjustments.push(...coupons.adjustments);
+  warnings.push(...coupons.warnings);
 
   const discount: Cents = adjustments.reduce<Cents>(
     (acc, a) => (a.cents < 0 ? add(acc, cents(-a.cents)) : acc),

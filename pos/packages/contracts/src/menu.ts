@@ -196,6 +196,8 @@ export const CouponSchema = z.object({
   percentBps: BpsSchema.optional(),
   amountCents: CentsSchema.optional(),
   setPriceCents: CentsSchema.optional(),
+  /** FIXED_PRICE_SET: how many qualifying items form one set at setPriceCents. */
+  setSize: z.number().int().min(1).default(1),
   freeItemId: MenuIdSchema.optional(),
   bogo: z
     .object({
