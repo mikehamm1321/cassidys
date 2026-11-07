@@ -42,6 +42,13 @@
 
 ## Tooling notes (engineering, not owner questions)
 
+2026-11-07 owner decision (chat): approved the reviewed cassidys-grill,
+cassidys-to-tickets and cassidys-ui-review adaptations, shared project discovery,
+and documentation corrections for uncertain printer delivery and the existing
+placeholder tax rounding. Approved removal of rejected upstream review bundles
+and resumption after M4-T06. Existing project rules and human gates remain in force;
+this is not approval of payment integration, real pricing policy or live hardware.
+
 | ID | Note | Revisit when |
 |---|---|---|
 | T-01 | TypeScript pinned to 6.x (ADR-0007). TypeScript 7 (native compiler) is npm `latest` but `typescript-eslint` supports `<6.1`. | typescript-eslint publishes TS 7 support |

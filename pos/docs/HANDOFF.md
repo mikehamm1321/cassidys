@@ -1,6 +1,6 @@
 # Handoff: Cassidy's Pizza POS — where the build stands and how to continue
 
-**Updated:** 2026-11-07, session 5 build stop (Codex continuing Fable's work).
+**Updated:** 2026-11-07, session 5 resumed (Codex continuing Fable's work).
 **For:** the next lead engineer (human or model) continuing from the blueprint with
 access to this folder. Everything here is also in the repo; this page is the map.
 
@@ -43,9 +43,9 @@ M10/M11** — do not act on it before then).
   Windows RAW/status worker e90b565, atomic routing and audited backup reroute 245e02a.
   Latest gate: 60 database, 68 API, 34 hardware, 27 printing and 139 POS tests;
   18/18 boundaries. Physical model compatibility/status remains Q-08/T05.
-- Owner paused the build after T06 to review additional skills. Candidates may be
-  downloaded to an inactive review folder; installation/instruction changes require
-  owner approval. PROGRESS records the review and final recommendation.
+- Owner approved three local skill adaptations and wording corrections, rejected
+  bundle cleanup, and build resumption. Canonical bodies are in `.agents/skills/`,
+  with thin Fable entry points; existing project rules remain authoritative.
 - Final full gate green: 139 POS tests, 43 database tests, 18/18 boundaries. Pricing
   report 492 fixtures (134 verified), 79/79 rules. See PROGRESS session 4 and M3 acceptance
   for exact live evidence and limitations. Code commits used the full ship gate.
@@ -107,8 +107,8 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 ## 5. Next steps, in order (from PROGRESS "Current task")
 
-1. **Build paused by owner after T06.** Review candidate skills and wait for approval
-   to install; preserve existing project instructions as authoritative.
+1. **Build resumed by owner after skill approval.** Approved adaptations are committed;
+   preserve existing project instructions as authoritative.
 2. **M4-T07 next:** receipt template from hub snapshots, no payment integration
    without H-PAY. Then T08 print manager, T09 KDS, T10 scheduled fire, T11 promised
    times, T12 visible printer alerts.
@@ -167,8 +167,8 @@ Q-31 a topping on both halves (1.55 + 1.55 vs 3.10), Q-32 combos and deals.
 > shop, spending, scope) and log owner decisions in `docs/OPEN_QUESTIONS.md`; milestone
 > close is a self-review, the owner does not want sign-off questions. Use helper agents only
 > for narrow, file-scoped work you integrate and commit yourself. Keep progress on disk at
-> every step: context fills up. The build is paused after M4-T06 for a skill review.
-> Resume with M4-T07 receipts when the owner directs, then T08–T12. Leave
+> every step: context fills up. Skill adaptations were approved and the build resumed.
+> Continue from PROGRESS (M4-T07 receipts, then T08–T12). Leave
 > `docs/CassidysPOSDebugReview` for the M10 hardening phase. Before any realtime test, kill
 > stale hub processes (see HANDOFF §4). When you finish a task, say in plain language what
 > now works, what you checked, and what the owner still has to decide.

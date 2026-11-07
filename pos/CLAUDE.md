@@ -33,5 +33,15 @@ Custom, local-first point-of-sale system for Cassidy's Pizza, replacing SelbySof
 - `escpos-printer`: ticket layout and printer profiles (ESC/POS and Star), print queue, cash drawer
 - `pos-testing`: test-first rules, fakes, required scenarios, Friday-rush release gate
 
+## Supplemental skills
+- `cassidys-grill`: explicitly requested owner-decision interview; no routine signoffs.
+- `cassidys-to-tickets`: explicitly requested subtask breakdown within Mx-Txx/PROGRESS.
+- `cassidys-ui-review`: touch/keyboard/state review for operational POS, KDS and admin screens.
+
+Canonical bodies and provenance live in `.agents/skills/`; `.claude/skills/` contains
+thin entry points to those same files. Domain skills, ADRs, blueprint and the user's
+instructions remain authoritative. No upstream engine, hook or alternate tracker
+is installed. These additions do not change human gates or milestone self-review.
+
 ## Decisions so far
 Stripe Terminal (server-driven) behind a `PaymentProvider` adapter · PostgreSQL on a Windows mini-PC hub · TypeScript monorepo (pnpm, Fastify, React PWA) · printer profile abstraction (Star TSP100 models TBD) · cloud provider TBD (ADR-0008, before M7).

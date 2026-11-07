@@ -36,13 +36,15 @@ ESC/POS only through the Windows driver. So:
 - Network printers: send raw bytes over **TCP port 9100** to the printer's static LAN IP. Printer
   IPs and their roles (kitchen, expo, counter receipt) live in config, never
   hard-coded in components.
-- Every job is **queued and retried**. Write the job to the local store first,
-  then attempt delivery; mark it printed only after the socket write completes.
+- Every job is **durably queued** before delivery. Retry only known pre-write
+  failures. SENT records transport acceptance, not confirmed physical printing.
   A printer that's offline or out of paper must not lose the ticket. Raise a
   visible alert on the terminal after 2 failed attempts.
-- Jobs are **idempotent**: each carries `jobId` = `orderId + station + revision`
-  so a retry never prints a duplicate unless staff press "Reprint", which
-  prints a `** REPRINT **` banner.
+- Jobs are **idempotent in the database**: each logical ticket carries the key
+  `orderId/stationId/revision`. A disconnect after possible delivery or an expired
+  SENDING lease becomes UNKNOWN; never blindly resend it. Staff must reconcile
+  uncertain output. An explicit reprint has its own ID, a reason and a REPRINT
+  banner. Raw printer protocols cannot guarantee exactly-once physical paper.
 - Format with a pure function `(order, station) => Uint8Array` so tickets can
   be unit-tested by snapshotting bytes or a decoded text preview.
 

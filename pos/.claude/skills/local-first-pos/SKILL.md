@@ -41,9 +41,10 @@ for taking an order.
 - **Conflicts**: two terminals editing the same open check merge by event.
   Payments and voids are never auto-dropped; if two payments land on one
   check, flag it for a manager instead of guessing.
-- **Every outbound message is retried until acknowledged** (sync, print,
-  cloud upload). Track per-device "last acknowledged event" and resend after
-  reconnect.
+- **Sync and cloud messages retry until acknowledged.** Track per-device
+  "last acknowledged event" and resend after reconnect. Printing is the exception:
+  known pre-write failures retry, but potentially delivered jobs become UNKNOWN
+  for staff reconciliation (escpos-printer); do not blindly replay them.
 - **Show connection state** on every screen: LAN-to-hub status, internet
   status, and the count of events not yet backed up to the cloud.
 - **Persist across restarts.** Reloading a tablet or rebooting the hub must
@@ -71,8 +72,9 @@ policy explicitly rather than letting it fail silently:
 
 - All amounts are **integer cents** end to end. No floats in storage, math or
   the wire format.
-- Tax is computed per order from line totals using one documented rounding
-  rule, in one shared module used by terminals, receipts and reports.
+- Tax comes from the hub pricing snapshot. The current placeholder rule rounds
+  half-up once per tax category per order (MENU_PRICING_SPEC section 10); Q-01 and
+  H-MONEY-POLICY still gate the owner's real rounding policy. Clients only display.
 
 ## Testing
 

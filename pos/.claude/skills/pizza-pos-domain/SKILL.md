@@ -66,8 +66,10 @@ Fulfillment and payment are **separate state machines**, enforced server-side
 - Tax rate(s) come from config *(confirm the local prepared-food rate)*.
 - Whether the delivery fee and tips are taxable is a config flag per
   jurisdiction *(confirm)*. Tips are never taxed as sales.
-- Compute tax on the order's taxable subtotal after discounts, round half-up
-  to the cent once per order, and store the rate used on the order.
+- Current placeholder implementation: compute each tax category's post-discount
+  taxable base, round half-up once per category per order, and store the rates used.
+  See MENU_PRICING_SPEC section 10. Q-01/accountant confirmation and H-MONEY-POLICY
+  remain open; this description does not approve a real tax policy.
 
 ## Staff and permissions
 
