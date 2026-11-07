@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M4 (kitchen printing, KDS and production). M3 closed by self-review; M2 closed with owner-policy items still tracked.
-- **Current task:** M4-T01 production schema (group H), additive migration and integration tests. Q-08 hardware and Q-16 routing remain open; schema/fake-printer work can proceed, real hardware bring-up waits. See `docs/milestones/M3-acceptance.md`.
-- **Last session:** 2026-11-07 (session 4, in progress): M3-T15 138f768; M3-T16 b717530; M3 acceptance complete. Browser shortcuts, split pricing, outage/reload/replay and two-origin realtime checked.
+- **Current task:** M4-T02 ticket document model and layout; start with 15 decoded-text snapshot cases from the printing skill. M4-T01 schema is committed and applied locally. Q-08 hardware and Q-16 routing remain open; schema/fake-printer work can proceed, real hardware bring-up waits. See `docs/milestones/M3-acceptance.md`.
+- **Last session:** 2026-11-07 (session 4): M3-T15 138f768; M3-T16 b717530; M3 acceptance 3efa1b7; M4-T01 9b824a0. Browser shortcuts, split pricing, outage/reload/replay and two-origin realtime checked.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** T15 full ship gate passed: `pnpm check`, format check, secret scan; 139 POS tests, 18/18 boundaries. Pricing report 492/492 fixtures (134 verified), 79/79 rules. Docs-only follow-ups use ship with `--skip-check`.
+- **Verified:** M4-T01 full ship gate passed (9b824a0): `pnpm check`, format check, secret scan; 139 POS tests, 43 database tests, 18/18 boundaries. Pricing report 492/492 fixtures (134 verified), 79/79 rules. Docs-only follow-ups use ship with `--skip-check`.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -18,7 +18,7 @@
 | M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
-| M4 | in progress (T01 schema) | — |
+| M4 | in progress (T01 done; T02 next) | — |
 | M5 | not started | — |
 | M6 | not started | — |
 | M7 | not started | — |
@@ -96,7 +96,7 @@
 - [x] M3-T16 — Demo script `docs/milestones/M3-demo.md`
 
 ### M4 — Kitchen printing, KDS and production
-- [~] M4-T01 — Production schema (group H): stations, routing rules (item/category → station), printers, print_jobs
+- [x] M4-T01 — Production schema (group H): stations, routing rules (item/category → station), printers, print_jobs
 - [ ] M4-T02 — Ticket document model + layout rules from `escpos-printer` skill (halves, removals inverted, MODIFIED tickets, no prices on kitchen)
 - [ ] M4-T03 — Encoders: `escpos`, `star-line/starprnt`, `star-graphic` raster (bitmap render)
 - [ ] M4-T04 — Print spooler service (`services/hardware`): durable queue, TCP 9100 sender, Windows spooler RAW fallback, status polling, retry/backoff, idempotent job IDs
@@ -209,7 +209,8 @@
 ## Session log
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
 
-### 2026-11-07 · Session 4 (in progress) · M3 close → M4 · Codex as lead
+### 2026-11-07 · Session 4 · M3 close → M4 · Codex as lead
+- Final record: shipped M3-T15 138f768, M3-T16 b717530, M3 acceptance 3efa1b7 and M4-T01 9b824a0. Both code commits passed full check + format + secret scan; no push. Applied only additive migration 2026110701_production to local dev DB. Dev servers stopped. Next M4-T02 (15 ticket snapshots); hardware Q-08 and routing Q-16 remain open. No owner decision or pricing policy changed; DebugReview untouched.
 - M4-T01 checkpoint: all 8 production-schema integration tests pass, database total 43; format/typecheck/lint pass. Initial seven schema tests were red before migration. Self-review added cross-location coverage and documented transport uncertainty. Broader tests exposed existing outbox fixtures mixing a fixed worker clock with database wall time; aligned fixture `availableAt` with injected clock and added an exact due-time test, preserving every existing assertion. New migration is additive; full ship gate next.
 - M3 acceptance committed as 3efa1b7. M4-T01 plan: new additive migration 2026110701_production, matching Kysely types, isolated PostgreSQL tests and database README. Seven group-H tables, scoped foreign keys, revision-bound production snapshots, append-only production events, durable print jobs with dedupe and explicit reprint reasons. No hardware addresses seeded; Q-08/Q-16 remain configuration decisions. Transport delivery uncertainty must remain representable; schema alone cannot promise exactly-once paper output.
 - M3 closed by self-review: T15 138f768, T16 b717530; acceptance report reconciles current automated/live evidence, prior session evidence and deferrals. No sign-off requested and no business policy changed. Next M4-T01: additive production schema plus tests; preserve unresolved hardware/routing configuration.

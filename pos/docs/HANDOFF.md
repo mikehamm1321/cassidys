@@ -1,6 +1,6 @@
 # Handoff: Cassidy's Pizza POS — where the build stands and how to continue
 
-**Written:** 2026-11-07, end of session 3 (Fable 5.1 as lead engineer).
+**Updated:** 2026-11-07, end of session 4 (Codex continuing Fable's work).
 **For:** the next lead engineer (human or model) continuing from the blueprint with
 access to this folder. Everything here is also in the repo; this page is the map.
 
@@ -34,16 +34,15 @@ M10/M11** — do not act on it before then).
 - **M0** discovery kit: done except owner inputs. **M1** platform: done. **M2** menu,
   pricing engine, admin editor: done (134 owner-verified pricing fixtures; menu status stays
   `placeholder` until the owner confirms the TO CONFIRM items, Q-26…Q-31).
-- **M3** first order-taking slice — done: T01–T08, T10–T14. Open: **T15** (keyboard
-  shortcut audit; digits-for-quantity and Enter-add are the gaps, Ctrl+P waits for M6),
-  **T16** (demo script `docs/milestones/M3-demo.md`), the **M3 acceptance self-review**
-  (`docs/milestones/M3-acceptance.md`, follow `M2-acceptance.md`), and **T09** combo builder,
-  deferred because the owner's menu has no combos (Q-32).
-- Latest commits on `main` (newest first): 4130ff3 T10/T11 edit/cancel sent orders with manager
-  approval · 805709b T14 open orders board · 40ec523 T13 terminal outbox · c997d05 T07/T08/T12
-  order entry, pizza builder, live feed · ee86721 T06 POS shell · 9a56d7b T12 hub side.
-- Everything above was checked live in a browser against the hub (session log has the
-  evidence: prices, order numbers, database rows).
+- **M3 closed by self-review:** T15 keyboard audit (138f768), T16 demo (b717530),
+  acceptance (3efa1b7). T09 combos deferred Q-32; Ctrl+P M6; promised time M4-T11.
+- **M4-T01 done** (9b824a0): seven production tables, scoped references, durable jobs,
+  dedupe/reprint constraints, append-only production events. Additive migration
+  2026110701_production applied locally. No printers configured or contacted.
+- Final full gate green: 139 POS tests, 43 database tests, 18/18 boundaries. Pricing
+  report 492 fixtures (134 verified), 79/79 rules. See PROGRESS session 4 and M3 acceptance
+  for exact live evidence and limitations. Code commits used the full ship gate.
+- Both dev servers stopped. The pre-existing DebugReview remains untouched/untracked.
 
 ### What works end to end today
 
@@ -101,20 +100,21 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 ## 5. Next steps, in order (from PROGRESS "Current task")
 
-1. **M3-T15** shortcut audit against BLUEPRINT §13.4: add digits-for-quantity and
-   Enter-add on the order screen; keep F1–F8, F5–F8, F9, Ctrl+S, Esc; tests per shortcut.
-2. **M3-T16** demo script `docs/milestones/M3-demo.md`: the end-to-end story above, with the
-   owner's example 1 (half Combination / half pepperoni Large = 34.29 + 3.34 tax = 37.63,
-   one free ranch) and the hub-down drill.
-3. **M3 acceptance self-review** `docs/milestones/M3-acceptance.md`: exit criteria from the
-   blueprint, evidence, gaps (T09 deferred, promised time moved to M4-T11, totals offline,
-   kit backlog), then mark M3 closed in PROGRESS.
-4. **M4** kitchen printing and KDS: start at M4-T01 with the `escpos-printer` skill;
-   printer models are still TO CONFIRM (Q-08). The outbox topics `kitchen.*` and the
-   `printers.*` prefix already flow through the realtime hub.
-5. Carry the backlog: T-03 single-instance outbox pump (M10), Tile `shortcut` prop and
-   StatusHeader wrapping (`packages/ui`), a terminal price estimate offline only if the owner
-   asks (H-SCOPE), ADR-0008 cloud provider before M7.
+1. **M4-T02:** ticket document/layout model in packages/printing; 15 decoded-text
+   snapshot cases. Read escpos-printer and ADR-0006. Kitchen tickets contain no prices.
+2. **M4-T03/T04:** profile encoders and durable spooler. Database README describes
+   the new schema and UNKNOWN transport outcomes; raw TCP does not prove exactly-once paper.
+3. **M4-T05** real printer bring-up waits for Q-08 hardware inventory; **T06** routing
+   can use configurable Q-16 defaults. No addresses or actual routing were seeded.
+4. Carry the backlog: T-03 single-instance outbox pump (M10), Tile shortcut prop and
+   StatusHeader wrapping, ADR-0008 cloud provider before M7. DebugReview remains M10.
+
+Browser note: the in-app Chromium browser works against host-accessible Vite bound
+to 127.0.0.1 (pnpm --filter @cassidys/app-pos dev --host 127.0.0.1). Sandboxed
+Vite appeared listening but was unreachable from the host browser. No Firefox restore
+is needed. Use localhost and 127.0.0.1 as separate terminal origins, pair each, keep
+the 120-second idle lock in mind. After an offline reload, sign back in when the hub
+returns; queued commands persist. Full setup is in docs/milestones/M3-demo.md.
 
 ## 6. Open with the owner (no engineering action needed until answered)
 
@@ -157,8 +157,8 @@ Q-31 a topping on both halves (1.55 + 1.55 vs 3.10), Q-32 combos and deals.
 > shop, spending, scope) and log owner decisions in `docs/OPEN_QUESTIONS.md`; milestone
 > close is a self-review, the owner does not want sign-off questions. Use helper agents only
 > for narrow, file-scoped work you integrate and commit yourself. Keep progress on disk at
-> every step: context fills up. The next tasks are M3-T15 (shortcut audit), M3-T16 (demo
-> script), the M3 acceptance self-review, then M4 kitchen printing and KDS. Leave
+> every step: context fills up. The next tasks are M4-T02 (ticket model/layout), M4-T03 (encoders),
+> M4-T04 (spooler), then the remaining M4 kitchen printing and KDS tasks. Leave
 > `docs/CassidysPOSDebugReview` for the M10 hardening phase. Before any realtime test, kill
 > stale hub processes (see HANDOFF §4). When you finish a task, say in plain language what
 > now works, what you checked, and what the owner still has to decide.
