@@ -10,3 +10,4 @@ export {
   type MigrationReport,
 } from './migrate';
 export type * from './schema';
+export * from './outbox/index';

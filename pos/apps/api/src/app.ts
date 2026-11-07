@@ -1,4 +1,5 @@
-import type { Db } from '@cassidys/database';
+import { TopicSchema } from '@cassidys/contracts';
+import { OutboxQueue, OutboxWorker, type Db } from '@cassidys/database';
 import { systemClock, systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { AppConfig } from './config';
@@ -22,6 +23,8 @@ export interface AppDeps {
   idempotencyStore?: IdempotencyStore;
   /** Realtime hub tuning (replay buffer size, heartbeat). */
   realtime?: { bufferSize?: number; heartbeatMs?: number };
+  /** In-process outbox pump (needs `db`): forwards committed outbox events to the realtime hub. */
+  outbox?: { enabled?: boolean; pollMs?: number };
   /** Time source (BLUEPRINT §7.1). Tests pass a FakeClock; production uses the system clock. */
   clock?: Clock;
   /** ID source for generated request IDs (UUIDv7 in production). */
@@ -67,11 +70,46 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     );
   }
 
+  // Durable path for realtime events (BLUEPRINT §4 principle 6): business code writes
+  // outbox rows in its transaction; this pump publishes them to connected screens after
+  // commit. Topics that are not realtime topics are left for the worker service.
+  const outbox = deps.db === undefined ? undefined : new OutboxQueue(deps.db);
+  const outboxPump =
+    outbox === undefined || deps.outbox?.enabled === false
+      ? undefined
+      : new OutboxWorker({
+          queue: outbox,
+          clock,
+          workerId: `api-${idGen.next()}`,
+          pollMs: deps.outbox?.pollMs ?? 250,
+          onError: ({ event, error, outcome }) => {
+            app.log.error({ err: error, eventId: event.id, topic: event.topic, outcome }, 'outbox');
+          },
+        });
+  if (outboxPump !== undefined) {
+    const toRealtime = (event: { topic: string; eventType: string; payload: unknown }): void => {
+      const topic = TopicSchema.parse(event.topic);
+      realtime.publish(topic, event.eventType, event.payload);
+    };
+    for (const prefix of ['orders', 'kitchen', 'dispatch', 'printers', 'system']) {
+      outboxPump.register(prefix, toRealtime);
+    }
+    app.addHook('onReady', (done) => {
+      void outboxPump.start();
+      done();
+    });
+    app.addHook('onClose', async () => {
+      await outboxPump.stop();
+    });
+  }
+
   app.decorate('config', config);
   app.decorate('clock', clock);
   app.decorate('startedAt', startedAt);
   app.decorate('realtime', realtime);
   app.decorate('db', deps.db);
+  app.decorate('outbox', outbox);
+  app.decorate('outboxPump', outboxPump);
 
   app.addHook('onSend', (request, reply, payload, done) => {
     reply.header(REQUEST_ID_HEADER, request.id);
@@ -155,5 +193,7 @@ declare module 'fastify' {
     startedAt: Date;
     realtime: RealtimeHub;
     db: Db | undefined;
+    outbox: OutboxQueue | undefined;
+    outboxPump: OutboxWorker | undefined;
   }
 }
