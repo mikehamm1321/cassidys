@@ -71,7 +71,11 @@ importers:
 
   packages/printing: {}
 
-  packages/testing: {}
+  packages/testing:
+    dependencies:
+      '@cassidys/domain':
+        specifier: workspace:*
+        version: link:../domain
 
   packages/ui: {}
 

@@ -30,3 +30,6 @@ Thumbs.db
 # test artifacts
 playwright-report/
 test-results/
+
+# helper agent worktrees
+.claude/worktrees/
