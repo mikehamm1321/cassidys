@@ -19,7 +19,9 @@
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "@cassidys/contracts": "workspace:*",
+    "@cassidys/domain": "workspace:*"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^7.0.1",
