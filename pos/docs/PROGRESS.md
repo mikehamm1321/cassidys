@@ -5,19 +5,19 @@
 > Split tasks get sub-IDs on their own line (e.g. `M3-T04a`).
 
 ## Current state
-- **Current milestone:** M3 (first complete order-taking vertical slice). M2 closed by self-review (T17 done with the owner's menu document: 134 verified fixtures). M0 waits on owner input.
-- **Current task:** M3-T15 keyboard shortcut audit (§13.4: digits for quantity, Enter add; Ctrl+P waits for M6) and M3-T16 demo script `docs/milestones/M3-demo.md`, then the M3 acceptance self-review (`docs/milestones/M3-acceptance.md`). T09 combo builder is deferred: the owner's menu has no combos (Q-32); build it when the owner names deals. T10/T11 done and checked live (cashier + manager PIN). Handoff for the next engineer: `docs/HANDOFF.md`.
-- **Last session:** 2026-11-07 (session 3, in progress) — M3-T01…T08, T12 and T13 done; the POS takes an order end to end against the hub and keeps taking it when the hub is down (terminal outbox, replayed in order with the original idempotency keys). See the session log.
+- **Current milestone:** M4 (kitchen printing, KDS and production). M3 closed by self-review; M2 closed with owner-policy items still tracked.
+- **Current task:** M4-T01 production schema (group H), additive migration and integration tests. Q-08 hardware and Q-16 routing remain open; schema/fake-printer work can proceed, real hardware bring-up waits. See `docs/milestones/M3-acceptance.md`.
+- **Last session:** 2026-11-07 (session 4, in progress): M3-T15 138f768; M3-T16 b717530; M3 acceptance complete. Browser shortcuts, split pricing, outage/reload/replay and two-origin realtime checked.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified green at HEAD:** `pnpm check` (pricing 80, contracts 10, testing 42, database 25, api 43, fixtures 3/3; boundaries 18/18), `pnpm format:check`, pre-commit secret scan.
+- **Verified:** T15 full ship gate passed: `pnpm check`, format check, secret scan; 139 POS tests, 18/18 boundaries. Pricing report 492/492 fixtures (134 verified), 79/79 rules. Docs-only follow-ups use ship with `--skip-check`.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
 |---|---|---|
 | M0 | in progress (T01–T03 done; rest needs owner input/hardware) | — |
 | M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
-| M2 | in progress (T01–T12, T15 done; T13/T14 worker cards out; T16–T18 remain) | — |
-| M3 | not started | — |
+| M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
+| M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | not started | — |
 | M5 | not started | — |
 | M6 | not started | — |
@@ -86,7 +86,7 @@
 - [x] M3-T06 — POS shell: login, order type, header status lights (hub/net/print/reader), navigation
 - [x] M3-T07 — Main order entry 3-panel screen with category/item grids and live ticket from `/quote`
 - [x] M3-T08 — Pizza builder (size/crust/sauce/cheese/topping matrix with portions/actions/half-and-half specialty)
-- [ ] M3-T09 — Combo builder + "qualifies for combo" prompt — deferred: the owner's menu has no combos (Q-32); the engine supports them (M2-T08)
+- [-] M3-T09 — Combo builder + "qualifies for combo" prompt — deferred: the owner's menu has no combos (Q-32); the engine supports them (M2-T08)
 - [x] M3-T10 — Order review: line tap (quantity, edit pizza, remove), order note (FulfillmentSet), void after sending with manager approval; promised time moved to M4-T11 where the real rule lives
 - [x] M3-T11 — Submit/accept, edit after submit from the board (each change a revision; Done returns to the board), cancel with reason, manager override sheet (checked live as cashier with the owner's PIN)
 - [x] M3-T12 — Real-time sync: ticketed WS auth, per-location topics, latency test; POS subscribes to `orders.<locationId>` and refetches the order on screen when another terminal moves it (order list lands with T14)
@@ -210,6 +210,7 @@
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
 
 ### 2026-11-07 · Session 4 (in progress) · M3 close → M4 · Codex as lead
+- M3 closed by self-review: T15 138f768, T16 b717530; acceptance report reconciles current automated/live evidence, prior session evidence and deferrals. No sign-off requested and no business policy changed. Next M4-T01: additive production schema plus tests; preserve unresolved hardware/routing configuration.
 - Checkpoint: M3-T15 implemented test-first: initial 4 red tests, 1 builder regression, then 3 reviewer regressions reproduced and fixed. Final full check and scoped POS format/typecheck/lint passed (139 POS tests, 18/18 boundaries); 492/492 pricing fixtures (134 verified), 79/79 rules. No tests weakened. Shipped 138f768 through the full gate (check + format + secret scan).
 - Live verification complete in the in-app Chromium browser at 1024×768 against one clean dev hub. #7: quantity 2 via Enter, $18.64; options quantity 3 and builder quantity 2, Ctrl+S isolation/Escape checked. #8: half Combination/half pepperoni Large, $34.29 + $3.34 = $37.63, one ranch. #9: offline added line + submit/fire (3 queued commands), browser reload, hub restart and sign-in replayed one visible order with two lines at $18.64. Owner Ready reached cashier board without refresh in 137 ms (one local observation, not p95). Cashier Ready was denied as expected. Saved screenshots in logs/m3-shortcuts.png and logs/m3-replay.png. Servers stopped after checks.
 - Tooling resolved: use host-accessible Vite bound to 127.0.0.1 (`pnpm --filter @cassidys/app-pos dev --host 127.0.0.1`) with approved host execution when the sandbox server is unreachable. In-app browser works; no Firefox restore needed. Browser reload while hub is down requires signing in again after restart; queue persists.
