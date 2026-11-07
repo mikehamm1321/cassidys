@@ -3,7 +3,12 @@ import { sql } from 'kysely';
 import { systemIdGen } from '@cassidys/domain';
 import { ensureTestDatabase, testDatabaseBaseUrl } from '@cassidys/testing';
 import { assertDevDatabase, createDb, type Db } from '../src/db';
-import { migrateToLatest, migrationStatus, resetAndMigrate } from '../src/migrate';
+import {
+  migrateToLatest,
+  migrationStatus,
+  pendingMigrations,
+  resetAndMigrate,
+} from '../src/migrate';
 
 /**
  * Integration tests against a real PostgreSQL. They run wherever a test
@@ -15,6 +20,28 @@ const baseUrl = testDatabaseBaseUrl();
 if (baseUrl === undefined) {
   console.warn('[database] TEST_DATABASE_URL not set: skipping migration integration tests');
 }
+
+describe.skipIf(baseUrl === undefined)('pending migrations (hub boot warning)', () => {
+  let db: Db;
+  beforeAll(async () => {
+    const url = await ensureTestDatabase(baseUrl ?? '', 'cassidys_test_database_pending');
+    assertDevDatabase(url, process.env['NODE_ENV']);
+    db = createDb({ connectionString: url, max: 2, applicationName: 'cassidys-test' });
+  });
+  afterAll(async () => {
+    await db.destroy();
+  });
+
+  it('lists every migration on an empty database and none once migrated', async () => {
+    await sql`drop schema public cascade`.execute(db);
+    await sql`create schema public`.execute(db);
+    const before = await pendingMigrations(db);
+    expect(before.length).toBeGreaterThan(0);
+    expect(before).toContain('2026110605_order_counters');
+    await migrateToLatest(db);
+    expect(await pendingMigrations(db)).toEqual([]);
+  });
+});
 
 describe.skipIf(baseUrl === undefined)('foundation migration', () => {
   let db: Db;

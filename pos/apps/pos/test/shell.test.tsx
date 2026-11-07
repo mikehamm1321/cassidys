@@ -162,9 +162,10 @@ describe('PIN login', () => {
     await signIn();
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     await screen.findByRole('heading', { name: 'Sign in' });
-    expect(hub.callsTo('POST', '/v1/auth/logout')[0]?.headers['authorization']).toBe(
-      `Bearer ${STAFF_TOKEN}`,
-    );
+    const logout = hub.callsTo('POST', '/v1/auth/logout')[0];
+    expect(logout?.headers['authorization']).toBe(`Bearer ${STAFF_TOKEN}`);
+    // No body, so no JSON content-type: the hub answers 400 to an empty JSON body.
+    expect(logout?.headers['content-type']).toBeUndefined();
     expect(sessionStorage.getItem(STAFF_KEY)).toBeNull();
   });
 });
@@ -173,10 +174,9 @@ describe('order type', () => {
   it('F6 creates a PICKUP draft carrying both tokens and an Idempotency-Key', async () => {
     await signIn();
     fireEvent.keyDown(window, { key: 'F6' });
-    await screen.findByRole('heading', { name: 'Order #— · draft' });
-    expect(screen.getByText(ORDER_ID)).toBeTruthy();
-    expect(screen.getByText('Pickup')).toBeTruthy();
-    expect(screen.getByText(EMPLOYEE.displayName, { selector: 'dd' })).toBeTruthy();
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    expect(screen.getByText('Pickup', { selector: 'strong' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Categories' })).toBeTruthy();
 
     const create = hub.callsTo('POST', '/v1/orders')[0];
     expect(create?.headers['x-device-token']).toBe(DEVICE_TOKEN);
@@ -197,8 +197,8 @@ describe('order type', () => {
     pressDigits('12', sheet);
     fireEvent.click(sheet.getByRole('button', { name: 'Start dine-in order' }));
 
-    await screen.findByRole('heading', { name: 'Order #— · draft' });
-    expect(screen.getByText('Dine-in · table 12')).toBeTruthy();
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    expect(screen.getByText(/table 12/)).toBeTruthy();
     const create = hub.callsTo('POST', '/v1/orders')[0];
     expect(create?.body).toMatchObject({ fulfillment: { type: 'DINE_IN', tableNumber: '12' } });
   });
@@ -214,7 +214,7 @@ describe('order type', () => {
     });
     fireEvent.click(sheet.getByRole('button', { name: 'Start future order' }));
 
-    await screen.findByRole('heading', { name: 'Order #— · draft' });
+    await screen.findByRole('button', { name: /Send to kitchen/ });
     const body = hub.callsTo('POST', '/v1/orders')[0]?.body as {
       fulfillment: { type: string; scheduledAt: string };
     };
@@ -264,11 +264,38 @@ describe('order type', () => {
   });
 });
 
+describe('pizza builder over the shell', () => {
+  it('is cancelled by the idle lock and does not reappear over the next order', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    hub.on('POST', '/v1/auth/pin', loginResponse(60));
+    await signIn();
+    fireEvent.keyDown(window, { key: 'F6' });
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    fireEvent.click(await screen.findByRole('button', { name: /Cheese Pizza/ }));
+    await screen.findByRole('heading', { name: /Large Cheese Pizza/ });
+
+    act(() => {
+      vi.advanceTimersByTime(65_000);
+    });
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(screen.queryByRole('heading', { name: /Large Cheese Pizza/ })).toBeNull();
+
+    pressDigits('1234');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await screen.findByRole('heading', { name: 'What kind of order?' });
+    fireEvent.keyDown(window, { key: 'F6' });
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    expect(screen.queryByRole('heading', { name: /Large Cheese Pizza/ })).toBeNull();
+    // The old builder's promise resolved as cancelled: nothing was added to the abandoned draft.
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/revise`)).toHaveLength(0);
+  });
+});
+
 describe('order placeholder', () => {
   it('Discard cancels the draft with a reason and returns to the order-type screen', async () => {
     await signIn();
     fireEvent.keyDown(window, { key: 'F6' });
-    await screen.findByRole('heading', { name: 'Order #— · draft' });
+    await screen.findByRole('button', { name: /Send to kitchen/ });
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await screen.findByRole('heading', { name: 'What kind of order?' });
 

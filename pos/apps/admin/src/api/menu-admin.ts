@@ -81,7 +81,9 @@ export interface HealthResponse {
   locationId: string;
 }
 
-const JSON_HEADERS = { 'content-type': 'application/json', accept: 'application/json' };
+const ACCEPT_JSON = { accept: 'application/json' };
+// Fastify rejects an empty body sent as application/json, so the type is set only with a body.
+const SEND_JSON = { 'content-type': 'application/json' };
 
 async function parseBody(response: Response): Promise<unknown> {
   const text = await response.text();
@@ -121,7 +123,12 @@ export async function request<T>(
     response = await fetch(url, {
       ...init,
       method,
-      headers: { ...JSON_HEADERS, ...authHeaders(), ...init.headers },
+      headers: {
+        ...ACCEPT_JSON,
+        ...(init.body === undefined ? {} : SEND_JSON),
+        ...authHeaders(),
+        ...init.headers,
+      },
     });
   } catch (cause) {
     throw new ApiError(0, 'NETWORK', 'Cannot reach the hub. Check the network and try again.', {

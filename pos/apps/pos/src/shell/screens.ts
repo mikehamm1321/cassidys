@@ -1,4 +1,4 @@
-import type { DraftOrder } from '../api';
+import type { OrderSnapshot } from '../api';
 
 /**
  * The POS shell is a small state machine, not a router (BLUEPRINT §13.1 #2:
@@ -12,7 +12,7 @@ export type Screen =
   | { kind: 'pairing' }
   | { kind: 'login'; notice?: string }
   | { kind: 'orderType' }
-  | { kind: 'order'; order: DraftOrder };
+  | { kind: 'order'; order: OrderSnapshot };
 
 /** Centre slot of the status header. */
 export function screenTitle(screen: Screen): string {
@@ -26,6 +26,6 @@ export function screenTitle(screen: Screen): string {
     case 'orderType':
       return 'New order';
     case 'order':
-      return `Order #${screen.order.displayNumber ?? '—'} · draft`;
+      return `Order #${screen.order.displayNumber ?? '—'} · ${screen.order.fulfillmentStatus.toLowerCase().replaceAll('_', ' ')}`;
   }
 }

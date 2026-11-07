@@ -61,6 +61,7 @@ export const CART_EVENT_TYPES: ReadonlySet<OrderEventBody['type']> = new Set([
   'LineVoided',
   'AdjustmentApplied',
   'AdjustmentRemoved',
+  'ComplimentaryChanged',
   'FulfillmentSet',
 ]);
 
@@ -156,6 +157,13 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
       }
       const { manualDiscount: _removed, ...cart } = state.cart;
       return withCart(state, cart);
+    }
+    case 'ComplimentaryChanged': {
+      const others = state.cart.declinedComplimentary.filter((id) => id !== event.ruleId);
+      return withCart(state, {
+        ...state.cart,
+        declinedComplimentary: event.declined ? [...others, event.ruleId] : others,
+      });
     }
     case 'FulfillmentSet':
       return { ...state, fulfillment: event.fulfillment };

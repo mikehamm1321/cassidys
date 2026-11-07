@@ -21,13 +21,18 @@ interface HealthResponse {
   location?: { id: string; name: string };
 }
 
-/** The shop's name from the hub's health probe, or undefined when the hub is away. */
-export async function fetchLocationName(): Promise<string | undefined> {
+/** The shop (id for realtime topics, name for headers) from the hub's health probe. */
+export async function fetchLocation(): Promise<{ id: string; name: string } | undefined> {
   try {
     const res = await request<HealthResponse>('GET', '/v1/health');
-    const name = res.location?.name.trim();
-    return name === undefined || name === '' ? undefined : name;
+    if (res.location === undefined) return undefined;
+    const name = res.location.name.trim();
+    return { id: res.location.id, name: name === '' ? res.location.id : name };
   } catch {
     return undefined;
   }
+}
+
+export async function fetchLocationName(): Promise<string | undefined> {
+  return (await fetchLocation())?.name;
 }

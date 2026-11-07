@@ -17,6 +17,18 @@ export {
   restoreSession,
 } from './auth';
 export type { EmployeeSummary, StaffSession } from './auth';
-export { cancelOrder, createDraftOrder } from './orders';
-export type { DraftOrder, FulfillmentInput, FulfillmentType } from './orders';
-export { fetchHubStatus, fetchLocationName } from './hub';
+export {
+  cancelOrder,
+  createDraftOrder,
+  fireOrder,
+  getOrder,
+  quoteCart,
+  reviseOrder,
+  submitOrder,
+} from './orders';
+export type { FulfillmentInput, FulfillmentType, OrderSnapshot } from './orders';
+export { getPublishedMenu } from './menu';
+export type { PublishedMenu } from './menu';
+export { openOrdersFeed } from './realtime';
+export type { OrderFeedPayload, OrdersFeedOptions } from './realtime';
+export { fetchHubStatus, fetchLocation, fetchLocationName } from './hub';

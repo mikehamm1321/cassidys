@@ -1,0 +1,166 @@
+import type { MenuModifier, ModifierAction, Portion } from '@cassidys/contracts';
+import { Tile, TileGrid } from '@cassidys/ui';
+import { formatAddOn } from './format';
+import { addOnCents, modifiersIn, type MenuView } from './menu-view';
+import type { ToppingSelection } from './state';
+import { useLongPress } from './useLongPress';
+
+export interface ToppingMatrixProps {
+  view: MenuView;
+  /** The pizza whose groups and recipe the matrix shows. */
+  itemId: string;
+  sizeKey: string;
+  /** How a selected topping reads: "on the whole pizza" or "on this section". */
+  scope: Portion;
+  included: ReadonlySet<string>;
+  selections: ReadonlyMap<string, ToppingSelection>;
+  onTap: (modifierId: string) => void;
+  onMore: (modifierId: string) => void;
+}
+
+const ACTION_BADGE: Readonly<Partial<Record<ModifierAction, string>>> = {
+  REMOVE: 'NO',
+  LIGHT: 'LIGHT',
+  EXTRA: 'EXTRA',
+  DOUBLE: '2×',
+  ON_SIDE: 'SIDE',
+  SUBSTITUTE: 'SUB',
+};
+
+const ACTION_SPOKEN: Readonly<Record<ModifierAction, string>> = {
+  ADD: '',
+  REMOVE: 'removed',
+  LIGHT: 'light',
+  EXTRA: 'extra',
+  DOUBLE: 'double',
+  ON_SIDE: 'on the side',
+  SUBSTITUTE: 'substituted',
+};
+
+function placement(portion: Portion, scope: Portion): string {
+  if (scope !== 'WHOLE') return 'on this section';
+  if (portion === 'LEFT') return 'on the left half';
+  if (portion === 'RIGHT') return 'on the right half';
+  return 'on the whole pizza';
+}
+
+/** What one topping tile shows for its current selection. Exported for tests. */
+export function describeTopping(
+  name: string,
+  selection: ToppingSelection | undefined,
+  isIncluded: boolean,
+  scope: Portion,
+): { selected: boolean; badge: string | undefined; detail: string | undefined; spoken: string } {
+  if (selection === undefined) {
+    return isIncluded
+      ? { selected: true, badge: undefined, detail: 'Included', spoken: `${name}, included` }
+      : { selected: false, badge: undefined, detail: undefined, spoken: name };
+  }
+  const parts: string[] = [];
+  const action = ACTION_BADGE[selection.action];
+  if (action !== undefined) parts.push(action);
+  if (selection.portion === 'LEFT') parts.push('LEFT');
+  if (selection.portion === 'RIGHT') parts.push('RIGHT');
+  const spokenAction = ACTION_SPOKEN[selection.action];
+  const spoken =
+    selection.action === 'REMOVE'
+      ? `${name}, removed`
+      : `${name}, ${spokenAction === '' ? '' : `${spokenAction} `}${placement(selection.portion, scope)}`;
+  return {
+    selected: selection.action !== 'REMOVE',
+    badge: parts.length > 0 ? parts.join(' ') : undefined,
+    detail: isIncluded ? 'Included' : undefined,
+    spoken,
+  };
+}
+
+export function ToppingMatrix({
+  view,
+  itemId,
+  sizeKey,
+  scope,
+  included,
+  selections,
+  onTap,
+  onMore,
+}: ToppingMatrixProps) {
+  const groups = view.menu.modifierGroups
+    .filter((g) => g.portionable && view.itemsById.get(itemId)?.modifierGroupIds.includes(g.id))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  return (
+    <div className="pb-matrix">
+      {groups.map((group) => (
+        <div key={group.id}>
+          <span className="pb-group-label">{group.name}</span>
+          <TileGrid label={group.name} minTileWidth={168}>
+            {modifiersIn(view, group, sizeKey).map((modifier) => (
+              <ToppingTile
+                key={modifier.id}
+                modifier={modifier}
+                sizeKey={sizeKey}
+                scope={scope}
+                isIncluded={included.has(modifier.id)}
+                selection={selections.get(modifier.id)}
+                onTap={onTap}
+                onMore={onMore}
+              />
+            ))}
+          </TileGrid>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+interface ToppingTileProps {
+  modifier: MenuModifier;
+  sizeKey: string;
+  scope: Portion;
+  isIncluded: boolean;
+  selection: ToppingSelection | undefined;
+  onTap: (modifierId: string) => void;
+  onMore: (modifierId: string) => void;
+}
+
+function ToppingTile({
+  modifier,
+  sizeKey,
+  scope,
+  isIncluded,
+  selection,
+  onTap,
+  onMore,
+}: ToppingTileProps) {
+  const longPress = useLongPress(() => {
+    onMore(modifier.id);
+  });
+  const shown = describeTopping(modifier.name, selection, isIncluded, scope);
+  const price = formatAddOn(addOnCents(modifier, sizeKey));
+  const detail = shown.detail ?? (price === '' ? undefined : price);
+  return (
+    <div className="pb-topping" data-modifier-id={modifier.id} {...longPress.handlers}>
+      <Tile
+        label={modifier.name}
+        detail={detail}
+        badge={shown.badge}
+        badgeTone={selection?.action === 'REMOVE' ? 'danger' : 'accent'}
+        selected={shown.selected}
+        aria-label={shown.spoken}
+        onPress={() => {
+          if (longPress.consume()) return;
+          onTap(modifier.id);
+        }}
+      />
+      <button
+        type="button"
+        className="pb-more ui-target"
+        aria-label={`More for ${modifier.name}`}
+        onClick={() => {
+          onMore(modifier.id);
+        }}
+      >
+        <span aria-hidden="true">…</span>
+      </button>
+    </div>
+  );
+}

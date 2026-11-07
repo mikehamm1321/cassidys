@@ -1,0 +1,325 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { CartLine, OrderEditEvent, OrderSnapshot, PricedLine } from '@cassidys/contracts';
+import { cassidysMenu } from '@cassidys/testing';
+import { ToastProvider } from '@cassidys/ui';
+import { OrderEntryScreen } from '../src/order/OrderEntryScreen';
+import { draftSnapshot, envelope, FakeHub, ORDER_ID } from './fake-hub';
+
+const menu = cassidysMenu('loc_hub');
+const REVISE = `/v1/orders/${ORDER_ID}/revise`;
+
+/** A priced line the way the hub would return it, with made-up but consistent cents. */
+function priced(line: CartLine, unitCents: number): PricedLine {
+  const item = menu.items.find((i) => i.id === line.itemId);
+  const variant = item?.variants.find((v) => v.id === line.variantId);
+  return {
+    lineId: line.lineId ?? 'l-?',
+    itemId: line.itemId,
+    itemName: item?.name ?? line.itemId,
+    variantId: line.variantId,
+    variantName: variant?.name ?? line.variantId,
+    sizeKey: variant?.sizeKey ?? 'regular',
+    quantity: line.quantity,
+    taxCategoryId: 'prepared_food',
+    components: [{ kind: 'BASE', label: item?.name ?? '', cents: unitCents }],
+    unitCents,
+    extendedCents: unitCents * line.quantity,
+    discountCents: 0,
+    taxableCents: unitCents * line.quantity,
+    toppingCount: 0,
+    kitchen: {
+      name: item?.name ?? '',
+      modifiers: line.modifiers.map((m) => ({
+        label: menu.modifiers.find((x) => x.id === m.modifierId)?.name ?? m.modifierId,
+        portion: m.portion,
+        action: m.action,
+      })),
+    },
+  };
+}
+
+/** The scripted hub keeps one order and applies the events the screen sends. */
+class OrderHub {
+  snapshot: OrderSnapshot;
+  constructor(readonly hub: FakeHub) {
+    this.snapshot = draftSnapshot({ type: 'PICKUP' }) as unknown as OrderSnapshot;
+  }
+  install(options: { conflictOnce?: boolean } = {}): void {
+    let conflict = options.conflictOnce === true;
+    this.hub
+      .on('POST', REVISE, (call) => {
+        if (conflict) {
+          conflict = false;
+          return envelope(409, 'ORDER_REVISION_CONFLICT', 'changed on another terminal', {
+            details: { expectedRevision: 1, actualRevision: 2 },
+          });
+        }
+        const body = call.body as { expectedRevision: number; events: OrderEditEvent[] };
+        this.apply(body.events);
+        return { status: 200, body: this.snapshot };
+      })
+      .on('GET', `/v1/orders/${ORDER_ID}`, () => ({ status: 200, body: this.snapshot }))
+      .on('POST', `/v1/orders/${ORDER_ID}/submit`, () => {
+        this.snapshot = {
+          ...this.snapshot,
+          revision: this.snapshot.revision + 1,
+          fulfillmentStatus: 'ACCEPTED',
+          displayNumber: 7,
+        };
+        return { status: 200, body: this.snapshot };
+      })
+      .on('POST', `/v1/orders/${ORDER_ID}/fulfillment`, () => {
+        this.snapshot = {
+          ...this.snapshot,
+          revision: this.snapshot.revision + 1,
+          fulfillmentStatus: 'IN_PRODUCTION',
+        };
+        return { status: 200, body: this.snapshot };
+      })
+      .on('POST', `/v1/orders/${ORDER_ID}/cancel`, () => ({
+        status: 200,
+        body: { ...this.snapshot, fulfillmentStatus: 'CANCELLED' },
+      }))
+      .install();
+  }
+  private apply(events: OrderEditEvent[]): void {
+    let lines = [...this.snapshot.cart.lines];
+    let declined = [...this.snapshot.cart.declinedComplimentary];
+    for (const e of events) {
+      if (e.type === 'LineAdded') lines.push(e.line);
+      if (e.type === 'LineChanged') lines = lines.map((l) => (l.lineId === e.lineId ? e.line : l));
+      if (e.type === 'LineVoided') lines = lines.filter((l) => l.lineId !== e.lineId);
+      if (e.type === 'ComplimentaryChanged')
+        declined = e.declined ? [...declined, e.ruleId] : declined.filter((r) => r !== e.ruleId);
+    }
+    const pricedLines = lines.map((l) =>
+      priced(l, l.itemId === 'breadsticks' ? 849 : l.itemId === 'wings_10' ? 1699 : 2189),
+    );
+    const subtotal = pricedLines.reduce((s, l) => s + l.extendedCents, 0);
+    const tax = Math.floor((subtotal * 975) / 10_000 + 0.5);
+    this.snapshot = {
+      ...this.snapshot,
+      revision: this.snapshot.revision + 1,
+      cart: { ...this.snapshot.cart, lines, declinedComplimentary: declined },
+      quote: {
+        ...this.snapshot.quote,
+        lines: pricedLines,
+        subtotalCents: subtotal,
+        taxCents: tax,
+        totalCents: subtotal + tax,
+        complimentary: lines.some((l) => l.itemId === 'pizza_cheese')
+          ? [
+              {
+                ruleId: 'ranch',
+                label: 'Ranch',
+                quantity: declined.includes('ranch') ? 0 : 1,
+                declined: declined.includes('ranch'),
+                reasons: ['1 with the pizza'],
+              },
+            ]
+          : [],
+      },
+    };
+  }
+}
+
+let hub: FakeHub;
+let orders: OrderHub;
+beforeEach(() => {
+  hub = new FakeHub();
+  orders = new OrderHub(hub);
+});
+afterEach(() => {
+  delete (globalThis as { fetch?: unknown }).fetch;
+});
+
+function renderEntry(extra: Partial<React.ComponentProps<typeof OrderEntryScreen>> = {}) {
+  const onOrderChanged = vi.fn((next: OrderSnapshot) => {
+    rerender(next);
+  });
+  const onSent = vi.fn();
+  const onDiscarded = vi.fn();
+  const ui = (order: OrderSnapshot) => (
+    <ToastProvider>
+      <OrderEntryScreen
+        order={order}
+        menu={menu}
+        onOrderChanged={onOrderChanged}
+        onSent={onSent}
+        onDiscarded={onDiscarded}
+        {...extra}
+      />
+    </ToastProvider>
+  );
+  const result = render(ui(orders.snapshot));
+  const rerender = (order: OrderSnapshot) => {
+    result.rerender(ui(order));
+  };
+  return { ...result, onOrderChanged, onSent, onDiscarded };
+}
+
+const tile = (name: string | RegExp) => screen.getByRole('button', { name });
+const lastRevise = () =>
+  hub.callsTo('POST', REVISE).at(-1)?.body as
+    { expectedRevision: number; events: OrderEditEvent[] } | undefined;
+
+describe('order entry (M3-T07)', () => {
+  it('shows categories with F-keys and the first category items; a plain item goes straight on the ticket', async () => {
+    orders.install();
+    renderEntry();
+    const nav = screen.getByRole('navigation', { name: 'Categories' });
+    expect(within(nav).getByRole('button', { name: /Build Your Own Pizza/ })).toBeTruthy();
+    expect(within(nav).getByText('F1')).toBeTruthy();
+    fireEvent.click(within(nav).getByRole('button', { name: /Appetizers/ }));
+    fireEvent.click(tile(/Bread Sticks/));
+    await screen.findByText('Regular Bread Sticks');
+    const body = lastRevise();
+    expect(body?.expectedRevision).toBe(1);
+    expect(body?.events).toHaveLength(1);
+    expect(body?.events[0]).toMatchObject({
+      type: 'LineAdded',
+      line: { itemId: 'breadsticks', variantId: 'regular', quantity: 1, modifiers: [] },
+    });
+    expect(hub.callsTo('POST', REVISE)[0]?.headers['idempotency-key']).toBeTruthy();
+    const ticket = screen.getByRole('complementary', { name: 'Ticket' });
+    expect(within(ticket).getAllByText('$8.49').length).toBeGreaterThan(0);
+    expect(within(ticket).getByText('$9.32')).toBeTruthy(); // 849 + 83 tax
+  });
+
+  it('asks for options when the item has a group, and sends the chosen modifier', async () => {
+    orders.install();
+    renderEntry();
+    fireEvent.keyDown(window, { key: 'F3' }); // Appetizers
+    fireEvent.click(tile(/Buffalo Wings, 10 pc/));
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).getByRole('button', { name: /Regular \(sauced\)/ })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: /No sauce/ }));
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Add/ }));
+    await waitFor(() => {
+      expect(lastRevise()).toBeDefined();
+    });
+    expect(lastRevise()?.events[0]).toMatchObject({
+      type: 'LineAdded',
+      line: {
+        itemId: 'wings_10',
+        modifiers: [{ modifierId: 'wings_no_sauce', action: 'ADD', portion: 'WHOLE', quantity: 1 }],
+      },
+    });
+  });
+
+  it('changes quantity and removes a line from the line sheet', async () => {
+    orders.install();
+    renderEntry();
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    const line = await screen.findByRole('button', { name: /1 ×.*Bread Sticks/ });
+    fireEvent.click(line);
+    fireEvent.click(await screen.findByRole('button', { name: 'One more' }));
+    await waitFor(() => {
+      expect(lastRevise()?.events[0]).toMatchObject({ type: 'LineChanged', line: { quantity: 2 } });
+    });
+    expect(await screen.findByRole('button', { name: /2 ×.*Bread Sticks/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /2 ×.*Bread Sticks/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    await waitFor(() => {
+      expect(lastRevise()?.events[0]).toMatchObject({
+        type: 'LineVoided',
+        reason: 'removed before sending',
+      });
+    });
+    expect(await screen.findByText('Nothing on the ticket yet.')).toBeTruthy();
+  });
+
+  it('reloads the order when another terminal changed it first', async () => {
+    orders.install({ conflictOnce: true });
+    const { onOrderChanged } = renderEntry();
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    expect(await screen.findByText('This order changed on another terminal')).toBeTruthy();
+    expect(hub.callsTo('GET', `/v1/orders/${ORDER_ID}`)).toHaveLength(1);
+    expect(onOrderChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends: submit, then fire to the kitchen, then hands the numbered order back', async () => {
+    orders.install();
+    const { onSent } = renderEntry();
+    expect(screen.getByRole('button', { name: /Send to kitchen/ }).hasAttribute('disabled')).toBe(
+      true,
+    );
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    await screen.findByText('Regular Bread Sticks');
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledTimes(1);
+    });
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)[0]?.body).toEqual({
+      expectedRevision: 2,
+    });
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/fulfillment`)[0]?.body).toEqual({
+      expectedRevision: 3,
+      action: 'FIRE',
+    });
+    expect((onSent.mock.calls[0]?.[0] as OrderSnapshot).displayNumber).toBe(7);
+    expect(screen.getByText('Order #7 sent')).toBeTruthy();
+  });
+
+  it('asks before discarding a ticket with lines, and discards an empty one at once', async () => {
+    orders.install();
+    const { onDiscarded } = renderEntry();
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    await screen.findByText('Regular Bread Sticks');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    const confirm = await screen.findByRole('dialog');
+    expect(within(confirm).getByText(/1 line will be thrown away/)).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => {
+      expect(onDiscarded).toHaveBeenCalledTimes(1);
+    });
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/cancel`)[0]?.body).toMatchObject({
+      reason: 'discarded',
+    });
+  });
+
+  it('hands pizzas to the builder and adds what it returns; without a builder it says so', async () => {
+    orders.install();
+    const built: CartLine = {
+      lineId: 'l-built',
+      itemId: 'pizza_cheese',
+      variantId: 'large',
+      quantity: 1,
+      modifiers: [],
+    };
+    const buildPizza = vi.fn(() => Promise.resolve(built));
+    renderEntry({ buildPizza });
+    fireEvent.click(tile(/Cheese Pizza/));
+    await waitFor(() => {
+      expect(buildPizza).toHaveBeenCalledTimes(1);
+    });
+    await screen.findByText('Large Cheese Pizza');
+    expect(lastRevise()?.events[0]).toMatchObject({
+      type: 'LineAdded',
+      line: { lineId: 'l-built', itemId: 'pizza_cheese' },
+    });
+    // Free ranch arrives with the pizza and can be declined from the ticket.
+    fireEvent.click(await screen.findByRole('button', { name: 'No ranch' }));
+    await waitFor(() => {
+      expect(lastRevise()?.events[0]).toEqual({
+        type: 'ComplimentaryChanged',
+        ruleId: 'ranch',
+        declined: true,
+      });
+    });
+    expect(await screen.findByRole('button', { name: 'Add back' })).toBeTruthy();
+  });
+
+  it('without a builder, tapping a pizza only explains', async () => {
+    orders.install();
+    renderEntry();
+    fireEvent.click(tile(/Cheese Pizza/));
+    expect(await screen.findByText('The pizza builder arrives next')).toBeTruthy();
+    expect(hub.callsTo('POST', REVISE)).toHaveLength(0);
+  });
+});

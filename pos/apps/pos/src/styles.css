@@ -196,3 +196,144 @@ code {
     margin-left: 0;
   }
 }
+
+/* ---- order entry: categories | items | ticket (BLUEPRINT §13.3) ---- */
+.pos-entry {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr) 360px;
+  gap: var(--ui-gap);
+  height: 100%;
+  min-height: 0;
+}
+.pos-categories,
+.pos-items,
+.pos-ticket {
+  min-height: 0;
+  overflow: auto;
+}
+.pos-items {
+  padding-right: var(--ui-space-xs);
+}
+.pos-ticket {
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-surface-raised);
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm);
+}
+.pos-ticket-head {
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  border-bottom: 1px solid var(--ui-line);
+}
+.pos-ticket-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+}
+.pos-ticket-line {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) auto;
+  gap: var(--ui-space-sm);
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--ui-line);
+  padding: var(--ui-space-sm);
+  font: inherit;
+  color: inherit;
+}
+.pos-ticket-line small {
+  display: block;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+.pos-ticket-cents,
+.pos-ticket-totals dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pos-ticket-totals {
+  margin: 0;
+  padding: var(--ui-space-sm);
+  border-top: 2px solid var(--ui-line);
+}
+.pos-ticket-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ui-space-sm);
+  padding: 2px 0;
+}
+.pos-ticket-row dd {
+  margin: 0;
+}
+.pos-ticket-total {
+  font-size: var(--ui-text-xl);
+  font-weight: 700;
+  border-top: 1px solid var(--ui-line);
+  margin-top: var(--ui-space-xs);
+  padding-top: var(--ui-space-xs);
+}
+.pos-ticket-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--ui-gap);
+  padding-top: var(--ui-space-sm);
+}
+.pos-option-group {
+  margin-bottom: var(--ui-space-md);
+}
+.pos-option-group h3 {
+  margin: 0 0 var(--ui-space-xs);
+  font-size: var(--ui-text-md);
+}
+.pos-qty {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--ui-gap);
+  margin-bottom: var(--ui-space-md);
+}
+.pos-qty-value {
+  font-size: var(--ui-text-xl);
+  font-weight: 700;
+  min-width: 3ch;
+  text-align: center;
+}
+.pos-line-mods {
+  margin: var(--ui-space-sm) 0 0;
+  padding-left: var(--ui-space-lg);
+}
+@media (max-width: 1023px) {
+  .pos-entry {
+    grid-template-columns: 140px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .pos-ticket {
+    grid-column: 1 / -1;
+    max-height: 45vh;
+  }
+}
+@media (max-width: 599px) {
+  .pos-entry {
+    grid-template-columns: 1fr;
+  }
+  .pos-categories .ui-tile-grid {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    overflow-x: auto;
+  }
+}
+
+/* ---- pizza builder opens over the order screen ---- */
+.pos-builder-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: var(--ui-surface);
+  overflow: auto;
+}

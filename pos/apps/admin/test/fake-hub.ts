@@ -92,7 +92,17 @@ export class FakeHub {
         const key = `${method} ${url.split('?')[0] ?? url}`;
         const handler =
           this.routes.get(key) ?? (() => envelope(404, 'NOT_FOUND', `${key} not found`));
-        const res = handler(call);
+        // Fastify's JSON parser refuses an empty body sent as application/json; so does this hub.
+        const emptyJson =
+          (headers['content-type'] ?? '').includes('application/json') &&
+          (init?.body === undefined || init.body === '');
+        const res = emptyJson
+          ? envelope(
+              400,
+              'FST_ERR_CTP_EMPTY_JSON_BODY',
+              "Body cannot be empty when content-type is set to 'application/json'",
+            )
+          : handler(call);
         await Promise.resolve();
         return new Response(res.body === undefined ? null : JSON.stringify(res.body), {
           status: res.status,

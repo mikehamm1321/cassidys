@@ -99,6 +99,12 @@ export const AdjustmentRemovedSchema = z.object({
     z.object({ kind: z.literal('MANUAL') }),
   ]),
 });
+/** "No ranch": decline (or restore) a complimentary item the order earns (menu.complimentary). */
+export const ComplimentaryChangedSchema = z.object({
+  type: z.literal('ComplimentaryChanged'),
+  ruleId: MenuIdSchema,
+  declined: z.boolean(),
+});
 export const FulfillmentSetSchema = z.object({
   type: z.literal('FulfillmentSet'),
   fulfillment: FulfillmentSchema,
@@ -137,6 +143,7 @@ export const OrderEditEventSchema = z.discriminatedUnion('type', [
   LineVoidedSchema,
   AdjustmentAppliedSchema,
   AdjustmentRemovedSchema,
+  ComplimentaryChangedSchema,
   FulfillmentSetSchema,
 ]);
 export type OrderEditEvent = z.infer<typeof OrderEditEventSchema>;

@@ -41,7 +41,9 @@ export interface RequestInit {
   headers?: Record<string, string>;
 }
 
-const JSON_HEADERS = { 'content-type': 'application/json', accept: 'application/json' };
+const ACCEPT_JSON = { accept: 'application/json' };
+// Fastify rejects an empty body sent as application/json, so the type is set only with a body.
+const SEND_JSON = { 'content-type': 'application/json' };
 
 /** Routes whose 401 means "wrong credentials", not "your session ended". */
 const CREDENTIAL_ROUTES = ['/v1/auth/pin', '/v1/devices/register'];
@@ -74,7 +76,12 @@ function toApiError(response: Response, body: unknown): ApiError {
 }
 
 export async function request<T>(method: string, url: string, init: RequestInit = {}): Promise<T> {
-  const headers: Record<string, string> = { ...JSON_HEADERS, ...authHeaders(), ...init.headers };
+  const headers: Record<string, string> = {
+    ...ACCEPT_JSON,
+    ...(init.body === undefined ? {} : SEND_JSON),
+    ...authHeaders(),
+    ...init.headers,
+  };
   if (init.idempotent === true) headers['idempotency-key'] = idempotencyKey();
   let response: Response;
   try {

@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MinimalWebSocket } from '@cassidys/realtime';
+import { openOrdersFeed } from '../src/api/realtime';
+import { FakeHub } from './fake-hub';
+
+/** Just enough of a WebSocket for the client: we drive messages by hand. */
+type Listener = (ev: unknown) => void;
+
+class FakeSocket implements MinimalWebSocket {
+  readyState = 0;
+  readonly sent: string[] = [];
+  private readonly listeners = new Map<string, Set<Listener>>();
+  constructor(readonly url: string) {}
+  addEventListener(type: 'open' | 'error', listener: () => void): void;
+  addEventListener(type: 'close', listener: (ev: { code: number; reason: string }) => void): void;
+  addEventListener(type: 'message', listener: (ev: { data: unknown }) => void): void;
+  addEventListener(type: string, listener: (ev: never) => void): void {
+    const set = this.listeners.get(type) ?? new Set<Listener>();
+    set.add(listener as Listener);
+    this.listeners.set(type, set);
+  }
+  send(data: string): void {
+    this.sent.push(data);
+  }
+  close(code?: number, reason?: string): void {
+    this.readyState = 3;
+    this.emit('close', { code: code ?? 1000, reason: reason ?? '' });
+  }
+  open(): void {
+    this.readyState = 1;
+    this.emit('open', {});
+  }
+  message(payload: unknown): void {
+    this.emit('message', { data: JSON.stringify(payload) });
+  }
+  private emit(type: string, ev: unknown): void {
+    for (const fn of this.listeners.get(type) ?? []) fn(ev);
+  }
+}
+
+let hub: FakeHub;
+beforeEach(() => {
+  hub = new FakeHub();
+  localStorage.setItem('cassidys.pos.deviceToken', 'dev-device');
+  sessionStorage.setItem('cassidys.pos.staffToken', 'dev-staff');
+});
+afterEach(() => {
+  delete (globalThis as { fetch?: unknown }).fetch;
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+describe('orders feed (M3-T12 client)', () => {
+  it('mints a ticket, connects to ws(s)://host/v1/ws?ticket=…, subscribes to its location and reports order events', async () => {
+    hub
+      .on('POST', '/v1/auth/ws-ticket', {
+        status: 201,
+        body: { ticket: 't1', expiresAt: 'x', path: '/v1/ws?ticket=t1' },
+      })
+      .install();
+    const sockets: FakeSocket[] = [];
+    const onEvent = vi.fn();
+    const feed = openOrdersFeed({
+      locationId: 'loc_hub',
+      origin: 'https://hub.local:4443',
+      onEvent,
+      createSocket: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+    });
+    await vi.waitFor(() => {
+      expect(sockets).toHaveLength(1);
+    });
+    const socket = sockets[0]!;
+    expect(socket.url).toBe('wss://hub.local:4443/v1/ws?ticket=t1');
+    const ticketCall = hub.callsTo('POST', '/v1/auth/ws-ticket')[0];
+    expect(ticketCall?.headers['x-device-token']).toBe('dev-device');
+    expect(ticketCall?.headers['authorization']).toBe('Bearer dev-staff');
+    expect(ticketCall?.headers['content-type']).toBeUndefined();
+
+    socket.open();
+    socket.message({ type: 'hello', epoch: 'e1', serverTime: '2026-11-07T19:00:00.000Z' });
+    await vi.waitFor(() => {
+      expect(socket.sent.length).toBeGreaterThan(0);
+    });
+    expect(JSON.parse(socket.sent[0] ?? '{}')).toMatchObject({
+      type: 'subscribe',
+      topics: ['orders.loc_hub'],
+    });
+    socket.message({ type: 'subscribed', topic: 'orders.loc_hub', epoch: 'e1', seq: 0 });
+    socket.message({
+      type: 'event',
+      topic: 'orders.loc_hub',
+      epoch: 'e1',
+      seq: 1,
+      eventType: 'order.revised',
+      payload: {
+        orderId: 'o1',
+        revision: 3,
+        fulfillmentStatus: 'ACCEPTED',
+        totalCents: 1234,
+        displayNumber: 5,
+      },
+      ts: '2026-11-07T19:00:01.000Z',
+    });
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(onEvent.mock.calls[0]?.[1]).toEqual({
+      orderId: 'o1',
+      revision: 3,
+      fulfillmentStatus: 'ACCEPTED',
+      totalCents: 1234,
+      displayNumber: 5,
+    });
+    feed.close();
+  });
+});

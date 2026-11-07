@@ -4,7 +4,7 @@ import {
   ApiError,
   createDraftOrder,
   describeError,
-  type DraftOrder,
+  type OrderSnapshot,
   type FulfillmentInput,
 } from '../api';
 import { ScheduleSheet } from './ScheduleSheet';
@@ -29,7 +29,7 @@ const CHOICES: readonly ChoiceSpec[] = [
 
 export interface OrderTypeScreenProps {
   hubState: StatusState;
-  onCreated: (order: DraftOrder) => void;
+  onCreated: (order: OrderSnapshot) => void;
 }
 
 /**

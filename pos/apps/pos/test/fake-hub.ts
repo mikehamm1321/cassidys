@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { cassidysMenu } from '@cassidys/testing';
 
 /**
  * A scripted `fetch` standing in for the hub API (adapted from the admin
@@ -85,7 +86,22 @@ export function draftSnapshot(fulfillment: Record<string, unknown>, revision = 1
     menuVersionId: '00000000-0000-7000-8000-000000000002',
     pricedAt: '2026-11-06T18:00:00.000Z',
     submittedAt: null,
-    quote: { ok: true, subtotalCents: 0, taxCents: 0, totalCents: 0, lines: [], adjustments: [] },
+    quote: {
+      ok: true,
+      lines: [],
+      adjustments: [],
+      fees: [],
+      taxes: [],
+      subtotalCents: 0,
+      discountCents: 0,
+      feeCents: 0,
+      taxCents: 0,
+      totalCents: 0,
+      explanation: [],
+      complimentary: [],
+      suggestions: [],
+      warnings: [],
+    },
     createdBy: { deviceId: 'd-test', employeeId: EMPLOYEE.id },
     createdAt: '2026-11-06T18:00:00.000Z',
     updatedAt: '2026-11-06T18:00:00.000Z',
@@ -112,7 +128,7 @@ export class FakeHub {
         body: {
           menuVersionId: '00000000-0000-7000-8000-000000000002',
           version: 2,
-          document: { name: "Cassidy's Pizza · Test St", status: 'placeholder' },
+          document: cassidysMenu('loc_hub'),
         },
       })
       .on('GET', '/v1/auth/employees', { status: 200, body: { employees: [EMPLOYEE, CASHIER] } })
@@ -154,7 +170,17 @@ export class FakeHub {
         const key = `${method} ${url.split('?')[0] ?? url}`;
         const handler =
           this.routes.get(key) ?? (() => envelope(404, 'NOT_FOUND', `${key} not found`));
-        const res = handler(call);
+        // Fastify's JSON parser refuses an empty body sent as application/json; so does this hub.
+        const emptyJson =
+          (headers['content-type'] ?? '').includes('application/json') &&
+          (init?.body === undefined || init.body === '');
+        const res = emptyJson
+          ? envelope(
+              400,
+              'FST_ERR_CTP_EMPTY_JSON_BODY',
+              "Body cannot be empty when content-type is set to 'application/json'",
+            )
+          : handler(call);
         await Promise.resolve();
         if (res.status === 0) throw new TypeError('Failed to fetch');
         return new Response(res.body === undefined ? null : JSON.stringify(res.body), {

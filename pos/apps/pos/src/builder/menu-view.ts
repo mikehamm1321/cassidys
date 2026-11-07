@@ -1,0 +1,135 @@
+import type {
+  MenuDocument,
+  MenuItem,
+  MenuModifier,
+  MenuModifierGroup,
+  MenuVariant,
+} from '@cassidys/contracts';
+
+/**
+ * Read-only lookups over the published menu for one builder session. Built
+ * once per (menu, item); everything the reducer and the screen need to answer
+ * "what can this pizza be?" lives here, so neither has to walk the document.
+ */
+export interface MenuView {
+  readonly menu: MenuDocument;
+  /** The pizza tapped on the item grid: the whole pizza, or the first section. */
+  readonly tappedItemId: string;
+  /** The build-your-own pizza: a split line's `itemId`, and what a plain section is. */
+  readonly baseItem: MenuItem;
+  readonly itemsById: ReadonlyMap<string, MenuItem>;
+  readonly groupsById: ReadonlyMap<string, MenuModifierGroup>;
+  readonly modifiersById: ReadonlyMap<string, MenuModifier>;
+  /** Pizzas with a recipe, in menu order; a section may be any of these that comes in the size. */
+  readonly specialties: readonly MenuItem[];
+  /** Sizes offered, from the base pizza's variants, in sort order. */
+  readonly sizes: readonly { sizeKey: string; name: string }[];
+  /** `portionModes` lets a whole-pizza topping sit on one half. */
+  readonly halvesAllowed: boolean;
+}
+
+export function buildMenuView(menu: MenuDocument, item: MenuItem): MenuView {
+  const itemsById = new Map(menu.items.map((i) => [i.id, i]));
+  const groupsById = new Map(menu.modifierGroups.map((g) => [g.id, g]));
+  const modifiersById = new Map(menu.modifiers.map((m) => [m.id, m]));
+  const baseItem = findBaseItem(menu, item);
+  const specialties = menu.items.filter(
+    (i) => i.kind === 'PIZZA' && i.recipe !== undefined && i.active && i.available,
+  );
+  const sizes = [...baseItem.variants]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((v) => ({ sizeKey: v.sizeKey, name: v.name }));
+  const modes = menu.policies.portionModes;
+  return {
+    menu,
+    tappedItemId: item.id,
+    baseItem,
+    itemsById,
+    groupsById,
+    modifiersById,
+    specialties,
+    sizes,
+    halvesAllowed: modes.includes('LEFT') && modes.includes('RIGHT'),
+  };
+}
+
+/** The pizza without a recipe that shares this item's option groups (Cassidy's: `pizza_cheese`). */
+function findBaseItem(menu: MenuDocument, item: MenuItem): MenuItem {
+  if (item.recipe === undefined) return item;
+  const candidates = menu.items.filter(
+    (i) => i.kind === 'PIZZA' && i.recipe === undefined && i.active,
+  );
+  const sameGroups = candidates.find(
+    (c) =>
+      c.modifierGroupIds.length === item.modifierGroupIds.length &&
+      c.modifierGroupIds.every((g) => item.modifierGroupIds.includes(g)),
+  );
+  return sameGroups ?? candidates[0] ?? item;
+}
+
+export function itemOf(view: MenuView, itemId: string): MenuItem {
+  return view.itemsById.get(itemId) ?? view.baseItem;
+}
+
+export function variantFor(item: MenuItem, sizeKey: string): MenuVariant | undefined {
+  return item.variants.find((v) => v.sizeKey === sizeKey);
+}
+
+export function hasSize(item: MenuItem, sizeKey: string): boolean {
+  return variantFor(item, sizeKey) !== undefined;
+}
+
+/** Included toppings of a pizza (empty for build-your-own). */
+export function recipeOf(view: MenuView, itemId: string): ReadonlySet<string> {
+  return new Set(itemOf(view, itemId).recipe?.includedModifierIds ?? []);
+}
+
+export function groupsFor(view: MenuView, itemId: string): MenuModifierGroup[] {
+  return itemOf(view, itemId)
+    .modifierGroupIds.map((id) => view.groupsById.get(id))
+    .filter((g): g is MenuModifierGroup => g !== undefined)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** Crust, sauce, cheese…: chosen once for the whole pizza. */
+export function wholeGroupsFor(view: MenuView, itemId: string): MenuModifierGroup[] {
+  return groupsFor(view, itemId).filter((g) => !g.portionable);
+}
+
+/** Toppings: may go on a section or part of the pizza. */
+export function toppingGroupsFor(view: MenuView, itemId: string): MenuModifierGroup[] {
+  return groupsFor(view, itemId).filter((g) => g.portionable);
+}
+
+/** Modifiers of a group that are sold right now in this size, in group order. */
+export function modifiersIn(
+  view: MenuView,
+  group: MenuModifierGroup,
+  sizeKey: string,
+): MenuModifier[] {
+  return group.modifierIds
+    .map((id) => view.modifiersById.get(id))
+    .filter((m): m is MenuModifier => m !== undefined && m.active && offeredInSize(m, sizeKey));
+}
+
+export function offeredInSize(modifier: MenuModifier, sizeKey: string): boolean {
+  return modifier.sizeKeys === undefined || modifier.sizeKeys.includes(sizeKey);
+}
+
+/** Display-only add-on for a size (the engine prices for real). */
+export function addOnCents(modifier: MenuModifier, sizeKey: string): number {
+  return modifier.pricesBySize[sizeKey] ?? modifier.defaultPriceCents;
+}
+
+export function modifierName(view: MenuView, modifierId: string): string {
+  return view.modifiersById.get(modifierId)?.name ?? modifierId;
+}
+
+export function itemName(view: MenuView, itemId: string): string {
+  return view.itemsById.get(itemId)?.name ?? itemId;
+}
+
+/** Every modifier id reachable from an item's groups; the engine rejects anything else. */
+export function allowedModifierIds(view: MenuView, itemId: string): ReadonlySet<string> {
+  return new Set(groupsFor(view, itemId).flatMap((g) => g.modifierIds));
+}

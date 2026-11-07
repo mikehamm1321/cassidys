@@ -1,0 +1,66 @@
+import type { WsEvent } from '@cassidys/contracts';
+import { RealtimeClient, type WebSocketFactory } from '@cassidys/realtime';
+import { request } from './request';
+
+/** What the hub puts on `orders.<locationId>` for order.created / order.revised. */
+export interface OrderFeedPayload {
+  orderId: string;
+  revision: number;
+  fulfillmentStatus: string;
+  totalCents: number;
+  displayNumber: number | null;
+}
+
+export interface OrdersFeedOptions {
+  locationId: string;
+  onEvent: (event: WsEvent, payload: OrderFeedPayload) => void;
+  onStatus?: (status: 'idle' | 'connecting' | 'open' | 'closed') => void;
+  /** Tests inject a fake socket. */
+  createSocket?: WebSocketFactory;
+  /** Base for the socket URL; defaults to this page's origin. */
+  origin?: string;
+}
+
+function socketUrl(origin: string, path: string): string {
+  const base = new URL(origin);
+  base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
+  base.pathname = path;
+  base.search = '';
+  return base.toString();
+}
+
+/** Mint a single-use ticket (POST /v1/auth/ws-ticket) and turn it into the socket URL. */
+async function ticketedUrl(origin: string): Promise<string> {
+  const res = await request<{ ticket: string; path: string }>('POST', '/v1/auth/ws-ticket');
+  const url = socketUrl(origin, '/v1/ws');
+  return `${url}?ticket=${encodeURIComponent(res.ticket)}`;
+}
+
+/**
+ * Live order updates for this location (M3-T12). Every (re)connection fetches
+ * a fresh ticket; the payload is small, so screens refetch the order they
+ * care about over REST when its revision moved on.
+ */
+export function openOrdersFeed(options: OrdersFeedOptions): RealtimeClient {
+  const origin = options.origin ?? window.location.origin;
+  const client = new RealtimeClient({
+    url: () => ticketedUrl(origin),
+    reconnect: true,
+    ...(options.createSocket === undefined ? {} : { createSocket: options.createSocket }),
+    ...(options.onStatus === undefined ? {} : { onStatus: options.onStatus }),
+  });
+  client.subscribe(`orders.${options.locationId}`, (event) => {
+    const payload = event.payload as Partial<OrderFeedPayload> | undefined;
+    if (payload === undefined || typeof payload.orderId !== 'string') return;
+    options.onEvent(event, {
+      orderId: payload.orderId,
+      revision: typeof payload.revision === 'number' ? payload.revision : 0,
+      fulfillmentStatus:
+        typeof payload.fulfillmentStatus === 'string' ? payload.fulfillmentStatus : 'UNKNOWN',
+      totalCents: typeof payload.totalCents === 'number' ? payload.totalCents : 0,
+      displayNumber: typeof payload.displayNumber === 'number' ? payload.displayNumber : null,
+    });
+  });
+  client.connect();
+  return client;
+}

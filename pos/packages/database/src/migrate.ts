@@ -82,6 +82,12 @@ export async function migrationStatus(
   return list.map((m) => ({ name: m.name, executedAt: m.executedAt }));
 }
 
+/** Names of migration files not yet applied to this database (empty when up to date). */
+export async function pendingMigrations(db: Db): Promise<string[]> {
+  const status = await migrationStatus(db);
+  return status.filter((m) => m.executedAt === undefined).map((m) => m.name);
+}
+
 /**
  * DEV ONLY: drop and recreate the public schema, then migrate. Callers must run
  * `assertDevDatabase` first. Used by `pnpm db:reset` and the test harness.

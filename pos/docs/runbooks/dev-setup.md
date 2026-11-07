@@ -98,7 +98,7 @@ docker compose -f infra/local/docker-compose.yml up -d
 
 That file defines one `postgres:17` container with user `cassidys`, password `cassidys`,
 databases `cassidys_dev` and `cassidys_test` on port 5432, data in a named Docker volume
-(`cassidys-pgdata`). Nothing else to configure; `pnpm db:migrate` then works. Docker Desktop
+(`cassidys-pgdata`). Nothing else to configure; `pnpm db:migrate` then works. Run it again after every pull that adds a migration file: the hub logs a warning at boot naming pending migrations but does not apply them (a missing table otherwise surfaces as a 500, as `order_counters` did at the first live submit). Docker Desktop
 needs WSL 2; on a machine without it, `wsl --install --no-distribution` from an elevated
 terminal, then restart Windows before the first Docker start.
 

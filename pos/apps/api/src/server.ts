@@ -1,4 +1,4 @@
-import { createDb } from '@cassidys/database';
+import { createDb, pendingMigrations } from '@cassidys/database';
 import { buildApp } from './app';
 import { ConfigError, loadConfig } from './config';
 
@@ -25,6 +25,19 @@ async function main(): Promise<void> {
     app.addHook('onClose', async () => {
       await db.destroy();
     });
+    // A schema behind the code fails per request (a missing table is a 500), so say so at boot.
+    // Applying is deliberate (`pnpm db:migrate`; see the dev-setup runbook), never automatic.
+    try {
+      const pending = await pendingMigrations(db);
+      if (pending.length > 0) {
+        app.log.warn(
+          { pending },
+          `${String(pending.length)} database migration(s) pending — run pnpm db:migrate`,
+        );
+      }
+    } catch (err) {
+      app.log.warn({ err }, 'could not check for pending migrations');
+    }
   }
 
   const shutdown = (signal: string): void => {

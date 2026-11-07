@@ -121,6 +121,29 @@ describe('order reducer (M3-T01, ADR-0005)', () => {
     );
   });
 
+  it('declines and restores a complimentary item without touching the lines', () => {
+    const s0 = initialOrderState(drafted);
+    const s1 = applyOrderEvent(s0, {
+      type: 'ComplimentaryChanged',
+      ruleId: 'ranch',
+      declined: true,
+    });
+    expect(s1.cart.declinedComplimentary).toEqual(['ranch']);
+    const s2 = applyOrderEvent(s1, {
+      type: 'ComplimentaryChanged',
+      ruleId: 'ranch',
+      declined: true,
+    });
+    expect(s2.cart.declinedComplimentary).toEqual(['ranch']);
+    const s3 = applyOrderEvent(s2, {
+      type: 'ComplimentaryChanged',
+      ruleId: 'ranch',
+      declined: false,
+    });
+    expect(s3.cart.declinedComplimentary).toEqual([]);
+    expect(s3.cart.lines).toEqual(s0.cart.lines);
+  });
+
   it('sets fulfillment, submits a draft once, and refuses edits after cancel', () => {
     const s0 = initialOrderState(drafted);
     const s1 = applyOrderEvent(s0, {

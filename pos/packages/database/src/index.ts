@@ -5,6 +5,7 @@ export { createDb, assertDevDatabase, ping, type Db, type DbOptions } from './db
 export {
   migrateToLatest,
   migrationStatus,
+  pendingMigrations,
   resetAndMigrate,
   createMigrator,
   type MigrationReport,
