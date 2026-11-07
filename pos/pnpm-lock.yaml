@@ -246,7 +246,11 @@ importers:
         specifier: ^4.0.0
         version: 4.10.2
 
-  packages/printing: {}
+  packages/printing:
+    dependencies:
+      '@cassidys/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/realtime:
     dependencies:

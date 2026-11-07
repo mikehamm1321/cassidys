@@ -97,7 +97,7 @@
 
 ### M4 — Kitchen printing, KDS and production
 - [x] M4-T01 — Production schema (group H): stations, routing rules (item/category → station), printers, print_jobs
-- [ ] M4-T02 — Ticket document model + layout rules from `escpos-printer` skill (halves, removals inverted, MODIFIED tickets, no prices on kitchen)
+- [~] M4-T02 — Ticket document model + layout rules from `escpos-printer` skill (halves, removals inverted, MODIFIED tickets, no prices on kitchen)
 - [ ] M4-T03 — Encoders: `escpos`, `star-line/starprnt`, `star-graphic` raster (bitmap render)
 - [ ] M4-T04 — Print spooler service (`services/hardware`): durable queue, TCP 9100 sender, Windows spooler RAW fallback, status polling, retry/backoff, idempotent job IDs
 - [ ] M4-T05 — Real-printer bring-up for each Cassidy's printer model (H-PROD not required; test bench)
@@ -208,6 +208,10 @@
 
 ## Session log
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
+
+### 2026-11-07 · Session 5 (in progress) · M4 printing · Codex as lead
+- T02 checkpoint: 18 initial red tests before implementation; now 20 printing tests and 15 reviewed text snapshots pass, plus typecheck/lint/format. Pure document model preserves scale-aware wrapping, existing hub labels, removals and critical notes, modified/reprint/cancel banners, complimentary changes; no money rendering or hardware I/O. Added workspace contracts dependency only. No UI changed; browser check applies when a preview/manager UI is added. Full ship gate next.
+- Plan T02: packages/printing document/layout types and pure kitchen formatter, 15 text snapshots plus emphasis, width and control-byte checks. Preserve portions and hub kitchen names, emphasize removals/allergies, diff only changed lines, print configured complimentary items without pricing. Then T03 encoders/manual research, T04 fake-printer spooler; real hardware waits Q-08 and routing remains configurable Q-16. Read current handoff, contract, progress, prompt, printing/testing/local-first skills and M4 blueprint. Existing untracked DebugReview remains untouched.
 
 ### 2026-11-07 · Session 4 · M3 close → M4 · Codex as lead
 - Final record: shipped M3-T15 138f768, M3-T16 b717530, M3 acceptance 3efa1b7 and M4-T01 9b824a0. Both code commits passed full check + format + secret scan; no push. Applied only additive migration 2026110701_production to local dev DB. Dev servers stopped. Next M4-T02 (15 ticket snapshots); hardware Q-08 and routing Q-16 remain open. No owner decision or pricing policy changed; DebugReview untouched.

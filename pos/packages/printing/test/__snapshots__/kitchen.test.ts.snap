@@ -1,0 +1,131 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`kitchen ticket layouts > 42 column overflow 1`] = `
+"PICKUP #42
+MAKE LINE
+SENT 18:05
+1x VERY LONG PIZZA NAME WITH PEPPERONI AND
+EXTRA MUSHROOMS"
+`;
+
+exports[`kitchen ticket layouts > ASCII and command sanitization 1`] = `
+"PICKUP #42
+MAKE LINE
+SENT 18:05
+1x Cafe "special" - 1/2 cheese @"
+`;
+
+exports[`kitchen ticket layouts > actions preserve hub labels 1`] = `
+"PICKUP #42
+MAKE LINE
+SENT 18:05
+1x LG CHEESE
+  WHOLE: LIGHT CHEESE
+  WHOLE: XTRA HAM
+  WHOLE: DOUBLE OLIVE
+  WHOLE: ON SIDE RANCH
+  WHOLE: SUB MUSHROOM"
+`;
+
+exports[`kitchen ticket layouts > complimentary from hub 1`] = `
+"PICKUP #42
+MAKE LINE
+SENT 18:05
+1x LG CHEESE
+3x RANCH (FREE)"
+`;
+
+exports[`kitchen ticket layouts > delivery promised time 1`] = `
+"DELIVERY #42
+MAKE LINE
+SENT 18:05
+PROMISED 18:30
+1x LG CHEESE"
+`;
+
+exports[`kitchen ticket layouts > dine in table 1`] = `
+"DINE-IN T4 #42
+MAKE LINE
+SENT 18:05
+1x LG CHEESE"
+`;
+
+exports[`kitchen ticket layouts > halves 1`] = `
+"PICKUP #42
+MAKE LINE
+SENT 18:05
+1x LG 1/2 COMBO / 1/2 CHEESE
+  LEFT: NO ONION
+  RIGHT: PEPPERONI"
+`;
+
+exports[`kitchen ticket layouts > modified only changed lines 1`] = `
+"*** MODIFIED ***
+PICKUP #42
+MAKE LINE
+SENT 18:05
+REMOVE 1x LG CHEESE
+ADD 2x LG CHEESE"
+`;
+
+exports[`kitchen ticket layouts > pickup 1`] = `
+"PICKUP #42
+MAKE LINE
+SENT 18:05
+1x LG CHEESE"
+`;
+
+exports[`kitchen ticket layouts > quantity and order note 1`] = `
+"PICKUP #42
+MAKE LINE
+SENT 18:05
+12x BREAD STICKS
+ORDER NOTE: Call on arrival"
+`;
+
+exports[`kitchen ticket layouts > quarters 1`] = `
+"PICKUP #42
+MAKE LINE
+SENT 18:05
+1x LG QUARTERS
+  QUARTER 1: HAM
+  QUARTER 2: OLIVE
+  QUARTER 3: MUSHROOM
+  QUARTER 4: PEPPERONI"
+`;
+
+exports[`kitchen ticket layouts > removal and allergy 1`] = `
+"PICKUP #42
+MAKE LINE
+SENT 18:05
+1x LG CHEESE
+  WHOLE: NO ONION
+  NOTE: ALLERGY: NUTS"
+`;
+
+exports[`kitchen ticket layouts > removed line 1`] = `
+"*** MODIFIED ***
+PICKUP #42
+MAKE LINE
+SENT 18:05
+REMOVE 1x LG CHEESE"
+`;
+
+exports[`kitchen ticket layouts > reprint 1`] = `
+"** REPRINT **
+PICKUP #42
+MAKE LINE
+SENT 18:05
+REASON: Paper damaged
+1x LG CHEESE"
+`;
+
+exports[`kitchen ticket layouts > thirds 1`] = `
+"PICKUP #42
+MAKE LINE
+SENT 18:05
+1x LG THIRDS
+  THIRD 1: HAM
+  THIRD 2: OLIVE
+  THIRD 3: MUSHROOM"
+`;
