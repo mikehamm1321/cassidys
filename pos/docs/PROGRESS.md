@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M4 (kitchen printing, KDS and production). M3 closed by self-review; M2 closed with owner-policy items still tracked.
-- **Current task:** M4-T06 routing: atomic order fire/revision/cancel → station production snapshots and print jobs, with configured backup selection. T02–T04 shipped; T05 waits for Q-08. No real printers configured.
-- **Last session:** 2026-11-07 (session 5): M4-T02 21e5e60; T03 b6877f4; T04a 26d07f6; T04b e90b565; T06 in final verification. Owner requested stopping after T06, then reviewing candidate skills before approval to install.
+- **Current task:** Build paused at owner's request after M4-T06 (245e02a). Next build task: M4-T07 receipt template from hub snapshots; payment integration remains gated M6. Then T08 print manager, T09 KDS, T10 scheduling, T11 promised times, T12 alerts. T05 waits for Q-08. Current non-build work: review/stage candidate skills; install only after owner approval.
+- **Last session:** 2026-11-07 (session 5): M4-T02 21e5e60; T03 b6877f4; T04a 26d07f6; T04b e90b565; T06 245e02a. Owner requested stopping after T06, then reviewing candidate skills before approval to install.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** M4-T01 full ship gate passed (9b824a0): `pnpm check`, format check, secret scan; 139 POS tests, 43 database tests, 18/18 boundaries. Pricing report 492/492 fixtures (134 verified), 79/79 rules. Docs-only follow-ups use ship with `--skip-check`.
+- **Verified:** M4-T06 full ship gate passed (245e02a): `pnpm check`, format check, secret scan; 139 POS, 60 database, 68 API, 34 hardware, 27 printing tests; 18/18 boundaries. Ticket snapshots and native Winspool fakes verified; no physical printer tested. Docs-only follow-ups use ship with `--skip-check`.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -18,7 +18,7 @@
 | M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
-| M4 | in progress (T01–T04 done; T06 in final verification; T05 blocked Q-08) | — |
+| M4 | in progress (T01–T04 and T06 done; T05 blocked Q-08; T07 next) | — |
 | M5 | not started | — |
 | M6 | not started | — |
 | M7 | not started | — |
@@ -103,7 +103,7 @@
 - [x] M4-T04a — Durable job store, per-printer claims, conservative crash recovery, TCP sender and fake-printer integration — 26d07f6
 - [x] M4-T04b — Windows RAW transport, status polling and worker entry point — e90b565
 - [!] M4-T05 — Real-printer bring-up for each Cassidy's printer model — Q-08 inventory required (H-PROD not required for test bench)
-- [~] M4-T06 — Routing: order fire → production tickets per station; reroute to backup printer
+- [x] M4-T06 — Routing: order fire → production tickets per station; reroute to backup printer — 245e02a
 - [ ] M4-T07 — Customer receipt template (prices, tax, payments, tip line, order number, promised time)
 - [ ] M4-T08 — Print manager UI: printers, status, test print, failed jobs, retry/reroute, reprint with reason (audit)
 - [ ] M4-T09 — KDS app: station queues, aging colors, bump/recall, MODIFIED flags, all-day counts, bump-bar keys
@@ -212,6 +212,7 @@
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
 
 ### 2026-11-07 · Session 5 (in progress) · M4 printing · Codex as lead
+- Build stopped as requested after T06 245e02a. Full gate green: database 60, API 68, hardware 34, printing 27, POS 139, boundaries 18/18. Next T07 receipts, then T08–T12. No dev servers running, no new migration after T01, no physical printers contacted; DebugReview untouched. New owner instruction: research Matt Pocock grill-me/to-tickets, Karpathy-style guidance, GSD and Impeccable/diagram; stage downloads outside active skill paths, compare against committed project rules, present exact recommendation/conflicts, and wait for approval before installing or changing instructions.
 - T06 checkpoint: atomic routing implemented; database/API scoped checks pass. Tests exercise multi-station/deduplicated rules, changed-only tickets, cancellations, backup selection, missing-route rollback, competing fire requests, audited reroute with narrower paper, and refusal to move uncertain jobs. Added removed-line/note-only and mid-transaction missing-printer rollback checks for final gate. HTTP test confirms actionable 409 and replay of a successful fire produces one ticket. Self-review: no client pricing, socket I/O, real config seeding or direct order mutation; full kitchen snapshots retain diff history. Database now depends on the pure printing package to persist documents atomically. No UI changed; HTTP + PostgreSQL verification applies. Owner redirected: finish T06, record stopping point, research/stage skills and wait for installation approval.
 - T04b shipped e90b565 through full gate. T06 plan: production persistence as a transaction participant in OrderStore; pure station routing/diff helpers; multi-station integration tests for fire, edits, cancel, duplicate revision, rollback and disabled/backup configuration. Full kitchen snapshots retained for reliable future diffs; only changed work prints on revisions. No physical devices or real routing defaults seeded. No configured stations preserves pre-M4 dev behavior; partially configured routing must reject missing destinations rather than lose lines. Manual uncertain-job reconciliation belongs to T08.
 - T04b checkpoint: 34 hardware tests pass, including eight native API-fake scenarios under one native harness test. TCP status fake covers sequential queries, paper-out/low, cover, offline, invalid replies and timeout; preflight holds/recovery, loop error/shutdown covered. Windows helper compiles locally without printer access. Local PowerShell policy disallowed scripts, so fixed C# executable is compiled with installed .NET Framework instead; no policy change. Self-review: no shell interpolation, payload logging, speculative Star queries or replay of uncertain writes. Health-to-UI remains T08/T12. Added existing tsx version for runnable worker. Full gate next.

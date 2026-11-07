@@ -1,6 +1,6 @@
 # Handoff: Cassidy's Pizza POS — where the build stands and how to continue
 
-**Updated:** 2026-11-07, end of session 4 (Codex continuing Fable's work).
+**Updated:** 2026-11-07, session 5 build stop (Codex continuing Fable's work).
 **For:** the next lead engineer (human or model) continuing from the blueprint with
 access to this folder. Everything here is also in the repo; this page is the map.
 
@@ -39,6 +39,13 @@ M10/M11** — do not act on it before then).
 - **M4-T01 done** (9b824a0): seven production tables, scoped references, durable jobs,
   dedupe/reprint constraints, append-only production events. Additive migration
   2026110701_production applied locally. No printers configured or contacted.
+- **M4-T02–T04 and T06 done:** layouts 21e5e60, encoders b6877f4, TCP queue 26d07f6,
+  Windows RAW/status worker e90b565, atomic routing and audited backup reroute 245e02a.
+  Latest gate: 60 database, 68 API, 34 hardware, 27 printing and 139 POS tests;
+  18/18 boundaries. Physical model compatibility/status remains Q-08/T05.
+- Owner paused the build after T06 to review additional skills. Candidates may be
+  downloaded to an inactive review folder; installation/instruction changes require
+  owner approval. PROGRESS records the review and final recommendation.
 - Final full gate green: 139 POS tests, 43 database tests, 18/18 boundaries. Pricing
   report 492 fixtures (134 verified), 79/79 rules. See PROGRESS session 4 and M3 acceptance
   for exact live evidence and limitations. Code commits used the full ship gate.
@@ -53,7 +60,7 @@ orders board on every terminal (realtime + 30 s poll) → lifecycle steps from t
 edit or cancel a sent order with a manager PIN → the hub down: keep ordering, queue,
 replay in order when it is back (`docs/runbooks/hub-failure.md`).
 
-Not built yet (by design, later milestones): printing and KDS (M4), customers and delivery
+Not built yet (by design, later milestones): receipts/print-manager UI and KDS (remaining M4), customers and delivery
 (M5), payments and cash (M6), AI phone (M7), online ordering (M8).
 
 ## 3. How to work here (the rules that bit us)
@@ -100,12 +107,15 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 ## 5. Next steps, in order (from PROGRESS "Current task")
 
-1. **M4-T02:** ticket document/layout model in packages/printing; 15 decoded-text
-   snapshot cases. Read escpos-printer and ADR-0006. Kitchen tickets contain no prices.
-2. **M4-T03/T04:** profile encoders and durable spooler. Database README describes
-   the new schema and UNKNOWN transport outcomes; raw TCP does not prove exactly-once paper.
-3. **M4-T05** real printer bring-up waits for Q-08 hardware inventory; **T06** routing
-   can use configurable Q-16 defaults. No addresses or actual routing were seeded.
+1. **Build paused by owner after T06.** Review candidate skills and wait for approval
+   to install; preserve existing project instructions as authoritative.
+2. **M4-T07 next:** receipt template from hub snapshots, no payment integration
+   without H-PAY. Then T08 print manager, T09 KDS, T10 scheduled fire, T11 promised
+   times, T12 visible printer alerts.
+3. **M4-T05** waits for Q-08 hardware inventory. T06 routing is implemented but no
+   addresses or actual routing were seeded (Q-16). Read database/hardware READMEs for
+   UNKNOWN outcomes, status opt-in and Windows helper setup. TCP cannot prove
+   exactly-once physical paper output.
 4. Carry the backlog: T-03 single-instance outbox pump (M10), Tile shortcut prop and
    StatusHeader wrapping, ADR-0008 cloud provider before M7. DebugReview remains M10.
 
@@ -157,8 +167,8 @@ Q-31 a topping on both halves (1.55 + 1.55 vs 3.10), Q-32 combos and deals.
 > shop, spending, scope) and log owner decisions in `docs/OPEN_QUESTIONS.md`; milestone
 > close is a self-review, the owner does not want sign-off questions. Use helper agents only
 > for narrow, file-scoped work you integrate and commit yourself. Keep progress on disk at
-> every step: context fills up. The next tasks are M4-T02 (ticket model/layout), M4-T03 (encoders),
-> M4-T04 (spooler), then the remaining M4 kitchen printing and KDS tasks. Leave
+> every step: context fills up. The build is paused after M4-T06 for a skill review.
+> Resume with M4-T07 receipts when the owner directs, then T08–T12. Leave
 > `docs/CassidysPOSDebugReview` for the M10 hardening phase. Before any realtime test, kill
 > stale hub processes (see HANDOFF §4). When you finish a task, say in plain language what
 > now works, what you checked, and what the owner still has to decide.
