@@ -1,0 +1,18 @@
+# ADR-0008: Cloud provider for the control plane
+
+- **Status:** Proposed (decide before M7)
+- **Date:** 2026-11-06
+- **Related tasks:** M7, M8-T01, M8-T02, M10-T04; owner question Q-19
+
+## Context
+The cloud control plane needs a managed PostgreSQL, a small always-on container or serverless host for the cloud API and the online storefront, object storage for encrypted backups, and a reachable HTTPS endpoint for Stripe webhooks and the AI phone agent. Until M7, nothing in the build depends on the cloud.
+
+## Decision
+Deferred. Candidates to evaluate in an M7 kickoff spike: Fly.io or Railway (simple containers plus Postgres), AWS (Lightsail or ECS plus RDS), or Supabase/Neon for Postgres with a separate container host. Criteria: monthly cost at Cassidy's scale, managed Postgres with point-in-time recovery, simple deploys from CI, a US region near the store, and no vendor lock-in in application code (Fastify and Postgres run anywhere).
+
+## Alternatives considered
+Listed above; none chosen yet.
+
+## Consequences
+- Until decided, `apps/cloud-api` and `infra/cloud` stay skeletons; the hub's sync service targets a generic HTTPS API defined in `packages/contracts`.
+- Spending on a provider is gate H-SPEND.
