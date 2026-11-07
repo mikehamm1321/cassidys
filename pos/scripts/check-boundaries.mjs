@@ -134,9 +134,16 @@ try {
   }
   let json = '';
   try {
+    // Call ESLint's JS entry directly: no shell needed, works the same on Windows and Unix.
     json = execFileSync(
-      'pnpm',
-      ['exec', 'eslint', '--format', 'json', '--no-warn-ignored', ...probes.map((p) => p.file)],
+      process.execPath,
+      [
+        join(root, 'node_modules/eslint/bin/eslint.js'),
+        '--format',
+        'json',
+        '--no-warn-ignored',
+        ...probes.map((p) => p.file),
+      ],
       {
         cwd: root,
         encoding: 'utf8',
