@@ -4,3 +4,5 @@ export const PACKAGE_NAME = '@cassidys/domain' as const;
 export * from './ports/index';
 
 export * from './money/index';
+
+export * from './orders/index';

@@ -167,6 +167,10 @@ importers:
         version: 4.23.15
 
   packages/domain:
+    dependencies:
+      '@cassidys/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       fast-check:
         specifier: ^4.10.2

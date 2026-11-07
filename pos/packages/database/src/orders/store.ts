@@ -1,0 +1,364 @@
+import {
+  OrderEventSchema,
+  OrderSnapshotSchema,
+  type FulfillmentStatus,
+  type OrderActor,
+  type OrderEvent,
+  type OrderEventBody,
+  type OrderSnapshot,
+  type OrderSummary,
+} from '@cassidys/contracts';
+import type { Clock, IdGen } from '@cassidys/domain';
+import type { Insertable, Transaction } from 'kysely';
+import type { Db } from '../db';
+import { OutboxQueue } from '../outbox/queue';
+import type { Database } from '../schema';
+
+export class OrderNotFoundError extends Error {
+  override readonly name = 'OrderNotFoundError';
+  constructor(readonly orderId: string) {
+    super(`Order ${orderId} not found`);
+  }
+}
+
+export class OrderRevisionConflictError extends Error {
+  override readonly name = 'OrderRevisionConflictError';
+  constructor(
+    readonly orderId: string,
+    readonly expectedRevision: number,
+    readonly actualRevision: number,
+  ) {
+    super(
+      `Order ${orderId} changed: expected revision ${expectedRevision}, found ${actualRevision}`,
+    );
+  }
+}
+
+/** One accepted change to an order: the events and the state they produced. */
+export interface OrderWrite {
+  /** State after the events; `snapshot.revision` is the revision being written. */
+  snapshot: OrderSnapshot;
+  events: readonly OrderEventBody[];
+  actor: OrderActor;
+  /** Device time of the change. */
+  occurredAt: Date;
+}
+
+export interface ListOrdersOptions {
+  statuses?: readonly FulfillmentStatus[];
+  limit?: number;
+}
+
+/** Realtime topic for a location's orders (BLUEPRINT §11.3). */
+export const ordersTopic = (locationId: string): string => `orders.${locationId}`;
+
+/**
+ * Event store + read model for orders (ADR-0005, M3-T01).
+ *
+ * Every write runs in one transaction: lock the `orders` row, check the
+ * expected revision, append the events (gapless `seq`), append the revision
+ * snapshot, rewrite the relational projection of the current revision, and
+ * enqueue an outbox event for the realtime hub. Pricing happens before the
+ * write (the caller folds events and prices the cart); the store never
+ * computes money.
+ */
+export class OrderStore {
+  constructor(
+    private readonly db: Db,
+    private readonly clock: Clock,
+    private readonly idGen: IdGen,
+  ) {}
+
+  async create(write: OrderWrite): Promise<OrderSnapshot> {
+    const { snapshot, events } = write;
+    if (snapshot.revision !== 1) throw new Error('A new order starts at revision 1');
+    if (events[0]?.type !== 'OrderDrafted') throw new Error('A new order starts with OrderDrafted');
+    return this.db.transaction().execute(async (trx) => {
+      const now = this.clock.now();
+      await trx
+        .insertInto('orders')
+        .values({
+          ...orderRow(snapshot, now),
+          created_device_id: write.actor.deviceId,
+          created_employee_id: write.actor.employeeId,
+          created_at: now,
+        })
+        .execute();
+      await this.appendRevision(trx, write, 1, now, 'order.created');
+      return snapshot;
+    });
+  }
+
+  /** Append a revision; throws OrderRevisionConflictError when `expectedRevision` is stale. */
+  async revise(
+    orderId: string,
+    expectedRevision: number,
+    write: OrderWrite,
+  ): Promise<OrderSnapshot> {
+    const { snapshot } = write;
+    if (snapshot.id !== orderId) throw new Error('Snapshot id does not match the order');
+    if (snapshot.revision !== expectedRevision + 1) {
+      throw new Error(`Snapshot revision must be ${expectedRevision + 1}`);
+    }
+    return this.db.transaction().execute(async (trx) => {
+      const current = await trx
+        .selectFrom('orders')
+        .select(['revision'])
+        .where('id', '=', orderId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (current === undefined) throw new OrderNotFoundError(orderId);
+      if (current.revision !== expectedRevision) {
+        throw new OrderRevisionConflictError(orderId, expectedRevision, current.revision);
+      }
+      const last = await trx
+        .selectFrom('order_events')
+        .select(({ fn }) => fn.max<number | null>('seq').as('seq'))
+        .where('order_id', '=', orderId)
+        .executeTakeFirst();
+      const now = this.clock.now();
+      await trx
+        .updateTable('orders')
+        .set(orderRow(snapshot, now))
+        .where('id', '=', orderId)
+        .execute();
+      await this.appendRevision(trx, write, (last?.seq ?? 0) + 1, now, 'order.revised');
+      return snapshot;
+    });
+  }
+
+  async get(orderId: string): Promise<OrderSnapshot | undefined> {
+    const row = await this.db
+      .selectFrom('orders')
+      .innerJoin('order_revisions', (join) =>
+        join
+          .onRef('order_revisions.order_id', '=', 'orders.id')
+          .onRef('order_revisions.revision', '=', 'orders.revision'),
+      )
+      .select('order_revisions.snapshot')
+      .where('orders.id', '=', orderId)
+      .executeTakeFirst();
+    return row === undefined ? undefined : OrderSnapshotSchema.parse(row.snapshot);
+  }
+
+  /** The full event stream, oldest first. */
+  async events(orderId: string): Promise<OrderEvent[]> {
+    const rows = await this.db
+      .selectFrom('order_events')
+      .selectAll()
+      .where('order_id', '=', orderId)
+      .orderBy('seq')
+      .execute();
+    return rows.map((r) =>
+      OrderEventSchema.parse({
+        eventId: r.id,
+        orderId: r.order_id,
+        locationId: r.location_id,
+        revision: r.revision,
+        seq: r.seq,
+        deviceId: r.device_id,
+        employeeId: r.employee_id,
+        occurredAt: r.occurred_at.toISOString(),
+        recordedAt: r.recorded_at.toISOString(),
+        event: r.payload,
+      }),
+    );
+  }
+
+  async list(locationId: string, options: ListOrdersOptions = {}): Promise<OrderSummary[]> {
+    let query = this.db
+      .selectFrom('orders')
+      .select((eb) => [
+        'id',
+        'revision',
+        'channel',
+        'fulfillment_type',
+        'fulfillment_status',
+        'payment_status',
+        'display_number',
+        'business_date',
+        'scheduled_at',
+        'total_cents',
+        'created_at',
+        'updated_at',
+        eb
+          .selectFrom('order_lines')
+          .whereRef('order_lines.order_id', '=', 'orders.id')
+          .select(({ fn }) => fn.countAll<number>().as('n'))
+          .as('line_count'),
+      ])
+      .where('location_id', '=', locationId)
+      .orderBy('updated_at', 'desc')
+      .limit(Math.min(options.limit ?? 100, 500));
+    if (options.statuses !== undefined && options.statuses.length > 0) {
+      query = query.where('fulfillment_status', 'in', [...options.statuses]);
+    }
+    const rows = await query.execute();
+    return rows.map((r) => ({
+      id: r.id,
+      revision: r.revision,
+      channel: r.channel as OrderSummary['channel'],
+      fulfillmentType: r.fulfillment_type as OrderSummary['fulfillmentType'],
+      fulfillmentStatus: r.fulfillment_status as FulfillmentStatus,
+      paymentStatus: r.payment_status as OrderSummary['paymentStatus'],
+      displayNumber: r.display_number,
+      businessDate: r.business_date,
+      scheduledAt: r.scheduled_at === null ? null : r.scheduled_at.toISOString(),
+      totalCents: r.total_cents,
+      lineCount: r.line_count ?? 0,
+      createdAt: r.created_at.toISOString(),
+      updatedAt: r.updated_at.toISOString(),
+    }));
+  }
+
+  private async appendRevision(
+    trx: Transaction<Database>,
+    write: OrderWrite,
+    firstSeq: number,
+    now: Date,
+    eventType: 'order.created' | 'order.revised',
+  ): Promise<void> {
+    const { snapshot, events, actor } = write;
+    await trx
+      .insertInto('order_events')
+      .values(
+        events.map((event, i) => ({
+          id: this.idGen.next(),
+          order_id: snapshot.id,
+          location_id: snapshot.locationId,
+          revision: snapshot.revision,
+          seq: firstSeq + i,
+          type: event.type,
+          payload: JSON.stringify(event),
+          device_id: actor.deviceId,
+          employee_id: actor.employeeId,
+          occurred_at: write.occurredAt,
+          recorded_at: now,
+        })),
+      )
+      .execute();
+    await trx
+      .insertInto('order_revisions')
+      .values({
+        order_id: snapshot.id,
+        revision: snapshot.revision,
+        snapshot: JSON.stringify(snapshot),
+        device_id: actor.deviceId,
+        employee_id: actor.employeeId,
+        created_at: now,
+      })
+      .execute();
+    await this.projectCurrent(trx, snapshot);
+    await OutboxQueue.enqueue(trx, {
+      id: this.idGen.next(),
+      locationId: snapshot.locationId,
+      topic: ordersTopic(snapshot.locationId),
+      eventType,
+      payload: {
+        orderId: snapshot.id,
+        revision: snapshot.revision,
+        fulfillmentStatus: snapshot.fulfillmentStatus,
+        totalCents: snapshot.quote.totalCents,
+        displayNumber: snapshot.displayNumber,
+      },
+    });
+  }
+
+  /** Rewrite the relational view of the current revision (lines, modifiers, adjustments). */
+  private async projectCurrent(trx: Transaction<Database>, snapshot: OrderSnapshot): Promise<void> {
+    const orderId = snapshot.id;
+    await trx.deleteFrom('order_adjustments').where('order_id', '=', orderId).execute();
+    await trx.deleteFrom('order_lines').where('order_id', '=', orderId).execute(); // cascades modifiers
+    const notes = new Map(snapshot.cart.lines.map((l) => [l.lineId, l.note]));
+    if (snapshot.quote.lines.length > 0) {
+      await trx
+        .insertInto('order_lines')
+        .values(
+          snapshot.quote.lines.map((line, sort) => ({
+            order_id: orderId,
+            line_id: line.lineId,
+            sort,
+            menu_item_id: line.itemId,
+            variant_id: line.variantId,
+            name_snapshot: line.itemName,
+            variant_name: line.variantName,
+            quantity: line.quantity,
+            unit_cents: line.unitCents,
+            extended_cents: line.extendedCents,
+            discount_cents: line.discountCents,
+            taxable_cents: line.taxableCents,
+            tax_category_id: line.taxCategoryId,
+            components: JSON.stringify(line.components),
+            kitchen: JSON.stringify(line.kitchen),
+            note: notes.get(line.lineId) ?? null,
+          })),
+        )
+        .execute();
+      const modifiers = snapshot.quote.lines.flatMap((line) =>
+        line.components
+          .filter((c) => c.modifierId !== undefined)
+          .map((c, seq) => ({
+            order_id: orderId,
+            line_id: line.lineId,
+            seq,
+            modifier_id: c.modifierId ?? '',
+            name_snapshot: c.label,
+            portion: c.portion ?? 'WHOLE',
+            action: c.action ?? 'ADD',
+            price_delta_cents: c.cents,
+          })),
+      );
+      if (modifiers.length > 0) {
+        await trx.insertInto('order_line_modifiers').values(modifiers).execute();
+      }
+    }
+    if (snapshot.quote.adjustments.length > 0) {
+      await trx
+        .insertInto('order_adjustments')
+        .values(
+          snapshot.quote.adjustments.map((a) => ({
+            order_id: orderId,
+            adjustment_id: a.id,
+            kind: a.kind,
+            label: a.label,
+            cents: a.cents,
+            line_ids: JSON.stringify(a.lineIds),
+            requires_manager: a.requiresManager,
+          })),
+        )
+        .execute();
+    }
+  }
+}
+
+type OrderRow = Omit<
+  Insertable<Database['orders']>,
+  'created_device_id' | 'created_employee_id' | 'created_at'
+>;
+
+function orderRow(snapshot: OrderSnapshot, now: Date): OrderRow {
+  return {
+    id: snapshot.id,
+    location_id: snapshot.locationId,
+    display_number: snapshot.displayNumber,
+    business_date: snapshot.businessDate,
+    channel: snapshot.channel,
+    fulfillment_type: snapshot.fulfillment.type,
+    fulfillment_status: snapshot.fulfillmentStatus,
+    payment_status: snapshot.paymentStatus,
+    customer_id: null,
+    scheduled_at:
+      snapshot.fulfillment.scheduledAt === undefined
+        ? null
+        : new Date(snapshot.fulfillment.scheduledAt),
+    promised_at: null,
+    revision: snapshot.revision,
+    menu_version_id: snapshot.menuVersionId,
+    subtotal_cents: snapshot.quote.subtotalCents,
+    discount_cents: snapshot.quote.discountCents,
+    fee_cents: snapshot.quote.feeCents,
+    tax_cents: snapshot.quote.taxCents,
+    total_cents: snapshot.quote.totalCents,
+    updated_at: now,
+  };
+}

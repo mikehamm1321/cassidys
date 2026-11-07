@@ -18,5 +18,8 @@
   },
   "devDependencies": {
     "fast-check": "^4.10.2"
+  },
+  "dependencies": {
+    "@cassidys/contracts": "workspace:*"
   }
 }

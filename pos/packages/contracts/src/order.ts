@@ -1,0 +1,218 @@
+import { z } from 'zod';
+import { CartLineSchema, CartSchema, PricingContextSchema } from './cart';
+import { MenuIdSchema } from './menu';
+import { QuoteOkSchema } from './quote';
+
+/**
+ * Orders (BLUEPRINT §8, ADR-0005). An order is an append-only stream of
+ * events; the hub folds them into a snapshot, prices the cart with the one
+ * pricing engine, and stores snapshot + totals per revision. Clients send
+ * events with `expectedRevision`; a stale revision is a 409.
+ */
+
+const ChannelSchema = PricingContextSchema.shape.channel;
+const FulfillmentTypeSchema = PricingContextSchema.shape.fulfillmentType;
+const IsoDateTime = z.iso.datetime({ offset: true });
+
+export const FulfillmentStatusSchema = z.enum([
+  'DRAFT',
+  'ACCEPTED',
+  'IN_PRODUCTION',
+  'READY',
+  'PICKED_UP',
+  'SERVED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'COMPLETED',
+  'CANCELLED',
+]);
+export type FulfillmentStatus = z.infer<typeof FulfillmentStatusSchema>;
+
+export const PaymentStatusSchema = z.enum([
+  'UNPAID',
+  'PARTIALLY_PAID',
+  'PAID',
+  'PARTIALLY_REFUNDED',
+  'REFUNDED',
+  'COMPED',
+  'DISPUTED',
+]);
+export type PaymentStatus = z.infer<typeof PaymentStatusSchema>;
+
+/** Who did it, from which device (§8.6). Employees arrive with M3-T02; null until then. */
+export const OrderActorSchema = z.object({
+  deviceId: z.string().min(1).max(64),
+  employeeId: z.string().min(1).max(64).nullable().default(null),
+});
+export type OrderActor = z.infer<typeof OrderActorSchema>;
+
+export const FulfillmentSchema = z.object({
+  type: FulfillmentTypeSchema,
+  /** Absent = as soon as possible. */
+  scheduledAt: IsoDateTime.optional(),
+  deliveryZoneId: MenuIdSchema.optional(),
+  tableNumber: z.string().min(1).max(16).optional(),
+  /** Order-level note for the kitchen or the counter ("call on arrival"). */
+  note: z.string().max(500).optional(),
+});
+export type Fulfillment = z.infer<typeof FulfillmentSchema>;
+
+/** A cart line inside an event always carries its id so later events can refer to it. */
+export const OrderLineInputSchema = CartLineSchema.required({ lineId: true });
+export type OrderLineInput = z.infer<typeof OrderLineInputSchema>;
+
+const ManualDiscountSchema = CartSchema.shape.manualDiscount.unwrap();
+
+// ---- Event bodies (what a client sends; the hub adds the envelope) ------------
+
+export const OrderDraftedSchema = z.object({
+  type: z.literal('OrderDrafted'),
+  channel: ChannelSchema,
+  fulfillment: FulfillmentSchema,
+  cart: CartSchema,
+});
+export const LineAddedSchema = z.object({
+  type: z.literal('LineAdded'),
+  line: OrderLineInputSchema,
+});
+export const LineChangedSchema = z.object({
+  type: z.literal('LineChanged'),
+  lineId: z.string().min(1).max(64),
+  line: OrderLineInputSchema,
+});
+export const LineVoidedSchema = z.object({
+  type: z.literal('LineVoided'),
+  lineId: z.string().min(1).max(64),
+  reason: z.string().min(1).max(200),
+});
+export const AdjustmentAppliedSchema = z.object({
+  type: z.literal('AdjustmentApplied'),
+  adjustment: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('COUPON'), code: z.string().min(1).max(32) }),
+    z.object({ kind: z.literal('MANUAL'), discount: ManualDiscountSchema }),
+  ]),
+});
+export const AdjustmentRemovedSchema = z.object({
+  type: z.literal('AdjustmentRemoved'),
+  adjustment: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('COUPON'), code: z.string().min(1).max(32) }),
+    z.object({ kind: z.literal('MANUAL') }),
+  ]),
+});
+export const FulfillmentSetSchema = z.object({
+  type: z.literal('FulfillmentSet'),
+  fulfillment: FulfillmentSchema,
+});
+export const OrderSubmittedSchema = z.object({ type: z.literal('OrderSubmitted') });
+export const OrderCancelledSchema = z.object({
+  type: z.literal('OrderCancelled'),
+  reason: z.string().min(1).max(200),
+});
+
+/** Events a terminal may send through POST /v1/orders/:id/revise (M3-T01). */
+export const OrderEditEventSchema = z.discriminatedUnion('type', [
+  LineAddedSchema,
+  LineChangedSchema,
+  LineVoidedSchema,
+  AdjustmentAppliedSchema,
+  AdjustmentRemovedSchema,
+  FulfillmentSetSchema,
+]);
+export type OrderEditEvent = z.infer<typeof OrderEditEventSchema>;
+
+/** Every order event body (§8.6 subset for M3-T01; payment and production events come later). */
+export const OrderEventBodySchema = z.discriminatedUnion('type', [
+  OrderDraftedSchema,
+  ...OrderEditEventSchema.options,
+  OrderSubmittedSchema,
+  OrderCancelledSchema,
+]);
+export type OrderEventBody = z.infer<typeof OrderEventBodySchema>;
+export type OrderEventType = OrderEventBody['type'];
+
+/** A stored event: body plus the hub's envelope (§8.6). */
+export const OrderEventSchema = z.object({
+  eventId: z.uuid(),
+  orderId: z.uuid(),
+  locationId: z.string().min(1),
+  /** Revision the event belongs to (all events of one revise call share it). */
+  revision: z.number().int().min(1),
+  /** Position in the order's stream, 1-based, gapless. */
+  seq: z.number().int().min(1),
+  deviceId: z.string().min(1),
+  employeeId: z.string().nullable(),
+  /** Device time. */
+  occurredAt: IsoDateTime,
+  /** Hub time. */
+  recordedAt: IsoDateTime,
+  event: OrderEventBodySchema,
+});
+export type OrderEvent = z.infer<typeof OrderEventSchema>;
+
+// ---- Snapshot (what GET /v1/orders/:id returns) -------------------------------
+
+export const OrderSnapshotSchema = z.object({
+  id: z.uuid(),
+  locationId: z.string().min(1),
+  revision: z.number().int().min(1),
+  channel: ChannelSchema,
+  fulfillment: FulfillmentSchema,
+  fulfillmentStatus: FulfillmentStatusSchema,
+  /** Derived from payments (§8.4); UNPAID until M6. */
+  paymentStatus: PaymentStatusSchema,
+  /** Allocated by the hub per business day (M3-T04); null until then. */
+  displayNumber: z.number().int().min(1).nullable(),
+  businessDate: z.iso.date().nullable(),
+  cart: CartSchema,
+  /** The menu version the cart was priced against; pinned for the order's life. */
+  menuVersionId: z.uuid(),
+  pricedAt: IsoDateTime,
+  quote: QuoteOkSchema,
+  createdBy: OrderActorSchema,
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type OrderSnapshot = z.infer<typeof OrderSnapshotSchema>;
+
+/** Row of GET /v1/orders (the open-orders board, M3-T14, reads this). */
+export const OrderSummarySchema = OrderSnapshotSchema.pick({
+  id: true,
+  revision: true,
+  channel: true,
+  fulfillmentStatus: true,
+  paymentStatus: true,
+  displayNumber: true,
+  businessDate: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  fulfillmentType: FulfillmentTypeSchema,
+  scheduledAt: IsoDateTime.nullable(),
+  totalCents: z.number().int(),
+  lineCount: z.number().int().min(0),
+});
+export type OrderSummary = z.infer<typeof OrderSummarySchema>;
+
+// ---- API bodies -----------------------------------------------------------------
+
+export const CreateOrderRequestSchema = z.object({
+  channel: ChannelSchema,
+  fulfillment: FulfillmentSchema,
+  cart: CartSchema.default({ lines: [], couponCodes: [] }),
+  actor: OrderActorSchema,
+  /** Device time of the action; the hub records its own time as well. */
+  occurredAt: IsoDateTime.optional(),
+  /** Pin a menu version (re-keying an order from another system); default: latest published. */
+  menuVersionId: z.uuid().optional(),
+  isFirstOrder: z.boolean().default(false),
+});
+export type CreateOrderRequest = z.infer<typeof CreateOrderRequestSchema>;
+
+export const ReviseOrderRequestSchema = z.object({
+  /** The revision the client last saw; anything else is a 409 ORDER_REVISION_CONFLICT. */
+  expectedRevision: z.number().int().min(1),
+  events: z.array(OrderEditEventSchema).min(1).max(50),
+  actor: OrderActorSchema,
+  occurredAt: IsoDateTime.optional(),
+});
+export type ReviseOrderRequest = z.infer<typeof ReviseOrderRequestSchema>;

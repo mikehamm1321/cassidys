@@ -112,7 +112,107 @@ export interface MenuVersionsTable {
   notes: string | null;
 }
 
+// ---- D. Orders (ADR-0005, M3-T01) ---------------------------------------------
+
+export interface OrdersTable {
+  id: string;
+  location_id: string;
+  display_number: number | null;
+  /** YYYY-MM-DD in the location's calendar (Q-14); null until allocated. */
+  business_date: ColumnType<string | null, string | null, string | null>;
+  channel: string;
+  fulfillment_type: string;
+  fulfillment_status: string;
+  payment_status: string;
+  customer_id: string | null;
+  scheduled_at: Timestamp | null;
+  promised_at: Timestamp | null;
+  /** Optimistic lock: the number of accepted revise calls, starting at 1. */
+  revision: number;
+  menu_version_id: string;
+  subtotal_cents: number;
+  discount_cents: number;
+  fee_cents: number;
+  tax_cents: number;
+  total_cents: number;
+  created_device_id: string;
+  created_employee_id: string | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface OrderRevisionsTable {
+  order_id: string;
+  revision: number;
+  /** OrderSnapshot as JSON. */
+  snapshot: JsonColumn;
+  device_id: string;
+  employee_id: string | null;
+  created_at: Timestamp;
+}
+
+export interface OrderEventsTable {
+  id: string;
+  order_id: string;
+  location_id: string;
+  revision: number;
+  seq: number;
+  type: string;
+  /** OrderEventBody as JSON. */
+  payload: JsonColumn;
+  device_id: string;
+  employee_id: string | null;
+  occurred_at: Timestamp;
+  recorded_at: Timestamp;
+}
+
+export interface OrderLinesTable {
+  order_id: string;
+  line_id: string;
+  sort: number;
+  menu_item_id: string;
+  variant_id: string;
+  name_snapshot: string;
+  variant_name: string;
+  quantity: number;
+  unit_cents: number;
+  extended_cents: number;
+  discount_cents: number;
+  taxable_cents: number;
+  tax_category_id: string;
+  components: JsonColumn;
+  kitchen: JsonColumn;
+  note: string | null;
+}
+
+export interface OrderLineModifiersTable {
+  order_id: string;
+  line_id: string;
+  seq: number;
+  modifier_id: string;
+  name_snapshot: string;
+  portion: string;
+  action: string;
+  price_delta_cents: number;
+}
+
+export interface OrderAdjustmentsTable {
+  order_id: string;
+  adjustment_id: string;
+  kind: string;
+  label: string;
+  cents: number;
+  line_ids: JsonColumn;
+  requires_manager: boolean;
+}
+
 export interface Database {
+  orders: OrdersTable;
+  order_revisions: OrderRevisionsTable;
+  order_events: OrderEventsTable;
+  order_lines: OrderLinesTable;
+  order_line_modifiers: OrderLineModifiersTable;
+  order_adjustments: OrderAdjustmentsTable;
   locations: LocationsTable;
   devices: DevicesTable;
   audit_logs: AuditLogsTable;

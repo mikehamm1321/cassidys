@@ -100,16 +100,20 @@ describe.skipIf(baseUrl === undefined)('PgIdempotencyStore + middleware against 
     const make = () => {
       const app = buildApp({ config, clock: fakeClock(), idGen: new SequenceIdGen(), db });
       let n = 0;
-      app.post('/v1/orders', { config: { idempotency: { scope } } }, async (_req, reply) => {
-        n++;
-        return reply.status(201).send({ orderId: `o-${n}` });
-      });
+      app.post(
+        '/v1/idempotency-probe',
+        { config: { idempotency: { scope } } },
+        async (_req, reply) => {
+          n++;
+          return reply.status(201).send({ orderId: `o-${n}` });
+        },
+      );
       return app;
     };
     const app1 = make();
     const first = await app1.inject({
       method: 'POST',
-      url: '/v1/orders',
+      url: '/v1/idempotency-probe',
       payload: { item: 'pizza_cheese' },
       headers: { 'idempotency-key': 'restart-1' },
     });
@@ -119,7 +123,7 @@ describe.skipIf(baseUrl === undefined)('PgIdempotencyStore + middleware against 
     const app2 = make();
     const replay = await app2.inject({
       method: 'POST',
-      url: '/v1/orders',
+      url: '/v1/idempotency-probe',
       payload: { item: 'pizza_cheese' },
       headers: { 'idempotency-key': 'restart-1' },
     });

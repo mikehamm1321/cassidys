@@ -5,3 +5,4 @@ export * from './ws';
 export * from './menu';
 export * from './cart';
 export * from './quote';
+export * from './order';
