@@ -93,7 +93,7 @@
 - [x] M3-T13 — Terminal outbox (IndexedDB) for hub-unreachable submits + "not sent" banner + replay (checked live: hub killed mid-order → restart → order arrived once)
 - [x] M3-T14 — Open orders board (filters: type, status, time); realtime refresh + 30 s fallback poll; lifecycle steps from the board (checked live with two terminals)
 - [x] M3-T15 — Shortcut audit: digits 1–99, focused Enter, quantity handoff and modal isolation; 139 POS tests and live 1024×768 check. Ctrl+P remains M6.
-- [ ] M3-T16 — Demo script `docs/milestones/M3-demo.md`
+- [x] M3-T16 — Demo script `docs/milestones/M3-demo.md`
 
 ### M4 — Kitchen printing, KDS and production
 - [ ] M4-T01 — Production schema (group H): stations, routing rules (item/category → station), printers, print_jobs
@@ -210,7 +210,7 @@
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
 
 ### 2026-11-07 · Session 4 (in progress) · M3 close → M4 · Codex as lead
-- Checkpoint: M3-T15 implemented test-first: initial 4 red tests, 1 builder regression, then 3 reviewer regressions reproduced and fixed. Final full check and scoped POS format/typecheck/lint passed (139 POS tests, 18/18 boundaries); 492/492 pricing fixtures (134 verified), 79/79 rules. No tests weakened. Shipping through the full gate next.
+- Checkpoint: M3-T15 implemented test-first: initial 4 red tests, 1 builder regression, then 3 reviewer regressions reproduced and fixed. Final full check and scoped POS format/typecheck/lint passed (139 POS tests, 18/18 boundaries); 492/492 pricing fixtures (134 verified), 79/79 rules. No tests weakened. Shipped 138f768 through the full gate (check + format + secret scan).
 - Live verification complete in the in-app Chromium browser at 1024×768 against one clean dev hub. #7: quantity 2 via Enter, $18.64; options quantity 3 and builder quantity 2, Ctrl+S isolation/Escape checked. #8: half Combination/half pepperoni Large, $34.29 + $3.34 = $37.63, one ranch. #9: offline added line + submit/fire (3 queued commands), browser reload, hub restart and sign-in replayed one visible order with two lines at $18.64. Owner Ready reached cashier board without refresh in 137 ms (one local observation, not p95). Cashier Ready was denied as expected. Saved screenshots in logs/m3-shortcuts.png and logs/m3-replay.png. Servers stopped after checks.
 - Tooling resolved: use host-accessible Vite bound to 127.0.0.1 (`pnpm --filter @cassidys/app-pos dev --host 127.0.0.1`) with approved host execution when the sandbox server is unreachable. In-app browser works; no Firefox restore needed. Browser reload while hub is down requires signing in again after restart; queue persists.
 - Delegation: read-only narrow review card `.agent-drafts/M3-shortcut-review.md`, reviewer found two concrete issues; lead fixes only, no helper edits or commits. No business decisions made.
