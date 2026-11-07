@@ -1,3 +1,4 @@
+import type { Permission } from '@cassidys/contracts';
 import { request } from './request';
 import { setDeviceToken, setStaffToken } from './session';
 
@@ -88,6 +89,28 @@ export async function restoreSession(): Promise<StaffSession> {
     permissions: res.permissions,
     idleTimeoutSeconds: res.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS,
   };
+}
+
+export interface ManagerApproval {
+  overrideId: string;
+  approvedBy: EmployeeSummary;
+  permission: Permission;
+  expiresAt: string;
+}
+
+/**
+ * POST /v1/auth/override: a manager's PIN approves one action for the signed-in
+ * cashier (BLUEPRINT §14, Q-07). The hub records who approved what and why; the
+ * id it answers is good for a single call that names the same permission.
+ */
+export function managerOverride(
+  pin: string,
+  permission: Permission,
+  reason: string,
+): Promise<ManagerApproval> {
+  return request<ManagerApproval>('POST', '/v1/auth/override', {
+    body: { pin, permission, reason },
+  });
 }
 
 export async function logout(): Promise<void> {

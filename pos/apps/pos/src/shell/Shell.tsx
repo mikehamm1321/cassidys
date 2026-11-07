@@ -111,8 +111,11 @@ export function Shell({ outbox }: ShellProps) {
   }, [refreshQueue, store]);
 
   // The order on screen is saved on the device, so a reload or a lock loses nothing.
+  // Leaving it returns to where it was opened from: the order-type screen, or the board.
+  const returnRef = useRef<'orderType' | 'board'>('orderType');
   const showOrder = useCallback(
-    (order: LocalOrder) => {
+    (order: LocalOrder, from?: 'orderType' | 'board') => {
+      if (from !== undefined) returnRef.current = from;
       setScreen({ kind: 'order', order });
       void storeRef.current?.saveOpenOrder(order);
       void refreshQueue(); // a change may have been queued rather than delivered
@@ -120,7 +123,8 @@ export function Shell({ outbox }: ShellProps) {
     [refreshQueue],
   );
   const leaveOrder = useCallback(() => {
-    setScreen({ kind: 'orderType' });
+    setScreen({ kind: returnRef.current });
+    returnRef.current = 'orderType';
     void storeRef.current?.saveOpenOrder(undefined);
   }, []);
   /** After sign-in: back to the order this terminal had open, else a new order. */
@@ -406,7 +410,9 @@ export function Shell({ outbox }: ShellProps) {
         ) : (
           <OrderTypeScreen
             client={client}
-            onCreated={showOrder}
+            onCreated={(order) => {
+              showOrder(order, 'orderType');
+            }}
             onOpenBoard={() => {
               setScreen({ kind: 'board' });
             }}
@@ -417,7 +423,9 @@ export function Shell({ outbox }: ShellProps) {
       body = (
         <OrdersBoard
           refreshKey={boardVersion}
-          onOpenDraft={showOrder}
+          onOpenOrder={(order) => {
+            showOrder(order, 'board');
+          }}
           onBack={() => {
             setScreen({ kind: 'orderType' });
           }}
@@ -454,6 +462,7 @@ export function Shell({ outbox }: ShellProps) {
             leaveOrder();
             void refreshQueue();
           }}
+          onDone={leaveOrder}
           onDiscarded={() => {
             leaveOrder();
             void refreshQueue();

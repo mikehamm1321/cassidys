@@ -404,6 +404,47 @@ describe('open orders board (M3-T14)', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     await screen.findByRole('heading', { name: 'What kind of order?' });
   });
+
+  it('opens a sent order from the board for editing and comes back to the board on Done', async () => {
+    const sentSnapshot = {
+      ...draftSnapshot({ type: 'PICKUP' }, 3),
+      fulfillmentStatus: 'IN_PRODUCTION',
+      displayNumber: 21,
+    };
+    hub
+      .on('GET', '/v1/orders', {
+        status: 200,
+        body: {
+          orders: [
+            {
+              id: ORDER_ID,
+              revision: 3,
+              channel: 'COUNTER',
+              fulfillmentStatus: 'IN_PRODUCTION',
+              paymentStatus: 'UNPAID',
+              displayNumber: 21,
+              businessDate: '2026-11-07',
+              createdAt: '2026-11-07T18:00:00.000Z',
+              updatedAt: '2026-11-07T18:05:00.000Z',
+              fulfillmentType: 'PICKUP',
+              scheduledAt: null,
+              totalCents: 0,
+              lineCount: 0,
+            },
+          ],
+        },
+      })
+      .on('GET', `/v1/orders/${ORDER_ID}`, { status: 200, body: sentSnapshot });
+    await signIn();
+    fireEvent.keyDown(window, { key: 'F9' });
+    fireEvent.click(await screen.findByRole('button', { name: /Order #21/ }));
+    const sheet = within(await screen.findByRole('dialog'));
+    fireEvent.click(await sheet.findByRole('button', { name: 'Edit order' }));
+    await screen.findByRole('button', { name: /Done/ });
+    expect(screen.getByText(/in the kitchen/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Done/ }));
+    await screen.findByRole('heading', { name: 'Open orders' });
+  });
 });
 
 describe('pizza builder over the shell', () => {

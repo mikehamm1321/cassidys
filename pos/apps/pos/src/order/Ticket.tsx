@@ -9,10 +9,15 @@ export interface TicketProps {
   order: LocalOrder;
   lines: TicketLineView[];
   busy: boolean;
+  /** The order was sent already: changes are revisions, Esc is Done, cancelling needs a reason. */
+  sent: boolean;
   onLine: (lineId: string) => void;
   onToggleComplimentary: (ruleId: string, declined: boolean) => void;
+  onNote: () => void;
   onSend: () => void;
+  onDone: () => void;
   onDiscard: () => void;
+  onCancelOrder: () => void;
 }
 
 const TYPE_LABEL: Readonly<Record<OrderSnapshot['fulfillment']['type'], string>> = {
@@ -22,37 +27,57 @@ const TYPE_LABEL: Readonly<Record<OrderSnapshot['fulfillment']['type'], string>>
   CATERING: 'Catering',
 };
 
+const STATUS_WORD: Readonly<Record<string, string>> = {
+  ACCEPTED: 'accepted',
+  IN_PRODUCTION: 'in the kitchen',
+  READY: 'ready',
+};
+
 /**
- * The always-visible right panel: lines, discounts, totals, free items, Send
- * and Discard. Prices come from the hub's snapshot; while a change waits in
- * the terminal outbox the line shows without one and the totals step aside
- * (the terminal never prices, ADR-0004).
+ * The always-visible right panel: lines, discounts, totals, free items, the
+ * note, and the actions. Prices come from the hub's snapshot; while a change
+ * waits in the terminal outbox the line shows without one and the totals
+ * step aside (the terminal never prices, ADR-0004).
  */
 export function Ticket({
   order,
   lines,
   busy,
+  sent,
   onLine,
   onToggleComplimentary,
+  onNote,
   onSend,
+  onDone,
   onDiscard,
+  onCancelOrder,
 }: TicketProps) {
   const { fulfillment } = order;
   const confirmed = isConfirmed(order);
   const quote = order.snapshot?.quote;
+  const status = order.snapshot?.fulfillmentStatus;
   return (
     <aside className="pos-ticket" aria-label="Ticket">
       <header className="pos-ticket-head">
         <strong>{TYPE_LABEL[fulfillment.type]}</strong>
         {fulfillment.tableNumber !== undefined && <span> · table {fulfillment.tableNumber}</span>}
         {fulfillment.scheduledAt !== undefined && <span> · scheduled</span>}
+        {sent && status !== undefined && (
+          <span className="pos-ticket-sent"> · {STATUS_WORD[status] ?? status.toLowerCase()}</span>
+        )}
         {order.queued > 0 && (
           <span className="pos-ticket-pending" role="status">
             {' '}
             · {order.queued} {order.queued === 1 ? 'change' : 'changes'} waiting for the hub
           </span>
         )}
+        <Button variant="ghost" onClick={onNote} aria-label="Order note">
+          {fulfillment.note === undefined || fulfillment.note === '' ? 'Note' : 'Edit note'}
+        </Button>
       </header>
+      {fulfillment.note !== undefined && fulfillment.note !== '' && (
+        <p className="pos-ticket-note">“{fulfillment.note}”</p>
+      )}
       <ol className="pos-ticket-lines">
         {lines.length === 0 && <li className="pos-muted">Nothing on the ticket yet.</li>}
         {lines.map((line) => (
@@ -133,18 +158,31 @@ export function Ticket({
         </p>
       )}
       <div className="pos-ticket-actions">
-        <Button variant="danger" shortcut="Esc" disabled={busy} onClick={onDiscard}>
-          Discard
-        </Button>
-        <Button
-          size="lg"
-          shortcut="Ctrl+S"
-          loading={busy}
-          disabled={lines.length === 0}
-          onClick={onSend}
-        >
-          Send to kitchen
-        </Button>
+        {sent ? (
+          <>
+            <Button variant="danger" disabled={busy} onClick={onCancelOrder}>
+              Cancel order
+            </Button>
+            <Button size="lg" shortcut="Esc" loading={busy} onClick={onDone}>
+              Done
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="danger" shortcut="Esc" disabled={busy} onClick={onDiscard}>
+              Discard
+            </Button>
+            <Button
+              size="lg"
+              shortcut="Ctrl+S"
+              loading={busy}
+              disabled={lines.length === 0}
+              onClick={onSend}
+            >
+              Send to kitchen
+            </Button>
+          </>
+        )}
       </div>
     </aside>
   );

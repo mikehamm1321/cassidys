@@ -13,10 +13,11 @@ export {
   employeesForPicker,
   loginWithPin,
   logout,
+  managerOverride,
   pairDevice,
   restoreSession,
 } from './auth';
-export type { EmployeeSummary, StaffSession } from './auth';
+export type { EmployeeSummary, ManagerApproval, StaffSession } from './auth';
 export {
   cancelOrder,
   createDraftOrder,

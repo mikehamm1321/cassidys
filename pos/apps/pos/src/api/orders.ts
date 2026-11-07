@@ -103,15 +103,16 @@ export async function listOrders(options: ListOrdersOptions = {}): Promise<Order
   return res.orders;
 }
 
-/** POST /v1/orders/:id/cancel. Discarding a draft needs no special permission. */
+/** POST /v1/orders/:id/cancel. Discarding a draft needs no special permission; past DRAFT a manager approves. */
 export async function cancelOrder(
   id: string,
   expectedRevision: number,
   reason: string,
+  overrideId?: string,
 ): Promise<void> {
   await request<OrderSnapshot>('POST', orderPath(id, '/cancel'), {
     idempotent: true,
-    body: { expectedRevision, reason },
+    body: { expectedRevision, reason, ...(overrideId === undefined ? {} : { overrideId }) },
   });
 }
 

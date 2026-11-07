@@ -44,7 +44,7 @@ export interface OrderClient {
   ): Promise<ApplyResult>;
   /** Submit, then FIRE unless the order is scheduled. */
   send(order: LocalOrder): Promise<SendResult>;
-  discard(order: LocalOrder, reason: string): Promise<void>;
+  discard(order: LocalOrder, reason: string, overrideId?: string): Promise<void>;
   reload(order: LocalOrder): Promise<LocalOrder>;
 }
 
@@ -206,7 +206,7 @@ export function createOrderClient(
       }
     },
 
-    async discard(order, reason) {
+    async discard(order, reason, overrideId) {
       // The hub never heard of it: dropping the queued calls is the whole cancellation.
       if (order.snapshot === undefined && order.queued > 0) {
         await store.removeOrder(order.id);
@@ -215,6 +215,7 @@ export function createOrderClient(
       const entry = entryFor(order.id, 'cancel', orderPath(order.id, '/cancel'), {
         expectedRevision: order.nextExpectedRevision,
         reason,
+        ...(overrideId === undefined ? {} : { overrideId }),
       });
       if (order.queued > 0) {
         await store.enqueue(entry);

@@ -18,10 +18,34 @@ class OrderHub {
   constructor(readonly hub: FakeHub) {
     this.snapshot = draftSnapshot({ type: 'PICKUP' }) as unknown as OrderSnapshot;
   }
-  install(options: { conflictOnce?: boolean } = {}): void {
+  install(options: { conflictOnce?: boolean; managerFor?: 'LineVoided' | 'cancel' } = {}): void {
     let conflict = options.conflictOnce === true;
+    const needsManager = (call: { body: unknown }, what: 'LineVoided' | 'cancel') => {
+      const body = call.body as { overrideId?: string; events?: OrderEditEvent[] };
+      if (options.managerFor !== what || body.overrideId === 'ov-1') return false;
+      return what === 'cancel' || (body.events ?? []).some((e) => e.type === 'LineVoided');
+    };
+    const managerRefusal = (permission: string) =>
+      envelope(403, 'PERMISSION_DENIED', 'A manager needs to approve this', {
+        details: { permission, overridable: true },
+      });
     this.hub
+      .on('POST', '/v1/auth/override', (call) => {
+        const body = call.body as { pin: string; permission: string; reason: string };
+        return body.pin === '9999'
+          ? {
+              status: 201,
+              body: {
+                overrideId: 'ov-1',
+                approvedBy: { id: 'e-mgr', displayName: 'Manager (dev)', roleId: 'MANAGER' },
+                permission: body.permission,
+                expiresAt: '2026-11-07T19:05:00.000Z',
+              },
+            }
+          : envelope(401, 'PIN_INVALID', 'Wrong PIN');
+      })
       .on('POST', REVISE, (call) => {
+        if (needsManager(call, 'LineVoided')) return managerRefusal('ORDER_VOID_SENT');
         if (conflict) {
           conflict = false;
           return envelope(409, 'ORDER_REVISION_CONFLICT', 'changed on another terminal', {
@@ -50,13 +74,18 @@ class OrderHub {
         };
         return { status: 200, body: this.snapshot };
       })
-      .on('POST', `/v1/orders/${ORDER_ID}/cancel`, () => ({
-        status: 200,
-        body: { ...this.snapshot, fulfillmentStatus: 'CANCELLED' },
-      }))
+      .on('POST', `/v1/orders/${ORDER_ID}/cancel`, (call) =>
+        needsManager(call, 'cancel')
+          ? managerRefusal('ORDER_CANCEL')
+          : { status: 200, body: { ...this.snapshot, fulfillmentStatus: 'CANCELLED' } },
+      )
       .install();
   }
   private apply(events: OrderEditEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'FulfillmentSet')
+        this.snapshot = { ...this.snapshot, fulfillment: e.fulfillment };
+    }
     let lines = [...this.snapshot.cart.lines];
     let declined = [...this.snapshot.cart.declinedComplimentary];
     for (const e of events) {
@@ -115,6 +144,7 @@ function renderEntry(extra: Partial<React.ComponentProps<typeof OrderEntryScreen
     rerender(next);
   });
   const onSent = vi.fn();
+  const onDone = vi.fn();
   const onDiscarded = vi.fn();
   const ui = (order: LocalOrder) => (
     <ToastProvider>
@@ -124,6 +154,7 @@ function renderEntry(extra: Partial<React.ComponentProps<typeof OrderEntryScreen
         client={client}
         onOrderChanged={onOrderChanged}
         onSent={onSent}
+        onDone={onDone}
         onDiscarded={onDiscarded}
         {...extra}
       />
@@ -133,8 +164,38 @@ function renderEntry(extra: Partial<React.ComponentProps<typeof OrderEntryScreen
   const rerender = (order: LocalOrder) => {
     result.rerender(ui(order));
   };
-  return { ...result, onOrderChanged, onSent, onDiscarded };
+  return { ...result, onOrderChanged, onSent, onDone, onDiscarded };
 }
+
+/** Puts a priced line on the stub's order and marks it sent to the kitchen. */
+function sentOrder(): void {
+  const line: CartLine = {
+    lineId: 'l-sent',
+    itemId: 'breadsticks',
+    variantId: 'regular',
+    quantity: 1,
+    modifiers: [],
+  };
+  orders.snapshot = {
+    ...orders.snapshot,
+    revision: 4,
+    fulfillmentStatus: 'IN_PRODUCTION',
+    displayNumber: 5,
+    cart: { ...orders.snapshot.cart, lines: [line] },
+    quote: {
+      ...orders.snapshot.quote,
+      lines: [pricedLine(menu, line, 849)],
+      subtotalCents: 849,
+      taxCents: 83,
+      totalCents: 932,
+    },
+  };
+}
+
+const pressPin = (dialog: HTMLElement, digits: string) => {
+  for (const d of digits) fireEvent.click(within(dialog).getByRole('button', { name: d }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
+};
 
 const tile = (name: string | RegExp) => screen.getByRole('button', { name });
 const lastRevise = () =>
@@ -327,6 +388,83 @@ describe('order entry (M3-T07)', () => {
     expect(kinds).toEqual(['revise', 'submit', 'fire']);
     // Nothing but the first revise attempt went to the hub while it was away.
     expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+  });
+
+  it('edits a sent order: Done instead of Send, and removing a line the kitchen has needs a manager PIN (M3-T11)', async () => {
+    sentOrder();
+    orders.install({ managerFor: 'LineVoided' });
+    const { onDone } = renderEntry();
+    expect(screen.getByRole('button', { name: /Done/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel order' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Send to kitchen/ })).toBeNull();
+    expect(screen.getByText(/in the kitchen/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /1 ×.*Bread Sticks/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    const approval = await screen.findByRole('dialog', { name: /Manager approval needed/ });
+    expect(within(approval).getByText(/remove Regular Bread Sticks/)).toBeTruthy();
+    pressPin(approval, '1111');
+    await within(approval).findByText('Wrong PIN. Try again.');
+    pressPin(approval, '9999');
+    await screen.findByText('Nothing on the ticket yet.');
+
+    const override = hub.callsTo('POST', '/v1/auth/override').at(-1);
+    expect(override?.body).toEqual({
+      pin: '9999',
+      permission: 'ORDER_VOID_SENT',
+      reason: 'remove Regular Bread Sticks',
+    });
+    const revises = hub.callsTo('POST', REVISE);
+    expect(revises).toHaveLength(2);
+    expect(revises[0]?.body).not.toHaveProperty('overrideId');
+    expect(revises[1]?.body).toMatchObject({
+      expectedRevision: 4,
+      overrideId: 'ov-1',
+      events: [{ type: 'LineVoided', lineId: 'l-sent', reason: 'removed after sending' }],
+    });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a sent order with a reason; past DRAFT the hub wants a manager, whose approval rides on the retry', async () => {
+    sentOrder();
+    orders.install({ managerFor: 'cancel' });
+    const { onDiscarded } = renderEntry();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel order' }));
+    const reasons = await screen.findByRole('dialog', { name: /Cancel order #5/ });
+    fireEvent.click(within(reasons).getByRole('button', { name: 'Duplicate order' }));
+    fireEvent.click(within(reasons).getByRole('button', { name: 'Cancel order' }));
+    const approval = await screen.findByRole('dialog', { name: /Manager approval needed/ });
+    pressPin(approval, '9999');
+    await waitFor(() => {
+      expect(onDiscarded).toHaveBeenCalledTimes(1);
+    });
+    const cancels = hub.callsTo('POST', `/v1/orders/${ORDER_ID}/cancel`);
+    expect(cancels).toHaveLength(2);
+    expect(cancels[1]?.body).toEqual({
+      expectedRevision: 4,
+      reason: 'Duplicate order',
+      overrideId: 'ov-1',
+    });
+    expect(hub.callsTo('POST', '/v1/auth/override')[0]?.body).toMatchObject({
+      permission: 'ORDER_CANCEL',
+      reason: 'cancel order #5: Duplicate order',
+    });
+  });
+
+  it('saves an order note as a FulfillmentSet revision and shows it on the ticket (M3-T10)', async () => {
+    orders.install();
+    renderEntry();
+    fireEvent.click(screen.getByRole('button', { name: 'Order note' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Order note' });
+    fireEvent.change(within(sheet).getByRole('textbox'), { target: { value: 'Call on arrival' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save note' }));
+    await screen.findByText('“Call on arrival”');
+    expect(lastRevise()?.events[0]).toEqual({
+      type: 'FulfillmentSet',
+      fulfillment: { type: 'PICKUP', note: 'Call on arrival' },
+    });
   });
 
   it('without a builder, tapping a pizza only explains', async () => {

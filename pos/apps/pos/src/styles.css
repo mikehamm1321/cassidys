@@ -445,3 +445,29 @@ code {
 .pos-order-type-more {
   margin-top: 16px;
 }
+
+/* Sent orders, notes and approvals (M3-T10/T11). */
+.pos-ticket-note {
+  margin: 0 0 8px;
+  font-style: italic;
+  opacity: 0.85;
+}
+.pos-ticket-head .ui-button {
+  margin-left: auto;
+}
+.pos-override-what {
+  margin: 0 0 12px;
+}
+.pos-field textarea {
+  width: 100%;
+  font: inherit;
+  padding: 8px;
+  border: 1px solid var(--ui-border, #c9c4bc);
+  border-radius: 8px;
+}
+.pos-ticket-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}

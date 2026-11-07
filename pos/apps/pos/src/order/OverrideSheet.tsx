@@ -1,0 +1,79 @@
+import { useState } from 'react';
+import type { Permission } from '@cassidys/contracts';
+import { PinPad, Sheet } from '@cassidys/ui';
+import { ApiError, describeError, managerOverride } from '../api';
+
+export interface OverrideSheetProps {
+  /** The permission the hub asked for (its 403 names it). */
+  permission: Permission;
+  /** What is being approved, in the cashier's words; recorded as the reason. */
+  what: string;
+  onApproved: (overrideId: string) => void;
+  onClose: () => void;
+}
+
+const PERMISSION_LABEL: Partial<Record<Permission, string>> = {
+  ORDER_VOID_SENT: 'remove an item the kitchen already has',
+  ORDER_CANCEL: 'cancel an order that was sent',
+  DISCOUNT_OVER_LIMIT: 'apply this discount',
+  REFUND: 'refund',
+};
+
+/**
+ * Manager override (BLUEPRINT §14, Q-07): a second PIN approves one action.
+ * The hub checks the PIN against every active employee, requires the
+ * approver to hold the permission, records who approved what and why, and
+ * answers an override id good for one call. The PIN never leaves the pad
+ * except in that one request.
+ */
+export function OverrideSheet({ permission, what, onApproved, onClose }: OverrideSheetProps) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const label = PERMISSION_LABEL[permission] ?? 'do this';
+
+  const submit = async (pin: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const approval = await managerOverride(pin, permission, what);
+      onApproved(approval.overrideId);
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.code === 'OVERRIDE_DENIED'
+          ? `${e.message}. Ask a manager.`
+          : describeError(e),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet open onClose={onClose} title="Manager approval needed" side="right">
+      <p className="pos-override-what">
+        A manager's PIN is needed to {label}: <strong>{what}</strong>.
+      </p>
+      <PinPad
+        label="Manager PIN"
+        submitLabel="Approve"
+        autoFocus
+        error={error}
+        disabled={busy}
+        onSubmit={(pin) => {
+          void submit(pin);
+        }}
+      />
+    </Sheet>
+  );
+}
+
+/** The permission a hub refusal can be overridden with, when it can. */
+export function overridable(error: unknown): Permission | undefined {
+  if (!(error instanceof ApiError) || error.status !== 403 || error.code !== 'PERMISSION_DENIED') {
+    return undefined;
+  }
+  const details = error.details as { permission?: unknown; overridable?: unknown } | undefined;
+  return details?.overridable === true && typeof details.permission === 'string'
+    ? (details.permission as Permission)
+    : undefined;
+}

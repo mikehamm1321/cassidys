@@ -12,6 +12,7 @@ import { money } from '../order/menuView';
 import { kitchenText } from '../order/ticketView';
 import type { LocalOrder } from '../outbox/types';
 import { localFromSnapshot } from '../sync';
+import { EDITABLE_STATUSES } from '@cassidys/domain';
 import { STATUS_LABEL, TYPE_LABEL, boardActions } from './actions';
 
 type StatusFilter = 'OPEN' | 'DRAFTS' | 'READY' | 'DONE' | 'CANCELLED' | 'ALL';
@@ -69,8 +70,8 @@ export interface OrdersBoardProps {
   refreshKey: number;
   /** Fallback refetch interval; tests shorten it. */
   pollMs?: number | undefined;
-  /** A draft tapped on the board opens in the order screen. */
-  onOpenDraft: (order: LocalOrder) => void;
+  /** An order the hub still lets staff edit (draft or sent) opens in the order screen. */
+  onOpenOrder: (order: LocalOrder) => void;
   onBack: () => void;
 }
 
@@ -84,7 +85,7 @@ export interface OrdersBoardProps {
 export function OrdersBoard({
   refreshKey,
   pollMs = BOARD_POLL_MS,
-  onOpenDraft,
+  onOpenOrder,
   onBack,
 }: OrdersBoardProps) {
   const toast = useToast();
@@ -278,16 +279,16 @@ export function OrdersBoard({
           title={`Order ${number(detail.summary.displayNumber)} · ${TYPE_LABEL[detail.summary.fulfillmentType]}`}
           actions={
             <>
-              {snapshot?.fulfillmentStatus === 'DRAFT' && (
+              {snapshot !== undefined && EDITABLE_STATUSES.includes(snapshot.fulfillmentStatus) && (
                 <Button
                   size="lg"
                   variant="secondary"
                   onClick={() => {
                     setDetail(null);
-                    onOpenDraft(localFromSnapshot(snapshot));
+                    onOpenOrder(localFromSnapshot(snapshot));
                   }}
                 >
-                  Open draft
+                  {snapshot.fulfillmentStatus === 'DRAFT' ? 'Open draft' : 'Edit order'}
                 </Button>
               )}
               {snapshot !== undefined &&

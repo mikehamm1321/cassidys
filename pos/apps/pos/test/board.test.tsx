@@ -46,15 +46,16 @@ const DONE = summary({
   fulfillmentStatus: 'PICKED_UP',
   totalCents: 800,
 });
+const COOKING = summary({
+  id: 'o-deliv',
+  displayNumber: 13,
+  fulfillmentType: 'DELIVERY',
+  fulfillmentStatus: 'IN_PRODUCTION',
+  totalCents: 2500,
+});
 const ORDERS: OrderSummary[] = [
   READY,
-  summary({
-    id: 'o-deliv',
-    displayNumber: 13,
-    fulfillmentType: 'DELIVERY',
-    fulfillmentStatus: 'IN_PRODUCTION',
-    totalCents: 2500,
-  }),
+  COOKING,
   summary({
     id: 'o-later',
     displayNumber: 14,
@@ -114,17 +115,17 @@ afterEach(() => {
 });
 
 function renderBoard(refreshKey = 0, pollMs?: number) {
-  const onOpenDraft = vi.fn();
+  const onOpenOrder = vi.fn();
   const onBack = vi.fn();
   const ui = (key: number) => (
     <ToastProvider>
-      <OrdersBoard refreshKey={key} pollMs={pollMs} onOpenDraft={onOpenDraft} onBack={onBack} />
+      <OrdersBoard refreshKey={key} pollMs={pollMs} onOpenOrder={onOpenOrder} onBack={onBack} />
     </ToastProvider>
   );
   const result = render(ui(refreshKey));
   return {
     ...result,
-    onOpenDraft,
+    onOpenOrder,
     onBack,
     bump: (key: number) => {
       result.rerender(ui(key));
@@ -246,13 +247,13 @@ describe('open orders board (M3-T14)', () => {
     installList(hub);
     const draft = DRAFT;
     hub.on('GET', `/v1/orders/${draft.id}`, { status: 200, body: snapshotFor(draft) }).install();
-    const { onOpenDraft, onBack } = renderBoard();
+    const { onOpenOrder, onBack } = renderBoard();
     fireEvent.click(chip('Status', 'Drafts'));
     fireEvent.click(await screen.findByRole('button', { name: /Order —/ }));
     const sheet = within(await screen.findByRole('dialog'));
     fireEvent.click(await sheet.findByRole('button', { name: 'Open draft' }));
-    expect(onOpenDraft).toHaveBeenCalledTimes(1);
-    const opened = onOpenDraft.mock.calls[0]?.[0] as LocalOrder;
+    expect(onOpenOrder).toHaveBeenCalledTimes(1);
+    const opened = onOpenOrder.mock.calls[0]?.[0] as LocalOrder;
     expect(opened.id).toBe(draft.id);
     expect(opened.queued).toBe(0);
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -274,6 +275,21 @@ describe('open orders board (M3-T14)', () => {
         );
       },
       { timeout: 1500 },
+    );
+  });
+
+  it('offers Edit order for an order the kitchen has (M3-T11), opening it in the order screen', async () => {
+    installList(hub);
+    const cooking = COOKING;
+    hub
+      .on('GET', `/v1/orders/${cooking.id}`, { status: 200, body: snapshotFor(cooking) })
+      .install();
+    const { onOpenOrder } = renderBoard();
+    fireEvent.click(await screen.findByRole('button', { name: /Order #13/ }));
+    const sheet = within(await screen.findByRole('dialog'));
+    fireEvent.click(await sheet.findByRole('button', { name: 'Edit order' }));
+    expect((onOpenOrder.mock.calls[0]?.[0] as LocalOrder).snapshot?.fulfillmentStatus).toBe(
+      'IN_PRODUCTION',
     );
   });
 
