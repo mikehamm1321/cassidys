@@ -33,7 +33,7 @@ export class PrintSpooler {
       return true;
     }
     try {
-      await o.send(job.printer, bytes);
+      await o.send(job.printer, bytes, job.id);
     } catch (error) {
       const safe = error instanceof DeliveryError && error.phase === 'before-write';
       const status = safe ? (job.attempts < (o.maxAttempts ?? 5) ? 'QUEUED' : 'FAILED') : 'UNKNOWN';

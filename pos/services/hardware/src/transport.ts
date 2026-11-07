@@ -9,7 +9,11 @@ export class DeliveryError extends Error {
     this.name = 'DeliveryError';
   }
 }
-export type PrintSender = (printer: ClaimedPrintJob['printer'], bytes: Uint8Array) => Promise<void>;
+export type PrintSender = (
+  printer: ClaimedPrintJob['printer'],
+  bytes: Uint8Array,
+  jobId: string,
+) => Promise<void>;
 
 /** Completion means the socket accepted the bytes, not verified physical printing. */
 export const sendTcp: PrintSender = (printer, bytes) =>

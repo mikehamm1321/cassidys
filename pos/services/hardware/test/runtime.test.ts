@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { hardwareConfig, createHardwareSender, runWorkerLoop } from '../src/runtime';
+import { fakeClock } from '@cassidys/testing';
+import type { ClaimedPrintJob } from '@cassidys/database';
+const printer = {
+  id: 'p1',
+  transport: 'TCP',
+  profile: 'escpos',
+  host: '127.0.0.1',
+  port: 9100,
+} as ClaimedPrintJob['printer'];
+describe('hardware runtime', () => {
+  it('requires a database and location and validates opt-in status IDs', () => {
+    expect(() => hardwareConfig({})).toThrow();
+    expect(() =>
+      hardwareConfig({
+        DATABASE_URL: 'postgres://localhost/test',
+        LOCATION_ID: 'test',
+        HARDWARE_ESCPOS_STATUS_IDS: 'oops',
+      }),
+    ).toThrow();
+    expect(
+      hardwareConfig({ DATABASE_URL: 'postgres://localhost/test', LOCATION_ID: 'test' })
+        .escposStatusIds.size,
+    ).toBe(0);
+  });
+  it('holds paper-out jobs before sending and sends once after recovery', async () => {
+    let health = 'PAPER_OUT' as 'PAPER_OUT' | 'READY',
+      sends = 0;
+    const send = createHardwareSender({
+      escposStatusIds: new Set(['p1']),
+      probe: () => Promise.resolve(health),
+      tcp: () => {
+        sends++;
+        return Promise.resolve();
+      },
+    });
+    await expect(send(printer, new Uint8Array([1]), 'job')).rejects.toMatchObject({
+      phase: 'before-write',
+      code: 'PRINTER_PAPER_OUT',
+    });
+    expect(sends).toBe(0);
+    health = 'READY';
+    await send(printer, new Uint8Array([1]), 'job');
+    expect(sends).toBe(1);
+  });
+  it('does not send unconfirmed status commands to Star printers', async () => {
+    let probes = 0,
+      sends = 0;
+    const send = createHardwareSender({
+      escposStatusIds: new Set(),
+      probe: () => {
+        probes++;
+        return Promise.resolve('UNKNOWN');
+      },
+      tcp: () => {
+        sends++;
+        return Promise.resolve();
+      },
+    });
+    await send({ ...printer, profile: 'star-graphic' }, new Uint8Array([1]), 'job');
+    expect([probes, sends]).toEqual([0, 1]);
+  });
+  it('rejects a status allowlist/profile mismatch instead of querying it', async () => {
+    let probes = 0;
+    const send = createHardwareSender({
+      escposStatusIds: new Set(['p1']),
+      probe: () => {
+        probes++;
+        return Promise.resolve('READY');
+      },
+    });
+    await expect(
+      send({ ...printer, profile: 'star-line' }, new Uint8Array([1]), 'job'),
+    ).rejects.toMatchObject({ phase: 'before-write', code: 'STATUS_PROFILE_MISMATCH' });
+    expect(probes).toBe(0);
+  });
+  it('keeps polling after a worker error and waits for in-flight work on shutdown', async () => {
+    const clock = fakeClock('2026-11-07T19:00:00Z');
+    const controller = new AbortController();
+    let runs = 0,
+      polls = 0,
+      failures = 0,
+      completed = false;
+    await runWorkerLoop({
+      signal: controller.signal,
+      clock,
+      runOnce: async () => {
+        runs++;
+        if (runs === 1) throw new Error('db lost');
+        controller.abort();
+        await Promise.resolve();
+        completed = true;
+        return true;
+      },
+      poll: () => {
+        polls++;
+        return Promise.resolve();
+      },
+      onError: () => {
+        failures++;
+      },
+      pause: () => {
+        clock.advance(10000);
+        return Promise.resolve();
+      },
+    });
+    expect({ runs, polls, failures, completed }).toEqual({
+      runs: 2,
+      polls: 2,
+      failures: 1,
+      completed: true,
+    });
+  });
+});

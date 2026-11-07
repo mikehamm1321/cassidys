@@ -16,10 +16,12 @@
     "@cassidys/printing": "workspace:*"
   },
   "devDependencies": {
-    "@cassidys/testing": "workspace:*"
+    "@cassidys/testing": "workspace:*",
+    "tsx": "^4.23.15"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/build-native.mjs",
+    "start": "node scripts/build-native.mjs && tsx --env-file-if-exists=../../.env src/main.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests"
