@@ -6,3 +6,5 @@ export * from './ports/index';
 export * from './money/index';
 
 export * from './orders/index';
+
+export * from './staff/index';

@@ -8,6 +8,7 @@ import type { AppConfig } from './config';
  */
 export const REDACT_PATHS: readonly string[] = [
   'req.headers.authorization',
+  'req.headers["x-device-token"]',
   'req.headers.cookie',
   'req.headers["x-api-key"]',
   'req.headers["x-device-token"]',

@@ -1,6 +1,7 @@
 import {
   PricingContextSchema,
   type CreateOrderRequest,
+  type OrderActor,
   type OrderEventBody,
   type OrderSnapshot,
   type OrderSummary,
@@ -42,7 +43,7 @@ export interface OrderServiceDeps {
 export class OrderService {
   constructor(private readonly deps: OrderServiceDeps) {}
 
-  async create(request: CreateOrderRequest): Promise<OrderSnapshot> {
+  async create(request: CreateOrderRequest, actor: OrderActor): Promise<OrderSnapshot> {
     const { clock, idGen, locationId } = this.deps;
     const menu = await this.menuFor(request.menuVersionId);
     const drafted: OrderEventBody = {
@@ -68,19 +69,23 @@ export class OrderService {
       menuVersionId: menu.id,
       pricedAt: now.toISOString(),
       quote,
-      createdBy: request.actor,
+      createdBy: actor,
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
     };
     return this.deps.store.create({
       snapshot,
       events: [drafted],
-      actor: request.actor,
+      actor,
       occurredAt: request.occurredAt === undefined ? now : new Date(request.occurredAt),
     });
   }
 
-  async revise(orderId: string, request: ReviseOrderRequest): Promise<OrderSnapshot> {
+  async revise(
+    orderId: string,
+    request: ReviseOrderRequest,
+    actor: OrderActor,
+  ): Promise<OrderSnapshot> {
     const current = await this.deps.store.get(orderId);
     if (current === undefined) throw ApiError.notFound('Order');
     if (current.revision !== request.expectedRevision) {
@@ -114,7 +119,7 @@ export class OrderService {
       return await this.deps.store.revise(orderId, request.expectedRevision, {
         snapshot,
         events: request.events,
-        actor: request.actor,
+        actor,
         occurredAt: request.occurredAt === undefined ? now : new Date(request.occurredAt),
       });
     } catch (error) {

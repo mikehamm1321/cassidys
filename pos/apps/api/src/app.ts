@@ -1,5 +1,12 @@
 import { TopicSchema } from '@cassidys/contracts';
-import { MenuStore, OrderStore, OutboxQueue, OutboxWorker, type Db } from '@cassidys/database';
+import {
+  MenuStore,
+  OrderStore,
+  OutboxQueue,
+  OutboxWorker,
+  StaffStore,
+  type Db,
+} from '@cassidys/database';
 import { systemClock, systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { AppConfig } from './config';
@@ -15,6 +22,10 @@ import { MemoryMenuSource, PgMenuSource, type MenuSource } from './menu/source';
 import { healthRoutes } from './routes/health';
 import { adminMenuRoutes } from './routes/admin-menu';
 import { ordersRoutes } from './routes/orders';
+import { authRoutes } from './routes/auth';
+import { devicesRoutes } from './routes/devices';
+import { staffRoutes } from './routes/staff';
+import { AuthService, installAuth } from './auth';
 import { OrderService } from './orders/service';
 import { menuRoutes } from './routes/menu';
 import { quoteRoutes } from './routes/quote';
@@ -147,6 +158,27 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           },
         }),
   );
+  app.decorate(
+    'auth',
+    deps.db === undefined
+      ? undefined
+      : new AuthService({
+          store: new StaffStore(deps.db),
+          clock,
+          idGen,
+          get locationId() {
+            return app.locationId;
+          },
+          policy: {
+            idleSeconds: config.SESSION_IDLE_SECONDS,
+            maxSeconds: config.SESSION_MAX_SECONDS,
+            pinMaxFailures: config.PIN_MAX_FAILURES,
+            pinLockoutSeconds: config.PIN_LOCKOUT_SECONDS,
+            overrideSeconds: config.OVERRIDE_TTL_SECONDS,
+            pairingSeconds: config.PAIRING_CODE_TTL_SECONDS,
+          },
+        }),
+  );
   // LOCATION_ID is the location's slug; with a database it resolves to the row id on startup.
   app.decorate('locationId', config.LOCATION_ID);
   if (deps.db !== undefined) {
@@ -229,12 +261,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     void reply.status(500).send(body);
   });
 
+  installAuth(app, { service: () => app.auth });
   installIdempotency(app, { store: idempotencyStore, clock });
   void app.register(healthRoutes, { prefix: '/v1' });
   void app.register(menuRoutes, { prefix: '/v1' });
   void app.register(quoteRoutes, { prefix: '/v1' });
   void app.register(adminMenuRoutes, { prefix: '/v1' });
   void app.register(ordersRoutes, { prefix: '/v1' });
+  void app.register(authRoutes, { prefix: '/v1' });
+  void app.register(devicesRoutes, { prefix: '/v1' });
+  void app.register(staffRoutes, { prefix: '/v1' });
   void app.register(realtimePlugin, {
     prefix: '/v1',
     hub: realtime,
@@ -257,6 +293,7 @@ declare module 'fastify' {
     menuSource: MenuSource;
     menuStore: MenuStore | undefined;
     orders: OrderService | undefined;
+    auth: AuthService | undefined;
     idGen: IdGen;
     /** Location row id (slug until resolved on startup when there is no database). */
     locationId: string;

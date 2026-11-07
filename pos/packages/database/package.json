@@ -18,7 +18,8 @@
     "db:migrate": "tsx --env-file-if-exists=../../.env src/cli.ts migrate",
     "db:reset": "tsx --env-file-if-exists=../../.env src/cli.ts reset",
     "db:status": "tsx --env-file-if-exists=../../.env src/cli.ts status",
-    "db:seed": "tsx --env-file-if-exists=../../.env seed/dev.ts"
+    "db:seed": "tsx --env-file-if-exists=../../.env seed/dev.ts",
+    "hub:pair": "tsx --env-file-if-exists=../../.env src/cli.ts pair"
   },
   "dependencies": {
     "kysely": "^0.29.8",

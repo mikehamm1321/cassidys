@@ -6,3 +6,4 @@ export * from './menu';
 export * from './cart';
 export * from './quote';
 export * from './order';
+export * from './staff';

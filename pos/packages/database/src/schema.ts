@@ -42,6 +42,72 @@ export interface DevicesTable {
   registered_at: GeneratedTimestamp;
   last_seen_at: Timestamp | null;
   revoked_at: Timestamp | null;
+  /** PIN-only login counts failures per device (M3-T02). */
+  failed_pin_attempts: Generated<number>;
+  locked_until: Timestamp | null;
+}
+
+// ---- G. Staff (M3-T02) -------------------------------------------------------------
+
+export interface RolesTable {
+  /** CASHIER | COOK | DRIVER | MANAGER | OWNER */
+  id: string;
+  name: string;
+  /** Permission keys (contracts PermissionSchema) as a JSON array. */
+  permissions: JSONColumnType<string[]>;
+  updated_at: GeneratedTimestamp;
+}
+
+export interface EmployeesTable {
+  id: string;
+  location_id: string;
+  display_name: string;
+  role_id: string;
+  /** scrypt hash; the PIN itself is never stored. */
+  pin_hash: string;
+  active: boolean;
+  failed_pin_attempts: number;
+  locked_until: Timestamp | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface DevicePairingCodesTable {
+  id: string;
+  location_id: string;
+  code_hash: string;
+  created_by_employee_id: string | null;
+  created_at: Timestamp;
+  expires_at: Timestamp;
+  used_at: Timestamp | null;
+  used_by_device_id: string | null;
+}
+
+export interface StaffSessionsTable {
+  id: string;
+  location_id: string;
+  employee_id: string;
+  device_id: string;
+  token_hash: string;
+  created_at: Timestamp;
+  last_seen_at: Timestamp;
+  expires_at: Timestamp;
+  idle_timeout_seconds: number;
+  revoked_at: Timestamp | null;
+  revoke_reason: string | null;
+}
+
+export interface ManagerOverridesTable {
+  id: string;
+  location_id: string;
+  approved_by_employee_id: string;
+  requested_by_session_id: string | null;
+  device_id: string;
+  permission: string;
+  reason: string;
+  created_at: Timestamp;
+  expires_at: Timestamp;
+  consumed_at: Timestamp | null;
 }
 
 // ---- J. Reliability and integrations ----------------------------------------
@@ -207,6 +273,11 @@ export interface OrderAdjustmentsTable {
 }
 
 export interface Database {
+  roles: RolesTable;
+  employees: EmployeesTable;
+  device_pairing_codes: DevicePairingCodesTable;
+  staff_sessions: StaffSessionsTable;
+  manager_overrides: ManagerOverridesTable;
   orders: OrdersTable;
   order_revisions: OrderRevisionsTable;
   order_events: OrderEventsTable;

@@ -6,6 +6,7 @@ import { systemClock, systemIdGen } from '@cassidys/domain';
 import { ensureTestDatabase, placeholderMenuInput, testDatabaseBaseUrl } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { seedStaff, type StaffFixture } from './helpers/staff';
 
 const baseUrl = testDatabaseBaseUrl();
 if (baseUrl === undefined) {
@@ -20,11 +21,16 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
   let db: Db;
   let app: FastifyInstance;
   const locationId = systemIdGen.next();
-  const actor = { deviceId: 'terminal-1', employeeId: null };
+  let staff: StaffFixture;
   let keyCounter = 0;
   const key = () => `k-${++keyCounter}`;
   const post = (url: string, payload: object, idempotencyKey = key()) =>
-    app.inject({ method: 'POST', url, headers: { 'idempotency-key': idempotencyKey }, payload });
+    app.inject({
+      method: 'POST',
+      url,
+      headers: { ...staff.cashier.headers, 'idempotency-key': idempotencyKey },
+      payload,
+    });
 
   beforeAll(async () => {
     const url = await ensureTestDatabase(baseUrl ?? '', 'cassidys_test_api_orders');
@@ -47,6 +53,7 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
     await menus.publish(locationId);
     app = buildApp({ config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'orders_api' }), db });
     await app.ready();
+    staff = await seedStaff(db, app, locationId);
   });
   afterAll(async () => {
     await app.close();
@@ -68,7 +75,6 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
       ],
       couponCodes: [],
     },
-    actor,
   };
 
   it('creates a priced draft and replays the same Idempotency-Key without a second order', async () => {
@@ -90,13 +96,22 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
       (await db.selectFrom('orders').select('id').where('id', '=', order.id).execute()).length,
     ).toBe(1);
 
-    const read = await app.inject({ method: 'GET', url: `/v1/orders/${order.id}` });
+    const read = await app.inject({
+      method: 'GET',
+      headers: staff.cashier.headers,
+      url: `/v1/orders/${order.id}`,
+    });
     expect(read.statusCode).toBe(200);
     expect(read.json()).toEqual(order);
   });
 
   it('requires an Idempotency-Key on POST and validates the body', async () => {
-    const noKey = await app.inject({ method: 'POST', url: '/v1/orders', payload: createPayload });
+    const noKey = await app.inject({
+      method: 'POST',
+      url: '/v1/orders',
+      headers: staff.cashier.headers,
+      payload: createPayload,
+    });
     expect(noKey.statusCode).toBe(400);
     expect(noKey.json<ErrorBody>().error.code).toBe('IDEMPOTENCY_KEY_REQUIRED');
     const bad = await post('/v1/orders', { ...createPayload, channel: 'FAX' });
@@ -108,7 +123,6 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
     const order = (await post('/v1/orders', createPayload)).json<OrderSnapshot>();
     const revise = await post(`/v1/orders/${order.id}/revise`, {
       expectedRevision: 1,
-      actor,
       events: [
         {
           type: 'LineAdded',
@@ -138,7 +152,6 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
     // A second terminal still holding revision 1 is told to reload.
     const stale = await post(`/v1/orders/${order.id}/revise`, {
       expectedRevision: 1,
-      actor: { deviceId: 'terminal-2', employeeId: null },
       events: [{ type: 'LineVoided', lineId: 'a', reason: 'changed mind' }],
     });
     expect(stale.statusCode).toBe(409);
@@ -147,7 +160,11 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
     expect(conflict.error.details).toEqual({ expectedRevision: 1, actualRevision: 2 });
 
     const current = (
-      await app.inject({ method: 'GET', url: `/v1/orders/${order.id}` })
+      await app.inject({
+        method: 'GET',
+        headers: staff.cashier.headers,
+        url: `/v1/orders/${order.id}`,
+      })
     ).json<OrderSnapshot>();
     expect(current).toEqual(r2);
   });
@@ -156,7 +173,6 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
     const order = (await post('/v1/orders', createPayload)).json<OrderSnapshot>();
     const badEvent = await post(`/v1/orders/${order.id}/revise`, {
       expectedRevision: 1,
-      actor,
       events: [
         { type: 'FulfillmentSet', fulfillment: { type: 'DINE_IN', tableNumber: '4' } },
         { type: 'LineVoided', lineId: 'nope', reason: 'x' },
@@ -170,7 +186,6 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
 
     const unpriceable = await post(`/v1/orders/${order.id}/revise`, {
       expectedRevision: 1,
-      actor,
       events: [
         {
           type: 'LineAdded',
@@ -186,13 +201,22 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
     expect(errors.error.details.errors[0]?.code).toBe('ITEM_UNKNOWN');
     // Nothing was written.
     expect(
-      (await app.inject({ method: 'GET', url: `/v1/orders/${order.id}` })).json<OrderSnapshot>()
-        .revision,
+      (
+        await app.inject({
+          method: 'GET',
+          headers: staff.cashier.headers,
+          url: `/v1/orders/${order.id}`,
+        })
+      ).json<OrderSnapshot>().revision,
     ).toBe(1);
   });
 
   it('lists orders by status, newest first', async () => {
-    const list = await app.inject({ method: 'GET', url: '/v1/orders?status=DRAFT&limit=50' });
+    const list = await app.inject({
+      method: 'GET',
+      headers: staff.cashier.headers,
+      url: '/v1/orders?status=DRAFT&limit=50',
+    });
     expect(list.statusCode).toBe(200);
     const { orders } = list.json<{
       orders: { id: string; fulfillmentStatus: string; lineCount: number; totalCents: number }[];
@@ -200,11 +224,23 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
     expect(orders.length).toBeGreaterThanOrEqual(3);
     expect(orders.every((o) => o.fulfillmentStatus === 'DRAFT')).toBe(true);
     expect(orders.some((o) => o.lineCount === 2)).toBe(true);
-    expect((await app.inject({ method: 'GET', url: '/v1/orders?status=BOGUS' })).statusCode).toBe(
-      400,
-    );
     expect(
-      (await app.inject({ method: 'GET', url: `/v1/orders/${systemIdGen.next()}` })).statusCode,
+      (
+        await app.inject({
+          method: 'GET',
+          headers: staff.cashier.headers,
+          url: '/v1/orders?status=BOGUS',
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          headers: staff.cashier.headers,
+          url: `/v1/orders/${systemIdGen.next()}`,
+        })
+      ).statusCode,
     ).toBe(404);
   });
 });

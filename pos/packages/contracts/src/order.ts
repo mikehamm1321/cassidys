@@ -199,7 +199,6 @@ export const CreateOrderRequestSchema = z.object({
   channel: ChannelSchema,
   fulfillment: FulfillmentSchema,
   cart: CartSchema.default({ lines: [], couponCodes: [] }),
-  actor: OrderActorSchema,
   /** Device time of the action; the hub records its own time as well. */
   occurredAt: IsoDateTime.optional(),
   /** Pin a menu version (re-keying an order from another system); default: latest published. */
@@ -212,7 +211,6 @@ export const ReviseOrderRequestSchema = z.object({
   /** The revision the client last saw; anything else is a 409 ORDER_REVISION_CONFLICT. */
   expectedRevision: z.number().int().min(1),
   events: z.array(OrderEditEventSchema).min(1).max(50),
-  actor: OrderActorSchema,
   occurredAt: IsoDateTime.optional(),
 });
 export type ReviseOrderRequest = z.infer<typeof ReviseOrderRequestSchema>;

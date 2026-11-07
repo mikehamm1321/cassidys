@@ -1,0 +1,503 @@
+import type {
+  CreateEmployeeRequest,
+  Device,
+  Employee,
+  EmployeeSummary,
+  ManagerOverrideRequest,
+  ManagerOverrideResponse,
+  PairingCodeResponse,
+  Permission,
+  PinLoginRequest,
+  PinLoginResponse,
+  RegisterDeviceRequest,
+  RegisterDeviceResponse,
+  RoleId,
+} from '@cassidys/contracts';
+import {
+  hashPin,
+  newPairingCode,
+  newToken,
+  tokenHash,
+  verifyPin,
+  type DeviceRow,
+  type EmployeeRow,
+  type StaffStore,
+} from '@cassidys/database';
+import type { Clock, IdGen } from '@cassidys/domain';
+import { ApiError } from '../errors';
+
+export interface AuthPolicy {
+  /** Session ends after this many seconds without a request (shared terminals: short). */
+  idleSeconds: number;
+  /** Session ends this many seconds after login no matter what. */
+  maxSeconds: number;
+  pinMaxFailures: number;
+  pinLockoutSeconds: number;
+  overrideSeconds: number;
+  pairingSeconds: number;
+}
+
+export interface StaffPrincipal {
+  sessionId: string;
+  locationId: string;
+  deviceId: string;
+  employee: EmployeeSummary;
+  permissions: Permission[];
+}
+
+export interface AuthDeps {
+  store: StaffStore;
+  clock: Clock;
+  idGen: IdGen;
+  readonly locationId: string;
+  policy: AuthPolicy;
+}
+
+const ROLE_CACHE_MS = 60_000;
+const TOUCH_INTERVAL_MS = 10_000;
+
+const plusSeconds = (d: Date, s: number): Date => new Date(d.getTime() + s * 1000);
+const isLocked = (until: Date | null, now: Date): boolean => until !== null && until > now;
+const secondsLeft = (until: Date, now: Date): number =>
+  Math.max(1, Math.ceil((until.getTime() - now.getTime()) / 1000));
+const summary = (e: EmployeeRow): EmployeeSummary => ({
+  id: e.id,
+  displayName: e.displayName,
+  roleId: e.roleId,
+});
+
+/**
+ * Staff authentication (BLUEPRINT §11.1, §14; M3-T02).
+ *
+ * - A terminal first trades a pairing code (minted on the hub) for a device token.
+ * - Staff log in with a PIN from a registered device; failures are counted per
+ *   device (and per employee when one was named) and lock for a while.
+ * - Sessions are opaque bearer tokens with idle and absolute expiry.
+ * - A manager override is a second PIN, checked against the permission needed
+ *   and recorded with a reason.
+ */
+export class AuthService {
+  private roleCache: { at: number; map: Map<RoleId, Permission[]> } | undefined;
+
+  constructor(private readonly deps: AuthDeps) {}
+
+  // ---- devices -----------------------------------------------------------------
+
+  /** Resolve the `X-Device-Token` header to a registered, live device of this location. */
+  async device(token: string | undefined): Promise<DeviceRow> {
+    if (token === undefined || token === '') {
+      throw new ApiError(401, 'DEVICE_TOKEN_REQUIRED', 'This device is not paired with the hub');
+    }
+    const device = await this.deps.store.deviceByTokenHash(tokenHash(token));
+    if (device?.locationId !== this.deps.locationId) {
+      throw new ApiError(401, 'DEVICE_UNKNOWN', 'This device is not paired with the hub');
+    }
+    if (device.revokedAt !== null) {
+      throw new ApiError(401, 'DEVICE_REVOKED', 'This device was removed; pair it again');
+    }
+    return device;
+  }
+
+  async registerDevice(
+    request: RegisterDeviceRequest,
+    requestId: string | null,
+  ): Promise<RegisterDeviceResponse> {
+    const { store, clock, idGen, locationId } = this.deps;
+    const now = clock.now();
+    const deviceId = idGen.next();
+    const ok = await store.consumePairingCode(
+      locationId,
+      tokenHash(request.pairingCode),
+      deviceId,
+      now,
+    );
+    if (!ok) {
+      throw new ApiError(
+        401,
+        'PAIRING_CODE_INVALID',
+        'That pairing code is wrong, used or expired',
+      );
+    }
+    const token = newToken();
+    const device = await store.registerDevice({
+      id: deviceId,
+      locationId,
+      kind: request.kind,
+      name: request.name,
+      tokenHash: tokenHash(token),
+      now,
+    });
+    await store.audit({
+      id: idGen.next(),
+      locationId,
+      action: 'DEVICE_REGISTERED',
+      deviceId,
+      targetType: 'device',
+      targetId: deviceId,
+      details: { name: request.name, kind: request.kind },
+      requestId,
+    });
+    return { device: toDevice(device), deviceToken: token };
+  }
+
+  async createPairingCode(by: StaffPrincipal | null): Promise<PairingCodeResponse> {
+    const { store, clock, idGen, locationId, policy } = this.deps;
+    const now = clock.now();
+    const code = newPairingCode();
+    const expiresAt = plusSeconds(now, policy.pairingSeconds);
+    await store.createPairingCode({
+      id: idGen.next(),
+      locationId,
+      codeHash: tokenHash(code),
+      createdByEmployeeId: by?.employee.id ?? null,
+      now,
+      expiresAt,
+    });
+    await store.audit({
+      id: idGen.next(),
+      locationId,
+      action: 'PAIRING_CODE_ISSUED',
+      actorEmployeeId: by?.employee.id ?? null,
+      deviceId: by?.deviceId ?? null,
+    });
+    return { pairingCode: code, expiresAt: expiresAt.toISOString() };
+  }
+
+  async listDevices(): Promise<Device[]> {
+    return (await this.deps.store.listDevices(this.deps.locationId)).map(toDevice);
+  }
+
+  async revokeDevice(by: StaffPrincipal, deviceId: string): Promise<void> {
+    const { store, clock, idGen, locationId } = this.deps;
+    const device = await store.getDevice(deviceId);
+    if (device?.locationId !== locationId) throw ApiError.notFound('Device');
+    await store.revokeDevice(deviceId, clock.now());
+    await store.audit({
+      id: idGen.next(),
+      locationId,
+      action: 'DEVICE_REVOKED',
+      actorEmployeeId: by.employee.id,
+      deviceId: by.deviceId,
+      targetType: 'device',
+      targetId: deviceId,
+    });
+  }
+
+  // ---- login / sessions ----------------------------------------------------------
+
+  /** Active employees for the terminal's staff picker (names only; never hashes). */
+  async employeesForPicker(): Promise<EmployeeSummary[]> {
+    const rows = await this.deps.store.listEmployees(this.deps.locationId, { activeOnly: true });
+    return rows.map(summary);
+  }
+
+  async login(device: DeviceRow, request: PinLoginRequest): Promise<PinLoginResponse> {
+    const { store, clock, idGen, locationId, policy } = this.deps;
+    const now = clock.now();
+    if (isLocked(device.lockedUntil, now))
+      throw lockedError('DEVICE_LOCKED', device.lockedUntil, now);
+
+    const candidates = (await store.listEmployees(locationId, { activeOnly: true })).filter(
+      (e) => request.employeeId === undefined || e.id === request.employeeId,
+    );
+    let matched: EmployeeRow | undefined;
+    for (const employee of candidates) {
+      if (await verifyPin(request.pin, employee.pinHash)) {
+        matched = employee;
+        break;
+      }
+    }
+    if (matched === undefined) {
+      const deviceState = await store.recordDevicePinFailure(device.id, now, {
+        maxFailures: policy.pinMaxFailures,
+        lockoutSeconds: policy.pinLockoutSeconds,
+      });
+      if (request.employeeId !== undefined && candidates.length === 1) {
+        await store.recordEmployeePinFailure(request.employeeId, now, {
+          maxFailures: policy.pinMaxFailures,
+          lockoutSeconds: policy.pinLockoutSeconds,
+        });
+      }
+      if (deviceState.lockedUntil !== null) {
+        await store.audit({
+          id: idGen.next(),
+          locationId,
+          action: 'DEVICE_LOCKED',
+          deviceId: device.id,
+          details: { failures: deviceState.attempts, until: deviceState.lockedUntil.toISOString() },
+        });
+        throw lockedError('DEVICE_LOCKED', deviceState.lockedUntil, now);
+      }
+      throw new ApiError(401, 'PIN_INVALID', 'Wrong PIN');
+    }
+    if (isLocked(matched.lockedUntil, now)) {
+      throw lockedError('EMPLOYEE_LOCKED', matched.lockedUntil, now);
+    }
+
+    await store.clearDevicePinFailures(device.id);
+    await store.clearEmployeePinFailures(matched.id, now);
+    await store.touchDevice(device.id, now);
+    const token = newToken();
+    const sessionId = idGen.next();
+    const expiresAt = plusSeconds(now, policy.maxSeconds);
+    await store.createSession({
+      id: sessionId,
+      locationId,
+      employeeId: matched.id,
+      deviceId: device.id,
+      tokenHash: tokenHash(token),
+      now,
+      expiresAt,
+      idleTimeoutSeconds: policy.idleSeconds,
+    });
+    return {
+      token,
+      session: {
+        id: sessionId,
+        employee: summary(matched),
+        permissions: await this.permissionsFor(matched.roleId),
+        deviceId: device.id,
+        issuedAt: now.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+        idleTimeoutSeconds: policy.idleSeconds,
+      },
+    };
+  }
+
+  /** Resolve a bearer token to a live session, sliding the idle window. */
+  async authenticate(token: string | undefined): Promise<StaffPrincipal> {
+    if (token === undefined || token === '') throw ApiError.unauthorized('Sign in with your PIN');
+    const { store, clock } = this.deps;
+    const found = await store.sessionByTokenHash(tokenHash(token));
+    if (found === undefined) {
+      throw new ApiError(401, 'SESSION_INVALID', 'Sign in again');
+    }
+    const { session, employee } = found;
+    const now = clock.now();
+    if (session.revokedAt !== null || !employee.active) {
+      throw new ApiError(401, 'SESSION_REVOKED', 'You were signed out; sign in again');
+    }
+    const idleDeadline = plusSeconds(session.lastSeenAt, session.idleTimeoutSeconds);
+    if (session.expiresAt <= now || idleDeadline <= now) {
+      await store.revokeSession(session.id, now, idleDeadline <= now ? 'idle' : 'expired');
+      throw new ApiError(401, 'SESSION_EXPIRED', 'Your session timed out; sign in again');
+    }
+    if (now.getTime() - session.lastSeenAt.getTime() >= TOUCH_INTERVAL_MS) {
+      await store.touchSession(session.id, now);
+    }
+    return {
+      sessionId: session.id,
+      locationId: session.locationId,
+      deviceId: session.deviceId,
+      employee: summary(employee),
+      permissions: await this.permissionsFor(employee.roleId),
+    };
+  }
+
+  async logout(principal: StaffPrincipal): Promise<void> {
+    await this.deps.store.revokeSession(principal.sessionId, this.deps.clock.now(), 'logout');
+  }
+
+  // ---- manager override ------------------------------------------------------------
+
+  async override(
+    by: StaffPrincipal,
+    request: ManagerOverrideRequest,
+    requestId: string | null,
+  ): Promise<ManagerOverrideResponse> {
+    const { store, clock, idGen, locationId, policy } = this.deps;
+    const now = clock.now();
+    const employees = await store.listEmployees(locationId, { activeOnly: true });
+    let approver: EmployeeRow | undefined;
+    for (const e of employees) {
+      if (await verifyPin(request.pin, e.pinHash)) {
+        approver = e;
+        break;
+      }
+    }
+    if (approver === undefined) throw new ApiError(401, 'PIN_INVALID', 'Wrong PIN');
+    if (isLocked(approver.lockedUntil, now)) {
+      throw lockedError('EMPLOYEE_LOCKED', approver.lockedUntil, now);
+    }
+    const permissions = await this.permissionsFor(approver.roleId);
+    if (!permissions.includes(request.permission)) {
+      throw new ApiError(403, 'OVERRIDE_DENIED', `${approver.displayName} cannot approve this`, {
+        details: { permission: request.permission },
+      });
+    }
+    const id = idGen.next();
+    const expiresAt = plusSeconds(now, policy.overrideSeconds);
+    await store.createOverride({
+      id,
+      locationId,
+      approvedByEmployeeId: approver.id,
+      requestedBySessionId: by.sessionId,
+      deviceId: by.deviceId,
+      permission: request.permission,
+      reason: request.reason,
+      createdAt: now,
+      expiresAt,
+    });
+    await store.audit({
+      id: idGen.next(),
+      locationId,
+      action: 'MANAGER_OVERRIDE',
+      actorEmployeeId: approver.id,
+      deviceId: by.deviceId,
+      targetType: 'employee',
+      targetId: by.employee.id,
+      reason: request.reason,
+      details: { permission: request.permission, overrideId: id },
+      requestId,
+    });
+    return {
+      overrideId: id,
+      approvedBy: summary(approver),
+      permission: request.permission,
+      expiresAt: expiresAt.toISOString(),
+    };
+  }
+
+  /** Spend an override once (later tasks: void sent line, refund…). */
+  consumeOverride(overrideId: string, permission: Permission): Promise<boolean> {
+    return this.deps.store.consumeOverride(overrideId, permission, this.deps.clock.now());
+  }
+
+  // ---- staff management ------------------------------------------------------------
+
+  async listEmployees(): Promise<Employee[]> {
+    return (await this.deps.store.listEmployees(this.deps.locationId)).map(toEmployee);
+  }
+
+  async createEmployee(by: StaffPrincipal, request: CreateEmployeeRequest): Promise<Employee> {
+    const { store, clock, idGen, locationId } = this.deps;
+    await this.assertPinUnused(request.pin);
+    const now = clock.now();
+    const id = idGen.next();
+    await store.createEmployee({
+      id,
+      locationId,
+      displayName: request.displayName,
+      roleId: request.roleId,
+      pinHash: await hashPin(request.pin),
+      now,
+    });
+    await store.audit({
+      id: idGen.next(),
+      locationId,
+      action: 'STAFF_CREATED',
+      actorEmployeeId: by.employee.id,
+      deviceId: by.deviceId,
+      targetType: 'employee',
+      targetId: id,
+      details: { roleId: request.roleId },
+    });
+    const row = await store.getEmployee(id);
+    if (row === undefined) throw new Error('employee vanished after insert');
+    return toEmployee(row);
+  }
+
+  async setPin(by: StaffPrincipal, employeeId: string, pin: string): Promise<void> {
+    const { store, clock, idGen, locationId } = this.deps;
+    const employee = await this.employeeOf(employeeId);
+    await this.assertPinUnused(pin, employee.id);
+    const now = clock.now();
+    await store.setEmployeePin(employee.id, await hashPin(pin), now);
+    await store.revokeEmployeeSessions(employee.id, now, 'pin changed');
+    await store.audit({
+      id: idGen.next(),
+      locationId,
+      action: 'STAFF_PIN_SET',
+      actorEmployeeId: by.employee.id,
+      deviceId: by.deviceId,
+      targetType: 'employee',
+      targetId: employee.id,
+    });
+  }
+
+  async deactivate(by: StaffPrincipal, employeeId: string): Promise<void> {
+    const { store, clock, idGen, locationId } = this.deps;
+    const employee = await this.employeeOf(employeeId);
+    if (employee.id === by.employee.id) {
+      throw ApiError.conflict('CANNOT_DEACTIVATE_SELF', 'Ask another owner to deactivate you');
+    }
+    const now = clock.now();
+    await store.setEmployeeActive(employee.id, false, now);
+    await store.revokeEmployeeSessions(employee.id, now, 'deactivated');
+    await store.audit({
+      id: idGen.next(),
+      locationId,
+      action: 'STAFF_DEACTIVATED',
+      actorEmployeeId: by.employee.id,
+      deviceId: by.deviceId,
+      targetType: 'employee',
+      targetId: employee.id,
+    });
+  }
+
+  // ---- helpers -------------------------------------------------------------------
+
+  async permissionsFor(roleId: RoleId): Promise<Permission[]> {
+    const nowMs = this.deps.clock.now().getTime();
+    if (this.roleCache === undefined || nowMs - this.roleCache.at > ROLE_CACHE_MS) {
+      this.roleCache = { at: nowMs, map: await this.deps.store.rolePermissions() };
+    }
+    return this.roleCache.map.get(roleId) ?? [];
+  }
+
+  private async employeeOf(employeeId: string): Promise<EmployeeRow> {
+    const employee = await this.deps.store.getEmployee(employeeId);
+    if (employee?.locationId !== this.deps.locationId) {
+      throw ApiError.notFound('Employee');
+    }
+    return employee;
+  }
+
+  /** PIN-only login needs PINs unique per location. */
+  private async assertPinUnused(pin: string, exceptEmployeeId?: string): Promise<void> {
+    const employees = await this.deps.store.listEmployees(this.deps.locationId, {
+      activeOnly: true,
+    });
+    for (const e of employees) {
+      if (e.id === exceptEmployeeId) continue;
+      if (await verifyPin(pin, e.pinHash)) {
+        throw ApiError.conflict('PIN_IN_USE', 'That PIN is already in use; choose another');
+      }
+    }
+  }
+}
+
+function lockedError(
+  code: 'DEVICE_LOCKED' | 'EMPLOYEE_LOCKED',
+  until: Date | null,
+  now: Date,
+): ApiError {
+  const retryAfterSeconds = until === null ? 0 : secondsLeft(until, now);
+  return new ApiError(
+    423,
+    code,
+    `Too many wrong PINs; try again in ${String(retryAfterSeconds)} seconds`,
+    { details: { retryAfterSeconds }, retryable: true },
+  );
+}
+
+function toDevice(d: DeviceRow): Device {
+  return {
+    id: d.id,
+    name: d.name,
+    kind: d.kind,
+    registeredAt: d.registeredAt.toISOString(),
+    lastSeenAt: d.lastSeenAt === null ? null : d.lastSeenAt.toISOString(),
+    revokedAt: d.revokedAt === null ? null : d.revokedAt.toISOString(),
+    lockedUntil: d.lockedUntil === null ? null : d.lockedUntil.toISOString(),
+  };
+}
+
+function toEmployee(e: EmployeeRow): Employee {
+  return {
+    ...summary(e),
+    active: e.active,
+    lockedUntil: e.lockedUntil === null ? null : e.lockedUntil.toISOString(),
+    createdAt: e.createdAt.toISOString(),
+  };
+}

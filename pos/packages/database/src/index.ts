@@ -13,3 +13,4 @@ export type * from './schema';
 export * from './outbox/index';
 export * from './menu/index';
 export * from './orders/index';
+export * from './staff/index';

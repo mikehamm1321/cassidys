@@ -1,8 +1,11 @@
+import { systemClock, systemIdGen } from '@cassidys/domain';
 import { assertDevDatabase, createDb } from './db';
+import { newPairingCode, tokenHash } from './staff/crypto';
+import { StaffStore } from './staff/store';
 import { migrateToLatest, migrationStatus, resetAndMigrate } from './migrate';
 
 /**
- * pnpm db:migrate | db:reset | db:status
+ * pnpm db:migrate | db:reset | db:status | hub:pair
  * Reads DATABASE_URL (see .env.example). `reset` refuses non-local hosts and production.
  */
 async function main(): Promise<number> {
@@ -39,8 +42,34 @@ async function main(): Promise<number> {
         }
         return 0;
       }
+      case 'pair': {
+        const slug = process.env['LOCATION_ID'] ?? 'loc_main';
+        const location = await db
+          .selectFrom('locations')
+          .select('id')
+          .where('slug', '=', slug)
+          .executeTakeFirst();
+        if (location === undefined) {
+          process.stderr.write(`No location with slug ${slug}; run db:seed or create it first.\n`);
+          return 1;
+        }
+        const code = newPairingCode();
+        const now = systemClock.now();
+        await new StaffStore(db).createPairingCode({
+          id: systemIdGen.next(),
+          locationId: location.id,
+          codeHash: tokenHash(code),
+          createdByEmployeeId: null,
+          now,
+          expiresAt: new Date(now.getTime() + 10 * 60_000),
+        });
+        process.stdout.write(
+          `Pairing code ${code} (valid 10 minutes). On the new terminal: POST /v1/devices/register { pairingCode, name }.\n`,
+        );
+        return 0;
+      }
       default:
-        process.stderr.write('usage: cli.ts <migrate|reset|status>\n');
+        process.stderr.write('usage: cli.ts <migrate|reset|status|pair>\n');
         return 2;
     }
   } finally {

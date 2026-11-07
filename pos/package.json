@@ -28,6 +28,7 @@
     "db:verify-backup": "node --env-file-if-exists=.env scripts/backup/verify.mjs",
     "test:pricing": "pnpm --filter @cassidys/test-pricing report",
     "db:seed": "pnpm --filter @cassidys/database db:seed",
+    "hub:pair": "pnpm --filter @cassidys/database hub:pair",
     "check:pkg": "node scripts/dev/check-pkg.mjs",
     "ship": "node scripts/ship.mjs"
   },

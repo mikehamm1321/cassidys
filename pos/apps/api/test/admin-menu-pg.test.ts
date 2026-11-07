@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, InjectOptions } from 'fastify';
 import { createDb, resetAndMigrate, type Db } from '@cassidys/database';
 import { systemIdGen } from '@cassidys/domain';
 import { ensureTestDatabase, placeholderMenuInput, testDatabaseBaseUrl } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { seedStaff, type StaffFixture } from './helpers/staff';
 
 const baseUrl = testDatabaseBaseUrl();
 if (baseUrl === undefined) {
@@ -14,6 +15,9 @@ if (baseUrl === undefined) {
 describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () => {
   let db: Db;
   let app: FastifyInstance;
+  let staff: StaffFixture;
+  const inject = (opts: InjectOptions & { headers?: Record<string, string> }) =>
+    app.inject({ ...opts, headers: { ...staff.owner.headers, ...opts.headers } });
   const locationId = systemIdGen.next();
   const doc = () => placeholderMenuInput(locationId);
 
@@ -35,19 +39,42 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
       .execute();
     app = buildApp({ config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'admin_menu' }), db });
     await app.ready();
+    staff = await seedStaff(db, app, locationId);
   });
   afterAll(async () => {
     await app.close();
     await db.destroy();
   });
 
+  it('needs a signed-in employee with the right permission', async () => {
+    expect((await app.inject({ method: 'GET', url: '/v1/admin/menu/draft' })).statusCode).toBe(401);
+    const cashier = await app.inject({
+      method: 'PUT',
+      url: '/v1/admin/menu/draft',
+      headers: staff.cashier.headers,
+      payload: { document: doc() },
+    });
+    expect(cashier.statusCode).toBe(403);
+    expect(cashier.json<{ error: { code: string; details: unknown } }>().error).toMatchObject({
+      code: 'PERMISSION_DENIED',
+      details: { permission: 'MENU_EDIT' },
+    });
+    const managerPublish = await app.inject({
+      method: 'POST',
+      url: '/v1/admin/menu/publish',
+      headers: { ...staff.manager.headers, 'idempotency-key': 'pub-m' },
+      payload: {},
+    });
+    expect(managerPublish.statusCode).toBe(409); // allowed (MENU_PUBLISH), just nothing to publish yet
+  });
+
   it('has no draft, no menu, and no versions to begin with', async () => {
-    expect((await app.inject({ method: 'GET', url: '/v1/admin/menu/draft' })).statusCode).toBe(404);
-    expect((await app.inject({ method: 'GET', url: '/v1/menu' })).statusCode).toBe(503);
-    expect((await app.inject({ method: 'GET', url: '/v1/admin/menu/versions' })).json()).toEqual({
+    expect((await inject({ method: 'GET', url: '/v1/admin/menu/draft' })).statusCode).toBe(404);
+    expect((await inject({ method: 'GET', url: '/v1/menu' })).statusCode).toBe(503);
+    expect((await inject({ method: 'GET', url: '/v1/admin/menu/versions' })).json()).toEqual({
       versions: [],
     });
-    const publish = await app.inject({
+    const publish = await inject({
       method: 'POST',
       url: '/v1/admin/menu/publish',
       headers: { 'idempotency-key': 'pub-0' },
@@ -60,7 +87,7 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
   it('rejects an invalid draft with every issue and a path', async () => {
     const bad = doc();
     bad.items[0]!.categoryId = 'nope';
-    const res = await app.inject({
+    const res = await inject({
       method: 'PUT',
       url: '/v1/admin/menu/draft',
       payload: { document: bad },
@@ -74,7 +101,7 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
   });
 
   it('saves a draft, guards revisions, publishes versions and serves the latest', async () => {
-    const first = await app.inject({
+    const first = await inject({
       method: 'PUT',
       url: '/v1/admin/menu/draft',
       payload: { document: doc() },
@@ -82,7 +109,7 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
     expect(first.statusCode).toBe(201);
     expect(first.json<{ revision: number }>().revision).toBe(1);
 
-    const stale = await app.inject({
+    const stale = await inject({
       method: 'PUT',
       url: '/v1/admin/menu/draft',
       payload: { document: doc(), expectedRevision: 5 },
@@ -92,7 +119,7 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
       stale.json<{ error: { code: string; details: { actualRevision: number } } }>().error,
     ).toMatchObject({ code: 'DRAFT_CONFLICT', details: { actualRevision: 1 } });
 
-    const second = await app.inject({
+    const second = await inject({
       method: 'PUT',
       url: '/v1/admin/menu/draft',
       payload: { document: { ...doc(), name: 'v2 draft' }, expectedRevision: 1 },
@@ -100,7 +127,7 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
     expect(second.statusCode).toBe(200);
     expect(second.json<{ revision: number }>().revision).toBe(2);
 
-    const publish = await app.inject({
+    const publish = await inject({
       method: 'POST',
       url: '/v1/admin/menu/publish',
       headers: { 'idempotency-key': 'pub-1' },
@@ -111,7 +138,7 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
     expect(version).toBe(1);
 
     // Same key replays; no second version is created.
-    const replay = await app.inject({
+    const replay = await inject({
       method: 'POST',
       url: '/v1/admin/menu/publish',
       headers: { 'idempotency-key': 'pub-1' },
@@ -121,20 +148,20 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
     expect(replay.headers['idempotent-replayed']).toBe('true');
     expect(replay.json<{ menuVersionId: string }>().menuVersionId).toBe(menuVersionId);
 
-    const menu = await app.inject({ method: 'GET', url: '/v1/menu' });
+    const menu = await inject({ method: 'GET', url: '/v1/menu' });
     expect(menu.json<{ menuVersionId: string; document: { name?: string } }>()).toMatchObject({
       menuVersionId,
       document: { name: 'v2 draft' },
     });
 
-    const again = await app.inject({
+    const again = await inject({
       method: 'POST',
       url: '/v1/admin/menu/publish',
       headers: { 'idempotency-key': 'pub-2' },
       payload: {},
     });
     expect(again.json<{ version: number }>().version).toBe(2);
-    const versions = await app.inject({ method: 'GET', url: '/v1/admin/menu/versions' });
+    const versions = await inject({ method: 'GET', url: '/v1/admin/menu/versions' });
     expect(
       versions
         .json<{ versions: { version: number; notes: string | null }[] }>()
@@ -144,13 +171,13 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
       [1, 'first publish'],
     ]);
 
-    const byId = await app.inject({
+    const byId = await inject({
       method: 'GET',
       url: `/v1/admin/menu/versions/${menuVersionId}`,
     });
     expect(byId.json<{ version: number }>().version).toBe(1);
     expect(
-      (await app.inject({ method: 'GET', url: '/v1/admin/menu/versions/not-a-uuid' })).statusCode,
+      (await inject({ method: 'GET', url: '/v1/admin/menu/versions/not-a-uuid' })).statusCode,
     ).toBe(400);
 
     const audit = await db

@@ -2,6 +2,8 @@ import { systemClock, systemIdGen } from '@cassidys/domain';
 import { placeholderMenu } from '@cassidys/testing';
 import { assertDevDatabase, createDb } from '../src/db';
 import { MenuStore } from '../src/menu/store';
+import { hashPin, newPairingCode, tokenHash } from '../src/staff/crypto';
+import { StaffStore } from '../src/staff/store';
 
 /**
  * pnpm db:seed — development data: the location named by LOCATION_ID (as a
@@ -59,6 +61,40 @@ async function main(): Promise<number> {
     });
     process.stdout.write(
       `published placeholder menu v${published.version} (${published.id}) for ${slug}\n`,
+    );
+
+    // Dev staff (PINs are placeholders for the dev database only) and a pairing code.
+    const staff = new StaffStore(db);
+    const now = systemClock.now();
+    if ((await staff.listEmployees(location.id)).length === 0) {
+      const ownerPin = process.env['SEED_OWNER_PIN'] ?? '1234';
+      for (const [displayName, roleId, pin] of [
+        ['Owner (dev)', 'OWNER', ownerPin],
+        ['Cashier (dev)', 'CASHIER', '2345'],
+      ] as const) {
+        await staff.createEmployee({
+          id: systemIdGen.next(),
+          locationId: location.id,
+          displayName,
+          roleId,
+          pinHash: await hashPin(pin),
+          now,
+        });
+      }
+      process.stdout.write(`created dev staff: owner PIN ${ownerPin}, cashier PIN 2345\n`);
+    }
+    const code = newPairingCode();
+    const expiresAt = new Date(now.getTime() + 10 * 60_000);
+    await staff.createPairingCode({
+      id: systemIdGen.next(),
+      locationId: location.id,
+      codeHash: tokenHash(code),
+      createdByEmployeeId: null,
+      now,
+      expiresAt,
+    });
+    process.stdout.write(
+      `device pairing code ${code} (valid 10 min): POST /v1/devices/register { pairingCode, name }\n`,
     );
     return 0;
   } finally {

@@ -20,6 +20,13 @@ const EnvSchema = z.object({
     })
     .optional(),
   APP_VERSION: z.string().default('0.0.1'),
+  /** Staff sessions (BLUEPRINT §14): idle timeout on shared terminals, absolute cap, PIN lockout. */
+  SESSION_IDLE_SECONDS: z.coerce.number().int().min(10).default(120),
+  SESSION_MAX_SECONDS: z.coerce.number().int().min(60).default(43_200),
+  PIN_MAX_FAILURES: z.coerce.number().int().min(1).default(5),
+  PIN_LOCKOUT_SECONDS: z.coerce.number().int().min(1).default(300),
+  OVERRIDE_TTL_SECONDS: z.coerce.number().int().min(10).default(90),
+  PAIRING_CODE_TTL_SECONDS: z.coerce.number().int().min(30).default(600),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;
