@@ -22,7 +22,11 @@ export interface MinimalWebSocket {
 export type WebSocketFactory = (url: string) => MinimalWebSocket;
 
 export interface RealtimeClientOptions {
-  url: string;
+  /**
+   * Where to connect. A function is called for every (re)connection, so a
+   * client can fetch a fresh single-use ticket (POST /v1/auth/ws-ticket) each time.
+   */
+  url: string | (() => Promise<string>);
   /** Defaults to `globalThis.WebSocket`. Inject for tests or exotic runtimes. */
   createSocket?: WebSocketFactory;
   /** Reconnect automatically with exponential backoff (default true). */
@@ -55,6 +59,7 @@ export class RealtimeClient {
   private attempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private closedByUser = false;
+  private connectAttempt = 0;
 
   constructor(options: RealtimeClientOptions) {
     this.options = options;
@@ -74,9 +79,33 @@ export class RealtimeClient {
     if (this.socket !== undefined && (this.status === 'open' || this.status === 'connecting'))
       return;
     this.setStatus('connecting');
+    const { url } = this.options;
+    if (typeof url === 'function') {
+      const attempt = ++this.connectAttempt;
+      url().then(
+        (resolved) => {
+          if (this.closedByUser || attempt !== this.connectAttempt) return;
+          this.open(resolved);
+        },
+        (error: unknown) => {
+          if (this.closedByUser || attempt !== this.connectAttempt) return;
+          this.options.onError?.({
+            code: 'URL_UNAVAILABLE',
+            message: error instanceof Error ? error.message : String(error),
+          });
+          this.setStatus('closed');
+          this.scheduleReconnect();
+        },
+      );
+      return;
+    }
+    this.open(url);
+  }
+
+  private open(url: string): void {
     const factory: WebSocketFactory =
-      this.options.createSocket ?? ((url) => new globalThis.WebSocket(url));
-    const socket = factory(this.options.url);
+      this.options.createSocket ?? ((u) => new globalThis.WebSocket(u));
+    const socket = factory(url);
     this.socket = socket;
 
     // Events from a socket we have already replaced (close() then connect())
@@ -104,6 +133,7 @@ export class RealtimeClient {
 
   close(): void {
     this.closedByUser = true;
+    this.connectAttempt++;
     if (this.reconnectTimer !== undefined) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = undefined;

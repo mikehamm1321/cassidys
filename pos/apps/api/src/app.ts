@@ -30,7 +30,7 @@ import { OrderService } from './orders/service';
 import { menuRoutes } from './routes/menu';
 import { quoteRoutes } from './routes/quote';
 import { RealtimeHub } from './ws/hub';
-import { realtimePlugin } from './ws/plugin';
+import { realtimePlugin, ticketAuthenticator } from './ws/plugin';
 
 export interface AppDeps {
   config: AppConfig;
@@ -183,6 +183,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             pinLockoutSeconds: config.PIN_LOCKOUT_SECONDS,
             overrideSeconds: config.OVERRIDE_TTL_SECONDS,
             pairingSeconds: config.PAIRING_CODE_TTL_SECONDS,
+            wsTicketSeconds: 60,
           },
         }),
   );
@@ -283,10 +284,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(authRoutes, { prefix: '/v1' });
   void app.register(devicesRoutes, { prefix: '/v1' });
   void app.register(staffRoutes, { prefix: '/v1' });
+  const authService = app.auth;
   void app.register(realtimePlugin, {
     prefix: '/v1',
     hub: realtime,
     idGen,
+    ...(authService === undefined
+      ? {}
+      : { authenticate: ticketAuthenticator((t) => authService.redeemWsTicket(t)) }),
     ...(deps.realtime?.heartbeatMs === undefined ? {} : { heartbeatMs: deps.realtime.heartbeatMs }),
   });
 

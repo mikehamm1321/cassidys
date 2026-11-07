@@ -182,3 +182,5 @@ Every order and menu route needs a signed-in employee on a paired device.
 5. A manager approves a restricted action with `POST /v1/auth/override` (their PIN, the permission, a reason); the approval is audited and valid for `OVERRIDE_TTL_SECONDS`.
 
 Permissions per role live in the `roles` table (defaults in `packages/domain/src/staff/roles.ts`).
+
+6. Realtime: a terminal asks `POST /v1/auth/ws-ticket` (device header, plus the bearer token when signed in) for a single-use ticket and connects to `GET /v1/ws?ticket=…` within 60 seconds. It may subscribe only to its own location's topics (`orders.<locationId>`, …).

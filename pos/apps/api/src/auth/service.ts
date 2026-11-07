@@ -35,6 +35,15 @@ export interface AuthPolicy {
   pinLockoutSeconds: number;
   overrideSeconds: number;
   pairingSeconds: number;
+  /** A WebSocket ticket (POST /v1/auth/ws-ticket) must be redeemed within this long; single use. */
+  wsTicketSeconds: number;
+}
+
+/** Who is on the other end of a WebSocket (BLUEPRINT §11.3): a paired device, maybe with a signed-in employee. */
+export interface WsPrincipal {
+  locationId: string;
+  deviceId: string;
+  employeeId: string | null;
 }
 
 export interface StaffPrincipal {
@@ -78,8 +87,53 @@ const summary = (e: EmployeeRow): EmployeeSummary => ({
  */
 export class AuthService {
   private roleCache: { at: number; map: Map<RoleId, Permission[]> } | undefined;
+  /** Outstanding WebSocket tickets, hashed; the hub is one process, so memory is enough. */
+  private readonly wsTickets = new Map<string, { principal: WsPrincipal; expiresAt: Date }>();
 
   constructor(private readonly deps: AuthDeps) {}
+
+  // ---- WebSocket tickets ------------------------------------------------------------
+
+  /**
+   * Browsers cannot set headers on a WebSocket upgrade, so the terminal first
+   * asks for a short-lived single-use ticket and puts it in the URL. Tickets
+   * are random, expire in seconds and die on first use, so a logged URL is
+   * worthless.
+   */
+  issueWsTicket(
+    device: DeviceRow,
+    staff: StaffPrincipal | undefined,
+  ): { ticket: string; expiresAt: Date } {
+    const now = this.deps.clock.now();
+    this.pruneWsTickets(now);
+    const ticket = newToken();
+    const expiresAt = plusSeconds(now, this.deps.policy.wsTicketSeconds);
+    this.wsTickets.set(tokenHash(ticket), {
+      principal: {
+        locationId: device.locationId,
+        deviceId: device.id,
+        employeeId: staff?.employee.id ?? null,
+      },
+      expiresAt,
+    });
+    return { ticket, expiresAt };
+  }
+
+  /** Spend a ticket; undefined when unknown, used or expired. */
+  redeemWsTicket(ticket: string | undefined): WsPrincipal | undefined {
+    if (ticket === undefined || ticket === '') return undefined;
+    const now = this.deps.clock.now();
+    this.pruneWsTickets(now);
+    const key = tokenHash(ticket);
+    const found = this.wsTickets.get(key);
+    if (found === undefined) return undefined;
+    this.wsTickets.delete(key);
+    return found.expiresAt > now ? found.principal : undefined;
+  }
+
+  private pruneWsTickets(now: Date): void {
+    for (const [key, t] of this.wsTickets) if (t.expiresAt <= now) this.wsTickets.delete(key);
+  }
 
   // ---- devices -----------------------------------------------------------------
 

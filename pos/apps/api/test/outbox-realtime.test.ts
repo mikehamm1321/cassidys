@@ -7,19 +7,23 @@ import { RealtimeClient } from '@cassidys/realtime';
 import { ensureTestDatabase, testDatabaseBaseUrl } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { seedStaff, type StaffFixture } from './helpers/staff';
 
 const baseUrl = testDatabaseBaseUrl();
 if (baseUrl === undefined) {
   console.warn('[api] TEST_DATABASE_URL not set: skipping outbox -> realtime test');
 }
 
-const ORDERS: Topic = 'orders.loc_pump';
+// Topics are keyed by the location row id; a device may only hear its own location (M3-T12).
+let ORDERS: Topic;
 
 describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () => {
   let db: Db;
   let app: FastifyInstance;
   let url: string;
+  let staff: StaffFixture;
   const locationId = systemIdGen.next();
+  ORDERS = `orders.${locationId}`;
 
   beforeAll(async () => {
     const dbUrl = await ensureTestDatabase(baseUrl ?? '', 'cassidys_test_api_outbox');
@@ -43,6 +47,7 @@ describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () =>
     const address = app.server.address();
     if (address === null || typeof address === 'string') throw new Error('no port');
     url = `ws://127.0.0.1:${address.port}/v1/ws`;
+    staff = await seedStaff(db, app, locationId);
   });
   afterAll(async () => {
     await app.close();
@@ -51,7 +56,18 @@ describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () =>
 
   it('an event committed to the outbox reaches a subscribed terminal exactly once', async () => {
     const received: WsEvent[] = [];
-    const client = new RealtimeClient({ url, reconnect: false });
+    // The upgrade needs a single-use ticket from a paired device (M3-T12).
+    const client = new RealtimeClient({
+      url: async () => {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/v1/auth/ws-ticket',
+          headers: { 'x-device-token': staff.deviceToken },
+        });
+        return `${url}?ticket=${encodeURIComponent(res.json<{ ticket: string }>().ticket)}`;
+      },
+      reconnect: false,
+    });
     client.subscribe(ORDERS, (e) => received.push(e));
     client.connect();
     const until = async (check: () => boolean, label: string): Promise<void> => {

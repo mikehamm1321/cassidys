@@ -1,8 +1,10 @@
 import websocket from '@fastify/websocket';
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { WebSocket } from 'ws';
 import { WsClientMessageSchema, type WsServerMessage } from '@cassidys/contracts';
 import type { IdGen } from '@cassidys/domain';
+import type { WsPrincipal } from '../auth';
+import { ApiError } from '../errors';
 import type { RealtimeHub, Subscriber } from './hub';
 
 export interface RealtimePluginOptions {
@@ -12,6 +14,20 @@ export interface RealtimePluginOptions {
   heartbeatMs?: number;
   /** Largest accepted inbound message, bytes. Clients only send small control messages. */
   maxPayloadBytes?: number;
+  /**
+   * Turns the upgrade request into a principal, or throws an ApiError (401).
+   * Absent only when the app runs without a database (unit tests, skeleton
+   * boot); production always authenticates.
+   */
+  authenticate?: (request: FastifyRequest) => Promise<WsPrincipal> | WsPrincipal;
+}
+
+/** A device may hear about its own location only; kitchen stations belong to the location (M4 adds the check). */
+export function topicAllowed(principal: WsPrincipal, topic: string): boolean {
+  const dot = topic.indexOf('.');
+  const prefix = topic.slice(0, dot);
+  const id = topic.slice(dot + 1);
+  return prefix === 'kitchen' || id === principal.locationId;
 }
 
 interface Connection extends Subscriber {
@@ -20,10 +36,10 @@ interface Connection extends Subscriber {
 }
 
 /**
- * GET /v1/ws — realtime channel for terminals, KDS and dispatch screens.
- * Protocol in packages/contracts/src/ws.ts. Authentication of the upgrade
- * request (device token) lands with staff auth in M3-T02; until then the
- * endpoint is LAN-only like the rest of the hub.
+ * GET /v1/ws?ticket=… — realtime channel for terminals, KDS and dispatch
+ * screens. Protocol in packages/contracts/src/ws.ts. The upgrade carries a
+ * single-use ticket from POST /v1/auth/ws-ticket (M3-T12); a connection may
+ * subscribe only to its own location's topics.
  */
 export const realtimePlugin: FastifyPluginAsync<RealtimePluginOptions> = async (app, opts) => {
   const { hub, idGen } = opts;
@@ -51,87 +67,127 @@ export const realtimePlugin: FastifyPluginAsync<RealtimePluginOptions> = async (
     done();
   });
 
-  app.get('/ws', { websocket: true }, (socket, request) => {
-    const conn: Connection = {
-      id: idGen.next(),
-      socket,
-      alive: true,
-      send(message: WsServerMessage) {
-        if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
-      },
-    };
-    connections.add(conn);
-    request.log.debug({ connectionId: conn.id }, 'ws connected');
+  const principals = new WeakMap<FastifyRequest, WsPrincipal>();
+  const authenticate = opts.authenticate;
 
-    conn.send({ type: 'hello', epoch: hub.epoch, serverTime: app.clock.nowIso() });
+  app.get(
+    '/ws',
+    {
+      websocket: true,
+      ...(authenticate === undefined
+        ? {}
+        : {
+            preValidation: async (request: FastifyRequest) => {
+              principals.set(request, await authenticate(request));
+            },
+          }),
+    },
+    (socket, request) => {
+      const principal = principals.get(request);
+      const conn: Connection = {
+        id: idGen.next(),
+        socket,
+        alive: true,
+        send(message: WsServerMessage) {
+          if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
+        },
+      };
+      connections.add(conn);
+      request.log.debug({ connectionId: conn.id }, 'ws connected');
 
-    socket.on('pong', () => {
-      conn.alive = true;
-    });
+      conn.send({ type: 'hello', epoch: hub.epoch, serverTime: app.clock.nowIso() });
 
-    socket.on('message', (raw) => {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(rawToString(raw));
-      } catch {
-        conn.send({ type: 'error', code: 'BAD_JSON', message: 'Message must be JSON' });
-        return;
-      }
-      const result = WsClientMessageSchema.safeParse(parsed);
-      if (!result.success) {
-        conn.send({
-          type: 'error',
-          code: 'INVALID_MESSAGE',
-          message: result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
-        });
-        return;
-      }
-      const msg = result.data;
-      switch (msg.type) {
-        case 'subscribe': {
-          for (const topic of msg.topics) {
-            const outcome = hub.subscribe(conn, topic, msg.since?.[topic]);
-            conn.send({ type: 'subscribed', topic, epoch: hub.epoch, seq: outcome.latestSeq });
-            if (outcome.kind === 'resync') {
-              conn.send({
-                type: 'resync',
-                topic,
-                epoch: hub.epoch,
-                seq: outcome.latestSeq,
-                reason: outcome.reason,
-              });
-            } else {
-              for (const event of outcome.replay) conn.send(event);
+      socket.on('pong', () => {
+        conn.alive = true;
+      });
+
+      socket.on('message', (raw) => {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawToString(raw));
+        } catch {
+          conn.send({ type: 'error', code: 'BAD_JSON', message: 'Message must be JSON' });
+          return;
+        }
+        const result = WsClientMessageSchema.safeParse(parsed);
+        if (!result.success) {
+          conn.send({
+            type: 'error',
+            code: 'INVALID_MESSAGE',
+            message: result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+          });
+          return;
+        }
+        const msg = result.data;
+        switch (msg.type) {
+          case 'subscribe': {
+            for (const topic of msg.topics) {
+              if (principal !== undefined && !topicAllowed(principal, topic)) {
+                conn.send({
+                  type: 'error',
+                  code: 'FORBIDDEN_TOPIC',
+                  message: `This device may not subscribe to ${topic}`,
+                });
+                continue;
+              }
+              const outcome = hub.subscribe(conn, topic, msg.since?.[topic]);
+              conn.send({ type: 'subscribed', topic, epoch: hub.epoch, seq: outcome.latestSeq });
+              if (outcome.kind === 'resync') {
+                conn.send({
+                  type: 'resync',
+                  topic,
+                  epoch: hub.epoch,
+                  seq: outcome.latestSeq,
+                  reason: outcome.reason,
+                });
+              } else {
+                for (const event of outcome.replay) conn.send(event);
+              }
             }
+            return;
           }
-          return;
-        }
-        case 'unsubscribe': {
-          for (const topic of msg.topics) {
-            hub.unsubscribe(conn, topic);
-            conn.send({ type: 'unsubscribed', topic });
+          case 'unsubscribe': {
+            for (const topic of msg.topics) {
+              hub.unsubscribe(conn, topic);
+              conn.send({ type: 'unsubscribed', topic });
+            }
+            return;
           }
-          return;
+          case 'ping': {
+            conn.alive = true;
+            conn.send(msg.t === undefined ? { type: 'pong' } : { type: 'pong', t: msg.t });
+            return;
+          }
         }
-        case 'ping': {
-          conn.alive = true;
-          conn.send(msg.t === undefined ? { type: 'pong' } : { type: 'pong', t: msg.t });
-          return;
-        }
-      }
-    });
+      });
 
-    socket.on('close', () => {
-      hub.removeSubscriber(conn);
-      connections.delete(conn);
-      request.log.debug({ connectionId: conn.id }, 'ws closed');
-    });
+      socket.on('close', () => {
+        hub.removeSubscriber(conn);
+        connections.delete(conn);
+        request.log.debug({ connectionId: conn.id }, 'ws closed');
+      });
 
-    socket.on('error', (err) => {
-      request.log.warn({ err, connectionId: conn.id }, 'ws error');
-    });
-  });
+      socket.on('error', (err) => {
+        request.log.warn({ err, connectionId: conn.id }, 'ws error');
+      });
+    },
+  );
 };
+
+/** The authenticate hook app.ts installs: redeem the ticket in the query string. */
+export function ticketAuthenticator(
+  redeem: (ticket: string | undefined) => WsPrincipal | undefined,
+): (request: FastifyRequest) => WsPrincipal {
+  return (request) => {
+    const query = request.query as { ticket?: unknown };
+    const ticket = typeof query.ticket === 'string' ? query.ticket : undefined;
+    const principal = redeem(ticket);
+    if (principal === undefined) {
+      throw new ApiError(401, 'WS_TICKET_INVALID', 'Ask for a new realtime ticket and reconnect');
+    }
+    return principal;
+  };
+}
 
 function rawToString(raw: unknown): string {
   if (typeof raw === 'string') return raw;

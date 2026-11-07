@@ -1,6 +1,6 @@
 import type { FastifyPluginCallback } from 'fastify';
 import { ManagerOverrideRequestSchema, PinLoginRequestSchema } from '@cassidys/contracts';
-import { requireDevice, requireStaff } from '../auth';
+import { bearer, requireDevice, requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
 
 /** Staff sessions (BLUEPRINT §11.2; M3-T02). */
@@ -30,6 +30,23 @@ export const authRoutes: FastifyPluginCallback = (app, _opts, done) => {
   app.post('/auth/logout', { config: { auth: {} } }, async (request, reply) => {
     await service().logout(requireStaff(request));
     return reply.status(204).send();
+  });
+
+  /**
+   * Ticket for GET /v1/ws (BLUEPRINT §11.3). Needs a paired device; a signed-in
+   * employee is attached when the bearer token is present (terminals), and a
+   * kitchen display can connect with the device alone.
+   */
+  app.post('/auth/ws-ticket', { config: { auth: { mode: 'device' } } }, async (request, reply) => {
+    const device = requireDevice(request);
+    const token = bearer(request);
+    const staff = token === undefined ? undefined : await service().authenticate(token);
+    const { ticket, expiresAt } = service().issueWsTicket(device, staff);
+    return reply.status(201).send({
+      ticket,
+      expiresAt: expiresAt.toISOString(),
+      path: `/v1/ws?ticket=${encodeURIComponent(ticket)}`,
+    });
   });
 
   /** Manager override: a second PIN approves one action; logged with the reason. */
