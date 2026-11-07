@@ -38,4 +38,4 @@
 | ID | Note | Revisit when |
 |---|---|---|
 | T-01 | TypeScript pinned to 6.x (ADR-0007). TypeScript 7 (native compiler) is npm `latest` but `typescript-eslint` supports `<6.1`. | typescript-eslint publishes TS 7 support |
-| T-02 | No PostgreSQL on the dev machine: M1-T04 integration tests, M1-T09, T10, T14 wait on Docker Desktop or a native Postgres 17 install (owner choice). | Postgres installed |
+| T-02 | No PostgreSQL on the dev machine: M1-T04 integration tests, M1-T09, T10, T14 wait on Docker Desktop or a native Postgres 17 install (owner choice). | Resolved 2026-11-07: Docker Desktop + infra/local compose |

@@ -5,17 +5,17 @@
 > Split tasks get sub-IDs on their own line (e.g. `M3-T04a`).
 
 ## Current state
-- **Current milestone:** M0 (owner inputs) + M1 (platform) — run in parallel
-- **Current task:** M1-T09 (idempotency middleware) — **blocked until a PostgreSQL is available on this machine** (Docker Desktop or native install; see session 1 "Needs owner"). Next unblocked work: M2-T01 (menu schema in contracts) and M2-T02/T03 (placeholder menu + engine core) can start without a DB.
-- **Last session:** 2026-11-07 (session 1) — M1 platform built: 12 of 15 M1 tasks done, M1-T04 built but unverified against a real DB; M0 discovery kit ready for the owner.
-- **Blocked on owner:** `OPEN_QUESTIONS.md` (all Q-01…Q-25 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`); PostgreSQL install choice.
-- **Verified green at HEAD:** `pnpm check` (lint, typecheck, test, boundaries 18/18), `pnpm format:check`, pre-commit secret scan.
+- **Current milestone:** M1 complete (awaiting owner sign-off, H-MILESTONE) · M0 waits on owner input · **next: M2** (menu, pricing engine, menu admin)
+- **Current task:** M2-T01 (menu schema in contracts + migrations + PublishedMenu model). M2-T02/T03 follow; none need owner answers to start (placeholder menu).
+- **Last session:** 2026-11-07 (session 2) — Docker Desktop + WSL2 installed; M1-T04 verified; M1-T09, T10, T14 built and verified; fresh-clone proof; M1 acceptance report written.
+- **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-25 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`); M1 sign-off.
+- **Verified green at HEAD:** `pnpm check` in a fresh clone (431 tests incl. Postgres suites, boundaries 18/18), `pnpm format:check`, pre-commit secret scan, API boots with `database: ok`.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
 |---|---|---|
 | M0 | in progress (T01–T03 done; rest needs owner input/hardware) | — |
-| M1 | in progress (12/15 done; T04 built, T09/T10/T14 blocked on local Postgres) | — |
+| M1 | **done** — awaiting owner sign-off (H-MILESTONE) | [M1-acceptance.md](milestones/M1-acceptance.md) |
 | M2 | not started | — |
 | M3 | not started | — |
 | M4 | not started | — |
@@ -208,6 +208,18 @@
 
 ## Session log
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
+
+### 2026-11-07 · Session 2 · M1 close · Fable 5.1 as lead
+- Done: Docker Desktop 4.98 + WSL2 installed (owner approved); dev Postgres up via compose; M1-T04 verified (migration applied, 9 DB tests); M1-T09 idempotency middleware; M1-T10 outbox queue + worker + realtime pump; M1-T14 backup/restore/verify; M1 acceptance report.
+- Commits: e6aeb4f T04 verified · 24d885b test infra · 2024286 T09 · 782e3d9 T10 · 47240f6 T14 · 17b1a14 turbo env fix · 058ff97 env wiring · docs.
+- Tests: 431 across 28 workspaces, 0 skipped with a database (fresh clone). Boundaries 18/18.
+- Decisions: outbox primitives live in packages/database (OutboxQueue/OutboxWorker); the API pumps realtime topics in-process, services/worker owns the rest. Tests get a database per suite (ensureTestDatabase) because Turbo runs packages in parallel. Locally tests use TEST_DATABASE_URL only; CI uses DATABASE_URL with CI=true. Kysely's FileMigrationProvider replaced (Windows file:// URLs).
+- Bugs found by verification, fixed: Turbo strict env stripped DATABASE_URL/TEST_DATABASE_URL from test tasks (would have skipped DB tests in CI); Fastify plugin encapsulation hid the idempotency hooks until installed on the root instance.
+- Questions raised: none new. T-02 resolved.
+- Delegation: none this session (all tasks were DB-coupled or small).
+- Next: owner sign-off on M1 → M2-T01 menu schema, M2-T02 placeholder menu, M2-T03 engine core (parallel-friendly: fixtures by area per playbook §6). Optional: GitHub remote so CI runs.
+- Notes for next session: start Claude Code inside C:\Dev\cassidys-pos so pos-* agents register. Docker Desktop must be running for DB tests (`docker compose -f infra/local/docker-compose.yml up -d`). `.env` on this PC has DATABASE_URL and TEST_DATABASE_URL set.
+
 
 ### 2026-11-07 · Session 1 · M1 (+M0 kit) · Fable 5.1 as lead
 - Done: M1-T01, T02, T03, T05, T06, T07, T08, T11, T12, T13, T15; M0-T01, T02, T03. M1-T04 built (compose, Kysely, migrator, foundation migration, tests) but its DB integration tests have not run: no PostgreSQL on this machine.
