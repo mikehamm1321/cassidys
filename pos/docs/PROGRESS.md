@@ -40,7 +40,7 @@
 - [ ] M0-T08 — `docs/discovery/POS_REQUIREMENTS.md`: consolidated requirements with IDs (`R-xxx`) mapped to tasks
 
 ### M1 — Repository, platform and foundations
-- [ ] M1-T01 — Init git (with `.gitignore` incl. `.agent-drafts/`, `.env*`), pnpm workspace, Turborepo, TS strict base config, Prettier, ESLint
+- [x] M1-T01 — Init git (with `.gitignore` incl. `.agent-drafts/`, `.env*`), pnpm workspace, Turborepo, TS strict base config, Prettier, ESLint
 - [ ] M1-T02 — Write ADR-0001…0009 files from §6.2; ADR template
 - [ ] M1-T03 — Create package/app skeletons from §7 with README stubs and one passing test each
 - [ ] M1-T04 — Dev Postgres via `infra/local/docker-compose.yml` (+ Windows-native install notes); Kysely + migration runner; first migration (locations, devices, audit_logs, idempotency_keys, outbox_events)
