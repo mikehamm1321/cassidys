@@ -63,7 +63,7 @@
 - [x] M2-T03 — Engine core: validation pipeline, base variant pricing, quantity, structured errors, explanation lines
 - [x] M2-T04 — Portions WHOLE/LEFT/RIGHT (+ optional quarters/thirds via config) with portion factor policy (Q-02)
 - [x] M2-T05 — Actions ADD/REMOVE/LIGHT/EXTRA/DOUBLE/ON_SIDE with configurable pricing; topping counting strategy (Q-04)
-- [ ] M2-T06 — Specialty recipes: included toppings, removal (no credit default), substitution credit tiers
+- [x] M2-T06 — Specialty recipes: included toppings, removal (no credit default), substitution credit tiers
 - [ ] M2-T07 — Half-and-half with policy HIGHER_HALF/AVERAGE/SUM_OF_HALVES (Q-03)
 - [ ] M2-T08 — Combos with slots, eligibility, upgrades; qualification suggestions
 - [ ] M2-T09 — Discounts/coupons engine with eligibility, exclusions, stacking policy (Q-05), BOGO, thresholds

@@ -13,6 +13,10 @@ export interface ResolvedLine {
   selectionsByGroup: Map<string, { modifier: CartModifier; path: string }[]>;
 }
 
+export function tierRank(tier: 'A' | 'B' | 'C'): number {
+  return tier === 'A' ? 1 : tier === 'B' ? 2 : 3;
+}
+
 export function lineIdOf(line: CartLine, index: number): string {
   return line.lineId ?? `line-${index + 1}`;
 }
@@ -153,14 +157,56 @@ export function validateCart(
         );
         return;
       }
+      const included = new Set(item.recipe?.includedModifierIds ?? []);
       if (sel.action === 'SUBSTITUTE') {
-        errors.add('INVALID_ACTION', 'Substitutions are not priced yet (M2-T06)', {
-          path: `${selPath}.action`,
-          lineId,
-        });
-        return;
+        if (sel.portion !== 'WHOLE') {
+          errors.add('INVALID_PORTION', 'Substitutions apply to the whole pizza', {
+            path: `${selPath}.portion`,
+            lineId,
+          });
+          return;
+        }
+        if (sel.replacesModifierId === undefined) {
+          errors.add(
+            'INVALID_ACTION',
+            `Say which topping ${modifier.name} replaces (replacesModifierId)`,
+            { path: `${selPath}.replacesModifierId`, lineId, suggestions: [...included] },
+          );
+          return;
+        }
+        const old = index.modifiers.get(sel.replacesModifierId);
+        if (old === undefined || !included.has(old.id)) {
+          errors.add(
+            'INVALID_ACTION',
+            `${old?.name ?? sel.replacesModifierId} is not part of ${item.name}, so it cannot be substituted`,
+            { path: `${selPath}.replacesModifierId`, lineId, suggestions: [...included] },
+          );
+          return;
+        }
+        if (included.has(modifier.id)) {
+          errors.add('INVALID_ACTION', `${modifier.name} is already on ${item.name}`, {
+            path: `${selPath}.modifierId`,
+            lineId,
+          });
+          return;
+        }
+        if (
+          tierRank(modifier.tier) > tierRank(old.tier) &&
+          index.menu.policies.substitutionHigherTier === 'NOT_ALLOWED'
+        ) {
+          errors.add(
+            'INVALID_ACTION',
+            `${modifier.name} cannot replace ${old.name} on ${item.name} (higher tier); add it instead`,
+            { path: `${selPath}.modifierId`, lineId },
+          );
+          return;
+        }
       }
-      if (sel.action === 'REMOVE' && !group.defaultModifierIds.includes(modifier.id)) {
+      if (
+        sel.action === 'REMOVE' &&
+        !group.defaultModifierIds.includes(modifier.id) &&
+        !included.has(modifier.id)
+      ) {
         errors.add(
           'INVALID_ACTION',
           `${modifier.name} is not on ${item.name} by default, so there is nothing to remove`,

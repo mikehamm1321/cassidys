@@ -8,7 +8,7 @@ import {
   actionEffect,
   portionPrice,
 } from './portions';
-import type { ResolvedLine } from './validate';
+import { tierRank, type ResolvedLine } from './validate';
 
 /**
  * Stages 2–4 of BLUEPRINT §9.2 for one line: base variant price, modifier
@@ -24,6 +24,8 @@ export function priceLine(resolved: ResolvedLine, index: MenuIndex): PricedLine 
   const components: PriceComponent[] = [];
   const kitchenModifiers: PricedLine['kitchen']['modifiers'] = [];
   let toppingTwelfths = 0;
+  /** Specialty recipe toppings: already in the base price (BLUEPRINT §9.4). */
+  const included = new Set(item.recipe?.includedModifierIds ?? []);
 
   components.push({
     kind: 'BASE',
@@ -65,7 +67,55 @@ export function priceLine(resolved: ResolvedLine, index: MenuIndex): PricedLine 
     for (const { modifier: sel } of explicit) {
       const modifier = index.modifiers.get(sel.modifierId);
       if (modifier === undefined) continue;
-      const priced = priceSelection(sel, index.modifierPrice(modifier, variant.sizeKey), policies);
+      const isIncluded = included.has(modifier.id);
+      // Adding a topping the recipe already has changes nothing.
+      if (sel.action === 'ADD' && isIncluded) continue;
+
+      if (sel.action === 'SUBSTITUTE') {
+        const old =
+          sel.replacesModifierId === undefined
+            ? undefined
+            : index.modifiers.get(sel.replacesModifierId);
+        if (old === undefined) continue; // validated earlier; defensive
+        const newPrice = index.modifierPrice(modifier, variant.sizeKey);
+        const oldPrice = index.modifierPrice(old, variant.sizeKey);
+        const higher = tierRank(modifier.tier) > tierRank(old.tier);
+        let charge = 0;
+        if (higher) {
+          charge =
+            policies.substitutionHigherTier === 'CHARGE_DIFFERENCE'
+              ? Math.max(0, newPrice - oldPrice)
+              : newPrice;
+        } else if (policies.substitutionEqualOrLowerTier === 'FULL_PRICE') {
+          charge = newPrice;
+        }
+        components.push({
+          kind: 'SUBSTITUTION',
+          label: `Substitute ${modifier.name} for ${old.name}`,
+          cents: charge,
+          modifierId: modifier.id,
+          portion: 'WHOLE',
+          action: 'SUBSTITUTE',
+        });
+        kitchenModifiers.push({
+          label: `NO ${(old.printLabel ?? old.name).toUpperCase()}`,
+          portion: 'WHOLE',
+          action: 'REMOVE',
+        });
+        kitchenModifiers.push({
+          label: `${ACTION_PRINT_PREFIX.SUBSTITUTE}${modifier.printLabel ?? modifier.name}`,
+          portion: 'WHOLE',
+          action: 'SUBSTITUTE',
+        });
+        continue;
+      }
+
+      const priced = priceSelection(
+        sel,
+        index.modifierPrice(modifier, variant.sizeKey),
+        policies,
+        isIncluded,
+      );
       for (let q = 0; q < sel.quantity; q++) {
         components.push({
           kind: 'MODIFIER',
@@ -89,11 +139,11 @@ export function priceLine(resolved: ResolvedLine, index: MenuIndex): PricedLine 
     for (const modifierId of removed) {
       const modifier = index.modifiers.get(modifierId);
       if (modifier === undefined) continue;
-      // Removing a default is free (removalCredit applies to specialty recipes, M2-T06).
+      // Removing a group default is free; removing a recipe topping may credit (Q-04).
       components.push({
         kind: 'MODIFIER',
         label: `No ${modifier.name}`,
-        cents: 0,
+        cents: included.has(modifierId) ? -policies.removalCreditCents : 0,
         modifierId,
         portion: 'WHOLE',
         action: 'REMOVE',
