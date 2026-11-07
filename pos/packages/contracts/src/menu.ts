@@ -147,6 +147,7 @@ export const ComboSlotSchema = z.object({
     .array(
       z.object({
         itemId: MenuIdSchema.optional(),
+        categoryId: MenuIdSchema.optional(),
         sizeKey: MenuIdSchema.optional(),
         extraCents: CentsSchema,
       }),
@@ -160,6 +161,9 @@ export const ComboSchema = z.object({
   priceCents: CentsSchema,
   slots: z.array(ComboSlotSchema).min(1),
   channels: z.array(ChannelSchema).optional(),
+  days: z.array(DayOfWeekSchema).optional(),
+  startTime: TimeOfDaySchema.optional(),
+  endTime: TimeOfDaySchema.optional(),
   /** Offer automatically when a cart qualifies (UI still asks). */
   autoSuggest: z.boolean().default(true),
   active: z.boolean().default(true),
@@ -178,7 +182,10 @@ export type CouponType = z.infer<typeof CouponTypeSchema>;
 const ItemSelectorSchema = z.object({
   itemIds: z.array(MenuIdSchema).default([]),
   categoryIds: z.array(MenuIdSchema).default([]),
+  /** Optional size filter, e.g. a deal only on medium pizzas. Empty = any size. */
+  sizeKeys: z.array(MenuIdSchema).default([]),
 });
+export type ItemSelector = z.infer<typeof ItemSelectorSchema>;
 
 export const CouponSchema = z.object({
   id: MenuIdSchema,
@@ -198,8 +205,8 @@ export const CouponSchema = z.object({
       discountBps: BpsSchema,
     })
     .optional(),
-  appliesTo: ItemSelectorSchema.default({ itemIds: [], categoryIds: [] }),
-  excludes: ItemSelectorSchema.default({ itemIds: [], categoryIds: [] }),
+  appliesTo: ItemSelectorSchema.prefault({}),
+  excludes: ItemSelectorSchema.prefault({}),
   minSubtotalCents: CentsSchema.default(0),
   channels: z.array(ChannelSchema).optional(),
   fulfillmentTypes: z.array(FulfillmentTypeSchema).optional(),
@@ -402,7 +409,7 @@ export const MenuDocumentSchema = z
     });
 
     const checkSelector = (
-      sel: { itemIds: string[]; categoryIds: string[] },
+      sel: { itemIds: string[]; categoryIds: string[]; sizeKeys?: string[] },
       path: (string | number)[],
     ): void => {
       sel.itemIds.forEach((id, j) => {
@@ -410,6 +417,10 @@ export const MenuDocumentSchema = z
       });
       sel.categoryIds.forEach((id, j) => {
         if (!categoryIds.has(id)) issue([...path, 'categoryIds', j], `unknown category "${id}"`);
+      });
+      (sel.sizeKeys ?? []).forEach((key, j) => {
+        if (!sizeKeys.has(key))
+          issue([...path, 'sizeKeys', j], `no variant uses size key "${key}"`);
       });
     };
 
@@ -430,6 +441,11 @@ export const MenuDocumentSchema = z
         s.upgrades.forEach((u, k) => {
           if (u.itemId !== undefined && !itemIds.has(u.itemId))
             issue(['combos', i, 'slots', j, 'upgrades', k, 'itemId'], `unknown item "${u.itemId}"`);
+          if (u.categoryId !== undefined && !categoryIds.has(u.categoryId))
+            issue(
+              ['combos', i, 'slots', j, 'upgrades', k, 'categoryId'],
+              `unknown category "${u.categoryId}"`,
+            );
           if (u.sizeKey !== undefined && !sizeKeys.has(u.sizeKey))
             issue(
               ['combos', i, 'slots', j, 'upgrades', k, 'sizeKey'],

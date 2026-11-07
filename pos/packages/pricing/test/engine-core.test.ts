@@ -297,18 +297,6 @@ describe('pricing engine core (M2-T03)', () => {
     const r = quote({
       lines: [
         {
-          lineId: 'p',
-          itemId: 'pizza_cheese',
-          variantId: 'large',
-          modifiers: [{ modifierId: 'pepperoni', portion: 'LEFT' }],
-        },
-        {
-          lineId: 'e',
-          itemId: 'pizza_cheese',
-          variantId: 'large',
-          modifiers: [{ modifierId: 'pepperoni', action: 'EXTRA' }],
-        },
-        {
           lineId: 'r',
           itemId: 'pizza_cheese',
           variantId: 'large',
@@ -328,14 +316,8 @@ describe('pricing engine core (M2-T03)', () => {
         },
       ],
     });
-    expect(codes(r)).toEqual([
-      'INVALID_PORTION',
-      'INVALID_ACTION',
-      'INVALID_ACTION',
-      'HALF_AND_HALF_INVALID',
-      'COMBO_INVALID',
-    ]);
-    if (!r.ok) expect(r.errors[2]?.message).toMatch(/nothing to remove/);
+    expect(codes(r)).toEqual(['INVALID_ACTION', 'HALF_AND_HALF_INVALID', 'COMBO_INVALID']);
+    if (!r.ok) expect(r.errors[0]?.message).toMatch(/nothing to remove/);
   });
 
   it('reports an empty menu', () => {

@@ -47,6 +47,8 @@ export const PricedLineSchema = z.object({
   discountCents: z.number().int().min(0),
   /** extendedCents − discountCents; what tax is computed on. */
   taxableCents: z.number().int(),
+  /** Toppings on this line for N-topping deals; halves count 0.5, quarters 0.25 (Q-04). */
+  toppingCount: z.number().min(0),
   /** Kitchen-facing snapshot (names as they should print). */
   kitchen: z.object({
     name: z.string(),

@@ -1,18 +1,29 @@
-import type { PriceComponent, PricedLine } from '@cassidys/contracts';
+import type { CartModifier, PriceComponent, PricedLine } from '@cassidys/contracts';
 import { add, cents, multiplyByQuantity, sum, type Cents } from '@cassidys/domain';
 import type { MenuIndex } from './menu-index';
+import {
+  ACTION_PRINT_PREFIX,
+  PORTION_LABEL,
+  PORTION_TWELFTHS,
+  actionEffect,
+  portionPrice,
+} from './portions';
 import type { ResolvedLine } from './validate';
 
 /**
  * Stages 2–4 of BLUEPRINT §9.2 for one line: base variant price, modifier
- * prices, extended = unit × quantity. Group defaults that the customer did
- * not touch are applied here (they print on the ticket and may cost money,
- * e.g. deep dish). Discounts and tax are filled in by later stages.
+ * prices (portions §9.3, actions §9.3), extended = unit × quantity. Group
+ * defaults the customer did not touch are applied here (they print on the
+ * ticket and may cost money, e.g. deep dish). Discounts and tax are filled
+ * in by later stages. Specialty recipes (M2-T06) and half-and-half (M2-T07)
+ * extend this.
  */
 export function priceLine(resolved: ResolvedLine, index: MenuIndex): PricedLine {
   const { item, variant, line, lineId } = resolved;
+  const policies = index.menu.policies;
   const components: PriceComponent[] = [];
   const kitchenModifiers: PricedLine['kitchen']['modifiers'] = [];
+  let toppingTwelfths = 0;
 
   components.push({
     kind: 'BASE',
@@ -25,37 +36,56 @@ export function priceLine(resolved: ResolvedLine, index: MenuIndex): PricedLine 
     const removed = new Set(
       selections.filter((s) => s.modifier.action === 'REMOVE').map((s) => s.modifier.modifierId),
     );
-    const adds = selections.filter((s) => s.modifier.action === 'ADD');
+    const explicit = selections.filter((s) => s.modifier.action !== 'REMOVE');
 
-    // Explicit choices replace the defaults for choice groups (crust, sauce); for
-    // open groups (toppings) there are usually no defaults.
-    const chosenIds =
-      adds.length > 0 ? adds.map((s) => s.modifier.modifierId) : group.defaultModifierIds;
-    const explicit = adds.length > 0;
-
-    for (const modifierId of chosenIds) {
-      if (removed.has(modifierId)) continue;
-      const modifier = index.modifiers.get(modifierId);
-      if (modifier === undefined) continue; // schema guarantees presence; defensive
-      const price = index.modifierPrice(modifier, variant.sizeKey);
-      const selection = adds.find((s) => s.modifier.modifierId === modifierId);
-      const quantity = selection?.modifier.quantity ?? 1;
-      for (let q = 0; q < quantity; q++) {
+    // Defaults apply only when the customer chose nothing in a choice group.
+    if (explicit.length === 0) {
+      for (const modifierId of group.defaultModifierIds) {
+        if (removed.has(modifierId)) continue;
+        const modifier = index.modifiers.get(modifierId);
+        if (modifier === undefined) continue;
+        const priceCents = index.modifierPrice(modifier, variant.sizeKey);
         components.push({
           kind: 'MODIFIER',
-          label: explicit ? modifier.name : `${modifier.name} (default)`,
-          cents: price,
+          label: `${modifier.name} (default)`,
+          cents: priceCents,
           modifierId: modifier.id,
           portion: 'WHOLE',
           action: 'ADD',
         });
+        kitchenModifiers.push({
+          label: modifier.printLabel ?? modifier.name,
+          portion: 'WHOLE',
+          action: 'ADD',
+        });
+        if (modifier.countsAsTopping) toppingTwelfths += PORTION_TWELFTHS.WHOLE;
+      }
+    }
+
+    for (const { modifier: sel } of explicit) {
+      const modifier = index.modifiers.get(sel.modifierId);
+      if (modifier === undefined) continue;
+      const priced = priceSelection(sel, index.modifierPrice(modifier, variant.sizeKey), policies);
+      for (let q = 0; q < sel.quantity; q++) {
+        components.push({
+          kind: 'MODIFIER',
+          label: `${priced.labelPrefix}${modifier.name}${portionSuffix(sel)}`,
+          cents: priced.cents,
+          modifierId: modifier.id,
+          portion: sel.portion,
+          action: sel.action,
+        });
+        if (modifier.countsAsTopping) {
+          toppingTwelfths += priced.countedPortions * PORTION_TWELFTHS[sel.portion];
+        }
       }
       kitchenModifiers.push({
-        label: modifier.printLabel ?? modifier.name,
-        portion: 'WHOLE',
-        action: 'ADD',
+        label: `${ACTION_PRINT_PREFIX[sel.action]}${modifier.printLabel ?? modifier.name}`,
+        portion: sel.portion,
+        action: sel.action,
       });
     }
+
     for (const modifierId of removed) {
       const modifier = index.modifiers.get(modifierId);
       if (modifier === undefined) continue;
@@ -92,12 +122,40 @@ export function priceLine(resolved: ResolvedLine, index: MenuIndex): PricedLine 
     extendedCents: extended,
     discountCents: 0,
     taxableCents: extended,
+    toppingCount: toppingTwelfths / 12,
     kitchen: {
       name: `${variant.name} ${item.name}`,
       modifiers: kitchenModifiers,
       ...(line.note === undefined ? {} : { note: line.note }),
     },
   };
+}
+
+interface PricedSelection {
+  cents: number;
+  countedPortions: number;
+  labelPrefix: string;
+}
+
+/** Price one explicit selection: action semantics × portion price. */
+function priceSelection(
+  sel: CartModifier,
+  wholePriceCents: number,
+  policies: MenuIndex['menu']['policies'],
+  included = false,
+): PricedSelection {
+  const effect = actionEffect(sel.action, included, policies);
+  const onePortion = portionPrice(wholePriceCents, sel.portion, policies);
+  return {
+    cents: multiplyByQuantity(onePortion, effect.chargedPortions),
+    countedPortions: effect.countedPortions,
+    labelPrefix: effect.labelPrefix,
+  };
+}
+
+function portionSuffix(sel: CartModifier): string {
+  const label = PORTION_LABEL[sel.portion];
+  return label === '' ? '' : ` (${label})`;
 }
 
 export function subtotalOf(lines: readonly PricedLine[]): Cents {

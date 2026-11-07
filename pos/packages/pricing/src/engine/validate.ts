@@ -125,14 +125,36 @@ export function validateCart(
         return;
       }
       if (sel.portion !== 'WHOLE') {
-        errors.add('INVALID_PORTION', 'Half and partial toppings are not priced yet (M2-T04)', {
-          path: `${selPath}.portion`,
-          lineId,
-        });
+        const policies = index.menu.policies;
+        if (!policies.portionModes.includes(sel.portion)) {
+          errors.add(
+            'INVALID_PORTION',
+            `${sel.portion} portions are not offered (allowed: ${policies.portionModes.join(', ')})`,
+            { path: `${selPath}.portion`, lineId },
+          );
+          return;
+        }
+        if (!group.portionable || !modifier.allowsPortions) {
+          errors.add('INVALID_PORTION', `${modifier.name} can only go on the whole ${item.name}`, {
+            path: `${selPath}.portion`,
+            lineId,
+          });
+          return;
+        }
+      }
+      if ((sel.action === 'EXTRA' || sel.action === 'DOUBLE') && !modifier.allowsExtra) {
+        errors.add(
+          'INVALID_ACTION',
+          `${modifier.name} cannot be ordered ${sel.action.toLowerCase()}`,
+          {
+            path: `${selPath}.action`,
+            lineId,
+          },
+        );
         return;
       }
-      if (sel.action !== 'ADD' && sel.action !== 'REMOVE') {
-        errors.add('INVALID_ACTION', `${sel.action} is not priced yet (M2-T05)`, {
+      if (sel.action === 'SUBSTITUTE') {
+        errors.add('INVALID_ACTION', 'Substitutions are not priced yet (M2-T06)', {
           path: `${selPath}.action`,
           lineId,
         });
@@ -155,13 +177,15 @@ export function validateCart(
     // Selection rules per group: defaults fill a required group when nothing was chosen.
     for (const group of index.groupsForItem(item)) {
       const selections = selectionsByGroup.get(group.id) ?? [];
-      const adds = selections.filter((s) => s.modifier.action === 'ADD');
+      // Anything but REMOVE puts the topping on the item, so it counts as a selection.
+      const adds = selections.filter((s) => s.modifier.action !== 'REMOVE');
       const removed = new Set(
         selections.filter((s) => s.modifier.action === 'REMOVE').map((s) => s.modifier.modifierId),
       );
+      const distinctAdds = new Set(adds.map((s) => s.modifier.modifierId)).size;
       const effectiveCount =
-        adds.length > 0
-          ? adds.length
+        distinctAdds > 0
+          ? distinctAdds
           : group.defaultModifierIds.filter((d) => !removed.has(d)).length;
       if (effectiveCount < group.minSelect) {
         errors.add(
@@ -170,7 +194,7 @@ export function validateCart(
           { path, lineId, suggestions: group.modifierIds },
         );
       }
-      if (group.maxSelect !== null && adds.length > group.maxSelect) {
+      if (group.maxSelect !== null && distinctAdds > group.maxSelect) {
         errors.add(
           'MAX_SELECTIONS_EXCEEDED',
           `${group.name} allows at most ${group.maxSelect} for ${item.name}`,
