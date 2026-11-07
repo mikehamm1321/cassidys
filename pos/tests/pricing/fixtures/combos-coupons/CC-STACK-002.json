@@ -1,0 +1,33 @@
+{
+  "id": "CC-STACK-002",
+  "description": "Default stacking: the only pizza already has the Monday deal, so TENOFF has nothing left → COUPON_NOT_ELIGIBLE",
+  "status": "placeholder",
+  "tags": ["coupon:stacking-default", "coupon:automatic"],
+  "notes": [
+    "Monday, medium cheese alone: MONDAYMED takes the line",
+    "TENOFF must skip a line already discounted by an automatic deal; with no other eligible line it applies to nothing → COUPON_NOT_ELIGIBLE (reading: a skipped line is \"not eligible\", not a stacking violation)"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-09T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "m",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      }
+    ],
+    "couponCodes": ["TENOFF"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_NOT_ELIGIBLE"],
+    "messageIncludes": ["TENOFF"]
+  }
+}

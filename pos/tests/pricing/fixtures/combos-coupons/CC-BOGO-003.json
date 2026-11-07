@@ -1,0 +1,72 @@
+{
+  "id": "CC-BOGO-003",
+  "description": "BOGO50 with three pizzas: one buy+get pair, the third pizza stays full price",
+  "status": "placeholder",
+  "tags": ["coupon:bogo"],
+  "notes": [
+    "Units by price: large cheese 1599, small + pepperoni 1224, small cheese 1099",
+    "First group: 1599 buy, 1224 get → 612 off; the leftover 1099 cannot form a full buy+get group → no discount",
+    "Subtotal 1599 + 1224 + 1099 = 3922; discount 612 → total 3310"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      },
+      {
+        "lineId": "c",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      }
+    ],
+    "couponCodes": ["BOGO50"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3922,
+    "discountCents": 612,
+    "totalCents": 3310,
+    "lines": [
+      {
+        "lineId": "a",
+        "discountCents": 0
+      },
+      {
+        "lineId": "b",
+        "discountCents": 612,
+        "taxableCents": 612
+      },
+      {
+        "lineId": "c",
+        "discountCents": 0,
+        "taxableCents": 1099
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:bogo50",
+        "cents": -612
+      }
+    ]
+  }
+}

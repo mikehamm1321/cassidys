@@ -1,0 +1,47 @@
+{
+  "id": "CC-ERR-006",
+  "description": "Two lines fill the same slot of one instance",
+  "status": "placeholder",
+  "tags": ["error:combo"],
+  "notes": [
+    "Both medium pizzas claim pizza_1: the second is rejected (slot already filled)",
+    "The instance then has no pizza_2 → a second COMBO_INVALID for the missing slot"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COMBO_INVALID", "COMBO_INVALID"],
+    "messageIncludes": ["already"]
+  }
+}

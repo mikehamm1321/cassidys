@@ -1,0 +1,85 @@
+{
+  "id": "CC-COMBO-010",
+  "description": "Family Deal with a plain large 1-topping pizza costs more than the parts: priced à la carte, no adjustment",
+  "status": "placeholder",
+  "tags": ["combo:coverage"],
+  "notes": [
+    "Large cheese 1599 + pepperoni large 200 = 1799 (covered in full); breadsticks 599; 2-liter 349",
+    "Covered total 1799 + 599 + 349 = 2747; combo price 2999 (no upgrade)",
+    "Saving 2747 − 2999 = −252 ≤ 0 → the combo is not applied; lines are priced à la carte with a warning and no COMBO adjustment",
+    "Subtotal 2747; discount 0 → total 2747",
+    "Placeholder-menu observation: the Family Deal ($29.99) is dearer than a cheese pizza + sides, so it only ever saves money with a specialty pizza plus a charged topping"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ],
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "pizza"
+        }
+      },
+      {
+        "lineId": "s",
+        "itemId": "breadsticks",
+        "variantId": "regular",
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "side"
+        }
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular",
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "drink"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2747,
+    "discountCents": 0,
+    "totalCents": 2747,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1799,
+        "discountCents": 0,
+        "taxableCents": 1799
+      },
+      {
+        "lineId": "s",
+        "unitCents": 599,
+        "discountCents": 0
+      },
+      {
+        "lineId": "d",
+        "unitCents": 349,
+        "discountCents": 0
+      }
+    ],
+    "adjustments": []
+  }
+}

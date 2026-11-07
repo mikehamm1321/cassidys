@@ -1,0 +1,64 @@
+{
+  "id": "CC-BOGO-001",
+  "description": "BOGO50: the cheaper of two pizzas is half price",
+  "status": "placeholder",
+  "tags": ["coupon:bogo"],
+  "notes": [
+    "Large cheese 1599; small cheese + pepperoni (small tier A 125) = 1224",
+    "Units sorted by price: 1599 (buy), 1224 (get) → 1224 × 50% = 612",
+    "Subtotal 2823; discount 612 → total 2211"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      }
+    ],
+    "couponCodes": ["BOGO50"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2823,
+    "discountCents": 612,
+    "totalCents": 2211,
+    "lines": [
+      {
+        "lineId": "a",
+        "discountCents": 0,
+        "taxableCents": 1599
+      },
+      {
+        "lineId": "b",
+        "unitCents": 1224,
+        "discountCents": 612,
+        "taxableCents": 612
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:bogo50",
+        "cents": -612
+      }
+    ]
+  }
+}

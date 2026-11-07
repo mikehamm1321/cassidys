@@ -113,7 +113,7 @@ export function computeFees(
         errors.add(
           'BELOW_DELIVERY_MINIMUM',
           `Delivery to ${zone.name} needs at least $${(zone.minimumSubtotalCents / 100).toFixed(2)} of food (currently $${(net / 100).toFixed(2)})`,
-          { path: 'lines' },
+          { path: 'context.deliveryZoneId' },
         );
       }
       if (waiveDeliveryFee) {

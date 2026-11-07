@@ -1,0 +1,54 @@
+{
+  "id": "CC-STACK-008",
+  "description": "Stacking ANY: TENOFF then SAVE5 on the same lines, applied in the order the codes were entered",
+  "status": "placeholder",
+  "tags": ["coupon:stacking-any", "coupon:percent", "coupon:fixed"],
+  "notes": [
+    "Large cheese 1599 + Combination 2149 = 3748",
+    "Codes are applied in cart order: TENOFF first → 3748 × 10% = 374.8 → 375; then SAVE5 → 500 on what remains (not capped)",
+    "Subtotal 3748; discount 875 → total 2873",
+    "Reading: percent-after-fixed would give 10% of 3248 = 325 instead; the spec does not fix the order, so this fixture pins \"in the order entered\""
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "couponStacking": "ANY"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "c",
+        "itemId": "pizza_combination",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["TENOFF", "SAVE5"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3748,
+    "discountCents": 875,
+    "totalCents": 2873,
+    "adjustments": [
+      {
+        "id": "coupon:tenoff",
+        "cents": -375
+      },
+      {
+        "id": "coupon:save5",
+        "cents": -500
+      }
+    ]
+  }
+}

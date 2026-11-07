@@ -165,7 +165,7 @@ describe('half-and-half pizzas (M2-T07)', () => {
     const rgt = { itemId: 'pizza_cheese' };
     expect(unit(line(l, rgt))).toBe(2199);
     expect(unit(line(l, rgt, {}, menu({ halfAndHalfPricing: 'AVERAGE' })))).toBe(1899);
-    expect(unit(line(l, rgt, {}, menu({ halfAndHalfPricing: 'SUM_OF_HALVES' })))).toBe(1100 + 800); // 1099.5→1100, 799.5→800
+    expect(unit(line(l, rgt, {}, menu({ halfAndHalfPricing: 'SUM_OF_HALVES' })))).toBe(1899); // (2199 + 1599) × ½ = 1899, rounded once (not 1100 + 800)
     expect(ok(line(l, rgt)).lines[0]?.components[0]?.label).toBe(
       '½ Combination / ½ Cheese Pizza (Large, priced as the higher half)',
     );

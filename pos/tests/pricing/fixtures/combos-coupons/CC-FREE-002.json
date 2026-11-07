@@ -1,0 +1,56 @@
+{
+  "id": "CC-FREE-002",
+  "description": "FREEKNOTS with two orders of knots: only one unit is free",
+  "status": "placeholder",
+  "tags": ["coupon:free-item", "base:quantity"],
+  "notes": [
+    "Large cheese × 2 = 3198; garlic knots quantity 2 = 1098; gross 4296 ≥ 3500",
+    "One unit of knots is free: −549; knots line taxable 1098 − 549 = 549",
+    "Total 4296 − 549 = 3747"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      },
+      {
+        "lineId": "k",
+        "itemId": "garlic_knots",
+        "variantId": "regular",
+        "quantity": 2
+      }
+    ],
+    "couponCodes": ["FREEKNOTS"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 4296,
+    "discountCents": 549,
+    "totalCents": 3747,
+    "lines": [
+      {
+        "lineId": "k",
+        "extendedCents": 1098,
+        "discountCents": 549,
+        "taxableCents": 549
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:freeknots",
+        "cents": -549
+      }
+    ]
+  }
+}

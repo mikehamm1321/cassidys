@@ -26,6 +26,12 @@ export const PriceComponentSchema = z.object({
   modifierId: MenuIdSchema.optional(),
   portion: PortionSchema.optional(),
   action: ModifierActionSchema.optional(),
+  /**
+   * Whole-topping units this component counts for N-topping rules, in twelfths
+   * (portion × action, §9.3): a whole DOUBLE topping is 24. Absent when it counts
+   * for nothing (crusts, removals, toppings already in the recipe).
+   */
+  countedTwelfths: z.number().int().min(0).optional(),
 });
 export type PriceComponent = z.infer<typeof PriceComponentSchema>;
 

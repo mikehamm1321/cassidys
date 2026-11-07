@@ -1,0 +1,32 @@
+{
+  "id": "CC-AUTO-003",
+  "description": "Typing an automatic deal’s code is not a coupon → COUPON_UNKNOWN",
+  "status": "placeholder",
+  "tags": ["coupon:automatic"],
+  "notes": [
+    "Automatic deals apply by themselves; \"MONDAYMED\" entered as a code on Monday is rejected as unknown"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-09T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "m",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      }
+    ],
+    "couponCodes": ["MONDAYMED"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_UNKNOWN"],
+    "messageIncludes": ["MONDAYMED"]
+  }
+}

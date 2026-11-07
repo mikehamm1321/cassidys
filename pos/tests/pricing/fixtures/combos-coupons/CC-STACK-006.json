@@ -1,0 +1,54 @@
+{
+  "id": "CC-STACK-006",
+  "description": "Stacking ANY: the Monday deal and SAVE5 combine, and SAVE5 may touch the deal line too",
+  "status": "placeholder",
+  "tags": ["coupon:stacking-any", "coupon:automatic", "coupon:fixed"],
+  "notes": [
+    "Policy couponStacking ANY; Monday",
+    "MONDAYMED on medium cheese: 1399 × 15% = 209.85 → 210",
+    "SAVE5: gross 1399 + 2149 = 3548 ≥ 2500; FIXED 500 (under ANY it may also be spread onto the medium; the amount is 500 either way, so the per-line split is not asserted)",
+    "Subtotal 3548; discount 210 + 500 = 710 → total 2838"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "couponStacking": "ANY"
+    }
+  },
+  "context": {
+    "at": "2026-11-09T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "m",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      },
+      {
+        "lineId": "c",
+        "itemId": "pizza_combination",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["SAVE5"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3548,
+    "discountCents": 710,
+    "totalCents": 2838,
+    "adjustments": [
+      {
+        "id": "coupon:mondaymed",
+        "cents": -210
+      },
+      {
+        "id": "coupon:save5",
+        "cents": -500
+      }
+    ]
+  }
+}

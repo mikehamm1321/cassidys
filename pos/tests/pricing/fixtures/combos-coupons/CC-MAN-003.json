@@ -1,0 +1,58 @@
+{
+  "id": "CC-MAN-003",
+  "description": "Manual 10% is applied last, after the SAVE5 coupon",
+  "status": "placeholder",
+  "tags": ["manual:percent", "coupon:fixed"],
+  "notes": [
+    "Large cheese × 2 = 3198; SAVE5 −500 → remaining 2698",
+    "Manual 10% of the remaining 2698 = 269.8 → 270 (not 10% of 3198)",
+    "Discount 500 + 270 = 770 → total 2428"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      }
+    ],
+    "couponCodes": ["SAVE5"],
+    "manualDiscount": {
+      "kind": "PERCENT",
+      "bps": 1000,
+      "reason": "Regular"
+    }
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3198,
+    "discountCents": 770,
+    "totalCents": 2428,
+    "lines": [
+      {
+        "lineId": "p",
+        "discountCents": 770,
+        "taxableCents": 2428
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:save5",
+        "cents": -500
+      },
+      {
+        "id": "manual",
+        "cents": -270
+      }
+    ]
+  }
+}

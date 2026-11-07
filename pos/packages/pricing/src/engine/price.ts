@@ -55,7 +55,7 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
 
   const adjustments: Adjustment[] = [];
   const warnings: string[] = [];
-  const combos = priceCombos(comboGroups, lines, index);
+  const combos = priceCombos(comboGroups, lines);
   adjustments.push(...combos.adjustments);
   warnings.push(...combos.warnings);
 

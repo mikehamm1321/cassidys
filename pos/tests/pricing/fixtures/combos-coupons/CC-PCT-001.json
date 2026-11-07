@@ -1,0 +1,58 @@
+{
+  "id": "CC-PCT-001",
+  "description": "TENOFF (10% off pizzas) with a pizza and breadsticks: only the pizza is discounted",
+  "status": "placeholder",
+  "tags": ["coupon:percent"],
+  "notes": [
+    "Large cheese 1599 is in category pizza → 1599 × 10% = 159.9 → 160",
+    "Breadsticks 599 are in sides → not eligible, discount 0",
+    "Subtotal 2198; discount 160 → total 2038"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "s",
+        "itemId": "breadsticks",
+        "variantId": "regular"
+      }
+    ],
+    "couponCodes": ["TENOFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2198,
+    "discountCents": 160,
+    "totalCents": 2038,
+    "lines": [
+      {
+        "lineId": "p",
+        "discountCents": 160,
+        "taxableCents": 1439
+      },
+      {
+        "lineId": "s",
+        "discountCents": 0,
+        "taxableCents": 599
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:tenoff",
+        "cents": -160
+      }
+    ]
+  }
+}

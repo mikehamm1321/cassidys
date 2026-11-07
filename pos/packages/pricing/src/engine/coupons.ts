@@ -6,7 +6,14 @@ import type {
   PricedLine,
   PricingContext,
 } from '@cassidys/contracts';
-import { allocate, cents, negate, percentOf, type Cents } from '@cassidys/domain';
+import {
+  allocate,
+  allocateByAmounts,
+  cents,
+  negate,
+  percentOf,
+  type Cents,
+} from '@cassidys/domain';
 import { applyDiscountToLines } from './discounts';
 import { similarNames, type ErrorCollector } from './errors';
 import type { MenuIndex } from './menu-index';
@@ -239,8 +246,19 @@ type Outcome =
   | { kind: 'free_delivery' }
   | { kind: 'ineligible'; reason: string };
 
+interface Unit {
+  lineId: string;
+  cents: number;
+}
+
+/** Dearest first; equal prices in lineId order so the result does not depend on cart order. */
+const dearestFirst = (a: Unit, b: Unit): number =>
+  b.cents - a.cents || (a.lineId < b.lineId ? -1 : a.lineId > b.lineId ? 1 : 0);
+const cheapestFirst = (a: Unit, b: Unit): number =>
+  a.cents - b.cents || (a.lineId < b.lineId ? -1 : a.lineId > b.lineId ? 1 : 0);
+
 /** Per-unit remaining prices of a line (largest-remainder split of its taxable amount). */
-function units(c: Candidate): { lineId: string; cents: number }[] {
+function units(c: Candidate): Unit[] {
   return allocate(cents(c.line.taxableCents), c.line.quantity).map((u) => ({
     lineId: c.line.lineId,
     cents: u,
@@ -279,7 +297,7 @@ function computeDiscount(coupon: MenuCoupon, eligible: Candidate[]): Outcome {
     case 'BOGO': {
       const bogo = coupon.bogo;
       if (bogo === undefined) return { kind: 'discount', total: 0, perLine };
-      const all = eligible.flatMap(units).sort((a, b) => b.cents - a.cents);
+      const all = eligible.flatMap(units).sort(dearestFirst);
       const groupSize = bogo.buy + bogo.get;
       for (let start = 0; start + groupSize <= all.length; start += groupSize) {
         // Within each group the cheapest `get` units are discounted.
@@ -299,7 +317,7 @@ function computeDiscount(coupon: MenuCoupon, eligible: Candidate[]): Outcome {
     case 'FIXED_PRICE_SET': {
       const setSize = coupon.setSize;
       const setPrice = coupon.setPriceCents ?? 0;
-      const all = eligible.flatMap(units).sort((a, b) => b.cents - a.cents);
+      const all = eligible.flatMap(units).sort(dearestFirst);
       if (all.length < setSize) {
         return {
           kind: 'ineligible',
@@ -311,8 +329,12 @@ function computeDiscount(coupon: MenuCoupon, eligible: Candidate[]): Outcome {
         const sum = set.reduce((s, u) => s + u.cents, 0);
         const saving = sum - setPrice;
         if (saving <= 0) continue;
-        // Spread the set's saving over its units proportionally.
-        const shares = allocate(cents(saving), set.length);
+        // Spread the set's saving over its units in proportion to their prices
+        // (the same rule as every other discount, so tax categories stay fair).
+        const shares = allocateByAmounts(
+          cents(saving),
+          set.map((u) => cents(u.cents)),
+        );
         set.forEach((u, i) => {
           credit(u.lineId, shares[i] ?? 0);
         });
@@ -325,7 +347,7 @@ function computeDiscount(coupon: MenuCoupon, eligible: Candidate[]): Outcome {
       const holders = eligible
         .filter((c) => c.line.itemId === freeId)
         .flatMap(units)
-        .sort((a, b) => a.cents - b.cents);
+        .sort(cheapestFirst);
       const cheapest = holders[0];
       if (cheapest === undefined) {
         return {

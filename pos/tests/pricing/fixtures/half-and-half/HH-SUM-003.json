@@ -1,16 +1,21 @@
 {
   "id": "HH-SUM-003",
-  "description": "Small cheese / cheese under SUM_OF_HALVES with sausage on the right half: two round-ups make it a cent dearer than a whole cheese",
+  "description": "Small cheese / cheese under SUM_OF_HALVES with sausage on the right half: equals a whole small cheese plus the half topping",
   "status": "placeholder",
   "tags": ["half:sum-of-halves", "half:in-half-changes"],
   "notes": [
     "Policy override: halfAndHalfPricing = SUM_OF_HALVES",
-    "Left: cheese small 1099 × 1/2 = 549.5 → 550; right: the same → 550; base 1100 (one cent more than a whole small cheese at 1099, because each half rounds up)",
+    "Left: cheese small 1099; right: the same; pair 2198 × 1/2 = 1099 (the same as a whole small cheese; M2-T14 finding F1)",
     "RIGHT half ADD sausage: tier A small 125 × 1/2 = 62.5 → 63",
     "toppingCount 0.5",
-    "Subtotal 1100 + 63 = 1163; placeholder tax 0 → total 1163"
+    "Subtotal 1099 + 63 = 1162; placeholder tax 0 → total 1162"
   ],
-  "menu": { "kind": "placeholder", "policies": { "halfAndHalfPricing": "SUM_OF_HALVES" } },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "halfAndHalfPricing": "SUM_OF_HALVES"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -23,17 +28,32 @@
         "itemId": "pizza_cheese",
         "variantId": "small",
         "halves": {
-          "LEFT": { "itemId": "pizza_cheese" },
-          "RIGHT": { "itemId": "pizza_cheese", "modifiers": [{ "modifierId": "sausage" }] }
+          "LEFT": {
+            "itemId": "pizza_cheese"
+          },
+          "RIGHT": {
+            "itemId": "pizza_cheese",
+            "modifiers": [
+              {
+                "modifierId": "sausage"
+              }
+            ]
+          }
         }
       }
     ]
   },
   "expected": {
     "ok": true,
-    "subtotalCents": 1163,
+    "subtotalCents": 1162,
     "taxCents": 0,
-    "totalCents": 1163,
-    "lines": [{ "lineId": "h", "unitCents": 1163, "toppingCount": 0.5 }]
+    "totalCents": 1162,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1162,
+        "toppingCount": 0.5
+      }
+    ]
   }
 }

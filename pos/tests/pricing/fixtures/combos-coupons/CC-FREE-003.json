@@ -1,0 +1,38 @@
+{
+  "id": "CC-FREE-003",
+  "description": "FREEKNOTS without garlic knots in the cart → COUPON_NOT_ELIGIBLE",
+  "status": "placeholder",
+  "tags": ["coupon:free-item"],
+  "notes": [
+    "Large cheese × 2 = 3198 + breadsticks 599 = 3797 meets the minimum, but there are no garlic knots to make free"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      },
+      {
+        "lineId": "s",
+        "itemId": "breadsticks",
+        "variantId": "regular"
+      }
+    ],
+    "couponCodes": ["FREEKNOTS"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_NOT_ELIGIBLE"],
+    "messageIncludes": ["FREEKNOTS"]
+  }
+}

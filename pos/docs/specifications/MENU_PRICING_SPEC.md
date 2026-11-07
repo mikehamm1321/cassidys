@@ -97,7 +97,7 @@ Example: pepperoni on a large is 200; on the left half only, 200 × 0.5 = 100. A
 |---|---|---|
 | `HIGHER_HALF` (**default**) | Base = the higher-priced of the two halves (specialty price for that size, or build-your-own base + its toppings). Then add half-portion charges for toppings on the other half, and for any extras on either half. | Q-03 |
 | `AVERAGE` | Base = (left half price + right half price) ÷ 2, rounded half-up. Extras as above. | Q-03 |
-| `SUM_OF_HALVES` | Base = ½ left price + ½ right price (each rounded half-up), plus extras at half-portion prices. | Q-03 |
+| `SUM_OF_HALVES` | Base = (left price + right price) × half-portion factor, rounded half-up **once** (so ½A + ½A prices exactly as A), plus extras at half-portion prices. | Q-03 |
 
 A half that is a custom build is priced as the build-your-own base for that size plus its toppings at **half-portion** prices when compared against the other half. Example 2 below walks through `HIGHER_HALF`.
 
@@ -121,6 +121,8 @@ A half that is a custom build is priced as the build-your-own base for that size
 
 ---
 
+**What a slot covers.** A slot covers its item's base price, its recipe/default toppings, and up to `includedToppingCount` *whole-topping units*, counted exactly as §3 counts toppings: a half portion is ½ unit, `EXTRA` and `DOUBLE` count per the `extraCountsAsToppings` / `doubleCountsAsToppings` policies (a double topping on a "1-topping" slot is half covered, half charged). A partially covered topping is credited proportionally.
+
 ## 7. Coupons & stacking
 
 **Coupon types** (§9.7): `PERCENT`, `FIXED`, `BOGO` (cheapest eligible item `value`% off), `FIXED_PRICE_SET`, `FREE_DELIVERY`, `FREE_ITEM`. Multi-item thresholds ("buy 3 get…") are a `BOGO` variant with a configured quantity; first-order-only and max-uses are rule flags added in M2 (not CSV columns yet).
@@ -133,7 +135,7 @@ A half that is a custom build is priced as the build-your-own base for that size
 3. **No line is discounted twice.** An order-level coupon is allocated only across lines that have not already received a line deal.
 4. Coupons marked `stackable = Y` may combine with one `N` coupon.
 
-**Allocating an order-level discount across lines** (needed for per-category tax in §10): split in proportion to each eligible line's extended price, round each share half-up to the cent, and put any 1-cent remainder on the largest eligible line so the shares sum exactly to the discount. *(This allocation method is not stated in BLUEPRINT §9; confirm in M2-T18.)*
+**Allocating an order-level discount across lines** (needed for per-category tax in §10): split in proportion to each eligible line's extended price, round each share half-up to the cent, and distribute remainder cents by largest remainder so the shares sum exactly to the discount. **Ties** (equal remainders, equal unit prices in `BOGO` / `FREE_ITEM` / `FIXED_PRICE_SET`) break by `lineId`, never by position, so a cart quotes identically however its lines are ordered. A `FIXED_PRICE_SET` saving is shared across the set's units in proportion to their prices. *(This allocation method is not stated in BLUEPRINT §9; confirm in M2-T18.)*
 
 **Manual discounts** ("sorry it was late, 10% off") are not coupons: they are `PERCENT`/`FIXED` adjustments entered by staff, with a manager PIN above the threshold (Q-07, default: more than 10% or more than 500).
 

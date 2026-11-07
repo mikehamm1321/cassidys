@@ -1,0 +1,47 @@
+{
+  "id": "CC-ERR-003",
+  "description": "Two Mediums with a LARGE pizza in the first slot: wrong size, then the instance is missing that slot",
+  "status": "placeholder",
+  "tags": ["error:combo"],
+  "notes": [
+    "Slot pizza_1 only accepts size medium; the large cheese does not fit → COMBO_INVALID on that line",
+    "The rejected line does not fill the slot, so the instance is also missing \"First medium pizza\" → a second COMBO_INVALID"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_2"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COMBO_INVALID", "COMBO_INVALID"],
+    "messageIncludes": ["does not fit"]
+  }
+}

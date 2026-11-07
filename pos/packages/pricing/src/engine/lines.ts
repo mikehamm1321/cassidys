@@ -215,7 +215,13 @@ function halfAndHalfBase(
       return {
         kind: 'BASE',
         label: `${name}, sum of halves)`,
-        cents: add(portionPrice(l, 'LEFT', policies), portionPrice(r, 'RIGHT', policies)),
+        // One rounding for the pair (not one per half), so ½A + ½A prices as A.
+        cents: applyFactor(
+          add(l, r),
+          policies.halfPortionFactor.numerator,
+          policies.halfPortionFactor.denominator,
+          'HALF_UP',
+        ),
       };
   }
 }
@@ -257,6 +263,7 @@ function priceScope(scope: PriceScope, index: MenuIndex, acc: LineAccumulator): 
           modifierId: modifier.id,
           portion: 'WHOLE',
           action: 'ADD',
+          ...(modifier.countsAsTopping ? { countedTwelfths: PORTION_TWELFTHS.WHOLE } : {}),
         });
         acc.kitchen.push({
           label: modifier.printLabel ?? modifier.name,
@@ -368,6 +375,9 @@ function pushSelection(
   const effect = actionEffect(sel.action, included, policies);
   const onePortion = portionPrice(wholePriceCents, portion, policies);
   const charge = multiplyByQuantity(onePortion, effect.chargedPortions);
+  const countedTwelfths = modifier.countsAsTopping
+    ? effect.countedPortions * PORTION_TWELFTHS[portion]
+    : 0;
   for (let q = 0; q < sel.quantity; q++) {
     acc.components.push({
       kind: 'MODIFIER',
@@ -376,10 +386,9 @@ function pushSelection(
       modifierId: modifier.id,
       portion,
       action: sel.action,
+      ...(countedTwelfths > 0 ? { countedTwelfths } : {}),
     });
-    if (modifier.countsAsTopping) {
-      acc.toppingTwelfths += effect.countedPortions * PORTION_TWELFTHS[portion];
-    }
+    acc.toppingTwelfths += countedTwelfths;
   }
   acc.kitchen.push({
     label: `${ACTION_PRINT_PREFIX[sel.action]}${modifier.printLabel ?? modifier.name}`,

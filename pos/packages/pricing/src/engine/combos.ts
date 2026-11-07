@@ -9,7 +9,6 @@ import { applyFactor, cents } from '@cassidys/domain';
 import { applyDiscountToLines } from './discounts';
 import type { ErrorCollector } from './errors';
 import type { MenuIndex } from './menu-index';
-import { PORTION_TWELFTHS } from './portions';
 import { inDailyWindow, localParts } from './time';
 import type { ResolvedLine } from './validate';
 
@@ -172,7 +171,6 @@ function coverage(
   slot: Slot,
   r: ResolvedLine,
   line: PricedLine,
-  index: MenuIndex,
 ): { coveredCents: number; upgradeCents: number } {
   let covered = 0;
   let remainingUnits = slot.includedToppingCount; // whole-topping equivalents
@@ -181,10 +179,12 @@ function coverage(
       covered += c.cents;
       continue;
     }
-    if (c.kind !== 'MODIFIER' || c.cents <= 0 || c.modifierId === undefined) continue;
-    const modifier = index.modifiers.get(c.modifierId);
-    if (!modifier?.countsAsTopping || remainingUnits <= 0) continue;
-    const units = PORTION_TWELFTHS[c.portion ?? 'WHOLE'] / 12;
+    if (c.kind !== 'MODIFIER' || c.cents <= 0) continue;
+    // Whole-topping equivalents this component counts for (portion × action,
+    // §9.3): a DOUBLE whole topping is 2 units, so a 1-topping slot covers half of it.
+    const twelfths = c.countedTwelfths ?? 0;
+    if (twelfths <= 0 || remainingUnits <= 0) continue;
+    const units = twelfths / 12;
     if (units <= remainingUnits) {
       covered += c.cents;
       remainingUnits -= units;
@@ -210,7 +210,6 @@ function coverage(
 export function priceCombos(
   groups: readonly ComboGroup[],
   lines: PricedLine[],
-  index: MenuIndex,
 ): { adjustments: Adjustment[]; warnings: string[] } {
   const adjustments: Adjustment[] = [];
   const warnings: string[] = [];
@@ -225,7 +224,7 @@ export function priceCombos(
       const r = group.bySlot.get(slot.id);
       const line = r === undefined ? undefined : byLineId.get(r.lineId);
       if (r === undefined || line === undefined) continue;
-      const { coveredCents, upgradeCents } = coverage(slot, r, line, index);
+      const { coveredCents, upgradeCents } = coverage(slot, r, line);
       covered.set(line.lineId, coveredCents);
       coveredTotal += coveredCents;
       upgradesTotal += upgradeCents;
@@ -285,7 +284,7 @@ export function suggestCombos(
         break;
       }
       used.add(match.lineId);
-      const { coveredCents, upgradeCents } = coverage(slot, match, line, index);
+      const { coveredCents, upgradeCents } = coverage(slot, match, line);
       coveredTotal += coveredCents;
       upgradesTotal += upgradeCents;
       lineIds.push(match.lineId);

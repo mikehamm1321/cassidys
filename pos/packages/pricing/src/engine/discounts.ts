@@ -1,6 +1,9 @@
 import type { Adjustment, PricedLine } from '@cassidys/contracts';
 import { allocateByAmounts, cents, type Cents } from '@cassidys/domain';
 
+const byLineId = (a: { lineId: string }, b: { lineId: string }): number =>
+  a.lineId < b.lineId ? -1 : a.lineId > b.lineId ? 1 : 0;
+
 /**
  * Spread a discount across the lines it applies to, proportionally to what
  * each line still has taxable (largest-remainder allocation, so the shares
@@ -13,7 +16,11 @@ export function applyDiscountToLines(
   weightsCents?: ReadonlyMap<string, number>,
 ): void {
   if (adjustment.cents >= 0) return;
-  const targets = lines.filter((l) => adjustment.lineIds.includes(l.lineId) && l.taxableCents > 0);
+  // Largest-remainder ties are broken by position, so allocate in lineId order:
+  // the same cart quotes the same way however its lines are ordered.
+  const targets = lines
+    .filter((l) => adjustment.lineIds.includes(l.lineId) && l.taxableCents > 0)
+    .sort(byLineId);
   if (targets.length === 0) return;
 
   const weights = targets.map((l) =>

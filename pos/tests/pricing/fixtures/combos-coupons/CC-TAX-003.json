@@ -1,0 +1,68 @@
+{
+  "id": "CC-TAX-003",
+  "description": "SAVE5 spread across a food line and a beverage line, each category taxed on its own discounted base",
+  "status": "placeholder",
+  "tags": ["coupon:fixed", "tax:per-category", "tax:half-up"],
+  "notes": [
+    "Large cheese × 2 = 3198 (prepared_food) + 2-liter 349 (beverage) = 3547 ≥ 2500",
+    "SAVE5 split: pizza 500 × 3198 / 3547 = 450.80 → 451; 2-liter 500 × 349 / 3547 = 49.20 → 49",
+    "Food taxable 3198 − 451 = 2747 × 8.25% = 226.6275 → 227",
+    "Beverage taxable 349 − 49 = 300 × 7.25% = 21.75 → 22",
+    "Tax 227 + 22 = 249; total 3547 − 500 + 249 = 3296"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "taxRatesBps": {
+        "prepared_food": 825,
+        "beverage": 725
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular"
+      }
+    ],
+    "couponCodes": ["SAVE5"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3547,
+    "discountCents": 500,
+    "taxCents": 249,
+    "totalCents": 3296,
+    "lines": [
+      {
+        "lineId": "p",
+        "discountCents": 451,
+        "taxableCents": 2747
+      },
+      {
+        "lineId": "d",
+        "discountCents": 49,
+        "taxableCents": 300
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:save5",
+        "cents": -500
+      }
+    ]
+  }
+}

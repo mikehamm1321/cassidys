@@ -1,0 +1,36 @@
+{
+  "id": "CC-STACK-003",
+  "description": "Default stacking: two non-stackable codes (SAVE5 + TENOFF) → COUPON_STACKING",
+  "status": "placeholder",
+  "tags": ["coupon:stacking-default"],
+  "notes": [
+    "Large 1599 + Combination 2149 = 3748 qualifies for both on its own, but only one order coupon is allowed unless every code is stackable"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "c",
+        "itemId": "pizza_combination",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["SAVE5", "TENOFF"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_STACKING"]
+  }
+}

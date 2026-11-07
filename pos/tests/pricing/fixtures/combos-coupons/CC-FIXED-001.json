@@ -1,0 +1,50 @@
+{
+  "id": "CC-FIXED-001",
+  "description": "SAVE5 ($5 off $25+) on two large cheese pizzas in one line",
+  "status": "placeholder",
+  "tags": ["coupon:fixed"],
+  "notes": [
+    "Large cheese 1599 × 2 = 3198 ≥ 2500 minimum → eligible",
+    "FIXED 500 falls entirely on the only line: discount 500, taxable 3198 − 500 = 2698",
+    "Subtotal 3198; discount 500 → total 2698"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      }
+    ],
+    "couponCodes": ["SAVE5"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3198,
+    "discountCents": 500,
+    "totalCents": 2698,
+    "lines": [
+      {
+        "lineId": "p",
+        "extendedCents": 3198,
+        "discountCents": 500,
+        "taxableCents": 2698
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:save5",
+        "cents": -500
+      }
+    ]
+  }
+}
