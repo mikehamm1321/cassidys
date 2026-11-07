@@ -96,9 +96,11 @@ from the repo root:
 docker compose -f infra/local/docker-compose.yml up -d
 ```
 
-That file arrives with M1-T04 and defines one `postgres:17` container with user `cassidys`,
-password `cassidys`, databases `cassidys_dev` and `cassidys_test` on port 5432, data in the
-git-ignored `.pg-data/`. Nothing else to configure; `pnpm db:migrate` then works.
+That file defines one `postgres:17` container with user `cassidys`, password `cassidys`,
+databases `cassidys_dev` and `cassidys_test` on port 5432, data in a named Docker volume
+(`cassidys-pgdata`). Nothing else to configure; `pnpm db:migrate` then works. Docker Desktop
+needs WSL 2; on a machine without it, `wsl --install --no-distribution` from an elevated
+terminal, then restart Windows before the first Docker start.
 
 **Option B: native PostgreSQL 17 (no Docker).** Download the Windows installer from
 postgresql.org (EDB), install with the defaults (port 5432, service starts at boot), and note the
@@ -116,10 +118,14 @@ Either way, add to `.env`:
 
 ```
 DATABASE_URL=postgres://cassidys:cassidys@localhost:5432/cassidys_dev
+TEST_DATABASE_URL=postgres://cassidys:cassidys@localhost:5432/cassidys_test
 ```
 
-Integration tests use `cassidys_test` on the same server, which is also what CI runs
-(`.github/workflows/ci.yml`). Never point `DATABASE_URL` at the shop hub.
+`pnpm dev`, `pnpm start` and the `db:*` scripts read `.env` themselves. The database
+integration tests **drop and recreate the schema**, so they only ever use `TEST_DATABASE_URL`
+(never your dev data); without it they skip with a warning. CI points `DATABASE_URL` at a
+throwaway container and sets `CI=true`, which lets the tests use it directly. Never point
+either variable at the shop hub.
 
 ## 8. Repo layout and the daily loop
 

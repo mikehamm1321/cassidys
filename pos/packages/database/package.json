@@ -15,9 +15,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
-    "db:migrate": "tsx src/cli.ts migrate",
-    "db:reset": "tsx src/cli.ts reset",
-    "db:status": "tsx src/cli.ts status"
+    "db:migrate": "tsx --env-file-if-exists=../../.env src/cli.ts migrate",
+    "db:reset": "tsx --env-file-if-exists=../../.env src/cli.ts reset",
+    "db:status": "tsx --env-file-if-exists=../../.env src/cli.ts status"
   },
   "dependencies": {
     "kysely": "^0.29.8",

@@ -9,10 +9,14 @@ import { migrateToLatest, migrationStatus, resetAndMigrate } from '../src/migrat
  * is set (CI's service container, a dev machine with Docker or native Postgres)
  * and are skipped, loudly, elsewhere.
  */
-const url = process.env['DATABASE_URL'];
+// Locally the tests need their own database (they drop and recreate the schema).
+// CI's DATABASE_URL points at a throwaway database, so CI may use it directly.
+const url =
+  process.env['TEST_DATABASE_URL'] ??
+  (process.env['CI'] !== undefined ? process.env['DATABASE_URL'] : undefined);
 const hasDb = url !== undefined && url !== '';
 if (!hasDb) {
-  console.warn('[database] DATABASE_URL not set: skipping migration integration tests');
+  console.warn('[database] TEST_DATABASE_URL not set: skipping migration integration tests');
 }
 
 describe.skipIf(!hasDb)('foundation migration', () => {
