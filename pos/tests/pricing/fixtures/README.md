@@ -13,6 +13,9 @@ with the engine and compares. Fixtures are the owner-readable spec of how Cassid
 2. **Use the placeholder menu** (`"menu": { "kind": "placeholder" }`) unless the rule needs
    something it lacks; then use `"kind": "inline"` with a small complete document. Policy
    overrides go in `menu.policies`; hours, fee taxability and tax rates in `menu.patch`.
+   **Cassidy's real menu** is `"kind": "cassidys"` (`packages/testing/src/menu/cassidys-menu.ts`,
+   from `docs/discovery/CASSIDYS_MENU_AND_PRICING.md`); fixtures in `cassidys/` whose numbers come
+   straight from that document are `verified` with `verifiedBy` naming it.
 3. **One idea per fixture.** Small carts, one rule in focus, named in `tags`
    (see `REQUIRED_TAGS` in `src/fixture-schema.ts` for the vocabulary).
 4. **Ids** are `AREA-TOPIC-NNN` in capitals (e.g. `PA-HALF-003`); unique across all files.

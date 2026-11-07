@@ -1,6 +1,6 @@
 # Menu & Pricing Specification — TEMPLATE
 
-> **Status: PLACEHOLDER template, created in M0-T03. To be finalized in M2-T18 after the owner answers the questionnaire.**
+> **Status: PARTLY REAL.** Since 2026-11-07 the owner's menu and pricing rules (`docs/discovery/CASSIDYS_MENU_AND_PRICING.md`) are the source for §1–§5, §10 and the free-ranch rule; the engine's real menu lives in `packages/testing/src/menu/cassidys-menu.ts` and 37 golden fixtures are verified against the document. Combos, coupons conditions, delivery, hours and the TO CONFIRM items (Q-26…Q-30) are still placeholders.
 > Every price, rate and policy in this document is either a **default** (labeled with the open question it depends on, `Q-xx`) or an **example from the fake template menu** in `docs/discovery/menu-template/`. **Nothing here is Cassidy's real menu or real policy.** Real policy is a human gate (H-MONEY-POLICY) and needs the owner's sign-off.
 >
 > Source of truth for the engine rules: `docs/BLUEPRINT.md` §9. Source of truth for open decisions: `docs/OPEN_QUESTIONS.md`. Where this document and the blueprint disagree, the blueprint wins; file the disagreement as an issue.
@@ -39,18 +39,16 @@ How to read this document: each section states the rule the pricing engine will 
 
 ### 3.1 Portions
 
-**Rule.** A pizza topping has a placement: `WHOLE`, `LEFT` or `RIGHT`. Thirds (`T1..T3`) and quarters (`Q1..Q4`) exist behind the config flag `portionModes` and are off by default (§9.3).
+**Rule (Cassidy's, Q-02 answered).** A pizza topping has a placement: `WHOLE`, a half (`LEFT`/`RIGHT`), a third (`T1..T3`) or a quarter (`Q1..Q4`). Cassidy's sells all of them (`portionModes`), one split style per pizza (§5).
 
-**Portion price** = topping price for that size × portion factor, rounded half-up to the cent.
+**Portion price.** Policy `partialToppingPricing`:
 
-| Portion | Factor (default) | Note |
+| Policy | A topping on a half / third / quarter costs | Used by |
 |---|---|---|
-| `WHOLE` | 1.0 | |
-| `LEFT` / `RIGHT` | 0.5 | **Q-02**: the owner may charge full price per half. Config: `halfPortionFactor` (0.5 or 1.0). |
-| `T1..T3` | 1/3 | Only if Q-02 says thirds are sold. |
-| `Q1..Q4` | 0.25 | Only if Q-02 says quarters are sold. |
+| `FLAT_HALF` (**default, Cassidy's**) | whole-pizza add-on × `halfPortionFactor` (½), whatever the section size: Large 310 → 155 on a half, a third or a quarter | `docs/discovery/CASSIDYS_MENU_AND_PRICING.md` §3.6 rule 2 |
+| `BY_FRACTION` | scales from the half: ½ → ¼ for a quarter, ⅓ for a third (full price per half gives ½ per quarter) | other operators |
 
-Example: pepperoni on a large is 200; on the left half only, 200 × 0.5 = 100. A 175 topping (medium) on one half: 87.5 → rounds half-up to 88.
+Rounded half-up to the cent. Example: pepperoni on a Large is 310; on the left half, a third or a quarter, 155.
 
 ### 3.2 Actions
 
@@ -89,19 +87,34 @@ Example: pepperoni on a large is 200; on the left half only, 200 × 0.5 = 100. A
 
 ---
 
-## 5. Half-and-half policy
+## 5. Split pizzas: halves, thirds and quarters (ADR-0011)
 
-**Rule.** Each half of a pizza can be a different specialty or a custom build (§9.5). Policy config `halfAndHalfPricing`, one of:
+**Rule (Cassidy's, Q-03 answered).** Any pizza, specialty or size can be split into halves, thirds or quarters (`sectionStyles`); one style per pizza; **Personal pizzas are never split** (`variant.allowsSections: false`). Each section is a pizza of the line's size with its own toppings; toppings on the line itself cover the whole pizza.
+
+**Price under `splitPricing: MAX_SECTION` (default):**
+
+1. Price each section as if it were a whole pizza of that size: its specialty price, or the cheese price for a plain or build-your-own section.
+2. Add that section's toppings at the partial-topping price (§3.1: half the add-on).
+3. The pizza's base is **the most expensive section**. Toppings on the other sections stay on the ticket at no charge.
+4. Toppings on the whole pizza add the full add-on price.
+
+Owner examples (Large: cheese 21.89, add-on 3.10, Combination 34.29, Hawaiian 28.09): half Combination / half pepperoni = 34.29; half cheese / half pepperoni = 23.44; half pepperoni + mushroom / half cheese = 24.99; half Combination with extra mushroom on that half / half cheese = 35.84; thirds pepperoni / mushroom / olives = 23.44; quarter Hawaiian, rest cheese = 28.09; extra cheese whole + pepperoni on one quarter = 26.54. All eleven are verified fixtures `CAS-SPLIT-001…011`.
+
+The earlier options stay selectable for other operators:
 
 | Policy | How it prices | Open question |
 |---|---|---|
-| `HIGHER_HALF` (**default**) | Base = the higher-priced of the two halves (specialty price for that size, or build-your-own base + its toppings). Then add half-portion charges for toppings on the other half, and for any extras on either half. | Q-03 |
+| `HIGHER_HALF` | Base = the higher-priced of the two halves (specialty price for that size, or build-your-own base + its toppings). Then add half-portion charges for toppings on the other half, and for any extras on either half. | Q-03 |
 | `AVERAGE` | Base = (left half price + right half price) ÷ 2, rounded half-up. Extras as above. | Q-03 |
 | `SUM_OF_HALVES` | Base = (left price + right price) × half-portion factor, rounded half-up **once** (so ½A + ½A prices exactly as A), plus extras at half-portion prices. | Q-03 |
 
 A half that is a custom build is priced as the build-your-own base for that size plus its toppings at **half-portion** prices when compared against the other half. Example 2 below walks through `HIGHER_HALF`.
 
-**Note for M2-T18.** Under `HIGHER_HALF`, the blueprint says "plus half-portion charges for extras". This template reads "extras" as *every topping on the cheaper half plus EXTRA/DOUBLE on either half*; it does **not** waive a topping on the cheaper half just because the pricier specialty happens to include it. This reading reproduces the BLUEPRINT §21.4 fixture total (2449). Confirm with the owner.
+**Resolved 2026-11-07.** The owner's rule is `MAX_SECTION` (above), which is *not* `HIGHER_HALF`: under the owner's rule the pepperoni on the cheaper half of a half-Combination costs nothing (34.29, not 35.84). The BLUEPRINT §21.4 fixture (2449) described the placeholder reading and is superseded by ADR-0011.
+
+## 5a. Free ranch (owner rule §5)
+
+Not money, but printed on the ticket and reported by the engine (`quote.complimentary`), from `menu.complimentary` rules: **1 ranch for the whole order when it has any pizza**, plus **2 per order of 10 wings, 1 per 5 wings, 2 per large garlic twists, 1 per small**. An order without pizza gets only the appetizer ranch. The customer can decline (`cart.declinedComplimentary: ["ranch"]`). Counts to confirm: Q-30. Verified fixtures `CAS-RANCH-001…006`.
 
 ---
 
@@ -177,7 +190,7 @@ Fees are their own lines, never menu items, and are added at §9.2 step 7 after 
 
 **Categories.** `PREPARED_FOOD`, `BEVERAGE`, `MERCHANDISE`, `NON_TAXABLE`. Each item names one in `items.csv`. Each category has a rate per location from config (§9.8).
 
-**Default rates.** **0% for every category in placeholder fixtures** until Q-01 is answered. The worked examples below use an **example rate of 9.00% for every category** purely to show the arithmetic.
+**Rates.** Cassidy's: **9.75%** on food and drink (Watsonville combined rate; Q-01 answered 2026-11-07, exemptions and rounding still to confirm with the accountant). The placeholder menu keeps 0% for its fixtures. The worked examples below use an **example rate of 9.00% for every category** purely to show the arithmetic.
 
 **Rounding.** For each tax category: taxable base = sum of that category's post-discount line totals (plus taxable fees, if any). Tax = base × rate, rounded **half-up once per category per order**. Order tax = sum of category taxes. The rates used are stored on the order revision.
 
@@ -311,9 +324,9 @@ Fill in `Chosen` from the owner's answers (M2-T18). Until then the engine uses t
 
 | Policy | Options | Chosen | Source |
 |---|---|---|---|
-| Half-pizza topping price | 50% of whole, rounded half-up **(default)** · full price per half | | Q-02 |
-| Portion modes sold | WHOLE/LEFT/RIGHT only **(default)** · + thirds · + quarters | | Q-02 |
-| Half-and-half specialty price | `HIGHER_HALF` **(default)** · `AVERAGE` · `SUM_OF_HALVES` | | Q-03 |
+| Half-pizza topping price | 50% of whole, rounded half-up **(default)** · full price per half | **half the add-on, on any section (FLAT_HALF)** | Q-02 ✔ |
+| Portion modes sold | WHOLE/LEFT/RIGHT only · + thirds · + quarters | **halves, thirds and quarters; one style per pizza; Personal never split** | Q-02 ✔ |
+| Split pizza price | `MAX_SECTION` **(default)** · `HIGHER_HALF` · `AVERAGE` · `SUM_OF_HALVES` | **MAX_SECTION** | Q-03 ✔ |
 | DOUBLE counts as | 2 toppings **(default)** · 1 topping | | Q-04 |
 | EXTRA counts as | 1 topping **(default)** · 2 toppings | | Q-04 |
 | Credit for removing a specialty topping | none **(default)** · credit at topping price · credit at half price | | Q-04 |

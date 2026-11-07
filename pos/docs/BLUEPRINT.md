@@ -381,7 +381,7 @@ price(input: PricingInput, menu: PublishedMenu, ctx: PricingContext): PricingRes
 9. Tips are **not** part of pricing; they're added at payment and never taxed.
 
 ### 9.3 Portions and actions
-- Portions: `WHOLE`, `LEFT`, `RIGHT`; optional `Q1..Q4` and `T1..T3` behind config `portionModes` *(confirm Q-02)*.
+- Portions: `WHOLE`, `LEFT`, `RIGHT`, `Q1..Q4`, `T1..T3` behind config `portionModes` (Q-02 answered 2026-11-07: Cassidy's sells halves, thirds and quarters).
 - Portion price = topping price for that size × portion factor (default: half = 0.5, rounded half-up to cent) *(confirm Q-02: Cassidy's may charge full price per half)*.
 - Actions: `ADD`, `REMOVE` (0 ¢, prints), `LIGHT` (default same price as normal, configurable), `EXTRA` (default = +1 portion price), `DOUBLE` (= 2× and counts as 2 toppings for X-topping pricing *(confirm Q-04)*), `SUBSTITUTE` (swap included topping; see §9.4), `ON_SIDE`.
 - Topping counting for "N-topping" pricing models (e.g., "Large 3-topping $19.99") is a configurable strategy *(confirm Q-04)*.
@@ -390,9 +390,10 @@ price(input: PricingInput, menu: PublishedMenu, ctx: PricingContext): PricingRes
 - A specialty has a recipe of included toppings. Removing an included topping gives **no credit** by default; substituting gives a 1-for-1 swap for equal-or-lower tier toppings *(confirm Q-04)*.
 - Adding beyond the recipe is charged at normal topping prices.
 
-### 9.5 Half-and-half
-- Each half may be a different specialty or custom build.
-- Policy `halfAndHalfPricing` *(confirm Q-03)*: `HIGHER_HALF` (default: price as the higher-priced specialty, plus half-portion charges for extras), `AVERAGE`, or `SUM_OF_HALVES`.
+### 9.5 Split pizzas (halves, thirds, quarters) — ADR-0011
+- A pizza line may carry `sections` (`HALVES` | `THIRDS` | `QUARTERS`, one style per pizza); each section is a specialty or custom build of the line's size. Sizes may refuse splitting (Personal).
+- Policy `splitPricing`: `MAX_SECTION` (default, Cassidy's: each section priced as a whole pizza plus its own toppings at the partial price; the pizza costs the dearest section; whole toppings at full price), or the earlier `HIGHER_HALF`, `AVERAGE`, `SUM_OF_HALVES`.
+- Policy `partialToppingPricing`: `FLAT_HALF` (default, Cassidy's: a topping on any section costs half the add-on) or `BY_FRACTION`.
 
 ### 9.6 Combos / specials
 - `Combo` has slots (e.g., "Pizza: any Large 1-topping", "Side: Breadsticks or Wings 6pc", "Drink: 2-Liter"), each with eligible items, included modifiers, and upgrade charges (e.g., +$2 for specialty).
