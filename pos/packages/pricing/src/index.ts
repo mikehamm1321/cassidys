@@ -1,2 +1,7 @@
 /** Authoritative pricing engine: validates and prices a cart deterministically (pure) */
 export const PACKAGE_NAME = '@cassidys/pricing' as const;
+
+export { price } from './engine/price';
+export { indexMenu, type MenuIndex } from './engine/menu-index';
+export { validateCart, lineIdOf, type ResolvedLine } from './engine/validate';
+export { ErrorCollector, similarNames } from './engine/errors';

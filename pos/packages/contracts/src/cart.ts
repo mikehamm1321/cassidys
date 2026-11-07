@@ -73,6 +73,8 @@ export const PricingContextSchema = z.object({
   at: z.iso.datetime({ offset: true }),
   channel: ChannelSchema,
   fulfillmentType: FulfillmentTypeSchema,
+  /** IANA zone used to turn `at` into local day/time for hours, price rules and coupon windows. */
+  timeZone: z.string().min(1).default('America/Los_Angeles'),
   deliveryZoneId: MenuIdSchema.optional(),
   customerId: z.string().optional(),
   isFirstOrder: z.boolean().default(false),
