@@ -1,0 +1,19 @@
+{
+  "name": "@cassidys/printing",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Ticket document model and encoders per printer profile (pure)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests"
+  }
+}

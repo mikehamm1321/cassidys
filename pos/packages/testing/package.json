@@ -1,0 +1,19 @@
+{
+  "name": "@cassidys/testing",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Test fakes (printer, clock, IDs, Stripe), builders and the rush simulator",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests"
+  }
+}

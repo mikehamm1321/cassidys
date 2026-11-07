@@ -1,0 +1,19 @@
+{
+  "name": "@cassidys/test-pricing",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Golden pricing fixtures and runner",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests"
+  }
+}

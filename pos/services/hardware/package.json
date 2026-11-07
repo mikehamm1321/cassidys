@@ -1,0 +1,19 @@
+{
+  "name": "@cassidys/service-hardware",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Print spooler, cash drawer kick and device health on the hub",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests"
+  }
+}

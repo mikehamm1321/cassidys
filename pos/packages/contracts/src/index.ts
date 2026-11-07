@@ -1,0 +1,2 @@
+/** Zod schemas for API, events and WebSocket messages; generates OpenAPI */
+export const PACKAGE_NAME = '@cassidys/contracts' as const;
