@@ -283,6 +283,7 @@ cassidys-pos/
 │   ├── payments/                # PaymentProvider interface + Stripe adapter + fake
 │   ├── printing/                # Ticket layout → bytes per printer profile (pure)
 │   ├── ui/                      # Shared touch components
+│   ├── realtime/                # Hub WebSocket client: topics, seq tracking, reconnect, resync
 │   ├── integrations/            # AI order adapter, ProfitPlus, accounting export
 │   └── testing/                 # Fakes (printer, clock, Stripe), builders, rush simulator
 ├── services/
