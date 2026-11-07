@@ -1,0 +1,3 @@
+#!/bin/sh
+# Git pre-commit hook: the logic lives in pre-commit.mjs (see README.md in this folder).
+exec node "$(dirname "$0")/pre-commit.mjs"

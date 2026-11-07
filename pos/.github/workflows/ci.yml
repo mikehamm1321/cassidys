@@ -1,0 +1,71 @@
+# Cassidy's POS continuous integration (BLUEPRINT M1-T12).
+# One job runs the same checks `pnpm check` runs locally, plus `format:check`,
+# each as its own step so a red run points at the failing stage at a glance.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A new push to the same branch/PR cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      # Integration tests (from M1-T04 on) talk to this database through DATABASE_URL.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cassidys
+          POSTGRES_PASSWORD: cassidys
+          POSTGRES_DB: cassidys_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cassidys -d cassidys_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      CI: true
+      TURBO_TELEMETRY_DISABLED: 1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Reads the exact pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v4
+
+      # Node version comes from .node-version; the pnpm store is cached
+      # against pnpm-lock.yaml, so unchanged dependencies install in seconds.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+        env:
+          DATABASE_URL: postgres://cassidys:cassidys@localhost:5432/cassidys_test
+
+      - name: Dependency boundaries
+        run: pnpm check:boundaries
+
+      - name: Format
+        run: pnpm format:check
