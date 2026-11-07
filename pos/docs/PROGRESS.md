@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M2 (menu, pricing engine, menu admin). M1 done and signed off. M0 waits on owner input.
-- **Current task:** M2-T13 fixtures (≥200, ≥50 owner-verified later) via worker cards by area; M2-T14 property tests (worker); M2-T15 GET /v1/menu + POST /v1/orders/quote (lead). Then T16 admin UI (worker), T17 owner verification, T18 spec.
-- **Last session:** 2026-11-07 (session 3, in progress) — M2-T01 menu document contract + MenuStore (ADR-0010), M2-T02 placeholder menu (worker), M2-T03 engine core, M2-T04/T05 portions and actions. Owner opted out of milestone sign-offs.
-- **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-25 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). M2-T17 (verified fixtures) needs answers.
-- **Verified green at HEAD:** `pnpm check` (pricing 25, contracts 10, testing 42, database 25, api 32; boundaries 18/18), `pnpm format:check`, pre-commit secret scan.
+- **Current task:** M2-T13/T14 in flight as worker cards (four fixture areas + property tests); M2-T16 admin UI next (API side done at c91d8f0; React/Vite deps installed; spawn the UI worker once a slot frees). Then T17 owner verification (needs Q-01…Q-07 answers) and T18 spec finalization; M2 acceptance report.
+- **Last session:** 2026-11-07 (session 3, in progress) — engine complete through §9 (T03–T11), fixture runner (T12), endpoints (T15), admin menu API, dev seed. Live: pnpm db:seed → GET /v1/menu → POST /v1/orders/quote against Docker Postgres.
+- **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-25 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). M2-T17 cannot start without Q-01…Q-07.
+- **Verified green at HEAD:** `pnpm check` (pricing 80, contracts 10, testing 42, database 25, api 43, fixtures 3/3; boundaries 18/18), `pnpm format:check`, pre-commit secret scan.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -210,6 +210,9 @@
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
 
 ### 2026-11-07 · Session 3 (checkpoint, in progress) · M2 · Fable 5.1 as lead
+- Checkpoint 2: M2-T06 specialties (dfafa7f), T07 half-and-half (e9192cb), T08 combos (d0f98a8), T09 coupons (11f4a0f), T10/T11 rules+hours+fees (66cbed3), T12 fixture runner (14d99c4), T15 endpoints + db:seed (34baa82), admin menu API (c91d8f0). Pricing 80 tests; API 43.
+- Checkpoint 2 decisions: coupon minimums on the gross subtotal; combo coverage = BASE + INCLUDED (group defaults) + included-topping units, extras stay charged; FIXED_PRICE_SET gained setSize; delivery.taxCategoryId; past-midnight windows spill into the next day for rules/combos/coupons; LOCATION_ID is a slug resolved to the locations row on startup; quote failures are HTTP 200 ok:false (structured), malformed bodies 400.
+- Checkpoint 2 delegation: 5 cards out (T13 ×4 areas, T14 property tests).
 - Done: M2-T01 (contracts menu/cart/quote, menu_drafts/menu_versions, MenuStore; ADR-0010 menu as versioned document), M2-T02 (placeholder menu + menuBuilder, worker card), M2-T03 (engine core), M2-T04/T05 (portions, actions, toppingCount; contract extensions: selector sizeKeys, combo upgrade categoryId, combo time windows).
 - Commits: 70d0e63 gate docs · b2d57fd T01 · 1dbe747 deps · ca002dc T03 · df1ee47 T02 · 54a5dca T04/T05.
 - Decisions: menu stored as versioned JSON document (ADR-0010); partial-portion price = whole × fraction × (halfFactor ÷ ½); EXTRA = presence + extraCountsAsToppings portions, DOUBLE = doubleCountsAsToppings; toppingCount in twelfths; zod 4: use .prefault({}) for object defaults, z.partialRecord for optional enum-keyed records.
