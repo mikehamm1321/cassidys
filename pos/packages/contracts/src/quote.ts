@@ -97,6 +97,8 @@ export const ComboSuggestionSchema = z.object({
   lineIds: z.array(z.string()),
 });
 
+export type ComboSuggestion = z.infer<typeof ComboSuggestionSchema>;
+
 export const PricingErrorCodeSchema = z.enum([
   'MENU_EMPTY',
   'ITEM_UNKNOWN',

@@ -51,9 +51,8 @@ function recipeOf(item: MenuItem): Set<string> {
 /**
  * Stage 1 of BLUEPRINT §9.2: structure, availability, channel, selection
  * rules. Collects every error instead of stopping at the first so a terminal
- * (or the AI agent) can report all of them in one round. Combos are
- * validated structurally here and priced by M2-T08; until then they are
- * rejected with a clear message.
+ * (or the AI agent) can report all of them in one round. Combo membership
+ * is validated separately in combos.ts once every line has resolved.
  */
 export function validateCart(
   cart: Cart,
@@ -88,14 +87,6 @@ export function validateCart(
       });
       return;
     }
-    if (line.combo !== undefined) {
-      errors.add('COMBO_INVALID', 'Combos are not priced yet (M2-T08)', {
-        path: `${path}.combo`,
-        lineId,
-      });
-      return;
-    }
-
     const errorsBefore = errors.errors.length;
 
     // Half-and-half (BLUEPRINT §9.5): both halves are pizzas in the line's size.

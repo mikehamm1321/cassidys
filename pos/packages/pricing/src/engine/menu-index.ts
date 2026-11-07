@@ -1,4 +1,5 @@
 import type {
+  MenuCombo,
   MenuCoupon,
   MenuDocument,
   MenuItem,
@@ -21,6 +22,7 @@ export interface MenuIndex {
   readonly categories: ReadonlyMap<string, MenuDocument['categories'][number]>;
   readonly taxCategories: ReadonlyMap<string, MenuDocument['taxCategories'][number]>;
   readonly couponsByCode: ReadonlyMap<string, MenuCoupon>;
+  readonly combos: ReadonlyMap<string, MenuCombo>;
   /** modifierId → the group it belongs to, per item (a modifier may sit in several groups). */
   groupsForItem(item: MenuItem): MenuModifierGroup[];
   groupOfModifierForItem(item: MenuItem, modifierId: string): MenuModifierGroup | undefined;
@@ -37,6 +39,7 @@ export function indexMenu(menu: MenuDocument): MenuIndex {
   const categories = new Map(menu.categories.map((c) => [c.id, c]));
   const taxCategories = new Map(menu.taxCategories.map((t) => [t.id, t]));
   const couponsByCode = new Map(menu.coupons.map((c) => [c.code, c]));
+  const combos = new Map(menu.combos.map((c) => [c.id, c]));
   const groupsByItem = new Map<string, MenuModifierGroup[]>();
 
   const groupsForItem = (item: MenuItem): MenuModifierGroup[] => {
@@ -59,6 +62,7 @@ export function indexMenu(menu: MenuDocument): MenuIndex {
     categories,
     taxCategories,
     couponsByCode,
+    combos,
     groupsForItem,
     groupOfModifierForItem(item, modifierId) {
       return groupsForItem(item).find((g) => g.modifierIds.includes(modifierId));

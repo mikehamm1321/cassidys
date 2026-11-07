@@ -217,7 +217,7 @@ function priceScope(scope: PriceScope, index: MenuIndex, acc: LineAccumulator): 
         const modifier = index.modifiers.get(modifierId);
         if (modifier === undefined) continue;
         acc.components.push({
-          kind: 'MODIFIER',
+          kind: 'INCLUDED',
           label: `${modifier.name} (default)`,
           cents: priceOf(modifier),
           modifierId: modifier.id,

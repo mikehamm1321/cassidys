@@ -147,7 +147,7 @@ describe('pricing engine core (M2-T03)', () => {
     expect(r.lines[0]?.components).toEqual([
       { kind: 'BASE', label: 'Cheese Pizza (Large)', cents: 1599 },
       {
-        kind: 'MODIFIER',
+        kind: 'INCLUDED',
         label: 'Original crust (default)',
         cents: 0,
         modifierId: 'original',

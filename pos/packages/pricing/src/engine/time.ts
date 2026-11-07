@@ -1,0 +1,83 @@
+import type { DayOfWeek } from '@cassidys/contracts';
+
+/** The parts of `ctx.at` the menu rules care about, in the location's time zone. */
+export interface LocalParts {
+  day: DayOfWeek;
+  /** HH:MM, 24-hour. */
+  time: string;
+  /** YYYY-MM-DD. */
+  date: string;
+}
+
+const DAYS: Record<string, DayOfWeek> = {
+  Mon: 'MON',
+  Tue: 'TUE',
+  Wed: 'WED',
+  Thu: 'THU',
+  Fri: 'FRI',
+  Sat: 'SAT',
+  Sun: 'SUN',
+};
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatterFor(timeZone: string): Intl.DateTimeFormat {
+  let f = formatters.get(timeZone);
+  if (f === undefined) {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      weekday: 'short',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    formatters.set(timeZone, f);
+  }
+  return f;
+}
+
+/**
+ * Deterministic conversion of an instant to local day/time/date. Pure: the
+ * instant comes from the caller (`ctx.at`); nothing here reads a clock.
+ * Throws RangeError for an unknown time zone, which the API turns into a
+ * configuration error rather than a quote error.
+ */
+export function localParts(atIso: string, timeZone: string): LocalParts {
+  const parts = formatterFor(timeZone).formatToParts(new Date(atIso));
+  const get = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((p) => p.type === type)?.value ?? '';
+  const day = DAYS[get('weekday')];
+  if (day === undefined) throw new RangeError(`Cannot resolve weekday for ${atIso} in ${timeZone}`);
+  return {
+    day,
+    time: `${get('hour')}:${get('minute')}`,
+    date: `${get('year')}-${get('month')}-${get('day')}`,
+  };
+}
+
+/**
+ * Is `time` within [start, end)? A window whose end is before its start wraps
+ * past midnight (22:00–02:00). Missing bounds mean unbounded on that side.
+ */
+export function inTimeWindow(time: string, start?: string, end?: string): boolean {
+  if (start === undefined && end === undefined) return true;
+  if (start !== undefined && end !== undefined && end < start) {
+    return time >= start || time < end;
+  }
+  if (start !== undefined && time < start) return false;
+  if (end !== undefined && time >= end) return false;
+  return true;
+}
+
+export function inDateRange(date: string, startDate?: string, endDate?: string): boolean {
+  if (startDate !== undefined && date < startDate) return false;
+  if (endDate !== undefined && date > endDate) return false;
+  return true;
+}
+
+export function onDay(day: DayOfWeek, days?: readonly DayOfWeek[]): boolean {
+  return days === undefined || days.length === 0 || days.includes(day);
+}
