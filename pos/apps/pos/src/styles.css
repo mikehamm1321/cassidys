@@ -337,3 +337,21 @@ code {
   background: var(--ui-surface);
   overflow: auto;
 }
+
+/* Terminal outbox (M3-T13): what waits for the hub. */
+.pos-queue {
+  display: grid;
+  gap: 4px;
+  padding: 4px 12px 0;
+}
+.pos-queue .pos-banner {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pos-ticket-pending {
+  font-weight: 400;
+  color: var(--ui-warning);
+}

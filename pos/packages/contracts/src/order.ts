@@ -225,6 +225,13 @@ export type OrderSummary = z.infer<typeof OrderSummarySchema>;
 // ---- API bodies -----------------------------------------------------------------
 
 export const CreateOrderRequestSchema = z.object({
+  /**
+   * The order id, when the device chose it (local-first rule: ids are made on
+   * the device so an order started with the hub away keeps its identity when
+   * it is replayed). Absent: the hub picks one. A second create with a used
+   * id is a 409 ORDER_EXISTS.
+   */
+  id: z.uuid().optional(),
   channel: ChannelSchema,
   fulfillment: FulfillmentSchema,
   cart: CartSchema.default({ lines: [], couponCodes: [], declinedComplimentary: [] }),

@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { CartLine, MenuDocument, PricedLine } from '@cassidys/contracts';
 import { cassidysMenu } from '@cassidys/testing';
 
 /**
@@ -69,6 +70,36 @@ export function loginResponse(idleTimeoutSeconds = 120): FakeResponse {
 }
 
 export const ORDER_ID = '019a4b2c-0000-7000-8000-000000000001';
+
+/** A priced line the way the hub would return it, with made-up but consistent cents. */
+export function pricedLine(menu: MenuDocument, line: CartLine, unitCents: number): PricedLine {
+  const item = menu.items.find((i) => i.id === line.itemId);
+  const variant = item?.variants.find((v) => v.id === line.variantId);
+  return {
+    lineId: line.lineId ?? 'l-?',
+    itemId: line.itemId,
+    itemName: item?.name ?? line.itemId,
+    variantId: line.variantId,
+    variantName: variant?.name ?? line.variantId,
+    sizeKey: variant?.sizeKey ?? 'regular',
+    quantity: line.quantity,
+    taxCategoryId: 'prepared_food',
+    components: [{ kind: 'BASE', label: item?.name ?? '', cents: unitCents }],
+    unitCents,
+    extendedCents: unitCents * line.quantity,
+    discountCents: 0,
+    taxableCents: unitCents * line.quantity,
+    toppingCount: 0,
+    kitchen: {
+      name: item?.name ?? '',
+      modifiers: line.modifiers.map((m) => ({
+        label: menu.modifiers.find((x) => x.id === m.modifierId)?.name ?? m.modifierId,
+        portion: m.portion,
+        action: m.action,
+      })),
+    },
+  };
+}
 
 /** An empty draft the way POST /v1/orders answers; the shell reads only a few fields. */
 export function draftSnapshot(fulfillment: Record<string, unknown>, revision = 1) {

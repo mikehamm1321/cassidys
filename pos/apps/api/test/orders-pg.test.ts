@@ -108,6 +108,29 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
     expect(read.json()).toEqual(order);
   });
 
+  it('accepts a device-chosen id and answers 409 ORDER_EXISTS to a second create with it', async () => {
+    const id = '01933e5a-7b2c-7d3e-8f4a-5b6c7d8e9f0a';
+    const first = await post('/v1/orders', { ...createPayload, id }, 'create-device-1');
+    expect(first.statusCode).toBe(201);
+    expect(first.json<OrderSnapshot>().id).toBe(id);
+
+    // Same id, new key: the hub has it already (a replay whose first answer was lost).
+    const again = await post('/v1/orders', { ...createPayload, id }, 'create-device-2');
+    expect(again.statusCode).toBe(409);
+    expect(
+      again.json<{ error: { code: string; details: { orderId: string } } }>().error,
+    ).toMatchObject({
+      code: 'ORDER_EXISTS',
+      details: { orderId: id },
+    });
+    expect((await db.selectFrom('orders').select('id').where('id', '=', id).execute()).length).toBe(
+      1,
+    );
+
+    const bad = await post('/v1/orders', { ...createPayload, id: 'not-a-uuid' });
+    expect(bad.statusCode).toBe(400);
+  });
+
   it('requires an Idempotency-Key on POST and validates the body', async () => {
     const noKey = await app.inject({
       method: 'POST',

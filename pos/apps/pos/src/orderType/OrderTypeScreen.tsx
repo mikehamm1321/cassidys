@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Tile, TileGrid, useToast, type StatusState } from '@cassidys/ui';
-import {
-  ApiError,
-  createDraftOrder,
-  describeError,
-  type OrderSnapshot,
-  type FulfillmentInput,
-} from '../api';
+import { Tile, TileGrid, useToast } from '@cassidys/ui';
+import { ApiError, describeError, type FulfillmentInput } from '../api';
+import type { LocalOrder } from '../outbox/types';
+import type { OrderClient } from '../sync/orderClient';
 import { ScheduleSheet } from './ScheduleSheet';
 import { TableNumberSheet } from './TableNumberSheet';
 
@@ -28,31 +24,36 @@ const CHOICES: readonly ChoiceSpec[] = [
 ];
 
 export interface OrderTypeScreenProps {
-  hubState: StatusState;
-  onCreated: (order: OrderSnapshot) => void;
+  client: OrderClient;
+  onCreated: (order: LocalOrder) => void;
 }
 
 /**
  * Order type: Delivery / Pickup / Dine-in / Future. A tap creates an empty
- * draft on the hub and hands it to the order screen.
- *
- * Offline: with the hub `down` the tiles are disabled behind a banner. The
- * terminal outbox (M3-T13) will let drafts start locally and replay; until
- * then an order cannot begin without the hub.
+ * draft on the hub and hands it to the order screen. With the hub away the
+ * draft starts on this terminal and its create call waits in the outbox
+ * (M3-T13); the shell's banner says so.
  */
-export function OrderTypeScreen({ hubState, onCreated }: OrderTypeScreenProps) {
+export function OrderTypeScreen({ client, onCreated }: OrderTypeScreenProps) {
   const toast = useToast();
   const [sheet, setSheet] = useState<'table' | 'schedule' | null>(null);
   const [busy, setBusy] = useState(false);
-  const hubDown = hubState === 'down';
-  const disabled = hubDown || busy;
+  const disabled = busy;
 
   const start = async (fulfillment: FulfillmentInput) => {
     if (disabled) return;
     setBusy(true);
     try {
-      const order = await createDraftOrder(fulfillment);
+      const order = await client.start(fulfillment);
       setSheet(null);
+      if (order.queued > 0) {
+        toast.show({
+          kind: 'warning',
+          title: 'Hub not answering',
+          message: 'This order is saved on the terminal and sent when the hub is back.',
+          id: 'pos-hub-away',
+        });
+      }
       onCreated(order);
     } catch (error) {
       // A 401 already sent the shell back to the PIN screen; anything else is shown and we stay.
@@ -106,11 +107,6 @@ export function OrderTypeScreen({ hubState, onCreated }: OrderTypeScreenProps) {
       <h1 id="pos-order-type-title" className="pos-title">
         What kind of order?
       </h1>
-      {hubDown && (
-        <p className="pos-banner pos-banner-warning" role="alert">
-          Hub unreachable — orders cannot start. Check the hub PC and the network.
-        </p>
-      )}
       <TileGrid label="Order type" minTileWidth={200} className="pos-tiles">
         {CHOICES.map((spec) => (
           <Tile

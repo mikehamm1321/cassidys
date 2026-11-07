@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CartLine, MenuDocument, MenuItem } from '@cassidys/contracts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CartLine, MenuDocument, MenuItem, OrderSnapshot } from '@cassidys/contracts';
 import { Button, StatusHeader, useToast, type StatusLightProps } from '@cassidys/ui';
 import {
   describeError,
@@ -14,7 +14,6 @@ import {
   restoreSession,
   setStaffToken,
   staffToken,
-  type OrderSnapshot,
   type StaffSession,
 } from '../api';
 import { LoginScreen } from '../login/LoginScreen';
@@ -22,6 +21,10 @@ import { PairingScreen } from '../login/PairingScreen';
 import { OrderTypeScreen } from '../orderType/OrderTypeScreen';
 import { PizzaBuilder } from '../builder';
 import { OrderEntryScreen } from '../order/OrderEntryScreen';
+import { createDrainer, memoryOutbox, openOutbox } from '../outbox';
+import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
+import { createOrderClient, deliver, localFromSnapshot } from '../sync';
+import { QueueBanner } from './QueueBanner';
 import { screenTitle, type Screen } from './screens';
 import { useHubStatus } from './useHubStatus';
 import { useIdleTimeout } from './useIdleTimeout';
@@ -35,20 +38,94 @@ function initialScreen(): Screen {
   return { kind: 'checking' };
 }
 
+export interface ShellProps {
+  /** The terminal outbox; IndexedDB is opened when none is given (tests pass a memory store). */
+  outbox?: OutboxStore | undefined;
+}
+
 /**
  * The POS shell (M3-T06): status header on every screen plus the
- * pairing → login → order type → order entry state machine.
+ * pairing → login → order type → order entry state machine. It also owns the
+ * terminal outbox (M3-T13): the order on screen is saved on the device, every
+ * hub call that could not be delivered waits in the queue, and the queue is
+ * replayed in order each time the hub answers a health probe.
  */
-export function Shell() {
+export function Shell({ outbox }: ShellProps) {
   const toast = useToast();
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [session, setSession] = useState<StaffSession | null>(null);
   const [location, setLocation] = useState<{ id: string; name: string } | undefined>(undefined);
   const [menu, setMenu] = useState<MenuDocument | undefined>(undefined);
   const [menuError, setMenuError] = useState<string | undefined>(undefined);
-  const hub = useHubStatus();
+  const { state: hub, probes } = useHubStatus();
   const screenRef = useRef(screen);
   screenRef.current = screen;
+
+  // The terminal outbox: IndexedDB on a terminal; unit tests hand in a memory store.
+  const [store, setStore] = useState<OutboxStore | undefined>(
+    () => outbox ?? (import.meta.env.MODE === 'test' ? memoryOutbox() : undefined),
+  );
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  useEffect(() => {
+    if (store !== undefined) return;
+    let cancelled = false;
+    void openOutbox().then((opened) => {
+      if (!cancelled) setStore(opened);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [store]);
+  const client = useMemo(
+    () => (store === undefined ? undefined : createOrderClient(store)),
+    [store],
+  );
+  const drain = useMemo(
+    () => (store === undefined ? undefined : createDrainer(store, deliver)),
+    [store],
+  );
+  const [queue, setQueue] = useState<{ count: number; stuck: OutboxEntry[] }>({
+    count: 0,
+    stuck: [],
+  });
+  const refreshQueue = useCallback(async () => {
+    const current = storeRef.current;
+    if (current === undefined) return;
+    const entries = await current.list();
+    const stuck: OutboxEntry[] = [];
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      if (entry.lastError !== undefined && !seen.has(entry.orderId)) {
+        seen.add(entry.orderId);
+        stuck.push(entry);
+      }
+    }
+    setQueue({ count: entries.length, stuck });
+  }, []);
+  useEffect(() => {
+    void refreshQueue();
+  }, [refreshQueue, store]);
+
+  // The order on screen is saved on the device, so a reload or a lock loses nothing.
+  const showOrder = useCallback(
+    (order: LocalOrder) => {
+      setScreen({ kind: 'order', order });
+      void storeRef.current?.saveOpenOrder(order);
+      void refreshQueue(); // a change may have been queued rather than delivered
+    },
+    [refreshQueue],
+  );
+  const leaveOrder = useCallback(() => {
+    setScreen({ kind: 'orderType' });
+    void storeRef.current?.saveOpenOrder(undefined);
+  }, []);
+  /** After sign-in: back to the order this terminal had open, else a new order. */
+  const enter = useCallback(async () => {
+    const open = await storeRef.current?.loadOpenOrder();
+    setScreen(open === undefined ? { kind: 'orderType' } : { kind: 'order', order: open });
+  }, []);
+
   // The pizza builder (M3-T08) opens over the order screen and resolves a cart line, or nothing.
   const [builder, setBuilder] = useState<{
     orderId: string;
@@ -96,7 +173,7 @@ export function Shell() {
         (restored) => {
           if (cancelled) return;
           setSession(restored);
-          setScreen({ kind: 'orderType' });
+          void enter();
         },
         () => {
           if (!cancelled) toLogin('Your session ended. Sign in again.');
@@ -110,7 +187,7 @@ export function Shell() {
       cancelled = true;
       off();
     };
-  }, [toLogin]);
+  }, [toLogin, enter]);
 
   // Shop id and name from the hub; refreshed on every sign-in.
   const sessionId = session?.sessionId;
@@ -124,14 +201,27 @@ export function Shell() {
     };
   }, [sessionId]);
 
-  // The published menu, loaded once per sign-in (the admin console publishes new versions rarely).
+  // The published menu, loaded once per sign-in (the admin console publishes new
+  // versions rarely) and kept on the device for the moments the hub is away.
   const loadMenu = useCallback(() => {
     setMenuError(undefined);
     getPublishedMenu().then(
       (published) => {
         setMenu(published.document);
+        void storeRef.current?.saveMenu(published.document);
       },
-      (error: unknown) => {
+      async (error: unknown) => {
+        const cached = await storeRef.current?.loadMenu().catch(() => undefined);
+        if (cached !== undefined) {
+          setMenu(cached);
+          toast.show({
+            kind: 'info',
+            title: 'Using the menu saved on this terminal',
+            message: describeError(error),
+            id: 'pos-menu-cached',
+          });
+          return;
+        }
         const message = describeError(error);
         setMenuError(message);
         toast.show({ kind: 'error', title: 'Menu not loaded', message });
@@ -141,6 +231,61 @@ export function Shell() {
   useEffect(() => {
     if (sessionId !== undefined) loadMenu();
   }, [sessionId, loadMenu]);
+
+  // Replay the outbox (M3-T13) whenever the hub answers a probe and something waits.
+  useEffect(() => {
+    if (drain === undefined || store === undefined || sessionId === undefined) return;
+    if (hub === 'down' || queue.count === 0) return;
+    let cancelled = false;
+    const confirmed = new Map<string, OrderSnapshot>();
+    void drain({
+      onSent: (entry, body) => {
+        if (typeof body === 'object' && body !== null) {
+          confirmed.set(entry.orderId, body as OrderSnapshot);
+        }
+        if (entry.kind === 'fire') {
+          const number = (body as OrderSnapshot | undefined)?.displayNumber;
+          toast.show({
+            kind: 'success',
+            title: `Order #${String(number ?? '—')} sent to the kitchen`,
+          });
+        }
+      },
+      onStuck: (_entry, error) => {
+        toast.show({ kind: 'error', title: 'An order could not be sent', message: error.message });
+      },
+    }).then(async (report) => {
+      if (cancelled) return;
+      await refreshQueue();
+      // The order on screen: take what the hub confirmed and count what still waits.
+      const current = screenRef.current;
+      if (current.kind !== 'order') return;
+      const { order } = current;
+      const touched =
+        confirmed.has(order.id) ||
+        report.sent.some((e) => e.orderId === order.id) ||
+        report.stuck.some((e) => e.orderId === order.id);
+      if (!touched) return;
+      const remaining = (await store.list()).filter((e) => e.orderId === order.id).length;
+      const snapshot = confirmed.get(order.id) ?? order.snapshot;
+      const next: LocalOrder =
+        snapshot === undefined
+          ? { ...order, queued: remaining }
+          : {
+              ...order,
+              snapshot,
+              cart: remaining === 0 ? snapshot.cart : order.cart,
+              nextExpectedRevision: snapshot.revision + remaining,
+              queued: remaining,
+            };
+      if (screenRef.current.kind === 'order' && screenRef.current.order.id === order.id) {
+        showOrder(next);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [drain, store, sessionId, hub, probes, queue.count, refreshQueue, showOrder, toast]);
 
   // Live order feed (M3-T12): when another terminal moves the order on this
   // screen, refetch it. Skipped in unit tests, which script fetch only.
@@ -153,11 +298,17 @@ export function Shell() {
       onEvent: (_event, payload) => {
         const current = screenRef.current;
         if (current.kind !== 'order' || current.order.id !== payload.orderId) return;
-        if (payload.revision <= current.order.revision) return;
+        if (current.order.queued > 0) return; // this terminal is ahead of the hub
+        if (payload.revision <= (current.order.snapshot?.revision ?? 0)) return;
         void getOrder(payload.orderId).then(
           (fresh) => {
-            if (screenRef.current.kind === 'order' && screenRef.current.order.id === fresh.id) {
-              setScreen({ kind: 'order', order: fresh });
+            const latest = screenRef.current;
+            if (
+              latest.kind === 'order' &&
+              latest.order.id === fresh.id &&
+              latest.order.queued === 0
+            ) {
+              showOrder(localFromSnapshot(fresh, latest.order));
             }
           },
           () => undefined,
@@ -167,9 +318,9 @@ export function Shell() {
     return () => {
       feed.close();
     };
-  }, [sessionId, locationId]);
+  }, [sessionId, locationId, showOrder]);
 
-  // Lock after the hub's idle timeout; the device stays paired.
+  // Lock after the hub's idle timeout; the device stays paired and the open order stays saved.
   const lock = useCallback(() => {
     setStaffToken(undefined);
     toLogin('Locked after inactivity. Sign in again.');
@@ -189,6 +340,12 @@ export function Shell() {
     { id: 'printer', label: 'Printer', state: 'unknown' },
     { id: 'reader', label: 'Reader', state: 'unknown' },
   ];
+
+  const starting = (
+    <p className="pos-centered" role="status">
+      Starting…
+    </p>
+  );
 
   let body;
   switch (screen.kind) {
@@ -214,22 +371,20 @@ export function Shell() {
           notice={screen.notice}
           onSignedIn={(signedIn) => {
             setSession(signedIn);
-            setScreen({ kind: 'orderType' });
+            void enter();
           }}
         />
       );
       break;
     case 'orderType':
-      body = (
-        <OrderTypeScreen
-          hubState={hub}
-          onCreated={(order: OrderSnapshot) => {
-            setScreen({ kind: 'order', order });
-          }}
-        />
-      );
+      body =
+        client === undefined ? starting : <OrderTypeScreen client={client} onCreated={showOrder} />;
       break;
-    case 'order':
+    case 'order': {
+      if (client === undefined) {
+        body = starting;
+        break;
+      }
       if (menu === undefined) {
         body =
           menuError === undefined ? (
@@ -237,10 +392,8 @@ export function Shell() {
               Loading the menu…
             </p>
           ) : (
-            <div className="pos-centered">
-              <p className="pos-banner pos-banner-error" role="alert">
-                The menu could not be loaded: {menuError}
-              </p>
+            <div className="pos-centered" role="alert">
+              <p>The menu could not be loaded: {menuError}</p>
               <Button onClick={loadMenu}>Try again</Button>
             </div>
           );
@@ -250,19 +403,21 @@ export function Shell() {
         <OrderEntryScreen
           order={screen.order}
           menu={menu}
+          client={client}
           buildPizza={buildPizza}
-          onOrderChanged={(order) => {
-            setScreen({ kind: 'order', order });
-          }}
+          onOrderChanged={showOrder}
           onSent={() => {
-            setScreen({ kind: 'orderType' });
+            leaveOrder();
+            void refreshQueue();
           }}
           onDiscarded={() => {
-            setScreen({ kind: 'orderType' });
+            leaveOrder();
+            void refreshQueue();
           }}
         />
       );
       break;
+    }
   }
 
   return (
@@ -284,6 +439,16 @@ export function Shell() {
           </Button>
         )}
       </StatusHeader>
+      {session !== null && (
+        <QueueBanner
+          hub={hub}
+          count={queue.count}
+          stuck={queue.stuck}
+          onRemoveOrder={(orderId) => {
+            void store?.removeOrder(orderId).then(() => refreshQueue());
+          }}
+        />
+      )}
       <main className="pos-main">{body}</main>
       {builder !== null &&
         builderOrderId !== undefined &&

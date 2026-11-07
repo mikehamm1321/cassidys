@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../src/App';
+import { memoryOutbox } from '../src/outbox';
+import type { OutboxStore } from '../src/outbox/types';
 import {
   DEVICE_TOKEN,
   DOWN,
@@ -8,6 +10,7 @@ import {
   FakeHub,
   ORDER_ID,
   STAFF_TOKEN,
+  draftSnapshot,
   envelope,
   loginResponse,
 } from './fake-hub';
@@ -38,15 +41,18 @@ async function textShown(text: string | RegExp): Promise<void> {
 }
 
 /** A paired terminal, signed in as the owner, on the order-type screen. */
-async function signIn(): Promise<void> {
+async function signIn(outbox: OutboxStore = memoryOutbox()): Promise<OutboxStore> {
   localStorage.setItem(DEVICE_KEY, DEVICE_TOKEN);
   hub.install();
-  render(<App />);
+  render(<App outbox={outbox} />);
   await screen.findByRole('heading', { name: 'Sign in' });
   pressDigits('1234');
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   await screen.findByRole('heading', { name: 'What kind of order?' });
+  return outbox;
 }
+
+const HUB_UP = { status: 200, body: { status: 'ok' } };
 
 describe('pairing', () => {
   it('rejects a bad code, pairs with a good one, then shows the PIN screen', async () => {
@@ -182,11 +188,13 @@ describe('order type', () => {
     expect(create?.headers['x-device-token']).toBe(DEVICE_TOKEN);
     expect(create?.headers['authorization']).toBe(`Bearer ${STAFF_TOKEN}`);
     expect(create?.headers['idempotency-key']).toMatch(UUID);
-    expect(create?.body).toEqual({
+    expect(create?.body).toMatchObject({
       channel: 'COUNTER',
       fulfillment: { type: 'PICKUP' },
       cart: { lines: [], couponCodes: [] },
     });
+    // The id is made on the device (local-first), so an order started offline keeps it.
+    expect((create?.body as { id: string }).id).toMatch(UUID);
   });
 
   it('Dine-in asks for a table and sends tableNumber', async () => {
@@ -237,17 +245,114 @@ describe('order type', () => {
     });
   });
 
-  it('disables the tiles behind a banner while the hub is down', async () => {
-    hub.on('GET', '/v1/health', DOWN);
-    await signIn();
-    await textShown(/Hub unreachable — orders cannot start/);
-    for (const name of ['Delivery', 'Pickup', 'Dine-in', 'Future']) {
-      expect(screen.getByRole('button', { name })).toHaveProperty('disabled', true);
-    }
+  it('with the hub down, starts the order on this terminal, queues every step, and replays them in order when the hub is back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    hub.on('GET', '/v1/health', DOWN).on('POST', '/v1/orders', DOWN);
+    const outbox = await signIn();
+    await textShown(/Store server unreachable/);
     const header = screen.getByRole('banner');
     expect(header.querySelector('[data-light="hub"]')?.getAttribute('data-state')).toBe('down');
+
     fireEvent.keyDown(window, { key: 'F6' });
-    expect(hub.callsTo('POST', '/v1/orders')).toEqual([]);
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await textShown(/1 change on this terminal not yet sent/);
+    const id = (await outbox.list())[0]?.orderId ?? '';
+    expect(id).toMatch(UUID);
+
+    fireEvent.click(screen.getByRole('button', { name: /Appetizers/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Bread Sticks/ }));
+    await screen.findByText('Regular Bread Sticks');
+    expect(screen.getByLabelText('price pending')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    await screen.findByRole('heading', { name: 'What kind of order?' });
+    await textShown(/4 changes on this terminal not yet sent/);
+    const queued = await outbox.list();
+    expect(queued.map((e) => e.kind)).toEqual(['create', 'revise', 'submit', 'fire']);
+    // Only the first create was ever tried while the hub was away.
+    expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(1);
+
+    // The hub comes back: the next probe drains the queue in order, same keys as first issued.
+    const base = draftSnapshot({ type: 'PICKUP' });
+    const at = (revision: number, extra: Record<string, unknown> = {}) => ({
+      status: 200,
+      body: { ...base, id, revision, ...extra },
+    });
+    hub
+      .on('GET', '/v1/health', HUB_UP)
+      .on('POST', '/v1/orders', { status: 201, body: { ...base, id } })
+      .on('POST', `/v1/orders/${id}/revise`, at(2))
+      .on(
+        'POST',
+        `/v1/orders/${id}/submit`,
+        at(3, { fulfillmentStatus: 'ACCEPTED', displayNumber: 9 }),
+      )
+      .on(
+        'POST',
+        `/v1/orders/${id}/fulfillment`,
+        at(4, { fulfillmentStatus: 'IN_PRODUCTION', displayNumber: 9 }),
+      )
+      .install();
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    await textShown('Order #9 sent to the kitchen');
+    await waitFor(() => {
+      expect(screen.queryByText(/not yet sent/)).toBeNull();
+    });
+    expect(await outbox.count()).toBe(0);
+    const replayed = hub.calls.filter((c) => c.method === 'POST' && c.url.includes('/v1/orders'));
+    expect(replayed.slice(-4).map((c) => c.url)).toEqual([
+      '/v1/orders',
+      `/v1/orders/${id}/revise`,
+      `/v1/orders/${id}/submit`,
+      `/v1/orders/${id}/fulfillment`,
+    ]);
+    expect(replayed.slice(-4).map((c) => c.headers['idempotency-key'])).toEqual(
+      queued.map((e) => e.idempotencyKey),
+    );
+    expect(
+      replayed.slice(-3).map((c) => (c.body as { expectedRevision: number }).expectedRevision),
+    ).toEqual([1, 2, 3]);
+  });
+
+  it('comes back to the open order after a lock, with its lines, without starting a new one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    hub.on('POST', '/v1/auth/pin', loginResponse(60));
+    hub.on('POST', `/v1/orders/${ORDER_ID}/revise`, {
+      status: 200,
+      body: {
+        ...draftSnapshot({ type: 'PICKUP' }, 2),
+        cart: {
+          lines: [
+            {
+              lineId: 'l-1',
+              itemId: 'breadsticks',
+              variantId: 'regular',
+              quantity: 1,
+              modifiers: [],
+            },
+          ],
+          couponCodes: [],
+          declinedComplimentary: [],
+        },
+      },
+    });
+    await signIn();
+    fireEvent.keyDown(window, { key: 'F6' });
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    fireEvent.click(screen.getByRole('button', { name: /Appetizers/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Bread Sticks/ }));
+    await screen.findByText('Regular Bread Sticks');
+
+    act(() => {
+      vi.advanceTimersByTime(65_000);
+    });
+    await screen.findByRole('heading', { name: 'Sign in' });
+    pressDigits('1234');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    expect(screen.getByText('Regular Bread Sticks')).toBeTruthy();
+    expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(1);
   });
 
   it('returns to the PIN screen when creating an order answers 401', async () => {
@@ -282,8 +387,7 @@ describe('pizza builder over the shell', () => {
 
     pressDigits('1234');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    await screen.findByRole('heading', { name: 'What kind of order?' });
-    fireEvent.keyDown(window, { key: 'F6' });
+    // The terminal keeps its open order across the lock; the stale builder must not come back over it.
     await screen.findByRole('button', { name: /Send to kitchen/ });
     expect(screen.queryByRole('heading', { name: /Large Cheese Pizza/ })).toBeNull();
     // The old builder's promise resolved as cancelled: nothing was added to the abandoned draft.

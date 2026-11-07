@@ -1,0 +1,198 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { MenuDocument } from '@cassidys/contracts';
+import { cassidysMenu } from '@cassidys/testing';
+import type { LocalOrder, NewOutboxEntry, OutboxError, OutboxStore } from '../../src/outbox';
+
+let counter = 0;
+
+/** A queued hub call with a fresh id; override what the test cares about. */
+export function newEntry(overrides: Partial<NewOutboxEntry> = {}): NewOutboxEntry {
+  counter += 1;
+  const orderId = overrides.orderId ?? 'ord_1';
+  return {
+    id: `entry_${counter}`,
+    orderId,
+    kind: 'revise',
+    path: `/v1/orders/${orderId}/revise`,
+    body: { expectedRevision: counter, lines: [] },
+    idempotencyKey: `idem_${counter}`,
+    createdAt: '2026-11-07T18:00:00.000Z',
+    ...overrides,
+  };
+}
+
+export function refusal(overrides: Partial<OutboxError> = {}): OutboxError {
+  return {
+    status: 409,
+    code: 'REVISION_MISMATCH',
+    message: 'Order changed since you last saw it',
+    at: '2026-11-07T18:05:00.000Z',
+    ...overrides,
+  };
+}
+
+export function localOrder(overrides: Partial<LocalOrder> = {}): LocalOrder {
+  return {
+    id: 'ord_1',
+    fulfillment: { type: 'PICKUP' },
+    cart: { lines: [], couponCodes: [], declinedComplimentary: [] },
+    nextExpectedRevision: 1,
+    queued: 1,
+    startedAt: '2026-11-07T17:59:00.000Z',
+    ...overrides,
+  };
+}
+
+export const testMenu: MenuDocument = cassidysMenu('loc_test');
+
+/**
+ * Behaviour every OutboxStore must share. Both implementations register the
+ * same `it`s, so the memory store used by shell tests cannot drift from the
+ * IndexedDB store a real terminal runs on.
+ */
+export function storeSuite(open: () => Promise<OutboxStore>): void {
+  describe('OutboxStore contract', () => {
+    let store: OutboxStore;
+
+    beforeEach(async () => {
+      store = await open();
+    });
+
+    afterEach(() => {
+      store.close();
+    });
+
+    it('assigns strictly increasing seqs and never reuses one after a removal', async () => {
+      const a = await store.enqueue(newEntry());
+      const b = await store.enqueue(newEntry());
+      expect(a.seq).toBeLessThan(b.seq);
+      expect(a.attempts).toBe(0);
+      expect(a.lastError).toBeUndefined();
+
+      await store.remove(b.id);
+      const c = await store.enqueue(newEntry());
+      expect(c.seq).toBeGreaterThan(b.seq);
+
+      await store.remove(a.id);
+      await store.remove(c.id);
+      const d = await store.enqueue(newEntry());
+      expect(d.seq).toBeGreaterThan(c.seq);
+    });
+
+    it('lists entries oldest first regardless of id order', async () => {
+      const first = await store.enqueue(newEntry({ id: 'zzz' }));
+      const second = await store.enqueue(newEntry({ id: 'aaa' }));
+      const third = await store.enqueue(newEntry({ id: 'mmm' }));
+      const listed = await store.list();
+      expect(listed.map((e) => e.id)).toEqual([first.id, second.id, third.id]);
+      expect(listed.map((e) => e.seq)).toEqual([first.seq, second.seq, third.seq]);
+    });
+
+    it('stores the entry verbatim: path, body and idempotency key come back unchanged', async () => {
+      const body = { expectedRevision: 3, lines: [{ id: 'line_1', qty: 2 }] };
+      const stored = await store.enqueue(
+        newEntry({ path: '/v1/orders/ord_9/submit', body, idempotencyKey: 'idem_fixed' }),
+      );
+      const loaded = await store.get(stored.id);
+      expect(loaded).toEqual(stored);
+      expect(loaded?.body).toEqual(body);
+      expect(loaded?.idempotencyKey).toBe('idem_fixed');
+    });
+
+    it('get, remove and count', async () => {
+      expect(await store.count()).toBe(0);
+      const a = await store.enqueue(newEntry());
+      const b = await store.enqueue(newEntry());
+      expect(await store.count()).toBe(2);
+      expect((await store.get(a.id))?.id).toBe(a.id);
+      expect(await store.get('missing')).toBeUndefined();
+
+      await store.remove(a.id);
+      expect(await store.count()).toBe(1);
+      expect(await store.get(a.id)).toBeUndefined();
+      expect((await store.get(b.id))?.id).toBe(b.id);
+
+      await store.remove(a.id);
+      expect(await store.count()).toBe(1);
+    });
+
+    it('recordAttempt counts attempts and records the error only when given one', async () => {
+      const entry = await store.enqueue(newEntry());
+
+      await store.recordAttempt(entry.id);
+      let loaded = await store.get(entry.id);
+      expect(loaded?.attempts).toBe(1);
+      expect(loaded?.lastError).toBeUndefined();
+
+      const error = refusal();
+      await store.recordAttempt(entry.id, error);
+      loaded = await store.get(entry.id);
+      expect(loaded?.attempts).toBe(2);
+      expect(loaded?.lastError).toEqual(error);
+
+      await store.recordAttempt(entry.id);
+      loaded = await store.get(entry.id);
+      expect(loaded?.attempts).toBe(3);
+      expect(loaded?.lastError).toEqual(error);
+
+      const later = refusal({ code: 'ORDER_CLOSED', at: '2026-11-07T18:06:00.000Z' });
+      await store.recordAttempt(entry.id, later);
+      loaded = await store.get(entry.id);
+      expect(loaded?.attempts).toBe(4);
+      expect(loaded?.lastError).toEqual(later);
+    });
+
+    it('recordAttempt on a missing id is a no-op', async () => {
+      await store.recordAttempt('missing');
+      await store.recordAttempt('missing', refusal());
+      expect(await store.count()).toBe(0);
+    });
+
+    it('removeOrder drops every entry of one order and reports how many', async () => {
+      await store.enqueue(newEntry({ orderId: 'ord_a' }));
+      const other = await store.enqueue(newEntry({ orderId: 'ord_b' }));
+      await store.enqueue(newEntry({ orderId: 'ord_a' }));
+      await store.enqueue(newEntry({ orderId: 'ord_a' }));
+
+      expect(await store.removeOrder('ord_a')).toBe(3);
+      expect(await store.count()).toBe(1);
+      expect((await store.list()).map((e) => e.id)).toEqual([other.id]);
+      expect(await store.removeOrder('ord_a')).toBe(0);
+      expect(await store.removeOrder('never')).toBe(0);
+    });
+
+    it('round-trips the open order and clears it with undefined', async () => {
+      expect(await store.loadOpenOrder()).toBeUndefined();
+
+      const order = localOrder();
+      await store.saveOpenOrder(order);
+      expect(await store.loadOpenOrder()).toEqual(order);
+
+      const revised = localOrder({ nextExpectedRevision: 2, queued: 2 });
+      await store.saveOpenOrder(revised);
+      expect(await store.loadOpenOrder()).toEqual(revised);
+
+      await store.saveOpenOrder(undefined);
+      expect(await store.loadOpenOrder()).toBeUndefined();
+    });
+
+    it('round-trips the menu', async () => {
+      expect(await store.loadMenu()).toBeUndefined();
+      await store.saveMenu(testMenu);
+      expect(await store.loadMenu()).toEqual(testMenu);
+    });
+
+    it('hands out copies: mutating a returned entry does not change the store', async () => {
+      const stored = await store.enqueue(newEntry({ body: { n: 1 } }));
+      (stored.body as { n: number }).n = 99;
+      stored.attempts = 42;
+      const loaded = await store.get(stored.id);
+      expect(loaded?.body).toEqual({ n: 1 });
+      expect(loaded?.attempts).toBe(0);
+
+      const listed = await store.list();
+      listed[0]!.attempts = 7;
+      expect((await store.get(stored.id))?.attempts).toBe(0);
+    });
+  });
+}

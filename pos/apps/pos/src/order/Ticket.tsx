@@ -1,11 +1,15 @@
-import type { OrderSnapshot, PricedLine } from '@cassidys/contracts';
+import type { OrderSnapshot } from '@cassidys/contracts';
 import { Button } from '@cassidys/ui';
+import type { LocalOrder } from '../outbox/types';
+import { isConfirmed } from '../sync/localOrder';
 import { money } from './menuView';
+import type { TicketLineView } from './ticketView';
 
 export interface TicketProps {
-  order: OrderSnapshot;
+  order: LocalOrder;
+  lines: TicketLineView[];
   busy: boolean;
-  onLine: (line: PricedLine) => void;
+  onLine: (lineId: string) => void;
   onToggleComplimentary: (ruleId: string, declined: boolean) => void;
   onSend: () => void;
   onDiscard: () => void;
@@ -18,23 +22,36 @@ const TYPE_LABEL: Readonly<Record<OrderSnapshot['fulfillment']['type'], string>>
   CATERING: 'Catering',
 };
 
-/** The always-visible right panel: lines, discounts, totals, free items, Send and Discard. */
+/**
+ * The always-visible right panel: lines, discounts, totals, free items, Send
+ * and Discard. Prices come from the hub's snapshot; while a change waits in
+ * the terminal outbox the line shows without one and the totals step aside
+ * (the terminal never prices, ADR-0004).
+ */
 export function Ticket({
   order,
+  lines,
   busy,
   onLine,
   onToggleComplimentary,
   onSend,
   onDiscard,
 }: TicketProps) {
-  const { quote, fulfillment } = order;
-  const lines = quote.lines;
+  const { fulfillment } = order;
+  const confirmed = isConfirmed(order);
+  const quote = order.snapshot?.quote;
   return (
     <aside className="pos-ticket" aria-label="Ticket">
       <header className="pos-ticket-head">
         <strong>{TYPE_LABEL[fulfillment.type]}</strong>
         {fulfillment.tableNumber !== undefined && <span> · table {fulfillment.tableNumber}</span>}
         {fulfillment.scheduledAt !== undefined && <span> · scheduled</span>}
+        {order.queued > 0 && (
+          <span className="pos-ticket-pending" role="status">
+            {' '}
+            · {order.queued} {order.queued === 1 ? 'change' : 'changes'} waiting for the hub
+          </span>
+        )}
       </header>
       <ol className="pos-ticket-lines">
         {lines.length === 0 && <li className="pos-muted">Nothing on the ticket yet.</li>}
@@ -44,73 +61,77 @@ export function Ticket({
               type="button"
               className="pos-ticket-line ui-target"
               onClick={() => {
-                onLine(line);
+                onLine(line.lineId);
               }}
             >
               <span className="pos-ticket-qty">{line.quantity} ×</span>
               <span className="pos-ticket-name">
-                {line.variantName} {line.itemName}
-                {line.kitchen.modifiers.length > 0 && (
-                  <small>
-                    {line.kitchen.modifiers
-                      .map(
-                        (m) =>
-                          `${m.action === 'REMOVE' ? 'no ' : m.action === 'EXTRA' ? 'extra ' : ''}${m.label}${m.portion === 'WHOLE' ? '' : ` (${m.portion.toLowerCase()})`}`,
-                      )
-                      .join(', ')}
-                  </small>
+                {line.name}
+                {line.modifiers !== '' && <small>{line.modifiers}</small>}
+              </span>
+              <span className="pos-ticket-cents">
+                {line.priced === undefined ? (
+                  <span aria-label="price pending">—</span>
+                ) : (
+                  money(line.priced.extendedCents)
                 )}
               </span>
-              <span className="pos-ticket-cents">{money(line.extendedCents)}</span>
             </button>
           </li>
         ))}
       </ol>
-      <dl className="pos-ticket-totals">
-        {quote.adjustments.map((a) => (
-          <div key={a.id} className="pos-ticket-row">
-            <dt>{a.label}</dt>
-            <dd>{money(a.cents)}</dd>
+      {confirmed && quote !== undefined ? (
+        <dl className="pos-ticket-totals">
+          {quote.adjustments.map((a) => (
+            <div key={a.id} className="pos-ticket-row">
+              <dt>{a.label}</dt>
+              <dd>{money(a.cents)}</dd>
+            </div>
+          ))}
+          {quote.complimentary.map((c) => (
+            <div key={c.ruleId} className="pos-ticket-row">
+              <dt>
+                {c.declined
+                  ? `No ${c.label.toLowerCase()}`
+                  : `Free: ${String(c.quantity)} × ${c.label}`}
+              </dt>
+              <dd>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    onToggleComplimentary(c.ruleId, !c.declined);
+                  }}
+                >
+                  {c.declined ? 'Add back' : `No ${c.label.toLowerCase()}`}
+                </Button>
+              </dd>
+            </div>
+          ))}
+          <div className="pos-ticket-row">
+            <dt>Subtotal</dt>
+            <dd>{money(quote.subtotalCents - quote.discountCents)}</dd>
           </div>
-        ))}
-        {quote.complimentary.map((c) => (
-          <div key={c.ruleId} className="pos-ticket-row">
-            <dt>
-              {c.declined
-                ? `No ${c.label.toLowerCase()}`
-                : `Free: ${String(c.quantity)} × ${c.label}`}
-            </dt>
-            <dd>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  onToggleComplimentary(c.ruleId, !c.declined);
-                }}
-              >
-                {c.declined ? 'Add back' : `No ${c.label.toLowerCase()}`}
-              </Button>
-            </dd>
+          {quote.fees.map((f) => (
+            <div key={f.label} className="pos-ticket-row">
+              <dt>{f.label}</dt>
+              <dd>{money(f.cents)}</dd>
+            </div>
+          ))}
+          <div className="pos-ticket-row">
+            <dt>Tax</dt>
+            <dd>{money(quote.taxCents)}</dd>
           </div>
-        ))}
-        <div className="pos-ticket-row">
-          <dt>Subtotal</dt>
-          <dd>{money(quote.subtotalCents - quote.discountCents)}</dd>
-        </div>
-        {quote.fees.map((f) => (
-          <div key={f.label} className="pos-ticket-row">
-            <dt>{f.label}</dt>
-            <dd>{money(f.cents)}</dd>
+          <div className="pos-ticket-row pos-ticket-total">
+            <dt>Total</dt>
+            <dd>{money(quote.totalCents)}</dd>
           </div>
-        ))}
-        <div className="pos-ticket-row">
-          <dt>Tax</dt>
-          <dd>{money(quote.taxCents)}</dd>
-        </div>
-        <div className="pos-ticket-row pos-ticket-total">
-          <dt>Total</dt>
-          <dd>{money(quote.totalCents)}</dd>
-        </div>
-      </dl>
+        </dl>
+      ) : (
+        <p className="pos-ticket-totals pos-muted" role="status">
+          Totals come from the hub, which is not answering. The order is saved on this terminal and
+          priced when the hub is back.
+        </p>
+      )}
       <div className="pos-ticket-actions">
         <Button variant="danger" shortcut="Esc" disabled={busy} onClick={onDiscard}>
           Discard

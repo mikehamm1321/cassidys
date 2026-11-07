@@ -1,4 +1,4 @@
-import type { OrderSnapshot } from '../api';
+import type { LocalOrder } from '../outbox/types';
 
 /**
  * The POS shell is a small state machine, not a router (BLUEPRINT §13.1 #2:
@@ -12,7 +12,7 @@ export type Screen =
   | { kind: 'pairing' }
   | { kind: 'login'; notice?: string }
   | { kind: 'orderType' }
-  | { kind: 'order'; order: OrderSnapshot };
+  | { kind: 'order'; order: LocalOrder };
 
 /** Centre slot of the status header. */
 export function screenTitle(screen: Screen): string {
@@ -25,7 +25,14 @@ export function screenTitle(screen: Screen): string {
       return 'Sign in';
     case 'orderType':
       return 'New order';
-    case 'order':
-      return `Order #${screen.order.displayNumber ?? '—'} · ${screen.order.fulfillmentStatus.toLowerCase().replaceAll('_', ' ')}`;
+    case 'order': {
+      const { snapshot, queued } = screen.order;
+      const status =
+        snapshot === undefined
+          ? 'draft'
+          : snapshot.fulfillmentStatus.toLowerCase().replaceAll('_', ' ');
+      const number = snapshot?.displayNumber ?? '—';
+      return `Order #${String(number)} · ${status}${queued > 0 ? ' · waiting for hub' : ''}`;
+    }
   }
 }

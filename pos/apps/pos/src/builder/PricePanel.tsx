@@ -26,7 +26,13 @@ export function PricePanel({ quote, quantity }: PricePanelProps) {
           ))}
         </ul>
       ) : line === undefined ? (
-        <p className="pb-extended">{quote.pending ? 'Pricing…' : 'No price yet'}</p>
+        <p className="pb-extended">
+          {quote.pending
+            ? 'Pricing…'
+            : quote.hubAway
+              ? 'Hub not answering: priced when it is back'
+              : 'No price yet'}
+        </p>
       ) : (
         <>
           <output className="pb-unit" aria-label="Unit price">

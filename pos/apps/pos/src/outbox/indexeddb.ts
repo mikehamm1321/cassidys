@@ -1,0 +1,117 @@
+import type { MenuDocument } from '@cassidys/contracts';
+import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { LocalOrder, NewOutboxEntry, OutboxEntry, OutboxError, OutboxStore } from './types';
+
+/**
+ * The outbox on a real terminal: IndexedDB, so the open cart and every
+ * undelivered hub call survive a reload, a crash or a hub blip (local-first
+ * skill; BLUEPRINT §5.2 "Hub down").
+ *
+ * Two object stores. `outbox` holds the queue, keyed by entry id with a unique
+ * `seq` index for replay order and an `orderId` index for per-order removal.
+ * `kv` holds three slots: the seq counter, the open order and the last menu.
+ * The counter lives in the same transaction as every insert, so seqs are
+ * strictly increasing for the life of the database and never reused, even
+ * after the entries that carried them were removed.
+ */
+
+const DB_VERSION = 1;
+
+const SEQ_KEY = 'seq';
+const OPEN_ORDER_KEY = 'openOrder';
+const MENU_KEY = 'menu';
+
+type KvRow =
+  | { key: typeof SEQ_KEY; value: number }
+  | { key: typeof OPEN_ORDER_KEY; value: LocalOrder }
+  | { key: typeof MENU_KEY; value: MenuDocument };
+
+interface OutboxSchema extends DBSchema {
+  outbox: {
+    key: string;
+    value: OutboxEntry;
+    indexes: { seq: number; orderId: string };
+  };
+  kv: {
+    key: KvRow['key'];
+    value: KvRow;
+  };
+}
+
+function upgrade(db: IDBPDatabase<OutboxSchema>): void {
+  const outbox = db.createObjectStore('outbox', { keyPath: 'id' });
+  outbox.createIndex('seq', 'seq', { unique: true });
+  outbox.createIndex('orderId', 'orderId');
+  db.createObjectStore('kv', { keyPath: 'key' });
+}
+
+export async function openOutbox(name = 'cassidys-pos'): Promise<OutboxStore> {
+  const db = await openDB<OutboxSchema>(name, DB_VERSION, { upgrade });
+
+  return {
+    async enqueue(entry: NewOutboxEntry): Promise<OutboxEntry> {
+      const tx = db.transaction(['outbox', 'kv'], 'readwrite');
+      const counter = await tx.objectStore('kv').get(SEQ_KEY);
+      const seq = (counter?.key === SEQ_KEY ? counter.value : 0) + 1;
+      const stored: OutboxEntry = { ...entry, seq, attempts: 0 };
+      await Promise.all([
+        tx.objectStore('kv').put({ key: SEQ_KEY, value: seq }),
+        tx.objectStore('outbox').add(stored),
+        tx.done,
+      ]);
+      return stored;
+    },
+    list(): Promise<OutboxEntry[]> {
+      return db.getAllFromIndex('outbox', 'seq');
+    },
+    count(): Promise<number> {
+      return db.count('outbox');
+    },
+    get(id: string): Promise<OutboxEntry | undefined> {
+      return db.get('outbox', id);
+    },
+    remove(id: string): Promise<void> {
+      return db.delete('outbox', id);
+    },
+    async recordAttempt(id: string, error?: OutboxError): Promise<void> {
+      const tx = db.transaction('outbox', 'readwrite');
+      const entry = await tx.store.get(id);
+      if (entry !== undefined) {
+        entry.attempts += 1;
+        if (error !== undefined) entry.lastError = error;
+        await tx.store.put(entry);
+      }
+      await tx.done;
+    },
+    async removeOrder(orderId: string): Promise<number> {
+      const tx = db.transaction('outbox', 'readwrite');
+      const ids = await tx.store.index('orderId').getAllKeys(orderId);
+      await Promise.all(ids.map((id) => tx.store.delete(id)));
+      await tx.done;
+      return ids.length;
+    },
+    async saveOpenOrder(order: LocalOrder | undefined): Promise<void> {
+      if (order === undefined) await db.delete('kv', OPEN_ORDER_KEY);
+      else await db.put('kv', { key: OPEN_ORDER_KEY, value: order });
+    },
+    async loadOpenOrder(): Promise<LocalOrder | undefined> {
+      const row = await db.get('kv', OPEN_ORDER_KEY);
+      return row?.key === OPEN_ORDER_KEY ? row.value : undefined;
+    },
+    async saveMenu(menu: MenuDocument): Promise<void> {
+      await db.put('kv', { key: MENU_KEY, value: menu });
+    },
+    async loadMenu(): Promise<MenuDocument | undefined> {
+      const row = await db.get('kv', MENU_KEY);
+      return row?.key === MENU_KEY ? row.value : undefined;
+    },
+    close(): void {
+      db.close();
+    },
+  };
+}
+
+/** Wipes a whole outbox database (tests; never called by the app). */
+export async function deleteOutbox(name: string): Promise<void> {
+  await deleteDB(name);
+}

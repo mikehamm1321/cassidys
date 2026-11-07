@@ -1,9 +1,10 @@
-import type { CartLine, PricedLine } from '@cassidys/contracts';
+import type { CartLine } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
 import { money } from './menuView';
+import type { TicketLineView } from './ticketView';
 
 export interface LineSheetProps {
-  priced: PricedLine;
+  line: TicketLineView;
   cartLine: CartLine;
   canEdit: boolean;
   onQuantity: (quantity: number) => void;
@@ -14,7 +15,7 @@ export interface LineSheetProps {
 
 /** Tap a ticket line: change the quantity, edit a pizza, or take it off (BLUEPRINT §13.4). */
 export function LineSheet({
-  priced,
+  line,
   cartLine,
   canEdit,
   onQuantity,
@@ -27,7 +28,7 @@ export function LineSheet({
     <Sheet
       open
       onClose={onClose}
-      title={`${priced.variantName} ${priced.itemName}`}
+      title={line.name}
       side="right"
       actions={
         <>
@@ -72,23 +73,17 @@ export function LineSheet({
           +
         </Button>
       </div>
-      <dl className="pos-facts">
-        <dt>Each</dt>
-        <dd>{money(priced.unitCents)}</dd>
-        <dt>Line</dt>
-        <dd>{money(priced.extendedCents)}</dd>
-      </dl>
-      {priced.kitchen.modifiers.length > 0 && (
-        <ul className="pos-line-mods">
-          {priced.kitchen.modifiers.map((m, i) => (
-            <li key={`${m.label}-${String(i)}`}>
-              {m.action === 'REMOVE' ? 'NO ' : ''}
-              {m.label}
-              {m.portion !== 'WHOLE' ? ` (${m.portion.toLowerCase()})` : ''}
-            </li>
-          ))}
-        </ul>
+      {line.priced === undefined ? (
+        <p className="pos-muted">Priced by the hub when it is back.</p>
+      ) : (
+        <dl className="pos-facts">
+          <dt>Each</dt>
+          <dd>{money(line.priced.unitCents)}</dd>
+          <dt>Line</dt>
+          <dd>{money(line.priced.extendedCents)}</dd>
+        </dl>
       )}
+      {line.modifiers !== '' && <p className="pos-line-mods">{line.modifiers}</p>}
     </Sheet>
   );
 }

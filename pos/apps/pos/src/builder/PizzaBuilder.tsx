@@ -83,7 +83,9 @@ export function PizzaBuilder({ menu, item, initial, quote, onDone, onCancel }: P
     [view, state, initial?.lineId],
   );
   const priced = useQuote(line, quote);
-  const canDone = !priced.pending && priced.errors.length === 0 && priced.ok !== null;
+  // With the hub away the pizza goes on the ticket unpriced and is priced on replay (M3-T13).
+  const canDone =
+    !priced.pending && priced.errors.length === 0 && (priced.ok !== null || priced.hubAway);
 
   const [sheetFor, setSheetFor] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);

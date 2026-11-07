@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CartLine, QuoteOk, QuoteResult } from '@cassidys/contracts';
+import { isHubAway } from '../sync/orderClient';
 
 export const QUOTE_DEBOUNCE_MS = 150;
 
@@ -10,6 +11,8 @@ export interface QuoteState {
   readonly ok: QuoteOk | null;
   /** Messages from the latest failed quote; empty when the latest quote was ok. */
   readonly errors: readonly string[];
+  /** The hub did not answer the latest quote: nothing wrong with the pizza, no price yet (M3-T13). */
+  readonly hubAway: boolean;
 }
 
 /**
@@ -22,7 +25,12 @@ export function useQuote(
   quote: (line: CartLine) => Promise<QuoteResult>,
   delayMs = QUOTE_DEBOUNCE_MS,
 ): QuoteState {
-  const [state, setState] = useState<QuoteState>({ pending: true, ok: null, errors: [] });
+  const [state, setState] = useState<QuoteState>({
+    pending: true,
+    ok: null,
+    errors: [],
+    hubAway: false,
+  });
   const sequence = useRef(0);
   const quoteRef = useRef(quote);
   useEffect(() => {
@@ -40,19 +48,37 @@ export function useQuote(
       };
       quoteRef.current(JSON.parse(key) as CartLine).then(
         (result) => {
-          if (result.ok) settle({ ok: result, errors: [] });
+          if (result.ok) settle({ ok: result, errors: [], hubAway: false });
           else
             setState((prev) =>
               sequence.current === mine
-                ? { pending: false, ok: prev.ok, errors: result.errors.map((e) => e.message) }
+                ? {
+                    pending: false,
+                    ok: prev.ok,
+                    errors: result.errors.map((e) => e.message),
+                    hubAway: false,
+                  }
                 : prev,
             );
         },
         (reason: unknown) => {
+          if (isHubAway(reason)) {
+            setState((prev) =>
+              sequence.current === mine
+                ? { pending: false, ok: null, errors: [], hubAway: true }
+                : prev,
+            );
+            return;
+          }
           const detail = reason instanceof Error ? reason.message : 'no answer from the hub';
           setState((prev) =>
             sequence.current === mine
-              ? { pending: false, ok: prev.ok, errors: [`Could not price this pizza (${detail}).`] }
+              ? {
+                  pending: false,
+                  ok: prev.ok,
+                  errors: [`Could not price this pizza (${detail}).`],
+                  hubAway: false,
+                }
               : prev,
           );
         },

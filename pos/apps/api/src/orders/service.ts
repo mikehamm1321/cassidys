@@ -98,7 +98,7 @@ export class OrderService {
     const now = clock.now();
     const quote = this.priceState(state, menu, now, request.isFirstOrder);
     const snapshot: OrderSnapshot = {
-      id: idGen.next(),
+      id: request.id ?? idGen.next(),
       locationId,
       revision: 1,
       channel: state.channel,
@@ -116,12 +116,22 @@ export class OrderService {
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
     };
-    return this.deps.store.create({
-      snapshot,
-      events: [drafted],
-      actor: actorOf(principal),
-      occurredAt: request.occurredAt === undefined ? now : new Date(request.occurredAt),
-    });
+    try {
+      return await this.deps.store.create({
+        snapshot,
+        events: [drafted],
+        actor: actorOf(principal),
+        occurredAt: request.occurredAt === undefined ? now : new Date(request.occurredAt),
+      });
+    } catch (error) {
+      // A device-chosen id the hub already has: the terminal's replay of a create whose answer was lost.
+      if (request.id !== undefined && isUniqueViolation(error)) {
+        throw ApiError.conflict('ORDER_EXISTS', 'An order with this id already exists', {
+          details: { orderId: request.id },
+        });
+      }
+      throw error;
+    }
   }
 
   async revise(
@@ -368,5 +378,12 @@ function conflict(orderId: string, expectedRevision: number, actualRevision: num
     'ORDER_REVISION_CONFLICT',
     `Order ${orderId} changed on another terminal (you have revision ${expectedRevision}, current is ${actualRevision}); reload and reapply`,
     { details: { expectedRevision, actualRevision } },
+  );
+}
+
+/** PostgreSQL unique_violation (SQLSTATE 23505), however the driver wrapped it. */
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505'
   );
 }

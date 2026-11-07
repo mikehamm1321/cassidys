@@ -1,43 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { CartLine, OrderEditEvent, OrderSnapshot, PricedLine } from '@cassidys/contracts';
+import type { CartLine, OrderEditEvent, OrderSnapshot } from '@cassidys/contracts';
 import { cassidysMenu } from '@cassidys/testing';
 import { ToastProvider } from '@cassidys/ui';
 import { OrderEntryScreen } from '../src/order/OrderEntryScreen';
-import { draftSnapshot, envelope, FakeHub, ORDER_ID } from './fake-hub';
+import { memoryOutbox } from '../src/outbox';
+import type { LocalOrder, OutboxStore } from '../src/outbox/types';
+import { createOrderClient, localFromSnapshot } from '../src/sync';
+import { DOWN, draftSnapshot, envelope, FakeHub, ORDER_ID, pricedLine } from './fake-hub';
 
 const menu = cassidysMenu('loc_hub');
 const REVISE = `/v1/orders/${ORDER_ID}/revise`;
-
-/** A priced line the way the hub would return it, with made-up but consistent cents. */
-function priced(line: CartLine, unitCents: number): PricedLine {
-  const item = menu.items.find((i) => i.id === line.itemId);
-  const variant = item?.variants.find((v) => v.id === line.variantId);
-  return {
-    lineId: line.lineId ?? 'l-?',
-    itemId: line.itemId,
-    itemName: item?.name ?? line.itemId,
-    variantId: line.variantId,
-    variantName: variant?.name ?? line.variantId,
-    sizeKey: variant?.sizeKey ?? 'regular',
-    quantity: line.quantity,
-    taxCategoryId: 'prepared_food',
-    components: [{ kind: 'BASE', label: item?.name ?? '', cents: unitCents }],
-    unitCents,
-    extendedCents: unitCents * line.quantity,
-    discountCents: 0,
-    taxableCents: unitCents * line.quantity,
-    toppingCount: 0,
-    kitchen: {
-      name: item?.name ?? '',
-      modifiers: line.modifiers.map((m) => ({
-        label: menu.modifiers.find((x) => x.id === m.modifierId)?.name ?? m.modifierId,
-        portion: m.portion,
-        action: m.action,
-      })),
-    },
-  };
-}
 
 /** The scripted hub keeps one order and applies the events the screen sends. */
 class OrderHub {
@@ -94,7 +67,7 @@ class OrderHub {
         declined = e.declined ? [...declined, e.ruleId] : declined.filter((r) => r !== e.ruleId);
     }
     const pricedLines = lines.map((l) =>
-      priced(l, l.itemId === 'breadsticks' ? 849 : l.itemId === 'wings_10' ? 1699 : 2189),
+      pricedLine(menu, l, l.itemId === 'breadsticks' ? 849 : l.itemId === 'wings_10' ? 1699 : 2189),
     );
     const subtotal = pricedLines.reduce((s, l) => s + l.extendedCents, 0);
     const tax = Math.floor((subtotal * 975) / 10_000 + 0.5);
@@ -126,25 +99,29 @@ class OrderHub {
 
 let hub: FakeHub;
 let orders: OrderHub;
+let outbox: OutboxStore;
 beforeEach(() => {
   hub = new FakeHub();
   orders = new OrderHub(hub);
+  outbox = memoryOutbox();
 });
 afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
 function renderEntry(extra: Partial<React.ComponentProps<typeof OrderEntryScreen>> = {}) {
-  const onOrderChanged = vi.fn((next: OrderSnapshot) => {
+  const client = createOrderClient(outbox);
+  const onOrderChanged = vi.fn((next: LocalOrder) => {
     rerender(next);
   });
   const onSent = vi.fn();
   const onDiscarded = vi.fn();
-  const ui = (order: OrderSnapshot) => (
+  const ui = (order: LocalOrder) => (
     <ToastProvider>
       <OrderEntryScreen
         order={order}
         menu={menu}
+        client={client}
         onOrderChanged={onOrderChanged}
         onSent={onSent}
         onDiscarded={onDiscarded}
@@ -152,8 +129,8 @@ function renderEntry(extra: Partial<React.ComponentProps<typeof OrderEntryScreen
       />
     </ToastProvider>
   );
-  const result = render(ui(orders.snapshot));
-  const rerender = (order: OrderSnapshot) => {
+  const result = render(ui(localFromSnapshot(orders.snapshot)));
+  const rerender = (order: LocalOrder) => {
     result.rerender(ui(order));
   };
   return { ...result, onOrderChanged, onSent, onDiscarded };
@@ -261,7 +238,7 @@ describe('order entry (M3-T07)', () => {
       expectedRevision: 3,
       action: 'FIRE',
     });
-    expect((onSent.mock.calls[0]?.[0] as OrderSnapshot).displayNumber).toBe(7);
+    expect((onSent.mock.calls[0]?.[0] as LocalOrder).snapshot?.displayNumber).toBe(7);
     expect(screen.getByText('Order #7 sent')).toBeTruthy();
   });
 
@@ -313,6 +290,43 @@ describe('order entry (M3-T07)', () => {
       });
     });
     expect(await screen.findByRole('button', { name: 'Add back' })).toBeTruthy();
+  });
+
+  it('keeps taking the order when the hub stops answering: the change is queued, shown unpriced, and Send queues too', async () => {
+    orders.install();
+    const { onSent } = renderEntry();
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    await screen.findByText('Regular Bread Sticks');
+    const ticket = () => within(screen.getByRole('complementary', { name: 'Ticket' }));
+    expect(ticket().getByText('$9.32')).toBeTruthy();
+
+    hub.on('POST', REVISE, DOWN).install();
+    fireEvent.click(tile(/Buffalo Wings, 10 pc/));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Add/ }));
+    await screen.findByText(/1 change waiting for the hub/);
+    expect(await screen.findByText('Hub not answering')).toBeTruthy();
+    // The new line is on the ticket without a price; the earlier one keeps its hub price; totals step aside.
+    expect(ticket().getByText(/Buffalo Wings/)).toBeTruthy();
+    expect(ticket().getByLabelText('price pending')).toBeTruthy();
+    expect(ticket().getAllByText('$8.49').length).toBeGreaterThan(0);
+    expect(ticket().queryByText('$9.32')).toBeNull();
+    expect(ticket().getByText(/Totals come from the hub/)).toBeTruthy();
+    expect(await outbox.count()).toBe(1);
+
+    fireEvent.click(ticket().getByRole('button', { name: /Send to kitchen/ }));
+    expect(
+      await screen.findByText('Saved on this terminal, not yet sent to the kitchen'),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledTimes(1);
+    });
+    expect(onSent.mock.calls[0]?.[1]).toBe(true);
+    const kinds = (await outbox.list()).map((e) => e.kind);
+    expect(kinds).toEqual(['revise', 'submit', 'fire']);
+    // Nothing but the first revise attempt went to the hub while it was away.
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
   });
 
   it('without a builder, tapping a pizza only explains', async () => {
