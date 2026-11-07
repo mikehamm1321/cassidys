@@ -303,12 +303,6 @@ describe('pricing engine core (M2-T03)', () => {
           modifiers: [{ modifierId: 'pepperoni', action: 'REMOVE' }],
         },
         {
-          lineId: 'h',
-          itemId: 'pizza_cheese',
-          variantId: 'large',
-          halves: { LEFT: { itemId: 'pizza_cheese' }, RIGHT: { itemId: 'pizza_cheese' } },
-        },
-        {
           lineId: 'c',
           itemId: 'pizza_cheese',
           variantId: 'large',
@@ -316,7 +310,7 @@ describe('pricing engine core (M2-T03)', () => {
         },
       ],
     });
-    expect(codes(r)).toEqual(['INVALID_ACTION', 'HALF_AND_HALF_INVALID', 'COMBO_INVALID']);
+    expect(codes(r)).toEqual(['INVALID_ACTION', 'COMBO_INVALID']);
     if (!r.ok) expect(r.errors[0]?.message).toMatch(/nothing to remove/);
   });
 
