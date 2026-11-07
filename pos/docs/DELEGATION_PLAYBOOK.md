@@ -157,6 +157,13 @@ Mostly **L** + owner (live operations). W: training material drafts (`docs/train
 - **R — test-gap audit:** acceptance criteria with no test proving them.
 - **S — library and API check** before adopting a new dependency (maintenance, license, security history).
 
+## 6a. Field notes (from real sessions)
+- **Agent registration:** the `pos-*` agent types in `.claude/agents/` are only registered when Claude Code is **started inside** `C:\Dev\cassidys-pos`. If a session was started elsewhere, spawn `general-purpose` and paste the agent file's standing instructions at the top of the task card. Behaviour is identical.
+- **Worktrees start from the last commit.** Commit any dependency or contract a worker needs *before* spawning it; the worker runs `pnpm install --frozen-lockfile` in its worktree.
+- **Stage by path when integrating.** A stray `git add -A` while a worker's files are copied in will fold them into the wrong commit. Integrate one card at a time: copy → wire exports → `pnpm check` → `git add <paths>` → commit → `git worktree remove --force <path>` and delete its branch.
+- **Workers can't wire exports** in `src/index.ts` of shared packages (lead-owned). Expect their package-level checks to fail on that alone; verify after wiring.
+- **Hand-computed expected values worked** for the money utils and will be the rule for pricing fixtures: the worker derives numbers from the spec, not from running the code.
+
 ## 7. Running helpers on one Windows machine
 - Each worktree has its own `node_modules`. Expect the first `pnpm install` in a worktree to take a few minutes. pnpm's shared store keeps disk use low.
 - Cap concurrent workers at 3 when they run builds or browsers (Playwright). Use 4–5 only for fixture or scenario authoring, which is light.

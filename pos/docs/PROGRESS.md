@@ -6,15 +6,16 @@
 
 ## Current state
 - **Current milestone:** M0 (owner inputs) + M1 (platform) — run in parallel
-- **Current task:** M1-T01
-- **Last session:** 2026-11-06 — blueprint, skills, tracker created (no code yet)
-- **Blocked on owner:** see `OPEN_QUESTIONS.md` (all Q-01…Q-25 open)
+- **Current task:** M1-T09 (idempotency middleware) — **blocked until a PostgreSQL is available on this machine** (Docker Desktop or native install; see session 1 "Needs owner"). Next unblocked work: M2-T01 (menu schema in contracts) and M2-T02/T03 (placeholder menu + engine core) can start without a DB.
+- **Last session:** 2026-11-07 (session 1) — M1 platform built: 12 of 15 M1 tasks done, M1-T04 built but unverified against a real DB; M0 discovery kit ready for the owner.
+- **Blocked on owner:** `OPEN_QUESTIONS.md` (all Q-01…Q-25 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`); PostgreSQL install choice.
+- **Verified green at HEAD:** `pnpm check` (lint, typecheck, test, boundaries 18/18), `pnpm format:check`, pre-commit secret scan.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
 |---|---|---|
-| M0 | not started | — |
-| M1 | not started | — |
+| M0 | in progress (T01–T03 done; rest needs owner input/hardware) | — |
+| M1 | in progress (12/15 done; T04 built, T09/T10/T14 blocked on local Postgres) | — |
 | M2 | not started | — |
 | M3 | not started | — |
 | M4 | not started | — |
@@ -48,12 +49,12 @@
 - [x] M1-T06 — `packages/domain` money utils: `Cents` branded type, add/sub/multiply-by-qty, percent with half-up rounding, allocate (split) with remainder rules, format
 - [x] M1-T07 — Clock and ID injection (`Clock`, `IdGen` UUIDv7) + test fakes in `packages/testing`
 - [x] M1-T08 — Fastify app skeleton: config loading (zod-validated env), pino logging with PII redaction, `/v1/health`, error format (§11.1), request IDs
-- [ ] M1-T09 — Idempotency middleware backed by `idempotency_keys`
-- [ ] M1-T10 — Outbox + worker skeleton (durable job table, retry with backoff, dead-letter)
+- [!] M1-T09 (blocked: T-02 local Postgres) — Idempotency middleware backed by `idempotency_keys`
+- [!] M1-T10 (blocked: T-02 local Postgres) — Outbox + worker skeleton (durable job table, retry with backoff, dead-letter)
 - [x] M1-T11 — WebSocket hub with typed topics + seq numbers; client lib with resync
 - [x] M1-T12 — CI (GitHub Actions or local script): lint, typecheck, unit, integration with Postgres service
 - [x] M1-T13 — Secret handling: `.env.example`, secret scanning pre-commit hook, `.gitignore`
-- [ ] M1-T14 — Backup/restore proof of concept (pg_dump schedule + restore script)
+- [!] M1-T14 (blocked: T-02 local Postgres) — Backup/restore proof of concept (pg_dump schedule + restore script)
 - [x] M1-T15 — `docs/runbooks/dev-setup.md`
 
 ### M2 — Menu, pricing engine and menu admin
@@ -207,6 +208,16 @@
 
 ## Session log
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
+
+### 2026-11-07 · Session 1 · M1 (+M0 kit) · Fable 5.1 as lead
+- Done: M1-T01, T02, T03, T05, T06, T07, T08, T11, T12, T13, T15; M0-T01, T02, T03. M1-T04 built (compose, Kysely, migrator, foundation migration, tests) but its DB integration tests have not run: no PostgreSQL on this machine.
+- Commits: aaedd28 setup · 69d06ee T01 · 5a1864b T02 · 11c8f66 T03 · b4b6a13 T05 · a00cd47 T08 · 32135f7 T07 · 54cb18b fix · 109324f T06 · dc44a92 T11 · e4757bd T04 · 90c85b3 T12/13/15 · M0 kit commit (see log).
+- Tests: ~400 across 28 workspaces (domain 330 incl. 20 property tests; api 18 incl. 6 live-socket realtime tests; testing 23; realtime 7; database 3 + 6 skipped without DB). Boundaries 18/18. Live boot of the hub API verified on :4099.
+- Decisions: ADR-0001…0009 written. TypeScript pinned to 6.x (typescript-eslint supports <6.1; TS 7 is npm latest). New workspace `packages/realtime` (WebSocket client) added to §7 layout. Order-level coupon allocation across tax categories: proposed proportional/largest-remainder (`allocateByAmounts`) — confirm in M2-T11. Money: even splits give leftover cents to the last shares; weighted splits use largest remainder with ties to the earlier index (both documented in code).
+- Questions raised: follow-ups appended to Q-03, Q-04, Q-05 from the pricing-spec draft. Tooling note on TS 7 added to OPEN_QUESTIONS.
+- Delegation: 4 cards issued (M0 kit, T06, T07, T12/13/15); 4 accepted first time; 0 rejected; each integrated by the lead after verifying no commits and owned paths only. Lesson: project agents in `.claude/agents/` register only when Claude Code starts inside the project folder; otherwise inline the agent file into a general-purpose agent (works identically). Lesson: never `git add -A` while a worker's output is being integrated — stage by path.
+- Next: install PostgreSQL (owner choice) → run `pnpm db:migrate` + `pnpm --filter @cassidys/database test` → M1-T09 idempotency middleware → M1-T10 outbox worker → M1-T14 backup PoC → M1 acceptance report. In parallel, M2-T01/T02/T03 (menu schema, placeholder menu, engine core) need no DB.
+- Notes for next session: `pnpm check` is the gate (also runs boundaries). Hook installs via `pnpm install` (prepare script). Workers need `pnpm install --frozen-lockfile` in their worktree. Use `node scripts/ci/summarize.mjs <cmd>` for compact test output.
 
 ### 2026-11-06 · Session 0 · Setup (Claude Opus 5.5, PM)
 - Done: project folder, 6 project skills, BLUEPRINT.md, PROGRESS.md, OPEN_QUESTIONS.md, CLAUDE.md

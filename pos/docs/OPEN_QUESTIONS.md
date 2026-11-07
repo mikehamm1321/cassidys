@@ -32,3 +32,10 @@
 | Q-23 | Review | Who reviews payment/security code before it goes live (owner, hired reviewer)? | Owner + Claude code review | H-PAY gate | Open | |
 | Q-24 | Gift cards | Do you sell gift cards today? Balances to carry over? | Defer gift cards to after go-live | M6-T14 | Open | |
 | Q-25 | Labor | Number of employees, current time clock/payroll provider, break tracking needs | Basic time clock; payroll export CSV | M9-T08 | Open | |
+
+## Tooling notes (engineering, not owner questions)
+
+| ID | Note | Revisit when |
+|---|---|---|
+| T-01 | TypeScript pinned to 6.x (ADR-0007). TypeScript 7 (native compiler) is npm `latest` but `typescript-eslint` supports `<6.1`. | typescript-eslint publishes TS 7 support |
+| T-02 | No PostgreSQL on the dev machine: M1-T04 integration tests, M1-T09, T10, T14 wait on Docker Desktop or a native Postgres 17 install (owner choice). | Postgres installed |
