@@ -1,0 +1,100 @@
+import type { ColumnType, Generated, JSONColumnType } from 'kysely';
+
+/**
+ * Kysely table types for the hub database. Mirrors the migrations in
+ * `migrations/`; update both together. Money columns are BIGINT cents and
+ * surface as `number` after the pg type parser in db.ts (safe-integer checked).
+ *
+ * Groups follow BLUEPRINT §10. This file holds group A (business config) and
+ * group J (reliability) foundations; later milestones add the rest.
+ */
+
+type Timestamp = ColumnType<Date, Date | string, Date | string>;
+type GeneratedTimestamp = ColumnType<Date, Date | string | undefined, Date | string>;
+/** Arbitrary JSON: read as unknown, written as a JSON string (callers JSON.stringify). */
+type JsonColumn = ColumnType<unknown, string, string>;
+
+// ---- A. Business configuration --------------------------------------------
+
+export interface LocationsTable {
+  id: string;
+  slug: string;
+  name: string;
+  /** IANA time zone, e.g. America/Los_Angeles. */
+  timezone: string;
+  /** Local time of day when the business day rolls over (Q-14). */
+  business_day_cutoff: string;
+  currency: string;
+  settings: JSONColumnType<Record<string, unknown>>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
+export type DeviceKind = 'TERMINAL' | 'KDS' | 'DISPATCH' | 'HUB' | 'PRINT_AGENT';
+
+export interface DevicesTable {
+  id: string;
+  location_id: string;
+  kind: DeviceKind;
+  name: string;
+  /** SHA-256 of the device token; the token itself is never stored. */
+  token_hash: string | null;
+  registered_at: GeneratedTimestamp;
+  last_seen_at: Timestamp | null;
+  revoked_at: Timestamp | null;
+}
+
+// ---- J. Reliability and integrations ----------------------------------------
+
+export interface AuditLogsTable {
+  id: string;
+  location_id: string;
+  occurred_at: GeneratedTimestamp;
+  actor_employee_id: string | null;
+  device_id: string | null;
+  /** e.g. ORDER_VOIDED, REFUND_ISSUED, NO_SALE, MENU_PUBLISHED. */
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  reason: string | null;
+  details: JSONColumnType<Record<string, unknown>>;
+  request_id: string | null;
+}
+
+export interface IdempotencyKeysTable {
+  /** Namespace, e.g. the route or integration: "POST /v1/orders", "ai-orders". */
+  scope: string;
+  key: string;
+  /** SHA-256 of the canonical request body; a reuse with a different hash is rejected. */
+  request_hash: string;
+  response_status: number | null;
+  response_body: JsonColumn | null;
+  created_at: GeneratedTimestamp;
+  expires_at: Timestamp;
+}
+
+export interface OutboxEventsTable {
+  id: string;
+  location_id: string;
+  /** Realtime topic or integration channel, e.g. orders.loc_main, cloud.sync, print.queue. */
+  topic: string;
+  event_type: string;
+  payload: JsonColumn;
+  created_at: GeneratedTimestamp;
+  available_at: GeneratedTimestamp;
+  attempts: Generated<number>;
+  last_error: string | null;
+  locked_by: string | null;
+  locked_at: Timestamp | null;
+  published_at: Timestamp | null;
+  /** Set when the worker gives up (dead letter); surfaced in the manager console. */
+  dead_at: Timestamp | null;
+}
+
+export interface Database {
+  locations: LocationsTable;
+  devices: DevicesTable;
+  audit_logs: AuditLogsTable;
+  idempotency_keys: IdempotencyKeysTable;
+  outbox_events: OutboxEventsTable;
+}

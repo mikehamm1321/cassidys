@@ -215,6 +215,7 @@ export const boundaries = [
       'apps/api/src/**/*.ts',
       'apps/cloud-api/src/**/*.ts',
       'packages/database/src/**/*.ts',
+      'packages/database/migrations/**/*.ts',
       'services/worker/src/**/*.ts',
       'services/sync/src/**/*.ts',
     ],

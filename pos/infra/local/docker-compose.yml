@@ -1,0 +1,26 @@
+# Dev PostgreSQL for Cassidy's POS (ADR-0002).
+#   docker compose -f infra/local/docker-compose.yml up -d
+#   DATABASE_URL=postgres://cassidys:cassidys@localhost:5432/cassidys_dev
+# Data persists in the named volume; `docker compose ... down -v` wipes it.
+services:
+  postgres:
+    image: postgres:17
+    container_name: cassidys-postgres
+    environment:
+      POSTGRES_USER: cassidys
+      POSTGRES_PASSWORD: cassidys
+      POSTGRES_DB: cassidys_dev
+    ports:
+      - '5432:5432'
+    volumes:
+      - cassidys-pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U cassidys -d cassidys_dev']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  cassidys-pgdata:

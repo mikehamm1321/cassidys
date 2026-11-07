@@ -18,7 +18,11 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm check:boundaries",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check:boundaries": "node scripts/check-boundaries.mjs"
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "db:migrate": "pnpm --filter @cassidys/database db:migrate",
+    "db:reset": "pnpm --filter @cassidys/database db:reset",
+    "db:status": "pnpm --filter @cassidys/database db:status",
+    "prepare": "git config core.hooksPath scripts/hooks"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
