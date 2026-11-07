@@ -1,0 +1,16 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`printer encoders > encodes ESC/POS commands against the documented bytes 1`] = `"1b 40 1b 4d 00 1b 52 00 1b 61 00 1b 45 01 1d 42 01 1d 21 11 4e 4f 20 4f 4e 49 4f 4e 0a 1b 45 00 1d 42 00 1d 21 00 1b 64 04 1d 56 42 00"`;
+
+exports[`printer encoders > encodes star-line commands 1`] = `"1b 40 1b 52 00 1b 1e 46 00 1b 1d 61 00 1b 45 1b 34 1b 69 01 01 4e 4f 20 4f 4e 49 4f 4e 0a 1b 46 1b 35 1b 69 00 00 1b 61 04 1b 64 03"`;
+
+exports[`printer encoders > encodes starprnt commands 1`] = `"1b 40 1b 52 00 1b 1e 46 00 1b 1d 61 00 1b 45 1b 34 1b 69 01 01 4e 4f 20 4f 4e 49 4f 4e 0a 1b 46 1b 35 1b 69 00 00 1b 61 04 1b 64 03"`;
+
+exports[`printer encoders > frames every raster row and explicitly sets EOT cut mode 1`] = `
+{
+  "firstRow": "62 48 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "header": "1b 2a 72 52 1b 2a 72 41 1b 2a 72 50 30 00 1b 2a 72 45 31 33 00",
+  "length": 8128,
+  "tail": "1b 0c 04 1b 2a 72 42",
+}
+`;

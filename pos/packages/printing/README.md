@@ -29,3 +29,29 @@ with four feed lines and a partial cut, without a drawer action.
 Fifteen reviewed text snapshots cover the main layouts, with additional assertions for
 styles, boundaries, notes/complimentary changes, input immutability and no prices.
 These are document tests, not a claim of physical printer validation (Q-08/M4-T05).
+
+## Encoders (M4-T03)
+
+`encodeTicket(document, { profile, widthDots })` emits ESC/POS, Star Line, StarPRNT,
+or Star Graphic bytes. Text profiles reset style on every line; runtime validation
+rejects control bytes, unsupported document versions and overflowing rows.
+Windows RAW is a delivery transport, not a separate command language.
+
+`rasterize(document, widthDots)` uses an original, source-controlled 5×7 ASCII font,
+integer scaling, alignment, bold and inverse text. Its row-major bitmap is MSB-first,
+one bit per dot. 576-dot output was visually inspected in `logs/m4-ticket-raster.png`.
+Star Graphic sends uncompressed rows with explicit EOT mode and feed/cut behavior.
+Raster height is bounded to 32,000 dots and width must be byte-aligned; no silent clipping.
+
+Command references consulted 2026-11-07 (only this documented subset is implemented):
+
+- [Epson ESC/POS reference](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/index.html): ESC @/M/R/a/E/d, GS B/!/V.
+- [Star Line Rev 1.12](https://www.starmicronics.com/support/Mannualfolder/linemode_cm_en.pdf): initialization, Font A, emphasis, inversion, alignment, expansion, line feed and cutter.
+- [StarPRNT Rev 2.25](https://www.starmicronics.com/support/Mannualfolder/StarPRNT_cm_en.pdf): the shared text command subset; model support tables still govern deployment.
+- [Star Graphic Rev 2.32](https://www.starmicronics.com/support/Mannualfolder/star_graphic_cm_en.pdf): raster initialization/entry, continuous page, EOT mode, uncompressed auto-advance rows, EOT and exit.
+
+Byte snapshots and explicit expected sequences cover every profile. These manual
+versions support software development; exact printer/firmware compatibility and
+paper/cutter behavior still require Q-08 inventory and M4-T05 bench checks. Never
+infer that any TSP100 model accepts the text profiles. No drawer or permanent printer
+settings are emitted.

@@ -2,3 +2,4 @@
 export const PACKAGE_NAME = '@cassidys/printing' as const;
 export * from './document';
 export * from './kitchen';
+export * from './encoders';
