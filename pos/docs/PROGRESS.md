@@ -5,18 +5,18 @@
 > Split tasks get sub-IDs on their own line (e.g. `M3-T04a`).
 
 ## Current state
-- **Current milestone:** M1 complete (awaiting owner sign-off, H-MILESTONE) · M0 waits on owner input · **next: M2** (menu, pricing engine, menu admin)
-- **Current task:** M2-T01 (menu schema in contracts + migrations + PublishedMenu model). M2-T02/T03 follow; none need owner answers to start (placeholder menu).
-- **Last session:** 2026-11-07 (session 2) — Docker Desktop + WSL2 installed; M1-T04 verified; M1-T09, T10, T14 built and verified; fresh-clone proof; M1 acceptance report written.
-- **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-25 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`); M1 sign-off.
-- **Verified green at HEAD:** `pnpm check` in a fresh clone (431 tests incl. Postgres suites, boundaries 18/18), `pnpm format:check`, pre-commit secret scan, API boots with `database: ok`.
+- **Current milestone:** M2 (menu, pricing engine, menu admin). M1 done and signed off. M0 waits on owner input.
+- **Current task:** M2-T06 specialty recipes — test written (`packages/pricing/test/specialties.test.ts`), implementation pending in `packages/pricing/src/engine/validate.ts` (REMOVE allowed for recipe toppings; SUBSTITUTE validation with tier policy) and `lines.ts` (included set from `item.recipe`, removal credit, substitution pricing). Then T07 half-and-half, T08 combos, T09 coupons, T10 price rules/hours, T11 fees+tax, T12 fixture runner, T13 fixtures (worker cards by area), T14 property tests, T15 endpoints, T16 admin UI (worker), T17 owner verification, T18 spec.
+- **Last session:** 2026-11-07 (session 3, in progress) — M2-T01 menu document contract + MenuStore (ADR-0010), M2-T02 placeholder menu (worker), M2-T03 engine core, M2-T04/T05 portions and actions. Owner opted out of milestone sign-offs.
+- **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-25 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). M2-T17 (verified fixtures) needs answers.
+- **Verified green at HEAD:** `pnpm check` (pricing 25, contracts 10, testing 42, database 25, api 32; boundaries 18/18), `pnpm format:check`, pre-commit secret scan.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
 |---|---|---|
 | M0 | in progress (T01–T03 done; rest needs owner input/hardware) | — |
 | M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
-| M2 | not started | — |
+| M2 | in progress (T01–T05 done; T06 in progress) | — |
 | M3 | not started | — |
 | M4 | not started | — |
 | M5 | not started | — |
@@ -208,6 +208,14 @@
 
 ## Session log
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
+
+### 2026-11-07 · Session 3 (checkpoint, in progress) · M2 · Fable 5.1 as lead
+- Done: M2-T01 (contracts menu/cart/quote, menu_drafts/menu_versions, MenuStore; ADR-0010 menu as versioned document), M2-T02 (placeholder menu + menuBuilder, worker card), M2-T03 (engine core), M2-T04/T05 (portions, actions, toppingCount; contract extensions: selector sizeKeys, combo upgrade categoryId, combo time windows).
+- Commits: 70d0e63 gate docs · b2d57fd T01 · 1dbe747 deps · ca002dc T03 · df1ee47 T02 · 54a5dca T04/T05.
+- Decisions: menu stored as versioned JSON document (ADR-0010); partial-portion price = whole × fraction × (halfFactor ÷ ½); EXTRA = presence + extraCountsAsToppings portions, DOUBLE = doubleCountsAsToppings; toppingCount in twelfths; zod 4: use .prefault({}) for object defaults, z.partialRecord for optional enum-keyed records.
+- Delegation: 1 card (M2-T02) accepted first time.
+- Next: finish M2-T06 (see Current task), then T07…T18 in order; cards for T13 fixture areas and T16 admin UI once T12/T15 contracts are frozen.
+
 
 ### 2026-11-07 · Session 2 · M1 close · Fable 5.1 as lead
 - Done: Docker Desktop 4.98 + WSL2 installed (owner approved); dev Postgres up via compose; M1-T04 verified (migration applied, 9 DB tests); M1-T09 idempotency middleware; M1-T10 outbox queue + worker + realtime pump; M1-T14 backup/restore/verify; M1 acceptance report.
