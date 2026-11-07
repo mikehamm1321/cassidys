@@ -1,0 +1,38 @@
+{
+  "id": "SP-SUBDIFF-003",
+  "description": "X-Large BBQ Chicken, artichoke hearts instead of chicken: tier C minus tier B is only 50¢",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-higher-difference"],
+  "notes": [
+    "Policy override: substitutionHigherTier = CHARGE_DIFFERENCE",
+    "BBQ Chicken xlarge base 2549 (chicken included, tier B xlarge 325)",
+    "SUBSTITUTE artichoke (tier C xlarge 375) for chicken: max(0, 375 − 325) = 50",
+    "toppingCount 0",
+    "Subtotal 2549 + 50 = 2599; placeholder tax 0 → total 2599"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "substitutionHigherTier": "CHARGE_DIFFERENCE" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_bbq_chicken",
+        "variantId": "xlarge",
+        "modifiers": [
+          { "modifierId": "artichoke", "action": "SUBSTITUTE", "replacesModifierId": "chicken" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2599,
+    "taxCents": 0,
+    "totalCents": 2599,
+    "lines": [{ "lineId": "a", "unitCents": 2599, "toppingCount": 0 }]
+  }
+}

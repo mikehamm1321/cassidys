@@ -1,0 +1,42 @@
+{
+  "id": "HH-INHALF-006",
+  "description": "Large half Combination / half custom with double bacon on the custom half: two half portions",
+  "status": "placeholder",
+  "tags": ["half:in-half-changes", "action:double"],
+  "notes": [
+    "HIGHER_HALF: Combination large 2149 vs cheese large 1599 → 2149",
+    "RIGHT half DOUBLE bacon: not included → doubleCountsAsToppings 2 portions × (200 × 1/2 = 100) = 200",
+    "toppingCount: 2 × 0.5 = 1",
+    "Subtotal 2149 + 200 = 2349; placeholder tax 0 → total 2349"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": { "itemId": "pizza_combination" },
+          "RIGHT": {
+            "itemId": "pizza_cheese",
+            "modifiers": [{ "modifierId": "bacon", "action": "DOUBLE" }]
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2349,
+    "taxCents": 0,
+    "totalCents": 2349,
+    "lines": [{ "lineId": "h", "unitCents": 2349, "toppingCount": 1 }],
+    "explanationIncludes": ["Double Bacon (right half)"]
+  }
+}

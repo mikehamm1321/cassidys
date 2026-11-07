@@ -1,0 +1,40 @@
+{
+  "id": "HH-SUM-004",
+  "description": "Two X-Large half Hawaiian / half BBQ Chicken under SUM_OF_HALVES: the rounded unit multiplies by quantity",
+  "status": "placeholder",
+  "tags": ["half:sum-of-halves", "base:quantity"],
+  "notes": [
+    "Policy override: halfAndHalfPricing = SUM_OF_HALVES",
+    "Left: Hawaiian xlarge 2349 × 1/2 = 1174.5 → 1175",
+    "Right: BBQ Chicken xlarge 2549 × 1/2 = 1274.5 → 1275",
+    "Unit 1175 + 1275 = 2450; quantity 2 → 4900",
+    "Subtotal 4900; placeholder tax 0 → total 4900"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "halfAndHalfPricing": "SUM_OF_HALVES" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "quantity": 2,
+        "halves": {
+          "LEFT": { "itemId": "pizza_hawaiian" },
+          "RIGHT": { "itemId": "pizza_bbq_chicken" }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 4900,
+    "taxCents": 0,
+    "totalCents": 4900,
+    "lines": [{ "lineId": "h", "unitCents": 2450, "extendedCents": 4900, "toppingCount": 0 }]
+  }
+}

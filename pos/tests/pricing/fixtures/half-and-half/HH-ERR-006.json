@@ -1,0 +1,35 @@
+{
+  "id": "HH-ERR-006",
+  "description": "Both halves wrong (a soda on the left, a medium-only pizza on a large line on the right): both errors come back",
+  "status": "placeholder",
+  "tags": ["error:half-and-half", "error:multiple-collected"],
+  "notes": [
+    "LEFT half soda_can is not a pizza → HALF_AND_HALF_INVALID",
+    "RIGHT half pizza_cheese_gf has no large variant → HALF_AND_HALF_INVALID",
+    "Both reported, left then right; no total is produced"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": { "itemId": "soda_can" },
+          "RIGHT": { "itemId": "pizza_cheese_gf" }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["HALF_AND_HALF_INVALID", "HALF_AND_HALF_INVALID"],
+    "messageIncludes": ["not a pizza", "does not come in"]
+  }
+}

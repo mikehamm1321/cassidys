@@ -1,0 +1,40 @@
+{
+  "id": "HH-INCL-001",
+  "description": "Large half Combination / half cheese with pepperoni on the whole: charged only on the cheese half",
+  "status": "placeholder",
+  "tags": ["half:included-one-side", "half:higher-half"],
+  "notes": [
+    "HIGHER_HALF: Combination large 2149 vs cheese large 1599 → 2149",
+    "Whole pepperoni: Combination half already has it → 0; cheese half → tier A large 200 × 1/2 = 100",
+    "toppingCount 0.5",
+    "Subtotal 2149 + 100 = 2249; placeholder tax 0 → total 2249"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": { "itemId": "pizza_combination" },
+          "RIGHT": { "itemId": "pizza_cheese" }
+        },
+        "modifiers": [{ "modifierId": "pepperoni" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2249,
+    "taxCents": 0,
+    "totalCents": 2249,
+    "lines": [{ "lineId": "h", "unitCents": 2249, "toppingCount": 0.5 }],
+    "explanationIncludes": ["Pepperoni (right half)"]
+  }
+}

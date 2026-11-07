@@ -1,0 +1,45 @@
+{
+  "id": "SP-MIXED-002",
+  "description": "Mixed order with a $1.00 removal credit and charge-the-difference swaps: a reworked Veggie plus two Hawaiians",
+  "status": "placeholder",
+  "tags": ["specialty:remove-credit", "specialty:substitute-higher-difference", "base:quantity"],
+  "notes": [
+    "Policy overrides: removalCreditCents = 100, substitutionHigherTier = CHARGE_DIFFERENCE",
+    "Line a: Garden Veggie large 2049; REMOVE black olive (recipe) → −100; SUBSTITUTE chicken (B large 275) for tomato (A large 200) → +75; unit 2049 − 100 + 75 = 2024; toppingCount 0",
+    "Line b: Hawaiian large 1999 × 2 = 3998",
+    "Subtotal 2024 + 3998 = 6022; placeholder tax 0 → total 6022"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "removalCreditCents": 100, "substitutionHigherTier": "CHARGE_DIFFERENCE" }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_veggie",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "black_olive", "action": "REMOVE" },
+          { "modifierId": "chicken", "action": "SUBSTITUTE", "replacesModifierId": "tomato" }
+        ]
+      },
+      { "lineId": "b", "itemId": "pizza_hawaiian", "variantId": "large", "quantity": 2 }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 6022,
+    "taxCents": 0,
+    "totalCents": 6022,
+    "lines": [
+      { "lineId": "a", "unitCents": 2024, "toppingCount": 0 },
+      { "lineId": "b", "unitCents": 1999, "extendedCents": 3998, "toppingCount": 0 }
+    ]
+  }
+}

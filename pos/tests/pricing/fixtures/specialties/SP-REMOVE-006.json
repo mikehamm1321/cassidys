@@ -1,0 +1,37 @@
+{
+  "id": "SP-REMOVE-006",
+  "description": "Two X-Large Hawaiians, no bacon, $1.25 credit: the credit is per pizza, so it multiplies with quantity",
+  "status": "placeholder",
+  "tags": ["specialty:remove-credit", "base:quantity"],
+  "notes": [
+    "Policy override: removalCreditCents = 125",
+    "Hawaiian xlarge base 2349",
+    "REMOVE bacon (recipe topping) → credit 125; unit 2349 − 125 = 2224",
+    "Quantity 2: 2224 × 2 = 4448",
+    "Subtotal 4448; placeholder tax 0 → total 4448"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "removalCreditCents": 125 } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_hawaiian",
+        "variantId": "xlarge",
+        "quantity": 2,
+        "modifiers": [{ "modifierId": "bacon", "action": "REMOVE" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 4448,
+    "taxCents": 0,
+    "totalCents": 4448,
+    "lines": [{ "lineId": "a", "unitCents": 2224, "extendedCents": 4448, "toppingCount": 0 }]
+  }
+}

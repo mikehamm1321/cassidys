@@ -1,0 +1,36 @@
+{
+  "id": "SP-EXTRA-002",
+  "description": "Medium Meat Lover's, double bacon: DOUBLE on an included topping charges doubleCountsAsToppings − 1 portions",
+  "status": "placeholder",
+  "tags": ["specialty:extra-included", "action:double"],
+  "notes": [
+    "Meat Lover's medium base 1949 (bacon included)",
+    "DOUBLE bacon: doubleCountsAsToppings (default 2) − 1 already in the recipe = 1 portion × tier A medium 150 = 150",
+    "toppingCount: 1 portion beyond the recipe → 1",
+    "Subtotal 1949 + 150 = 2099; placeholder tax 0 → total 2099"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_meat_lovers",
+        "variantId": "medium",
+        "modifiers": [{ "modifierId": "bacon", "action": "DOUBLE" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2099,
+    "taxCents": 0,
+    "totalCents": 2099,
+    "lines": [{ "lineId": "a", "unitCents": 2099, "toppingCount": 1 }],
+    "explanationIncludes": ["Double Bacon"]
+  }
+}

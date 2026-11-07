@@ -1,0 +1,39 @@
+{
+  "id": "HH-HIGHER-009",
+  "description": "Large half Hawaiian / half Margherita with jalapeño on the whole: in neither recipe, so both halves pay",
+  "status": "placeholder",
+  "tags": ["half:higher-half", "half:included-one-side"],
+  "notes": [
+    "HIGHER_HALF: Hawaiian large 1999 vs Margherita large 1949 → 1999",
+    "Whole jalapeño, in neither recipe: Hawaiian half 200 × 1/2 = 100; Margherita half 200 × 1/2 = 100",
+    "toppingCount: 0.5 + 0.5 = 1",
+    "Subtotal 1999 + 100 + 100 = 2199; placeholder tax 0 → total 2199"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": { "itemId": "pizza_hawaiian" },
+          "RIGHT": { "itemId": "pizza_margherita" }
+        },
+        "modifiers": [{ "modifierId": "jalapeno" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2199,
+    "taxCents": 0,
+    "totalCents": 2199,
+    "lines": [{ "lineId": "h", "unitCents": 2199, "toppingCount": 1 }]
+  }
+}

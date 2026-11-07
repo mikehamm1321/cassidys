@@ -1,0 +1,43 @@
+{
+  "id": "HH-INHALF-008",
+  "description": "Large half Combination (chicken instead of pepperoni) / half cheese: a higher-tier swap inside a half costs the new topping's half price",
+  "status": "placeholder",
+  "tags": ["half:in-half-changes", "specialty:substitute-higher-full"],
+  "notes": [
+    "HIGHER_HALF: Combination large 2149 vs cheese large 1599 → 2149",
+    "LEFT half SUBSTITUTE chicken (tier B) for pepperoni (tier A): FULL_PRICE default → the new topping at a half portion: 275 × 1/2 = 137.5 → half-up 138",
+    "toppingCount 0 (a swap, not an addition)",
+    "Subtotal 2149 + 138 = 2287; placeholder tax 0 → total 2287"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": {
+            "itemId": "pizza_combination",
+            "modifiers": [
+              { "modifierId": "chicken", "action": "SUBSTITUTE", "replacesModifierId": "pepperoni" }
+            ]
+          },
+          "RIGHT": { "itemId": "pizza_cheese" }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2287,
+    "taxCents": 0,
+    "totalCents": 2287,
+    "lines": [{ "lineId": "h", "unitCents": 2287, "toppingCount": 0 }]
+  }
+}

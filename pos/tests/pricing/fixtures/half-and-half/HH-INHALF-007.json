@@ -1,0 +1,44 @@
+{
+  "id": "HH-INHALF-007",
+  "description": "Large half Combination (jalapeño instead of onion) / half cheese: an equal-tier swap inside a half is free",
+  "status": "placeholder",
+  "tags": ["half:in-half-changes", "specialty:substitute-free"],
+  "notes": [
+    "HIGHER_HALF: Combination large 2149 vs cheese large 1599 → 2149",
+    "LEFT half SUBSTITUTE jalapeño (A) for onion (A): equal tier → FREE → 0",
+    "toppingCount 0",
+    "Subtotal 2149; placeholder tax 0 → total 2149"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": {
+            "itemId": "pizza_combination",
+            "modifiers": [
+              { "modifierId": "jalapeno", "action": "SUBSTITUTE", "replacesModifierId": "onion" }
+            ]
+          },
+          "RIGHT": { "itemId": "pizza_cheese" }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2149,
+    "taxCents": 0,
+    "totalCents": 2149,
+    "lines": [{ "lineId": "h", "unitCents": 2149, "toppingCount": 0 }],
+    "explanationIncludes": ["Substitute Jalapeño for Red Onion (left half)"]
+  }
+}

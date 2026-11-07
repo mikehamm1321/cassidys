@@ -1,0 +1,40 @@
+{
+  "id": "HH-AVG-005",
+  "description": "X-Large half BBQ Chicken / half cheese under AVERAGE with red onion on the whole: onion only charged on the cheese half",
+  "status": "placeholder",
+  "tags": ["half:average", "half:included-one-side"],
+  "notes": [
+    "Policy override: halfAndHalfPricing = AVERAGE",
+    "BBQ Chicken xlarge 2549 + cheese xlarge 1899 = 4448; ÷ 2 = 2224",
+    "Whole onion: BBQ Chicken half already has onion → 0; cheese half → tier A xlarge 250 × 1/2 = 125",
+    "toppingCount 0.5",
+    "Subtotal 2224 + 125 = 2349; placeholder tax 0 → total 2349"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "halfAndHalfPricing": "AVERAGE" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "halves": {
+          "LEFT": { "itemId": "pizza_bbq_chicken" },
+          "RIGHT": { "itemId": "pizza_cheese" }
+        },
+        "modifiers": [{ "modifierId": "onion" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2349,
+    "taxCents": 0,
+    "totalCents": 2349,
+    "lines": [{ "lineId": "h", "unitCents": 2349, "toppingCount": 0.5 }]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "HH-AVG-001",
+  "description": "Large half Combination / half cheese under AVERAGE pricing: the base is the mean of the two pizzas",
+  "status": "placeholder",
+  "tags": ["half:average"],
+  "notes": [
+    "Policy override: halfAndHalfPricing = AVERAGE",
+    "Combination large 2149 + cheese large 1599 = 3748; ÷ 2 = 1874 exactly",
+    "toppingCount 0",
+    "Subtotal 1874; placeholder tax 0 → total 1874"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "halfAndHalfPricing": "AVERAGE" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": { "itemId": "pizza_combination" },
+          "RIGHT": { "itemId": "pizza_cheese" }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1874,
+    "taxCents": 0,
+    "totalCents": 1874,
+    "lines": [{ "lineId": "h", "unitCents": 1874, "toppingCount": 0 }],
+    "explanationIncludes": ["½ Combination / ½ Build Your Own Pizza"]
+  }
+}

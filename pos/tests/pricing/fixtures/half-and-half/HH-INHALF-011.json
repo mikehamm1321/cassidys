@@ -1,0 +1,43 @@
+{
+  "id": "HH-INHALF-011",
+  "description": "Medium half Veggie (light onion, tomato added) / half cheese: touching included toppings inside a half costs nothing",
+  "status": "placeholder",
+  "tags": ["half:in-half-changes", "specialty:included"],
+  "notes": [
+    "HIGHER_HALF: Garden Veggie medium 1749 vs cheese medium 1399 → 1749",
+    "LEFT half LIGHT onion: included, LIGHT costs the same as normal → 0",
+    "LEFT half ADD tomato: already in the recipe → 0",
+    "toppingCount 0",
+    "Subtotal 1749; placeholder tax 0 → total 1749"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "halves": {
+          "LEFT": {
+            "itemId": "pizza_veggie",
+            "modifiers": [{ "modifierId": "onion", "action": "LIGHT" }, { "modifierId": "tomato" }]
+          },
+          "RIGHT": { "itemId": "pizza_cheese" }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1749,
+    "taxCents": 0,
+    "totalCents": 1749,
+    "lines": [{ "lineId": "h", "unitCents": 1749, "toppingCount": 0 }],
+    "explanationIncludes": ["Light Red Onion (left half)"]
+  }
+}

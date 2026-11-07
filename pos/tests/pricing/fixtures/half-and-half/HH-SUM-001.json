@@ -1,0 +1,41 @@
+{
+  "id": "HH-SUM-001",
+  "description": "Large half Combination / half cheese under SUM_OF_HALVES: each half's price is halved and rounded up on its own",
+  "status": "placeholder",
+  "tags": ["half:sum-of-halves"],
+  "notes": [
+    "Policy override: halfAndHalfPricing = SUM_OF_HALVES",
+    "Left: Combination large 2149 × 1/2 = 1074.5 → half-up 1075",
+    "Right: cheese large 1599 × 1/2 = 799.5 → half-up 800",
+    "Base 1075 + 800 = 1875 (each half rounded once, then added)",
+    "toppingCount 0",
+    "Subtotal 1875; placeholder tax 0 → total 1875"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "halfAndHalfPricing": "SUM_OF_HALVES" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": { "itemId": "pizza_combination" },
+          "RIGHT": { "itemId": "pizza_cheese" }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1875,
+    "taxCents": 0,
+    "totalCents": 1875,
+    "lines": [{ "lineId": "h", "unitCents": 1875, "toppingCount": 0 }],
+    "explanationIncludes": ["½ Combination / ½ Build Your Own Pizza"]
+  }
+}

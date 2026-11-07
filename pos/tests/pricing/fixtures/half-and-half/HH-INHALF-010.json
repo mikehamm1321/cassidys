@@ -1,0 +1,44 @@
+{
+  "id": "HH-INHALF-010",
+  "description": "Large half Combination (no mushroom) / half custom (sausage), extra cheese on the whole: changes in both halves plus a whole topping",
+  "status": "placeholder",
+  "tags": ["half:in-half-changes", "half:included-one-side"],
+  "notes": [
+    "HIGHER_HALF: Combination large 2149 vs cheese large 1599 → 2149",
+    "LEFT half REMOVE mushroom: recipe topping, default credit 0 → 0",
+    "RIGHT half ADD sausage: 200 × 1/2 = 100",
+    "Whole extra cheese, in neither recipe: 100 on each half → 200",
+    "toppingCount: sausage 0.5 + extra cheese 1.0 = 1.5",
+    "Subtotal 2149 + 0 + 100 + 200 = 2449; placeholder tax 0 → total 2449"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": {
+            "itemId": "pizza_combination",
+            "modifiers": [{ "modifierId": "mushroom", "action": "REMOVE" }]
+          },
+          "RIGHT": { "itemId": "pizza_cheese", "modifiers": [{ "modifierId": "sausage" }] }
+        },
+        "modifiers": [{ "modifierId": "extra_cheese" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2449,
+    "taxCents": 0,
+    "totalCents": 2449,
+    "lines": [{ "lineId": "h", "unitCents": 2449, "toppingCount": 1.5 }]
+  }
+}

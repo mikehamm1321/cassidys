@@ -1,0 +1,34 @@
+{
+  "id": "HH-ERR-005",
+  "description": "A crust choice inside a half: crust applies to the whole pizza and belongs on the line",
+  "status": "placeholder",
+  "tags": ["error:half-and-half", "error:invalid-portion"],
+  "notes": [
+    "RIGHT half has crust_thin: crust is not portionable → INVALID_PORTION",
+    "No total is produced"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": { "itemId": "pizza_combination" },
+          "RIGHT": { "itemId": "pizza_cheese", "modifiers": [{ "modifierId": "crust_thin" }] }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_PORTION"],
+    "messageIncludes": ["whole pizza"]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "HH-HIGHER-008",
+  "description": "Large half Combination / half Veggie with mushroom on the whole: mushroom is in both recipes, so it costs nothing",
+  "status": "placeholder",
+  "tags": ["half:higher-half", "half:included-both-sides"],
+  "notes": [
+    "HIGHER_HALF: Combination large 2149 vs Garden Veggie large 2049 → 2149",
+    "Whole mushroom is priced per half against each half's recipe: Combination has mushroom → 0; Veggie has mushroom → 0",
+    "toppingCount 0",
+    "Subtotal 2149; placeholder tax 0 → total 2149"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": { "itemId": "pizza_combination" },
+          "RIGHT": { "itemId": "pizza_veggie" }
+        },
+        "modifiers": [{ "modifierId": "mushroom" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2149,
+    "taxCents": 0,
+    "totalCents": 2149,
+    "lines": [{ "lineId": "h", "unitCents": 2149, "toppingCount": 0 }]
+  }
+}

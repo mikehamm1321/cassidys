@@ -1,0 +1,38 @@
+{
+  "id": "HH-AVG-002",
+  "description": "Small half Hawaiian / half Margherita under AVERAGE pricing",
+  "status": "placeholder",
+  "tags": ["half:average"],
+  "notes": [
+    "Policy override: halfAndHalfPricing = AVERAGE",
+    "Hawaiian small 1349 + Margherita small 1299 = 2648; ÷ 2 = 1324",
+    "toppingCount 0",
+    "Subtotal 1324; placeholder tax 0 → total 1324"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "halfAndHalfPricing": "AVERAGE" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "halves": {
+          "LEFT": { "itemId": "pizza_hawaiian" },
+          "RIGHT": { "itemId": "pizza_margherita" }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1324,
+    "taxCents": 0,
+    "totalCents": 1324,
+    "lines": [{ "lineId": "h", "unitCents": 1324, "toppingCount": 0 }]
+  }
+}

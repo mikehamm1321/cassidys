@@ -1,0 +1,36 @@
+{
+  "id": "SP-INCLUDED-008",
+  "description": "Large Combination on deep dish: a priced whole-pizza choice is added on top of the specialty base",
+  "status": "placeholder",
+  "tags": ["specialty:included", "default:group"],
+  "notes": [
+    "Combination large base 2149",
+    "Crust group: deep dish chosen instead of the free default (original); deep dish large 150",
+    "Sauce group untouched → default red sauce, free",
+    "toppingCount: crust is not a topping → 0",
+    "Subtotal 2149 + 150 = 2299; placeholder tax 0 → total 2299"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "crust_deep_dish" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2299,
+    "taxCents": 0,
+    "totalCents": 2299,
+    "lines": [{ "lineId": "a", "unitCents": 2299, "toppingCount": 0 }]
+  }
+}

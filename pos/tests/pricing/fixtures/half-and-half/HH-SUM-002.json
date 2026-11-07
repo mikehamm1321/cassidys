@@ -1,0 +1,40 @@
+{
+  "id": "HH-SUM-002",
+  "description": "Medium half Meat Lover's / half Veggie under SUM_OF_HALVES: two specialties, two half-cent round-ups",
+  "status": "placeholder",
+  "tags": ["half:sum-of-halves"],
+  "notes": [
+    "Policy override: halfAndHalfPricing = SUM_OF_HALVES",
+    "Left: Meat Lover's medium 1949 × 1/2 = 974.5 → 975",
+    "Right: Garden Veggie medium 1749 × 1/2 = 874.5 → 875",
+    "Base 975 + 875 = 1850",
+    "toppingCount 0",
+    "Subtotal 1850; placeholder tax 0 → total 1850"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "halfAndHalfPricing": "SUM_OF_HALVES" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "halves": {
+          "LEFT": { "itemId": "pizza_meat_lovers" },
+          "RIGHT": { "itemId": "pizza_veggie" }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1850,
+    "taxCents": 0,
+    "totalCents": 1850,
+    "lines": [{ "lineId": "h", "unitCents": 1850, "toppingCount": 0 }]
+  }
+}

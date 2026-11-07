@@ -1,0 +1,36 @@
+{
+  "id": "SP-REMOVE-002",
+  "description": "Large Combination, no onion, with a $1.00 removal credit policy: the credit comes off the line",
+  "status": "placeholder",
+  "tags": ["specialty:remove-credit"],
+  "notes": [
+    "Policy override: removalCreditCents = 100",
+    "Combination large base 2149",
+    "REMOVE onion (recipe topping) → credit 100",
+    "toppingCount 0",
+    "Subtotal 2149 − 100 = 2049; placeholder tax 0 → total 2049"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "removalCreditCents": 100 } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "onion", "action": "REMOVE" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2049,
+    "taxCents": 0,
+    "totalCents": 2049,
+    "lines": [{ "lineId": "a", "unitCents": 2049, "toppingCount": 0 }]
+  }
+}

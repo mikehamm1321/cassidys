@@ -1,0 +1,38 @@
+{
+  "id": "SP-SUBDIFF-002",
+  "description": "Small Hawaiian, artichoke hearts instead of pineapple, charging the tier C minus tier A difference",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-higher-difference"],
+  "notes": [
+    "Policy override: substitutionHigherTier = CHARGE_DIFFERENCE",
+    "Hawaiian small base 1349 (pineapple included, tier A small 125)",
+    "SUBSTITUTE artichoke (tier C small 250) for pineapple: max(0, 250 − 125) = 125",
+    "toppingCount 0",
+    "Subtotal 1349 + 125 = 1474; placeholder tax 0 → total 1474"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "substitutionHigherTier": "CHARGE_DIFFERENCE" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_hawaiian",
+        "variantId": "small",
+        "modifiers": [
+          { "modifierId": "artichoke", "action": "SUBSTITUTE", "replacesModifierId": "pineapple" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1474,
+    "taxCents": 0,
+    "totalCents": 1474,
+    "lines": [{ "lineId": "a", "unitCents": 1474, "toppingCount": 0 }]
+  }
+}

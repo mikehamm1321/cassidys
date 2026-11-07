@@ -1,0 +1,39 @@
+{
+  "id": "SP-SUBFREE-005",
+  "description": "Large Hawaiian, pepperoni instead of ham plus added mushroom: the swap is free, the addition is not",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-free", "action:add"],
+  "notes": [
+    "Hawaiian large base 1999 (ham included, tier A)",
+    "SUBSTITUTE pepperoni (A) for ham (A): equal tier → 0",
+    "ADD mushroom: not in the recipe → tier A large 200",
+    "toppingCount: mushroom only → 1",
+    "Subtotal 1999 + 0 + 200 = 2199; placeholder tax 0 → total 2199"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_hawaiian",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "pepperoni", "action": "SUBSTITUTE", "replacesModifierId": "ham" },
+          { "modifierId": "mushroom" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2199,
+    "taxCents": 0,
+    "totalCents": 2199,
+    "lines": [{ "lineId": "a", "unitCents": 2199, "toppingCount": 1 }]
+  }
+}

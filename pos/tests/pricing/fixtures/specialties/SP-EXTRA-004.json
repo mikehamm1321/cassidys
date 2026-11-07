@@ -1,0 +1,39 @@
+{
+  "id": "SP-EXTRA-004",
+  "description": "Large BBQ Chicken, extra chicken and double onion: the extra portion is priced at each topping's own tier",
+  "status": "placeholder",
+  "tags": ["specialty:extra-included", "action:extra", "action:double"],
+  "notes": [
+    "BBQ Chicken large base 2199 (recipe: chicken [tier B], onion [tier A], bacon)",
+    "EXTRA chicken: included → 0 + 1 portion × tier B large 275 = 275",
+    "DOUBLE onion: included → (2 − 1) portion × tier A large 200 = 200",
+    "toppingCount: 1 + 1 = 2",
+    "Subtotal 2199 + 275 + 200 = 2674; placeholder tax 0 → total 2674"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_bbq_chicken",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "chicken", "action": "EXTRA" },
+          { "modifierId": "onion", "action": "DOUBLE" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2674,
+    "taxCents": 0,
+    "totalCents": 2674,
+    "lines": [{ "lineId": "a", "unitCents": 2674, "toppingCount": 2 }]
+  }
+}

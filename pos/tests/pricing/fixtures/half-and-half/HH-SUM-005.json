@@ -1,0 +1,40 @@
+{
+  "id": "HH-SUM-005",
+  "description": "Large half Margherita / half cheese under SUM_OF_HALVES with pineapple on the whole (in neither recipe)",
+  "status": "placeholder",
+  "tags": ["half:sum-of-halves", "half:included-one-side"],
+  "notes": [
+    "Policy override: halfAndHalfPricing = SUM_OF_HALVES",
+    "Left: Margherita large 1949 × 1/2 = 974.5 → 975; right: cheese large 1599 × 1/2 = 799.5 → 800; base 1775",
+    "Whole pineapple, in neither recipe: 200 × 1/2 = 100 on each half → 200",
+    "toppingCount 1",
+    "Subtotal 1775 + 200 = 1975; placeholder tax 0 → total 1975"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "halfAndHalfPricing": "SUM_OF_HALVES" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "halves": {
+          "LEFT": { "itemId": "pizza_margherita" },
+          "RIGHT": { "itemId": "pizza_cheese" }
+        },
+        "modifiers": [{ "modifierId": "pineapple" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1975,
+    "taxCents": 0,
+    "totalCents": 1975,
+    "lines": [{ "lineId": "h", "unitCents": 1975, "toppingCount": 1 }]
+  }
+}

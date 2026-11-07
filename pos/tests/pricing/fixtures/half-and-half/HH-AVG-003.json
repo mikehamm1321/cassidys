@@ -1,0 +1,39 @@
+{
+  "id": "HH-AVG-003",
+  "description": "Medium custom / custom under AVERAGE with pepperoni on the left half: averaging two equal bases changes nothing",
+  "status": "placeholder",
+  "tags": ["half:average", "half:in-half-changes"],
+  "notes": [
+    "Policy override: halfAndHalfPricing = AVERAGE",
+    "Cheese medium 1399 + 1399 = 2798; ÷ 2 = 1399",
+    "LEFT half ADD pepperoni: tier A medium 150 × 1/2 = 75",
+    "toppingCount 0.5",
+    "Subtotal 1399 + 75 = 1474; placeholder tax 0 → total 1474"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "halfAndHalfPricing": "AVERAGE" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "halves": {
+          "LEFT": { "itemId": "pizza_cheese", "modifiers": [{ "modifierId": "pepperoni" }] },
+          "RIGHT": { "itemId": "pizza_cheese" }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1474,
+    "taxCents": 0,
+    "totalCents": 1474,
+    "lines": [{ "lineId": "h", "unitCents": 1474, "toppingCount": 0.5 }]
+  }
+}
