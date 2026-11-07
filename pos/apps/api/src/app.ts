@@ -1,7 +1,14 @@
+import type { Db } from '@cassidys/database';
 import { systemClock, systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { AppConfig } from './config';
 import { ApiError, type ApiErrorBody } from './errors';
+import {
+  installIdempotency,
+  MemoryIdempotencyStore,
+  PgIdempotencyStore,
+  type IdempotencyStore,
+} from './idempotency';
 import { loggerOptions } from './logging';
 import { healthRoutes } from './routes/health';
 import { RealtimeHub } from './ws/hub';
@@ -9,6 +16,10 @@ import { realtimePlugin } from './ws/plugin';
 
 export interface AppDeps {
   config: AppConfig;
+  /** Hub database. Optional only so the skeleton and unit tests can run without Postgres. */
+  db?: Db;
+  /** Defaults to PgIdempotencyStore when `db` is given, else an in-memory store (never in production). */
+  idempotencyStore?: IdempotencyStore;
   /** Realtime hub tuning (replay buffer size, heartbeat). */
   realtime?: { bufferSize?: number; heartbeatMs?: number };
   /** Time source (BLUEPRINT §7.1). Tests pass a FakeClock; production uses the system clock. */
@@ -47,10 +58,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     ...(deps.realtime?.bufferSize === undefined ? {} : { bufferSize: deps.realtime.bufferSize }),
   });
 
+  const idempotencyStore =
+    deps.idempotencyStore ??
+    (deps.db === undefined ? new MemoryIdempotencyStore() : new PgIdempotencyStore(deps.db));
+  if (config.NODE_ENV === 'production' && idempotencyStore instanceof MemoryIdempotencyStore) {
+    throw new Error(
+      'Refusing to start in production without a database-backed idempotency store (BLUEPRINT §4 principle 9)',
+    );
+  }
+
   app.decorate('config', config);
   app.decorate('clock', clock);
   app.decorate('startedAt', startedAt);
   app.decorate('realtime', realtime);
+  app.decorate('db', deps.db);
 
   app.addHook('onSend', (request, reply, payload, done) => {
     reply.header(REQUEST_ID_HEADER, request.id);
@@ -115,6 +136,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     void reply.status(500).send(body);
   });
 
+  installIdempotency(app, { store: idempotencyStore, clock });
   void app.register(healthRoutes, { prefix: '/v1' });
   void app.register(realtimePlugin, {
     prefix: '/v1',
@@ -132,5 +154,6 @@ declare module 'fastify' {
     clock: Clock;
     startedAt: Date;
     realtime: RealtimeHub;
+    db: Db | undefined;
   }
 }

@@ -49,7 +49,7 @@
 - [x] M1-T06 — `packages/domain` money utils: `Cents` branded type, add/sub/multiply-by-qty, percent with half-up rounding, allocate (split) with remainder rules, format
 - [x] M1-T07 — Clock and ID injection (`Clock`, `IdGen` UUIDv7) + test fakes in `packages/testing`
 - [x] M1-T08 — Fastify app skeleton: config loading (zod-validated env), pino logging with PII redaction, `/v1/health`, error format (§11.1), request IDs
-- [!] M1-T09 (blocked: T-02 local Postgres) — Idempotency middleware backed by `idempotency_keys`
+- [x] M1-T09 — Idempotency middleware backed by `idempotency_keys`
 - [!] M1-T10 (blocked: T-02 local Postgres) — Outbox + worker skeleton (durable job table, retry with backoff, dead-letter)
 - [x] M1-T11 — WebSocket hub with typed topics + seq numbers; client lib with resync
 - [x] M1-T12 — CI (GitHub Actions or local script): lint, typecheck, unit, integration with Postgres service

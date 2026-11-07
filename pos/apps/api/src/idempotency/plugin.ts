@@ -1,0 +1,147 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Clock } from '@cassidys/domain';
+import { ApiError } from '../errors';
+import { requestFingerprint } from './hash';
+import type { IdempotencyStore } from './store';
+
+export const IDEMPOTENCY_HEADER = 'idempotency-key';
+export const REPLAYED_HEADER = 'idempotent-replayed';
+const KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
+const DEFAULT_TTL_SECONDS = 24 * 60 * 60;
+
+/** Per-route opt-in: `{ config: { idempotency: {} } }` on the route options. */
+export interface IdempotencyRouteConfig {
+  /** Defaults to "METHOD routeUrl", e.g. "POST /v1/orders". */
+  scope?: string;
+  ttlSeconds?: number;
+}
+
+export interface IdempotencyPluginOptions {
+  store: IdempotencyStore;
+  clock: Clock;
+}
+
+interface Claim {
+  scope: string;
+  key: string;
+}
+
+const claimKey = Symbol('idempotencyClaim');
+interface WithClaim {
+  [claimKey]?: Claim | undefined;
+}
+
+/**
+ * Idempotency-Key handling (BLUEPRINT §11.1, §4 principle 9; M1-T09).
+ *
+ * On a route that opts in:
+ * - the header is required (400 IDEMPOTENCY_KEY_REQUIRED) and validated;
+ * - the key is bound to a fingerprint of method + path + canonical body;
+ * - first request: claim the key, run the handler, store status + JSON body;
+ * - same key + same body again: replay the stored response with
+ *   `Idempotent-Replayed: true`, without running the handler;
+ * - same key + different body: 422 IDEMPOTENCY_KEY_REUSED;
+ * - same key while the first is still running: 409 IDEMPOTENCY_IN_PROGRESS (retryable);
+ * - handler failed with 5xx or threw: the claim is released so a retry can run.
+ */
+export function installIdempotency(app: FastifyInstance, opts: IdempotencyPluginOptions): void {
+  // Installed directly on the instance, not via app.register(): Fastify encapsulates
+  // plugins, and these hooks must cover every route in the app.
+  const { store, clock } = opts;
+
+  app.addHook('preHandler', async (request, reply) => {
+    const cfg = request.routeOptions.config.idempotency;
+    if (cfg === undefined) return;
+
+    const raw = request.headers[IDEMPOTENCY_HEADER];
+    const key = Array.isArray(raw) ? raw[0] : raw;
+    if (key === undefined || key === '') {
+      throw ApiError.badRequest(
+        'IDEMPOTENCY_KEY_REQUIRED',
+        `This request needs an ${IDEMPOTENCY_HEADER} header so a retry can never run it twice`,
+        { path: IDEMPOTENCY_HEADER },
+      );
+    }
+    if (!KEY_PATTERN.test(key)) {
+      throw ApiError.badRequest(
+        'IDEMPOTENCY_KEY_INVALID',
+        'Idempotency-Key must be 1-128 characters of A-Z a-z 0-9 . _ : -',
+        { path: IDEMPOTENCY_HEADER },
+      );
+    }
+
+    const scope = cfg.scope ?? `${request.method} ${request.routeOptions.url ?? request.url}`;
+    const requestHash = requestFingerprint(request.method, request.url, request.body);
+    const now = clock.now();
+    const expiresAt = new Date(now.getTime() + (cfg.ttlSeconds ?? DEFAULT_TTL_SECONDS) * 1000);
+
+    let result = await store.claim({ scope, key, requestHash, expiresAt });
+    if (result.kind === 'existing' && result.record.expiresAt.getTime() <= now.getTime()) {
+      await store.release(scope, key);
+      result = await store.claim({ scope, key, requestHash, expiresAt });
+    }
+
+    if (result.kind === 'claimed') {
+      (request as WithClaim)[claimKey] = { scope, key };
+      return;
+    }
+
+    const record = result.record;
+    if (record.requestHash !== requestHash) {
+      throw ApiError.unprocessable(
+        'IDEMPOTENCY_KEY_REUSED',
+        'This Idempotency-Key was already used for a different request',
+        { path: IDEMPOTENCY_HEADER },
+      );
+    }
+    if (record.responseStatus === null) {
+      throw new ApiError(
+        409,
+        'IDEMPOTENCY_IN_PROGRESS',
+        'The original request with this Idempotency-Key is still being processed',
+        { retryable: true, path: IDEMPOTENCY_HEADER },
+      );
+    }
+    reply.header(REPLAYED_HEADER, 'true');
+    await reply.status(record.responseStatus).send(record.responseBody);
+    return reply;
+  });
+
+  // Store the outcome. Runs for the original request only (replays never set a claim).
+  app.addHook('onSend', async (request, reply, payload) => {
+    const claim = (request as WithClaim)[claimKey];
+    if (claim === undefined) return payload;
+    if (reply.statusCode >= 500) {
+      await store.release(claim.scope, claim.key);
+      return payload;
+    }
+    await store.complete(claim.scope, claim.key, reply.statusCode, parseJson(payload));
+    return payload;
+  });
+
+  // A thrown error that never reached onSend (e.g. serializer failure) must not leave a stuck claim.
+  app.addHook('onError', async (request: FastifyRequest, _reply: FastifyReply, error: unknown) => {
+    const claim = (request as WithClaim)[claimKey];
+    if (claim === undefined) return;
+    const status = error instanceof ApiError ? error.statusCode : 500;
+    if (status >= 500) {
+      await store.release(claim.scope, claim.key);
+      (request as WithClaim)[claimKey] = undefined;
+    }
+  });
+}
+
+function parseJson(payload: unknown): unknown {
+  if (typeof payload !== 'string') return null;
+  try {
+    return JSON.parse(payload);
+  } catch {
+    return null;
+  }
+}
+
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    idempotency?: IdempotencyRouteConfig;
+  }
+}

@@ -1,4 +1,5 @@
 import type { FastifyPluginCallback } from 'fastify';
+import { ping } from '@cassidys/database';
 
 export interface HealthResponse {
   status: 'ok';
@@ -12,8 +13,18 @@ export interface HealthResponse {
 }
 
 export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
-  app.get('/health', (): HealthResponse => {
+  app.get('/health', async (): Promise<HealthResponse> => {
     const now = app.clock.now();
+    let database: HealthResponse['checks'][string] = 'not_configured';
+    if (app.db !== undefined) {
+      try {
+        await ping(app.db);
+        database = 'ok';
+      } catch (err) {
+        app.log.warn({ err }, 'health: database check failed');
+        database = 'down';
+      }
+    }
     return {
       status: 'ok',
       service: 'cassidys-hub-api',
@@ -21,9 +32,7 @@ export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
       locationId: app.config.LOCATION_ID,
       time: now.toISOString(),
       uptimeSeconds: Math.max(0, Math.floor((now.getTime() - app.startedAt.getTime()) / 1000)),
-      checks: {
-        database: app.config.DATABASE_URL === undefined ? 'not_configured' : 'ok',
-      },
+      checks: { database },
     };
   });
   done();

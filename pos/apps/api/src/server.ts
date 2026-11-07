@@ -1,3 +1,4 @@
+import { createDb } from '@cassidys/database';
 import { buildApp } from './app';
 import { ConfigError, loadConfig } from './config';
 
@@ -15,7 +16,16 @@ async function main(): Promise<void> {
     throw error;
   }
 
-  const app = buildApp({ config });
+  const db =
+    config.DATABASE_URL === undefined
+      ? undefined
+      : createDb({ connectionString: config.DATABASE_URL });
+  const app = buildApp(db === undefined ? { config } : { config, db });
+  if (db !== undefined) {
+    app.addHook('onClose', async () => {
+      await db.destroy();
+    });
+  }
 
   const shutdown = (signal: string): void => {
     app.log.info({ signal }, 'shutting down');
