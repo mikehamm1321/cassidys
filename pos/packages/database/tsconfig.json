@@ -5,5 +5,5 @@
     "outDir": "dist",
     "types": ["node"]
   },
-  "include": ["src", "test", "migrations", "vitest.config.ts"]
+  "include": ["src", "test", "migrations", "seed", "vitest.config.ts"]
 }

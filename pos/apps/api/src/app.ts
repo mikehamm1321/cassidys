@@ -11,7 +11,10 @@ import {
   type IdempotencyStore,
 } from './idempotency';
 import { loggerOptions } from './logging';
+import { MemoryMenuSource, PgMenuSource, type MenuSource } from './menu/source';
 import { healthRoutes } from './routes/health';
+import { menuRoutes } from './routes/menu';
+import { quoteRoutes } from './routes/quote';
 import { RealtimeHub } from './ws/hub';
 import { realtimePlugin } from './ws/plugin';
 
@@ -19,6 +22,8 @@ export interface AppDeps {
   config: AppConfig;
   /** Hub database. Optional only so the skeleton and unit tests can run without Postgres. */
   db?: Db;
+  /** Where menus come from; defaults to Postgres when `db` is given. Tests inject MemoryMenuSource. */
+  menuSource?: MenuSource;
   /** Defaults to PgIdempotencyStore when `db` is given, else an in-memory store (never in production). */
   idempotencyStore?: IdempotencyStore;
   /** Realtime hub tuning (replay buffer size, heartbeat). */
@@ -103,6 +108,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
   }
 
+  // Without a database (unit tests, first boot of a skeleton) an empty in-memory source
+  // answers 503 MENU_NOT_PUBLISHED; production always has Postgres.
+  const menuSource =
+    deps.menuSource ??
+    (deps.db === undefined ? new MemoryMenuSource() : new PgMenuSource(deps.db, clock, idGen));
+  if (config.NODE_ENV === 'production' && menuSource instanceof MemoryMenuSource) {
+    throw new Error('Refusing to start in production without a database-backed menu source');
+  }
+
   app.decorate('config', config);
   app.decorate('clock', clock);
   app.decorate('startedAt', startedAt);
@@ -110,6 +124,25 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('db', deps.db);
   app.decorate('outbox', outbox);
   app.decorate('outboxPump', outboxPump);
+  app.decorate('menuSource', menuSource);
+  // LOCATION_ID is the location's slug; with a database it resolves to the row id on startup.
+  app.decorate('locationId', config.LOCATION_ID);
+  if (deps.db !== undefined) {
+    const db = deps.db;
+    app.addHook('onReady', async () => {
+      const row = await db
+        .selectFrom('locations')
+        .select('id')
+        .where('slug', '=', config.LOCATION_ID)
+        .executeTakeFirst();
+      if (row === undefined) {
+        throw new Error(
+          `no location with slug "${config.LOCATION_ID}" in the database; run pnpm db:seed`,
+        );
+      }
+      app.locationId = row.id;
+    });
+  }
 
   app.addHook('onSend', (request, reply, payload, done) => {
     reply.header(REQUEST_ID_HEADER, request.id);
@@ -176,6 +209,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   installIdempotency(app, { store: idempotencyStore, clock });
   void app.register(healthRoutes, { prefix: '/v1' });
+  void app.register(menuRoutes, { prefix: '/v1' });
+  void app.register(quoteRoutes, { prefix: '/v1' });
   void app.register(realtimePlugin, {
     prefix: '/v1',
     hub: realtime,
@@ -195,5 +230,8 @@ declare module 'fastify' {
     db: Db | undefined;
     outbox: OutboxQueue | undefined;
     outboxPump: OutboxWorker | undefined;
+    menuSource: MenuSource;
+    /** Location row id (slug until resolved on startup when there is no database). */
+    locationId: string;
   }
 }

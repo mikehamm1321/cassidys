@@ -16,7 +16,7 @@
 |---|---|---|
 | M0 | in progress (T01–T03 done; rest needs owner input/hardware) | — |
 | M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
-| M2 | in progress (T01–T12 done) | — |
+| M2 | in progress (T01–T12, T15 done; T13/T14 worker cards out; T16–T18 remain) | — |
 | M3 | not started | — |
 | M4 | not started | — |
 | M5 | not started | — |
@@ -72,7 +72,7 @@
 - [x] M2-T12 — Golden-fixture runner + fixture authoring helper + report (counts by status)
 - [ ] M2-T13 — Grow to **≥200 fixtures** covering every rule and interaction
 - [ ] M2-T14 — Property-based tests (fast-check): totals = sum of parts, non-negative, determinism, order-independence of modifier input
-- [ ] M2-T15 — `GET /v1/menu` and `POST /v1/orders/quote` endpoints
+- [x] M2-T15 — `GET /v1/menu` and `POST /v1/orders/quote` endpoints
 - [ ] M2-T16 — Admin menu editor (apps/admin): categories, items, sizes, modifier groups, topping price grid by size, specialties, combos, coupons, 86 toggles, publish with diff preview
 - [ ] M2-T17 — Import real menu via M0-T04 importer; owner verifies fixtures against SP1
 - [ ] M2-T18 — `docs/specifications/MENU_PRICING_SPEC.md` finalized (policies + chosen Q answers)

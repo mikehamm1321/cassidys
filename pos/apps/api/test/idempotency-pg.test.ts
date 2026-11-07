@@ -24,6 +24,18 @@ describe.skipIf(baseUrl === undefined)('PgIdempotencyStore + middleware against 
     url = await ensureTestDatabase(baseUrl ?? '', 'cassidys_test_api');
     db = createDb({ connectionString: url, max: 4, applicationName: 'cassidys-api-test' });
     await resetAndMigrate(db);
+    await db
+      .insertInto('locations')
+      .values({
+        id: '00000000-0000-7000-8000-00000000a0c1',
+        slug: 'loc_test',
+        name: 'Idempotency Test',
+        timezone: 'America/Los_Angeles',
+        business_day_cutoff: '04:00',
+        currency: 'USD',
+        settings: JSON.stringify({}),
+      })
+      .execute();
   });
   afterAll(async () => {
     await db.destroy();

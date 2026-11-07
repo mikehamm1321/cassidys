@@ -17,7 +17,8 @@
     "test": "vitest run --passWithNoTests",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/cli.ts migrate",
     "db:reset": "tsx --env-file-if-exists=../../.env src/cli.ts reset",
-    "db:status": "tsx --env-file-if-exists=../../.env src/cli.ts status"
+    "db:status": "tsx --env-file-if-exists=../../.env src/cli.ts status",
+    "db:seed": "tsx --env-file-if-exists=../../.env seed/dev.ts"
   },
   "dependencies": {
     "kysely": "^0.29.8",

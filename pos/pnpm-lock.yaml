@@ -52,6 +52,9 @@ importers:
       '@cassidys/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@cassidys/pricing':
+        specifier: workspace:*
+        version: link:../../packages/pricing
       '@fastify/websocket':
         specifier: ^11.3.7
         version: 11.3.7

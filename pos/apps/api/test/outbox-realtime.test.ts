@@ -29,7 +29,7 @@ describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () =>
       .insertInto('locations')
       .values({
         id: locationId,
-        slug: 'pump',
+        slug: 'loc_pump',
         name: 'Pump',
         timezone: 'America/Los_Angeles',
         business_day_cutoff: '04:00',
