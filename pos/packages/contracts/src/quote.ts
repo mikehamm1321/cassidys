@@ -47,6 +47,10 @@ export const PricedLineSchema = z.object({
   discountCents: z.number().int().min(0),
   /** extendedCents − discountCents; what tax is computed on. */
   taxableCents: z.number().int(),
+  /** How a half-and-half base price was formed (§9.5), when it is not obvious. */
+  baseNote: z.string().optional(),
+  /** Name of the time-based price rule that set the base price, when one applied (§9.9). */
+  priceRuleName: z.string().optional(),
   /** Toppings on this line for N-topping deals; halves count 0.5, quarters 0.25 (Q-04). */
   toppingCount: z.number().min(0),
   /** Kitchen-facing snapshot (names as they should print). */

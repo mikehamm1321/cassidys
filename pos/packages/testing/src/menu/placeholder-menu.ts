@@ -561,7 +561,7 @@ export function placeholderMenuInput(locationId = 'loc_placeholder'): MenuDocume
         description: 'Monday deal: 15% off medium build-your-own pizzas',
         type: 'PERCENT',
         percentBps: 1500,
-        appliesTo: { itemIds: ['pizza_cheese'] },
+        appliesTo: { itemIds: ['pizza_cheese'], sizeKeys: ['medium'] },
         days: ['MON'],
         automatic: true,
         // Line deals combine with one order-level coupon (Q-05 default).

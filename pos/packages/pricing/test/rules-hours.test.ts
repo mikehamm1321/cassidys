@@ -142,7 +142,7 @@ describe('store hours (M2-T10)', () => {
     ).toEqual(['STORE_CLOSED: The store is open 11:00–22:00; it is 10:30 now']);
     expect(
       errs(price(CartSchema.parse({ lines: [] }), open, ctxAt('2026-11-10T12:00:00-08:00'))),
-    ).toEqual(['STORE_CLOSED: The store is closed on Tue; it is 12:00 now']);
+    ).toEqual(['STORE_CLOSED: The store is closed on Tuesday; it is 12:00 now']);
   });
 
   it('is open inside hours, including a range that runs past midnight', () => {

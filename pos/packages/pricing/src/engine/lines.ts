@@ -51,9 +51,12 @@ export function priceLine(
 
   let itemName = item.name;
   let kitchenName = `${variant.name} ${item.name}`;
+  let priceRuleName: string | undefined;
+  let baseNote: string | undefined;
 
   if (resolved.halves === undefined) {
     const override = overrides.get(overrideKey(item.id, variant.id));
+    priceRuleName = override?.ruleName;
     acc.components.push({
       kind: 'BASE',
       label: `${item.name} (${variant.name})${override === undefined ? '' : `, ${override.ruleName}`}`,
@@ -76,6 +79,7 @@ export function priceLine(
     const { LEFT, RIGHT } = resolved.halves;
     itemName = `½ ${LEFT.item.name} / ½ ${RIGHT.item.name}`;
     kitchenName = `${variant.name} ${itemName}`;
+    baseNote = halfAndHalfNote(LEFT, RIGHT, index.menu.policies, overrides);
     acc.components.push(halfAndHalfBase(LEFT, RIGHT, variant.name, index.menu.policies, overrides));
 
     // Whole-pizza choices (crust, sauce, bake…) come from the line item's non-portionable
@@ -139,6 +143,8 @@ export function priceLine(
     discountCents: 0,
     taxableCents: extended,
     toppingCount: acc.toppingTwelfths / 12,
+    ...(priceRuleName === undefined ? {} : { priceRuleName }),
+    ...(baseNote === undefined ? {} : { baseNote }),
     kitchen: {
       name: kitchenName,
       modifiers: acc.kitchen,
@@ -158,6 +164,25 @@ function pick(map: SelectionsByGroup, groups: MenuModifierGroup[]): SelectionsBy
     if (list !== undefined) out.set(g.id, list);
   }
   return out;
+}
+
+/** One-line reason for the half-and-half base price, for order review and the AI agent. */
+function halfAndHalfNote(
+  left: ResolvedHalf,
+  right: ResolvedHalf,
+  policies: MenuPolicies,
+  overrides: PriceOverrides,
+): string | undefined {
+  const basePrice = (h: ResolvedHalf): number =>
+    overrides.get(overrideKey(h.item.id, h.variant.id))?.priceCents ?? h.variant.priceCents;
+  switch (policies.halfAndHalfPricing) {
+    case 'HIGHER_HALF':
+      return basePrice(left) === basePrice(right) ? undefined : 'priced as the higher half';
+    case 'AVERAGE':
+      return 'priced as the average of the two halves';
+    case 'SUM_OF_HALVES':
+      return 'priced as the sum of the two halves';
+  }
 }
 
 /** Base price of a half-and-half pizza per policies.halfAndHalfPricing (Q-03). */
@@ -304,10 +329,11 @@ function priceScope(scope: PriceScope, index: MenuIndex, acc: LineAccumulator): 
       pushSelection(acc, modifier, sel, portion, priceOf(modifier), isIncluded, policies);
     }
 
-    for (const modifierId of removed) {
+    for (const { modifier: sel } of selections.filter((s) => s.modifier.action === 'REMOVE')) {
+      const modifierId = sel.modifierId;
       const modifier = index.modifiers.get(modifierId);
       if (modifier === undefined) continue;
-      const portion: Portion = scope.forcePortion ?? 'WHOLE';
+      const portion: Portion = scope.forcePortion ?? sel.portion;
       // Removing a group default is free; removing a recipe topping may credit (Q-04).
       const credit: Cents = included.has(modifierId)
         ? portionPrice(policies.removalCreditCents, portion, policies)

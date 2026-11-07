@@ -59,9 +59,19 @@ export function isStoreOpen(hours: MenuDocument['hours'], local: LocalParts): bo
   return spill.some((r) => r.close < r.open && local.time < r.close);
 }
 
+const DAY_NAMES: Record<DayOfWeek, string> = {
+  MON: 'Monday',
+  TUE: 'Tuesday',
+  WED: 'Wednesday',
+  THU: 'Thursday',
+  FRI: 'Friday',
+  SAT: 'Saturday',
+  SUN: 'Sunday',
+};
+
 export function describeHours(hours: MenuDocument['hours'], day: DayOfWeek): string {
   const ranges = hours[day] ?? [];
-  if (ranges.length === 0) return `closed on ${day.charAt(0) + day.slice(1).toLowerCase()}`;
+  if (ranges.length === 0) return `closed on ${DAY_NAMES[day]}`;
   return `open ${ranges.map((r) => `${r.open}–${r.close}`).join(' and ')}`;
 }
 

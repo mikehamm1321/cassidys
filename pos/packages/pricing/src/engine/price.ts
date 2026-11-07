@@ -78,9 +78,11 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
   const explanation: string[] = [];
   for (const line of lines) {
     const qty = line.quantity > 1 ? `${line.quantity} × ` : '';
+    const rule = line.priceRuleName === undefined ? '' : ` (${line.priceRuleName})`;
     explanation.push(
-      `${qty}${line.variantName} ${line.itemName} ${formatCents(cents(line.extendedCents))}`,
+      `${qty}${line.variantName} ${line.itemName} ${formatCents(cents(line.extendedCents))}${rule}`,
     );
+    if (line.baseNote !== undefined) explanation.push(`  ${line.baseNote}`);
     for (const c of line.components) {
       if (c.kind === 'BASE') continue;
       const sign = c.cents > 0 ? '+' : c.cents < 0 ? '−' : '';
