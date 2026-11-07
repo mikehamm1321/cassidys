@@ -17,6 +17,10 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@cassidys/domain": "workspace:*"
+    "@cassidys/domain": "workspace:*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
   }
 }

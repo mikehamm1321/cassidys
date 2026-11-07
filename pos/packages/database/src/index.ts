@@ -1,7 +1,7 @@
 /** Kysely types, SQL migrations, seed data and fixtures for the hub PostgreSQL */
 export const PACKAGE_NAME = '@cassidys/database' as const;
 
-export { createDb, assertDevDatabase, type Db, type DbOptions } from './db';
+export { createDb, assertDevDatabase, ping, type Db, type DbOptions } from './db';
 export {
   migrateToLatest,
   migrationStatus,

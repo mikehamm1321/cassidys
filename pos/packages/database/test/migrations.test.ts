@@ -1,31 +1,29 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'kysely';
 import { systemIdGen } from '@cassidys/domain';
+import { ensureTestDatabase, testDatabaseBaseUrl } from '@cassidys/testing';
 import { assertDevDatabase, createDb, type Db } from '../src/db';
 import { migrateToLatest, migrationStatus, resetAndMigrate } from '../src/migrate';
 
 /**
- * Integration tests against a real PostgreSQL. They run wherever DATABASE_URL
- * is set (CI's service container, a dev machine with Docker or native Postgres)
- * and are skipped, loudly, elsewhere.
+ * Integration tests against a real PostgreSQL. They run wherever a test
+ * database URL is available (TEST_DATABASE_URL locally; CI's DATABASE_URL)
+ * and are skipped, loudly, elsewhere. The suite gets its own database so it
+ * never resets a schema another package's tests are using.
  */
-// Locally the tests need their own database (they drop and recreate the schema).
-// CI's DATABASE_URL points at a throwaway database, so CI may use it directly.
-const url =
-  process.env['TEST_DATABASE_URL'] ??
-  (process.env['CI'] !== undefined ? process.env['DATABASE_URL'] : undefined);
-const hasDb = url !== undefined && url !== '';
-if (!hasDb) {
+const baseUrl = testDatabaseBaseUrl();
+if (baseUrl === undefined) {
   console.warn('[database] TEST_DATABASE_URL not set: skipping migration integration tests');
 }
 
-describe.skipIf(!hasDb)('foundation migration', () => {
+describe.skipIf(baseUrl === undefined)('foundation migration', () => {
   let db: Db;
   const locationId = systemIdGen.next();
 
   beforeAll(async () => {
-    assertDevDatabase(url ?? '', process.env['NODE_ENV']);
-    db = createDb({ connectionString: url ?? '', max: 2, applicationName: 'cassidys-test' });
+    const url = await ensureTestDatabase(baseUrl ?? '', 'cassidys_test_database');
+    assertDevDatabase(url, process.env['NODE_ENV']);
+    db = createDb({ connectionString: url, max: 2, applicationName: 'cassidys-test' });
     await resetAndMigrate(db);
   });
   afterAll(async () => {

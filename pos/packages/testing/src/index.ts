@@ -3,3 +3,4 @@ export const PACKAGE_NAME = '@cassidys/testing' as const;
 
 export * from './clock/index';
 export * from './ids/index';
+export { ensureTestDatabase, testDatabaseBaseUrl } from './db/test-database';

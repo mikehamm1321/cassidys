@@ -1,4 +1,4 @@
-import { Kysely, PostgresDialect } from 'kysely';
+import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
 import type { Database } from './schema';
 
@@ -52,4 +52,9 @@ export function assertDevDatabase(connectionString: string, nodeEnv: string | un
   if (!local.has(host) && !host.endsWith('.localhost')) {
     throw new Error(`Refusing to reset a non-local database host "${host}"`);
   }
+}
+
+/** Cheap liveness probe for health checks. Throws if the database is unreachable. */
+export async function ping(db: Db): Promise<void> {
+  await sql`select 1`.execute(db);
 }
