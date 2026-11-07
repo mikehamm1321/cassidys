@@ -1,0 +1,46 @@
+{
+  "id": "RF-TAX-002",
+  "description": "Two categories at different rates are taxed separately",
+  "status": "placeholder",
+  "tags": ["tax:per-category"],
+  "notes": [
+    "prepared_food 8.25%, beverage 10%",
+    "Large cheese 1599 (prepared_food): 1599 × 8.25% = 131.9175 → 132",
+    "2-liter 349 (beverage): 349 × 10% = 34.9 → 35",
+    "Tax 132 + 35 = 167; subtotal 1948; total 1948 + 167 = 2115"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "taxRatesBps": {
+        "prepared_food": 825,
+        "beverage": 1000
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1948,
+    "taxCents": 167,
+    "totalCents": 2115
+  }
+}

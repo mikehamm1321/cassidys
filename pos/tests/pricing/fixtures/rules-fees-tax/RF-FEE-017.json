@@ -1,0 +1,44 @@
+{
+  "id": "RF-FEE-017",
+  "description": "Service fee is never taxed: 8.25% applies to the food only",
+  "status": "placeholder",
+  "tags": ["fee:service", "tax:per-category"],
+  "notes": [
+    "serviceFeeBps 300; prepared_food 8.25%; large cheese 1599",
+    "Service fee 1599 × 3% = 47.97 → 48 (untaxed)",
+    "Tax 1599 × 8.25% = 131.9175 → 132 (the 48 is not in the base)",
+    "Total 1599 + 48 + 132 = 1779"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "serviceFeeBps": 300
+    },
+    "patch": {
+      "taxRatesBps": {
+        "prepared_food": 825
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "feeCents": 48,
+    "taxCents": 132,
+    "totalCents": 1779
+  }
+}

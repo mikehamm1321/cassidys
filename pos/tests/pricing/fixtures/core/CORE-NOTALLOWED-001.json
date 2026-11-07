@@ -1,0 +1,36 @@
+{
+  "id": "CORE-NOTALLOWED-001",
+  "description": "A pizza topping on wings",
+  "status": "placeholder",
+  "tags": ["error:modifier-not-allowed"],
+  "notes": [
+    "Pepperoni exists but belongs to the toppings group, which wings do not have → MODIFIER_NOT_ALLOWED"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "six",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MODIFIER_NOT_ALLOWED"],
+    "messageIncludes": ["Pepperoni is not an option for Bone-In Wings"]
+  }
+}

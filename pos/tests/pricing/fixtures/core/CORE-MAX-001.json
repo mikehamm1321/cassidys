@@ -1,0 +1,40 @@
+{
+  "id": "CORE-MAX-001",
+  "description": "Two wing sauces when the group allows one",
+  "status": "placeholder",
+  "tags": ["error:max-selections"],
+  "notes": [
+    "Placeholder wing_sauce maxSelect 1",
+    "wing_buffalo + wing_bbq = 2 distinct choices > 1 → MAX_SELECTIONS_EXCEEDED"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "six",
+        "modifiers": [
+          {
+            "modifierId": "wing_buffalo"
+          },
+          {
+            "modifierId": "wing_bbq"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MAX_SELECTIONS_EXCEEDED"],
+    "messageIncludes": ["Wing Sauce allows at most 1 for Bone-In Wings"]
+  }
+}

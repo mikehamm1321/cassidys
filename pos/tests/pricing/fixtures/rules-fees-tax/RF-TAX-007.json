@@ -1,0 +1,42 @@
+{
+  "id": "RF-TAX-007",
+  "description": "Tax is on the post-discount base: SAVE5 lowers the taxable food",
+  "status": "placeholder",
+  "tags": ["tax:post-discount", "coupon:fixed"],
+  "notes": [
+    "prepared_food 8.25%; 2 × large cheese = 3198; SAVE5 −500 (subtotal ≥ 2500)",
+    "Taxable 3198 − 500 = 2698; 2698 × 8.25% = 222.585 → 223",
+    "Total 3198 − 500 + 223 = 2921"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "taxRatesBps": {
+        "prepared_food": 825
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      }
+    ],
+    "couponCodes": ["SAVE5"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3198,
+    "discountCents": 500,
+    "taxCents": 223,
+    "totalCents": 2921
+  }
+}

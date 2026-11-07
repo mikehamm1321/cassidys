@@ -1,0 +1,43 @@
+{
+  "id": "RF-HOURS-012",
+  "description": "A day listed with an empty range list is closed all day",
+  "status": "placeholder",
+  "tags": ["hours:closed", "hours:day-without-ranges"],
+  "notes": [
+    "Hours patched to MON: [] and TUE 11:00–22:00",
+    "2026-11-09T12:00-08:00 is Monday 12:00 PST; Monday has no ranges → STORE_CLOSED"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "hours": {
+        "MON": [],
+        "TUE": [
+          {
+            "open": "11:00",
+            "close": "22:00"
+          }
+        ]
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-09T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["STORE_CLOSED"],
+    "messageIncludes": ["The store is closed on Mon", "; it is 12:00 now"]
+  }
+}

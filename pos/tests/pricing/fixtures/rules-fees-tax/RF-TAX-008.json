@@ -1,0 +1,49 @@
+{
+  "id": "RF-TAX-008",
+  "description": "A pizza-only coupon lowers only the pizza category base",
+  "status": "placeholder",
+  "tags": ["tax:per-category", "tax:post-discount", "coupon:percent"],
+  "notes": [
+    "prepared_food 8.25%, beverage 10%; large cheese 1599 + 2-liter 349 = 1948",
+    "TENOFF 10% off pizzas: 1599 × 10% = 159.9 → 160; the soda is not discounted",
+    "prepared_food base 1599 − 160 = 1439; 1439 × 8.25% = 118.7175 → 119",
+    "beverage base 349; 349 × 10% = 34.9 → 35",
+    "Tax 119 + 35 = 154; total 1948 − 160 + 154 = 1942"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "taxRatesBps": {
+        "prepared_food": 825,
+        "beverage": 1000
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular"
+      }
+    ],
+    "couponCodes": ["TENOFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1948,
+    "discountCents": 160,
+    "taxCents": 154,
+    "totalCents": 1942
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "id": "RF-HOURS-011",
+  "description": "Overnight hours: Sunday 03:00 is refused and Sunday has no hours at all",
+  "status": "placeholder",
+  "tags": ["hours:closed", "hours:overnight", "hours:day-without-ranges"],
+  "notes": [
+    "Hours patched to FRI/SAT 11:00–02:00; SUN has no entry",
+    "2026-11-08T03:00-08:00 is Sunday 03:00 PST; Saturday’s spill ended at 02:00 → STORE_CLOSED",
+    "Message names the day because Sunday has no ranges"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "hours": {
+        "FRI": [
+          {
+            "open": "11:00",
+            "close": "02:00"
+          }
+        ],
+        "SAT": [
+          {
+            "open": "11:00",
+            "close": "02:00"
+          }
+        ]
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-08T03:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["STORE_CLOSED"],
+    "messageIncludes": ["The store is closed on Sun", "; it is 03:00 now"]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "id": "RF-FEE-018",
+  "description": "Delivery fee and service fee together; the service fee is on food only",
+  "status": "placeholder",
+  "tags": ["fee:delivery", "fee:service"],
+  "notes": [
+    "Saturday 19:00 PST, DELIVERY zone_a; serviceFeeBps 300",
+    "Delivery fee 300; service fee 1599 × 3% = 47.97 → 48 (the 300 delivery fee is not food, so not in the 3% base)",
+    "Fees 300 + 48 = 348; total 1599 + 348 = 1947"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "serviceFeeBps": 300
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "feeCents": 348,
+    "totalCents": 1947,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 300
+      },
+      {
+        "kind": "SERVICE",
+        "cents": 48
+      }
+    ]
+  }
+}

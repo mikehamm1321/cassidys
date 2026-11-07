@@ -1,0 +1,192 @@
+{
+  "id": "RF-RULE-017",
+  "description": "Channel-restricted rule is ignored on another channel (COUNTER medium 1399)",
+  "status": "placeholder",
+  "tags": ["rule:channel"],
+  "notes": [
+    "Same moment as RF-RULE-016 (Wednesday 12:00 PST) but channel COUNTER",
+    "web_medium lists only WEB → not active → medium regular 1399",
+    "Subtotal 1399 → total 1399"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_rules",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Rules test menu (fake prices)",
+      "taxCategories": [
+        {
+          "id": "prepared_food",
+          "name": "Prepared food",
+          "rateBps": 0
+        }
+      ],
+      "categories": [
+        {
+          "id": "pizza",
+          "name": "Pizza",
+          "sortOrder": 1
+        },
+        {
+          "id": "drinks",
+          "name": "Drinks",
+          "sortOrder": 2
+        }
+      ],
+      "items": [
+        {
+          "id": "pizza_cheese",
+          "categoryId": "pizza",
+          "name": "Cheese Pizza",
+          "kind": "PIZZA",
+          "taxCategoryId": "prepared_food",
+          "variants": [
+            {
+              "id": "medium",
+              "sizeKey": "medium",
+              "name": "Medium 12\"",
+              "priceCents": 1399
+            },
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large 14\"",
+              "priceCents": 1599
+            }
+          ],
+          "modifierGroupIds": ["toppings"]
+        },
+        {
+          "id": "soda_2l",
+          "categoryId": "drinks",
+          "name": "2-Liter Soda",
+          "kind": "STANDARD",
+          "taxCategoryId": "prepared_food",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "2 L",
+              "priceCents": 349
+            }
+          ]
+        }
+      ],
+      "modifierGroups": [
+        {
+          "id": "toppings",
+          "name": "Toppings",
+          "modifierIds": ["pepperoni"],
+          "portionable": true
+        }
+      ],
+      "modifiers": [
+        {
+          "id": "pepperoni",
+          "name": "Pepperoni",
+          "pricesBySize": {
+            "medium": 150,
+            "large": 200
+          },
+          "allowsPortions": true,
+          "countsAsTopping": true
+        }
+      ],
+      "priceRules": [
+        {
+          "id": "late_night",
+          "name": "Late night large",
+          "days": ["FRI", "SAT"],
+          "startTime": "22:00",
+          "endTime": "02:00",
+          "overrides": [
+            {
+              "itemId": "pizza_cheese",
+              "variantId": "large",
+              "priceCents": 999
+            }
+          ]
+        },
+        {
+          "id": "web_medium",
+          "name": "Web medium",
+          "days": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
+          "startTime": "00:00",
+          "endTime": "23:59",
+          "channels": ["WEB"],
+          "overrides": [
+            {
+              "itemId": "pizza_cheese",
+              "variantId": "medium",
+              "priceCents": 1199
+            }
+          ]
+        },
+        {
+          "id": "happy_a",
+          "name": "Happy hour A",
+          "days": ["TUE"],
+          "startTime": "15:00",
+          "endTime": "17:00",
+          "overrides": [
+            {
+              "itemId": "pizza_cheese",
+              "variantId": "large",
+              "priceCents": 1299
+            }
+          ]
+        },
+        {
+          "id": "happy_b",
+          "name": "Happy hour B",
+          "days": ["TUE"],
+          "startTime": "16:00",
+          "endTime": "17:00",
+          "overrides": [
+            {
+              "itemId": "pizza_cheese",
+              "variantId": "large",
+              "priceCents": 1199
+            }
+          ]
+        },
+        {
+          "id": "retired",
+          "name": "Retired deal",
+          "days": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
+          "startTime": "00:00",
+          "endTime": "23:59",
+          "active": false,
+          "overrides": [
+            {
+              "itemId": "pizza_cheese",
+              "variantId": "large",
+              "priceCents": 100
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "context": {
+    "at": "2026-11-11T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1399,
+    "totalCents": 1399
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "id": "RF-FEE-016",
+  "description": "Service fee is computed on the post-discount net, not the gross subtotal",
+  "status": "placeholder",
+  "tags": ["fee:service", "coupon:fixed"],
+  "notes": [
+    "serviceFeeBps 300 = 3%; 2 × large cheese = 3198; SAVE5 (−500, needs ≥ 2500) applies",
+    "Net 3198 − 500 = 2698; 2698 × 3% = 80.94 → 81 (on the gross it would have been 95.94 → 96)",
+    "Total 3198 − 500 + 81 = 2779"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "serviceFeeBps": 300
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      }
+    ],
+    "couponCodes": ["SAVE5"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3198,
+    "discountCents": 500,
+    "feeCents": 81,
+    "totalCents": 2779,
+    "fees": [
+      {
+        "kind": "SERVICE",
+        "cents": 81
+      }
+    ]
+  }
+}

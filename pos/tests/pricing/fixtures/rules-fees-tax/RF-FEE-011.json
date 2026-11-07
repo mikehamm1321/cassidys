@@ -1,0 +1,48 @@
+{
+  "id": "RF-FEE-011",
+  "description": "Taxable delivery fee can be sent to its own tax category (beverage 10%)",
+  "status": "placeholder",
+  "tags": ["fee:delivery-taxable", "tax:per-category"],
+  "notes": [
+    "Saturday 19:00 PST, DELIVERY, zone_a; feeTaxable true; delivery.taxCategoryId beverage",
+    "Rates: prepared_food 8.25%, beverage 10%",
+    "prepared_food: 1599 × 8.25% = 131.9175 → 132",
+    "beverage: only the 300 fee → 300 × 10% = 30",
+    "Tax 132 + 30 = 162; total 1599 + 300 + 162 = 2061"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "delivery": {
+        "feeTaxable": true,
+        "taxCategoryId": "beverage"
+      },
+      "taxRatesBps": {
+        "prepared_food": 825,
+        "beverage": 1000
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "feeCents": 300,
+    "taxCents": 162,
+    "totalCents": 2061
+  }
+}

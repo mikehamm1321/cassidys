@@ -1,0 +1,38 @@
+{
+  "id": "RF-TAX-015",
+  "description": "All rates zero (placeholder default) still reports a zero tax line",
+  "status": "placeholder",
+  "tags": ["tax:zero-rate"],
+  "notes": [
+    "No taxRatesBps patch: every placeholder category is 0 bps",
+    "Large cheese 1599 + can 149 = 1748; tax 0; total 1748"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "c",
+        "itemId": "soda_can",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1748,
+    "taxCents": 0,
+    "totalCents": 1748
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "CORE-ERR-003",
+  "description": "Two bad selections on one line are both reported, in selection order",
+  "status": "placeholder",
+  "tags": ["error:multiple-collected", "error:invalid-action", "error:invalid-portion"],
+  "notes": [
+    "Selection 0: crust_original EXTRA → INVALID_ACTION (crust does not allow extra)",
+    "Selection 1: pepperoni Q1 → INVALID_PORTION (quarters not offered)",
+    "Order follows the modifiers array"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "crust_original",
+            "action": "EXTRA"
+          },
+          {
+            "modifierId": "pepperoni",
+            "portion": "Q1"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_ACTION", "INVALID_PORTION"],
+    "messageIncludes": ["cannot be ordered extra", "Q1 portions are not offered"]
+  }
+}

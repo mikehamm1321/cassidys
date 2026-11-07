@@ -1,0 +1,41 @@
+{
+  "id": "RF-RULE-007",
+  "description": "Lunch price multiplies by quantity: two small cheese at lunch",
+  "status": "placeholder",
+  "tags": ["rule:lunch", "base:quantity"],
+  "notes": [
+    "Tuesday 2026-11-10 12:30 PST is inside the lunch window → unit 799",
+    "Extended 2 × 799 = 1598",
+    "Subtotal 1598; tax 0 → total 1598"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-10T12:30:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "quantity": 2
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1598,
+    "totalCents": 1598,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 799,
+        "extendedCents": 1598
+      }
+    ]
+  }
+}

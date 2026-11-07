@@ -1,0 +1,43 @@
+{
+  "id": "RF-FEE-013",
+  "description": "Service fee 3% on a pickup order (Q-17), untaxed",
+  "status": "placeholder",
+  "tags": ["fee:service"],
+  "notes": [
+    "Saturday 19:00 PST, PICKUP; policies.serviceFeeBps 300 = 3%",
+    "Net food 1599; 1599 × 3% = 47.97 → 48",
+    "Total 1599 + 48 = 1647"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "serviceFeeBps": 300
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "feeCents": 48,
+    "totalCents": 1647,
+    "fees": [
+      {
+        "kind": "SERVICE",
+        "cents": 48
+      }
+    ]
+  }
+}

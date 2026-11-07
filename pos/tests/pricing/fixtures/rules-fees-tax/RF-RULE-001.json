@@ -1,0 +1,49 @@
+{
+  "id": "RF-RULE-001",
+  "description": "Lunch rule inside its window: small cheese with pepperoni on a Tuesday at 12:30",
+  "status": "placeholder",
+  "tags": ["rule:lunch", "action:add"],
+  "notes": [
+    "2026-11-10T12:30-08:00 is Tuesday 12:30 in America/Los_Angeles (PST, offset −8 matches)",
+    "Rule lunch_small runs MON–FRI 11:00–14:00: Tuesday 12:30 is inside → small pizza_cheese base 799 instead of 1099",
+    "Pepperoni on a small is tier A 125; modifiers are not changed by the rule",
+    "Unit 799 + 125 = 924; qty 1 → subtotal 924; tax 0 (placeholder) → total 924"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-10T12:30:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 924,
+    "taxCents": 0,
+    "totalCents": 924,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 924,
+        "extendedCents": 924,
+        "toppingCount": 1
+      }
+    ],
+    "explanationIncludes": ["Build Your Own Pizza $9.24"]
+  }
+}

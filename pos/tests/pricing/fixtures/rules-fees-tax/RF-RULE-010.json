@@ -1,0 +1,61 @@
+{
+  "id": "RF-RULE-010",
+  "description": "Lunch rule applies to both halves of a small half-and-half",
+  "status": "placeholder",
+  "tags": ["rule:lunch", "half:higher-half", "portion:half"],
+  "notes": [
+    "Tuesday 2026-11-10 12:30 PST → lunch window active",
+    "Both halves are pizza_cheese small; each half base is the lunch price 799 → HIGHER_HALF base 799",
+    "Pepperoni on the left half: small tier A 125 × 1/2 = 62.5 → 63 (half-up)",
+    "Mushroom on the right half: 125 × 1/2 = 62.5 → 63",
+    "Unit 799 + 63 + 63 = 925; subtotal 925; tax 0 → total 925",
+    "toppingCount: two half toppings = 0.5 + 0.5 = 1"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-10T12:30:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "halves": {
+          "LEFT": {
+            "itemId": "pizza_cheese",
+            "modifiers": [
+              {
+                "modifierId": "pepperoni"
+              }
+            ]
+          },
+          "RIGHT": {
+            "itemId": "pizza_cheese",
+            "modifiers": [
+              {
+                "modifierId": "mushroom"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 925,
+    "totalCents": 925,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 925,
+        "toppingCount": 1
+      }
+    ]
+  }
+}

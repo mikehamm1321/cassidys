@@ -1,0 +1,40 @@
+{
+  "id": "CORE-MAX-002",
+  "description": "Two crusts on one pizza",
+  "status": "placeholder",
+  "tags": ["error:max-selections"],
+  "notes": [
+    "Placeholder crust group maxSelect 1",
+    "crust_thin + crust_deep_dish = 2 > 1 → MAX_SELECTIONS_EXCEEDED"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "crust_thin"
+          },
+          {
+            "modifierId": "crust_deep_dish"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MAX_SELECTIONS_EXCEEDED"],
+    "messageIncludes": ["Crust allows at most 1 for Build Your Own Pizza"]
+  }
+}

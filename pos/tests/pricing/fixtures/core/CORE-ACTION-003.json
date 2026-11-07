@@ -1,0 +1,35 @@
+{
+  "id": "CORE-ACTION-003",
+  "description": "SUBSTITUTE without saying which included topping is replaced",
+  "status": "placeholder",
+  "tags": ["error:invalid-action", "specialty:substitute-free"],
+  "notes": ["pizza_combination with SUBSTITUTE bacon but no replacesModifierId → INVALID_ACTION"],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "c",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "bacon",
+            "action": "SUBSTITUTE"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_ACTION"],
+    "messageIncludes": ["Say which topping Bacon replaces"]
+  }
+}

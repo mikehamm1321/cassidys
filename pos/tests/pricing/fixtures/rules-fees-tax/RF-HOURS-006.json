@@ -1,0 +1,32 @@
+{
+  "id": "RF-HOURS-006",
+  "description": "Saturday stays open until 23:30: 23:15 is accepted",
+  "status": "placeholder",
+  "tags": ["hours:per-day"],
+  "notes": [
+    "2026-11-07T23:15-08:00 is Saturday 23:15 PST; Saturday 11:00–23:30 → open",
+    "Large cheese 1599 → total 1599"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T23:15:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "totalCents": 1599
+  }
+}

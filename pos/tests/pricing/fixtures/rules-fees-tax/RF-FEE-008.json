@@ -1,0 +1,35 @@
+{
+  "id": "RF-FEE-008",
+  "description": "Pickup never has a delivery fee, even with a zone id in the context",
+  "status": "placeholder",
+  "tags": ["fee:delivery", "fee:pickup-none"],
+  "notes": [
+    "Saturday 19:00 PST, PICKUP, deliveryZoneId zone_a is present but irrelevant",
+    "Large cheese 1599; fees none → total 1599"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "feeCents": 0,
+    "totalCents": 1599,
+    "fees": []
+  }
+}
