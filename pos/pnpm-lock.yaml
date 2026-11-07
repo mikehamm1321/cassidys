@@ -132,7 +132,21 @@ importers:
 
   packages/payments: {}
 
-  packages/pricing: {}
+  packages/pricing:
+    dependencies:
+      '@cassidys/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@cassidys/domain':
+        specifier: workspace:*
+        version: link:../domain
+    devDependencies:
+      '@cassidys/testing':
+        specifier: workspace:*
+        version: link:../testing
+      fast-check:
+        specifier: ^4.0.0
+        version: 4.10.2
 
   packages/printing: {}
 
@@ -144,6 +158,9 @@ importers:
 
   packages/testing:
     dependencies:
+      '@cassidys/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@cassidys/domain':
         specifier: workspace:*
         version: link:../domain

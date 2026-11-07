@@ -15,5 +15,13 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@cassidys/contracts": "workspace:*",
+    "@cassidys/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@cassidys/testing": "workspace:*",
+    "fast-check": "^4.0.0"
   }
 }

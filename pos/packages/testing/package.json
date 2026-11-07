@@ -18,7 +18,8 @@
   },
   "dependencies": {
     "@cassidys/domain": "workspace:*",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "@cassidys/contracts": "workspace:*"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1"
