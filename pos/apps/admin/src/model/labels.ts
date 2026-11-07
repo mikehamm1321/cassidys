@@ -75,7 +75,9 @@ export const FIELD_LABELS: Record<string, string> = {
   numerator: 'numerator',
   denominator: 'denominator',
   portionModes: 'portions offered (Q-02)',
-  halfAndHalfPricing: 'half & half pizza pricing (Q-03)',
+  splitPricing: 'split pizza pricing (Q-03)',
+  partialToppingPricing: 'topping on one section (Q-02)',
+  sectionStyles: 'split styles offered (Q-02)',
   extraCountsAsToppings: '"Extra" counts as (Q-04)',
   doubleCountsAsToppings: '"Double" counts as (Q-04)',
   lightPricing: '"Light" pricing (Q-04)',
@@ -105,7 +107,14 @@ export const COLLECTION_NOUNS: Record<string, string> = {
 };
 
 export const ENUM_LABELS: Record<string, string> = {
-  HIGHER_HALF: 'charge the pricier half',
+  MAX_SECTION:
+    'the most expensive section (each section priced as a whole pizza plus its toppings)',
+  HIGHER_HALF: 'the pricier half, plus toppings on the other half',
+  FLAT_HALF: 'half the whole-pizza price (halves, thirds and quarters alike)',
+  BY_FRACTION: "the section's share (a quarter costs a quarter)",
+  HALVES: 'halves',
+  THIRDS: 'thirds',
+  QUARTERS: 'quarters',
   AVERAGE: 'average the two halves',
   SUM_OF_HALVES: 'add both halves',
   SAME_AS_NORMAL: 'same as normal',

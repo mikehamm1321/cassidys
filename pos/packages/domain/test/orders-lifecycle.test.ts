@@ -144,6 +144,7 @@ describe('fulfillment state machine (M3-T03, BLUEPRINT §8.3)', () => {
           { lineId: 'a', itemId: 'pizza_cheese', variantId: 'large', quantity: 1, modifiers: [] },
         ],
         couponCodes: [],
+        declinedComplimentary: [],
       },
     };
     const s0 = initialOrderState(drafted);

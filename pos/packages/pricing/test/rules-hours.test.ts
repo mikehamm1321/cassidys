@@ -113,7 +113,13 @@ describe('price rules (M2-T10)', () => {
             lineId: 'b',
             itemId: 'pizza_cheese',
             variantId: 'medium',
-            halves: { LEFT: { itemId: 'pizza_veggie' }, RIGHT: { itemId: 'pizza_cheese' } },
+            sections: {
+              style: 'HALVES',
+              parts: [
+                { portion: 'LEFT', itemId: 'pizza_veggie' },
+                { portion: 'RIGHT', itemId: 'pizza_cheese' },
+              ],
+            },
           },
         ],
       }),

@@ -12,7 +12,7 @@
   "menu": {
     "kind": "placeholder",
     "policies": {
-      "halfAndHalfPricing": "SUM_OF_HALVES"
+      "splitPricing": "SUM_OF_HALVES"
     }
   },
   "context": {
@@ -27,13 +27,18 @@
         "itemId": "pizza_cheese",
         "variantId": "xlarge",
         "quantity": 2,
-        "halves": {
-          "LEFT": {
-            "itemId": "pizza_hawaiian"
-          },
-          "RIGHT": {
-            "itemId": "pizza_bbq_chicken"
-          }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_hawaiian"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_bbq_chicken"
+            }
+          ]
         }
       }
     ]

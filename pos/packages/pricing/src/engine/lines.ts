@@ -6,6 +6,7 @@ import type {
   Portion,
   PriceComponent,
   PricedLine,
+  SectionStyle,
 } from '@cassidys/contracts';
 import {
   add,
@@ -25,7 +26,14 @@ import {
   portionPrice,
 } from './portions';
 import { overrideKey, type PriceOverrides } from './rules';
-import { tierRank, type ResolvedHalf, type ResolvedLine, type SelectionsByGroup } from './validate';
+import {
+  tierRank,
+  type ResolvedLine,
+  type ResolvedSection,
+  type SelectionsByGroup,
+} from './validate';
+
+const FRACTION_SYMBOL: Record<SectionStyle, string> = { HALVES: '½', THIRDS: '⅓', QUARTERS: '¼' };
 
 /** Accumulates the pieces of one priced line. */
 interface LineAccumulator {
@@ -54,7 +62,7 @@ export function priceLine(
   let priceRuleName: string | undefined;
   let baseNote: string | undefined;
 
-  if (resolved.halves === undefined) {
+  if (resolved.sections === undefined) {
     const override = overrides.get(overrideKey(item.id, variant.id));
     priceRuleName = override?.ruleName;
     acc.components.push({
@@ -76,53 +84,135 @@ export function priceLine(
       acc,
     );
   } else {
-    const { LEFT, RIGHT } = resolved.halves;
-    itemName = `½ ${LEFT.item.name} / ½ ${RIGHT.item.name}`;
+    const { style, parts } = resolved.sections;
+    const policies = index.menu.policies;
+    const frac = FRACTION_SYMBOL[style];
+    itemName = parts.map((p) => `${frac} ${p.item.name}`).join(' / ');
     kitchenName = `${variant.name} ${itemName}`;
-    baseNote = halfAndHalfNote(LEFT, RIGHT, index.menu.policies, overrides);
-    acc.components.push(halfAndHalfBase(LEFT, RIGHT, variant.name, index.menu.policies, overrides));
-
-    // Whole-pizza choices (crust, sauce, bake…) come from the line item's non-portionable
-    // groups, with defaults. Whole toppings are split into the two halves so each half
-    // prices them against its own recipe (BLUEPRINT §9.5: extras are per half).
     const wholeGroups = index.groupsForItem(item).filter((g) => !g.portionable);
-    priceScope(
-      {
-        item,
-        sizeKey: variant.sizeKey,
-        included: new Set(),
-        selectionsByGroup: pick(resolved.selectionsByGroup, wholeGroups),
-        forcePortion: undefined,
-        applyDefaults: true,
-        groups: wholeGroups,
-      },
-      index,
-      acc,
-    );
-    for (const half of [LEFT, RIGHT]) {
-      const toppingGroups = index.groupsForItem(half.item).filter((g) => g.portionable);
-      const wholeToppings = pick(resolved.selectionsByGroup, toppingGroups);
-      const merged: SelectionsByGroup = new Map();
-      for (const g of toppingGroups) {
-        const combined = [
-          ...(wholeToppings.get(g.id) ?? []),
-          ...(half.selectionsByGroup.get(g.id) ?? []),
-        ];
-        if (combined.length > 0) merged.set(g.id, combined);
-      }
+    const wholeScope = (): void => {
+      // Whole-pizza choices (crust, sauce, bake…) come from the line item's
+      // non-portionable groups, with defaults.
       priceScope(
         {
-          item: half.item,
-          sizeKey: half.variant.sizeKey,
-          included: recipeOf(half.item),
-          selectionsByGroup: merged,
-          forcePortion: half.side,
+          item,
+          sizeKey: variant.sizeKey,
+          included: new Set(),
+          selectionsByGroup: pick(resolved.selectionsByGroup, wholeGroups),
+          forcePortion: undefined,
+          applyDefaults: true,
+          groups: wholeGroups,
+        },
+        index,
+        acc,
+      );
+    };
+    const toppingGroupsOf = (it: MenuItem): MenuModifierGroup[] =>
+      index.groupsForItem(it).filter((g) => g.portionable);
+
+    if (policies.splitPricing === 'MAX_SECTION') {
+      // ADR-0011: each section is priced as a whole pizza of this size plus its
+      // own toppings at the partial price; the pizza costs the dearest section.
+      // Toppings on the whole pizza add the full price on top.
+      const sectionAccs = parts.map((part) => {
+        const a: LineAccumulator = { components: [], kitchen: [], toppingTwelfths: 0 };
+        priceScope(
+          {
+            item: part.item,
+            sizeKey: part.variant.sizeKey,
+            included: recipeOf(part.item),
+            selectionsByGroup: part.selectionsByGroup,
+            forcePortion: part.portion,
+            applyDefaults: false,
+            groups: toppingGroupsOf(part.item),
+          },
+          index,
+          a,
+        );
+        return a;
+      });
+      const bases = parts.map((p) => sectionBase(p, overrides));
+      const totals = parts.map((_, i) =>
+        add(
+          bases[i] ?? cents(0),
+          sum((sectionAccs[i]?.components ?? []).map((c) => cents(c.cents))),
+        ),
+      );
+      let winner = 0;
+      totals.forEach((t, i) => {
+        if (t > (totals[winner] ?? 0)) winner = i;
+      });
+      const top = parts[winner];
+      if (top !== undefined) {
+        const sameItem = parts.every((p) => p.item.id === top.item.id);
+        const tie = totals.every((t) => t === totals[0]);
+        // "priced as the ½ Combination", or "priced as the left half" when every section is the same pizza.
+        const winnerLabel = sameItem ? PORTION_LABEL[top.portion] : `${frac} ${top.item.name}`;
+        const plain = sameItem && tie;
+        acc.components.push({
+          kind: 'BASE',
+          label: `${itemName} (${variant.name}${plain ? '' : `, priced as the ${winnerLabel}`})`,
+          cents: bases[winner] ?? 0,
+        });
+        priceRuleName = overrides.get(overrideKey(top.item.id, top.variant.id))?.ruleName;
+        if (!plain) baseNote = `priced as the most expensive section (${winnerLabel})`;
+      }
+      wholeScope();
+      sectionAccs.forEach((a, i) => {
+        for (const c of a.components) {
+          acc.components.push(
+            i === winner ? c : { ...c, cents: 0, label: `${c.label} (covered by the split price)` },
+          );
+        }
+        acc.kitchen.push(...a.kitchen);
+        acc.toppingTwelfths += a.toppingTwelfths;
+      });
+      const toppingGroups = toppingGroupsOf(item);
+      priceScope(
+        {
+          item,
+          sizeKey: variant.sizeKey,
+          included: new Set(),
+          selectionsByGroup: pick(resolved.selectionsByGroup, toppingGroups),
+          forcePortion: undefined,
           applyDefaults: false,
           groups: toppingGroups,
         },
         index,
         acc,
       );
+    } else {
+      // Earlier options (HIGHER_HALF / AVERAGE / SUM_OF_HALVES), kept for other
+      // operators: whole toppings are split into the sections so each prices
+      // them against its own recipe at the partial price.
+      baseNote = splitNote(parts, policies, overrides);
+      acc.components.push(splitBase(parts, frac, variant.name, policies, overrides));
+      wholeScope();
+      for (const part of parts) {
+        const toppingGroups = toppingGroupsOf(part.item);
+        const wholeToppings = pick(resolved.selectionsByGroup, toppingGroups);
+        const merged: SelectionsByGroup = new Map();
+        for (const g of toppingGroups) {
+          const combined = [
+            ...(wholeToppings.get(g.id) ?? []),
+            ...(part.selectionsByGroup.get(g.id) ?? []),
+          ];
+          if (combined.length > 0) merged.set(g.id, combined);
+        }
+        priceScope(
+          {
+            item: part.item,
+            sizeKey: part.variant.sizeKey,
+            included: recipeOf(part.item),
+            selectionsByGroup: merged,
+            forcePortion: part.portion,
+            applyDefaults: false,
+            groups: toppingGroups,
+          },
+          index,
+          acc,
+        );
+      }
     }
   }
 
@@ -166,62 +256,69 @@ function pick(map: SelectionsByGroup, groups: MenuModifierGroup[]): SelectionsBy
   return out;
 }
 
-/** One-line reason for the half-and-half base price, for order review and the AI agent. */
-function halfAndHalfNote(
-  left: ResolvedHalf,
-  right: ResolvedHalf,
+function sectionBase(part: ResolvedSection, overrides: PriceOverrides): Cents {
+  return cents(
+    overrides.get(overrideKey(part.item.id, part.variant.id))?.priceCents ??
+      part.variant.priceCents,
+  );
+}
+
+/** One-line reason for a split pizza's base price under the earlier options, for order review. */
+function splitNote(
+  parts: readonly ResolvedSection[],
   policies: MenuPolicies,
   overrides: PriceOverrides,
 ): string | undefined {
-  const basePrice = (h: ResolvedHalf): number =>
-    overrides.get(overrideKey(h.item.id, h.variant.id))?.priceCents ?? h.variant.priceCents;
-  switch (policies.halfAndHalfPricing) {
+  const bases = parts.map((p) => sectionBase(p, overrides));
+  switch (policies.splitPricing) {
     case 'HIGHER_HALF':
-      return basePrice(left) === basePrice(right) ? undefined : 'priced as the higher half';
+      return bases.every((b) => b === bases[0]) ? undefined : 'priced as the higher half';
     case 'AVERAGE':
       return 'priced as the average of the two halves';
     case 'SUM_OF_HALVES':
       return 'priced as the sum of the two halves';
+    case 'MAX_SECTION':
+      return undefined;
   }
 }
 
-/** Base price of a half-and-half pizza per policies.halfAndHalfPricing (Q-03). */
-function halfAndHalfBase(
-  left: ResolvedHalf,
-  right: ResolvedHalf,
+/** Base price of a split pizza under the earlier options (HIGHER_HALF / AVERAGE / SUM_OF_HALVES). */
+function splitBase(
+  parts: readonly ResolvedSection[],
+  frac: string,
   sizeName: string,
   policies: MenuPolicies,
   overrides: PriceOverrides,
 ): PriceComponent {
-  const basePrice = (h: ResolvedHalf): Cents =>
-    cents(overrides.get(overrideKey(h.item.id, h.variant.id))?.priceCents ?? h.variant.priceCents);
-  const l = basePrice(left);
-  const r = basePrice(right);
-  const name = `½ ${left.item.name} / ½ ${right.item.name} (${sizeName}`;
-  switch (policies.halfAndHalfPricing) {
-    case 'HIGHER_HALF':
-      return {
-        kind: 'BASE',
-        label: `${name}${l === r ? '' : ', priced as the higher half'})`,
-        cents: Math.max(l, r),
-      };
+  const bases = parts.map((p) => sectionBase(p, overrides));
+  const total = sum(bases);
+  const same = bases.every((b) => b === bases[0]);
+  const name = `${parts.map((p) => `${frac} ${p.item.name}`).join(' / ')} (${sizeName}`;
+  switch (policies.splitPricing) {
     case 'AVERAGE':
       return {
         kind: 'BASE',
         label: `${name}, average of halves)`,
-        cents: applyFactor(add(l, r), 1, 2),
+        cents: applyFactor(total, 1, parts.length),
       };
     case 'SUM_OF_HALVES':
       return {
         kind: 'BASE',
         label: `${name}, sum of halves)`,
-        // One rounding for the pair (not one per half), so ½A + ½A prices as A.
+        // One rounding for the set (not one per section), so ½A + ½A prices as A.
         cents: applyFactor(
-          add(l, r),
+          total,
           policies.halfPortionFactor.numerator,
           policies.halfPortionFactor.denominator,
           'HALF_UP',
         ),
+      };
+    case 'HIGHER_HALF':
+    case 'MAX_SECTION':
+      return {
+        kind: 'BASE',
+        label: `${name}${same ? '' : ', priced as the higher half'})`,
+        cents: cents(Math.max(...bases)),
       };
   }
 }
@@ -231,7 +328,7 @@ interface PriceScope {
   sizeKey: string;
   included: Set<string>;
   selectionsByGroup: SelectionsByGroup;
-  /** Inside a half, every selection is priced as that portion. */
+  /** Inside a section, every selection is priced as that portion. */
   forcePortion: Portion | undefined;
   applyDefaults: boolean;
   groups: MenuModifierGroup[];

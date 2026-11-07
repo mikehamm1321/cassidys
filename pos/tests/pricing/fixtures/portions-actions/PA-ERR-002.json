@@ -6,7 +6,10 @@
   "notes": ["portionModes = WHOLE, LEFT, RIGHT, Q1..Q4; T2 is not listed", "INVALID_PORTION"],
   "menu": {
     "kind": "placeholder",
-    "policies": { "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"] }
+    "policies": {
+      "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"],
+      "partialToppingPricing": "BY_FRACTION"
+    }
   },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
@@ -19,9 +22,17 @@
         "lineId": "t",
         "itemId": "pizza_cheese",
         "variantId": "large",
-        "modifiers": [{ "modifierId": "pepperoni", "portion": "T2" }]
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "T2"
+          }
+        ]
       }
     ]
   },
-  "expected": { "ok": false, "errorCodes": ["INVALID_PORTION"] }
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_PORTION"]
+  }
 }

@@ -11,7 +11,10 @@
   ],
   "menu": {
     "kind": "placeholder",
-    "policies": { "portionModes": ["WHOLE", "LEFT", "RIGHT", "T1", "T2", "T3"] }
+    "policies": {
+      "portionModes": ["WHOLE", "LEFT", "RIGHT", "T1", "T2", "T3"],
+      "partialToppingPricing": "BY_FRACTION"
+    }
   },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
@@ -24,19 +27,34 @@
         "lineId": "s",
         "itemId": "pizza_cheese",
         "variantId": "small",
-        "modifiers": [{ "modifierId": "pepperoni", "portion": "T1" }]
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "T1"
+          }
+        ]
       },
       {
         "lineId": "m",
         "itemId": "pizza_cheese",
         "variantId": "medium",
-        "modifiers": [{ "modifierId": "pepperoni", "portion": "T2" }]
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "T2"
+          }
+        ]
       },
       {
         "lineId": "x",
         "itemId": "pizza_cheese",
         "variantId": "xlarge",
-        "modifiers": [{ "modifierId": "pepperoni", "portion": "T3" }]
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "T3"
+          }
+        ]
       }
     ]
   },
@@ -45,9 +63,18 @@
     "subtotalCents": 4572,
     "totalCents": 4572,
     "lines": [
-      { "lineId": "s", "unitCents": 1141 },
-      { "lineId": "m", "unitCents": 1449 },
-      { "lineId": "x", "unitCents": 1982 }
+      {
+        "lineId": "s",
+        "unitCents": 1141
+      },
+      {
+        "lineId": "m",
+        "unitCents": 1449
+      },
+      {
+        "lineId": "x",
+        "unitCents": 1982
+      }
     ]
   }
 }

@@ -5,6 +5,7 @@ import {
   MenuIdSchema,
   ModifierActionSchema,
   PortionSchema,
+  SectionStyleSchema,
 } from './menu';
 
 /**
@@ -23,21 +24,30 @@ export const CartModifierSchema = z.object({
 });
 export type CartModifier = z.infer<typeof CartModifierSchema>;
 
-/** One side of a half-and-half pizza: which pizza (specialty or custom) and its own toppings. */
-export const CartHalfSchema = z.object({
+/** One section of a split pizza (ADR-0011): which pizza (specialty or custom) and its own toppings. */
+export const CartSectionSchema = z.object({
+  portion: PortionSchema.exclude(['WHOLE']),
   itemId: MenuIdSchema,
   modifiers: z.array(CartModifierSchema).default([]),
 });
+export type CartSection = z.infer<typeof CartSectionSchema>;
+
+export const CartSectionsSchema = z.object({
+  style: SectionStyleSchema,
+  /** One entry per portion of the style (2, 3 or 4), in any order. */
+  parts: z.array(CartSectionSchema).min(2).max(4),
+});
+export type CartSections = z.infer<typeof CartSectionsSchema>;
 
 export const CartLineSchema = z.object({
   lineId: z.string().min(1).max(64).optional(),
   itemId: MenuIdSchema,
   variantId: MenuIdSchema,
   quantity: z.number().int().min(1).max(99).default(1),
-  /** Whole-pizza / standard-item modifiers; for half-and-half these apply to the WHOLE. */
+  /** Whole-pizza / standard-item modifiers; on a split pizza these cover the whole. */
   modifiers: z.array(CartModifierSchema).default([]),
-  /** Present only for half-and-half pizzas; both halves share the line's variant (size). */
-  halves: z.object({ LEFT: CartHalfSchema, RIGHT: CartHalfSchema }).optional(),
+  /** Present only for split pizzas; every section shares the line's variant (size). */
+  sections: CartSectionsSchema.optional(),
   /** Combo membership: which combo instance and slot this line fills. */
   combo: z
     .object({ comboId: MenuIdSchema, instance: z.string().min(1), slotId: MenuIdSchema })
@@ -49,6 +59,8 @@ export type CartLine = z.infer<typeof CartLineSchema>;
 export const CartSchema = z.object({
   lines: z.array(CartLineSchema).max(200),
   couponCodes: z.array(z.string().min(1)).max(5).default([]),
+  /** Complimentary rules the customer turned down ("no ranch"). */
+  declinedComplimentary: z.array(MenuIdSchema).default([]),
   /** Manual discount entered by staff; needs a manager above the policy threshold. */
   manualDiscount: z
     .discriminatedUnion('kind', [

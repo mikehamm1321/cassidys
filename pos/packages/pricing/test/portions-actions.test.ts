@@ -151,7 +151,7 @@ describe('portions (M2-T04)', () => {
     ]);
   });
 
-  it('offers quarters and thirds only when the policy enables them, priced proportionally', () => {
+  it('offers quarters and thirds only when the policy enables them, priced proportionally under BY_FRACTION', () => {
     const off = pizza([{ modifierId: 'pepperoni', portion: 'Q1' }]);
     expect(errorsOf(off)).toEqual([
       {
@@ -161,6 +161,7 @@ describe('portions (M2-T04)', () => {
     ]);
 
     const quarters = menu({
+      partialToppingPricing: 'BY_FRACTION',
       portionModes: ['WHOLE', 'LEFT', 'RIGHT', 'Q1', 'Q2', 'Q3', 'Q4', 'T1', 'T2', 'T3'],
     });
     expect(toppingsCents(ok(pizza([{ modifierId: 'pepperoni', portion: 'Q1' }], quarters)))).toBe(
@@ -186,6 +187,7 @@ describe('portions (M2-T04)', () => {
 
   it('full price per half (Q-02 alternative) scales smaller portions from the half', () => {
     const full = menu({
+      partialToppingPricing: 'BY_FRACTION',
       halfPortionFactor: { numerator: 1, denominator: 1 },
       portionModes: ['WHOLE', 'LEFT', 'RIGHT', 'Q1', 'Q2', 'Q3', 'Q4'],
     });

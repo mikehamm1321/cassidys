@@ -8,7 +8,13 @@
     "LEFT half SUBSTITUTE chicken (tier B) for pepperoni (tier A) is a step up → INVALID_ACTION",
     "No total is produced"
   ],
-  "menu": { "kind": "placeholder", "policies": { "substitutionHigherTier": "NOT_ALLOWED" } },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "substitutionHigherTier": "NOT_ALLOWED",
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -20,14 +26,25 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "large",
-        "halves": {
-          "LEFT": {
-            "itemId": "pizza_combination",
-            "modifiers": [
-              { "modifierId": "chicken", "action": "SUBSTITUTE", "replacesModifierId": "pepperoni" }
-            ]
-          },
-          "RIGHT": { "itemId": "pizza_cheese" }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination",
+              "modifiers": [
+                {
+                  "modifierId": "chicken",
+                  "action": "SUBSTITUTE",
+                  "replacesModifierId": "pepperoni"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
         }
       }
     ]

@@ -9,7 +9,10 @@
     "Order follows the modifiers array"
   ],
   "menu": {
-    "kind": "placeholder"
+    "kind": "placeholder",
+    "policies": {
+      "partialToppingPricing": "BY_FRACTION"
+    }
   },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",

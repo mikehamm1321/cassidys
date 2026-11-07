@@ -42,17 +42,20 @@ export const PORTION_LABEL: Record<Portion, string> = {
 };
 
 /**
- * Price of one portion of a topping (BLUEPRINT §9.3, Q-02).
- * A half costs `whole × halfPortionFactor`. Smaller portions scale
- * proportionally from the half: `whole × fraction × (halfFactor ÷ ½)`, so the
- * default ½ gives ¼ for a quarter, while an owner who charges full price per
- * half (1/1) gets half price per quarter. Rounded half-up to the cent.
+ * Price of one portion of a topping (BLUEPRINT §9.3, Q-02, ADR-0011).
+ * FLAT_HALF (Cassidy's): any section topping costs `whole × halfPortionFactor`,
+ * whether it sits on a half, a third or a quarter. BY_FRACTION: smaller
+ * portions scale from the half, so the default ½ gives ¼ for a quarter.
+ * Rounded half-up to the cent.
  */
 export function portionPrice(wholeCents: number, portion: Portion, policies: MenuPolicies): Cents {
   const whole = cents(wholeCents);
   if (portion === 'WHOLE') return whole;
-  const { num, den } = PORTION_FRACTION[portion];
   const { numerator, denominator } = policies.halfPortionFactor;
+  if (policies.partialToppingPricing === 'FLAT_HALF') {
+    return applyFactor(whole, numerator, denominator, 'HALF_UP');
+  }
+  const { num, den } = PORTION_FRACTION[portion];
   return applyFactor(whole, num * 2 * numerator, den * denominator, 'HALF_UP');
 }
 

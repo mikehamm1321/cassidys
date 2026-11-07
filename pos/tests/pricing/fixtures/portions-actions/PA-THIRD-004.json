@@ -14,7 +14,10 @@
   ],
   "menu": {
     "kind": "placeholder",
-    "policies": { "portionModes": ["WHOLE", "LEFT", "RIGHT", "T1", "T2", "T3"] }
+    "policies": {
+      "portionModes": ["WHOLE", "LEFT", "RIGHT", "T1", "T2", "T3"],
+      "partialToppingPricing": "BY_FRACTION"
+    }
   },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
@@ -28,8 +31,14 @@
         "itemId": "pizza_cheese",
         "variantId": "large",
         "modifiers": [
-          { "modifierId": "chicken", "portion": "T1" },
-          { "modifierId": "artichoke", "portion": "T2" }
+          {
+            "modifierId": "chicken",
+            "portion": "T1"
+          },
+          {
+            "modifierId": "artichoke",
+            "portion": "T2"
+          }
         ]
       },
       {
@@ -37,8 +46,14 @@
         "itemId": "pizza_cheese",
         "variantId": "xlarge",
         "modifiers": [
-          { "modifierId": "artichoke", "portion": "T1" },
-          { "modifierId": "feta", "portion": "T2" }
+          {
+            "modifierId": "artichoke",
+            "portion": "T1"
+          },
+          {
+            "modifierId": "feta",
+            "portion": "T2"
+          }
         ]
       }
     ]
@@ -48,8 +63,14 @@
     "subtotalCents": 3931,
     "totalCents": 3931,
     "lines": [
-      { "lineId": "l", "unitCents": 1799 },
-      { "lineId": "x", "unitCents": 2132 }
+      {
+        "lineId": "l",
+        "unitCents": 1799
+      },
+      {
+        "lineId": "x",
+        "unitCents": 2132
+      }
     ]
   }
 }

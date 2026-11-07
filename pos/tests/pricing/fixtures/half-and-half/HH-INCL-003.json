@@ -10,7 +10,12 @@
     "toppingCount: 0.5 + 0.5 = 1",
     "Subtotal 2499 + 125 + 125 = 2749; placeholder tax 0 → total 2749"
   ],
-  "menu": { "kind": "placeholder" },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -22,11 +27,27 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "xlarge",
-        "halves": {
-          "LEFT": { "itemId": "pizza_combination" },
-          "RIGHT": { "itemId": "pizza_hawaiian" }
-        },
-        "modifiers": [{ "modifierId": "bacon" }, { "modifierId": "mushroom" }]
+        "modifiers": [
+          {
+            "modifierId": "bacon"
+          },
+          {
+            "modifierId": "mushroom"
+          }
+        ],
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_hawaiian"
+            }
+          ]
+        }
       }
     ]
   },
@@ -35,6 +56,12 @@
     "subtotalCents": 2749,
     "taxCents": 0,
     "totalCents": 2749,
-    "lines": [{ "lineId": "h", "unitCents": 2749, "toppingCount": 1 }]
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 2749,
+        "toppingCount": 1
+      }
+    ]
   }
 }

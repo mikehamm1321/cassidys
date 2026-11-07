@@ -1,0 +1,47 @@
+{
+  "id": "CAS-ONE-003",
+  "description": "Medium one-topping pizza (§3.3): $19.29",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:base", "action:add", "tax:half-up"],
+  "notes": [
+    "Medium cheese 1679 + pepperoni add-on 250 = 1929 (§3.3 printed One Topping row)",
+    "Tax 9.75%: 1929 × 0.0975 = 188.0775 → 188; total 2117"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1929,
+    "taxCents": 188,
+    "totalCents": 2117,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1929,
+        "toppingCount": 1
+      }
+    ]
+  }
+}

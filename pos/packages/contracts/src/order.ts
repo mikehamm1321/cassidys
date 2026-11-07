@@ -220,7 +220,7 @@ export type OrderSummary = z.infer<typeof OrderSummarySchema>;
 export const CreateOrderRequestSchema = z.object({
   channel: ChannelSchema,
   fulfillment: FulfillmentSchema,
-  cart: CartSchema.default({ lines: [], couponCodes: [] }),
+  cart: CartSchema.default({ lines: [], couponCodes: [], declinedComplimentary: [] }),
   /** Device time of the action; the hub records its own time as well. */
   occurredAt: IsoDateTime.optional(),
   /** Pin a menu version (re-keying an order from another system); default: latest published. */

@@ -131,6 +131,7 @@ describe('validation', () => {
           { lineId: 'l1', itemId: 'soda_can', variantId: 'regular', quantity: 1, modifiers: [] },
         ],
         couponCodes: [],
+        declinedComplimentary: [],
       },
     };
     fc.assert(

@@ -7,7 +7,12 @@
     "RIGHT half has side_ranch, which belongs to the wing extras group, not to any pizza group → MODIFIER_NOT_ALLOWED",
     "No total is produced"
   ],
-  "menu": { "kind": "placeholder" },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -19,9 +24,23 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "large",
-        "halves": {
-          "LEFT": { "itemId": "pizza_combination" },
-          "RIGHT": { "itemId": "pizza_cheese", "modifiers": [{ "modifierId": "side_ranch" }] }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "side_ranch"
+                }
+              ]
+            }
+          ]
         }
       }
     ]

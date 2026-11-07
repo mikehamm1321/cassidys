@@ -1,5 +1,5 @@
 import { systemClock, systemIdGen } from '@cassidys/domain';
-import { placeholderMenu } from '@cassidys/testing';
+import { cassidysMenu } from '@cassidys/testing';
 import { assertDevDatabase, createDb } from '../src/db';
 import { MenuStore } from '../src/menu/store';
 import { hashPin, newPairingCode, tokenHash } from '../src/staff/crypto';
@@ -7,8 +7,8 @@ import { StaffStore } from '../src/staff/store';
 
 /**
  * pnpm db:seed — development data: the location named by LOCATION_ID (as a
- * slug) and the PLACEHOLDER menu published as version 1 (or the next version
- * if the draft changed). Never run against the shop hub; the real menu
+ * slug) and Cassidy's owner-supplied menu (packages/testing cassidysMenu)
+ * published as version 1 (or the next version if the draft changed). Never run against the shop hub; the real menu
  * arrives through the owner's CSV import (M0-T04) and the admin editor.
  */
 async function main(): Promise<number> {
@@ -46,7 +46,7 @@ async function main(): Promise<number> {
 
     const store = new MenuStore(db, systemClock, systemIdGen);
     const draft = await store.getDraft(location.id);
-    const document = placeholderMenu(location.id);
+    const document = cassidysMenu(location.id);
     const latest = await store.getLatestPublished(location.id);
     if (draft !== undefined && latest?.document.status === 'verified') {
       process.stdout.write('a verified menu is published; not overwriting with the placeholder\n');
@@ -57,10 +57,10 @@ async function main(): Promise<number> {
       updatedBy: null,
     });
     const published = await store.publish(location.id, {
-      notes: 'placeholder menu (pnpm db:seed)',
+      notes: "Cassidy's menu as supplied 2026-11-07 (pnpm db:seed)",
     });
     process.stdout.write(
-      `published placeholder menu v${published.version} (${published.id}) for ${slug}\n`,
+      `published Cassidy's menu v${published.version} (${published.id}) for ${slug}\n`,
     );
 
     // Dev staff (PINs are placeholders for the dev database only) and a pairing code.

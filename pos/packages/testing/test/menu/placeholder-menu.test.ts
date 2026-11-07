@@ -214,7 +214,7 @@ describe('placeholderMenu', () => {
 
   it('leaves policies at the schema defaults and tax at 0 bps', () => {
     expect(placeholderMenuInput().policies).toBeUndefined();
-    expect(menu.policies.halfAndHalfPricing).toBe('HIGHER_HALF');
+    expect(menu.policies.splitPricing).toBe('MAX_SECTION');
     expect(menu.policies.halfPortionFactor).toEqual({ numerator: 1, denominator: 2 });
     for (const t of menu.taxCategories) expect(t.rateBps, t.id).toBe(0);
   });

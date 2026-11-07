@@ -4,7 +4,12 @@
   "status": "placeholder",
   "tags": ["error:half-and-half", "error:invalid-portion"],
   "notes": ["LEFT half pepperoni with portion LEFT → INVALID_PORTION", "No total is produced"],
-  "menu": { "kind": "placeholder" },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -16,12 +21,24 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "large",
-        "halves": {
-          "LEFT": {
-            "itemId": "pizza_cheese",
-            "modifiers": [{ "modifierId": "pepperoni", "portion": "LEFT" }]
-          },
-          "RIGHT": { "itemId": "pizza_combination" }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni",
+                  "portion": "LEFT"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_combination"
+            }
+          ]
         }
       }
     ]

@@ -1,0 +1,39 @@
+{
+  "id": "CAS-BASE-003",
+  "description": "Medium cheese pizza (§3.2)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:base", "base:variant", "tax:half-up"],
+  "notes": ["Medium cheese 1679 (§3.2)", "Tax 9.75%: 1679 × 0.0975 = 163.7025 → 164; total 1843"],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1679,
+    "taxCents": 164,
+    "totalCents": 1843,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1679,
+        "toppingCount": 0
+      }
+    ]
+  }
+}

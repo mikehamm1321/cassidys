@@ -1,0 +1,41 @@
+{
+  "id": "CAS-SPEC-003",
+  "description": "Personal Combination (§3.5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:specialty"],
+  "notes": [
+    "Combination personal 1099 (§3.5)",
+    "Tax 9.75%: 1099 × 0.0975 = 107.1525 → 107; total 1206"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_combination",
+        "variantId": "personal"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1099,
+    "taxCents": 107,
+    "totalCents": 1206,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1099
+      }
+    ]
+  }
+}

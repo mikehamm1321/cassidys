@@ -37,8 +37,16 @@ describe('monotonicity', () => {
             .map(([line, q]) => ({ fx, ctx, line, q })),
         ),
         ({ fx, ctx, line, q }) => {
-          const one: Cart = { lines: withLineIds([{ ...line, quantity: 1 }]), couponCodes: [] };
-          const many: Cart = { lines: withLineIds([{ ...line, quantity: q }]), couponCodes: [] };
+          const one: Cart = {
+            lines: withLineIds([{ ...line, quantity: 1 }]),
+            couponCodes: [],
+            declinedComplimentary: [],
+          };
+          const many: Cart = {
+            lines: withLineIds([{ ...line, quantity: q }]),
+            couponCodes: [],
+            declinedComplimentary: [],
+          };
           const a = expectOk(price(one, fx.menu, ctx));
           const b = expectOk(price(many, fx.menu, ctx));
           const unit = a.lines[0]?.unitCents ?? NaN;
@@ -81,10 +89,15 @@ describe('monotonicity', () => {
             portion: 'WHOLE',
             quantity: 1,
           };
-          const before: Cart = { lines: withLineIds([line]), couponCodes: [] };
+          const before: Cart = {
+            lines: withLineIds([line]),
+            couponCodes: [],
+            declinedComplimentary: [],
+          };
           const after: Cart = {
             lines: withLineIds([{ ...line, modifiers: [...line.modifiers, extra] }]),
             couponCodes: [],
+            declinedComplimentary: [],
           };
           const a = expectOk(price(before, fx.menu, ctx));
           const b = expectOk(price(after, fx.menu, ctx));
@@ -129,7 +142,7 @@ describe('monotonicity', () => {
         ({ fx, ctx, cart }) => {
           const withDiscounts = expectOk(price(cart, fx.menu, ctx));
           const noCoupons = expectOk(price({ ...cart, couponCodes: [] }, fx.menu, ctx));
-          const bare: Cart = { lines: cart.lines, couponCodes: [] };
+          const bare: Cart = { lines: cart.lines, couponCodes: [], declinedComplimentary: [] };
           const nothing = expectOk(price(bare, fx.menu, ctx));
           expect(noCoupons.totalCents).toBeGreaterThanOrEqual(withDiscounts.totalCents);
           expect(nothing.totalCents).toBeGreaterThanOrEqual(noCoupons.totalCents);

@@ -13,7 +13,7 @@ import { context, expectOk } from './arbitraries';
 const RUNS = { numRuns: 1_000 } as const;
 const ctx = context();
 
-type HalfPolicy = MenuPolicies['halfAndHalfPricing'];
+type HalfPolicy = MenuPolicies['splitPricing'];
 const POLICIES: readonly HalfPolicy[] = ['HIGHER_HALF', 'AVERAGE', 'SUM_OF_HALVES'];
 
 interface Scenario {
@@ -59,7 +59,7 @@ function menuFor(s: Scenario): MenuDocument {
       groups: ['crust', 'toppings'],
       recipe: ['pepperoni'],
     })
-    .policies({ halfAndHalfPricing: s.policy, halfPortionFactor: s.factor })
+    .policies({ splitPricing: s.policy, halfPortionFactor: s.factor })
     .build();
 }
 
@@ -72,13 +72,17 @@ function halfAndHalf(left: string, right: string, variantId = 'shared'): Cart {
         variantId,
         quantity: 1,
         modifiers: [],
-        halves: {
-          LEFT: { itemId: left, modifiers: [] },
-          RIGHT: { itemId: right, modifiers: [] },
+        sections: {
+          style: 'HALVES',
+          parts: [
+            { portion: 'LEFT', itemId: left, modifiers: [] },
+            { portion: 'RIGHT', itemId: right, modifiers: [] },
+          ],
         },
       },
     ],
     couponCodes: [],
+    declinedComplimentary: [],
   };
 }
 
@@ -86,6 +90,7 @@ function alone(itemId: string, variantId = 'shared'): Cart {
   return {
     lines: [{ lineId: 'one', itemId, variantId, quantity: 1, modifiers: [] }],
     couponCodes: [],
+    declinedComplimentary: [],
   };
 }
 

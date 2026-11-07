@@ -1,4 +1,4 @@
-import { PortionSchema, type MenuPolicies } from '@cassidys/contracts';
+import { PortionSchema, SectionStyleSchema, type MenuPolicies } from '@cassidys/contracts';
 import { enumOptions } from '../../model/edit';
 import { rowDomId } from '../../model/issues';
 import { enumLabel } from '../../model/labels';
@@ -13,7 +13,12 @@ import {
 import type { SectionProps } from './types';
 
 const PORTION_OPTIONS = enumOptions(PortionSchema.options, (p) => p);
-const HALF_OPTIONS = enumOptions(['HIGHER_HALF', 'AVERAGE', 'SUM_OF_HALVES'], enumLabel);
+const SPLIT_OPTIONS = enumOptions(
+  ['MAX_SECTION', 'HIGHER_HALF', 'AVERAGE', 'SUM_OF_HALVES'],
+  enumLabel,
+);
+const PARTIAL_OPTIONS = enumOptions(['FLAT_HALF', 'BY_FRACTION'], enumLabel);
+const STYLE_OPTIONS = enumOptions(SectionStyleSchema.options, enumLabel);
 const LIGHT_OPTIONS = enumOptions(['SAME_AS_NORMAL', 'FREE'], enumLabel);
 const SUB_LOWER_OPTIONS = enumOptions(['FREE', 'FULL_PRICE'], enumLabel);
 const SUB_HIGHER_OPTIONS = enumOptions(
@@ -76,15 +81,41 @@ export function PoliciesSection({ doc, onChange, issues }: SectionProps) {
         hint="WHOLE, LEFT and RIGHT are the usual three. Q1–Q4 are quarters, T1–T3 thirds."
       />
 
-      <h3>Half &amp; half pizzas (Q-03)</h3>
+      <h3>Split pizzas: halves, thirds, quarters (Q-02, Q-03)</h3>
+      <MultiPick
+        label="Split styles offered"
+        options={STYLE_OPTIONS}
+        selected={p.sectionStyles}
+        onChange={(ids) => {
+          set({
+            sectionStyles: ids.filter(
+              (id): id is MenuPolicies['sectionStyles'][number] =>
+                SectionStyleSchema.safeParse(id).success,
+            ),
+          });
+        }}
+        hint="A pizza uses one style; Personal sizes can refuse splitting on the size itself."
+      />
       <SelectField
-        label="When the two halves are different specialties, charge"
-        value={p.halfAndHalfPricing}
-        options={HALF_OPTIONS}
+        label="A split pizza's price is"
+        value={p.splitPricing}
+        options={SPLIT_OPTIONS}
         onChange={(v) => {
           set({
-            halfAndHalfPricing: pick(['HIGHER_HALF', 'AVERAGE', 'SUM_OF_HALVES'], v, 'HIGHER_HALF'),
+            splitPricing: pick(
+              ['MAX_SECTION', 'HIGHER_HALF', 'AVERAGE', 'SUM_OF_HALVES'],
+              v,
+              'MAX_SECTION',
+            ),
           });
+        }}
+      />
+      <SelectField
+        label="A topping on one section costs"
+        value={p.partialToppingPricing}
+        options={PARTIAL_OPTIONS}
+        onChange={(v) => {
+          set({ partialToppingPricing: pick(['FLAT_HALF', 'BY_FRACTION'], v, 'FLAT_HALF') });
         }}
       />
 

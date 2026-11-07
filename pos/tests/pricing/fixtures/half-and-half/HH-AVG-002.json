@@ -9,7 +9,12 @@
     "toppingCount 0",
     "Subtotal 1324; placeholder tax 0 → total 1324"
   ],
-  "menu": { "kind": "placeholder", "policies": { "halfAndHalfPricing": "AVERAGE" } },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "AVERAGE"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -21,9 +26,18 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "small",
-        "halves": {
-          "LEFT": { "itemId": "pizza_hawaiian" },
-          "RIGHT": { "itemId": "pizza_margherita" }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_hawaiian"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_margherita"
+            }
+          ]
         }
       }
     ]
@@ -33,6 +47,12 @@
     "subtotalCents": 1324,
     "taxCents": 0,
     "totalCents": 1324,
-    "lines": [{ "lineId": "h", "unitCents": 1324, "toppingCount": 0 }]
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1324,
+        "toppingCount": 0
+      }
+    ]
   }
 }

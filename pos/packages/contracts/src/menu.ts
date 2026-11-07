@@ -39,6 +39,16 @@ export const PortionSchema = z.enum([
   'T3',
 ]);
 export type Portion = z.infer<typeof PortionSchema>;
+
+/** How a pizza is split (ADR-0011): one style per pizza, never mixed. */
+export const SectionStyleSchema = z.enum(['HALVES', 'THIRDS', 'QUARTERS']);
+export type SectionStyle = z.infer<typeof SectionStyleSchema>;
+/** The portions each style is made of. */
+export const SECTION_PORTIONS: Readonly<Record<SectionStyle, readonly Portion[]>> = {
+  HALVES: ['LEFT', 'RIGHT'],
+  THIRDS: ['T1', 'T2', 'T3'],
+  QUARTERS: ['Q1', 'Q2', 'Q3', 'Q4'],
+};
 export const ModifierActionSchema = z.enum([
   'ADD',
   'REMOVE',
@@ -77,6 +87,8 @@ export const VariantSchema = z.object({
   name: z.string().min(1),
   priceCents: CentsSchema,
   sortOrder: z.number().int().default(0),
+  /** False for sizes sold whole only (Cassidy's Personal pizzas; ADR-0011). */
+  allowsSections: z.boolean().default(true),
 });
 
 export const ItemKindSchema = z.enum(['PIZZA', 'STANDARD']);
@@ -122,6 +134,8 @@ export const ModifierSchema = z.object({
   /** Price per size key; falls back to `defaultPriceCents`. */
   pricesBySize: z.record(MenuIdSchema, CentsSchema).default({}),
   defaultPriceCents: CentsSchema.default(0),
+  /** Sizes this modifier is offered on (Cassidy's: strawberries are Large only); omitted = every size. */
+  sizeKeys: z.array(MenuIdSchema).optional(),
   allowsPortions: z.boolean().default(false),
   allowsExtra: z.boolean().default(true),
   /** Counts toward "N-topping" pricing models (Q-04). */
@@ -179,7 +193,7 @@ export const CouponTypeSchema = z.enum([
 ]);
 export type CouponType = z.infer<typeof CouponTypeSchema>;
 
-const ItemSelectorSchema = z.object({
+export const ItemSelectorSchema = z.object({
   itemIds: z.array(MenuIdSchema).default([]),
   categoryIds: z.array(MenuIdSchema).default([]),
   /** Optional size filter, e.g. a deal only on medium pizzas. Empty = any size. */
@@ -280,8 +294,14 @@ export const PoliciesSchema = z.object({
     .default({ numerator: 1, denominator: 2 }),
   /** Q-02: which portions the builder offers. */
   portionModes: z.array(PortionSchema).default(['WHOLE', 'LEFT', 'RIGHT']),
-  /** Q-03. */
-  halfAndHalfPricing: z.enum(['HIGHER_HALF', 'AVERAGE', 'SUM_OF_HALVES']).default('HIGHER_HALF'),
+  /** Q-03 / ADR-0011: how a split pizza's base is priced. MAX_SECTION is Cassidy's rule. */
+  splitPricing: z
+    .enum(['MAX_SECTION', 'HIGHER_HALF', 'AVERAGE', 'SUM_OF_HALVES'])
+    .default('MAX_SECTION'),
+  /** Q-02 / ADR-0011: a topping on any section costs whole × halfPortionFactor (FLAT_HALF), or scales with the section (BY_FRACTION). */
+  partialToppingPricing: z.enum(['FLAT_HALF', 'BY_FRACTION']).default('FLAT_HALF'),
+  /** Q-02: which split styles the builder offers. */
+  sectionStyles: z.array(SectionStyleSchema).default(['HALVES', 'THIRDS', 'QUARTERS']),
   /** Q-04: EXTRA adds one more portion price; DOUBLE two. */
   extraCountsAsToppings: z.number().int().min(1).default(1),
   doubleCountsAsToppings: z.number().int().min(1).default(2),
@@ -309,6 +329,26 @@ export const PoliciesSchema = z.object({
 
 // ---- the document --------------------------------------------------------------
 
+/**
+ * Something given away with an order (owner rule §5: free ranch). PER_ORDER
+ * grants once when any line matches; PER_UNIT grants per unit of each matching
+ * line. The quote reports the total and the reasons; the ticket prints it.
+ */
+export const ComplimentaryGrantSchema = z.object({
+  kind: z.enum(['PER_ORDER', 'PER_UNIT']),
+  selector: ItemSelectorSchema,
+  quantity: z.number().int().min(1),
+});
+export const ComplimentaryRuleSchema = z.object({
+  id: MenuIdSchema,
+  /** What is given, as printed ("Ranch"). */
+  label: z.string().min(1),
+  /** The side item it corresponds to, when it is also sold. */
+  itemId: MenuIdSchema.optional(),
+  grants: z.array(ComplimentaryGrantSchema).min(1),
+});
+export type ComplimentaryRule = z.infer<typeof ComplimentaryRuleSchema>;
+
 export const MenuDocumentSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -325,6 +365,8 @@ export const MenuDocumentSchema = z
     modifiers: z.array(ModifierSchema),
     combos: z.array(ComboSchema).default([]),
     coupons: z.array(CouponSchema).default([]),
+    /** Free items that come with an order (owner rule §5). */
+    complimentary: z.array(ComplimentaryRuleSchema).default([]),
     priceRules: z.array(PriceRuleSchema).default([]),
     hours: HoursSchema.prefault({}),
     delivery: DeliverySchema.default({ zones: [], feeTaxable: false }),

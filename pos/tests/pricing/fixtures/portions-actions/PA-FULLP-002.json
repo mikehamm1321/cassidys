@@ -11,8 +11,12 @@
   "menu": {
     "kind": "placeholder",
     "policies": {
-      "halfPortionFactor": { "numerator": 1, "denominator": 1 },
-      "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"]
+      "halfPortionFactor": {
+        "numerator": 1,
+        "denominator": 1
+      },
+      "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"],
+      "partialToppingPricing": "BY_FRACTION"
     }
   },
   "context": {
@@ -26,7 +30,12 @@
         "lineId": "q",
         "itemId": "pizza_cheese",
         "variantId": "large",
-        "modifiers": [{ "modifierId": "pepperoni", "portion": "Q1" }]
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "Q1"
+          }
+        ]
       }
     ]
   },
@@ -34,6 +43,12 @@
     "ok": true,
     "subtotalCents": 1699,
     "totalCents": 1699,
-    "lines": [{ "lineId": "q", "unitCents": 1699, "toppingCount": 0.25 }]
+    "lines": [
+      {
+        "lineId": "q",
+        "unitCents": 1699,
+        "toppingCount": 0.25
+      }
+    ]
   }
 }

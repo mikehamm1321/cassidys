@@ -194,7 +194,14 @@ describe('changes and publishing', () => {
       id: 'garlic_knots',
       name: 'Garlic Knots',
       variants: [
-        { id: 'regular', sizeKey: 'regular', name: 'Regular', priceCents: 549, sortOrder: 0 },
+        {
+          id: 'regular',
+          sizeKey: 'regular',
+          name: 'Regular',
+          priceCents: 549,
+          sortOrder: 0,
+          allowsSections: true,
+        },
       ],
     });
     hub.withDraft(draft, 3).withPublished(smallMenu(), 2).install();

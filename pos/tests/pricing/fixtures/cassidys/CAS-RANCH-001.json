@@ -1,0 +1,49 @@
+{
+  "id": "CAS-RANCH-001",
+  "description": "2 Large + 1 Personal = 1 free ranch (§5 example)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["complimentary:order"],
+  "notes": [
+    "Any pizza, however many: 1 for the whole order",
+    "Subtotal 2 × 2189 + 719 = 5097",
+    "Tax 9.75%: 5097 × 0.0975 = 496.9575 → 497; total 5594"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "personal"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5097,
+    "taxCents": 497,
+    "totalCents": 5594,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 1,
+        "declined": false
+      }
+    ]
+  }
+}

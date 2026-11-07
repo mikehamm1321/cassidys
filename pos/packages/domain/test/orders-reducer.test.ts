@@ -20,7 +20,7 @@ const drafted: OrderEventBody = {
   type: 'OrderDrafted',
   channel: 'COUNTER',
   fulfillment: { type: 'PICKUP' },
-  cart: { lines: [line('a')], couponCodes: [] },
+  cart: { lines: [line('a')], couponCodes: [], declinedComplimentary: [] },
 };
 
 function fails(fn: () => unknown, code: string): void {
@@ -43,7 +43,10 @@ describe('order reducer (M3-T01, ADR-0005)', () => {
     fails(() => applyOrderEvent(state, drafted), 'ALREADY_DRAFTED');
     fails(
       () =>
-        initialOrderState({ ...drafted, cart: { lines: [line('a'), line('a')], couponCodes: [] } }),
+        initialOrderState({
+          ...drafted,
+          cart: { lines: [line('a'), line('a')], couponCodes: [], declinedComplimentary: [] },
+        }),
       'DUPLICATE_LINE',
     );
   });

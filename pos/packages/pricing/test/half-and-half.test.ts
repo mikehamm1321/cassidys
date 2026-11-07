@@ -52,7 +52,7 @@ function menu(policies: Partial<Policies> = {}): MenuDocument {
       recipe: ['mushroom', 'black_olive', 'green_pepper'],
     })
     .item('soda', { categoryId: 'drinks', prices: { regular: 199 } })
-    .policies(policies)
+    .policies({ splitPricing: 'HIGHER_HALF', ...policies })
     .build();
 }
 
@@ -87,7 +87,13 @@ function line(
           variantId: opts.variantId ?? 'large',
           quantity: opts.quantity ?? 1,
           modifiers: opts.modifiers ?? [],
-          halves: { LEFT: left, RIGHT: right },
+          sections: {
+            style: 'HALVES',
+            parts: [
+              { portion: 'LEFT', ...left },
+              { portion: 'RIGHT', ...right },
+            ],
+          },
         },
       ],
     }),
@@ -164,8 +170,8 @@ describe('half-and-half pizzas (M2-T07)', () => {
     const l = { itemId: 'pizza_combination' };
     const rgt = { itemId: 'pizza_cheese' };
     expect(unit(line(l, rgt))).toBe(2199);
-    expect(unit(line(l, rgt, {}, menu({ halfAndHalfPricing: 'AVERAGE' })))).toBe(1899);
-    expect(unit(line(l, rgt, {}, menu({ halfAndHalfPricing: 'SUM_OF_HALVES' })))).toBe(1899); // (2199 + 1599) × ½ = 1899, rounded once (not 1100 + 800)
+    expect(unit(line(l, rgt, {}, menu({ splitPricing: 'AVERAGE' })))).toBe(1899);
+    expect(unit(line(l, rgt, {}, menu({ splitPricing: 'SUM_OF_HALVES' })))).toBe(1899); // (2199 + 1599) × ½ = 1899, rounded once (not 1100 + 800)
     expect(ok(line(l, rgt)).lines[0]?.components[0]?.label).toBe(
       '½ Combination / ½ Cheese Pizza (Large, priced as the higher half)',
     );
@@ -240,14 +246,14 @@ describe('half-and-half pizzas (M2-T07)', () => {
 
   it('rejects structurally invalid halves with precise paths', () => {
     expect(errs(line({ itemId: 'soda' }, { itemId: 'pizza_cheese' }))).toEqual([
-      'HALF_AND_HALF_INVALID: Soda is not a pizza, so it cannot be a half',
+      'SECTIONS_INVALID: Soda is not a pizza, so it cannot be a section',
     ]);
     expect(
       errs(
         line({ itemId: 'pizza_combination' }, { itemId: 'pizza_cheese' }, { variantId: 'medium' }),
       ),
     ).toEqual([
-      'HALF_AND_HALF_INVALID: Combination does not come in Medium, so it cannot be half of one',
+      'SECTIONS_INVALID: Combination does not come in Medium, so it cannot be part of one',
     ]);
     expect(
       errs(
@@ -257,7 +263,7 @@ describe('half-and-half pizzas (M2-T07)', () => {
           { itemId: 'soda', variantId: 'regular' },
         ),
       ),
-    ).toEqual(['HALF_AND_HALF_INVALID: Soda cannot be split in halves']);
+    ).toEqual(['SECTIONS_INVALID: Soda cannot be split']);
     expect(errs(line({ itemId: 'nope' }, { itemId: 'pizza_cheese' }))[0]).toMatch(/^ITEM_UNKNOWN/);
     expect(
       errs(
@@ -266,7 +272,9 @@ describe('half-and-half pizzas (M2-T07)', () => {
           { itemId: 'pizza_cheese' },
         ),
       ),
-    ).toEqual(['INVALID_PORTION: Inside a half, toppings cover that half; leave portion out']);
+    ).toEqual([
+      'INVALID_PORTION: Inside a section, toppings cover that section; leave portion out',
+    ]);
     expect(
       errs(
         line(
@@ -275,7 +283,7 @@ describe('half-and-half pizzas (M2-T07)', () => {
         ),
       ),
     ).toEqual([
-      'INVALID_PORTION: Deep dish applies to the whole pizza; put it on the line, not a half',
+      'INVALID_PORTION: Deep dish applies to the whole pizza; put it on the line, not a section',
     ]);
     expect(
       errs(

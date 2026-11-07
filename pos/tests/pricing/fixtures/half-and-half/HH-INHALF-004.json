@@ -10,7 +10,13 @@
     "toppingCount 0",
     "Subtotal 1949 − 38 = 1911; placeholder tax 0 → total 1911"
   ],
-  "menu": { "kind": "placeholder", "policies": { "removalCreditCents": 75 } },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "removalCreditCents": 75,
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -22,12 +28,24 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "medium",
-        "halves": {
-          "LEFT": {
-            "itemId": "pizza_meat_lovers",
-            "modifiers": [{ "modifierId": "salami", "action": "REMOVE" }]
-          },
-          "RIGHT": { "itemId": "pizza_cheese" }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_meat_lovers",
+              "modifiers": [
+                {
+                  "modifierId": "salami",
+                  "action": "REMOVE"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
         }
       }
     ]
@@ -37,6 +55,12 @@
     "subtotalCents": 1911,
     "taxCents": 0,
     "totalCents": 1911,
-    "lines": [{ "lineId": "h", "unitCents": 1911, "toppingCount": 0 }]
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1911,
+        "toppingCount": 0
+      }
+    ]
   }
 }

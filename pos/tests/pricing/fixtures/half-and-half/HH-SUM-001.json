@@ -13,7 +13,7 @@
   "menu": {
     "kind": "placeholder",
     "policies": {
-      "halfAndHalfPricing": "SUM_OF_HALVES"
+      "splitPricing": "SUM_OF_HALVES"
     }
   },
   "context": {
@@ -27,13 +27,18 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "large",
-        "halves": {
-          "LEFT": {
-            "itemId": "pizza_combination"
-          },
-          "RIGHT": {
-            "itemId": "pizza_cheese"
-          }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
         }
       }
     ]

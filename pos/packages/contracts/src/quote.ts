@@ -122,7 +122,7 @@ export const PricingErrorCodeSchema = z.enum([
   'MAX_SELECTIONS_EXCEEDED',
   'INVALID_PORTION',
   'INVALID_ACTION',
-  'HALF_AND_HALF_INVALID',
+  'SECTIONS_INVALID',
   'COMBO_INVALID',
   'COUPON_UNKNOWN',
   'COUPON_NOT_ELIGIBLE',
@@ -146,6 +146,18 @@ export const PricingErrorSchema = z.object({
 });
 export type PricingError = z.infer<typeof PricingErrorSchema>;
 
+export const ComplimentaryLineSchema = z.object({
+  ruleId: MenuIdSchema,
+  label: z.string(),
+  itemId: MenuIdSchema.optional(),
+  /** 0 when declined. */
+  quantity: z.number().int().min(0),
+  declined: z.boolean(),
+  /** Plain-language reasons ("1 with the pizza", "2 with 10 pc wings"). */
+  reasons: z.array(z.string()),
+});
+export type ComplimentaryLine = z.infer<typeof ComplimentaryLineSchema>;
+
 export const QuoteOkSchema = z.object({
   ok: z.literal(true),
   menuVersionId: z.string().optional(),
@@ -159,6 +171,8 @@ export const QuoteOkSchema = z.object({
   taxCents: z.number().int().min(0),
   totalCents: z.number().int(),
   explanation: z.array(z.string()),
+  /** Free items that come with this order (menu.complimentary), e.g. ranch. */
+  complimentary: z.array(ComplimentaryLineSchema).default([]),
   suggestions: z.array(ComboSuggestionSchema).default([]),
   warnings: z.array(z.string()).default([]),
 });

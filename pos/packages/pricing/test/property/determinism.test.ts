@@ -50,6 +50,7 @@ function pennyTieExample(): QuoteInput & { shuffled: Cart } {
   const cart: Cart = {
     lines: [veggie('l1'), veggie('l2')],
     couponCodes: [],
+    declinedComplimentary: [],
     manualDiscount: { kind: 'AMOUNT', cents: 1, reason: 'penny tie' },
   };
   return {
@@ -60,21 +61,23 @@ function pennyTieExample(): QuoteInput & { shuffled: Cart } {
   };
 }
 
-/** The same cart with every line's modifier lists (whole and halves) permuted. */
+/** The same cart with every line's modifier lists (whole and sections) permuted. */
 function arbModifierShuffled(cart: Cart): fc.Arbitrary<Cart> {
   const perLine = cart.lines.map((line) =>
     fc
       .tuple(
         arbPermutation(line.modifiers),
-        arbPermutation(line.halves?.LEFT.modifiers ?? []),
-        arbPermutation(line.halves?.RIGHT.modifiers ?? []),
+        fc.tuple(...(line.sections?.parts.map((p) => arbPermutation(p.modifiers)) ?? [])),
       )
-      .map(([modifiers, left, right]): CartLine => {
+      .map(([modifiers, partMods]): CartLine => {
         const shuffled: CartLine = { ...line, modifiers };
-        if (line.halves !== undefined) {
-          shuffled.halves = {
-            LEFT: { ...line.halves.LEFT, modifiers: left },
-            RIGHT: { ...line.halves.RIGHT, modifiers: right },
+        if (line.sections !== undefined) {
+          shuffled.sections = {
+            ...line.sections,
+            parts: line.sections.parts.map((p, k) => ({
+              ...p,
+              modifiers: partMods[k] ?? p.modifiers,
+            })),
           };
         }
         return shuffled;
@@ -279,10 +282,18 @@ describe('determinism', () => {
     };
     const manualDiscount = { kind: 'AMOUNT', cents: 624, reason: 'tie probe' } as const;
     const a = expectOk(
-      price({ lines: [pizza, soda], couponCodes: [], manualDiscount }, fx.menu, ctx),
+      price(
+        { lines: [pizza, soda], couponCodes: [], declinedComplimentary: [], manualDiscount },
+        fx.menu,
+        ctx,
+      ),
     );
     const b = expectOk(
-      price({ lines: [soda, pizza], couponCodes: [], manualDiscount }, fx.menu, ctx),
+      price(
+        { lines: [soda, pizza], couponCodes: [], declinedComplimentary: [], manualDiscount },
+        fx.menu,
+        ctx,
+      ),
     );
     expect(b.subtotalCents).toBe(a.subtotalCents);
     expect(b.discountCents).toBe(a.discountCents);

@@ -1,0 +1,47 @@
+{
+  "id": "CAS-ONE-001",
+  "description": "Personal one-topping pizza (§3.3): $8.14",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:base", "action:add", "tax:half-up"],
+  "notes": [
+    "Personal cheese 719 + pepperoni add-on 95 = 814 (§3.3 printed One Topping row)",
+    "Tax 9.75%: 814 × 0.0975 = 79.3650 → 79; total 893"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 814,
+    "taxCents": 79,
+    "totalCents": 893,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 814,
+        "toppingCount": 1
+      }
+    ]
+  }
+}

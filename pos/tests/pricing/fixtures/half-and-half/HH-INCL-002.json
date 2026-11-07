@@ -9,7 +9,12 @@
     "toppingCount 0.5",
     "Subtotal 1699 + 75 = 1774; placeholder tax 0 → total 1774"
   ],
-  "menu": { "kind": "placeholder" },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -21,11 +26,24 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "medium",
-        "halves": {
-          "LEFT": { "itemId": "pizza_cheese" },
-          "RIGHT": { "itemId": "pizza_hawaiian" }
-        },
-        "modifiers": [{ "modifierId": "ham" }]
+        "modifiers": [
+          {
+            "modifierId": "ham"
+          }
+        ],
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_hawaiian"
+            }
+          ]
+        }
       }
     ]
   },
@@ -34,7 +52,13 @@
     "subtotalCents": 1774,
     "taxCents": 0,
     "totalCents": 1774,
-    "lines": [{ "lineId": "h", "unitCents": 1774, "toppingCount": 0.5 }],
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1774,
+        "toppingCount": 0.5
+      }
+    ],
     "explanationIncludes": ["Ham (left half)"]
   }
 }

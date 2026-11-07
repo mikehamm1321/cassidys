@@ -1,11 +1,14 @@
-import type {
-  Cart,
-  CartLine,
-  CartModifier,
-  MenuItem,
-  MenuVariant,
-  Portion,
-  PricingContext,
+import {
+  SECTION_PORTIONS,
+  type Cart,
+  type CartLine,
+  type CartModifier,
+  type CartSection,
+  type MenuItem,
+  type MenuVariant,
+  type Portion,
+  type PricingContext,
+  type SectionStyle,
 } from '@cassidys/contracts';
 import { similarNames, type ErrorCollector } from './errors';
 import type { MenuIndex } from './menu-index';
@@ -16,9 +19,9 @@ export interface Selection {
 }
 export type SelectionsByGroup = Map<string, Selection[]>;
 
-/** One side of a half-and-half pizza, resolved. */
-export interface ResolvedHalf {
-  side: 'LEFT' | 'RIGHT';
+/** One section of a split pizza, resolved (ADR-0011). */
+export interface ResolvedSection {
+  portion: Portion;
   item: MenuItem;
   variant: MenuVariant;
   selectionsByGroup: SelectionsByGroup;
@@ -33,7 +36,7 @@ export interface ResolvedLine {
   variant: MenuVariant;
   /** Explicit whole-item modifier selections grouped by the group they belong to. */
   selectionsByGroup: SelectionsByGroup;
-  halves?: { LEFT: ResolvedHalf; RIGHT: ResolvedHalf };
+  sections?: { style: SectionStyle; parts: ResolvedSection[] };
 }
 
 export function tierRank(tier: 'A' | 'B' | 'C'): number {
@@ -89,45 +92,72 @@ export function validateCart(
     }
     const errorsBefore = errors.errors.length;
 
-    // Half-and-half (BLUEPRINT §9.5): both halves are pizzas in the line's size.
-    let halves: ResolvedLine['halves'];
+    // Split pizzas (ADR-0011): every section is a pizza in the line's size.
+    let sections: ResolvedLine['sections'];
     let includedForWhole = recipeOf(item);
-    if (line.halves !== undefined) {
+    if (line.sections !== undefined) {
+      const { style, parts } = line.sections;
+      const sectionsPath = `${path}.sections`;
       if (item.kind !== 'PIZZA') {
-        errors.add('HALF_AND_HALF_INVALID', `${item.name} cannot be split in halves`, {
-          path: `${path}.halves`,
+        errors.add('SECTIONS_INVALID', `${item.name} cannot be split`, {
+          path: sectionsPath,
           lineId,
         });
         return;
       }
-      const left = resolveHalf(
-        'LEFT',
-        line,
-        variant,
-        `${path}.halves.LEFT`,
-        lineId,
-        ctx,
-        index,
-        errors,
-      );
-      const right = resolveHalf(
-        'RIGHT',
-        line,
-        variant,
-        `${path}.halves.RIGHT`,
-        lineId,
-        ctx,
-        index,
-        errors,
-      );
-      if (left === undefined || right === undefined) return;
-      halves = { LEFT: left, RIGHT: right };
-      includedForWhole = new Set([...recipeOf(left.item), ...recipeOf(right.item)]);
+      if (!variant.allowsSections) {
+        errors.add(
+          'SECTIONS_INVALID',
+          `${variant.name} ${item.name} is sold whole only; it cannot be split`,
+          { path: sectionsPath, lineId },
+        );
+        return;
+      }
+      if (!index.menu.policies.sectionStyles.includes(style)) {
+        errors.add(
+          'SECTIONS_INVALID',
+          `${style.toLowerCase()} are not offered (allowed: ${index.menu.policies.sectionStyles.join(', ').toLowerCase()})`,
+          { path: `${sectionsPath}.style`, lineId },
+        );
+        return;
+      }
+      const expected = SECTION_PORTIONS[style];
+      const given = parts.map((p) => p.portion);
+      const sameSet =
+        given.length === expected.length &&
+        new Set(given).size === given.length &&
+        given.every((p) => expected.includes(p));
+      if (!sameSet) {
+        errors.add(
+          'SECTIONS_INVALID',
+          `A pizza split in ${style.toLowerCase()} needs exactly the sections ${expected.join(', ')}`,
+          { path: `${sectionsPath}.parts`, lineId, suggestions: [...expected] },
+        );
+        return;
+      }
+      const resolvedParts: ResolvedSection[] = [];
+      parts.forEach((part, k) => {
+        const r = resolveSection(
+          part,
+          variant,
+          `${sectionsPath}.parts.${k}`,
+          lineId,
+          ctx,
+          index,
+          errors,
+        );
+        if (r !== undefined) resolvedParts.push(r);
+      });
+      if (resolvedParts.length !== parts.length) return;
+      sections = { style, parts: resolvedParts };
+      includedForWhole = new Set(resolvedParts.flatMap((p) => [...recipeOf(p.item)]));
     }
 
     const selectionsByGroup = validateSelections(
       {
         item,
+        sizeKey: variant.sizeKey,
+        sizeName: variant.name,
         included: includedForWhole,
         selections: line.modifiers,
         basePath: `${path}.modifiers`,
@@ -147,7 +177,7 @@ export function validateCart(
       item,
       variant,
       selectionsByGroup,
-      ...(halves === undefined ? {} : { halves }),
+      ...(sections === undefined ? {} : { sections }),
     });
   });
 
@@ -185,22 +215,19 @@ function resolveItem(
   return item;
 }
 
-function resolveHalf(
-  side: 'LEFT' | 'RIGHT',
-  line: CartLine,
+function resolveSection(
+  part: CartSection,
   lineVariant: MenuVariant,
   path: string,
   lineId: string,
   ctx: PricingContext,
   index: MenuIndex,
   errors: ErrorCollector,
-): ResolvedHalf | undefined {
-  const half = line.halves?.[side];
-  if (half === undefined) return undefined;
-  const item = resolveItem(half.itemId, `${path}.itemId`, lineId, ctx, index, errors);
+): ResolvedSection | undefined {
+  const item = resolveItem(part.itemId, `${path}.itemId`, lineId, ctx, index, errors);
   if (item === undefined) return undefined;
   if (item.kind !== 'PIZZA') {
-    errors.add('HALF_AND_HALF_INVALID', `${item.name} is not a pizza, so it cannot be a half`, {
+    errors.add('SECTIONS_INVALID', `${item.name} is not a pizza, so it cannot be a section`, {
       path: `${path}.itemId`,
       lineId,
     });
@@ -209,8 +236,8 @@ function resolveHalf(
   const variant = item.variants.find((v) => v.sizeKey === lineVariant.sizeKey);
   if (variant === undefined) {
     errors.add(
-      'HALF_AND_HALF_INVALID',
-      `${item.name} does not come in ${lineVariant.name}, so it cannot be half of one`,
+      'SECTIONS_INVALID',
+      `${item.name} does not come in ${lineVariant.name}, so it cannot be part of one`,
       { path: `${path}.itemId`, lineId, suggestions: item.variants.map((v) => v.sizeKey) },
     );
     return undefined;
@@ -219,34 +246,39 @@ function resolveHalf(
   const selectionsByGroup = validateSelections(
     {
       item,
+      sizeKey: variant.sizeKey,
+      sizeName: lineVariant.name,
       included: recipeOf(item),
-      selections: half.modifiers,
+      selections: part.modifiers,
       basePath: `${path}.modifiers`,
       lineId,
-      forcePortion: side,
+      forcePortion: part.portion,
       enforceRequired: false,
     },
     index,
     errors,
   );
   if (errors.errors.length > before) return undefined;
-  return { side, item, variant, selectionsByGroup };
+  return { portion: part.portion, item, variant, selectionsByGroup };
 }
 
 interface SelectionScope {
   item: MenuItem;
-  /** Toppings already part of the item (specialty recipe; union of both halves for a whole). */
+  /** Size of the pizza (or section) the selections go on. */
+  sizeKey: string;
+  sizeName: string;
+  /** Toppings already part of the item (specialty recipe; union of the sections for a whole). */
   included: Set<string>;
   selections: CartModifier[];
   basePath: string;
   lineId: string;
-  /** Inside a half: every selection is that half; explicit portions are not allowed. */
+  /** Inside a section: every selection is that section; explicit portions are not allowed. */
   forcePortion: Portion | undefined;
-  /** Required-group checks apply to the whole item, not to a half. */
+  /** Required-group checks apply to the whole item, not to a section. */
   enforceRequired: boolean;
 }
 
-/** Per-selection and per-group rules for one scope (the whole item or one half). */
+/** Per-selection and per-group rules for one scope (the whole item or one section). */
 function validateSelections(
   scope: SelectionScope,
   index: MenuIndex,
@@ -282,12 +314,21 @@ function validateSelections(
       });
       return;
     }
+    // Some options exist only in some sizes (Cassidy's: strawberries are Large only).
+    if (modifier.sizeKeys !== undefined && !modifier.sizeKeys.includes(scope.sizeKey)) {
+      errors.add(
+        'MODIFIER_NOT_ALLOWED',
+        `${modifier.name} is not available on a ${scope.sizeName} ${item.name}`,
+        { path: `${selPath}.modifierId`, lineId, suggestions: modifier.sizeKeys },
+      );
+      return;
+    }
 
     if (scope.forcePortion !== undefined) {
       if (sel.portion !== 'WHOLE') {
         errors.add(
           'INVALID_PORTION',
-          'Inside a half, toppings cover that half; leave portion out',
+          'Inside a section, toppings cover that section; leave portion out',
           {
             path: `${selPath}.portion`,
             lineId,
@@ -298,7 +339,7 @@ function validateSelections(
       if (!group.portionable || !modifier.allowsPortions) {
         errors.add(
           'INVALID_PORTION',
-          `${modifier.name} applies to the whole pizza; put it on the line, not a half`,
+          `${modifier.name} applies to the whole pizza; put it on the line, not a section`,
           { path: `${selPath}.modifierId`, lineId },
         );
         return;

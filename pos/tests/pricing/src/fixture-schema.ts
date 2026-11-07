@@ -37,6 +37,12 @@ export const FixtureMenuSchema = z.union([
   }),
   /** A complete inline menu document (for rules the placeholder menu lacks). */
   z.object({ kind: z.literal('inline'), document: MenuDocumentSchema }),
+  /** The real Cassidy's menu (owner-supplied 2026-11-07), optionally with policy overrides. */
+  z.object({
+    kind: z.literal('cassidys'),
+    locationId: z.string().default('loc_cassidys'),
+    policies: PoliciesSchema.partial().optional(),
+  }),
 ]);
 
 export const ExpectedLineSchema = z.object({
@@ -69,6 +75,16 @@ export const ExpectedOkSchema = z.object({
     .optional(),
   explanationIncludes: z.array(z.string()).optional(),
   suggestionComboIds: z.array(z.string()).optional(),
+  /** Free items the order earns (owner rule §5); match by rule id. */
+  complimentary: z
+    .array(
+      z.object({
+        ruleId: z.string(),
+        quantity: z.number().int().min(0),
+        declined: z.boolean().optional(),
+      }),
+    )
+    .optional(),
 });
 
 export const ExpectedFailSchema = z.object({
@@ -173,4 +189,15 @@ export const REQUIRED_TAGS: readonly string[] = [
   'error:half-and-half',
   'error:combo',
   'error:multiple-collected',
+  // Owner rules (docs/discovery/CASSIDYS_MENU_AND_PRICING.md, ADR-0011)
+  'section:max',
+  'section:thirds',
+  'section:quarters',
+  'section:whole-topping',
+  'section:personal-refused',
+  'section:style-invalid',
+  'size:limited-topping',
+  'complimentary:order',
+  'complimentary:per-unit',
+  'complimentary:declined',
 ];

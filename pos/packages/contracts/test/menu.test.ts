@@ -142,7 +142,8 @@ function issuesOf(doc: unknown): string[] {
 describe('MenuDocumentSchema', () => {
   it('accepts the tiny menu and applies defaults', () => {
     const parsed = MenuDocumentSchema.parse(tinyMenu());
-    expect(parsed.policies.halfAndHalfPricing).toBe('HIGHER_HALF');
+    expect(parsed.policies.splitPricing).toBe('MAX_SECTION');
+    expect(parsed.policies.partialToppingPricing).toBe('FLAT_HALF');
     expect(parsed.policies.halfPortionFactor).toEqual({ numerator: 1, denominator: 2 });
     expect(parsed.items[0]?.available).toBe(true);
     expect(parsed.modifiers[2]?.pricesBySize).toEqual({});

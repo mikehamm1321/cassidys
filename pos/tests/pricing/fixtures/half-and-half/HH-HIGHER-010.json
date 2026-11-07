@@ -9,7 +9,12 @@
     "toppingCount: only the cheese half counts → 0.5",
     "Subtotal 2599 + 125 = 2724; placeholder tax 0 → total 2724"
   ],
-  "menu": { "kind": "placeholder" },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -21,11 +26,24 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "xlarge",
-        "halves": {
-          "LEFT": { "itemId": "pizza_meat_lovers" },
-          "RIGHT": { "itemId": "pizza_cheese" }
-        },
-        "modifiers": [{ "modifierId": "bacon" }]
+        "modifiers": [
+          {
+            "modifierId": "bacon"
+          }
+        ],
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_meat_lovers"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
       }
     ]
   },
@@ -34,7 +52,13 @@
     "subtotalCents": 2724,
     "taxCents": 0,
     "totalCents": 2724,
-    "lines": [{ "lineId": "h", "unitCents": 2724, "toppingCount": 0.5 }],
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 2724,
+        "toppingCount": 0.5
+      }
+    ],
     "explanationIncludes": ["Bacon (right half)"]
   }
 }

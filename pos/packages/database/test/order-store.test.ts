@@ -39,6 +39,7 @@ const emptyQuote = (menuVersionId: string): QuoteOk => ({
   taxCents: 0,
   totalCents: 0,
   explanation: [],
+  complimentary: [],
   suggestions: [],
   warnings: [],
 });
@@ -112,7 +113,7 @@ describe.skipIf(baseUrl === undefined)('OrderStore against Postgres (M3-T01)', (
     paymentStatus: 'UNPAID',
     displayNumber: null,
     businessDate: null,
-    cart: { lines: [], couponCodes: [] },
+    cart: { lines: [], couponCodes: [], declinedComplimentary: [] },
     menuVersionId,
     pricedAt: '2026-11-07T19:00:00.000Z',
     submittedAt: null,
@@ -185,7 +186,7 @@ describe.skipIf(baseUrl === undefined)('OrderStore against Postgres (M3-T01)', (
     const s2: OrderSnapshot = {
       ...s1,
       revision: 2,
-      cart: { lines: [lineA], couponCodes: ['SAVE5'] },
+      cart: { lines: [lineA], couponCodes: ['SAVE5'], declinedComplimentary: [] },
       quote: pizzaQuote(menuVersionId),
     };
     const events: OrderEventBody[] = [
@@ -255,7 +256,7 @@ describe.skipIf(baseUrl === undefined)('OrderStore against Postgres (M3-T01)', (
     const s4: OrderSnapshot = {
       ...s2,
       revision: 3,
-      cart: { lines: [], couponCodes: [] },
+      cart: { lines: [], couponCodes: [], declinedComplimentary: [] },
       quote: emptyQuote(menuVersionId),
     };
     await store.revise(s1.id, 2, {

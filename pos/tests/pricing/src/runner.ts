@@ -7,7 +7,7 @@ import {
   type QuoteResult,
 } from '@cassidys/contracts';
 import { price } from '@cassidys/pricing';
-import { placeholderMenu } from '@cassidys/testing';
+import { cassidysMenu, placeholderMenu } from '@cassidys/testing';
 import { FixtureSchema, REQUIRED_TAGS, type Fixture } from './fixture-schema';
 
 export interface LoadedFixture {
@@ -49,6 +49,11 @@ export function loadFixtures(dir: string): LoadedFixture[] {
 export function menuFor(fixture: Fixture): MenuDocument {
   const spec = fixture.menu;
   if (spec.kind === 'inline') return spec.document;
+  if (spec.kind === 'cassidys') {
+    const real = cassidysMenu(spec.locationId);
+    if (spec.policies !== undefined) Object.assign(real.policies, spec.policies);
+    return real;
+  }
   const menu = placeholderMenu(spec.locationId);
   if (spec.policies !== undefined) Object.assign(menu.policies, spec.policies);
   if (spec.patch?.hours !== undefined) menu.hours = spec.patch.hours;
@@ -124,6 +129,17 @@ export function diffExpectation(fixture: Fixture, result: QuoteResult): string[]
       problems.push(`${tag}.toppingCount ${got.toppingCount} ≠ ${want.toppingCount}`);
     }
   });
+  for (const want of exp.complimentary ?? []) {
+    const got = result.complimentary.find((c) => c.ruleId === want.ruleId);
+    if (got === undefined) {
+      problems.push(`complimentary ${want.ruleId} missing`);
+      continue;
+    }
+    if (got.quantity !== want.quantity)
+      problems.push(`complimentary ${want.ruleId} quantity ${got.quantity} ≠ ${want.quantity}`);
+    if (want.declined !== undefined && got.declined !== want.declined)
+      problems.push(`complimentary ${want.ruleId} declined ${got.declined} ≠ ${want.declined}`);
+  }
   for (const want of exp.adjustments ?? []) {
     const got = result.adjustments.find(
       (a) =>

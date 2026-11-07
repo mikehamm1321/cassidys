@@ -9,7 +9,12 @@
     "toppingCount 0",
     "Subtotal 1874; placeholder tax 0 → total 1874"
   ],
-  "menu": { "kind": "placeholder", "policies": { "halfAndHalfPricing": "AVERAGE" } },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "AVERAGE"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -21,9 +26,18 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "large",
-        "halves": {
-          "LEFT": { "itemId": "pizza_combination" },
-          "RIGHT": { "itemId": "pizza_cheese" }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
         }
       }
     ]
@@ -33,7 +47,13 @@
     "subtotalCents": 1874,
     "taxCents": 0,
     "totalCents": 1874,
-    "lines": [{ "lineId": "h", "unitCents": 1874, "toppingCount": 0 }],
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1874,
+        "toppingCount": 0
+      }
+    ],
     "explanationIncludes": ["½ Combination / ½ Build Your Own Pizza"]
   }
 }

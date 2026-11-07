@@ -1,0 +1,54 @@
+{
+  "id": "CAS-SPLIT-006",
+  "description": "Half Combination / half Hawaiian = 34.29 (§3.6 example 6)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "half:higher-half"],
+  "notes": [
+    "Combination 3429 vs Hawaiian 2809; max = 3429",
+    "Tax 9.75%: 3429 × 0.0975 = 334.3275 → 334; total 3763"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_hawaiian"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3429,
+    "taxCents": 334,
+    "totalCents": 3763,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3429
+      }
+    ]
+  }
+}

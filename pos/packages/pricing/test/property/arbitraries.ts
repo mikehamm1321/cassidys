@@ -117,7 +117,7 @@ export function exoticPlaceholderMenu(): MenuDocument {
   const input = placeholderMenuInput();
   input.taxCategories = input.taxCategories.map((t) => ({ ...t, rateBps: 737 }));
   input.policies = {
-    halfAndHalfPricing: 'SUM_OF_HALVES',
+    splitPricing: 'SUM_OF_HALVES',
     halfPortionFactor: { numerator: 1, denominator: 1 },
     portionModes: ['WHOLE', 'LEFT', 'RIGHT', 'Q1', 'Q2', 'Q3', 'Q4', 'T1', 'T2', 'T3'],
     extraCountsAsToppings: 2,
@@ -376,9 +376,12 @@ function arbHalfAndHalfLine(
         variantId: left.variant.id,
         quantity,
         modifiers,
-        halves: {
-          LEFT: { itemId: left.item.id, modifiers: leftMods },
-          RIGHT: { itemId: right.item.id, modifiers: rightMods },
+        sections: {
+          style: 'HALVES' as const,
+          parts: [
+            { portion: 'LEFT' as const, itemId: left.item.id, modifiers: leftMods },
+            { portion: 'RIGHT' as const, itemId: right.item.id, modifiers: rightMods },
+          ],
         },
       }));
   });
@@ -448,7 +451,7 @@ export function arbCart(
         ? fc.constant(undefined)
         : fc.option(arbManualDiscount, { nil: undefined });
     return fc.tuple(couponCodes, manual).map(([couponCodes, manualDiscount]) => {
-      const cart: Cart = { lines: ls, couponCodes };
+      const cart: Cart = { lines: ls, couponCodes, declinedComplimentary: [] };
       if (manualDiscount !== undefined) cart.manualDiscount = manualDiscount;
       return cart;
     });
@@ -473,11 +476,7 @@ function minBaseCents(fx: Fixture, itemId: string, variantId: string): number {
 }
 
 function countRemovals(line: CartLine): number {
-  const mods = [
-    ...line.modifiers,
-    ...(line.halves?.LEFT.modifiers ?? []),
-    ...(line.halves?.RIGHT.modifiers ?? []),
-  ];
+  const mods = [...line.modifiers, ...(line.sections?.parts.flatMap((p) => p.modifiers) ?? [])];
   return mods.filter((m) => m.action === 'REMOVE').length;
 }
 
@@ -489,7 +488,7 @@ function countRemovals(line: CartLine): number {
 export function unitLowerBoundCents(fx: Fixture, line: CartLine): number {
   const policies = fx.menu.policies;
   let base: number;
-  if (line.halves === undefined) {
+  if (line.sections === undefined) {
     base = minBaseCents(fx, line.itemId, line.variantId);
   } else {
     const size = fx.index.variants.get(line.itemId)?.get(line.variantId)?.sizeKey;
@@ -497,13 +496,16 @@ export function unitLowerBoundCents(fx: Fixture, line: CartLine): number {
       const v = fx.index.items.get(itemId)?.variants.find((x) => x.sizeKey === size);
       return v === undefined ? 0 : minBaseCents(fx, itemId, v.id);
     };
-    const l = sideBase(line.halves.LEFT.itemId);
-    const r = sideBase(line.halves.RIGHT.itemId);
-    if (policies.halfAndHalfPricing === 'SUM_OF_HALVES') {
+    const sectionMins = line.sections.parts.map((p) => sideBase(p.itemId));
+    if (policies.splitPricing === 'SUM_OF_HALVES') {
       const { numerator, denominator } = policies.halfPortionFactor;
-      base = Math.max(0, Math.floor(((l + r) * numerator) / denominator) - 1);
+      const total = sectionMins.reduce((s, v) => s + v, 0);
+      base = Math.max(0, Math.floor((total * numerator) / denominator) - 1);
+    } else if (policies.splitPricing === 'MAX_SECTION' || policies.splitPricing === 'HIGHER_HALF') {
+      // Every section base is at least its minimum, and the maximum is monotone.
+      base = Math.max(...sectionMins);
     } else {
-      base = Math.min(l, r);
+      base = Math.min(...sectionMins);
     }
   }
   return Math.max(0, base - countRemovals(line) * policies.removalCreditCents);
@@ -730,9 +732,10 @@ function mutationsForLine(fx: Fixture, cart: Cart, i: number): fc.Arbitrary<Muta
     );
   }
 
-  if (line.halves !== undefined) {
-    const halves = line.halves;
-    const leftItem = fx.index.items.get(halves.LEFT.itemId);
+  const firstPart = line.sections?.parts[0];
+  if (line.sections !== undefined && firstPart !== undefined) {
+    const sections = line.sections;
+    const leftItem = fx.index.items.get(firstPart.itemId);
     const toppings =
       leftItem === undefined
         ? []
@@ -750,12 +753,13 @@ function mutationsForLine(fx: Fixture, cart: Cart, i: number): fc.Arbitrary<Muta
           .map(([m, p]) =>
             make('PORTION_INSIDE_HALF', {
               ...line,
-              halves: {
-                ...halves,
-                LEFT: {
-                  ...halves.LEFT,
-                  modifiers: [...halves.LEFT.modifiers, selection(m.id, 'ADD', p)],
-                },
+              sections: {
+                ...sections,
+                parts: sections.parts.map((part, k) =>
+                  k === 0
+                    ? { ...part, modifiers: [...part.modifiers, selection(m.id, 'ADD', p)] }
+                    : part,
+                ),
               },
             }),
           ),

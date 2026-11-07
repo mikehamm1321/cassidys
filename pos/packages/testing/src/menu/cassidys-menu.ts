@@ -1,0 +1,674 @@
+import { MenuDocumentSchema, type MenuDocument, type MenuDocumentInput } from '@cassidys/contracts';
+
+/**
+ * Cassidy's Pizza menu as the owner supplied it on 2026-11-07
+ * (docs/discovery/CASSIDYS_MENU_AND_PRICING.md). Every price here comes from
+ * that document; nothing is invented. Items whose price is still TO CONFIRM
+ * (heart-shaped, slices, fries, fried mushrooms, sides, extra ranch, beer and
+ * wine, merchandise, salad bar) are simply absent until the owner answers
+ * Q-26…Q-30, and the Pizza Sandwich is inactive until its build is known.
+ *
+ * `status` stays `placeholder` until the TO CONFIRM list is closed, because a
+ * few option prices (extra cheese, the alternative sauces) follow the
+ * document's "likely" rather than a confirmed answer (Q-04).
+ */
+
+type ItemInput = MenuDocumentInput['items'][number];
+type VariantInput = ItemInput['variants'][number];
+type ModifierInput = MenuDocumentInput['modifiers'][number];
+
+export const CASSIDYS_SIZE_KEYS = ['personal', 'small', 'medium', 'large', 'xlarge'] as const;
+export type CassidysSizeKey = (typeof CASSIDYS_SIZE_KEYS)[number];
+type PizzaPrices = Record<CassidysSizeKey, number>;
+
+const SIZE_NAMES: Record<CassidysSizeKey, string> = {
+  personal: 'Personal',
+  small: 'Small',
+  medium: 'Medium',
+  large: 'Large',
+  xlarge: 'Extra Large',
+};
+
+/** §3.2 cheese pizza (build-your-own starts here). */
+export const CASSIDYS_CHEESE: PizzaPrices = {
+  personal: 719,
+  small: 1159,
+  medium: 1679,
+  large: 2189,
+  xlarge: 2669,
+};
+/** §3.3 each additional topping, or pan crust. */
+export const CASSIDYS_ADD_ON: PizzaPrices = {
+  personal: 95,
+  small: 180,
+  medium: 250,
+  large: 310,
+  xlarge: 370,
+};
+/** §3.5 the Combination row, used by every specialty except Hawaiian and Strawberry. */
+export const CASSIDYS_SPECIALTY: PizzaPrices = {
+  personal: 1099,
+  small: 1879,
+  medium: 2679,
+  large: 3429,
+  xlarge: 4149,
+};
+/** §3.5 Hawaiian = cheese + two toppings. */
+export const CASSIDYS_HAWAIIAN: PizzaPrices = {
+  personal: 909,
+  small: 1519,
+  medium: 2179,
+  large: 2809,
+  xlarge: 3409,
+};
+
+const PIZZA_GROUPS = ['crust', 'sauce', 'cheese', 'toppings'];
+
+function pizzaVariants(prices: PizzaPrices, only?: readonly CassidysSizeKey[]): VariantInput[] {
+  return CASSIDYS_SIZE_KEYS.filter((k) => only === undefined || only.includes(k)).map(
+    (sizeKey, i) => ({
+      id: sizeKey,
+      sizeKey,
+      name: SIZE_NAMES[sizeKey],
+      priceCents: prices[sizeKey],
+      sortOrder: i + 1,
+      // §3.6: Personal and Personal Pan pizzas are one kind of pizza only.
+      allowsSections: sizeKey !== 'personal',
+    }),
+  );
+}
+
+function topping(id: string, name: string, extra: Partial<ModifierInput> = {}): ModifierInput {
+  return {
+    id,
+    name,
+    pricesBySize: { ...CASSIDYS_ADD_ON },
+    allowsPortions: true,
+    allowsExtra: true,
+    countsAsTopping: true,
+    tier: 'A',
+    ...extra,
+  };
+}
+
+/** Large only (§3.4): priced for Large and nothing else, so other sizes refuse it. */
+function largeOnlyTopping(id: string, name: string): ModifierInput {
+  return topping(id, name, { pricesBySize: { large: CASSIDYS_ADD_ON.large }, sizeKeys: ['large'] });
+}
+
+/** A free whole-pizza choice. */
+function choice(id: string, name: string, extra: Partial<ModifierInput> = {}): ModifierInput {
+  return { id, name, allowsPortions: false, allowsExtra: false, countsAsTopping: false, ...extra };
+}
+
+/** A whole-pizza option priced like a topping (pan crust, extra cheese, alternative sauces). */
+function pricedChoice(id: string, name: string, extra: Partial<ModifierInput> = {}): ModifierInput {
+  return choice(id, name, { pricesBySize: { ...CASSIDYS_ADD_ON }, ...extra });
+}
+
+function pizza(
+  id: string,
+  name: string,
+  prices: PizzaPrices,
+  options: {
+    categoryId?: string;
+    description?: string;
+    recipe?: string[];
+    sizes?: readonly CassidysSizeKey[];
+    sortOrder?: number;
+  } = {},
+): ItemInput {
+  const item: ItemInput = {
+    id,
+    categoryId: options.categoryId ?? 'specialty_pizza',
+    name,
+    kind: 'PIZZA',
+    taxCategoryId: 'prepared_food',
+    variants: pizzaVariants(prices, options.sizes),
+    modifierGroupIds: [...PIZZA_GROUPS],
+    sortOrder: options.sortOrder ?? 0,
+  };
+  if (options.description !== undefined) item.description = options.description;
+  if (options.recipe !== undefined) item.recipe = { includedModifierIds: options.recipe };
+  return item;
+}
+
+function single(
+  id: string,
+  categoryId: string,
+  name: string,
+  priceCents: number,
+  extra: Partial<ItemInput> = {},
+): ItemInput {
+  return {
+    id,
+    categoryId,
+    name,
+    kind: 'STANDARD',
+    taxCategoryId: 'prepared_food',
+    variants: [{ id: 'regular', sizeKey: 'regular', name: 'Regular', priceCents }],
+    ...extra,
+  };
+}
+
+const SANDWICH_GROUPS = ['sandwich_side', 'sandwich_cheese', 'sandwich_extras', 'dressing'];
+
+function sandwich(id: string, name: string, comesWith: string, sortOrder: number): ItemInput {
+  return single(id, 'sandwiches', name, 989, {
+    description: `${comesWith}. Oven baked on a French roll, with chips or a side green salad.`,
+    modifierGroupIds: [...SANDWICH_GROUPS],
+    sortOrder,
+  });
+}
+
+export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInput {
+  const meats = [
+    topping('pepperoni', 'Pepperoni'),
+    topping('salami', 'Salami'),
+    topping('sausage', 'Sausage'),
+    topping('linguica', 'Linguica'),
+    topping('ham', 'Ham'),
+    topping('bacon', 'Bacon'),
+    topping('beef', 'Beef'),
+    topping('chicken', 'Chicken'),
+    topping('chorizo', 'Chorizo'),
+    topping('anchovies', 'Anchovies'),
+  ];
+  const vegetables = [
+    topping('mushroom', 'Mushroom'),
+    topping('bell_pepper', 'Bell Pepper'),
+    topping('black_olives', 'Black Olives'),
+    topping('tomatoes', 'Tomatoes'),
+    topping('white_onion', 'White Onion', { printLabel: 'DICED ONION' }),
+    topping('red_onion', 'Red Onion'),
+    topping('green_onion', 'Green Onion'),
+    topping('jalapeno', 'Jalapeño'),
+    topping('artichoke_hearts', 'Artichoke Hearts'),
+    topping('pineapple', 'Pineapple'),
+    topping('spinach', 'Spinach'),
+    topping('zucchini', 'Zucchini'),
+    topping('garlic', 'Fresh Chopped Garlic', { printLabel: 'GARLIC' }),
+    topping('black_beans', 'Black Beans'),
+    topping('seasoning', 'Seasoning'),
+    largeOnlyTopping('strawberries', 'Strawberries'),
+    largeOnlyTopping('cream_cheese', 'Cream Cheese'),
+  ];
+  const toppings = [...meats, ...vegetables];
+
+  return {
+    schemaVersion: 1,
+    locationId,
+    currency: 'USD',
+    status: 'placeholder',
+    name: "Cassidy's Pizza menu (owner-supplied 2026-11-07; open items per Q-26…Q-30)",
+
+    // §1: 9.75% Watsonville combined rate on food and drink (Q-01; exemptions TO CONFIRM).
+    taxCategories: [
+      { id: 'prepared_food', name: 'Prepared food', rateBps: 975 },
+      { id: 'beverage', name: 'Beverage', rateBps: 975 },
+    ],
+
+    categories: [
+      { id: 'pizza', name: 'Build Your Own Pizza', sortOrder: 1, kitchenStation: 'make_line' },
+      {
+        id: 'specialty_pizza',
+        name: 'Specialty Pizzas',
+        sortOrder: 2,
+        kitchenStation: 'make_line',
+      },
+      { id: 'appetizers', name: 'Appetizers', sortOrder: 3, kitchenStation: 'fryer' },
+      { id: 'salads', name: 'Salads', sortOrder: 4, kitchenStation: 'cold' },
+      { id: 'sandwiches', name: 'Sandwiches', sortOrder: 5, kitchenStation: 'make_line' },
+      { id: 'drinks', name: 'Beverages', sortOrder: 6 },
+    ],
+
+    items: [
+      pizza('pizza_cheese', 'Cheese Pizza', CASSIDYS_CHEESE, {
+        categoryId: 'pizza',
+        description: 'Build your own: cheese pizza plus toppings at the per-size add-on price.',
+        sortOrder: 1,
+      }),
+      // §3.5 specialties on the Combination row.
+      pizza('pizza_combination', 'Combination', CASSIDYS_SPECIALTY, {
+        description:
+          'Three cheeses, salami, pepperoni, mushrooms, bell peppers, diced onions, black olives, linguica, sausage',
+        recipe: [
+          'salami',
+          'pepperoni',
+          'mushroom',
+          'bell_pepper',
+          'white_onion',
+          'black_olives',
+          'linguica',
+          'sausage',
+        ],
+        sortOrder: 1,
+      }),
+      pizza('pizza_vegetarian_combo', 'Vegetarian Combo', CASSIDYS_SPECIALTY, {
+        description:
+          'Three cheeses, mushrooms, tomatoes, bell peppers, diced onions, black olives, artichokes',
+        recipe: [
+          'mushroom',
+          'tomatoes',
+          'bell_pepper',
+          'white_onion',
+          'black_olives',
+          'artichoke_hearts',
+        ],
+        sortOrder: 2,
+      }),
+      pizza('pizza_all_meat', 'All Meat Combo', CASSIDYS_SPECIALTY, {
+        description: 'Three cheeses, salami, pepperoni, linguica, sausage',
+        recipe: ['salami', 'pepperoni', 'linguica', 'sausage'],
+        sortOrder: 3,
+      }),
+      pizza('pizza_italian_delight', 'Italian Delight', CASSIDYS_SPECIALTY, {
+        description:
+          'Creamy sauce, three cheeses, pepperoni, mushrooms, sausage, fresh tomatoes, fresh chopped garlic',
+        recipe: ['creamy_sauce', 'pepperoni', 'mushroom', 'sausage', 'tomatoes', 'garlic'],
+        sortOrder: 4,
+      }),
+      pizza('pizza_chicken_delight', 'Chicken Delight', CASSIDYS_SPECIALTY, {
+        description:
+          'Creamy sauce, three cheeses, garlic, mushrooms, red onions, tomatoes, chicken, seasoning',
+        recipe: [
+          'creamy_sauce',
+          'garlic',
+          'mushroom',
+          'red_onion',
+          'tomatoes',
+          'chicken',
+          'seasoning',
+        ],
+        sortOrder: 5,
+      }),
+      pizza('pizza_veggie_delight', 'Veggie Delight', CASSIDYS_SPECIALTY, {
+        description:
+          'Creamy sauce, three cheeses, chopped garlic, artichoke hearts, tomatoes, red onion, mushroom, zucchini, seasoning',
+        recipe: [
+          'creamy_sauce',
+          'garlic',
+          'artichoke_hearts',
+          'tomatoes',
+          'red_onion',
+          'mushroom',
+          'zucchini',
+          'seasoning',
+        ],
+        sortOrder: 6,
+      }),
+      pizza('pizza_pesto_lovers', 'Pesto Lovers Delight', CASSIDYS_SPECIALTY, {
+        description:
+          'Pesto sauce, three cheeses, chopped garlic, mushrooms, olives, tomato, onions, zucchini',
+        recipe: [
+          'pesto_sauce',
+          'garlic',
+          'mushroom',
+          'black_olives',
+          'tomatoes',
+          'white_onion',
+          'zucchini',
+        ],
+        sortOrder: 7,
+      }),
+      pizza('pizza_bacon_supreme', 'Bacon Supreme', CASSIDYS_SPECIALTY, {
+        description: 'Ham, sausage, bacon, tomatoes, creamy sauce',
+        recipe: ['ham', 'sausage', 'bacon', 'tomatoes', 'creamy_sauce'],
+        sortOrder: 8,
+      }),
+      pizza('pizza_mexican_combo', 'Mexican Combo', CASSIDYS_SPECIALTY, {
+        description: 'Bell peppers, onions, black olives, jalapeño, chorizo',
+        recipe: ['bell_pepper', 'white_onion', 'black_olives', 'jalapeno', 'chorizo'],
+        sortOrder: 9,
+      }),
+      pizza('pizza_bbq', 'BBQ', CASSIDYS_SPECIALTY, {
+        description: 'BBQ sauce, chicken, red onions, tomatoes, black beans, cheese',
+        recipe: ['bbq_sauce', 'chicken', 'red_onion', 'tomatoes', 'black_beans'],
+        sortOrder: 10,
+      }),
+      pizza('pizza_hawaiian', 'Hawaiian', CASSIDYS_HAWAIIAN, {
+        description: 'Ham, pineapple (priced as a two-topping pizza)',
+        recipe: ['ham', 'pineapple'],
+        sortOrder: 11,
+      }),
+      pizza('pizza_strawberry', 'Strawberry Pizza', CASSIDYS_SPECIALTY, {
+        description: 'Strawberries, cream cheese (Large only)',
+        recipe: ['strawberries', 'cream_cheese'],
+        sizes: ['large'],
+        sortOrder: 12,
+      }),
+
+      // §4 appetizers
+      single('wings_5', 'appetizers', 'Buffalo Wings, 5 pc', 899, {
+        modifierGroupIds: ['wing_style'],
+        sortOrder: 1,
+      }),
+      single('wings_10', 'appetizers', 'Buffalo Wings, 10 pc', 1699, {
+        modifierGroupIds: ['wing_style'],
+        sortOrder: 2,
+      }),
+      single('garlic_bread', 'appetizers', 'Garlic Bread', 399, {
+        modifierGroupIds: ['bread_cheese'],
+        sortOrder: 3,
+      }),
+      {
+        id: 'garlic_twists',
+        categoryId: 'appetizers',
+        name: 'Garlic Twists',
+        kind: 'STANDARD',
+        taxCategoryId: 'prepared_food',
+        variants: [
+          { id: 'small', sizeKey: 'small', name: 'Small', priceCents: 499, sortOrder: 1 },
+          { id: 'large', sizeKey: 'large', name: 'Large', priceCents: 899, sortOrder: 2 },
+        ],
+        sortOrder: 4,
+      },
+      single('breadsticks', 'appetizers', 'Bread Sticks', 849, { sortOrder: 5 }),
+
+      // §6 salads
+      single('salad', 'salads', 'Salad', 979, { modifierGroupIds: ['dressing'], sortOrder: 1 }),
+
+      // §7 sandwiches, all 9.89
+      sandwich(
+        'sandwich_pastrami',
+        'Pastrami Sandwich',
+        'Pastrami, lettuce, tomato, mayo, mustard',
+        1,
+      ),
+      sandwich('sandwich_salami', 'Salami Sandwich', 'Salami, lettuce, tomato, mayo, mustard', 2),
+      sandwich('sandwich_ham', 'Ham Sandwich', 'Ham, lettuce, tomato, mayo, mustard', 3),
+      sandwich('sandwich_turkey', 'Turkey Sandwich', 'Turkey, lettuce, tomato, mayo, mustard', 4),
+      sandwich(
+        'sandwich_combo',
+        'Combo Sandwich',
+        'Ham, salami, turkey, lettuce, tomato, mayo, mustard',
+        5,
+      ),
+      {
+        ...sandwich(
+          'sandwich_pizza',
+          'Pizza Sandwich',
+          'Sauce and cheese plus chosen pizza toppings',
+          6,
+        ),
+        // Q-28: exact build and topping charges TO CONFIRM; not orderable until then.
+        active: false,
+      },
+
+      // §8 beverages
+      single('soda_16oz', 'drinks', '16 oz Bottled Soda', 269, {
+        taxCategoryId: 'beverage',
+        modifierGroupIds: ['bottle_flavor'],
+        sortOrder: 1,
+      }),
+      single('soda_2l', 'drinks', '2 Liter Soda', 499, {
+        taxCategoryId: 'beverage',
+        modifierGroupIds: ['two_liter_flavor'],
+        sortOrder: 2,
+      }),
+      single('fountain_soda', 'drinks', 'All-You-Can-Drink Fountain Soda', 269, {
+        taxCategoryId: 'beverage',
+        description: 'Dine in',
+        sortOrder: 3,
+      }),
+    ],
+
+    modifierGroups: [
+      {
+        id: 'crust',
+        name: 'Crust',
+        minSelect: 1,
+        maxSelect: 1,
+        defaultModifierIds: ['crust_regular'],
+        modifierIds: ['crust_regular', 'crust_pan'],
+        sortOrder: 1,
+      },
+      {
+        id: 'sauce',
+        name: 'Sauce',
+        minSelect: 0,
+        maxSelect: 1,
+        modifierIds: [
+          'light_sauce',
+          'extra_sauce',
+          'no_sauce',
+          'pesto_sauce',
+          'creamy_sauce',
+          'bbq_sauce',
+        ],
+        sortOrder: 2,
+      },
+      {
+        id: 'cheese',
+        name: 'Cheese',
+        minSelect: 0,
+        maxSelect: 1,
+        modifierIds: ['extra_cheese', 'light_cheese', 'no_cheese'],
+        sortOrder: 3,
+      },
+      {
+        id: 'toppings',
+        name: 'Toppings',
+        minSelect: 0,
+        maxSelect: null,
+        modifierIds: toppings.map((t) => t.id),
+        portionable: true,
+        sortOrder: 4,
+      },
+      {
+        id: 'wing_style',
+        name: 'Wing style',
+        minSelect: 1,
+        maxSelect: 1,
+        defaultModifierIds: ['wings_regular'],
+        modifierIds: ['wings_regular', 'wings_no_sauce', 'wings_sauce_on_side'],
+        sortOrder: 1,
+      },
+      {
+        id: 'bread_cheese',
+        name: 'Cheese',
+        minSelect: 0,
+        maxSelect: 1,
+        modifierIds: ['bread_add_cheese'],
+        sortOrder: 1,
+      },
+      {
+        id: 'dressing',
+        name: 'Dressing',
+        minSelect: 0,
+        maxSelect: 1,
+        modifierIds: ['ranch_dressing', 'thousand_island', 'italian_dressing', 'blue_cheese'],
+        sortOrder: 1,
+      },
+      {
+        id: 'sandwich_side',
+        name: 'Side',
+        minSelect: 1,
+        maxSelect: 1,
+        defaultModifierIds: ['side_chips'],
+        modifierIds: ['side_chips', 'side_salad'],
+        sortOrder: 1,
+      },
+      {
+        id: 'sandwich_cheese',
+        name: 'Cheese',
+        minSelect: 0,
+        maxSelect: 1,
+        modifierIds: ['sw_american', 'sw_swiss', 'sw_extra_cheese', 'sw_no_cheese'],
+        sortOrder: 2,
+      },
+      {
+        id: 'sandwich_extras',
+        name: 'Extras',
+        minSelect: 0,
+        maxSelect: null,
+        modifierIds: ['sw_onion', 'sw_red_onion', 'sw_jalapeno'],
+        sortOrder: 3,
+      },
+      {
+        id: 'bottle_flavor',
+        name: 'Flavor',
+        minSelect: 1,
+        maxSelect: 1,
+        modifierIds: ['coke', 'diet_coke', 'sprite'],
+        sortOrder: 1,
+      },
+      {
+        id: 'two_liter_flavor',
+        name: 'Flavor',
+        minSelect: 1,
+        maxSelect: 1,
+        modifierIds: ['coke', 'diet_coke', 'sprite', 'root_beer', 'orange'],
+        sortOrder: 1,
+      },
+    ],
+
+    modifiers: [
+      choice('crust_regular', 'Regular crust'),
+      // §3.3: pan crust is priced as one add-on.
+      pricedChoice('crust_pan', 'Pan crust', { printLabel: 'PAN' }),
+      choice('light_sauce', 'Light sauce'),
+      choice('extra_sauce', 'Extra sauce'),
+      choice('no_sauce', 'No sauce'),
+      // Q-04: the document says the alternative sauces and extra cheese are "likely" priced as a topping.
+      pricedChoice('pesto_sauce', 'Pesto sauce'),
+      pricedChoice('creamy_sauce', 'Creamy sauce'),
+      pricedChoice('bbq_sauce', 'BBQ sauce'),
+      pricedChoice('extra_cheese', 'Extra cheese', { printLabel: 'XTRA CHZ' }),
+      choice('light_cheese', 'Light cheese'),
+      choice('no_cheese', 'No cheese'),
+      ...toppings,
+      choice('wings_regular', 'Regular (sauced)'),
+      choice('wings_no_sauce', 'No sauce'),
+      choice('wings_sauce_on_side', 'Sauce on the side'),
+      choice('bread_add_cheese', 'Add cheese', { defaultPriceCents: 100 }),
+      choice('ranch_dressing', 'Ranch'),
+      choice('thousand_island', 'Thousand Island'),
+      choice('italian_dressing', 'Italian'),
+      choice('blue_cheese', 'Blue Cheese'),
+      choice('side_chips', 'Chips'),
+      choice('side_salad', 'Side green salad'),
+      // Q-28: sandwich cheese and extras are free until the owner names upcharges.
+      choice('sw_american', 'American cheese'),
+      choice('sw_swiss', 'Swiss cheese'),
+      choice('sw_extra_cheese', 'Extra cheese'),
+      choice('sw_no_cheese', 'No cheese'),
+      choice('sw_onion', 'Onion'),
+      choice('sw_red_onion', 'Red onion'),
+      choice('sw_jalapeno', 'Jalapeño'),
+      choice('coke', 'Coke'),
+      choice('diet_coke', 'Diet Coke'),
+      choice('sprite', 'Sprite'),
+      choice('root_beer', 'Root Beer'),
+      choice('orange', 'Orange'),
+    ],
+
+    combos: [],
+
+    // §12 discounts in use; conditions (per pizza vs per order, stacking) are Q-05.
+    coupons: [
+      {
+        id: 'xl3off',
+        code: 'XL3OFF',
+        description: '$3.00 off an Extra Large pizza',
+        type: 'FIXED',
+        amountCents: 300,
+        appliesTo: { categoryIds: ['pizza', 'specialty_pizza'], sizeKeys: ['xlarge'] },
+      },
+      {
+        id: 'lg2off',
+        code: 'LG2OFF',
+        description: '$2.00 off a Large pizza',
+        type: 'FIXED',
+        amountCents: 200,
+        appliesTo: { categoryIds: ['pizza', 'specialty_pizza'], sizeKeys: ['large'] },
+      },
+      {
+        id: 'med1off',
+        code: 'MED1OFF',
+        description: '$1.00 off a Medium pizza',
+        type: 'FIXED',
+        amountCents: 100,
+        appliesTo: { categoryIds: ['pizza', 'specialty_pizza'], sizeKeys: ['medium'] },
+      },
+      {
+        id: 'business15',
+        code: 'BUSINESS15',
+        description: '15% business discount',
+        type: 'PERCENT',
+        percentBps: 1500,
+      },
+      {
+        id: 'employee20',
+        code: 'EMPLOYEE20',
+        description: '20% employee discount',
+        type: 'PERCENT',
+        percentBps: 2000,
+      },
+      {
+        id: 'school15',
+        code: 'SCHOOL15',
+        description: '15% school discount',
+        type: 'PERCENT',
+        percentBps: 1500,
+      },
+      {
+        id: 'other10',
+        code: 'OTHER10',
+        description: '10% discount (other)',
+        type: 'PERCENT',
+        percentBps: 1000,
+      },
+    ],
+
+    // §5 free ranch (Q-30 to confirm the counts; extra ranch unpriced).
+    complimentary: [
+      {
+        id: 'ranch',
+        label: 'Ranch',
+        grants: [
+          {
+            kind: 'PER_ORDER',
+            selector: { categoryIds: ['pizza', 'specialty_pizza'] },
+            quantity: 1,
+          },
+          { kind: 'PER_UNIT', selector: { itemIds: ['wings_10'] }, quantity: 2 },
+          { kind: 'PER_UNIT', selector: { itemIds: ['wings_5'] }, quantity: 1 },
+          {
+            kind: 'PER_UNIT',
+            selector: { itemIds: ['garlic_twists'], sizeKeys: ['large'] },
+            quantity: 2,
+          },
+          {
+            kind: 'PER_UNIT',
+            selector: { itemIds: ['garlic_twists'], sizeKeys: ['small'] },
+            quantity: 1,
+          },
+        ],
+      },
+    ],
+
+    priceRules: [],
+    // Q-27: store hours are not in the document; empty means "always open" to the engine.
+    hours: {},
+    // Q-06: delivery fee, area and minimum TO CONFIRM; no zones means delivery is refused.
+    delivery: { zones: [], feeTaxable: false },
+
+    policies: {
+      // §3.6 (ADR-0011): sections priced as whole pizzas, the dearest wins; section toppings at half.
+      splitPricing: 'MAX_SECTION',
+      partialToppingPricing: 'FLAT_HALF',
+      halfPortionFactor: { numerator: 1, denominator: 2 },
+      portionModes: ['WHOLE', 'LEFT', 'RIGHT', 'T1', 'T2', 'T3', 'Q1', 'Q2', 'Q3', 'Q4'],
+      sectionStyles: ['HALVES', 'THIRDS', 'QUARTERS'],
+      // §3.5: leaving a topping off a specialty does not lower the price.
+      removalCreditCents: 0,
+      extraCountsAsToppings: 1,
+      doubleCountsAsToppings: 2,
+    },
+  };
+}
+
+export function cassidysMenu(locationId?: string): MenuDocument {
+  return MenuDocumentSchema.parse(cassidysMenuInput(locationId));
+}

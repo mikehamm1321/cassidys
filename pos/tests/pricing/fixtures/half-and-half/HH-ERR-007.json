@@ -7,7 +7,12 @@
     "RIGHT half is build-your-own (no recipe, no topping defaults); REMOVE pepperoni → INVALID_ACTION",
     "No total is produced"
   ],
-  "menu": { "kind": "placeholder" },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -19,12 +24,24 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "large",
-        "halves": {
-          "LEFT": { "itemId": "pizza_combination" },
-          "RIGHT": {
-            "itemId": "pizza_cheese",
-            "modifiers": [{ "modifierId": "pepperoni", "action": "REMOVE" }]
-          }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni",
+                  "action": "REMOVE"
+                }
+              ]
+            }
+          ]
         }
       }
     ]

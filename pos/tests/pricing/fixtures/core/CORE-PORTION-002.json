@@ -8,7 +8,10 @@
     "pepperoni with portion Q1 → INVALID_PORTION"
   ],
   "menu": {
-    "kind": "placeholder"
+    "kind": "placeholder",
+    "policies": {
+      "partialToppingPricing": "BY_FRACTION"
+    }
   },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",

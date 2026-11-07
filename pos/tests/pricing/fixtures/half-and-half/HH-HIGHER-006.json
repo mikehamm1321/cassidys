@@ -8,7 +8,12 @@
     "Quantity 3: 1899 × 3 = 5697",
     "Subtotal 5697; placeholder tax 0 → total 5697"
   ],
-  "menu": { "kind": "placeholder" },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -21,9 +26,18 @@
         "itemId": "pizza_cheese",
         "variantId": "medium",
         "quantity": 3,
-        "halves": {
-          "LEFT": { "itemId": "pizza_bbq_chicken" },
-          "RIGHT": { "itemId": "pizza_margherita" }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_bbq_chicken"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_margherita"
+            }
+          ]
         }
       }
     ]
@@ -33,6 +47,13 @@
     "subtotalCents": 5697,
     "taxCents": 0,
     "totalCents": 5697,
-    "lines": [{ "lineId": "h", "unitCents": 1899, "extendedCents": 5697, "toppingCount": 0 }]
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1899,
+        "extendedCents": 5697,
+        "toppingCount": 0
+      }
+    ]
   }
 }

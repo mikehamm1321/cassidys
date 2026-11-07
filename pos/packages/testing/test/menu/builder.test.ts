@@ -30,7 +30,14 @@ describe('menuBuilder', () => {
       modifierGroupIds: ['toppings'],
     });
     expect(pizza.variants).toEqual([
-      { id: 'large', sizeKey: 'large', name: 'Large', priceCents: 1599, sortOrder: 1 },
+      {
+        id: 'large',
+        sizeKey: 'large',
+        name: 'Large',
+        priceCents: 1599,
+        sortOrder: 1,
+        allowsSections: true,
+      },
     ]);
 
     expect(menu.modifierGroups[0]).toMatchObject({
@@ -143,18 +150,25 @@ describe('menuBuilder', () => {
         shape: { kind: 'RADIUS_MILES', miles: 3 },
       })
       .deliveryFeeTaxable(true)
-      .policies({ halfAndHalfPricing: 'AVERAGE' })
+      .policies({ splitPricing: 'AVERAGE' })
       .hours({ MON: [{ open: '11:00', close: '22:00' }] })
       .status('verified')
       .build();
 
     expect(MenuDocumentSchema.parse(built)).toEqual(built);
     expect(built.coupons.map((c) => c.code)).toEqual(['SAVE5', 'MONDAY']);
-    expect(built.policies.halfAndHalfPricing).toBe('AVERAGE');
+    expect(built.policies.splitPricing).toBe('AVERAGE');
     expect(built.policies.halfPortionFactor).toEqual({ numerator: 1, denominator: 2 });
     expect(built.delivery.feeTaxable).toBe(true);
     expect(built.items[2]!.variants).toEqual([
-      { id: 'regular', sizeKey: 'regular', name: 'Regular', priceCents: 349, sortOrder: 0 },
+      {
+        id: 'regular',
+        sizeKey: 'regular',
+        name: 'Regular',
+        priceCents: 349,
+        sortOrder: 0,
+        allowsSections: true,
+      },
     ]);
   });
 

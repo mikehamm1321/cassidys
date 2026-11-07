@@ -10,7 +10,12 @@
     "toppingCount: 0.5 + 0.5 = 1",
     "Subtotal 1399 + 75 + 75 = 1549; placeholder tax 0 → total 1549"
   ],
-  "menu": { "kind": "placeholder" },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -22,9 +27,28 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "medium",
-        "halves": {
-          "LEFT": { "itemId": "pizza_cheese", "modifiers": [{ "modifierId": "pepperoni" }] },
-          "RIGHT": { "itemId": "pizza_cheese", "modifiers": [{ "modifierId": "mushroom" }] }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "mushroom"
+                }
+              ]
+            }
+          ]
         }
       }
     ]
@@ -34,7 +58,13 @@
     "subtotalCents": 1549,
     "taxCents": 0,
     "totalCents": 1549,
-    "lines": [{ "lineId": "h", "unitCents": 1549, "toppingCount": 1 }],
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1549,
+        "toppingCount": 1
+      }
+    ],
     "explanationIncludes": ["Pepperoni (left half)", "Mushroom (right half)"]
   }
 }

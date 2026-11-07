@@ -11,7 +11,10 @@
   ],
   "menu": {
     "kind": "placeholder",
-    "policies": { "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"] }
+    "policies": {
+      "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"],
+      "partialToppingPricing": "BY_FRACTION"
+    }
   },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
@@ -24,7 +27,13 @@
         "lineId": "e",
         "itemId": "pizza_cheese",
         "variantId": "large",
-        "modifiers": [{ "modifierId": "artichoke", "action": "EXTRA", "portion": "Q1" }]
+        "modifiers": [
+          {
+            "modifierId": "artichoke",
+            "action": "EXTRA",
+            "portion": "Q1"
+          }
+        ]
       }
     ]
   },
@@ -32,6 +41,12 @@
     "ok": true,
     "subtotalCents": 1761,
     "totalCents": 1761,
-    "lines": [{ "lineId": "e", "unitCents": 1761, "toppingCount": 0.5 }]
+    "lines": [
+      {
+        "lineId": "e",
+        "unitCents": 1761,
+        "toppingCount": 0.5
+      }
+    ]
   }
 }

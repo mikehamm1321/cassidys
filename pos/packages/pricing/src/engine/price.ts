@@ -7,6 +7,7 @@ import type {
 } from '@cassidys/contracts';
 import { add, cents, formatCents, subtract, type Cents } from '@cassidys/domain';
 import { priceCombos, suggestCombos, validateCombos } from './combos';
+import { computeComplimentary } from './complimentary';
 import { applyCoupons } from './coupons';
 import { ErrorCollector } from './errors';
 import { priceLine, subtotalOf } from './lines';
@@ -24,7 +25,7 @@ import { validateCart } from './validate';
  * Order of operations (§9.2):
  *  1. validate (structure, availability, hours, channel, selection rules)
  *  2. base variant price, with active time-based price rules
- *  3. modifiers: portions, actions, specialties, half-and-half
+ *  3. modifiers: portions, actions, specialties, split pizzas (sections)
  *  4. extended = unit × quantity
  *  5. combos
  *  6. discounts: automatic deals, coupon codes, manual (stacking per Q-05)
@@ -110,6 +111,15 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
   }
   explanation.push(`Total ${formatCents(total)}`);
 
+  const complimentary = computeComplimentary(cart, resolved, menu);
+  for (const c of complimentary) {
+    explanation.push(
+      c.declined
+        ? `No ${c.label.toLowerCase()} (declined)`
+        : `Free: ${String(c.quantity)} × ${c.label} (${c.reasons.join('; ')})`,
+    );
+  }
+
   if (menu.status === 'placeholder') {
     warnings.push('Menu prices are placeholders (not yet verified by the owner)');
   }
@@ -126,6 +136,7 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
     taxCents,
     totalCents: total,
     explanation,
+    complimentary,
     suggestions: suggestCombos(resolved, lines, index, ctx),
     warnings,
   };

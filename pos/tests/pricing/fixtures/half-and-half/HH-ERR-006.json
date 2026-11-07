@@ -8,7 +8,12 @@
     "RIGHT half pizza_cheese_gf has no large variant → HALF_AND_HALF_INVALID",
     "Both reported, left then right; no total is produced"
   ],
-  "menu": { "kind": "placeholder" },
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
   "context": {
     "at": "2026-11-07T19:00:00-08:00",
     "channel": "COUNTER",
@@ -20,16 +25,25 @@
         "lineId": "h",
         "itemId": "pizza_cheese",
         "variantId": "large",
-        "halves": {
-          "LEFT": { "itemId": "soda_can" },
-          "RIGHT": { "itemId": "pizza_cheese_gf" }
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "soda_can"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese_gf"
+            }
+          ]
         }
       }
     ]
   },
   "expected": {
     "ok": false,
-    "errorCodes": ["HALF_AND_HALF_INVALID", "HALF_AND_HALF_INVALID"],
+    "errorCodes": ["SECTIONS_INVALID", "SECTIONS_INVALID"],
     "messageIncludes": ["not a pizza", "does not come in"]
   }
 }
