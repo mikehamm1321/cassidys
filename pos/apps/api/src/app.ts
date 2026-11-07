@@ -1,5 +1,5 @@
 import { TopicSchema } from '@cassidys/contracts';
-import { OutboxQueue, OutboxWorker, type Db } from '@cassidys/database';
+import { MenuStore, OutboxQueue, OutboxWorker, type Db } from '@cassidys/database';
 import { systemClock, systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { AppConfig } from './config';
@@ -13,6 +13,7 @@ import {
 import { loggerOptions } from './logging';
 import { MemoryMenuSource, PgMenuSource, type MenuSource } from './menu/source';
 import { healthRoutes } from './routes/health';
+import { adminMenuRoutes } from './routes/admin-menu';
 import { menuRoutes } from './routes/menu';
 import { quoteRoutes } from './routes/quote';
 import { RealtimeHub } from './ws/hub';
@@ -125,6 +126,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('outbox', outbox);
   app.decorate('outboxPump', outboxPump);
   app.decorate('menuSource', menuSource);
+  app.decorate(
+    'menuStore',
+    deps.db === undefined ? undefined : new MenuStore(deps.db, clock, idGen),
+  );
+  app.decorate('idGen', idGen);
   // LOCATION_ID is the location's slug; with a database it resolves to the row id on startup.
   app.decorate('locationId', config.LOCATION_ID);
   if (deps.db !== undefined) {
@@ -211,6 +217,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(healthRoutes, { prefix: '/v1' });
   void app.register(menuRoutes, { prefix: '/v1' });
   void app.register(quoteRoutes, { prefix: '/v1' });
+  void app.register(adminMenuRoutes, { prefix: '/v1' });
   void app.register(realtimePlugin, {
     prefix: '/v1',
     hub: realtime,
@@ -231,6 +238,8 @@ declare module 'fastify' {
     outbox: OutboxQueue | undefined;
     outboxPump: OutboxWorker | undefined;
     menuSource: MenuSource;
+    menuStore: MenuStore | undefined;
+    idGen: IdGen;
     /** Location row id (slug until resolved on startup when there is no database). */
     locationId: string;
   }

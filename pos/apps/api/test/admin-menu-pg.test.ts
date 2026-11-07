@@ -1,0 +1,163 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { createDb, resetAndMigrate, type Db } from '@cassidys/database';
+import { systemIdGen } from '@cassidys/domain';
+import { ensureTestDatabase, placeholderMenuInput, testDatabaseBaseUrl } from '@cassidys/testing';
+import { buildApp } from '../src/app';
+import { loadConfig } from '../src/config';
+
+const baseUrl = testDatabaseBaseUrl();
+if (baseUrl === undefined) {
+  console.warn('[api] TEST_DATABASE_URL not set: skipping admin menu route tests');
+}
+
+describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () => {
+  let db: Db;
+  let app: FastifyInstance;
+  const locationId = systemIdGen.next();
+  const doc = () => placeholderMenuInput(locationId);
+
+  beforeAll(async () => {
+    const url = await ensureTestDatabase(baseUrl ?? '', 'cassidys_test_api_admin');
+    db = createDb({ connectionString: url, max: 4, applicationName: 'cassidys-api-admin-test' });
+    await resetAndMigrate(db);
+    await db
+      .insertInto('locations')
+      .values({
+        id: locationId,
+        slug: 'admin_menu',
+        name: 'Admin Menu',
+        timezone: 'America/Los_Angeles',
+        business_day_cutoff: '04:00',
+        currency: 'USD',
+        settings: JSON.stringify({}),
+      })
+      .execute();
+    app = buildApp({ config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'admin_menu' }), db });
+    await app.ready();
+  });
+  afterAll(async () => {
+    await app.close();
+    await db.destroy();
+  });
+
+  it('has no draft, no menu, and no versions to begin with', async () => {
+    expect((await app.inject({ method: 'GET', url: '/v1/admin/menu/draft' })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/v1/menu' })).statusCode).toBe(503);
+    expect((await app.inject({ method: 'GET', url: '/v1/admin/menu/versions' })).json()).toEqual({
+      versions: [],
+    });
+    const publish = await app.inject({
+      method: 'POST',
+      url: '/v1/admin/menu/publish',
+      headers: { 'idempotency-key': 'pub-0' },
+      payload: {},
+    });
+    expect(publish.statusCode).toBe(409);
+    expect(publish.json<{ error: { code: string } }>().error.code).toBe('NO_DRAFT');
+  });
+
+  it('rejects an invalid draft with every issue and a path', async () => {
+    const bad = doc();
+    bad.items[0]!.categoryId = 'nope';
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/v1/admin/menu/draft',
+      payload: { document: bad },
+    });
+    expect(res.statusCode).toBe(422);
+    const body = res.json<{
+      error: { code: string; details: { issues: { path: string; message: string }[] } };
+    }>();
+    expect(body.error.code).toBe('MENU_INVALID');
+    expect(body.error.details.issues[0]).toMatchObject({ path: 'items.0.categoryId' });
+  });
+
+  it('saves a draft, guards revisions, publishes versions and serves the latest', async () => {
+    const first = await app.inject({
+      method: 'PUT',
+      url: '/v1/admin/menu/draft',
+      payload: { document: doc() },
+    });
+    expect(first.statusCode).toBe(201);
+    expect(first.json<{ revision: number }>().revision).toBe(1);
+
+    const stale = await app.inject({
+      method: 'PUT',
+      url: '/v1/admin/menu/draft',
+      payload: { document: doc(), expectedRevision: 5 },
+    });
+    expect(stale.statusCode).toBe(409);
+    expect(
+      stale.json<{ error: { code: string; details: { actualRevision: number } } }>().error,
+    ).toMatchObject({ code: 'DRAFT_CONFLICT', details: { actualRevision: 1 } });
+
+    const second = await app.inject({
+      method: 'PUT',
+      url: '/v1/admin/menu/draft',
+      payload: { document: { ...doc(), name: 'v2 draft' }, expectedRevision: 1 },
+    });
+    expect(second.statusCode).toBe(200);
+    expect(second.json<{ revision: number }>().revision).toBe(2);
+
+    const publish = await app.inject({
+      method: 'POST',
+      url: '/v1/admin/menu/publish',
+      headers: { 'idempotency-key': 'pub-1' },
+      payload: { notes: 'first publish' },
+    });
+    expect(publish.statusCode).toBe(201);
+    const { menuVersionId, version } = publish.json<{ menuVersionId: string; version: number }>();
+    expect(version).toBe(1);
+
+    // Same key replays; no second version is created.
+    const replay = await app.inject({
+      method: 'POST',
+      url: '/v1/admin/menu/publish',
+      headers: { 'idempotency-key': 'pub-1' },
+      payload: { notes: 'first publish' },
+    });
+    expect(replay.statusCode).toBe(201);
+    expect(replay.headers['idempotent-replayed']).toBe('true');
+    expect(replay.json<{ menuVersionId: string }>().menuVersionId).toBe(menuVersionId);
+
+    const menu = await app.inject({ method: 'GET', url: '/v1/menu' });
+    expect(menu.json<{ menuVersionId: string; document: { name?: string } }>()).toMatchObject({
+      menuVersionId,
+      document: { name: 'v2 draft' },
+    });
+
+    const again = await app.inject({
+      method: 'POST',
+      url: '/v1/admin/menu/publish',
+      headers: { 'idempotency-key': 'pub-2' },
+      payload: {},
+    });
+    expect(again.json<{ version: number }>().version).toBe(2);
+    const versions = await app.inject({ method: 'GET', url: '/v1/admin/menu/versions' });
+    expect(
+      versions
+        .json<{ versions: { version: number; notes: string | null }[] }>()
+        .versions.map((v) => [v.version, v.notes]),
+    ).toEqual([
+      [2, null],
+      [1, 'first publish'],
+    ]);
+
+    const byId = await app.inject({
+      method: 'GET',
+      url: `/v1/admin/menu/versions/${menuVersionId}`,
+    });
+    expect(byId.json<{ version: number }>().version).toBe(1);
+    expect(
+      (await app.inject({ method: 'GET', url: '/v1/admin/menu/versions/not-a-uuid' })).statusCode,
+    ).toBe(400);
+
+    const audit = await db
+      .selectFrom('audit_logs')
+      .select(['action', 'target_id'])
+      .where('location_id', '=', locationId)
+      .execute();
+    expect(audit.map((a) => a.action)).toEqual(['MENU_PUBLISHED', 'MENU_PUBLISHED']);
+  });
+});

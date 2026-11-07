@@ -1,0 +1,133 @@
+import type { FastifyPluginCallback } from 'fastify';
+import { z } from 'zod';
+import { MenuDraftConflictError, MenuValidationError } from '@cassidys/database';
+import { ApiError, parseWith } from '../errors';
+
+/**
+ * Menu administration (BLUEPRINT §11.2, ADR-0010): edit the draft document,
+ * publish it as an immutable version, list versions.
+ *
+ * Authentication and the MANAGER/OWNER permission arrive with M3-T02; until
+ * then these routes are reachable on the hub LAN only, like everything else.
+ */
+const SaveDraftSchema = z.object({
+  document: z.unknown(),
+  /** Revision the editor loaded; omit on first save. Mismatch → 409. */
+  expectedRevision: z.number().int().min(0).optional(),
+});
+const PublishSchema = z.object({ notes: z.string().max(500).optional() });
+
+export const adminMenuRoutes: FastifyPluginCallback = (app, _opts, done) => {
+  const store = (): NonNullable<typeof app.menuStore> => {
+    if (app.menuStore === undefined) {
+      throw new ApiError(503, 'ADMIN_UNAVAILABLE', 'Menu administration needs the hub database', {
+        retryable: true,
+      });
+    }
+    return app.menuStore;
+  };
+
+  app.get('/admin/menu/draft', async () => {
+    const draft = await store().getDraft(app.locationId);
+    if (draft === undefined) throw ApiError.notFound('Menu draft');
+    return {
+      revision: draft.revision,
+      updatedAt: draft.updatedAt.toISOString(),
+      updatedBy: draft.updatedBy,
+      document: draft.document,
+    };
+  });
+
+  app.put('/admin/menu/draft', async (request, reply) => {
+    const body = parseWith(SaveDraftSchema, request.body, 'body');
+    try {
+      const saved = await store().saveDraft(app.locationId, body.document, {
+        ...(body.expectedRevision === undefined ? {} : { expectedRevision: body.expectedRevision }),
+        updatedBy: null, // TODO(M3-T02): the signed-in employee
+      });
+      return await reply
+        .status(body.expectedRevision === undefined || body.expectedRevision === 0 ? 201 : 200)
+        .send({
+          revision: saved.revision,
+          updatedAt: saved.updatedAt.toISOString(),
+        });
+    } catch (error) {
+      if (error instanceof MenuValidationError) {
+        throw ApiError.unprocessable('MENU_INVALID', 'The menu document has problems', {
+          details: { issues: error.issues },
+          path: 'document',
+        });
+      }
+      if (error instanceof MenuDraftConflictError) {
+        throw ApiError.conflict('DRAFT_CONFLICT', error.message, {
+          details: {
+            expectedRevision: error.expectedRevision,
+            actualRevision: error.actualRevision,
+          },
+          path: 'expectedRevision',
+        });
+      }
+      throw error;
+    }
+  });
+
+  app.post(
+    '/admin/menu/publish',
+    { config: { idempotency: { scope: 'POST /v1/admin/menu/publish' } } },
+    async (request, reply) => {
+      const body = parseWith(PublishSchema, request.body ?? {}, 'body');
+      const draft = await store().getDraft(app.locationId);
+      if (draft === undefined) {
+        throw ApiError.conflict('NO_DRAFT', 'Nothing to publish: save a draft first');
+      }
+      const published = await store().publish(app.locationId, {
+        publishedBy: null, // TODO(M3-T02)
+        ...(body.notes === undefined ? {} : { notes: body.notes }),
+      });
+      if (app.db !== undefined) {
+        await app.db
+          .insertInto('audit_logs')
+          .values({
+            id: app.idGen.next(),
+            location_id: app.locationId,
+            actor_employee_id: null,
+            device_id: null,
+            action: 'MENU_PUBLISHED',
+            target_type: 'menu_version',
+            target_id: published.id,
+            reason: body.notes ?? null,
+            details: JSON.stringify({ version: published.version, checksum: published.checksum }),
+            request_id: request.id,
+          })
+          .execute();
+      }
+      return await reply.status(201).send({
+        menuVersionId: published.id,
+        version: published.version,
+        checksum: published.checksum,
+        publishedAt: published.publishedAt,
+      });
+    },
+  );
+
+  app.get('/admin/menu/versions', async () => {
+    const versions = await store().listVersions(app.locationId);
+    return {
+      versions: versions.map((v) => ({
+        menuVersionId: v.id,
+        version: v.version,
+        publishedAt: v.publishedAt.toISOString(),
+        notes: v.notes,
+      })),
+    };
+  });
+
+  app.get('/admin/menu/versions/:id', async (request) => {
+    const { id } = parseWith(z.object({ id: z.uuid() }), request.params, 'params');
+    const published = await store().getPublishedById(id);
+    if (published === undefined) throw ApiError.notFound(`Menu version ${id}`);
+    return published;
+  });
+
+  done();
+};
