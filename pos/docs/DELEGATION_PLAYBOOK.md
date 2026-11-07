@@ -164,6 +164,13 @@ Mostly **L** + owner (live operations). W: training material drafts (`docs/train
 - **Workers can't wire exports** in `src/index.ts` of shared packages (lead-owned). Expect their package-level checks to fail on that alone; verify after wiring.
 - **Hand-computed expected values worked** for the money utils and will be the rule for pricing fixtures: the worker derives numbers from the spec, not from running the code.
 
+## 6b. Lead inner loop (token hygiene)
+- `node scripts/dev/check-pkg.mjs <pkg…>` for the packages you touched (formats, then typecheck/lint/test, compact output, logs in `logs/`).
+- `node scripts/ship.mjs --message <file> [--paths …]` to gate and commit; it refuses on red. Write the commit message to a scratch file first.
+- Edit scripts go in the scratchpad as `.mjs` files and are run with `node <path>`; never inline JavaScript with backticks in a shell command.
+- Prettier runs on save paths after every write; exact-string edits must target formatted text, or use formatting-tolerant regex replacements.
+- Fixture workers compute by hand and report engine disagreements; three of four cards found something real (one engine bug, one data bug, several spec ambiguities). Keep that rule.
+
 ## 7. Running helpers on one Windows machine
 - Each worktree has its own `node_modules`. Expect the first `pnpm install` in a worktree to take a few minutes. pnpm's shared store keeps disk use low.
 - Cap concurrent workers at 3 when they run builds or browsers (Playwright). Use 4–5 only for fixture or scenario authoring, which is light.

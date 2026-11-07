@@ -27,7 +27,9 @@
     "db:restore": "node --env-file-if-exists=.env scripts/backup/restore.mjs",
     "db:verify-backup": "node --env-file-if-exists=.env scripts/backup/verify.mjs",
     "test:pricing": "pnpm --filter @cassidys/test-pricing report",
-    "db:seed": "pnpm --filter @cassidys/database db:seed"
+    "db:seed": "pnpm --filter @cassidys/database db:seed",
+    "check:pkg": "node scripts/dev/check-pkg.mjs",
+    "ship": "node scripts/ship.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// Inner-loop check for one or more workspaces, compact output:
+//   node scripts/dev/check-pkg.mjs pricing app-api            (short names → @cassidys/<name>)
+//   node scripts/dev/check-pkg.mjs pricing --no-format --only test
+// Runs prettier --write on the package, then typecheck, lint, test; prints ≤ ~25 lines
+// per package (counts + first errors as file:line) and writes full logs to logs/.
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const args = process.argv.slice(2);
+const names = args.filter((a) => !a.startsWith('--'));
+const noFormat = args.includes('--no-format');
+const onlyIdx = args.indexOf('--only');
+const only = onlyIdx === -1 ? null : args[onlyIdx + 1];
+if (names.length === 0) {
+  console.error('usage: check-pkg.mjs <pkg...> [--no-format] [--only typecheck|lint|test]');
+  process.exit(2);
+}
+mkdirSync('logs', { recursive: true });
+const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
+
+function run(cmd, args) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', shell: process.platform === 'win32' });
+  return { code: r.status ?? 1, out: strip(`${r.stdout ?? ''}\n${r.stderr ?? ''}`) };
+}
+
+const dirFor = (pkg) => {
+  const r = run('pnpm', [
+    '--filter',
+    pkg,
+    'exec',
+    'node',
+    '-e',
+    'process.stdout.write(process.cwd())',
+  ]);
+  return r.out.trim().split('\n').pop();
+};
+
+let failed = 0;
+for (const name of names) {
+  const pkg = name.startsWith('@') ? name : `@cassidys/${name}`;
+  console.log(`\n== ${pkg}`);
+  if (!noFormat) {
+    const dir = dirFor(pkg);
+    if (dir) run('pnpm', ['exec', 'prettier', '--write', '--log-level', 'warn', dir]);
+  }
+  for (const step of ['typecheck', 'lint', 'test']) {
+    if (only && only !== step) continue;
+    const { code, out } = run('pnpm', ['--filter', pkg, step]);
+    const log = join('logs', `${name}-${step}.log`);
+    writeFileSync(log, out);
+    const lines = out.split('\n');
+    if (step === 'test') {
+      const files = lines.find((l) => /Test Files/.test(l))?.trim() ?? '';
+      const tests = lines.find((l) => /^\s*Tests\s/.test(l))?.trim() ?? '';
+      const fails = lines
+        .filter((l) => /^\s*×|^\s*FAIL\s|AssertionError|Error:/.test(l))
+        .slice(0, 12);
+      console.log(`${code === 0 ? 'PASS' : 'FAIL'} test   ${files} ${tests}`);
+      for (const f of fails) console.log(`     ${f.trim()}`);
+    } else if (step === 'typecheck') {
+      const errs = lines.filter((l) => /error TS\d+/.test(l)).slice(0, 10);
+      console.log(
+        `${code === 0 ? 'PASS' : 'FAIL'} typecheck ${errs.length ? `(${errs.length}+ errors)` : ''}`,
+      );
+      for (const e of errs) console.log(`     ${e.trim()}`);
+    } else {
+      const errs = lines.filter((l) => /^\s+\d+:\d+\s+error/.test(l)).slice(0, 12);
+      const file = lines.find((l) => /\.tsx?$/.test(l.trim()));
+      console.log(
+        `${code === 0 ? 'PASS' : 'FAIL'} lint   ${errs.length ? `(${errs.length} shown)` : ''}`,
+      );
+      if (errs.length && file) console.log(`     in ${file.trim()}`);
+      for (const e of errs) console.log(`     ${e.trim()}`);
+    }
+    if (code !== 0) {
+      failed++;
+      console.log(`     log: ${log}`);
+    }
+  }
+}
+process.exitCode = failed ? 1 : 0;
