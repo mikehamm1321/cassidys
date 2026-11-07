@@ -140,7 +140,6 @@ try {
       {
         cwd: root,
         encoding: 'utf8',
-        shell: process.platform === 'win32',
         maxBuffer: 64 * 1024 * 1024,
       },
     );

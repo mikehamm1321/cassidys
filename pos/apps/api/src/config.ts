@@ -1,0 +1,48 @@
+import { z } from 'zod';
+
+/**
+ * Hub API configuration, loaded from environment variables and validated once at
+ * startup. Secrets (Stripe keys, DB passwords) are read here and nowhere else;
+ * they are never logged. See `.env.example` for the list.
+ */
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  HOST: z.string().min(1).default('127.0.0.1'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  /** Location this hub serves (BLUEPRINT §4 principle 12). */
+  LOCATION_ID: z.string().min(1).default('loc_main'),
+  /** Required from M1-T04 onward; optional now so the skeleton boots without a DB. */
+  DATABASE_URL: z
+    .string()
+    .refine((s) => s.startsWith('postgres://') || s.startsWith('postgresql://'), {
+      message: 'must be a postgres:// URL',
+    })
+    .optional(),
+  APP_VERSION: z.string().default('0.0.1'),
+});
+
+export type AppConfig = z.infer<typeof EnvSchema>;
+
+export class ConfigError extends Error {
+  override readonly name = 'ConfigError';
+  constructor(readonly problems: readonly string[]) {
+    super(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
+  }
+}
+
+/**
+ * Parse and validate configuration. Error messages name the variable and the
+ * rule that failed but never echo the value, so a bad secret can't leak into logs.
+ */
+export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
+  const result = EnvSchema.safeParse(env);
+  if (!result.success) {
+    const problems = result.error.issues.map((issue) => {
+      const key = issue.path.map(String).join('.') || '(root)';
+      return `${key}: ${issue.message}`;
+    });
+    throw new ConfigError(problems);
+  }
+  return result.data;
+}
