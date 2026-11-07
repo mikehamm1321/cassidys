@@ -52,6 +52,8 @@ export interface StaffPrincipal {
   deviceId: string;
   employee: EmployeeSummary;
   permissions: Permission[];
+  /** Seconds of inactivity after which this session ends (terminals lock locally on it). */
+  idleTimeoutSeconds: number;
 }
 
 export interface AuthDeps {
@@ -345,6 +347,7 @@ export class AuthService {
       deviceId: session.deviceId,
       employee: summary(employee),
       permissions: await this.permissionsFor(employee.roleId),
+      idleTimeoutSeconds: session.idleTimeoutSeconds,
     };
   }
 

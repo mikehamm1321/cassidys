@@ -1,0 +1,198 @@
+/*
+ * POS shell layout (M3-T06). Colours, spacing and type come from the kit's
+ * --ui-* tokens (packages/ui/src/tokens/tokens.css); nothing is imported here.
+ * Designed for a landscape tablet (>= 1024 px) with a phone-width fallback.
+ */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ui-surface);
+  overscroll-behavior: none;
+}
+
+.pos-app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.pos-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--ui-space-lg) var(--ui-space-md);
+}
+
+.pos-screen {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-md);
+}
+.pos-order-type {
+  max-width: 960px;
+}
+
+.pos-title {
+  margin: 0;
+  font-size: var(--ui-text-xl);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pos-muted {
+  margin: 0;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+.pos-mono {
+  font-family: var(--ui-font-mono);
+  overflow-wrap: anywhere;
+}
+.pos-centered {
+  text-align: center;
+  color: var(--ui-text-muted);
+  margin-top: var(--ui-space-xxl);
+}
+
+code {
+  font-family: var(--ui-font-mono);
+  font-size: 0.9em;
+  background: var(--ui-surface-sunken);
+  padding: 0 var(--ui-space-xs);
+  border-radius: var(--ui-radius-sm);
+}
+
+/* ---- banners (notice, warning, error) ---- */
+.pos-banner {
+  margin: 0;
+  padding: var(--ui-space-md);
+  border-radius: var(--ui-radius-md);
+  border: 2px solid var(--ui-line);
+  font-weight: 600;
+}
+.pos-banner-info {
+  background: var(--ui-info-soft);
+  border-color: var(--ui-info);
+}
+.pos-banner-warning {
+  background: var(--ui-warning-soft);
+  border-color: var(--ui-warning);
+}
+.pos-banner-error {
+  background: var(--ui-danger-soft);
+  border-color: var(--ui-danger);
+  color: var(--ui-danger);
+}
+
+/* ---- fields ---- */
+.pos-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-xs);
+}
+.pos-field-label {
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  color: var(--ui-text-muted);
+}
+.pos-input {
+  min-height: var(--ui-target);
+  padding: 0 var(--ui-space-md);
+  font: inherit;
+  font-size: var(--ui-text-lg);
+  color: var(--ui-text);
+  background: var(--ui-surface-raised);
+  border: 2px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius-md);
+}
+.pos-input:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+/* ---- actions ---- */
+.pos-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-gap);
+  justify-content: flex-end;
+}
+
+/* ---- login ---- */
+.pos-picker {
+  margin-bottom: var(--ui-space-sm);
+}
+
+/* ---- order type ---- */
+.pos-tiles .ui-tile {
+  min-height: 144px;
+  align-items: center;
+  text-align: center;
+  font-size: var(--ui-text-xl);
+}
+
+/* ---- order placeholder ---- */
+.pos-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--ui-space-xs) var(--ui-space-md);
+  margin: 0;
+  padding: var(--ui-space-md);
+  background: var(--ui-surface-raised);
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+}
+.pos-facts dt {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+.pos-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* ---- landscape tablet: room to breathe, tiles in one row ---- */
+@media (min-width: 1024px) {
+  .pos-main {
+    padding: var(--ui-space-xl) var(--ui-space-lg);
+  }
+  .pos-tiles .ui-tile {
+    min-height: 200px;
+  }
+}
+
+/* ---- phone width: the same screens, stacked ---- */
+@media (max-width: 599px) {
+  .pos-main {
+    padding: var(--ui-space-md) var(--ui-space-sm);
+  }
+  .pos-title {
+    font-size: var(--ui-text-lg);
+  }
+  .pos-facts {
+    grid-template-columns: 1fr;
+  }
+  .pos-actions .ui-button {
+    flex: 1 1 100%;
+  }
+  /* The kit header is one row; at phone width the lights and Sign out wrap under the name. */
+  .ui-status-header {
+    flex-wrap: wrap;
+    row-gap: var(--ui-space-sm);
+  }
+  .ui-status-header .ui-lights {
+    margin-left: 0;
+  }
+}

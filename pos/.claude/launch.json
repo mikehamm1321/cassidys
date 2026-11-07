@@ -18,6 +18,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@cassidys/ui", "exec", "vite", "--port", "5175"],
       "port": 5175
+    },
+    {
+      "name": "pos",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@cassidys/app-pos", "dev"],
+      "port": 5173
     }
   ]
 }

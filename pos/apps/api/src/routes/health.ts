@@ -6,6 +6,8 @@ export interface HealthResponse {
   service: 'cassidys-hub-api';
   version: string;
   locationId: string;
+  /** The shop this hub serves, for screen headers. */
+  location: { id: string; name: string };
   time: string;
   uptimeSeconds: number;
   /** Subsystem checks are added as they exist (DB in M1-T04, printers in M4, sync in M8). */
@@ -30,6 +32,7 @@ export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
       service: 'cassidys-hub-api',
       version: app.config.APP_VERSION,
       locationId: app.config.LOCATION_ID,
+      location: { id: app.locationId, name: app.location.name },
       time: now.toISOString(),
       uptimeSeconds: Math.max(0, Math.floor((now.getTime() - app.startedAt.getTime()) / 1000)),
       checks: { database },

@@ -79,7 +79,10 @@ describe.skipIf(baseUrl === undefined)('realtime over an authenticated socket (M
       })
       .execute();
     const menus = new MenuStore(db, systemClock, systemIdGen);
-    await menus.saveDraft(locationId, placeholderMenuInput(locationId), { updatedBy: null });
+    // These tests run on the real clock; an always-open menu keeps them independent of the hour.
+    const doc = placeholderMenuInput(locationId);
+    doc.hours = {};
+    await menus.saveDraft(locationId, doc, { updatedBy: null });
     await menus.publish(locationId);
     app = buildApp({
       config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'wsauth' }),

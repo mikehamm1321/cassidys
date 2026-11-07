@@ -1,11 +1,12 @@
-import { Button } from '@cassidys/ui';
+import { ToastProvider } from '@cassidys/ui';
+import { Shell } from './shell/Shell';
+import './styles.css';
 
-/** Placeholder root until M3-T06 (shell) lands; proves the kit and build wiring. */
+/** Root of the employee POS: the touch kit's toast stack around the shell (M3-T06). */
 export function App() {
   return (
-    <main style={{ padding: 16 }}>
-      <h1>Cassidy&rsquo;s POS</h1>
-      <Button>Touch kit wired</Button>
-    </main>
+    <ToastProvider corner="top-right">
+      <Shell />
+    </ToastProvider>
   );
 }
