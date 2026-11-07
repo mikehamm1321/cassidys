@@ -6,7 +6,7 @@
 
 ## Current state
 - **Current milestone:** M2 (menu, pricing engine, menu admin). M1 done and signed off. M0 waits on owner input.
-- **Current task:** M2-T13/T14 in flight as worker cards (four fixture areas + property tests); M2-T16 admin UI next (API side done at c91d8f0; React/Vite deps installed; spawn the UI worker once a slot frees). Then T17 owner verification (needs Q-01…Q-07 answers) and T18 spec finalization; M2 acceptance report.
+- **Current task:** M2-T16 admin menu editor UI (worker card running; API side done at c91d8f0). Then T17 owner verification (needs Q-01…Q-07 answers), T18 spec finalization, M2 acceptance report (self-review).
 - **Last session:** 2026-11-07 (session 3, in progress) — engine complete through §9 (T03–T11), fixture runner (T12), endpoints (T15), admin menu API, dev seed. Live: pnpm db:seed → GET /v1/menu → POST /v1/orders/quote against Docker Postgres.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-25 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). M2-T17 cannot start without Q-01…Q-07.
 - **Verified green at HEAD:** `pnpm check` (pricing 80, contracts 10, testing 42, database 25, api 43, fixtures 3/3; boundaries 18/18), `pnpm format:check`, pre-commit secret scan.
@@ -70,7 +70,7 @@
 - [x] M2-T10 — Price books + time/channel rules; store hours & availability (86)
 - [x] M2-T11 — Fees (delivery fee placeholder) and tax categories, per-category rounding, delivery-fee taxability flag (Q-06)
 - [x] M2-T12 — Golden-fixture runner + fixture authoring helper + report (counts by status)
-- [ ] M2-T13 — Grow to **≥200 fixtures** covering every rule and interaction
+- [x] M2-T13 — Grow to **≥200 fixtures** covering every rule and interaction
 - [x] M2-T14 — Property-based tests (fast-check): totals = sum of parts, non-negative, determinism, order-independence of modifier input
 - [x] M2-T15 — `GET /v1/menu` and `POST /v1/orders/quote` endpoints
 - [ ] M2-T16 — Admin menu editor (apps/admin): categories, items, sizes, modifier groups, topping price grid by size, specialties, combos, coupons, 86 toggles, publish with diff preview
