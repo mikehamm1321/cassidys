@@ -1,2 +1,4 @@
 /** Shared business entities, state machines, events and money utilities (pure) */
 export const PACKAGE_NAME = '@cassidys/domain' as const;
+
+export * from './ports/index';

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { systemClock, systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { AppConfig } from './config';
 import { ApiError, type ApiErrorBody } from './errors';
@@ -7,10 +7,10 @@ import { healthRoutes } from './routes/health';
 
 export interface AppDeps {
   config: AppConfig;
-  /** Injected so tests can freeze time. Replaced by the domain Clock port once M1-T07 lands. */
-  now?: () => Date;
-  /** Injected so tests get predictable request IDs. TODO(M1-T07): use domain IdGen (UUIDv7). */
-  newRequestId?: () => string;
+  /** Time source (BLUEPRINT §7.1). Tests pass a FakeClock; production uses the system clock. */
+  clock?: Clock;
+  /** ID source for generated request IDs (UUIDv7 in production). */
+  idGen?: IdGen;
 }
 
 const REQUEST_ID_HEADER = 'x-request-id';
@@ -19,9 +19,9 @@ const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
 /** Build the hub API without starting it (used by tests via `app.inject`). */
 export function buildApp(deps: AppDeps): FastifyInstance {
   const { config } = deps;
-  const now = deps.now ?? (() => new Date());
-  const newRequestId = deps.newRequestId ?? (() => randomUUID());
-  const startedAt = now();
+  const clock = deps.clock ?? systemClock;
+  const idGen = deps.idGen ?? systemIdGen;
+  const startedAt = clock.now();
 
   const app = Fastify({
     logger: loggerOptions(config),
@@ -29,7 +29,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     genReqId: (req) => {
       const incoming = req.headers[REQUEST_ID_HEADER];
       const value = Array.isArray(incoming) ? incoming[0] : incoming;
-      return value !== undefined && SAFE_REQUEST_ID.test(value) ? value : newRequestId();
+      return value !== undefined && SAFE_REQUEST_ID.test(value) ? value : idGen.next();
     },
     logController: new LogController({
       requestIdLogLabel: 'requestId',
@@ -38,7 +38,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   app.decorate('config', config);
-  app.decorate('now', now);
+  app.decorate('clock', clock);
   app.decorate('startedAt', startedAt);
 
   app.addHook('onSend', (request, reply, payload, done) => {
@@ -112,7 +112,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 declare module 'fastify' {
   interface FastifyInstance {
     config: AppConfig;
-    now: () => Date;
+    clock: Clock;
     startedAt: Date;
   }
 }

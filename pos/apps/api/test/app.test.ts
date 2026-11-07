@@ -1,20 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
+import type { Uuid } from '@cassidys/domain';
+import { fakeClock } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { ApiError, parseWith } from '../src/errors';
 
-const FROZEN = new Date('2026-11-07T19:00:00.000Z');
-
 function testApp(): FastifyInstance {
   const config = loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'loc_test', APP_VERSION: '9.9.9' });
-  let tick = 0;
+  const clock = fakeClock('2026-11-07T19:00:00.000Z');
   const app = buildApp({
     config,
-    now: () => new Date(FROZEN.getTime() + tick++ * 1000),
-    newRequestId: () => 'req-generated',
+    clock,
+    idGen: { next: () => 'req-generated' as Uuid },
   });
+  // Every request happens one second after startup.
+  clock.advance(1000);
   // Test-only routes exercising the error handler.
   app.get('/boom/api', () => {
     throw ApiError.conflict('ORDER_REVISION_CONFLICT', 'Order changed', {

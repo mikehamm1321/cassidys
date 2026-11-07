@@ -13,7 +13,7 @@ export interface HealthResponse {
 
 export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
   app.get('/health', (): HealthResponse => {
-    const now = app.now();
+    const now = app.clock.now();
     return {
       status: 'ok',
       service: 'cassidys-hub-api',
