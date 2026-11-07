@@ -18,7 +18,7 @@
 | M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
-| M4 | not started | — |
+| M4 | in progress (T01 schema) | — |
 | M5 | not started | — |
 | M6 | not started | — |
 | M7 | not started | — |
@@ -96,7 +96,7 @@
 - [x] M3-T16 — Demo script `docs/milestones/M3-demo.md`
 
 ### M4 — Kitchen printing, KDS and production
-- [ ] M4-T01 — Production schema (group H): stations, routing rules (item/category → station), printers, print_jobs
+- [~] M4-T01 — Production schema (group H): stations, routing rules (item/category → station), printers, print_jobs
 - [ ] M4-T02 — Ticket document model + layout rules from `escpos-printer` skill (halves, removals inverted, MODIFIED tickets, no prices on kitchen)
 - [ ] M4-T03 — Encoders: `escpos`, `star-line/starprnt`, `star-graphic` raster (bitmap render)
 - [ ] M4-T04 — Print spooler service (`services/hardware`): durable queue, TCP 9100 sender, Windows spooler RAW fallback, status polling, retry/backoff, idempotent job IDs
@@ -210,6 +210,8 @@
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
 
 ### 2026-11-07 · Session 4 (in progress) · M3 close → M4 · Codex as lead
+- M4-T01 checkpoint: all 8 production-schema integration tests pass, database total 43; format/typecheck/lint pass. Initial seven schema tests were red before migration. Self-review added cross-location coverage and documented transport uncertainty. Broader tests exposed existing outbox fixtures mixing a fixed worker clock with database wall time; aligned fixture `availableAt` with injected clock and added an exact due-time test, preserving every existing assertion. New migration is additive; full ship gate next.
+- M3 acceptance committed as 3efa1b7. M4-T01 plan: new additive migration 2026110701_production, matching Kysely types, isolated PostgreSQL tests and database README. Seven group-H tables, scoped foreign keys, revision-bound production snapshots, append-only production events, durable print jobs with dedupe and explicit reprint reasons. No hardware addresses seeded; Q-08/Q-16 remain configuration decisions. Transport delivery uncertainty must remain representable; schema alone cannot promise exactly-once paper output.
 - M3 closed by self-review: T15 138f768, T16 b717530; acceptance report reconciles current automated/live evidence, prior session evidence and deferrals. No sign-off requested and no business policy changed. Next M4-T01: additive production schema plus tests; preserve unresolved hardware/routing configuration.
 - Checkpoint: M3-T15 implemented test-first: initial 4 red tests, 1 builder regression, then 3 reviewer regressions reproduced and fixed. Final full check and scoped POS format/typecheck/lint passed (139 POS tests, 18/18 boundaries); 492/492 pricing fixtures (134 verified), 79/79 rules. No tests weakened. Shipped 138f768 through the full gate (check + format + secret scan).
 - Live verification complete in the in-app Chromium browser at 1024×768 against one clean dev hub. #7: quantity 2 via Enter, $18.64; options quantity 3 and builder quantity 2, Ctrl+S isolation/Escape checked. #8: half Combination/half pepperoni Large, $34.29 + $3.34 = $37.63, one ranch. #9: offline added line + submit/fire (3 queued commands), browser reload, hub restart and sign-in replayed one visible order with two lines at $18.64. Owner Ready reached cashier board without refresh in 137 ms (one local observation, not p95). Cashier Ready was denied as expected. Saved screenshots in logs/m3-shortcuts.png and logs/m3-replay.png. Servers stopped after checks.

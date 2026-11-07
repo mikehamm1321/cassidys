@@ -25,7 +25,14 @@ describe.skipIf(baseUrl === undefined)('outbox queue + worker (M1-T10)', () => {
 
   const enqueue = (topic = 'orders.loc_test', eventType = 'OrderSubmitted'): string => {
     const id = systemIdGen.next();
-    void OutboxQueue.enqueue(db, { id, locationId, topic, eventType, payload: { id } });
+    void OutboxQueue.enqueue(db, {
+      id,
+      locationId,
+      topic,
+      eventType,
+      payload: { id },
+      availableAt: clock.now(),
+    });
     return id;
   };
   const enqueueMany = async (n: number): Promise<string[]> => {
@@ -38,6 +45,7 @@ describe.skipIf(baseUrl === undefined)('outbox queue + worker (M1-T10)', () => {
         topic: 'orders.loc_test',
         eventType: 'E',
         payload: { i },
+        availableAt: clock.now(),
       });
       ids.push(id);
     }
@@ -112,6 +120,28 @@ describe.skipIf(baseUrl === undefined)('outbox queue + worker (M1-T10)', () => {
     expect(handled).toHaveLength(3);
     expect(new Set(handled).size).toBe(3);
     expect(await queue.stats(clock.now())).toEqual({ pending: 0, dead: 0, locked: 0 });
+  });
+
+  it('does not deliver scheduled work before the injected clock reaches its due time', async () => {
+    const id = systemIdGen.next();
+    await OutboxQueue.enqueue(db, {
+      id,
+      locationId,
+      topic: 'orders.loc_test',
+      eventType: 'Scheduled',
+      payload: {},
+      availableAt: new Date(clock.now().getTime() + 1000),
+    });
+    const handled: string[] = [];
+    const w = worker('scheduled', (e) => {
+      handled.push(e.id);
+    });
+    expect(await w.runOnce()).toBe(0);
+    clock.advance(999);
+    expect(await w.runOnce()).toBe(0);
+    clock.advance(1);
+    expect(await w.runOnce()).toBe(1);
+    expect(handled).toEqual([id]);
   });
 
   it('re-delivers an event whose worker crashed mid-flight, after the lock times out', async () => {

@@ -279,7 +279,118 @@ export interface OrderCountersTable {
   last_number: number;
 }
 
+// ---- H. Production (M4-T01) ------------------------------------------------
+
+export interface PrintersTable {
+  id: string;
+  location_id: string;
+  name: string;
+  profile: 'escpos' | 'star-line' | 'starprnt' | 'star-graphic';
+  transport: 'TCP' | 'WINDOWS';
+  host: string | null;
+  port: Generated<number>;
+  queue_name: string | null;
+  columns: Generated<number>;
+  width_dots: Generated<number>;
+  enabled: Generated<boolean>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
+export interface KitchenStationsTable {
+  id: string;
+  location_id: string;
+  name: string;
+  mode: Generated<'PAPER' | 'KDS' | 'BOTH'>;
+  primary_printer_id: string | null;
+  backup_printer_id: string | null;
+  enabled: Generated<boolean>;
+  sort: Generated<number>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
+export interface RoutingRulesTable {
+  id: string;
+  location_id: string;
+  station_id: string;
+  target_type: 'ITEM' | 'CATEGORY' | 'ALL';
+  /** IDs belong to immutable menu documents, not a relational item table. */
+  target_id: string | null;
+  priority: Generated<number>;
+  enabled: Generated<boolean>;
+  created_at: GeneratedTimestamp;
+}
+
+export interface ProductionTicketsTable {
+  id: string;
+  location_id: string;
+  order_id: string;
+  order_revision: number;
+  station_id: string;
+  kind: 'ORIGINAL' | 'MODIFIED' | 'CANCELLED';
+  status: Generated<'QUEUED' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED'>;
+  version: Generated<number>;
+  promised_at: Timestamp | null;
+  fired_at: GeneratedTimestamp;
+  completed_at: Timestamp | null;
+  updated_at: GeneratedTimestamp;
+}
+
+export interface ProductionItemsTable {
+  ticket_id: string;
+  line_id: string;
+  position: number;
+  quantity: number;
+  action: Generated<'ADD' | 'CHANGE' | 'REMOVE'>;
+  /** Durable kitchen snapshot; never FK to the mutable current order_lines. */
+  kitchen: JsonColumn;
+}
+
+export interface ProductionEventsTable {
+  id: string;
+  location_id: string;
+  ticket_id: string;
+  seq: number;
+  type: 'FIRED' | 'STARTED' | 'BUMPED' | 'RECALLED' | 'CANCELLED';
+  payload: JsonColumn;
+  idempotency_key: string;
+  device_id: string;
+  employee_id: string | null;
+  occurred_at: GeneratedTimestamp;
+}
+
+export interface PrintJobsTable {
+  id: string;
+  location_id: string;
+  printer_id: string;
+  ticket_id: string | null;
+  job_key: string;
+  document: JsonColumn;
+  /** SENT is transport completion. UNKNOWN requires reconciliation, not blind replay. */
+  status: Generated<'QUEUED' | 'SENDING' | 'SENT' | 'FAILED' | 'UNKNOWN'>;
+  attempts: Generated<number>;
+  available_at: GeneratedTimestamp;
+  locked_by: string | null;
+  locked_at: Timestamp | null;
+  last_error: string | null;
+  sent_at: Timestamp | null;
+  reprint_of: string | null;
+  reprint_reason: string | null;
+  requested_by_employee_id: string | null;
+  requested_by_device_id: string | null;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
 export interface Database {
+  printers: PrintersTable;
+  kitchen_stations: KitchenStationsTable;
+  routing_rules: RoutingRulesTable;
+  production_tickets: ProductionTicketsTable;
+  production_items: ProductionItemsTable;
+  production_events: ProductionEventsTable;
+  print_jobs: PrintJobsTable;
   order_counters: OrderCountersTable;
   roles: RolesTable;
   employees: EmployeesTable;
