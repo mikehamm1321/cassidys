@@ -2,6 +2,7 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
+import { boundaries } from './eslint.boundaries.js';
 
 export default tseslint.config(
   {
@@ -42,6 +43,8 @@ export default tseslint.config(
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
     },
   },
+  // Dependency boundaries (BLUEPRINT §7.1). See eslint.boundaries.js and scripts/check-boundaries.mjs.
+  ...boundaries,
   {
     files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
     ...tseslint.configs.disableTypeChecked,

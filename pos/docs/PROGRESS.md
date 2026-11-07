@@ -44,7 +44,7 @@
 - [x] M1-T02 — Write ADR-0001…0009 files from §6.2; ADR template
 - [x] M1-T03 — Create package/app skeletons from §7 with README stubs and one passing test each
 - [ ] M1-T04 — Dev Postgres via `infra/local/docker-compose.yml` (+ Windows-native install notes); Kysely + migration runner; first migration (locations, devices, audit_logs, idempotency_keys, outbox_events)
-- [ ] M1-T05 — Enforce dependency boundaries (§7.1) via eslint rules (e.g., `eslint-plugin-boundaries`)
+- [x] M1-T05 — Enforce dependency boundaries (§7.1) via eslint rules (e.g., `eslint-plugin-boundaries`)
 - [ ] M1-T06 — `packages/domain` money utils: `Cents` branded type, add/sub/multiply-by-qty, percent with half-up rounding, allocate (split) with remainder rules, format
 - [ ] M1-T07 — Clock and ID injection (`Clock`, `IdGen` UUIDv7) + test fakes in `packages/testing`
 - [ ] M1-T08 — Fastify app skeleton: config loading (zod-validated env), pino logging with PII redaction, `/v1/health`, error format (§11.1), request IDs
