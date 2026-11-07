@@ -1,5 +1,5 @@
 interface:
   display_name: "Cassidy's Plan Interview"
-  short_description: "Stress-test a plan without routine signoffs"
+  short_description: 'Stress-test a plan without routine signoffs'
 policy:
   allow_implicit_invocation: false

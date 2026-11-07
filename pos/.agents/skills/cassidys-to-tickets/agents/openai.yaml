@@ -1,5 +1,5 @@
 interface:
   display_name: "Cassidy's Task Breakdown"
-  short_description: "Split work within the existing milestone tracker"
+  short_description: 'Split work within the existing milestone tracker'
 policy:
   allow_implicit_invocation: false
