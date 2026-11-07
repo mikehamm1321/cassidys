@@ -1,0 +1,344 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import type { ManagerOverrideResponse, OrderSnapshot } from '@cassidys/contracts';
+import { createDb, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
+import { systemClock, systemIdGen } from '@cassidys/domain';
+import {
+  ensureTestDatabase,
+  fakeClock,
+  placeholderMenuInput,
+  testDatabaseBaseUrl,
+} from '@cassidys/testing';
+import { buildApp } from '../src/app';
+import { loadConfig } from '../src/config';
+import { PINS, refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
+
+const baseUrl = testDatabaseBaseUrl();
+if (baseUrl === undefined) {
+  console.warn('[api] TEST_DATABASE_URL not set: skipping order lifecycle tests');
+}
+
+interface ErrorBody {
+  error: { code: string; message: string; details?: Record<string, unknown> };
+}
+
+describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-T03/T04)', () => {
+  let db: Db;
+  let app: FastifyInstance;
+  let staff: StaffFixture;
+  // 21:30 Pacific on Saturday 7 Nov (store open until 23:30): business date 2026-11-07.
+  const clock = fakeClock('2026-11-08T05:30:00.000Z');
+  const locationId = systemIdGen.next();
+  let n = 0;
+  const key = () => `lc-${++n}`;
+
+  const post = (
+    url: string,
+    payload: object,
+    who: keyof Pick<StaffFixture, 'owner' | 'manager' | 'cashier'> = 'cashier',
+  ) =>
+    app.inject({
+      method: 'POST',
+      url,
+      headers: { ...staff[who].headers, 'idempotency-key': key() },
+      payload,
+    });
+  const draft = async (fulfillment: object = { type: 'PICKUP' }): Promise<OrderSnapshot> => {
+    const res = await post('/v1/orders', {
+      channel: 'COUNTER',
+      fulfillment,
+      cart: {
+        lines: [
+          { lineId: 'a', itemId: 'pizza_cheese', variantId: 'large', quantity: 1, modifiers: [] },
+        ],
+        couponCodes: [],
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    return res.json<OrderSnapshot>();
+  };
+  const submit = async (o: OrderSnapshot): Promise<OrderSnapshot> => {
+    const res = await post(`/v1/orders/${o.id}/submit`, { expectedRevision: o.revision });
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json<OrderSnapshot>();
+  };
+  const step = (
+    o: OrderSnapshot,
+    action: string,
+    who: 'owner' | 'manager' | 'cashier' = 'cashier',
+  ) => post(`/v1/orders/${o.id}/fulfillment`, { expectedRevision: o.revision, action }, who);
+
+  beforeAll(async () => {
+    const url = await ensureTestDatabase(baseUrl ?? '', 'cassidys_test_api_lifecycle');
+    db = createDb({
+      connectionString: url,
+      max: 16,
+      applicationName: 'cassidys-api-lifecycle-test',
+    });
+    await resetAndMigrate(db);
+    await db
+      .insertInto('locations')
+      .values({
+        id: locationId,
+        slug: 'lifecycle_api',
+        name: 'Lifecycle API',
+        timezone: 'America/Los_Angeles',
+        business_day_cutoff: '04:00',
+        currency: 'USD',
+        settings: JSON.stringify({}),
+      })
+      .execute();
+    const menus = new MenuStore(db, systemClock, systemIdGen);
+    await menus.saveDraft(locationId, placeholderMenuInput(locationId), { updatedBy: null });
+    await menus.publish(locationId);
+    app = buildApp({
+      config: loadConfig({
+        NODE_ENV: 'test',
+        LOCATION_ID: 'lifecycle_api',
+        SESSION_IDLE_SECONDS: '3600',
+      }),
+      db,
+      clock,
+    });
+    await app.ready();
+    staff = await seedStaff(db, app, locationId, clock.now());
+  });
+  beforeEach(async () => {
+    staff = await refreshLogins(app, staff);
+  });
+  afterAll(async () => {
+    await app.close();
+    await db.destroy();
+  });
+
+  it('submits a draft: ACCEPTED, re-priced at the moment of sale, numbered for the business date', async () => {
+    const d = await draft();
+    expect(d.displayNumber).toBeNull();
+    const s = await submit(d);
+    expect(s.revision).toBe(2);
+    expect(s.fulfillmentStatus).toBe('ACCEPTED');
+    expect(s.displayNumber).toBe(1);
+    expect(s.businessDate).toBe('2026-11-07');
+    expect(s.submittedAt).toBe(clock.now().toISOString());
+    expect(s.quote.totalCents).toBe(d.quote.totalCents);
+
+    const second = await submit(await draft());
+    expect(second.displayNumber).toBe(2);
+
+    const stale = await post(`/v1/orders/${s.id}/submit`, { expectedRevision: 1 });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json<ErrorBody>().error.code).toBe('ORDER_REVISION_CONFLICT');
+    const twice = await post(`/v1/orders/${s.id}/submit`, { expectedRevision: s.revision });
+    expect(twice.statusCode).toBe(409);
+    expect(twice.json<ErrorBody>().error.code).toBe('ILLEGAL_TRANSITION');
+
+    const events = await db
+      .selectFrom('order_events')
+      .select(['seq', 'type', 'employee_id', 'device_id'])
+      .where('order_id', '=', s.id)
+      .orderBy('seq')
+      .execute();
+    expect(events.map((e) => [e.seq, e.type])).toEqual([
+      [1, 'OrderDrafted'],
+      [2, 'OrderSubmitted'],
+    ]);
+    expect(events[1]).toMatchObject({
+      employee_id: staff.cashier.employeeId,
+      device_id: staff.deviceId,
+    });
+  });
+
+  it('gives twelve concurrent submits twelve different numbers', async () => {
+    const drafts = await Promise.all(Array.from({ length: 12 }, () => draft()));
+    const results = await Promise.all(
+      drafts.map((d) => post(`/v1/orders/${d.id}/submit`, { expectedRevision: d.revision })),
+    );
+    expect(results.map((r) => r.statusCode)).toEqual(Array<number>(12).fill(200));
+    const numbers = results
+      .map((r) => r.json<OrderSnapshot>().displayNumber)
+      .sort((a, b) => (a ?? 0) - (b ?? 0));
+    expect(new Set(numbers).size).toBe(12);
+    expect(numbers[0]).toBe(3);
+    expect(numbers[11]).toBe(14);
+    const counter = await db
+      .selectFrom('order_counters')
+      .select(['business_date', 'last_number'])
+      .where('location_id', '=', locationId)
+      .execute();
+    expect(counter).toEqual([{ business_date: '2026-11-07', last_number: 14 }]);
+  });
+
+  it('numbers restart after the business-day cutoff', async () => {
+    clock.advanceMinutes(15 * 60); // 12:30 Pacific on Sunday 8 Nov (opens at noon) → 2026-11-08
+    staff = await refreshLogins(app, staff); // the 12 h session cap has passed
+    const s = await submit(await draft());
+    expect(s.businessDate).toBe('2026-11-08');
+    expect(s.displayNumber).toBe(1);
+  });
+
+  it('walks pickup to the end, refusing the wrong steps, the wrong people and completion before payment', async () => {
+    const s = await submit(await draft());
+    const served = await step(s, 'SERVED');
+    expect(served.statusCode).toBe(409);
+    expect(served.json<ErrorBody>().error.code).toBe('ILLEGAL_TRANSITION'); // not READY yet
+    const fired = (await step(s, 'FIRE')).json<OrderSnapshot>();
+    expect(fired.fulfillmentStatus).toBe('IN_PRODUCTION');
+    // The quoted total is kept on lifecycle steps (no re-pricing).
+    expect(fired.pricedAt).toBe(s.pricedAt);
+
+    const bumpByCashier = await step(fired, 'READY');
+    expect(bumpByCashier.statusCode).toBe(403);
+    expect(bumpByCashier.json<ErrorBody>().error.details).toMatchObject({
+      permission: 'KITCHEN_BUMP',
+    });
+    const ready = (await step(fired, 'READY', 'manager')).json<OrderSnapshot>();
+    expect(ready.fulfillmentStatus).toBe('READY');
+
+    const wrongType = await step(ready, 'SERVED');
+    expect(wrongType.statusCode).toBe(409);
+    expect(wrongType.json<ErrorBody>().error.code).toBe('WRONG_FULFILLMENT_TYPE');
+    const pickedUp = (await step(ready, 'PICKED_UP')).json<OrderSnapshot>();
+    expect(pickedUp.fulfillmentStatus).toBe('PICKED_UP');
+
+    const unpaid = await step(pickedUp, 'COMPLETED');
+    expect(unpaid.statusCode).toBe(409);
+    expect(unpaid.json<ErrorBody>().error.code).toBe('PAYMENT_REQUIRED');
+
+    const lateEdit = await post(`/v1/orders/${pickedUp.id}/revise`, {
+      expectedRevision: pickedUp.revision,
+      events: [
+        {
+          type: 'LineAdded',
+          line: { lineId: 'z', itemId: 'soda_can', variantId: 'regular', modifiers: [] },
+        },
+      ],
+    });
+    expect(lateEdit.statusCode).toBe(422);
+    expect(lateEdit.json<ErrorBody>().error.details).toMatchObject({ code: 'ORDER_CLOSED' });
+    const lateCancel = await post(
+      `/v1/orders/${pickedUp.id}/cancel`,
+      { expectedRevision: pickedUp.revision, reason: 'x' },
+      'manager',
+    );
+    expect(lateCancel.statusCode).toBe(409);
+  });
+
+  it('needs a manager to void a line once the kitchen has it, by permission or by a spent override', async () => {
+    const s = await submit(await draft());
+    const fired = (await step(s, 'FIRE')).json<OrderSnapshot>();
+    const voidEvent = { type: 'LineVoided', lineId: 'a', reason: 'dropped it' };
+
+    const denied = await post(`/v1/orders/${fired.id}/revise`, {
+      expectedRevision: fired.revision,
+      events: [voidEvent],
+    });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json<ErrorBody>().error.details).toEqual({
+      permission: 'ORDER_VOID_SENT',
+      overridable: true,
+    });
+
+    const approval = await post('/v1/auth/override', {
+      pin: PINS.manager,
+      permission: 'ORDER_VOID_SENT',
+      reason: 'dropped it',
+    });
+    expect(approval.statusCode).toBe(201);
+    const { overrideId } = approval.json<ManagerOverrideResponse>();
+    const voided = await post(`/v1/orders/${fired.id}/revise`, {
+      expectedRevision: fired.revision,
+      events: [voidEvent],
+      overrideId,
+    });
+    expect(voided.statusCode, voided.body).toBe(200);
+    expect(voided.json<OrderSnapshot>().cart.lines).toEqual([]);
+    expect(voided.json<OrderSnapshot>().quote.totalCents).toBe(0);
+
+    // The same approval cannot be spent twice.
+    const again = await post(`/v1/orders/${fired.id}/revise`, {
+      expectedRevision: voided.json<OrderSnapshot>().revision,
+      events: [
+        {
+          type: 'LineAdded',
+          line: { lineId: 'b', itemId: 'soda_can', variantId: 'regular', modifiers: [] },
+        },
+        { type: 'LineVoided', lineId: 'b', reason: 'again' },
+      ],
+      overrideId,
+    });
+    expect(again.statusCode).toBe(403);
+    const overrideRow = await db
+      .selectFrom('manager_overrides')
+      .select('consumed_at')
+      .where('id', '=', overrideId)
+      .executeTakeFirstOrThrow();
+    expect(overrideRow.consumed_at).not.toBeNull();
+  });
+
+  it('lets anyone discard a draft but only a manager cancel an accepted order, with a reason', async () => {
+    const d = await draft();
+    const discarded = await post(`/v1/orders/${d.id}/cancel`, {
+      expectedRevision: d.revision,
+      reason: 'customer left',
+    });
+    expect(discarded.statusCode).toBe(200);
+    expect(discarded.json<OrderSnapshot>().fulfillmentStatus).toBe('CANCELLED');
+
+    const s = await submit(await draft());
+    const cashier = await post(`/v1/orders/${s.id}/cancel`, {
+      expectedRevision: s.revision,
+      reason: 'duplicate',
+    });
+    expect(cashier.statusCode).toBe(403);
+    expect(cashier.json<ErrorBody>().error.details).toMatchObject({ permission: 'ORDER_CANCEL' });
+    const noReason = await post(
+      `/v1/orders/${s.id}/cancel`,
+      { expectedRevision: s.revision },
+      'manager',
+    );
+    expect(noReason.statusCode).toBe(400);
+    const manager = await post(
+      `/v1/orders/${s.id}/cancel`,
+      { expectedRevision: s.revision, reason: 'duplicate' },
+      'manager',
+    );
+    expect(manager.statusCode).toBe(200);
+    const cancelled = manager.json<OrderSnapshot>();
+    expect(cancelled.fulfillmentStatus).toBe('CANCELLED');
+    expect(cancelled.displayNumber).toBe(s.displayNumber); // the number stays with the order
+    const last = await db
+      .selectFrom('order_events')
+      .select(['type', 'payload', 'employee_id'])
+      .where('order_id', '=', s.id)
+      .orderBy('seq', 'desc')
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    expect(last).toMatchObject({
+      type: 'OrderCancelled',
+      payload: { reason: 'duplicate' },
+      employee_id: staff.manager.employeeId,
+    });
+
+    const list = await app.inject({
+      method: 'GET',
+      url: '/v1/orders?status=CANCELLED',
+      headers: staff.cashier.headers,
+    });
+    expect(list.json<{ orders: { id: string }[] }>().orders.map((o) => o.id)).toEqual(
+      expect.arrayContaining([d.id, s.id]),
+    );
+  });
+
+  it('routes delivery orders through out-for-delivery and delivered', async () => {
+    const s = await submit(await draft({ type: 'DELIVERY', deliveryZoneId: 'zone_a' }));
+    const fired = (await step(s, 'FIRE')).json<OrderSnapshot>();
+    const ready = (await step(fired, 'READY', 'manager')).json<OrderSnapshot>();
+    const notPickup = await step(ready, 'PICKED_UP');
+    expect(notPickup.json<ErrorBody>().error.code).toBe('WRONG_FULFILLMENT_TYPE');
+    const out = (await step(ready, 'OUT_FOR_DELIVERY')).json<OrderSnapshot>();
+    expect(out.fulfillmentStatus).toBe('OUT_FOR_DELIVERY');
+    const delivered = (await step(out, 'DELIVERED')).json<OrderSnapshot>();
+    expect(delivered.fulfillmentStatus).toBe('DELIVERED');
+    expect(delivered.quote.fees.some((f) => f.kind === 'DELIVERY')).toBe(true);
+  });
+});

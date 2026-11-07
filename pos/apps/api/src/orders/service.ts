@@ -1,12 +1,17 @@
 import {
   PricingContextSchema,
+  type CancelOrderRequest,
   type CreateOrderRequest,
+  type FulfillmentAction,
+  type FulfillmentActionRequest,
   type OrderActor,
   type OrderEventBody,
   type OrderSnapshot,
   type OrderSummary,
+  type Permission,
   type PublishedMenu,
   type ReviseOrderRequest,
+  type SubmitOrderRequest,
 } from '@cassidys/contracts';
 import {
   OrderNotFoundError,
@@ -15,14 +20,18 @@ import {
   type OrderStore,
 } from '@cassidys/database';
 import {
+  CART_EVENT_TYPES,
   OrderEventError,
+  SENT_STATUSES,
   applyOrderEvents,
+  businessDate,
   initialOrderState,
   type Clock,
   type IdGen,
   type OrderState,
 } from '@cassidys/domain';
 import { price } from '@cassidys/pricing';
+import type { StaffPrincipal } from '../auth';
 import { ApiError } from '../errors';
 import type { MenuSource } from '../menu/source';
 
@@ -31,19 +40,52 @@ export interface OrderServiceDeps {
   menuSource: MenuSource;
   clock: Clock;
   idGen: IdGen;
-  locationId: string;
+  readonly locationId: string;
+  /** Time zone and business-day cutoff of the location (Q-14). */
+  readonly location: { timeZone: string; businessDayCutoff: string };
+  /** Q-15: reset display numbers daily, or count on forever. */
+  numbering: 'DAILY' | 'CONTINUOUS';
+  /** Spends a manager override (AuthService); absent without a database. */
+  readonly overrides:
+    { consumeOverride(id: string, permission: Permission): Promise<boolean> } | undefined;
 }
 
+/** Sentinel business date for continuous numbering: one counter row forever. */
+const CONTINUOUS_KEY = '0001-01-01';
+
+const ACTION_EVENT = {
+  FIRE: { type: 'OrderFired' },
+  READY: { type: 'OrderReady' },
+  PICKED_UP: { type: 'OrderPickedUp' },
+  SERVED: { type: 'OrderServed' },
+  OUT_FOR_DELIVERY: { type: 'OrderOutForDelivery' },
+  DELIVERED: { type: 'OrderDelivered' },
+  COMPLETED: { type: 'OrderCompleted' },
+} as const satisfies Record<FulfillmentAction, OrderEventBody>;
+
+/** Who may take each step (Q-07 defaults); unlisted steps need only a session. */
+const ACTION_PERMISSION: Partial<Record<FulfillmentAction, Permission>> = {
+  FIRE: 'ORDER_CREATE',
+  READY: 'KITCHEN_BUMP',
+};
+
+const LIFECYCLE_REFUSALS = new Set([
+  'ILLEGAL_TRANSITION',
+  'WRONG_FULFILLMENT_TYPE',
+  'PAYMENT_REQUIRED',
+]);
+
 /**
- * Orders use case (M3-T01): fold events with the pure reducer, price the
- * cart with the one engine against the order's pinned menu version, and hand
- * the store a complete revision. Lifecycle rules beyond "closed orders are
- * frozen" arrive with M3-T03; staff identity with M3-T02.
+ * Orders use case (M3-T01/T03/T04): fold events with the pure reducer, price
+ * the cart with the one engine against the order's pinned menu version when
+ * the cart changed or the order is being submitted, allocate the display
+ * number at submit, and hand the store a complete revision. Staff identity
+ * comes from the session; restricted steps accept a manager override.
  */
 export class OrderService {
   constructor(private readonly deps: OrderServiceDeps) {}
 
-  async create(request: CreateOrderRequest, actor: OrderActor): Promise<OrderSnapshot> {
+  async create(request: CreateOrderRequest, principal: StaffPrincipal): Promise<OrderSnapshot> {
     const { clock, idGen, locationId } = this.deps;
     const menu = await this.menuFor(request.menuVersionId);
     const drafted: OrderEventBody = {
@@ -62,21 +104,22 @@ export class OrderService {
       channel: state.channel,
       fulfillment: state.fulfillment,
       fulfillmentStatus: state.fulfillmentStatus,
-      paymentStatus: 'UNPAID',
+      paymentStatus: state.paymentStatus,
       displayNumber: null,
       businessDate: null,
       cart: state.cart,
       menuVersionId: menu.id,
       pricedAt: now.toISOString(),
+      submittedAt: null,
       quote,
-      createdBy: actor,
+      createdBy: actorOf(principal),
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
     };
     return this.deps.store.create({
       snapshot,
       events: [drafted],
-      actor,
+      actor: actorOf(principal),
       occurredAt: request.occurredAt === undefined ? now : new Date(request.occurredAt),
     });
   }
@@ -84,51 +127,62 @@ export class OrderService {
   async revise(
     orderId: string,
     request: ReviseOrderRequest,
-    actor: OrderActor,
+    principal: StaffPrincipal,
   ): Promise<OrderSnapshot> {
-    const current = await this.deps.store.get(orderId);
-    if (current === undefined) throw ApiError.notFound('Order');
-    if (current.revision !== request.expectedRevision) {
-      throw conflict(orderId, request.expectedRevision, current.revision);
+    const current = await this.current(orderId, request.expectedRevision);
+    const voidsSentLine =
+      SENT_STATUSES.includes(current.fulfillmentStatus) &&
+      request.events.some((e) => e.type === 'LineVoided');
+    if (voidsSentLine) await this.need(principal, 'ORDER_VOID_SENT', request.overrideId);
+    return this.apply(current, request.events, principal, {
+      expectedRevision: request.expectedRevision,
+      occurredAt: request.occurredAt,
+    });
+  }
+
+  /** DRAFT → ACCEPTED: the moment of sale. Re-prices and allocates the display number. */
+  async submit(
+    orderId: string,
+    request: SubmitOrderRequest,
+    principal: StaffPrincipal,
+  ): Promise<OrderSnapshot> {
+    const current = await this.current(orderId, request.expectedRevision);
+    return this.apply(current, [{ type: 'OrderSubmitted' }], principal, {
+      expectedRevision: request.expectedRevision,
+      occurredAt: request.occurredAt,
+      allocate: true,
+      submitted: true,
+    });
+  }
+
+  async cancel(
+    orderId: string,
+    request: CancelOrderRequest,
+    principal: StaffPrincipal,
+  ): Promise<OrderSnapshot> {
+    const current = await this.current(orderId, request.expectedRevision);
+    // Discarding a draft is routine; cancelling an accepted order is a manager's call (Q-07).
+    if (current.fulfillmentStatus !== 'DRAFT') {
+      await this.need(principal, 'ORDER_CANCEL', request.overrideId);
     }
-    const state = fold(() =>
-      applyOrderEvents(
-        {
-          channel: current.channel,
-          fulfillment: current.fulfillment,
-          cart: current.cart,
-          fulfillmentStatus: current.fulfillmentStatus,
-        },
-        request.events,
-      ),
-    );
-    const menu = await this.menuFor(current.menuVersionId);
-    const now = this.deps.clock.now();
-    const quote = this.priceState(state, menu, now, false);
-    const snapshot: OrderSnapshot = {
-      ...current,
-      revision: current.revision + 1,
-      fulfillment: state.fulfillment,
-      fulfillmentStatus: state.fulfillmentStatus,
-      cart: state.cart,
-      pricedAt: now.toISOString(),
-      quote,
-      updatedAt: now.toISOString(),
-    };
-    try {
-      return await this.deps.store.revise(orderId, request.expectedRevision, {
-        snapshot,
-        events: request.events,
-        actor,
-        occurredAt: request.occurredAt === undefined ? now : new Date(request.occurredAt),
-      });
-    } catch (error) {
-      if (error instanceof OrderRevisionConflictError) {
-        throw conflict(orderId, error.expectedRevision, error.actualRevision);
-      }
-      if (error instanceof OrderNotFoundError) throw ApiError.notFound('Order');
-      throw error;
-    }
+    return this.apply(current, [{ type: 'OrderCancelled', reason: request.reason }], principal, {
+      expectedRevision: request.expectedRevision,
+      occurredAt: request.occurredAt,
+    });
+  }
+
+  async fulfillment(
+    orderId: string,
+    request: FulfillmentActionRequest,
+    principal: StaffPrincipal,
+  ): Promise<OrderSnapshot> {
+    const current = await this.current(orderId, request.expectedRevision);
+    const permission = ACTION_PERMISSION[request.action];
+    if (permission !== undefined) await this.need(principal, permission, undefined);
+    return this.apply(current, [ACTION_EVENT[request.action]], principal, {
+      expectedRevision: request.expectedRevision,
+      occurredAt: request.occurredAt,
+    });
   }
 
   get(orderId: string): Promise<OrderSnapshot | undefined> {
@@ -137,6 +191,96 @@ export class OrderService {
 
   list(options: ListOrdersOptions): Promise<OrderSummary[]> {
     return this.deps.store.list(this.deps.locationId, options);
+  }
+
+  // ---- internals -----------------------------------------------------------------
+
+  private async current(orderId: string, expectedRevision: number): Promise<OrderSnapshot> {
+    const current = await this.deps.store.get(orderId);
+    if (current === undefined) throw ApiError.notFound('Order');
+    if (current.revision !== expectedRevision) {
+      throw conflict(orderId, expectedRevision, current.revision);
+    }
+    return current;
+  }
+
+  private async apply(
+    current: OrderSnapshot,
+    events: readonly OrderEventBody[],
+    principal: StaffPrincipal,
+    opts: {
+      expectedRevision: number;
+      occurredAt: string | undefined;
+      allocate?: boolean;
+      submitted?: boolean;
+    },
+  ): Promise<OrderSnapshot> {
+    const state = fold(() => applyOrderEvents(stateOf(current), events));
+    const now = this.deps.clock.now();
+    // Re-price when the cart changed or at the moment of sale; later steps keep the quoted total.
+    const reprice = events.some((e) => CART_EVENT_TYPES.has(e.type) || e.type === 'OrderSubmitted');
+    let quote = current.quote;
+    let pricedAt = current.pricedAt;
+    if (reprice) {
+      const menu = await this.menuFor(current.menuVersionId);
+      quote = this.priceState(state, menu, now, false);
+      pricedAt = now.toISOString();
+    }
+    const snapshot: OrderSnapshot = {
+      ...current,
+      revision: current.revision + 1,
+      fulfillment: state.fulfillment,
+      fulfillmentStatus: state.fulfillmentStatus,
+      paymentStatus: state.paymentStatus,
+      cart: state.cart,
+      quote,
+      pricedAt,
+      submittedAt: opts.submitted === true ? now.toISOString() : current.submittedAt,
+      updatedAt: now.toISOString(),
+    };
+    try {
+      return await this.deps.store.revise(
+        current.id,
+        opts.expectedRevision,
+        {
+          snapshot,
+          events,
+          actor: actorOf(principal),
+          occurredAt: opts.occurredAt === undefined ? now : new Date(opts.occurredAt),
+        },
+        opts.allocate === true
+          ? { allocateDisplayNumber: { businessDate: this.businessDateAt(now) } }
+          : {},
+      );
+    } catch (error) {
+      if (error instanceof OrderRevisionConflictError) {
+        throw conflict(current.id, error.expectedRevision, error.actualRevision);
+      }
+      if (error instanceof OrderNotFoundError) throw ApiError.notFound('Order');
+      throw error;
+    }
+  }
+
+  private businessDateAt(now: Date): string {
+    if (this.deps.numbering === 'CONTINUOUS') return CONTINUOUS_KEY;
+    const { timeZone, businessDayCutoff } = this.deps.location;
+    return businessDate(now, timeZone, businessDayCutoff);
+  }
+
+  /** The principal has the permission, or spends a live manager override for it. */
+  private async need(
+    principal: StaffPrincipal,
+    permission: Permission,
+    overrideId: string | undefined,
+  ): Promise<void> {
+    if (principal.permissions.includes(permission)) return;
+    if (overrideId !== undefined && this.deps.overrides !== undefined) {
+      if (await this.deps.overrides.consumeOverride(overrideId, permission)) return;
+      throw ApiError.forbidden('That manager approval was already used or has expired');
+    }
+    throw new ApiError(403, 'PERMISSION_DENIED', 'A manager needs to approve this', {
+      details: { permission, overridable: true },
+    });
   }
 
   private async menuFor(menuVersionId: string | undefined): Promise<PublishedMenu> {
@@ -168,6 +312,7 @@ export class OrderService {
       at: now.toISOString(),
       channel: state.channel,
       fulfillmentType: state.fulfillment.type,
+      timeZone: this.deps.location.timeZone,
       ...(state.fulfillment.deliveryZoneId === undefined
         ? {}
         : { deliveryZoneId: state.fulfillment.deliveryZoneId }),
@@ -185,11 +330,30 @@ export class OrderService {
   }
 }
 
+function stateOf(s: OrderSnapshot): OrderState {
+  return {
+    channel: s.channel,
+    fulfillment: s.fulfillment,
+    cart: s.cart,
+    fulfillmentStatus: s.fulfillmentStatus,
+    paymentStatus: s.paymentStatus,
+  };
+}
+
+function actorOf(principal: StaffPrincipal): OrderActor {
+  return { deviceId: principal.deviceId, employeeId: principal.employee.id };
+}
+
 function fold<T>(run: () => T): T {
   try {
     return run();
   } catch (error) {
     if (error instanceof OrderEventError) {
+      if (LIFECYCLE_REFUSALS.has(error.code)) {
+        throw ApiError.conflict(error.code, error.message, {
+          details: { eventIndex: error.eventIndex ?? null },
+        });
+      }
       throw ApiError.unprocessable('ORDER_EVENT_INVALID', error.message, {
         details: { code: error.code, eventIndex: error.eventIndex ?? null },
         ...(error.eventIndex === undefined ? {} : { path: `events.${error.eventIndex}` }),

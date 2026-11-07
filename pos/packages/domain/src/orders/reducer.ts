@@ -3,12 +3,19 @@ import type {
   Fulfillment,
   FulfillmentStatus,
   OrderEventBody,
+  PaymentStatus,
   PricingContext,
 } from '@cassidys/contracts';
+import {
+  EDITABLE_STATUSES,
+  isLifecycleEvent,
+  nextStatus,
+  type LifecycleRefusal,
+} from './lifecycle';
 
 /**
  * Pure order reducer (ADR-0005). Folds order events into the editable state
- * (channel, fulfillment, cart, status). Pricing is not done here: the caller
+ * (channel, fulfillment, cart, statuses). Pricing is not done here: the caller
  * prices the resulting cart with the pricing engine and stores the quote with
  * the revision. Invalid events throw an OrderEventError naming the event.
  */
@@ -23,7 +30,7 @@ export type OrderEventErrorCode =
   | 'COUPON_NOT_APPLIED'
   | 'NO_MANUAL_DISCOUNT'
   | 'ORDER_CLOSED'
-  | 'ILLEGAL_TRANSITION';
+  | LifecycleRefusal;
 
 export class OrderEventError extends Error {
   override readonly name = 'OrderEventError';
@@ -42,9 +49,20 @@ export interface OrderState {
   fulfillment: Fulfillment;
   cart: Cart;
   fulfillmentStatus: FulfillmentStatus;
+  /** Derived from payments (§8.4); the reducer only reads it. */
+  paymentStatus: PaymentStatus;
 }
 
-const CLOSED: ReadonlySet<FulfillmentStatus> = new Set(['COMPLETED', 'CANCELLED']);
+/** Events that change what the customer pays (the caller re-prices after them). */
+export const CART_EVENT_TYPES: ReadonlySet<OrderEventBody['type']> = new Set([
+  'OrderDrafted',
+  'LineAdded',
+  'LineChanged',
+  'LineVoided',
+  'AdjustmentApplied',
+  'AdjustmentRemoved',
+  'FulfillmentSet',
+]);
 
 /** Start a state from the first event, which must be OrderDrafted. */
 export function initialOrderState(event: OrderEventBody): OrderState {
@@ -60,6 +78,7 @@ export function initialOrderState(event: OrderEventBody): OrderState {
     fulfillment: event.fulfillment,
     cart: event.cart,
     fulfillmentStatus: 'DRAFT',
+    paymentStatus: 'UNPAID',
   };
 }
 
@@ -68,10 +87,18 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
   if (event.type === 'OrderDrafted') {
     throw new OrderEventError('ALREADY_DRAFTED', 'This order has already been drafted');
   }
-  if (CLOSED.has(state.fulfillmentStatus)) {
+  if (isLifecycleEvent(event.type)) {
+    const outcome = nextStatus(event.type, state.fulfillmentStatus, {
+      fulfillmentType: state.fulfillment.type,
+      paymentStatus: state.paymentStatus,
+    });
+    if (!outcome.ok) throw new OrderEventError(outcome.code, outcome.message);
+    return { ...state, fulfillmentStatus: outcome.to };
+  }
+  if (!EDITABLE_STATUSES.includes(state.fulfillmentStatus)) {
     throw new OrderEventError(
       'ORDER_CLOSED',
-      `A ${state.fulfillmentStatus.toLowerCase()} order cannot be changed`,
+      `A ${state.fulfillmentStatus.toLowerCase().replaceAll('_', ' ')} order cannot be changed`,
     );
   }
   switch (event.type) {
@@ -132,16 +159,6 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
     }
     case 'FulfillmentSet':
       return { ...state, fulfillment: event.fulfillment };
-    case 'OrderSubmitted':
-      if (state.fulfillmentStatus !== 'DRAFT') {
-        throw new OrderEventError(
-          'ILLEGAL_TRANSITION',
-          `Only a draft can be submitted (order is ${state.fulfillmentStatus})`,
-        );
-      }
-      return { ...state, fulfillmentStatus: 'ACCEPTED' };
-    case 'OrderCancelled':
-      return { ...state, fulfillmentStatus: 'CANCELLED' };
   }
 }
 

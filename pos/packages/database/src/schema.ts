@@ -272,7 +272,15 @@ export interface OrderAdjustmentsTable {
   requires_manager: boolean;
 }
 
+export interface OrderCountersTable {
+  location_id: string;
+  /** YYYY-MM-DD, or the sentinel 0001-01-01 for continuous numbering (Q-15). */
+  business_date: string;
+  last_number: number;
+}
+
 export interface Database {
+  order_counters: OrderCountersTable;
   roles: RolesTable;
   employees: EmployeesTable;
   device_pairing_codes: DevicePairingCodesTable;

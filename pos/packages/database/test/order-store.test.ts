@@ -115,6 +115,7 @@ describe.skipIf(baseUrl === undefined)('OrderStore against Postgres (M3-T01)', (
     cart: { lines: [], couponCodes: [] },
     menuVersionId,
     pricedAt: '2026-11-07T19:00:00.000Z',
+    submittedAt: null,
     quote: emptyQuote(menuVersionId),
     createdBy: actor,
     createdAt: '2026-11-07T19:00:00.000Z',

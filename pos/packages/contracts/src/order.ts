@@ -108,6 +108,27 @@ export const OrderCancelledSchema = z.object({
   type: z.literal('OrderCancelled'),
   reason: z.string().min(1).max(200),
 });
+export const OrderFiredSchema = z.object({ type: z.literal('OrderFired') });
+export const OrderReadySchema = z.object({ type: z.literal('OrderReady') });
+export const OrderPickedUpSchema = z.object({ type: z.literal('OrderPickedUp') });
+export const OrderServedSchema = z.object({ type: z.literal('OrderServed') });
+export const OrderOutForDeliverySchema = z.object({ type: z.literal('OrderOutForDelivery') });
+export const OrderDeliveredSchema = z.object({ type: z.literal('OrderDelivered') });
+export const OrderCompletedSchema = z.object({ type: z.literal('OrderCompleted') });
+
+/** Fulfillment steps (§8.3); the hub's lifecycle table decides which are legal (M3-T03). */
+export const OrderLifecycleEventSchema = z.discriminatedUnion('type', [
+  OrderSubmittedSchema,
+  OrderFiredSchema,
+  OrderReadySchema,
+  OrderPickedUpSchema,
+  OrderServedSchema,
+  OrderOutForDeliverySchema,
+  OrderDeliveredSchema,
+  OrderCompletedSchema,
+  OrderCancelledSchema,
+]);
+export type OrderLifecycleEvent = z.infer<typeof OrderLifecycleEventSchema>;
 
 /** Events a terminal may send through POST /v1/orders/:id/revise (M3-T01). */
 export const OrderEditEventSchema = z.discriminatedUnion('type', [
@@ -124,8 +145,7 @@ export type OrderEditEvent = z.infer<typeof OrderEditEventSchema>;
 export const OrderEventBodySchema = z.discriminatedUnion('type', [
   OrderDraftedSchema,
   ...OrderEditEventSchema.options,
-  OrderSubmittedSchema,
-  OrderCancelledSchema,
+  ...OrderLifecycleEventSchema.options,
 ]);
 export type OrderEventBody = z.infer<typeof OrderEventBodySchema>;
 export type OrderEventType = OrderEventBody['type'];
@@ -167,6 +187,8 @@ export const OrderSnapshotSchema = z.object({
   /** The menu version the cart was priced against; pinned for the order's life. */
   menuVersionId: z.uuid(),
   pricedAt: IsoDateTime,
+  /** Set by OrderSubmitted: the moment of sale (§4 principle 8); null for drafts. */
+  submittedAt: IsoDateTime.nullable(),
   quote: QuoteOkSchema,
   createdBy: OrderActorSchema,
   createdAt: IsoDateTime,
@@ -211,6 +233,42 @@ export const ReviseOrderRequestSchema = z.object({
   /** The revision the client last saw; anything else is a 409 ORDER_REVISION_CONFLICT. */
   expectedRevision: z.number().int().min(1),
   events: z.array(OrderEditEventSchema).min(1).max(50),
+  /** A manager approval (POST /v1/auth/override) when the batch voids a line the kitchen already has. */
+  overrideId: z.uuid().optional(),
   occurredAt: IsoDateTime.optional(),
 });
 export type ReviseOrderRequest = z.infer<typeof ReviseOrderRequestSchema>;
+
+export const SubmitOrderRequestSchema = z.object({
+  expectedRevision: z.number().int().min(1),
+  occurredAt: IsoDateTime.optional(),
+});
+export type SubmitOrderRequest = z.infer<typeof SubmitOrderRequestSchema>;
+
+export const CancelOrderRequestSchema = z.object({
+  expectedRevision: z.number().int().min(1),
+  reason: z.string().min(1).max(200),
+  occurredAt: IsoDateTime.optional(),
+  /** Needed when the caller lacks ORDER_CANCEL and the order is past DRAFT. */
+  overrideId: z.uuid().optional(),
+});
+export type CancelOrderRequest = z.infer<typeof CancelOrderRequestSchema>;
+
+/** Steps after submit; the hub maps each to its lifecycle event and permission. */
+export const FulfillmentActionSchema = z.enum([
+  'FIRE',
+  'READY',
+  'PICKED_UP',
+  'SERVED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'COMPLETED',
+]);
+export type FulfillmentAction = z.infer<typeof FulfillmentActionSchema>;
+
+export const FulfillmentActionRequestSchema = z.object({
+  expectedRevision: z.number().int().min(1),
+  action: FulfillmentActionSchema,
+  occurredAt: IsoDateTime.optional(),
+});
+export type FulfillmentActionRequest = z.infer<typeof FulfillmentActionRequestSchema>;

@@ -7,6 +7,8 @@ const { Pool, types } = pg;
 // BIGINT (OID 20) arrives as a string by default. Money is BIGINT cents, so parse
 // to a number but refuse anything outside the safe-integer range rather than
 // silently losing precision (BLUEPRINT §4 principle 3).
+// DATE columns stay YYYY-MM-DD strings (business dates are calendar days, not instants).
+types.setTypeParser(types.builtins.DATE, (value: string): string => value);
 types.setTypeParser(types.builtins.INT8, (value: string): number => {
   const n = Number(value);
   if (!Number.isSafeInteger(n)) {

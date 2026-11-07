@@ -27,6 +27,8 @@ const EnvSchema = z.object({
   PIN_LOCKOUT_SECONDS: z.coerce.number().int().min(1).default(300),
   OVERRIDE_TTL_SECONDS: z.coerce.number().int().min(10).default(90),
   PAIRING_CODE_TTL_SECONDS: z.coerce.number().int().min(30).default(600),
+  /** Q-15: display numbers reset each business day (default) or count on forever. */
+  ORDER_NUMBERING: z.enum(['DAILY', 'CONTINUOUS']).default('DAILY'),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;

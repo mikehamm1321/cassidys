@@ -44,6 +44,11 @@ export interface OrderWrite {
   occurredAt: Date;
 }
 
+export interface ReviseOptions {
+  /** Give the order its display number for this business date (YYYY-MM-DD) if it has none yet. */
+  allocateDisplayNumber?: { businessDate: string };
+}
+
 export interface ListOrdersOptions {
   statuses?: readonly FulfillmentStatus[];
   limit?: number;
@@ -89,15 +94,19 @@ export class OrderStore {
     });
   }
 
-  /** Append a revision; throws OrderRevisionConflictError when `expectedRevision` is stale. */
+  /**
+   * Append a revision; throws OrderRevisionConflictError when `expectedRevision`
+   * is stale. With `allocateDisplayNumber`, the order takes the next number of
+   * that business date inside the same transaction (M3-T04).
+   */
   async revise(
     orderId: string,
     expectedRevision: number,
     write: OrderWrite,
+    options: ReviseOptions = {},
   ): Promise<OrderSnapshot> {
-    const { snapshot } = write;
-    if (snapshot.id !== orderId) throw new Error('Snapshot id does not match the order');
-    if (snapshot.revision !== expectedRevision + 1) {
+    if (write.snapshot.id !== orderId) throw new Error('Snapshot id does not match the order');
+    if (write.snapshot.revision !== expectedRevision + 1) {
       throw new Error(`Snapshot revision must be ${expectedRevision + 1}`);
     }
     return this.db.transaction().execute(async (trx) => {
@@ -111,6 +120,19 @@ export class OrderStore {
       if (current.revision !== expectedRevision) {
         throw new OrderRevisionConflictError(orderId, expectedRevision, current.revision);
       }
+      let effective = write;
+      const allocate = options.allocateDisplayNumber;
+      if (allocate !== undefined && write.snapshot.displayNumber === null) {
+        const displayNumber = await this.nextDisplayNumber(
+          trx,
+          write.snapshot.locationId,
+          allocate.businessDate,
+        );
+        effective = {
+          ...write,
+          snapshot: { ...write.snapshot, displayNumber, businessDate: allocate.businessDate },
+        };
+      }
       const last = await trx
         .selectFrom('order_events')
         .select(({ fn }) => fn.max<number | null>('seq').as('seq'))
@@ -119,12 +141,40 @@ export class OrderStore {
       const now = this.clock.now();
       await trx
         .updateTable('orders')
-        .set(orderRow(snapshot, now))
+        .set(orderRow(effective.snapshot, now))
         .where('id', '=', orderId)
         .execute();
-      await this.appendRevision(trx, write, (last?.seq ?? 0) + 1, now, 'order.revised');
-      return snapshot;
+      await this.appendRevision(trx, effective, (last?.seq ?? 0) + 1, now, 'order.revised');
+      return effective.snapshot;
     });
+  }
+
+  /** Per-location, per-business-day counter under a row lock (BLUEPRINT §10.2 rule 3). */
+  private async nextDisplayNumber(
+    trx: Transaction<Database>,
+    locationId: string,
+    businessDate: string,
+  ): Promise<number> {
+    await trx
+      .insertInto('order_counters')
+      .values({ location_id: locationId, business_date: businessDate, last_number: 0 })
+      .onConflict((oc) => oc.columns(['location_id', 'business_date']).doNothing())
+      .execute();
+    const row = await trx
+      .selectFrom('order_counters')
+      .select('last_number')
+      .where('location_id', '=', locationId)
+      .where('business_date', '=', businessDate)
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+    const next = row.last_number + 1;
+    await trx
+      .updateTable('order_counters')
+      .set({ last_number: next })
+      .where('location_id', '=', locationId)
+      .where('business_date', '=', businessDate)
+      .execute();
+    return next;
   }
 
   async get(orderId: string): Promise<OrderSnapshot | undefined> {

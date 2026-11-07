@@ -1,21 +1,24 @@
 import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
 import {
+  CancelOrderRequestSchema,
   CreateOrderRequestSchema,
+  FulfillmentActionRequestSchema,
   FulfillmentStatusSchema,
   ReviseOrderRequestSchema,
-  type OrderActor,
+  SubmitOrderRequestSchema,
 } from '@cassidys/contracts';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
 
 /**
- * Orders (BLUEPRINT §11.2, M3-T01): create, read, list, revise with
- * optimistic concurrency. Submit / accept / cancel arrive with M3-T11 once the
- * lifecycle service (M3-T03) exists. POSTs need an Idempotency-Key (the
- * installed middleware enforces it) so a retried submit never duplicates an
- * order. Every route needs a staff session; creating needs ORDER_CREATE and
- * revising ORDER_EDIT (M3-T02); the actor recorded on events is that session.
+ * Orders (BLUEPRINT §11.2; M3-T01/T03/T04): create, read, list, revise,
+ * submit, cancel and move through fulfillment, with optimistic concurrency.
+ * Every route needs a staff session on a paired device; POSTs need an
+ * Idempotency-Key so a retried submit never duplicates an order or a number.
+ * Creating and submitting need ORDER_CREATE, revising ORDER_EDIT; the
+ * service checks the finer rules (void after send, cancel, kitchen steps) and
+ * accepts a manager override where Q-07 allows one.
  */
 const ParamsSchema = z.object({ id: z.uuid() });
 const ListQuerySchema = z.object({
@@ -26,11 +29,6 @@ const ListQuerySchema = z.object({
     .pipe(z.array(FulfillmentStatusSchema)),
   limit: z.coerce.number().int().min(1).max(500).default(100),
 });
-
-const actorOf = (request: Parameters<typeof requireStaff>[0]): OrderActor => {
-  const staff = requireStaff(request);
-  return { deviceId: staff.deviceId, employeeId: staff.employee.id };
-};
 
 export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
   const service = (): NonNullable<typeof app.orders> => {
@@ -47,7 +45,7 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     { config: { idempotency: {}, auth: { permission: 'ORDER_CREATE' } } },
     async (request, reply) => {
       const body = parseWith(CreateOrderRequestSchema, request.body, 'body');
-      const snapshot = await service().create(body, actorOf(request));
+      const snapshot = await service().create(body, requireStaff(request));
       return reply.status(201).send(snapshot);
     },
   );
@@ -70,7 +68,33 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(ReviseOrderRequestSchema, request.body, 'body');
-      return service().revise(id, body, actorOf(request));
+      return service().revise(id, body, requireStaff(request));
+    },
+  );
+
+  app.post(
+    '/orders/:id/submit',
+    { config: { idempotency: {}, auth: { permission: 'ORDER_CREATE' } } },
+    async (request) => {
+      const { id } = parseWith(ParamsSchema, request.params, 'params');
+      const body = parseWith(SubmitOrderRequestSchema, request.body, 'body');
+      return service().submit(id, body, requireStaff(request));
+    },
+  );
+
+  app.post('/orders/:id/cancel', { config: { idempotency: {}, auth: {} } }, async (request) => {
+    const { id } = parseWith(ParamsSchema, request.params, 'params');
+    const body = parseWith(CancelOrderRequestSchema, request.body, 'body');
+    return service().cancel(id, body, requireStaff(request));
+  });
+
+  app.post(
+    '/orders/:id/fulfillment',
+    { config: { idempotency: {}, auth: {} } },
+    async (request) => {
+      const { id } = parseWith(ParamsSchema, request.params, 'params');
+      const body = parseWith(FulfillmentActionRequestSchema, request.body, 'body');
+      return service().fulfillment(id, body, requireStaff(request));
     },
   );
 

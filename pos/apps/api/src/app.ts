@@ -156,6 +156,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           get locationId() {
             return app.locationId;
           },
+          get location() {
+            return app.location;
+          },
+          numbering: config.ORDER_NUMBERING,
+          get overrides() {
+            return app.auth;
+          },
         }),
   );
   app.decorate(
@@ -181,12 +188,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   );
   // LOCATION_ID is the location's slug; with a database it resolves to the row id on startup.
   app.decorate('locationId', config.LOCATION_ID);
+  app.decorate('location', { timeZone: 'America/Los_Angeles', businessDayCutoff: '04:00' });
   if (deps.db !== undefined) {
     const db = deps.db;
     app.addHook('onReady', async () => {
       const row = await db
         .selectFrom('locations')
-        .select('id')
+        .select(['id', 'timezone', 'business_day_cutoff'])
         .where('slug', '=', config.LOCATION_ID)
         .executeTakeFirst();
       if (row === undefined) {
@@ -195,6 +203,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         );
       }
       app.locationId = row.id;
+      app.location = {
+        timeZone: row.timezone,
+        businessDayCutoff: row.business_day_cutoff.slice(0, 5),
+      };
     });
   }
 
@@ -297,5 +309,7 @@ declare module 'fastify' {
     idGen: IdGen;
     /** Location row id (slug until resolved on startup when there is no database). */
     locationId: string;
+    /** Time zone and business-day cutoff (Q-14) of the location. */
+    location: { timeZone: string; businessDayCutoff: string };
   }
 }
