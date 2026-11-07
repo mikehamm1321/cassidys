@@ -1,0 +1,253 @@
+import { createHash } from 'node:crypto';
+import { MenuDocumentSchema, type MenuDocument, type PublishedMenu } from '@cassidys/contracts';
+import type { Clock, IdGen } from '@cassidys/domain';
+import type { Db } from '../db';
+
+export class MenuValidationError extends Error {
+  override readonly name = 'MenuValidationError';
+  constructor(readonly issues: { path: string; message: string }[]) {
+    super(
+      `Menu document is invalid:\n${issues.map((i) => `  - ${i.path || '(root)'}: ${i.message}`).join('\n')}`,
+    );
+  }
+}
+
+export class MenuDraftConflictError extends Error {
+  override readonly name = 'MenuDraftConflictError';
+  constructor(
+    readonly expectedRevision: number,
+    readonly actualRevision: number,
+  ) {
+    super(`Draft changed: expected revision ${expectedRevision}, found ${actualRevision}`);
+  }
+}
+
+export interface MenuDraft {
+  locationId: string;
+  document: MenuDocument;
+  revision: number;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
+/** Validate with the shared schema; throw a readable error listing every issue. */
+export function validateMenuDocument(input: unknown): MenuDocument {
+  const result = MenuDocumentSchema.safeParse(input);
+  if (result.success) return result.data;
+  throw new MenuValidationError(
+    result.error.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })),
+  );
+}
+
+/** Stable content hash: same document → same checksum regardless of key order. */
+export function menuChecksum(document: MenuDocument): string {
+  return createHash('sha256').update(canonical(document)).digest('hex');
+}
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical(obj[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * Draft + published versions per location (ADR-0010, M2-T01).
+ * Drafts are edited with optimistic concurrency; publishing freezes a copy
+ * with a monotonically increasing version number.
+ */
+export class MenuStore {
+  constructor(
+    private readonly db: Db,
+    private readonly clock: Clock,
+    private readonly idGen: IdGen,
+  ) {}
+
+  async getDraft(locationId: string): Promise<MenuDraft | undefined> {
+    const row = await this.db
+      .selectFrom('menu_drafts')
+      .selectAll()
+      .where('location_id', '=', locationId)
+      .executeTakeFirst();
+    if (row === undefined) return undefined;
+    return {
+      locationId: row.location_id,
+      document: MenuDocumentSchema.parse(row.document),
+      revision: row.revision,
+      updatedAt: row.updated_at,
+      updatedBy: row.updated_by,
+    };
+  }
+
+  /**
+   * Create or replace the draft. Pass `expectedRevision` when editing an
+   * existing draft so two admins cannot silently overwrite each other.
+   */
+  async saveDraft(
+    locationId: string,
+    input: unknown,
+    options: { expectedRevision?: number; updatedBy?: string | null } = {},
+  ): Promise<MenuDraft> {
+    const document = validateMenuDocument(input);
+    if (document.locationId !== locationId) {
+      throw new MenuValidationError([
+        {
+          path: 'locationId',
+          message: `document is for "${document.locationId}", not "${locationId}"`,
+        },
+      ]);
+    }
+    const now = this.clock.now();
+    const updatedBy = options.updatedBy ?? null;
+    return this.db.transaction().execute(async (trx) => {
+      const existing = await trx
+        .selectFrom('menu_drafts')
+        .select('revision')
+        .where('location_id', '=', locationId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (existing === undefined) {
+        if (options.expectedRevision !== undefined && options.expectedRevision !== 0) {
+          throw new MenuDraftConflictError(options.expectedRevision, 0);
+        }
+        await trx
+          .insertInto('menu_drafts')
+          .values({
+            location_id: locationId,
+            document: JSON.stringify(document),
+            revision: 1,
+            updated_at: now,
+            updated_by: updatedBy,
+          })
+          .execute();
+        return { locationId, document, revision: 1, updatedAt: now, updatedBy };
+      }
+      if (
+        options.expectedRevision !== undefined &&
+        options.expectedRevision !== existing.revision
+      ) {
+        throw new MenuDraftConflictError(options.expectedRevision, existing.revision);
+      }
+      const revision = existing.revision + 1;
+      await trx
+        .updateTable('menu_drafts')
+        .set({
+          document: JSON.stringify(document),
+          revision,
+          updated_at: now,
+          updated_by: updatedBy,
+        })
+        .where('location_id', '=', locationId)
+        .execute();
+      return { locationId, document, revision, updatedAt: now, updatedBy };
+    });
+  }
+
+  /** Freeze the current draft as the next published version. */
+  async publish(
+    locationId: string,
+    options: { publishedBy?: string | null; notes?: string } = {},
+  ): Promise<PublishedMenu> {
+    return this.db.transaction().execute(async (trx) => {
+      const draft = await trx
+        .selectFrom('menu_drafts')
+        .select('document')
+        .where('location_id', '=', locationId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (draft === undefined) throw new Error(`No menu draft for location ${locationId}`);
+      const document = validateMenuDocument(draft.document);
+      // Serialize publishes per location so version numbers never collide.
+      const latest = await trx
+        .selectFrom('menu_versions')
+        .select(({ fn }) => fn.max<number | null>('version').as('v'))
+        .where('location_id', '=', locationId)
+        .executeTakeFirst();
+      const version = (latest?.v ?? 0) + 1;
+      const id = this.idGen.next();
+      const publishedAt = this.clock.now();
+      const checksum = menuChecksum(document);
+      await trx
+        .insertInto('menu_versions')
+        .values({
+          id,
+          location_id: locationId,
+          version,
+          document: JSON.stringify(document),
+          checksum,
+          published_at: publishedAt,
+          published_by: options.publishedBy ?? null,
+          notes: options.notes ?? null,
+        })
+        .execute();
+      return {
+        id,
+        version,
+        publishedAt: publishedAt.toISOString(),
+        publishedBy: options.publishedBy ?? null,
+        checksum,
+        document,
+      };
+    });
+  }
+
+  async getLatestPublished(locationId: string): Promise<PublishedMenu | undefined> {
+    const row = await this.db
+      .selectFrom('menu_versions')
+      .selectAll()
+      .where('location_id', '=', locationId)
+      .orderBy('version', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toPublished(row);
+  }
+
+  async getPublishedById(id: string): Promise<PublishedMenu | undefined> {
+    const row = await this.db
+      .selectFrom('menu_versions')
+      .selectAll()
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toPublished(row);
+  }
+
+  async listVersions(
+    locationId: string,
+  ): Promise<{ id: string; version: number; publishedAt: Date; notes: string | null }[]> {
+    const rows = await this.db
+      .selectFrom('menu_versions')
+      .select(['id', 'version', 'published_at', 'notes'])
+      .where('location_id', '=', locationId)
+      .orderBy('version', 'desc')
+      .execute();
+    return rows.map((r) => ({
+      id: r.id,
+      version: r.version,
+      publishedAt: r.published_at,
+      notes: r.notes,
+    }));
+  }
+}
+
+function toPublished(row: {
+  id: string;
+  version: number;
+  document: unknown;
+  checksum: string;
+  published_at: Date;
+  published_by: string | null;
+}): PublishedMenu {
+  return {
+    id: row.id,
+    version: row.version,
+    publishedAt: row.published_at.toISOString(),
+    publishedBy: row.published_by,
+    checksum: row.checksum,
+    document: MenuDocumentSchema.parse(row.document),
+  };
+}

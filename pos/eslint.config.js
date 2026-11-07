@@ -43,6 +43,11 @@ export default tseslint.config(
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
     },
   },
+  // Tests index fixtures they just built; a non-null assertion there is clearer than a guard.
+  {
+    files: ['**/test/**/*.ts', '**/*.test.ts'],
+    rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
+  },
   // Dependency boundaries (BLUEPRINT §7.1). See eslint.boundaries.js and scripts/check-boundaries.mjs.
   ...boundaries,
   {

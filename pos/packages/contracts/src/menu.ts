@@ -1,0 +1,511 @@
+import { z } from 'zod';
+
+/**
+ * The menu document (ADR-0010): one validated structure shared by the CSV
+ * importer, the admin editor, the pricing engine, the API and the AI agent.
+ * Pricing rules it encodes are specified in BLUEPRINT §9; owner-dependent
+ * policies carry their Q-xx and ship as `status: 'placeholder'` until confirmed.
+ *
+ * Conventions: money is integer cents; rates are basis points (825 = 8.25%);
+ * ids are stable lowercase slugs (`pizza_cheese`, `pepperoni`, `large`).
+ */
+
+export const MenuIdSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{0,63}$/, 'ids are lowercase letters, digits and underscores');
+export type MenuId = z.infer<typeof MenuIdSchema>;
+
+export const CentsSchema = z.number().int().min(0);
+export const BpsSchema = z.number().int().min(0).max(100_000);
+export const ChannelSchema = z.enum(['COUNTER', 'PHONE', 'AI_PHONE', 'WEB', 'MARKETPLACE']);
+export type Channel = z.infer<typeof ChannelSchema>;
+export const FulfillmentTypeSchema = z.enum(['PICKUP', 'DELIVERY', 'DINE_IN', 'CATERING']);
+export type FulfillmentType = z.infer<typeof FulfillmentTypeSchema>;
+export const DayOfWeekSchema = z.enum(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']);
+export type DayOfWeek = z.infer<typeof DayOfWeekSchema>;
+export const TimeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:MM, 24-hour');
+export const IsoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
+
+export const PortionSchema = z.enum([
+  'WHOLE',
+  'LEFT',
+  'RIGHT',
+  'Q1',
+  'Q2',
+  'Q3',
+  'Q4',
+  'T1',
+  'T2',
+  'T3',
+]);
+export type Portion = z.infer<typeof PortionSchema>;
+export const ModifierActionSchema = z.enum([
+  'ADD',
+  'REMOVE',
+  'LIGHT',
+  'EXTRA',
+  'DOUBLE',
+  'SUBSTITUTE',
+  'ON_SIDE',
+]);
+export type ModifierAction = z.infer<typeof ModifierActionSchema>;
+export const TierSchema = z.enum(['A', 'B', 'C']);
+
+// ---- building blocks ---------------------------------------------------------
+
+export const TaxCategorySchema = z.object({
+  id: MenuIdSchema,
+  name: z.string().min(1),
+  /** Rate for this location, basis points. 0 until Q-01 is answered. */
+  rateBps: BpsSchema,
+});
+
+export const CategorySchema = z.object({
+  id: MenuIdSchema,
+  name: z.string().min(1),
+  sortOrder: z.number().int(),
+  /** Kitchen station id for routing (M4); free text until stations exist. */
+  kitchenStation: z.string().optional(),
+  active: z.boolean().default(true),
+});
+
+export const VariantSchema = z.object({
+  /** Unique within the item, e.g. `large`. */
+  id: MenuIdSchema,
+  /** Shared size key used to look up topping prices (`small|medium|large|xlarge|regular`). */
+  sizeKey: MenuIdSchema,
+  name: z.string().min(1),
+  priceCents: CentsSchema,
+  sortOrder: z.number().int().default(0),
+});
+
+export const ItemKindSchema = z.enum(['PIZZA', 'STANDARD']);
+
+export const ItemSchema = z.object({
+  id: MenuIdSchema,
+  categoryId: MenuIdSchema,
+  name: z.string().min(1),
+  description: z.string().optional(),
+  kind: ItemKindSchema,
+  taxCategoryId: MenuIdSchema,
+  variants: z.array(VariantSchema).min(1),
+  modifierGroupIds: z.array(MenuIdSchema).default([]),
+  /**
+   * Specialty pizzas: toppings included in the price. Removing one gives no
+   * credit by default; substitutions follow `policies.substitution*` (Q-04).
+   */
+  recipe: z.object({ includedModifierIds: z.array(MenuIdSchema).min(1) }).optional(),
+  /** Channels the item may be ordered on; omitted = all. */
+  channels: z.array(ChannelSchema).optional(),
+  sortOrder: z.number().int().default(0),
+  active: z.boolean().default(true),
+  /** Day-level 86: false means out of stock right now. */
+  available: z.boolean().default(true),
+});
+
+export const ModifierGroupSchema = z.object({
+  id: MenuIdSchema,
+  name: z.string().min(1),
+  minSelect: z.number().int().min(0).default(0),
+  /** null = no maximum. */
+  maxSelect: z.number().int().min(1).nullable().default(null),
+  defaultModifierIds: z.array(MenuIdSchema).default([]),
+  modifierIds: z.array(MenuIdSchema).min(1),
+  /** Toppings: selections may carry a portion (WHOLE/LEFT/RIGHT…). */
+  portionable: z.boolean().default(false),
+  sortOrder: z.number().int().default(0),
+});
+
+export const ModifierSchema = z.object({
+  id: MenuIdSchema,
+  name: z.string().min(1),
+  /** Price per size key; falls back to `defaultPriceCents`. */
+  pricesBySize: z.record(MenuIdSchema, CentsSchema).default({}),
+  defaultPriceCents: CentsSchema.default(0),
+  allowsPortions: z.boolean().default(false),
+  allowsExtra: z.boolean().default(true),
+  /** Counts toward "N-topping" pricing models (Q-04). */
+  countsAsTopping: z.boolean().default(false),
+  /** Substitution tier (Q-04): swapping within the same or a lower tier is free. */
+  tier: TierSchema.default('A'),
+  /** Text on kitchen tickets when different from `name` (e.g. "XTRA CHZ"). */
+  printLabel: z.string().optional(),
+  active: z.boolean().default(true),
+  available: z.boolean().default(true),
+});
+
+export const ComboSlotSchema = z.object({
+  id: MenuIdSchema,
+  name: z.string().min(1),
+  eligibleItemIds: z.array(MenuIdSchema).default([]),
+  eligibleCategoryIds: z.array(MenuIdSchema).default([]),
+  /** Restrict to sizes, e.g. a "large 1-topping" slot. */
+  sizeKeys: z.array(MenuIdSchema).optional(),
+  /** Toppings included at no charge on a pizza slot. */
+  includedToppingCount: z.number().int().min(0).default(0),
+  upgrades: z
+    .array(
+      z.object({
+        itemId: MenuIdSchema.optional(),
+        sizeKey: MenuIdSchema.optional(),
+        extraCents: CentsSchema,
+      }),
+    )
+    .default([]),
+});
+
+export const ComboSchema = z.object({
+  id: MenuIdSchema,
+  name: z.string().min(1),
+  priceCents: CentsSchema,
+  slots: z.array(ComboSlotSchema).min(1),
+  channels: z.array(ChannelSchema).optional(),
+  /** Offer automatically when a cart qualifies (UI still asks). */
+  autoSuggest: z.boolean().default(true),
+  active: z.boolean().default(true),
+});
+
+export const CouponTypeSchema = z.enum([
+  'PERCENT',
+  'FIXED',
+  'BOGO',
+  'FIXED_PRICE_SET',
+  'FREE_DELIVERY',
+  'FREE_ITEM',
+]);
+export type CouponType = z.infer<typeof CouponTypeSchema>;
+
+const ItemSelectorSchema = z.object({
+  itemIds: z.array(MenuIdSchema).default([]),
+  categoryIds: z.array(MenuIdSchema).default([]),
+});
+
+export const CouponSchema = z.object({
+  id: MenuIdSchema,
+  /** Entered at the register or online; uppercase. Automatic deals use their id. */
+  code: z.string().regex(/^[A-Z0-9_-]{2,32}$/),
+  description: z.string().min(1),
+  type: CouponTypeSchema,
+  percentBps: BpsSchema.optional(),
+  amountCents: CentsSchema.optional(),
+  setPriceCents: CentsSchema.optional(),
+  freeItemId: MenuIdSchema.optional(),
+  bogo: z
+    .object({
+      buy: z.number().int().min(1),
+      get: z.number().int().min(1),
+      /** 10000 = the "get" items are free; 5000 = half off. */
+      discountBps: BpsSchema,
+    })
+    .optional(),
+  appliesTo: ItemSelectorSchema.default({ itemIds: [], categoryIds: [] }),
+  excludes: ItemSelectorSchema.default({ itemIds: [], categoryIds: [] }),
+  minSubtotalCents: CentsSchema.default(0),
+  channels: z.array(ChannelSchema).optional(),
+  fulfillmentTypes: z.array(FulfillmentTypeSchema).optional(),
+  days: z.array(DayOfWeekSchema).optional(),
+  startTime: TimeOfDaySchema.optional(),
+  endTime: TimeOfDaySchema.optional(),
+  startDate: IsoDateSchema.optional(),
+  endDate: IsoDateSchema.optional(),
+  /** Applies without a code when the cart qualifies (line-level automatic deal). */
+  automatic: z.boolean().default(false),
+  /** May combine with an order-level coupon (Q-05). */
+  stackable: z.boolean().default(false),
+  firstOrderOnly: z.boolean().default(false),
+  maxUses: z.number().int().min(1).optional(),
+  active: z.boolean().default(true),
+});
+
+/** Time-based prices (lunch specials, day-of-week): overrides base variant prices. */
+export const PriceRuleSchema = z.object({
+  id: MenuIdSchema,
+  name: z.string().min(1),
+  days: z.array(DayOfWeekSchema).min(1),
+  startTime: TimeOfDaySchema,
+  endTime: TimeOfDaySchema,
+  channels: z.array(ChannelSchema).optional(),
+  overrides: z
+    .array(z.object({ itemId: MenuIdSchema, variantId: MenuIdSchema, priceCents: CentsSchema }))
+    .min(1),
+  active: z.boolean().default(true),
+});
+
+export const HoursRangeSchema = z.object({ open: TimeOfDaySchema, close: TimeOfDaySchema });
+/** Per day, zero or more open ranges; `close` before `open` means past midnight. */
+export const HoursSchema = z.partialRecord(DayOfWeekSchema, z.array(HoursRangeSchema));
+
+export const DeliveryZoneSchema = z.object({
+  id: MenuIdSchema,
+  name: z.string().min(1),
+  feeCents: CentsSchema,
+  minimumSubtotalCents: CentsSchema.default(0),
+  /** Geometry arrives with M5; a description is enough to price by zone id now. */
+  shape: z
+    .discriminatedUnion('kind', [
+      z.object({ kind: z.literal('RADIUS_MILES'), miles: z.number().positive() }),
+      z.object({ kind: z.literal('ZIP_CODES'), zips: z.array(z.string().min(3)).min(1) }),
+      z.object({
+        kind: z.literal('POLYGON'),
+        points: z.array(z.tuple([z.number(), z.number()])).min(3),
+      }),
+      z.object({ kind: z.literal('DESCRIPTION'), text: z.string().min(1) }),
+    ])
+    .optional(),
+  active: z.boolean().default(true),
+});
+
+export const DeliverySchema = z.object({
+  zones: z.array(DeliveryZoneSchema).default([]),
+  /** Q-06. */
+  feeTaxable: z.boolean().default(false),
+});
+
+/** Owner-dependent pricing policies (BLUEPRINT §9.3–9.8). Defaults are placeholders. */
+export const PoliciesSchema = z.object({
+  /** Q-02: price of a topping on part of a pizza = topping price × numerator/denominator. */
+  halfPortionFactor: z
+    .object({ numerator: z.number().int().min(0), denominator: z.number().int().min(1) })
+    .default({ numerator: 1, denominator: 2 }),
+  /** Q-02: which portions the builder offers. */
+  portionModes: z.array(PortionSchema).default(['WHOLE', 'LEFT', 'RIGHT']),
+  /** Q-03. */
+  halfAndHalfPricing: z.enum(['HIGHER_HALF', 'AVERAGE', 'SUM_OF_HALVES']).default('HIGHER_HALF'),
+  /** Q-04: EXTRA adds one more portion price; DOUBLE two. */
+  extraCountsAsToppings: z.number().int().min(1).default(1),
+  doubleCountsAsToppings: z.number().int().min(1).default(2),
+  /** Q-04: LIGHT costs the same as normal unless the owner says otherwise. */
+  lightPricing: z.enum(['SAME_AS_NORMAL', 'FREE']).default('SAME_AS_NORMAL'),
+  /** Q-04: credit when an included specialty topping is removed. */
+  removalCreditCents: CentsSchema.default(0),
+  /** Q-04: swapping an included topping for one of equal or lower tier. */
+  substitutionEqualOrLowerTier: z.enum(['FREE', 'FULL_PRICE']).default('FREE'),
+  /** Q-04: swapping for a higher-tier topping. */
+  substitutionHigherTier: z
+    .enum(['CHARGE_DIFFERENCE', 'FULL_PRICE', 'NOT_ALLOWED'])
+    .default('FULL_PRICE'),
+  /** Q-05. */
+  couponStacking: z
+    .enum(['ONE_ORDER_COUPON_PLUS_LINE_DEALS', 'NONE', 'ANY'])
+    .default('ONE_ORDER_COUPON_PLUS_LINE_DEALS'),
+  /** Q-07: manual discounts above either threshold need a manager PIN. */
+  managerDiscountThreshold: z
+    .object({ percentBps: BpsSchema, amountCents: CentsSchema })
+    .default({ percentBps: 1000, amountCents: 500 }),
+  /** Q-17. */
+  serviceFeeBps: BpsSchema.default(0),
+});
+
+// ---- the document --------------------------------------------------------------
+
+export const MenuDocumentSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    locationId: z.string().min(1),
+    currency: z.literal('USD'),
+    /** `placeholder` until the owner has verified prices and policies (M2-T17). */
+    status: z.enum(['placeholder', 'verified']),
+    name: z.string().optional(),
+    notes: z.string().optional(),
+    taxCategories: z.array(TaxCategorySchema).min(1),
+    categories: z.array(CategorySchema),
+    items: z.array(ItemSchema),
+    modifierGroups: z.array(ModifierGroupSchema),
+    modifiers: z.array(ModifierSchema),
+    combos: z.array(ComboSchema).default([]),
+    coupons: z.array(CouponSchema).default([]),
+    priceRules: z.array(PriceRuleSchema).default([]),
+    hours: HoursSchema.prefault({}),
+    delivery: DeliverySchema.default({ zones: [], feeTaxable: false }),
+    policies: PoliciesSchema.prefault({}),
+  })
+  .superRefine((doc, ctx) => {
+    const issue = (path: (string | number)[], message: string): void => {
+      ctx.addIssue({ code: 'custom', path, message });
+    };
+    const uniq = (list: { id: string }[], name: string): Set<string> => {
+      const seen = new Set<string>();
+      list.forEach((entry, i) => {
+        if (seen.has(entry.id)) issue([name, i, 'id'], `duplicate ${name} id "${entry.id}"`);
+        seen.add(entry.id);
+      });
+      return seen;
+    };
+    const taxIds = uniq(doc.taxCategories, 'taxCategories');
+    const categoryIds = uniq(doc.categories, 'categories');
+    const itemIds = uniq(doc.items, 'items');
+    const groupIds = uniq(doc.modifierGroups, 'modifierGroups');
+    const modifierIds = uniq(doc.modifiers, 'modifiers');
+    uniq(doc.combos, 'combos');
+    uniq(doc.coupons, 'coupons');
+    uniq(doc.priceRules, 'priceRules');
+    uniq(doc.delivery.zones, 'delivery.zones');
+
+    const sizeKeys = new Set<string>();
+    const variantsByItem = new Map<string, Set<string>>();
+    doc.items.forEach((item, i) => {
+      if (!categoryIds.has(item.categoryId))
+        issue(['items', i, 'categoryId'], `unknown category "${item.categoryId}"`);
+      if (!taxIds.has(item.taxCategoryId))
+        issue(['items', i, 'taxCategoryId'], `unknown tax category "${item.taxCategoryId}"`);
+      const vids = new Set<string>();
+      item.variants.forEach((v, j) => {
+        if (vids.has(v.id)) issue(['items', i, 'variants', j, 'id'], `duplicate variant "${v.id}"`);
+        vids.add(v.id);
+        sizeKeys.add(v.sizeKey);
+      });
+      variantsByItem.set(item.id, vids);
+      item.modifierGroupIds.forEach((g, j) => {
+        if (!groupIds.has(g))
+          issue(['items', i, 'modifierGroupIds', j], `unknown modifier group "${g}"`);
+      });
+      if (item.recipe !== undefined) {
+        if (item.kind !== 'PIZZA') issue(['items', i, 'recipe'], 'only PIZZA items have a recipe');
+        const allowed = new Set(
+          doc.modifierGroups
+            .filter((g) => item.modifierGroupIds.includes(g.id))
+            .flatMap((g) => g.modifierIds),
+        );
+        item.recipe.includedModifierIds.forEach((m, j) => {
+          if (!modifierIds.has(m))
+            issue(['items', i, 'recipe', 'includedModifierIds', j], `unknown modifier "${m}"`);
+          else if (!allowed.has(m))
+            issue(
+              ['items', i, 'recipe', 'includedModifierIds', j],
+              `modifier "${m}" is not in this item's groups`,
+            );
+        });
+      }
+    });
+
+    doc.modifierGroups.forEach((g, i) => {
+      g.modifierIds.forEach((m, j) => {
+        if (!modifierIds.has(m))
+          issue(['modifierGroups', i, 'modifierIds', j], `unknown modifier "${m}"`);
+      });
+      g.defaultModifierIds.forEach((m, j) => {
+        if (!g.modifierIds.includes(m))
+          issue(
+            ['modifierGroups', i, 'defaultModifierIds', j],
+            `default "${m}" is not in modifierIds`,
+          );
+      });
+      if (g.maxSelect !== null && g.minSelect > g.maxSelect)
+        issue(['modifierGroups', i, 'minSelect'], 'minSelect exceeds maxSelect');
+    });
+
+    doc.modifiers.forEach((m, i) => {
+      for (const key of Object.keys(m.pricesBySize)) {
+        if (!sizeKeys.has(key))
+          issue(['modifiers', i, 'pricesBySize', key], `no variant uses size key "${key}"`);
+      }
+    });
+
+    const checkSelector = (
+      sel: { itemIds: string[]; categoryIds: string[] },
+      path: (string | number)[],
+    ): void => {
+      sel.itemIds.forEach((id, j) => {
+        if (!itemIds.has(id)) issue([...path, 'itemIds', j], `unknown item "${id}"`);
+      });
+      sel.categoryIds.forEach((id, j) => {
+        if (!categoryIds.has(id)) issue([...path, 'categoryIds', j], `unknown category "${id}"`);
+      });
+    };
+
+    doc.combos.forEach((c, i) => {
+      const slotIds = new Set<string>();
+      c.slots.forEach((s, j) => {
+        if (slotIds.has(s.id)) issue(['combos', i, 'slots', j, 'id'], `duplicate slot "${s.id}"`);
+        slotIds.add(s.id);
+        if (s.eligibleItemIds.length === 0 && s.eligibleCategoryIds.length === 0)
+          issue(['combos', i, 'slots', j], 'slot needs eligible items or categories');
+        checkSelector({ itemIds: s.eligibleItemIds, categoryIds: s.eligibleCategoryIds }, [
+          'combos',
+          i,
+          'slots',
+          j,
+          'eligible',
+        ]);
+        s.upgrades.forEach((u, k) => {
+          if (u.itemId !== undefined && !itemIds.has(u.itemId))
+            issue(['combos', i, 'slots', j, 'upgrades', k, 'itemId'], `unknown item "${u.itemId}"`);
+          if (u.sizeKey !== undefined && !sizeKeys.has(u.sizeKey))
+            issue(
+              ['combos', i, 'slots', j, 'upgrades', k, 'sizeKey'],
+              `unknown size key "${u.sizeKey}"`,
+            );
+        });
+      });
+    });
+
+    const codes = new Set<string>();
+    doc.coupons.forEach((c, i) => {
+      if (codes.has(c.code)) issue(['coupons', i, 'code'], `duplicate coupon code "${c.code}"`);
+      codes.add(c.code);
+      checkSelector(c.appliesTo, ['coupons', i, 'appliesTo']);
+      checkSelector(c.excludes, ['coupons', i, 'excludes']);
+      const need = (ok: boolean, field: string): void => {
+        if (!ok) issue(['coupons', i, field], `${c.type} coupon needs ${field}`);
+      };
+      switch (c.type) {
+        case 'PERCENT':
+          need(
+            c.percentBps !== undefined && c.percentBps > 0 && c.percentBps <= 10_000,
+            'percentBps',
+          );
+          break;
+        case 'FIXED':
+          need(c.amountCents !== undefined && c.amountCents > 0, 'amountCents');
+          break;
+        case 'FIXED_PRICE_SET':
+          need(c.setPriceCents !== undefined, 'setPriceCents');
+          need(c.appliesTo.itemIds.length + c.appliesTo.categoryIds.length > 0, 'appliesTo');
+          break;
+        case 'FREE_ITEM':
+          need(c.freeItemId !== undefined && itemIds.has(c.freeItemId), 'freeItemId');
+          break;
+        case 'BOGO':
+          need(c.bogo !== undefined, 'bogo');
+          break;
+        case 'FREE_DELIVERY':
+          break;
+      }
+      if ((c.startDate ?? '') > (c.endDate ?? '￿'))
+        issue(['coupons', i, 'endDate'], 'endDate is before startDate');
+    });
+
+    doc.priceRules.forEach((r, i) => {
+      r.overrides.forEach((o, j) => {
+        const vids = variantsByItem.get(o.itemId);
+        if (vids === undefined)
+          issue(['priceRules', i, 'overrides', j, 'itemId'], `unknown item "${o.itemId}"`);
+        else if (!vids.has(o.variantId))
+          issue(
+            ['priceRules', i, 'overrides', j, 'variantId'],
+            `item "${o.itemId}" has no variant "${o.variantId}"`,
+          );
+      });
+    });
+  });
+
+export type MenuDocument = z.infer<typeof MenuDocumentSchema>;
+export type MenuDocumentInput = z.input<typeof MenuDocumentSchema>;
+export type MenuItem = z.infer<typeof ItemSchema>;
+export type MenuVariant = z.infer<typeof VariantSchema>;
+export type MenuModifier = z.infer<typeof ModifierSchema>;
+export type MenuModifierGroup = z.infer<typeof ModifierGroupSchema>;
+export type MenuCombo = z.infer<typeof ComboSchema>;
+export type MenuCoupon = z.infer<typeof CouponSchema>;
+export type MenuPolicies = z.infer<typeof PoliciesSchema>;
+
+/** A published, immutable version of the document. Orders reference `id`. */
+export const PublishedMenuSchema = z.object({
+  id: z.uuid(),
+  version: z.number().int().min(1),
+  publishedAt: z.iso.datetime(),
+  publishedBy: z.string().nullable(),
+  checksum: z.string().regex(/^[0-9a-f]{64}$/),
+  document: MenuDocumentSchema,
+});
+export type PublishedMenu = z.infer<typeof PublishedMenuSchema>;

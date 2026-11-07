@@ -22,7 +22,8 @@
   "dependencies": {
     "kysely": "^0.29.8",
     "pg": "^8.23.1",
-    "@cassidys/domain": "workspace:*"
+    "@cassidys/domain": "workspace:*",
+    "@cassidys/contracts": "workspace:*"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",

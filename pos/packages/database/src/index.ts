@@ -11,3 +11,4 @@ export {
 } from './migrate';
 export type * from './schema';
 export * from './outbox/index';
+export * from './menu/index';

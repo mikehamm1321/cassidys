@@ -58,7 +58,7 @@
 - [x] M1-T15 — `docs/runbooks/dev-setup.md`
 
 ### M2 — Menu, pricing engine and menu admin
-- [ ] M2-T01 — Menu schema in `contracts` + migrations (group B) + `PublishedMenu` model with versioning
+- [x] M2-T01 — Menu schema in `contracts` + migrations (group B) + `PublishedMenu` model with versioning
 - [ ] M2-T02 — Placeholder Cassidy's-like menu fixture (pizzas S/M/L/XL, 20 toppings, 6 specialties, wings, sides, drinks, 3 combos, 5 coupons) labeled `placeholder`
 - [ ] M2-T03 — Engine core: validation pipeline, base variant pricing, quantity, structured errors, explanation lines
 - [ ] M2-T04 — Portions WHOLE/LEFT/RIGHT (+ optional quarters/thirds via config) with portion factor policy (Q-02)

@@ -91,10 +91,33 @@ export interface OutboxEventsTable {
   dead_at: Timestamp | null;
 }
 
+// ---- B. Menu (ADR-0010: versioned documents) ---------------------------------
+
+export interface MenuDraftsTable {
+  location_id: string;
+  document: JsonColumn;
+  revision: Generated<number>;
+  updated_at: GeneratedTimestamp;
+  updated_by: string | null;
+}
+
+export interface MenuVersionsTable {
+  id: string;
+  location_id: string;
+  version: number;
+  document: JsonColumn;
+  checksum: string;
+  published_at: GeneratedTimestamp;
+  published_by: string | null;
+  notes: string | null;
+}
+
 export interface Database {
   locations: LocationsTable;
   devices: DevicesTable;
   audit_logs: AuditLogsTable;
   idempotency_keys: IdempotencyKeysTable;
   outbox_events: OutboxEventsTable;
+  menu_drafts: MenuDraftsTable;
+  menu_versions: MenuVersionsTable;
 }
