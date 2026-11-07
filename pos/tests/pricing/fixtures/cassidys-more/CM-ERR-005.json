@@ -1,0 +1,33 @@
+{
+  "id": "CM-ERR-005",
+  "description": "Pizza Sandwich is not orderable until its build is confirmed (§7 TO CONFIRM, Q-28)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:sandwich", "error:item-unavailable"],
+  "notes": [
+    "sandwich_pizza is on the menu but inactive → ITEM_UNAVAILABLE (contracts quote.ts code name)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "sandwich_pizza",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["ITEM_UNAVAILABLE"],
+    "messageIncludes": ["not available right now"]
+  }
+}

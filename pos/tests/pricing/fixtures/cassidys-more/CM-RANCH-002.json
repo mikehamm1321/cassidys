@@ -1,0 +1,48 @@
+{
+  "id": "CM-RANCH-002",
+  "description": "5 wings + 10 wings, no pizza = 3 free ranch (§5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["complimentary:per-unit", "complimentary:order"],
+  "notes": [
+    "5 wings +1, 10 wings +2 = 3; no pizza",
+    "Subtotal 899 + 1699 = 2598",
+    "Tax 9.75%: 2598 × 0.0975 = 253.3050 → 253; total 2851"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w5",
+        "itemId": "wings_5",
+        "variantId": "regular"
+      },
+      {
+        "lineId": "w10",
+        "itemId": "wings_10",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2598,
+    "taxCents": 253,
+    "totalCents": 2851,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 3,
+        "declined": false
+      }
+    ]
+  }
+}

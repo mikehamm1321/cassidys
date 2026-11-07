@@ -1,0 +1,50 @@
+{
+  "id": "CM-COUPON-004",
+  "description": "EMPLOYEE20 alone on a Medium Hawaiian (§12)",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:percent", "tax:half-up"],
+  "notes": [
+    "PLACEHOLDER: coupon conditions (per pizza vs per order, stacking) are TO CONFIRM (§12, Q-05); this pins the engine's current reading. The employees-only condition is an approval rule, not something the pricing engine checks.",
+    "Medium Hawaiian 2179; 20%: 2179 × 0.20 = 435.80 → 436; taxable 2179 − 436 = 1743",
+    "Tax 9.75%: 1743 × 0.0975 = 169.9425 → 170; total 1743 + 170 = 1913"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_hawaiian",
+        "variantId": "medium"
+      }
+    ],
+    "couponCodes": ["EMPLOYEE20"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2179,
+    "discountCents": 436,
+    "taxCents": 170,
+    "totalCents": 1913,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2179,
+        "discountCents": 436,
+        "taxableCents": 1743
+      }
+    ],
+    "adjustments": [
+      {
+        "code": "EMPLOYEE20",
+        "cents": -436
+      }
+    ]
+  }
+}

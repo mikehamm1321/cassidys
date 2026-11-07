@@ -144,7 +144,7 @@ Not money, but printed on the ticket and reported by the engine (`quote.complime
 
 **Stacking — default until Q-05 is answered:**
 1. Any number of **line-level automatic deals** (lunch set, BOGO) may apply.
-2. At most **one order-level coupon** (`stackable = N`). A second order-level coupon returns `COUPON_NOT_ELIGIBLE` with the reason "one coupon per order".
+2. At most **one order-level coupon** (`stackable = N`). A second order-level coupon returns `COUPON_STACKING` ("one coupon per order"); `COUPON_NOT_ELIGIBLE` is for a code that applies to nothing in the cart.
 3. **No line is discounted twice.** An order-level coupon is allocated only across lines that have not already received a line deal.
 4. Coupons marked `stackable = Y` may combine with one `N` coupon.
 

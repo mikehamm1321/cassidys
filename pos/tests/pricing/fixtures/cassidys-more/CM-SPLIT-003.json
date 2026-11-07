@@ -1,0 +1,63 @@
+{
+  "id": "CM-SPLIT-003",
+  "description": "Medium half pepperoni + mushroom / half cheese = 19.29 (§3.6 example 3 applied to Medium)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "portion:half"],
+  "notes": [
+    "Medium half add-on = 250/2 = 125",
+    "Left: cheese 1679 + 125 + 125 = 1929; right: cheese 1679; max = 1929 (16.79 + 1.25 + 1.25)",
+    "Tax 9.75%: 1929 × 0.0975 = 188.0775 → 188; total 2117"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                },
+                {
+                  "modifierId": "mushroom"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1929,
+    "taxCents": 188,
+    "totalCents": 2117,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1929
+      }
+    ]
+  }
+}

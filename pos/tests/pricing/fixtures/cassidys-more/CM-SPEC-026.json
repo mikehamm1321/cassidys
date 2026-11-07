@@ -1,0 +1,42 @@
+{
+  "id": "CM-SPEC-026",
+  "description": "Medium Veggie Delight (§3.5 Combination row)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:specialty", "specialty:included", "base:variant", "tax:half-up"],
+  "notes": [
+    "Veggie Delight uses the Combination price row (§3.5 rules): Medium 2679",
+    "Included toppings are part of the price; nothing added",
+    "Tax 9.75%: 2679 × 0.0975 = 261.2025 → 261; total 2940"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_veggie_delight",
+        "variantId": "medium"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2679,
+    "taxCents": 261,
+    "totalCents": 2940,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2679
+      }
+    ]
+  }
+}

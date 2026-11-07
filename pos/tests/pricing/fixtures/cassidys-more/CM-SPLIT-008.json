@@ -1,0 +1,77 @@
+{
+  "id": "CM-SPLIT-008",
+  "description": "Large quarters: pepperoni + mushroom on Q1, sausage on Q3, Q2/Q4 cheese = 24.99 (the section with more toppings wins)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "section:quarters", "portion:quarter"],
+  "notes": [
+    "Large half add-on = 310/2 = 155 (the same half price for a topping on a quarter, §3.6 rule 2)",
+    "Q1: cheese 2189 + 155 + 155 = 2499; Q3: 2189 + 155 = 2344; Q2, Q4: 2189",
+    "The pizza costs the most expensive section: 2499; the sausage on Q3 adds nothing",
+    "Tax 9.75%: 2499 × 0.0975 = 243.6525 → 244; total 2743"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "QUARTERS",
+          "parts": [
+            {
+              "portion": "Q1",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                },
+                {
+                  "modifierId": "mushroom"
+                }
+              ]
+            },
+            {
+              "portion": "Q2",
+              "itemId": "pizza_cheese"
+            },
+            {
+              "portion": "Q3",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "sausage"
+                }
+              ]
+            },
+            {
+              "portion": "Q4",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2499,
+    "taxCents": 244,
+    "totalCents": 2743,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2499
+      }
+    ]
+  }
+}

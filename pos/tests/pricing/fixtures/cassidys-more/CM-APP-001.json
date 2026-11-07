@@ -1,0 +1,54 @@
+{
+  "id": "CM-APP-001",
+  "description": "Buffalo Wings 5 pc, no sauce (§4): 8.99, +1 free ranch (§5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:appetizer", "base:variant", "complimentary:per-unit", "tax:half-up"],
+  "notes": [
+    "Wings 5 pc 899 (§4); the wing style is a free choice",
+    "Free ranch: each order of 5 wings +1; no pizza → 1",
+    "Tax 9.75%: 899 × 0.0975 = 87.6525 → 88; total 987"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings_5",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "wings_no_sauce"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 899,
+    "taxCents": 88,
+    "totalCents": 987,
+    "lines": [
+      {
+        "lineId": "w",
+        "unitCents": 899
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 1,
+        "declined": false
+      }
+    ]
+  }
+}

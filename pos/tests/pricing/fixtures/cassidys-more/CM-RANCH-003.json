@@ -1,0 +1,48 @@
+{
+  "id": "CM-RANCH-003",
+  "description": "One pizza + large twists = 3 free ranch (§5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["complimentary:order", "complimentary:per-unit"],
+  "notes": [
+    "1 for the pizza + 2 for each large garlic twist = 3",
+    "Subtotal: Medium cheese 1679 + large twists 899 = 2578",
+    "Tax 9.75%: 2578 × 0.0975 = 251.3550 → 251; total 2829"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      },
+      {
+        "lineId": "t",
+        "itemId": "garlic_twists",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2578,
+    "taxCents": 251,
+    "totalCents": 2829,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 3,
+        "declined": false
+      }
+    ]
+  }
+}

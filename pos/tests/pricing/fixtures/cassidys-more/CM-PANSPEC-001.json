@@ -1,0 +1,45 @@
+{
+  "id": "CM-PANSPEC-001",
+  "description": "Large Pan Combination: specialty price + pan add-on (§3.5 pan specialty price TO CONFIRM)",
+  "status": "placeholder",
+  "tags": ["cassidys:specialty", "cassidys:pan", "default:group", "tax:half-up"],
+  "notes": [
+    "PLACEHOLDER: the document says pan specialty prices are TO CONFIRM, \"likely the specialty price + the pan add-on\". Q-26 must confirm before this flips to verified.",
+    "Engine reading: Large Combination 3429 + pan add-on 310 (§3.3) = 3739",
+    "Tax 9.75%: 3739 × 0.0975 = 364.5525 → 365; total 4104"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "crust_pan"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3739,
+    "taxCents": 365,
+    "totalCents": 4104,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3739
+      }
+    ]
+  }
+}

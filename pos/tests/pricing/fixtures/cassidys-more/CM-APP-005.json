@@ -1,0 +1,49 @@
+{
+  "id": "CM-APP-005",
+  "description": "Garlic Twists, Small (§4): 4.99, +1 free ranch (§5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:appetizer", "base:variant", "complimentary:per-unit", "tax:half-up"],
+  "notes": [
+    "Garlic Twists Small 499 (§4)",
+    "Free ranch: each small garlic twist +1; no pizza → 1",
+    "Tax 9.75%: 499 × 0.0975 = 48.6525 → 49; total 548"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "t",
+        "itemId": "garlic_twists",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 499,
+    "taxCents": 49,
+    "totalCents": 548,
+    "lines": [
+      {
+        "lineId": "t",
+        "unitCents": 499
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 1,
+        "declined": false
+      }
+    ]
+  }
+}

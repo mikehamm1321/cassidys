@@ -1,0 +1,84 @@
+{
+  "id": "CM-FAMILY-001",
+  "description": "Family order: 2 × Large Combination, 10 wings, 2 × 2L Coke; 3 free ranch",
+  "status": "placeholder",
+  "tags": [
+    "cassidys:family",
+    "base:quantity",
+    "complimentary:order",
+    "complimentary:per-unit",
+    "tax:half-up"
+  ],
+  "notes": [
+    "Large Combination 3429 × 2 = 6858; 10 wings 1699; 2L Coke 499 × 2 = 998",
+    "Subtotal 6858 + 1699 + 998 = 9555",
+    "Free ranch: 1 for the pizzas (however many) + 2 for the 10 wings = 3",
+    "Tax 9.75% once on the order: 9555 × 0.0975 = 931.6125 → 932; total 10487",
+    "If tax were rounded per tax category instead (spec §10): food 8557 → 834.3075 → 834, beverage 998 → 97.3050 → 97, sum 931 (one cent less). The owner document leaves rounding TO CONFIRM (§1).",
+    "Lead decision: tax is rounded once per tax category (BLUEPRINT §9.8, spec §10) and beverages are their own category, so food and drink round separately; the per-order figure differs by a cent. Placeholder until the accountant confirms rounding (Q-01)."
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "quantity": 2
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings_10",
+        "variantId": "regular"
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular",
+        "quantity": 2,
+        "modifiers": [
+          {
+            "modifierId": "coke"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 9555,
+    "taxCents": 931,
+    "totalCents": 10486,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3429,
+        "extendedCents": 6858
+      },
+      {
+        "lineId": "w",
+        "unitCents": 1699,
+        "extendedCents": 1699
+      },
+      {
+        "lineId": "d",
+        "unitCents": 499,
+        "extendedCents": 998
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 3,
+        "declined": false
+      }
+    ]
+  }
+}

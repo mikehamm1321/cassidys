@@ -1,0 +1,38 @@
+{
+  "id": "CM-ERR-003",
+  "description": "Cream cheese is Large only (§3.4): refused on a Small cheese pizza",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["size:limited-topping", "error:modifier-not-allowed"],
+  "notes": [
+    "cream_cheese is offered on large only (modifier.sizeKeys) → MODIFIER_NOT_ALLOWED on small"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [
+          {
+            "modifierId": "cream_cheese"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MODIFIER_NOT_ALLOWED"],
+    "messageIncludes": ["not available on a Small"]
+  }
+}

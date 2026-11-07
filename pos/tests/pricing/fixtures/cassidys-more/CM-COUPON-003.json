@@ -1,0 +1,87 @@
+{
+  "id": "CM-COUPON-003",
+  "description": "BUSINESS15 on a mixed order: 15% off every line (§12)",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:percent", "tax:half-up"],
+  "notes": [
+    "PLACEHOLDER: coupon conditions (per pizza vs per order, stacking) are TO CONFIRM (§12, Q-05); this pins the engine's current reading.",
+    "Large Combination 3429 + 10 wings 1699 + 2L Coke 499 = 5627",
+    "PERCENT is applied per line, each rounded half-up: 3429 × 0.15 = 514.35 → 514; 1699 × 0.15 = 254.85 → 255; 499 × 0.15 = 74.85 → 75; discount 844 (5627 × 0.15 = 844.05 → 844 agrees)",
+    "Taxable: 2915 + 1444 + 424 = 4783",
+    "Tax 9.75% once on the order: 4783 × 0.0975 = 466.3425 → 466; total 4783 + 466 = 5249",
+    "Per tax category would give the same: food 4359 → 425.0025 → 425, beverage 424 → 41.3400 → 41, sum 466"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_combination",
+        "variantId": "large"
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings_10",
+        "variantId": "regular"
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "coke"
+          }
+        ]
+      }
+    ],
+    "couponCodes": ["BUSINESS15"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5627,
+    "discountCents": 844,
+    "taxCents": 466,
+    "totalCents": 5249,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3429,
+        "discountCents": 514,
+        "taxableCents": 2915
+      },
+      {
+        "lineId": "w",
+        "unitCents": 1699,
+        "discountCents": 255,
+        "taxableCents": 1444
+      },
+      {
+        "lineId": "d",
+        "unitCents": 499,
+        "discountCents": 75,
+        "taxableCents": 424
+      }
+    ],
+    "adjustments": [
+      {
+        "code": "BUSINESS15",
+        "cents": -844
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 3,
+        "declined": false
+      }
+    ]
+  }
+}
