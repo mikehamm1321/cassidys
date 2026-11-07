@@ -98,8 +98,10 @@
 ### M4 — Kitchen printing, KDS and production
 - [x] M4-T01 — Production schema (group H): stations, routing rules (item/category → station), printers, print_jobs
 - [x] M4-T02 — Ticket document model + layout rules from `escpos-printer` skill (halves, removals inverted, MODIFIED tickets, no prices on kitchen) — 21e5e60, 20 tests/15 snapshots
-- [~] M4-T03 — Encoders: `escpos`, `star-line/starprnt`, `star-graphic` raster (bitmap render)
+- [x] M4-T03 — Encoders: `escpos`, `star-line/starprnt`, `star-graphic` raster (bitmap render) — b6877f4
 - [ ] M4-T04 — Print spooler service (`services/hardware`): durable queue, TCP 9100 sender, Windows spooler RAW fallback, status polling, retry/backoff, idempotent job IDs
+- [~] M4-T04a — Durable job store, per-printer claims, conservative crash recovery, TCP sender and fake-printer integration
+- [ ] M4-T04b — Windows RAW transport, status polling and worker entry point
 - [ ] M4-T05 — Real-printer bring-up for each Cassidy's printer model (H-PROD not required; test bench)
 - [ ] M4-T06 — Routing: order fire → production tickets per station; reroute to backup printer
 - [ ] M4-T07 — Customer receipt template (prices, tax, payments, tip line, order number, promised time)
@@ -210,6 +212,8 @@
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
 
 ### 2026-11-07 · Session 5 (in progress) · M4 printing · Codex as lead
+- T04a checkpoint: isolated job-store tests cover concurrent enqueue/content conflict, per-printer exclusivity, retry ordering/due time, stale claims and disabled/location isolation. Local TCP fake proves refusal → backoff → one byte-exact delivery → restart without resend. Ambiguous write test stays UNKNOWN; invalid document sends nothing; failure alerts/limit tested. Database 49 tests, hardware 5 tests. No new schema or real device changes. Full ship gate next.
+- T03 shipped b6877f4, full gate passed. T04 split: (a) database job store + worker/TCP sender + FakePrinter; (b) Windows RAW/status/entry point. Plan tests first for idempotent enqueue, competing workers, backoff/restart, disabled hardware and uncertain write recovery. No automatic resend after possibly delivered bytes; UNKNOWN is an actionable outcome, not proof of failure. No cash drawer or payment work.
 - T03 checkpoint: 7 initial red encoder tests, then 27 total printing tests pass, 19 snapshots; scoped typecheck/lint/format green. Reviewed explicit vendor-byte expectations and 576×252 raster artifact (logs/m4-ticket-raster.png): portions, NO ONION and allergy note legible/inverted. No physical hardware claim. Full ship gate next.
 - T02 shipped 21e5e60 through full check/format/secret scan. T03 plan: byte-tested ESC/POS and Star text profiles using official manuals, deterministic 576-dot bitmap renderer and Star Graphic framing; no hardware I/O. Real-model compatibility remains Q-08/M4-T05. Manuals and tested command subset will be recorded in printing README.
 - T02 checkpoint: 18 initial red tests before implementation; now 20 printing tests and 15 reviewed text snapshots pass, plus typecheck/lint/format. Pure document model preserves scale-aware wrapping, existing hub labels, removals and critical notes, modified/reprint/cancel banners, complimentary changes; no money rendering or hardware I/O. Added workspace contracts dependency only. No UI changed; browser check applies when a preview/manager UI is added. Full ship gate next.

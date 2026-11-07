@@ -32,3 +32,9 @@ spooler/API tasks. Schema constraints alone do not implement those services.
 Tests use an isolated PostgreSQL database and cover the seven tables, invalid
 configuration/routing, scope isolation, revision and event integrity, job deduplication,
 reprint reasons and persistence across connections. No printer hardware is contacted.
+
+`PrintJobStore` (M4-T04a) enqueues inside an optional caller transaction, deduplicates
+location/job keys and rejects conflicting content. It locks the printer before
+claiming work, preserves queued-job order over retries and rejects late attempt
+completion. Expired SENDING leases become UNKNOWN, never a blind resend. The hardware
+service owns encoding, transport, retry limits and attention hooks.

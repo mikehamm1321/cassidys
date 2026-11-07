@@ -302,7 +302,21 @@ importers:
         specifier: ^8.3.6
         version: 8.3.6(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)
 
-  services/hardware: {}
+  services/hardware:
+    dependencies:
+      '@cassidys/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      '@cassidys/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@cassidys/printing':
+        specifier: workspace:*
+        version: link:../../packages/printing
+    devDependencies:
+      '@cassidys/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
 
   services/sync: {}
 
