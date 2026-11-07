@@ -4,9 +4,13 @@ import type { AppConfig } from './config';
 import { ApiError, type ApiErrorBody } from './errors';
 import { loggerOptions } from './logging';
 import { healthRoutes } from './routes/health';
+import { RealtimeHub } from './ws/hub';
+import { realtimePlugin } from './ws/plugin';
 
 export interface AppDeps {
   config: AppConfig;
+  /** Realtime hub tuning (replay buffer size, heartbeat). */
+  realtime?: { bufferSize?: number; heartbeatMs?: number };
   /** Time source (BLUEPRINT §7.1). Tests pass a FakeClock; production uses the system clock. */
   clock?: Clock;
   /** ID source for generated request IDs (UUIDv7 in production). */
@@ -37,9 +41,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }),
   });
 
+  const realtime = new RealtimeHub({
+    clock,
+    idGen,
+    ...(deps.realtime?.bufferSize === undefined ? {} : { bufferSize: deps.realtime.bufferSize }),
+  });
+
   app.decorate('config', config);
   app.decorate('clock', clock);
   app.decorate('startedAt', startedAt);
+  app.decorate('realtime', realtime);
 
   app.addHook('onSend', (request, reply, payload, done) => {
     reply.header(REQUEST_ID_HEADER, request.id);
@@ -105,6 +116,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   void app.register(healthRoutes, { prefix: '/v1' });
+  void app.register(realtimePlugin, {
+    prefix: '/v1',
+    hub: realtime,
+    idGen,
+    ...(deps.realtime?.heartbeatMs === undefined ? {} : { heartbeatMs: deps.realtime.heartbeatMs }),
+  });
 
   return app;
 }
@@ -114,5 +131,6 @@ declare module 'fastify' {
     config: AppConfig;
     clock: Clock;
     startedAt: Date;
+    realtime: RealtimeHub;
   }
 }
