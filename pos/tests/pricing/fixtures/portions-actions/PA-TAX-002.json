@@ -1,0 +1,37 @@
+{
+  "id": "PA-TAX-002",
+  "description": "Tax of exactly 122.5 cents rounds half-up to 123",
+  "status": "placeholder",
+  "tags": ["tax:half-up", "portion:half"],
+  "notes": [
+    "small cheese 1099 + jalapeno left 63 + sausage right 63 = 1225 (62.5 → 63 each)",
+    "prepared_food at 10.00% (1000 bps): 1225 × 0.10 = 122.5 → rounds half-up to 123",
+    "total 1225 + 123 = 1348"
+  ],
+  "menu": { "kind": "placeholder", "patch": { "taxRatesBps": { "prepared_food": 1000 } } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [
+          { "modifierId": "jalapeno", "portion": "LEFT" },
+          { "modifierId": "sausage", "portion": "RIGHT" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1225,
+    "totalCents": 1348,
+    "lines": [{ "lineId": "h", "unitCents": 1225, "taxableCents": 1225 }],
+    "taxCents": 123
+  }
+}

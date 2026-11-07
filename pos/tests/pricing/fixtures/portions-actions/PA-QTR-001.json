@@ -1,0 +1,37 @@
+{
+  "id": "PA-QTR-001",
+  "description": "One quarter of pepperoni on a large (quarters enabled by policy)",
+  "status": "placeholder",
+  "tags": ["portion:quarter"],
+  "notes": [
+    "policies.portionModes includes Q1..Q4, so Q1 is allowed",
+    "large pepperoni 200; quarter = 200 × 1/4 = 50",
+    "1599 + 50 = 1649; tax 0 → total 1649",
+    "toppingCount: a quarter counts 3/12 = 0.25"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"] }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "q",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni", "portion": "Q1" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1649,
+    "totalCents": 1649,
+    "lines": [{ "lineId": "q", "unitCents": 1649, "toppingCount": 0.25 }]
+  }
+}

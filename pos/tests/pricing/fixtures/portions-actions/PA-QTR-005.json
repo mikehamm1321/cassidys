@@ -1,0 +1,41 @@
+{
+  "id": "PA-QTR-005",
+  "description": "A half and two quarters on the same large pizza",
+  "status": "placeholder",
+  "tags": ["portion:quarter", "portion:half"],
+  "notes": [
+    "pepperoni LEFT: 200 / 2 = 100",
+    "mushroom Q3: 200 / 4 = 50; mushroom Q4: 50",
+    "1599 + 100 + 50 + 50 = 1799; tax 0 → total 1799",
+    "toppingCount 0.5 + 0.25 + 0.25 = 1"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"] }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "q",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "pepperoni", "portion": "LEFT" },
+          { "modifierId": "mushroom", "portion": "Q3" },
+          { "modifierId": "mushroom", "portion": "Q4" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1799,
+    "totalCents": 1799,
+    "lines": [{ "lineId": "q", "unitCents": 1799, "toppingCount": 1 }]
+  }
+}

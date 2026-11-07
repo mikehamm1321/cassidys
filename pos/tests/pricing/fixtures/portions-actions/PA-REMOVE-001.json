@@ -1,0 +1,36 @@
+{
+  "id": "PA-REMOVE-001",
+  "description": "Removing the default red sauce and choosing white sauce is free",
+  "status": "placeholder",
+  "tags": ["action:remove-default"],
+  "notes": [
+    "sauce_red is the sauce group default; REMOVE of a default costs 0",
+    "sauce_white is a free choice (no price)",
+    "large cheese 1599 + 0 + 0 = 1599; tax 0 → total 1599"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "sauce_red", "action": "REMOVE" },
+          { "modifierId": "sauce_white" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "totalCents": 1599,
+    "lines": [{ "lineId": "s", "unitCents": 1599, "toppingCount": 0 }]
+  }
+}

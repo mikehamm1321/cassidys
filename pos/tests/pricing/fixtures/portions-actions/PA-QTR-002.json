@@ -1,0 +1,53 @@
+{
+  "id": "PA-QTR-002",
+  "description": "Quarter rounding across sizes: 31.25 → 31, 37.5 → 38, 62.5 → 63",
+  "status": "placeholder",
+  "tags": ["portion:quarter"],
+  "notes": [
+    "small pepperoni 125 / 4 = 31.25 → 31; line 1099 + 31 = 1130",
+    "medium mushroom 150 / 4 = 37.5 → 38; line 1399 + 38 = 1437",
+    "xlarge bacon 250 / 4 = 62.5 → 63; line 1899 + 63 = 1962",
+    "1130 + 1437 = 2567; + 1962 = 4529; tax 0 → total 4529"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"] }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [{ "modifierId": "pepperoni", "portion": "Q1" }]
+      },
+      {
+        "lineId": "m",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [{ "modifierId": "mushroom", "portion": "Q2" }]
+      },
+      {
+        "lineId": "x",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "modifiers": [{ "modifierId": "bacon", "portion": "Q3" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 4529,
+    "totalCents": 4529,
+    "lines": [
+      { "lineId": "s", "unitCents": 1130 },
+      { "lineId": "m", "unitCents": 1437 },
+      { "lineId": "x", "unitCents": 1962 }
+    ]
+  }
+}

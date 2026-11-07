@@ -1,0 +1,34 @@
+{
+  "id": "PA-EXTRA-002",
+  "description": "EXTRA on a half: two rounded half portions (2 × 63, not 125)",
+  "status": "placeholder",
+  "tags": ["action:extra", "portion:half"],
+  "notes": [
+    "small pepperoni half = 125 / 2 = 62.5 → 63 (the portion price is rounded first, §9.3)",
+    "EXTRA = 2 portions × 63 = 126",
+    "1099 + 126 = 1225; tax 0 → total 1225",
+    "toppingCount 2 × 6/12 = 1"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "e",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [{ "modifierId": "pepperoni", "action": "EXTRA", "portion": "LEFT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1225,
+    "totalCents": 1225,
+    "lines": [{ "lineId": "e", "unitCents": 1225, "toppingCount": 1 }]
+  }
+}

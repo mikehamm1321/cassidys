@@ -1,0 +1,34 @@
+{
+  "id": "PA-DEFAULT-001",
+  "description": "Choosing deep dish instead of the default crust adds the crust price",
+  "status": "placeholder",
+  "tags": ["default:group"],
+  "notes": [
+    "large cheese 1599",
+    "crust_deep_dish large 150 replaces the free default crust_original",
+    "1599 + 150 = 1749; tax 0 → total 1749",
+    "toppingCount 0: crusts do not count as toppings"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "d",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "crust_deep_dish" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1749,
+    "totalCents": 1749,
+    "lines": [{ "lineId": "d", "unitCents": 1749, "toppingCount": 0 }]
+  }
+}

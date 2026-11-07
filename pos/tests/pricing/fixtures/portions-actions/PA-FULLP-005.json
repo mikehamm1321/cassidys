@@ -1,0 +1,46 @@
+{
+  "id": "PA-FULLP-005",
+  "description": "halfPortionFactor 3/4: a half costs three quarters of the topping price",
+  "status": "placeholder",
+  "tags": ["portion:full-price-policy", "portion:half"],
+  "notes": [
+    "multiplier = (3/4) ÷ (1/2) = 1.5; half = price × 1/2 × 1.5 = price × 0.75",
+    "large pepperoni 200 × 0.75 = 150; line 1599 + 150 = 1749",
+    "small pepperoni 125 × 0.75 = 93.75 → 94; line 1099 + 94 = 1193",
+    "1749 + 1193 = 2942; tax 0 → total 2942"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "halfPortionFactor": { "numerator": 3, "denominator": 4 } }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni", "portion": "LEFT" }]
+      },
+      {
+        "lineId": "s",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [{ "modifierId": "pepperoni", "portion": "RIGHT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2942,
+    "totalCents": 2942,
+    "lines": [
+      { "lineId": "l", "unitCents": 1749 },
+      { "lineId": "s", "unitCents": 1193 }
+    ]
+  }
+}

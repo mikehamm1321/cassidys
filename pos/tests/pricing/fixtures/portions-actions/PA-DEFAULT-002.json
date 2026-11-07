@@ -1,0 +1,43 @@
+{
+  "id": "PA-DEFAULT-002",
+  "description": "Deep dish is priced by size: free on small, 150 on xlarge",
+  "status": "placeholder",
+  "tags": ["default:group", "base:variant"],
+  "notes": [
+    "crust_deep_dish has prices only for large (150) and xlarge (150); other sizes fall back to 0",
+    "small cheese 1099 + deep dish 0 = 1099",
+    "xlarge cheese 1899 + deep dish 150 = 2049",
+    "1099 + 2049 = 3148; tax 0 → total 3148"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [{ "modifierId": "crust_deep_dish" }]
+      },
+      {
+        "lineId": "x",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "modifiers": [{ "modifierId": "crust_deep_dish" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3148,
+    "totalCents": 3148,
+    "lines": [
+      { "lineId": "s", "unitCents": 1099 },
+      { "lineId": "x", "unitCents": 2049 }
+    ]
+  }
+}

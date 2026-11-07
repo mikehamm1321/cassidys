@@ -1,0 +1,37 @@
+{
+  "id": "PA-EXTRA-006",
+  "description": "EXTRA on a quarter: two rounded quarter portions (81.25 → 81, × 2)",
+  "status": "placeholder",
+  "tags": ["action:extra", "portion:quarter"],
+  "notes": [
+    "large artichoke (tier C) 325; quarter = 325 / 4 = 81.25 → 81",
+    "EXTRA = 2 × 81 = 162",
+    "1599 + 162 = 1761; tax 0 → total 1761",
+    "toppingCount 2 × 3/12 = 0.5"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"] }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "e",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "artichoke", "action": "EXTRA", "portion": "Q1" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1761,
+    "totalCents": 1761,
+    "lines": [{ "lineId": "e", "unitCents": 1761, "toppingCount": 0.5 }]
+  }
+}

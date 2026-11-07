@@ -1,0 +1,34 @@
+{
+  "id": "PA-DOUBLE-002",
+  "description": "DOUBLE on a half: two rounded half portions of a tier-B topping",
+  "status": "placeholder",
+  "tags": ["action:double", "portion:half"],
+  "notes": [
+    "medium chicken (tier B) 225; half = 112.5 → 113",
+    "DOUBLE = 2 × 113 = 226",
+    "1399 + 226 = 1625; tax 0 → total 1625",
+    "toppingCount 2 × 6/12 = 1"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "d",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [{ "modifierId": "chicken", "action": "DOUBLE", "portion": "LEFT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1625,
+    "totalCents": 1625,
+    "lines": [{ "lineId": "d", "unitCents": 1625, "toppingCount": 1 }]
+  }
+}

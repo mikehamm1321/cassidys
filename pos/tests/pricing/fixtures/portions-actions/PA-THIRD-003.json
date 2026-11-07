@@ -1,0 +1,42 @@
+{
+  "id": "PA-THIRD-003",
+  "description": "Three different toppings, one per third, on a medium",
+  "status": "placeholder",
+  "tags": ["portion:third"],
+  "notes": [
+    "pepperoni (A 150) T1: 150 / 3 = 50",
+    "chicken (B 225) T2: 225 / 3 = 75",
+    "artichoke (C 275) T3: 275 / 3 = 91.666… → 92",
+    "1399 + 50 + 75 + 92 = 1616; tax 0 → total 1616",
+    "toppingCount 3 × 4/12 = 1"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "portionModes": ["WHOLE", "LEFT", "RIGHT", "T1", "T2", "T3"] }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "t",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          { "modifierId": "pepperoni", "portion": "T1" },
+          { "modifierId": "chicken", "portion": "T2" },
+          { "modifierId": "artichoke", "portion": "T3" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1616,
+    "totalCents": 1616,
+    "lines": [{ "lineId": "t", "unitCents": 1616, "toppingCount": 1 }]
+  }
+}

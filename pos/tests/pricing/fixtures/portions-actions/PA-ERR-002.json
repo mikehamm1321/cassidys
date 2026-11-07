@@ -1,0 +1,27 @@
+{
+  "id": "PA-ERR-002",
+  "description": "A third portion when the policy offers quarters but not thirds",
+  "status": "placeholder",
+  "tags": ["error:invalid-portion"],
+  "notes": ["portionModes = WHOLE, LEFT, RIGHT, Q1..Q4; T2 is not listed", "INVALID_PORTION"],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"] }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "t",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni", "portion": "T2" }]
+      }
+    ]
+  },
+  "expected": { "ok": false, "errorCodes": ["INVALID_PORTION"] }
+}

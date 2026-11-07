@@ -1,0 +1,33 @@
+{
+  "id": "PA-LIGHT-002",
+  "description": "lightPricing FREE: a light topping is 0, a normal one on the same pizza is not",
+  "status": "placeholder",
+  "tags": ["action:light"],
+  "notes": [
+    "policies.lightPricing = FREE → LIGHT pepperoni 0",
+    "sausage (normal ADD) large 200",
+    "1599 + 0 + 200 = 1799; tax 0 → total 1799"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "lightPricing": "FREE" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni", "action": "LIGHT" }, { "modifierId": "sausage" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1799,
+    "totalCents": 1799,
+    "lines": [{ "lineId": "l", "unitCents": 1799 }]
+  }
+}

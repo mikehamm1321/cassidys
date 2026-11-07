@@ -1,0 +1,37 @@
+{
+  "id": "PA-BASE-001",
+  "description": "One plain cheese pizza in every size: the variant price is the whole line",
+  "status": "placeholder",
+  "tags": ["base:variant", "default:group"],
+  "notes": [
+    "pizza_cheese prices by size: small 1099, medium 1399, large 1599, xlarge 1899",
+    "Default crust (original) and sauce (red) are free, so each line is just its size price",
+    "1099 + 1399 = 2498; + 1599 = 4097; + 1899 = 5996",
+    "Tax 0 (placeholder rates) → total 5996"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      { "lineId": "s", "itemId": "pizza_cheese", "variantId": "small" },
+      { "lineId": "m", "itemId": "pizza_cheese", "variantId": "medium" },
+      { "lineId": "l", "itemId": "pizza_cheese", "variantId": "large" },
+      { "lineId": "x", "itemId": "pizza_cheese", "variantId": "xlarge" }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5996,
+    "totalCents": 5996,
+    "lines": [
+      { "lineId": "s", "unitCents": 1099, "toppingCount": 0 },
+      { "lineId": "m", "unitCents": 1399, "toppingCount": 0 },
+      { "lineId": "l", "unitCents": 1599, "toppingCount": 0 },
+      { "lineId": "x", "unitCents": 1899, "toppingCount": 0 }
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "PA-HALF-004",
+  "description": "X-large with tier C on the left and tier B on the right",
+  "status": "placeholder",
+  "tags": ["portion:half"],
+  "notes": [
+    "artichoke tier C xlarge 375; half = 187.5 → 188",
+    "feta tier B xlarge 325; half = 162.5 → 163",
+    "1899 + 188 + 163 = 2250; tax 0 → total 2250",
+    "toppingCount 0.5 + 0.5 = 1"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "x",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "modifiers": [
+          { "modifierId": "artichoke", "portion": "LEFT" },
+          { "modifierId": "feta", "portion": "RIGHT" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2250,
+    "totalCents": 2250,
+    "lines": [{ "lineId": "x", "unitCents": 2250, "toppingCount": 1 }]
+  }
+}

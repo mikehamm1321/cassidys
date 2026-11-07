@@ -1,0 +1,50 @@
+{
+  "id": "PA-QTR-004",
+  "description": "Tier B and C quarters: 56.25 → 56, 68.75 → 69, 93.75 → 94",
+  "status": "placeholder",
+  "tags": ["portion:quarter"],
+  "notes": [
+    "medium chicken (B 225) Q1: 225 / 4 = 56.25 → 56",
+    "medium artichoke (C 275) Q2: 275 / 4 = 68.75 → 69",
+    "medium line 1399 + 56 + 69 = 1524",
+    "xlarge artichoke (C 375) Q4: 375 / 4 = 93.75 → 94; line 1899 + 94 = 1993",
+    "1524 + 1993 = 3517; tax 0 → total 3517"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"] }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "m",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          { "modifierId": "chicken", "portion": "Q1" },
+          { "modifierId": "artichoke", "portion": "Q2" }
+        ]
+      },
+      {
+        "lineId": "x",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "modifiers": [{ "modifierId": "artichoke", "portion": "Q4" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3517,
+    "totalCents": 3517,
+    "lines": [
+      { "lineId": "m", "unitCents": 1524, "toppingCount": 0.5 },
+      { "lineId": "x", "unitCents": 1993, "toppingCount": 0.25 }
+    ]
+  }
+}
