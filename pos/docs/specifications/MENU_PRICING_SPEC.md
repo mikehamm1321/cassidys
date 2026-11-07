@@ -334,6 +334,9 @@ Fill in `Chosen` from the owner's answers (M2-T18). Until then the engine uses t
 
 ## 14. What M2-T18 must do to finalize this document
 
+**Status after M2 (2026-11-07).** The engine is complete against this document; 348 golden fixtures and 31 property tests pin it. Item 4 is partly resolved by lead decisions recorded above: discount allocation and tie-breaks (§7), the FIXED_PRICE_SET split (§7), what a combo slot covers (§6), and the single rounding under `SUM_OF_HALVES` (§5). None of them changes §9.2, so no ADR. Items 1–3 and 5, and the §4 / §5 readings, need the owner's answers to Q-01…Q-07 and the SP1 menu export; until then every number here is a placeholder.
+
+
 1. Replace every `Q-xx` default with the owner's answer and fill the `Chosen` column.
 2. Replace the fake menu numbers with Cassidy's real menu (imported from the filled CSVs by M0-T04).
 3. Re-run the worked examples with real prices and the real tax rate; promote matching golden fixtures from `placeholder` to `verified` (§9.10) after the owner checks them against SP1 receipts.

@@ -6,7 +6,7 @@
 
 ## Current state
 - **Current milestone:** M2 (menu, pricing engine, menu admin). M1 done and signed off. M0 waits on owner input.
-- **Current task:** M2 close-out: write `docs/milestones/M2-acceptance.md` (self-review), T18 spec pass with the decisions taken so far; T17 stays open until the owner answers Q-01…Q-07 and supplies the SP1 menu export.
+- **Current task:** M3-T01 — order schema (group D), event store, projections, optimistic concurrency. M2 closed by self-review on 2026-11-07 (`docs/milestones/M2-acceptance.md`); M2-T17 stays open for the owner.
 - **Last session:** 2026-11-07 (session 3, in progress) — engine complete through §9 (T03–T11), fixture runner (T12), endpoints (T15), admin menu API, dev seed. Live: pnpm db:seed → GET /v1/menu → POST /v1/orders/quote against Docker Postgres.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-25 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). M2-T17 cannot start without Q-01…Q-07.
 - **Verified green at HEAD:** `pnpm check` (pricing 80, contracts 10, testing 42, database 25, api 43, fixtures 3/3; boundaries 18/18), `pnpm format:check`, pre-commit secret scan.
@@ -74,8 +74,8 @@
 - [x] M2-T14 — Property-based tests (fast-check): totals = sum of parts, non-negative, determinism, order-independence of modifier input
 - [x] M2-T15 — `GET /v1/menu` and `POST /v1/orders/quote` endpoints
 - [x] M2-T16 — Admin menu editor (apps/admin): categories, items, sizes, modifier groups, topping price grid by size, specialties, combos, coupons, 86 toggles, publish with diff preview
-- [ ] M2-T17 — Import real menu via M0-T04 importer; owner verifies fixtures against SP1
-- [ ] M2-T18 — `docs/specifications/MENU_PRICING_SPEC.md` finalized (policies + chosen Q answers)
+- [!] M2-T17 — Import real menu via M0-T04 importer; owner verifies fixtures against SP1 — **blocked on owner**: Q-01…Q-07 and the SP1 menu export (`docs/discovery/menu-template`)
+- [!] M2-T18 — `docs/specifications/MENU_PRICING_SPEC.md` finalized (policies + chosen Q answers) — partial: engine decisions from M2 recorded (§5, §6, §7); `Chosen` column and PLACEHOLDER banner wait for the owner
 
 ### M3 — First complete order-taking vertical slice
 - [ ] M3-T01 — Order schema (group D) + event store + projections; optimistic concurrency
@@ -212,6 +212,7 @@
 ### 2026-11-07 · Session 3 (checkpoint, in progress) · M2 · Fable 5.1 as lead
 - Checkpoint 3 (where I left off): T13 cards 1–3 integrated (78798b6, 0ea076c, 63ee11a; 263 fixtures, 51/69 rules). Engine fixes from fixture findings: partial-portion REMOVE kept its portion, MONDAYMED sizeKeys, full day names, explanation shows price rule and half-and-half base note (2a9568d). Still out: T13 combos-coupons card, T14 property tests card, T16 admin editor card. After those: T17 (needs Q-01…Q-07), T18 spec, M2 acceptance report.
 - T13 card 4 (combos & coupons, 85 fixtures) and T14 (property tests, 31 tests over 1000-run arbitraries) integrated. Golden fixtures 348/348, required rules 69/69. Engine changes they forced, all recorded in MENU_PRICING_SPEC: (1) combo coverage counts whole-topping units by portion × action (a DOUBLE on a 1-topping slot is half covered; new PriceComponent.countedTwelfths); (2) SUM_OF_HALVES rounds the pair once so ½A + ½A = A (HH-SUM-001…005 recomputed); (3) allocation and BOGO/FREE_ITEM/FIXED_PRICE_SET ties break by lineId, never by cart position (order-independent tax and totals); (4) FIXED_PRICE_SET shares its saving by unit price; (5) BELOW_DELIVERY_MINIMUM path is context.deliveryZoneId. CC-MIN-002 rewritten around the medium-only MONDAYMED. Open from the cards: CC-COMBO-006 double rounding (half-portion price then half credit) accepted as is; requiresManager not asserted by the fixture runner (add in T17).
+- **M2 closed (self-review).** `docs/milestones/M2-acceptance.md`: exit criterion met except the ≥50 owner-verified fixtures (T17, owner-paced); 950 tests; quote p95 2.7 ms; live publish exercised (version 2). Next: M3-T01.
 - T16 integrated (f3e1687): Vite + React admin editor, 18 tests, workspace deps replace the worker's path aliases. Smoke-tested in a real browser against the live hub: loaded draft revision 1 (17 items, 41 modifiers), changed a topping price, saved (revision 2), Changes tab showed "Pepperoni large price $2.00 → $9.99", reverted and saved (revision 3), Changes tab showed no differences; hub draft confirmed. Worker worktrees removed; `.claude/launch.json` added (api on 4000, admin on 5174).
 - Checkpoint 3 efficiency review (owner asked): repeated inner-loop chains and quoting slips cost turns → added scripts/dev/check-pkg.mjs (format+typecheck+lint+test for named packages, compact) and scripts/ship.mjs (pnpm check + format:check → commit from a message file, never on red). Rules going forward: edit scripts live in the scratchpad as files (no inline backticks); format before exact-string edits or use formatting-tolerant replacements; one `pnpm ship` per task instead of a hand-typed chain. Quality gates unchanged.
 - Checkpoint 2: M2-T06 specialties (dfafa7f), T07 half-and-half (e9192cb), T08 combos (d0f98a8), T09 coupons (11f4a0f), T10/T11 rules+hours+fees (66cbed3), T12 fixture runner (14d99c4), T15 endpoints + db:seed (34baa82), admin menu API (c91d8f0). Pricing 80 tests; API 43.
