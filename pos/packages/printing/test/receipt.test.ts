@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest';
+import type { QuoteOk } from '@cassidys/contracts';
+import {
+  receiptTicket,
+  textPreview,
+  encodeTicket,
+  type ReceiptOrder,
+  type ReceiptOptions,
+} from '../src/index';
+
+const quote: QuoteOk = {
+  ok: true,
+  lines: [
+    {
+      lineId: 'pizza',
+      itemId: 'pizza',
+      itemName: 'Cheese',
+      variantId: 'lg',
+      variantName: 'Large',
+      sizeKey: 'lg',
+      quantity: 2,
+      taxCategoryId: 'food',
+      components: [],
+      unitCents: 2099,
+      extendedCents: 4198,
+      discountCents: 300,
+      taxableCents: 3898,
+      toppingCount: 0,
+      kitchen: {
+        name: 'LG HALF COMBO / HALF CHEESE',
+        modifiers: [
+          { portion: 'LEFT', action: 'REMOVE', label: 'NO ONION' },
+          { portion: 'RIGHT', action: 'ADD', label: 'PEPPERONI' },
+        ],
+        note: 'Well done',
+      },
+    },
+  ],
+  adjustments: [
+    {
+      id: 'coupon',
+      kind: 'COUPON',
+      label: 'Large pizza coupon',
+      cents: -300,
+      lineIds: ['pizza'],
+      requiresManager: false,
+    },
+  ],
+  fees: [{ kind: 'DELIVERY', label: 'Delivery', cents: 300, taxable: false }],
+  taxes: [{ taxCategoryId: 'food', rateBps: 975, taxableCents: 3898, taxCents: 380 }],
+  subtotalCents: 4198,
+  discountCents: 300,
+  feeCents: 300,
+  taxCents: 380,
+  totalCents: 4578,
+  explanation: [],
+  suggestions: [],
+  warnings: [],
+  complimentary: [{ ruleId: 'ranch', label: 'Ranch', quantity: 1, declined: false, reasons: [] }],
+};
+const order: ReceiptOrder = {
+  displayNumber: 42,
+  fulfillment: { type: 'DELIVERY' },
+  fulfillmentStatus: 'IN_PRODUCTION',
+  paymentStatus: 'UNPAID',
+  submittedAt: '2026-11-08T01:05:00Z',
+  quote,
+};
+const options: ReceiptOptions = {
+  columns: 48,
+  storeName: "Cassidy's Pizza",
+  timeZone: 'America/Los_Angeles',
+  promisedAt: '2026-11-08T01:30:00Z',
+};
+
+describe('customer receipt', () => {
+  it.each([42, 48])('snapshots discounts, tax, fees and portions at %i columns', (columns) => {
+    const doc = receiptTicket(order, { ...options, columns });
+    expect(textPreview(doc)).toMatchSnapshot();
+    expect(textPreview(doc)).toContain('$45.78');
+    expect(textPreview(doc)).toContain('PAYMENT: UNPAID');
+    expect(textPreview(doc)).toContain('PROMISED 2026-11-07 17:30');
+    expect(textPreview(doc)).not.toContain('BALANCE');
+    for (const line of doc.lines)
+      expect(line.text.length * line.scale).toBeLessThanOrEqual(columns);
+    for (const profile of ['escpos', 'star-line', 'starprnt', 'star-graphic'] as const)
+      expect(encodeTicket(doc, { profile, widthDots: 576 }).length).toBeGreaterThan(0);
+  });
+  it('uses every supplied hub total without recomputing from lines or rates', () => {
+    const doc = receiptTicket(
+      {
+        ...order,
+        quote: {
+          ...quote,
+          subtotalCents: 12345,
+          discountCents: 678,
+          feeCents: 901,
+          taxCents: 234,
+          totalCents: 56789,
+        },
+      },
+      options,
+    );
+    const text = textPreview(doc);
+    for (const amount of ['$123.45', '-$6.78', '$9.01', '$2.34', '$567.89'])
+      expect(text).toContain(amount);
+  });
+  it('wraps long labels without losing right-aligned amounts and strips commands', () => {
+    const copy = structuredClone(order);
+    copy.quote.lines[0]!.kitchen.name =
+      'Very long pizza name with many selections '.repeat(3) + '\x1b\x00';
+    const doc = receiptTicket(copy, { ...options, columns: 16, storeName: 'Cássidy’s\x1b Pizza' });
+    for (const row of doc.lines) expect(row.text.length * row.scale).toBeLessThanOrEqual(16);
+    expect(textPreview(doc)).toContain('$41.98');
+    expect(textPreview(doc)).not.toContain('\x1b');
+    expect(doc.lines.find((l) => l.text.endsWith('$41.98'))!.text.length).toBe(16);
+  });
+  it('shows table, cancellation, reprint reason and opt-in blank tip line', () => {
+    const doc = receiptTicket(
+      {
+        ...order,
+        fulfillment: { type: 'DINE_IN', tableNumber: '4', note: 'Call at counter' },
+        fulfillmentStatus: 'CANCELLED',
+      },
+      { ...options, reprintReason: 'Customer copy', tipLine: true },
+    );
+    expect(textPreview(doc)).toMatchSnapshot();
+    expect(doc.lines.find((l) => l.text === '*** CANCELLED ***')).toMatchObject({
+      bold: true,
+      invert: true,
+    });
+    expect(textPreview(doc)).toContain('DINE-IN T4 #42');
+    expect(textPreview(doc)).toContain('TIP:');
+    expect(textPreview(receiptTicket(order, options))).not.toContain('TIP:');
+  });
+  it.each([
+    'PARTIALLY_PAID',
+    'PAID',
+    'PARTIALLY_REFUNDED',
+    'REFUNDED',
+    'COMPED',
+    'DISPUTED',
+  ] as const)('prints supplied %s status without inferring tender or change', (paymentStatus) => {
+    const text = textPreview(receiptTicket({ ...order, paymentStatus }, options));
+    expect(text).toContain(`PAYMENT: ${paymentStatus.replaceAll('_', ' ')}`);
+    expect(text).not.toMatch(/CASH|CARD|CHANGE|BALANCE/);
+  });
+  it('omits declined freebies and keeps its input unchanged', () => {
+    const copy = structuredClone(order);
+    copy.quote.complimentary[0]!.declined = true;
+    const before = structuredClone(copy);
+    expect(textPreview(receiptTicket(copy, options))).not.toContain('Ranch');
+    expect(copy).toEqual(before);
+  });
+  it('renders very large safe cent amounts exactly', () => {
+    const text = textPreview(
+      receiptTicket(
+        { ...order, quote: { ...quote, totalCents: Number.MAX_SAFE_INTEGER } },
+        options,
+      ),
+    );
+    expect(text).toContain('$90071992547409.91');
+  });
+  it('rejects drafts, invalid money, dates, widths and empty reprint reasons', () => {
+    expect(() => receiptTicket({ ...order, displayNumber: null }, options)).toThrow();
+    expect(() => receiptTicket({ ...order, submittedAt: null }, options)).toThrow();
+    for (const totalCents of [1.2, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, -1])
+      expect(() => receiptTicket({ ...order, quote: { ...quote, totalCents } }, options)).toThrow();
+    expect(() => receiptTicket(order, { ...options, reprintReason: ' ' })).toThrow();
+    expect(() => receiptTicket(order, { ...options, promisedAt: 'bad' })).toThrow();
+    expect(() => receiptTicket(order, { ...options, columns: 10 })).toThrow();
+  });
+});

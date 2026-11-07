@@ -55,3 +55,18 @@ versions support software development; exact printer/firmware compatibility and
 paper/cutter behavior still require Q-08 inventory and M4-T05 bench checks. Never
 infer that any TSP100 model accepts the text profiles. No drawer or permanent printer
 settings are emitted.
+
+## Customer receipts (M4-T07)
+
+`receiptTicket(order, options)` consumes a submitted hub order snapshot. Item amounts,
+discounts, fees, category tax and totals are displayed exactly as supplied, using
+safe integer cents; the formatter never reprices or infers a balance. It prints
+portion/modifier labels, free items, order/table number, dated local order/promised
+times, cancellation/reprint banners and the hub payment status. Amounts align to
+the configured paper width and long labels wrap without dropping the amount.
+
+Store name and footer are caller configuration. An opt-in blank tip line is layout
+only. Tender amounts, change, payment-ledger integration and receipt dispatch on
+payment await M6/H-PAY. No drawer command or payment action is emitted. Three text
+snapshots cover 42/48 columns and cancellation/reprint; boundary and encoder checks
+cover all four profiles. Physical printer verification still awaits Q-08.
