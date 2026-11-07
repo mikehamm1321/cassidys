@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CartLine,
   MenuDocument,
@@ -23,7 +23,11 @@ import { newLineId } from './lineId';
 import { ticketLines } from './ticketView';
 
 /** Hook for the pizza builder (M3-T08): build or edit a pizza line; undefined = cancelled. */
-export type BuildPizza = (item: MenuItem, initial?: CartLine) => Promise<CartLine | undefined>;
+export type BuildPizza = (
+  item: MenuItem,
+  initial?: CartLine,
+  quantity?: number,
+) => Promise<CartLine | undefined>;
 
 export interface OrderEntryScreenProps {
   order: LocalOrder;
@@ -41,7 +45,7 @@ export interface OrderEntryScreenProps {
 }
 
 type SheetState =
-  | { kind: 'options'; item: MenuItem }
+  | { kind: 'options'; item: MenuItem; quantity: number }
   | { kind: 'line'; lineId: string }
   | { kind: 'confirm-discard' }
   | { kind: 'cancel' }
@@ -90,6 +94,13 @@ export function OrderEntryScreen({
   const [sheet, setSheet] = useState<SheetState>(null);
   const [override, setOverride] = useState<PendingOverride | null>(null);
   const [busy, setBusy] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+  const digits = useRef({ value: '', at: 0 });
+  const resetQuantity = () => {
+    setQuantity(1);
+    digits.current = { value: '', at: 0 };
+  };
 
   const sent = order.snapshot !== undefined && order.snapshot.fulfillmentStatus !== 'DRAFT';
   const items = categoryId === undefined ? [] : view.itemsIn(categoryId);
@@ -152,7 +163,7 @@ export function OrderEntryScreen({
     );
 
   const tapItem = async (item: MenuItem) => {
-    if (busy) return;
+    if (busy || building || !item.available) return;
     if (item.kind === 'PIZZA') {
       if (buildPizza === undefined) {
         toast.show({
@@ -162,23 +173,31 @@ export function OrderEntryScreen({
         });
         return;
       }
-      const line = await buildPizza(item);
-      if (line !== undefined) await addLine(line);
+      setBuilding(true);
+      try {
+        const line = await buildPizza(item, undefined, quantity);
+        if (line !== undefined) await addLine(line);
+      } finally {
+        setBuilding(false);
+        resetQuantity();
+      }
       return;
     }
     if (view.groups(item).length > 0 || item.variants.length > 1) {
-      setSheet({ kind: 'options', item });
+      setSheet({ kind: 'options', item, quantity });
+      resetQuantity();
       return;
     }
     const variant = item.variants[0];
     if (variant === undefined) return;
-    await addLine({
+    const added = await addLine({
       lineId: newLineId(),
       itemId: item.id,
       variantId: variant.id,
-      quantity: 1,
+      quantity,
       modifiers: [],
     });
+    if (added) resetQuantity();
   };
 
   const cartLineOf = (lineId: string): CartLine | undefined =>
@@ -265,7 +284,45 @@ export function OrderEntryScreen({
   // (BLUEPRINT §13.4). Sheets own their keys.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (sheet !== null || override !== null) return;
+      if (event.defaultPrevented) return;
+      const reserved =
+        CATEGORY_KEYS.includes(event.key) ||
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's');
+      if (sheet !== null || override !== null || building || busy) {
+        if (reserved) event.preventDefault();
+        return;
+      }
+      if (event.repeat) {
+        if (
+          CATEGORY_KEYS.includes(event.key) ||
+          event.key === 'Escape' ||
+          ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's')
+        )
+          event.preventDefault();
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest('input, textarea, select, [contenteditable="true"]')
+      )
+        return;
+      if (
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        /^[0-9]$/.test(event.key)
+      ) {
+        event.preventDefault();
+        const recent = event.timeStamp - digits.current.at < 1000 ? digits.current.value : '';
+        const value = Math.min(99, Number(`${recent}${event.key}`));
+        if (value > 0) {
+          digits.current = { value: String(value), at: event.timeStamp };
+          setQuantity(value);
+        }
+        return;
+      }
       const fIndex = CATEGORY_KEYS.indexOf(event.key);
       if (fIndex !== -1) {
         const category = view.categories[fIndex];
@@ -282,6 +339,10 @@ export function OrderEntryScreen({
       }
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (quantity !== 1) {
+          resetQuantity();
+          return;
+        }
         if (sent) onDone();
         else askDiscard();
       }
@@ -309,7 +370,24 @@ export function OrderEntryScreen({
           ))}
         </TileGrid>
       </nav>
-      <div className="pos-items">
+      <div
+        className="pos-items"
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey) return;
+          const target = event.target;
+          const button = target instanceof HTMLElement ? target.closest('button') : null;
+          if (button === null) return;
+          event.preventDefault();
+          if (!event.repeat && !button.disabled) button.click();
+        }}
+      >
+        <p className="pos-muted">
+          Next item quantity:{' '}
+          <output aria-label="Next item quantity" aria-live="polite">
+            {quantity}
+          </output>{' '}
+          · Digits set quantity · Tab to an item, Enter adds · Esc clears
+        </p>
         <TileGrid label="Items" minTileWidth={160}>
           {items.map((item) => (
             <Tile
@@ -320,7 +398,7 @@ export function OrderEntryScreen({
                   ? `from ${priceRange(item).split(' – ')[0] ?? ''}`
                   : priceRange(item)
               }
-              disabled={!item.available || busy}
+              disabled={!item.available || busy || building}
               badge={item.available ? undefined : '86'}
               badgeTone="danger"
               badgeLabel="sold out"
@@ -361,6 +439,7 @@ export function OrderEntryScreen({
         <OptionsSheet
           view={view}
           item={sheet.item}
+          quantity={sheet.quantity}
           onAdd={(line) => {
             setSheet(null);
             void addLine(line);
@@ -392,14 +471,19 @@ export function OrderEntryScreen({
               onEdit={() => {
                 setSheet(null);
                 if (item === undefined || buildPizza === undefined) return;
-                void buildPizza(item, cartLine).then((edited) => {
-                  if (edited !== undefined) {
-                    void apply(
-                      [{ type: 'LineChanged', lineId, line: { ...edited, lineId } }],
-                      `change ${line.name}`,
-                    );
-                  }
-                });
+                setBuilding(true);
+                void buildPizza(item, cartLine)
+                  .then((edited) => {
+                    if (edited !== undefined) {
+                      void apply(
+                        [{ type: 'LineChanged', lineId, line: { ...edited, lineId } }],
+                        `change ${line.name}`,
+                      );
+                    }
+                  })
+                  .finally(() => {
+                    setBuilding(false);
+                  });
               }}
               onRemove={() => {
                 setSheet(null);

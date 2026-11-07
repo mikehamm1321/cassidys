@@ -4,10 +4,10 @@ Employee touchscreen POS (React PWA)
 
 See `docs/BLUEPRINT.md` §7 for this module's role and dependency rules.
 
-## Shell (M3-T06)
+## Order-taking terminal (M3)
 
 `src/shell/Shell.tsx` is a small state machine, not a router: `pairing → login → orderType →
-order`. Every screen sits under the kit's `StatusHeader` (location from `GET /v1/menu`, signed-in
+order / board`. Every screen sits under the kit's `StatusHeader` (location from `GET /v1/menu`, signed-in
 employee, hub light from `GET /v1/health` every 10 s, Sign out).
 
 - `src/api/`: token storage (`cassidys.pos.deviceToken` in localStorage,
@@ -16,9 +16,19 @@ employee, hub light from `GET /v1/health` every 10 s, Sign out).
 - `src/login/`: pairing (six digits on the kit `Numpad`) and PIN sign-in (`PinPad` with an optional
   staff picker).
 - `src/orderType/`: Delivery / Pickup / Dine-in / Future tiles with F5–F8; Dine-in asks for a table,
-  Future for a date/time. Disabled behind a banner while the hub is `down` (outbox: M3-T13).
+  Future for a date/time. Offline orders queue locally after a successful sign-in/menu load.
 - Idle lock after `idleTimeoutSeconds` from the login response; any 401 returns to the PIN screen.
-- `src/shell/OrderScreen.tsx` is a placeholder until M3-T07; Discard cancels the draft.
+- `src/order/`: category/item grids, hub-priced ticket, options, notes and manager approval.
+- `src/builder/`: whole/halves/thirds/quarters pizza builder with live hub quotes.
+- `src/board/`: open orders, filters, lifecycle actions and sent-order editing.
+- `src/outbox/` and `src/sync/`: IndexedDB commands replay with their original idempotency keys.
+  Offline edits show pending prices and suppress totals until the hub answers.
+
+Order-entry shortcuts: F1–F8 categories; digits set the next item's quantity (1–99,
+digits within one second combine); Tab then Enter activates an item once. Quantity
+passes into options and pizza building, then resets. Escape clears a pending quantity
+before backing out; Ctrl/Cmd+S sends. Sheets and builders isolate background commands.
+F9 opens/leaves the board from the order-type/board screens. Ctrl+P waits for M6.
 
 Dev: `pnpm --filter @cassidys/app-pos dev` (proxies `/v1` to the hub on :4000). Tests use the
 scripted fetch in `test/fake-hub.ts`.

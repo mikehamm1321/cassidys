@@ -138,6 +138,43 @@ describe('PizzaBuilder interactions', () => {
     expect(line.modifiers).toEqual([mod('crust_pan')]);
   });
 
+  it('ignores modified or repeated quantity/add keys and lets the topping sheet own Escape', async () => {
+    const ui = renderBuilder('pizza_cheese');
+    await waitFor(() => {
+      expect(ui.doneButton().disabled).toBe(false);
+    });
+    for (const extra of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { altKey: true },
+      { repeat: true },
+    ]) {
+      fireEvent.keyDown(ui.root, { key: '8', ...extra });
+      fireEvent.keyDown(ui.root, { key: 'Enter', ...extra });
+    }
+    expect(within(ui.root).getByLabelText('Quantity', { selector: 'output' }).textContent).toBe(
+      '1',
+    );
+    expect(ui.onDone).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'More for Pepperoni' }));
+    const sheet = screen.getByRole('dialog');
+    fireEvent.keyDown(sheet, { key: 'Escape' });
+    expect(ui.onCancel).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('leaves repeated digits and Enter in a pizza note to the text field', () => {
+    const ui = renderBuilder('pizza_cheese');
+    const note = within(ui.root).getByRole('textbox');
+    for (const key of ['8', 'Enter']) {
+      expect(fireEvent.keyDown(note, { key, repeat: true, cancelable: true })).toBe(true);
+    }
+    expect(ui.onDone).not.toHaveBeenCalled();
+    expect(within(ui.root).getByLabelText('Quantity', { selector: 'output' }).textContent).toBe(
+      '1',
+    );
+  });
+
   it('Esc cancels; Enter is Done only once the price is ok; digits set the quantity', async () => {
     const ui = renderBuilder('pizza_cheese');
     fireEvent.keyDown(ui.root, { key: 'Enter' });

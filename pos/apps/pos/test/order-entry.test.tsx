@@ -203,6 +203,125 @@ const lastRevise = () =>
     { expectedRevision: number; events: OrderEditEvent[] } | undefined;
 
 describe('order entry (M3-T07)', () => {
+  it('digits set next-item quantity; Enter adds the focused tile once and resets quantity', async () => {
+    orders.install();
+    renderEntry();
+    fireEvent.keyDown(window, { key: 'F3' });
+    const bread = tile(/Bread Sticks/);
+    bread.focus();
+    fireEvent.keyDown(bread, { key: '1' });
+    fireEvent.keyDown(bread, { key: '2' });
+    expect(screen.getByLabelText('Next item quantity').textContent).toBe('12');
+    fireEvent.keyDown(bread, { key: 'Enter', repeat: true });
+    expect(hub.callsTo('POST', REVISE)).toHaveLength(0);
+    fireEvent.keyDown(bread, { key: 'Enter' });
+    await screen.findByRole('button', { name: /12 ×.*Bread Sticks/ });
+    expect(lastRevise()?.events[0]).toMatchObject({ type: 'LineAdded', line: { quantity: 12 } });
+    expect(hub.callsTo('POST', REVISE)).toHaveLength(1);
+    expect(hub.callsTo('POST', REVISE)[0]?.headers['idempotency-key']).toBeTruthy();
+    expect(screen.getByLabelText('Next item quantity').textContent).toBe('1');
+  });
+
+  it('ignores modified/repeated digits, clamps at 99, and Esc clears quantity before discard', () => {
+    orders.install();
+    const { onDiscarded } = renderEntry();
+    for (const extra of [
+      { ctrlKey: true },
+      { altKey: true },
+      { metaKey: true },
+      { repeat: true },
+    ]) {
+      fireEvent.keyDown(window, { key: '8', ...extra });
+    }
+    fireEvent.keyDown(window, { key: '0' });
+    expect(screen.getByLabelText('Next item quantity').textContent).toBe('1');
+    for (const key of ['9', '9', '9']) fireEvent.keyDown(window, { key });
+    expect(screen.getByLabelText('Next item quantity').textContent).toBe('99');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByLabelText('Next item quantity').textContent).toBe('1');
+    expect(onDiscarded).not.toHaveBeenCalled();
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/cancel`)).toHaveLength(0);
+  });
+
+  it('passes quantity to options; keys in a sheet do not change the order underneath', async () => {
+    orders.install();
+    renderEntry();
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.keyDown(window, { key: '3' });
+    fireEvent.click(tile(/Buffalo Wings, 10 pc/));
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).getByText('Quantity: 3')).toBeTruthy();
+    fireEvent.keyDown(sheet, { key: '9' });
+    fireEvent.keyDown(sheet, { key: 's', ctrlKey: true });
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Add/ }));
+    await screen.findByRole('button', { name: /3 ×.*Buffalo Wings/ });
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+  });
+
+  it('hands quantity to the builder and blocks background keys until it closes', async () => {
+    orders.install();
+    let close!: (line: CartLine | undefined) => void;
+    const buildPizza = vi.fn(
+      () =>
+        new Promise<CartLine | undefined>((resolve) => {
+          close = resolve;
+        }),
+    );
+    const { onDiscarded } = renderEntry({ buildPizza });
+    fireEvent.keyDown(window, { key: '4' });
+    fireEvent.click(tile(/Cheese Pizza/));
+    expect(buildPizza).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'pizza_cheese' }),
+      undefined,
+      4,
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(fireEvent.keyDown(window, { key: 'F3', cancelable: true })).toBe(false);
+    expect(fireEvent.keyDown(window, { key: 's', ctrlKey: true, cancelable: true })).toBe(false);
+    expect(screen.queryByRole('button', { name: /Bread Sticks/ })).toBeNull();
+    expect(onDiscarded).not.toHaveBeenCalled();
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/cancel`)).toHaveLength(0);
+    close(undefined);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Next item quantity').textContent).toBe('1');
+    });
+  });
+
+  it('suppresses browser Save and Reload while a revision is pending', () => {
+    orders.install();
+    const client = createOrderClient(outbox);
+    const apply = vi.fn<typeof client.apply>(
+      () =>
+        new Promise<never>(() => {
+          // Keep the request pending while testing keyboard behavior.
+        }),
+    );
+    client.apply = apply;
+    renderEntry({ client });
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    expect(fireEvent.keyDown(window, { key: 's', ctrlKey: true, cancelable: true })).toBe(false);
+    expect(fireEvent.keyDown(window, { key: 'F5', cancelable: true })).toBe(false);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+  });
+
+  it.each(
+    menu.categories
+      .filter((c) => c.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .slice(0, 8)
+      .map((c, i) => [c.name, `F${i + 1}`]),
+  )('selects %s with %s', (name, key) => {
+    orders.install();
+    renderEntry();
+    fireEvent.keyDown(window, { key });
+    const nav = within(screen.getByRole('navigation', { name: 'Categories' }));
+    expect(nav.getByRole('button', { name: new RegExp(name) }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+  });
+
   it('shows categories with F-keys and the first category items; a plain item goes straight on the ticket', async () => {
     orders.install();
     renderEntry();

@@ -56,6 +56,7 @@ export interface PizzaBuilderProps {
   item: MenuItem;
   /** Editing an existing line. */
   initial?: CartLine;
+  initialQuantity?: number;
   /** Priced by the caller through the hub (POST /v1/orders/quote with a one-line cart); the builder only displays it. */
   quote: (line: CartLine) => Promise<QuoteResult>;
   onDone: (line: CartLine) => void;
@@ -71,13 +72,26 @@ const DIGIT_WINDOW_MS = 1000;
  * long-press sheet, quantity, note and the live hub price. Returns a
  * CartLine; never computes money.
  */
-export function PizzaBuilder({ menu, item, initial, quote, onDone, onCancel }: PizzaBuilderProps) {
+export function PizzaBuilder({
+  menu,
+  item,
+  initial,
+  initialQuantity = 1,
+  quote,
+  onDone,
+  onCancel,
+}: PizzaBuilderProps) {
   const view = useMemo(() => buildMenuView(menu, item), [menu, item]);
   const reducer = useCallback(
     (state: BuilderState, action: BuilderAction) => reduce(view, state, action),
     [view],
   );
-  const [state, dispatch] = useReducer(reducer, initial, (line) => initialState(view, line));
+  const [state, dispatch] = useReducer(reducer, initial, (line) => {
+    const state = initialState(view, line);
+    return line === undefined
+      ? reduce(view, state, { type: 'quantity', quantity: initialQuantity })
+      : state;
+  });
   const line = useMemo(
     () => toCartLine(view, state, initial?.lineId),
     [view, state, initial?.lineId],
@@ -100,14 +114,22 @@ export function PizzaBuilder({ menu, item, initial, quote, onDone, onCancel }: P
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || sheetFor !== null) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const inText =
-      event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement;
+      event.target instanceof HTMLElement &&
+      event.target.closest('input, textarea, select, [contenteditable="true"]') !== null;
+    if (inText && event.key !== 'Escape') return;
+    if (event.repeat) {
+      if (event.key === 'Enter' || event.key === 'Escape' || /^[0-9]$/.test(event.key))
+        event.preventDefault();
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       onCancel();
       return;
     }
-    if (inText) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       done();

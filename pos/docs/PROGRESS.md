@@ -92,7 +92,7 @@
 - [x] M3-T12 — Real-time sync: ticketed WS auth, per-location topics, latency test; POS subscribes to `orders.<locationId>` and refetches the order on screen when another terminal moves it (order list lands with T14)
 - [x] M3-T13 — Terminal outbox (IndexedDB) for hub-unreachable submits + "not sent" banner + replay (checked live: hub killed mid-order → restart → order arrived once)
 - [x] M3-T14 — Open orders board (filters: type, status, time); realtime refresh + 30 s fallback poll; lifecycle steps from the board (checked live with two terminals)
-- [~] M3-T15 — (F1–F8 categories, F5–F8 order types, F9 orders board, Ctrl+S send, Esc back/discard, Enter/Esc in the builder) Keyboard shortcuts (§13.4): audit against the full table; digits-for-quantity and Ctrl+P (M6) still open
+- [x] M3-T15 — Shortcut audit: digits 1–99, focused Enter, quantity handoff and modal isolation; 139 POS tests and live 1024×768 check. Ctrl+P remains M6.
 - [ ] M3-T16 — Demo script `docs/milestones/M3-demo.md`
 
 ### M4 — Kitchen printing, KDS and production
@@ -208,6 +208,14 @@
 
 ## Session log
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
+
+### 2026-11-07 · Session 4 (in progress) · M3 close → M4 · Codex as lead
+- Checkpoint: M3-T15 implemented test-first: initial 4 red tests, 1 builder regression, then 3 reviewer regressions reproduced and fixed. Final full check and scoped POS format/typecheck/lint passed (139 POS tests, 18/18 boundaries); 492/492 pricing fixtures (134 verified), 79/79 rules. No tests weakened. Shipping through the full gate next.
+- Live verification complete in the in-app Chromium browser at 1024×768 against one clean dev hub. #7: quantity 2 via Enter, $18.64; options quantity 3 and builder quantity 2, Ctrl+S isolation/Escape checked. #8: half Combination/half pepperoni Large, $34.29 + $3.34 = $37.63, one ranch. #9: offline added line + submit/fire (3 queued commands), browser reload, hub restart and sign-in replayed one visible order with two lines at $18.64. Owner Ready reached cashier board without refresh in 137 ms (one local observation, not p95). Cashier Ready was denied as expected. Saved screenshots in logs/m3-shortcuts.png and logs/m3-replay.png. Servers stopped after checks.
+- Tooling resolved: use host-accessible Vite bound to 127.0.0.1 (`pnpm --filter @cassidys/app-pos dev --host 127.0.0.1`) with approved host execution when the sandbox server is unreachable. In-app browser works; no Firefox restore needed. Browser reload while hub is down requires signing in again after restart; queue persists.
+- Delegation: read-only narrow review card `.agent-drafts/M3-shortcut-review.md`, reviewer found two concrete issues; lead fixes only, no helper edits or commits. No business decisions made.
+- Plan (M3-T15): test digits for next-item quantity (1–99), Enter on a focused item, options/builder quantity handoff, and shortcut isolation while sheets/builders are open. Touch POS order entry, options, builder/shell handoff and their tests. Preserve event/idempotency and hub-only pricing paths. Then browser-check against one clean dev hub, self-review, ship, write M3 demo and acceptance, continue M4-T01.
+- Orientation: read HANDOFF, CLAUDE, current PROGRESS and FABLE_PROMPT; surveyed repository paths, blueprint M3/M4 and interaction requirements, owner questions, delegation rules and testing/domain skills. Only pre-existing untracked file is docs/CassidysPOSDebugReview; leave for M10. Found stale M2/M3 summary rows; reconcile at acceptance. No owner policy changed.
 
 ### 2026-11-07 · Session 3 (checkpoint, in progress) · M2 · Fable 5.1 as lead
 - Checkpoint 3 (where I left off): T13 cards 1–3 integrated (78798b6, 0ea076c, 63ee11a; 263 fixtures, 51/69 rules). Engine fixes from fixture findings: partial-portion REMOVE kept its portion, MONDAYMED sizeKeys, full day names, explanation shows price rule and half-and-half base note (2a9568d). Still out: T13 combos-coupons card, T14 property tests card, T16 admin editor card. After those: T17 (needs Q-01…Q-07), T18 spec, M2 acceptance report.

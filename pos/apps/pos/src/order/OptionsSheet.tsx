@@ -7,6 +7,7 @@ import { money, type MenuView } from './menuView';
 export interface OptionsSheetProps {
   view: MenuView;
   item: MenuItem;
+  quantity?: number;
   onAdd: (line: CartLine) => void;
   onClose: () => void;
 }
@@ -16,7 +17,7 @@ export interface OptionsSheetProps {
  * flavour, sandwich side). Pizzas go to the pizza builder instead. Defaults
  * start selected; required groups must have a choice before Add enables.
  */
-export function OptionsSheet({ view, item, onAdd, onClose }: OptionsSheetProps) {
+export function OptionsSheet({ view, item, quantity = 1, onAdd, onClose }: OptionsSheetProps) {
   const variants = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
   const [variant, setVariant] = useState<MenuVariant>(() => {
     const first = variants[0];
@@ -65,7 +66,7 @@ export function OptionsSheet({ view, item, onAdd, onClose }: OptionsSheetProps) 
       lineId: newLineId(),
       itemId: item.id,
       variantId: variant.id,
-      quantity: 1,
+      quantity,
       modifiers,
     });
   };
@@ -87,6 +88,7 @@ export function OptionsSheet({ view, item, onAdd, onClose }: OptionsSheetProps) 
         </>
       }
     >
+      <p>Quantity: {quantity}</p>
       {variants.length > 1 && (
         <section className="pos-option-group">
           <h3>Size</h3>

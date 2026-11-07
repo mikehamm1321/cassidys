@@ -177,6 +177,21 @@ describe('PIN login', () => {
 });
 
 describe('order type', () => {
+  it('F5 asks the hub for delivery and F7 opens the table picker', async () => {
+    hub.on(
+      'POST',
+      '/v1/orders',
+      envelope(422, 'DELIVERY_ZONE_REQUIRED', 'Choose a delivery zone before pricing'),
+    );
+    await signIn();
+    fireEvent.keyDown(window, { key: 'F5' });
+    await textShown('Choose a delivery zone before pricing');
+    expect(hub.callsTo('POST', '/v1/orders')[0]?.body).toMatchObject({
+      fulfillment: { type: 'DELIVERY' },
+    });
+    fireEvent.keyDown(window, { key: 'F7' });
+    expect(await screen.findByRole('dialog', { name: 'Table number' })).toBeTruthy();
+  });
   it('F6 creates a PICKUP draft carrying both tokens and an Idempotency-Key', async () => {
     await signIn();
     fireEvent.keyDown(window, { key: 'F6' });
@@ -448,6 +463,23 @@ describe('open orders board (M3-T14)', () => {
 });
 
 describe('pizza builder over the shell', () => {
+  it('receives next-item quantity and Escape closes only the builder', async () => {
+    await signIn();
+    fireEvent.keyDown(window, { key: 'F6' });
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    fireEvent.keyDown(window, { key: '3' });
+    fireEvent.click(screen.getByRole('button', { name: /Cheese Pizza/ }));
+    const builder = await screen.findByRole('region', { name: 'Pizza builder' });
+    expect(within(builder).getByLabelText('Quantity', { selector: 'output' }).textContent).toBe(
+      '3',
+    );
+    fireEvent.keyDown(builder, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Pizza builder' })).toBeNull();
+    });
+    expect(screen.getByRole('navigation', { name: 'Categories' })).toBeTruthy();
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/cancel`)).toHaveLength(0);
+  });
   it('is cancelled by the idle lock and does not reappear over the next order', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     hub.on('POST', '/v1/auth/pin', loginResponse(60));

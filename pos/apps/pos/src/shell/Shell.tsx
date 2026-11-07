@@ -138,17 +138,18 @@ export function Shell({ outbox }: ShellProps) {
     orderId: string;
     item: MenuItem;
     initial: CartLine | undefined;
+    quantity: number;
     resolve: (line: CartLine | undefined) => void;
   } | null>(null);
   const buildPizza = useCallback(
-    (item: MenuItem, initial?: CartLine) =>
+    (item: MenuItem, initial?: CartLine, quantity = 1) =>
       new Promise<CartLine | undefined>((resolve) => {
         const current = screenRef.current;
         if (current.kind !== 'order') {
           resolve(undefined);
           return;
         }
-        setBuilder({ orderId: current.order.id, item, initial, resolve });
+        setBuilder({ orderId: current.order.id, item, initial, quantity, resolve });
       }),
     [],
   );
@@ -522,6 +523,7 @@ export function Shell({ outbox }: ShellProps) {
             <PizzaBuilder
               menu={menu}
               item={builder.item}
+              initialQuantity={builder.quantity}
               {...(builder.initial === undefined ? {} : { initial: builder.initial })}
               quote={(line) =>
                 quoteCart(
