@@ -54,7 +54,7 @@
 - [x] M1-T11 — WebSocket hub with typed topics + seq numbers; client lib with resync
 - [x] M1-T12 — CI (GitHub Actions or local script): lint, typecheck, unit, integration with Postgres service
 - [x] M1-T13 — Secret handling: `.env.example`, secret scanning pre-commit hook, `.gitignore`
-- [!] M1-T14 (blocked: T-02 local Postgres) — Backup/restore proof of concept (pg_dump schedule + restore script)
+- [x] M1-T14 — Backup/restore proof of concept (pg_dump schedule + restore script)
 - [x] M1-T15 — `docs/runbooks/dev-setup.md`
 
 ### M2 — Menu, pricing engine and menu admin
