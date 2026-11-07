@@ -1,16 +1,48 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sql } from 'kysely';
-import { FileMigrationProvider, Migrator, type MigrationResultSet } from 'kysely/migration';
+import {
+  Migrator,
+  type Migration,
+  type MigrationProvider,
+  type MigrationResultSet,
+} from 'kysely/migration';
 import type { Db } from './db';
 
 const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
 
+/**
+ * Loads `migrations/*.ts|*.js` sorted by file name. Kysely's own
+ * FileMigrationProvider imports bare absolute paths, which Node's ESM loader
+ * rejects on Windows ("Received protocol 'c:'"); this one imports file:// URLs.
+ */
+class FolderMigrationProvider implements MigrationProvider {
+  constructor(private readonly folder: string) {}
+
+  async getMigrations(): Promise<Record<string, Migration>> {
+    const entries = await fs.readdir(this.folder);
+    const files = entries
+      .filter((f) => /\.(ts|js|mts|mjs)$/.test(f) && !f.endsWith('.d.ts'))
+      .sort();
+    const migrations: Record<string, Migration> = {};
+    for (const file of files) {
+      const url = pathToFileURL(path.join(this.folder, file)).href;
+      const mod = (await import(url)) as Partial<Migration>;
+      if (typeof mod.up !== 'function') {
+        throw new Error(`Migration ${file} does not export an up() function`);
+      }
+      const name = file.replace(/\.(ts|js|mts|mjs)$/, '');
+      migrations[name] = mod.down === undefined ? { up: mod.up } : { up: mod.up, down: mod.down };
+    }
+    return migrations;
+  }
+}
+
 export function createMigrator(db: Db): Migrator {
   return new Migrator({
     db,
-    provider: new FileMigrationProvider({ fs, path, migrationFolder: MIGRATIONS_DIR }),
+    provider: new FolderMigrationProvider(MIGRATIONS_DIR),
     // Forward-only in production (BLUEPRINT §10.2 rule 7): never allow a migration
     // that sorts before an applied one to sneak in unnoticed.
     allowUnorderedMigrations: false,
