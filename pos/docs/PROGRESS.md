@@ -30,9 +30,9 @@
 ## Tasks
 
 ### M0 — Discovery kit and reference capture
-- [ ] M0-T01 — Write `docs/discovery/OWNER_QUESTIONNAIRE.md` from `OPEN_QUESTIONS.md`, in plain language, grouped by topic
-- [ ] M0-T02 — `docs/discovery/CURRENT_WORKFLOWS.md` template: one section per workflow (counter pickup, phone delivery, returning customer, dine-in, future order, coupon, void, refund, driver run, shift close, end of day) with steps, taps, screenshots
-- [ ] M0-T03 — `docs/specifications/MENU_PRICING_SPEC.md` template + **menu spreadsheet template** (CSV: categories, items, sizes, prices, modifier groups, topping prices by size, specialty recipes, combos, coupons)
+- [x] M0-T01 — Write `docs/discovery/OWNER_QUESTIONNAIRE.md` from `OPEN_QUESTIONS.md`, in plain language, grouped by topic
+- [x] M0-T02 — `docs/discovery/CURRENT_WORKFLOWS.md` template: one section per workflow (counter pickup, phone delivery, returning customer, dine-in, future order, coupon, void, refund, driver run, shift close, end of day) with steps, taps, screenshots
+- [x] M0-T03 — `docs/specifications/MENU_PRICING_SPEC.md` template + **menu spreadsheet template** (CSV: categories, items, sizes, prices, modifier groups, topping prices by size, specialty recipes, combos, coupons)
 - [ ] M0-T04 — Menu CSV → fixture importer in `packages/database/seed` with validation report
 - [ ] M0-T05 — `docs/discovery/HARDWARE_INVENTORY.md`: terminals (model/OS), printers (exact model, interface, emulation, IP), cash drawers, network diagram, readers, phone system
 - [ ] M0-T06 — `docs/discovery/DATA_MIGRATION_PLAN.md`: what SP1 can export (customers, addresses, order history, gift balances), formats, sample files

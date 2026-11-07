@@ -1,4 +1,4 @@
-# Open Questions — Owner Decisions
+ Follow-up: when an order coupon meets a line that already has an automatic deal, does the coupon skip that line, or is it refused?  Follow-ups: swapping to a pricier topping: charge the difference, full price, or not allowed? Does EXTRA count as 1 or 2 toppings for N-topping prices?  Follow-up: with "higher half" pricing, is a topping on the cheaper half charged as an extra even if the pricier specialty already includes it? # Open Questions — Owner Decisions
 
 > Each question has an ID referenced in `BLUEPRINT.md` as *(confirm Q-xx)*.
 > Until answered, Fable builds the behavior **configurable** using the default shown, labeled `placeholder`.

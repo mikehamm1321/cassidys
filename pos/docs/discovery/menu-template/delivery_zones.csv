@@ -1,0 +1,4 @@
+zone_id,name,fee,minimum_order,description
+zone_1,In town,3.00,15.00,Everything within about 2 miles of the shop: downtown and the streets north of the highway.
+zone_2,Outer area,4.50,20.00,2 to 4 miles out: the east-side neighborhoods and the ranch road up to the county line.
+zone_3,North Hills,6.00,30.00,North Hills subdivision only. Last delivery leaves by 20:30.

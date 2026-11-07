@@ -1,0 +1,9 @@
+specialty_id,name,size_id,price,included_modifiers
+pizza_combination,Combination,small,14.99,pepperoni;sausage;mushroom;onion;black_olive;bell_pepper
+pizza_combination,Combination,medium,18.49,pepperoni;sausage;mushroom;onion;black_olive;bell_pepper
+pizza_combination,Combination,large,21.49,pepperoni;sausage;mushroom;onion;black_olive;bell_pepper
+pizza_combination,Combination,xlarge,24.99,pepperoni;sausage;mushroom;onion;black_olive;bell_pepper
+pizza_garden_veggie,Garden Veggie,small,13.99,mushroom;onion;black_olive;bell_pepper;tomato
+pizza_garden_veggie,Garden Veggie,medium,17.49,mushroom;onion;black_olive;bell_pepper;tomato
+pizza_garden_veggie,Garden Veggie,large,20.49,mushroom;onion;black_olive;bell_pepper;tomato
+pizza_garden_veggie,Garden Veggie,xlarge,23.99,mushroom;onion;black_olive;bell_pepper;tomato

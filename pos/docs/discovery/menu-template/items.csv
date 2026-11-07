@@ -1,0 +1,9 @@
+item_id,category_id,name,description,tax_category,has_sizes,active
+pizza_cheese,pizzas,Build Your Own Pizza,Red sauce and mozzarella. Add any toppings.,PREPARED_FOOD,Y,Y
+pizza_combination,specialty_pizzas,Combination,"Pepperoni, sausage, mushroom, onion, black olive, bell pepper.",PREPARED_FOOD,Y,Y
+pizza_garden_veggie,specialty_pizzas,Garden Veggie,"Mushroom, onion, black olive, bell pepper, tomato.",PREPARED_FOOD,Y,Y
+wings_bone_in,sides,Bone-In Wings,Tossed in your choice of sauce.,PREPARED_FOOD,Y,Y
+breadsticks,sides,Breadsticks,Eight sticks with marinara.,PREPARED_FOOD,N,Y
+salad_garden,salads,Garden Salad,"Lettuce, tomato, cucumber, croutons.",PREPARED_FOOD,N,Y
+soda_2l,drinks,2-Liter Soda,Bottled soda.,BEVERAGE,N,Y
+tshirt_logo,merchandise,Logo T-Shirt,Cotton tee with the shop logo.,MERCHANDISE,N,Y
