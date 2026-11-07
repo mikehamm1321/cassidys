@@ -32,6 +32,15 @@ export function envelope(
   };
 }
 
+/** The signed-in employee every test runs as unless it says otherwise. */
+export const PRINCIPAL = {
+  sessionId: 's-test',
+  locationId: 'loc_hub',
+  deviceId: 'd-test',
+  employee: { id: 'e-owner', displayName: 'Owner (dev)', roleId: 'OWNER' },
+  permissions: ['MENU_VIEW', 'MENU_EDIT', 'MENU_PUBLISH', 'DEVICE_REGISTER', 'STAFF_MANAGE'],
+};
+
 export class FakeHub {
   readonly calls: RecordedCall[] = [];
   private readonly routes = new Map<string, RouteHandler>();
@@ -63,6 +72,9 @@ export class FakeHub {
   }
 
   install(): void {
+    if (!this.routes.has('GET /v1/auth/session')) {
+      this.on('GET', '/v1/auth/session', { status: 200, body: PRINCIPAL });
+    }
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {

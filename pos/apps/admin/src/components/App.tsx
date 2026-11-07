@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { rowDomId, rowPathOf, sectionOf, type EditorSection } from '../model/issues';
 import { useMenuEditor, type Source } from '../state/useMenuEditor';
+import { useStaffSession } from '../state/useStaffSession';
+import type { StaffPrincipal } from '../api/auth';
+import { SignIn } from './SignIn';
 import { ChangesTab } from './ChangesTab';
 import { Editor } from './Editor';
 import { VersionsTab } from './VersionsTab';
@@ -24,7 +27,21 @@ function sourceLabel(source: Source): string {
   }
 }
 
+/** Sign-in gate first (M3-T02); the editor only mounts once the hub knows who is here. */
 export function App() {
+  const auth = useStaffSession();
+  if (auth.gate.status !== 'ready') return <SignIn auth={auth} />;
+  return (
+    <EditorApp
+      principal={auth.gate.principal}
+      onSignOut={() => {
+        void auth.signOut();
+      }}
+    />
+  );
+}
+
+function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSignOut: () => void }) {
   const editor = useMenuEditor();
   const [tab, setTab] = useState<Tab>('editor');
   const [section, setSection] = useState<EditorSection>('items');
@@ -76,6 +93,10 @@ export function App() {
               All changes saved
             </span>
           )}
+          <span className="who">{principal.employee.displayName}</span>
+          <button type="button" className="btn" onClick={onSignOut}>
+            Sign out
+          </button>
           <button
             type="button"
             className="btn btn-primary"

@@ -1,4 +1,5 @@
 import { MenuDocumentSchema, type MenuDocument } from '@cassidys/contracts';
+import { authHeaders, signalSignedOut } from './session';
 
 /**
  * Typed client for the hub's menu endpoints (apps/api routes/admin-menu.ts and
@@ -110,21 +111,37 @@ function toApiError(response: Response, body: unknown): ApiError {
   return new ApiError(response.status, 'UNKNOWN', `Request failed (${response.status})`);
 }
 
-async function request<T>(
+export async function request<T>(
   method: string,
   url: string,
   init: { body?: string; headers?: Record<string, string> } = {},
 ): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, { ...init, method, headers: { ...JSON_HEADERS, ...init.headers } });
+    response = await fetch(url, {
+      ...init,
+      method,
+      headers: { ...JSON_HEADERS, ...authHeaders(), ...init.headers },
+    });
   } catch (cause) {
     throw new ApiError(0, 'NETWORK', 'Cannot reach the hub. Check the network and try again.', {
       cause: String(cause),
     });
   }
   const body = await parseBody(response);
-  if (!response.ok) throw toApiError(response, body);
+  if (!response.ok) {
+    const error = toApiError(response, body);
+    // A session that ended (timeout, sign-out elsewhere, revoked device) sends the shell back to sign-in.
+    if (
+      response.status === 401 &&
+      !url.startsWith('/v1/auth/pin') &&
+      !url.startsWith('/v1/devices/register')
+    ) {
+      signalSignedOut(error.message);
+    }
+    throw error;
+  }
+  if (response.status === 204) return undefined as T;
   return body as T;
 }
 
