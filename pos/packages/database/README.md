@@ -38,3 +38,34 @@ location/job keys and rejects conflicting content. It locks the printer before
 claiming work, preserves queued-job order over retries and rejects late attempt
 completion. Expired SENDING leases become UNKNOWN, never a blind resend. The hardware
 service owns encoding, transport, retry limits and attention hooks.
+# Atomic kitchen routing (M4-T06)
+
+`OrderStore` participates in production routing inside the same locked revision
+transaction. Fire creates one ticket per matching enabled station; overlapping
+ITEM/CATEGORY/ALL rules are a union, deduplicated per station. Category lookup uses
+the order's pinned menu. Rule priority orders evaluation; it does not suppress other
+stations. No real station, printer or policy is automatically seeded (Q-08/Q-16).
+
+With no enabled stations and no previous production, development ordering remains
+available. Once configured, every line must have a destination and every paper
+station must have a printer; missing configuration rolls back the entire revision.
+The API returns `KITCHEN_ROUTING_INCOMPLETE`. KDS-only stations create no print job.
+The configured enabled backup is selected if the primary is disabled; if both are
+disabled, the job remains durable on the configured primary for staff attention.
+
+Each ticket has a full price-free kitchen snapshot in its initial production event.
+Later edits compare with the last snapshot for that station and persist changed
+items plus a MODIFIED document; removed lines still reach their previous station.
+Notes and complimentary quantities come from the hub snapshot. Complimentary items
+are order context on every routed station; responsibility remains Q-16. Prices and
+lifecycle-only changes do not reprint. Cancellation notifies all previous stations
+even after a routing rule is disabled. Production and print keys are
+`orderId/stationId/revision`; concurrency and HTTP idempotency cannot duplicate them.
+
+`PrintJobStore.rerouteToBackup` moves only QUEUED work to an enabled configured
+backup, retains job identity, rewraps the existing document for its columns, and
+records actor, reason and request key in append-only audit. It serializes against
+worker claims. SENDING, UNKNOWN and SENT cannot be moved this way. Manager API/UI
+authorization and explicit uncertain-delivery reconciliation are T08; this method
+is currently an internal persistence operation, not an exposed endpoint.
+

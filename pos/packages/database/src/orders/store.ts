@@ -13,6 +13,7 @@ import type { Insertable, Transaction } from 'kysely';
 import type { Db } from '../db';
 import { OutboxQueue } from '../outbox/queue';
 import type { Database } from '../schema';
+import { routeProduction } from '../production/routing';
 
 export class OrderNotFoundError extends Error {
   override readonly name = 'OrderNotFoundError';
@@ -299,6 +300,7 @@ export class OrderStore {
       })
       .execute();
     await this.projectCurrent(trx, snapshot);
+    await routeProduction(trx, write, now, this.idGen);
     await OutboxQueue.enqueue(trx, {
       id: this.idGen.next(),
       locationId: snapshot.locationId,

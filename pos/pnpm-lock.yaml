@@ -199,6 +199,9 @@ importers:
       '@cassidys/domain':
         specifier: workspace:*
         version: link:../domain
+      '@cassidys/printing':
+        specifier: workspace:*
+        version: link:../printing
       kysely:
         specifier: ^0.29.8
         version: 0.29.8

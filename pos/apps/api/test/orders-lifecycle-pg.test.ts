@@ -341,4 +341,64 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     expect(delivered.fulfillmentStatus).toBe('DELIVERED');
     expect(delivered.quote.fees.some((f) => f.kind === 'DELIVERY')).toBe(true);
   });
+  it('returns actionable routing errors and deduplicates a successful kitchen fire over HTTP', async () => {
+    const stationId = systemIdGen.next();
+    await db
+      .insertInto('kitchen_stations')
+      .values({
+        id: stationId,
+        location_id: locationId,
+        name: 'Test KDS',
+        mode: 'KDS',
+        primary_printer_id: null,
+        backup_printer_id: null,
+        enabled: true,
+      })
+      .execute();
+    try {
+      const order = await submit(await draft());
+      const failed = await step(order, 'FIRE');
+      expect(failed.statusCode).toBe(409);
+      expect(failed.json<ErrorBody>().error.code).toBe('KITCHEN_ROUTING_INCOMPLETE');
+      await db
+        .insertInto('routing_rules')
+        .values({
+          id: systemIdGen.next(),
+          location_id: locationId,
+          station_id: stationId,
+          target_type: 'ALL',
+          target_id: null,
+        })
+        .execute();
+      const headers = { ...staff.cashier.headers, 'idempotency-key': key() };
+      const payload = { expectedRevision: order.revision, action: 'FIRE' };
+      const first = await app.inject({
+        method: 'POST',
+        url: `/v1/orders/${order.id}/fulfillment`,
+        headers,
+        payload,
+      });
+      const replay = await app.inject({
+        method: 'POST',
+        url: `/v1/orders/${order.id}/fulfillment`,
+        headers,
+        payload,
+      });
+      expect(first.statusCode, first.body).toBe(200);
+      expect(replay.json()).toEqual(first.json());
+      expect(
+        await db
+          .selectFrom('production_tickets')
+          .selectAll()
+          .where('order_id', '=', order.id)
+          .execute(),
+      ).toHaveLength(1);
+    } finally {
+      await db
+        .updateTable('kitchen_stations')
+        .set({ enabled: false })
+        .where('id', '=', stationId)
+        .execute();
+    }
+  });
 });

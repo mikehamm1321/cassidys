@@ -16,6 +16,7 @@ import {
 import {
   OrderNotFoundError,
   OrderRevisionConflictError,
+  ProductionRoutingError,
   type ListOrdersOptions,
   type OrderStore,
 } from '@cassidys/database';
@@ -266,6 +267,12 @@ export class OrderService {
       if (error instanceof OrderRevisionConflictError) {
         throw conflict(current.id, error.expectedRevision, error.actualRevision);
       }
+      if (error instanceof ProductionRoutingError)
+        throw ApiError.conflict(
+          'KITCHEN_ROUTING_INCOMPLETE',
+          'Kitchen routing needs attention before this order can be sent',
+          { details: { reason: error.message } },
+        );
       if (error instanceof OrderNotFoundError) throw ApiError.notFound('Order');
       throw error;
     }

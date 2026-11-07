@@ -1,0 +1,450 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  MenuDocumentSchema,
+  type OrderEventBody,
+  type OrderSnapshot,
+  type PricedLine,
+} from '@cassidys/contracts';
+import { systemIdGen } from '@cassidys/domain';
+import {
+  ensureTestDatabase,
+  testDatabaseBaseUrl,
+  fakeClock,
+  placeholderMenuInput,
+} from '@cassidys/testing';
+import { createDb, type Db } from '../src/db';
+import { resetAndMigrate } from '../src/migrate';
+import { OrderStore } from '../src/orders/store';
+import { PrintJobStore } from '../src/production/print-jobs';
+import { textPreview, type TicketDocument } from '@cassidys/printing';
+const base = testDatabaseBaseUrl();
+if (!base) console.warn('[database] no TEST_DATABASE_URL: production routing tests skipped');
+describe.skipIf(!base)('atomic production routing', () => {
+  let db: Db, store: OrderStore;
+  const clock = fakeClock('2026-11-07T19:00:00Z');
+  const loc = systemIdGen.next(),
+    menu = systemIdGen.next(),
+    make = systemIdGen.next(),
+    expo = systemIdGen.next(),
+    primary = systemIdGen.next(),
+    backup = systemIdGen.next();
+  const actor = { deviceId: systemIdGen.next(), employeeId: null };
+  let displayNumber = 142;
+  function line(lineId: string, itemId: string, name: string): PricedLine {
+    return {
+      lineId,
+      itemId,
+      itemName: name,
+      variantId: 'large',
+      variantName: 'Large',
+      sizeKey: 'large',
+      quantity: 1,
+      taxCategoryId: 'prepared_food',
+      components: [],
+      unitCents: 100,
+      extendedCents: 100,
+      discountCents: 0,
+      taxableCents: 100,
+      toppingCount: 0,
+      kitchen: { name, modifiers: [] },
+    };
+  }
+  async function draft(): Promise<OrderSnapshot> {
+    const s: OrderSnapshot = {
+      id: systemIdGen.next(),
+      locationId: loc,
+      revision: 1,
+      channel: 'COUNTER',
+      fulfillment: { type: 'PICKUP' },
+      fulfillmentStatus: 'DRAFT',
+      paymentStatus: 'UNPAID',
+      displayNumber: null,
+      businessDate: null,
+      cart: { lines: [], couponCodes: [], declinedComplimentary: [] },
+      menuVersionId: menu,
+      pricedAt: clock.nowIso(),
+      submittedAt: null,
+      quote: {
+        ok: true,
+        menuVersionId: menu,
+        lines: [line('pizza', 'pizza_cheese', 'LG PIZZA'), line('wings', 'wings', 'WINGS')],
+        adjustments: [],
+        fees: [],
+        taxes: [],
+        subtotalCents: 200,
+        discountCents: 0,
+        feeCents: 0,
+        taxCents: 0,
+        totalCents: 200,
+        explanation: [],
+        complimentary: [],
+        suggestions: [],
+        warnings: [],
+      },
+      createdBy: actor,
+      createdAt: clock.nowIso(),
+      updatedAt: clock.nowIso(),
+    };
+    return store.create({
+      snapshot: s,
+      events: [
+        { type: 'OrderDrafted', channel: s.channel, fulfillment: s.fulfillment, cart: s.cart },
+      ],
+      actor,
+      occurredAt: clock.now(),
+    });
+  }
+  const change = (
+    s: OrderSnapshot,
+    events: OrderEventBody[],
+    updates: Partial<OrderSnapshot> = {},
+  ) =>
+    store.revise(s.id, s.revision, {
+      snapshot: { ...s, ...updates, revision: s.revision + 1 },
+      events,
+      actor,
+      occurredAt: clock.now(),
+    });
+  const fire = async () => {
+    const s = await draft();
+    const accepted = await change(s, [{ type: 'OrderSubmitted' }], {
+      fulfillmentStatus: 'ACCEPTED',
+      displayNumber: displayNumber++,
+      businessDate: '2026-11-07',
+    });
+    return change(accepted, [{ type: 'OrderFired' }], { fulfillmentStatus: 'IN_PRODUCTION' });
+  };
+  const tickets = (id: string) =>
+    db
+      .selectFrom('production_tickets')
+      .selectAll()
+      .where('order_id', '=', id)
+      .orderBy('order_revision')
+      .execute();
+  const jobs = (id: string) =>
+    db
+      .selectFrom('print_jobs')
+      .innerJoin('production_tickets', 'production_tickets.id', 'print_jobs.ticket_id')
+      .select(['print_jobs.id', 'printer_id', 'document', 'job_key', 'production_tickets.kind'])
+      .where('order_id', '=', id)
+      .orderBy('order_revision')
+      .execute();
+  beforeAll(async () => {
+    db = createDb({
+      connectionString: await ensureTestDatabase(base ?? '', 'cassidys_test_routing'),
+      max: 5,
+    });
+    await resetAndMigrate(db);
+    await db
+      .insertInto('locations')
+      .values({
+        id: loc,
+        slug: 'routing',
+        name: 'Test',
+        timezone: 'UTC',
+        business_day_cutoff: '04:00',
+        currency: 'USD',
+        settings: '{}',
+      })
+      .execute();
+    await db
+      .insertInto('devices')
+      .values({
+        id: actor.deviceId,
+        location_id: loc,
+        kind: 'TERMINAL',
+        name: 'Routing test',
+        token_hash: null,
+        last_seen_at: null,
+        revoked_at: null,
+        locked_until: null,
+      })
+      .execute();
+    await db
+      .insertInto('menu_versions')
+      .values({
+        id: menu,
+        location_id: loc,
+        version: 1,
+        document: JSON.stringify(MenuDocumentSchema.parse(placeholderMenuInput(loc))),
+        checksum: 'test',
+        published_by: null,
+        notes: null,
+      })
+      .execute();
+    for (const id of [primary, backup])
+      await db
+        .insertInto('printers')
+        .values({
+          id,
+          location_id: loc,
+          name: id,
+          profile: 'escpos',
+          transport: 'TCP',
+          host: '127.0.0.1',
+          queue_name: null,
+          enabled: true,
+        })
+        .execute();
+    await db
+      .insertInto('kitchen_stations')
+      .values([
+        {
+          id: make,
+          location_id: loc,
+          name: 'Make',
+          mode: 'BOTH',
+          primary_printer_id: primary,
+          backup_printer_id: backup,
+          enabled: true,
+          sort: 1,
+        },
+        {
+          id: expo,
+          location_id: loc,
+          name: 'Expo',
+          mode: 'KDS',
+          primary_printer_id: null,
+          backup_printer_id: null,
+          enabled: true,
+          sort: 2,
+        },
+      ])
+      .execute();
+    await db
+      .insertInto('routing_rules')
+      .values([
+        {
+          id: systemIdGen.next(),
+          location_id: loc,
+          station_id: make,
+          target_type: 'CATEGORY',
+          target_id: 'pizza',
+        },
+        {
+          id: systemIdGen.next(),
+          location_id: loc,
+          station_id: make,
+          target_type: 'ITEM',
+          target_id: 'pizza_cheese',
+        },
+        {
+          id: systemIdGen.next(),
+          location_id: loc,
+          station_id: expo,
+          target_type: 'ALL',
+          target_id: null,
+        },
+      ])
+      .execute();
+    store = new OrderStore(db, clock, systemIdGen);
+  });
+  beforeEach(async () => {
+    await db.updateTable('printers').set({ enabled: true, columns: 48 }).execute();
+    await db.updateTable('routing_rules').set({ enabled: true }).execute();
+    await db.updateTable('kitchen_stations').set({ enabled: true }).execute();
+  });
+  afterAll(async () => {
+    await db.destroy();
+  });
+  it('fires one ticket per matching station, deduplicates overlapping rules and queues paper only for paper modes', async () => {
+    const s = await fire();
+    const rows = await tickets(s.id);
+    expect(rows).toHaveLength(2);
+    const makeTicket = rows.find((r) => r.station_id === make)!;
+    expect(
+      (
+        await db
+          .selectFrom('production_items')
+          .selectAll()
+          .where('ticket_id', '=', makeTicket.id)
+          .execute()
+      ).map((i) => i.line_id),
+    ).toEqual(['pizza']);
+    const printed = await jobs(s.id);
+    expect(printed).toHaveLength(1);
+    expect(printed[0]?.job_key).toBe(`${s.id}/${make}/3`);
+    const preview = textPreview(printed[0]!.document as TicketDocument);
+    expect(preview).toContain('LG PIZZA');
+    expect(preview).not.toContain('WINGS');
+    expect(preview).not.toContain('$');
+    expect(
+      await db
+        .selectFrom('production_events')
+        .selectAll()
+        .where('ticket_id', '=', makeTicket.id)
+        .execute(),
+    ).toHaveLength(1);
+  });
+  it('emits only changed work on revisions and ignores lifecycle-only/price-only changes', async () => {
+    let s = await fire();
+    s = await change(s, [{ type: 'OrderReady' }], { fulfillmentStatus: 'READY' });
+    expect(await tickets(s.id)).toHaveLength(2);
+    const quote = {
+      ...s.quote,
+      lines: s.quote.lines.map((l) => (l.lineId === 'pizza' ? { ...l, quantity: 2 } : l)),
+    };
+    s = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], { quote });
+    const printed = await jobs(s.id);
+    expect(printed).toHaveLength(2);
+    const preview = textPreview(printed[1]!.document as TicketDocument);
+    expect(preview).toContain('MODIFIED');
+    expect(preview).toContain('REMOVE 1x LG PIZZA');
+    expect(preview).toContain('ADD 2x LG PIZZA');
+    expect(preview).not.toContain('WINGS');
+    await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], {
+      quote: { ...s.quote, totalCents: 999 },
+    });
+    expect(await tickets(s.id)).toHaveLength(4);
+  });
+  it('cancels every previously routed station even if a routing rule was disabled', async () => {
+    const s = await fire();
+    await db
+      .updateTable('routing_rules')
+      .set({ enabled: false })
+      .where('station_id', '=', make)
+      .execute();
+    await change(s, [{ type: 'OrderCancelled', reason: 'Mistake' }], {
+      fulfillmentStatus: 'CANCELLED',
+    });
+    const rows = await tickets(s.id);
+    expect(rows.filter((r) => r.kind === 'CANCELLED')).toHaveLength(2);
+    expect(rows.every((r) => r.status === 'CANCELLED')).toBe(true);
+    expect(textPreview((await jobs(s.id))[1]!.document as TicketDocument)).toContain('CANCELLED');
+  });
+  it('uses the enabled backup when the primary is explicitly disabled', async () => {
+    await db.updateTable('printers').set({ enabled: false }).where('id', '=', primary).execute();
+    const s = await fire();
+    expect((await jobs(s.id))[0]?.printer_id).toBe(backup);
+  });
+  it('rejects missing line routes and rolls back the order revision and all production work', async () => {
+    await db
+      .updateTable('routing_rules')
+      .set({ enabled: false })
+      .where('station_id', '=', expo)
+      .execute();
+    const s = await draft();
+    const accepted = await change(s, [{ type: 'OrderSubmitted' }], {
+      fulfillmentStatus: 'ACCEPTED',
+      displayNumber: 142,
+    });
+    await expect(
+      change(accepted, [{ type: 'OrderFired' }], { fulfillmentStatus: 'IN_PRODUCTION' }),
+    ).rejects.toThrow(/routing/i);
+    expect((await store.get(s.id))?.revision).toBe(2);
+    expect(await tickets(s.id)).toHaveLength(0);
+    expect(await jobs(s.id)).toHaveLength(0);
+  });
+  it('competing fire attempts produce one revision, one job and one ticket per station', async () => {
+    const s = await draft();
+    const accepted = await change(s, [{ type: 'OrderSubmitted' }], {
+      fulfillmentStatus: 'ACCEPTED',
+      displayNumber: 142,
+    });
+    const outcomes = await Promise.allSettled(
+      [1, 2].map(() =>
+        change(accepted, [{ type: 'OrderFired' }], { fulfillmentStatus: 'IN_PRODUCTION' }),
+      ),
+    );
+    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+    expect(await tickets(s.id)).toHaveLength(2);
+    expect(await jobs(s.id)).toHaveLength(1);
+  });
+  it('preserves dev ordering when no stations have been configured', async () => {
+    await db.updateTable('kitchen_stations').set({ enabled: false }).execute();
+    const s = await fire();
+    expect(await tickets(s.id)).toHaveLength(0);
+  });
+  it('reroutes a queued job to the configured backup once, reflows narrow paper and audits the reason', async () => {
+    const s = await fire();
+    const job = (await jobs(s.id))[0]!;
+    await db.updateTable('printers').set({ columns: 16 }).where('id', '=', backup).execute();
+    const request = {
+      jobId: job.id,
+      locationId: loc,
+      key: 'reroute-1',
+      reason: 'Kitchen paper out',
+      actor,
+      now: clock.now(),
+      auditId: systemIdGen.next(),
+    };
+    const queue = new PrintJobStore(db);
+    await queue.rerouteToBackup(request);
+    await queue.rerouteToBackup({ ...request, auditId: systemIdGen.next() });
+    const changed = (await jobs(s.id))[0]!;
+    expect(changed.id).toBe(job.id);
+    expect(changed.printer_id).toBe(backup);
+    const doc = changed.document as TicketDocument;
+    expect(doc.columns).toBe(16);
+    expect(doc.lines.every((l) => l.text.length * l.scale <= 16)).toBe(true);
+    expect(
+      await db
+        .selectFrom('audit_logs')
+        .selectAll()
+        .where('action', '=', 'PRINT_REROUTED')
+        .where('target_id', '=', job.id)
+        .execute(),
+    ).toHaveLength(1);
+    await expect(queue.rerouteToBackup({ ...request, reason: 'different' })).rejects.toThrow(
+      /idempotency/i,
+    );
+  });
+  it('refuses rerouting a potentially delivered job', async () => {
+    const s = await fire();
+    const job = (await jobs(s.id))[0]!;
+    for (const status of ['SENDING', 'UNKNOWN', 'SENT'] as const) {
+      await db.updateTable('print_jobs').set({ status }).where('id', '=', job.id).execute();
+      await expect(
+        new PrintJobStore(db).rerouteToBackup({
+          jobId: job.id,
+          locationId: loc,
+          key: status,
+          reason: 'test',
+          actor,
+          now: clock.now(),
+          auditId: systemIdGen.next(),
+        }),
+      ).rejects.toThrow(/queued/i);
+    }
+    expect((await jobs(s.id))[0]?.printer_id).toBe(primary);
+  });
+  it('sends removed work to its previous station and sends note-only changes', async () => {
+    let s = await fire();
+    const quote = { ...s.quote, lines: s.quote.lines.filter((l) => l.lineId !== 'pizza') };
+    s = await change(s, [{ type: 'LineVoided', lineId: 'pizza', reason: 'Changed mind' }], {
+      quote,
+    });
+    const printed = await jobs(s.id);
+    expect(textPreview(printed[1]!.document as TicketDocument)).toContain('REMOVE 1x LG PIZZA');
+    const fulfillment = { ...s.fulfillment, note: 'ALLERGY: NUTS' };
+    await change(s, [{ type: 'FulfillmentSet', fulfillment }], { fulfillment });
+    expect(textPreview((await jobs(s.id))[2]!.document as TicketDocument)).toContain(
+      'ALLERGY: NUTS',
+    );
+  });
+  it('rolls back tickets already inserted if the paper station has no printer', async () => {
+    await db
+      .updateTable('kitchen_stations')
+      .set({ primary_printer_id: null, backup_printer_id: null })
+      .where('id', '=', make)
+      .execute();
+    try {
+      const s = await draft();
+      const accepted = await change(s, [{ type: 'OrderSubmitted' }], {
+        fulfillmentStatus: 'ACCEPTED',
+        displayNumber: displayNumber++,
+      });
+      await expect(
+        change(accepted, [{ type: 'OrderFired' }], { fulfillmentStatus: 'IN_PRODUCTION' }),
+      ).rejects.toThrow(/no printer/i);
+      expect(await tickets(s.id)).toHaveLength(0);
+      expect((await store.get(s.id))?.revision).toBe(2);
+    } finally {
+      await db
+        .updateTable('kitchen_stations')
+        .set({ primary_printer_id: primary, backup_printer_id: backup })
+        .where('id', '=', make)
+        .execute();
+    }
+  });
+});

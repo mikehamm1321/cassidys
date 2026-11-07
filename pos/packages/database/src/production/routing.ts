@@ -1,0 +1,245 @@
+import { MenuDocumentSchema, type OrderSnapshot } from '@cassidys/contracts';
+import type { IdGen } from '@cassidys/domain';
+import { kitchenTicket, type KitchenOrder } from '@cassidys/printing';
+import type { Transaction } from 'kysely';
+import type { Database } from '../schema';
+import type { OrderWrite } from '../orders/store';
+import { PrintJobStore } from './print-jobs';
+import { OutboxQueue } from '../outbox/queue';
+
+export class ProductionRoutingError extends Error {
+  override readonly name = 'ProductionRoutingError';
+}
+const stable = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (value && typeof value === 'object')
+    return `{${Object.entries(value)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`)
+      .join(',')}}`;
+  return JSON.stringify(value);
+};
+function kitchenOrder(snapshot: OrderSnapshot, lineIds: ReadonlySet<string>): KitchenOrder {
+  if (snapshot.displayNumber === null)
+    throw new ProductionRoutingError('Kitchen routing needs an order number');
+  return {
+    displayNumber: snapshot.displayNumber,
+    fulfillment: snapshot.fulfillment,
+    lines: snapshot.quote.lines
+      .filter((l) => lineIds.has(l.lineId))
+      .map(({ lineId, quantity, kitchen }) => ({ lineId, quantity, kitchen })),
+    complimentary: snapshot.quote.complimentary.map(({ ruleId, label, quantity, declined }) => ({
+      ruleId,
+      label,
+      quantity,
+      declined,
+    })),
+  };
+}
+
+/** Called inside the locked order-revision transaction. No hardware I/O or pricing. */
+export async function routeProduction(
+  trx: Transaction<Database>,
+  write: OrderWrite,
+  now: Date,
+  idGen: IdGen,
+): Promise<void> {
+  const s = write.snapshot;
+  const firing = write.events.some((e) => e.type === 'OrderFired');
+  const cancelling = write.events.some((e) => e.type === 'OrderCancelled');
+  if (!firing && !cancelling && !['IN_PRODUCTION', 'READY'].includes(s.fulfillmentStatus)) return;
+  const previousTickets = await trx
+    .selectFrom('production_tickets')
+    .selectAll()
+    .where('order_id', '=', s.id)
+    .where('location_id', '=', s.locationId)
+    .orderBy('order_revision', 'desc')
+    .execute();
+  if (!firing && previousTickets.length === 0) return;
+  const stations = await trx
+    .selectFrom('kitchen_stations')
+    .selectAll()
+    .where('location_id', '=', s.locationId)
+    .orderBy('sort')
+    .orderBy('id')
+    .execute();
+  const enabled = stations.filter((station) => station.enabled);
+  // No configured production stations preserves dev operation; configuration UI exposes this.
+  if (enabled.length === 0 && previousTickets.length === 0) return;
+  const rules = await trx
+    .selectFrom('routing_rules')
+    .selectAll()
+    .where('location_id', '=', s.locationId)
+    .where('enabled', '=', true)
+    .orderBy('priority', 'desc')
+    .execute();
+  const menuRow = await trx
+    .selectFrom('menu_versions')
+    .select('document')
+    .where('id', '=', s.menuVersionId)
+    .where('location_id', '=', s.locationId)
+    .executeTakeFirstOrThrow();
+  const menu = MenuDocumentSchema.parse(menuRow.document);
+  const categories = new Map(menu.items.map((item) => [item.id, item.categoryId]));
+  const destinations = new Map<string, Set<string>>();
+  if (!cancelling)
+    for (const line of s.quote.lines) {
+      const matching = enabled.filter((station) =>
+        rules.some(
+          (rule) =>
+            rule.station_id === station.id &&
+            (rule.target_type === 'ALL' ||
+              (rule.target_type === 'ITEM' && rule.target_id === line.itemId) ||
+              (rule.target_type === 'CATEGORY' && rule.target_id === categories.get(line.itemId))),
+        ),
+      );
+      if (matching.length === 0)
+        throw new ProductionRoutingError(`Kitchen routing missing for line ${line.lineId}`);
+      for (const station of matching) {
+        const ids = destinations.get(station.id) ?? new Set<string>();
+        ids.add(line.lineId);
+        destinations.set(station.id, ids);
+      }
+    }
+  const printers = await trx
+    .selectFrom('printers')
+    .selectAll()
+    .where('location_id', '=', s.locationId)
+    .execute();
+  const location = await trx
+    .selectFrom('locations')
+    .select('timezone')
+    .where('id', '=', s.locationId)
+    .executeTakeFirstOrThrow();
+  for (const station of stations) {
+    const previousTicket = previousTickets.find((t) => t.station_id === station.id);
+    const lineIds = destinations.get(station.id);
+    if (!previousTicket && !lineIds) continue;
+    const previousEvent = previousTicket
+      ? await trx
+          .selectFrom('production_events')
+          .select('payload')
+          .where('ticket_id', '=', previousTicket.id)
+          .where('seq', '=', 1)
+          .executeTakeFirstOrThrow()
+      : undefined;
+    const previous = previousEvent
+      ? (previousEvent.payload as { order: KitchenOrder }).order
+      : undefined;
+    const order = cancelling && previous ? previous : kitchenOrder(s, lineIds ?? new Set());
+    if (!cancelling && previous && stable(order) === stable(previous)) continue;
+    const kind = cancelling ? 'CANCELLED' : previous ? 'MODIFIED' : 'ORIGINAL';
+    const id = idGen.next(),
+      key = `${s.id}/${station.id}/${s.revision}`;
+    await trx
+      .insertInto('production_tickets')
+      .values({
+        id,
+        location_id: s.locationId,
+        order_id: s.id,
+        order_revision: s.revision,
+        station_id: station.id,
+        kind,
+        status: cancelling ? 'CANCELLED' : 'QUEUED',
+        promised_at: null,
+        fired_at: now,
+        completed_at: cancelling ? now : null,
+        updated_at: now,
+      })
+      .execute();
+    const changes: { line: KitchenOrder['lines'][number]; action: 'ADD' | 'CHANGE' | 'REMOVE' }[] =
+      [];
+    if (cancelling) {
+      for (const line of order.lines) changes.push({ line, action: 'REMOVE' });
+    } else {
+      for (const old of previous?.lines ?? [])
+        if (!order.lines.some((l) => l.lineId === old.lineId))
+          changes.push({ line: old, action: 'REMOVE' });
+      for (const line of order.lines) {
+        const old = previous?.lines.find((l) => l.lineId === line.lineId);
+        if (!old || stable(old) !== stable(line))
+          changes.push({ line, action: old ? 'CHANGE' : 'ADD' });
+      }
+    }
+    if (changes.length)
+      await trx
+        .insertInto('production_items')
+        .values(
+          changes.map(({ line, action }, position) => ({
+            ticket_id: id,
+            line_id: line.lineId,
+            position,
+            quantity: line.quantity,
+            action,
+            kitchen: JSON.stringify(line.kitchen),
+          })),
+        )
+        .execute();
+    await trx
+      .insertInto('production_events')
+      .values({
+        id: idGen.next(),
+        location_id: s.locationId,
+        ticket_id: id,
+        seq: 1,
+        type: cancelling ? 'CANCELLED' : 'FIRED',
+        payload: JSON.stringify({ order, previousTicketId: previousTicket?.id ?? null }),
+        idempotency_key: key,
+        device_id: write.actor.deviceId,
+        employee_id: write.actor.employeeId,
+        occurred_at: now,
+      })
+      .execute();
+    if (station.mode !== 'KDS') {
+      const primary = printers.find((p) => p.id === station.primary_printer_id);
+      const backup = printers.find((p) => p.id === station.backup_printer_id);
+      const printer = primary?.enabled ? primary : backup?.enabled ? backup : (primary ?? backup);
+      if (!printer)
+        throw new ProductionRoutingError(
+          `Kitchen routing has no printer for station ${station.id}`,
+        );
+      const document = kitchenTicket(order, {
+        columns: printer.columns,
+        station: station.name,
+        sentAt: now.toISOString(),
+        timeZone: location.timezone,
+        ...(previous && !cancelling ? { previous } : {}),
+        cancelled: cancelling,
+      });
+      await new PrintJobStore(trx).enqueue(
+        {
+          id: idGen.next(),
+          locationId: s.locationId,
+          printerId: printer.id,
+          ticketId: id,
+          key,
+          document,
+          now,
+          deviceId: write.actor.deviceId,
+          ...(write.actor.employeeId ? { employeeId: write.actor.employeeId } : {}),
+        },
+        trx,
+      );
+    }
+    await OutboxQueue.enqueue(trx, {
+      id: idGen.next(),
+      locationId: s.locationId,
+      topic: `kitchen.${s.locationId}`,
+      eventType: 'production.changed',
+      payload: { ticketId: id, stationId: station.id, orderId: s.id, revision: s.revision, kind },
+      availableAt: now,
+    });
+  }
+  if (cancelling)
+    await trx
+      .updateTable('production_tickets')
+      .set({
+        status: 'CANCELLED',
+        completed_at: now,
+        updated_at: now,
+        version: (eb) => eb('version', '+', 1),
+      })
+      .where('order_id', '=', s.id)
+      .where('status', '!=', 'CANCELLED')
+      .execute();
+}

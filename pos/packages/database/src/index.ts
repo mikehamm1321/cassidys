@@ -16,3 +16,4 @@ export * from './menu/index';
 export * from './orders/index';
 export * from './staff/index';
 export * from './production/print-jobs';
+export { ProductionRoutingError } from './production/routing';

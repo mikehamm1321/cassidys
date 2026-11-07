@@ -2,6 +2,8 @@ import { sql, type Selectable } from 'kysely';
 import type { Db } from '../db';
 import type { PrintJobsTable, PrintersTable } from '../schema';
 import type { Executor } from '../outbox/queue';
+import { appendText, validateDocument, type TicketDocument } from '@cassidys/printing';
+import type { OrderActor } from '@cassidys/contracts';
 export interface EnqueuePrintJob {
   id: string;
   locationId: string;
@@ -21,6 +23,111 @@ export interface ClaimedPrintJob extends Selectable<PrintJobsTable> {
 /** Claims serialize by printer. A stale SENDING lease is uncertain, never safely replayable. */
 export class PrintJobStore {
   constructor(private readonly db: Db) {}
+  /** Manager authorization belongs to the API (T08). Only known-unsent QUEUED work may move. */
+  async rerouteToBackup(input: {
+    jobId: string;
+    locationId: string;
+    key: string;
+    reason: string;
+    actor: OrderActor;
+    now: Date;
+    auditId: string;
+  }): Promise<void> {
+    if (!input.key.trim() || !input.reason.trim())
+      throw new Error('Reroute needs an idempotency key and reason');
+    await this.db.transaction().execute(async (trx) => {
+      const observed = await trx
+        .selectFrom('print_jobs')
+        .select('printer_id')
+        .where('id', '=', input.jobId)
+        .where('location_id', '=', input.locationId)
+        .executeTakeFirstOrThrow();
+      // Same source-printer-before-job lock order as claim().
+      await trx
+        .selectFrom('printers')
+        .select('id')
+        .where('id', '=', observed.printer_id)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      const job = await trx
+        .selectFrom('print_jobs')
+        .selectAll()
+        .where('id', '=', input.jobId)
+        .where('location_id', '=', input.locationId)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      const prior = await trx
+        .selectFrom('audit_logs')
+        .select(['reason', 'device_id', 'actor_employee_id'])
+        .where('location_id', '=', input.locationId)
+        .where('action', '=', 'PRINT_REROUTED')
+        .where('target_id', '=', job.id)
+        .where('request_id', '=', input.key)
+        .executeTakeFirst();
+      if (prior) {
+        if (
+          prior.reason !== input.reason ||
+          prior.device_id !== input.actor.deviceId ||
+          prior.actor_employee_id !== input.actor.employeeId
+        )
+          throw new Error('Reroute idempotency conflict');
+        return;
+      }
+      if (job.printer_id !== observed.printer_id || job.status !== 'QUEUED')
+        throw new Error('Only queued jobs can be rerouted; reload status');
+      if (!job.ticket_id) throw new Error('No station backup for this job');
+      const station = await trx
+        .selectFrom('production_tickets')
+        .innerJoin('kitchen_stations', 'kitchen_stations.id', 'production_tickets.station_id')
+        .select('backup_printer_id')
+        .where('production_tickets.id', '=', job.ticket_id)
+        .executeTakeFirstOrThrow();
+      if (!station.backup_printer_id || station.backup_printer_id === job.printer_id)
+        throw new Error('No different configured backup');
+      const backup = await trx
+        .selectFrom('printers')
+        .selectAll()
+        .where('id', '=', station.backup_printer_id)
+        .where('location_id', '=', input.locationId)
+        .where('enabled', '=', true)
+        .executeTakeFirstOrThrow();
+      const original = job.document as TicketDocument;
+      validateDocument(original);
+      const document: TicketDocument = { ...original, columns: backup.columns, lines: [] };
+      for (const line of original.lines) {
+        const indent = /^ +/.exec(line.text)?.[0] ?? '';
+        appendText(document, line.text, line, indent);
+      }
+      validateDocument(document);
+      await trx
+        .updateTable('print_jobs')
+        .set({
+          printer_id: backup.id,
+          document: JSON.stringify(document),
+          available_at: input.now,
+          updated_at: input.now,
+          last_error: null,
+        })
+        .where('id', '=', job.id)
+        .execute();
+      await trx
+        .insertInto('audit_logs')
+        .values({
+          id: input.auditId,
+          location_id: input.locationId,
+          occurred_at: input.now,
+          actor_employee_id: input.actor.employeeId,
+          device_id: input.actor.deviceId,
+          action: 'PRINT_REROUTED',
+          target_type: 'print_job',
+          target_id: job.id,
+          reason: input.reason,
+          details: JSON.stringify({ fromPrinterId: job.printer_id, toPrinterId: backup.id }),
+          request_id: input.key,
+        })
+        .execute();
+    });
+  }
   async enqueue(input: EnqueuePrintJob, executor: Executor = this.db): Promise<string> {
     const document = JSON.stringify(input.document);
     const row = await executor
