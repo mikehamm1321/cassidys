@@ -81,3 +81,25 @@ export function inDateRange(date: string, startDate?: string, endDate?: string):
 export function onDay(day: DayOfWeek, days?: readonly DayOfWeek[]): boolean {
   return days === undefined || days.length === 0 || days.includes(day);
 }
+
+const DAY_ORDER: DayOfWeek[] = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+
+export function previousDay(day: DayOfWeek): DayOfWeek {
+  return DAY_ORDER[(DAY_ORDER.indexOf(day) + 6) % 7] ?? day;
+}
+
+/**
+ * Is the local moment inside a rule's days × time window? A window that
+ * runs past midnight (22:00–02:00 on FRI/SAT) also covers the small hours
+ * of the following day (Sunday 01:30), which is how pizza places think.
+ */
+export function inDailyWindow(
+  local: LocalParts,
+  days?: readonly DayOfWeek[],
+  start?: string,
+  end?: string,
+): boolean {
+  if (onDay(local.day, days) && inTimeWindow(local.time, start, end)) return true;
+  const overnight = start !== undefined && end !== undefined && end < start;
+  return overnight && onDay(previousDay(local.day), days) && local.time < end;
+}

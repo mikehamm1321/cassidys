@@ -10,7 +10,7 @@ import { applyDiscountToLines } from './discounts';
 import type { ErrorCollector } from './errors';
 import type { MenuIndex } from './menu-index';
 import { PORTION_TWELFTHS } from './portions';
-import { inTimeWindow, localParts, onDay } from './time';
+import { inDailyWindow, localParts } from './time';
 import type { ResolvedLine } from './validate';
 
 type Slot = MenuCombo['slots'][number];
@@ -79,10 +79,7 @@ export function validateCombos(
       });
       continue;
     }
-    if (
-      !onDay(local.day, combo.days) ||
-      !inTimeWindow(local.time, combo.startTime, combo.endTime)
-    ) {
+    if (!inDailyWindow(local, combo.days, combo.startTime, combo.endTime)) {
       once(key, 'window', `${combo.name} is only offered ${describeWindow(combo)}`, {
         path,
         lineId: r.lineId,
@@ -272,10 +269,7 @@ export function suggestCombos(
   for (const combo of index.menu.combos) {
     if (!combo.active || !combo.autoSuggest) continue;
     if (combo.channels !== undefined && !combo.channels.includes(ctx.channel)) continue;
-    if (
-      !onDay(local.day, combo.days) ||
-      !inTimeWindow(local.time, combo.startTime, combo.endTime)
-    ) {
+    if (!inDailyWindow(local, combo.days, combo.startTime, combo.endTime)) {
       continue;
     }
     const used = new Set<string>();

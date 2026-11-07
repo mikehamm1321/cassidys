@@ -268,6 +268,8 @@ export const DeliverySchema = z.object({
   zones: z.array(DeliveryZoneSchema).default([]),
   /** Q-06. */
   feeTaxable: z.boolean().default(false),
+  /** Tax category for a taxable delivery fee; defaults to the first tax category. */
+  taxCategoryId: MenuIdSchema.optional(),
 });
 
 /** Owner-dependent pricing policies (BLUEPRINT §9.3–9.8). Defaults are placeholders. */
@@ -349,6 +351,9 @@ export const MenuDocumentSchema = z
     uniq(doc.coupons, 'coupons');
     uniq(doc.priceRules, 'priceRules');
     uniq(doc.delivery.zones, 'delivery.zones');
+    if (doc.delivery.taxCategoryId !== undefined && !taxIds.has(doc.delivery.taxCategoryId)) {
+      issue(['delivery', 'taxCategoryId'], `unknown tax category "${doc.delivery.taxCategoryId}"`);
+    }
 
     const sizeKeys = new Set<string>();
     const variantsByItem = new Map<string, Set<string>>();

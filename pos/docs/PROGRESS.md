@@ -6,7 +6,7 @@
 
 ## Current state
 - **Current milestone:** M2 (menu, pricing engine, menu admin). M1 done and signed off. M0 waits on owner input.
-- **Current task:** M2-T10 price books, time rules, store hours and availability (STORE_CLOSED; price-rule overrides at local day/time). Then T11 fees+tax (delivery fee by zone, waive on FREE_DELIVERY, feeTaxable, service fee), T12 fixture runner, T13 fixtures (worker cards by area), T14 property tests, T15 endpoints, T16 admin UI (worker), T17 owner verification, T18 spec.
+- **Current task:** M2-T12 golden-fixture runner (tests/pricing: JSON fixtures with status placeholder|verified, runner + report), then T13 ≥200 fixtures via worker cards by area (portions/actions · specialties/subs · half-and-half · combos/coupons · time rules/fees/tax), T14 property tests, T15 endpoints (GET /v1/menu, POST /v1/orders/quote), T16 admin UI (worker), T17 owner verification, T18 spec.
 - **Last session:** 2026-11-07 (session 3, in progress) — M2-T01 menu document contract + MenuStore (ADR-0010), M2-T02 placeholder menu (worker), M2-T03 engine core, M2-T04/T05 portions and actions. Owner opted out of milestone sign-offs.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-25 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). M2-T17 (verified fixtures) needs answers.
 - **Verified green at HEAD:** `pnpm check` (pricing 25, contracts 10, testing 42, database 25, api 32; boundaries 18/18), `pnpm format:check`, pre-commit secret scan.
@@ -16,7 +16,7 @@
 |---|---|---|
 | M0 | in progress (T01–T03 done; rest needs owner input/hardware) | — |
 | M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
-| M2 | in progress (T01–T09 done) | — |
+| M2 | in progress (T01–T11 done; engine feature-complete pending fixtures and endpoints) | — |
 | M3 | not started | — |
 | M4 | not started | — |
 | M5 | not started | — |
@@ -67,8 +67,8 @@
 - [x] M2-T07 — Half-and-half with policy HIGHER_HALF/AVERAGE/SUM_OF_HALVES (Q-03)
 - [x] M2-T08 — Combos with slots, eligibility, upgrades; qualification suggestions
 - [x] M2-T09 — Discounts/coupons engine with eligibility, exclusions, stacking policy (Q-05), BOGO, thresholds
-- [ ] M2-T10 — Price books + time/channel rules; store hours & availability (86)
-- [ ] M2-T11 — Fees (delivery fee placeholder) and tax categories, per-category rounding, delivery-fee taxability flag (Q-06)
+- [x] M2-T10 — Price books + time/channel rules; store hours & availability (86)
+- [x] M2-T11 — Fees (delivery fee placeholder) and tax categories, per-category rounding, delivery-fee taxability flag (Q-06)
 - [ ] M2-T12 — Golden-fixture runner + fixture authoring helper + report (counts by status)
 - [ ] M2-T13 — Grow to **≥200 fixtures** covering every rule and interaction
 - [ ] M2-T14 — Property-based tests (fast-check): totals = sum of parts, non-negative, determinism, order-independence of modifier input

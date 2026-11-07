@@ -27,6 +27,7 @@ function menu(policies: Partial<Policies> = {}): MenuDocument {
     })
     .item('garlic_knots', { name: 'Garlic Knots', categoryId: 'sides', prices: { regular: 599 } })
     .item('soda_2l', { name: '2-Liter Soda', categoryId: 'drinks', prices: { regular: 349 } })
+    .zone('zone_a', 300)
     .combo('family_deal', 2499, [
       {
         id: 'pizza',
@@ -242,7 +243,11 @@ describe('coupons (M2-T09)', () => {
   });
 
   it('FREE_DELIVERY is recorded for the fee stage and needs a delivery order', () => {
-    const delivery = PricingContextSchema.parse({ ...saturday, fulfillmentType: 'DELIVERY' });
+    const delivery = PricingContextSchema.parse({
+      ...saturday,
+      fulfillmentType: 'DELIVERY',
+      deliveryZoneId: 'zone_a',
+    });
     const r = ok(quote([LARGE], ['FREEDELIV'], { ctx: delivery }));
     expect(r.adjustments[0]).toMatchObject({ code: 'FREEDELIV', cents: 0 });
     expect(errs(quote([LARGE], ['FREEDELIV']))).toEqual([

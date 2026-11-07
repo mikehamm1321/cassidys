@@ -1,7 +1,6 @@
 import type {
   Adjustment,
   Cart,
-  Fee,
   MenuDocument,
   PricingContext,
   QuoteResult,
@@ -12,7 +11,9 @@ import { applyCoupons } from './coupons';
 import { ErrorCollector } from './errors';
 import { priceLine, subtotalOf } from './lines';
 import { indexMenu } from './menu-index';
+import { activePriceOverrides, computeFees, describeHours, isStoreOpen } from './rules';
 import { computeTaxes } from './tax';
+import { localParts } from './time';
 import { validateCart } from './validate';
 
 /**
@@ -20,26 +21,36 @@ import { validateCart } from './validate';
  * Pure and deterministic: same (cart, menu, context) → same result. No IO,
  * no clock (time comes in as `ctx.at`), no randomness.
  *
- * Order of operations (§9.2) — stages not yet implemented are marked:
- *  1. validate            ✓
- *  2. base variant price  ✓            — time-based price rules: M2-T10
- *  3. modifiers           ✓ portions, actions, specialties, half-and-half
- *  4. extended = unit × quantity ✓
- *  5. combos              ✓
- *  6. discounts/coupons   ✓ automatic deals, codes, manual (stacking per Q-05)
- *  7. fees                M2-T11
- *  8. tax                 ✓ per category, half-up, on post-discount taxable
+ * Order of operations (§9.2):
+ *  1. validate (structure, availability, hours, channel, selection rules)
+ *  2. base variant price, with active time-based price rules
+ *  3. modifiers: portions, actions, specialties, half-and-half
+ *  4. extended = unit × quantity
+ *  5. combos
+ *  6. discounts: automatic deals, coupon codes, manual (stacking per Q-05)
+ *  7. fees: delivery by zone (waivable), service fee
+ *  8. tax per category, half-up, on the post-discount taxable base
  *  9. tips are not pricing
  */
 export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): QuoteResult {
   const index = indexMenu(menu);
   const errors = new ErrorCollector();
+  const local = localParts(ctx.at, ctx.timeZone);
+
+  if (!isStoreOpen(menu.hours, local)) {
+    errors.add(
+      'STORE_CLOSED',
+      `The store is ${describeHours(menu.hours, local.day)}; it is ${local.time} now`,
+      { path: 'context.at' },
+    );
+  }
 
   const resolved = validateCart(cart, ctx, index, errors);
   const comboGroups = validateCombos(resolved, ctx, index, errors);
   if (errors.hasErrors) return { ok: false, errors: errors.errors };
 
-  const lines = resolved.map((r) => priceLine(r, index));
+  const overrides = activePriceOverrides(menu, ctx, local);
+  const lines = resolved.map((r) => priceLine(r, index, overrides));
   const subtotal = subtotalOf(lines);
 
   const adjustments: Adjustment[] = [];
@@ -49,17 +60,18 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
   warnings.push(...combos.warnings);
 
   const coupons = applyCoupons(cart, resolved, lines, index, ctx, errors);
-  // Length check, not the getter: TS narrowed hasErrors to false after the early return above.
-  if (errors.errors.length > 0) return { ok: false, errors: errors.errors };
   adjustments.push(...coupons.adjustments);
   warnings.push(...coupons.warnings);
+
+  const fees = computeFees(menu, ctx, lines, adjustments, coupons.waiveDeliveryFee, errors);
+  // Length check, not the getter: TS narrowed hasErrors to false after the early return above.
+  if (errors.errors.length > 0) return { ok: false, errors: errors.errors };
 
   const discount: Cents = adjustments.reduce<Cents>(
     (acc, a) => (a.cents < 0 ? add(acc, cents(-a.cents)) : acc),
     cents(0),
   );
-  const fees: Fee[] = [];
-  const feeTotal: Cents = cents(0);
+  const feeTotal: Cents = fees.reduce<Cents>((acc, f) => add(acc, cents(f.cents)), cents(0));
   const { taxes, taxCents } = computeTaxes(lines, fees, index);
   const total = add(add(subtract(subtotal, discount), feeTotal), taxCents);
 
@@ -78,10 +90,14 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
     }
   }
   for (const a of adjustments) {
-    const sign = a.cents < 0 ? '−' : '+';
-    explanation.push(`${a.label} ${sign}${formatCents(cents(Math.abs(a.cents)))}`);
+    const amount =
+      a.cents === 0 ? '' : ` ${a.cents < 0 ? '−' : '+'}${formatCents(cents(Math.abs(a.cents)))}`;
+    explanation.push(`${a.label}${amount}`);
   }
   explanation.push(`Subtotal ${formatCents(subtract(subtotal, discount))}`);
+  for (const f of fees) {
+    explanation.push(`${f.label} ${formatCents(cents(f.cents))}`);
+  }
   for (const t of taxes) {
     if (t.rateBps > 0) {
       const name = index.taxCategories.get(t.taxCategoryId)?.name ?? t.taxCategoryId;

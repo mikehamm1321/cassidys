@@ -24,6 +24,7 @@ import {
   actionEffect,
   portionPrice,
 } from './portions';
+import { overrideKey, type PriceOverrides } from './rules';
 import { tierRank, type ResolvedHalf, type ResolvedLine, type SelectionsByGroup } from './validate';
 
 /** Accumulates the pieces of one priced line. */
@@ -40,7 +41,11 @@ interface LineAccumulator {
  * (they print on the ticket and may cost money, e.g. deep dish). Discounts
  * and tax are filled in by later stages.
  */
-export function priceLine(resolved: ResolvedLine, index: MenuIndex): PricedLine {
+export function priceLine(
+  resolved: ResolvedLine,
+  index: MenuIndex,
+  overrides: PriceOverrides = new Map(),
+): PricedLine {
   const { item, variant, line, lineId } = resolved;
   const acc: LineAccumulator = { components: [], kitchen: [], toppingTwelfths: 0 };
 
@@ -48,10 +53,11 @@ export function priceLine(resolved: ResolvedLine, index: MenuIndex): PricedLine 
   let kitchenName = `${variant.name} ${item.name}`;
 
   if (resolved.halves === undefined) {
+    const override = overrides.get(overrideKey(item.id, variant.id));
     acc.components.push({
       kind: 'BASE',
-      label: `${item.name} (${variant.name})`,
-      cents: variant.priceCents,
+      label: `${item.name} (${variant.name})${override === undefined ? '' : `, ${override.ruleName}`}`,
+      cents: override?.priceCents ?? variant.priceCents,
     });
     priceScope(
       {
@@ -70,7 +76,7 @@ export function priceLine(resolved: ResolvedLine, index: MenuIndex): PricedLine 
     const { LEFT, RIGHT } = resolved.halves;
     itemName = `½ ${LEFT.item.name} / ½ ${RIGHT.item.name}`;
     kitchenName = `${variant.name} ${itemName}`;
-    acc.components.push(halfAndHalfBase(LEFT, RIGHT, variant.name, index.menu.policies));
+    acc.components.push(halfAndHalfBase(LEFT, RIGHT, variant.name, index.menu.policies, overrides));
 
     // Whole-pizza choices (crust, sauce, bake…) come from the line item's non-portionable
     // groups, with defaults. Whole toppings are split into the two halves so each half
@@ -160,9 +166,12 @@ function halfAndHalfBase(
   right: ResolvedHalf,
   sizeName: string,
   policies: MenuPolicies,
+  overrides: PriceOverrides,
 ): PriceComponent {
-  const l = cents(left.variant.priceCents);
-  const r = cents(right.variant.priceCents);
+  const basePrice = (h: ResolvedHalf): Cents =>
+    cents(overrides.get(overrideKey(h.item.id, h.variant.id))?.priceCents ?? h.variant.priceCents);
+  const l = basePrice(left);
+  const r = basePrice(right);
   const name = `½ ${left.item.name} / ½ ${right.item.name} (${sizeName}`;
   switch (policies.halfAndHalfPricing) {
     case 'HIGHER_HALF':

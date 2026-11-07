@@ -10,7 +10,7 @@ import { allocate, cents, negate, percentOf, type Cents } from '@cassidys/domain
 import { applyDiscountToLines } from './discounts';
 import { similarNames, type ErrorCollector } from './errors';
 import type { MenuIndex } from './menu-index';
-import { inTimeWindow, localParts, onDay } from './time';
+import { inDailyWindow, localParts } from './time';
 import type { ResolvedLine } from './validate';
 
 export interface CouponStageResult {
@@ -70,9 +70,8 @@ export function applyCoupons(
     ) {
       return `${coupon.code} is only for ${coupon.fulfillmentTypes.map((f) => f.toLowerCase().replace('_', '-')).join(' or ')} orders`;
     }
-    if (!onDay(local.day, coupon.days)) return `${coupon.code} is not valid on ${local.day}`;
-    if (!inTimeWindow(local.time, coupon.startTime, coupon.endTime)) {
-      return `${coupon.code} is only valid ${coupon.startTime ?? ''}–${coupon.endTime ?? ''}`;
+    if (!inDailyWindow(local, coupon.days, coupon.startTime, coupon.endTime)) {
+      return `${coupon.code} is not valid on ${local.day} at ${local.time}`;
     }
     if (coupon.firstOrderOnly && !ctx.isFirstOrder)
       return `${coupon.code} is for first orders only`;
