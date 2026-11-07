@@ -369,6 +369,43 @@ describe('order type', () => {
   });
 });
 
+describe('open orders board (M3-T14)', () => {
+  it('opens from the header button or F9, lists the hub orders, and F9 or Esc returns', async () => {
+    hub.on('GET', '/v1/orders', {
+      status: 200,
+      body: {
+        orders: [
+          {
+            id: ORDER_ID,
+            revision: 3,
+            channel: 'COUNTER',
+            fulfillmentStatus: 'READY',
+            paymentStatus: 'UNPAID',
+            displayNumber: 21,
+            businessDate: '2026-11-07',
+            createdAt: '2026-11-07T18:00:00.000Z',
+            updatedAt: '2026-11-07T18:05:00.000Z',
+            fulfillmentType: 'PICKUP',
+            scheduledAt: null,
+            totalCents: 3763,
+            lineCount: 1,
+          },
+        ],
+      },
+    });
+    await signIn();
+    fireEvent.click(screen.getByRole('button', { name: /Orders/ }));
+    await screen.findByRole('heading', { name: 'Open orders' });
+    expect(await screen.findByRole('button', { name: /Order #21, Pickup, Ready/ })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'F9' });
+    await screen.findByRole('heading', { name: 'What kind of order?' });
+    fireEvent.keyDown(window, { key: 'F9' });
+    await screen.findByRole('heading', { name: 'Open orders' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await screen.findByRole('heading', { name: 'What kind of order?' });
+  });
+});
+
 describe('pizza builder over the shell', () => {
   it('is cancelled by the idle lock and does not reappear over the next order', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

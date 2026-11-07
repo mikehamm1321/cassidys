@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Tile, TileGrid, useToast } from '@cassidys/ui';
+import { Button, Tile, TileGrid, useToast } from '@cassidys/ui';
 import { ApiError, describeError, type FulfillmentInput } from '../api';
 import type { LocalOrder } from '../outbox/types';
 import type { OrderClient } from '../sync/orderClient';
@@ -26,6 +26,8 @@ const CHOICES: readonly ChoiceSpec[] = [
 export interface OrderTypeScreenProps {
   client: OrderClient;
   onCreated: (order: LocalOrder) => void;
+  /** The open orders board (M3-T14). */
+  onOpenBoard?: (() => void) | undefined;
 }
 
 /**
@@ -34,7 +36,7 @@ export interface OrderTypeScreenProps {
  * draft starts on this terminal and its create call waits in the outbox
  * (M3-T13); the shell's banner says so.
  */
-export function OrderTypeScreen({ client, onCreated }: OrderTypeScreenProps) {
+export function OrderTypeScreen({ client, onCreated, onOpenBoard }: OrderTypeScreenProps) {
   const toast = useToast();
   const [sheet, setSheet] = useState<'table' | 'schedule' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -122,6 +124,13 @@ export function OrderTypeScreen({ client, onCreated }: OrderTypeScreenProps) {
           />
         ))}
       </TileGrid>
+      {onOpenBoard !== undefined && (
+        <p className="pos-order-type-more">
+          <Button variant="secondary" shortcut="F9" onClick={onOpenBoard}>
+            Open orders
+          </Button>
+        </p>
+      )}
       <TableNumberSheet
         open={sheet === 'table'}
         busy={busy}

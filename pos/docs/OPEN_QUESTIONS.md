@@ -44,4 +44,5 @@
 | ID | Note | Revisit when |
 |---|---|---|
 | T-01 | TypeScript pinned to 6.x (ADR-0007). TypeScript 7 (native compiler) is npm `latest` but `typescript-eslint` supports `<6.1`. | typescript-eslint publishes TS 7 support |
+| T-03 | Two hub processes on one database split realtime delivery: each runs the outbox pump, each claims some events, and only the one terminals are connected to can deliver. Seen in dev on 2026-11-07 (a stale `pnpm start` from the previous evening). Needs a single-instance guarantee for the pump (advisory lock per location) or fan-out through LISTEN/NOTIFY before the pilot; also a dev check that kills or refuses a second hub on the same DATABASE_URL. | M10 hardening (BLUEPRINT §4 principle 6); earlier if a second KDS/board shows stale orders |
 | T-02 | No PostgreSQL on the dev machine: M1-T04 integration tests, M1-T09, T10, T14 wait on Docker Desktop or a native Postgres 17 install (owner choice). | Resolved 2026-11-07: Docker Desktop + infra/local compose |

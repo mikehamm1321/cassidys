@@ -1,0 +1,362 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type {
+  FulfillmentAction,
+  FulfillmentStatus,
+  FulfillmentType,
+  OrderSnapshot,
+  OrderSummary,
+} from '@cassidys/contracts';
+import { Button, Sheet, useToast } from '@cassidys/ui';
+import { ApiError, describeError, fulfillmentAction, getOrder, listOrders } from '../api';
+import { money } from '../order/menuView';
+import { kitchenText } from '../order/ticketView';
+import type { LocalOrder } from '../outbox/types';
+import { localFromSnapshot } from '../sync';
+import { STATUS_LABEL, TYPE_LABEL, boardActions } from './actions';
+
+type StatusFilter = 'OPEN' | 'DRAFTS' | 'READY' | 'DONE' | 'CANCELLED' | 'ALL';
+type TypeFilter = 'ALL' | FulfillmentType;
+type TimeFilter = 'ALL' | 'NOW' | 'LATER';
+
+const STATUS_FILTERS: readonly {
+  id: StatusFilter;
+  label: string;
+  statuses: readonly FulfillmentStatus[];
+}[] = [
+  {
+    id: 'OPEN',
+    label: 'Open',
+    statuses: ['ACCEPTED', 'IN_PRODUCTION', 'READY', 'OUT_FOR_DELIVERY'],
+  },
+  { id: 'READY', label: 'Ready', statuses: ['READY'] },
+  { id: 'DRAFTS', label: 'Drafts', statuses: ['DRAFT'] },
+  { id: 'DONE', label: 'Done', statuses: ['PICKED_UP', 'SERVED', 'DELIVERED', 'COMPLETED'] },
+  { id: 'CANCELLED', label: 'Cancelled', statuses: ['CANCELLED'] },
+  { id: 'ALL', label: 'All', statuses: [] },
+];
+const TYPE_FILTERS: readonly { id: TypeFilter; label: string }[] = [
+  { id: 'ALL', label: 'All types' },
+  { id: 'DELIVERY', label: 'Delivery' },
+  { id: 'PICKUP', label: 'Pickup' },
+  { id: 'DINE_IN', label: 'Dine-in' },
+  { id: 'CATERING', label: 'Catering' },
+];
+const TIME_FILTERS: readonly { id: TimeFilter; label: string }[] = [
+  { id: 'ALL', label: 'Any time' },
+  { id: 'NOW', label: 'Now' },
+  { id: 'LATER', label: 'Scheduled' },
+];
+
+const clock = (iso: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ''
+    : d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+};
+const number = (n: number | null): string => (n === null ? '—' : `#${String(n)}`);
+
+interface Detail {
+  summary: OrderSummary;
+  snapshot?: OrderSnapshot;
+  busy: boolean;
+}
+
+/** Safety net under the realtime feed: a missed event costs at most this long. */
+export const BOARD_POLL_MS = 30_000;
+
+export interface OrdersBoardProps {
+  /** Bump to refetch (the shell does on every realtime order event). */
+  refreshKey: number;
+  /** Fallback refetch interval; tests shorten it. */
+  pollMs?: number | undefined;
+  /** A draft tapped on the board opens in the order screen. */
+  onOpenDraft: (order: LocalOrder) => void;
+  onBack: () => void;
+}
+
+/**
+ * Open orders board (M3-T14): every order of this location from GET
+ * /v1/orders, filtered by status group, type and time, kept fresh by the
+ * realtime feed. Tapping an order shows its lines and the next lifecycle
+ * steps the hub allows (`boardActions`); the hub still enforces every step.
+ * Drafts open in the order screen; editing a sent order is M3-T11.
+ */
+export function OrdersBoard({
+  refreshKey,
+  pollMs = BOARD_POLL_MS,
+  onOpenDraft,
+  onBack,
+}: OrdersBoardProps) {
+  const toast = useToast();
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('OPEN');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
+  const [timeFilter, setTimeFilter] = useState<TimeFilter>('ALL');
+  const [orders, setOrders] = useState<OrderSummary[] | undefined>(undefined);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [detail, setDetail] = useState<Detail | null>(null);
+
+  const statuses = useMemo(
+    () => STATUS_FILTERS.find((f) => f.id === statusFilter)?.statuses ?? [],
+    [statusFilter],
+  );
+  const load = useCallback(async () => {
+    try {
+      setOrders(await listOrders({ statuses, limit: 200 }));
+      setError(undefined);
+    } catch (e) {
+      setError(describeError(e));
+    }
+  }, [statuses]);
+  useEffect(() => {
+    void load();
+  }, [load, refreshKey]);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      void load();
+    }, pollMs);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [load, pollMs]);
+
+  const visible = useMemo(
+    () =>
+      (orders ?? []).filter(
+        (o) =>
+          (typeFilter === 'ALL' || o.fulfillmentType === typeFilter) &&
+          (timeFilter === 'ALL' ||
+            (timeFilter === 'NOW' ? o.scheduledAt === null : o.scheduledAt !== null)),
+      ),
+    [orders, typeFilter, timeFilter],
+  );
+
+  const open = async (summary: OrderSummary) => {
+    setDetail({ summary, busy: true });
+    try {
+      const snapshot = await getOrder(summary.id);
+      setDetail({ summary, snapshot, busy: false });
+    } catch (e) {
+      setDetail(null);
+      toast.show({ kind: 'error', title: 'Could not open the order', message: describeError(e) });
+    }
+  };
+
+  const act = async (snapshot: OrderSnapshot, action: FulfillmentAction, label: string) => {
+    setDetail((d) => (d === null ? d : { ...d, busy: true }));
+    try {
+      const next = await fulfillmentAction(snapshot.id, snapshot.revision, action);
+      setDetail((d) => (d === null ? d : { ...d, snapshot: next, busy: false }));
+      toast.show({ kind: 'success', title: `Order ${number(next.displayNumber)}: ${label}` });
+      void load();
+    } catch (e) {
+      // A stale revision means another terminal moved it: show the fresh state, keep the sheet.
+      const fresh =
+        e instanceof ApiError && e.status === 409
+          ? await getOrder(snapshot.id).catch(() => undefined)
+          : undefined;
+      setDetail((d) =>
+        d === null ? d : { ...d, busy: false, ...(fresh === undefined ? {} : { snapshot: fresh }) },
+      );
+      toast.show({
+        kind: 'error',
+        title: `Could not mark the order ${label.toLowerCase()}`,
+        message: describeError(e),
+      });
+    }
+  };
+
+  // Esc goes back to the order-type screen when no sheet is open (BLUEPRINT §13.4).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (detail !== null) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onBack();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [detail, onBack]);
+
+  const chips = <T extends string>(
+    label: string,
+    options: readonly { id: T; label: string }[],
+    value: T,
+    pick: (id: T) => void,
+  ) => (
+    <div className="pos-chips" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          className="pos-chip ui-target"
+          aria-pressed={o.id === value}
+          onClick={() => {
+            pick(o.id);
+          }}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  const snapshot = detail?.snapshot;
+  return (
+    <section className="pos-screen pos-board" aria-labelledby="pos-board-title">
+      <header className="pos-board-head">
+        <h1 id="pos-board-title" className="pos-title">
+          Open orders
+        </h1>
+        <Button variant="secondary" shortcut="Esc" onClick={onBack}>
+          New order
+        </Button>
+      </header>
+      <div className="pos-board-filters">
+        {chips('Status', STATUS_FILTERS, statusFilter, setStatusFilter)}
+        {chips('Type', TYPE_FILTERS, typeFilter, setTypeFilter)}
+        {chips('Time', TIME_FILTERS, timeFilter, setTimeFilter)}
+      </div>
+      {error !== undefined && (
+        <p className="pos-banner pos-banner-warning" role="alert">
+          Could not load orders from the hub: {error}{' '}
+          <Button
+            variant="secondary"
+            onClick={() => {
+              void load();
+            }}
+          >
+            Try again
+          </Button>
+        </p>
+      )}
+      {orders === undefined && error === undefined && (
+        <p className="pos-muted" role="status">
+          Loading orders…
+        </p>
+      )}
+      {orders !== undefined && visible.length === 0 && (
+        <p className="pos-muted">No orders match.</p>
+      )}
+      <ol className="pos-board-list" aria-label="Orders">
+        {visible.map((o) => (
+          <li key={o.id}>
+            <button
+              type="button"
+              className="pos-board-row ui-target"
+              aria-label={`Order ${number(o.displayNumber)}, ${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${money(o.totalCents)}`}
+              onClick={() => {
+                void open(o);
+              }}
+            >
+              <span className="pos-board-number">{number(o.displayNumber)}</span>
+              <span className="pos-board-type">{TYPE_LABEL[o.fulfillmentType]}</span>
+              <span className={`pos-board-status pos-status-${o.fulfillmentStatus.toLowerCase()}`}>
+                {STATUS_LABEL[o.fulfillmentStatus]}
+              </span>
+              <span className="pos-board-time">
+                {o.scheduledAt === null ? clock(o.updatedAt) : `for ${clock(o.scheduledAt)}`}
+              </span>
+              <span className="pos-board-lines">
+                {o.lineCount} {o.lineCount === 1 ? 'item' : 'items'}
+              </span>
+              <span className="pos-board-total">{money(o.totalCents)}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+
+      {detail !== null && (
+        <Sheet
+          open
+          side="right"
+          onClose={() => {
+            setDetail(null);
+          }}
+          title={`Order ${number(detail.summary.displayNumber)} · ${TYPE_LABEL[detail.summary.fulfillmentType]}`}
+          actions={
+            <>
+              {snapshot?.fulfillmentStatus === 'DRAFT' && (
+                <Button
+                  size="lg"
+                  variant="secondary"
+                  onClick={() => {
+                    setDetail(null);
+                    onOpenDraft(localFromSnapshot(snapshot));
+                  }}
+                >
+                  Open draft
+                </Button>
+              )}
+              {snapshot !== undefined &&
+                boardActions(snapshot.fulfillmentStatus, snapshot.fulfillment.type).map((step) => (
+                  <Button
+                    key={step.action}
+                    size="lg"
+                    variant={step.action === 'COMPLETED' ? 'secondary' : 'primary'}
+                    disabled={detail.busy}
+                    onClick={() => {
+                      void act(snapshot, step.action, step.label);
+                    }}
+                  >
+                    {step.label}
+                  </Button>
+                ))}
+              <Button
+                size="lg"
+                variant="ghost"
+                onClick={() => {
+                  setDetail(null);
+                }}
+              >
+                Close
+              </Button>
+            </>
+          }
+        >
+          {snapshot === undefined ? (
+            <p className="pos-muted" role="status">
+              Loading…
+            </p>
+          ) : (
+            <>
+              <p className="pos-board-detail-status">
+                <strong>{STATUS_LABEL[snapshot.fulfillmentStatus]}</strong>
+                {snapshot.fulfillment.scheduledAt !== undefined && (
+                  <span> · scheduled for {clock(snapshot.fulfillment.scheduledAt)}</span>
+                )}
+                {snapshot.fulfillment.tableNumber !== undefined && (
+                  <span> · table {snapshot.fulfillment.tableNumber}</span>
+                )}
+                {snapshot.fulfillment.note !== undefined && (
+                  <span> · {snapshot.fulfillment.note}</span>
+                )}
+              </p>
+              <ul className="pos-board-detail-lines">
+                {snapshot.quote.lines.map((line) => (
+                  <li key={line.lineId}>
+                    <span>
+                      {line.quantity} × {line.kitchen.name}
+                      {line.kitchen.modifiers.length > 0 && <small>{kitchenText(line)}</small>}
+                    </span>
+                    <span>{money(line.extendedCents)}</span>
+                  </li>
+                ))}
+              </ul>
+              <dl className="pos-facts">
+                <dt>Subtotal</dt>
+                <dd>{money(snapshot.quote.subtotalCents - snapshot.quote.discountCents)}</dd>
+                <dt>Tax</dt>
+                <dd>{money(snapshot.quote.taxCents)}</dd>
+                <dt>Total</dt>
+                <dd>{money(snapshot.quote.totalCents)}</dd>
+              </dl>
+            </>
+          )}
+        </Sheet>
+      )}
+    </section>
+  );
+}

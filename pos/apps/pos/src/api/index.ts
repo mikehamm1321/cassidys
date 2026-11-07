@@ -21,12 +21,22 @@ export {
   cancelOrder,
   createDraftOrder,
   fireOrder,
+  fulfillmentAction,
   getOrder,
+  listOrders,
   quoteCart,
   reviseOrder,
   submitOrder,
 } from './orders';
-export type { FulfillmentInput, FulfillmentType, OrderSnapshot } from './orders';
+export type {
+  FulfillmentAction,
+  FulfillmentInput,
+  FulfillmentStatus,
+  FulfillmentType,
+  ListOrdersOptions,
+  OrderSnapshot,
+  OrderSummary,
+} from './orders';
 export { getPublishedMenu } from './menu';
 export type { PublishedMenu } from './menu';
 export { openOrdersFeed } from './realtime';

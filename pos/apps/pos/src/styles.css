@@ -355,3 +355,93 @@ code {
   font-weight: 400;
   color: var(--ui-warning);
 }
+
+/* Open orders board (M3-T14). */
+.pos-board {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.pos-board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pos-board-filters {
+  display: grid;
+  gap: 8px;
+}
+.pos-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pos-chip {
+  border: 1px solid var(--ui-border, #c9c4bc);
+  border-radius: 999px;
+  background: var(--ui-surface, #fff);
+  padding: 0 16px;
+  font: inherit;
+  cursor: pointer;
+}
+.pos-chip[aria-pressed='true'] {
+  background: var(--ui-ink, #1b1b1b);
+  color: var(--ui-surface, #fff);
+  border-color: var(--ui-ink, #1b1b1b);
+}
+.pos-board-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pos-board-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 4.5rem 6rem 1fr 6rem 5rem 6rem;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  border: 1px solid var(--ui-border, #c9c4bc);
+  border-radius: 12px;
+  background: var(--ui-surface, #fff);
+  padding: 0 16px;
+  font: inherit;
+  cursor: pointer;
+}
+.pos-board-number {
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+.pos-board-total {
+  text-align: right;
+  font-weight: 600;
+}
+.pos-status-ready {
+  color: var(--ui-success, #1f7a3a);
+  font-weight: 600;
+}
+.pos-status-in_production {
+  color: var(--ui-warning, #9a5b00);
+}
+.pos-board-detail-lines {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.pos-board-detail-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pos-board-detail-lines small {
+  display: block;
+  opacity: 0.75;
+}
+.pos-order-type-more {
+  margin-top: 16px;
+}

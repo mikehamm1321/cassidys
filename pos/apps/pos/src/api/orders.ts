@@ -1,13 +1,22 @@
 import type {
   Cart,
+  FulfillmentAction,
+  FulfillmentStatus,
   FulfillmentType,
   OrderEditEvent,
   OrderSnapshot,
+  OrderSummary,
   QuoteResult,
 } from '@cassidys/contracts';
 import { request } from './request';
 
-export type { FulfillmentType, OrderSnapshot } from '@cassidys/contracts';
+export type {
+  FulfillmentAction,
+  FulfillmentStatus,
+  FulfillmentType,
+  OrderSnapshot,
+  OrderSummary,
+} from '@cassidys/contracts';
 
 /** What the order-type screen sends; the hub fills in the rest of the fulfillment. */
 export interface FulfillmentInput {
@@ -56,12 +65,42 @@ export function submitOrder(id: string, expectedRevision: number): Promise<Order
   });
 }
 
-/** POST /v1/orders/:id/fulfillment: FIRE sends an accepted order to the kitchen. */
-export function fireOrder(id: string, expectedRevision: number): Promise<OrderSnapshot> {
+/** POST /v1/orders/:id/fulfillment: one lifecycle step (FIRE, READY, PICKED_UP, …); the hub enforces the machine. */
+export function fulfillmentAction(
+  id: string,
+  expectedRevision: number,
+  action: FulfillmentAction,
+): Promise<OrderSnapshot> {
   return request<OrderSnapshot>('POST', orderPath(id, '/fulfillment'), {
     idempotent: true,
-    body: { expectedRevision, action: 'FIRE' },
+    body: { expectedRevision, action },
   });
+}
+
+/** FIRE sends an accepted order to the kitchen. */
+export function fireOrder(id: string, expectedRevision: number): Promise<OrderSnapshot> {
+  return fulfillmentAction(id, expectedRevision, 'FIRE');
+}
+
+export interface ListOrdersOptions {
+  /** Empty or absent: every status. */
+  statuses?: readonly FulfillmentStatus[] | undefined;
+  limit?: number | undefined;
+}
+
+/** GET /v1/orders: this location's orders, newest change first (the open orders board, M3-T14). */
+export async function listOrders(options: ListOrdersOptions = {}): Promise<OrderSummary[]> {
+  const params = new URLSearchParams();
+  if (options.statuses !== undefined && options.statuses.length > 0) {
+    params.set('status', options.statuses.join(','));
+  }
+  if (options.limit !== undefined) params.set('limit', String(options.limit));
+  const query = params.toString();
+  const res = await request<{ orders: OrderSummary[] }>(
+    'GET',
+    query === '' ? '/v1/orders' : `/v1/orders?${query}`,
+  );
+  return res.orders;
 }
 
 /** POST /v1/orders/:id/cancel. Discarding a draft needs no special permission. */

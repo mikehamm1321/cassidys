@@ -1,0 +1,296 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { OrderSnapshot, OrderSummary } from '@cassidys/contracts';
+import { cassidysMenu } from '@cassidys/testing';
+import { ToastProvider } from '@cassidys/ui';
+import { OrdersBoard } from '../src/board/OrdersBoard';
+import { boardActions } from '../src/board/actions';
+import type { LocalOrder } from '../src/outbox/types';
+import { FakeHub, draftSnapshot, envelope, pricedLine } from './fake-hub';
+
+const menu = cassidysMenu('loc_hub');
+
+function summary(over: Partial<OrderSummary> & { id: string }): OrderSummary {
+  return {
+    revision: 3,
+    channel: 'COUNTER',
+    fulfillmentStatus: 'ACCEPTED',
+    paymentStatus: 'UNPAID',
+    displayNumber: 1,
+    businessDate: '2026-11-07',
+    createdAt: '2026-11-07T18:00:00.000Z',
+    updatedAt: '2026-11-07T18:05:00.000Z',
+    fulfillmentType: 'PICKUP',
+    scheduledAt: null,
+    totalCents: 987,
+    lineCount: 1,
+    ...over,
+  };
+}
+
+const READY = summary({
+  id: 'o-ready',
+  displayNumber: 12,
+  fulfillmentStatus: 'READY',
+  totalCents: 3763,
+});
+const DRAFT = summary({
+  id: 'o-draft',
+  displayNumber: null,
+  fulfillmentStatus: 'DRAFT',
+  totalCents: 0,
+});
+const DONE = summary({
+  id: 'o-done',
+  displayNumber: 9,
+  fulfillmentStatus: 'PICKED_UP',
+  totalCents: 800,
+});
+const ORDERS: OrderSummary[] = [
+  READY,
+  summary({
+    id: 'o-deliv',
+    displayNumber: 13,
+    fulfillmentType: 'DELIVERY',
+    fulfillmentStatus: 'IN_PRODUCTION',
+    totalCents: 2500,
+  }),
+  summary({
+    id: 'o-later',
+    displayNumber: 14,
+    fulfillmentStatus: 'ACCEPTED',
+    scheduledAt: '2026-11-07T23:30:00.000Z',
+    totalCents: 1500,
+  }),
+  DRAFT,
+  DONE,
+];
+
+/** A hub that filters the list by the `status` query the way the real one does. */
+function installList(hub: FakeHub, orders = ORDERS): void {
+  hub.on('GET', '/v1/orders', (call) => {
+    const query = new URL(call.url, 'http://hub').searchParams.get('status');
+    const statuses = query === null || query === '' ? [] : query.split(',');
+    return {
+      status: 200,
+      body: {
+        orders: orders.filter(
+          (o) => statuses.length === 0 || statuses.includes(o.fulfillmentStatus),
+        ),
+      },
+    };
+  });
+}
+
+function snapshotFor(s: OrderSummary): OrderSnapshot {
+  const base = draftSnapshot(
+    { type: s.fulfillmentType, ...(s.scheduledAt === null ? {} : { scheduledAt: s.scheduledAt }) },
+    s.revision,
+  ) as unknown as OrderSnapshot;
+  const line = {
+    lineId: 'l-1',
+    itemId: 'breadsticks',
+    variantId: 'regular',
+    quantity: 1,
+    modifiers: [],
+  };
+  const priced = pricedLine(menu, line, 849);
+  return {
+    ...base,
+    id: s.id,
+    fulfillmentStatus: s.fulfillmentStatus,
+    displayNumber: s.displayNumber,
+    cart: { ...base.cart, lines: [line] },
+    quote: { ...base.quote, lines: [priced], subtotalCents: 849, taxCents: 83, totalCents: 932 },
+  };
+}
+
+let hub: FakeHub;
+beforeEach(() => {
+  hub = new FakeHub();
+});
+afterEach(() => {
+  delete (globalThis as { fetch?: unknown }).fetch;
+});
+
+function renderBoard(refreshKey = 0, pollMs?: number) {
+  const onOpenDraft = vi.fn();
+  const onBack = vi.fn();
+  const ui = (key: number) => (
+    <ToastProvider>
+      <OrdersBoard refreshKey={key} pollMs={pollMs} onOpenDraft={onOpenDraft} onBack={onBack} />
+    </ToastProvider>
+  );
+  const result = render(ui(refreshKey));
+  return {
+    ...result,
+    onOpenDraft,
+    onBack,
+    bump: (key: number) => {
+      result.rerender(ui(key));
+    },
+  };
+}
+
+const rows = () => within(screen.getByRole('list', { name: 'Orders' })).queryAllByRole('button');
+const chip = (group: string, label: string) =>
+  within(screen.getByRole('group', { name: group })).getByRole('button', { name: label });
+
+describe('board actions follow the lifecycle table', () => {
+  it('offers only the steps the hub would accept for the status and type', () => {
+    expect(boardActions('ACCEPTED', 'PICKUP').map((a) => a.action)).toEqual(['FIRE']);
+    expect(boardActions('READY', 'PICKUP').map((a) => a.action)).toEqual(['PICKED_UP']);
+    expect(boardActions('READY', 'DINE_IN').map((a) => a.action)).toEqual(['SERVED']);
+    expect(boardActions('READY', 'DELIVERY').map((a) => a.action)).toEqual(['OUT_FOR_DELIVERY']);
+    expect(boardActions('OUT_FOR_DELIVERY', 'DELIVERY').map((a) => a.action)).toEqual([
+      'DELIVERED',
+    ]);
+    expect(boardActions('PICKED_UP', 'PICKUP').map((a) => a.action)).toEqual(['COMPLETED']);
+    expect(boardActions('DRAFT', 'PICKUP')).toEqual([]);
+    expect(boardActions('COMPLETED', 'PICKUP')).toEqual([]);
+  });
+});
+
+describe('open orders board (M3-T14)', () => {
+  it('starts on Open orders, asks the hub for those statuses, and filters by type and time on the terminal', async () => {
+    installList(hub);
+    hub.install();
+    renderBoard();
+    await waitFor(() => {
+      expect(rows()).toHaveLength(3);
+    });
+    expect(
+      hub.callsTo(
+        'GET',
+        '/v1/orders?status=ACCEPTED%2CIN_PRODUCTION%2CREADY%2COUT_FOR_DELIVERY&limit=200',
+      ),
+    ).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Order #12, Pickup, Ready, $37.63' })).toBeTruthy();
+    expect(screen.getByText(/for \d{1,2}:30/)).toBeTruthy(); // the scheduled one shows its time
+
+    fireEvent.click(chip('Type', 'Delivery'));
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByText('#13')).toBeTruthy();
+    fireEvent.click(chip('Type', 'All types'));
+    fireEvent.click(chip('Time', 'Scheduled'));
+    expect(rows().map((r) => r.textContent.slice(0, 3))).toEqual(['#14']);
+
+    fireEvent.click(chip('Status', 'Drafts'));
+    await waitFor(() => {
+      expect(hub.callsTo('GET', '/v1/orders?status=DRAFT&limit=200')).toHaveLength(1);
+    });
+    fireEvent.click(chip('Time', 'Any time'));
+    await waitFor(() => {
+      expect(screen.getByText('—')).toBeTruthy();
+    });
+  });
+
+  it('opens an order: lines, totals, and only the next step; the step posts with the expected revision', async () => {
+    installList(hub);
+    const ready = READY;
+    hub
+      .on('GET', `/v1/orders/${ready.id}`, { status: 200, body: snapshotFor(ready) })
+      .on('POST', `/v1/orders/${ready.id}/fulfillment`, (call) => ({
+        status: 200,
+        body: {
+          ...snapshotFor(ready),
+          revision: (call.body as { expectedRevision: number }).expectedRevision + 1,
+          fulfillmentStatus: 'PICKED_UP',
+        },
+      }))
+      .install();
+    renderBoard();
+    fireEvent.click(await screen.findByRole('button', { name: /Order #12/ }));
+    const sheet = within(await screen.findByRole('dialog'));
+    await sheet.findByText(/Bread Sticks/);
+    expect(sheet.getByText('$9.32')).toBeTruthy();
+    expect(sheet.getByRole('button', { name: 'Picked up' })).toBeTruthy();
+    expect(sheet.queryByRole('button', { name: 'Served' })).toBeNull();
+    expect(sheet.queryByRole('button', { name: 'Fire to kitchen' })).toBeNull();
+
+    fireEvent.click(sheet.getByRole('button', { name: 'Picked up' }));
+    await screen.findByText('Order #12: Picked up');
+    const post = hub.callsTo('POST', `/v1/orders/${ready.id}/fulfillment`)[0];
+    expect(post?.body).toEqual({ expectedRevision: 3, action: 'PICKED_UP' });
+    expect(post?.headers['idempotency-key']).toBeTruthy();
+    // The sheet now shows the next step and the list was asked again.
+    expect(await sheet.findByRole('button', { name: 'Complete' })).toBeTruthy();
+    expect(
+      hub.calls.filter((c) => c.method === 'GET' && c.url.startsWith('/v1/orders?')).length,
+    ).toBe(2);
+  });
+
+  it("shows the hub's refusal when a step is not allowed yet, and reloads after a stale revision", async () => {
+    installList(hub);
+    const done = DONE;
+    hub
+      .on('GET', `/v1/orders/${done.id}`, { status: 200, body: snapshotFor(done) })
+      .on(
+        'POST',
+        `/v1/orders/${done.id}/fulfillment`,
+        envelope(409, 'PAYMENT_REQUIRED', 'Order 9 must be paid before it is completed'),
+      )
+      .install();
+    renderBoard();
+    fireEvent.click(chip('Status', 'Done'));
+    fireEvent.click(await screen.findByRole('button', { name: /Order #9/ }));
+    const sheet = within(await screen.findByRole('dialog'));
+    fireEvent.click(await sheet.findByRole('button', { name: 'Complete' }));
+    await screen.findByText('Order 9 must be paid before it is completed');
+    expect(screen.getByText('Could not mark the order complete')).toBeTruthy();
+    // The 409 made the board ask the hub for the order again.
+    expect(hub.callsTo('GET', `/v1/orders/${done.id}`)).toHaveLength(2);
+  });
+
+  it('opens a draft in the order screen and goes back on Esc', async () => {
+    installList(hub);
+    const draft = DRAFT;
+    hub.on('GET', `/v1/orders/${draft.id}`, { status: 200, body: snapshotFor(draft) }).install();
+    const { onOpenDraft, onBack } = renderBoard();
+    fireEvent.click(chip('Status', 'Drafts'));
+    fireEvent.click(await screen.findByRole('button', { name: /Order —/ }));
+    const sheet = within(await screen.findByRole('dialog'));
+    fireEvent.click(await sheet.findByRole('button', { name: 'Open draft' }));
+    expect(onOpenDraft).toHaveBeenCalledTimes(1);
+    const opened = onOpenDraft.mock.calls[0]?.[0] as LocalOrder;
+    expect(opened.id).toBe(draft.id);
+    expect(opened.queued).toBe(0);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('also refetches on its own clock, so a missed realtime event is caught up', async () => {
+    installList(hub);
+    hub.install();
+    renderBoard(0, 200);
+    await waitFor(() => {
+      expect(rows()).toHaveLength(3);
+    });
+    const before = hub.calls.filter((c) => c.url.startsWith('/v1/orders?')).length;
+    await waitFor(
+      () => {
+        expect(hub.calls.filter((c) => c.url.startsWith('/v1/orders?')).length).toBeGreaterThan(
+          before,
+        );
+      },
+      { timeout: 1500 },
+    );
+  });
+
+  it('refetches when the shell bumps the refresh key, and keeps the list when the hub does not answer', async () => {
+    installList(hub);
+    hub.install();
+    const { bump } = renderBoard();
+    await waitFor(() => {
+      expect(rows()).toHaveLength(3);
+    });
+    bump(1);
+    await waitFor(() => {
+      expect(hub.calls.filter((c) => c.url.startsWith('/v1/orders?')).length).toBe(2);
+    });
+    hub.on('GET', '/v1/orders', { status: 0 }).install();
+    bump(2);
+    await screen.findByText(/Could not load orders from the hub/);
+    expect(rows()).toHaveLength(3);
+  });
+});

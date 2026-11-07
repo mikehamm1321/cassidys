@@ -21,6 +21,7 @@ import { PairingScreen } from '../login/PairingScreen';
 import { OrderTypeScreen } from '../orderType/OrderTypeScreen';
 import { PizzaBuilder } from '../builder';
 import { OrderEntryScreen } from '../order/OrderEntryScreen';
+import { OrdersBoard } from '../board/OrdersBoard';
 import { createDrainer, memoryOutbox, openOutbox } from '../outbox';
 import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
 import { createOrderClient, deliver, localFromSnapshot } from '../sync';
@@ -60,6 +61,8 @@ export function Shell({ outbox }: ShellProps) {
   const { state: hub, probes } = useHubStatus();
   const screenRef = useRef(screen);
   screenRef.current = screen;
+  // Bumped on every realtime order event; the open orders board refetches on it (M3-T14).
+  const [boardVersion, setBoardVersion] = useState(0);
 
   // The terminal outbox: IndexedDB on a terminal; unit tests hand in a memory store.
   const [store, setStore] = useState<OutboxStore | undefined>(
@@ -296,6 +299,7 @@ export function Shell({ outbox }: ShellProps) {
     const feed = openOrdersFeed({
       locationId,
       onEvent: (_event, payload) => {
+        setBoardVersion((v) => v + 1);
         const current = screenRef.current;
         if (current.kind !== 'order' || current.order.id !== payload.orderId) return;
         if (current.order.queued > 0) return; // this terminal is ahead of the hub
@@ -331,6 +335,25 @@ export function Shell({ outbox }: ShellProps) {
     await logout().catch(() => undefined);
     toLogin();
   };
+
+  // F9 toggles the open orders board from the order-type screen (BLUEPRINT §13.4: every core action has a key).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'F9') return;
+      const current = screenRef.current;
+      if (current.kind === 'orderType') {
+        event.preventDefault();
+        setScreen({ kind: 'board' });
+      } else if (current.kind === 'board') {
+        event.preventDefault();
+        setScreen({ kind: 'orderType' });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
 
   const lights: StatusLightProps[] = [
     { id: 'hub', label: 'Hub', state: hub },
@@ -378,7 +401,28 @@ export function Shell({ outbox }: ShellProps) {
       break;
     case 'orderType':
       body =
-        client === undefined ? starting : <OrderTypeScreen client={client} onCreated={showOrder} />;
+        client === undefined ? (
+          starting
+        ) : (
+          <OrderTypeScreen
+            client={client}
+            onCreated={showOrder}
+            onOpenBoard={() => {
+              setScreen({ kind: 'board' });
+            }}
+          />
+        );
+      break;
+    case 'board':
+      body = (
+        <OrdersBoard
+          refreshKey={boardVersion}
+          onOpenDraft={showOrder}
+          onBack={() => {
+            setScreen({ kind: 'orderType' });
+          }}
+        />
+      );
       break;
     case 'order': {
       if (client === undefined) {
@@ -428,6 +472,17 @@ export function Shell({ outbox }: ShellProps) {
         title={screenTitle(screen)}
         lights={lights}
       >
+        {session !== null && screen.kind !== 'board' && screen.kind !== 'login' && (
+          <Button
+            variant="ghost"
+            shortcut="F9"
+            onClick={() => {
+              setScreen({ kind: 'board' });
+            }}
+          >
+            Orders
+          </Button>
+        )}
         {session !== null && (
           <Button
             variant="ghost"
