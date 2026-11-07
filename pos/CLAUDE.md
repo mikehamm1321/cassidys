@@ -1,0 +1,37 @@
+# Cassidy's Pizza POS
+
+Custom, local-first point-of-sale system for Cassidy's Pizza, replacing SelbySoft SP1.
+
+## Start every session here
+1. Read `docs/PROGRESS.md`: current milestone, current task, last session's notes.
+2. Read only the `docs/BLUEPRINT.md` sections the task needs (the blueprint is the anchor: scope, architecture, specs, milestones M0–M12, task IDs).
+3. Load the relevant project skill(s) below.
+4. Work the build loop (BLUEPRINT §16): orient → plan → test first → implement → verify → self-review → document → commit → update PROGRESS.
+
+## Key files
+- `docs/BLUEPRINT.md`: what to build, why, and in what order (task IDs like `M2-T07`)
+- `docs/PROGRESS.md`: task checklist and session log (**update every session**)
+- `docs/OPEN_QUESTIONS.md`: owner decisions (`Q-xx`). Unknown? Log it, use the configurable default, move on.
+- `docs/decisions/`: ADRs. A decision that changes architecture or a principle needs one.
+- `docs/DELEGATION_PLAYBOOK.md`: parallel helper agents (`.claude/agents/`). Helpers draft work and report back; only the lead commits.
+- `docs/FABLE_PROMPT.md`: the session prompt.
+
+## Non-negotiables (full list: BLUEPRINT §4 and §16.4)
+- Integer cents only. One pricing engine (`packages/pricing`); clients never compute authoritative totals.
+- No card data in our software; Stripe readers or Stripe-hosted pages only. Stripe keys live only on the hub.
+- Hub (PostgreSQL) is authoritative; internet loss must not stop ordering, printing or the kitchen.
+- Separate fulfillment and payment state machines, enforced server-side.
+- Printing, syncing and webhooks go through durable, idempotent queues.
+- No task is done without tests. Never weaken a failing test to pass.
+- Stop at human gates (BLUEPRINT §16.3): payments (H-PAY), destructive data (H-DATA), real pricing policy (H-MONEY-POLICY), the live shop (H-PROD), spending (H-SPEND), milestone sign-off (H-MILESTONE), scope (H-SCOPE).
+
+## Project skills (`.claude/skills/`)
+- `pizza-pos-domain`: menu, modifiers, half toppings, order/payment states, pricing, tax, staff, end of day
+- `pci-terminal-isolation`: card data stays on the reader; Stripe Terminal server-driven flow, tips, refunds
+- `stripe-best-practices`: Stripe's official skill (github.com/stripe/ai), unmodified
+- `local-first-pos`: hub architecture, offline behavior, sync, IDs, conflicts
+- `escpos-printer`: ticket layout and printer profiles (ESC/POS and Star), print queue, cash drawer
+- `pos-testing`: test-first rules, fakes, required scenarios, Friday-rush release gate
+
+## Decisions so far
+Stripe Terminal (server-driven) behind a `PaymentProvider` adapter · PostgreSQL on a Windows mini-PC hub · TypeScript monorepo (pnpm, Fastify, React PWA) · printer profile abstraction (Star TSP100 models TBD) · cloud provider TBD (ADR-0008, before M7).

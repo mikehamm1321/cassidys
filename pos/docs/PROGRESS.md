@@ -1,0 +1,214 @@
+# Cassidy's POS — Progress Tracker
+
+> Fable updates this file **every session**. The task list was generated from `BLUEPRINT.md` §17.
+> Status marks: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked (add Q-xx) · `[-]` deferred (add reason)
+> Split tasks get sub-IDs on their own line (e.g. `M3-T04a`).
+
+## Current state
+- **Current milestone:** M0 (owner inputs) + M1 (platform) — run in parallel
+- **Current task:** M1-T01
+- **Last session:** 2026-11-06 — blueprint, skills, tracker created (no code yet)
+- **Blocked on owner:** see `OPEN_QUESTIONS.md` (all Q-01…Q-25 open)
+
+## Milestone status
+| Milestone | Status | Acceptance report |
+|---|---|---|
+| M0 | not started | — |
+| M1 | not started | — |
+| M2 | not started | — |
+| M3 | not started | — |
+| M4 | not started | — |
+| M5 | not started | — |
+| M6 | not started | — |
+| M7 | not started | — |
+| M8 | not started | — |
+| M9 | not started | — |
+| M10 | not started | — |
+| M11 | not started | — |
+| M12 | not started | — |
+
+## Tasks
+
+### M0 — Discovery kit and reference capture
+- [ ] M0-T01 — Write `docs/discovery/OWNER_QUESTIONNAIRE.md` from `OPEN_QUESTIONS.md`, in plain language, grouped by topic
+- [ ] M0-T02 — `docs/discovery/CURRENT_WORKFLOWS.md` template: one section per workflow (counter pickup, phone delivery, returning customer, dine-in, future order, coupon, void, refund, driver run, shift close, end of day) with steps, taps, screenshots
+- [ ] M0-T03 — `docs/specifications/MENU_PRICING_SPEC.md` template + **menu spreadsheet template** (CSV: categories, items, sizes, prices, modifier groups, topping prices by size, specialty recipes, combos, coupons)
+- [ ] M0-T04 — Menu CSV → fixture importer in `packages/database/seed` with validation report
+- [ ] M0-T05 — `docs/discovery/HARDWARE_INVENTORY.md`: terminals (model/OS), printers (exact model, interface, emulation, IP), cash drawers, network diagram, readers, phone system
+- [ ] M0-T06 — `docs/discovery/DATA_MIGRATION_PLAN.md`: what SP1 can export (customers, addresses, order history, gift balances), formats, sample files
+- [ ] M0-T07 — Capture 30+ real ticket examples (photos of SP1 kitchen tickets and receipts) into `docs/discovery/tickets/`
+- [ ] M0-T08 — `docs/discovery/POS_REQUIREMENTS.md`: consolidated requirements with IDs (`R-xxx`) mapped to tasks
+
+### M1 — Repository, platform and foundations
+- [ ] M1-T01 — Init git (with `.gitignore` incl. `.agent-drafts/`, `.env*`), pnpm workspace, Turborepo, TS strict base config, Prettier, ESLint
+- [ ] M1-T02 — Write ADR-0001…0009 files from §6.2; ADR template
+- [ ] M1-T03 — Create package/app skeletons from §7 with README stubs and one passing test each
+- [ ] M1-T04 — Dev Postgres via `infra/local/docker-compose.yml` (+ Windows-native install notes); Kysely + migration runner; first migration (locations, devices, audit_logs, idempotency_keys, outbox_events)
+- [ ] M1-T05 — Enforce dependency boundaries (§7.1) via eslint rules (e.g., `eslint-plugin-boundaries`)
+- [ ] M1-T06 — `packages/domain` money utils: `Cents` branded type, add/sub/multiply-by-qty, percent with half-up rounding, allocate (split) with remainder rules, format
+- [ ] M1-T07 — Clock and ID injection (`Clock`, `IdGen` UUIDv7) + test fakes in `packages/testing`
+- [ ] M1-T08 — Fastify app skeleton: config loading (zod-validated env), pino logging with PII redaction, `/v1/health`, error format (§11.1), request IDs
+- [ ] M1-T09 — Idempotency middleware backed by `idempotency_keys`
+- [ ] M1-T10 — Outbox + worker skeleton (durable job table, retry with backoff, dead-letter)
+- [ ] M1-T11 — WebSocket hub with typed topics + seq numbers; client lib with resync
+- [ ] M1-T12 — CI (GitHub Actions or local script): lint, typecheck, unit, integration with Postgres service
+- [ ] M1-T13 — Secret handling: `.env.example`, secret scanning pre-commit hook, `.gitignore`
+- [ ] M1-T14 — Backup/restore proof of concept (pg_dump schedule + restore script)
+- [ ] M1-T15 — `docs/runbooks/dev-setup.md`
+
+### M2 — Menu, pricing engine and menu admin
+- [ ] M2-T01 — Menu schema in `contracts` + migrations (group B) + `PublishedMenu` model with versioning
+- [ ] M2-T02 — Placeholder Cassidy's-like menu fixture (pizzas S/M/L/XL, 20 toppings, 6 specialties, wings, sides, drinks, 3 combos, 5 coupons) labeled `placeholder`
+- [ ] M2-T03 — Engine core: validation pipeline, base variant pricing, quantity, structured errors, explanation lines
+- [ ] M2-T04 — Portions WHOLE/LEFT/RIGHT (+ optional quarters/thirds via config) with portion factor policy (Q-02)
+- [ ] M2-T05 — Actions ADD/REMOVE/LIGHT/EXTRA/DOUBLE/ON_SIDE with configurable pricing; topping counting strategy (Q-04)
+- [ ] M2-T06 — Specialty recipes: included toppings, removal (no credit default), substitution credit tiers
+- [ ] M2-T07 — Half-and-half with policy HIGHER_HALF/AVERAGE/SUM_OF_HALVES (Q-03)
+- [ ] M2-T08 — Combos with slots, eligibility, upgrades; qualification suggestions
+- [ ] M2-T09 — Discounts/coupons engine with eligibility, exclusions, stacking policy (Q-05), BOGO, thresholds
+- [ ] M2-T10 — Price books + time/channel rules; store hours & availability (86)
+- [ ] M2-T11 — Fees (delivery fee placeholder) and tax categories, per-category rounding, delivery-fee taxability flag (Q-06)
+- [ ] M2-T12 — Golden-fixture runner + fixture authoring helper + report (counts by status)
+- [ ] M2-T13 — Grow to **≥200 fixtures** covering every rule and interaction
+- [ ] M2-T14 — Property-based tests (fast-check): totals = sum of parts, non-negative, determinism, order-independence of modifier input
+- [ ] M2-T15 — `GET /v1/menu` and `POST /v1/orders/quote` endpoints
+- [ ] M2-T16 — Admin menu editor (apps/admin): categories, items, sizes, modifier groups, topping price grid by size, specialties, combos, coupons, 86 toggles, publish with diff preview
+- [ ] M2-T17 — Import real menu via M0-T04 importer; owner verifies fixtures against SP1
+- [ ] M2-T18 — `docs/specifications/MENU_PRICING_SPEC.md` finalized (policies + chosen Q answers)
+
+### M3 — First complete order-taking vertical slice
+- [ ] M3-T01 — Order schema (group D) + event store + projections; optimistic concurrency
+- [ ] M3-T02 — Staff: employees/roles/permissions tables, PIN auth, device registration, session expiry
+- [ ] M3-T03 — Order lifecycle service enforcing §8.3 transitions
+- [ ] M3-T04 — Display-number allocation per location/business day; business-date calc (Q-14, Q-15)
+- [ ] M3-T05 — `packages/ui` touch kit: buttons, grids, PIN pad, numpad, toasts, status header, modal sheet
+- [ ] M3-T06 — POS shell: login, order type, header status lights (hub/net/print/reader), navigation
+- [ ] M3-T07 — Main order entry 3-panel screen with category/item grids and live ticket from `/quote`
+- [ ] M3-T08 — Pizza builder (size/crust/sauce/cheese/topping matrix with portions/actions/half-and-half specialty)
+- [ ] M3-T09 — Combo builder + "qualifies for combo" prompt
+- [ ] M3-T10 — Order review: line edit, notes, promised time (simple quote rules for now), void line (permission)
+- [ ] M3-T11 — Submit/accept, revise after submit (creates revision), cancel with reason
+- [ ] M3-T12 — Real-time sync: order list + open order updates across terminals via WS
+- [ ] M3-T13 — Terminal outbox (IndexedDB) for hub-unreachable submits + "not sent" banner + replay
+- [ ] M3-T14 — Open orders board (filters: type, status, time)
+- [ ] M3-T15 — Keyboard shortcuts (§13.4)
+- [ ] M3-T16 — Demo script `docs/milestones/M3-demo.md`
+
+### M4 — Kitchen printing, KDS and production
+- [ ] M4-T01 — Production schema (group H): stations, routing rules (item/category → station), printers, print_jobs
+- [ ] M4-T02 — Ticket document model + layout rules from `escpos-printer` skill (halves, removals inverted, MODIFIED tickets, no prices on kitchen)
+- [ ] M4-T03 — Encoders: `escpos`, `star-line/starprnt`, `star-graphic` raster (bitmap render)
+- [ ] M4-T04 — Print spooler service (`services/hardware`): durable queue, TCP 9100 sender, Windows spooler RAW fallback, status polling, retry/backoff, idempotent job IDs
+- [ ] M4-T05 — Real-printer bring-up for each Cassidy's printer model (H-PROD not required; test bench)
+- [ ] M4-T06 — Routing: order fire → production tickets per station; reroute to backup printer
+- [ ] M4-T07 — Customer receipt template (prices, tax, payments, tip line, order number, promised time)
+- [ ] M4-T08 — Print manager UI: printers, status, test print, failed jobs, retry/reroute, reprint with reason (audit)
+- [ ] M4-T09 — KDS app: station queues, aging colors, bump/recall, MODIFIED flags, all-day counts, bump-bar keys
+- [ ] M4-T10 — Scheduled orders: fire at `scheduled_at − lead time`; future-order board
+- [ ] M4-T11 — Promised-time v1: base prep time by type + load factor from open tickets (configurable)
+- [ ] M4-T12 — Printer/paper alerts on POS header and Print manager
+
+### M5 — Customer CRM, delivery and dispatch
+- [ ] M5-T01 — Customers schema (group C, minus auth/payment): phones, multiple addresses, notes, flags (e.g., "no delivery", "VIP")
+- [ ] M5-T02 — Phone-first lookup UI with instant search; create/edit customer inline
+- [ ] M5-T03 — Address validation/geocoding adapter (provider TBD, cached locally; works offline with last-known coords)
+- [ ] M5-T04 — Order history + "repeat last order" (re-priced on current menu, with diff shown)
+- [ ] M5-T05 — Delivery zones (polygon or radius), fees, minimums, out-of-zone handling, delivery quote
+- [ ] M5-T06 — Caller-ID integration (Twilio webhook relay and/or USB box adapter) → screen pop
+- [ ] M5-T07 — Driver shifts: clock-in as driver, bank amount, availability roster
+- [ ] M5-T08 — Dispatch board: ready orders, drivers, group 2–3 stops, depart/return, late warnings, map/zone view
+- [ ] M5-T09 — Driver web app (minimal P1): my run, stops, navigate link, mark delivered, cash collected
+- [ ] M5-T10 — Driver settlement: cash collected vs owed, tips, per-delivery/mileage reimbursement (Q-18), shortages
+- [ ] M5-T11 — SP1 customer import (from M0-T06 export) with dedupe and dry-run report (H-DATA)
+- [ ] M5-T12 — Delivery simulation tests (full shift with 3 drivers)
+
+### M6 — Payments, cash handling and financial integrity
+- [ ] M6-T01 — `docs/specifications/PAYMENTS_SPEC.md` + `ACCOUNTING_LEDGER_SPEC.md` (states, flows, ledger accounts, reconciliation)
+- [ ] M6-T02 — `PaymentProvider` interface: createCheckout, getStatus, capture, cancel, refund, reconcile, (savePaymentMethod later) + `FakeProvider`
+- [ ] M6-T03 — `StripeTerminalProvider` (server-driven): PaymentIntent `card_present`, `readers.processPaymentIntent`, cancelAction, status polling, idempotency keys, metadata.orderId
+- [ ] M6-T04 — Webhook path: cloud relay or polling fallback → hub inbox with dedupe
+- [ ] M6-T05 — Payment UI: reader status, waiting state, cancel, approved/declined, retry
+- [ ] M6-T06 — Cash tender: quick bills, change due, drawer kick, rounding none
+- [ ] M6-T07 — Split tender/split check (by item, even, amount) using allocation utils
+- [ ] M6-T08 — Tips: on-reader tipping config; delivery/after-the-fact tips via manual capture or adjustment per ADR; tips by employee
+- [ ] M6-T09 — Refunds (full/partial) and voids with manager PIN; refund after production
+- [ ] M6-T10 — Manager console: overrides, exception queue (conflicting payments, unresolved attempts), audit search
+- [ ] M6-T11 — Drawers & shifts: open with float, cash drops, paid-outs, blind count by denomination, variance
+- [ ] M6-T12 — Daily close (Z): sales, discounts, voids, refunds, tax, tips by staff, tenders, order counts, average ticket; locks business day
+- [ ] M6-T13 — Stripe payout reconciliation report (charges − refunds − fees vs payout)
+- [ ] M6-T14 — Gift card ledger (internal stored value) — **only if Q-24 says needed now**, else defer
+- [ ] M6-T15 — PCI scope note + security controls checklist
+
+### M7 — AI phone ordering integration
+- [ ] M7-T01 — Machine-readable menu schema endpoint (names, aliases, sizes, modifiers, portions, constraints, availability)
+- [ ] M7-T02 — Alias/synonym table ("pep", "pepperoni", "roni") managed in admin
+- [ ] M7-T03 — `/ai-orders/quote`, create, revise, cancel with API-key scope and idempotency on `external_order_id`
+- [ ] M7-T04 — Structured clarification errors with suggestions
+- [ ] M7-T05 — `NEEDS_REVIEW` status + AI review queue UI
+- [ ] M7-T06 — Customer matching by caller phone (only attach on match rules)
+- [ ] M7-T07 — Pay-by-link: Stripe-hosted payment link via SMS for phone orders (optional, H-PAY)
+- [ ] M7-T08 — Store-offline/closed responses (hub heartbeat, hours)
+- [ ] M7-T09 — Agent adapter in the phone-agent repo (tool definitions calling these APIs) — coordinated with that codebase
+- [ ] M7-T10 — Test-call harness: ≥100 scripted scenarios (common, complex halves, coupons, changes mid-call, ambiguous, out-of-zone)
+- [ ] M7-T11 — Transcript storage with PII redaction + discrepancy dashboard
+- [ ] M7-T12 — Retire SP1 XML path (after M11 cutover)
+
+### M8 — Online ordering and customer accounts
+- [ ] M8-T01 — Cloud API + DB baseline (infra/cloud), menu publish from hub → cloud
+- [ ] M8-T02 — Hub ↔ cloud sync service (outbox up, online orders down), heartbeat, auto-pause online ordering on hub silence
+- [ ] M8-T03 — Storefront (mobile-first): menu, pizza builder (shared components), cart, quote via engine
+- [ ] M8-T04 — Guest checkout + customer accounts (managed identity), saved addresses, order history, reorder
+- [ ] M8-T05 — Stripe-hosted checkout / Payment Element (per stripe-best-practices), webhooks, saved payment methods via Stripe
+- [ ] M8-T06 — Pickup/delivery selection, zone check, scheduled orders, store hours
+- [ ] M8-T07 — Order status page + SMS/email confirmations (opt-in rules)
+- [ ] M8-T08 — Online menu availability sync (86 at store → hidden online)
+
+### M9 — Inventory, recipe costing, labor and reporting
+- [ ] M9-T01 — Inventory schema (group I), units and conversions (lb, oz, case, each)
+- [ ] M9-T02 — Recipes per item/size/modifier portion (half topping = half quantity)
+- [ ] M9-T03 — Sales → theoretical usage movements (transactional with order completion)
+- [ ] M9-T04 — Physical counts, receipts, vendor prices, waste entries
+- [ ] M9-T05 — Variance (ideal vs actual) and food-cost % reports
+- [ ] M9-T06 — ProfitPlus connector (format per Q-13: file export/import or API)
+- [ ] M9-T07 — Product mix, discount, hourly sales, channel reports; CSV export
+- [ ] M9-T08 — Time clock: clock in/out, breaks, edits with manager approval, overtime flags (CA rules per Q-25)
+- [ ] M9-T09 — Labor % report and basic schedule view
+- [ ] M9-T10 — Accounting export (QuickBooks or CSV journal per Q-21)
+
+### M10 — Reliability, security and production hardening
+- [ ] M10-T01 — `THREAT_MODEL.md` + fixes
+- [ ] M10-T02 — Security review: auth, permissions, API keys, dependency audit, secret scan, pen-test of role escalation
+- [ ] M10-T03 — Hub installer (service, Postgres, migrations, certs), upgrade + rollback scripts
+- [ ] M10-T04 — Backups: 5-min local WAL/incremental + nightly encrypted cloud copy; restore drill
+- [ ] M10-T05 — Fault-injection suite: internet loss, hub restart mid-submit, printer pull, Stripe timeout, duplicate webhooks, clock/DST
+- [ ] M10-T06 — Load test at ≥5× peak with 12 terminals + Friday-rush simulation
+- [ ] M10-T07 — Monitoring & alerting (hub health, queue depth, print failures, sync lag, disk, backups) → owner phone
+- [ ] M10-T08 — Privacy: retention policy, customer data export/delete workflow
+- [ ] M10-T09 — Runbooks: hub failure, printer failure, internet outage, payment exceptions, end-of-day issues, restore
+- [ ] M10-T10 — `GO_LIVE_CHECKLIST.md` incl. Stripe go-live checklist, live key switch procedure (H-PAY)
+
+### M11 — Shadow operation and controlled pilot
+- [ ] M11-T01 — Install on shop hub + terminals alongside SP1 (SP1 remains system of record)
+- [ ] M11-T02 — Replay sanitized historical orders; compare totals/tax with SP1
+- [ ] M11-T03 — Speed benchmark: same orders on SP1 vs new POS (median seconds, taps)
+- [ ] M11-T04 — Shadow shifts (double entry on slow shifts), defect triage
+- [ ] M11-T05 — Training materials: quick cards, short videos, manager guide
+- [ ] M11-T06 — Limited pilot (e.g., weekday lunch, pickup only) with live payments (H-PAY)
+- [ ] M11-T07 — Cutover plan + rollback plan; SP1 data freeze/import
+- [ ] M11-T08 — Full cutover; daily reconciliation reports for 4 weeks
+
+### M12 — Multi-location and commercial readiness
+- [ ] M12-T01 — Location provisioning (hub image, Stripe location/readers, config)
+- [ ] M12-T02 — Central menu templates + per-location price overrides
+- [ ] M12-T03 — Cross-location reporting and permissions
+- [ ] M12-T04 — Tenant/location isolation tests (data and payments)
+- [ ] M12-T05 — Remote update orchestration with staged rollout and rollback
+- [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
+
+## Session log
+<!-- Newest first. Format: see BLUEPRINT §16.2 -->
+
+### 2026-11-06 · Session 0 · Setup (Claude Opus 5.5, PM)
+- Done: project folder, 6 project skills, BLUEPRINT.md, PROGRESS.md, OPEN_QUESTIONS.md, CLAUDE.md
+- Decisions: Stripe Terminal (server-driven); PostgreSQL on hub; printer profile abstraction
+- Next: M1-T01 (repo init); send owner questionnaire (M0-T01)

@@ -1,0 +1,208 @@
+# Delegation Playbook — Parallel Helper Agents
+
+> **Who reads this:** Fable (the lead). Helpers get only their task card, never this whole file.
+> **The model:** one lead (Fable) plans, integrates and commits. Short-lived helpers each do **one narrow task in parallel** and report back. Helpers never orchestrate each other, hand off to each other, commit, push or merge. Nothing a helper produces enters the project until Fable has reviewed it, re-run its tests and committed it.
+
+---
+
+## 1. Why so little delegation
+
+Parallel agents pay off only where the work is **independent**, **cheaply checkable**, and free of a **shared bottleneck**. In this project much of the core is tightly coupled: contracts, migrations, the pricing engine and payments. That work stays with Fable. Expect roughly 2–4× throughput on the parallel-friendly milestones, and about 1× on coupled ones. Multi-agent runs can use many times the tokens of a single agent, so spend them where they buy real speed or real independence (fresh-eyes review).
+
+## 2. Serial bottlenecks (only Fable touches these)
+
+| Resource | Why it's serial | Rule |
+|---|---|---|
+| `packages/contracts/**` | Every app depends on it | Fable only. Freeze the relevant schemas **before** spawning workers that use them. |
+| `packages/database/migrations/**` | Ordering and conflicts | Fable only |
+| `package.json`, `pnpm-lock.yaml`, root configs (`turbo.json`, `tsconfig.base.json`, ESLint) | Non-mergeable and shared | Fable only. Workers list the dependencies they need in their report. |
+| `docs/BLUEPRINT.md`, `PROGRESS.md`, `OPEN_QUESTIONS.md`, `docs/decisions/**`, `CLAUDE.md`, `.claude/**` | Project memory | Fable only. Workers may propose text in their report. |
+| Full test suite / CI run | Heavy on one machine | Workers run **scoped** tests only (`pnpm --filter <pkg> test`). Fable runs the full suite after integrating. |
+| Dev PostgreSQL | Shared state | Workers use **testcontainers** or their own database `cassidys_wt_<taskid>`. Never the shared dev DB. |
+| Physical printers, card readers, the shop hub | Exclusive hardware / live ops | Fable only (plus human gates) |
+| Stripe sandbox | Shared account state | Workers use the simulated reader and `FakeProvider` only. Real sandbox calls are Fable only. |
+
+## 3. Delegation test (all four must be true)
+
+1. **Big enough:** about 30+ minutes of focused work. Anything smaller, Fable does inline.
+2. **Independent:** it doesn't need, and doesn't block, the task Fable is on right now.
+3. **File-scoped:** it owns a directory or file set that no other active agent or Fable is editing.
+4. **Checkable:** done is proven by tests, the fixture runner, lint, or an explicit checklist.
+
+**Never delegate:** architecture or ADR decisions; contracts; migrations; dependency changes; the pricing engine core (`packages/pricing/src/engine/**`); `packages/payments/**`; state machines in `packages/domain`; anything behind a human gate; owner communication; integration and commits.
+
+## 4. Helper roster (`.claude/agents/`)
+
+| Agent | Model | Can edit? | Use for |
+|---|---|---|---|
+| `pos-worker` | opus | Yes, **only its owned paths, in its own git worktree, uncommitted** | Bounded code, tests, fixtures, UI screens, templates, scripts |
+| `pos-reviewer` | opus | No (read-only) | Fresh-eyes review of a diff or module against the spec. Give it the code and the spec, **not your conclusion**. |
+| `pos-researcher` | sonnet | Only `.agent-drafts/<task-id>/` | Vendor docs, hardware command sets, compliance summaries, provider comparisons |
+
+Fable can override the model per task. Use the cheapest model that can do the job; keep money-math work on opus.
+
+## 5. Lifecycle of a delegated task
+
+1. **Prepare:** make sure the contracts and files the worker depends on are committed in Fable's checkout, so the worktree starts from them.
+2. **Card:** write the task card (§8). List owned paths and check that no two active cards overlap.
+3. **Spawn:** start 2–3 helpers (5 at most) **in one message** so they run concurrently. Code workers use `isolation: "worktree"`.
+4. **Keep working:** Fable continues its own serial task. Don't poll; helpers notify on completion.
+5. **Verify each report:**
+   - `git -C <worktree> log --oneline <base>..HEAD` must be **empty** (no commits)
+   - `git -C <worktree> status --porcelain` must show only owned paths
+   - read the diff against the task card's done criteria
+6. **Integrate:** `git -C <worktree> diff --binary <base> > .agent-drafts/<task-id>.patch`, then `git apply` it in the main checkout. Add any requested dependencies yourself. Run `pnpm lint && pnpm typecheck && pnpm test`.
+7. **Commit:** Fable commits as `M?-T??: <what>`, with the body note `Drafted by pos-worker (card <task-id>), reviewed and integrated by lead`.
+8. **Reject or iterate:** send specific feedback to the **same** agent via SendMessage, so it resumes with context rather than starting over. After 3 failed rounds on the same problem, take the task back.
+9. **Record:** note the delegation and its outcome in the PROGRESS session log. Track accepted vs rejected cards. Many rejections mean the cards are too vague, so fix the cards before spawning more.
+
+Merge integrations **one at a time**, with a full test run between each.
+
+## 6. Parallel map by milestone
+
+Legend: **L** = lead (Fable) does it · **W** = `pos-worker` · **R** = `pos-reviewer` · **S** = `pos-researcher`. "After X" = start only once X is committed.
+
+### M0 — Discovery (runs alongside M1)
+| Task | Who | Owned paths | Notes |
+|---|---|---|---|
+| M0-T01 owner questionnaire, M0-T02 workflows template, M0-T03 menu spec + CSV template | **W** (one card) | `docs/discovery/`, `docs/specifications/MENU_PRICING_SPEC.md`, `docs/discovery/menu_template.csv` | Plain language; built from OPEN_QUESTIONS |
+| Star TSP100 command research (model-specific once Q-08 is answered) | **S** | `.agent-drafts/M0-T05/` | Output: command table per emulation + sources |
+| SelbySoft SP1 export formats | **S** | `.agent-drafts/M0-T06/` | What can be exported and how |
+| California compliance brief for the accountant (tips, driver mileage, fee display, sales tax on delivery) | **S** | `.agent-drafts/compliance/` | Facts with sources, no legal advice |
+| M0-T04 menu CSV importer | **W** after M2-T01 | `packages/database/seed/menu-import/**` | Needs the menu schema frozen |
+| M0-T05/06/07 | **L** + owner | — | Needs the owner and the hardware |
+
+### M1 — Platform (mostly serial)
+| Task | Who | Owned paths | Notes |
+|---|---|---|---|
+| T01–T05, T08–T11 | **L** | — | Foundation and shared config |
+| T06 money utils | **W** after T03 | `packages/domain/src/money/**` + tests | Property tests required |
+| T07 clock/ID injection + fakes | **W** after T03 | `packages/testing/src/{clock,ids}/**`, `packages/domain/src/ports/**` | |
+| T12 CI pipeline, T13 secret scanning | **W** after T03 | `.github/workflows/**` or `scripts/ci/**`, `scripts/hooks/**` | Fable wires the hooks into config |
+| T14 backup/restore PoC, T15 dev-setup runbook | **W** after T04 | `scripts/backup/**`, `docs/runbooks/dev-setup.md` | |
+| Review of M1 boundaries and config | **R** | read-only | Before closing M1 |
+
+### M2 — Pricing (biggest parallel win: fixtures)
+| Task | Who | Owned paths | Notes |
+|---|---|---|---|
+| T01 schema, T03 engine core, T04–T11 rule stages | **L** | `packages/pricing/src/engine/**` | Coupled order of operations; stays with the lead |
+| T02 placeholder menu fixture | **W** after T01 | `packages/database/seed/placeholder-menu/**` | |
+| T13 golden fixtures, split into 4–5 cards: portions & actions · specialties & substitutions · half-and-half · combos & coupons · time rules, fees & tax | **W ×4–5** after T03 + T12 | `tests/pricing/fixtures/<area>/**` | **Workers compute expected values by hand from BLUEPRINT §9, never by running the engine.** That makes the fixtures an independent check. Disagreements go to Fable, who settles them from the spec. |
+| T14 property-based tests | **W** after T11 | `packages/pricing/test/property/**` | |
+| T16 admin menu editor UI | **W** after T15 contracts | `apps/admin/src/menu/**` | Uses generated API client |
+| Pricing engine review vs §9 | **R** | read-only | Before closing M2; give it §9 and the code |
+
+### M3 — Order slice
+| Task | Who | Owned paths | Notes |
+|---|---|---|---|
+| T01–T04, T11–T13 | **L** | API, event store, lifecycle, numbering, sync, outbox | |
+| T05 `packages/ui` touch kit | **W** (can start after M1) | `packages/ui/**` | 56 px targets, gallery page |
+| T08 pizza builder | **W** after T05 + T07 shell | `apps/pos/src/features/pizza-builder/**` | Totals from `/quote` only |
+| T09 combo builder | **W** after T07 | `apps/pos/src/features/combo-builder/**` | |
+| T14 open orders board, T15 shortcuts | **W** after T07 | `apps/pos/src/features/{orders-board,shortcuts}/**` | |
+| T06 shell, T07 main screen, T10 review | **L** | `apps/pos/src/app/**` | Integration points |
+
+### M4 — Kitchen
+| Task | Who | Owned paths | Notes |
+|---|---|---|---|
+| T01 schema, T02 ticket document model, T04 spooler core, T05 real printers, T06 routing | **L** | | T02 must be frozen before encoders start |
+| T03 encoders: one card per profile (`escpos`, `star-line/starprnt`, `star-graphic` raster) | **W ×3** after T02 | `packages/printing/src/encoders/<profile>/**` | Byte snapshot tests; FakePrinter |
+| T07 receipt template | **W** after T02 | `packages/printing/src/templates/receipt/**` | |
+| T08 print manager UI | **W** after T04 API | `apps/admin/src/printing/**` | |
+| T09 KDS app | **W** after T01 contracts | `apps/kds/**` | |
+
+### M5 — CRM & delivery
+| Task | Who | Owned paths | Notes |
+|---|---|---|---|
+| T01 schema, T05 zones in engine, T07 driver shifts, T10 settlement | **L** | | Money and schema |
+| T02 lookup UI, T04 repeat-order UI | **W** | `apps/pos/src/features/customers/**` | |
+| T03 geocoding adapter, T06 caller-ID adapter | **W ×2** | `packages/integrations/src/{geocoding,caller-id}/**` | Behind interfaces Fable defines |
+| T08 dispatch board, T09 driver app | **W ×2** after contracts | `apps/pos/src/features/dispatch/**`, `apps/driver/**` | |
+| T11 SP1 import (dry-run only) | **W** | `packages/database/seed/sp1-import/**` | Never runs on real data (H-DATA) |
+| T12 delivery simulation tests | **W** | `tests/reliability/delivery/**` | |
+
+### M6 — Payments (mostly serial; H-PAY)
+| Task | Who | Owned paths | Notes |
+|---|---|---|---|
+| T01–T04, T07–T09, T11–T13 | **L** | `packages/payments/**`, ledger | Coupled and gated |
+| T05 payment UI (against FakeProvider), T06 cash screen | **W** | `apps/pos/src/features/payment/**` | No Stripe SDK in UI |
+| T10 manager console UI | **W** | `apps/admin/src/manager/**` | |
+| Z-report and payout-report renderers (given ledger queries Fable writes) | **W** | `apps/admin/src/reports/**` | |
+| **Security review of every payment diff** | **R** (required) | read-only | Second pair of eyes before H-PAY |
+
+### M7 — AI phone ordering
+| Task | Who | Owned paths | Notes |
+|---|---|---|---|
+| T01, T03–T06, T08 | **L** | APIs, review state | |
+| T02 alias table + admin UI | **W** | `apps/admin/src/aliases/**`, seed | |
+| T10 test-call scenarios: 100+, split into 4–5 cards by category (simple · halves/specialty · coupons/combos · mid-call changes · ambiguous/out-of-zone/closed) | **W ×4–5** | `tests/ai-orders/scenarios/<category>/**` | Expected tickets written from the spec |
+| T11 transcript redaction + discrepancy dashboard | **W** | `packages/integrations/src/ai/redaction/**`, `apps/admin/src/ai-review/**` | |
+| T09 agent adapter in the **phone-agent repo** | Separate session in that repo, not a helper here | — | Different repository |
+
+### M8 — Online ordering
+L: T01, T02 (sync and auto-pause), T05 (payments). W: T03 storefront UI, T04 accounts UI, T06–T08 (each its own folder under `apps/ordering/`).
+
+### M9 — Inventory & reporting
+L: T01–T03 (units, recipes, usage, transactional). W: T04 counts UI, T05 variance reports, T06 ProfitPlus connector, T07 reports, T09 labor report, T10 accounting export (each in its own `packages/integrations/` or `apps/admin/` subfolder). S: payroll/time-clock rule research for California.
+
+### M10 — Hardening
+L: T03 installer, T04 backups, T10 go-live checklist. W: T05 fault-injection scripts (one card per scenario group), T06 load-test scripts, T09 runbook drafts. **R:** T01 threat model review, T02 security review, both with fresh eyes.
+
+### M11–M12
+Mostly **L** + owner (live operations). W: training material drafts (`docs/training/**`). R: cutover plan review.
+
+### Always available (any milestone)
+- **R — fresh-eyes diff review** for any diff over ~400 lines or touching money, auth or sync.
+- **R — drift audit:** blueprint vs code vs skills, reported as a list of mismatches. Run it at each milestone close.
+- **R — test-gap audit:** acceptance criteria with no test proving them.
+- **S — library and API check** before adopting a new dependency (maintenance, license, security history).
+
+## 7. Running helpers on one Windows machine
+- Each worktree has its own `node_modules`. Expect the first `pnpm install` in a worktree to take a few minutes. pnpm's shared store keeps disk use low.
+- Cap concurrent workers at 3 when they run builds or browsers (Playwright). Use 4–5 only for fixture or scenario authoring, which is light.
+- Use testcontainers or per-task database names. Never point a worker at the shared dev database.
+- Workers run only scoped tests. Fable runs the full suite after each integration, one integration at a time.
+
+## 8. Task card template
+
+```
+TASK CARD <task-id>  (e.g. M2-T13-halves)
+Agent: pos-worker | pos-reviewer | pos-researcher      Model: <override or default>
+Base commit: <sha>                                       Isolation: worktree | none
+
+Objective (one paragraph): <what and why, in plain terms>
+
+Read first:
+- docs/BLUEPRINT.md §<n> (<section name>)
+- .claude/skills/<skill>/SKILL.md
+- <specific files>
+
+You own (may create/edit): <paths>
+Read-only context: <paths>
+Do not touch: everything else, especially packages/contracts, migrations,
+package.json, pnpm-lock.yaml, docs/PROGRESS.md, docs/BLUEPRINT.md
+
+Inputs / frozen contracts: <schema names + file paths>
+
+Done when:
+- <criterion 1, testable>
+- <criterion 2>
+- `pnpm --filter <pkg> test` passes (or: fixture runner reports N fixtures valid)
+
+Constraints:
+- Do not commit, push, merge, rebase or create branches. Leave changes uncommitted.
+- Do not add dependencies; list any you need in your report.
+- After 3 failed attempts at the same problem, stop and report what you tried.
+
+Report back (final message):
+1. Summary (3–5 lines)
+2. Files created/changed (paths)
+3. Tests run and results (counts; failures as file:line + one line)
+4. Dependencies needed (name, version, why), if any
+5. Deviations from this card and why
+6. Open questions / spec ambiguities found (quote the spec line)
+7. Confidence (high/medium/low) and what Fable should double-check
+```
+
+## 9. Metrics to keep in PROGRESS (per milestone)
+Cards issued · accepted first time · accepted after feedback · rejected · test failures caused by integrations · roughly how much time helpers saved vs. the lead's review time. If acceptance drops below about 70%, tighten the cards or delegate less.

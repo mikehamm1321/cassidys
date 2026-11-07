@@ -1,0 +1,32 @@
+# dependencies / build
+node_modules/
+dist/
+build/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# env & secrets
+.env
+.env.*
+!.env.example
+
+# agent drafts (helper output, never committed)
+.agent-drafts/
+
+# logs & local data
+logs/
+*.log
+.pg-data/
+backups/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# test artifacts
+playwright-report/
+test-results/
