@@ -198,7 +198,24 @@ importers:
 
   tests/performance: {}
 
-  tests/pricing: {}
+  tests/pricing:
+    dependencies:
+      '@cassidys/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@cassidys/pricing':
+        specifier: workspace:*
+        version: link:../../packages/pricing
+      '@cassidys/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
 
   tests/reliability: {}
 
