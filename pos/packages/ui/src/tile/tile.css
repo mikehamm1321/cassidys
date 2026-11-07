@@ -1,0 +1,108 @@
+.ui-tile-grid {
+  display: grid;
+  gap: var(--ui-gap);
+  grid-template-columns: repeat(auto-fill, minmax(var(--ui-tile-min, 128px), 1fr));
+  align-items: stretch;
+}
+
+.ui-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--ui-space-xs);
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-raised);
+  color: var(--ui-text);
+  font-family: var(--ui-font-sans);
+  font-size: var(--ui-text-md);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+}
+.ui-tile-lg {
+  font-size: var(--ui-text-lg);
+  padding: var(--ui-space-md);
+}
+.ui-tile:active:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.ui-tile-label {
+  display: block;
+  overflow-wrap: anywhere;
+}
+/* Leave room so the corner badge never sits on the first line of text. */
+.ui-tile-badged .ui-tile-label {
+  padding-right: 36px;
+}
+.ui-tile-detail {
+  display: block;
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+  color: var(--ui-text-muted);
+}
+
+.ui-tile-colored {
+  border-left: 8px solid var(--ui-tile-color);
+}
+
+.ui-tile-selected {
+  background: var(--ui-selected);
+  border-color: var(--ui-selected);
+  color: var(--ui-selected-text);
+}
+.ui-tile-selected .ui-tile-detail {
+  color: var(--ui-selected-text);
+  opacity: 0.8;
+}
+
+.ui-tile-disabled,
+.ui-tile:disabled {
+  cursor: default;
+  color: var(--ui-text-muted);
+  background: var(--ui-surface-sunken);
+  border-style: dashed;
+  text-decoration: line-through;
+}
+
+.ui-tile-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  font-size: var(--ui-text-sm);
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  background: var(--ui-surface-sunken);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-line-strong);
+}
+.ui-tile-selected .ui-tile-badge {
+  background: var(--ui-selected-text);
+  color: var(--ui-selected);
+  border-color: transparent;
+}
+.ui-tile-badge-accent {
+  background: var(--ui-accent);
+  color: var(--ui-accent-text);
+  border-color: var(--ui-accent);
+}
+.ui-tile-badge-danger {
+  background: var(--ui-danger);
+  color: var(--ui-danger-text);
+  border-color: var(--ui-danger);
+}

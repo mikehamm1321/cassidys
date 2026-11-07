@@ -1,0 +1,78 @@
+.ui-pinpad {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-md);
+  width: min(100%, 360px);
+  font-family: var(--ui-font-sans);
+  color: var(--ui-text);
+  outline: none;
+}
+.ui-pinpad:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 4px;
+  border-radius: var(--ui-radius-md);
+}
+
+.ui-pinpad-dots {
+  display: flex;
+  justify-content: center;
+  gap: var(--ui-space-md);
+  min-height: var(--ui-target);
+  align-items: center;
+}
+.ui-pinpad-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--ui-line-strong);
+  background: transparent;
+}
+.ui-pinpad-dot-filled {
+  background: var(--ui-text);
+  border-color: var(--ui-text);
+}
+
+.ui-pinpad-error {
+  margin: 0;
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+  font-weight: 600;
+  text-align: center;
+}
+
+.ui-pinpad-keys,
+.ui-numpad-keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+/* Shared keypad key (PinPad and Numpad). */
+.ui-key {
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-raised);
+  color: var(--ui-text);
+  font-family: var(--ui-font-sans);
+  font-size: var(--ui-text-xl);
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.ui-key:active:not(:disabled) {
+  filter: brightness(0.92);
+}
+.ui-key:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ui-key-secondary {
+  font-size: var(--ui-text-md);
+  background: var(--ui-surface-sunken);
+}
+
+.ui-pinpad-disabled {
+  opacity: 0.7;
+}

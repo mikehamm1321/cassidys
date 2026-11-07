@@ -12,6 +12,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@cassidys/app-admin", "dev"],
       "port": 5174
+    },
+    {
+      "name": "ui-gallery",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@cassidys/ui", "exec", "vite", "--port", "5175"],
+      "port": 5175
     }
   ]
 }

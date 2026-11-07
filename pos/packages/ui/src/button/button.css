@@ -1,0 +1,102 @@
+.ui-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-sm);
+  padding: 0 var(--ui-space-lg);
+  border: 2px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-raised);
+  color: var(--ui-text);
+  font-family: var(--ui-font-sans);
+  font-size: var(--ui-text-md);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  user-select: none;
+  text-align: center;
+}
+.ui-button-lg {
+  font-size: var(--ui-text-lg);
+  padding: 0 var(--ui-space-xl);
+}
+.ui-button-block {
+  display: flex;
+  width: 100%;
+}
+.ui-button:active:not(:disabled):not([aria-disabled='true']) {
+  transform: translateY(1px);
+  filter: brightness(0.94);
+}
+.ui-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ui-button-primary {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent-text);
+}
+.ui-button-secondary {
+  background: var(--ui-surface-raised);
+}
+.ui-button-danger {
+  background: var(--ui-surface-raised);
+  border-color: var(--ui-danger);
+  color: var(--ui-danger);
+}
+.ui-button-ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+.ui-button-icon {
+  display: inline-flex;
+  align-items: center;
+  font-size: 1.2em;
+  line-height: 1;
+}
+.ui-button-label {
+  display: inline-block;
+}
+
+.ui-button-kbd {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-xs);
+  font-weight: 500;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: var(--ui-radius-sm);
+  background: rgba(0, 0, 0, 0.12);
+  color: inherit;
+  opacity: 0.85;
+}
+.ui-button-primary .ui-button-kbd {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.ui-button-loading {
+  cursor: progress;
+}
+.ui-button-loading .ui-button-label,
+.ui-button-loading .ui-button-icon {
+  opacity: 0.55;
+}
+.ui-button-spinner {
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: 50%;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  animation: ui-spin 0.8s linear infinite;
+}
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
