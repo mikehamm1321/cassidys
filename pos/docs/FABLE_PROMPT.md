@@ -67,7 +67,7 @@ Stop and ask the owner before:
 - **H-MONEY-POLICY:** shipping any real pricing, tax or tip policy
 - **H-PROD:** touching the shop's hub or live operations
 - **H-SPEND:** spending money
-- **H-MILESTONE:** closing a milestone
+- **H-MILESTONE:** closing a milestone — owner opted out (2026-11-07): self-review, write the acceptance report, continue
 - **H-SCOPE:** changing scope or principles
 
 When a gate or an unknown blocks a task, log it (a `Q-xx`, or a gate note in PROGRESS), mark the task `[!]`, and continue with the next unblocked task. Ask your questions together at the end of the session, each with your recommendation and the options, so the owner can answer from a phone.

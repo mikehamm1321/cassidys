@@ -15,7 +15,7 @@
 | Milestone | Status | Acceptance report |
 |---|---|---|
 | M0 | in progress (T01–T03 done; rest needs owner input/hardware) | — |
-| M1 | **done** — awaiting owner sign-off (H-MILESTONE) | [M1-acceptance.md](milestones/M1-acceptance.md) |
+| M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
 | M2 | not started | — |
 | M3 | not started | — |
 | M4 | not started | — |

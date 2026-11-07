@@ -727,7 +727,7 @@ Simultaneous orders from many terminals · two employees editing one ticket · h
 | H-MONEY-POLICY | Any default that would ship as Cassidy's real pricing/tax/tip policy without a `Q-xx` answer |
 | H-PROD | Installing on the shop hub, cutover, or anything touching live operations |
 | H-SPEND | New paid service, hardware purchase, or recurring cost |
-| H-MILESTONE | Closing a milestone (owner reviews the acceptance report and demo) |
+| H-MILESTONE | Closing a milestone. **Owner opted out of sign-offs on 2026-11-07**: the lead self-reviews (with `pos-reviewer`), writes the acceptance report, records the decision in PROGRESS and continues. |
 
 When blocked by a gate or unknown: log it in `OPEN_QUESTIONS.md`, mark the task `blocked (Q-xx)` in PROGRESS, and **move to the next unblocked task**. Don't stall and don't guess.
 
@@ -757,7 +757,7 @@ When blocked by a gate or unknown: log it in `OPEN_QUESTIONS.md`, mark the task 
 1. Run the full suite + the milestone's demo script.
 2. Write `docs/milestones/Mx-acceptance.md` ([§21.3](#213-milestone-acceptance-report-template)) with evidence (test counts, timings, screenshots).
 3. List known limitations and carry-forward defects.
-4. Ask the owner for H-MILESTONE sign-off. Don't start the next milestone's **production-affecting** work before sign-off. (Pure groundwork for the next milestone may begin.)
+4. Self-review the report (lead + `pos-reviewer`), record "M? closed" in PROGRESS and continue. The owner asked not to be consulted on milestone sign-offs (2026-11-07); they still gate H-PAY, H-PROD, H-SPEND, H-DATA, H-MONEY-POLICY and H-SCOPE.
 
 ---
 

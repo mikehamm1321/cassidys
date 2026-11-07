@@ -23,7 +23,7 @@ Custom, local-first point-of-sale system for Cassidy's Pizza, replacing SelbySof
 - Separate fulfillment and payment state machines, enforced server-side.
 - Printing, syncing and webhooks go through durable, idempotent queues.
 - No task is done without tests. Never weaken a failing test to pass.
-- Stop at human gates (BLUEPRINT §16.3): payments (H-PAY), destructive data (H-DATA), real pricing policy (H-MONEY-POLICY), the live shop (H-PROD), spending (H-SPEND), milestone sign-off (H-MILESTONE), scope (H-SCOPE).
+- Stop at human gates (BLUEPRINT §16.3): payments (H-PAY), destructive data (H-DATA), real pricing policy (H-MONEY-POLICY), the live shop (H-PROD), spending (H-SPEND), scope (H-SCOPE). Milestone close (H-MILESTONE) is a self-review: the owner opted out of sign-offs on 2026-11-07.
 
 ## Project skills (`.claude/skills/`)
 - `pizza-pos-domain`: menu, modifiers, half toppings, order/payment states, pricing, tax, staff, end of day
