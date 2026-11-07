@@ -1,0 +1,446 @@
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { bpsToPercent, centsToDollars, dollarsToCents, percentToBps } from '../model/money';
+import type { Issue } from '../model/issues';
+
+/**
+ * Touch-first form controls (BLUEPRINT §13.1: targets ≥ 56 px, plain labels,
+ * errors that say what to do). Every control is labelled so the owner can
+ * tap the label and tests can find the input by it.
+ */
+
+interface LabelProps {
+  label: string;
+  hint?: string;
+  error?: string | undefined;
+  children: ReactNode;
+  compact?: boolean;
+}
+
+export function Field({ label, hint, error, children, compact = false }: LabelProps) {
+  return (
+    <label
+      className={`field${compact ? ' field-compact' : ''}${error === undefined ? '' : ' field-error'}`}
+    >
+      <span className="field-label">{label}</span>
+      {children}
+      {hint !== undefined && <span className="field-hint">{hint}</span>}
+      {error !== undefined && (
+        <span className="field-problem" role="alert">
+          {error}
+        </span>
+      )}
+    </label>
+  );
+}
+
+interface TextFieldProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  hint?: string;
+  multiline?: boolean;
+  compact?: boolean;
+  mono?: boolean;
+}
+
+export function TextField(props: TextFieldProps) {
+  const { label, value, onChange, placeholder, hint, multiline = false, compact = false } = props;
+  const className = props.mono === true ? 'input mono' : 'input';
+  return (
+    <Field label={label} {...(hint === undefined ? {} : { hint })} compact={compact}>
+      {multiline ? (
+        <textarea
+          className={className}
+          value={value}
+          rows={2}
+          {...(placeholder === undefined ? {} : { placeholder })}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
+      ) : (
+        <input
+          className={className}
+          type="text"
+          value={value}
+          {...(placeholder === undefined ? {} : { placeholder })}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
+      )}
+    </Field>
+  );
+}
+
+interface NumberFieldProps {
+  label: string;
+  value: number | null;
+  onChange: (value: number | null) => void;
+  /** Blank is allowed and reported as null. */
+  allowBlank?: boolean;
+  min?: number;
+  hint?: string;
+  compact?: boolean;
+}
+
+/** Whole numbers only (sort orders, counts). */
+export function NumberField(props: NumberFieldProps) {
+  const { label, value, onChange, allowBlank = false, min, hint, compact = false } = props;
+  const [text, setText] = useState(value === null ? '' : String(value));
+  const [error, setError] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const shown = value === null ? '' : String(value);
+    if (text.trim() !== shown && !(text.trim() === '' && value === null)) setText(shown);
+  }, [value]);
+  return (
+    <Field label={label} {...(hint === undefined ? {} : { hint })} error={error} compact={compact}>
+      <input
+        className="input input-number"
+        type="text"
+        inputMode="numeric"
+        value={text}
+        onChange={(e) => {
+          const next = e.target.value;
+          setText(next);
+          if (next.trim() === '') {
+            if (allowBlank) {
+              setError(undefined);
+              onChange(null);
+            } else setError('Enter a whole number');
+            return;
+          }
+          if (!/^-?\d+$/.test(next.trim())) {
+            setError('Whole numbers only');
+            return;
+          }
+          const n = Number(next.trim());
+          if (min !== undefined && n < min) {
+            setError(`Must be at least ${min}`);
+            return;
+          }
+          setError(undefined);
+          onChange(n);
+        }}
+      />
+    </Field>
+  );
+}
+
+interface MoneyFieldProps {
+  label: string;
+  /** Integer cents; `undefined` shows blank (only meaningful with `allowBlank`). */
+  cents: number | undefined;
+  onChange: (cents: number | undefined) => void;
+  allowBlank?: boolean;
+  placeholder?: string;
+  hint?: string;
+  compact?: boolean;
+}
+
+/** Dollars typed as text ("12.50"), stored as integer cents. Never goes through a float. */
+export function MoneyField(props: MoneyFieldProps) {
+  const { label, cents, onChange, allowBlank = false, placeholder, hint, compact = false } = props;
+  const [text, setText] = useState(cents === undefined ? '' : centsToDollars(cents));
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    const parsed = dollarsToCents(text);
+    const current = parsed.ok ? parsed.cents : undefined;
+    if (current !== cents) setText(cents === undefined ? '' : centsToDollars(cents));
+  }, [cents]);
+  return (
+    <Field
+      label={label}
+      {...(hint === undefined ? {} : { hint })}
+      error={touched ? error : undefined}
+      compact={compact}
+    >
+      <span className="money-input">
+        <span className="money-symbol" aria-hidden="true">
+          $
+        </span>
+        <input
+          className="input input-money"
+          type="text"
+          inputMode="decimal"
+          value={text}
+          aria-label={label}
+          {...(placeholder === undefined ? {} : { placeholder })}
+          onBlur={() => {
+            setTouched(true);
+          }}
+          onChange={(e) => {
+            const next = e.target.value;
+            setText(next);
+            if (next.trim() === '' && allowBlank) {
+              setError(undefined);
+              onChange(undefined);
+              return;
+            }
+            const parsed = dollarsToCents(next);
+            if (parsed.ok) {
+              setError(undefined);
+              onChange(parsed.cents);
+            } else {
+              setError(parsed.reason);
+            }
+          }}
+        />
+      </span>
+    </Field>
+  );
+}
+
+interface PercentFieldProps {
+  label: string;
+  bps: number;
+  onChange: (bps: number) => void;
+  hint?: string;
+  compact?: boolean;
+}
+
+/** Percent typed as text ("8.25"), stored as basis points (825). */
+export function PercentField({ label, bps, onChange, hint, compact = false }: PercentFieldProps) {
+  const [text, setText] = useState(bpsToPercent(bps).replace('%', ''));
+  const [error, setError] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const parsed = percentToBps(text);
+    if (!parsed.ok || parsed.bps !== bps) setText(bpsToPercent(bps).replace('%', ''));
+  }, [bps]);
+  return (
+    <Field label={label} {...(hint === undefined ? {} : { hint })} error={error} compact={compact}>
+      <span className="money-input">
+        <input
+          className="input input-money"
+          type="text"
+          inputMode="decimal"
+          value={text}
+          aria-label={label}
+          onChange={(e) => {
+            setText(e.target.value);
+            const parsed = percentToBps(e.target.value);
+            if (parsed.ok) {
+              setError(undefined);
+              onChange(parsed.bps);
+            } else setError(parsed.reason);
+          }}
+        />
+        <span className="money-symbol" aria-hidden="true">
+          %
+        </span>
+      </span>
+    </Field>
+  );
+}
+
+interface ToggleProps {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  /** Shown when off, e.g. "Out of stock (86)". */
+  offLabel?: string;
+}
+
+export function Toggle({ label, checked, onChange, offLabel }: ToggleProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      className={`toggle${checked ? ' toggle-on' : ''}`}
+      onClick={() => {
+        onChange(!checked);
+      }}
+    >
+      <span className="toggle-knob" aria-hidden="true" />
+      <span className="toggle-text">{checked ? label : (offLabel ?? label)}</span>
+    </button>
+  );
+}
+
+export interface Option {
+  value: string;
+  label: string;
+}
+
+interface SelectFieldProps {
+  label: string;
+  value: string;
+  options: readonly Option[];
+  onChange: (value: string) => void;
+  /** Adds a blank option with this text. */
+  blankLabel?: string;
+  hint?: string;
+  compact?: boolean;
+}
+
+export function SelectField(props: SelectFieldProps) {
+  const { label, value, options, onChange, blankLabel, hint, compact = false } = props;
+  const known =
+    options.some((o) => o.value === value) || (value === '' && blankLabel !== undefined);
+  return (
+    <Field label={label} {...(hint === undefined ? {} : { hint })} compact={compact}>
+      <select
+        className="input"
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      >
+        {blankLabel !== undefined && <option value="">{blankLabel}</option>}
+        {!known && <option value={value}>{value} (missing)</option>}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+interface MultiPickProps {
+  label: string;
+  options: readonly Option[];
+  selected: readonly string[];
+  onChange: (selected: string[]) => void;
+  hint?: string;
+  emptyText?: string;
+}
+
+/** Big tappable chips; order of selection is kept. Unknown selected ids are shown so they can be removed. */
+export function MultiPick({ label, options, selected, onChange, hint, emptyText }: MultiPickProps) {
+  const id = useId();
+  const unknown = selected.filter((s) => !options.some((o) => o.value === s));
+  const all = [...options, ...unknown.map((u) => ({ value: u, label: `${u} (missing)` }))];
+  return (
+    <div className="field" role="group" aria-labelledby={id}>
+      <span className="field-label" id={id}>
+        {label}
+      </span>
+      {all.length === 0 ? (
+        <span className="field-hint">{emptyText ?? 'Nothing to pick from yet'}</span>
+      ) : (
+        <div className="chips">
+          {all.map((o) => {
+            const on = selected.includes(o.value);
+            return (
+              <button
+                key={o.value}
+                type="button"
+                className={`chip${on ? ' chip-on' : ''}`}
+                aria-pressed={on}
+                onClick={() => {
+                  onChange(on ? selected.filter((s) => s !== o.value) : [...selected, o.value]);
+                }}
+              >
+                {o.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {hint !== undefined && <span className="field-hint">{hint}</span>}
+    </div>
+  );
+}
+
+/** The problems the hub or the local check found on one row. */
+export function RowIssues({ issues }: { issues: readonly Issue[] }) {
+  if (issues.length === 0) return null;
+  return (
+    <ul className="row-issues" role="alert">
+      {issues.map((i, n) => (
+        <li key={`${i.path}-${n}`}>
+          {i.path !== '' && <code>{i.path}</code>} {i.message}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface RowCardProps {
+  domId: string;
+  title: string;
+  subtitle?: string;
+  issues: readonly Issue[];
+  onRemove?: () => void;
+  removeLabel?: string;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}
+
+/** One editable row (an item, a combo…): a collapsible card with its problems on top. */
+export function RowCard(props: RowCardProps) {
+  const { domId, title, subtitle, issues, onRemove, removeLabel, children } = props;
+  const [open, setOpen] = useState(props.defaultOpen ?? false);
+  const hasIssues = issues.length > 0;
+  return (
+    <section
+      id={domId}
+      className={`row-card${hasIssues ? ' row-card-issues' : ''}`}
+      aria-label={title}
+      data-testid={domId}
+    >
+      <header className="row-card-head">
+        <button
+          type="button"
+          className="row-card-toggle"
+          aria-expanded={open || hasIssues}
+          onClick={() => {
+            setOpen(!open);
+          }}
+        >
+          <span className="row-card-title">{title === '' ? '(no name)' : title}</span>
+          {subtitle !== undefined && <span className="row-card-sub">{subtitle}</span>}
+          {hasIssues && <span className="badge badge-error">{issues.length} to fix</span>}
+        </button>
+        {onRemove !== undefined && (
+          <button type="button" className="btn btn-danger btn-small" onClick={onRemove}>
+            {removeLabel ?? 'Remove'}
+          </button>
+        )}
+      </header>
+      {(open || hasIssues) && (
+        <div className="row-card-body">
+          <RowIssues issues={issues} />
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="btn btn-add" onClick={onClick}>
+      + {label}
+    </button>
+  );
+}
+
+export function SearchBox({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <input
+      className="input search"
+      type="search"
+      value={value}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      onChange={(e) => {
+        onChange(e.target.value);
+      }}
+    />
+  );
+}

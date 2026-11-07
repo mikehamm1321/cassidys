@@ -1,0 +1,181 @@
+import { useEffect, useState } from 'react';
+import { rowDomId, rowPathOf, sectionOf, type EditorSection } from '../model/issues';
+import { useMenuEditor, type Source } from '../state/useMenuEditor';
+import { ChangesTab } from './ChangesTab';
+import { Editor } from './Editor';
+import { VersionsTab } from './VersionsTab';
+
+type Tab = 'editor' | 'changes' | 'versions';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'editor', label: 'Editor' },
+  { id: 'changes', label: 'Changes' },
+  { id: 'versions', label: 'Versions' },
+];
+
+function sourceLabel(source: Source): string {
+  switch (source.kind) {
+    case 'draft':
+      return `Editing draft revision ${source.revision}`;
+    case 'published':
+      return `Starting from published version ${source.version} (no draft yet)`;
+    case 'empty':
+      return 'Starting a new menu (nothing published yet)';
+  }
+}
+
+export function App() {
+  const editor = useMenuEditor();
+  const [tab, setTab] = useState<Tab>('editor');
+  const [section, setSection] = useState<EditorSection>('items');
+
+  // After a failed save, jump to the first problem.
+  useEffect(() => {
+    const first = editor.issues.all[0];
+    if (first === undefined) return;
+    setTab('editor');
+    setSection(sectionOf(first.path));
+    const handle = window.setTimeout(() => {
+      document
+        .getElementById(rowDomId(rowPathOf(first.path)))
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 50);
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [editor.issues]);
+
+  useEffect(() => {
+    if (!editor.dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [editor.dirty]);
+
+  const { state } = editor;
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="topbar-title">
+          <h1>Cassidy&rsquo;s Menu Editor</h1>
+          {state !== undefined && <span className="source">{sourceLabel(state.source)}</span>}
+        </div>
+        <div className="topbar-actions">
+          {editor.dirty && (
+            <span className="unsaved" role="status">
+              ● Unsaved changes
+            </span>
+          )}
+          {!editor.dirty && state?.revision !== undefined && (
+            <span className="saved-ok" role="status">
+              All changes saved
+            </span>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={state === undefined || !editor.dirty || editor.busy !== undefined}
+            onClick={() => {
+              void editor.save();
+            }}
+          >
+            {editor.busy === 'save' ? 'Saving…' : 'Save draft'}
+          </button>
+        </div>
+      </header>
+
+      {editor.conflict !== undefined && (
+        <div className="banner banner-error" role="alert">
+          <strong>Someone else saved this menu.</strong> Reload to see their changes; your unsaved
+          edits here will be lost, so note them down first.
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              void editor.reload();
+            }}
+          >
+            Reload
+          </button>
+        </div>
+      )}
+      {editor.notice !== undefined && (
+        <div
+          className={`banner banner-${editor.notice.tone}`}
+          role={editor.notice.tone === 'error' ? 'alert' : 'status'}
+        >
+          {editor.notice.text}
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={editor.dismissNotice}
+            aria-label="Dismiss"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      <nav className="tabs" role="tablist" aria-label="Menu editor views">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={`tab${tab === t.id ? ' tab-active' : ''}`}
+            onClick={() => {
+              setTab(t.id);
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      <main className="main">
+        {editor.loading && <p className="loading">Loading the menu from the hub…</p>}
+        {editor.loadError !== undefined && (
+          <div className="banner banner-error" role="alert">
+            Could not load the menu: {editor.loadError}
+            <button type="button" className="btn" onClick={editor.retryLoad}>
+              Try again
+            </button>
+          </div>
+        )}
+        {state !== undefined && tab === 'editor' && (
+          <Editor
+            doc={state.document}
+            onChange={editor.setDocument}
+            issues={editor.issues}
+            section={section}
+            onSectionChange={setSection}
+          />
+        )}
+        {state !== undefined && tab === 'changes' && (
+          <ChangesTab
+            draft={state.document}
+            published={editor.published}
+            liveIssues={editor.liveIssues}
+            publishBlocker={editor.publishBlocker}
+            busy={editor.busy === 'publish'}
+            lastPublished={editor.lastPublished}
+            onPublish={(notes) => {
+              void editor.publish(notes);
+            }}
+            onSave={() => {
+              void editor.save();
+            }}
+            dirty={editor.dirty}
+          />
+        )}
+        {tab === 'versions' && <VersionsTab />}
+      </main>
+    </div>
+  );
+}
