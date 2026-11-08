@@ -44,6 +44,7 @@ export interface WsPrincipal {
   locationId: string;
   deviceId: string;
   employeeId: string | null;
+  permissions?: readonly Permission[];
 }
 
 export interface StaffPrincipal {
@@ -113,6 +114,7 @@ export class AuthService {
         locationId: device.locationId,
         deviceId: device.id,
         employeeId: staff?.employee.id ?? null,
+        permissions: staff?.permissions ?? [],
       },
       expiresAt,
     });

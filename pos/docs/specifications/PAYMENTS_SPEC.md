@@ -98,3 +98,33 @@ Q-36 approves the reviewed foundation, the common-ledger prerequisite adjustment
 and continued cash/settlement implementation and commits without repeated approval.
 H-PROD/live keys/spending remain separate gates. Q-18 workflow answers are settled.
 The current implementation checkpoint and remaining verification are in PROGRESS.
+
+## Delivery cash HTTP boundary (T10b3)
+
+- `GET /v1/cash/mine`: the signed-in employee's current open shift, or null.
+- `GET /v1/cash/shifts/:id`: own current/historical shift, or any local shift for
+  CASH_MANAGE. Missing and non-owned shifts return the same404.
+- `GET /v1/cash/drawers`: CASH_MANAGE only; current ledger balances.
+- `POST /v1/cash/commands`: strict CashCommand and Idempotency-Key; CASH_COLLECT
+  required, plus CASH_MANAGE for drawer/bank/hand-in/payout/settlement intents.
+  Defaults grant both to owner/manager, CASH_COLLECT only to drivers. Custom roles
+  performing manager cash commands must retain both permissions.
+
+Cash view returns the projection, immutable settlement, active-run indicator and
+hub-priced order/revision/captured/due summaries from one repeatable-read snapshot.
+No customer addresses/phones or provider references appear. Only current active or
+successfully delivered stops belong in the collectible set; failed/reassigned
+attempts are excluded. Successful returned-run orders remain collectable until
+paid/settled. No silent pagination truncates this shift's order money.
+
+The HTTP cache scopes by location/device/employee/current manager authority; the
+durable command receipt retains original actor and intent. Current authorization
+precedes either replay. A lost response can retry the exact saved key and body
+after hub restart, even after the HTTP cache expires. Internal confirmed-card facts
+and arbitrary journals are never public commands.
+
+The money realtime topic is location-scoped and requires signed-in CASH_COLLECT
+at connection. Notifications contain IDs/version only; all monetary details come
+from freshly authorized HTTP reads. Clients must refresh after reconnect and poll
+as a fallback, and clear visible financial state on failed/denied reads. Permission
+changes on an existing socket cannot disclose balances through its ID-only events.

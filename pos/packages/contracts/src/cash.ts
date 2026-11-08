@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FulfillmentStatusSchema, PaymentStatusSchema } from './order';
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const positive = amount.min(1);
@@ -147,6 +148,25 @@ export const DriverCashSchema = z.object({
   settlement: CashSettlementSchema.nullable().default(null),
 });
 export type DriverCash = z.infer<typeof DriverCashSchema>;
+/** Hub-priced summaries only; no customer/contact or provider identities. */
+export const DriverCashViewSchema = z.object({
+  cash: DriverCashSchema,
+  activeRun: z.boolean(),
+  orders: z.array(
+    z.object({
+      orderId: uuid,
+      displayNumber: z.number().int().positive().nullable(),
+      revision: version.min(1),
+      fulfillmentStatus: FulfillmentStatusSchema,
+      paymentStatus: PaymentStatusSchema,
+      totalCents: amount.nullable(),
+      capturedCents: amount,
+      dueCents: amount.nullable(),
+      collectible: z.boolean(),
+    }),
+  ),
+});
+export type DriverCashView = z.infer<typeof DriverCashViewSchema>;
 export const CashDrawersSchema = z.array(
   z.object({ id: uuid, name: z.string(), active: z.boolean(), balanceCents: signed }),
 );

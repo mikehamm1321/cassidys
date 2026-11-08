@@ -9,7 +9,7 @@ import { ALL_PERMISSIONS, type Permission, type RoleId } from '@cassidys/contrac
 export const ROLE_PERMISSIONS: Readonly<Record<RoleId, readonly Permission[]>> = {
   CASHIER: ['MENU_VIEW', 'ORDER_CREATE', 'ORDER_EDIT', 'CUSTOMER_VIEW', 'CUSTOMER_EDIT'],
   COOK: ['MENU_VIEW', 'KITCHEN_BUMP'],
-  DRIVER: ['MENU_VIEW', 'DELIVERY_DISPATCH'],
+  DRIVER: ['MENU_VIEW', 'DELIVERY_DISPATCH', 'CASH_COLLECT'],
   MANAGER: ALL_PERMISSIONS.filter((p) => p !== 'STAFF_MANAGE'),
   OWNER: ALL_PERMISSIONS,
 };

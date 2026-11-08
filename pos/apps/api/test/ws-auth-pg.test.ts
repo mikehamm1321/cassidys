@@ -171,6 +171,63 @@ describe.skipIf(baseUrl === undefined)('realtime over an authenticated socket (M
     socket.close();
   });
 
+  it('delivers committed cash IDs to managers and refuses a cashier money subscription', async () => {
+    const money = `money.${locationId}`,
+      events: WsEvent[] = [];
+    const t = await ticket(staff.manager.headers);
+    const client = new RealtimeClient({
+      url: `${wsUrl}?ticket=${encodeURIComponent(t.ticket)}`,
+      reconnect: false,
+      createSocket: (u) => new WebSocket(u),
+    });
+    client.subscribe(money, (event) => {
+      events.push(event);
+    });
+    client.connect();
+    try {
+      await until(() => client.position(money) !== undefined, 'money subscribed');
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/cash/commands',
+        headers: { ...staff.manager.headers, 'idempotency-key': 'ws-drawer' },
+        payload: {
+          type: 'CREATE_DRAWER',
+          drawerId: systemIdGen.next(),
+          name: 'Private till name',
+          openingCents: 12345,
+        },
+      });
+      expect(result.statusCode).toBe(200);
+      await until(
+        () => events.some((e) => e.eventType === 'cash.changed'),
+        'cash committed notification',
+      );
+      expect(events.map((e) => e.eventType)).toEqual(['ledger.posted', 'cash.changed']);
+      expect(events.map((e) => Object.keys(e.payload as object).sort())).toEqual([
+        ['transactionId'],
+        ['commandId', 'drawerId'],
+      ]);
+      expect(JSON.stringify(events)).not.toMatch(/12345|Private till|balance|amount/);
+      const cashierTicket = await ticket(staff.cashier.headers),
+        messages: WsServerMessage[] = [];
+      const socket = new WebSocket(`${wsUrl}?ticket=${encodeURIComponent(cashierTicket.ticket)}`);
+      socket.on('message', (raw) => {
+        messages.push(JSON.parse(rawText(raw)) as WsServerMessage);
+      });
+      await new Promise<void>((resolve) => {
+        socket.on('open', () => {
+          resolve();
+        });
+      });
+      socket.send(JSON.stringify({ type: 'subscribe', topics: [money] }));
+      await until(() => messages.some((m) => m.type === 'error'), 'cashier denied');
+      expect(messages.some((m) => m.type === 'error' && m.code === 'FORBIDDEN_TOPIC')).toBe(true);
+      socket.close();
+    } finally {
+      client.close();
+    }
+  });
+
   it('two terminals see an order appear, get its number on submit, and within the latency budget', async () => {
     const mint = async (): Promise<string> => {
       const res = await fetch(`${httpUrl}/v1/auth/ws-ticket`, {

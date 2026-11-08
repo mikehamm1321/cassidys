@@ -31,6 +31,12 @@ export function topicAllowed(
   const dot = topic.indexOf('.');
   const prefix = topic.slice(0, dot);
   const id = topic.slice(dot + 1);
+  if (prefix === 'money')
+    return (
+      id === principal.locationId &&
+      principal.employeeId !== null &&
+      principal.permissions?.includes('CASH_COLLECT') === true
+    );
   return prefix === 'kitchen' ? stations.includes(id) : id === principal.locationId;
 }
 

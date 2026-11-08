@@ -20,13 +20,14 @@ export const TOPIC_PREFIXES = [
   'printers',
   'system',
   'calls',
+  'money',
 ] as const;
 export type TopicPrefix = (typeof TOPIC_PREFIXES)[number];
 
 export const TopicSchema = z
   .string()
   .regex(
-    /^(orders|kitchen|dispatch|printers|system|calls)\.[A-Za-z0-9_-]{1,64}$/,
+    /^(orders|kitchen|dispatch|printers|system|calls|money)\.[A-Za-z0-9_-]{1,64}$/,
     'topic must look like orders.<locationId>',
   );
 export type Topic = z.infer<typeof TopicSchema>;

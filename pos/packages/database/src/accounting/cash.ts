@@ -5,6 +5,7 @@ import {
   CashSavedSchema,
   CashDrawersSchema,
   DriverCashSchema,
+  DriverCashViewSchema,
   type CashCommand,
   type CashMovement,
   type CashSaved,
@@ -84,41 +85,134 @@ export class CashStore {
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
+      .execute((trx) => this.readCash(trx, locationId, shiftId, ownEmployeeId));
+  }
+  private async readCash(
+    trx: Transaction<Database>,
+    locationId: string,
+    shiftId: string,
+    ownEmployeeId?: string,
+  ) {
+    let query = trx
+      .selectFrom('driver_shifts')
+      .select(['employee_id', 'status'])
+      .where('location_id', '=', locationId)
+      .where('id', '=', shiftId);
+    if (ownEmployeeId) query = query.where('employee_id', '=', ownEmployeeId);
+    const shift = await query.executeTakeFirst();
+    if (!shift) return undefined;
+    const state = await trx
+      .selectFrom('driver_cash_states')
+      .selectAll()
+      .where('location_id', '=', locationId)
+      .where('shift_id', '=', shiftId)
+      .executeTakeFirst();
+    return DriverCashSchema.parse({
+      settlement:
+        (
+          await trx
+            .selectFrom('driver_settlements')
+            .select('summary')
+            .where('location_id', '=', locationId)
+            .where('shift_id', '=', shiftId)
+            .executeTakeFirst()
+        )?.summary ?? null,
+      shiftId,
+      driverId: shift.employee_id,
+      version: state?.version ?? 0,
+      status: state?.settled_at ? 'SETTLED' : state ? 'OPEN' : 'UNSTARTED',
+      shiftStatus: shift.status,
+      projection: projectDriverSettlement(
+        { locationId, shiftId, driverId: shift.employee_id },
+        await this.entries(trx, locationId, shiftId),
+      ),
+    });
+  }
+  /** One snapshot for the balance, source payments, current order revisions and run. */
+  view(locationId: string, shiftId: string | null, ownEmployeeId?: string) {
+    return this.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
       .execute(async (trx) => {
-        let query = trx
-          .selectFrom('driver_shifts')
-          .select(['employee_id', 'status'])
-          .where('location_id', '=', locationId)
-          .where('id', '=', shiftId);
-        if (ownEmployeeId) query = query.where('employee_id', '=', ownEmployeeId);
-        const shift = await query.executeTakeFirst();
-        if (!shift) return undefined;
-        const state = await trx
-          .selectFrom('driver_cash_states')
-          .selectAll()
-          .where('location_id', '=', locationId)
-          .where('shift_id', '=', shiftId)
-          .executeTakeFirst();
-        return DriverCashSchema.parse({
-          settlement:
+        let selected = shiftId;
+        if (!selected) {
+          if (!ownEmployeeId) return undefined;
+          selected =
             (
               await trx
-                .selectFrom('driver_settlements')
-                .select('summary')
+                .selectFrom('driver_shifts')
+                .select('id')
                 .where('location_id', '=', locationId)
-                .where('shift_id', '=', shiftId)
+                .where('employee_id', '=', ownEmployeeId)
+                .where('status', '=', 'OPEN')
                 .executeTakeFirst()
-            )?.summary ?? null,
-          shiftId,
-          driverId: shift.employee_id,
-          version: state?.version ?? 0,
-          status: state?.settled_at ? 'SETTLED' : state ? 'OPEN' : 'UNSTARTED',
-          shiftStatus: shift.status,
-          projection: projectDriverSettlement(
-            { locationId, shiftId, driverId: shift.employee_id },
-            await this.entries(trx, locationId, shiftId),
-          ),
+            )?.id ?? null;
+        }
+        if (!selected) return undefined;
+        const cash = await this.readCash(trx, locationId, selected, ownEmployeeId);
+        if (!cash) return undefined;
+        const activeRun = !!(await trx
+          .selectFrom('delivery_runs')
+          .select('id')
+          .where('location_id', '=', locationId)
+          .where('shift_id', '=', selected)
+          .where('status', '=', 'DEPARTED')
+          .executeTakeFirst());
+        const rows = await trx
+          .selectFrom('orders as o')
+          .innerJoin('order_revisions as v', (j) =>
+            j.onRef('v.order_id', '=', 'o.id').onRef('v.revision', '=', 'o.revision'),
+          )
+          .select([
+            'v.snapshot',
+            sql<string>`(SELECT COALESCE(sum(p.amount_cents),0)::text FROM payments p WHERE p.location_id=o.location_id AND p.order_id=o.id)`.as(
+              'captured',
+            ),
+          ])
+          .where('o.location_id', '=', locationId)
+          .where((eb) =>
+            eb.exists(
+              eb
+                .selectFrom('delivery_run_stops as s')
+                .innerJoin('delivery_runs as r', 'r.id', 's.run_id')
+                .select('s.order_id')
+                .whereRef('s.order_id', '=', 'o.id')
+                .where('s.location_id', '=', locationId)
+                .where('r.shift_id', '=', selected)
+                .where('s.failed_at', 'is', null)
+                .where('s.resolved_at', 'is', null)
+                .where((q) =>
+                  q.or([q('s.active', '=', true), q('s.delivered_at', 'is not', null)]),
+                ),
+            ),
+          )
+          .orderBy('o.created_at')
+          .orderBy('o.id')
+          .execute();
+        const orders = rows.map((row) => {
+          const order = OrderSnapshotSchema.parse(row.snapshot),
+            capturedCents = cents(Number(row.captured));
+          const totalCents = order.quote.ok ? order.quote.totalCents : null;
+          const dueCents = totalCents === null ? null : subtract(cents(totalCents), capturedCents);
+          return {
+            orderId: order.id,
+            displayNumber: order.displayNumber,
+            revision: order.revision,
+            fulfillmentStatus: order.fulfillmentStatus,
+            paymentStatus: order.paymentStatus,
+            totalCents,
+            capturedCents,
+            dueCents,
+            collectible:
+              cash.shiftStatus === 'OPEN' &&
+              cash.status !== 'SETTLED' &&
+              dueCents !== null &&
+              dueCents > 0 &&
+              ['OUT_FOR_DELIVERY', 'DELIVERED'].includes(order.fulfillmentStatus) &&
+              ['UNPAID', 'PARTIALLY_PAID'].includes(order.paymentStatus),
+          };
         });
+        return DriverCashViewSchema.parse({ cash, activeRun, orders });
       });
   }
   async drawers(locationId: string) {

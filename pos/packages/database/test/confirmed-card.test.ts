@@ -200,6 +200,28 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
       expectedRevision: 2,
     });
     await run({ type: 'RETURN', runId, expectedVersion: 3 });
+    const beforeCollection = await cash.view(location, d.shiftId, d.id);
+    expect(beforeCollection).toMatchObject({ activeRun: false, cash: { version: 2 } });
+    expect(beforeCollection!.orders).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          orderId: sale.orderId,
+          revision: 3,
+          totalCents: 18000,
+          capturedCents: 0,
+          dueCents: 18000,
+          collectible: true,
+        }),
+        expect.objectContaining({
+          orderId: card.orderId,
+          totalCents: 10000,
+          capturedCents: 10000,
+          dueCents: 0,
+          collectible: false,
+        }),
+      ]),
+    );
+    expect(await cash.view(location, d.shiftId, systemIdGen.next())).toBeUndefined();
     await cash.execute(
       location,
       {
@@ -213,6 +235,9 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
       },
       context(),
     );
+    expect(
+      (await cash.view(location, null, d.id))!.orders.find((o) => o.orderId === sale.orderId),
+    ).toMatchObject({ revision: 4, capturedCents: 18000, dueCents: 0, collectible: false });
     await cash.execute(
       location,
       { type: 'DECLARE_CASH_TIPS', shiftId: d.shiftId, expectedVersion: 3, amountCents: 1200 },
@@ -542,6 +567,10 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
       expectedRevision: 3,
       reason: 'No answer',
     });
+    expect(await cash.view(location, a.shiftId, a.id)).toMatchObject({
+      activeRun: true,
+      orders: [],
+    });
     await run({
       type: 'RESOLVE_RETRY',
       runId: first,
@@ -573,6 +602,8 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
       version: 1,
       projection: { cardTipsOwedCents: 3500 },
     });
+    expect((await cash.view(location, a.shiftId, a.id))!.orders).toEqual([]);
+    expect((await cash.view(location, b.shiftId, b.id))!.orders).toHaveLength(1);
   });
   it('attributes capture after delivery and rejects changed source facts, stale orders and overpayment', async () => {
     const f = await fixture(),
