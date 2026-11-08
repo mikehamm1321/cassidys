@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M5 (customer CRM, delivery and dispatch). M4 software self-review complete; physical T05 remains blocked Q-08. M3/M2 self-reviews recorded.
-- **Current task:** M5-T02a customer CRUD/lookup API; T02b order attachment and inline POS lookup follows. T01 shipped 1d25fbc. Synthetic data only; real customer import remains M5-T11/H-DATA; payments M6/H-PAY.
-- **Last session:** 2026-11-07: T01 shipped 1d25fbc through full gate (contracts14/domain367/database73); M4 software review 450dc24. Hub stopped, additive customer migration not yet applied to development DB.
+- **Current task:** **PAUSED by owner; wait for explicit resume.** Last task M5-T02a completed aedf755. Next M5-T02b: customer/address attachment to orders and inline POS phone lookup/create/edit. No T02b code started. Real customer import remains M5-T11/H-DATA; payments M6/H-PAY.
+- **Last session:** 2026-11-07: finished T02a aedf755 through full gate, then stopped at owner's request. T01 1d25fbc, M4 review 450dc24. Hub, printer bench and POS/KDS Vite stopped. Two additive customer migrations still need applying to the development DB before the next live check.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** Latest full gate fcf384d: domain353, KDS20, POS154, database67, API92, hardware40, printing42 plus four tooling tests; boundaries18/18. Live printer fault/recovery at 1024×768. No physical printer tested.
+- **Verified:** Latest full gate aedf755: contracts14, domain368, KDS20, POS154, database73, API104, hardware40, printing42 plus four tooling tests; boundaries18/18. Last visible change (printer alerts) verified live at 1024×768; customer API is backend-only. No physical printer tested.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -19,7 +19,7 @@
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
-| M5 | T01 done; starting T02a | — |
+| M5 | T01/T02a done; paused before T02b at owner's request | — |
 | M6 | not started | — |
 | M7 | not started | — |
 | M8 | not started | — |
@@ -118,7 +118,7 @@
 ### M5 — Customer CRM, delivery and dispatch
 - [x] M5-T01 — Customers schema (group C, minus auth/payment): phones, multiple addresses, notes, flags (e.g., "no delivery", "VIP") — 1d25fbc; 24 new tests, full gate.
 - [~] M5-T02 — Phone-first lookup UI with instant search; create/edit customer inline
-  - [~] M5-T02a — Authorized scoped CRUD/search API, durable write replay/audit, privacy-safe logs.
+  - [x] M5-T02a — Authorized scoped CRUD/search API, durable write replay/audit, privacy-safe logs — aedf755.
   - [ ] M5-T02b — Customer/address order attachment event and inline POS lookup/create/edit; browser tap-budget verification.
 - [ ] M5-T03 — Address validation/geocoding adapter (provider TBD, cached locally; works offline with last-known coords)
 - [ ] M5-T04 — Order history + "repeat last order" (re-priced on current menu, with diff shown)
@@ -215,6 +215,14 @@
 - [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
 
 ## Session log
+
+### 2026-11-07 — Owner-requested pause after M5-T02a
+- Owner: finish the last task, mark the stopping point, commit final changes, and wait for permission to resume. T02a is complete in aedf755; no T02b implementation was begun. Full gate passed lint/type/tests/format/secret checks and 18/18 boundaries. API104/domain368/database73/contracts14; remaining suites green.
+- What now works: authorized customer create/edit/read and bounded phone search; shared household matches remain separate; stale edits conflict; command replay survives HTTP-cache expiry without overwriting newer profiles; contact collisions roll back; phone query/body values are omitted from request logs. POS customer UI/order attachment is not implemented yet.
+- Resume at T02b. Read CUSTOMERS.md and the order event/reducer/service/outbox paths. Design hub-resolved customer/address snapshots with profile-version checks, an immutable order event and durable request key. Keep customer PII out of kitchen/realtime payloads and review order-read permissions before adding PII to snapshots. Terminal queued edits must visibly distinguish pending customer selection from confirmed selection. These are design review notes, not a shipped contract. Then add inline lookup/create/edit and verify the returning-customer tap budget in a browser against one clean hub.
+- Before next live run: apply pending additive migrations 2026110704_customers and 2026110705_customer_permissions via pnpm db:migrate; they already passed isolated integration tests. Run the stale-hub preflight before launching one hub. No customer data was imported or created in the development DB; only isolated synthetic test databases were used.
+- Cleanup: hub inventory empty; loopback bench exited normally with its fixture disabled; exact POS/KDS Vite processes stopped. Printer/order fixture histories remain intact. No live shop, payments or real printer touched. Pre-existing docs/CassidysPOSDebugReview remains the only untracked file and is reserved for M10.
+- Owner decisions still open: Q-08 hardware inventory, Q-16 real station routing, Q-33 actual prep/estimate timings; existing pricing/tax and delivery questions remain in OPEN_QUESTIONS. Morning paper at first staff sign-in and no second automatic prep-time copy are settled.
 
 ### 2026-11-07 — M5-T01 shipped; T02a plan
 - T02a verification checkpoint: API104 tests pass including truncation, foreign address collision rollback, old acknowledgement replay after later edits, and flags/removal. Database73/domain368; final API type/lint repair pending check output. Self-review: no PII in audit/outbox or request serialization, no blind shared-phone identity merge, repeatable-read aggregates and location-lock command serialization, generic DB failure mapping. CUSTOMERS spec/API/database READMEs updated. Next full gate/commit; T02b remains untouched. No live browser check needed for this backend-only subtask.

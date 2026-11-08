@@ -4,6 +4,11 @@
 **For:** the next lead engineer (human or model) continuing from the blueprint with
 access to this folder. Everything here is also in the repo; this page is the map.
 
+**Paused by the owner, 2026-11-07.** M5-T02a is committed as aedf755. Wait for the
+owner's explicit resume; then start M5-T02b (order customer attachment and POS lookup).
+The latest PROGRESS entry contains the exact checkpoint, pending migrations and
+verification. No T02b implementation has started.
+
 ---
 
 ## 1. Read these first, in this order
@@ -56,7 +61,7 @@ M10/M11** — do not act on it before then).
   POS test sign-in synchronization fixed in 4f1d649; assertions unchanged.
 - Pricing report: 492 fixtures (134 verified), 79/79 rules. See M3 acceptance for
   evidence and limitations. All code commits use the full ship gate.
-- Hub and loopback bench stopped; POS Vite may still run on 5173. Inventory before
+- Hub, loopback bench and POS/KDS Vite stopped at the owner's pause. Inventory before
   restarting. The pre-existing DebugReview remains untouched/untracked.
 
 ### What works end to end today
@@ -118,8 +123,10 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 1. **Build resumed by owner after skill approval.** Approved adaptations are committed;
    preserve existing project instructions as authoritative.
-2. **M5-T02a next:** authorized customer CRUD/search API; T01 schema/normalization
-   shipped 1d25fbc with synthetic tests. Then T02b order attachment and POS lookup.
+2. **After the owner resumes, M5-T02b next:** order attachment and POS lookup.
+   T02a authorized customer API shipped aedf755; T01 schema/normalization 1d25fbc.
+   Both customer migrations still need applying to the development database before
+   a live hub check. No real customers have been imported.
    M4 KDS, scheduled morning paper/prep release, promised
    estimates and printer alerts are committed. Owner morning-paper choices are Q-33;
    prep defaults still need actual shop timing. Reuse the guarded printer bench in
@@ -180,7 +187,8 @@ Q-31 a topping on both halves (1.55 + 1.55 vs 3.10), Q-32 combos and deals.
 > close is a self-review, the owner does not want sign-off questions. Use helper agents only
 > for narrow, file-scoped work you integrate and commit yourself. Keep progress on disk at
 > every step: context fills up. Skill adaptations were approved and the build resumed.
-> Continue from PROGRESS (M5-T02a customer API). Leave
+> Continue from PROGRESS only after the owner's explicit resume (M5-T02b customer
+> order attachment and POS lookup; T02a is committed aedf755). Leave
 > `docs/CassidysPOSDebugReview` for the M10 hardening phase. Before any realtime test, kill
 > stale hub processes (see HANDOFF §4). When you finish a task, say in plain language what
 > now works, what you checked, and what the owner still has to decide.
