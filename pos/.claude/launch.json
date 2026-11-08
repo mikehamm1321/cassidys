@@ -20,6 +20,12 @@
       "port": 5175
     },
     {
+      "name": "kds",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@cassidys/app-kds", "dev"],
+      "port": 5176
+    },
+    {
       "name": "pos",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@cassidys/app-pos", "dev"],

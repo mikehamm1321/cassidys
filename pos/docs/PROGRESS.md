@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M4 (kitchen printing, KDS and production). M3 closed by self-review; M2 closed with owner-policy items still tracked.
-- **Current task:** M4-T09b KDS implemented and live-verified; final self-review/ship, then T10 scheduled fire, T11 promised times, T12 alerts. T09a cb711f1, efficiency docs 6a00e94. T05 waits for Q-08; payments remain M6/H-PAY.
-- **Last session:** 2026-11-07 (session 5 continued): T07/T08/T09a shipped; T09b 19 tests and two-station browser check passed. Tooling repairs and KDS display awaiting final gate/commits.
+- **Current task:** M4-T10 scheduled fire and future-order board, then T11 promised times and T12 printer alerts. T09 KDS implemented, tested and live-verified; T09a cb711f1, T09b commit follows. Efficiency review/docs 6a00e94 and reusable tooling 5de08d2 complete. T05 waits for Q-08; payments remain M6/H-PAY.
+- **Last session:** 2026-11-07 (session 5 continued): T09b 19 tests, production build and two-station browser check passed. Tooling repairs shipped 5de08d2 through the full gate. T10 next.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** M4-T06 full ship gate passed (245e02a): `pnpm check`, format check, secret scan; 139 POS, 60 database, 68 API, 34 hardware, 27 printing tests; 18/18 boundaries. Ticket snapshots and native Winspool fakes verified; no physical printer tested. Docs-only follow-ups use ship with `--skip-check`.
+- **Verified:** Latest full gate (5de08d2): 19 KDS, 146 POS, 64 database, 81 API, 34 hardware, 41 printing tests plus four tooling tests; 18/18 boundaries. KDS live check and build passed. No physical printer tested. Docs-only follow-ups use ship with `--skip-check`.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -108,9 +108,9 @@
 - [x] M4-T08 — Print manager UI: printers, queue status, test print, failed jobs, retry/reroute, reprint with reason (audit); physical status observations remain T12
   - [x] M4-T08a — Manager permission, scoped read/action API, durable test print/retry/reprint and audit/idempotency tests (efe0c30)
   - [x] M4-T08b — POS print manager, seven UI tests and live verification (1e23310)
-- [ ] M4-T09 — KDS app: station queues, aging colors, bump/recall, MODIFIED flags, all-day counts, bump-bar keys
+- [x] M4-T09 — KDS app: station queues, aging colors, bump/recall, MODIFIED flags, all-day counts, bump-bar keys
   - [x] M4-T09a — Station-scoped queue/event API, atomic bump/recall/idempotency and realtime ownership
-  - [~] M4-T09b — KDS app, keyboard/touch queue, all-day counts, aging, two-station live verification
+  - [x] M4-T09b — KDS app, keyboard/touch queue, all-day counts, aging, two-station live verification
 - [ ] M4-T10 — Scheduled orders: fire at `scheduled_at − lead time`; future-order board
 - [ ] M4-T11 — Promised-time v1: base prep time by type + load factor from open tickets (configurable)
 - [ ] M4-T12 — Printer/paper alerts on POS header and Print manager
