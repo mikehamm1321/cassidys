@@ -1,6 +1,6 @@
 # Payment boundaries for driver settlement
 
-2026-11-08. **Review draft for T09b/T10; no payments enabled.** Read together with
+2026-11-08. **Q-36 approved implementation for T09b/T10; no live payments enabled.** Read together with
 ACCOUNTING_LEDGER_SPEC.md and DRIVER_SETTLEMENT.md. These documents prepare the
 shared prerequisite; they do not claim M6 or end-to-end settlement is complete.
 
@@ -51,7 +51,7 @@ T10 simulation must balance cash, drawer movements and tips to the cent. Card
 approval/decline/cancel/network/refund tests require the later FakeProvider and
 Stripe sandbox/simulated reader. No real money/hardware is part of these checks.
 
-H-PAY approval is required before merging prepared financial code. H-SCOPE applies
-to the explicit common-ledger prerequisite adjustment described in the ledger spec.
-H-PROD/live keys/spending remain separate gates. Q-18 workflow answers are settled;
-the pending review is of concrete code and sequencing, not a repeat policy interview.
+Q-36 approves the reviewed foundation, the common-ledger prerequisite adjustment,
+and continued cash/settlement implementation and commits without repeated approval.
+H-PROD/live keys/spending remain separate gates. Q-18 workflow answers are settled.
+The current implementation checkpoint and remaining verification are in PROGRESS.

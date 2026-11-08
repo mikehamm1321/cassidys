@@ -269,6 +269,9 @@ importers:
       '@cassidys/domain':
         specifier: workspace:*
         version: link:../domain
+      '@cassidys/payments':
+        specifier: workspace:*
+        version: link:../payments
       '@cassidys/printing':
         specifier: workspace:*
         version: link:../printing

@@ -22,6 +22,7 @@ export class DriverShiftError extends Error {
       | 'ALREADY_OPEN'
       | 'ACTIVE_RUN'
       | 'DRIVER_UNAVAILABLE'
+      | 'SETTLEMENT_REQUIRED'
       | 'CLOSED',
   ) {
     super(
@@ -34,6 +35,7 @@ export class DriverShiftError extends Error {
         ACTIVE_RUN: 'Return the active delivery run before changing this shift',
         DRIVER_UNAVAILABLE: 'Choose an active driver at this location',
         CLOSED: 'This driver shift is closed',
+        SETTLEMENT_REQUIRED: 'A manager must finish cash settlement before closing this shift',
       }[kind],
     );
   }
@@ -160,6 +162,15 @@ export class DriverShiftStore {
         if (!row) throw new DriverShiftError('NOT_FOUND');
         if (row.status === 'CLOSED') throw new DriverShiftError('CLOSED');
         if (row.version !== command.expectedVersion) throw new DriverShiftError('CONFLICT');
+        if (command.type === 'CLOSE') {
+          const cash = await trx
+            .selectFrom('driver_cash_states')
+            .select('settled_at')
+            .where('location_id', '=', locationId)
+            .where('shift_id', '=', row.id)
+            .executeTakeFirst();
+          if (cash && !cash.settled_at) throw new DriverShiftError('SETTLEMENT_REQUIRED');
+        }
         const activeRun = await trx
           .selectFrom('delivery_runs')
           .select('id')

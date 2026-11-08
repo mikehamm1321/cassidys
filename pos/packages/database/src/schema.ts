@@ -532,6 +532,38 @@ export interface Database {
     active: Generated<boolean>;
     created_at: GeneratedTimestamp;
   };
+  driver_cash_states: {
+    shift_id: string;
+    location_id: string;
+    version: number;
+    settled_at: Timestamp | null;
+  };
+  money_commands: {
+    created_txid: Generated<string>;
+    id: string;
+    location_id: string;
+    shift_id: string | null;
+    command_key: string;
+    command_hash: string;
+    type: string;
+    request: JsonColumn;
+    result: JsonColumn;
+    actor_id: string;
+    device_id: string;
+    recorded_at: Timestamp;
+  };
+  driver_cash_movements: {
+    sequence: Generated<number>;
+    id: string;
+    location_id: string;
+    shift_id: string;
+    driver_id: string;
+    command_id: string;
+    payload: JsonColumn;
+    drawer_id: string | null;
+    journal_id: string | null;
+    recorded_at: Timestamp;
+  };
   money_accounts: {
     id: string;
     location_id: string;

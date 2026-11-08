@@ -1,0 +1,60 @@
+import { z } from 'zod';
+const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const positive = amount.min(1);
+const version = z.number().int().nonnegative();
+const reason = z.string().trim().min(1).max(200);
+const shift = { shiftId: z.uuid(), expectedVersion: version };
+const transfer = { ...shift, drawerId: z.uuid(), amountCents: positive, reason };
+export const CashCommandSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('CREATE_DRAWER'),
+      drawerId: z.uuid(),
+      name: z.string().trim().min(1).max(80),
+      openingCents: amount,
+    })
+    .strict(),
+  z.object({ type: z.literal('ISSUE_BANK'), ...transfer }).strict(),
+  z.object({ type: z.literal('HAND_IN'), ...transfer }).strict(),
+  z.object({ type: z.literal('DECLARE_CASH_TIPS'), ...shift, amountCents: amount }).strict(),
+]);
+export type CashCommand = z.infer<typeof CashCommandSchema>;
+export const CashMovementSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('BANK_ISSUED'), drawerId: z.uuid(), amountCents: positive }).strict(),
+  z
+    .object({ type: z.literal('CASH_HANDED_IN'), drawerId: z.uuid(), amountCents: positive })
+    .strict(),
+  z.object({ type: z.literal('CASH_TIPS_DECLARED'), amountCents: positive }).strict(),
+]);
+export type CashMovement = z.infer<typeof CashMovementSchema>;
+export const CashSavedSchema = z
+  .object({
+    commandId: z.uuid(),
+    drawerId: z.uuid().optional(),
+    shiftId: z.uuid().optional(),
+    version: version.optional(),
+  })
+  .strict();
+export type CashSaved = z.infer<typeof CashSavedSchema>;
+const signed = z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
+export const CashProjectionSchema = z.object({
+  cashBalanceCents: signed,
+  cardTipsOwedCents: amount,
+  declaredCashTipsCents: amount,
+  countedCashCents: amount.nullable(),
+  varianceCents: signed.nullable(),
+  drawerChanges: z.array(z.object({ drawerId: z.uuid(), deltaCents: signed })),
+  unpaidCardTips: z.array(z.object({ tipEntryId: z.uuid(), remainingCents: positive })),
+});
+export const DriverCashSchema = z.object({
+  shiftId: z.uuid(),
+  driverId: z.uuid(),
+  version,
+  status: z.enum(['UNSTARTED', 'OPEN', 'SETTLED']),
+  shiftStatus: z.enum(['OPEN', 'CLOSED']),
+  projection: CashProjectionSchema,
+});
+export type DriverCash = z.infer<typeof DriverCashSchema>;
+export const CashDrawersSchema = z.array(
+  z.object({ id: z.uuid(), name: z.string(), active: z.boolean(), balanceCents: signed }),
+);

@@ -34,6 +34,15 @@ proof that reimbursement can be omitted in a different vehicle arrangement.
 
 ## Accounting examples and required checks
 
+Implementation checkpoint T10b2a: internal cash commands record explicit initial
+drawer count (once per physical drawer), bank issuance, actual hand-in and additional
+cash-tip declarations. The operational shift's bank field is a declaration only;
+it does not move funds. Command receipts, immutable movements, matching balanced
+journals and ID-only notifications commit together. A financially started shift
+cannot use ordinary shift close to bypass settlement. A zero-tip declaration records
+the confirmation without inventing a cash movement. HTTP/UI capture and final
+settlement remain the subsequent slices tracked in PROGRESS.
+
 With a shop-issued $20 bank and $180 customer cash payments (excluding retained
 cash tips), no prior hand-ins or approved adjustments: expected hand-in is $200.
 If $35 captured card tips are owed, manager records $200 received and $35 paid out
