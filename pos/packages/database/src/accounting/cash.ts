@@ -28,39 +28,10 @@ import type { Database } from '../schema';
 import { LedgerStore } from './ledger';
 import { OutboxQueue } from '../outbox/queue';
 import { OrderStore } from '../orders/store';
+import { settleDriverCash } from './settlement';
 
-export class CashError extends Error {
-  constructor(
-    readonly kind:
-      | 'FORBIDDEN'
-      | 'NOT_FOUND'
-      | 'KEY_REUSED'
-      | 'CONFLICT'
-      | 'CLOSED'
-      | 'SETTLED'
-      | 'DRAWER_UNAVAILABLE'
-      | 'INSUFFICIENT_CASH'
-      | 'DRIVER_UNAVAILABLE'
-      | 'ORDER_UNAVAILABLE'
-      | 'AMOUNT_EXCEEDS_DUE',
-  ) {
-    super(
-      {
-        FORBIDDEN: 'A manager must confirm this cash movement',
-        NOT_FOUND: 'Cash record not found',
-        KEY_REUSED: 'Cash request key already used with different content',
-        CONFLICT: 'Cash records changed; refresh before confirming',
-        CLOSED: 'Driver shift is closed',
-        SETTLED: 'Driver cash has already been settled',
-        DRAWER_UNAVAILABLE: 'Choose an active drawer at this location',
-        INSUFFICIENT_CASH: 'The drawer has insufficient recorded cash',
-        DRIVER_UNAVAILABLE: 'This driver is not available for a bank issue',
-        ORDER_UNAVAILABLE: 'This order is not available for collection on this shift',
-        AMOUNT_EXCEEDS_DUE: 'The amount exceeds the remaining order balance',
-      }[kind],
-    );
-  }
-}
+import { CashError } from './cash-errors';
+export { CashError } from './cash-errors';
 interface Context {
   actor: { employeeId: string; deviceId: string };
   key: string;
@@ -128,6 +99,15 @@ export class CashStore {
           .where('shift_id', '=', shiftId)
           .executeTakeFirst();
         return DriverCashSchema.parse({
+          settlement:
+            (
+              await trx
+                .selectFrom('driver_settlements')
+                .select('summary')
+                .where('location_id', '=', locationId)
+                .where('shift_id', '=', shiftId)
+                .executeTakeFirst()
+            )?.summary ?? null,
           shiftId,
           driverId: shift.employee_id,
           version: state?.version ?? 0,
@@ -224,10 +204,7 @@ export class CashStore {
       let result: CashSaved,
         journalId: string | null = null,
         movement: CashMovement | undefined;
-      let captured: Pick<
-        CashSaved,
-        'paymentId' | 'orderRevision' | 'changeCents' | 'remainingCents'
-      > = {};
+      let captured: Partial<CashSaved> = {};
       if (command.type === 'CREATE_DRAWER') {
         const exists = await trx
           .selectFrom('cash_drawers')
@@ -277,7 +254,22 @@ export class CashStore {
           .executeTakeFirst();
         if (state?.settled_at) throw new CashError('SETTLED');
         if ((state?.version ?? 0) !== command.expectedVersion) throw new CashError('CONFLICT');
-        if (command.type === 'CAPTURE_CASH') {
+        if (command.type === 'SETTLE') {
+          const settlement = await settleDriverCash(
+            trx,
+            this.ledger,
+            locationId,
+            command,
+            commandId,
+            shift.employee_id,
+            context.actor,
+            now,
+            await this.entries(trx, locationId, shift.id),
+          );
+          movement = settlement.movement;
+          journalId = settlement.journalId;
+          captured = { settlementId: settlement.settlementId };
+        } else if (command.type === 'CAPTURE_CASH') {
           const capture = await this.capture(trx, locationId, command, context, commandId, now);
           movement = capture.movement;
           journalId = capture.journalId;
@@ -352,7 +344,10 @@ export class CashStore {
         };
         await trx
           .updateTable('driver_cash_states')
-          .set({ version: command.expectedVersion + 1 })
+          .set({
+            version: command.expectedVersion + 1,
+            ...(command.type === 'SETTLE' ? { settled_at: now } : {}),
+          })
           .where('shift_id', '=', shift.id)
           .execute();
       }
@@ -399,7 +394,11 @@ export class CashStore {
         locationId,
         topic: `money.${locationId}`,
         eventType: 'cash.changed',
-        payload: result,
+        payload: {
+          commandId,
+          ...(result.shiftId ? { shiftId: result.shiftId, version: result.version } : {}),
+          ...(result.drawerId ? { drawerId: result.drawerId } : {}),
+        },
         availableAt: now,
       });
       return result;

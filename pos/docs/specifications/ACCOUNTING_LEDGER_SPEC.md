@@ -98,7 +98,8 @@ The remainder below describes integration requirements for T10b2/T10b3:
 - Final settlement records expected/actual/difference, receipts handed over,
   manager and driver, pending payments and unresolved exceptions. It must not
   erase a shortage, automatically deduct wages/tips, or mark unpaid tips paid.
-  The close guard/discrepancy disposition remains part of T10b/T10c, not this draft.
+  T10b2c1 implements cash discrepancy disposition and close guards internally;
+  HTTP/UI and captured-card-tip payout remain the next integration slices.
 
 ## Prepared code limits
 
@@ -113,4 +114,6 @@ owner's example, partial allocations, multiple drawers, variance and invalid dat
 Card-tip accrual is one fact per payment in this initial projection. Future manual
 capture adjustments, tip reassignment across shifts, cash refunds and split tender
 need reviewed source/allocation rules before activation. An actual provider, a
-cash collection screen and settlement closure remain unimplemented.
+cash collection screen remain unimplemented. Internal cash capture and settlement
+closure now use the common journal, immutable summaries and deferred database
+consistency checks; their API/UI integration is tracked in PROGRESS.

@@ -16,6 +16,7 @@ import {
   StaffStore,
   MenuStore,
   OrderStore,
+  CashStore,
   type Db,
 } from '@cassidys/database';
 import { systemIdGen } from '@cassidys/domain';
@@ -50,6 +51,13 @@ describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers',
     bank: number;
   }[] = [];
   const snapshots = new Map<string, OrderSnapshot>();
+  const drawerId = systemIdGen.next();
+  const money = () => new CashStore(db, clock, systemIdGen);
+  const cashContext = () => ({
+    actor: { employeeId: staff.owner.employeeId, deviceId: staff.deviceId },
+    key: systemIdGen.next(),
+    canManage: true,
+  });
   const startHub = async () => {
     app = buildApp({
       config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'delivery_shift' }),
@@ -150,6 +158,11 @@ describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers',
       .execute();
     await startHub();
     staff = await seedStaff(db, app, location, clock.now());
+    await money().execute(
+      location,
+      { type: 'CREATE_DRAWER', drawerId, name: 'Synthetic shift drawer', openingCents: 10000 },
+      cashContext(),
+    );
     const employees = new StaffStore(db);
     for (const [index, bank] of [2005, 3000, 0].entries()) {
       const id = systemIdGen.next(),
@@ -185,6 +198,19 @@ describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers',
         { type: 'OPEN', shiftId: shift, employeeId: id, bankCents: bank },
         drivers[index]!.headers,
       );
+      if (bank > 0)
+        await money().execute(
+          location,
+          {
+            type: 'ISSUE_BANK',
+            shiftId: shift,
+            expectedVersion: 0,
+            drawerId,
+            amountCents: bank,
+            reason: 'Actual synthetic starting bank',
+          },
+          cashContext(),
+        );
     }
   }, 20000);
   afterAll(async () => {
@@ -430,6 +456,71 @@ describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers',
     clock.set('2026-11-08T20:00:00Z');
     await relogin();
     for (const driver of drivers) {
+      // Preserve the original operational-isolation assertions before collecting:
+      // successful delivery itself never marks these orders paid or changes their quote.
+      const completed = await db
+        .selectFrom('delivery_run_stops as s')
+        .innerJoin('delivery_runs as r', 'r.id', 's.run_id')
+        .select('s.order_id')
+        .where('r.shift_id', '=', driver.shift)
+        .where('s.delivered_at', 'is not', null)
+        .execute();
+      for (const stop of completed) {
+        const order = (await new OrderStore(db, clock, systemIdGen).get(stop.order_id))!,
+          before = snapshots.get(stop.order_id)!;
+        expect(order).toMatchObject({
+          fulfillmentStatus: 'DELIVERED',
+          paymentStatus: 'UNPAID',
+          revision: before.revision + 2,
+          quote: before.quote,
+        });
+        if (!order.quote.ok) throw new Error('Expected priced delivery');
+        const state = (await money().get(location, driver.shift))!;
+        await money().execute(
+          location,
+          {
+            type: 'CAPTURE_CASH',
+            shiftId: driver.shift,
+            expectedVersion: state.version,
+            orderId: order.id,
+            expectedRevision: order.revision,
+            amountCents: order.quote.totalCents,
+            tenderedCents: order.quote.totalCents,
+          },
+          cashContext(),
+        );
+      }
+      let state = (await money().get(location, driver.shift))!;
+      await money().execute(
+        location,
+        {
+          type: 'HAND_IN',
+          shiftId: driver.shift,
+          expectedVersion: state.version,
+          drawerId,
+          amountCents: state.projection.cashBalanceCents,
+          reason: 'Manager counted all cash and received receipts',
+        },
+        cashContext(),
+      );
+      state = (await money().get(location, driver.shift))!;
+      await money().execute(
+        location,
+        {
+          type: 'SETTLE',
+          shiftId: driver.shift,
+          expectedVersion: state.version,
+          expectedBalanceCents: 0,
+          receiptsReceived: true,
+          allCashReceived: true,
+        },
+        cashContext(),
+      );
+      expect(await money().get(location, driver.shift)).toMatchObject({
+        status: 'SETTLED',
+        projection: { cashBalanceCents: 0 },
+        settlement: { varianceCents: 0, bankIssuedCents: driver.bank },
+      });
       await okPost(
         '/driver-shifts/commands',
         { type: 'CLOSE', shiftId: driver.shift, expectedVersion: 1 },
@@ -453,8 +544,8 @@ describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers',
       const after = await orders.get(id);
       expect(after).toMatchObject({
         fulfillmentStatus: 'DELIVERED',
-        paymentStatus: 'UNPAID',
-        revision: before.revision + 2,
+        paymentStatus: 'PAID',
+        revision: before.revision + 3,
         quote: before.quote,
       });
       if (!after?.quote.ok) throw new Error('Expected retained hub quote');
@@ -462,10 +553,16 @@ describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers',
       const events = await orders.events(id);
       expect(events.filter((event) => event.event.type === 'OrderOutForDelivery')).toHaveLength(1);
       expect(events.filter((event) => event.event.type === 'OrderDelivered')).toHaveLength(1);
+      expect(events.filter((event) => event.event.type === 'OrderCashCaptured')).toHaveLength(1);
       expect(new Set(events.map((event) => event.seq)).size).toBe(events.length);
     }
     expect(snapshots.size).toBe(18);
     expect(totalCents).toBe(34182);
+    expect((await money().drawers(location))[0]).toMatchObject({
+      id: drawerId,
+      balanceCents: 44182,
+    });
+    expect(await db.selectFrom('payments').select('id').execute()).toHaveLength(18);
     expect(
       await db.selectFrom('delivery_runs').select('id').where('status', '=', 'RETURNED').execute(),
     ).toHaveLength(6);

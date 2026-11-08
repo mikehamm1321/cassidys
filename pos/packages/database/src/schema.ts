@@ -425,6 +425,16 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  driver_settlements: {
+    id: string;
+    location_id: string;
+    shift_id: string;
+    command_id: string;
+    journal_id: string | null;
+    summary: JsonColumn;
+    settled_at: Timestamp;
+    created_txid: Generated<string>;
+  };
   payments: {
     id: string;
     location_id: string;

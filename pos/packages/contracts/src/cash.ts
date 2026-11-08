@@ -1,11 +1,26 @@
 import { z } from 'zod';
 const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const positive = amount.min(1);
+const signed = z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
 const version = z.number().int().nonnegative();
 const reason = z.string().trim().min(1).max(200);
 const shift = { shiftId: z.uuid(), expectedVersion: version };
 const transfer = { ...shift, drawerId: z.uuid(), amountCents: positive, reason };
 export const CashCommandSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('SETTLE'),
+      ...shift,
+      expectedBalanceCents: signed,
+      receiptsReceived: z.literal(true),
+      allCashReceived: z.literal(true),
+      varianceReason: reason.optional(),
+    })
+    .strict()
+    .refine(
+      (c) => c.expectedBalanceCents === 0 || !!c.varianceReason,
+      'Explain the cash difference before accepting it',
+    ),
   z
     .object({
       type: z.literal('CAPTURE_CASH'),
@@ -33,6 +48,13 @@ export type CashCommand = z.infer<typeof CashCommandSchema>;
 export const CashMovementSchema = z.discriminatedUnion('type', [
   z
     .object({
+      type: z.literal('VARIANCE_ACCEPTED'),
+      deltaCents: signed.refine((n) => n !== 0),
+      reason,
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('CASH_CAPTURED'),
       paymentId: z.uuid(),
       orderId: z.uuid(),
@@ -56,10 +78,30 @@ export const CashSavedSchema = z
     orderRevision: version.min(1).optional(),
     changeCents: amount.optional(),
     remainingCents: amount.optional(),
+    settlementId: z.uuid().optional(),
   })
   .strict();
 export type CashSaved = z.infer<typeof CashSavedSchema>;
-const signed = z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
+export const CashSettlementSchema = z
+  .object({
+    id: z.uuid(),
+    shiftId: z.uuid(),
+    driverId: z.uuid(),
+    approvedBy: z.uuid(),
+    settledAt: z.iso.datetime({ offset: true }),
+    bankIssuedCents: amount,
+    cashCapturedCents: amount,
+    cashHandedInCents: amount,
+    cardTipsEarnedCents: amount,
+    cardTipsPaidCents: amount,
+    declaredCashTipsCents: amount,
+    varianceCents: signed,
+    varianceReason: reason.nullable(),
+    receiptsReceived: z.literal(true),
+    allCashReceived: z.literal(true),
+  })
+  .strict();
+export type CashSettlement = z.infer<typeof CashSettlementSchema>;
 export const CashProjectionSchema = z.object({
   cashBalanceCents: signed,
   cardTipsOwedCents: amount,
@@ -76,6 +118,7 @@ export const DriverCashSchema = z.object({
   status: z.enum(['UNSTARTED', 'OPEN', 'SETTLED']),
   shiftStatus: z.enum(['OPEN', 'CLOSED']),
   projection: CashProjectionSchema,
+  settlement: CashSettlementSchema.nullable().default(null),
 });
 export type DriverCash = z.infer<typeof DriverCashSchema>;
 export const CashDrawersSchema = z.array(

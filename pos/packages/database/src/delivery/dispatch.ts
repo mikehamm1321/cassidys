@@ -15,6 +15,7 @@ import { OrderStore } from '../orders/store';
 import { OutboxQueue } from '../outbox/queue';
 
 const messages = {
+  SHIFT_SETTLED: 'This driver has settled cash; close the shift before starting another',
   NOT_FOUND: 'Delivery run not found',
   FORBIDDEN: 'You cannot manage this driver’s run',
   KEY_REUSED: 'Dispatch key already used with different content',
@@ -202,6 +203,12 @@ export class DispatchStore {
           throw new DispatchError('DRIVER_UNAVAILABLE');
         if (shift.version !== command.expectedShiftVersion)
           throw new DispatchError('SHIFT_CHANGED');
+        const cashState = await trx
+          .selectFrom('driver_cash_states')
+          .select('settled_at')
+          .where('shift_id', '=', shift.id)
+          .executeTakeFirst();
+        if (cashState?.settled_at) throw new DispatchError('SHIFT_SETTLED');
         const employee = await trx
           .selectFrom('employees')
           .select(['active', 'role_id'])

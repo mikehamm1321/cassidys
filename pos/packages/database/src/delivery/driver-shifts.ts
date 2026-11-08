@@ -11,6 +11,7 @@ import type { Selectable } from 'kysely';
 import type { Db } from '../db';
 import type { Database } from '../schema';
 import { OutboxQueue } from '../outbox/queue';
+import { hasUnpaidDeliveredOrders } from '../accounting/settlement';
 
 export class DriverShiftError extends Error {
   constructor(
@@ -83,6 +84,7 @@ export class DriverShiftStore {
           .onRef('r.location_id', '=', 'e.location_id')
           .on('r.status', '=', 'DEPARTED'),
       )
+      .leftJoin('driver_cash_states as c', 'c.shift_id', 's.id')
       .select([
         'e.id as employeeId',
         'e.display_name as name',
@@ -92,6 +94,7 @@ export class DriverShiftStore {
         's.version',
         's.availability',
         'r.id as activeRunId',
+        'c.settled_at as cashSettledAt',
       ])
       .where('e.location_id', '=', locationId)
       .where((eb) =>
@@ -108,13 +111,14 @@ export class DriverShiftStore {
       drivers: rows.slice(0, 100).map((row) => ({
         employeeId: row.employeeId,
         name: row.name,
-        eligible: row.active && row.role_id === 'DRIVER',
+        eligible: row.active && row.role_id === 'DRIVER' && !row.cashSettledAt,
         shift: row.shiftId
           ? {
               id: row.shiftId,
               availability: row.availability,
               version: row.version,
               activeRunId: row.activeRunId,
+              cashSettled: !!row.cashSettledAt,
             }
           : null,
       })),
@@ -170,6 +174,8 @@ export class DriverShiftStore {
             .where('shift_id', '=', row.id)
             .executeTakeFirst();
           if (cash && !cash.settled_at) throw new DriverShiftError('SETTLEMENT_REQUIRED');
+          if (await hasUnpaidDeliveredOrders(trx, locationId, row.id))
+            throw new DriverShiftError('SETTLEMENT_REQUIRED');
         }
         const activeRun = await trx
           .selectFrom('delivery_runs')

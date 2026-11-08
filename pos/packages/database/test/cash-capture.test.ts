@@ -50,7 +50,7 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
   });
   const manage = (command: Parameters<DispatchStore['execute']>[1]) =>
     dispatch.execute(location, command, { actor, key: systemIdGen.next(), canManage: true });
-  async function fixture() {
+  async function fixture(depart = true) {
     const driver = systemIdGen.next(),
       shiftId = systemIdGen.next(),
       orderId = systemIdGen.next(),
@@ -123,13 +123,14 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       actor,
       occurredAt: clock.now(),
     });
-    await manage({
-      type: 'DEPART',
-      runId,
-      shiftId,
-      expectedShiftVersion: 1,
-      stops: [{ orderId, expectedRevision: 1 }],
-    });
+    if (depart)
+      await manage({
+        type: 'DEPART',
+        runId,
+        shiftId,
+        expectedShiftVersion: 1,
+        stops: [{ orderId, expectedRevision: 1 }],
+      });
     const command = {
       type: 'CAPTURE_CASH' as const,
       shiftId,
@@ -153,6 +154,15 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       cash.execute(location, f.command, f.context),
     ]);
     expect(a).toEqual(b);
+    const notifications = await db
+      .selectFrom('outbox_events')
+      .select('payload')
+      .where('event_type', '=', 'cash.changed')
+      .execute();
+    expect(
+      notifications.find((n) => (n.payload as { commandId?: string }).commandId === a.commandId)
+        ?.payload,
+    ).toEqual({ commandId: a.commandId, shiftId: f.shiftId, version: 1 });
     expect(a).toMatchObject({
       version: 1,
       orderRevision: 3,
@@ -379,6 +389,103 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
     }
     expect(await orders.get(f.orderId)).toMatchObject({ revision: 2, paymentStatus: 'UNPAID' });
     expect(await cash.get(location, f.shiftId)).toMatchObject({ version: 0 });
+  });
+  it('does not dispatch new work after cash settlement, and serializes concurrent departure against settlement', async () => {
+    for (const concurrent of [false, true]) {
+      const f = await fixture(false);
+      const settle = {
+        type: 'SETTLE' as const,
+        shiftId: f.shiftId,
+        expectedVersion: 0,
+        expectedBalanceCents: 0,
+        receiptsReceived: true as const,
+        allCashReceived: true as const,
+      };
+      const depart = {
+        type: 'DEPART' as const,
+        runId: f.runId,
+        shiftId: f.shiftId,
+        expectedShiftVersion: 1,
+        stops: [{ orderId: f.orderId, expectedRevision: 1 }],
+      };
+      const context = { actor, canManage: true, key: systemIdGen.next() };
+      if (!concurrent) {
+        await cash.execute(location, settle, context);
+        await expect(manage(depart)).rejects.toMatchObject({ kind: 'SHIFT_SETTLED' });
+        expect(
+          (await shifts.roster(location)).drivers.find((d) => d.employeeId === f.driver),
+        ).toMatchObject({ eligible: false });
+      } else {
+        const results = await Promise.allSettled([
+          cash.execute(location, settle, context),
+          manage(depart),
+        ]);
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1);
+      }
+    }
+  });
+  it('blocks settlement during a run and unpaid delivered work even without a bank issue', async () => {
+    const f = await fixture();
+    const settle = {
+      type: 'SETTLE' as const,
+      shiftId: f.shiftId,
+      expectedVersion: 0,
+      expectedBalanceCents: 0,
+      receiptsReceived: true as const,
+      allCashReceived: true as const,
+    };
+    const context = { actor, canManage: true, key: 'unpaid-settle' };
+    await expect(cash.execute(location, settle, context)).rejects.toMatchObject({
+      kind: 'ACTIVE_RUN',
+    });
+    await manage({
+      type: 'DELIVER',
+      runId: f.runId,
+      expectedVersion: 1,
+      orderId: f.orderId,
+      expectedRevision: 2,
+    });
+    await manage({ type: 'RETURN', runId: f.runId, expectedVersion: 2 });
+    await expect(cash.execute(location, settle, context)).rejects.toMatchObject({
+      kind: 'UNPAID_ORDERS',
+    });
+    await expect(
+      shifts.execute(
+        location,
+        { type: 'CLOSE', shiftId: f.shiftId, expectedVersion: 1 },
+        { actor, key: 'unpaid-close', canManage: true },
+      ),
+    ).rejects.toMatchObject({ kind: 'SETTLEMENT_REQUIRED' });
+    await cash.execute(
+      location,
+      { ...f.command, expectedRevision: 3, amountCents: 8001, tenderedCents: 8001 },
+      f.context,
+    );
+    const drawerId = systemIdGen.next();
+    await cash.execute(
+      location,
+      { type: 'CREATE_DRAWER', drawerId, name: drawerId, openingCents: 0 },
+      { ...context, key: drawerId },
+    );
+    await cash.execute(
+      location,
+      {
+        type: 'HAND_IN',
+        shiftId: f.shiftId,
+        expectedVersion: 1,
+        drawerId,
+        amountCents: 8001,
+        reason: 'Actual cash and receipts received',
+      },
+      { ...context, key: 'settlement-hand-in' },
+    );
+    await cash.execute(location, { ...settle, expectedVersion: 2 }, context);
+    expect(await cash.get(location, f.shiftId)).toMatchObject({
+      status: 'SETTLED',
+      projection: { cashBalanceCents: 0 },
+      settlement: { cashCapturedCents: 8001, cashHandedInCents: 8001, varianceCents: 0 },
+    });
   });
   it('rejects total-changing edits after capture but preserves nonfinancial revisions', async () => {
     const f = await fixture();

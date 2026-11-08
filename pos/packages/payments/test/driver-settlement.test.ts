@@ -36,6 +36,43 @@ const reverse = (entryId: string) =>
   entry({ type: 'REVERSAL', entryId, reason: 'Manager corrected record' });
 
 describe('driver settlement projection — prepared for H-PAY review', () => {
+  it('records a manager-accepted shortage or overage without changing sales, drawer cash or tips', () => {
+    for (const handed of [19500, 20500]) {
+      const entries = [
+        bank(),
+        sale(),
+        handIn(handed),
+        entry({ type: 'CASH_TIPS_DECLARED', amountCents: 1200 }),
+      ];
+      const before = projectDriverSettlement(scope, entries);
+      const variance = entry({
+        type: 'VARIANCE_ACCEPTED',
+        deltaCents: handed - 20000,
+        reason: 'Manager reviewed counted cash and receipts',
+      });
+      expect(projectDriverSettlement(scope, [...entries, variance])).toMatchObject({
+        cashBalanceCents: 0,
+        declaredCashTipsCents: 1200,
+        drawerChanges: before.drawerChanges,
+      });
+      expect(
+        projectDriverSettlement(scope, [...entries, variance, reverse(variance.id)])
+          .cashBalanceCents,
+      ).toBe(before.cashBalanceCents);
+      expect(() =>
+        projectDriverSettlement(scope, [
+          ...entries,
+          entry({ type: 'VARIANCE_ACCEPTED', reason: 'Incorrect variance', deltaCents: 1 }),
+        ]),
+      ).toThrow();
+      expect(() =>
+        projectDriverSettlement(scope, [
+          ...entries,
+          entry({ type: 'VARIANCE_ACCEPTED', deltaCents: handed - 20000, reason: ' ' }),
+        ]),
+      ).toThrow();
+    }
+  });
   it('counts actual bank and cash captures, keeps cash tips, and pays card tips separately', () => {
     const earned = tip();
     const entries = [

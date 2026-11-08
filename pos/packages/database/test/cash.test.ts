@@ -419,6 +419,142 @@ describe.skipIf(!base)('authorized driver cash movements', () => {
       projection: { declaredCashTipsCents: 501 },
     });
   });
+  it('settles reviewed discrepancies once, retains the signed summary and permits ordinary shift closure', async () => {
+    const command = {
+      type: 'SETTLE' as const,
+      shiftId,
+      expectedVersion: 5,
+      expectedBalanceCents: 500,
+      receiptsReceived: true as const,
+      allCashReceived: true as const,
+      varianceReason: 'Manager accepted counted shortage',
+    };
+    await expect(run(command, 'driver-settle', false, driver)).rejects.toMatchObject({
+      kind: 'FORBIDDEN',
+    });
+    await expect(run({ ...command, expectedBalanceCents: 499 })).rejects.toMatchObject({
+      kind: 'CONFLICT',
+    });
+    const before = await cash.get(location, shiftId),
+      balances = await new LedgerStore(db, clock, systemIdGen).balances(location);
+    const original = OutboxQueue.enqueue.bind(OutboxQueue),
+      spy = vi.spyOn(OutboxQueue, 'enqueue').mockImplementation(async (trx, input) => {
+        if (input.eventType === 'cash.changed') throw new Error('Settlement save failed');
+        return original(trx, input);
+      });
+    try {
+      await expect(run(command, 'settlement-failure')).rejects.toThrow('Settlement save failed');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await cash.get(location, shiftId)).toEqual(before);
+    expect(await new LedgerStore(db, clock, systemIdGen).balances(location)).toEqual(balances);
+    const [a, b] = await Promise.all([run(command, 'settle'), run(command, 'settle')]);
+    expect(a).toEqual(b);
+    expect(await cash.get(location, shiftId)).toMatchObject({
+      version: 6,
+      status: 'SETTLED',
+      projection: { cashBalanceCents: 0, declaredCashTipsCents: 501 },
+      settlement: {
+        bankIssuedCents: 2000,
+        cashCapturedCents: 0,
+        cashHandedInCents: 1500,
+        varianceCents: -500,
+        varianceReason: command.varianceReason,
+      },
+    });
+    expect((await cash.drawers(location)).find((d) => d.id === drawerId)?.balanceCents).toBe(9500);
+    await expect(
+      run(
+        { type: 'DECLARE_CASH_TIPS', shiftId, expectedVersion: 6, amountCents: 1 },
+        'late-tip',
+        false,
+        driver,
+      ),
+    ).rejects.toMatchObject({ kind: 'SETTLED' });
+    await shifts.execute(
+      location,
+      { type: 'CLOSE', shiftId, expectedVersion: 1 },
+      { actor, key: 'settled-close', canManage: true },
+    );
+    expect(await run(command, 'settle')).toEqual(a);
+    await expect(
+      db.deleteFrom('driver_settlements').where('shift_id', '=', shiftId).execute(),
+    ).rejects.toThrow();
+  });
+  it('settles a zero-activity shift without inventing a zero-valued journal', async () => {
+    const id = await openShift(coworker);
+    const saved = await run({
+      type: 'SETTLE',
+      shiftId: id,
+      expectedVersion: 0,
+      expectedBalanceCents: 0,
+      receiptsReceived: true,
+      allCashReceived: true,
+    });
+    expect(await cash.get(location, id)).toMatchObject({
+      status: 'SETTLED',
+      settlement: { varianceCents: 0, bankIssuedCents: 0 },
+    });
+    expect(
+      await db
+        .selectFrom('journal_transactions')
+        .select('id')
+        .where('source_id', '=', saved.commandId)
+        .execute(),
+    ).toEqual([]);
+  });
+  it('cannot add new facts after immutable settlement or silently reopen the cash state', async () => {
+    await expect(
+      db.transaction().execute(async (trx) => {
+        const id = systemIdGen.next();
+        await trx
+          .insertInto('money_commands')
+          .values({
+            id,
+            location_id: location,
+            shift_id: shiftId,
+            command_key: id,
+            command_hash: '0'.repeat(64),
+            type: 'DECLARE_CASH_TIPS',
+            request: JSON.stringify({
+              type: 'DECLARE_CASH_TIPS',
+              shiftId,
+              expectedVersion: 6,
+              amountCents: 1,
+            }),
+            result: '{}',
+            actor_id: manager,
+            device_id: actor.deviceId,
+            recorded_at: clock.now(),
+          })
+          .execute();
+        await trx
+          .insertInto('driver_cash_movements')
+          .values({
+            id: systemIdGen.next(),
+            location_id: location,
+            shift_id: shiftId,
+            driver_id: driver,
+            command_id: id,
+            payload: JSON.stringify({ type: 'CASH_TIPS_DECLARED', amountCents: 1 }),
+            drawer_id: null,
+            journal_id: null,
+            recorded_at: clock.now(),
+          })
+          .execute();
+      }),
+    ).rejects.toThrow('Settled cash history cannot receive new movements');
+  });
+  it('cannot silently reopen an already-settled cash state', async () => {
+    await expect(
+      db
+        .updateTable('driver_cash_states')
+        .set({ settled_at: null })
+        .where('shift_id', '=', shiftId)
+        .execute(),
+    ).rejects.toThrow('Settled cash state is immutable');
+  });
   it('cannot attach a later cash fact to a previously committed zero-tip declaration', async () => {
     const receipt = await db
       .selectFrom('money_commands')

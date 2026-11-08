@@ -27,6 +27,7 @@ type Movement =
       readonly allocations: readonly TipAllocation[];
     }
   | { readonly type: 'CASH_TIPS_DECLARED'; readonly amountCents: number }
+  | { readonly type: 'VARIANCE_ACCEPTED'; readonly deltaCents: number; readonly reason: string }
   | { readonly type: 'REVERSAL'; readonly entryId: string; readonly reason: string };
 export interface DriverSettlementEntry extends DriverSettlementScope {
   readonly id: string;
@@ -88,6 +89,13 @@ export function projectDriverSettlement(
     const move = entry.movement;
     const signed = (amount: Cents) => (undo ? subtract(ZERO, amount) : amount);
     switch (move.type) {
+      case 'VARIANCE_ACCEPTED': {
+        const delta = cents(move.deltaCents);
+        if (!move.reason.trim()) fail('REASON_REQUIRED');
+        if (delta === 0 || (!undo && delta !== subtract(ZERO, cash))) fail('VARIANCE_MISMATCH');
+        cash = add(cash, signed(delta));
+        break;
+      }
       case 'BANK_ISSUED': {
         const amount = signed(positive(move.amountCents));
         cash = add(cash, amount);

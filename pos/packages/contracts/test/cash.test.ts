@@ -1,6 +1,29 @@
 import { expect, it } from 'vitest';
 import { CashCommandSchema } from '../src/cash';
 const id = '00000000-0000-4000-8000-000000000001';
+it('requires explicit receipt and cash handoff confirmation before settlement', () => {
+  const command = {
+    type: 'SETTLE',
+    shiftId: id,
+    expectedVersion: 2,
+    expectedBalanceCents: 500,
+    receiptsReceived: true,
+    allCashReceived: true,
+    varianceReason: 'Manager accepted shortage',
+  };
+  expect(CashCommandSchema.safeParse(command).success).toBe(true);
+  for (const invalid of [
+    { ...command, receiptsReceived: false },
+    { ...command, allCashReceived: false },
+    { ...command, varianceReason: '' },
+    { ...command, expectedBalanceCents: 0.1 },
+  ])
+    expect(CashCommandSchema.safeParse(invalid).success).toBe(false);
+  expect(
+    CashCommandSchema.safeParse({ ...command, expectedBalanceCents: 0, varianceReason: undefined })
+      .success,
+  ).toBe(true);
+});
 it('accepts cash collection intent, requiring tender, current order and cash versions', () => {
   const command = {
     type: 'CAPTURE_CASH',
