@@ -131,6 +131,26 @@ describe('order client (M3-T13): hub first, queue when it is away', () => {
     expect(await store.count()).toBe(0);
   });
 
+  it('reports a stale customer profile without treating it as an order revision conflict', async () => {
+    hub
+      .on(
+        'POST',
+        REVISE,
+        envelope(409, 'CUSTOMER_VERSION_CONFLICT', 'Customer changed; reopen details'),
+      )
+      .install();
+    await expect(
+      createOrderClient(store).apply(localFromSnapshot(snapshotAt(1)), [
+        {
+          type: 'CustomerSelected',
+          selection: { customerId: '019a4b2c-0000-7000-8000-000000000101', customerVersion: 1 },
+        },
+      ]),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_VERSION_CONFLICT' });
+    expect(hub.callsTo('GET', `/v1/orders/${ORDER_ID}`)).toHaveLength(0);
+    expect(await store.count()).toBe(0);
+  });
+
   it('refuses an impossible event on the terminal, before any hub call', async () => {
     hub.withOrders().install();
     await expect(

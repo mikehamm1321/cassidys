@@ -106,6 +106,44 @@ selections, PII-free notifications, role-filtered replies including cached actio
 cross-location sessions/orders, and queued selection confirmation. The two location
 regressions were observed failing before their fixes. All fixtures are synthetic.
 
+## T02b2 POS integration — implemented; live browser acceptance pending
+
+The ticket's Add customer action opens a phone-first sheet. Lookup is debounced
+200ms, begins at three digits, bounds results to the hub's 20-match response and
+ignores superseded responses. Staff choose shared-number matches explicitly.
+Opening the sheet and choosing a matching result takes two taps (typing excluded)
+when contacts are unambiguous. Multiple contacts without a primary require a choice.
+Reopening preserves the order's contact IDs rather than resetting to profile defaults.
+
+The inline editor preserves the full profile aggregate, supports multiple phones
+and addresses/primary choices, notes and VIP/no-delivery flags. Saving a profile
+does not silently change the order: staff review it and choose Use this customer.
+Stale profile edits retain the unsaved form and offer an explicit reload. Close
+asks before discarding unsaved form changes. CUSTOMER_VIEW controls lookup/ticket
+display; CUSTOMER_EDIT controls editing. Pending customer changes are labeled;
+old confirmed details are explicitly labeled while a replacement waits. Removing
+an attached customer remains available if the profile lookup fails.
+
+Before a profile save, the terminal persists the client ID, expected version,
+original key and complete request. Storage keys partition by device/employee and
+command so concurrent tabs cannot overwrite one another. Uncertain replies retain
+the command across reload/sign-in and require retrying that command before another
+edit; successful acknowledgement plus profile refresh clears only that command.
+Local storage failure prevents transmission. Corrupt recovery fails closed.
+These local drafts contain customer data, like the existing terminal order cache;
+they are not encrypted at rest. Terminal access and retention hardening remain M10.
+No customer cache, provider transmission or marketing integration is introduced.
+
+Unmounted/changed-session lookup completions cannot attach a customer. Order apply
+completion cannot reopen the old screen after sign-out. Outbox reconciliation
+clears a confirmed customer selection even if later cart edits are still waiting.
+Tests cover these behaviors, keyboard isolation, two-tap wiring and cached-profile
+privacy. Independent reviewer findings were reproduced red, fixed and re-reviewed.
+POS175 tests, typecheck, lint and production build pass. Live hub/browser acceptance
+is still required: the host computer-use tool stopped on unsupported URL-policy
+enforcement for the Windows browser (OPEN_QUESTIONS T-04). Do not claim T02 complete
+until that check runs. No real customers were imported or created.
+
 Retention/export/deletion policy remains M10. Real customer import remains
 M5-T11/H-DATA. Marketing consent must be separately designed before any outreach;
 no consent is inferred from ordering, notes or VIP status.

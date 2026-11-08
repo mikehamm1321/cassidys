@@ -167,6 +167,70 @@ function renderEntry(extra: Partial<React.ComponentProps<typeof OrderEntryScreen
   return { ...result, onOrderChanged, onSent, onDone, onDiscarded };
 }
 
+describe('customer attachment on the order screen', () => {
+  const customerId = '019a4b2c-0000-7000-8000-000000000107';
+  const access = { employeeId: 'cashier', deviceId: 'terminal', canEdit: true };
+  const customer = { customerId, customerVersion: 1, name: 'Synthetic Guest', flags: [] };
+  const routes = () => {
+    orders.install();
+    hub.on('GET', '/v1/customers/search', {
+      status: 200,
+      body: {
+        customers: [{ id: customerId, name: 'Synthetic Guest', version: 1, phones: [], flags: [] }],
+        truncated: false,
+      },
+    });
+    hub.on('GET', `/v1/customers/${customerId}`, {
+      status: 200,
+      body: {
+        id: customerId,
+        locationId: customerId,
+        version: 1,
+        createdAt: '2026-11-08T08:00:00Z',
+        updatedAt: '2026-11-08T08:00:00Z',
+        details: { name: 'Synthetic Guest', phones: [], addresses: [], flags: [], notes: '' },
+      },
+    });
+  };
+  const selectCustomer = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add customer' }));
+    const input = screen.getByLabelText('Phone lookup');
+    fireEvent.keyDown(input, { key: '3' });
+    fireEvent.keyDown(input, { key: 's', ctrlKey: true });
+    fireEvent.change(input, { target: { value: '831' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Use Synthetic Guest' }));
+  };
+  it('attaches in two taps with hub confirmation, and customer-sheet keys never send or change quantity', async () => {
+    routes();
+    hub.on('POST', REVISE, { status: 200, body: { ...orders.snapshot, revision: 2, customer } });
+    const { onSent } = renderEntry({ customerAccess: access });
+    await selectCustomer();
+    await screen.findByRole('button', { name: 'Customer: Synthetic Guest' });
+    expect(hub.callsTo('POST', REVISE)[0]?.body).toMatchObject({
+      expectedRevision: 1,
+      events: [{ type: 'CustomerSelected', selection: { customerId, customerVersion: 1 } }],
+    });
+    expect(onSent).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Next item quantity').textContent).toBe('1');
+  });
+  it('shows pending customer changes without claiming the selected name is confirmed', async () => {
+    routes();
+    hub.on('POST', REVISE, DOWN);
+    renderEntry({ customerAccess: access });
+    await selectCustomer();
+    await screen.findByText('Customer change waiting for the hub');
+    expect(screen.queryByRole('button', { name: 'Customer: Synthetic Guest' })).toBeNull();
+    expect(await outbox.count()).toBe(1);
+  });
+  it('keeps locally cached customer details off the screen for staff without CRM access', () => {
+    orders.snapshot = { ...orders.snapshot, customer };
+    orders.install();
+    renderEntry();
+    expect(screen.queryByText('Synthetic Guest')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add customer' })).toBeNull();
+  });
+});
+
 /** Puts a priced line on the stub's order and marks it sent to the kitchen. */
 function sentOrder(): void {
   const line: CartLine = {

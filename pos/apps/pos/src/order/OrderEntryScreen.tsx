@@ -9,6 +9,7 @@ import type {
 import { OrderEventError } from '@cassidys/domain';
 import { Button, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
 import { describeError } from '../api';
+import { staffToken } from '../api/session';
 import type { LocalOrder } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
 import type { OrderClient } from '../sync/orderClient';
@@ -18,6 +19,7 @@ import { OptionsSheet } from './OptionsSheet';
 import { OverrideSheet, overridable } from './OverrideSheet';
 import { ReasonSheet } from './ReasonSheet';
 import { Ticket } from './Ticket';
+import { CustomerSheet } from '../customers/CustomerSheet';
 import { menuView, priceRange } from './menuView';
 import { newLineId } from './lineId';
 import { ticketLines } from './ticketView';
@@ -34,6 +36,7 @@ export interface OrderEntryScreenProps {
   menu: MenuDocument;
   client: OrderClient;
   buildPizza?: BuildPizza | undefined;
+  customerAccess?: { employeeId: string; deviceId: string; canEdit: boolean } | undefined;
   /** Every accepted or queued change (and every reload after a conflict) arrives here. */
   onOrderChanged: (order: LocalOrder) => void;
   /** The order was sent: to the kitchen, or into the queue when the hub is away. */
@@ -50,6 +53,7 @@ type SheetState =
   | { kind: 'confirm-discard' }
   | { kind: 'cancel' }
   | { kind: 'note' }
+  | { kind: 'customer' }
   | null;
 
 /** A hub refusal a manager can lift: the PIN sheet, then the same call again with the approval. */
@@ -82,6 +86,7 @@ export function OrderEntryScreen({
   menu,
   client,
   buildPizza,
+  customerAccess,
   onOrderChanged,
   onSent,
   onDone,
@@ -97,6 +102,13 @@ export function OrderEntryScreen({
   const [building, setBuilding] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const digits = useRef({ value: '', at: 0 });
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const resetQuantity = () => {
     setQuantity(1);
     digits.current = { value: '', at: 0 };
@@ -108,9 +120,11 @@ export function OrderEntryScreen({
   /** Send events; on a stale revision reload the order; on a manager-only refusal ask for the PIN. */
   const apply = useCallback(
     async (events: OrderEditEvent[], what = 'change the order', overrideId?: string) => {
+      const sessionAtStart = staffToken();
       setBusy(true);
       try {
         const result = await client.apply(order, events, overrideId);
+        if (!mounted.current || staffToken() !== sessionAtStart) return false;
         // Clear busy before handing the new order up, so the fresh ticket never renders greyed out.
         setBusy(false);
         onOrderChanged(result.order);
@@ -425,6 +439,13 @@ export function OrderEntryScreen({
         onNote={() => {
           setSheet({ kind: 'note' });
         }}
+        onCustomer={
+          customerAccess
+            ? () => {
+                setSheet({ kind: 'customer' });
+              }
+            : undefined
+        }
         onSend={() => {
           void send();
         }}
@@ -435,6 +456,18 @@ export function OrderEntryScreen({
         }}
       />
 
+      {sheet?.kind === 'customer' && customerAccess && (
+        <CustomerSheet
+          {...customerAccess}
+          attached={order.snapshot?.customer}
+          onClose={() => {
+            setSheet(null);
+          }}
+          onSelect={(selection) =>
+            apply([{ type: 'CustomerSelected', selection }], 'select a customer')
+          }
+        />
+      )}
       {sheet?.kind === 'options' && (
         <OptionsSheet
           view={view}

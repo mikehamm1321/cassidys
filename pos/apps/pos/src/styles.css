@@ -535,3 +535,100 @@ code {
 .pos-print-failed {
   border-color: var(--ui-warning);
 }
+
+/* M5 customer lookup: the existing sheet/touch kit, with scrollable profile editing. */
+.pos-customer,
+.pos-customer-editor,
+.pos-customer-card,
+.pos-customer-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.pos-customer p,
+.pos-customer h3,
+.pos-ticket-customer p {
+  margin: 0;
+}
+.pos-customer-editor {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.pos-customer-card {
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: 12px;
+  margin: 0;
+}
+.pos-customer-card .ui-button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pos-customer-results {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.pos-customer small,
+.pos-ticket-customer small {
+  display: block;
+  font-size: var(--ui-text-sm);
+}
+.pos-customer-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.pos-customer-choice input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.pos-customer-choice:has(input:checked) {
+  border-color: var(--ui-focus);
+  background: var(--ui-surface-raised);
+}
+.pos-customer-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pos-customer-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pos-customer-fields .pos-input {
+  min-width: 0;
+  width: 100%;
+}
+.pos-customer-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pos-customer-flags {
+  color: var(--ui-warning);
+  font-weight: 700;
+}
+.pos-ticket-customer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.pos-ticket-customer .ui-button {
+  white-space: normal;
+}
+@media (max-width: 600px) {
+  .pos-customer-fields {
+    grid-template-columns: 1fr;
+  }
+}

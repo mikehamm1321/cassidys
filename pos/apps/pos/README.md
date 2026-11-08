@@ -46,3 +46,13 @@ ID. Lost responses, server failures and auth expiry preserve its key across relo
 clears it. Physical printer health stays unobserved until M4-T12 connects hardware
 observations. This screen never opens a browser print dialog or a raw printer socket.
 
+## Customers (M5-T02)
+
+`src/customers/` provides phone lookup, explicit shared-number selection, multiple
+contact choices and inline profile editing. The hub resolves customer references
+into immutable order snapshots. CUSTOMER_VIEW/EDIT gate the screen/actions; queued
+selections show pending instead of inventing confirmation. Persisted profile-save
+commands keep their original IDs/keys/body across lost replies, reload and sign-in,
+scoped by device/employee/command. See `docs/specifications/CUSTOMERS.md` for recovery
+and privacy limits. Component checks pass; live browser acceptance is pending T-04.
+

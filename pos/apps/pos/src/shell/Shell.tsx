@@ -26,6 +26,7 @@ import { PrintManager } from '../printing/PrintManager';
 import { createDrainer, memoryOutbox, openOutbox } from '../outbox';
 import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
 import { createOrderClient, deliver, localFromSnapshot } from '../sync';
+import { reconcileOrder } from '../sync/localOrder';
 import { QueueBanner } from './QueueBanner';
 import { screenTitle, type Screen } from './screens';
 import { useHubStatus } from './useHubStatus';
@@ -277,18 +278,9 @@ export function Shell({ outbox }: ShellProps) {
         report.sent.some((e) => e.orderId === order.id) ||
         report.stuck.some((e) => e.orderId === order.id);
       if (!touched) return;
-      const remaining = (await store.list()).filter((e) => e.orderId === order.id).length;
+      const remaining = (await store.list()).filter((e) => e.orderId === order.id);
       const snapshot = confirmed.get(order.id) ?? order.snapshot;
-      const next: LocalOrder =
-        snapshot === undefined
-          ? { ...order, queued: remaining }
-          : {
-              ...order,
-              snapshot,
-              cart: remaining === 0 ? snapshot.cart : order.cart,
-              nextExpectedRevision: snapshot.revision + remaining,
-              queued: remaining,
-            };
+      const next = reconcileOrder(order, snapshot, remaining);
       if (screenRef.current.kind === 'order' && screenRef.current.order.id === order.id) {
         showOrder(next);
       }
@@ -492,6 +484,15 @@ export function Shell({ outbox }: ShellProps) {
           menu={menu}
           client={client}
           buildPizza={buildPizza}
+          customerAccess={
+            session?.permissions.includes('CUSTOMER_VIEW')
+              ? {
+                  employeeId: session.employee.id,
+                  deviceId: session.deviceId,
+                  canEdit: session.permissions.includes('CUSTOMER_EDIT'),
+                }
+              : undefined
+          }
           onOrderChanged={showOrder}
           onSent={() => {
             leaveOrder();

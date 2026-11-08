@@ -1,6 +1,6 @@
 import type { Cart, Fulfillment, OrderEditEvent, OrderSnapshot } from '@cassidys/contracts';
 import { applyOrderEvents, initialOrderState, systemIdGen } from '@cassidys/domain';
-import type { LocalOrder } from '../outbox/types';
+import type { LocalOrder, OutboxEntry } from '../outbox/types';
 
 export const EMPTY_CART: Cart = { lines: [], couponCodes: [], declinedComplimentary: [] };
 
@@ -19,6 +19,32 @@ export function localFromSnapshot(snapshot: OrderSnapshot, previous?: LocalOrder
     nextExpectedRevision: snapshot.revision,
     queued: 0,
     startedAt: previous?.startedAt ?? snapshot.createdAt,
+  };
+}
+
+/** The drainer may confirm a selection before later cart calls. Track the remaining commands. */
+export function reconcileOrder(
+  order: LocalOrder,
+  snapshot: OrderSnapshot | undefined,
+  remaining: readonly OutboxEntry[],
+): LocalOrder {
+  if (snapshot && remaining.length === 0) return localFromSnapshot(snapshot, order);
+  const customerSelectionPending = remaining.some(({ body }) => {
+    if (!body || typeof body !== 'object' || !('events' in body) || !Array.isArray(body.events))
+      return false;
+    return body.events.some(
+      (event: unknown) =>
+        event !== null &&
+        typeof event === 'object' &&
+        'type' in event &&
+        event.type === 'CustomerSelected',
+    );
+  });
+  return {
+    ...order,
+    ...(snapshot ? { snapshot, nextExpectedRevision: snapshot.revision + remaining.length } : {}),
+    queued: remaining.length,
+    customerSelectionPending,
   };
 }
 

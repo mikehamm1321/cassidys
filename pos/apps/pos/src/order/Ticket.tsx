@@ -14,6 +14,7 @@ export interface TicketProps {
   onLine: (lineId: string) => void;
   onToggleComplimentary: (ruleId: string, declined: boolean) => void;
   onNote: () => void;
+  onCustomer?: (() => void) | undefined;
   onSend: () => void;
   onDone: () => void;
   onDiscard: () => void;
@@ -47,6 +48,7 @@ export function Ticket({
   onLine,
   onToggleComplimentary,
   onNote,
+  onCustomer,
   onSend,
   onDone,
   onDiscard,
@@ -75,6 +77,50 @@ export function Ticket({
           {fulfillment.note === undefined || fulfillment.note === '' ? 'Note' : 'Edit note'}
         </Button>
       </header>
+      {onCustomer && (
+        <div className="pos-ticket-customer">
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={onCustomer}
+            aria-label={
+              order.snapshot?.customer
+                ? `Customer: ${order.snapshot.customer.name}`
+                : 'Add customer'
+            }
+          >
+            {order.snapshot?.customer?.name ?? 'Add customer'}
+          </Button>
+          {order.customerSelectionPending && (
+            <p role="status">Customer change waiting for the hub</p>
+          )}
+          {order.snapshot?.customer && (
+            <>
+              {order.customerSelectionPending && <small>Last confirmed details:</small>}
+              {order.snapshot.customer.phone && <span>{order.snapshot.customer.phone.number}</span>}
+              {order.snapshot.customer.address && (
+                <span>
+                  {order.snapshot.customer.address.line1} {order.snapshot.customer.address.line2}
+                  <small>
+                    {order.snapshot.customer.address.city}, {order.snapshot.customer.address.region}{' '}
+                    {order.snapshot.customer.address.postalCode}
+                  </small>
+                  {order.snapshot.customer.address.instructions && (
+                    <small>{order.snapshot.customer.address.instructions}</small>
+                  )}
+                </span>
+              )}
+              {order.snapshot.customer.flags.length > 0 && (
+                <strong className="pos-customer-flags">
+                  {order.snapshot.customer.flags
+                    .map((f) => (f === 'VIP' ? 'VIP' : 'No delivery'))
+                    .join(' · ')}
+                </strong>
+              )}
+            </>
+          )}
+        </div>
+      )}
       {confirmed && order.snapshot?.promise && (
         <p className="pos-ticket-note">
           {order.snapshot.promise.basis === 'SCHEDULED' ? 'Scheduled for:' : 'Estimated by:'}{' '}

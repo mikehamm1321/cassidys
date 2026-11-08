@@ -151,6 +151,7 @@ export function createOrderClient(
           return queued();
         }
         if (error instanceof ApiError && error.status === 409) {
+          if (error.code === 'CUSTOMER_VERSION_CONFLICT') throw error;
           return { kind: 'conflict', order: await reload(order) };
         }
         throw error;

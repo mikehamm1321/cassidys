@@ -5,10 +5,11 @@
 access to this folder. Everything here is also in the repo; this page is the map.
 
 **Resumed by the owner, 2026-11-08.** M5-T02a is committed as aedf755. Continue
-M5-T02b1 attachment/isolation is implemented and verified; full gate then T02b2
-POS lookup/create/edit is next. The latest PROGRESS entry contains the exact
-checkpoint, pending migrations and verification. Docker Postgres is running;
-hub/Vite are still stopped before the UI check.
+M5-T02b1 attachment/isolation shipped c456e67. T02b2 POS lookup/create/edit is
+implemented and independently reviewed; live browser acceptance is pending tool
+limitation T-04. Continue backend T03 after the UI code checkpoint. PROGRESS has
+the exact state. Docker Postgres, one hub4000 and POS5173 are running; all customer
+migrations are applied. No real customers imported or created.
 
 ---
 
@@ -126,8 +127,9 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
    preserve existing project instructions as authoritative.
 2. **M5-T02b in progress:** order attachment then POS lookup.
    T02a authorized customer API shipped aedf755; T01 schema/normalization 1d25fbc.
-   Customer migrations and 2026110801_order_customer need applying to the development database before
-   a live hub check. No real customers have been imported.
+   Customer migrations through 2026110801_order_customer are applied locally.
+   UI component checks pass; the live browser check remains pending T-04.
+   No real customers have been imported.
    M4 KDS, scheduled morning paper/prep release, promised
    estimates and printer alerts are committed. Owner morning-paper choices are Q-33;
    prep defaults still need actual shop timing. Reuse the guarded printer bench in
