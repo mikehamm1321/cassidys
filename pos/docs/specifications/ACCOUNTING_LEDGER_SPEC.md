@@ -1,8 +1,9 @@
 # Accounting ledger — proposed settlement prerequisite
 
-2026-11-08. **Review draft, not activated.** Applies owner Q-18 and ADR-0005.
-The only prepared financial code is the pure driver-settlement projection in
-packages/payments. No money tables, commands, provider calls or cash UI yet.
+2026-11-08. **Q-36 approved; shared ledger implementation in progress.** Applies owner Q-18 and ADR-0005.
+The pure driver-settlement projection in packages/payments shipped0a08ace. T10b1
+adds internal journal storage; authorized cash commands and screens follow. No
+provider or real-shop operation is enabled by this development work.
 
 ## Sequencing and review boundary
 
@@ -50,7 +51,25 @@ against driver-tip liability. Operational facts and balanced journal entries sha
 one transaction. Revenue/tax allocation uses the hub's existing quote; this module
 does not price, compute tax, infer wages or calculate vehicle expenses.
 
-## Integrity rules for the store (not implemented yet)
+## Journal implemented; cash integration requirements next
+
+T10b1 implements the common journal portion: cash_drawers, money_accounts,
+journal_transactions and journal_postings (migration0809). Journal rows/postings
+are immutable; postings can only be inserted in their header's creating database
+transaction. Deferred constraints require at least two distinct accounts, zero net
+delta and safe-cent account balances. Location-scoped keys and business sources
+are unique. A command hash uses explicit actor fields; property ordering cannot
+turn a legitimate replay into a new command. Each post and its ID-only outbox
+notification commit together. Business date comes from the shop timezone/cutoff.
+
+Money writes require READ COMMITTED, enforced by both internal service and deferred
+SQL guard. Callers lock affected orders first, then the location; the location
+lock serializes balances and duplicate checks. A repeatable-read snapshot created
+before another posting must not write using stale balances. Read-only projections
+can use a repeatable-read snapshot. There is no arbitrary-journal HTTP endpoint;
+future cash services construct postings after authorization and business checks.
+
+The remainder below describes integration requirements for T10b2/T10b3:
 
 - Append-only records and compensating entries; no DELETE/UPDATE of history.
   Unique (location, command key) receipt with canonical request hash and original

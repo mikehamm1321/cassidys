@@ -1,5 +1,5 @@
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
-import type { PrinterHealthState } from '@cassidys/contracts';
+import type { PrinterHealthState, MoneyAccount, LedgerPost } from '@cassidys/contracts';
 
 /**
  * Kysely table types for the hub database. Mirrors the migrations in
@@ -524,6 +524,42 @@ export interface Database {
     opened_at: Timestamp;
     device_id: string;
     employee_id: string | null;
+  };
+  cash_drawers: {
+    id: string;
+    location_id: string;
+    name: string;
+    active: Generated<boolean>;
+    created_at: GeneratedTimestamp;
+  };
+  money_accounts: {
+    id: string;
+    location_id: string;
+    kind: MoneyAccount['kind'];
+    drawer_id: string | null;
+    shift_id: string | null;
+    created_at: GeneratedTimestamp;
+  };
+  journal_transactions: {
+    id: string;
+    location_id: string;
+    command_key: string;
+    command_hash: string;
+    source_type: LedgerPost['sourceType'];
+    source_id: string;
+    reason: string;
+    business_date: string;
+    recorded_at: Timestamp;
+    actor_id: string;
+    created_txid: Generated<number>;
+    device_id: string;
+  };
+  journal_postings: {
+    transaction_id: string;
+    location_id: string;
+    position: number;
+    account_id: string;
+    delta_cents: number;
   };
   printers: PrintersTable;
   kitchen_stations: KitchenStationsTable;

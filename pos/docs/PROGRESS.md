@@ -158,7 +158,10 @@
   - [!] M5-T09b — Cash collection/payment recording — H-PAY; no cash mutation in operational app
 - [~] M5-T10 — Driver settlement design recorded; Q-18 answered. Cash ledger/collection/payout implementation and H-PAY review remain; company vehicles mean no normal mileage reimbursement.
   - [x] T10a — Pure integer-cent settlement projection and payment/ledger specs approved Q-36; payments22/type/lint passed, shipping
-  - [ ] T10b — After review: shared append-only money ledger, durable cash/receipt commands and audited tip allocations; explicit M5/M6 prerequisite sequencing
+  - [~] T10b — Approved shared append-only money ledger, durable cash/receipt commands and audited tip allocations; explicit M5/M6 prerequisite sequencing
+    - [x] T10b1 — Shared accounts, immutable balanced journals, durable replay/source uniqueness, same-location constraints and transactional outbox tests; reviewed and shipping
+    - [ ] T10b2 — Cash capture/order events, actual bank and hand-in commands, tip allocations and settlement-close guards
+    - [ ] T10b3 — Permission-scoped HTTP reads/commands and recovery integration tests
   - [ ] T10c — Manager/driver settlement screens, live synthetic handoff and cent-balanced shift simulation
 - [!] M5-T11 — SP1 customer import with dedupe/dry-run — M0-T06 actual export format/sample unavailable; real import H-DATA
 - [x] M5-T12 — Delivery simulation tests:8-hour/three-driver/18-order operational shift — b588c6b; financial settlement waits for T10
@@ -249,6 +252,9 @@
 ## Session log
 
 ### 2026-11-08 — Cash foundation approved; shared ledger resumed
+- T10b1 final contracts41/database119/type/lint green. Independent reviewer caught actor-property-order hash instability and stale repeatable-read snapshot balance overflow; both reproduced red, fixed with explicit actor hashing and READ COMMITTED enforcement in service plus deferred SQL guard. Final static review approved. Migration0809 remains unapplied to dev. Full ship next, then versioned authorized cash commands/order captures/close guards T10b2; no arbitrary journal endpoint.
+- T10b1 implemented; contracts41/database116/type/lint pass. Self-review found late balanced INSERT could extend an old journal despite append-only UPDATE/DELETE guards: added failing DB regression, then creation-transaction guard. Deferred SQL triggers enforce >=2 balanced postings and safe aggregate balances; account/source scope/uniqueness and restart/replay/outbox rollback tested. Added final business-day/cross-location FK/source-race coverage; checks and independent read-only review running. Migration0809 remains test-only, not applied to dev. Next document/ship before cash command integration.
+- Foundation shipped0a08ace, full gate24/32/boundaries18/18. T10b1 plan: strict internal journal/account contracts, additive migration0809, transactional ledger store and DB tests. Every journal balances to zero with immutable postings; scope-safe account FKs, stable command receipts and unique business sources, exact safe-cent balances, rollback on late outbox failure. Location lock serializes writes; order-affecting callers must lock orders before entering ledger transaction. No public arbitrary-journal endpoint; authorized cash commands construct postings in T10b2. Red tests first, narrow independent review before ship.
 - Owner approved both reviewed cash foundation and shared-ledger sequencing, explicitly directs continued implementation/commits using recommendations. Q-36/blueprint updated; no repeated financial approval within this scope. Rechecked draft payment22/type/lint; source/dependency diff matches reviewed files. Ship T10a, then split T10b into common journal/store invariants, transactional cash/order integration, API and settlement closure, followed by visible screens/live synthetic validation. Existing live/shop/provider gates remain; DebugReview untouched.
 
 ### 2026-11-08 — Cash settlement preparation (H-PAY review draft)

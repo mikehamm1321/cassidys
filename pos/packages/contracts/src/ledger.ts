@@ -1,0 +1,62 @@
+import { z } from 'zod';
+
+export const MoneyAccountSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('DRAWER_CASH'), drawerId: z.uuid() }).strict(),
+  z.object({ kind: z.literal('DRIVER_CASH'), shiftId: z.uuid() }).strict(),
+  z.object({ kind: z.literal('DRIVER_TIPS_PAYABLE'), shiftId: z.uuid() }).strict(),
+  ...(['ORDER_CLEARING', 'PROCESSOR_CLEARING', 'CASH_VARIANCE', 'OPENING_EQUITY'] as const).map(
+    (kind) => z.object({ kind: z.literal(kind) }).strict(),
+  ),
+]);
+export type MoneyAccount = z.infer<typeof MoneyAccountSchema>;
+export const LedgerSourceSchema = z.enum([
+  'DRAWER_OPEN',
+  'BANK_ISSUED',
+  'CASH_CAPTURED',
+  'CASH_HANDED_IN',
+  'CARD_CAPTURED',
+  'CARD_TIP_PAID',
+  'CASH_VARIANCE',
+  'REVERSAL',
+]);
+/** Internal hub contract, never accepted as arbitrary postings from a client. */
+export const LedgerPostSchema = z
+  .object({
+    sourceType: LedgerSourceSchema,
+    sourceId: z.uuid(),
+    reason: z.string().trim().min(1).max(200),
+    postings: z
+      .array(
+        z
+          .object({
+            account: MoneyAccountSchema,
+            deltaCents: z
+              .number()
+              .int()
+              .min(Number.MIN_SAFE_INTEGER)
+              .max(Number.MAX_SAFE_INTEGER)
+              .refine((n) => n !== 0),
+          })
+          .strict(),
+      )
+      .min(2)
+      .max(32),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.postings.some((p) => !Number.isSafeInteger(p.deltaCents))) return;
+    if (value.postings.reduce((sum, p) => sum + BigInt(p.deltaCents), 0n) !== 0n)
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Journal postings must balance to zero',
+        path: ['postings'],
+      });
+    const accounts = new Set(value.postings.map((p) => JSON.stringify(p.account)));
+    if (accounts.size !== value.postings.length)
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Combine postings for the same account',
+        path: ['postings'],
+      });
+  });
+export type LedgerPost = z.infer<typeof LedgerPostSchema>;
