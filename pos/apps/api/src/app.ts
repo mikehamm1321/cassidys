@@ -2,6 +2,7 @@ import { TopicSchema } from '@cassidys/contracts';
 import {
   MenuStore,
   CustomerStore,
+  PgGeocodeCache,
   OrderStore,
   OutboxQueue,
   OutboxWorker,
@@ -34,6 +35,7 @@ import { devicesRoutes } from './routes/devices';
 import { staffRoutes } from './routes/staff';
 import { AuthService, installAuth } from './auth';
 import { OrderService } from './orders/service';
+import { GeocodingService } from './customers/geocoding';
 import { scheduledFireHandler } from './orders/scheduled';
 import { menuRoutes } from './routes/menu';
 import { quoteRoutes } from './routes/quote';
@@ -168,6 +170,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           }),
           menuSource,
           customers: new CustomerStore(deps.db, clock, idGen),
+          locateDelivery: (address) => {
+            if (!deps.db) throw new Error('Delivery cache requires the hub database');
+            return new GeocodingService({
+              cache: new PgGeocodeCache(deps.db, app.locationId),
+              clock,
+              provider: deps.geocoder,
+            }).locate(address);
+          },
           clock,
           idGen,
           get locationId() {

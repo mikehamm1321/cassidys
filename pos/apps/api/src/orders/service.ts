@@ -18,9 +18,14 @@ import {
   type OrderCustomer,
   type RepeatPreview,
   type RepeatPreviewRequest,
+  type GeocodingAddress,
+  type AddressLocation,
+  type DeliveryResolution,
+  type QuoteResult,
 } from '@cassidys/contracts';
 import {
   OrderNotFoundError,
+  OrderCustomerConflictError,
   OrderRevisionConflictError,
   ProductionRoutingError,
   type ListOrdersOptions,
@@ -45,10 +50,12 @@ import { ApiError } from '../errors';
 import type { MenuSource } from '../menu/source';
 import { prepareRepeat } from './repeat';
 import { canonicalJson } from '../idempotency/hash';
+import { prepareDeliveryPreview } from './delivery';
 
 export interface OrderServiceDeps {
   store: OrderStore;
   customers?: { get(locationId: string, id: string): Promise<Customer | undefined> };
+  locateDelivery?: (address: GeocodingAddress) => Promise<AddressLocation>;
   menuSource: MenuSource;
   clock: Clock;
   idGen: IdGen;
@@ -108,12 +115,24 @@ export class OrderService {
     const target = await this.current(orderId, request.expectedRevision);
     const source = await this.get(request.sourceOrderId);
     if (!source) throw ApiError.notFound('Customer order');
+    const menu = await this.menuFor(undefined);
     return prepareRepeat(
       source,
       target,
-      await this.menuFor(undefined),
+      menu,
       this.deps.clock.now(),
       this.deps.location.timeZone,
+      target.fulfillment.type === 'DELIVERY'
+        ? async (cart) =>
+            (
+              await this.resolveDelivery(
+                { ...stateOf(target), cart },
+                menu,
+                target.id,
+                target.revision,
+              )
+            ).quote
+        : undefined,
     );
   }
 
@@ -126,11 +145,27 @@ export class OrderService {
       fulfillment: request.fulfillment,
       cart: request.cart,
     };
-    const state = fold(() => initialOrderState(drafted));
+    let state = fold(() => initialOrderState(drafted));
     const now = clock.now();
-    const quote = this.priceState(state, menu, now, request.isFirstOrder);
+    const id = request.id ?? idGen.next();
+    const events: OrderEventBody[] = [drafted];
+    let quote: QuoteResult;
+    if (state.fulfillment.type === 'DELIVERY') {
+      const resolved = await this.resolveDelivery(state, menu, id, 1);
+      events.push({ type: 'DeliveryZoneResolved', delivery: resolved.delivery });
+      state = fold(() => applyOrderEvents(state, events.slice(1)));
+      quote = resolved.quote;
+    } else {
+      if (state.fulfillment.deliveryZoneId) {
+        const clear: OrderEventBody = { type: 'DeliveryZoneResolved', delivery: null };
+        events.push(clear);
+        state = fold(() => applyOrderEvents(state, [clear]));
+      }
+      quote = this.priceState(state, menu, now, request.isFirstOrder);
+    }
     const snapshot: OrderSnapshot = {
-      id: request.id ?? idGen.next(),
+      id,
+      ...(state.delivery !== undefined ? { delivery: state.delivery } : {}),
       locationId,
       revision: 1,
       channel: state.channel,
@@ -151,7 +186,7 @@ export class OrderService {
     try {
       return await this.deps.store.create({
         snapshot,
-        events: [drafted],
+        events,
         actor: actorOf(principal),
         occurredAt: request.occurredAt === undefined ? now : new Date(request.occurredAt),
       });
@@ -414,13 +449,42 @@ export class OrderService {
     const reprice = events.some((e) => CART_EVENT_TYPES.has(e.type) || e.type === 'OrderSubmitted');
     let quote = opts.repeated?.quote ?? current.quote;
     let pricedAt = opts.repeated ? now.toISOString() : current.pricedAt;
-    if (reprice && !opts.repeated) {
-      const menu = await this.menuFor(current.menuVersionId);
-      quote = this.priceState(state, menu, now, false);
+    let customerGuard: { id: string; version: number } | undefined;
+    if (reprice) {
+      const menu = await this.menuFor(opts.repeated?.menuVersionId ?? current.menuVersionId);
+      if (state.fulfillment.type === 'DELIVERY') {
+        const resolved = await this.resolveDelivery(state, menu, current.id, current.revision);
+        if (!resolved.quote.ok && state.fulfillmentStatus !== 'DRAFT')
+          throw ApiError.unprocessable(
+            'ORDER_NOT_PRICEABLE',
+            'Delivery cannot be accepted; fix the listed problems',
+            { details: { errors: resolved.quote.errors } },
+          );
+        if (opts.repeated && canonicalJson(resolved.quote) !== canonicalJson(opts.repeated.quote))
+          throw ApiError.conflict(
+            'REPEAT_PREVIEW_CHANGED',
+            'Delivery changed; review a fresh repeat preview',
+          );
+        const event: OrderEventBody = { type: 'DeliveryZoneResolved', delivery: resolved.delivery };
+        events = [...events, event];
+        state = fold(() => applyOrderEvents(state, [event]));
+        quote = resolved.quote;
+        customerGuard = state.customer
+          ? { id: state.customer.customerId, version: state.customer.customerVersion }
+          : undefined;
+      } else {
+        if (state.delivery || state.fulfillment.deliveryZoneId) {
+          const event: OrderEventBody = { type: 'DeliveryZoneResolved', delivery: null };
+          events = [...events, event];
+          state = fold(() => applyOrderEvents(state, [event]));
+        }
+        quote = opts.repeated?.quote ?? this.priceState(state, menu, now, false);
+      }
       pricedAt = now.toISOString();
     }
     const snapshot: OrderSnapshot = {
       ...current,
+      ...(state.delivery !== undefined ? { delivery: state.delivery } : {}),
       menuVersionId: opts.repeated?.menuVersionId ?? current.menuVersionId,
       ...(state.customer !== undefined ? { customer: state.customer } : {}),
       ...(state.promise ? { promise: state.promise } : {}),
@@ -441,6 +505,7 @@ export class OrderService {
         {
           snapshot,
           events,
+          ...(customerGuard ? { customerGuard } : {}),
           actor,
           occurredAt: opts.occurredAt === undefined ? now : new Date(opts.occurredAt),
         },
@@ -449,6 +514,7 @@ export class OrderService {
           : {},
       );
     } catch (error) {
+      if (error instanceof OrderCustomerConflictError) throw customerChanged();
       if (error instanceof OrderRevisionConflictError) {
         throw conflict(current.id, error.expectedRevision, error.actualRevision);
       }
@@ -460,6 +526,96 @@ export class OrderService {
         );
       if (error instanceof OrderNotFoundError) throw ApiError.notFound('Order');
       throw error;
+    }
+  }
+
+  private async resolveDelivery(
+    state: OrderState,
+    menu: PublishedMenu,
+    id: string,
+    revision: number,
+  ): Promise<{ delivery: DeliveryResolution; quote: QuoteResult }> {
+    const checkCustomer = async () => {
+      if (!state.customer) return;
+      const profile = await this.deps.customers?.get(
+        this.deps.locationId,
+        state.customer.customerId,
+      );
+      if (profile?.version !== state.customer.customerVersion) throw customerChanged();
+    };
+    try {
+      await checkCustomer();
+      const result = await prepareDeliveryPreview({
+        order: {
+          id,
+          revision,
+          locationId: this.deps.locationId,
+          channel: state.channel,
+          cart: state.cart,
+          ...(state.customer !== undefined ? { customer: state.customer } : {}),
+        },
+        menu,
+        clock: this.deps.clock,
+        timeZone: this.deps.location.timeZone,
+        locate:
+          this.deps.locateDelivery ??
+          (() => Promise.resolve({ status: 'UNRESOLVED', reason: 'NOT_CONFIGURED' })),
+      });
+      await checkCustomer();
+      const { orderId: _id, orderRevision: _revision, quote, ...evidence } = result;
+      const delivery: DeliveryResolution = {
+        ...evidence,
+        notices: result.notices.filter((notice) => !notice.startsWith('Delivery preview only.')),
+        ...(state.customer
+          ? {
+              customerId: state.customer.customerId,
+              customerVersion: state.customer.customerVersion,
+            }
+          : {}),
+        ...(state.customer?.address ? { addressId: state.customer.address.id } : {}),
+      };
+      if (quote) return { delivery, quote };
+      const eligibility = result.eligibility;
+      const messages = {
+        CUSTOMER_REQUIRED: 'Select a customer and delivery address.',
+        ADDRESS_REQUIRED: 'Select a saved delivery address.',
+        NO_DELIVERY:
+          'This customer is marked no delivery. Choose pickup or ask a manager to review the customer profile.',
+        ZONE_CONFIGURATION: 'Delivery areas need configuration. Ask a manager or choose pickup.',
+        ADDRESS_UNRESOLVED: 'The saved address could not be matched to a delivery area.',
+        IMPRECISE_LOCATION: 'The address location is not precise enough to confirm delivery.',
+        LOCATION_UNRESOLVED:
+          'Address lookup is unavailable or unresolved. Choose pickup or try again.',
+        INVALID_LOCATION: 'The saved address location needs to be checked again.',
+      } as const;
+      return {
+        delivery,
+        quote: {
+          ok: false,
+          errors: [
+            {
+              code: eligibility.status === 'OUTSIDE' ? 'OUT_OF_ZONE' : 'DELIVERY_UNRESOLVED',
+              message:
+                eligibility.status === 'OUTSIDE'
+                  ? 'The saved address is outside the delivery area.'
+                  : eligibility.status === 'AMBIGUOUS'
+                    ? 'The address matches overlapping delivery areas. Ask a manager to fix the area configuration.'
+                    : eligibility.status === 'BLOCKED'
+                      ? messages[eligibility.reason]
+                      : 'Delivery could not be priced.',
+              suggestions: [],
+            },
+          ],
+        },
+      };
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(
+        503,
+        'DELIVERY_UNAVAILABLE',
+        'Delivery lookup is temporarily unavailable',
+        { retryable: true },
+      );
     }
   }
 
@@ -491,7 +647,7 @@ export class OrderService {
       menuVersionId === undefined
         ? await menuSource.latest(locationId)
         : await menuSource.byId(menuVersionId);
-    if (menu !== undefined) return menu;
+    if (menu?.document.locationId === locationId) return menu;
     if (menuVersionId !== undefined) throw ApiError.notFound(`Menu version ${menuVersionId}`);
     throw new ApiError(
       503,
@@ -537,6 +693,7 @@ export class OrderService {
 
 function stateOf(s: OrderSnapshot): OrderState {
   return {
+    ...(s.delivery !== undefined ? { delivery: s.delivery } : {}),
     ...(s.customer !== undefined ? { customer: s.customer } : {}),
     ...(s.promise ? { promise: s.promise } : {}),
     channel: s.channel,
@@ -545,6 +702,13 @@ function stateOf(s: OrderSnapshot): OrderState {
     fulfillmentStatus: s.fulfillmentStatus,
     paymentStatus: s.paymentStatus,
   };
+}
+
+function customerChanged(): ApiError {
+  return ApiError.conflict(
+    'CUSTOMER_VERSION_CONFLICT',
+    'Customer changed; select the current profile before checking delivery',
+  );
 }
 
 function actorOf(principal: StaffPrincipal): OrderActor {

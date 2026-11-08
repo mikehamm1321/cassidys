@@ -6,8 +6,16 @@ import type {
   DeliveryPreview,
   MenuDocumentInput,
   OrderSnapshot,
+  RepeatPreview,
 } from '@cassidys/contracts';
-import { createDb, CustomerStore, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
+import {
+  createDb,
+  CustomerStore,
+  MenuStore,
+  OrderStore,
+  resetAndMigrate,
+  type Db,
+} from '@cassidys/database';
 import { systemIdGen, type Geocoder } from '@cassidys/domain';
 import {
   ensureTestDatabase,
@@ -328,7 +336,14 @@ describe.skipIf(!base)('saved-order delivery preview', () => {
       })
       .execute();
     await menus.saveDraft(foreignId, { ...menu, locationId: foreignId }, { updatedBy: null });
-    await menus.publish(foreignId);
+    const foreignMenu = await menus.publish(foreignId);
+    const forgedMenu = await post('/v1/orders', {
+      channel: 'COUNTER',
+      fulfillment: { type: 'DELIVERY' },
+      menuVersionId: foreignMenu.id,
+      cart: { lines: [], couponCodes: [] },
+    });
+    expect(forgedMenu.statusCode).toBe(404);
     const foreignApp = buildApp({
       config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'delivery_foreign' }),
       db,
@@ -385,7 +400,12 @@ describe.skipIf(!base)('saved-order delivery preview', () => {
     const order = created.json<OrderSnapshot>();
     expect(order.quote).toMatchObject({
       ok: false,
-      errors: [expect.objectContaining({ code: 'OUT_OF_ZONE' })],
+      errors: [
+        expect.objectContaining({
+          code: 'DELIVERY_UNRESOLVED',
+          message: 'Select a customer and delivery address.',
+        }),
+      ],
     });
     const edited = await post(`/v1/orders/${order.id}/revise`, {
       expectedRevision: order.revision,
@@ -498,5 +518,261 @@ describe.skipIf(!base)('saved-order delivery preview', () => {
       error: { code: 'CUSTOMER_VERSION_CONFLICT' },
     });
     expect(await app.orders?.get(order.id)).toEqual(order);
+  });
+  const delivery = async (order: OrderSnapshot, zone = 'forged_cheap') => {
+    const response = await post(`/v1/orders/${order.id}/revise`, {
+      expectedRevision: order.revision,
+      events: [{ type: 'FulfillmentSet', fulfillment: { type: 'DELIVERY', deliveryZoneId: zone } }],
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json<OrderSnapshot>();
+  };
+  it('derives the zone from the saved address, records hub evidence and replays an identical mutation once', async () => {
+    const order = await delivery(await draft());
+    expect(order.fulfillment.deliveryZoneId).toBe('synthetic');
+    expect(order.quote).toMatchObject({ ok: true, feeCents: 300, totalCents: 1899 });
+    expect(order).toMatchObject({
+      delivery: { eligibility: { status: 'MATCH', zoneId: 'synthetic' } },
+    });
+    const events = await db
+      .selectFrom('order_events')
+      .select('payload')
+      .where('order_id', '=', order.id)
+      .execute();
+    expect(
+      events.some((row) => (row.payload as { type: string }).type === 'DeliveryZoneResolved'),
+    ).toBe(true);
+    const request = {
+      method: 'POST' as const,
+      url: `/v1/orders/${order.id}/submit`,
+      headers: { ...staff.cashier.headers, 'idempotency-key': `submit-delivery-${++key}` },
+      payload: { expectedRevision: order.revision },
+    };
+    const submitted = await app.inject(request),
+      replayed = await app.inject(request);
+    expect(submitted.statusCode, submitted.body).toBe(200);
+    expect(replayed.json()).toEqual(submitted.json());
+    expect((await app.orders?.get(order.id))?.revision).toBe(order.revision + 1);
+  });
+  it('cannot price a forged valid zone without a customer or for a no-delivery customer', async () => {
+    const created = await post('/v1/orders', {
+      channel: 'COUNTER',
+      fulfillment: { type: 'DELIVERY', deliveryZoneId: 'synthetic' },
+      cart: { lines: [], couponCodes: [] },
+    });
+    expect(created.statusCode).toBe(201);
+    expect(created.json<OrderSnapshot>().fulfillment.deliveryZoneId).toBeUndefined();
+    expect(created.json<OrderSnapshot>().quote).toMatchObject({
+      ok: false,
+      errors: [expect.objectContaining({ code: 'DELIVERY_UNRESOLVED' })],
+    });
+    const blocked = await delivery(await draft({ blocked: true }), 'synthetic');
+    expect(blocked.fulfillment.deliveryZoneId).toBeUndefined();
+    expect(blocked.quote).toMatchObject({ ok: false });
+    const refused = await post(`/v1/orders/${blocked.id}/submit`, {
+      expectedRevision: blocked.revision,
+    });
+    expect(refused.statusCode).toBe(422);
+    expect(await app.orders?.get(blocked.id)).toEqual(blocked);
+  });
+  it('clears resolved delivery when the selected customer is removed, and rejects stale CRM at submission', async () => {
+    const order = await delivery(await draft());
+    const removed = await post(`/v1/orders/${order.id}/revise`, {
+      expectedRevision: order.revision,
+      events: [{ type: 'CustomerSelected', selection: null }],
+    });
+    expect(removed.statusCode).toBe(200);
+    expect(removed.json<OrderSnapshot>().quote.ok).toBe(false);
+    expect(removed.json<OrderSnapshot>().fulfillment.deliveryZoneId).toBeUndefined();
+    const other = await delivery(await draft());
+    const profile = await crm.get(locationId, other.customer?.customerId ?? '');
+    if (!profile) throw new Error('Missing customer');
+    await save(profile, { ...profile.details, flags: ['NO_DELIVERY'] });
+    const refused = await post(`/v1/orders/${other.id}/submit`, {
+      expectedRevision: other.revision,
+    });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ error: { code: 'CUSTOMER_VERSION_CONFLICT' } });
+    expect(await app.orders?.get(other.id)).toEqual(other);
+  });
+  it('rechecks coordinates at submission and refuses an outside address without a new revision or number', async () => {
+    const order = await delivery(await draft());
+    expect(order.quote).toMatchObject({ ok: true, feeCents: 300 });
+    clock.advance(2000);
+    vi.mocked(provider.locate).mockResolvedValue({
+      kind: 'MATCH',
+      coordinates: { longitude: 3, latitude: 3 },
+      precision: 'ROOFTOP',
+    });
+    const refused = await post(`/v1/orders/${order.id}/submit`, {
+      expectedRevision: order.revision,
+    });
+    expect(refused.statusCode).toBe(422);
+    expect(await app.orders?.get(order.id)).toEqual(order);
+  });
+  it('rejects customer edits that land after resolution but before the order write commits', async () => {
+    const order = await delivery(await draft());
+    const profile = await crm.get(locationId, order.customer?.customerId ?? '');
+    if (!profile) throw new Error('Missing customer');
+    const interception = vi
+      .spyOn(OrderStore.prototype, 'revise')
+      .mockImplementationOnce(async function (this: OrderStore, ...args) {
+        await save(profile, { ...profile.details, flags: ['NO_DELIVERY'] });
+        interception.mockRestore();
+        return this.revise(...args);
+      });
+    try {
+      const response = await post(`/v1/orders/${order.id}/submit`, {
+        expectedRevision: order.revision,
+      });
+      expect(response.statusCode, response.body).toBe(409);
+      expect(response.json()).toMatchObject({ error: { code: 'CUSTOMER_VERSION_CONFLICT' } });
+      expect(await app.orders?.get(order.id)).toEqual(order);
+    } finally {
+      interception.mockRestore();
+    }
+  });
+  it('rejects a customer change during lookup and never persists stale eligibility', async () => {
+    const order = await draft();
+    vi.mocked(provider.locate).mockImplementationOnce(async () => {
+      const profile = await crm.get(locationId, order.customer?.customerId ?? '');
+      if (!profile) throw new Error('Missing customer');
+      await save(profile, { ...profile.details, flags: ['NO_DELIVERY'] });
+      return { kind: 'MATCH', coordinates: { longitude: 1, latitude: 1 }, precision: 'ROOFTOP' };
+    });
+    const response = await post(`/v1/orders/${order.id}/revise`, {
+      expectedRevision: order.revision,
+      events: [{ type: 'FulfillmentSet', fulfillment: { type: 'DELIVERY' } }],
+    });
+    expect(response.statusCode).toBe(409);
+    expect(await app.orders?.get(order.id)).toEqual(order);
+  });
+  it('resolves repeat delivery against the new menu and records its fresh zone at confirmation', async () => {
+    const sourceDraft = await draft();
+    const submitted = await post(`/v1/orders/${sourceDraft.id}/submit`, {
+      expectedRevision: sourceDraft.revision,
+    });
+    expect(submitted.statusCode).toBe(200);
+    const source = submitted.json<OrderSnapshot>();
+    let target = await draft({ noFood: true });
+    const assigned = await post(`/v1/orders/${target.id}/revise`, {
+      expectedRevision: target.revision,
+      events: [
+        {
+          type: 'CustomerSelected',
+          selection: {
+            customerId: source.customer?.customerId,
+            customerVersion: 1,
+            addressId: source.customer?.address?.id,
+          },
+        },
+      ],
+    });
+    expect(assigned.statusCode).toBe(200);
+    target = await delivery(assigned.json<OrderSnapshot>());
+    expect(target.quote).toMatchObject({
+      ok: false,
+      errors: [expect.objectContaining({ code: 'BELOW_DELIVERY_MINIMUM' })],
+    });
+    try {
+      await menus.saveDraft(
+        locationId,
+        {
+          ...menu,
+          delivery: {
+            zones: [
+              {
+                id: 'new_postal',
+                name: 'New synthetic area',
+                feeCents: 700,
+                minimumSubtotalCents: 0,
+                shape: { kind: 'ZIP_CODES', zips: ['95076'], country: 'US' },
+              },
+            ],
+          },
+        },
+        { updatedBy: null },
+      );
+      const latest = await menus.publish(locationId);
+      const previewResponse = await post(`/v1/orders/${target.id}/repeat-preview`, {
+        expectedRevision: target.revision,
+        sourceOrderId: source.id,
+      });
+      expect(previewResponse.statusCode, previewResponse.body).toBe(200);
+      const reviewed = previewResponse.json<RepeatPreview>();
+      expect(reviewed.quote).toMatchObject({ ok: true, feeCents: 700, totalCents: 2299 });
+      const confirmed = await post(`/v1/orders/${target.id}/revise`, {
+        expectedRevision: target.revision,
+        events: [
+          {
+            type: 'PreviousOrderRepeated',
+            sourceOrderId: source.id,
+            sourceRevision: source.revision,
+            menuVersionId: latest.id,
+            previewHash: reviewed.previewHash,
+            cart: reviewed.cart,
+          },
+        ],
+      });
+      expect(confirmed.statusCode, confirmed.body).toBe(200);
+      expect(confirmed.json<OrderSnapshot>()).toMatchObject({
+        menuVersionId: latest.id,
+        fulfillment: { type: 'DELIVERY', deliveryZoneId: 'new_postal' },
+        quote: { ok: true, feeCents: 700 },
+        delivery: {
+          menuVersionId: latest.id,
+          eligibility: { status: 'MATCH', zoneId: 'new_postal' },
+        },
+      });
+    } finally {
+      await menus.saveDraft(locationId, menu, { updatedBy: null });
+      await menus.publish(locationId);
+    }
+  });
+  it('redacts delivery coordinates and customer references from restricted reads and lifecycle replies', async () => {
+    let order = await delivery(await draft());
+    expect(order.delivery?.location).toMatchObject({
+      status: 'MATCH',
+      coordinates: { longitude: 1, latitude: 1 },
+    });
+    const submitted = await post(`/v1/orders/${order.id}/submit`, {
+      expectedRevision: order.revision,
+    });
+    expect(submitted.statusCode).toBe(200);
+    order = submitted.json<OrderSnapshot>();
+    const fired = await post(`/v1/orders/${order.id}/fulfillment`, {
+      expectedRevision: order.revision,
+      action: 'FIRE',
+    });
+    expect(fired.statusCode).toBe(200);
+    order = fired.json<OrderSnapshot>();
+    await db
+      .updateTable('employees')
+      .set({ role_id: 'COOK' })
+      .where('id', '=', staff.cashier.employeeId)
+      .execute();
+    try {
+      const read = await app.inject({
+        method: 'GET',
+        url: `/v1/orders/${order.id}`,
+        headers: staff.cashier.headers,
+      });
+      expect(read.statusCode).toBe(200);
+      expect(read.json<OrderSnapshot>().customer).toBeUndefined();
+      expect(read.json<OrderSnapshot>().delivery).toBeUndefined();
+      const ready = await post(`/v1/orders/${order.id}/fulfillment`, {
+        expectedRevision: order.revision,
+        action: 'READY',
+      });
+      expect(ready.statusCode, ready.body).toBe(200);
+      expect(ready.json<OrderSnapshot>().delivery).toBeUndefined();
+      expect(ready.json<OrderSnapshot>().customer).toBeUndefined();
+    } finally {
+      await db
+        .updateTable('employees')
+        .set({ role_id: 'CASHIER' })
+        .where('id', '=', staff.cashier.employeeId)
+        .execute();
+    }
   });
 });

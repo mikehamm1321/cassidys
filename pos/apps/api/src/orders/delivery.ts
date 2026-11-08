@@ -12,7 +12,7 @@ import { price } from '@cassidys/pricing';
 
 /** Hub-only preview; no order events, client coordinates or independently calculated money. */
 export async function prepareDeliveryPreview(input: {
-  order: OrderSnapshot;
+  order: Pick<OrderSnapshot, 'id' | 'revision' | 'locationId' | 'channel' | 'cart' | 'customer'>;
   menu: PublishedMenu;
   clock: Clock;
   timeZone: string;

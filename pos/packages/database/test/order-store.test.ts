@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OrderEventBody, OrderLineInput, OrderSnapshot, QuoteOk } from '@cassidys/contracts';
+import { sql } from 'kysely';
 import { systemIdGen } from '@cassidys/domain';
 import {
   ensureTestDatabase,
@@ -13,6 +14,7 @@ import { MenuStore } from '../src/menu/store';
 import { resetAndMigrate } from '../src/migrate';
 import {
   OrderNotFoundError,
+  OrderCustomerConflictError,
   OrderRevisionConflictError,
   OrderStore,
   ordersTopic,
@@ -397,5 +399,160 @@ describe.skipIf(baseUrl === undefined)('OrderStore against Postgres (M3-T01)', (
     expect(withLines === undefined || withLines.lineCount >= 0).toBe(true);
     expect(await store.list(locationId, { statuses: ['COMPLETED'] })).toEqual([]);
     expect((await store.list(locationId, { limit: 2 })).length).toBe(2);
+  });
+  it('orders scheduled delivery locks after CRM location locks, avoiding customer/location inversion', async () => {
+    const customerId = idGen.next();
+    await db
+      .insertInto('customers')
+      .values({
+        id: customerId,
+        location_id: locationId,
+        name: 'Synthetic lock ordering',
+        version: 1,
+      })
+      .execute();
+    const s = snapshot({
+      fulfillment: { type: 'DELIVERY', scheduledAt: '2026-11-10T20:00:00Z' },
+      customer: { customerId, customerVersion: 1, name: 'Synthetic lock ordering', flags: [] },
+    });
+    await store.create({ snapshot: s, events: [drafted(s)], actor, occurredAt: clock.now() });
+    let pending: Promise<unknown> | undefined;
+    try {
+      await db.transaction().execute(async (crmTransaction) => {
+        // Same row order as CustomerStore.save. Hold its first lock while the order starts.
+        await crmTransaction
+          .selectFrom('locations')
+          .select('id')
+          .where('id', '=', locationId)
+          .forUpdate()
+          .executeTakeFirstOrThrow();
+        pending = store
+          .revise(
+            s.id,
+            1,
+            {
+              snapshot: {
+                ...s,
+                revision: 2,
+                fulfillmentStatus: 'ACCEPTED',
+                submittedAt: clock.now().toISOString(),
+              },
+              events: [{ type: 'OrderSubmitted' }],
+              actor,
+              occurredAt: clock.now(),
+              customerGuard: { id: customerId, version: 1 },
+            },
+            { allocateDisplayNumber: { businessDate: '2026-11-07' } },
+          )
+          .catch((error: unknown) => error);
+        await vi.waitFor(
+          async () => {
+            const result = await sql<{
+              count: number;
+            }>`SELECT count(*) AS count FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`.execute(db);
+            expect(result.rows[0]?.count).toBe(1);
+          },
+          { timeout: 3000, interval: 10 },
+        );
+        // A wrong customer-first order lock makes NOWAIT fail deterministically (55P03).
+        await crmTransaction
+          .selectFrom('customers')
+          .select('id')
+          .where('id', '=', customerId)
+          .forUpdate()
+          .noWait()
+          .executeTakeFirstOrThrow();
+        await crmTransaction
+          .updateTable('customers')
+          .set({ version: 2 })
+          .where('id', '=', customerId)
+          .execute();
+      });
+      expect(await pending).toBeInstanceOf(OrderCustomerConflictError);
+      expect(await store.get(s.id)).toEqual(s);
+    } finally {
+      await pending;
+    }
+  });
+  it('takes the shared number counter before location/customer locks for scheduled delivery too', async () => {
+    const customerId = idGen.next();
+    await db
+      .insertInto('customers')
+      .values({
+        id: customerId,
+        location_id: locationId,
+        name: 'Synthetic counter lock',
+        version: 1,
+      })
+      .execute();
+    const s = snapshot({
+      fulfillment: { type: 'DELIVERY', scheduledAt: '2026-11-10T20:00:00Z' },
+      customer: { customerId, customerVersion: 1, name: 'Synthetic counter lock', flags: [] },
+    });
+    await store.create({ snapshot: s, events: [drafted(s)], actor, occurredAt: clock.now() });
+    const day = '2026-11-09';
+    await db
+      .insertInto('order_counters')
+      .values({ location_id: locationId, business_date: day, last_number: 0 })
+      .execute();
+    let pending: Promise<unknown> | undefined;
+    try {
+      await db.transaction().execute(async (pickupTransaction) => {
+        // An unguarded scheduled pickup holds this counter before enqueueScheduledPaper locks location.
+        await pickupTransaction
+          .selectFrom('order_counters')
+          .select('last_number')
+          .where('location_id', '=', locationId)
+          .where('business_date', '=', day)
+          .forUpdate()
+          .executeTakeFirstOrThrow();
+        pending = store
+          .revise(
+            s.id,
+            1,
+            {
+              snapshot: {
+                ...s,
+                revision: 2,
+                fulfillmentStatus: 'ACCEPTED',
+                submittedAt: clock.now().toISOString(),
+              },
+              events: [{ type: 'OrderSubmitted' }],
+              actor,
+              occurredAt: clock.now(),
+              customerGuard: { id: customerId, version: 1 },
+            },
+            { allocateDisplayNumber: { businessDate: day } },
+          )
+          .catch((error: unknown) => error);
+        await vi.waitFor(
+          async () => {
+            const result = await sql<{
+              count: number;
+            }>`SELECT count(*) AS count FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`.execute(
+              db,
+            );
+            expect(result.rows[0]?.count).toBe(1);
+          },
+          { timeout: 3000, interval: 10 },
+        );
+        await pickupTransaction
+          .selectFrom('locations')
+          .select('id')
+          .where('id', '=', locationId)
+          .forUpdate()
+          .noWait()
+          .executeTakeFirstOrThrow();
+      });
+      expect(await pending).toMatchObject({
+        id: s.id,
+        revision: 2,
+        fulfillmentStatus: 'ACCEPTED',
+        displayNumber: 1,
+      });
+    } finally {
+      await pending;
+    }
   });
 });

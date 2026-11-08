@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { ManagerOverrideResponse, OrderSnapshot } from '@cassidys/contracts';
 import { QuoteOkSchema } from '@cassidys/contracts';
-import { createDb, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
+import { createDb, CustomerStore, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
 import { systemClock, systemIdGen } from '@cassidys/domain';
 import {
   ensureTestDatabase,
@@ -90,7 +90,20 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
       })
       .execute();
     const menus = new MenuStore(db, systemClock, systemIdGen);
-    await menus.saveDraft(locationId, placeholderMenuInput(locationId), { updatedBy: null });
+    const fixture = placeholderMenuInput(locationId);
+    fixture.delivery = {
+      feeTaxable: false,
+      zones: [
+        {
+          id: 'zone_a',
+          name: 'Synthetic postal zone',
+          feeCents: 300,
+          minimumSubtotalCents: 1500,
+          shape: { kind: 'ZIP_CODES', zips: ['95076'], country: 'US' },
+        },
+      ],
+    };
+    await menus.saveDraft(locationId, fixture, { updatedBy: null });
     await menus.publish(locationId);
     app = buildApp({
       config: loadConfig({
@@ -331,7 +344,45 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
   });
 
   it('routes delivery orders through out-for-delivery and delivered', async () => {
-    const s = await submit(await draft({ type: 'DELIVERY', deliveryZoneId: 'zone_a' }));
+    const pending = await draft({ type: 'DELIVERY' });
+    const customerId = systemIdGen.next(),
+      addressId = systemIdGen.next();
+    await new CustomerStore(db, clock, systemIdGen).save({
+      id: customerId,
+      locationId,
+      expectedVersion: 0,
+      key: key(),
+      actor: { deviceId: staff.deviceId, employeeId: staff.cashier.employeeId },
+      details: {
+        name: 'Synthetic delivery lifecycle',
+        notes: '',
+        phones: [],
+        flags: [],
+        addresses: [
+          {
+            id: addressId,
+            label: 'Home',
+            line1: '1 Synthetic St',
+            line2: '',
+            instructions: '',
+            city: 'Testville',
+            region: 'CA',
+            postalCode: '95076',
+            country: 'US',
+            primary: true,
+          },
+        ],
+      },
+    });
+    const assigned = await post(`/v1/orders/${pending.id}/revise`, {
+      expectedRevision: pending.revision,
+      events: [
+        { type: 'CustomerSelected', selection: { customerId, customerVersion: 1, addressId } },
+      ],
+    });
+    expect(assigned.statusCode, assigned.body).toBe(200);
+    expect(assigned.json<OrderSnapshot>().fulfillment.deliveryZoneId).toBe('zone_a');
+    const s = await submit(assigned.json<OrderSnapshot>());
     const fired = (await step(s, 'FIRE')).json<OrderSnapshot>();
     const ready = (await step(fired, 'READY', 'manager')).json<OrderSnapshot>();
     const notPickup = await step(ready, 'PICKED_UP');

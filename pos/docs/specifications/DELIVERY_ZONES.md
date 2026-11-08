@@ -80,20 +80,36 @@ API tests cover fresh/cache/stale fallback, fee/minimum, postal-only matching,
 overlap/unconfigured/outside/imprecise cases, unchanged orders, forged coordinate
 input, staff/location boundaries and customer/order changes during lookup.
 
-## Next slices
+## Order integration (T05b2)
 
-T05b2 must integrate these decisions with order events/revision/idempotency and
-submission. Existing snapshots require successful quotes, which currently prevents
-starting a delivery draft without a zone. Model unpriceable drafts explicitly rather
-than inventing a fee or borrowing pickup pricing. Update snapshot consumers,
-projections, pending totals and submit validation together. A preview alone is never
-authority to accept delivery; recheck the saved address and pinned menu on mutation.
+Draft snapshots now carry QuoteResult; unpriceable deliveries retain cart/events and
+NULL money (ADR-0012). The hub ignores terminal zone IDs as authority, resolves the
+selected saved address against the order's pinned menu, and appends an internal
+DeliveryZoneResolved event with menu/customer/address version, eligibility, location
+source/precision/age and notices. Removing the customer clears eligibility; changing
+to pickup clears delivery evidence. A terminal cannot submit this internal event.
 
-Quote through the existing pricing engine, including zone minimum, delivery fee,
-tax and errors. Preserve local ordering when internet is down; cached last-known
-coordinates remain available, with age/precision visible. No real provider is
-enabled before Q-34. Real fee/zone activation remains Q-06/H-MONEY-POLICY.
+Every pricing mutation and submission rechecks eligibility. Missing, blocked,
+outside, ambiguous, imprecise or unconfigured addresses cannot become accepted
+orders. Minimums, fees and tax remain the existing pricing engine's work. Repeat
+preview uses fresh resolution against the current menu; confirmation repeats the
+check and rejects a changed quote. Order menu versions must belong to the location.
+
+The CRM version is checked before/after lookup, then locked and checked within the
+order write transaction. Lock order is order row, number counter when allocating,
+location, customer; this matches scheduled-paper and CRM write paths. Failed checks
+roll back numbering/events/revisions. Production lifecycle steps preserve the saved
+quote. Delivery coordinates/customer references are removed from all order replies
+without CUSTOMER_VIEW, including idempotent mutation responses.
+
+Positive postal/geometry/minimum/current-menu cases and stale profile/lookup/write
+races are tested with synthetic isolated databases. Actual Edge checks exercise
+forged-zone rejection and failed-draft reload against the local development hub.
+No real provider is enabled before Q-34; actual areas/fees remain Q-06/H-MONEY-POLICY.
+
+## Next slice
 
 T05c adds operational delivery status/quote UI, empty/unresolved/outside/ambiguous
-states, and actual browser verification. These foundation/preview tests do not
-complete T05 or enable real delivery operations.
+states, cached-coordinate notices, retry and pickup actions, plus browser verification.
+The generic pricing error is currently visible, but this foundation does not enable
+real delivery operations or settle the owner's area/fee/provider decisions.

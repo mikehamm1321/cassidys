@@ -3,6 +3,7 @@ import { CartLineSchema, CartSchema, PricingContextSchema } from './cart';
 import { MenuIdSchema } from './menu';
 import { QuoteResultSchema, type QuoteOk } from './quote';
 import { CustomerAddressSchema, CustomerFlagSchema, CustomerPhoneSchema } from './customer';
+import { DeliveryResolutionSchema } from './delivery';
 
 /**
  * Orders (BLUEPRINT §8, ADR-0005). An order is an append-only stream of
@@ -86,6 +87,12 @@ export const CustomerSelectedSchema = z
 /** Internal only: the hub resolves and validates references before storing this event. */
 export const CustomerAssignedSchema = z
   .object({ type: z.literal('CustomerAssigned'), customer: OrderCustomerSchema.nullable() })
+  .strict();
+export const DeliveryZoneResolvedSchema = z
+  .object({
+    type: z.literal('DeliveryZoneResolved'),
+    delivery: DeliveryResolutionSchema.nullable(),
+  })
   .strict();
 
 /** A cart line inside an event always carries its id so later events can refer to it. */
@@ -228,6 +235,7 @@ export const OrderEventBodySchema = z.discriminatedUnion('type', [
   OrderDraftedSchema,
   PromiseEstimatedSchema,
   CustomerAssignedSchema,
+  DeliveryZoneResolvedSchema,
   ...OrderEditEventSchema.options,
   ...OrderLifecycleEventSchema.options,
 ]);
@@ -256,6 +264,7 @@ export type OrderEvent = z.infer<typeof OrderEventSchema>;
 // ---- Snapshot (what GET /v1/orders/:id returns) -------------------------------
 
 const OrderSnapshotBaseSchema = z.object({
+  delivery: DeliveryResolutionSchema.nullable().optional(),
   customer: OrderCustomerSchema.nullable().optional(),
   promise: PromiseEstimateSchema.optional(),
   id: z.uuid(),

@@ -129,6 +129,7 @@ export const PricingErrorCodeSchema = z.enum([
   'COUPON_EXPIRED',
   'COUPON_STACKING',
   'OUT_OF_ZONE',
+  'DELIVERY_UNRESOLVED',
   'BELOW_DELIVERY_MINIMUM',
   'STORE_CLOSED',
   'QUANTITY_INVALID',

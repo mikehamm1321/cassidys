@@ -31,3 +31,24 @@ No FIRE or payment was sent, no real customer/provider/printer was contacted. Th
 pre-existing uncertain-print warning remains unrelated to this run. Real delivery
 fees/areas and geocoder approval remain Q-06/Q-34. This slice does not yet establish
 that a client-supplied zone matches the saved address; T05b2b must enforce that.
+
+
+## T05b2b — Authoritative delivery integration
+
+Hub mutations now resolve saved-address eligibility and record internal evidence;
+submitted deliveries cannot use a forged zone or stale customer version. Repeat
+uses the current menu with fresh eligibility. Independent review identified private
+coordinates in restricted replies and two lock-order inversions; all were reproduced
+with regressions, fixed, and re-reviewed approved. Deterministic concurrency tests
+cover CRM location/customer and scheduled pickup counter/location interleavings.
+Self-review additionally reproduced foreign-menu selection (201 instead of404) and
+scoped menu lookup to the order location. Existing lifecycle assertions retained;
+its delivery fixture now uses a saved synthetic address and explicit postal area.
+
+Scoped database79/API163/domain393 pass. Full gate outcome is recorded in PROGRESS.
+Live Edge run ended11:58:14UTC: injected a forged zone into original POS create,
+verified hub clearance/CUSTOMER_REQUIRED, one durable meal/null total, reload and
+blocked submission, event cancellation, plus CRM/history recovery. Screenshot
+reviewed. First harness attempt used an out-of-band mutation and correctly met a
+stale-revision409; the final harness follows the terminal's own request/revision.
+No real fee/service area/provider activated. Delivery details/action UI remains T05c.

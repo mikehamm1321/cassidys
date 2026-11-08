@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { CartLine } from '@cassidys/contracts';
 import { LONG_PRESS_MS } from '../../src/builder';
 import { hold, mod, renderBuilder } from './harness';
@@ -42,7 +42,10 @@ describe('PizzaBuilder interactions', () => {
     const wrapper = ui.topping('Pepperoni').closest('.pb-topping');
     if (wrapper === null) throw new Error('topping wrapper missing');
     fireEvent.pointerDown(wrapper, { button: 0, pointerType: 'touch' });
-    await hold(LONG_PRESS_MS + 50);
+    // Flush the timer-driven React update before releasing the pointer/asserting the sheet.
+    await act(async () => {
+      await hold(LONG_PRESS_MS + 50);
+    });
     fireEvent.pointerUp(wrapper);
     const dialog = screen.getByRole('dialog', { name: 'Pepperoni' });
     expect(within(dialog).getByText('Not on this pizza')).toBeTruthy();

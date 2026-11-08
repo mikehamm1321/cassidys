@@ -24,6 +24,9 @@ export class OrderNotFoundError extends Error {
     super(`Order ${orderId} not found`);
   }
 }
+export class OrderCustomerConflictError extends Error {
+  override readonly name = 'OrderCustomerConflictError';
+}
 
 export class OrderRevisionConflictError extends Error {
   override readonly name = 'OrderRevisionConflictError';
@@ -40,6 +43,8 @@ export class OrderRevisionConflictError extends Error {
 
 /** One accepted change to an order: the events and the state they produced. */
 export interface OrderWrite {
+  /** Eligibility was resolved against this exact CRM version; lock it until commit. */
+  customerGuard?: { id: string; version: number };
   /** State after the events; `snapshot.revision` is the revision being written. */
   snapshot: OrderSnapshot;
   events: readonly OrderEventBody[];
@@ -138,6 +143,25 @@ export class OrderStore {
           ...write,
           snapshot: { ...write.snapshot, displayNumber, businessDate: allocate.businessDate },
         };
+      }
+      if (write.customerGuard) {
+        // After number allocation, lock location then customer, matching CRM saves.
+        // Scheduled pickups also allocate before locking location for paper enqueue.
+        await trx
+          .selectFrom('locations')
+          .select('id')
+          .where('id', '=', write.snapshot.locationId)
+          .forUpdate()
+          .executeTakeFirstOrThrow();
+        const customer = await trx
+          .selectFrom('customers')
+          .select('version')
+          .where('id', '=', write.customerGuard.id)
+          .where('location_id', '=', write.snapshot.locationId)
+          .forShare()
+          .executeTakeFirst();
+        if (customer?.version !== write.customerGuard.version)
+          throw new OrderCustomerConflictError('Customer changed before the order was saved');
       }
       const last = await trx
         .selectFrom('order_events')

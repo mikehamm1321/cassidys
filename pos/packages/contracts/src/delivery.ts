@@ -47,3 +47,14 @@ export const DeliveryPreviewSchema = z
   })
   .strict();
 export type DeliveryPreview = z.infer<typeof DeliveryPreviewSchema>;
+/** Hub evidence stored with the order revision; never supplied by a terminal. */
+export const DeliveryResolutionSchema = DeliveryPreviewSchema.omit({
+  orderId: true,
+  orderRevision: true,
+  quote: true,
+}).extend({
+  customerId: z.uuid().optional(),
+  customerVersion: z.number().int().positive().optional(),
+  addressId: z.uuid().optional(),
+});
+export type DeliveryResolution = z.infer<typeof DeliveryResolutionSchema>;

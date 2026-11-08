@@ -5,19 +5,21 @@ import {
   type OrderSnapshot,
   type PublishedMenu,
   type RepeatPreview,
+  type QuoteResult,
 } from '@cassidys/contracts';
 import { price } from '@cassidys/pricing';
 import { ApiError } from '../errors';
 import { requestFingerprint } from '../idempotency/hash';
 
 /** Read-only preparation. Confirmation must rebuild this preview and compare its hash. */
-export function prepareRepeat(
+export async function prepareRepeat(
   source: OrderSnapshot,
   target: OrderSnapshot,
   menu: PublishedMenu,
   now: Date,
   timeZone: string,
-): RepeatPreview {
+  deliveryQuote?: (cart: Cart) => Promise<QuoteResult>,
+): Promise<RepeatPreview> {
   if (
     target.fulfillmentStatus !== 'DRAFT' ||
     target.cart.lines.length ||
@@ -61,7 +63,7 @@ export function prepareRepeat(
     customerId: target.customer.customerId,
     isFirstOrder: false,
   });
-  const priced = price(cart, menu.document, context);
+  const priced = deliveryQuote ? await deliveryQuote(cart) : price(cart, menu.document, context);
   const quote = priced.ok ? { ...priced, menuVersionId: menu.id } : priced;
   const notices = [
     'The new draft keeps its selected customer, contact details and fulfillment time.',

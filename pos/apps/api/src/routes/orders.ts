@@ -41,7 +41,7 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
   };
   const visible = (snapshot: OrderSnapshot, request: FastifyRequest): OrderSnapshot => {
     if (mayViewCustomer(request)) return snapshot;
-    const { customer: _private, ...publicSnapshot } = snapshot;
+    const { customer: _private, delivery: _privateLocation, ...publicSnapshot } = snapshot;
     return publicSnapshot;
   };
   const service = (): NonNullable<typeof app.orders> => {

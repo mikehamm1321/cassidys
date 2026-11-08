@@ -7,6 +7,7 @@ import type {
   PricingContext,
   PromiseEstimate,
   OrderCustomer,
+  DeliveryResolution,
 } from '@cassidys/contracts';
 import {
   EDITABLE_STATUSES,
@@ -49,6 +50,7 @@ export class OrderEventError extends Error {
 }
 
 export interface OrderState {
+  delivery?: DeliveryResolution | null;
   customer?: OrderCustomer | null;
   promise?: PromiseEstimate;
   channel: PricingContext['channel'];
@@ -115,6 +117,18 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
     );
   }
   switch (event.type) {
+    case 'DeliveryZoneResolved': {
+      const { deliveryZoneId: _oldZone, ...fulfillment } = state.fulfillment;
+      const match = event.delivery?.eligibility;
+      return {
+        ...state,
+        delivery: event.delivery,
+        fulfillment:
+          match?.status === 'MATCH' && fulfillment.type === 'DELIVERY'
+            ? { ...fulfillment, deliveryZoneId: match.zoneId }
+            : fulfillment,
+      };
+    }
     case 'PreviousOrderRepeated':
       if (
         state.fulfillmentStatus !== 'DRAFT' ||

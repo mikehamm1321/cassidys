@@ -12,6 +12,17 @@ export async function checkUnpricedDelivery({ page, context, headers, report, sh
     assert.equal(response.status(), 200);
     return response.json();
   };
+  const createPath = 'http://localhost:5173/v1/orders';
+  await context.route(createPath, (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const body = route.request().postDataJSON();
+    return route.continue({
+      postData: JSON.stringify({
+        ...body,
+        fulfillment: { ...body.fulfillment, deliveryZoneId: 'forged_cheap' },
+      }),
+    });
+  });
   try {
     const created = page.waitForResponse(
       (response) =>
@@ -24,6 +35,9 @@ export async function checkUnpricedDelivery({ page, context, headers, report, sh
     id = draft.id;
     assert.equal(draft.quote.ok, false);
     assert.equal(draft.displayNumber, null);
+    assert.equal(draft.delivery.eligibility.reason, 'CUSTOMER_REQUIRED');
+    assert.equal(draft.fulfillment.deliveryZoneId, undefined);
+    await context.unroute(createPath);
     await page.getByText('Price not ready', { exact: true }).waitFor();
     await page.keyboard.press('F3');
     const revised = page.waitForResponse(
@@ -58,10 +72,11 @@ export async function checkUnpricedDelivery({ page, context, headers, report, sh
     assert.equal(cancelled.fulfillmentStatus, 'CANCELLED');
     assert.equal(cancelled.quote.ok, false);
     report.checks.push(
-      'Delivery draft without a zone: real failed hub quote, one durable item and null total; reload retains meal/error; Send and Ctrl+S blocked; cancellation retained',
+      'Delivery draft: forged zone cleared by hub with CUSTOMER_REQUIRED evidence; failed quote, one durable item and null total; reload retains meal/error; Send and Ctrl+S blocked; cancellation retained',
     );
     report.unpricedOrderId = id;
   } finally {
+    await context.unroute(createPath);
     if (id) {
       const order = await get();
       if (order.fulfillmentStatus === 'DRAFT') {
