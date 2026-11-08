@@ -69,3 +69,18 @@ worker claims. SENDING, UNKNOWN and SENT cannot be moved this way. Manager API/U
 authorization and explicit uncertain-delivery reconciliation are T08; this method
 is currently an internal persistence operation, not an exposed endpoint.
 
+# Print manager (M4-T08a)
+
+`PrintManagerStore` supplies location-scoped queue snapshots and transactional
+test/retry/reprint actions. The hub requires PRINT_MANAGE (owner and manager defaults),
+an idempotency key and a reason. Durable audit replay survives the HTTP cache's expiry.
+Only QUEUED/FAILED jobs can retry; only SENT/UNKNOWN jobs can create a new labeled
+reprint. Original uncertain outcomes remain intact. Every action records the actor,
+device and reason. No printer I/O happens inside the API or database transaction.
+
+GET /v1/printing returns up to 200 jobs, prioritizing UNKNOWN/FAILED before active
+and completed jobs. Physical health is explicitly UNOBSERVED until M4-T12 persists
+hardware observations. SENT means transport acceptance, not confirmed paper output.
+The UI must retain the action key after a lost response. Hardware addresses and
+printer configuration are not writable through this API; Q-08/Q-16 remain open.
+

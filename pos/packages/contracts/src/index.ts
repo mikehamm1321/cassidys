@@ -7,3 +7,4 @@ export * from './cart';
 export * from './quote';
 export * from './order';
 export * from './staff';
+export * from './printing';

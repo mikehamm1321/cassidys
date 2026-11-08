@@ -29,6 +29,7 @@ export const PermissionSchema = z.enum([
   'REPORTS_VIEW',
   'DEVICE_REGISTER',
   'STAFF_MANAGE',
+  'PRINT_MANAGE',
 ]);
 export type Permission = z.infer<typeof PermissionSchema>;
 export const ALL_PERMISSIONS: readonly Permission[] = PermissionSchema.options;

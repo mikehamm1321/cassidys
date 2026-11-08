@@ -4,6 +4,7 @@ import type { PrintJobsTable, PrintersTable } from '../schema';
 import type { Executor } from '../outbox/queue';
 import { appendText, validateDocument, type TicketDocument } from '@cassidys/printing';
 import type { OrderActor } from '@cassidys/contracts';
+import { PrintManagementError } from './errors';
 export interface EnqueuePrintJob {
   id: string;
   locationId: string;
@@ -34,7 +35,7 @@ export class PrintJobStore {
     auditId: string;
   }): Promise<void> {
     if (!input.key.trim() || !input.reason.trim())
-      throw new Error('Reroute needs an idempotency key and reason');
+      throw new PrintManagementError('CONFLICT', 'Reroute needs an idempotency key and reason');
     await this.db.transaction().execute(async (trx) => {
       const observed = await trx
         .selectFrom('print_jobs')
@@ -70,12 +71,16 @@ export class PrintJobStore {
           prior.device_id !== input.actor.deviceId ||
           prior.actor_employee_id !== input.actor.employeeId
         )
-          throw new Error('Reroute idempotency conflict');
+          throw new PrintManagementError('KEY_REUSED', 'Reroute idempotency conflict');
         return;
       }
       if (job.printer_id !== observed.printer_id || job.status !== 'QUEUED')
-        throw new Error('Only queued jobs can be rerouted; reload status');
-      if (!job.ticket_id) throw new Error('No station backup for this job');
+        throw new PrintManagementError(
+          'CONFLICT',
+          'Only queued jobs can be rerouted; reload status',
+        );
+      if (!job.ticket_id)
+        throw new PrintManagementError('CONFLICT', 'No station backup for this job');
       const station = await trx
         .selectFrom('production_tickets')
         .innerJoin('kitchen_stations', 'kitchen_stations.id', 'production_tickets.station_id')
@@ -83,14 +88,15 @@ export class PrintJobStore {
         .where('production_tickets.id', '=', job.ticket_id)
         .executeTakeFirstOrThrow();
       if (!station.backup_printer_id || station.backup_printer_id === job.printer_id)
-        throw new Error('No different configured backup');
+        throw new PrintManagementError('CONFLICT', 'No different configured backup');
       const backup = await trx
         .selectFrom('printers')
         .selectAll()
         .where('id', '=', station.backup_printer_id)
         .where('location_id', '=', input.locationId)
         .where('enabled', '=', true)
-        .executeTakeFirstOrThrow();
+        .executeTakeFirst();
+      if (!backup) throw new PrintManagementError('CONFLICT', 'Configured backup is unavailable');
       const original = job.document as TicketDocument;
       validateDocument(original);
       const document: TicketDocument = { ...original, columns: backup.columns, lines: [] };

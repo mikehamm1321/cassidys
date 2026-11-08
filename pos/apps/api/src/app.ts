@@ -22,6 +22,7 @@ import { MemoryMenuSource, PgMenuSource, type MenuSource } from './menu/source';
 import { healthRoutes } from './routes/health';
 import { adminMenuRoutes } from './routes/admin-menu';
 import { ordersRoutes } from './routes/orders';
+import { printingRoutes } from './routes/printing';
 import { authRoutes } from './routes/auth';
 import { devicesRoutes } from './routes/devices';
 import { staffRoutes } from './routes/staff';
@@ -286,6 +287,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(quoteRoutes, { prefix: '/v1' });
   void app.register(adminMenuRoutes, { prefix: '/v1' });
   void app.register(ordersRoutes, { prefix: '/v1' });
+  void app.register(printingRoutes, { prefix: '/v1' });
   void app.register(authRoutes, { prefix: '/v1' });
   void app.register(devicesRoutes, { prefix: '/v1' });
   void app.register(staffRoutes, { prefix: '/v1' });
