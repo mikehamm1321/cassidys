@@ -9,3 +9,4 @@ export * from './order';
 export * from './staff';
 export * from './printing';
 export * from './kitchen';
+export * from './customer';

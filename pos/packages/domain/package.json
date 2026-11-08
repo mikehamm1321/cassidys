@@ -20,6 +20,7 @@
     "fast-check": "^4.10.2"
   },
   "dependencies": {
-    "@cassidys/contracts": "workspace:*"
+    "@cassidys/contracts": "workspace:*",
+    "libphonenumber-js": "1.13.15"
   }
 }

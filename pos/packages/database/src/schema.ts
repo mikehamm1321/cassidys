@@ -385,7 +385,50 @@ export interface PrintJobsTable {
   updated_at: GeneratedTimestamp;
 }
 
+export interface CustomersTable {
+  id: string;
+  location_id: string;
+  name: string;
+  notes: Generated<string>;
+  version: Generated<number>;
+  created_at: Generated<Timestamp>;
+  updated_at: Generated<Timestamp>;
+}
+export interface CustomerContactsTable {
+  id: string;
+  location_id: string;
+  customer_id: string;
+  kind: 'PHONE';
+  value: string;
+  label: Generated<string>;
+  is_primary: Generated<boolean>;
+}
+export interface CustomerAddressesTable {
+  id: string;
+  location_id: string;
+  customer_id: string;
+  label: Generated<string>;
+  line1: string;
+  line2: Generated<string>;
+  city: string;
+  region: string;
+  postal_code: string;
+  country: string;
+  instructions: Generated<string>;
+  is_primary: Generated<boolean>;
+}
+export interface CustomerPreferencesTable {
+  customer_id: string;
+  location_id: string;
+  vip: Generated<boolean>;
+  no_delivery: Generated<boolean>;
+}
+
 export interface Database {
+  customers: CustomersTable;
+  customer_contacts: CustomerContactsTable;
+  customer_addresses: CustomerAddressesTable;
+  customer_preferences: CustomerPreferencesTable;
   printer_health: {
     printer_id: string;
     location_id: string;

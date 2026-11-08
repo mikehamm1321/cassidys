@@ -116,7 +116,7 @@
 - [x] M4-T12 — Printer/paper alerts on POS header and Print manager — fcf384d; persisted fresh observations, fault/uncertain/retry/disabled-printer alerts, guarded reusable bench and live recovery check.
 
 ### M5 — Customer CRM, delivery and dispatch
-- [ ] M5-T01 — Customers schema (group C, minus auth/payment): phones, multiple addresses, notes, flags (e.g., "no delivery", "VIP")
+- [~] M5-T01 — Customers schema (group C, minus auth/payment): phones, multiple addresses, notes, flags (e.g., "no delivery", "VIP")
 - [ ] M5-T02 — Phone-first lookup UI with instant search; create/edit customer inline
 - [ ] M5-T03 — Address validation/geocoding adapter (provider TBD, cached locally; works offline with last-known coords)
 - [ ] M5-T04 — Order history + "repeat last order" (re-priced on current menu, with diff shown)
@@ -215,6 +215,8 @@
 ## Session log
 
 ### 2026-11-07 — M4 software self-review; resume M5-T01
+- T01 implementation checkpoint: domain14 new normalization cases, contracts4 and database6 schema tests passed after observed missing-module/table failures. Added libphonenumber-js 1.13.15 (one pinned dependency; strict offline parsing/possible length), four scoped CRM tables and Kysely types. Self-review tightened database negative assertions to exact unique/check/foreign-key codes; contracts null-character lint fixed without relaxing validation. Spec CUSTOMERS.md records scope and T02 privacy/idempotency obligations. Next final checks/full ship; no live DB customer migration/import yet.
+- M4 review/handoff committed 450dc24. T01 plan: strict customer aggregate contracts, pure phone normalization with maintained numbering metadata, additive customers/contacts/addresses/preferences tables with location-scoped foreign keys and default/duplicate constraints. Phone numbers are lookup clues, not globally unique identities (households may share); return all matches later in T02. US default country is an explicit development assumption, configurable in normalization. No auth/payment tables, marketing consent inference, customer import or external lookup. T01 stops at tested foundation; CRUD/auth/audit/idempotency and lookup UI are T02.
 - Shipped T12 fcf384d: full lint/type/test/format/secret gate, 18/18 boundaries. Durable observations and staff-safe summaries drive header and manager; unsupported/stale status never claims ready. Live paper-out blocked all bytes, safe reasoned retry sent once, uncertain history retained. New PRINTER_ALERTS spec and committed loopback bench preserve the workflow on disk.
 - M4 acceptance report assesses implemented software separately from blocked physical validation. T05/Q-08 remains blocked, Q-16 station map and Q-33 actual timings still open. No owner milestone sign-off needed. Hardening carries UNKNOWN acknowledgement UI, outbox recovery UI, single-hub deployment guard and real hardware/rush drills. No live shop or payment work.
 - Next M5-T01: scoped discovery of existing customer contracts/schema references, then tests for normalization/location isolation/contacts/addresses/flags and additive persistence. Synthetic data only; do not import real customers or choose a paid geocoding provider. Important decisions, limitations, commands and resume checkpoints remain in their project files.

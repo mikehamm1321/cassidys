@@ -100,3 +100,14 @@ changed; station completion does not mark the customer order READY automatically
 Kitchen realtime topics now match BLUEPRINT: `kitchen.<stationId>`. The hub resolves
 owned station IDs at authenticated connection time; other stations are refused.
 
+# Customer foundation (M5-T01)
+
+The additive `2026110704_customers` migration creates customers, phone contacts,
+multiple addresses and VIP/no-delivery preferences. Composite foreign keys prevent
+cross-location children; per-customer unique phone and primary-entry constraints
+keep aggregates consistent. Phone lookup is indexed by location and canonical value;
+shared household numbers remain legal across customer records. Tests use synthetic
+data and verify constraint error codes and persistence through a new connection.
+There is no customer API or import in T01. See `docs/specifications/CUSTOMERS.md`
+for normalization, privacy boundaries and T02 write/lookup requirements.
+
