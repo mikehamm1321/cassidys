@@ -300,6 +300,7 @@ export class OrderStore {
         'display_number',
         'business_date',
         'scheduled_at',
+        'promised_at',
         'total_cents',
         'created_at',
         'updated_at',
@@ -387,6 +388,7 @@ export class OrderStore {
       displayNumber: r.display_number,
       businessDate: r.business_date,
       scheduledAt: r.scheduled_at === null ? null : r.scheduled_at.toISOString(),
+      promisedAt: r.promised_at?.toISOString() ?? null,
       scheduledFireAt: timing.get(r.id)?.scheduledFireAt ?? null,
       scheduleTimeZone: location.timezone,
       scheduleIssue: paperIssue.get(r.id) ?? timing.get(r.id)?.scheduleIssue ?? null,
@@ -399,6 +401,28 @@ export class OrderStore {
 
   openKitchenDay(locationId: string, actor: OrderActor): Promise<void> {
     return new ScheduledPaperStore(this.db, this.clock, this.idGen).openDay(locationId, actor);
+  }
+
+  async activeKitchenOrderCount(locationId: string, excludeOrderId?: string): Promise<number> {
+    const latest = this.db
+      .selectFrom('production_tickets')
+      .select('id')
+      .distinctOn(['order_id', 'station_id'])
+      .where('location_id', '=', locationId)
+      .where('purpose', '=', 'PRODUCTION')
+      .orderBy('order_id')
+      .orderBy('station_id')
+      .orderBy('order_revision', 'desc');
+    let query = this.db
+      .selectFrom('production_tickets as t')
+      .innerJoin('orders as o', 'o.id', 't.order_id')
+      .select('t.order_id')
+      .distinct()
+      .where('t.id', 'in', latest)
+      .where('t.status', 'in', ['QUEUED', 'IN_PROGRESS'])
+      .where('o.fulfillment_status', 'in', ['IN_PRODUCTION', 'READY']);
+    if (excludeOrderId) query = query.where('t.order_id', '!=', excludeOrderId);
+    return (await query.execute()).length;
   }
 
   releaseScheduledPaper(locationId: string, orderId: string): Promise<void> {
@@ -548,7 +572,7 @@ function orderRow(snapshot: OrderSnapshot, now: Date): OrderRow {
       snapshot.fulfillment.scheduledAt === undefined
         ? null
         : new Date(snapshot.fulfillment.scheduledAt),
-    promised_at: null,
+    promised_at: snapshot.promise ? new Date(snapshot.promise.promisedAt) : null,
     revision: snapshot.revision,
     menu_version_id: snapshot.menuVersionId,
     subtotal_cents: snapshot.quote.subtotalCents,

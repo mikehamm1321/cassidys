@@ -292,6 +292,12 @@ export function OrdersBoard({
                 {o.scheduleIssue && (
                   <strong className="pos-board-schedule">{o.scheduleIssue}</strong>
                 )}
+                {o.promisedAt && !o.scheduledAt && (
+                  <small className="pos-board-schedule">
+                    Estimated by: {clock(o.promisedAt, o.scheduleTimeZone)} ·{' '}
+                    {calendar(o.promisedAt, o.scheduleTimeZone)}
+                  </small>
+                )}
               </span>
               <span className="pos-board-lines">
                 {o.lineCount} {o.lineCount === 1 ? 'item' : 'items'}

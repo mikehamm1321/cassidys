@@ -75,6 +75,18 @@ export function Ticket({
           {fulfillment.note === undefined || fulfillment.note === '' ? 'Note' : 'Edit note'}
         </Button>
       </header>
+      {confirmed && order.snapshot?.promise && (
+        <p className="pos-ticket-note">
+          {order.snapshot.promise.basis === 'SCHEDULED' ? 'Scheduled for:' : 'Estimated by:'}{' '}
+          {new Date(order.snapshot.promise.promisedAt).toLocaleString('en-US', {
+            timeZone: order.snapshot.promise.timeZone,
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+          })}
+        </p>
+      )}
       {fulfillment.note !== undefined && fulfillment.note !== '' && (
         <p className="pos-ticket-note">“{fulfillment.note}”</p>
       )}

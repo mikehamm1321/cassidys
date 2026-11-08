@@ -160,6 +160,19 @@ describe('board actions follow the lifecycle table', () => {
 });
 
 describe('open orders board (M3-T14)', () => {
+  it('shows the persisted hub estimate in the shop timezone', async () => {
+    installList(hub, [
+      summary({
+        id: 'estimate',
+        displayNumber: 55,
+        promisedAt: '2030-03-10T10:35:00.000Z',
+        scheduleTimeZone: 'America/Los_Angeles',
+      }),
+    ]);
+    hub.install();
+    renderBoard();
+    expect(await screen.findByText(/Estimated by: 3:35 AM/)).toBeTruthy();
+  });
   it('does not let an older response replace the newly selected scheduled page', async () => {
     let resolveOld!: (value: Response) => void;
     const old = new Promise<Response>((resolve) => {

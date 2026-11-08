@@ -63,6 +63,12 @@ requested time, configurable on the hub. This is for development and must not be
 timing. Recommend the owner supplies normal pickup/delivery/dine-in times and how
 those change during a rush; no prices or payment policy change with this setting.
 
+M4-T11 development estimate defaults (not owner-confirmed): pickup/dine-in 15
+minutes, delivery 30, catering 45, plus 2 minutes per distinct active kitchen
+order, capped at 60 additional minutes. All six values are hub configuration.
+Scheduled orders retain their requested time. These estimate settings are separate
+from the KDS activation lead above; confirm both before shop rollout.
+
 ## Tooling notes (engineering, not owner questions)
 
 2026-11-07 owner decision (chat): approved the reviewed cassidys-grill,

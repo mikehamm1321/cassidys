@@ -157,7 +157,7 @@ export async function routeProduction(
         station_id: station.id,
         kind,
         status: cancelling ? 'CANCELLED' : 'QUEUED',
-        promised_at: null,
+        promised_at: s.promise ? new Date(s.promise.promisedAt) : null,
         fired_at: now,
         completed_at: cancelling ? now : null,
         updated_at: now,
@@ -222,6 +222,7 @@ export async function routeProduction(
         station: station.name,
         sentAt: now.toISOString(),
         timeZone: location.timezone,
+        ...(s.promise ? { promisedAt: s.promise.promisedAt } : {}),
         ...(previous && !cancelling ? { previous } : {}),
         cancelled: cancelling,
       });

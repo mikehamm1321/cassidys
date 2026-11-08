@@ -74,7 +74,11 @@ export function Ticket({
         {t.promisedAt && (
           <p>
             Promised{' '}
-            {new Date(t.promisedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            {new Date(t.promisedAt).toLocaleTimeString([], {
+              hour: 'numeric',
+              minute: '2-digit',
+              ...(t.timeZone ? { timeZone: t.timeZone } : {}),
+            })}
           </p>
         )}
         {t.order.fulfillment.note && <p className="kds-critical">{t.order.fulfillment.note}</p>}

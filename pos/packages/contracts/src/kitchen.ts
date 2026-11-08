@@ -28,6 +28,7 @@ export const KitchenTicketSchema = z.object({
   status: z.enum(['QUEUED', 'IN_PROGRESS', 'DONE', 'CANCELLED']),
   firedAt: z.string(),
   promisedAt: z.string().nullable(),
+  timeZone: z.string().optional(),
   completedAt: z.string().nullable(),
   order: KitchenOrderSchema,
   changes: z.array(

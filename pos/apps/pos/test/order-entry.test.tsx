@@ -509,6 +509,25 @@ describe('order entry (M3-T07)', () => {
     expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
   });
 
+  it('shows the hub-confirmed estimate on the ticket without calculating one locally', () => {
+    sentOrder();
+    orders.snapshot.promise = {
+      promisedAt: '2030-03-10T10:35:00.000Z',
+      calculatedAt: '2030-03-10T09:50:00.000Z',
+      timeZone: 'America/Los_Angeles',
+      basis: 'BASE_PLUS_LOAD',
+      baseMinutes: 15,
+      loadMinutes: 30,
+      openOrders: 15,
+    };
+    orders.install();
+    renderEntry();
+    expect(
+      within(screen.getByRole('complementary', { name: 'Ticket' })).getByText(
+        /Estimated by:.*3:35 AM/,
+      ),
+    ).toBeTruthy();
+  });
   it('edits a sent order: Done instead of Send, and removing a line the kitchen has needs a manager PIN (M3-T11)', async () => {
     sentOrder();
     orders.install({ managerFor: 'LineVoided' });

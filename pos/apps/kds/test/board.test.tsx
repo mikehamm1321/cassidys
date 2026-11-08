@@ -86,6 +86,15 @@ async function open() {
   await screen.findByRole('button', { name: 'Bump #42' });
 }
 
+it('shows the hub target time in the shop timezone', async () => {
+  const target = queue.tickets[0];
+  if (!target) throw new Error('Missing test ticket');
+  target.promisedAt = '2030-03-10T10:35:00.000Z';
+  target.timeZone = 'Asia/Tokyo';
+  await open();
+  expect(screen.getByText(/Promised.*7:35 PM/)).toBeTruthy();
+});
+
 it('uses configurable aging thresholds with text and clamps clock skew', () => {
   expect(age(0, -1, 10, 20)).toEqual({ minutes: 0, tone: 'fresh', label: 'Fresh' });
   expect(age(0, 10 * 60000, 10, 20).label).toBe('Waiting');

@@ -42,6 +42,11 @@ export class KitchenStore {
       .where('enabled', '=', true)
       .executeTakeFirst();
     if (!station) throw new KitchenError('NOT_FOUND', 'Kitchen station not found');
+    const location = await this.db
+      .selectFrom('locations')
+      .select('timezone')
+      .where('id', '=', locationId)
+      .executeTakeFirstOrThrow();
     const latest = this.db
       .selectFrom('production_tickets')
       .select('id')
@@ -93,6 +98,7 @@ export class KitchenStore {
       status: row.status,
       firedAt: row.fired_at.toISOString(),
       promisedAt: row.promised_at?.toISOString() ?? null,
+      timeZone: location.timezone,
       completedAt: row.completed_at?.toISOString() ?? null,
       order: KitchenOrderSchema.parse((row.payload as { order: unknown }).order),
       changes: items

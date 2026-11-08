@@ -109,7 +109,24 @@ export const FulfillmentSetSchema = z.object({
   type: z.literal('FulfillmentSet'),
   fulfillment: FulfillmentSchema,
 });
-export const OrderSubmittedSchema = z.object({ type: z.literal('OrderSubmitted') });
+export const PromiseEstimateSchema = z.object({
+  promisedAt: IsoDateTime,
+  calculatedAt: IsoDateTime,
+  timeZone: z.string().min(1),
+  basis: z.enum(['SCHEDULED', 'BASE_PLUS_LOAD']),
+  baseMinutes: z.number().int().min(0).max(360),
+  loadMinutes: z.number().int().min(0).max(360),
+  openOrders: z.number().int().nonnegative(),
+});
+export type PromiseEstimate = z.infer<typeof PromiseEstimateSchema>;
+export const OrderSubmittedSchema = z.object({
+  type: z.literal('OrderSubmitted'),
+  promise: PromiseEstimateSchema.optional(),
+});
+export const PromiseEstimatedSchema = z.object({
+  type: z.literal('PromiseEstimated'),
+  promise: PromiseEstimateSchema,
+});
 export const OrderCancelledSchema = z.object({
   type: z.literal('OrderCancelled'),
   reason: z.string().min(1).max(200),
@@ -164,6 +181,7 @@ export type OrderEditEvent = z.infer<typeof OrderEditEventSchema>;
 /** Every order event body (§8.6 subset for M3-T01; payment and production events come later). */
 export const OrderEventBodySchema = z.discriminatedUnion('type', [
   OrderDraftedSchema,
+  PromiseEstimatedSchema,
   ...OrderEditEventSchema.options,
   ...OrderLifecycleEventSchema.options,
 ]);
@@ -192,6 +210,7 @@ export type OrderEvent = z.infer<typeof OrderEventSchema>;
 // ---- Snapshot (what GET /v1/orders/:id returns) -------------------------------
 
 export const OrderSnapshotSchema = z.object({
+  promise: PromiseEstimateSchema.optional(),
   id: z.uuid(),
   locationId: z.string().min(1),
   revision: z.number().int().min(1),
@@ -230,6 +249,7 @@ export const OrderSummarySchema = OrderSnapshotSchema.pick({
 }).extend({
   fulfillmentType: FulfillmentTypeSchema,
   scheduledAt: IsoDateTime.nullable(),
+  promisedAt: IsoDateTime.nullable().optional(),
   scheduledFireAt: IsoDateTime.nullable().optional(),
   scheduleTimeZone: z.string().optional(),
   scheduleIssue: z.string().nullable().optional(),

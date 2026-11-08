@@ -10,3 +10,4 @@ export * from './orders/index';
 export * from './staff/index';
 
 export * from './time/index';
+export * from './time/promised-time';

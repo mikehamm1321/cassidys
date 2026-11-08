@@ -5,6 +5,7 @@ import type {
   OrderEventBody,
   PaymentStatus,
   PricingContext,
+  PromiseEstimate,
 } from '@cassidys/contracts';
 import {
   EDITABLE_STATUSES,
@@ -45,6 +46,7 @@ export class OrderEventError extends Error {
 }
 
 export interface OrderState {
+  promise?: PromiseEstimate;
   channel: PricingContext['channel'];
   fulfillment: Fulfillment;
   cart: Cart;
@@ -94,7 +96,11 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
       paymentStatus: state.paymentStatus,
     });
     if (!outcome.ok) throw new OrderEventError(outcome.code, outcome.message);
-    return { ...state, fulfillmentStatus: outcome.to };
+    return {
+      ...state,
+      fulfillmentStatus: outcome.to,
+      ...(event.type === 'OrderSubmitted' && event.promise ? { promise: event.promise } : {}),
+    };
   }
   if (!EDITABLE_STATUSES.includes(state.fulfillmentStatus)) {
     throw new OrderEventError(
@@ -103,6 +109,8 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
     );
   }
   switch (event.type) {
+    case 'PromiseEstimated':
+      return { ...state, promise: event.promise };
     case 'LineAdded': {
       if (findLine(state.cart, event.line.lineId) !== undefined) {
         throw new OrderEventError('DUPLICATE_LINE', `Line "${event.line.lineId}" already exists`);

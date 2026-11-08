@@ -28,6 +28,8 @@ import {
   applyOrderEvents,
   businessDate,
   initialOrderState,
+  estimatePromise,
+  type PromisePolicy,
   type Clock,
   type IdGen,
   type OrderState,
@@ -47,6 +49,7 @@ export interface OrderServiceDeps {
   readonly location: { timeZone: string; businessDayCutoff: string };
   /** Q-15: reset display numbers daily, or count on forever. */
   numbering: 'DAILY' | 'CONTINUOUS';
+  promisePolicy: PromisePolicy;
   /** Spends a manager override (AuthService); absent without a database. */
   readonly overrides:
     { consumeOverride(id: string, permission: Permission): Promise<boolean> } | undefined;
@@ -268,8 +271,26 @@ export class OrderService {
       submitted?: boolean;
     },
   ): Promise<OrderSnapshot> {
-    const state = fold(() => applyOrderEvents(stateOf(current), events));
+    let state = fold(() => applyOrderEvents(stateOf(current), events));
     const now = this.deps.clock.now();
+    const submitting = events.some((e) => e.type === 'OrderSubmitted');
+    const retiming =
+      current.fulfillmentStatus === 'ACCEPTED' &&
+      (state.fulfillment.type !== current.fulfillment.type ||
+        state.fulfillment.scheduledAt !== current.fulfillment.scheduledAt);
+    if (submitting || retiming) {
+      const promise = estimatePromise({
+        now,
+        fulfillment: state.fulfillment,
+        openOrders: await this.deps.store.activeKitchenOrderCount(this.deps.locationId, current.id),
+        policy: this.deps.promisePolicy,
+        timeZone: this.deps.location.timeZone,
+      });
+      events = submitting
+        ? events.map((e) => (e.type === 'OrderSubmitted' ? { ...e, promise } : e))
+        : [...events, { type: 'PromiseEstimated', promise }];
+      state = fold(() => applyOrderEvents(stateOf(current), events));
+    }
     // Re-price when the cart changed or at the moment of sale; later steps keep the quoted total.
     const reprice = events.some((e) => CART_EVENT_TYPES.has(e.type) || e.type === 'OrderSubmitted');
     let quote = current.quote;
@@ -281,6 +302,7 @@ export class OrderService {
     }
     const snapshot: OrderSnapshot = {
       ...current,
+      ...(state.promise ? { promise: state.promise } : {}),
       revision: current.revision + 1,
       fulfillment: state.fulfillment,
       fulfillmentStatus: state.fulfillmentStatus,
@@ -391,6 +413,7 @@ export class OrderService {
 
 function stateOf(s: OrderSnapshot): OrderState {
   return {
+    ...(s.promise ? { promise: s.promise } : {}),
     channel: s.channel,
     fulfillment: s.fulfillment,
     cart: s.cart,

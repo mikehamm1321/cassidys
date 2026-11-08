@@ -31,6 +31,13 @@ const EnvSchema = z.object({
   ORDER_NUMBERING: z.enum(['DAILY', 'CONTINUOUS']).default('DAILY'),
   /** Q-33 placeholder, minutes before requested time; snapshots retain their queued fire time. */
   SCHEDULE_PREP_LEAD_MINUTES: z.coerce.number().int().min(0).max(360).default(15),
+  /** Q-33 development defaults; owner has not confirmed shop preparation policy. */
+  PROMISE_PICKUP_MINUTES: z.coerce.number().int().min(0).max(360).default(15),
+  PROMISE_DELIVERY_MINUTES: z.coerce.number().int().min(0).max(360).default(30),
+  PROMISE_DINE_IN_MINUTES: z.coerce.number().int().min(0).max(360).default(15),
+  PROMISE_CATERING_MINUTES: z.coerce.number().int().min(0).max(360).default(45),
+  PROMISE_LOAD_MINUTES_PER_ORDER: z.coerce.number().int().min(0).max(360).default(2),
+  PROMISE_MAX_LOAD_MINUTES: z.coerce.number().int().min(0).max(360).default(60),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;

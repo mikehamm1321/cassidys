@@ -169,6 +169,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             return app.location;
           },
           numbering: config.ORDER_NUMBERING,
+          promisePolicy: {
+            baseMinutes: {
+              PICKUP: config.PROMISE_PICKUP_MINUTES,
+              DELIVERY: config.PROMISE_DELIVERY_MINUTES,
+              DINE_IN: config.PROMISE_DINE_IN_MINUTES,
+              CATERING: config.PROMISE_CATERING_MINUTES,
+            },
+            minutesPerOpenOrder: config.PROMISE_LOAD_MINUTES_PER_ORDER,
+            maxLoadMinutes: config.PROMISE_MAX_LOAD_MINUTES,
+          },
           get overrides() {
             return app.auth;
           },

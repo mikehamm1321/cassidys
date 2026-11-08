@@ -5,6 +5,7 @@ import {
   createDb,
   KitchenStore,
   MenuStore,
+  OrderStore,
   OutboxQueue,
   OutboxWorker,
   resetAndMigrate,
@@ -148,6 +149,128 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
     await app.close();
     await db.destroy();
   });
+  it('audits a stable time estimate, counts each open order once across stations and excludes superseded or finished tickets', async () => {
+    const second = systemIdGen.next();
+    await db
+      .insertInto('kitchen_stations')
+      .values({
+        id: second,
+        location_id: loc,
+        name: 'Extra estimate station',
+        mode: 'KDS',
+        enabled: true,
+      })
+      .execute();
+    await db
+      .insertInto('routing_rules')
+      .values({
+        id: systemIdGen.next(),
+        location_id: loc,
+        station_id: second,
+        target_type: 'ALL',
+        target_id: null,
+      })
+      .execute();
+    try {
+      const make = async () => {
+        const draft = await post('/v1/orders', {
+          channel: 'COUNTER',
+          fulfillment: { type: 'PICKUP' },
+          cart: {
+            lines: [
+              {
+                lineId: 'p',
+                itemId: 'pizza_cheese',
+                variantId: 'large',
+                quantity: 1,
+                modifiers: [],
+              },
+            ],
+            couponCodes: [],
+          },
+        });
+        expect(draft.statusCode).toBe(201);
+        const accepted = await post(`/v1/orders/${draft.json<OrderSnapshot>().id}/submit`, {
+          expectedRevision: 1,
+        });
+        expect(accepted.statusCode).toBe(200);
+        return accepted.json<OrderSnapshot>();
+      };
+      const first = await make();
+      expect(first.promise).toMatchObject({
+        promisedAt: '2030-01-01T10:15:00.000Z',
+        baseMinutes: 15,
+        loadMinutes: 0,
+        openOrders: 0,
+      });
+      expect(
+        (
+          await post(`/v1/orders/${first.id}/revise`, {
+            expectedRevision: first.revision,
+            events: [{ type: 'PromiseEstimated', promise: first.promise }],
+          })
+        ).statusCode,
+      ).toBe(400);
+      const fired = await post(`/v1/orders/${first.id}/fulfillment`, {
+        expectedRevision: first.revision,
+        action: 'FIRE',
+      });
+      expect(fired.statusCode).toBe(200);
+      expect(fired.json<OrderSnapshot>().promise).toEqual(first.promise);
+      const after = await make();
+      expect(after.promise).toMatchObject({
+        openOrders: 1,
+        loadMinutes: 2,
+        promisedAt: '2030-01-01T10:17:00.000Z',
+      });
+      const changed = await post(`/v1/orders/${first.id}/revise`, {
+        expectedRevision: fired.json<OrderSnapshot>().revision,
+        events: [
+          { type: 'FulfillmentSet', fulfillment: { type: 'PICKUP', note: 'Change only the note' } },
+        ],
+      });
+      expect(changed.statusCode).toBe(200);
+      expect(changed.json<OrderSnapshot>().promise).toEqual(first.promise);
+      expect((await make()).promise?.openOrders).toBe(1);
+      const tickets = await db
+        .selectFrom('production_tickets')
+        .selectAll()
+        .where('order_id', '=', first.id)
+        .where('order_revision', '=', changed.json<OrderSnapshot>().revision)
+        .execute();
+      expect(tickets).toHaveLength(2);
+      expect(tickets.every((t) => t.promised_at?.toISOString() === first.promise?.promisedAt)).toBe(
+        true,
+      );
+      const kitchen = new KitchenStore(db, clock, systemIdGen);
+      const bump = async (ticket: (typeof tickets)[number]) =>
+        kitchen.act({
+          locationId: loc,
+          ticketId: ticket.id,
+          expectedVersion: ticket.version,
+          action: 'BUMP',
+          key: systemIdGen.next(),
+          actor: { deviceId: staff.deviceId, employeeId: staff.owner.employeeId },
+        });
+      await bump(tickets[0]!);
+      expect((await make()).promise?.openOrders).toBe(1);
+      await bump(tickets[1]!);
+      expect((await make()).promise?.openOrders).toBe(0);
+      const acceptedEvent = await db
+        .selectFrom('order_events')
+        .select('payload')
+        .where('order_id', '=', first.id)
+        .where('type', '=', 'OrderSubmitted')
+        .executeTakeFirstOrThrow();
+      expect(acceptedEvent.payload).toMatchObject({ promise: first.promise });
+    } finally {
+      await db
+        .updateTable('kitchen_stations')
+        .set({ enabled: false })
+        .where('id', '=', second)
+        .execute();
+    }
+  });
   it('waits until exactly scheduled minus lead, then fires once with a durable key and unchanged money', async () => {
     const order = await scheduled(),
       event = await job(order);
@@ -198,6 +321,19 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
     });
     expect(changed.statusCode, changed.body).toBe(200);
     const revised = changed.json<OrderSnapshot>();
+    expect(revised.promise).toMatchObject({
+      basis: 'SCHEDULED',
+      promisedAt: revised.fulfillment.scheduledAt,
+    });
+    expect(revised.promise?.promisedAt).not.toBe(order.promise?.promisedAt);
+    const estimates = await db
+      .selectFrom('order_events')
+      .select('payload')
+      .where('order_id', '=', order.id)
+      .where('type', '=', 'PromiseEstimated')
+      .execute();
+    expect(estimates).toHaveLength(1);
+    expect(estimates[0]?.payload).toMatchObject({ promise: revised.promise });
     const next = await job(revised);
     clock.advanceMinutes(45);
     await handler()(old);
@@ -331,13 +467,17 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
     );
     await worker().runOnce();
     expect(await paper()).toHaveLength(0);
+    const counter = new OrderStore(db, clock, systemIdGen);
+    const beforeMorning = await counter.activeKitchenOrderCount(loc);
     staff = await refreshLogins(app, staff);
     await worker().runOnce();
     await worker().runOnce();
     const first = await paper();
     expect(first).toHaveLength(1);
+    expect(await counter.activeKitchenOrderCount(loc)).toBe(beforeMorning);
     expect(JSON.stringify(first[0]?.document)).toContain('SCHEDULED');
     expect(JSON.stringify(first[0]?.document)).toContain('2030-01-04');
+    expect(JSON.stringify(first[0]?.document)).toContain('PROMISED 18:00');
     expect((await kitchen.queue(loc, station.id)).tickets.some((t) => t.orderId === order.id)).toBe(
       false,
     );
