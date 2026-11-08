@@ -46,6 +46,44 @@ body {
   gap: var(--ui-space-sm);
   margin: var(--ui-space-md) 0;
 }
+.pos-screen.pos-driver-shifts {
+  max-width: 960px;
+}
+.pos-driver-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--ui-space-md);
+}
+.pos-driver-card {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-md);
+}
+.pos-driver-card h2 {
+  font-size: var(--ui-text-lg);
+  margin-top: 0;
+}
+.pos-driver-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-md);
+}
+.pos-driver-bank-label {
+  display: grid;
+  gap: var(--ui-space-sm);
+}
+.pos-driver-bank-label input,
+.pos-driver-shifts button {
+  min-height: 56px;
+}
+.pos-driver-bank-label input {
+  font: inherit;
+  padding: var(--ui-space-sm);
+  border: 2px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-raised);
+  color: var(--ui-text);
+}
 
 .pos-main {
   flex: 1 1 auto;

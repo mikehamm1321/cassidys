@@ -58,6 +58,37 @@ async function signIn(outbox: OutboxStore = memoryOutbox()): Promise<OutboxStore
 }
 
 const HUB_UP = { status: 200, body: { status: 'ok' } };
+it('opens driver shifts with F4 for authorized staff and returns to order entry', async () => {
+  const login = loginResponse();
+  const session = (login.body as { session: { permissions: string[] } }).session;
+  session.permissions = [...session.permissions, 'DELIVERY_DISPATCH', 'DRIVER_SHIFT_MANAGE'];
+  hub.on('POST', '/v1/auth/pin', () => login);
+  hub.on('GET', '/v1/drivers/roster', { status: 200, body: { drivers: [], truncated: false } });
+  await signIn();
+  fireEvent.keyDown(window, { key: 'F4' });
+  await screen.findByRole('heading', { name: 'Driver shifts' });
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  await screen.findByRole('heading', { name: 'What kind of order?' });
+});
+it('lands a driver without order-create access directly on the driver roster', async () => {
+  const login = loginResponse();
+  const session = (
+    login.body as { session: { permissions: string[]; employee: { roleId: string } } }
+  ).session;
+  session.permissions = ['MENU_VIEW', 'DELIVERY_DISPATCH'];
+  session.employee = { ...session.employee, roleId: 'DRIVER' };
+  hub.on('POST', '/v1/auth/pin', () => login);
+  hub.on('GET', '/v1/drivers/roster', { status: 200, body: { drivers: [], truncated: false } });
+  localStorage.setItem(DEVICE_KEY, DEVICE_TOKEN);
+  hub.install();
+  render(<App outbox={memoryOutbox()} />);
+  await screen.findByRole('heading', { name: 'Sign in' });
+  pressDigits('1234');
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  await screen.findByRole('heading', { name: 'Driver shifts' });
+  expect(screen.queryByRole('heading', { name: 'What kind of order?' })).toBeNull();
+  expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(0);
+});
 
 it('shows paper faults in the header and gives managers a direct recovery path', async () => {
   const login = loginResponse();

@@ -56,3 +56,23 @@ updates, closed-state guards, bank immutability, atomic notification rollback an
 append-only events. HTTP tests enforce self/manage/read privacy and scoped idempotency.
 Then build the small POS roster/clock-in workflow and verify it in installed Edge
 against one clean development hub; real cash and payroll remain untouched.
+
+## POS workflow
+
+F4 opens Driver shifts from the new-order screen for dispatch staff. A driver
+without order-create access lands on this screen after sign-in. Each driver can
+clock in and manage their own shift; managers see controls for other drivers too.
+Starting bank begins blank and uses the existing exact decimal-to-cents parser.
+The detail panel shows the hub's declared bank, availability actions and a separate
+clock-out confirmation. Shared cards contain availability, never bank amounts.
+
+Every command is saved per staff/device and command UUID before sending. A storage
+write failure blocks the mutation. Lost replies retain the exact command/key over
+reload and sign-out; Retry saved shift change replays it explicitly. The screen
+never invents a successful clock-in or availability change. Definite rejections
+permit correction only after request cleanup; storage cleanup failures retain the
+request with an actionable message. Successful acknowledgements trigger fresh reads,
+so an old replay acknowledgement cannot overwrite later hub state. Dispatch event,
+subscription acknowledgement and resync notifications refresh the roster without
+background polling. Session and request guards prevent stale reads or late replies
+from exposing another staff session's state.

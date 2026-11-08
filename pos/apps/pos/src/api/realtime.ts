@@ -66,13 +66,17 @@ export function openOrdersFeed(options: OrdersFeedOptions): RealtimeClient {
 }
 
 /** Call notifications contain IDs only. Recovery always rechecks staff access over REST. */
-export function openCallsFeed(options: {
+interface RefreshFeedOptions {
   locationId: string;
   onRefresh: () => void;
   onStatus?: (status: 'idle' | 'connecting' | 'open' | 'closed') => void;
   createSocket?: WebSocketFactory;
   origin?: string;
-}): Pick<RealtimeClient, 'close'> {
+}
+function openRefreshFeed(
+  prefix: 'calls' | 'dispatch',
+  options: RefreshFeedOptions,
+): Pick<RealtimeClient, 'close'> {
   const client = new RealtimeClient({
     url: () => ticketedUrl(options.origin ?? window.location.origin),
     reconnect: true,
@@ -88,9 +92,15 @@ export function openCallsFeed(options: {
       options.onRefresh();
     },
   });
-  client.subscribe(`calls.${options.locationId}`, () => {
+  client.subscribe(`${prefix}.${options.locationId}`, () => {
     options.onRefresh();
   });
   client.connect();
   return client;
+}
+export function openCallsFeed(options: RefreshFeedOptions): Pick<RealtimeClient, 'close'> {
+  return openRefreshFeed('calls', options);
+}
+export function openDispatchFeed(options: RefreshFeedOptions): Pick<RealtimeClient, 'close'> {
+  return openRefreshFeed('dispatch', options);
 }

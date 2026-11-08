@@ -11,6 +11,7 @@ import { assertLocalDev, allowedBrowserUrl } from './live-guard.mjs';
 import { checkHistory } from './history-live.mjs';
 import { checkUnpricedDelivery } from './unpriced-live.mjs';
 import { checkCallerId } from './caller-live.mjs';
+import { checkDriverShifts } from './driver-live.mjs';
 
 assertLocalDev(process.env, process.argv.slice(2));
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -247,6 +248,7 @@ try {
   );
   await checkHistory({ page, context, headers, currentOrder, report, shot });
   await checkCallerId({ page, context, headers, currentOrder, report, shot });
+  await checkDriverShifts({ page, context, headers, report, shot });
   assert.deepEqual(failures, []);
   report.completedAt = new Date().toISOString();
   report.result = 'PASS';

@@ -23,6 +23,7 @@ import { PizzaBuilder } from '../builder';
 import { OrderEntryScreen } from '../order/OrderEntryScreen';
 import { OrdersBoard } from '../board/OrdersBoard';
 import { PrintManager } from '../printing/PrintManager';
+import { DriverShifts } from '../drivers/DriverShifts';
 import { CallerInbox, type CallerReviewRequest } from '../customers/CallerInbox';
 import { createDrainer, memoryOutbox, openOutbox } from '../outbox';
 import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
@@ -134,7 +135,14 @@ export function Shell({ outbox }: ShellProps) {
     void storeRef.current?.saveOpenOrder(undefined);
   }, []);
   /** After sign-in: back to the order this terminal had open, else a new order. */
-  const enter = useCallback(async () => {
+  const enter = useCallback(async (signedIn: StaffSession) => {
+    if (
+      !signedIn.permissions.includes('ORDER_CREATE') &&
+      signedIn.permissions.includes('DELIVERY_DISPATCH')
+    ) {
+      setScreen({ kind: 'drivers' });
+      return;
+    }
     const open = await storeRef.current?.loadOpenOrder();
     setScreen(open === undefined ? { kind: 'orderType' } : { kind: 'order', order: open });
   }, []);
@@ -188,7 +196,7 @@ export function Shell({ outbox }: ShellProps) {
         (restored) => {
           if (cancelled) return;
           setSession(restored);
-          void enter();
+          void enter(restored);
         },
         () => {
           if (!cancelled) toLogin('Your session ended. Sign in again.');
@@ -410,7 +418,7 @@ export function Shell({ outbox }: ShellProps) {
           notice={screen.notice}
           onSignedIn={(signedIn) => {
             setSession(signedIn);
-            void enter();
+            void enter(signedIn);
           }}
         />
       );
@@ -435,7 +443,35 @@ export function Shell({ outbox }: ShellProps) {
                   }
                 : undefined
             }
+            onOpenDrivers={
+              session?.permissions.includes('DELIVERY_DISPATCH')
+                ? () => {
+                    setScreen({ kind: 'drivers' });
+                  }
+                : undefined
+            }
           />
+        );
+      break;
+    case 'drivers':
+      body =
+        session && location && session.permissions.includes('DELIVERY_DISPATCH') ? (
+          <DriverShifts
+            key={session.sessionId}
+            employeeId={session.employee.id}
+            deviceId={session.deviceId}
+            locationId={location.id}
+            canManage={session.permissions.includes('DRIVER_SHIFT_MANAGE')}
+            onBack={
+              session.permissions.includes('ORDER_CREATE')
+                ? () => {
+                    setScreen({ kind: 'orderType' });
+                  }
+                : undefined
+            }
+          />
+        ) : (
+          starting
         );
       break;
     case 'printing':
