@@ -7,7 +7,7 @@
 ## Current state
 - **Current milestone:** M4 (kitchen printing, KDS and production). M3 closed by self-review; M2 closed with owner-policy items still tracked.
 - **Current task:** M4-T09 KDS: T09a station queue/event API and station-scoped realtime authorization, then T09b KDS app with two-station browser verification. T08 shipped efe0c30/1e23310; T07 4f44353. Then T10 scheduling, T11 promised times, T12 alerts. T05 waits for Q-08; payments remain M6/H-PAY.
-- **Last session:** 2026-11-07 (session 5 continued): approved skills 14f68b2; T07 receipts 4f44353; T08a backend efe0c30. T08b UI verified against live hub and loopback fake printer; final commit pending.
+- **Last session:** 2026-11-07 (session 5 continued): T07/T08 shipped; T09a backend verified. POS test synchronization fix 4f1d649 passed full gate; T09b display next.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
 - **Verified:** M4-T06 full ship gate passed (245e02a): `pnpm check`, format check, secret scan; 139 POS, 60 database, 68 API, 34 hardware, 27 printing tests; 18/18 boundaries. Ticket snapshots and native Winspool fakes verified; no physical printer tested. Docs-only follow-ups use ship with `--skip-check`.
 
@@ -18,7 +18,7 @@
 | M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
-| M4 | in progress (T01–T04 and T06 done; T05 blocked Q-08; T07 next) | — |
+| M4 | in progress (T01–T04 and T06–T08 done; T05 blocked Q-08; T09 underway) | — |
 | M5 | not started | — |
 | M6 | not started | — |
 | M7 | not started | — |
@@ -216,6 +216,7 @@
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
 
 ### 2026-11-07 · Session 5 (continued) · M4 printing · Codex as lead
+- T09a ready for ship: full gate green after isolated POS harness fix 4f1d649; 64 database/81 API/146 POS tests and 18/18 boundaries. Backend self-review checked order-before-ticket locks, durable event replay, immutable price-free snapshots, latest-revision all-day counts, explicit partial queue and foreign-station rejection. T09b plan: Vite/React KDS using existing workspace dependency versions, paired device/PIN, station selection, readable change instructions/aging, bump-bar keys, persisted pending action and two-station live verification.
 - T09 gate investigation: reproduced POS idle/shortcut failures in forced parallel tests. Diagnostics showed the tests advancing time/pressing F6 before the asynchronous sign-in render finished installing passive effects. The shared sign-in helper now awaits React act; all existing behavioral assertions unchanged and temporary diagnostics removed. Forced full tests pass; shipping this small harness fix separately before T09a.
 - T09a checkpoint: price-free latest-revision station queues, active all-day counts, capped/explicit partial queue, expected-version START/BUMP/RECALL with order lock + append-only event + outbox transaction. New database/HTTP tests prove independent stations, durable replay, concurrent/stale bump rejection, cancellation/supersession and authorization. Realtime test strengthened: real owned station accepted, foreign station refused. T06 producer corrected to blueprint station topic. Next full gate and T09b display; no real station defaults seeded.
 - T08b shipped 1e23310, full gate green: POS 146, API 79, printing 41, database 60, hardware 34; boundaries 18/18. Loopback bench stopped and printer disabled; retained its four jobs/audits. T09 plan: read latest kitchen revision per order/station from immutable snapshots, bump/recall with expected version and append-only production events, no order READY inference or pricing. Follow blueprint station topics: correct T06's location topic and remove the temporary unrestricted kitchen subscription allowance; tests must prove foreign stations are refused. Then build the KDS app and verify two independent stations. Actual station assignment remains configurable/Q-16.

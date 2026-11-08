@@ -224,7 +224,7 @@ export async function routeProduction(
     await OutboxQueue.enqueue(trx, {
       id: idGen.next(),
       locationId: s.locationId,
-      topic: `kitchen.${s.locationId}`,
+      topic: `kitchen.${station.id}`,
       eventType: 'production.changed',
       payload: { ticketId: id, stationId: station.id, orderId: s.id, revision: s.revision, kind },
       availableAt: now,

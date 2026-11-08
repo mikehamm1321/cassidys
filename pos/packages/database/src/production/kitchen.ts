@@ -1,0 +1,228 @@
+import {
+  KitchenOrderSchema,
+  PricedLineSchema,
+  type KitchenAction,
+  type KitchenQueue,
+  type OrderActor,
+} from '@cassidys/contracts';
+import type { Clock, IdGen } from '@cassidys/domain';
+import type { Db } from '../db';
+import { OutboxQueue } from '../outbox/queue';
+
+export class KitchenError extends Error {
+  constructor(
+    readonly kind: 'NOT_FOUND' | 'CONFLICT' | 'KEY_REUSED',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+export class KitchenStore {
+  constructor(
+    private readonly db: Db,
+    private readonly clock: Clock,
+    private readonly ids: IdGen,
+  ) {}
+  async stations(locationId: string) {
+    return this.db
+      .selectFrom('kitchen_stations')
+      .select(['id', 'name', 'mode'])
+      .where('location_id', '=', locationId)
+      .where('enabled', '=', true)
+      .orderBy('sort')
+      .orderBy('name')
+      .execute();
+  }
+  async queue(locationId: string, stationId: string): Promise<KitchenQueue> {
+    const station = await this.db
+      .selectFrom('kitchen_stations')
+      .select(['id', 'name'])
+      .where('id', '=', stationId)
+      .where('location_id', '=', locationId)
+      .where('enabled', '=', true)
+      .executeTakeFirst();
+    if (!station) throw new KitchenError('NOT_FOUND', 'Kitchen station not found');
+    const latest = this.db
+      .selectFrom('production_tickets')
+      .select('id')
+      .distinctOn('order_id')
+      .where('location_id', '=', locationId)
+      .where('station_id', '=', stationId)
+      .orderBy('order_id')
+      .orderBy('order_revision', 'desc');
+    const rows = await this.db
+      .selectFrom('production_tickets as t')
+      .innerJoin('production_events as e', (join) =>
+        join.onRef('e.ticket_id', '=', 't.id').on('e.seq', '=', 1),
+      )
+      .selectAll('t')
+      .select('e.payload')
+      .where('t.id', 'in', latest)
+      .where((eb) =>
+        eb.or([
+          eb('t.status', 'in', ['QUEUED', 'IN_PROGRESS']),
+          eb('t.updated_at', '>=', new Date(this.clock.now().getTime() - 86400000)),
+        ]),
+      )
+      .orderBy((eb) => eb('t.status', 'in', ['QUEUED', 'IN_PROGRESS']), 'desc')
+      .orderBy('t.fired_at')
+      .orderBy('t.id')
+      .limit(501)
+      .execute();
+    const page = rows.slice(0, 500);
+    const items = page.length
+      ? await this.db
+          .selectFrom('production_items')
+          .selectAll()
+          .where(
+            'ticket_id',
+            'in',
+            page.map((t) => t.id),
+          )
+          .orderBy('position')
+          .execute()
+      : [];
+    const tickets = page.map((row) => ({
+      id: row.id,
+      orderId: row.order_id,
+      stationId: row.station_id,
+      revision: row.order_revision,
+      version: row.version,
+      kind: row.kind,
+      status: row.status,
+      firedAt: row.fired_at.toISOString(),
+      promisedAt: row.promised_at?.toISOString() ?? null,
+      completedAt: row.completed_at?.toISOString() ?? null,
+      order: KitchenOrderSchema.parse((row.payload as { order: unknown }).order),
+      changes: items
+        .filter((i) => i.ticket_id === row.id)
+        .map((i) => ({
+          lineId: i.line_id,
+          quantity: i.quantity,
+          action: i.action,
+          kitchen: PricedLineSchema.shape.kitchen.parse(i.kitchen),
+        })),
+    }));
+    const counts = new Map<string, number>();
+    for (const ticket of tickets.filter((t) => t.status === 'QUEUED' || t.status === 'IN_PROGRESS'))
+      for (const line of ticket.order.lines)
+        counts.set(line.kitchen.name, (counts.get(line.kitchen.name) ?? 0) + line.quantity);
+    return {
+      station,
+      serverTime: this.clock.nowIso(),
+      truncated: rows.length > 500,
+      tickets,
+      allDay: [...counts]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([label, quantity]) => ({ label, quantity })),
+    };
+  }
+  async act(input: KitchenAction & { locationId: string; key: string; actor: OrderActor }) {
+    if (!input.key.trim()) throw new KitchenError('CONFLICT', 'Kitchen event key required');
+    return this.db.transaction().execute(async (trx) => {
+      const observed = await trx
+        .selectFrom('production_tickets')
+        .select('order_id')
+        .where('id', '=', input.ticketId)
+        .where('location_id', '=', input.locationId)
+        .executeTakeFirst();
+      if (!observed) throw new KitchenError('NOT_FOUND', 'Kitchen ticket not found');
+      // Serializes against order edits/cancellations that create new kitchen revisions.
+      await trx
+        .selectFrom('orders')
+        .select('id')
+        .where('id', '=', observed.order_id)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      const ticket = await trx
+        .selectFrom('production_tickets')
+        .selectAll()
+        .where('id', '=', input.ticketId)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      const previous = await trx
+        .selectFrom('production_events')
+        .select(['payload', 'device_id', 'employee_id'])
+        .where('ticket_id', '=', ticket.id)
+        .where('idempotency_key', '=', input.key)
+        .executeTakeFirst();
+      if (previous) {
+        const payload = previous.payload as {
+          action: string;
+          expectedVersion: number;
+          result: { ticketId: string; status: string; version: number };
+        };
+        if (
+          payload.action !== input.action ||
+          payload.expectedVersion !== input.expectedVersion ||
+          previous.device_id !== input.actor.deviceId ||
+          previous.employee_id !== input.actor.employeeId
+        )
+          throw new KitchenError('KEY_REUSED', 'Kitchen event key already used');
+        return payload.result;
+      }
+      if (ticket.status === 'CANCELLED')
+        throw new KitchenError('CONFLICT', 'Cancelled ticket cannot change');
+      const newer = await trx
+        .selectFrom('production_tickets')
+        .select('id')
+        .where('order_id', '=', ticket.order_id)
+        .where('station_id', '=', ticket.station_id)
+        .where('order_revision', '>', ticket.order_revision)
+        .executeTakeFirst();
+      if (newer) throw new KitchenError('CONFLICT', 'Ticket superseded; refresh the station');
+      if (ticket.version !== input.expectedVersion)
+        throw new KitchenError('CONFLICT', 'Ticket version changed; refresh the station');
+      if (
+        (input.action === 'START' && ticket.status !== 'QUEUED') ||
+        (input.action === 'BUMP' && !['QUEUED', 'IN_PROGRESS'].includes(ticket.status)) ||
+        (input.action === 'RECALL' && ticket.status !== 'DONE')
+      )
+        throw new KitchenError('CONFLICT', 'Kitchen action is not valid for this state');
+      const status =
+        input.action === 'BUMP' ? 'DONE' : input.action === 'START' ? 'IN_PROGRESS' : 'QUEUED';
+      const version = ticket.version + 1,
+        now = this.clock.now();
+      const result = { ticketId: ticket.id, status, version };
+      const last = await trx
+        .selectFrom('production_events')
+        .select((eb) => eb.fn.max<number | null>('seq').as('seq'))
+        .where('ticket_id', '=', ticket.id)
+        .executeTakeFirstOrThrow();
+      await trx
+        .insertInto('production_events')
+        .values({
+          id: this.ids.next(),
+          location_id: input.locationId,
+          ticket_id: ticket.id,
+          seq: (last.seq ?? 0) + 1,
+          type:
+            input.action === 'BUMP' ? 'BUMPED' : input.action === 'START' ? 'STARTED' : 'RECALLED',
+          payload: JSON.stringify({
+            action: input.action,
+            expectedVersion: input.expectedVersion,
+            result,
+          }),
+          idempotency_key: input.key,
+          device_id: input.actor.deviceId,
+          employee_id: input.actor.employeeId,
+          occurred_at: now,
+        })
+        .execute();
+      await trx
+        .updateTable('production_tickets')
+        .set({ status, version, completed_at: status === 'DONE' ? now : null, updated_at: now })
+        .where('id', '=', ticket.id)
+        .execute();
+      await OutboxQueue.enqueue(trx, {
+        id: this.ids.next(),
+        locationId: input.locationId,
+        topic: `kitchen.${ticket.station_id}`,
+        eventType: 'production.changed',
+        payload: { ...result, stationId: ticket.station_id, orderId: ticket.order_id },
+        availableAt: now,
+      });
+      return result;
+    });
+  }
+}

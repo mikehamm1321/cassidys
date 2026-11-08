@@ -16,6 +16,7 @@ import { createDb, type Db } from '../src/db';
 import { resetAndMigrate } from '../src/migrate';
 import { OrderStore } from '../src/orders/store';
 import { PrintJobStore } from '../src/production/print-jobs';
+import { KitchenStore } from '../src/production/kitchen';
 import { textPreview, type TicketDocument } from '@cassidys/printing';
 const base = testDatabaseBaseUrl();
 if (!base) console.warn('[database] no TEST_DATABASE_URL: production routing tests skipped');
@@ -246,6 +247,145 @@ describe.skipIf(!base)('atomic production routing', () => {
   });
   afterAll(async () => {
     await db.destroy();
+  });
+  it('serves station-scoped price-free snapshots and publishes station topics', async () => {
+    const s = await fire();
+    const kitchen = new KitchenStore(db, clock, systemIdGen);
+    const makeQueue = await kitchen.queue(loc, make);
+    const expoQueue = await kitchen.queue(loc, expo);
+    expect(
+      makeQueue.tickets.find((t) => t.orderId === s.id)?.order.lines.map((l) => l.lineId),
+    ).toEqual(['pizza']);
+    expect(expoQueue.tickets.find((t) => t.orderId === s.id)?.order.lines).toHaveLength(2);
+    expect(JSON.stringify(makeQueue)).not.toMatch(/Cents|unitPrice|subtotal/);
+    const events = await db
+      .selectFrom('outbox_events')
+      .select(['topic', 'payload'])
+      .where('event_type', '=', 'production.changed')
+      .execute();
+    expect(
+      events
+        .filter((e) => (e.payload as { orderId: string }).orderId === s.id)
+        .map((e) => e.topic)
+        .sort(),
+    ).toEqual([`kitchen.${make}`, `kitchen.${expo}`].sort());
+    await expect(kitchen.queue(systemIdGen.next(), make)).rejects.toThrow(/not found/i);
+  });
+  it('bumps and recalls atomically with events, versions and durable replay', async () => {
+    const s = await fire();
+    const kitchen = new KitchenStore(db, clock, systemIdGen);
+    const ticket = (await tickets(s.id)).find((t) => t.station_id === make)!;
+    const input = {
+      locationId: loc,
+      ticketId: ticket.id,
+      action: 'BUMP' as const,
+      expectedVersion: 1,
+      key: 'bump-1',
+      actor,
+    };
+    expect(await kitchen.act(input)).toMatchObject({
+      ticketId: ticket.id,
+      status: 'DONE',
+      version: 2,
+    });
+    expect(await kitchen.act(input)).toMatchObject({
+      ticketId: ticket.id,
+      status: 'DONE',
+      version: 2,
+    });
+    await expect(kitchen.act({ ...input, action: 'RECALL' })).rejects.toThrow(/key/i);
+    await expect(kitchen.act({ ...input, key: 'other' })).rejects.toThrow(/version/i);
+    expect(
+      await kitchen.act({ ...input, action: 'RECALL', expectedVersion: 2, key: 'recall' }),
+    ).toMatchObject({ status: 'QUEUED', version: 3 });
+    const events = await db
+      .selectFrom('production_events')
+      .select(['seq', 'type', 'device_id'])
+      .where('ticket_id', '=', ticket.id)
+      .orderBy('seq')
+      .execute();
+    expect(events.map((e) => [e.seq, e.type])).toEqual([
+      [1, 'FIRED'],
+      [2, 'BUMPED'],
+      [3, 'RECALLED'],
+    ]);
+    expect(events[1]?.device_id).toBe(actor.deviceId);
+    expect((await tickets(s.id)).find((t) => t.station_id === expo)?.status).toBe('QUEUED');
+    expect((await store.get(s.id))?.fulfillmentStatus).toBe('IN_PRODUCTION');
+  });
+  it('permits one concurrent bump and rejects stale, cancelled or superseded work', async () => {
+    const s = await fire();
+    const kitchen = new KitchenStore(db, clock, systemIdGen);
+    const ticket = (await tickets(s.id)).find((t) => t.station_id === make)!;
+    const input = {
+      locationId: loc,
+      ticketId: ticket.id,
+      action: 'BUMP' as const,
+      expectedVersion: 1,
+      key: 'parallel-a',
+      actor,
+    };
+    const attempts = await Promise.allSettled([
+      kitchen.act(input),
+      kitchen.act({ ...input, key: 'parallel-b' }),
+    ]);
+    expect(attempts.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const changed = await change(
+      s,
+      [{ type: 'FulfillmentSet', fulfillment: { type: 'PICKUP', note: 'New note' } }],
+      { fulfillment: { type: 'PICKUP', note: 'New note' } },
+    );
+    const current = (await kitchen.queue(loc, make)).tickets.filter((t) => t.orderId === s.id);
+    expect(current).toHaveLength(1);
+    expect(current[0]?.kind).toBe('MODIFIED');
+    await expect(
+      kitchen.act({ ...input, key: 'stale', expectedVersion: 2, action: 'RECALL' }),
+    ).rejects.toThrow(/superseded/i);
+    await change(changed, [{ type: 'OrderCancelled', reason: 'test' }], {
+      fulfillmentStatus: 'CANCELLED',
+    });
+    const cancelled = (await kitchen.queue(loc, make)).tickets.find((t) => t.orderId === s.id)!;
+    expect(cancelled.status).toBe('CANCELLED');
+    await expect(
+      kitchen.act({
+        ...input,
+        key: 'cancelled',
+        ticketId: cancelled.id,
+        expectedVersion: cancelled.version,
+      }),
+    ).rejects.toThrow(/cancelled/i);
+  });
+  it('starts work and counts only the latest unbumped snapshot without crossing locations', async () => {
+    const s = await fire();
+    const kitchen = new KitchenStore(db, clock, systemIdGen);
+    const revised = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], {
+      quote: {
+        ...s.quote,
+        lines: [
+          { ...s.quote.lines[0]!, quantity: 3, kitchen: { name: 'KDS COUNT TEST', modifiers: [] } },
+        ],
+      },
+    });
+    const q = await kitchen.queue(loc, make);
+    const ticket = q.tickets.find((t) => t.orderId === revised.id)!;
+    expect(q.allDay.find((l) => l.label === 'KDS COUNT TEST')?.quantity).toBe(3);
+    const input = {
+      locationId: loc,
+      ticketId: ticket.id,
+      expectedVersion: 1,
+      action: 'START' as const,
+      key: 'start-test',
+      actor,
+    };
+    await expect(kitchen.act({ ...input, locationId: systemIdGen.next() })).rejects.toThrow(
+      /not found/i,
+    );
+    await expect(kitchen.act({ ...input, action: 'RECALL' })).rejects.toThrow(/state/i);
+    expect(await kitchen.act(input)).toMatchObject({ status: 'IN_PROGRESS', version: 2 });
+    await kitchen.act({ ...input, action: 'BUMP', expectedVersion: 2, key: 'bump-count' });
+    expect(
+      (await kitchen.queue(loc, make)).allDay.find((l) => l.label === 'KDS COUNT TEST'),
+    ).toBeUndefined();
   });
   it('fires one ticket per matching station, deduplicates overlapping rules and queues paper only for paper modes', async () => {
     const s = await fire();

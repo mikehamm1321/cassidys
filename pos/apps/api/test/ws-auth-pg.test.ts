@@ -60,6 +60,7 @@ describe.skipIf(baseUrl === undefined)('realtime over an authenticated socket (M
   let staff: StaffFixture;
   const locationId = systemIdGen.next();
   const ORDERS = `orders.${locationId}`;
+  const stationId = systemIdGen.next();
   let keys = 0;
 
   beforeAll(async () => {
@@ -79,6 +80,18 @@ describe.skipIf(baseUrl === undefined)('realtime over an authenticated socket (M
       })
       .execute();
     const menus = new MenuStore(db, systemClock, systemIdGen);
+    await db
+      .insertInto('kitchen_stations')
+      .values({
+        id: stationId,
+        location_id: locationId,
+        name: 'Make',
+        mode: 'KDS',
+        primary_printer_id: null,
+        backup_printer_id: null,
+        enabled: true,
+      })
+      .execute();
     // These tests run on the real clock; an always-open menu keeps them independent of the hour.
     const doc = placeholderMenuInput(locationId);
     doc.hours = {};
@@ -140,10 +153,10 @@ describe.skipIf(baseUrl === undefined)('realtime over an authenticated socket (M
     socket.send(
       JSON.stringify({
         type: 'subscribe',
-        topics: [ORDERS, 'orders.someone_else', 'kitchen.make_line'],
+        topics: [ORDERS, 'orders.someone_else', `kitchen.${stationId}`, 'kitchen.someone_else'],
       }),
     );
-    await until(() => messages.filter((m) => m.type !== 'hello').length >= 3, 'three replies');
+    await until(() => messages.filter((m) => m.type !== 'hello').length >= 4, 'four replies');
     const kinds = messages
       .filter((m) => m.type !== 'hello')
       .map(
@@ -152,7 +165,8 @@ describe.skipIf(baseUrl === undefined)('realtime over an authenticated socket (M
     expect(kinds).toEqual([
       `subscribed:${ORDERS}`,
       'error::FORBIDDEN_TOPIC',
-      'subscribed:kitchen.make_line',
+      `subscribed:kitchen.${stationId}`,
+      'error::FORBIDDEN_TOPIC',
     ]);
     socket.close();
   });

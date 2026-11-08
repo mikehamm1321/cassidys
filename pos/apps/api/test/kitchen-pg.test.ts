@@ -1,0 +1,174 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import type { KitchenQueue, OrderSnapshot } from '@cassidys/contracts';
+import { createDb, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
+import { systemClock, systemIdGen } from '@cassidys/domain';
+import { ensureTestDatabase, placeholderMenuInput, testDatabaseBaseUrl } from '@cassidys/testing';
+import { buildApp } from '../src/app';
+import { loadConfig } from '../src/config';
+import { seedStaff, type StaffFixture } from './helpers/staff';
+const base = testDatabaseBaseUrl();
+if (!base) console.warn('[api] no TEST_DATABASE_URL: KDS tests skipped');
+describe.skipIf(!base)('KDS API with two stations', () => {
+  let db: Db, app: FastifyInstance, staff: StaffFixture;
+  const loc = systemIdGen.next(),
+    make = systemIdGen.next(),
+    expo = systemIdGen.next();
+  let count = 0;
+  const post = (
+    url: string,
+    payload: object,
+    key = `kds-${++count}`,
+    headers?: Record<string, string>,
+  ) =>
+    app.inject({
+      method: 'POST',
+      url,
+      payload,
+      headers: { ...(headers ?? staff.owner.headers), 'idempotency-key': key },
+    });
+  const queue = async (station = make) =>
+    (
+      await app.inject({
+        method: 'GET',
+        url: `/v1/kitchen/tickets?station=${station}`,
+        headers: staff.owner.headers,
+      })
+    ).json<KitchenQueue>();
+  beforeAll(async () => {
+    db = createDb({
+      connectionString: await ensureTestDatabase(base ?? '', 'cassidys_test_api_kitchen'),
+    });
+    await resetAndMigrate(db);
+    await db
+      .insertInto('locations')
+      .values({
+        id: loc,
+        slug: 'kitchen_api',
+        name: 'Kitchen test',
+        timezone: 'UTC',
+        business_day_cutoff: '04:00',
+        currency: 'USD',
+        settings: '{}',
+      })
+      .execute();
+    const menu = placeholderMenuInput(loc);
+    menu.hours = {};
+    const menus = new MenuStore(db, systemClock, systemIdGen);
+    await menus.saveDraft(loc, menu, { updatedBy: null });
+    await menus.publish(loc);
+    for (const id of [make, expo]) {
+      await db
+        .insertInto('kitchen_stations')
+        .values({
+          id,
+          location_id: loc,
+          name: id === make ? 'Make' : 'Expo',
+          mode: 'KDS',
+          primary_printer_id: null,
+          backup_printer_id: null,
+          enabled: true,
+        })
+        .execute();
+      await db
+        .insertInto('routing_rules')
+        .values({
+          id: systemIdGen.next(),
+          location_id: loc,
+          station_id: id,
+          target_type: 'ALL',
+          target_id: null,
+        })
+        .execute();
+    }
+    app = buildApp({
+      config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'kitchen_api' }),
+      db,
+      outbox: { enabled: false },
+    });
+    await app.ready();
+    staff = await seedStaff(db, app, loc);
+  });
+  afterAll(async () => {
+    await app.close();
+    await db.destroy();
+  });
+  async function fire() {
+    const created = await post('/v1/orders', {
+      channel: 'COUNTER',
+      fulfillment: { type: 'PICKUP' },
+      cart: {
+        lines: [
+          {
+            lineId: 'pizza',
+            itemId: 'pizza_cheese',
+            variantId: 'large',
+            quantity: 2,
+            modifiers: [],
+          },
+        ],
+        couponCodes: [],
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const order = created.json<OrderSnapshot>();
+    expect((await post(`/v1/orders/${order.id}/submit`, { expectedRevision: 1 })).statusCode).toBe(
+      200,
+    );
+    expect(
+      (await post(`/v1/orders/${order.id}/fulfillment`, { expectedRevision: 2, action: 'FIRE' }))
+        .statusCode,
+    ).toBe(200);
+    return order.id;
+  }
+  it('requires authentication and refuses unknown stations', async () => {
+    expect((await app.inject({ method: 'GET', url: '/v1/kitchen/stations' })).statusCode).toBe(401);
+    const stations = await app.inject({
+      method: 'GET',
+      url: '/v1/kitchen/stations',
+      headers: staff.owner.headers,
+    });
+    expect(stations.statusCode).toBe(200);
+    expect(stations.json<{ stations: unknown[] }>().stations).toHaveLength(2);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/kitchen/tickets?station=${systemIdGen.next()}`,
+          headers: staff.owner.headers,
+        })
+      ).statusCode,
+    ).toBe(404);
+  });
+  it('keeps station bumps independent and requires permission and idempotency', async () => {
+    const id = await fire();
+    const a = (await queue()).tickets.find((t) => t.orderId === id)!;
+    const b = (await queue(expo)).tickets.find((t) => t.orderId === id)!;
+    expect(a.order.lines[0]?.quantity).toBe(2);
+    const body = { ticketId: a.id, expectedVersion: 1, action: 'BUMP' };
+    expect(
+      (await post('/v1/kitchen/events', body, undefined, staff.cashier.headers)).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/v1/kitchen/events',
+          payload: body,
+          headers: staff.owner.headers,
+        })
+      ).statusCode,
+    ).toBe(400);
+    const first = await post('/v1/kitchen/events', body, 'bump');
+    expect(first.statusCode).toBe(200);
+    await db.deleteFrom('idempotency_keys').execute();
+    expect((await post('/v1/kitchen/events', body, 'bump')).json()).toEqual(first.json());
+    expect((await queue(expo)).tickets.find((t) => t.id === b.id)?.status).toBe('QUEUED');
+    expect(
+      (await post('/v1/kitchen/events', { ...body, action: 'RECALL', expectedVersion: 2 }))
+        .statusCode,
+    ).toBe(200);
+    expect((await queue()).tickets.find((t) => t.id === a.id)?.status).toBe('QUEUED');
+    expect((await post('/v1/kitchen/events', body)).statusCode).toBe(409);
+  });
+});

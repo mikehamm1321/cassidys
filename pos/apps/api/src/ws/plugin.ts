@@ -22,12 +22,16 @@ export interface RealtimePluginOptions {
   authenticate?: (request: FastifyRequest) => Promise<WsPrincipal> | WsPrincipal;
 }
 
-/** A device may hear about its own location only; kitchen stations belong to the location (M4 adds the check). */
-export function topicAllowed(principal: WsPrincipal, topic: string): boolean {
+/** Kitchen topics are restricted to the station IDs resolved at authenticated connection time. */
+export function topicAllowed(
+  principal: WsPrincipal,
+  topic: string,
+  stations: readonly string[] = [],
+): boolean {
   const dot = topic.indexOf('.');
   const prefix = topic.slice(0, dot);
   const id = topic.slice(dot + 1);
-  return prefix === 'kitchen' || id === principal.locationId;
+  return prefix === 'kitchen' ? stations.includes(id) : id === principal.locationId;
 }
 
 interface Connection extends Subscriber {
@@ -68,6 +72,7 @@ export const realtimePlugin: FastifyPluginAsync<RealtimePluginOptions> = async (
   });
 
   const principals = new WeakMap<FastifyRequest, WsPrincipal>();
+  const stationIds = new WeakMap<FastifyRequest, string[]>();
   const authenticate = opts.authenticate;
 
   app.get(
@@ -78,7 +83,20 @@ export const realtimePlugin: FastifyPluginAsync<RealtimePluginOptions> = async (
         ? {}
         : {
             preValidation: async (request: FastifyRequest) => {
-              principals.set(request, await authenticate(request));
+              const principal = await authenticate(request);
+              principals.set(request, principal);
+              const stations = app.db
+                ? await app.db
+                    .selectFrom('kitchen_stations')
+                    .select('id')
+                    .where('location_id', '=', principal.locationId)
+                    .where('enabled', '=', true)
+                    .execute()
+                : [];
+              stationIds.set(
+                request,
+                stations.map((s) => s.id),
+              );
             },
           }),
     },
@@ -122,7 +140,10 @@ export const realtimePlugin: FastifyPluginAsync<RealtimePluginOptions> = async (
         switch (msg.type) {
           case 'subscribe': {
             for (const topic of msg.topics) {
-              if (principal !== undefined && !topicAllowed(principal, topic)) {
+              if (
+                principal !== undefined &&
+                !topicAllowed(principal, topic, stationIds.get(request))
+              ) {
                 conn.send({
                   type: 'error',
                   code: 'FORBIDDEN_TOPIC',

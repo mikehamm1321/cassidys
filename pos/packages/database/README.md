@@ -84,3 +84,19 @@ hardware observations. SENT means transport acceptance, not confirmed paper outp
 The UI must retain the action key after a lost response. Hardware addresses and
 printer configuration are not writable through this API; Q-08/Q-16 remain open.
 
+# Kitchen state (M4-T09a)
+
+`KitchenStore` reads only the latest revision for each order/station. Kitchen payloads
+are schema-filtered, price-free snapshots; line changes remain visible on MODIFIED
+tickets. Active work plus the last 24 hours of latest completed/cancelled tickets
+are bounded to 500 rows, with an explicit truncation flag. All-day counts sum current
+unbumped line quantities from that snapshot and must be labeled partial when truncated.
+
+START/BUMP/RECALL lock the order before the ticket so edits and cancellation cannot
+race a bump. Each action checks the expected version, appends a production event,
+updates the projection and enqueues its station notification in one transaction.
+Event keys survive HTTP idempotency expiry. Superseded and cancelled work cannot be
+changed; station completion does not mark the customer order READY automatically.
+Kitchen realtime topics now match BLUEPRINT: `kitchen.<stationId>`. The hub resolves
+owned station IDs at authenticated connection time; other stations are refused.
+
