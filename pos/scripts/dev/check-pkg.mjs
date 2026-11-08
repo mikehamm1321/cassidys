@@ -7,16 +7,17 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseCheckArgs } from './check-args.mjs';
 
-const args = process.argv.slice(2);
-const names = args.filter((a) => !a.startsWith('--'));
-const noFormat = args.includes('--no-format');
-const onlyIdx = args.indexOf('--only');
-const only = onlyIdx === -1 ? null : args[onlyIdx + 1];
-if (names.length === 0) {
+let options;
+try {
+  options = parseCheckArgs(process.argv.slice(2));
+} catch (error) {
+  console.error(error.message);
   console.error('usage: check-pkg.mjs <pkg...> [--no-format] [--only typecheck|lint|test]');
   process.exit(2);
 }
+const { names, only, noFormat } = options;
 mkdirSync('logs', { recursive: true });
 const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
 
@@ -47,8 +48,8 @@ for (const name of names) {
   }
   for (const step of ['typecheck', 'lint', 'test']) {
     if (only && only !== step) continue;
-    const { code, out } = run('pnpm', ['--filter', pkg, step]);
-    const log = join('logs', `${name}-${step}.log`);
+    const { code, out } = run('pnpm', ['--filter', pkg, '--fail-if-no-match', step]);
+    const log = join('logs', `${name.replace('@cassidys/', '')}-${step}.log`);
     writeFileSync(log, out);
     const lines = out.split('\n');
     if (step === 'test') {

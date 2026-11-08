@@ -98,6 +98,7 @@ Not built yet (by design, later milestones): KDS display, scheduling, promised t
 | Need | Command |
 |---|---|
 | Fast inner loop for one or more packages | `node scripts/dev/check-pkg.mjs app-pos app-api --no-format [--only typecheck\|lint\|test]` (short names → `@cassidys/<name>`; logs in `logs/`) |
+| Realtime preflight (Windows dev checkout only) | `node scripts/dev/hub-processes.mjs` inventories only this workspace's hub processes; add `--stop` to stop those exact processes before launching one clean hub. Leaves Vite and other projects alone. |
 | Full gate + commit | `node scripts/ship.mjs --message <file> [--paths …] [--skip-check]` |
 | Database | `pnpm db:migrate` (run after every pull that adds a migration; the hub warns at boot but never applies), `pnpm db:seed` (dev staff + real menu + a pairing code), `pnpm db:status`, `pnpm db:reset` (dev only) |
 | Pairing code on demand | `pnpm hub:pair` |

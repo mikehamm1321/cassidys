@@ -6,8 +6,8 @@
 
 ## Current state
 - **Current milestone:** M4 (kitchen printing, KDS and production). M3 closed by self-review; M2 closed with owner-policy items still tracked.
-- **Current task:** M4-T09b KDS display; efficiency review complete, resuming. T09a backend shipped cb711f1; test synchronization 4f1d649. T09b scaffold/dependencies and 8 behavior tests are on disk, expected red because KitchenBoard/api/age do not exist yet. Resume implementation, auth/API tests, two-station browser verification, self-review and ship. Then T10 scheduling, T11 promised times, T12 alerts. T05 waits for Q-08; payments remain M6/H-PAY.
-- **Last session:** 2026-11-07 (session 5 continued): T07/T08 shipped; T09a backend verified. POS test synchronization fix 4f1d649 passed full gate; T09b display next.
+- **Current task:** M4-T09b KDS implemented and live-verified; final self-review/ship, then T10 scheduled fire, T11 promised times, T12 alerts. T09a cb711f1, efficiency docs 6a00e94. T05 waits for Q-08; payments remain M6/H-PAY.
+- **Last session:** 2026-11-07 (session 5 continued): T07/T08/T09a shipped; T09b 19 tests and two-station browser check passed. Tooling repairs and KDS display awaiting final gate/commits.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
 - **Verified:** M4-T06 full ship gate passed (245e02a): `pnpm check`, format check, secret scan; 139 POS, 60 database, 68 API, 34 hardware, 27 printing tests; 18/18 boundaries. Ticket snapshots and native Winspool fakes verified; no physical printer tested. Docs-only follow-ups use ship with `--skip-check`.
 
@@ -109,8 +109,8 @@
   - [x] M4-T08a — Manager permission, scoped read/action API, durable test print/retry/reprint and audit/idempotency tests (efe0c30)
   - [x] M4-T08b — POS print manager, seven UI tests and live verification (1e23310)
 - [ ] M4-T09 — KDS app: station queues, aging colors, bump/recall, MODIFIED flags, all-day counts, bump-bar keys
-  - [~] M4-T09a — Station-scoped queue/event API, atomic bump/recall/idempotency and realtime ownership
-  - [ ] M4-T09b — KDS app, keyboard/touch queue, all-day counts, aging, two-station live verification
+  - [x] M4-T09a — Station-scoped queue/event API, atomic bump/recall/idempotency and realtime ownership
+  - [~] M4-T09b — KDS app, keyboard/touch queue, all-day counts, aging, two-station live verification
 - [ ] M4-T10 — Scheduled orders: fire at `scheduled_at − lead time`; future-order board
 - [ ] M4-T11 — Promised-time v1: base prep time by type + load factor from open tickets (configurable)
 - [ ] M4-T12 — Printer/paper alerts on POS header and Print manager
