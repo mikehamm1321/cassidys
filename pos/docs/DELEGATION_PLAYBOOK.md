@@ -177,6 +177,13 @@ Mostly **L** + owner (live operations). W: training material drafts (`docs/train
 - Keep PROGRESS checkpoints compact and current: committed hashes, uncommitted paths, latest evidence, next action and blockers. Correct stale HANDOFF next steps instead of creating a second tracker. Preserve enough evidence to resume without repeating completed research.
 
 ## 7. Running helpers on one Windows machine
+
+The owner also authorized evaluating installed local Ollama/gpt-oss for bounded
+drafting (2026-11-08). Use [the local helper runbook](runbooks/local-model-helper.md)
+and `scripts/dev/ollama-draft.mjs`: exact tracked source ranges, no model tools,
+ignored drafts, measured results and lead review. All serial ownership and human
+gates above still apply. It is useful only when review costs less than doing the
+work directly; it does not replace independent high-risk review or required tests.
 - Each worktree has its own `node_modules`. Expect the first `pnpm install` in a worktree to take a few minutes. pnpm's shared store keeps disk use low.
 - Cap concurrent workers at 3 when they run builds or browsers (Playwright). Use 4–5 only for fixture or scenario authoring, which is light.
 - Use testcontainers or per-task database names. Never point a worker at the shared dev database.

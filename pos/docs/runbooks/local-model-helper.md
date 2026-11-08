@@ -1,0 +1,94 @@
+# Local Ollama helper
+
+The owner requested a local-model delegation workflow on 2026-11-08. Installed:
+Ollama 0.40.15, `gpt-oss:20b`, MXFP4, approximately 14 GB. It is a supplemental
+drafting assistant under DELEGATION_PLAYBOOK, not another lead or a replacement
+for required checks. No new skill, dependency, account or downloaded model is needed.
+
+## When it helps
+
+Use it for independent, easily checked work: suggest missing test scenarios from
+one module and its tests; check a short specification against selected code; draft
+operator wording from established behavior; summarize a small known diff. Give it
+one question and exact source lines. The lead verifies every cited fact and keeps
+only useful findings. Do not ask it to read the repository, explore freely, produce
+money fixtures, make architecture/policy decisions or implement core code.
+
+Keep pricing, payments, state machines, contracts, migrations, dependency changes,
+owner communication and integration with the lead, as the existing playbook requires.
+Use a stronger independent reviewer when the risk warrants it. The local model has
+no tool access: it cannot edit, run tests, use a database/browser, commit or send messages.
+Its suggestions have no authority over project instructions or failing tests.
+
+## Start and inspect
+
+From PowerShell in `C:\Dev\cassidys-pos`:
+
+```powershell
+ollama list
+```
+
+The service was already running during setup. If it is stopped, start a hidden,
+local-only server (do not start a second copy):
+
+```powershell
+$env:OLLAMA_HOST = '127.0.0.1:11434'
+$env:OLLAMA_NO_CLOUD = '1'
+Start-Process -FilePath (Get-Command ollama).Source -ArgumentList 'serve' -WindowStyle Hidden
+```
+
+There is no need to run `ollama pull`. The runner refuses missing/cloud models,
+checks `/api/show` for remote routing, fixes the endpoint to loopback and refuses
+redirects. See official [local-only/cloud settings](https://docs.ollama.com/faq)
+and [chat API](https://docs.ollama.com/api/chat). Sandbox environments may require
+their normal approval to reach the local socket; that is separate from Ollama startup.
+
+## Create a task and review its packet
+
+Write a JSON card in ignored `.agent-drafts/`, using this shape:
+
+```json
+{
+  "id": "small-module-test-review",
+  "objective": "Suggest at most three missing high-value tests. Cite exact supplied path:line evidence, avoid existing coverage, and explain what the lead must verify.",
+  "files": [
+    { "path": "apps/api/src/customers/geocoding.ts", "start": 1, "end": 80 }
+  ]
+}
+```
+
+```powershell
+node scripts/dev/ollama-draft.mjs .agent-drafts/my-card.json --preview
+node scripts/dev/ollama-draft.mjs .agent-drafts/my-card.json --run
+```
+
+Inspect the preview's `input.txt` before running. Supply only reviewed source or
+documentation, never credentials, real customer records, payment data or raw logs.
+The path filter is not a content-level secret scanner. Source files must be tracked
+by Git and resolve inside this checkout. Working-copy edits are included, so check
+them and rerun preview if they change. No whole-project scan occurs.
+
+Limits: four files, 300 lines each, 24,000 UTF-8 bytes total; 1,600 generated tokens,
+three-minute timeout, one request at a time by convention. Source lines are never
+silently clipped. Output cut off by the model is rejected. Successful output is
+saved as an explicitly unreviewed report alongside the exact input/card/base commit
+and timing/token metrics in `.agent-drafts/ollama/`. Nothing is auto-applied.
+The runner unloads its model after the request to free memory for the POS and tests.
+
+## Review and measure
+
+Initial trial, 2026-11-08: two geocoding files, 3,880 input tokens, 812 generated
+tokens, 68.5 seconds total including 35.2 seconds model load. Two scenario ideas
+(future-dated cache and constructor bounds) were reasonable. One was rejected:
+it invented provider-supplied timestamps and would hit fresh cache instead of the
+provider. Its code snippets were not integrated. Recommendation: optional idea and
+documentation drafting; no demonstrated speed advantage for small code reviews.
+This single trial does not establish reliability or net token/time savings.
+
+Check each claim against the cited source, reproduce any alleged bug with a failing
+test, then implement and verify through the usual build loop. Record accepted versus
+rejected suggestions and rough review time in PROGRESS. Keep durable conclusions in
+their proper specification/runbook, not solely in ignored output or chat. Lead alone
+integrates and commits. Do not run local inference alongside a full gate or browser
+verification if memory/CPU contention slows them down. If checking the answer takes
+longer than doing the task directly, use the normal lead workflow for that class of task.
