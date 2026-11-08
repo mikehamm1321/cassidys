@@ -16,7 +16,8 @@
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
     "smoke:customers": "node --env-file-if-exists=../../.env src/customer-live.mjs --dev",
-    "smoke:dispatch": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev"
+    "smoke:dispatch": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev",
+    "smoke:driver": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --driver"
   },
   "devDependencies": {
     "playwright-core": "1.65.0"

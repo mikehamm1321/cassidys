@@ -78,3 +78,17 @@ Afterward stop the fixture hub and start the normal hub in a fresh shell with th
 original LOCATION_ID. Do not save the fixture override into .env. This runner's FIRE
 calls are confined to its synthetic KDS-only location; the customer scenario above
 still must never fire orders.
+
+## Driver mobile extension (M5-T09a)
+
+Use the same synthetic dispatch manifest and single-hub setup above. Also start
+`pnpm --filter @cassidys/app-driver dev` on5177. From a shell with the manifest's
+LOCATION_ID, run `pnpm --filter @cassidys/test-e2e smoke:driver`.
+
+This reuses the dispatch setup, departure checks and finally cleanup. A separate
+390×844 Edge context pairs as DISPATCH and signs in as the assigned driver. It
+checks ordered stops, navigation href/touch target without following the external
+link, real committed/lost delivery reply, coworker isolation, reload/exact retry,
+second delivery and return. The allowlist adds only local5177 for this context.
+No external request is allowed. Output: logs/driver-mobile-browser-report.json and
+driver-mobile-{stops,confirm,pending,returned}.png. Inspect the screenshots.

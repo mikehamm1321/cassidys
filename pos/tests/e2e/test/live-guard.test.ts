@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { assertLocalDev, allowedBrowserUrl, assertDispatchLocation } from '../src/live-guard.mjs';
+import {
+  assertLocalDev,
+  allowedBrowserUrl,
+  allowedDriverBrowserUrl,
+  assertDispatchLocation,
+} from '../src/live-guard.mjs';
 
 describe('live browser development guard', () => {
   const env = {
@@ -46,6 +51,18 @@ describe('live browser development guard', () => {
     ])
       expect(allowedBrowserUrl(url)).toBe(false);
   });
+});
+it('allows the fixed mobile driver origin without widening the POS-only guard or external navigation', () => {
+  expect(allowedDriverBrowserUrl('http://localhost:5177/')).toBe(true);
+  expect(allowedDriverBrowserUrl('ws://127.0.0.1:5177/')).toBe(true);
+  expect(allowedBrowserUrl('http://localhost:5177/')).toBe(false);
+  for (const url of [
+    'https://www.google.com/maps/dir/',
+    'http://remote.test:5177/',
+    'http://localhost:5178/',
+    'http://user:password@localhost:5177/',
+  ])
+    expect(allowedDriverBrowserUrl(url)).toBe(false);
 });
 it('requires the synthetic dispatch manifest, environment and serving hub to agree', () => {
   const manifest = { synthetic: true, slug: 'dev-dispatch-test', locationId: 'synthetic-location' };

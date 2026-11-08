@@ -9,8 +9,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, URL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { assertLocalDev, allowedBrowserUrl, assertDispatchLocation } from './live-guard.mjs';
+import { driverMobileLive } from './driver-mobile-live.mjs';
 
-assertLocalDev(process.env, process.argv.slice(2));
+const driverMode = process.argv.includes('--driver');
+assertLocalDev(
+  process.env,
+  process.argv.slice(2).filter((arg) => arg !== '--driver'),
+);
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const logs = new URL('../../../logs/', import.meta.url);
 const manifest = JSON.parse(await readFile(new URL('dispatch-bench.json', logs), 'utf8'));
@@ -266,15 +271,26 @@ try {
     await page.getByRole('button', { name: `Return ${drivers[0].name}`, exact: true }).isDisabled(),
     true,
   );
-  for (const n of [n2, n1]) {
-    await page.getByRole('button', { name: `Mark #${n} delivered`, exact: true }).click();
-    await confirm('Confirm delivery');
-    await page
-      .getByRole('button', { name: `Mark #${n} delivered`, exact: true })
-      .waitFor({ state: 'detached' });
+  if (driverMode) {
+    await driverMobileLive({
+      browser,
+      root,
+      logs,
+      report,
+      numbers: [n2, n1],
+      getRun: () => get(`/dispatch/runs/${fixtureRunId}`),
+    });
+  } else {
+    for (const n of [n2, n1]) {
+      await page.getByRole('button', { name: `Mark #${n} delivered`, exact: true }).click();
+      await confirm('Confirm delivery');
+      await page
+        .getByRole('button', { name: `Mark #${n} delivered`, exact: true })
+        .waitFor({ state: 'detached' });
+    }
+    await page.getByRole('button', { name: `Return ${drivers[0].name}`, exact: true }).click();
+    await confirm('Confirm return');
   }
-  await page.getByRole('button', { name: `Return ${drivers[0].name}`, exact: true }).click();
-  await confirm('Confirm return');
   await page.getByText('No active delivery runs.', { exact: true }).waitFor();
   detail = await get(`/dispatch/runs/${fixtureRunId}`);
   assert.equal(detail.run.status, 'RETURNED');
@@ -352,7 +368,10 @@ try {
   }
   report.completedAt = new Date().toISOString();
   await writeFile(
-    new URL('dispatch-browser-report.json', logs),
+    new URL(
+      driverMode ? 'driver-mobile-browser-report.json' : 'dispatch-browser-report.json',
+      logs,
+    ),
     `${JSON.stringify(report, null, 2)}\n`,
   );
   console.log(JSON.stringify(report, null, 2));

@@ -24,6 +24,18 @@ export function allowedBrowserUrl(input) {
     !url.password
   );
 }
+/** Mobile scenario adds only the dedicated local driver origin. @param {string} input */
+export function allowedDriverBrowserUrl(input) {
+  if (allowedBrowserUrl(input)) return true;
+  const url = new URL(input);
+  return (
+    ['http:', 'ws:'].includes(url.protocol) &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+    url.port === '5177' &&
+    !url.username &&
+    !url.password
+  );
+}
 /**
  * @param {string | undefined} slug
  * @param {{synthetic?: boolean, slug?: string, locationId?: string}} manifest
