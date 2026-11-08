@@ -12,43 +12,6 @@ normal loc_main hub restored after the synthetic run. Resume M6 remaining specs
 from PROGRESS. Earlier paragraphs saying cash awaits Q-18/H-PAY are historical;
 Q-18/Q-35/Q-36 are answered. Actual provider/shop activation remains gated.
 
-**Latest owner answers, 2026-11-08:** Q-18/Q-35 are now answered. $20 bank,
-cash tips retained, manager-confirmed card-tip cash payout and cash/receipt handoff;
-company trucks, fuel and insurance (drivers added to policy), so no normal mileage
-reimbursement. Failed stops may be reported by drivers, resolved only by manager
-retry/cancel, and must be resolved before run closure. T08d now implements this
-approved exception flow (backend fe0a209, paper correction07618f3, UI/live verified;
-see milestones/M5-T08d-verification.md). DRIVER_SETTLEMENT.md records the chosen cash design.
-Earlier checkpoint references below to unanswered Q-18/Q-35 are historical;
-payment implementation still follows H-PAY review. PROGRESS is authoritative.
-
-**Resumed:** T08d UI shipped b559bdb. Owner approved Q-36: commit T10a and build
-the shared money ledger before completing settlement, continuing implementation
-and commits without repeated scope/payment approvals for this work. See PROGRESS
-for exact state. T10a payments22/type/lint and independent review passed. No live
-shop, actual Stripe/provider operation, spending or real-data action is implied.
-Normal hub loc_main restored, migration0808 applied; stale-hub check before live work.
-
-**Resumed by the owner, 2026-11-08.** M5-T02 is complete: attachment/isolation
-c456e67, UI100b1ad, live acceptance/runner bbbe92f. Reuse the committed Playwright
-runner with installed Edge; no Firefox restoration is needed. T03a geocoding/cache
-foundation shipped aeef520; T03b actual provider waits for Q-34. T04a history/repeat
-preview shipped a046c1c after exact-timestamp pagination regression/review. T04b1
-confirmation and atomic terminal recovery shipped9f8f4f7. T04b2 UI/live verification
-shipped6d63369; T05 delivery software shipped5ec19d5 (foundation9a32a72, preview16aa4ba,
-unpriceable drafts aeb4752, authoritative integration f3936b6). T06 caller-ID software
-shipped c7e0ed2/c3cddc9; real phone adapter remains Q-12. T07 driver shifts shipped
-983e0d9/25ec3b7 with live lost-reply recovery. T08 grouped dispatch foundation shipped
-5d9bc49/d30c013; API29ae129, board4316573 and mobile driver4f34652 live-verified.
-T12 three-driver simulation shipped b588c6b. Available M5 operational scope is
-self-reviewed in milestones/M5-acceptance.md; cash collection/settlement remain
-H-PAY/Q-18 and block the M6 prerequisite. Owner-requested optional Ollama workflow
-shipped e50db00; see runbooks/local-model-helper.md. PROGRESS has the exact state.
-Docker Postgres and normal hub loc_main are running, with POS5173/driver5177.
-Inventory and stop stale hubs before the next realtime check.
-Customer/geocode/history/caller/driver/dispatch migrations through2026110808 are applied to cassidys_dev. Only synthetic
-DEV fixtures; no real import.
-
 ---
 
 ## 1. Read these first, in this order
@@ -118,7 +81,7 @@ offline queued attachment changes and durable profile-save retries. History and
 current-price repeat review also work, including lost confirmation replies/reload.
 Delivery eligibility, caller simulator, driver shifts, grouped dispatch and a
 hub-connected mobile driver screen now work with synthetic data. Cash collection
-and settlement remain M5-T09b/T10/H-PAY; payments in M6, AI phone M7, online M8.
+and settlement now work through3769498; actual card-provider work remains M6, AI phone M7, online M8.
 
 ## 3. How to work here (the rules that bit us)
 
@@ -167,17 +130,15 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 1. **Build resumed by owner after skill approval.** Approved adaptations are committed;
    preserve existing project instructions as authoritative.
-2. **M5 operational checkpoint; next settlement dependency:** T04 pagination/repeat,
-   T05 eligibility, T06 caller software, T07 shifts, T08 dispatch, T09a mobile app and
-   T12 simulation are complete. Read milestones/M5-acceptance.md. T09b/T10 require
-   Q-18/H-PAY; M6 explicitly depends on T10. Do not invent cash or reimbursement
-   policy or silently reorder milestones. Q-35 failed-delivery exceptions need the
-   owner's transition choice. Real phone Q-12, geocoder Q-34, areas/fees Q-06 and
-   actual export/import M0-T06/H-DATA remain gated. Reuse tests/e2e smoke:customers,
-   smoke:dispatch and smoke:driver; the latter two use the isolated synthetic
-   dispatch manifest and KDS-only routing. Restore normal hub location afterward.
-   Migrations through2026110807 applied. Owner's Q-33 morning-paper decisions remain
-   settled; reuse committed benches rather than regenerating tools.
+2. **M5 cash software complete; M6 foundation next.** Q-18/Q-35/Q-36 are answered.
+   Cash screens/live shipped3769498; M5 acceptance22b04a5. M6 specifications and
+   provider-neutral port/fake are prepared on disk; follow PROGRESS for review,
+   exact uncommitted paths and the separate provider H-PAY gate. Owner requested
+   efficiency review is documented in runbooks/efficiency-review-2026-11-08.md;
+   resume after it, not a permanent pause. Real phone Q-12, geocoder Q-34, areas
+   Q-06 and export/import M0-T06/H-DATA remain gated. Reuse smoke:cash and existing
+   dispatch/customer runners. Dev migrations through0815 applied; synthetic
+   history retained. Restore loc_main after browser work; inventory stale hubs.
 3. **M4-T05** waits for Q-08 hardware inventory. T06 routing is implemented but no
    addresses or actual routing were seeded (Q-16). Read database/hardware READMEs for
    UNKNOWN outcomes, status opt-in and Windows helper setup. TCP cannot prove
@@ -235,7 +196,7 @@ Q-31 a topping on both halves (1.55 + 1.55 vs 3.10), Q-32 combos and deals.
 > for narrow, file-scoped work you integrate and commit yourself. Keep progress on disk at
 > every step: context fills up. Skill adaptations were approved and the build resumed.
 > The owner resumed on 2026-11-08; continue the next unblocked task from PROGRESS.
-> M5 available operational scope is reviewed; T09b/T10 awaits Q-18/H-PAY before M6.
+> M5 operational/cash software is reviewed; continue the M6 checkpoint in PROGRESS.
 > Read current PROGRESS for gated branches and the exact resume point. Leave
 > `docs/CassidysPOSDebugReview` for the M10 hardening phase. Before any realtime test, kill
 > stale hub processes (see HANDOFF §4). When you finish a task, say in plain language what

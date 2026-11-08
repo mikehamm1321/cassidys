@@ -175,6 +175,9 @@ Mostly **L** + owner (live operations). W: training material drafts (`docs/train
 - Prettier runs on save paths after every write; exact-string edits must target formatted text, or use formatting-tolerant regex replacements.
 - Fixture workers compute by hand and report engine disagreements; three of four cards found something real (one engine bug, one data bug, several spec ambiguities). Keep that rule.
 - Keep PROGRESS checkpoints compact and current: committed hashes, uncommitted paths, latest evidence, next action and blockers. Correct stale HANDOFF next steps instead of creating a second tracker. Preserve enough evidence to resume without repeating completed research.
+- For long historical trackers, search headings first (for example `rg -n '^### ' docs/PROGRESS.md`), then read only the needed entry. Use `rg -l` when only filenames are needed, and `-m`/`--max-columns` on broad discovery searches. If output truncates, narrow the query; do not increase the budget by default. Avoid speculative file paths: one scoped `rg --files` is cheaper than several failed reads.
+- Finish scoped checks and incorporate reviewer findings before the final full gate. While review runs, prepare documentation or inspect the diff; do not start the expensive gate early unless that overlap resolves a specific risk. New code after a green gate requires renewed validation; never reuse stale evidence.
+- Review authorization at task selection. A cash-work approval is not automatically provider activation approval. Prepare a bounded reviewable result before a new gate, but do not build a large gated branch or repeatedly ask about already-approved work.
 
 ## 7. Running helpers on one Windows machine
 
