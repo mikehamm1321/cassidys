@@ -425,6 +425,37 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  delivery_runs: {
+    id: string;
+    location_id: string;
+    shift_id: string;
+    employee_id: string;
+    version: number;
+    status: 'DEPARTED' | 'RETURNED';
+    departed_at: Timestamp;
+    returned_at: Timestamp | null;
+  };
+  delivery_run_stops: {
+    location_id: string;
+    run_id: string;
+    order_id: string;
+    position: number;
+    delivered_at: Timestamp | null;
+    active: boolean;
+  };
+  delivery_events: {
+    id: string;
+    location_id: string;
+    run_id: string;
+    version: number;
+    command_key: string;
+    command_hash: string;
+    event_type: 'DEPART' | 'DELIVER' | 'RETURN';
+    recorded_at: Timestamp;
+    device_id: string;
+    employee_id: string;
+    snapshot: JsonColumn;
+  };
   driver_shifts: {
     id: string;
     location_id: string;

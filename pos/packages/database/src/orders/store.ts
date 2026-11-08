@@ -27,6 +27,9 @@ export class OrderNotFoundError extends Error {
 export class OrderCustomerConflictError extends Error {
   override readonly name = 'OrderCustomerConflictError';
 }
+export class OrderDispatchConflictError extends Error {
+  override readonly name = 'OrderDispatchConflictError';
+}
 
 export class OrderRevisionConflictError extends Error {
   override readonly name = 'OrderRevisionConflictError';
@@ -54,6 +57,8 @@ export interface OrderWrite {
 }
 
 export interface ReviseOptions {
+  /** Internal dispatch transaction only: assigned fulfillment changes use the run commands. */
+  dispatchRunId?: string;
   /** Give the order its display number for this business date (YYYY-MM-DD) if it has none yet. */
   allocateDisplayNumber?: { businessDate: string };
 }
@@ -140,7 +145,7 @@ export class OrderStore {
     }
     const current = await trx
       .selectFrom('orders')
-      .select(['revision'])
+      .select(['revision', 'fulfillment_status'])
       .where('id', '=', orderId)
       .where('location_id', '=', write.snapshot.locationId)
       .forUpdate()
@@ -148,6 +153,21 @@ export class OrderStore {
     if (current === undefined) throw new OrderNotFoundError(orderId);
     if (current.revision !== expectedRevision) {
       throw new OrderRevisionConflictError(orderId, expectedRevision, current.revision);
+    }
+    // Completing a settled, delivered stop does not release or alter its run assignment.
+    const completingDelivered =
+      current.fulfillment_status === 'DELIVERED' &&
+      write.snapshot.fulfillmentStatus === 'COMPLETED';
+    if (current.fulfillment_status !== write.snapshot.fulfillmentStatus && !completingDelivered) {
+      const assignment = await trx
+        .selectFrom('delivery_run_stops')
+        .select('run_id')
+        .where('location_id', '=', write.snapshot.locationId)
+        .where('order_id', '=', orderId)
+        .where('active', '=', true)
+        .executeTakeFirst();
+      if (assignment && assignment.run_id !== options.dispatchRunId)
+        throw new OrderDispatchConflictError('Use the assigned run to change delivery fulfillment');
     }
     let effective = write;
     const allocate = options.allocateDisplayNumber;

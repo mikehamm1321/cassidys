@@ -1,0 +1,330 @@
+import { createHash } from 'node:crypto';
+import {
+  DeliveryRunSchema,
+  DispatchCommandSchema,
+  OrderSnapshotSchema,
+  type DispatchCommand,
+  type OrderEventBody,
+  type OrderSnapshot,
+} from '@cassidys/contracts';
+import { applyOrderEvents, type Clock, type IdGen } from '@cassidys/domain';
+import type { Transaction } from 'kysely';
+import type { Db } from '../db';
+import type { Database } from '../schema';
+import { OrderStore } from '../orders/store';
+import { OutboxQueue } from '../outbox/queue';
+
+const messages = {
+  NOT_FOUND: 'Delivery run not found',
+  FORBIDDEN: 'You cannot manage this driver’s run',
+  KEY_REUSED: 'Dispatch key already used with different content',
+  CONFLICT: 'Run changed; reload before trying again',
+  SHIFT_CHANGED: 'Driver shift changed; reload before trying again',
+  DRIVER_UNAVAILABLE: 'Choose an active, available driver shift',
+  DRIVER_BUSY: 'This driver is already on a run',
+  ORDER_CHANGED: 'An order changed; review the group again',
+  ORDER_ASSIGNED: 'An order is already assigned to a run',
+  ORDER_NOT_READY: 'Choose ready delivery orders',
+  STOP_DELIVERED: 'This stop is already delivered',
+  UNDELIVERED_STOPS:
+    'Confirm each stop’s delivery before returning; unresolved stops need manager attention',
+} as const;
+export class DispatchError extends Error {
+  constructor(readonly kind: keyof typeof messages) {
+    super(messages[kind]);
+  }
+}
+type Executor = Db | Transaction<Database>;
+async function readRun(db: Executor, locationId: string, id: string) {
+  const row = await db
+    .selectFrom('delivery_runs')
+    .selectAll()
+    .where('location_id', '=', locationId)
+    .where('id', '=', id)
+    .executeTakeFirst();
+  if (!row) return undefined;
+  const stops = await db
+    .selectFrom('delivery_run_stops')
+    .selectAll()
+    .where('location_id', '=', locationId)
+    .where('run_id', '=', id)
+    .orderBy('position')
+    .execute();
+  return DeliveryRunSchema.parse({
+    id: row.id,
+    locationId: row.location_id,
+    shiftId: row.shift_id,
+    employeeId: row.employee_id,
+    version: row.version,
+    status: row.status,
+    departedAt: row.departed_at.toISOString(),
+    returnedAt: row.returned_at?.toISOString() ?? null,
+    stops: stops.map((s) => ({
+      orderId: s.order_id,
+      position: s.position,
+      deliveredAt: s.delivered_at?.toISOString() ?? null,
+    })),
+  });
+}
+export class DispatchStore {
+  private readonly orders: OrderStore;
+  constructor(
+    private readonly db: Db,
+    private readonly clock: Clock,
+    private readonly ids: IdGen,
+  ) {
+    this.orders = new OrderStore(db, clock, ids);
+  }
+  get(locationId: string, id: string) {
+    // Both run version and stop timestamps must describe the same committed snapshot.
+    return this.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .execute((trx) => readRun(trx, locationId, id));
+  }
+  async execute(
+    locationId: string,
+    raw: DispatchCommand,
+    context: { actor: { deviceId: string; employeeId: string }; key: string; canManage: boolean },
+  ) {
+    const command = DispatchCommandSchema.parse(raw);
+    if (command.type === 'DEPART' && !context.canManage) throw new DispatchError('FORBIDDEN');
+    const hash = createHash('sha256')
+      .update(JSON.stringify({ command, actor: context.actor }))
+      .digest('hex');
+    // Run membership is immutable. Read IDs first, then lock every order before location/shift.
+    const initial =
+      command.type === 'DEPART' ? undefined : await this.get(locationId, command.runId);
+    if (command.type !== 'DEPART' && !initial) throw new DispatchError('NOT_FOUND');
+    const orderIds = (
+      command.type === 'DEPART'
+        ? command.stops.map((s) => s.orderId)
+        : (initial?.stops.map((s) => s.orderId) ?? [])
+    ).sort();
+    return this.db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('orders')
+        .select('id')
+        .where('location_id', '=', locationId)
+        .where('id', 'in', orderIds)
+        .orderBy('id')
+        .forUpdate()
+        .execute();
+      await trx
+        .selectFrom('locations')
+        .select('id')
+        .where('id', '=', locationId)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      const current = await readRun(trx, locationId, command.runId);
+      if (command.type !== 'DEPART' && !current) throw new DispatchError('NOT_FOUND');
+      if (!context.canManage && current?.employeeId !== context.actor.employeeId)
+        throw new DispatchError('FORBIDDEN');
+      const prior = await trx
+        .selectFrom('delivery_events')
+        .select(['command_hash', 'run_id', 'version'])
+        .where('location_id', '=', locationId)
+        .where('command_key', '=', context.key)
+        .executeTakeFirst();
+      if (prior) {
+        if (prior.command_hash !== hash) throw new DispatchError('KEY_REUSED');
+        return { runId: prior.run_id, version: prior.version };
+      }
+      const now = this.clock.now();
+      const loadOrder = async (id: string) => {
+        const row = await trx
+          .selectFrom('orders as o')
+          .innerJoin('order_revisions as r', (join) =>
+            join.onRef('r.order_id', '=', 'o.id').onRef('r.revision', '=', 'o.revision'),
+          )
+          .select('r.snapshot')
+          .where('o.id', '=', id)
+          .where('o.location_id', '=', locationId)
+          .executeTakeFirst();
+        if (!row) throw new DispatchError('ORDER_CHANGED');
+        return OrderSnapshotSchema.parse(row.snapshot);
+      };
+      const revise = async (
+        order: OrderSnapshot,
+        type: 'OrderOutForDelivery' | 'OrderDelivered',
+      ) => {
+        const events: OrderEventBody[] = [{ type }];
+        const state = applyOrderEvents(
+          {
+            channel: order.channel,
+            fulfillment: order.fulfillment,
+            cart: order.cart,
+            fulfillmentStatus: order.fulfillmentStatus,
+            paymentStatus: order.paymentStatus,
+          },
+          events,
+        );
+        await this.orders.reviseInTransaction(
+          trx,
+          order.id,
+          order.revision,
+          {
+            snapshot: {
+              ...order,
+              fulfillmentStatus: state.fulfillmentStatus,
+              revision: order.revision + 1,
+              updatedAt: now.toISOString(),
+            },
+            events,
+            actor: context.actor,
+            occurredAt: now,
+          },
+          { dispatchRunId: command.runId },
+        );
+      };
+      let version: number;
+      if (command.type === 'DEPART') {
+        if (current) throw new DispatchError('CONFLICT');
+        const shift = await trx
+          .selectFrom('driver_shifts')
+          .selectAll()
+          .where('location_id', '=', locationId)
+          .where('id', '=', command.shiftId)
+          .forUpdate()
+          .executeTakeFirst();
+        if (shift?.status !== 'OPEN' || shift.availability !== 'AVAILABLE')
+          throw new DispatchError('DRIVER_UNAVAILABLE');
+        if (shift.version !== command.expectedShiftVersion)
+          throw new DispatchError('SHIFT_CHANGED');
+        const employee = await trx
+          .selectFrom('employees')
+          .select(['active', 'role_id'])
+          .where('location_id', '=', locationId)
+          .where('id', '=', shift.employee_id)
+          .forShare()
+          .executeTakeFirst();
+        if (!employee?.active || employee.role_id !== 'DRIVER')
+          throw new DispatchError('DRIVER_UNAVAILABLE');
+        const active = await trx
+          .selectFrom('delivery_runs')
+          .select('id')
+          .where('location_id', '=', locationId)
+          .where('employee_id', '=', shift.employee_id)
+          .where('status', '=', 'DEPARTED')
+          .executeTakeFirst();
+        if (active) throw new DispatchError('DRIVER_BUSY');
+        const assigned = await trx
+          .selectFrom('delivery_run_stops')
+          .select('order_id')
+          .where('location_id', '=', locationId)
+          .where('order_id', 'in', orderIds)
+          .where('active', '=', true)
+          .executeTakeFirst();
+        if (assigned) throw new DispatchError('ORDER_ASSIGNED');
+        const group: OrderSnapshot[] = [];
+        for (const stop of command.stops) {
+          const order = await loadOrder(stop.orderId);
+          if (order.revision !== stop.expectedRevision) throw new DispatchError('ORDER_CHANGED');
+          if (
+            order.fulfillmentStatus !== 'READY' ||
+            order.fulfillment.type !== 'DELIVERY' ||
+            !order.quote.ok
+          )
+            throw new DispatchError('ORDER_NOT_READY');
+          group.push(order);
+        }
+        version = 1;
+        await trx
+          .insertInto('delivery_runs')
+          .values({
+            id: command.runId,
+            location_id: locationId,
+            shift_id: shift.id,
+            employee_id: shift.employee_id,
+            version,
+            status: 'DEPARTED',
+            departed_at: now,
+            returned_at: null,
+          })
+          .execute();
+        await trx
+          .insertInto('delivery_run_stops')
+          .values(
+            group.map((order, i) => ({
+              location_id: locationId,
+              run_id: command.runId,
+              order_id: order.id,
+              position: i + 1,
+              delivered_at: null,
+              active: true,
+            })),
+          )
+          .execute();
+        for (const order of group) await revise(order, 'OrderOutForDelivery');
+      } else {
+        if (!current) throw new DispatchError('NOT_FOUND');
+        if (current.status !== 'DEPARTED' || current.version !== command.expectedVersion)
+          throw new DispatchError('CONFLICT');
+        version = current.version + 1;
+        if (command.type === 'DELIVER') {
+          const stop = current.stops.find((s) => s.orderId === command.orderId);
+          if (!stop) throw new DispatchError('NOT_FOUND');
+          if (stop.deliveredAt) throw new DispatchError('STOP_DELIVERED');
+          const order = await loadOrder(command.orderId);
+          if (
+            order.revision !== command.expectedRevision ||
+            order.fulfillmentStatus !== 'OUT_FOR_DELIVERY'
+          )
+            throw new DispatchError('ORDER_CHANGED');
+          await revise(order, 'OrderDelivered');
+          await trx
+            .updateTable('delivery_run_stops')
+            .set({ delivered_at: now })
+            .where('run_id', '=', command.runId)
+            .where('order_id', '=', command.orderId)
+            .execute();
+          await trx
+            .updateTable('delivery_runs')
+            .set({ version })
+            .where('id', '=', command.runId)
+            .execute();
+        } else {
+          if (current.stops.some((s) => !s.deliveredAt))
+            throw new DispatchError('UNDELIVERED_STOPS');
+          await trx
+            .updateTable('delivery_run_stops')
+            .set({ active: false })
+            .where('run_id', '=', command.runId)
+            .execute();
+          await trx
+            .updateTable('delivery_runs')
+            .set({ version, status: 'RETURNED', returned_at: now })
+            .where('id', '=', command.runId)
+            .execute();
+        }
+      }
+      const snapshot = await readRun(trx, locationId, command.runId);
+      await trx
+        .insertInto('delivery_events')
+        .values({
+          id: this.ids.next(),
+          location_id: locationId,
+          run_id: command.runId,
+          version,
+          command_key: context.key,
+          command_hash: hash,
+          event_type: command.type,
+          recorded_at: now,
+          device_id: context.actor.deviceId,
+          employee_id: context.actor.employeeId,
+          snapshot: JSON.stringify(snapshot),
+        })
+        .execute();
+      const result = { runId: command.runId, version };
+      await OutboxQueue.enqueue(trx, {
+        id: this.ids.next(),
+        locationId,
+        topic: `dispatch.${locationId}`,
+        eventType: 'dispatch.changed',
+        payload: result,
+        availableAt: now,
+      });
+      return result;
+    });
+  }
+}

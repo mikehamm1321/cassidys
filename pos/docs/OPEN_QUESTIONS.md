@@ -47,6 +47,18 @@ N-topping tiers, which the owner's answer says Cassidy's does not use. The earli
 Q-03 cheaper-half topping question is superseded by the owner's per-section/MAX_SECTION
 answer above, with the remaining split-pricing confirmation tracked in Q-31.
 
+## Q-35 — Undelivered stops (open; dispatch exception workflow)
+
+When a driver returns with an undelivered order, should a manager put it back on
+the ready board for another attempt, cancel it, or choose between those outcomes?
+Recommendation: a manager records the reason and chooses retry versus cancellation;
+any refund remains a separate payment action. No owner answer yet (2026-11-08).
+The blueprint currently has no return-to-READY or cancellation arrow from
+OUT_FOR_DELIVERY. Normal dispatch return therefore requires explicitly delivered
+stops; an unresolved stop stays visible and blocks return, without inventing a
+delivery or payment. Exception transitions wait for owner scope approval before
+implementation; resolve before live-shop delivery acceptance.
+
 ## Q-34 — Address lookup provider (open; M5-T03b)
 
 Which service may receive customer address fields, under what privacy/storage

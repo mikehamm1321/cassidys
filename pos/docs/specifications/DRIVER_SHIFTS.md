@@ -23,8 +23,10 @@ availability and close. Changes require the expected version and a durable comma
 key, append a shift event and queue an ID/version-only dispatch notification in the
 same transaction. Old command retries replay their original acknowledgement even
 after later changes; changed content under one key conflicts. Closed shifts cannot
-be edited. Closing is not settlement; bank/event history remains intact. T08 must
-add the active-run close/availability guards when runs exist, before dispatch ships.
+be edited. Closing is not settlement; bank/event history remains intact. T08b1
+blocks close and availability commands while a DEPARTED delivery run exists;
+return the run before changing the shift. An old accepted command may still replay
+its original acknowledgement without changing the current shift.
 
 Store command lock order: location then shift/employee. Source keys are scoped to
 staff/device at the API boundary. Shared roster is bounded with explicit truncation,

@@ -1,6 +1,7 @@
 export {
   OrderNotFoundError,
   OrderCustomerConflictError,
+  OrderDispatchConflictError,
   OrderRevisionConflictError,
   OrderStore,
   ordersTopic,

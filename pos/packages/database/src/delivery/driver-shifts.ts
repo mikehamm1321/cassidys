@@ -20,6 +20,7 @@ export class DriverShiftError extends Error {
       | 'KEY_REUSED'
       | 'CONFLICT'
       | 'ALREADY_OPEN'
+      | 'ACTIVE_RUN'
       | 'DRIVER_UNAVAILABLE'
       | 'CLOSED',
   ) {
@@ -30,6 +31,7 @@ export class DriverShiftError extends Error {
         KEY_REUSED: 'Shift command key already used with different content',
         CONFLICT: 'Driver shift changed; reload before trying again',
         ALREADY_OPEN: 'This driver already has an open shift',
+        ACTIVE_RUN: 'Return the active delivery run before changing this shift',
         DRIVER_UNAVAILABLE: 'Choose an active driver at this location',
         CLOSED: 'This driver shift is closed',
       }[kind],
@@ -146,6 +148,14 @@ export class DriverShiftStore {
         if (!row) throw new DriverShiftError('NOT_FOUND');
         if (row.status === 'CLOSED') throw new DriverShiftError('CLOSED');
         if (row.version !== command.expectedVersion) throw new DriverShiftError('CONFLICT');
+        const activeRun = await trx
+          .selectFrom('delivery_runs')
+          .select('id')
+          .where('location_id', '=', locationId)
+          .where('shift_id', '=', row.id)
+          .where('status', '=', 'DEPARTED')
+          .executeTakeFirst();
+        if (activeRun) throw new DriverShiftError('ACTIVE_RUN');
       }
       const employee = await trx
         .selectFrom('employees')

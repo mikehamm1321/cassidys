@@ -26,6 +26,7 @@ import {
 import {
   OrderNotFoundError,
   OrderCustomerConflictError,
+  OrderDispatchConflictError,
   OrderRevisionConflictError,
   ProductionRoutingError,
   type ListOrdersOptions,
@@ -515,6 +516,11 @@ export class OrderService {
       );
     } catch (error) {
       if (error instanceof OrderCustomerConflictError) throw customerChanged();
+      if (error instanceof OrderDispatchConflictError)
+        throw ApiError.conflict(
+          'ORDER_ASSIGNED_TO_RUN',
+          'Use the assigned delivery run to change fulfillment',
+        );
       if (error instanceof OrderRevisionConflictError) {
         throw conflict(current.id, error.expectedRevision, error.actualRevision);
       }
