@@ -34,6 +34,8 @@ export interface RealtimeClientOptions {
   backoffMs?: { initial: number; max: number };
   /** Called when the client must refetch a topic's state over REST. */
   onResync?: (topic: Topic, reason: ResyncReason) => void;
+  /** The server has installed this subscription; REST recovery now closes the startup gap. */
+  onSubscribed?: (topic: Topic) => void;
   onStatus?: (status: ClientStatus) => void;
   onError?: (error: { code: string; message: string }) => void;
 }
@@ -198,6 +200,7 @@ export class RealtimeClient {
           state.position = { epoch: msg.epoch, seq: msg.seq };
           this.options.onResync?.(msg.topic, 'epoch_changed');
         }
+        this.options.onSubscribed?.(msg.topic);
         return;
       }
       case 'event': {

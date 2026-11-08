@@ -21,6 +21,7 @@ import { ReasonSheet } from './ReasonSheet';
 import { Ticket } from './Ticket';
 import { DeliverySheet } from './DeliverySheet';
 import { CustomerSheet } from '../customers/CustomerSheet';
+import type { CallerReviewRequest } from '../customers/CallerInbox';
 import { OrderHistorySheet } from '../customers/OrderHistorySheet';
 import { menuView, priceRange } from './menuView';
 import { newLineId } from './lineId';
@@ -39,6 +40,8 @@ export interface OrderEntryScreenProps {
   client: OrderClient;
   buildPizza?: BuildPizza | undefined;
   customerAccess?: { employeeId: string; deviceId: string; canEdit: boolean } | undefined;
+  callerReview?: CallerReviewRequest | undefined;
+  onCallerReviewed?: (() => void) | undefined;
   /** Every accepted or queued change (and every reload after a conflict) arrives here. */
   onOrderChanged: (order: LocalOrder) => void;
   /** The order was sent: to the kitchen, or into the queue when the hub is away. */
@@ -55,7 +58,7 @@ type SheetState =
   | { kind: 'confirm-discard' }
   | { kind: 'cancel' }
   | { kind: 'note' }
-  | { kind: 'customer' }
+  | { kind: 'customer'; initialCustomerId?: string | undefined; initialPhone?: string | undefined }
   | { kind: 'history' }
   | { kind: 'delivery' }
   | null;
@@ -91,6 +94,8 @@ export function OrderEntryScreen({
   client,
   buildPizza,
   customerAccess,
+  callerReview,
+  onCallerReviewed,
   onOrderChanged,
   onSent,
   onDone,
@@ -105,6 +110,23 @@ export function OrderEntryScreen({
   const [busy, setBusy] = useState(false);
   const [building, setBuilding] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const reviewedCall = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (
+      !callerReview ||
+      !customerAccess ||
+      callerReview.orderId !== order.id ||
+      reviewedCall.current === callerReview.nonce
+    )
+      return;
+    reviewedCall.current = callerReview.nonce;
+    setSheet({
+      kind: 'customer',
+      initialCustomerId: callerReview.customerId,
+      initialPhone: callerReview.phone,
+    });
+    onCallerReviewed?.();
+  }, [callerReview, customerAccess, order.id, onCallerReviewed]);
   const digits = useRef({ value: '', at: 0 });
   const mounted = useRef(true);
   useEffect(() => {
@@ -306,7 +328,13 @@ export function OrderEntryScreen({
       const reserved =
         CATEGORY_KEYS.includes(event.key) ||
         ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's');
-      if (sheet !== null || override !== null || building || busy) {
+      if (
+        sheet !== null ||
+        override !== null ||
+        building ||
+        busy ||
+        document.querySelector('[role="dialog"], dialog[open]')
+      ) {
         if (reserved) event.preventDefault();
         return;
       }
@@ -517,6 +545,8 @@ export function OrderEntryScreen({
         <CustomerSheet
           {...customerAccess}
           attached={order.snapshot?.customer}
+          initialCustomerId={sheet.initialCustomerId}
+          initialPhone={sheet.initialPhone}
           onClose={() => {
             setSheet(null);
           }}

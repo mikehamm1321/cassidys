@@ -23,6 +23,7 @@ import { PizzaBuilder } from '../builder';
 import { OrderEntryScreen } from '../order/OrderEntryScreen';
 import { OrdersBoard } from '../board/OrdersBoard';
 import { PrintManager } from '../printing/PrintManager';
+import { CallerInbox, type CallerReviewRequest } from '../customers/CallerInbox';
 import { createDrainer, memoryOutbox, openOutbox } from '../outbox';
 import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
 import { createOrderClient, deliver, localFromSnapshot } from '../sync';
@@ -58,6 +59,7 @@ export function Shell({ outbox }: ShellProps) {
   const toast = useToast();
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [session, setSession] = useState<StaffSession | null>(null);
+  const [callerReview, setCallerReview] = useState<CallerReviewRequest>();
   const [location, setLocation] = useState<{ id: string; name: string } | undefined>(undefined);
   const [menu, setMenu] = useState<MenuDocument | undefined>(undefined);
   const [menuError, setMenuError] = useState<string | undefined>(undefined);
@@ -173,6 +175,7 @@ export function Shell({ outbox }: ShellProps) {
 
   const toLogin = useCallback((notice?: string) => {
     setSession(null);
+    setCallerReview(undefined);
     setScreen(notice === undefined ? { kind: 'login' } : { kind: 'login', notice });
   }, []);
 
@@ -340,6 +343,7 @@ export function Shell({ outbox }: ShellProps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'F9') return;
+      if (document.querySelector('[role="dialog"], dialog[open]')) return;
       const current = screenRef.current;
       if (current.kind === 'orderType') {
         event.preventDefault();
@@ -484,6 +488,10 @@ export function Shell({ outbox }: ShellProps) {
           menu={menu}
           client={client}
           buildPizza={buildPizza}
+          callerReview={callerReview}
+          onCallerReviewed={() => {
+            setCallerReview(undefined);
+          }}
           customerAccess={
             session?.permissions.includes('CUSTOMER_VIEW')
               ? {
@@ -552,6 +560,24 @@ export function Shell({ outbox }: ShellProps) {
           onRemoveOrder={(orderId) => {
             void store?.removeOrder(orderId).then(() => refreshQueue());
           }}
+        />
+      )}
+      {session?.permissions.includes('CUSTOMER_VIEW') && location && (
+        <CallerInbox
+          key={session.sessionId}
+          locationId={location.id}
+          disabled={builder !== null}
+          onChoose={
+            screen.kind === 'order' && !builder && session.permissions.includes('ORDER_EDIT')
+              ? (choice) => {
+                  setCallerReview({
+                    ...choice,
+                    orderId: screen.order.id,
+                    nonce: crypto.randomUUID(),
+                  });
+                }
+              : undefined
+          }
         />
       )}
       <main className="pos-main">{body}</main>

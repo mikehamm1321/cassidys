@@ -49,9 +49,25 @@ the losing transaction then compares canonical content. Inbox and outbox writes
 commit together. Immediate permission revocation is verified: the former role-map
 cache was removed so each staff request consults the small local role table.
 
-## POS plan
+## POS behavior
 
 Show incoming-call customer matches without interrupting pizza building or changing
 the open ticket. Staff explicitly open the customer picker and select whom to use.
 Recover recent calls over REST after reconnect. Actual caller-ID/provider behavior
 remains unverified until T06c; simulated end-to-end browser verification is T06b.
+
+The incoming-calls button is permission-scoped and session-owned. A new event only
+updates the notice; it never steals focus. Pizza building keeps its full-screen
+editor and the caller review button is disabled until it closes. A call's shared
+number matches each offer an explicit Review action, then CustomerSheet requires
+Use this customer. The calling phone is preselected when present. Unknown numbers
+seed lookup/new-profile fields; they never open the ticket's previously attached
+guest. Customer selection uses the existing event/outbox/idempotency path. Without
+an open editable ticket, calls can be read but attachment controls are disabled.
+
+Recent calls reload on connection, subscription acknowledgement, sequence resync
+and incoming notifications. The acknowledgement refresh closes the first-subscribe
+gap. Local timers expire notices without REST polling that would extend staff idle
+sessions. Sign-out unmounts the feed; denied reads purge cached caller data even
+when the dialog has already closed, and invalidate older pending list/detail replies.
+Open global dialogs block order/category/quantity shortcuts and F9 navigation.

@@ -30,6 +30,22 @@ body {
   color: #fff;
   font-weight: 600;
 }
+.pos-caller-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-md);
+  padding: 4px var(--ui-space-md);
+  flex-wrap: wrap;
+}
+.pos-caller-notice button,
+.pos-call-list button {
+  min-height: 56px;
+}
+.pos-call-list {
+  display: grid;
+  gap: var(--ui-space-sm);
+  margin: var(--ui-space-md) 0;
+}
 
 .pos-main {
   flex: 1 1 auto;

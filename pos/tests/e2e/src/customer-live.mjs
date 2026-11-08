@@ -10,6 +10,7 @@ import { chromium } from 'playwright-core';
 import { assertLocalDev, allowedBrowserUrl } from './live-guard.mjs';
 import { checkHistory } from './history-live.mjs';
 import { checkUnpricedDelivery } from './unpriced-live.mjs';
+import { checkCallerId } from './caller-live.mjs';
 
 assertLocalDev(process.env, process.argv.slice(2));
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -235,6 +236,7 @@ try {
     'Returning customer attached with two button taps at 1024x768; result target >=56px; no horizontal overflow',
   );
   await checkHistory({ page, context, headers, currentOrder, report, shot });
+  await checkCallerId({ page, context, headers, currentOrder, report, shot });
   assert.deepEqual(failures, []);
   report.completedAt = new Date().toISOString();
   report.result = 'PASS';

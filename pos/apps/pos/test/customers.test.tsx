@@ -78,6 +78,25 @@ const search = async () => {
   return screen.findByRole('button', { name: /Use Test Household/ });
 };
 describe('customer lookup and editing', () => {
+  it('keeps an unknown caller lookup separate from the ticket’s previously attached customer', async () => {
+    mount({
+      initialPhone: '+18315550199',
+      attached: { customerId: id, customerVersion: 1, name: 'Previous guest', flags: [] },
+    });
+    await waitFor(() => {
+      expect(searchCustomers).toHaveBeenCalled();
+    });
+    expect(getCustomer).not.toHaveBeenCalled();
+    expect(screen.getByLabelText<HTMLInputElement>('Phone lookup').value).toBe('+18315550199');
+  });
+  it('opens a caller match for review without attaching, and seeds an unknown phone lookup', async () => {
+    const view = mount({ initialCustomerId: id, initialPhone: '+18315550100' });
+    await screen.findByRole('button', { name: 'Use this customer' });
+    expect(view.onSelect).not.toHaveBeenCalled();
+    view.unmount();
+    mount({ initialPhone: '+18315550199' });
+    expect(screen.getByLabelText<HTMLInputElement>('Phone lookup').value).toBe('+18315550199');
+  });
   it('keeps textarea labels stable when saved private notes and delivery instructions are loaded', async () => {
     mount();
     await search();

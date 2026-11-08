@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { CartLine, OrderEditEvent, OrderSnapshot } from '@cassidys/contracts';
 import { QuoteOkSchema } from '@cassidys/contracts';
 import { cassidysMenu } from '@cassidys/testing';
-import { ToastProvider } from '@cassidys/ui';
+import { ToastProvider, Sheet } from '@cassidys/ui';
 import { OrderEntryScreen } from '../src/order/OrderEntryScreen';
 import { memoryOutbox } from '../src/outbox';
 import type { LocalOrder, OutboxStore } from '../src/outbox/types';
@@ -321,6 +321,43 @@ describe('customer attachment on the order screen', () => {
     fireEvent.change(input, { target: { value: '831' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Use Synthetic Guest' }));
   };
+  it('blocks order shortcuts while a shell-owned caller dialog is open', async () => {
+    routes();
+    const view = renderEntry({ customerAccess: access });
+    fireEvent.click(screen.getByRole('button', { name: /^Appetizers/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Bread Sticks/ }));
+    await waitFor(() => {
+      expect(hub.callsTo('POST', REVISE)).toHaveLength(1);
+    });
+    render(
+      <Sheet open title="Incoming calls" onClose={vi.fn()}>
+        <button>Review caller</button>
+      </Sheet>,
+    );
+    const button = screen.getByRole('button', { name: 'Review caller' });
+    fireEvent.keyDown(button, { key: '3' });
+    fireEvent.keyDown(button, { key: 's', ctrlKey: true });
+    expect(screen.getByLabelText('Next item quantity').textContent).toBe('1');
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+    expect(view.onSent).not.toHaveBeenCalled();
+  });
+  it('reviews an explicitly chosen caller before sending a normal idempotent customer event', async () => {
+    routes();
+    hub.on('POST', REVISE, { status: 200, body: { ...orders.snapshot, revision: 2, customer } });
+    renderEntry({
+      customerAccess: access,
+      callerReview: { orderId: ORDER_ID, nonce: 'review-1', customerId },
+    });
+    const confirm = await screen.findByRole('button', { name: 'Use this customer' });
+    expect(hub.callsTo('POST', REVISE)).toHaveLength(0);
+    fireEvent.click(confirm);
+    await screen.findByRole('button', { name: 'Customer: Synthetic Guest' });
+    expect(hub.callsTo('POST', REVISE)[0]?.body).toMatchObject({
+      expectedRevision: 1,
+      events: [{ type: 'CustomerSelected', selection: { customerId, customerVersion: 1 } }],
+    });
+    expect(hub.callsTo('POST', REVISE)[0]?.headers['idempotency-key']).toBeTruthy();
+  });
   it('attaches in two taps with hub confirmation, and customer-sheet keys never send or change quantity', async () => {
     routes();
     hub.on('POST', REVISE, { status: 200, body: { ...orders.snapshot, revision: 2, customer } });

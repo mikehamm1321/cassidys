@@ -19,6 +19,8 @@ export interface CustomerSheetProps {
   deviceId: string;
   canEdit: boolean;
   attached?: OrderCustomer | null | undefined;
+  initialCustomerId?: string | undefined;
+  initialPhone?: string | undefined;
   onSelect: (selection: CustomerSelection) => Promise<boolean>;
   onClose: () => void;
 }
@@ -34,6 +36,8 @@ export function CustomerSheet({
   deviceId,
   canEdit,
   attached,
+  initialCustomerId,
+  initialPhone,
   onSelect,
   onClose,
 }: CustomerSheetProps) {
@@ -47,7 +51,7 @@ export function CustomerSheet({
   });
   const [pending, setPending] = useState<CustomerCommand | undefined>(recovery.command);
   const [mode, setMode] = useState<'search' | 'profile' | 'edit'>('search');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(initialPhone ?? '');
   const [results, setResults] = useState<CustomerSearch | undefined>();
   const [searching, setSearching] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -87,14 +91,26 @@ export function CustomerSheet({
   function showProfile(value: Customer) {
     if (!active()) return;
     setProfile(value);
-    setPhoneId(chosenContact(value, 'phones'));
+    setPhoneId(
+      value.details.phones.find((entry) => entry.number === initialPhone)?.id ??
+        chosenContact(value, 'phones'),
+    );
     setAddressId(chosenContact(value, 'addresses'));
     setMode('profile');
     setDirty(false);
   }
   function edit(value?: Customer) {
     if (!active()) return;
-    setDraft(value ? structuredClone(value.details) : empty());
+    setDraft(
+      value
+        ? structuredClone(value.details)
+        : {
+            ...empty(),
+            phones: initialPhone
+              ? [{ id: crypto.randomUUID(), label: '', number: initialPhone, primary: true }]
+              : [],
+          },
+    );
     setEditingId(value?.id ?? crypto.randomUUID());
     setVersion(value?.version ?? 0);
     setMode('edit');
@@ -103,10 +119,11 @@ export function CustomerSheet({
     setDirty(false);
   }
   useEffect(() => {
-    if (!attached || recovery.command || recovery.failed) return;
+    const customerId = initialCustomerId ?? (initialPhone ? undefined : attached?.customerId);
+    if (!customerId || recovery.command || recovery.failed) return;
     let cancelled = false;
     setBusy(true);
-    void getCustomer(attached.customerId)
+    void getCustomer(customerId)
       .then((value) => {
         if (!cancelled) showProfile(value);
       })
@@ -119,7 +136,7 @@ export function CustomerSheet({
     return () => {
       cancelled = true;
     };
-  }, [attached?.customerId, recovery]);
+  }, [attached?.customerId, initialCustomerId, recovery]);
 
   useEffect(() => {
     if (mode !== 'search' || pending || recovery.failed) return;

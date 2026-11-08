@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MinimalWebSocket } from '@cassidys/realtime';
-import { openOrdersFeed } from '../src/api/realtime';
+import { openOrdersFeed, openCallsFeed } from '../src/api/realtime';
 import { FakeHub } from './fake-hub';
 
 /** Just enough of a WebSocket for the client: we drive messages by hand. */
@@ -51,6 +51,55 @@ afterEach(() => {
 });
 
 describe('orders feed (M3-T12 client)', () => {
+  it('recovers calls on socket open, notification and resync without treating payloads as customer data', async () => {
+    hub
+      .on('POST', '/v1/auth/ws-ticket', {
+        status: 201,
+        body: { ticket: 'call-ticket', path: '/v1/ws' },
+      })
+      .install();
+    const sockets: FakeSocket[] = [];
+    const onRefresh = vi.fn();
+    const feed = openCallsFeed({
+      locationId: 'loc_hub',
+      onRefresh,
+      createSocket: (url) => {
+        const socket = new FakeSocket(url);
+        sockets.push(socket);
+        return socket;
+      },
+    });
+    await vi.waitFor(() => {
+      expect(sockets).toHaveLength(1);
+    });
+    const socket = sockets[0]!;
+    socket.open();
+    socket.message({ type: 'hello', epoch: 'e1', serverTime: '2026-11-08T20:00:00Z' });
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(JSON.parse(socket.sent[0] ?? '{}')).toMatchObject({ topics: ['calls.loc_hub'] });
+    // Calls can arrive after the open-time snapshot and before subscription starts at head.
+    socket.message({ type: 'subscribed', topic: 'calls.loc_hub', epoch: 'e1', seq: 7 });
+    expect(onRefresh).toHaveBeenCalledTimes(2);
+    socket.message({
+      type: 'event',
+      topic: 'calls.loc_hub',
+      epoch: 'e1',
+      seq: 8,
+      eventType: 'caller-id.received',
+      payload: { callId: 'opaque' },
+      ts: '2026-11-08T20:00:01Z',
+    });
+    expect(onRefresh).toHaveBeenCalledTimes(3);
+    socket.message({
+      type: 'resync',
+      topic: 'calls.loc_hub',
+      epoch: 'e1',
+      seq: 8,
+      reason: 'buffer_overflow',
+    });
+    expect(onRefresh).toHaveBeenCalledTimes(4);
+    feed.close();
+  });
   it('mints a ticket, connects to ws(s)://host/v1/ws?ticket=…, subscribes to its location and reports order events', async () => {
     hub
       .on('POST', '/v1/auth/ws-ticket', {
