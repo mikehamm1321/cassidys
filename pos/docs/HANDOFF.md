@@ -9,12 +9,11 @@ c456e67, UI100b1ad, live acceptance/runner bbbe92f. Reuse the committed Playwrig
 runner with installed Edge; no Firefox restoration is needed. T03a geocoding/cache
 foundation shipped aeef520; T03b actual provider waits for Q-34. T04a history/repeat
 preview shipped a046c1c after exact-timestamp pagination regression/review. T04b1
-confirmation and atomic terminal recovery are in final review; T04b2 UI/live checks
-follow. Owner-requested optional Ollama workflow
+confirmation and atomic terminal recovery shipped9f8f4f7. T04b2 UI/live verification
+is complete pending final ship; T05 delivery-zone foundation follows. Owner-requested optional Ollama workflow
 shipped e50db00; see runbooks/local-model-helper.md. PROGRESS has the exact state.
-Docker Postgres is running; hub4000/POS5173 are stopped after the live check.
-Customer migrations through 2026110801 are applied; new2026110802 geocode cache
-and committed2026110803 history index await development application. Only synthetic
+Docker Postgres is running; inventory hub4000/POS5173 before the next live check.
+Customer/geocode/history migrations through2026110803 are applied to cassidys_dev. Only synthetic
 DEV fixtures; no real import.
 
 ---
@@ -82,8 +81,9 @@ edit or cancel a sent order with a manager PIN → the hub down: keep ordering, 
 replay in order when it is back (`docs/runbooks/hub-failure.md`).
 
 Customer lookup/create/edit and immutable order attachment now work, including
-offline queued attachment changes and durable profile-save retries. Order history,
-delivery and dispatch remain in M5; payments/cash in M6, AI phone M7, online M8.
+offline queued attachment changes and durable profile-save retries. History and
+current-price repeat review also work, including lost confirmation replies/reload.
+Delivery and dispatch remain in M5; payments/cash in M6, AI phone M7, online M8.
 
 ## 3. How to work here (the rules that bit us)
 

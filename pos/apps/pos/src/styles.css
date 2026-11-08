@@ -627,8 +627,27 @@ code {
 .pos-ticket-customer .ui-button {
   white-space: normal;
 }
+.pos-history-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pos-history-totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin: 0;
+}
+.pos-history-totals dd {
+  margin: 0;
+  text-align: right;
+}
+.pos-order-history {
+  overflow-wrap: anywhere;
+}
 @media (max-width: 600px) {
-  .pos-customer-fields {
+  .pos-customer-fields,
+  .pos-history-comparison {
     grid-template-columns: 1fr;
   }
 }

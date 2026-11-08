@@ -20,6 +20,7 @@ import { OverrideSheet, overridable } from './OverrideSheet';
 import { ReasonSheet } from './ReasonSheet';
 import { Ticket } from './Ticket';
 import { CustomerSheet } from '../customers/CustomerSheet';
+import { OrderHistorySheet } from '../customers/OrderHistorySheet';
 import { menuView, priceRange } from './menuView';
 import { newLineId } from './lineId';
 import { ticketLines } from './ticketView';
@@ -54,6 +55,7 @@ type SheetState =
   | { kind: 'cancel' }
   | { kind: 'note' }
   | { kind: 'customer' }
+  | { kind: 'history' }
   | null;
 
 /** A hub refusal a manager can lift: the PIN sheet, then the same call again with the approval. */
@@ -449,6 +451,13 @@ export function OrderEntryScreen({
         onSend={() => {
           void send();
         }}
+        onHistory={
+          customerAccess && order.snapshot?.customer
+            ? () => {
+                setSheet({ kind: 'history' });
+              }
+            : undefined
+        }
         onDone={onDone}
         onDiscard={askDiscard}
         onCancelOrder={() => {
@@ -456,6 +465,20 @@ export function OrderEntryScreen({
         }}
       />
 
+      {sheet?.kind === 'history' && customerAccess && order.snapshot?.customer && (
+        <OrderHistorySheet
+          key={`${order.id}:${order.snapshot.customer.customerId}`}
+          order={order}
+          onClose={() => {
+            setSheet(null);
+          }}
+          onConfirm={async (event) => {
+            const accepted = await apply([event], 'repeat a previous order');
+            if (accepted) setSheet(null);
+            return accepted;
+          }}
+        />
+      )}
       {sheet?.kind === 'customer' && customerAccess && (
         <CustomerSheet
           {...customerAccess}

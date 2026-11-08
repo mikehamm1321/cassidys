@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M5 (customer CRM, delivery and dispatch). M4 software self-review complete; physical T05 remains blocked Q-08. M3/M2 self-reviews recorded.
-- **Current task:** M5-T04b1 repeat confirmation event and durable terminal intent, test-first; T04a committed a046c1c after pagination correction/re-review/full gate (API138). T04b2 comparison/history screen and live browser check follow. Ollama optional per e50db00 runbook. T03b provider waits Q-34; real import M5-T11/H-DATA; payments M6/H-PAY.
-- **Last session:** 2026-11-08 resumed: customer workflow committed and live-verified with installed Edge/Playwright. T03a implemented/tested; independent review found two stale-response races, reproduced red and corrected. Hub/POS servers stopped after live run; Postgres remains up. Customer migrations through 2026110801 applied; geocode migration2026110802 is test-verified, pending development application.
+- **Current task:** M5-T04b2 comparison/history screen and live browser check, test-first. T04a a046c1c and T04b1 9f8f4f7 shipped through review/full gate. Ollama optional per e50db00 runbook. T03b provider waits Q-34; real import M5-T11/H-DATA; payments M6/H-PAY.
+- **Last session:** 2026-11-08: T04a history/pagination and T04b1 confirmation/recovery committed. T04b2 UI independently reviewed and live-verified with installed Edge/Playwright; final ship pending. Migrations through2026110803 applied to development. Postgres and dev servers running during verification; inventory before next realtime run.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** Full gate at e50db00 (including uncommitted T04a): contracts14/domain372/database76/API136/POS176/E2E3/KDS20/hardware40/printing42, tooling9/boundaries18. Live T02 customer workflow passed in Edge1024×768 (M5-T02-verification.md). T04a is backend-only, no new UI to verify yet. No physical printer tested.
+- **Verified:** Full gate at9f8f4f7: contracts14/domain374/database76/API143/POS186/E2E3/KDS20/hardware40/printing42, tooling9/boundaries18. T04b2 scoped POS197 and live Edge1024×768 history/repeat checks pass; M5-T04-verification.md records evidence/limits. No physical printer tested.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -19,7 +19,7 @@
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
-| M5 | T01/T02 done; T03a verifying, T03b gated Q-34 | [T02 verification](milestones/M5-T02-verification.md) |
+| M5 | T01/T02/T03a done; T04 final ship; T03b gated Q-34 | [T04 verification](milestones/M5-T04-verification.md) |
 | M6 | not started | — |
 | M7 | not started | — |
 | M8 | not started | — |
@@ -121,14 +121,14 @@
   - [x] M5-T02a — Authorized scoped CRUD/search API, durable write replay/audit, privacy-safe logs — aedf755.
   - [x] M5-T02b — Customer/address order attachment event and inline POS lookup/create/edit; browser tap-budget verification.
     - [x] T02b1 — Hub-resolved immutable attachment, location/role isolation, queued-selection foundation — c456e67, full gate green.
-    - [x] T02b2 — UI100b1ad; live browser passed with final label fix and reusable runner (commit pending final gate).
+    - [x] T02b2 — UI100b1ad; live browser passed with final label fix and reusable runner bbbe92f.
 - [~] M5-T03 — Address validation/geocoding adapter (provider TBD, cached locally; works offline with last-known coords)
   - [x] M5-T03a — Provider-neutral hub port, authenticated saved-address route and permanent local cache; aeef520, full gate passed
   - [!] M5-T03b — Real provider adapter/activation after Q-34 privacy/storage/account/spending decision
 - [~] M5-T04 — Order history + "repeat last order" (re-priced on current menu, with diff shown)
   - [x] M5-T04a — Permission/location-scoped history and current-menu preview; a046c1c, exact timestamp pagination verified
-  - [~] M5-T04b1 — Confirmed repeat event, fresh-preview validation and durable terminal intent
-  - [ ] M5-T04b2 — History/price-diff UI and live browser acceptance
+  - [x] M5-T04b1 — Confirmed repeat event, fresh-preview validation and durable terminal intent — 9f8f4f7
+  - [~] M5-T04b2 — History/price-diff UI and live browser acceptance
 - [ ] M5-T05 — Delivery zones (polygon or radius), fees, minimums, out-of-zone handling, delivery quote
 - [ ] M5-T06 — Caller-ID integration (Twilio webhook relay and/or USB box adapter) → screen pop
 - [ ] M5-T07 — Driver shifts: clock-in as driver, bank amount, availability roster
@@ -224,6 +224,9 @@
 ## Session log
 
 ### 2026-11-08 — Owner resumed; blueprint and customer review
+- T04b2 final verification: corrected duplicate variant label after screenshot finding/red regression. POS197 and E2E3/type/lint green; final live Edge run11:05:47–11:06:12UTC passed and list/comparison/scrolled meal/confirmed ticket screenshots reviewed. Independent review approved. Acceptance report M5-T04-verification.md saved; final full ship now. Next T05 geometry/zone matching with placeholder configuration; real fees/area remain Q-06.
+- T04b2 checkpoint: history/comparison UI implemented and independent reviewer approved. POS196/type/lint green. Live Edge1024x768 against one fresh dev hub passed 11:02:04–11:02:29UTC: empty history, submitted synthetic source, +110c hub diff (100c prior discount plus tax), note, explicit confirm, deliberately lost real reply, reload/same key+body retry, exact one revision, unchanged source/contact, DRAFT/UNPAID target. Source never fired; source/target cancelled through events. Screenshots reviewed; adding scrolled meal/list evidence then final docs/gate. Additive migrations2026110802/03 applied to cassidys_dev. Hub/POS currently running for verification, no real provider or printer activity.
+- T04b1 committed 9f8f4f7 after independent re-review approval/full gate (API143/domain374/POS186; all other suites green). T04b2 plan: history sheet with exact cursor pagination, canceled labels and repeat-last shortcut; hub-only before/current totals and line/fee/tax details, unavailable selection blockers and explicit confirm. Disable repeat for nonempty/unconfirmed drafts; invalidate stale previews/session responses, reuse existing order client and touch kit. Component/API tests first, then extend committed Edge live runner with synthetic submitted-but-never-fired source and lost-response/reload confirmation. No actual printer/payment/menu policy activity.
 - T04b1 delivery-race checkpoint: reviewer found background drain could acknowledge while initial repeat fetch was pending, then its late network failure resurrected queued state. Controlled interleaving reproduced red; initial sender now owns the persisted entry until completion, background drain skips that order and rechecks stale list entries. Ownership is in-memory so reload still replays durable intent. POS186 green; lint no-op cleanup done, re-review/full gate next. No UI/live change yet.
 - T04b1 recovery checkpoint: atomic pending-order enqueue and conditional acknowledgement/removal implemented in IndexedDB+memory after shared-store four red cases and reload-followed-by-edit regression. Final drainer acknowledgement crash gap also reproduced and fixed; validated hub snapshot persists before UI hook. POS185/type/lint green; API143/domain374/contracts14 already green. Narrow re-review underway, then full gate/commit. No UI or live browser changes yet. Outbox replacements guard order ID/expected revision so later edits or another open order are preserved.
 - T04b1 reviewer found reload gap: request persisted before fetch but saved LocalOrder remained old empty draft until UI callback. Reload plus offline edit reused expectedRevision2 behind repeat2→3. Added crash-boundary regression; fix underway: extend existing outbox enqueue with optional LocalOrder saved in same transaction; remove can conditionally replace acknowledged/refused saved order, guarding ID/expected pending revision against overwriting newer state. Add shared store tests including IndexedDB rollback. API143/domain374/POS179 passed before this new red regression; no T04b1 commit yet.

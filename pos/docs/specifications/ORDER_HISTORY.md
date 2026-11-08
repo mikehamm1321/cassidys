@@ -1,8 +1,8 @@
 # Customer order history and repeat — M5-T04
 
 T04a shipped a046c1c (2026-11-08): history and a read-only preview. T04b1 implements
-confirmed repeat events and durable terminal intent; T04b2 still needs the comparison
-screen and live browser acceptance.
+confirmed repeat events and durable terminal intent in9f8f4f7. T04b2 adds the
+comparison screen and live browser acceptance recorded in M5-T04-verification.md.
 No source order, customer, payment or kitchen job changes during preview.
 
 ## History
@@ -92,6 +92,10 @@ replay skips that order meanwhile. This prevents a late network failure from
 resurrecting pending state after a concurrent acknowledgement. Ownership is only
 in memory, so a reload can immediately recover the persisted request.
 
-T04b2 remains unfinished: show before/after prices and blockers, confirm through the
-existing order client, and prove actual reload/retry and screen behavior against one
-clean dev hub. Backend/unit tests alone do not complete the M5-T04 E2E acceptance.
+T04b2 shows history from the attached customer, with canceled orders labelled and
+opaque cursor pagination. Repeat requires an empty confirmed draft. The comparison
+shows previous/current totals, discounts, fees, tax, line differences, notes and
+hub notices; structured unavailable-selection errors block confirmation. Confirm
+uses the existing order client. Stale target/session replies are ignored; rejected
+confirmations require a new preview. Explicit Edge/hub acceptance proves reload and
+same-key retry after a real lost reply. No automatic submit, fire or payment follows.

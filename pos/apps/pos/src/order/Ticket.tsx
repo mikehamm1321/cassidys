@@ -15,6 +15,7 @@ export interface TicketProps {
   onToggleComplimentary: (ruleId: string, declined: boolean) => void;
   onNote: () => void;
   onCustomer?: (() => void) | undefined;
+  onHistory?: (() => void) | undefined;
   onSend: () => void;
   onDone: () => void;
   onDiscard: () => void;
@@ -49,6 +50,7 @@ export function Ticket({
   onToggleComplimentary,
   onNote,
   onCustomer,
+  onHistory,
   onSend,
   onDone,
   onDiscard,
@@ -91,6 +93,15 @@ export function Ticket({
           >
             {order.snapshot?.customer?.name ?? 'Add customer'}
           </Button>
+          {onHistory && (
+            <Button
+              variant="secondary"
+              disabled={busy || order.customerSelectionPending}
+              onClick={onHistory}
+            >
+              Order history
+            </Button>
+          )}
           {order.customerSelectionPending && (
             <p role="status">Customer change waiting for the hub</p>
           )}

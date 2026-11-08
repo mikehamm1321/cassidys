@@ -63,6 +63,14 @@ Reviewed repeat intents save their body/key and pending local cart/revision in o
 IndexedDB transaction before the first request. The outbox can atomically replace
 the matching saved order during acknowledgement, without overwriting a different
 order or later edits. The drainer persists matching final snapshots before its UI
-hook. Shared store/reload tests cover these boundaries. The history/comparison
-screen and live browser acceptance follow in T04b2; see ORDER_HISTORY.md.
+hook. Shared store/reload tests cover these boundaries. Initial sends and background
+replay coordinate ownership of the same entry; reload frees it for replay.
+
+Order history opens from the attached customer on the ticket. It loads older pages
+with the hub's exact cursor, labels cancellations and offers repeat review for an
+empty, confirmed draft. Before/current item, discount, fee, tax and total figures
+come from the hub; unavailable selections block confirmation. Saved notes and
+current recipes remain visible for review. A rejected confirmation requires fresh
+review. Live Edge/hub checks include a lost repeat reply and reload/replay; see
+docs/milestones/M5-T04-verification.md and specifications/ORDER_HISTORY.md.
 
