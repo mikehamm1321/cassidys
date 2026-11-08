@@ -7,11 +7,14 @@ access to this folder. Everything here is also in the repo; this page is the map
 **Resumed by the owner, 2026-11-08.** M5-T02 is complete: attachment/isolation
 c456e67, UI100b1ad, live acceptance/runner bbbe92f. Reuse the committed Playwright
 runner with installed Edge; no Firefox restoration is needed. T03a geocoding/cache
-foundation is in final verification; T03b actual provider waits for Q-34. Continue
-with T04 order history/repeat after shipping T03a. PROGRESS has the exact state.
+foundation shipped aeef520; T03b actual provider waits for Q-34. T04a history/repeat
+preview is implemented but uncommitted, with API136/full gate passing; final review,
+spec and ship precede T04b confirmation/UI. Owner-requested optional Ollama workflow
+shipped e50db00; see runbooks/local-model-helper.md. PROGRESS has the exact state.
 Docker Postgres is running; hub4000/POS5173 are stopped after the live check.
 Customer migrations through 2026110801 are applied; new2026110802 geocode cache
-is pending development application. Only synthetic DEV fixtures; no real import.
+and uncommitted2026110803 history index await development application. Only synthetic
+DEV fixtures; no real import.
 
 ---
 
