@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { OrderCustomerSchema, FulfillmentStatusSchema, PaymentStatusSchema } from './order';
+import { AddressLocationSchema } from './geocoding';
+import { CustomerPhoneSchema, CustomerAddressSchema } from './customer';
 const Version = z.number().int().positive();
 const StopSelection = z.object({ orderId: z.uuid(), expectedRevision: Version }).strict();
 export const DispatchCommandSchema = z.discriminatedUnion('type', [
@@ -52,3 +55,36 @@ export const DeliveryRunSchema = z.object({
     .max(3),
 });
 export type DeliveryRun = z.infer<typeof DeliveryRunSchema>;
+export const DispatchOrderSchema = z.object({
+  id: z.uuid(),
+  revision: Version,
+  displayNumber: z.number().int().positive().nullable(),
+  businessDate: z.iso.date().nullable(),
+  fulfillmentStatus: FulfillmentStatusSchema,
+  paymentStatus: PaymentStatusSchema,
+  totalCents: z.number().int().nonnegative(),
+  promisedAt: z.iso.datetime({ offset: true }).nullable(),
+  lineCount: z.number().int().nonnegative(),
+  note: z.string().nullable(),
+  customer: OrderCustomerSchema.pick({ name: true })
+    .extend({
+      phone: CustomerPhoneSchema.omit({ id: true, primary: true }).optional(),
+      address: CustomerAddressSchema.omit({ id: true, primary: true }).optional(),
+    })
+    .nullable(),
+  zone: z.object({ id: z.string(), name: z.string() }).nullable(),
+  location: AddressLocationSchema.nullable(),
+});
+export type DispatchOrder = z.infer<typeof DispatchOrderSchema>;
+export const DispatchRunDetailSchema = z.object({
+  run: DeliveryRunSchema,
+  orders: z.array(DispatchOrderSchema).min(1).max(3),
+});
+export type DispatchRunDetail = z.infer<typeof DispatchRunDetailSchema>;
+export const DispatchBoardSchema = z.object({
+  asOf: z.iso.datetime(),
+  readyOrders: z.array(DispatchOrderSchema).max(100),
+  runs: z.array(DispatchRunDetailSchema).max(100),
+  truncated: z.object({ orders: z.boolean(), runs: z.boolean() }),
+});
+export type DispatchBoard = z.infer<typeof DispatchBoardSchema>;

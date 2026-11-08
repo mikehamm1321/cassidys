@@ -25,4 +25,5 @@ export * from './customers/order-history';
 export * from './customers/caller-id';
 export * from './delivery/driver-shifts';
 export * from './delivery/dispatch';
+export * from './delivery/dispatch-queries';
 export { ProductionRoutingError } from './production/routing';
