@@ -329,6 +329,12 @@ export class AuthService {
       throw new ApiError(401, 'SESSION_INVALID', 'Sign in again');
     }
     const { session, employee } = found;
+    if (
+      session.locationId !== this.deps.locationId ||
+      employee.locationId !== this.deps.locationId
+    ) {
+      throw new ApiError(401, 'SESSION_INVALID', 'Sign in at this location');
+    }
     const now = clock.now();
     if (session.revokedAt !== null || !employee.active) {
       throw new ApiError(401, 'SESSION_REVOKED', 'You were signed out; sign in again');

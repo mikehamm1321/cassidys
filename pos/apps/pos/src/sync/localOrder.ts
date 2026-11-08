@@ -43,7 +43,11 @@ export function foldCart(order: LocalOrder, events: readonly OrderEditEvent[]): 
     fulfillment: order.fulfillment,
     cart: order.cart,
   });
-  return applyOrderEvents(state, events).cart;
+  // Selection references need the hub's CRM snapshot and do not change the local cart.
+  return applyOrderEvents(
+    state,
+    events.filter((event) => event.type !== 'CustomerSelected'),
+  ).cart;
 }
 
 /** True when the hub has every change, so its quote describes this exact cart. */

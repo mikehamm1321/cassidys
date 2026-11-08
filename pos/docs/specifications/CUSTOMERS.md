@@ -74,12 +74,37 @@ concurrent stale edits, atomic cross-location child collision rollback, flag/add
 updates and query/body logging. The T01 timestamp type was corrected when the typed
 store exposed nested Generated<Timestamp>; the SQL migration was unchanged.
 
-## Next: T02b order and POS integration
+## T02b1 order attachment and isolation
 
-No customer/order mutation or lookup UI is included in T02a. Add customer/address
-attachment as an order event, preserving the selected snapshot if the profile
-changes later; explicit shared-number selection; inline create/edit; and browser
-checks against the hub for the returning-customer tap budget. Use synthetic data.
+Order revision accepts `CustomerSelected` with a customer ID/version and optional
+phone/address IDs, or null to detach. The hub checks CUSTOMER_VIEW, resolves the
+profile in this location and records an immutable `CustomerAssigned` event. Clients
+cannot submit that resolved event. Stale profiles conflict; foreign contacts fail.
+An omitted contact selects the primary or sole entry; multiple non-primary entries
+are left unselected. Private CRM notes never enter order history. The order retains
+the chosen name, phone, address/instructions and flags after subsequent CRM edits.
+The event and customer projection share the existing atomic order revision path;
+a composite foreign key prevents attaching a customer from another location.
+
+Repricing stays on the hub and receives the attached customer ID. Attaching VIP
+does not introduce a new discount. Delivery restrictions/required fields remain
+T05; this foundation does not claim an address is deliverable.
+
+Order GET and mutation replies omit customer data for staff without CUSTOMER_VIEW.
+Order HTTP replay scopes include location, employee, device and customer visibility
+so a later permission change cannot replay an old private response. Shared auth
+rejects staff sessions/employees from another hub location before session touch.
+Order lookup and mutation reject IDs belonging to another location.
+
+Terminal selections queued during hub loss retain the original request key and
+references; they set an explicit pending marker and do not fabricate a confirmed
+customer snapshot. Confirmation clears the marker. T02b2 adds the visible lookup,
+pending state and inline profile editor, followed by browser tap-budget checks.
+
+Tests cover resolved event replay/detach, immutable history, stale/foreign/forged
+selections, PII-free notifications, role-filtered replies including cached actions,
+cross-location sessions/orders, and queued selection confirmation. The two location
+regressions were observed failing before their fixes. All fixtures are synthetic.
 
 Retention/export/deletion policy remains M10. Real customer import remains
 M5-T11/H-DATA. Marketing consent must be separately designed before any outreach;

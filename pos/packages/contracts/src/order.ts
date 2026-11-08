@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CartLineSchema, CartSchema, PricingContextSchema } from './cart';
 import { MenuIdSchema } from './menu';
 import { QuoteOkSchema } from './quote';
+import { CustomerAddressSchema, CustomerFlagSchema, CustomerPhoneSchema } from './customer';
 
 /**
  * Orders (BLUEPRINT §8, ADR-0005). An order is an append-only stream of
@@ -56,6 +57,36 @@ export const FulfillmentSchema = z.object({
   note: z.string().max(500).optional(),
 });
 export type Fulfillment = z.infer<typeof FulfillmentSchema>;
+
+/** Profile data explicitly selected for this order; private CRM notes are excluded. */
+export const OrderCustomerSchema = z
+  .object({
+    customerId: z.uuid(),
+    customerVersion: z.number().int().positive(),
+    name: z.string().min(1).max(200),
+    phone: CustomerPhoneSchema.optional(),
+    address: CustomerAddressSchema.optional(),
+    flags: z.array(CustomerFlagSchema),
+  })
+  .strict();
+export type OrderCustomer = z.infer<typeof OrderCustomerSchema>;
+export const CustomerSelectionSchema = z
+  .object({
+    customerId: z.uuid(),
+    customerVersion: z.number().int().positive(),
+    phoneId: z.uuid().optional(),
+    addressId: z.uuid().optional(),
+  })
+  .strict()
+  .nullable();
+export type CustomerSelection = z.infer<typeof CustomerSelectionSchema>;
+export const CustomerSelectedSchema = z
+  .object({ type: z.literal('CustomerSelected'), selection: CustomerSelectionSchema })
+  .strict();
+/** Internal only: the hub resolves and validates references before storing this event. */
+export const CustomerAssignedSchema = z
+  .object({ type: z.literal('CustomerAssigned'), customer: OrderCustomerSchema.nullable() })
+  .strict();
 
 /** A cart line inside an event always carries its id so later events can refer to it. */
 export const OrderLineInputSchema = CartLineSchema.required({ lineId: true });
@@ -175,6 +206,7 @@ export const OrderEditEventSchema = z.discriminatedUnion('type', [
   AdjustmentRemovedSchema,
   ComplimentaryChangedSchema,
   FulfillmentSetSchema,
+  CustomerSelectedSchema,
 ]);
 export type OrderEditEvent = z.infer<typeof OrderEditEventSchema>;
 
@@ -182,6 +214,7 @@ export type OrderEditEvent = z.infer<typeof OrderEditEventSchema>;
 export const OrderEventBodySchema = z.discriminatedUnion('type', [
   OrderDraftedSchema,
   PromiseEstimatedSchema,
+  CustomerAssignedSchema,
   ...OrderEditEventSchema.options,
   ...OrderLifecycleEventSchema.options,
 ]);
@@ -210,6 +243,7 @@ export type OrderEvent = z.infer<typeof OrderEventSchema>;
 // ---- Snapshot (what GET /v1/orders/:id returns) -------------------------------
 
 export const OrderSnapshotSchema = z.object({
+  customer: OrderCustomerSchema.nullable().optional(),
   promise: PromiseEstimateSchema.optional(),
   id: z.uuid(),
   locationId: z.string().min(1),

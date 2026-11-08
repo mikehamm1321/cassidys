@@ -1,4 +1,4 @@
-import type { FastifyPluginCallback } from 'fastify';
+import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   CancelOrderRequestSchema,
@@ -7,6 +7,7 @@ import {
   FulfillmentStatusSchema,
   ReviseOrderRequestSchema,
   SubmitOrderRequestSchema,
+  type OrderSnapshot,
 } from '@cassidys/contracts';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
@@ -32,6 +33,17 @@ const ListQuerySchema = z.object({
 });
 
 export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
+  const mayViewCustomer = (request: FastifyRequest) =>
+    requireStaff(request).permissions.includes('CUSTOMER_VIEW');
+  const scope = (request: FastifyRequest) => {
+    const staff = requireStaff(request);
+    return `orders:${app.locationId}:${staff.deviceId}:${staff.employee.id}:${String(mayViewCustomer(request))}:${request.method}:${request.routeOptions.url ?? ''}`;
+  };
+  const visible = (snapshot: OrderSnapshot, request: FastifyRequest): OrderSnapshot => {
+    if (mayViewCustomer(request)) return snapshot;
+    const { customer: _private, ...publicSnapshot } = snapshot;
+    return publicSnapshot;
+  };
   const service = (): NonNullable<typeof app.orders> => {
     if (app.orders === undefined) {
       throw new ApiError(503, 'ORDERS_UNAVAILABLE', 'Orders need the hub database', {
@@ -43,11 +55,11 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
 
   app.post(
     '/orders',
-    { config: { idempotency: {}, auth: { permission: 'ORDER_CREATE' } } },
+    { config: { idempotency: { scope }, auth: { permission: 'ORDER_CREATE' } } },
     async (request, reply) => {
       const body = parseWith(CreateOrderRequestSchema, request.body, 'body');
       const snapshot = await service().create(body, requireStaff(request));
-      return reply.status(201).send(snapshot);
+      return reply.status(201).send(visible(snapshot, request));
     },
   );
 
@@ -66,42 +78,46 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     const { id } = parseWith(ParamsSchema, request.params, 'params');
     const snapshot = await service().get(id);
     if (snapshot === undefined) throw ApiError.notFound('Order');
-    return snapshot;
+    return visible(snapshot, request);
   });
 
   app.post(
     '/orders/:id/revise',
-    { config: { idempotency: {}, auth: { permission: 'ORDER_EDIT' } } },
+    { config: { idempotency: { scope }, auth: { permission: 'ORDER_EDIT' } } },
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(ReviseOrderRequestSchema, request.body, 'body');
-      return service().revise(id, body, requireStaff(request));
+      return visible(await service().revise(id, body, requireStaff(request)), request);
     },
   );
 
   app.post(
     '/orders/:id/submit',
-    { config: { idempotency: {}, auth: { permission: 'ORDER_CREATE' } } },
+    { config: { idempotency: { scope }, auth: { permission: 'ORDER_CREATE' } } },
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(SubmitOrderRequestSchema, request.body, 'body');
-      return service().submit(id, body, requireStaff(request));
+      return visible(await service().submit(id, body, requireStaff(request)), request);
     },
   );
 
-  app.post('/orders/:id/cancel', { config: { idempotency: {}, auth: {} } }, async (request) => {
-    const { id } = parseWith(ParamsSchema, request.params, 'params');
-    const body = parseWith(CancelOrderRequestSchema, request.body, 'body');
-    return service().cancel(id, body, requireStaff(request));
-  });
+  app.post(
+    '/orders/:id/cancel',
+    { config: { idempotency: { scope }, auth: {} } },
+    async (request) => {
+      const { id } = parseWith(ParamsSchema, request.params, 'params');
+      const body = parseWith(CancelOrderRequestSchema, request.body, 'body');
+      return visible(await service().cancel(id, body, requireStaff(request)), request);
+    },
+  );
 
   app.post(
     '/orders/:id/fulfillment',
-    { config: { idempotency: {}, auth: {} } },
+    { config: { idempotency: { scope }, auth: {} } },
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(FulfillmentActionRequestSchema, request.body, 'body');
-      return service().fulfillment(id, body, requireStaff(request));
+      return visible(await service().fulfillment(id, body, requireStaff(request)), request);
     },
   );
 

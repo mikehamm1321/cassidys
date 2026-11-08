@@ -361,6 +361,61 @@ describe.skipIf(!base)('customer API against PostgreSQL', () => {
     expect(response.statusCode).toBe(400);
     expect(response.body).not.toContain('8315550100');
   });
+  it('rejects another location session before reading, saving or touching its session', async () => {
+    const foreignApp = buildApp({
+      config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'foreign_customers' }),
+      db,
+      outbox: { enabled: false },
+    });
+    await foreignApp.ready();
+    try {
+      const foreignStaff = await seedStaff(db, foreignApp, other);
+      const counts = async () => ({
+        customers: (await db.selectFrom('customers').select('id').execute()).length,
+        audit: (await db.selectFrom('audit_logs').select('id').execute()).length,
+        outbox: (await db.selectFrom('outbox_events').select('id').execute()).length,
+      });
+      const before = await counts();
+      const read = await app.inject({
+        method: 'GET',
+        url: `/v1/customers/${id}`,
+        headers: foreignStaff.cashier.headers,
+      });
+      const search = await app.inject({
+        method: 'GET',
+        url: '/v1/customers/search?phone=831',
+        headers: foreignStaff.cashier.headers,
+      });
+      const created = await create(
+        systemIdGen.next(),
+        { ...details(), phones: [], addresses: [] },
+        'foreign-create',
+        foreignStaff.cashier.headers,
+      );
+      const changed = await app.inject({
+        method: 'PATCH',
+        url: `/v1/customers/${id}`,
+        headers: { ...foreignStaff.cashier.headers, 'idempotency-key': 'foreign-edit' },
+        payload: { expectedVersion: 3, details: details() },
+      });
+      for (const response of [read, search, created, changed]) {
+        expect(response.statusCode).toBe(401);
+        expect(response.body).not.toContain('Synthetic Customer');
+      }
+      expect(await counts()).toEqual(before);
+      expect(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/v1/customers/${id}`,
+            headers: staff.cashier.headers,
+          })
+        ).statusCode,
+      ).toBe(200);
+    } finally {
+      await foreignApp.close();
+    }
+  });
   it('does not grant kitchen-only staff access to customer records', async () => {
     await db
       .updateTable('employees')

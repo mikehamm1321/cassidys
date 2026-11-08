@@ -13,6 +13,9 @@ import {
   type ReviseOrderRequest,
   type SubmitOrderRequest,
   type ScheduledFireCommand,
+  type Customer,
+  type CustomerSelection,
+  type OrderCustomer,
 } from '@cassidys/contracts';
 import {
   OrderNotFoundError,
@@ -41,6 +44,7 @@ import type { MenuSource } from '../menu/source';
 
 export interface OrderServiceDeps {
   store: OrderStore;
+  customers?: { get(locationId: string, id: string): Promise<Customer | undefined> };
   menuSource: MenuSource;
   clock: Clock;
   idGen: IdGen;
@@ -149,10 +153,71 @@ export class OrderService {
       SENT_STATUSES.includes(current.fulfillmentStatus) &&
       request.events.some((e) => e.type === 'LineVoided');
     if (voidsSentLine) await this.need(principal, 'ORDER_VOID_SENT', request.overrideId);
-    return this.apply(current, request.events, actorOf(principal), {
+    const events: OrderEventBody[] = [];
+    for (const event of request.events) {
+      if (event.type !== 'CustomerSelected') events.push(event);
+      else {
+        await this.need(principal, 'CUSTOMER_VIEW', undefined);
+        events.push({
+          type: 'CustomerAssigned',
+          customer: await this.resolveCustomer(event.selection),
+        });
+      }
+    }
+    return this.apply(current, events, actorOf(principal), {
       expectedRevision: request.expectedRevision,
       occurredAt: request.occurredAt,
     });
+  }
+
+  private async resolveCustomer(selection: CustomerSelection): Promise<OrderCustomer | null> {
+    if (!selection) return null;
+    let profile: Customer | undefined;
+    try {
+      profile = await this.deps.customers?.get(this.deps.locationId, selection.customerId);
+    } catch {
+      throw new ApiError(
+        503,
+        'CUSTOMERS_UNAVAILABLE',
+        'Customer records are temporarily unavailable',
+        { retryable: true },
+      );
+    }
+    if (!profile) throw new ApiError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found');
+    if (profile.version !== selection.customerVersion)
+      throw new ApiError(
+        409,
+        'CUSTOMER_VERSION_CONFLICT',
+        'Customer changed; reopen the customer details before attaching',
+      );
+    const choose = <T extends { id: string; primary: boolean }>(
+      entries: T[],
+      id: string | undefined,
+    ): T | undefined => {
+      if (id) {
+        const entry = entries.find((value) => value.id === id);
+        if (!entry)
+          throw new ApiError(
+            422,
+            'CUSTOMER_CONTACT_NOT_FOUND',
+            'Selected phone or address no longer belongs to this customer',
+          );
+        return entry;
+      }
+      return (
+        entries.find((value) => value.primary) ?? (entries.length === 1 ? entries[0] : undefined)
+      );
+    };
+    const phone = choose(profile.details.phones, selection.phoneId),
+      address = choose(profile.details.addresses, selection.addressId);
+    return {
+      customerId: profile.id,
+      customerVersion: profile.version,
+      name: profile.details.name,
+      flags: profile.details.flags,
+      ...(phone ? { phone } : {}),
+      ...(address ? { address } : {}),
+    };
   }
 
   /** DRAFT → ACCEPTED: the moment of sale. Re-prices and allocates the display number. */
@@ -205,8 +270,9 @@ export class OrderService {
     });
   }
 
-  get(orderId: string): Promise<OrderSnapshot | undefined> {
-    return this.deps.store.get(orderId);
+  async get(orderId: string): Promise<OrderSnapshot | undefined> {
+    const snapshot = await this.deps.store.get(orderId);
+    return snapshot?.locationId === this.deps.locationId ? snapshot : undefined;
   }
 
   list(options: ListOrdersOptions): Promise<OrderSummary[]> {
@@ -252,7 +318,7 @@ export class OrderService {
   // ---- internals -----------------------------------------------------------------
 
   private async current(orderId: string, expectedRevision: number): Promise<OrderSnapshot> {
-    const current = await this.deps.store.get(orderId);
+    const current = await this.get(orderId);
     if (current === undefined) throw ApiError.notFound('Order');
     if (current.revision !== expectedRevision) {
       throw conflict(orderId, expectedRevision, current.revision);
@@ -302,6 +368,7 @@ export class OrderService {
     }
     const snapshot: OrderSnapshot = {
       ...current,
+      ...(state.customer !== undefined ? { customer: state.customer } : {}),
       ...(state.promise ? { promise: state.promise } : {}),
       revision: current.revision + 1,
       fulfillment: state.fulfillment,
@@ -389,6 +456,7 @@ export class OrderService {
     isFirstOrder: boolean,
   ): OrderSnapshot['quote'] {
     const ctx = PricingContextSchema.parse({
+      ...(state.customer ? { customerId: state.customer.customerId } : {}),
       locationId: this.deps.locationId,
       at: now.toISOString(),
       channel: state.channel,
@@ -413,6 +481,7 @@ export class OrderService {
 
 function stateOf(s: OrderSnapshot): OrderState {
   return {
+    ...(s.customer !== undefined ? { customer: s.customer } : {}),
     ...(s.promise ? { promise: s.promise } : {}),
     channel: s.channel,
     fulfillment: s.fulfillment,

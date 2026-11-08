@@ -1,13 +1,14 @@
 # Handoff: Cassidy's Pizza POS — where the build stands and how to continue
 
-**Updated:** 2026-11-07, session 5 resumed (Codex continuing Fable's work).
+**Updated:** 2026-11-08 (Codex continuing Fable's work).
 **For:** the next lead engineer (human or model) continuing from the blueprint with
 access to this folder. Everything here is also in the repo; this page is the map.
 
-**Paused by the owner, 2026-11-07.** M5-T02a is committed as aedf755. Wait for the
-owner's explicit resume; then start M5-T02b (order customer attachment and POS lookup).
-The latest PROGRESS entry contains the exact checkpoint, pending migrations and
-verification. No T02b implementation has started.
+**Resumed by the owner, 2026-11-08.** M5-T02a is committed as aedf755. Continue
+M5-T02b1 attachment/isolation is implemented and verified; full gate then T02b2
+POS lookup/create/edit is next. The latest PROGRESS entry contains the exact
+checkpoint, pending migrations and verification. Docker Postgres is running;
+hub/Vite are still stopped before the UI check.
 
 ---
 
@@ -123,9 +124,9 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 1. **Build resumed by owner after skill approval.** Approved adaptations are committed;
    preserve existing project instructions as authoritative.
-2. **After the owner resumes, M5-T02b next:** order attachment and POS lookup.
+2. **M5-T02b in progress:** order attachment then POS lookup.
    T02a authorized customer API shipped aedf755; T01 schema/normalization 1d25fbc.
-   Both customer migrations still need applying to the development database before
+   Customer migrations and 2026110801_order_customer need applying to the development database before
    a live hub check. No real customers have been imported.
    M4 KDS, scheduled morning paper/prep release, promised
    estimates and printer alerts are committed. Owner morning-paper choices are Q-33;

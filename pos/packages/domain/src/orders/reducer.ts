@@ -6,6 +6,7 @@ import type {
   PaymentStatus,
   PricingContext,
   PromiseEstimate,
+  OrderCustomer,
 } from '@cassidys/contracts';
 import {
   EDITABLE_STATUSES,
@@ -31,6 +32,7 @@ export type OrderEventErrorCode =
   | 'COUPON_NOT_APPLIED'
   | 'NO_MANUAL_DISCOUNT'
   | 'ORDER_CLOSED'
+  | 'CUSTOMER_SELECTION_UNRESOLVED'
   | LifecycleRefusal;
 
 export class OrderEventError extends Error {
@@ -46,6 +48,7 @@ export class OrderEventError extends Error {
 }
 
 export interface OrderState {
+  customer?: OrderCustomer | null;
   promise?: PromiseEstimate;
   channel: PricingContext['channel'];
   fulfillment: Fulfillment;
@@ -65,6 +68,7 @@ export const CART_EVENT_TYPES: ReadonlySet<OrderEventBody['type']> = new Set([
   'AdjustmentRemoved',
   'ComplimentaryChanged',
   'FulfillmentSet',
+  'CustomerAssigned',
 ]);
 
 /** Start a state from the first event, which must be OrderDrafted. */
@@ -175,6 +179,13 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
     }
     case 'FulfillmentSet':
       return { ...state, fulfillment: event.fulfillment };
+    case 'CustomerAssigned':
+      return { ...state, customer: event.customer };
+    case 'CustomerSelected':
+      throw new OrderEventError(
+        'CUSTOMER_SELECTION_UNRESOLVED',
+        'Customer selection must be resolved by the hub',
+      );
   }
 }
 

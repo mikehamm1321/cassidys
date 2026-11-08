@@ -1,6 +1,7 @@
 import { TopicSchema } from '@cassidys/contracts';
 import {
   MenuStore,
+  CustomerStore,
   OrderStore,
   OutboxQueue,
   OutboxWorker,
@@ -161,6 +162,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             scheduleLeadMinutes: config.SCHEDULE_PREP_LEAD_MINUTES,
           }),
           menuSource,
+          customers: new CustomerStore(deps.db, clock, idGen),
           clock,
           idGen,
           get locationId() {

@@ -567,7 +567,7 @@ function orderRow(snapshot: OrderSnapshot, now: Date): OrderRow {
     fulfillment_type: snapshot.fulfillment.type,
     fulfillment_status: snapshot.fulfillmentStatus,
     payment_status: snapshot.paymentStatus,
-    customer_id: null,
+    customer_id: snapshot.customer?.customerId ?? null,
     scheduled_at:
       snapshot.fulfillment.scheduledAt === undefined
         ? null

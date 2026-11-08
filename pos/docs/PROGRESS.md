@@ -6,7 +6,7 @@
 
 ## Current state
 - **Current milestone:** M5 (customer CRM, delivery and dispatch). M4 software self-review complete; physical T05 remains blocked Q-08. M3/M2 self-reviews recorded.
-- **Current task:** **PAUSED by owner; wait for explicit resume.** Last task M5-T02a completed aedf755. Next M5-T02b: customer/address attachment to orders and inline POS phone lookup/create/edit. No T02b code started. Real customer import remains M5-T11/H-DATA; payments M6/H-PAY.
+- **Current task:** M5-T02b1 backend attachment verified, preparing full-gate commit; next T02b2 inline POS phone lookup/create/edit and browser verification. Resumed by owner 2026-11-08. Real customer import remains M5-T11/H-DATA; payments M6/H-PAY.
 - **Last session:** 2026-11-07: finished T02a aedf755 through full gate, then stopped at owner's request. T01 1d25fbc, M4 review 450dc24. Hub, printer bench and POS/KDS Vite stopped. Two additive customer migrations still need applying to the development DB before the next live check.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
 - **Verified:** Latest full gate aedf755: contracts14, domain368, KDS20, POS154, database73, API104, hardware40, printing42 plus four tooling tests; boundaries18/18. Last visible change (printer alerts) verified live at 1024×768; customer API is backend-only. No physical printer tested.
@@ -19,7 +19,7 @@
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
-| M5 | T01/T02a done; paused before T02b at owner's request | — |
+| M5 | T01/T02a done; T02b resumed | — |
 | M6 | not started | — |
 | M7 | not started | — |
 | M8 | not started | — |
@@ -119,7 +119,9 @@
 - [x] M5-T01 — Customers schema (group C, minus auth/payment): phones, multiple addresses, notes, flags (e.g., "no delivery", "VIP") — 1d25fbc; 24 new tests, full gate.
 - [~] M5-T02 — Phone-first lookup UI with instant search; create/edit customer inline
   - [x] M5-T02a — Authorized scoped CRUD/search API, durable write replay/audit, privacy-safe logs — aedf755.
-  - [ ] M5-T02b — Customer/address order attachment event and inline POS lookup/create/edit; browser tap-budget verification.
+  - [~] M5-T02b — Customer/address order attachment event and inline POS lookup/create/edit; browser tap-budget verification.
+    - [x] T02b1 — Hub-resolved immutable attachment, location/role isolation, queued-selection foundation; full gate pending.
+    - [ ] T02b2 — POS lookup/create/edit, visible confirmed/pending details, browser tap-budget verification.
 - [ ] M5-T03 — Address validation/geocoding adapter (provider TBD, cached locally; works offline with last-known coords)
 - [ ] M5-T04 — Order history + "repeat last order" (re-priced on current menu, with diff shown)
 - [ ] M5-T05 — Delivery zones (polygon or radius), fees, minimums, out-of-zone handling, delivery quote
@@ -215,6 +217,15 @@
 - [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
 
 ## Session log
+
+### 2026-11-08 — Owner resumed; blueprint and customer review
+- Full-gate finding: existing outbox no-handler test launched enqueue without awaiting it and slept20ms; under gate load worker ran before insertion (0 instead of1). Replaced the fire-and-forget helper/sleep with awaiting the actual insertion; all retry assertions unchanged. This fixes test synchronization, not production behavior. Rerun full gate before commit.
+- T02b1 checkpoint: scoped contracts14/domain370/database73/API111/POS155 pass type/lint/tests. API attachment and terminal pending tests observed red first, then green. New immutable CustomerAssigned event, profile-version/contact checks, scoped customer FK, role-filtered order replies/cache and durable queued selection implemented; no customer UI yet. CUSTOMERS spec updated. Full ship gate next, then T02b2.
+- Accepted reviewer finding: a valid staff session from hub B could read/write hub A's customers in a shared database. Reproduced (expected401/actual200), fixed shared auth location validation before session touch; regression covers read/search/create/edit and no customer/audit/outbox changes. Lead self-review then found global order ID lookup; reproduced foreign-hub GET200, fixed service get/current scoping, tested GET/revise/submit/cancel/fulfillment404 and unchanged local order. Kitchen role replies/cache hide customer data; notification payloads remain IDs only.
+- Environment: existing Docker Desktop was stopped; started it hidden and brought up the existing local Postgres compose service without deleting volumes. Isolated synthetic database checks require sandbox network access. Initial PG connection failures were infrastructure failures, not valid test-first evidence; reran after service restoration and captured actual feature failures. Development migrations 2026110704/05 plus new2026110801 remain unapplied until UI live check. Hub/Vite still stopped.
+- Owner authorized continuing unblocked work while away, with helper agents only when useful. Starting from clean f523cc0 (only pre-existing M10 DebugReview untracked). Re-read handoff/contract/current log/blueprint M5, customer spec, gates and delegation rules. T01/T02a remain within scope; T02b is the next dependency. No live-shop/payment/pricing-policy work authorized by this resume.
+- One narrow read-only reviewer gets .agent-drafts/m5-customer-api-review.md for committed API/store privacy, concurrency and replay while lead develops order attachment. No code-worker parallelism yet: order contracts/reducer/UI handoff are coupled. Lead integrates and commits any proven fixes. Durable checkpoint remains here; no important finding should live only in chat.
+- T02b plan: terminal sends a customer selection (ID/profile version and optional phone/address IDs), hub resolves a minimal immutable CustomerAssigned event. Order keeps the selected name/contact/address/flags, not the private CRM notes. Profile changes afterward do not silently retarget an existing order. Test stale/foreign selection, replay/detach, PII-free kitchen notifications and role-filtered order responses. Queued selection is an explicit pending state; existing cart/outbox machinery remains authoritative. Then inline phone search/select plus create/edit against the committed CRM API and browser verification.
 
 ### 2026-11-07 — Owner-requested pause after M5-T02a
 - Owner: finish the last task, mark the stopping point, commit final changes, and wait for permission to resume. T02a is complete in aedf755; no T02b implementation was begun. Full gate passed lint/type/tests/format/secret checks and 18/18 boundaries. API104/domain368/database73/contracts14; remaining suites green.

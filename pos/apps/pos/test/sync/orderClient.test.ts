@@ -26,6 +26,21 @@ afterEach(() => {
 });
 
 describe('order client (M3-T13): hub first, queue when it is away', () => {
+  it('queues customer selection without inventing profile data and clears pending state only on hub confirmation', async () => {
+    hub.on('POST', REVISE, DOWN).install();
+    const original = localFromSnapshot(snapshotAt(1));
+    const event: OrderEditEvent = {
+      type: 'CustomerSelected',
+      selection: { customerId: '11111111-1111-4111-8111-111111111111', customerVersion: 2 },
+    };
+    const result = await createOrderClient(store).apply(original, [event]);
+    expect(result.kind).toBe('queued');
+    expect(result.order.customerSelectionPending).toBe(true);
+    expect(result.order.cart).toEqual(original.cart);
+    expect(result.order.snapshot?.customer).toBeUndefined();
+    expect((await store.list())[0]?.body).toMatchObject({ expectedRevision: 1, events: [event] });
+    expect(localFromSnapshot(snapshotAt(2), result.order).customerSelectionPending).toBeUndefined();
+  });
   it('starts on the hub when it answers, sending a device-made id and an Idempotency-Key', async () => {
     hub.withOrders().install();
     const order = await createOrderClient(store).start({ type: 'PICKUP' });

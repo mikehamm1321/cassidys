@@ -23,9 +23,12 @@ describe.skipIf(baseUrl === undefined)('outbox queue + worker (M1-T10)', () => {
   let clock: FakeClock;
   const locationId = systemIdGen.next();
 
-  const enqueue = (topic = 'orders.loc_test', eventType = 'OrderSubmitted'): string => {
+  const enqueue = async (
+    topic = 'orders.loc_test',
+    eventType = 'OrderSubmitted',
+  ): Promise<string> => {
     const id = systemIdGen.next();
-    void OutboxQueue.enqueue(db, {
+    await OutboxQueue.enqueue(db, {
       id,
       locationId,
       topic,
@@ -223,8 +226,7 @@ describe.skipIf(baseUrl === undefined)('outbox queue + worker (M1-T10)', () => {
   });
 
   it('an event with no handler is retried, not lost', async () => {
-    enqueue('cloud.sync', 'Backup');
-    await new Promise((r) => setTimeout(r, 20));
+    await enqueue('cloud.sync', 'Backup');
     const w = new OutboxWorker({ queue, clock, workerId: 'G', onError: () => undefined });
     expect(await w.runOnce()).toBe(1);
     const stats = await queue.stats(clock.now());

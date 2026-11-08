@@ -131,6 +131,9 @@ export function createOrderClient(
         order: {
           ...order,
           cart,
+          ...(events.some((event) => event.type === 'CustomerSelected')
+            ? { customerSelectionPending: true }
+            : {}),
           nextExpectedRevision: order.nextExpectedRevision + 1,
           queued: order.queued + 1,
         },

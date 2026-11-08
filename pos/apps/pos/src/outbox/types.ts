@@ -50,6 +50,8 @@ export type NewOutboxEntry = Omit<OutboxEntry, 'seq' | 'attempts' | 'lastError'>
  * prices); they agree exactly when `queued` is 0.
  */
 export interface LocalOrder {
+  /** A queued selection is not yet a confirmed customer/address snapshot. */
+  customerSelectionPending?: boolean;
   id: string;
   fulfillment: Fulfillment;
   /** Cart after every change the cashier made, delivered or queued. */
