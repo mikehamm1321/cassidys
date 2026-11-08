@@ -47,7 +47,11 @@ async function signIn(outbox: OutboxStore = memoryOutbox()): Promise<OutboxStore
   render(<App outbox={outbox} />);
   await screen.findByRole('heading', { name: 'Sign in' });
   pressDigits('1234');
-  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  // Finish the asynchronous login render and its effects before sending keys or ticking.
+  await act(() => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    return Promise.resolve();
+  });
   await screen.findByRole('heading', { name: 'What kind of order?' });
   return outbox;
 }
