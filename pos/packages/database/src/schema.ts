@@ -425,6 +425,18 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  incoming_calls: {
+    id: string;
+    location_id: string;
+    source: 'SIMULATOR';
+    external_id: string;
+    line_label: string;
+    occurred_at: Timestamp;
+    received_at: Timestamp;
+    caller: JsonColumn;
+    device_id: string;
+    employee_id: string | null;
+  };
   geocode_cache: {
     location_id: string;
     address_hash: string;

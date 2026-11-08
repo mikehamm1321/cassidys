@@ -122,3 +122,8 @@ permanent results, including negative matches, and ignores older observations.
 This derived cache never edits customer-entered addresses or order snapshots.
 See `docs/specifications/GEOCODING.md` for retention limits and Q-34.
 
+Migration2026110805 adds the immutable `incoming_calls` inbox. `CallerIdStore`
+deduplicates source retries, commits the ID-only notification atomically and reads
+bounded recent calls/current exact-number matches within the hub location.
+See `docs/specifications/CALLER_ID.md`; real phone integration remains Q-12.
+

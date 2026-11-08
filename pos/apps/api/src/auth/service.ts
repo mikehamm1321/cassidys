@@ -64,7 +64,6 @@ export interface AuthDeps {
   policy: AuthPolicy;
 }
 
-const ROLE_CACHE_MS = 60_000;
 const TOUCH_INTERVAL_MS = 10_000;
 
 const plusSeconds = (d: Date, s: number): Date => new Date(d.getTime() + s * 1000);
@@ -88,7 +87,6 @@ const summary = (e: EmployeeRow): EmployeeSummary => ({
  *   and recorded with a reason.
  */
 export class AuthService {
-  private roleCache: { at: number; map: Map<RoleId, Permission[]> } | undefined;
   /** Outstanding WebSocket tickets, hashed; the hub is one process, so memory is enough. */
   private readonly wsTickets = new Map<string, { principal: WsPrincipal; expiresAt: Date }>();
 
@@ -501,11 +499,9 @@ export class AuthService {
   // ---- helpers -------------------------------------------------------------------
 
   async permissionsFor(roleId: RoleId): Promise<Permission[]> {
-    const nowMs = this.deps.clock.now().getTime();
-    if (this.roleCache === undefined || nowMs - this.roleCache.at > ROLE_CACHE_MS) {
-      this.roleCache = { at: nowMs, map: await this.deps.store.rolePermissions() };
-    }
-    return this.roleCache.map.get(roleId) ?? [];
+    // Revoked customer access must also block previously cached HTTP responses.
+    // The small local role table is authoritative on every staff request.
+    return (await this.deps.store.rolePermissions()).get(roleId) ?? [];
   }
 
   private async employeeOf(employeeId: string): Promise<EmployeeRow> {

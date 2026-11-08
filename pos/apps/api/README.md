@@ -19,3 +19,8 @@ through an injected Geocoder, with durable cache and explicit stale/offline resu
 The production server has no provider enabled. See
 `docs/specifications/GEOCODING.md` and Q-34 before any vendor activation.
 
+Caller ID (M5-T06a): CUSTOMER_VIEW reads `/v1/calls/recent` and `/v1/calls/:id`.
+Nonproduction `/v1/integrations/caller-id` accepts simulated calls only, with
+DEVICE_REGISTER + CUSTOMER_VIEW and an idempotency key. Source retry deduplication
+is durable; realtime carries only call IDs. See `docs/specifications/CALLER_ID.md`.
+

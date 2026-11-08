@@ -13,3 +13,4 @@ export * from './customer';
 export * from './geocoding';
 export * from './order-history';
 export * from './delivery';
+export * from './caller-id';

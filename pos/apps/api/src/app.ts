@@ -1,4 +1,4 @@
-import { TopicSchema } from '@cassidys/contracts';
+import { TopicSchema, TOPIC_PREFIXES } from '@cassidys/contracts';
 import {
   MenuStore,
   CustomerStore,
@@ -26,6 +26,7 @@ import { adminMenuRoutes } from './routes/admin-menu';
 import { ordersRoutes } from './routes/orders';
 import { printingRoutes } from './routes/printing';
 import { customerRoutes } from './routes/customers';
+import { callerIdRoutes } from './routes/caller-id';
 import { geocodingRoutes } from './routes/geocoding';
 import { orderHistoryRoutes } from './routes/order-history';
 import { deliveryRoutes } from './routes/delivery';
@@ -122,7 +123,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const topic = TopicSchema.parse(event.topic);
       realtime.publish(topic, event.eventType, event.payload);
     };
-    for (const prefix of ['orders', 'kitchen', 'dispatch', 'printers', 'system']) {
+    for (const prefix of TOPIC_PREFIXES) {
       outboxPump.register(prefix, toRealtime);
     }
     outboxPump.register(
@@ -332,6 +333,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(ordersRoutes, { prefix: '/v1' });
   void app.register(printingRoutes, { prefix: '/v1' });
   void app.register(customerRoutes, { prefix: '/v1' });
+  void app.register(callerIdRoutes, { prefix: '/v1', simulator: config.NODE_ENV !== 'production' });
   void app.register(geocodingRoutes, { prefix: '/v1', provider: deps.geocoder });
   void app.register(deliveryRoutes, { prefix: '/v1', provider: deps.geocoder });
   void app.register(orderHistoryRoutes, { prefix: '/v1' });

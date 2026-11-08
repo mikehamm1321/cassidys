@@ -4,7 +4,7 @@ import { z } from 'zod';
  * WebSocket protocol between hub and clients (BLUEPRINT §11.3).
  *
  * Topics: `orders.{locationId}`, `kitchen.{stationId}`, `dispatch.{locationId}`,
- * `printers.{locationId}`, `system.{locationId}`.
+ * `printers.{locationId}`, `system.{locationId}`, `calls.{locationId}`.
  *
  * Every event on a topic carries a per-topic `seq` (1, 2, 3, …) and the hub's
  * `epoch` (a new ID each time the hub process starts). A client that sees a
@@ -13,13 +13,20 @@ import { z } from 'zod';
  * the hub replays what it still has buffered, or tells the client to resync.
  */
 
-export const TOPIC_PREFIXES = ['orders', 'kitchen', 'dispatch', 'printers', 'system'] as const;
+export const TOPIC_PREFIXES = [
+  'orders',
+  'kitchen',
+  'dispatch',
+  'printers',
+  'system',
+  'calls',
+] as const;
 export type TopicPrefix = (typeof TOPIC_PREFIXES)[number];
 
 export const TopicSchema = z
   .string()
   .regex(
-    /^(orders|kitchen|dispatch|printers|system)\.[A-Za-z0-9_-]{1,64}$/,
+    /^(orders|kitchen|dispatch|printers|system|calls)\.[A-Za-z0-9_-]{1,64}$/,
     'topic must look like orders.<locationId>',
   );
 export type Topic = z.infer<typeof TopicSchema>;
