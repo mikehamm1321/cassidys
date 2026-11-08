@@ -5,11 +5,11 @@
 > Split tasks get sub-IDs on their own line (e.g. `M3-T04a`).
 
 ## Current state
-- **Current milestone:** M4 (kitchen printing, KDS and production). M3 closed by self-review; M2 closed with owner-policy items still tracked.
-- **Current task:** M4-T12 printer/paper alerts. T11 shipped 8dbd1df; T10 d5bbd6d. Then M4 acceptance self-review; physical printer T05 remains blocked Q-08. Payments remain M6/H-PAY.
-- **Last session:** 2026-11-07: T11 estimates shipped 8dbd1df through the full gate, live POS/KDS targets matched. Test #12 cancelled; synthetic stations disabled; hub stopped.
+- **Current milestone:** M5 (customer CRM, delivery and dispatch). M4 software self-review complete; physical T05 remains blocked Q-08. M3/M2 self-reviews recorded.
+- **Current task:** M5-T01 customer schema and phone normalization, synthetic data only. First read group C and customer/privacy requirements; plan contracts/domain normalization/additive migration/store tests before implementation. Real customer import remains M5-T11/H-DATA; payments M6/H-PAY.
+- **Last session:** 2026-11-07: T12 alerts shipped fcf384d through full gate; live paper-out/no-write/recovery verified. Bench disabled its fixture; hub stopped. M4 acceptance report written; resume M5-T01.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** Latest full gate 8dbd1df: domain353, KDS20, POS150, database64, API91, hardware34, printing42 plus four tooling tests; boundaries18/18. Live matching estimate on POS/KDS at 1024×768. No physical printer tested.
+- **Verified:** Latest full gate fcf384d: domain353, KDS20, POS154, database67, API92, hardware40, printing42 plus four tooling tests; boundaries18/18. Live printer fault/recovery at 1024×768. No physical printer tested.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -18,8 +18,8 @@
 | M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
-| M4 | in progress (T01–T04 and T06–T08 done; T05 blocked Q-08; T09/T10 done) | — |
-| M5 | not started | — |
+| M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
+| M5 | starting T01 | — |
 | M6 | not started | — |
 | M7 | not started | — |
 | M8 | not started | — |
@@ -105,7 +105,7 @@
 - [!] M4-T05 — Real-printer bring-up for each Cassidy's printer model — Q-08 inventory required (H-PROD not required for test bench)
 - [x] M4-T06 — Routing: order fire → production tickets per station; reroute to backup printer — 245e02a
 - [x] M4-T07 — Customer receipt template (4f44353): 14 tests/3 snapshots; full gate passed. Payment ledger/tender amounts and dispatch remain M6/H-PAY; current layout displays hub payment status and optional blank tip line.
-- [x] M4-T08 — Print manager UI: printers, queue status, test print, failed jobs, retry/reroute, reprint with reason (audit); physical status observations remain T12
+- [x] M4-T08 — Print manager UI: printers, queue status, test print, failed jobs, retry/reroute, reprint with reason (audit); T12 now supplies physical status observations
   - [x] M4-T08a — Manager permission, scoped read/action API, durable test print/retry/reprint and audit/idempotency tests (efe0c30)
   - [x] M4-T08b — POS print manager, seven UI tests and live verification (1e23310)
 - [x] M4-T09 — KDS app: station queues, aging colors, bump/recall, MODIFIED flags, all-day counts, bump-bar keys
@@ -113,7 +113,7 @@
   - [x] M4-T09b — KDS app, keyboard/touch queue, all-day counts, aging, two-station live verification
 - [x] M4-T10 — Morning paper at first staff sign-in; KDS at scheduled minus prep lead; future-order board — d5bbd6d. Nine fake-clock PostgreSQL tests plus dated ticket snapshot and board/race tests; live 1024×768 check.
 - [x] M4-T11 — Configurable hub estimate, distinct active-order load, event audit, stable target on POS/KDS/paper — 8dbd1df.
-- [~] M4-T12 — Printer/paper alerts on POS header and Print manager — plan/test first.
+- [x] M4-T12 — Printer/paper alerts on POS header and Print manager — fcf384d; persisted fresh observations, fault/uncertain/retry/disabled-printer alerts, guarded reusable bench and live recovery check.
 
 ### M5 — Customer CRM, delivery and dispatch
 - [ ] M5-T01 — Customers schema (group C, minus auth/payment): phones, multiple addresses, notes, flags (e.g., "no delivery", "VIP")
@@ -213,6 +213,11 @@
 - [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
 
 ## Session log
+
+### 2026-11-07 — M4 software self-review; resume M5-T01
+- Shipped T12 fcf384d: full lint/type/test/format/secret gate, 18/18 boundaries. Durable observations and staff-safe summaries drive header and manager; unsupported/stale status never claims ready. Live paper-out blocked all bytes, safe reasoned retry sent once, uncertain history retained. New PRINTER_ALERTS spec and committed loopback bench preserve the workflow on disk.
+- M4 acceptance report assesses implemented software separately from blocked physical validation. T05/Q-08 remains blocked, Q-16 station map and Q-33 actual timings still open. No owner milestone sign-off needed. Hardening carries UNKNOWN acknowledgement UI, outbox recovery UI, single-hub deployment guard and real hardware/rush drills. No live shop or payment work.
+- Next M5-T01: scoped discovery of existing customer contracts/schema references, then tests for normalization/location isolation/contacts/addresses/flags and additive persistence. Synthetic data only; do not import real customers or choose a paid geocoding provider. Important decisions, limitations, commands and resume checkpoints remain in their project files.
 
 ### 2026-11-07 — T11 shipped; T12 resume plan
 - T12 verification checkpoint: scoped checks passed (database67, API92, POS154, hardware40). Additive printer-health migration applied locally. Live 1024×768 paper-out appeared in header/manager; no bytes during two pre-write failures; same job reached SENT on reasoned retry attempt3, 358 bytes. Prior UNKNOWN remains visible. Screenshots logs/m4-printer-alert.png and m4-printer-recovery.png. Committed-source loopback bench replaces regenerated helpers; normal stop disabled its fixture; hub stopped. Self-review found queued jobs on disabled printers could lack a fault: regression reproduced, fixed, database suite green. Next full ship gate and M4 acceptance self-review. Important decisions/specs/evidence stay on disk as owner requested.

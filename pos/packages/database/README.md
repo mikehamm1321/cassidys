@@ -65,9 +65,8 @@ even after a routing rule is disabled. Production and print keys are
 `PrintJobStore.rerouteToBackup` moves only QUEUED work to an enabled configured
 backup, retains job identity, rewraps the existing document for its columns, and
 records actor, reason and request key in append-only audit. It serializes against
-worker claims. SENDING, UNKNOWN and SENT cannot be moved this way. Manager API/UI
-authorization and explicit uncertain-delivery reconciliation are T08; this method
-is currently an internal persistence operation, not an exposed endpoint.
+worker claims. SENDING, UNKNOWN and SENT cannot be moved this way. The manager
+API/UI exposes authorized reasoned reroute/retry/reprint actions (T08).
 
 # Print manager (M4-T08a)
 
@@ -79,8 +78,9 @@ reprint. Original uncertain outcomes remain intact. Every action records the act
 device and reason. No printer I/O happens inside the API or database transaction.
 
 GET /v1/printing returns up to 200 jobs, prioritizing UNKNOWN/FAILED before active
-and completed jobs. Physical health is explicitly UNOBSERVED until M4-T12 persists
-hardware observations. SENT means transport acceptance, not confirmed paper output.
+and completed jobs. M4-T12 persists hardware observations with a 60-second freshness
+limit; unsupported, unobserved and stale readings never imply physical readiness.
+SENT means transport acceptance, not confirmed paper output.
 The UI must retain the action key after a lost response. Hardware addresses and
 printer configuration are not writable through this API; Q-08/Q-16 remain open.
 

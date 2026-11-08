@@ -49,7 +49,10 @@ M10/M11** — do not act on it before then).
 - **T07/T08 shipped:** receipts 4f44353; print manager efe0c30/1e23310, verified with
   the live hub and loopback fake printer. **T09a backend cb711f1** adds station queues
   and audited bump/recall. T09b display shipped 651128a with a two-station live check. T10 scheduling shipped d5bbd6d; exact checkpoint in PROGRESS.
-  Latest full gate: 64 database, 81 API, 146 POS tests; 18/18 boundaries.
+  T11 estimates shipped 8dbd1df; T12 printer alerts fcf384d. M4 software self-review
+  is in docs/milestones/M4-acceptance.md; T05 physical validation remains blocked.
+  Latest full gate: 67 database, 92 API, 154 POS, 20 KDS, 40 hardware, 42 printing
+  tests; 18/18 boundaries and four tooling tests.
   POS test sign-in synchronization fixed in 4f1d649; assertions unchanged.
 - Pricing report: 492 fixtures (134 verified), 79/79 rules. See M3 acceptance for
   evidence and limitations. All code commits use the full ship gate.
@@ -65,7 +68,7 @@ orders board on every terminal (realtime + 30 s poll) → lifecycle steps from t
 edit or cancel a sent order with a manager PIN → the hub down: keep ordering, queue,
 replay in order when it is back (`docs/runbooks/hub-failure.md`).
 
-Not built yet (by design, later milestones): promised times and printer alerts (remaining M4), customers and delivery
+Not built yet (by design, later milestones): customers and delivery
 (M5), payments and cash (M6), AI phone (M7), online ordering (M8).
 
 ## 3. How to work here (the rules that bit us)
@@ -115,9 +118,11 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 1. **Build resumed by owner after skill approval.** Approved adaptations are committed;
    preserve existing project instructions as authoritative.
-2. **M4-T09b next:** KDS display using committed station queue/event contracts;
-   verify two stations against the hub. Then T10 scheduled fire, T11 promised
-   times, T12 visible printer alerts. Receipts and print manager are committed.
+2. **M5-T01 next:** customer schema, phones/addresses/notes/flags and normalization,
+   using synthetic data only. M4 KDS, scheduled morning paper/prep release, promised
+   estimates and printer alerts are committed. Owner morning-paper choices are Q-33;
+   prep defaults still need actual shop timing. Reuse the guarded printer bench in
+   services/hardware/README.md for future faults; do not regenerate scratch tools.
 3. **M4-T05** waits for Q-08 hardware inventory. T06 routing is implemented but no
    addresses or actual routing were seeded (Q-16). Read database/hardware READMEs for
    UNKNOWN outcomes, status opt-in and Windows helper setup. TCP cannot prove
@@ -174,7 +179,7 @@ Q-31 a topping on both halves (1.55 + 1.55 vs 3.10), Q-32 combos and deals.
 > close is a self-review, the owner does not want sign-off questions. Use helper agents only
 > for narrow, file-scoped work you integrate and commit yourself. Keep progress on disk at
 > every step: context fills up. Skill adaptations were approved and the build resumed.
-> Continue from PROGRESS (M4-T12 printer alerts). Leave
+> Continue from PROGRESS (M5-T01 customer schema). Leave
 > `docs/CassidysPOSDebugReview` for the M10 hardening phase. Before any realtime test, kill
 > stale hub processes (see HANDOFF §4). When you finish a task, say in plain language what
 > now works, what you checked, and what the owner still has to decide.
