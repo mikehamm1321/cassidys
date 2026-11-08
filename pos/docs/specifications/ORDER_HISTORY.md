@@ -1,7 +1,8 @@
 # Customer order history and repeat — M5-T04
 
-T04a (2026-11-08) provides history and a read-only preview. T04b adds confirmed
-repeat events, terminal recovery, the comparison screen and live browser acceptance.
+T04a shipped a046c1c (2026-11-08): history and a read-only preview. T04b1 implements
+confirmed repeat events and durable terminal intent; T04b2 still needs the comparison
+screen and live browser acceptance.
 No source order, customer, payment or kitchen job changes during preview.
 
 ## History
@@ -43,7 +44,7 @@ New tax, fees and complimentary items are computed under existing menu configura
 This does not establish a new real pricing policy.
 
 The preview hash binds source/target IDs and revisions, latest menu, prepared cart
-and current quote. T04b must rebuild this preparation and validate confirmation
+and current quote. Confirmation rebuilds this preparation and validates the request
 against it before writing an event. A preview alone is not authority to reuse an
 old price. Hub access is required for preview; normal local cart entry still works
 when the hub is unavailable. The preview endpoint writes nothing and is not placed
@@ -56,8 +57,41 @@ shared phones, bounded pages, cancellations, timestamp ties and differing
 projection/snapshot timestamps including microseconds; new prices and removed
 discounts; split-pizza/note preservation; unchanged source and target; unavailable
 modifiers; and stale/nonempty/wrong-customer targets. The cursor defect was
-reproduced before correction. Independent review is required before T04a ships.
+reproduced before correction. Independent review approved the corrected T04a.
 
-T04b remains unfinished: confirm through order events with an idempotency key,
-validate the latest preview at confirmation, show before/after prices and blockers,
-and prove retry/reload behavior plus the actual screen against one clean dev hub.
+## Confirmation and recovery (T04b1)
+
+Confirm with one PreviousOrderRepeated event through the existing revise endpoint,
+expectedRevision and Idempotency-Key. The event contains sourceOrderId,
+sourceRevision, menuVersionId, previewHash and prepared cart. It cannot be mixed
+with other events in the same request. The hub requires normal edit/CRM permissions,
+rebuilds the preview, checks every field and rejects forged or stale intent with
+REPEAT_PREVIEW_CHANGED. A changed target revision is the normal order conflict.
+Prices in the stored snapshot come exclusively from that rebuilt hub quote.
+
+The empty draft adopts the reviewed latest menu version; subsequent ordinary edits
+stay pinned to that version as before. The event replaces its empty cart while
+preserving selected customer/contact, fulfillment, DRAFT and UNPAID state. The source
+is unchanged. Concurrent confirmations have one winner under the existing revision
+lock; identical-key retries replay the same result without adding another event.
+
+The terminal persists the repeat request/key and pending cart/revision together in
+one IndexedDB transaction before attempting transmission. If storage fails, it
+sends nothing. A reload restores both the meal and next expected revision, so a
+later offline edit queues behind the repeat. An uncertain answer leaves that intent in the
+normal durable outbox; the local cart can show the selections with pending pricing,
+and replay uses the same body/key. A definite refusal removes the immediate pending
+request and a changed preview asks for fresh review. A refusal during later outbox
+drain follows existing stuck-order recovery; no dependent submit is sent past it.
+Acknowledgement/removal also saves the hub-confirmed local order atomically when
+the saved order ID/expected revision still match. A delayed reply cannot overwrite
+a different open order or later queued changes. The drainer persists a matching
+final hub snapshot before notifying the UI, closing the corresponding reload gap.
+The first sender owns its persisted entry until that attempt completes; background
+replay skips that order meanwhile. This prevents a late network failure from
+resurrecting pending state after a concurrent acknowledgement. Ownership is only
+in memory, so a reload can immediately recover the persisted request.
+
+T04b2 remains unfinished: show before/after prices and blockers, confirm through the
+existing order client, and prove actual reload/retry and screen behavior against one
+clean dev hub. Backend/unit tests alone do not complete the M5-T04 E2E acceptance.

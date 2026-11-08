@@ -69,12 +69,13 @@ export interface LocalOrder {
 /** Durable storage behind the queue: IndexedDB on a terminal, memory in tests. */
 export interface OutboxStore {
   /** Appends at the end of the queue and returns the stored entry with its `seq`. */
-  enqueue(entry: NewOutboxEntry): Promise<OutboxEntry>;
+  enqueue(entry: NewOutboxEntry, openOrder?: LocalOrder): Promise<OutboxEntry>;
   /** Every queued entry, oldest (lowest `seq`) first. */
   list(): Promise<OutboxEntry[]>;
   count(): Promise<number>;
   get(id: string): Promise<OutboxEntry | undefined>;
-  remove(id: string): Promise<void>;
+  /** Optional replacement is atomic and only applies to the matching saved order/revision. */
+  remove(id: string, replacement?: { order: LocalOrder; expectedRevision: number }): Promise<void>;
   /** Counts one more attempt; with `error`, also records the hub's final answer. */
   recordAttempt(id: string, error?: OutboxError): Promise<void>;
   /** Drops every entry of one order (a person gave up on it); returns how many went. */

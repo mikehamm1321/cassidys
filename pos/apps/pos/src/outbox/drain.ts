@@ -1,3 +1,6 @@
+import { OrderSnapshotSchema } from '@cassidys/contracts';
+import { localFromSnapshot } from '../sync/localOrder';
+import { hasInitialDelivery } from './initialDelivery';
 import type {
   DrainHooks,
   DrainReport,
@@ -75,6 +78,12 @@ async function runDrain(
 
   for (const entry of await store.list()) {
     if (stuckOrders.has(entry.orderId)) continue;
+    // The list may predate a live sender's acknowledgement/removal.
+    if (!(await store.get(entry.id))) continue;
+    if (hasInitialDelivery(store, entry.id)) {
+      stuckOrders.add(entry.orderId);
+      continue;
+    }
     if (entry.lastError !== undefined) {
       // The hub refused this one for good earlier; a person has to act before
       // anything else for this order can go.
@@ -90,7 +99,18 @@ async function runDrain(
     }
 
     if (outcome.ok) {
-      await store.remove(entry.id);
+      const snapshot = OrderSnapshotSchema.safeParse(outcome.body);
+      const open = snapshot.success ? await store.loadOpenOrder() : undefined;
+      // Save a final acknowledged order with queue removal, before a reload can lose the UI hook.
+      await store.remove(
+        entry.id,
+        snapshot.success && snapshot.data.id === entry.orderId && open?.id === entry.orderId
+          ? {
+              order: localFromSnapshot(snapshot.data, open),
+              expectedRevision: snapshot.data.revision,
+            }
+          : undefined,
+      );
       report.sent.push(entry);
       hooks.onSent?.(entry, outcome.body);
       continue;

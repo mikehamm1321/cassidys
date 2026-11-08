@@ -33,6 +33,7 @@ export type OrderEventErrorCode =
   | 'NO_MANUAL_DISCOUNT'
   | 'ORDER_CLOSED'
   | 'CUSTOMER_SELECTION_UNRESOLVED'
+  | 'REPEAT_NEEDS_EMPTY_DRAFT'
   | LifecycleRefusal;
 
 export class OrderEventError extends Error {
@@ -69,6 +70,7 @@ export const CART_EVENT_TYPES: ReadonlySet<OrderEventBody['type']> = new Set([
   'ComplimentaryChanged',
   'FulfillmentSet',
   'CustomerAssigned',
+  'PreviousOrderRepeated',
 ]);
 
 /** Start a state from the first event, which must be OrderDrafted. */
@@ -113,6 +115,20 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
     );
   }
   switch (event.type) {
+    case 'PreviousOrderRepeated':
+      if (
+        state.fulfillmentStatus !== 'DRAFT' ||
+        state.cart.lines.length ||
+        state.cart.couponCodes.length ||
+        state.cart.manualDiscount ||
+        state.cart.declinedComplimentary.length
+      )
+        throw new OrderEventError(
+          'REPEAT_NEEDS_EMPTY_DRAFT',
+          'Repeating an order needs an empty draft',
+        );
+      assertUniqueLineIds(event.cart);
+      return withCart(state, event.cart);
     case 'PromiseEstimated':
       return { ...state, promise: event.promise };
     case 'LineAdded': {

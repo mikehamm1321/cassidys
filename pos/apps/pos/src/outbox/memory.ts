@@ -16,10 +16,16 @@ export function memoryOutbox(): OutboxStore {
   const ordered = (): OutboxEntry[] => [...entries.values()].sort((a, b) => a.seq - b.seq);
 
   return {
-    enqueue(entry: NewOutboxEntry): Promise<OutboxEntry> {
+    enqueue(entry: NewOutboxEntry, pending?: LocalOrder): Promise<OutboxEntry> {
+      if (entries.has(entry.id)) return Promise.reject(new Error('Duplicate outbox entry'));
+      if (pending && pending.id !== entry.orderId)
+        return Promise.reject(new Error('Pending order does not match entry'));
+      const saved = pending ? structuredClone(pending) : undefined;
+      const copied = structuredClone(entry);
       seq += 1;
-      const stored: OutboxEntry = { ...structuredClone(entry), seq, attempts: 0 };
+      const stored: OutboxEntry = { ...copied, seq, attempts: 0 };
       entries.set(stored.id, stored);
+      if (saved) openOrder = saved;
       return Promise.resolve(structuredClone(stored));
     },
     list(): Promise<OutboxEntry[]> {
@@ -32,7 +38,17 @@ export function memoryOutbox(): OutboxStore {
       const entry = entries.get(id);
       return Promise.resolve(entry === undefined ? undefined : structuredClone(entry));
     },
-    remove(id: string): Promise<void> {
+    remove(
+      id: string,
+      replacement?: { order: LocalOrder; expectedRevision: number },
+    ): Promise<void> {
+      const saved = replacement ? structuredClone(replacement.order) : undefined;
+      if (
+        saved &&
+        openOrder?.id === saved.id &&
+        openOrder.nextExpectedRevision === replacement?.expectedRevision
+      )
+        openOrder = saved;
       entries.delete(id);
       return Promise.resolve();
     },

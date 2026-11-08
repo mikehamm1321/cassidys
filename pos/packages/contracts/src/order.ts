@@ -197,6 +197,18 @@ export const OrderLifecycleEventSchema = z.discriminatedUnion('type', [
 ]);
 export type OrderLifecycleEvent = z.infer<typeof OrderLifecycleEventSchema>;
 
+/** Repeat intent is verified against a freshly rebuilt hub preview before it is stored. */
+export const PreviousOrderRepeatedSchema = z
+  .object({
+    type: z.literal('PreviousOrderRepeated'),
+    sourceOrderId: z.uuid(),
+    sourceRevision: z.number().int().positive(),
+    menuVersionId: z.uuid(),
+    previewHash: z.string().regex(/^[a-f0-9]{64}$/),
+    cart: CartSchema,
+  })
+  .strict();
+
 /** Events a terminal may send through POST /v1/orders/:id/revise (M3-T01). */
 export const OrderEditEventSchema = z.discriminatedUnion('type', [
   LineAddedSchema,
@@ -207,6 +219,7 @@ export const OrderEditEventSchema = z.discriminatedUnion('type', [
   ComplimentaryChangedSchema,
   FulfillmentSetSchema,
   CustomerSelectedSchema,
+  PreviousOrderRepeatedSchema,
 ]);
 export type OrderEditEvent = z.infer<typeof OrderEditEventSchema>;
 
@@ -257,7 +270,7 @@ export const OrderSnapshotSchema = z.object({
   displayNumber: z.number().int().min(1).nullable(),
   businessDate: z.iso.date().nullable(),
   cart: CartSchema,
-  /** The menu version the cart was priced against; pinned for the order's life. */
+  /** Pinned menu; an empty draft may adopt the latest menu when a reviewed repeat is confirmed. */
   menuVersionId: z.uuid(),
   pricedAt: IsoDateTime,
   /** Set by OrderSubmitted: the moment of sale (§4 principle 8); null for drafts. */

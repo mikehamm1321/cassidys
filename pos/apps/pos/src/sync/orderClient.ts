@@ -1,5 +1,6 @@
 import type { Fulfillment, OrderEditEvent, OrderSnapshot } from '@cassidys/contracts';
 import { ApiError, getOrder, idempotencyKey, request } from '../api';
+import { holdInitialDelivery } from '../outbox/initialDelivery';
 import type {
   LocalOrder,
   NewOutboxEntry,
@@ -121,6 +122,7 @@ export function createOrderClient(
 
     async apply(order, events, overrideId) {
       const cart = foldCart(order, events);
+      const repeating = events.some((event) => event.type === 'PreviousOrderRepeated');
       const entry = entryFor(order.id, 'revise', orderPath(order.id, '/revise'), {
         expectedRevision: order.nextExpectedRevision,
         events,
@@ -139,22 +141,40 @@ export function createOrderClient(
         },
       });
       if (order.queued > 0) {
-        await store.enqueue(entry);
+        await store.enqueue(entry, repeating ? queued().order : undefined);
         return queued();
       }
+      // The reviewed repeat is an explicit intent: a reload during the first request must retain it.
+      const release = repeating ? holdInitialDelivery(store, entry.id) : undefined;
       try {
-        const snapshot = (await deliver(entry)) as OrderSnapshot;
-        return { kind: 'confirmed', order: localFromSnapshot(snapshot, order) };
-      } catch (error) {
-        if (isHubAway(error)) {
-          await store.enqueue(entry);
-          return queued();
+        if (repeating) await store.enqueue(entry, queued().order);
+        try {
+          const snapshot = (await deliver(entry)) as OrderSnapshot;
+          if (repeating)
+            await store.remove(entry.id, {
+              order: localFromSnapshot(snapshot, order),
+              expectedRevision: order.nextExpectedRevision + 1,
+            });
+          return { kind: 'confirmed', order: localFromSnapshot(snapshot, order) };
+        } catch (error) {
+          if (isHubAway(error)) {
+            if (!repeating) await store.enqueue(entry);
+            return queued();
+          }
+          if (repeating && error instanceof ApiError && error.status >= 400 && error.status < 500)
+            await store.remove(entry.id, {
+              order,
+              expectedRevision: order.nextExpectedRevision + 1,
+            });
+          if (error instanceof ApiError && error.status === 409) {
+            if (error.code === 'CUSTOMER_VERSION_CONFLICT') throw error;
+            if (repeating && error.code !== 'ORDER_REVISION_CONFLICT') throw error;
+            return { kind: 'conflict', order: await reload(order) };
+          }
+          throw error;
         }
-        if (error instanceof ApiError && error.status === 409) {
-          if (error.code === 'CUSTOMER_VERSION_CONFLICT') throw error;
-          return { kind: 'conflict', order: await reload(order) };
-        }
-        throw error;
+      } finally {
+        release?.();
       }
     },
 

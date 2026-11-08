@@ -57,3 +57,12 @@ scoped by device/employee/command. See `docs/specifications/CUSTOMERS.md` for re
 and privacy limits. Live acceptance passes via tests/e2e's smoke:customers command;
 see docs/milestones/M5-T02-verification.md for evidence.
 
+## Repeat recovery (M5-T04b1)
+
+Reviewed repeat intents save their body/key and pending local cart/revision in one
+IndexedDB transaction before the first request. The outbox can atomically replace
+the matching saved order during acknowledgement, without overwriting a different
+order or later edits. The drainer persists matching final snapshots before its UI
+hook. Shared store/reload tests cover these boundaries. The history/comparison
+screen and live browser acceptance follow in T04b2; see ORDER_HISTORY.md.
+

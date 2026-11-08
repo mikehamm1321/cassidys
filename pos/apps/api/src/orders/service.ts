@@ -44,6 +44,7 @@ import type { StaffPrincipal } from '../auth';
 import { ApiError } from '../errors';
 import type { MenuSource } from '../menu/source';
 import { prepareRepeat } from './repeat';
+import { canonicalJson } from '../idempotency/hash';
 
 export interface OrderServiceDeps {
   store: OrderStore;
@@ -171,6 +172,35 @@ export class OrderService {
     principal: StaffPrincipal,
   ): Promise<OrderSnapshot> {
     const current = await this.current(orderId, request.expectedRevision);
+    const repeated = request.events.find((event) => event.type === 'PreviousOrderRepeated');
+    if (repeated) {
+      if (request.events.length !== 1)
+        throw ApiError.unprocessable(
+          'REPEAT_BATCH_INVALID',
+          'Confirm a repeat separately from other changes',
+        );
+      const reviewed = await this.repeatPreview(
+        orderId,
+        { expectedRevision: request.expectedRevision, sourceOrderId: repeated.sourceOrderId },
+        principal,
+      );
+      if (
+        !reviewed.quote.ok ||
+        reviewed.previewHash !== repeated.previewHash ||
+        reviewed.sourceRevision !== repeated.sourceRevision ||
+        reviewed.menuVersionId !== repeated.menuVersionId ||
+        canonicalJson(reviewed.cart) !== canonicalJson(repeated.cart)
+      )
+        throw ApiError.conflict(
+          'REPEAT_PREVIEW_CHANGED',
+          'The previous order, menu or price changed. Review a fresh preview before repeating',
+        );
+      return this.apply(current, [{ ...repeated, cart: reviewed.cart }], actorOf(principal), {
+        expectedRevision: request.expectedRevision,
+        occurredAt: request.occurredAt,
+        repeated: { menuVersionId: reviewed.menuVersionId, quote: reviewed.quote },
+      });
+    }
     const voidsSentLine =
       SENT_STATUSES.includes(current.fulfillmentStatus) &&
       request.events.some((e) => e.type === 'LineVoided');
@@ -357,6 +387,7 @@ export class OrderService {
       occurredAt: string | undefined;
       allocate?: boolean;
       submitted?: boolean;
+      repeated?: { menuVersionId: string; quote: OrderSnapshot['quote'] };
     },
   ): Promise<OrderSnapshot> {
     let state = fold(() => applyOrderEvents(stateOf(current), events));
@@ -381,15 +412,16 @@ export class OrderService {
     }
     // Re-price when the cart changed or at the moment of sale; later steps keep the quoted total.
     const reprice = events.some((e) => CART_EVENT_TYPES.has(e.type) || e.type === 'OrderSubmitted');
-    let quote = current.quote;
-    let pricedAt = current.pricedAt;
-    if (reprice) {
+    let quote = opts.repeated?.quote ?? current.quote;
+    let pricedAt = opts.repeated ? now.toISOString() : current.pricedAt;
+    if (reprice && !opts.repeated) {
       const menu = await this.menuFor(current.menuVersionId);
       quote = this.priceState(state, menu, now, false);
       pricedAt = now.toISOString();
     }
     const snapshot: OrderSnapshot = {
       ...current,
+      menuVersionId: opts.repeated?.menuVersionId ?? current.menuVersionId,
       ...(state.customer !== undefined ? { customer: state.customer } : {}),
       ...(state.promise ? { promise: state.promise } : {}),
       revision: current.revision + 1,

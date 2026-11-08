@@ -49,7 +49,9 @@ export async function openOutbox(name = 'cassidys-pos'): Promise<OutboxStore> {
   const db = await openDB<OutboxSchema>(name, DB_VERSION, { upgrade });
 
   return {
-    async enqueue(entry: NewOutboxEntry): Promise<OutboxEntry> {
+    async enqueue(entry: NewOutboxEntry, pending?: LocalOrder): Promise<OutboxEntry> {
+      if (pending && pending.id !== entry.orderId)
+        throw new Error('Pending order does not match entry');
       const tx = db.transaction(['outbox', 'kv'], 'readwrite');
       const counter = await tx.objectStore('kv').get(SEQ_KEY);
       const seq = (counter?.key === SEQ_KEY ? counter.value : 0) + 1;
@@ -57,6 +59,7 @@ export async function openOutbox(name = 'cassidys-pos'): Promise<OutboxStore> {
       await Promise.all([
         tx.objectStore('kv').put({ key: SEQ_KEY, value: seq }),
         tx.objectStore('outbox').add(stored),
+        ...(pending ? [tx.objectStore('kv').put({ key: OPEN_ORDER_KEY, value: pending })] : []),
         tx.done,
       ]);
       return stored;
@@ -70,8 +73,21 @@ export async function openOutbox(name = 'cassidys-pos'): Promise<OutboxStore> {
     get(id: string): Promise<OutboxEntry | undefined> {
       return db.get('outbox', id);
     },
-    remove(id: string): Promise<void> {
-      return db.delete('outbox', id);
+    async remove(
+      id: string,
+      replacement?: { order: LocalOrder; expectedRevision: number },
+    ): Promise<void> {
+      if (!replacement) return db.delete('outbox', id);
+      const tx = db.transaction(['outbox', 'kv'], 'readwrite');
+      const row = await tx.objectStore('kv').get(OPEN_ORDER_KEY);
+      if (
+        row?.key === OPEN_ORDER_KEY &&
+        row.value.id === replacement.order.id &&
+        row.value.nextExpectedRevision === replacement.expectedRevision
+      )
+        await tx.objectStore('kv').put({ key: OPEN_ORDER_KEY, value: replacement.order });
+      await tx.objectStore('outbox').delete(id);
+      await tx.done;
     },
     async recordAttempt(id: string, error?: OutboxError): Promise<void> {
       const tx = db.transaction('outbox', 'readwrite');

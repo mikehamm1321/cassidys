@@ -62,6 +62,33 @@ export function storeSuite(open: () => Promise<OutboxStore>): void {
       store.close();
     });
 
+    it('stages intent and pending order together, rolling back both on duplicate entry', async () => {
+      const pending = localOrder({ nextExpectedRevision: 3 });
+      const entry = newEntry();
+      await store.enqueue(entry, pending);
+      expect(await store.loadOpenOrder()).toEqual(pending);
+      await expect(
+        store.enqueue(entry, { ...pending, nextExpectedRevision: 99 }),
+      ).rejects.toThrow();
+      expect(await store.loadOpenOrder()).toEqual(pending);
+      expect(await store.count()).toBe(1);
+    });
+    it('removes an intent and replaces only the matching saved pending revision', async () => {
+      const pending = localOrder({ nextExpectedRevision: 3 }),
+        confirmed = localOrder({ nextExpectedRevision: 3, queued: 0 });
+      const entry = await store.enqueue(newEntry(), pending);
+      await store.remove(entry.id, { order: confirmed, expectedRevision: 3 });
+      expect(await store.loadOpenOrder()).toEqual(confirmed);
+      expect(await store.count()).toBe(0);
+      const later = { ...pending, nextExpectedRevision: 4, queued: 2 };
+      const next = await store.enqueue(newEntry(), later);
+      await store.remove(next.id, { order: confirmed, expectedRevision: 3 });
+      expect(await store.loadOpenOrder()).toEqual(later);
+      const another = localOrder({ id: 'different', nextExpectedRevision: 3 });
+      await store.saveOpenOrder(another);
+      await store.remove(next.id, { order: confirmed, expectedRevision: 3 });
+      expect(await store.loadOpenOrder()).toEqual(another);
+    });
     it('assigns strictly increasing seqs and never reuses one after a removal', async () => {
       const a = await store.enqueue(newEntry());
       const b = await store.enqueue(newEntry());

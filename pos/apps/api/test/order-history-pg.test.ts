@@ -28,12 +28,17 @@ describe.skipIf(!base)('customer order history and current-menu repeat preview',
     otherCustomer = systemIdGen.next(),
     foreignCustomer = systemIdGen.next();
   let key = 0;
-  const post = (url: string, payload: object, headers = staff.cashier.headers) =>
+  const post = (
+    url: string,
+    payload: object,
+    headers = staff.cashier.headers,
+    requestKey = `history-${++key}`,
+  ) =>
     app.inject({
       method: 'POST',
       url,
       payload,
-      headers: { ...headers, 'idempotency-key': `history-${++key}` },
+      headers: { ...headers, 'idempotency-key': requestKey },
     });
   const history = (suffix = '', id = customerId, headers = staff.cashier.headers) =>
     app.inject({ method: 'GET', url: `/v1/customers/${id}/orders${suffix}`, headers });
@@ -316,6 +321,178 @@ describe.skipIf(!base)('customer order history and current-menu repeat preview',
         .where('id', '=', staff.cashier.employeeId)
         .execute();
     }
+  });
+  const repeatEvent = (reviewed: RepeatPreview) => ({
+    type: 'PreviousOrderRepeated',
+    sourceOrderId: reviewed.sourceOrderId,
+    sourceRevision: reviewed.sourceRevision,
+    menuVersionId: reviewed.menuVersionId,
+    previewHash: reviewed.previewHash,
+    cart: reviewed.cart,
+  });
+  it('confirms the reviewed repeat once, reprices the empty draft on the current menu and keeps the source unchanged', async () => {
+    const empty = await draft(false);
+    const reviewed = (await preview(source, empty)).json<RepeatPreview>();
+    const body = { expectedRevision: empty.revision, events: [repeatEvent(reviewed)] };
+    const response = await post(
+      `/v1/orders/${empty.id}/revise`,
+      body,
+      staff.cashier.headers,
+      'repeat-once',
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    const repeated = response.json<OrderSnapshot>();
+    expect(repeated.cart).toEqual(reviewed.cart);
+    expect(repeated.quote).toEqual(reviewed.quote);
+    expect(repeated.menuVersionId).toBe(reviewed.menuVersionId);
+    expect(repeated.customer).toEqual(empty.customer);
+    expect(repeated.fulfillment).toEqual(empty.fulfillment);
+    expect(repeated.fulfillmentStatus).toBe('DRAFT');
+    expect(repeated.paymentStatus).toBe('UNPAID');
+    expect(
+      (
+        await post(`/v1/orders/${empty.id}/revise`, body, staff.cashier.headers, 'repeat-once')
+      ).json(),
+    ).toEqual(repeated);
+    expect((await post(`/v1/orders/${empty.id}/revise`, body)).statusCode).toBe(409);
+    const events = await db
+      .selectFrom('order_events')
+      .selectAll()
+      .where('order_id', '=', empty.id)
+      .where('type', '=', 'PreviousOrderRepeated')
+      .execute();
+    expect(events).toHaveLength(1);
+    expect(events[0]?.payload).toEqual(repeatEvent(reviewed));
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/orders/${source.id}`,
+          headers: staff.cashier.headers,
+        })
+      ).json(),
+    ).toEqual(source);
+  });
+  it('rejects forged repeat carts and mixed event batches without changing the target', async () => {
+    const empty = await draft(false),
+      reviewed = (await preview(source, empty)).json<RepeatPreview>();
+    const event = repeatEvent(reviewed);
+    const forged = {
+      ...event,
+      cart: { ...event.cart, lines: event.cart.lines.map((line) => ({ ...line, quantity: 99 })) },
+    };
+    expect(
+      (
+        await post(`/v1/orders/${empty.id}/revise`, {
+          expectedRevision: empty.revision,
+          events: [forged],
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect(
+      (
+        await post(`/v1/orders/${empty.id}/revise`, {
+          expectedRevision: empty.revision,
+          events: [event, { type: 'CustomerSelected', selection: null }],
+        })
+      ).statusCode,
+    ).toBe(422);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/orders/${empty.id}`,
+          headers: staff.cashier.headers,
+        })
+      ).json(),
+    ).toEqual(empty);
+  });
+  it('refuses a changed source or target after preview and leaves the repeat unapplied', async () => {
+    let previous = await submit(await draft(true));
+    const empty = await draft(false),
+      reviewed = (await preview(previous, empty)).json<RepeatPreview>();
+    const changed = await post(`/v1/orders/${previous.id}/revise`, {
+      expectedRevision: previous.revision,
+      events: [
+        {
+          type: 'LineChanged',
+          lineId: 'original',
+          line: { ...previous.cart.lines[0], note: 'New source instructions' },
+        },
+      ],
+    });
+    expect(changed.statusCode).toBe(200);
+    previous = changed.json<OrderSnapshot>();
+    const response = await post(`/v1/orders/${empty.id}/revise`, {
+      expectedRevision: empty.revision,
+      events: [repeatEvent(reviewed)],
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'REPEAT_PREVIEW_CHANGED' } });
+    const fresh = (await preview(previous, empty)).json<RepeatPreview>();
+    const targetChange = await post(`/v1/orders/${empty.id}/revise`, {
+      expectedRevision: empty.revision,
+      events: [
+        {
+          type: 'FulfillmentSet',
+          fulfillment: { type: 'PICKUP', note: 'New pickup instructions' },
+        },
+      ],
+    });
+    expect(targetChange.statusCode).toBe(200);
+    const stale = await post(`/v1/orders/${empty.id}/revise`, {
+      expectedRevision: empty.revision,
+      events: [repeatEvent(fresh)],
+    });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toMatchObject({ error: { code: 'ORDER_REVISION_CONFLICT' } });
+    expect(
+      await db
+        .selectFrom('order_events')
+        .select('id')
+        .where('order_id', '=', empty.id)
+        .where('type', '=', 'PreviousOrderRepeated')
+        .execute(),
+    ).toHaveLength(0);
+  });
+  it('allows only one concurrent repeat of the same empty draft', async () => {
+    const empty = await draft(false),
+      reviewed = (await preview(source, empty)).json<RepeatPreview>();
+    const body = { expectedRevision: empty.revision, events: [repeatEvent(reviewed)] };
+    const results = await Promise.all([
+      post(`/v1/orders/${empty.id}/revise`, body),
+      post(`/v1/orders/${empty.id}/revise`, body),
+    ]);
+    expect(results.map((result) => result.statusCode).sort()).toEqual([200, 409]);
+    expect(
+      await db
+        .selectFrom('order_events')
+        .select('id')
+        .where('order_id', '=', empty.id)
+        .where('type', '=', 'PreviousOrderRepeated')
+        .execute(),
+    ).toHaveLength(1);
+  });
+  it('requires a fresh review when the published menu changes after preview', async () => {
+    const empty = await draft(false),
+      reviewed = (await preview(source, empty)).json<RepeatPreview>();
+    await menus.saveDraft(locationId, menu, { updatedBy: null });
+    await menus.publish(locationId);
+    const response = await post(`/v1/orders/${empty.id}/revise`, {
+      expectedRevision: empty.revision,
+      events: [repeatEvent(reviewed)],
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'REPEAT_PREVIEW_CHANGED' } });
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/orders/${empty.id}`,
+          headers: staff.cashier.headers,
+        })
+      ).json(),
+    ).toEqual(empty);
   });
   it('reports an unavailable historical modifier without dropping it or offering a usable total', async () => {
     const topping = menu.modifiers.find((modifier) => modifier.id === 'pepperoni');
