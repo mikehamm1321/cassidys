@@ -40,6 +40,29 @@
 | Q-31 | Split pricing | A topping added to both halves separately (left pepperoni + right pepperoni) prices as two half toppings (1.55 + 1.55 = 3.10 at Large, same as a whole topping); but a half topping on one half only is a flat half price (1.55) while the other half's specialty covers its own toppings. Confirm this matches how you charge; also whether a topping on 2 of 3 thirds is 2/3 or the flat half price | Flat-half rule as configured (ADR-0011); thirds/quarters portions priced by fraction | M3-T08, H-MONEY-POLICY | Open | 2026-11-07, builder card |
 | Q-30 | Free ranch | Confirm the free-ranch counts (1 per order with any pizza; +2 per 10 wings, +1 per 5 wings, +2 per large twists, +1 per small twists) and the price of extra ranch | Rule built as configuration from §5; extra ranch unpriced | M2-T17, M4-T02 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §5 |
 
+## Q-33 — Kitchen timing (open; M4-T10/T11)
+
+**Owner decision, 2026-11-07:** orders scheduled for a future day must print first
+thing that morning when the computers/software start. Example: an order entered
+Tuesday for Friday prints Friday morning. Preserve the requested date/time on the
+ticket and do not duplicate it on restart. This supersedes the assumption that the
+first paper ticket waits until preparation time.
+
+**Owner answers, 2026-11-07:** one morning paper ticket; KDS opens at preparation
+time without another automatic paper copy. The first successful staff sign-in on
+the shop's local calendar day releases that day's tickets, including when the hub
+has stayed on overnight. Later sign-ins and restarts must not duplicate them.
+Changes/cancellations still need clearly marked correction tickets. Tickets taken
+later that same day join the morning release immediately. No new owner approval
+is needed for these choices.
+
+How long before a scheduled pickup/delivery should its kitchen ticket fire, and what
+normal preparation times and busy-kitchen allowance should the counter quote?
+Engineering placeholder for **preparation/KDS activation**: 15 minutes before the
+requested time, configurable on the hub. This is for development and must not be treated as the shop's confirmed
+timing. Recommend the owner supplies normal pickup/delivery/dine-in times and how
+those change during a rush; no prices or payment policy change with this setting.
+
 ## Tooling notes (engineering, not owner questions)
 
 2026-11-07 owner decision (chat): approved the reviewed cassidys-grill,

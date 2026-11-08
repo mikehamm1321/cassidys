@@ -212,6 +212,18 @@ const cases: {
 ];
 
 describe('kitchen ticket layouts', () => {
+  it('emphasizes the full shop-local scheduled date and time across daylight saving', () => {
+    const doc = kitchenTicket(
+      { ...base, fulfillment: { type: 'PICKUP', scheduledAt: '2030-03-10T10:30:00Z' } },
+      { ...options, timeZone: 'America/Los_Angeles' },
+    );
+    expect(doc.lines.find((l) => l.text.includes('SCHEDULED'))).toMatchObject({
+      text: 'SCHEDULED 2030-03-10 03:30',
+      bold: true,
+      invert: true,
+    });
+    expect(textPreview(doc)).toMatchSnapshot();
+  });
   it('does not render monetary fields or mutate the supplied hub snapshot', () => {
     const order = { ...base, totalCents: 3763, lines: [{ ...line(), unitCents: 3429 }] };
     const original = JSON.stringify(order);

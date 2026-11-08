@@ -337,6 +337,7 @@ DRAFT ──submit──► ACCEPTED ──fire──► IN_PRODUCTION ──bum
                                                                                               COMPLETED
 ```
 - `ACCEPTED` with `scheduled_at` in the future waits; the worker fires it at `scheduled_at − prep_lead_time`.
+- Q-33 owner decision (2026-11-07): scheduled paper releases once at the first staff sign-in on its shop-local calendar day. KDS waits for prep time, with no second automatic paper copy. Later edits/cancellations issue marked correction tickets. Restarting or signing in again must not duplicate the morning release.
 - Revisions after `IN_PRODUCTION` create a `MODIFIED` production ticket (only the deltas).
 - `COMPLETED` requires fulfillment done **and** payment state in {`PAID`, `COMPED`} (or a manager-approved `HOUSE_ACCOUNT`).
 

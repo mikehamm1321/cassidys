@@ -6,7 +6,7 @@
 
 ## Current state
 - **Current milestone:** M4 (kitchen printing, KDS and production). M3 closed by self-review; M2 closed with owner-policy items still tracked.
-- **Current task:** M4-T10 scheduled fire and future-order board, then T11 promised times and T12 printer alerts. T09 KDS implemented, tested and live-verified; T09a cb711f1, T09b commit follows. Efficiency review/docs 6a00e94 and reusable tooling 5de08d2 complete. T05 waits for Q-08; payments remain M6/H-PAY.
+- **Current task:** M4-T10 scheduled fire and future-order board, then T11 promised times and T12 printer alerts. T09 shipped cb711f1/651128a. Efficiency review/docs 6a00e94 and reusable tooling 5de08d2 complete. T05 waits for Q-08; payments remain M6/H-PAY.
 - **Last session:** 2026-11-07 (session 5 continued): T09b 19 tests, production build and two-station browser check passed. Tooling repairs shipped 5de08d2 through the full gate. T10 next.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
 - **Verified:** Latest full gate (5de08d2): 19 KDS, 146 POS, 64 database, 81 API, 34 hardware, 41 printing tests plus four tooling tests; 18/18 boundaries. KDS live check and build passed. No physical printer tested. Docs-only follow-ups use ship with `--skip-check`.
@@ -111,7 +111,7 @@
 - [x] M4-T09 — KDS app: station queues, aging colors, bump/recall, MODIFIED flags, all-day counts, bump-bar keys
   - [x] M4-T09a — Station-scoped queue/event API, atomic bump/recall/idempotency and realtime ownership
   - [x] M4-T09b — KDS app, keyboard/touch queue, all-day counts, aging, two-station live verification
-- [ ] M4-T10 — Scheduled orders: fire at `scheduled_at − lead time`; future-order board
+- [~] M4-T10 — Morning paper at first staff sign-in; KDS at `scheduled_at − lead time`; future-order board. Implemented; final self-review/full ship gate pending.
 - [ ] M4-T11 — Promised-time v1: base prep time by type + load factor from open tickets (configurable)
 - [ ] M4-T12 — Printer/paper alerts on POS header and Print manager
 
@@ -213,9 +213,17 @@
 - [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
 
 ## Session log
+
+### 2026-11-07 — M4-T10 owner answers and durable checkpoint
+- Implementation checkpoint: additive scheduled-paper migration applied locally; independent paper/KDS histories, atomic first-sign-in opening, durable prep jobs, dated/timezone-aware server-filtered future board. Nine scheduler tests pass (API90), database64, POS148, printing42; final API typecheck repair passes. Live hub order #11 verified at 1024×768 with 56px row/no page overflow, screenshot logs/m4-scheduled-board.png. Native datetime widget automation failed; reused existing API fixture helper instead. Next: cancel fixture, finish self-review/recovery limitation documentation, full ship gate, commit and record. Main path remains T11/T12 after T10.
+- Q-33 answered: one morning paper ticket at first successful staff sign-in per shop-local calendar day; KDS at prep time, no second automatic paper copy. Recorded in OPEN_QUESTIONS. Prep lead remains configurable 15-minute development placeholder.
+- Work remains uncommitted. Existing five scheduler PostgreSQL tests pass; new future-board API and UI tests failed as expected (logs/scheduled-list-red.log and logs/scheduled-board-red.log). Next: separate scheduled paper history from production/KDS history using an additive migration; durable daily opening event and paper commands; edits/cancellations retain correction tickets. Then finish server-side scheduled filtering and dated board display, scoped/full checks, browser proof, self-review and ship.
+- Owner reiterated that important decisions and resume state must live in the project, not only chat. Continue checkpointing here and place lasting behavior in the relevant README/specification.
 <!-- Newest first. Format: see BLUEPRINT §16.2 -->
 
 ### 2026-11-07 · Session 5 (continued) · M4 printing · Codex as lead
+- Owner scheduling correction: future-day orders print that morning at software startup (Tuesday→Friday example). Recorded in Q-33. Morning paper timing must be separated from prep/KDS activation; two pending chat details are one morning paper ticket versus a second prep-time print, and overnight-running hub trigger. Current T10 work is uncommitted: durable prep-time outbox, stable scheduledFireKey, obsolete revision/cancel guards, startup backfill; five fake-clock PostgreSQL tests pass. Continue independent future-board query/display work while awaiting those details; do not ship the old first-paper-at-prep assumption.
+- T09b shipped 651128a through the full gate. T10 plan: reuse the durable outbox's availableAt jobs for scheduled fire, queued atomically with each ACCEPTED scheduled revision. Stable job ID becomes the scheduled fire key; obsolete/cancelled revisions are no-ops, optimistic writes serialize competing deliveries, and failures retain normal retries/dead-letter evidence. Configurable placeholder lead time (15 minutes, Q-33), fake-clock due/reschedule/cancel/restart/concurrency tests, then future-board fire time/issue display and live verification. No additional queue framework or real shop settings.
 - Owner requested a temporary efficiency/documentation review before continuing. Stopping point: T09a cb711f1 committed; T09b uncommitted apps/kds React/Vite scaffold, exact existing locked dependencies (offline install succeeded), board.test.tsx with 8 behavior cases observed red for missing implementation (logs/kds-red.log). No KDS app code yet. Next implement KitchenBoard/api/age plus pairing/PIN; add auth/realtime tests and verify against two dev stations. No current hub running; prior POS Vite may still be on 5173. Review diagnostics are in ignored logs/.agent-drafts; no temporary source logging remains.
 - T09a ready for ship: full gate green after isolated POS harness fix 4f1d649; 64 database/81 API/146 POS tests and 18/18 boundaries. Backend self-review checked order-before-ticket locks, durable event replay, immutable price-free snapshots, latest-revision all-day counts, explicit partial queue and foreign-station rejection. T09b plan: Vite/React KDS using existing workspace dependency versions, paired device/PIN, station selection, readable change instructions/aging, bump-bar keys, persisted pending action and two-station live verification.
 - T09 gate investigation: reproduced POS idle/shortcut failures in forced parallel tests. Diagnostics showed the tests advancing time/pressing F6 before the asynchronous sign-in render finished installing passive effects. The shared sign-in helper now awaits React act; all existing behavioral assertions unchanged and temporary diagnostics removed. Forced full tests pass; shipping this small harness fix separately before T09a.

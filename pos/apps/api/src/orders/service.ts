@@ -12,6 +12,7 @@ import {
   type PublishedMenu,
   type ReviseOrderRequest,
   type SubmitOrderRequest,
+  type ScheduledFireCommand,
 } from '@cassidys/contracts';
 import {
   OrderNotFoundError,
@@ -145,7 +146,7 @@ export class OrderService {
       SENT_STATUSES.includes(current.fulfillmentStatus) &&
       request.events.some((e) => e.type === 'LineVoided');
     if (voidsSentLine) await this.need(principal, 'ORDER_VOID_SENT', request.overrideId);
-    return this.apply(current, request.events, principal, {
+    return this.apply(current, request.events, actorOf(principal), {
       expectedRevision: request.expectedRevision,
       occurredAt: request.occurredAt,
     });
@@ -158,7 +159,7 @@ export class OrderService {
     principal: StaffPrincipal,
   ): Promise<OrderSnapshot> {
     const current = await this.current(orderId, request.expectedRevision);
-    return this.apply(current, [{ type: 'OrderSubmitted' }], principal, {
+    return this.apply(current, [{ type: 'OrderSubmitted' }], actorOf(principal), {
       expectedRevision: request.expectedRevision,
       occurredAt: request.occurredAt,
       allocate: true,
@@ -176,10 +177,15 @@ export class OrderService {
     if (current.fulfillmentStatus !== 'DRAFT') {
       await this.need(principal, 'ORDER_CANCEL', request.overrideId);
     }
-    return this.apply(current, [{ type: 'OrderCancelled', reason: request.reason }], principal, {
-      expectedRevision: request.expectedRevision,
-      occurredAt: request.occurredAt,
-    });
+    return this.apply(
+      current,
+      [{ type: 'OrderCancelled', reason: request.reason }],
+      actorOf(principal),
+      {
+        expectedRevision: request.expectedRevision,
+        occurredAt: request.occurredAt,
+      },
+    );
   }
 
   async fulfillment(
@@ -190,7 +196,7 @@ export class OrderService {
     const current = await this.current(orderId, request.expectedRevision);
     const permission = ACTION_PERMISSION[request.action];
     if (permission !== undefined) await this.need(principal, permission, undefined);
-    return this.apply(current, [ACTION_EVENT[request.action]], principal, {
+    return this.apply(current, [ACTION_EVENT[request.action]], actorOf(principal), {
       expectedRevision: request.expectedRevision,
       occurredAt: request.occurredAt,
     });
@@ -202,6 +208,42 @@ export class OrderService {
 
   list(options: ListOrdersOptions): Promise<OrderSummary[]> {
     return this.deps.store.list(this.deps.locationId, options);
+  }
+
+  /** The outbox job ID is the stable command key; obsolete revisions are acknowledged without firing. */
+  reconcileSchedules(): Promise<number> {
+    return this.deps.store.reconcileScheduled(this.deps.locationId);
+  }
+
+  openKitchenDay(actor: OrderActor): Promise<void> {
+    return this.deps.store.openKitchenDay(this.deps.locationId, actor);
+  }
+
+  releaseScheduledPaper(orderId: string): Promise<void> {
+    return this.deps.store.releaseScheduledPaper(this.deps.locationId, orderId);
+  }
+
+  async fireScheduled(command: ScheduledFireCommand, key: string): Promise<void> {
+    const current = await this.deps.store.get(command.orderId);
+    if (current?.locationId !== this.deps.locationId) return;
+    if (
+      current.revision !== command.expectedRevision ||
+      current.fulfillmentStatus !== 'ACCEPTED' ||
+      current.fulfillment.scheduledAt !== command.scheduledAt
+    )
+      return;
+    try {
+      await this.apply(
+        current,
+        [{ type: 'OrderFired', scheduledFireKey: key }],
+        { deviceId: 'hub-scheduler', employeeId: null },
+        { expectedRevision: command.expectedRevision, occurredAt: undefined },
+      );
+    } catch (error) {
+      // Another worker, manual fire, edit or cancel won the optimistic write.
+      if (error instanceof ApiError && error.code === 'ORDER_REVISION_CONFLICT') return;
+      throw error;
+    }
   }
 
   // ---- internals -----------------------------------------------------------------
@@ -218,7 +260,7 @@ export class OrderService {
   private async apply(
     current: OrderSnapshot,
     events: readonly OrderEventBody[],
-    principal: StaffPrincipal,
+    actor: OrderActor,
     opts: {
       expectedRevision: number;
       occurredAt: string | undefined;
@@ -256,7 +298,7 @@ export class OrderService {
         {
           snapshot,
           events,
-          actor: actorOf(principal),
+          actor,
           occurredAt: opts.occurredAt === undefined ? now : new Date(opts.occurredAt),
         },
         opts.allocate === true

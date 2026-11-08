@@ -114,7 +114,20 @@ export const OrderCancelledSchema = z.object({
   type: z.literal('OrderCancelled'),
   reason: z.string().min(1).max(200),
 });
-export const OrderFiredSchema = z.object({ type: z.literal('OrderFired') });
+export const OrderFiredSchema = z.object({
+  type: z.literal('OrderFired'),
+  /** Durable internal outbox command ID for automatic scheduled firing. */
+  scheduledFireKey: z.uuid().optional(),
+});
+export const ScheduledFireCommandSchema = z
+  .object({
+    orderId: z.uuid(),
+    expectedRevision: z.number().int().positive(),
+    scheduledAt: IsoDateTime,
+    fireAt: IsoDateTime,
+  })
+  .strict();
+export type ScheduledFireCommand = z.infer<typeof ScheduledFireCommandSchema>;
 export const OrderReadySchema = z.object({ type: z.literal('OrderReady') });
 export const OrderPickedUpSchema = z.object({ type: z.literal('OrderPickedUp') });
 export const OrderServedSchema = z.object({ type: z.literal('OrderServed') });
@@ -217,6 +230,9 @@ export const OrderSummarySchema = OrderSnapshotSchema.pick({
 }).extend({
   fulfillmentType: FulfillmentTypeSchema,
   scheduledAt: IsoDateTime.nullable(),
+  scheduledFireAt: IsoDateTime.nullable().optional(),
+  scheduleTimeZone: z.string().optional(),
+  scheduleIssue: z.string().nullable().optional(),
   totalCents: z.number().int(),
   lineCount: z.number().int().min(0),
 });

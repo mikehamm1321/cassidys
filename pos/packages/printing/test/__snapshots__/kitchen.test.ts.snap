@@ -50,6 +50,14 @@ SENT 18:05
 1x LG CHEESE"
 `;
 
+exports[`kitchen ticket layouts > emphasizes the full shop-local scheduled date and time across daylight saving 1`] = `
+"PICKUP #42
+MAKE LINE
+SCHEDULED 2030-03-10 03:30
+SENT 10:05
+1x LG CHEESE"
+`;
+
 exports[`kitchen ticket layouts > halves 1`] = `
 "PICKUP #42
 MAKE LINE

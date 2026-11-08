@@ -79,6 +79,19 @@ export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions
     scale: 2,
   });
   add(options.station, true);
+  if (order.fulfillment.scheduledAt) {
+    const at = new Date(order.fulfillment.scheduledAt);
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: options.timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(at);
+    const part = (name: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === name)?.value;
+    critical(
+      `SCHEDULED ${part('year')}-${part('month')}-${part('day')} ${time(order.fulfillment.scheduledAt)}`,
+    );
+  }
   add(`SENT ${time(options.sentAt)}`);
   if (options.promisedAt) add(`PROMISED ${time(options.promisedAt)}`, true);
   if (options.reprintReason !== undefined) add(`REASON: ${options.reprintReason}`);

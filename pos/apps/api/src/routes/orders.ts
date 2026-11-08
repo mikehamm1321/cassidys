@@ -22,6 +22,7 @@ import { ApiError, parseWith } from '../errors';
  */
 const ParamsSchema = z.object({ id: z.uuid() });
 const ListQuerySchema = z.object({
+  scheduled: z.enum(['ONLY', 'NONE']).optional(),
   status: z
     .string()
     .optional()
@@ -52,7 +53,13 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
 
   app.get('/orders', { config: { auth: {} } }, async (request) => {
     const query = parseWith(ListQuerySchema, request.query, 'query');
-    return { orders: await service().list({ statuses: query.status, limit: query.limit }) };
+    return {
+      orders: await service().list({
+        statuses: query.status,
+        limit: query.limit,
+        ...(query.scheduled ? { scheduled: query.scheduled } : {}),
+      }),
+    };
   });
 
   app.get('/orders/:id', { config: { auth: {} } }, async (request) => {

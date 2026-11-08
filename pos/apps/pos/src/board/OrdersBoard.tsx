@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   FulfillmentAction,
   FulfillmentStatus,
@@ -48,13 +48,24 @@ const TIME_FILTERS: readonly { id: TimeFilter; label: string }[] = [
   { id: 'LATER', label: 'Scheduled' },
 ];
 
-const clock = (iso: string): string => {
+const clock = (iso: string, timeZone?: string): string => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ''
-    : d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    : d.toLocaleTimeString(undefined, {
+        hour: 'numeric',
+        minute: '2-digit',
+        ...(timeZone ? { timeZone } : {}),
+      });
 };
 const number = (n: number | null): string => (n === null ? '—' : `#${String(n)}`);
+const calendar = (iso: string, timeZone?: string): string =>
+  new Date(iso).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    ...(timeZone ? { timeZone } : {}),
+  });
 
 interface Detail {
   summary: OrderSummary;
@@ -100,14 +111,22 @@ export function OrdersBoard({
     () => STATUS_FILTERS.find((f) => f.id === statusFilter)?.statuses ?? [],
     [statusFilter],
   );
+  const generation = useRef(0);
   const load = useCallback(async () => {
+    const current = ++generation.current;
     try {
-      setOrders(await listOrders({ statuses, limit: 200 }));
+      const result = await listOrders({
+        statuses,
+        limit: 200,
+        ...(timeFilter === 'ALL' ? {} : { scheduled: timeFilter === 'LATER' ? 'ONLY' : 'NONE' }),
+      });
+      if (current !== generation.current) return;
+      setOrders(result);
       setError(undefined);
     } catch (e) {
-      setError(describeError(e));
+      if (current === generation.current) setError(describeError(e));
     }
-  }, [statuses]);
+  }, [statuses, timeFilter]);
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
@@ -258,7 +277,21 @@ export function OrdersBoard({
                 {STATUS_LABEL[o.fulfillmentStatus]}
               </span>
               <span className="pos-board-time">
-                {o.scheduledAt === null ? clock(o.updatedAt) : `for ${clock(o.scheduledAt)}`}
+                {o.scheduledAt === null
+                  ? clock(o.updatedAt)
+                  : `for ${clock(o.scheduledAt, o.scheduleTimeZone)} · ${calendar(o.scheduledAt, o.scheduleTimeZone)}`}
+                {o.scheduledFireAt && (
+                  <small className="pos-board-schedule">
+                    Kitchen start: {clock(o.scheduledFireAt, o.scheduleTimeZone)}
+                    {calendar(o.scheduledFireAt, o.scheduleTimeZone) !==
+                    calendar(o.scheduledAt ?? o.scheduledFireAt, o.scheduleTimeZone)
+                      ? ` · ${calendar(o.scheduledFireAt, o.scheduleTimeZone)}`
+                      : ''}
+                  </small>
+                )}
+                {o.scheduleIssue && (
+                  <strong className="pos-board-schedule">{o.scheduleIssue}</strong>
+                )}
               </span>
               <span className="pos-board-lines">
                 {o.lineCount} {o.lineCount === 1 ? 'item' : 'items'}
@@ -326,7 +359,15 @@ export function OrdersBoard({
               <p className="pos-board-detail-status">
                 <strong>{STATUS_LABEL[snapshot.fulfillmentStatus]}</strong>
                 {snapshot.fulfillment.scheduledAt !== undefined && (
-                  <span> · scheduled for {clock(snapshot.fulfillment.scheduledAt)}</span>
+                  <span>
+                    {' '}
+                    · scheduled for{' '}
+                    {clock(
+                      snapshot.fulfillment.scheduledAt,
+                      detail.summary.scheduleTimeZone,
+                    )} ·{' '}
+                    {calendar(snapshot.fulfillment.scheduledAt, detail.summary.scheduleTimeZone)}
+                  </span>
                 )}
                 {snapshot.fulfillment.tableNumber !== undefined && (
                   <span> · table {snapshot.fulfillment.tableNumber}</span>

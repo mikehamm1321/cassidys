@@ -22,6 +22,10 @@ export const authRoutes: FastifyPluginCallback = (app, _opts, done) => {
   app.post('/auth/pin', { config: { auth: { mode: 'device' } } }, async (request, reply) => {
     const body = parseWith(PinLoginRequestSchema, request.body, 'body');
     const result = await service().login(requireDevice(request), body);
+    await app.orders?.openKitchenDay({
+      deviceId: result.session.deviceId,
+      employeeId: result.session.employee.id,
+    });
     return reply.status(201).send(result);
   });
 

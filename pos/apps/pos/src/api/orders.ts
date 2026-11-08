@@ -83,6 +83,7 @@ export function fireOrder(id: string, expectedRevision: number): Promise<OrderSn
 }
 
 export interface ListOrdersOptions {
+  scheduled?: 'ONLY' | 'NONE';
   /** Empty or absent: every status. */
   statuses?: readonly FulfillmentStatus[] | undefined;
   limit?: number | undefined;
@@ -95,6 +96,7 @@ export async function listOrders(options: ListOrdersOptions = {}): Promise<Order
     params.set('status', options.statuses.join(','));
   }
   if (options.limit !== undefined) params.set('limit', String(options.limit));
+  if (options.scheduled) params.set('scheduled', options.scheduled);
   const query = params.toString();
   const res = await request<{ orders: OrderSummary[] }>(
     'GET',

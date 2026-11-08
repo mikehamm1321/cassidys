@@ -48,6 +48,7 @@ export class KitchenStore {
       .distinctOn('order_id')
       .where('location_id', '=', locationId)
       .where('station_id', '=', stationId)
+      .where('purpose', '=', 'PRODUCTION')
       .orderBy('order_id')
       .orderBy('order_revision', 'desc');
     const rows = await this.db
@@ -125,6 +126,7 @@ export class KitchenStore {
         .select('order_id')
         .where('id', '=', input.ticketId)
         .where('location_id', '=', input.locationId)
+        .where('purpose', '=', 'PRODUCTION')
         .executeTakeFirst();
       if (!observed) throw new KitchenError('NOT_FOUND', 'Kitchen ticket not found');
       // Serializes against order edits/cancellations that create new kitchen revisions.
@@ -168,6 +170,7 @@ export class KitchenStore {
         .select('id')
         .where('order_id', '=', ticket.order_id)
         .where('station_id', '=', ticket.station_id)
+        .where('purpose', '=', 'PRODUCTION')
         .where('order_revision', '>', ticket.order_revision)
         .executeTakeFirst();
       if (newer) throw new KitchenError('CONFLICT', 'Ticket superseded; refresh the station');

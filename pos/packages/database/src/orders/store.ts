@@ -1,6 +1,7 @@
 import {
   OrderEventSchema,
   OrderSnapshotSchema,
+  ScheduledFireCommandSchema,
   type FulfillmentStatus,
   type OrderActor,
   type OrderEvent,
@@ -10,10 +11,12 @@ import {
 } from '@cassidys/contracts';
 import type { Clock, IdGen } from '@cassidys/domain';
 import type { Insertable, Transaction } from 'kysely';
+import { sql } from 'kysely';
 import type { Db } from '../db';
 import { OutboxQueue } from '../outbox/queue';
 import type { Database } from '../schema';
 import { routeProduction } from '../production/routing';
+import { ScheduledPaperStore, enqueueScheduledPaper } from '../production/scheduled-paper';
 
 export class OrderNotFoundError extends Error {
   override readonly name = 'OrderNotFoundError';
@@ -51,6 +54,7 @@ export interface ReviseOptions {
 }
 
 export interface ListOrdersOptions {
+  scheduled?: 'ONLY' | 'NONE';
   statuses?: readonly FulfillmentStatus[];
   limit?: number;
 }
@@ -73,6 +77,7 @@ export class OrderStore {
     private readonly db: Db,
     private readonly clock: Clock,
     private readonly idGen: IdGen,
+    private readonly options: { scheduleLeadMinutes?: number } = {},
   ) {}
 
   async create(write: OrderWrite): Promise<OrderSnapshot> {
@@ -216,6 +221,72 @@ export class OrderStore {
     );
   }
 
+  /** Add missing jobs for accepted orders from before T10; retain queued retry/dead-letter state. */
+  async reconcileScheduled(locationId: string): Promise<number> {
+    const candidates = await this.db
+      .selectFrom('orders')
+      .select('id')
+      .where('location_id', '=', locationId)
+      .where('fulfillment_status', '=', 'ACCEPTED')
+      .where('scheduled_at', 'is not', null)
+      .execute();
+    let added = 0;
+    for (const candidate of candidates) {
+      added += await this.db.transaction().execute(async (trx) => {
+        const row = await trx
+          .selectFrom('orders as o')
+          .innerJoin('order_revisions as r', (join) =>
+            join.onRef('r.order_id', '=', 'o.id').onRef('r.revision', '=', 'o.revision'),
+          )
+          .select('r.snapshot')
+          .where('o.id', '=', candidate.id)
+          .where('o.fulfillment_status', '=', 'ACCEPTED')
+          .where('o.scheduled_at', 'is not', null)
+          .forUpdate('o')
+          .executeTakeFirst();
+        if (!row) return 0;
+        const snapshot = OrderSnapshotSchema.parse(row.snapshot);
+        const exists = await trx
+          .selectFrom('outbox_events')
+          .select('id')
+          .where('location_id', '=', locationId)
+          .where('event_type', '=', 'order.fire_due')
+          .where(sql<string>`payload->>'orderId'`, '=', snapshot.id)
+          .where(sql<string>`payload->>'expectedRevision'`, '=', String(snapshot.revision))
+          .executeTakeFirst();
+        if (exists) return 0;
+        await this.enqueueScheduled(trx, snapshot);
+        return 1;
+      });
+    }
+    return added;
+  }
+
+  private async enqueueScheduled(
+    trx: Transaction<Database>,
+    snapshot: OrderSnapshot,
+  ): Promise<void> {
+    if (snapshot.fulfillmentStatus !== 'ACCEPTED' || snapshot.fulfillment.scheduledAt === undefined)
+      return;
+    const lead = this.options.scheduleLeadMinutes ?? 15;
+    if (!Number.isInteger(lead) || lead < 0 || lead > 360)
+      throw new Error('Invalid schedule lead minutes');
+    const fireAt = new Date(Date.parse(snapshot.fulfillment.scheduledAt) - lead * 60000);
+    await OutboxQueue.enqueue(trx, {
+      id: this.idGen.next(),
+      locationId: snapshot.locationId,
+      topic: `schedule.${snapshot.locationId}`,
+      eventType: 'order.fire_due',
+      availableAt: fireAt,
+      payload: {
+        orderId: snapshot.id,
+        expectedRevision: snapshot.revision,
+        scheduledAt: snapshot.fulfillment.scheduledAt,
+        fireAt: fireAt.toISOString(),
+      },
+    });
+  }
+
   async list(locationId: string, options: ListOrdersOptions = {}): Promise<OrderSummary[]> {
     let query = this.db
       .selectFrom('orders')
@@ -239,12 +310,73 @@ export class OrderStore {
           .as('line_count'),
       ])
       .where('location_id', '=', locationId)
-      .orderBy('updated_at', 'desc')
       .limit(Math.min(options.limit ?? 100, 500));
+    query =
+      options.scheduled === 'ONLY'
+        ? query.where('scheduled_at', 'is not', null).orderBy('scheduled_at')
+        : query.orderBy('updated_at', 'desc');
+    if (options.scheduled === 'NONE') query = query.where('scheduled_at', 'is', null);
     if (options.statuses !== undefined && options.statuses.length > 0) {
       query = query.where('fulfillment_status', 'in', [...options.statuses]);
     }
     const rows = await query.execute();
+    const location = await this.db
+      .selectFrom('locations')
+      .select('timezone')
+      .where('id', '=', locationId)
+      .executeTakeFirstOrThrow();
+    const paperFailures = rows.length
+      ? await this.db
+          .selectFrom('outbox_events')
+          .select(['payload', 'dead_at'])
+          .where('location_id', '=', locationId)
+          .where('event_type', '=', 'order.paper_due')
+          .where('published_at', 'is', null)
+          .where('last_error', 'is not', null)
+          .where(
+            sql<string>`payload->>'orderId'`,
+            'in',
+            rows.map((r) => r.id),
+          )
+          .execute()
+      : [];
+    const paperIssue = new Map(
+      paperFailures.map((job) => [
+        (job.payload as { orderId: string }).orderId,
+        job.dead_at ? 'Morning paper release needs attention' : 'Morning paper release retrying',
+      ]),
+    );
+    const ids = rows
+      .filter((r) => r.scheduled_at && r.fulfillment_status === 'ACCEPTED')
+      .map((r) => r.id);
+    const jobs = ids.length
+      ? await this.db
+          .selectFrom('outbox_events')
+          .select(['payload', 'last_error', 'dead_at'])
+          .where('location_id', '=', locationId)
+          .where('event_type', '=', 'order.fire_due')
+          .where(sql<string>`payload->>'orderId'`, 'in', ids)
+          .execute()
+      : [];
+    const timing = new Map<string, { scheduledFireAt: string; scheduleIssue: string | null }>();
+    for (const job of jobs) {
+      const parsed = ScheduledFireCommandSchema.safeParse(job.payload);
+      if (
+        !parsed.success ||
+        !rows.some(
+          (r) => r.id === parsed.data.orderId && r.revision === parsed.data.expectedRevision,
+        )
+      )
+        continue;
+      timing.set(parsed.data.orderId, {
+        scheduledFireAt: parsed.data.fireAt,
+        scheduleIssue: job.dead_at
+          ? 'Automatic kitchen send needs attention'
+          : job.last_error
+            ? 'Kitchen send retrying'
+            : null,
+      });
+    }
     return rows.map((r) => ({
       id: r.id,
       revision: r.revision,
@@ -255,11 +387,22 @@ export class OrderStore {
       displayNumber: r.display_number,
       businessDate: r.business_date,
       scheduledAt: r.scheduled_at === null ? null : r.scheduled_at.toISOString(),
+      scheduledFireAt: timing.get(r.id)?.scheduledFireAt ?? null,
+      scheduleTimeZone: location.timezone,
+      scheduleIssue: paperIssue.get(r.id) ?? timing.get(r.id)?.scheduleIssue ?? null,
       totalCents: r.total_cents,
       lineCount: r.line_count ?? 0,
       createdAt: r.created_at.toISOString(),
       updatedAt: r.updated_at.toISOString(),
     }));
+  }
+
+  openKitchenDay(locationId: string, actor: OrderActor): Promise<void> {
+    return new ScheduledPaperStore(this.db, this.clock, this.idGen).openDay(locationId, actor);
+  }
+
+  releaseScheduledPaper(locationId: string, orderId: string): Promise<void> {
+    return new ScheduledPaperStore(this.db, this.clock, this.idGen).release(locationId, orderId);
   }
 
   private async appendRevision(
@@ -301,6 +444,8 @@ export class OrderStore {
       .execute();
     await this.projectCurrent(trx, snapshot);
     await routeProduction(trx, write, now, this.idGen);
+    await this.enqueueScheduled(trx, snapshot);
+    await enqueueScheduledPaper(trx, snapshot, now, this.idGen);
     await OutboxQueue.enqueue(trx, {
       id: this.idGen.next(),
       locationId: snapshot.locationId,

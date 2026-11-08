@@ -323,6 +323,7 @@ export interface RoutingRulesTable {
 }
 
 export interface ProductionTicketsTable {
+  purpose: Generated<'PRODUCTION' | 'SCHEDULED_PAPER'>;
   id: string;
   location_id: string;
   order_id: string;
@@ -384,6 +385,13 @@ export interface PrintJobsTable {
 }
 
 export interface Database {
+  kitchen_day_openings: {
+    location_id: string;
+    calendar_date: string;
+    opened_at: Timestamp;
+    device_id: string;
+    employee_id: string | null;
+  };
   printers: PrintersTable;
   kitchen_stations: KitchenStationsTable;
   routing_rules: RoutingRulesTable;

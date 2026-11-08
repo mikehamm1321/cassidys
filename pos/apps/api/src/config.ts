@@ -29,6 +29,8 @@ const EnvSchema = z.object({
   PAIRING_CODE_TTL_SECONDS: z.coerce.number().int().min(30).default(600),
   /** Q-15: display numbers reset each business day (default) or count on forever. */
   ORDER_NUMBERING: z.enum(['DAILY', 'CONTINUOUS']).default('DAILY'),
+  /** Q-33 placeholder, minutes before requested time; snapshots retain their queued fire time. */
+  SCHEDULE_PREP_LEAD_MINUTES: z.coerce.number().int().min(0).max(360).default(15),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;

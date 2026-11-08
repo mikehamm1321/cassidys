@@ -71,12 +71,19 @@ const ORDERS: OrderSummary[] = [
 function installList(hub: FakeHub, orders = ORDERS): void {
   hub.on('GET', '/v1/orders', (call) => {
     const query = new URL(call.url, 'http://hub').searchParams.get('status');
+    const scheduled = new URL(call.url, 'http://hub').searchParams.get('scheduled');
     const statuses = query === null || query === '' ? [] : query.split(',');
     return {
       status: 200,
       body: {
         orders: orders.filter(
-          (o) => statuses.length === 0 || statuses.includes(o.fulfillmentStatus),
+          (o) =>
+            (statuses.length === 0 || statuses.includes(o.fulfillmentStatus)) &&
+            (scheduled === 'ONLY'
+              ? o.scheduledAt !== null
+              : scheduled === 'NONE'
+                ? o.scheduledAt === null
+                : true),
         ),
       },
     };
@@ -153,6 +160,46 @@ describe('board actions follow the lifecycle table', () => {
 });
 
 describe('open orders board (M3-T14)', () => {
+  it('does not let an older response replace the newly selected scheduled page', async () => {
+    let resolveOld!: (value: Response) => void;
+    const old = new Promise<Response>((resolve) => {
+      resolveOld = resolve;
+    });
+    globalThis.fetch = vi
+      .fn()
+      .mockImplementationOnce(() => old)
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ orders: [ORDERS[2]] }), { status: 200 }),
+      );
+    renderBoard();
+    fireEvent.click(chip('Time', 'Scheduled'));
+    await screen.findByText('#14');
+    resolveOld(new Response(JSON.stringify({ orders: [READY] }), { status: 200 }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByText('#14')).toBeTruthy();
+    expect(screen.queryByText(`#${READY.displayNumber}`)).toBeNull();
+  });
+  it('requests the scheduled page and shows its date, kitchen start and actionable send problem', async () => {
+    installList(hub, [
+      summary({
+        id: 'o-scheduled',
+        displayNumber: 51,
+        scheduledAt: '2026-11-07T23:30:00.000Z',
+        scheduledFireAt: '2026-11-07T23:15:00.000Z',
+        scheduleIssue: 'Kitchen send retrying',
+      }),
+    ]);
+    hub.install();
+    renderBoard();
+    await screen.findByText('#51');
+    fireEvent.click(chip('Time', 'Scheduled'));
+    await waitFor(() => {
+      expect(hub.calls.some((c) => c.url.includes('scheduled=ONLY'))).toBe(true);
+    });
+    expect(screen.getByText(/Kitchen start:/)).toBeTruthy();
+    expect(screen.getByText(/Nov 7, 2026/)).toBeTruthy();
+    expect(screen.getByText('Kitchen send retrying')).toBeTruthy();
+  });
   it('starts on Open orders, asks the hub for those statuses, and filters by type and time on the terminal', async () => {
     installList(hub);
     hub.install();
@@ -178,7 +225,9 @@ describe('open orders board (M3-T14)', () => {
 
     fireEvent.click(chip('Status', 'Drafts'));
     await waitFor(() => {
-      expect(hub.callsTo('GET', '/v1/orders?status=DRAFT&limit=200')).toHaveLength(1);
+      expect(hub.callsTo('GET', '/v1/orders?status=DRAFT&limit=200&scheduled=ONLY')).toHaveLength(
+        1,
+      );
     });
     fireEvent.click(chip('Time', 'Any time'));
     await waitFor(() => {

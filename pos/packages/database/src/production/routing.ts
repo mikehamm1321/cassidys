@@ -43,19 +43,32 @@ export async function routeProduction(
   write: OrderWrite,
   now: Date,
   idGen: IdGen,
+  purpose: 'PRODUCTION' | 'SCHEDULED_PAPER' = 'PRODUCTION',
 ): Promise<void> {
   const s = write.snapshot;
+  const paper = purpose === 'SCHEDULED_PAPER';
   const firing = write.events.some((e) => e.type === 'OrderFired');
   const cancelling = write.events.some((e) => e.type === 'OrderCancelled');
-  if (!firing && !cancelling && !['IN_PRODUCTION', 'READY'].includes(s.fulfillmentStatus)) return;
+  if (!paper && !firing && !cancelling && !['IN_PRODUCTION', 'READY'].includes(s.fulfillmentStatus))
+    return;
   const previousTickets = await trx
     .selectFrom('production_tickets')
     .selectAll()
     .where('order_id', '=', s.id)
     .where('location_id', '=', s.locationId)
+    .where('purpose', '=', purpose)
     .orderBy('order_revision', 'desc')
     .execute();
-  if (!firing && previousTickets.length === 0) return;
+  if (((!paper && !firing) || cancelling) && previousTickets.length === 0) return;
+  const paperHistory = paper
+    ? previousTickets
+    : await trx
+        .selectFrom('production_tickets')
+        .select('id')
+        .where('order_id', '=', s.id)
+        .where('purpose', '=', 'SCHEDULED_PAPER')
+        .limit(1)
+        .execute();
   const stations = await trx
     .selectFrom('kitchen_stations')
     .selectAll()
@@ -112,7 +125,9 @@ export async function routeProduction(
     .where('id', '=', s.locationId)
     .executeTakeFirstOrThrow();
   for (const station of stations) {
+    if (paper && station.mode === 'KDS') continue;
     const previousTicket = previousTickets.find((t) => t.station_id === station.id);
+    if (previousTicket?.order_revision === s.revision) continue;
     const lineIds = destinations.get(station.id);
     if (!previousTicket && !lineIds) continue;
     const previousEvent = previousTicket
@@ -130,11 +145,12 @@ export async function routeProduction(
     if (!cancelling && previous && stable(order) === stable(previous)) continue;
     const kind = cancelling ? 'CANCELLED' : previous ? 'MODIFIED' : 'ORIGINAL';
     const id = idGen.next(),
-      key = `${s.id}/${station.id}/${s.revision}`;
+      key = `${s.id}/${station.id}/${paper ? 'paper/' : ''}${s.revision}`;
     await trx
       .insertInto('production_tickets')
       .values({
         id,
+        purpose,
         location_id: s.locationId,
         order_id: s.id,
         order_revision: s.revision,
@@ -190,7 +206,10 @@ export async function routeProduction(
         occurred_at: now,
       })
       .execute();
-    if (station.mode !== 'KDS') {
+    if (
+      station.mode !== 'KDS' &&
+      (paper || (!s.fulfillment.scheduledAt && paperHistory.length === 0))
+    ) {
       const primary = printers.find((p) => p.id === station.primary_printer_id);
       const backup = printers.find((p) => p.id === station.backup_printer_id);
       const printer = primary?.enabled ? primary : backup?.enabled ? backup : (primary ?? backup);
@@ -221,14 +240,15 @@ export async function routeProduction(
         trx,
       );
     }
-    await OutboxQueue.enqueue(trx, {
-      id: idGen.next(),
-      locationId: s.locationId,
-      topic: `kitchen.${station.id}`,
-      eventType: 'production.changed',
-      payload: { ticketId: id, stationId: station.id, orderId: s.id, revision: s.revision, kind },
-      availableAt: now,
-    });
+    if (!paper)
+      await OutboxQueue.enqueue(trx, {
+        id: idGen.next(),
+        locationId: s.locationId,
+        topic: `kitchen.${station.id}`,
+        eventType: 'production.changed',
+        payload: { ticketId: id, stationId: station.id, orderId: s.id, revision: s.revision, kind },
+        availableAt: now,
+      });
   }
   if (cancelling)
     await trx
@@ -240,6 +260,7 @@ export async function routeProduction(
         version: (eb) => eb('version', '+', 1),
       })
       .where('order_id', '=', s.id)
+      .where('purpose', '=', purpose)
       .where('status', '!=', 'CANCELLED')
       .execute();
 }

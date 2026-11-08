@@ -29,6 +29,7 @@ import { devicesRoutes } from './routes/devices';
 import { staffRoutes } from './routes/staff';
 import { AuthService, installAuth } from './auth';
 import { OrderService } from './orders/service';
+import { scheduledFireHandler } from './orders/scheduled';
 import { menuRoutes } from './routes/menu';
 import { quoteRoutes } from './routes/quote';
 import { RealtimeHub } from './ws/hub';
@@ -115,10 +116,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     for (const prefix of ['orders', 'kitchen', 'dispatch', 'printers', 'system']) {
       outboxPump.register(prefix, toRealtime);
     }
-    app.addHook('onReady', (done) => {
-      void outboxPump.start();
-      done();
-    });
+    outboxPump.register(
+      'schedule',
+      scheduledFireHandler(
+        () => app.orders,
+        clock,
+        () => app.locationId,
+      ),
+    );
     app.addHook('onClose', async () => {
       await outboxPump.stop();
     });
@@ -151,7 +156,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     deps.db === undefined
       ? undefined
       : new OrderService({
-          store: new OrderStore(deps.db, clock, idGen),
+          store: new OrderStore(deps.db, clock, idGen, {
+            scheduleLeadMinutes: config.SCHEDULE_PREP_LEAD_MINUTES,
+          }),
           menuSource,
           clock,
           idGen,
@@ -215,8 +222,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         timeZone: row.timezone,
         businessDayCutoff: row.business_day_cutoff.slice(0, 5),
       };
+      await app.orders?.reconcileSchedules();
     });
   }
+
+  // Resolve location and restore pre-T10 schedules before any scheduled job can run.
+  app.addHook('onReady', (done) => {
+    void outboxPump?.start();
+    done();
+  });
 
   app.addHook('onSend', (request, reply, payload, done) => {
     reply.header(REQUEST_ID_HEADER, request.id);
