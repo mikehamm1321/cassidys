@@ -24,3 +24,20 @@ export function allowedBrowserUrl(input) {
     !url.password
   );
 }
+/**
+ * @param {string | undefined} slug
+ * @param {{synthetic?: boolean, slug?: string, locationId?: string}} manifest
+ * @param {{location?: {id?: string}}} health
+ */
+export function assertDispatchLocation(slug, manifest, health) {
+  if (
+    manifest.synthetic !== true ||
+    !manifest.slug?.startsWith('dev-dispatch-') ||
+    slug !== manifest.slug ||
+    !manifest.locationId ||
+    health.location?.id !== manifest.locationId
+  )
+    throw new Error(
+      'Dispatch smoke requires the synthetic manifest, LOCATION_ID and serving hub to match',
+    );
+}

@@ -58,6 +58,32 @@ async function signIn(outbox: OutboxStore = memoryOutbox()): Promise<OutboxStore
 }
 
 const HUB_UP = { status: 200, body: { status: 'ok' } };
+it('opens dispatch with F3 only for management with customer access', async () => {
+  const login = loginResponse();
+  const session = (login.body as { session: { permissions: string[] } }).session;
+  session.permissions = [
+    ...session.permissions,
+    'DELIVERY_DISPATCH',
+    'DELIVERY_RUN_MANAGE',
+    'CUSTOMER_VIEW',
+  ];
+  hub.on('POST', '/v1/auth/pin', () => login);
+  hub.on('GET', '/v1/drivers/roster', { status: 200, body: { drivers: [], truncated: false } });
+  hub.on('GET', '/v1/dispatch/board', {
+    status: 200,
+    body: {
+      asOf: '2026-11-08T20:00:00Z',
+      readyOrders: [],
+      runs: [],
+      truncated: { orders: false, runs: false },
+    },
+  });
+  await signIn();
+  fireEvent.keyDown(window, { key: 'F3' });
+  await screen.findByRole('heading', { name: 'Dispatch' });
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  await screen.findByRole('heading', { name: 'What kind of order?' });
+});
 it('opens driver shifts with F4 for authorized staff and returns to order entry', async () => {
   const login = loginResponse();
   const session = (login.body as { session: { permissions: string[] } }).session;

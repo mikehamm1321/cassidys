@@ -43,3 +43,38 @@ review, meal notes and a real lost repeat reply followed by reload and identical
 replay. It asserts one revision, current hub quote, unchanged source/contact and
 draft/unpaid target. Extra screenshots use `customer-history-*.png` in the same log
 directory. Prices in this development run remain placeholders, not owner policy.
+
+## Grouped dispatch live check (M5-T08)
+
+This separate scenario needs READY orders. Its reusable fixture creates a NEW,
+isolated DEV location with placeholder menu, test zone, synthetic staff and KDS-only
+routing, with no printers. It never edits the normal development location's menu.
+Create once, retaining logs/dispatch-bench.json for subsequent runs:
+
+```powershell
+pnpm --filter @cassidys/database exec tsx --env-file-if-exists=../../.env seed/dispatch-bench.ts --dev
+```
+
+Before each run, stop stale hubs, select the manifest's location in the current
+shell only, and start one hub (POS Vite remains on5173):
+
+```powershell
+node scripts/dev/hub-processes.mjs --stop
+$dispatchBench = Get-Content logs/dispatch-bench.json -Raw | ConvertFrom-Json
+$env:LOCATION_ID = $dispatchBench.slug
+pnpm --filter @cassidys/app-api dev
+```
+
+In a second shell set LOCATION_ID from that same manifest and run
+`pnpm --filter @cassidys/test-e2e smoke:dispatch`. Setup requires development,
+loopback cassidys_dev and port4000. The runner additionally checks the synthetic
+manifest against /health before pairing or creating orders. It tests realtime READY,
+stop ordering, committed/lost departure recovery, assignment conflicts, delivery
+and return; it writes logs/dispatch-browser-report.json and five screenshots.
+
+Finally cleanup closes synthetic shifts, returns completed runs and cancels unused
+orders through audited commands; delivered unpaid history remains. No cash changes.
+Afterward stop the fixture hub and start the normal hub in a fresh shell with the
+original LOCATION_ID. Do not save the fixture override into .env. This runner's FIRE
+calls are confined to its synthetic KDS-only location; the customer scenario above
+still must never fire orders.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertLocalDev, allowedBrowserUrl } from '../src/live-guard.mjs';
+import { assertLocalDev, allowedBrowserUrl, assertDispatchLocation } from '../src/live-guard.mjs';
 
 describe('live browser development guard', () => {
   const env = {
@@ -46,4 +46,20 @@ describe('live browser development guard', () => {
     ])
       expect(allowedBrowserUrl(url)).toBe(false);
   });
+});
+it('requires the synthetic dispatch manifest, environment and serving hub to agree', () => {
+  const manifest = { synthetic: true, slug: 'dev-dispatch-test', locationId: 'synthetic-location' };
+  const health = { location: { id: 'synthetic-location' } };
+  expect(() => {
+    assertDispatchLocation('dev-dispatch-test', manifest, health);
+  }).not.toThrow();
+  expect(() => {
+    assertDispatchLocation('original', manifest, health);
+  }).toThrow();
+  expect(() => {
+    assertDispatchLocation('dev-dispatch-test', { ...manifest, synthetic: false }, health);
+  }).toThrow();
+  expect(() => {
+    assertDispatchLocation('dev-dispatch-test', manifest, { location: { id: 'original' } });
+  }).toThrow();
 });

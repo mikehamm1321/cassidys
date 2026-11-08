@@ -58,6 +58,72 @@ const clockIn = async () => {
     expect(screen.getByLabelText<HTMLInputElement>('Starting bank (USD)').disabled).toBe(false);
   });
 };
+it('shows on-run status and keeps bank visible while withholding shift-change controls', async () => {
+  vi.mocked(getDriverRoster).mockResolvedValue({
+    drivers: [
+      {
+        employeeId,
+        name: 'Driver One',
+        eligible: true,
+        shift: {
+          id: shiftId,
+          version: 1,
+          availability: 'AVAILABLE',
+          activeRunId: '55555555-5555-4555-8555-555555555555',
+        },
+      },
+    ],
+    truncated: false,
+  });
+  mount();
+  await screen.findByText('On a delivery run');
+  fireEvent.click(screen.getByRole('button', { name: 'Manage Driver One' }));
+  await screen.findByText('Declared starting bank: $20.00');
+  expect(screen.queryByRole('button', { name: 'Clock out' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Mark unavailable' })).toBeNull();
+  expect(sendDriverCommand).not.toHaveBeenCalled();
+});
+it('purges a late denied roster read after its paired bank request failed and a newer refresh succeeded', async () => {
+  const activeRoster = {
+    drivers: [
+      {
+        employeeId,
+        name: 'Driver One',
+        eligible: true,
+        shift: { id: shiftId, version: 1, availability: 'AVAILABLE' as const },
+      },
+    ],
+    truncated: false,
+  };
+  vi.mocked(getDriverRoster).mockResolvedValue(activeRoster);
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage Driver One' }));
+  await screen.findByText('Declared starting bank: $20.00');
+  const refresh = vi.mocked(openDispatchFeed).mock.calls[0]?.[0].onRefresh;
+  if (!refresh) throw new Error('Missing refresh');
+  let deny: (error: unknown) => void = () => undefined;
+  vi.mocked(getDriverRoster).mockReturnValueOnce(
+    new Promise((_resolve, reject) => {
+      deny = reject;
+    }),
+  );
+  vi.mocked(getDriverShift).mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Bank read failed'));
+  await act(() => {
+    refresh();
+    return Promise.resolve();
+  });
+  await screen.findAllByText('Cannot reach the hub. Check the network and try again.');
+  await act(() => {
+    refresh();
+    return Promise.resolve();
+  });
+  await screen.findByText('Declared starting bank: $20.00');
+  await act(() => {
+    deny(new ApiError(403, 'PERMISSION_DENIED', 'Access removed'));
+    return Promise.resolve();
+  });
+  expect(screen.queryByText('Declared starting bank: $20.00')).toBeNull();
+});
 it('offers self-service only, requires an explicit bank and parses cents exactly', async () => {
   mount();
   await clockIn();

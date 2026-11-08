@@ -68,17 +68,30 @@ export function DriverShifts({
     const version = ++readVersion.current;
     const selection = selectionRef.current;
     setLoading(true);
+    const observe = <T,>(read: Promise<T>): Promise<T> =>
+      read.catch((cause: unknown) => {
+        if (active() && denied(cause)) {
+          readVersion.current++;
+          setRoster(undefined);
+          setDetail(undefined);
+          setReadError(describeError(cause));
+          setLoading(false);
+        }
+        throw cause;
+      });
     try {
       const [nextRoster, nextDetail] = await Promise.all([
-        getDriverRoster(),
-        selection?.shiftId ? getDriverShift(selection.shiftId) : Promise.resolve(undefined),
+        observe(getDriverRoster()),
+        observe(
+          selection?.shiftId ? getDriverShift(selection.shiftId) : Promise.resolve(undefined),
+        ),
       ]);
       if (!active() || version !== readVersion.current) return;
       setRoster(nextRoster);
       setDetail(nextDetail);
       setReadError('');
     } catch (cause) {
-      if (!active() || (version !== readVersion.current && !denied(cause))) return;
+      if (!active() || version !== readVersion.current) return;
       readVersion.current++;
       setRoster(undefined);
       setDetail(undefined);
@@ -210,6 +223,8 @@ export function DriverShifts({
   const blocked = busy || pending !== undefined || recovery.failed || loading || !!readError;
   const eligible =
     roster?.drivers.find((driver) => driver.employeeId === selected?.employeeId)?.eligible === true;
+  const onRun = !!roster?.drivers.find((driver) => driver.employeeId === selected?.employeeId)
+    ?.shift?.activeRunId;
   return (
     <section className="pos-screen pos-driver-shifts" aria-labelledby="driver-shifts-title">
       <header className="pos-board-head">
@@ -282,9 +297,11 @@ export function DriverShifts({
                 ? 'Inactive or no longer a driver — unavailable for dispatch'
                 : !driver.shift
                   ? 'Not clocked in'
-                  : driver.shift.availability === 'AVAILABLE'
-                    ? 'Available for dispatch'
-                    : 'Unavailable for dispatch'}
+                  : driver.shift.activeRunId
+                    ? 'On a delivery run'
+                    : driver.shift.availability === 'AVAILABLE'
+                      ? 'Available for dispatch'
+                      : 'Unavailable for dispatch'}
             </p>
             {(canManage || driver.employeeId === employeeId) && (
               <Button
@@ -355,12 +372,18 @@ export function DriverShifts({
             detail && (
               <>
                 <p>Declared starting bank: {formatCents(detail.bankCents)}</p>
+                {onRun && (
+                  <p>
+                    Return the active delivery run before changing availability or clocking out.
+                  </p>
+                )}
                 <p>
                   {detail.status === 'CLOSED'
                     ? 'This operational shift is closed. Cash settlement is separate.'
                     : 'Availability comes from the hub.'}
                 </p>
                 {detail.status === 'OPEN' &&
+                  !onRun &&
                   (confirmClose ? (
                     <>
                       <p>

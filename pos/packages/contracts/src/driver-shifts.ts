@@ -54,6 +54,7 @@ export const DriverRosterSchema = z.object({
           id: z.uuid(),
           availability: DriverAvailabilitySchema,
           version: z.number().int().positive(),
+          activeRunId: z.uuid().nullable().optional(),
         })
         .nullable(),
     }),

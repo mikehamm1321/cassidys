@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
-    "smoke:customers": "node --env-file-if-exists=../../.env src/customer-live.mjs --dev"
+    "smoke:customers": "node --env-file-if-exists=../../.env src/customer-live.mjs --dev",
+    "smoke:dispatch": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev"
   },
   "devDependencies": {
     "playwright-core": "1.65.0"

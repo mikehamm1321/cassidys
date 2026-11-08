@@ -142,6 +142,9 @@ describe.skipIf(!base)('atomic grouped dispatch', () => {
     expect(a).toEqual({ runId: f.depart.runId, version: 1 });
     expect(b).toEqual(a);
     const current = await store.get(location, f.depart.runId);
+    expect(
+      (await shifts.roster(location)).drivers.find((d) => d.employeeId === f.employeeId)?.shift,
+    ).toMatchObject({ activeRunId: f.depart.runId });
     expect(current?.stops.map((s) => s.orderId)).toEqual(f.snapshots.map((s) => s.id));
     for (const s of f.snapshots) {
       expect(await orders.get(s.id)).toMatchObject({

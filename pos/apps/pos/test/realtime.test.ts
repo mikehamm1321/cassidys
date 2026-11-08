@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MinimalWebSocket } from '@cassidys/realtime';
-import { openOrdersFeed, openCallsFeed } from '../src/api/realtime';
+import { openOrdersFeed, openCallsFeed, openDispatchBoardFeed } from '../src/api/realtime';
 import { FakeHub } from './fake-hub';
 
 /** Just enough of a WebSocket for the client: we drive messages by hand. */
@@ -51,6 +51,50 @@ afterEach(() => {
 });
 
 describe('orders feed (M3-T12 client)', () => {
+  it('refreshes dispatch for both ready-order and run notifications, including subscription recovery', async () => {
+    hub
+      .on('POST', '/v1/auth/ws-ticket', {
+        status: 201,
+        body: { ticket: 'dispatch-ticket', path: '/v1/ws' },
+      })
+      .install();
+    const sockets: FakeSocket[] = [],
+      refresh = vi.fn();
+    const feed = openDispatchBoardFeed({
+      locationId: 'loc_hub',
+      onRefresh: refresh,
+      createSocket: (url) => {
+        const socket = new FakeSocket(url);
+        sockets.push(socket);
+        return socket;
+      },
+    });
+    await vi.waitFor(() => {
+      expect(sockets).toHaveLength(1);
+    });
+    const socket = sockets[0]!;
+    socket.open();
+    socket.message({ type: 'hello', epoch: 'e1', serverTime: '2026-11-08T20:00:00Z' });
+    expect(JSON.parse(socket.sent[0] ?? '{}')).toMatchObject({
+      topics: ['orders.loc_hub', 'dispatch.loc_hub'],
+    });
+    for (const topic of ['orders.loc_hub', 'dispatch.loc_hub']) {
+      const before = refresh.mock.calls.length;
+      socket.message({ type: 'subscribed', topic, epoch: 'e1', seq: 7 });
+      socket.message({
+        type: 'event',
+        topic,
+        epoch: 'e1',
+        seq: 8,
+        eventType: 'changed',
+        payload: {},
+        ts: '2026-11-08T20:00:01Z',
+      });
+      socket.message({ type: 'resync', topic, epoch: 'e1', seq: 8, reason: 'buffer_overflow' });
+      expect(refresh.mock.calls.length).toBe(before + 3);
+    }
+    feed.close();
+  });
   it('recovers calls on socket open, notification and resync without treating payloads as customer data', async () => {
     hub
       .on('POST', '/v1/auth/ws-ticket', {

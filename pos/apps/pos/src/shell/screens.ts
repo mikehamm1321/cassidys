@@ -15,6 +15,7 @@ export type Screen =
   | { kind: 'board' }
   | { kind: 'printing' }
   | { kind: 'drivers' }
+  | { kind: 'dispatch' }
   | { kind: 'order'; order: LocalOrder };
 
 /** Centre slot of the status header. */
@@ -34,6 +35,8 @@ export function screenTitle(screen: Screen): string {
       return 'Print manager';
     case 'drivers':
       return 'Driver shifts';
+    case 'dispatch':
+      return 'Dispatch';
     case 'order': {
       const { snapshot, queued } = screen.order;
       const status =

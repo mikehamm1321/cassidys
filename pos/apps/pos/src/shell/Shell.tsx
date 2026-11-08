@@ -24,6 +24,7 @@ import { OrderEntryScreen } from '../order/OrderEntryScreen';
 import { OrdersBoard } from '../board/OrdersBoard';
 import { PrintManager } from '../printing/PrintManager';
 import { DriverShifts } from '../drivers/DriverShifts';
+import { DispatchBoard } from '../dispatch/DispatchBoard';
 import { CallerInbox, type CallerReviewRequest } from '../customers/CallerInbox';
 import { createDrainer, memoryOutbox, openOutbox } from '../outbox';
 import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
@@ -450,7 +451,39 @@ export function Shell({ outbox }: ShellProps) {
                   }
                 : undefined
             }
+            onOpenDispatch={
+              session &&
+              ['DELIVERY_DISPATCH', 'DELIVERY_RUN_MANAGE', 'CUSTOMER_VIEW'].every((permission) =>
+                session.permissions.includes(
+                  permission as 'DELIVERY_DISPATCH' | 'DELIVERY_RUN_MANAGE' | 'CUSTOMER_VIEW',
+                ),
+              )
+                ? () => {
+                    setScreen({ kind: 'dispatch' });
+                  }
+                : undefined
+            }
           />
+        );
+      break;
+    case 'dispatch':
+      body =
+        session &&
+        location &&
+        session.permissions.includes('DELIVERY_DISPATCH') &&
+        session.permissions.includes('DELIVERY_RUN_MANAGE') &&
+        session.permissions.includes('CUSTOMER_VIEW') ? (
+          <DispatchBoard
+            key={session.sessionId}
+            employeeId={session.employee.id}
+            deviceId={session.deviceId}
+            locationId={location.id}
+            onBack={() => {
+              setScreen({ kind: 'orderType' });
+            }}
+          />
+        ) : (
+          starting
         );
       break;
     case 'drivers':

@@ -14,7 +14,8 @@ shipped6d63369; T05 delivery software shipped5ec19d5 (foundation9a32a72, preview
 unpriceable drafts aeb4752, authoritative integration f3936b6). T06 caller-ID software
 shipped c7e0ed2/c3cddc9; real phone adapter remains Q-12. T07 driver shifts shipped
 983e0d9/25ec3b7 with live lost-reply recovery. T08 grouped dispatch foundation shipped
-5d9bc49/d30c013; API and board follow. Owner-requested optional Ollama workflow
+5d9bc49/d30c013; API29ae129 and board live-verified (see PROGRESS for ship state).
+T09 operational driver app follows; cash collection remains H-PAY. Owner-requested optional Ollama workflow
 shipped e50db00; see runbooks/local-model-helper.md. PROGRESS has the exact state.
 Docker Postgres is running; inventory hub4000/POS5173 before the next live check.
 Customer/geocode/history/caller/driver/dispatch migrations through2026110807 are applied to cassidys_dev. Only synthetic

@@ -30,6 +30,7 @@ export interface OrderTypeScreenProps {
   onOpenBoard?: (() => void) | undefined;
   onOpenPrinting?: (() => void) | undefined;
   onOpenDrivers?: (() => void) | undefined;
+  onOpenDispatch?: (() => void) | undefined;
 }
 
 /**
@@ -44,6 +45,7 @@ export function OrderTypeScreen({
   onOpenBoard,
   onOpenPrinting,
   onOpenDrivers,
+  onOpenDispatch,
 }: OrderTypeScreenProps) {
   const toast = useToast();
   const [sheet, setSheet] = useState<'table' | 'schedule' | null>(null);
@@ -103,6 +105,7 @@ export function OrderTypeScreen({
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || document.querySelector('[role="dialog"], dialog[open]')) {
         if (
+          event.key === 'F3' ||
           event.key === 'F4' ||
           event.key === 'F10' ||
           CHOICES.some((choice) => choice.key === event.key)
@@ -113,6 +116,11 @@ export function OrderTypeScreen({
       if (event.key === 'F4' && onOpenDrivers && !disabled) {
         event.preventDefault();
         onOpenDrivers();
+        return;
+      }
+      if (event.key === 'F3' && onOpenDispatch && !disabled) {
+        event.preventDefault();
+        onOpenDispatch();
         return;
       }
       if (event.key === 'F10' && onOpenPrinting && !disabled) {
@@ -166,6 +174,11 @@ export function OrderTypeScreen({
       {onOpenDrivers && (
         <Button variant="secondary" shortcut="F4" disabled={disabled} onClick={onOpenDrivers}>
           Driver shifts
+        </Button>
+      )}
+      {onOpenDispatch && (
+        <Button variant="secondary" shortcut="F3" disabled={disabled} onClick={onOpenDispatch}>
+          Dispatch
         </Button>
       )}
       <TableNumberSheet

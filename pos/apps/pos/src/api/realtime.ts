@@ -74,7 +74,7 @@ interface RefreshFeedOptions {
   origin?: string;
 }
 function openRefreshFeed(
-  prefix: 'calls' | 'dispatch',
+  prefixes: readonly ('calls' | 'dispatch' | 'orders')[],
   options: RefreshFeedOptions,
 ): Pick<RealtimeClient, 'close'> {
   const client = new RealtimeClient({
@@ -92,15 +92,20 @@ function openRefreshFeed(
       options.onRefresh();
     },
   });
-  client.subscribe(`${prefix}.${options.locationId}`, () => {
-    options.onRefresh();
-  });
+  for (const prefix of prefixes) {
+    client.subscribe(`${prefix}.${options.locationId}`, () => {
+      options.onRefresh();
+    });
+  }
   client.connect();
   return client;
 }
 export function openCallsFeed(options: RefreshFeedOptions): Pick<RealtimeClient, 'close'> {
-  return openRefreshFeed('calls', options);
+  return openRefreshFeed(['calls'], options);
 }
 export function openDispatchFeed(options: RefreshFeedOptions): Pick<RealtimeClient, 'close'> {
-  return openRefreshFeed('dispatch', options);
+  return openRefreshFeed(['dispatch'], options);
+}
+export function openDispatchBoardFeed(options: RefreshFeedOptions): Pick<RealtimeClient, 'close'> {
+  return openRefreshFeed(['orders', 'dispatch'], options);
 }

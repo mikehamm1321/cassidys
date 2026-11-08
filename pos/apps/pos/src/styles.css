@@ -714,3 +714,62 @@ code {
     grid-template-columns: 1fr;
   }
 }
+/* Dispatch keeps the selected route beside ready tickets at terminal width. */
+.pos-screen.pos-dispatch {
+  max-width: 1440px;
+}
+.pos-dispatch-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.pos-dispatch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.pos-dispatch-card,
+.pos-dispatch-run {
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  padding: 16px;
+  margin: 16px 0;
+}
+.pos-dispatch-card h3,
+.pos-dispatch-run h3 {
+  margin-top: 0;
+}
+.pos-dispatch-selection {
+  padding-left: 28px;
+}
+.pos-dispatch-selection li {
+  margin: 16px 0;
+}
+.pos-dispatch-driver {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+.pos-dispatch-filter {
+  display: grid;
+  gap: 8px;
+}
+.pos-dispatch-filter select {
+  min-height: 56px;
+  font: inherit;
+  padding: 8px;
+  border: 2px solid var(--ui-line);
+  border-radius: 8px;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+}
+.pos-dispatch-run li {
+  margin-bottom: 24px;
+}
+@media (max-width: 800px) {
+  .pos-dispatch-columns {
+    grid-template-columns: 1fr;
+  }
+}

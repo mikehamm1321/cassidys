@@ -77,9 +77,8 @@ Database tests cover three-stop retry/restart, changed-key content, competing
 assignment, late outbox rollback, stale members, explicit delivery/return, retained
 bank, ownership and driver eligibility, SQL uniqueness/FKs, ordinary fulfillment
 bypass, simultaneous clock-out/departure, completion during a grouped run and a
-read paused across concurrent delivery. No development run or real delivery
-has been created by this layer. Before T08c completes, the roster must distinguish
-On a run from Available and every visible workflow needs live browser evidence.
+read paused across concurrent delivery. The roster distinguishes On a run from
+Available using the authoritative activeRunId even if a bounded board omits that run.
 
 ## Scoped HTTP reads and commands (T08b2)
 
@@ -109,3 +108,27 @@ failures return retryable503 without raw SQL diagnostics or customer data.
 API tests cover permissions and their removal, raw response privacy, location and
 driver isolation, cache loss, stale revisions, ordinary fulfillment bypass,
 explicit delivery/return, preserved unpaid totals and ready-list truncation.
+
+## Dispatch screen (T08c)
+
+F3 opens Dispatch for staff with all three board permissions. Select up to three
+ready orders, reorder them explicitly, choose an available driver and review before
+departure. Selection retains the reviewed order/shift versions; an incoming change
+requires reselection instead of silently accepting a different order. The screen
+shows hub totals, unpaid/paid status, promised times, late warnings, selected
+contacts and delivery instructions. Zone filtering works without an external map.
+
+Orders and dispatch realtime subscriptions refresh on acknowledgement, events and
+resync. A local monotonic display clock advances late warnings without authenticated
+REST polling that would extend idle sessions. Independent authorization observers
+clear private data even when another concurrent read already failed. On-run drivers
+cannot depart again or close/change their shift availability.
+
+Every command is saved under its staff/device and unique request key before sending.
+Reload retains uncertain commands; Retry sends the identical body/key. No optimistic
+delivery or return is shown. Storage failure prevents sending; stale-version failure
+refreshes the board. Delivery and return require explicit confirmation, and return
+stays blocked while any stop is unresolved (Q-35). Cash and settlement are unchanged.
+
+See ../milestones/M5-T08-verification.md and tests/e2e/README.md for the isolated
+synthetic fixture, live checks, privacy/recovery regressions and remaining gates.

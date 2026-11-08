@@ -75,6 +75,12 @@ export class DriverShiftStore {
           .onRef('s.location_id', '=', 'e.location_id')
           .on('s.status', '=', 'OPEN'),
       )
+      .leftJoin('delivery_runs as r', (join) =>
+        join
+          .onRef('r.shift_id', '=', 's.id')
+          .onRef('r.location_id', '=', 'e.location_id')
+          .on('r.status', '=', 'DEPARTED'),
+      )
       .select([
         'e.id as employeeId',
         'e.display_name as name',
@@ -83,6 +89,7 @@ export class DriverShiftStore {
         's.id as shiftId',
         's.version',
         's.availability',
+        'r.id as activeRunId',
       ])
       .where('e.location_id', '=', locationId)
       .where((eb) =>
@@ -101,7 +108,12 @@ export class DriverShiftStore {
         name: row.name,
         eligible: row.active && row.role_id === 'DRIVER',
         shift: row.shiftId
-          ? { id: row.shiftId, availability: row.availability, version: row.version }
+          ? {
+              id: row.shiftId,
+              availability: row.availability,
+              version: row.version,
+              activeRunId: row.activeRunId,
+            }
           : null,
       })),
       truncated: rows.length > 100,
