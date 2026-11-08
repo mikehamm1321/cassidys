@@ -5,11 +5,11 @@
 > Split tasks get sub-IDs on their own line (e.g. `M3-T04a`).
 
 ## Current state
-- **Current milestone:** M5 (customer CRM, delivery and dispatch). M4 software self-review complete; physical T05 remains blocked Q-08. M3/M2 self-reviews recorded.
-- **Current task:** M5-T12 operational three-driver simulation. T09a shipped4f34652; T08c4316573. T09b cash collection/T10 settlement H-PAY/Q-18, T11 actual export/import H-DATA/M0-T06 remain blocked. Actual phone adapter Q-12, areas/fees Q-06, geocoder Q-34 and failed-delivery exceptions Q-35 remain gated.
-- **Last session:** 2026-11-08: M5-T04/T05/T06/T07 software complete; T08 API29ae129 and board ready to ship. Synthetic dispatch run returned, shifts closed, history retained. Restore original hub location after live check; inventory/stop stale hubs before next realtime run.
-- **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** Full gate25ec3b7; contracts36/domain393/database89/API173/POS238/realtime7/E2E3, boundaries18/18. Live Edge driver/CRM/history/caller recovery passed13:29:39UTC; M5-T07-verification.md records evidence and limits. No real phone/geocoder/area/printer/payment enabled.
+- **Current milestone:** M5 available operational scope complete by self-review; financial/external-integration tasks remain gated. See milestones/M5-acceptance.md. M4 physical T05 remains Q-08; prior M2/M3/M4 software reviews retained.
+- **Current task / resume point:** M5-T10 settlement and T09b cash collection await Q-18/H-PAY. M6 lists T10 as a prerequisite; do not skip that dependency. T12 shipped b588c6b; T09a4f34652; T08c4316573. Other blocked branches: T03b Q-34 geocoder, T06c Q-12 phone, T11 M0-T06 export/H-DATA. Q-35 failed-delivery transition choice and Q-06 real areas/fees remain owner gates.
+- **Last session:** 2026-11-08: history pagination/repeat, delivery, caller software, driver shifts, grouped dispatch, mobile driver operations and three-driver simulation completed. Normal hub restored to loc_main; POS5173/driver5177 retained. Synthetic runs returned/shifts closed/unused orders cancelled through events; history retained. Inventory/stop stale hubs before next realtime run.
+- **Blocked on owner:** open entries in `OPEN_QUESTIONS.md`, especially Q-18 bank/reimbursement/cash settlement and Q-35 failed deliveries. Provider/import/hardware inputs remain above. Menu remains `placeholder` pending Q-26…Q-30, Q-01 rounding and Q-31 policy; no real pricing policy activated.
+- **Verified:** Full gate b588c6b:24 checks/32 test tasks/boundaries18/18; contracts38/domain393/database102/API179/POS257/driver18/realtime7/E2E5. Live Edge dispatch14:25:50UTC and mobile390×84414:43:15UTC passed; T08/T09/T12 reports record evidence/limits. No real phone/geocoder/area/printer/payment enabled.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -19,7 +19,7 @@
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
-| M5 | T01/T02/T03a/T04/T05/T06/T07 software done; T08 in progress; providers gated | [T07 verification](milestones/M5-T07-verification.md) |
+| M5 | Available operational scope verified; payment/settlement, actual providers and import gated | [M5-acceptance.md](milestones/M5-acceptance.md) |
 | M6 | not started | — |
 | M7 | not started | — |
 | M8 | not started | — |
@@ -155,7 +155,7 @@
   - [!] M5-T09b — Cash collection/payment recording — H-PAY; no cash mutation in operational app
 - [!] M5-T10 — Driver settlement: cash collected vs owed, tips, per-delivery/mileage reimbursement, shortages — Q-18/H-PAY; no payment/cash ledger yet
 - [!] M5-T11 — SP1 customer import with dedupe/dry-run — M0-T06 actual export format/sample unavailable; real import H-DATA
-- [~] M5-T12 — Delivery simulation tests (full operational shift with 3 drivers; financial settlement waits for T10)
+- [x] M5-T12 — Delivery simulation tests:8-hour/three-driver/18-order operational shift — b588c6b; financial settlement waits for T10
 
 ### M6 — Payments, cash handling and financial integrity
 - [ ] M6-T01 — `docs/specifications/PAYMENTS_SPEC.md` + `ACCOUNTING_LEDGER_SPEC.md` (states, flows, ledger accounts, reconciliation)
@@ -243,6 +243,8 @@
 ## Session log
 
 ### 2026-11-08 — Owner resumed; blueprint and customer review
+- M5 stopping point at human/dependency gates: T12 shipped b588c6b, full gate24/32/boundaries18/18. Independent test review approved after restart replay/session assertions. Available operational scope reviewed against blueprint; M5-acceptance.md records every task disposition and limits without claiming full financial/live-shop completion. Independent acceptance disposition review approved with no material corrections. Next T10/T09b needs Q-18/H-PAY before M6 prerequisite can be satisfied; provider/import/failed-delivery branches remain explicitly gated. HANDOFF/current state refreshed; normal hub loc_main, POS5173/driver5177 retained, synthetic history intact. No new owner policy answer, no push, no DebugReview changes. Documentation-only checkpoint committed through ship with code checks already green at b588c6b; resume from Current task after the relevant input/approval.
+- Efficiency record: reused committed Edge fixture/runner with a mobile extension, exact installed dependency resolutions and scoped checks; test-only T12 reused API integration infrastructure. Narrow read-only reviews found real privacy defects and one missing restart assertion; lead integrated and committed all work. Ollama remains optional via committed runbook/helper; coupled auth/order recovery did not offer a demonstrated drafting advantage, so it was not forced into the critical path. Quality checks and failing assertions were retained.
 - T12 scoped API179/typecheck passed; two cleanup optional-chain lint findings corrected, lint passed. Independent review found reconstruction happened before delivery sends, so added direct winning-departure durable replay across HTTP cache eviction/service reconstruction plus old-session200 before later expiry401. Existing invariants unchanged; final scoped check/ship next. Verification report M5-T12-verification.md accurately excludes payments/road/physical acceptance. Normal /health confirms loc_main.
 - T12 test-only simulation first run passed against isolated cassidys_test_api_delivery_shift (5.61s). Eighteen orders priced by real hub at1899 cents, six three-stop runs, three distinct driver devices and8-hour fake-clock shift. Competing departures produce one200/one409; active assignments unique; service reconstructed between departure/delivery; sessions expire and sign in again; all18 delivery replies replay after HTTP cache removal; explicit returns/end-of-shift close preserve all banks and34182-cent unpaid totals. Exactly30 run events/dispatch outbox records,18 original KDS tickets and no print jobs. No production change was needed; scoped API check and narrow assertion review next, then document/ship. Normal development hub remains restored; no new browser test required for test-only change.
 - T09a shipped4f34652, full gate24/32/boundaries18/18 and production build pass. Secret hook correctly flagged two fake fixture tokens; added its documented same-line fake-value annotations, reran full gate, no bypass. Normal hub restored; driver/POS Vite retained. T12 plan: isolated API/Postgres simulation, three separately paired drivers, two waves of nine real hub-priced synthetic orders across an8-hour fake-clock shift; actual submit/fire/READY, concurrent assignment conflict, three-stop runs, restart/cache-loss retries, own-run privacy, early-return/active-shift guards, explicit delivery/return/close, exact unchanged totals/banks/events. Keep under apps/api/test to reuse authoritative integration setup and avoid a second runner/dependency package. No financial-settlement claim; no visible UI change requiring another browser run.

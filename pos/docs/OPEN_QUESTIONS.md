@@ -24,7 +24,7 @@
 | Q-15 | Order numbers | Do order numbers reset daily? Starting number? | Reset daily at business-day start, start at 1 | M3-T04 | Open | |
 | Q-16 | Kitchen | Kitchen stations (make line, oven, cut/expo, wings/fryer, salads) and which items print where? Paper, KDS, or both? | One make-line printer + one expo/receipt printer | M4-T01, M4-T06 | Open | |
 | Q-17 | Fees & surcharges | Any service fee, card surcharge, or cash discount program? (California fee-display rules apply) | None | M2-T11 | Open | |
-| Q-18 | Drivers | How are drivers paid (hourly + per-delivery? mileage?) and how do they settle cash? Driver bank amount? | Per-delivery reimbursement configurable; $20 bank | M5-T10 | Open | |
+| Q-18 | Drivers | How are drivers paid (hourly + per-delivery? mileage?) and how do they settle cash? Driver bank amount? | Explicit bank entry; reimbursement/settlement disabled until policy is supplied. Earlier $20 was an unapproved planning placeholder. | M5-T09b/T10, M6 prerequisite | Open | |
 | Q-19 | Cloud | Hosting preference and monthly budget for cloud services (online ordering, backups, reports)? | Decide in ADR-0008 before M7 | ADR-0008, M7, M8 | Open | |
 | Q-20 | Volume | Typical and peak orders per hour (Friday), split by delivery/pickup/dine-in; average ticket | 60 orders/hour peak; 60% delivery | §15.3 targets, M10-T06 | Open | |
 | Q-21 | Accounting | Accounting system (QuickBooks Online? accountant's preferred export)? | CSV journal export | M9-T10 | Open | |
@@ -46,6 +46,25 @@ Q-04 substitution pricing remains open; the earlier EXTRA-count question assumed
 N-topping tiers, which the owner's answer says Cassidy's does not use. The earlier
 Q-03 cheaper-half topping question is superseded by the owner's per-section/MAX_SECTION
 answer above, with the remaining split-pricing confirmation tracked in Q-31.
+
+## Q-18 implementation checkpoint — bank, reimbursement and settlement
+
+2026-11-08 engineering checkpoint, not an owner answer. Operational shifts,
+dispatch and the mobile driver app are verified; declaring a starting bank does
+not move cash. The three-driver simulation proves prices/banks/events are preserved,
+not that cash settlement is implemented. M6 explicitly depends on T10.
+
+Needed from the owner: usual starting bank; whether vehicle reimbursement is per
+delivery, per mile or another method and its actual rate; how collected cash,
+card/cash tips and reimbursement are handed over or paid at shift end; and how
+shortages/overages are approved. Recommendation: keep these separately recorded,
+use explicit amounts and manager review for discrepancies. No reimbursement rate,
+automatic $20 bank, payment recording or settlement policy is active.
+
+After the workflow is supplied, prepare the concrete ledger/payment design and
+review required by H-PAY. No payment merge, real rate activation or shop action is
+authorized merely by this operational milestone review. No milestone sign-off is
+needed. Other missing inputs remain their own Q entries below/in the table.
 
 ## Q-35 — Undelivered stops (open; dispatch exception workflow)
 

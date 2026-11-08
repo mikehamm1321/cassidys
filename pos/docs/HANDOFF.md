@@ -14,12 +14,13 @@ shipped6d63369; T05 delivery software shipped5ec19d5 (foundation9a32a72, preview
 unpriceable drafts aeb4752, authoritative integration f3936b6). T06 caller-ID software
 shipped c7e0ed2/c3cddc9; real phone adapter remains Q-12. T07 driver shifts shipped
 983e0d9/25ec3b7 with live lost-reply recovery. T08 grouped dispatch foundation shipped
-5d9bc49/d30c013; API29ae129 and board live-verified (see PROGRESS for ship state).
-T08 board shipped4316573. T09 operational driver app live-verified; see PROGRESS
-for final ship state. Cash collection/settlement remain H-PAY/Q-18; T12 operational
-three-driver simulation follows. Owner-requested optional Ollama workflow
+5d9bc49/d30c013; API29ae129, board4316573 and mobile driver4f34652 live-verified.
+T12 three-driver simulation shipped b588c6b. Available M5 operational scope is
+self-reviewed in milestones/M5-acceptance.md; cash collection/settlement remain
+H-PAY/Q-18 and block the M6 prerequisite. Owner-requested optional Ollama workflow
 shipped e50db00; see runbooks/local-model-helper.md. PROGRESS has the exact state.
-Docker Postgres is running; inventory hub4000/POS5173 before the next live check.
+Docker Postgres and normal hub loc_main are running, with POS5173/driver5177.
+Inventory and stop stale hubs before the next realtime check.
 Customer/geocode/history/caller/driver/dispatch migrations through2026110807 are applied to cassidys_dev. Only synthetic
 DEV fixtures; no real import.
 
@@ -90,7 +91,9 @@ replay in order when it is back (`docs/runbooks/hub-failure.md`).
 Customer lookup/create/edit and immutable order attachment now work, including
 offline queued attachment changes and durable profile-save retries. History and
 current-price repeat review also work, including lost confirmation replies/reload.
-Delivery and dispatch remain in M5; payments/cash in M6, AI phone M7, online M8.
+Delivery eligibility, caller simulator, driver shifts, grouped dispatch and a
+hub-connected mobile driver screen now work with synthetic data. Cash collection
+and settlement remain M5-T09b/T10/H-PAY; payments in M6, AI phone M7, online M8.
 
 ## 3. How to work here (the rules that bit us)
 
@@ -139,15 +142,17 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 1. **Build resumed by owner after skill approval.** Approved adaptations are committed;
    preserve existing project instructions as authoritative.
-2. **M5-T06 caller-ID foundation, then driver workflow:** T04 history/repeat and T05
-   delivery software are complete. Read milestones/M5-T05-verification.md and
-   specifications/DELIVERY_ZONES.md. T06a durable incoming-call inbox and guarded
-   simulator precedes T06b POS screen pop; real Twilio/USB integration waits Q-12.
-   T03b real geocoder waits Q-34 and actual area/fees/minimum remain Q-06. No real
-   customers imported. Reuse tests/e2e smoke:customers with installed Edge; it now
-   covers delivery builder/details/pickup recovery as well as CRM/history.
-   Development migrations through2026110804 applied. M4 morning-paper decisions
-   remain Q-33; reuse the committed hardware bench, no regenerated scratch tools.
+2. **M5 operational checkpoint; next settlement dependency:** T04 pagination/repeat,
+   T05 eligibility, T06 caller software, T07 shifts, T08 dispatch, T09a mobile app and
+   T12 simulation are complete. Read milestones/M5-acceptance.md. T09b/T10 require
+   Q-18/H-PAY; M6 explicitly depends on T10. Do not invent cash or reimbursement
+   policy or silently reorder milestones. Q-35 failed-delivery exceptions need the
+   owner's transition choice. Real phone Q-12, geocoder Q-34, areas/fees Q-06 and
+   actual export/import M0-T06/H-DATA remain gated. Reuse tests/e2e smoke:customers,
+   smoke:dispatch and smoke:driver; the latter two use the isolated synthetic
+   dispatch manifest and KDS-only routing. Restore normal hub location afterward.
+   Migrations through2026110807 applied. Owner's Q-33 morning-paper decisions remain
+   settled; reuse committed benches rather than regenerating tools.
 3. **M4-T05** waits for Q-08 hardware inventory. T06 routing is implemented but no
    addresses or actual routing were seeded (Q-16). Read database/hardware READMEs for
    UNKNOWN outcomes, status opt-in and Windows helper setup. TCP cannot prove
@@ -205,7 +210,8 @@ Q-31 a topping on both halves (1.55 + 1.55 vs 3.10), Q-32 combos and deals.
 > for narrow, file-scoped work you integrate and commit yourself. Keep progress on disk at
 > every step: context fills up. Skill adaptations were approved and the build resumed.
 > The owner resumed on 2026-11-08; continue the next unblocked task from PROGRESS.
-> M5-T02 is complete, T03a is at final verification, and T04 follows. Leave
+> M5 available operational scope is reviewed; T09b/T10 awaits Q-18/H-PAY before M6.
+> Read current PROGRESS for gated branches and the exact resume point. Leave
 > `docs/CassidysPOSDebugReview` for the M10 hardening phase. Before any realtime test, kill
 > stale hub processes (see HANDOFF §4). When you finish a task, say in plain language what
 > now works, what you checked, and what the owner still has to decide.
