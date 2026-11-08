@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M5 available operational scope complete by self-review; financial/external-integration tasks remain gated. See milestones/M5-acceptance.md. M4 physical T05 remains Q-08; prior M2/M3/M4 software reviews retained.
-- **Current task / resume point:** M5-T08d complete: backend fe0a209, paper fix07618f3, UI/live verification passed and shipping. Next T09b/T10 cash settlement foundation/review; Q-18/Q-35 answered, design in specifications/DRIVER_SETTLEMENT.md. Company trucks/fuel/insurance confirmed. Payment implementation follows H-PAY review; M6 still lists T10 as prerequisite. Other gates: Q-34 geocoder, Q-12 phone, M0-T06 export/H-DATA, Q-06 real areas/fees.
-- **Last session:** 2026-11-08: history pagination/repeat, delivery, caller software, driver shifts, grouped dispatch, mobile driver operations and three-driver simulation completed. Normal hub restored to loc_main; POS5173/driver5177 retained. Synthetic runs returned/shifts closed/unused orders cancelled through events; history retained. Inventory/stop stale hubs before next realtime run.
-- **Blocked on owner:** provider/import/hardware and real menu policy inputs remain open. Q-18 and Q-35 are answered; do not ask again. Payment merge/live operations gates remain distinct from these workflow answers. Menu remains placeholder pending its existing policy questions.
-- **Verified:** Full gate b588c6b:24 checks/32 test tasks/boundaries18/18; contracts38/domain393/database102/API179/POS257/driver18/realtime7/E2E5. Live Edge dispatch14:25:50UTC and mobile390×84414:43:15UTC passed; T08/T09/T12 reports record evidence/limits. No real phone/geocoder/area/printer/payment enabled.
+- **Current task / resume point:** STOP at Q-36/H-PAY/H-SCOPE: T10a calculation foundation and concrete payment/ledger specs prepared; independent review approved, payments22/type/lint passed. Financial code + dependency lockfile remain deliberately uncommitted for owner review; exact files and next steps in milestones/M5-T10a-review.md. M5-T08d complete fe0a209/07618f3/b559bdb, live verified. Q-18/Q-35 answered; no repeat policy questions. Other gates: Q-34 geocoder, Q-12 phone, M0-T06 export/H-DATA, Q-06 real areas/fees.
+- **Last session:** 2026-11-08: failed-delivery/report/retry/cancel completed and committed; cash settlement foundation prepared for review. Normal hub loc_main (session37504), POS5173 (13021), driver5177 (68575). Synthetic runs returned/shifts closed/unused orders cancelled through events; history retained. Migration0808 applied. Inventory/stop stale hubs before next realtime run.
+- **Blocked on owner:** Q-36 concrete T10a financial-code review and shared-ledger prerequisite adjustment (H-PAY/H-SCOPE). Provider/import/hardware and real menu policy inputs remain open. Q-18/Q-35 answered; do not ask again. Live operations remain a separate gate.
+- **Verified:** Full gate b559bdb:24 checks/32 test tasks/boundaries18/18; contracts39/domain393/database110/API180/POS261/driver22/realtime7/E2E5. Live Edge failed-delivery/manager retry/reassignment/cancel20:40:01UTC passed; T08d report records evidence/limits. No real phone/geocoder/area/printer/payment enabled. T10a draft scoped payments22/type/lint pass; independent review approved; final docs ship gate recorded below.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -147,7 +147,7 @@
 - [x] M5-T08 — Dispatch board: ready orders, drivers, group 2–3 stops, depart/return, late warnings, map/zone view (software; failed-delivery exceptions Q-35)
   - [x] M5-T08d — Owner-approved Q-35 extension: driver failure reason, manager retry/cancel, resolved-stop return; atomic events, attempt history, tests and live UI verification
     - [x] T08d1 — Strict contracts/domain events, additive stop resolution storage, atomic commands and scoped reads/API regressions; backend ship recorded below
-    - [x] T08d2 — Dispatcher/driver controls, persisted recovery and guarded live failure/retry/cancel verification; report M5-T08d-verification.md
+    - [x] T08d2 — Dispatcher/driver controls, persisted recovery and guarded live failure/retry/cancel verification — b559bdb; report M5-T08d-verification.md
   - [x] M5-T08a — Compose existing order revisions in a caller-owned transaction; rollback/concurrency tests — 5d9bc49
   - [x] M5-T08b — Durable grouped-run commands, order/driver assignment constraints, active-run shift guards and scoped API
     - [x] M5-T08b1 — Run persistence/constraints, atomic order events, durable retries and shift guards — d30c013
@@ -157,6 +157,9 @@
   - [x] M5-T09a — Mobile operational app: pairing/sign-in, assigned run, navigation link, durable delivery/return and live mobile verification — 4f34652
   - [!] M5-T09b — Cash collection/payment recording — H-PAY; no cash mutation in operational app
 - [~] M5-T10 — Driver settlement design recorded; Q-18 answered. Cash ledger/collection/payout implementation and H-PAY review remain; company vehicles mean no normal mileage reimbursement.
+  - [!] T10a — Pure integer-cent settlement projection and payment/ledger specs prepared; Q-36/H-PAY/H-SCOPE review pending, code uncommitted, no DB/UI/payment activation
+  - [ ] T10b — After review: shared append-only money ledger, durable cash/receipt commands and audited tip allocations; explicit M5/M6 prerequisite sequencing
+  - [ ] T10c — Manager/driver settlement screens, live synthetic handoff and cent-balanced shift simulation
 - [!] M5-T11 — SP1 customer import with dedupe/dry-run — M0-T06 actual export format/sample unavailable; real import H-DATA
 - [x] M5-T12 — Delivery simulation tests:8-hour/three-driver/18-order operational shift — b588c6b; financial settlement waits for T10
 
@@ -244,6 +247,10 @@
 - [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
 
 ## Session log
+
+### 2026-11-08 — Cash settlement preparation (H-PAY review draft)
+- Prepared pure projection +21 behavioral tests (22 including scaffold), scoped type/lint green. Independent financial reviewer found no verified defects and approved this preparation scope. Tests cover owner arithmetic, partial/prior/multi-drawer tip payouts, duplicate capture/key/scope rejection, reversals, no inferred payments/deductions and safe-integer overflow. One assertion initially expected the word "overflow"; corrected to existing domain's exact "add exceeds the safe integer range" message without changing the rejected input/required throw. Offline workspace install reused existing dependencies (0 downloaded); initial sandbox symlink EPERM resolved using authorized elevated install, no approval rejection. New specs/review packet document all missing persistence/auth/real-money behavior and explicit shared-ledger sequencing. Q-36 added; financial code/package dependency/lockfile intentionally remain uncommitted. Documentation-only commit will run the full gate against the prepared tree, then record its result. No browser run required for this unused pure module; last visible T08d live run passed.
+- T08d UI shipped b559bdb through full gate24/32/boundaries18/18. T10a plan: add pure settlement projection in packages/payments using existing domain cents; red tests for $20+$180 hand-in, separate $35 card-tip payout/prior payouts, cash tips excluded, actual counts/variance, duplicate capture/allocation safeguards, mixed-location/shift rejection, overflow and reversal integrity. Document shared ledger/command/atomicity requirements and explicit M5-T10/M6 dependency solution. No actual cash movement, provider, refund logic or UI activation. Keep draft financial code uncommitted for H-PAY; commit documentation/progress only when ready. This is a narrow reviewable prerequisite, not a claim that settlement works end-to-end.
 
 ### 2026-11-08 — Failed-delivery implementation resumed
 - T08d finished. Backend fe0a209 + paper correction07618f3 (full gate24/32/boundaries18/18). POS261/driver22/browser guards5 scoped tests/type/lint passed. Independent backend/UI reviews approved after fixes. Edge real-hub failure/retry/reassignment/cancel flow passed20:40:01UTC; inspected reason/retry/cancel/resolved screenshots, added direct resolved-contact/address/phone/note absence assertions. Synthetic cleanup retained history, normal hub loc_main restored (session37504); POS13021/driver68575 remain. Migration0808 applied. UI/docs ship next, then cash settlement preparation under H-PAY. DebugReview untouched.

@@ -1,0 +1,57 @@
+# Payment boundaries for driver settlement
+
+2026-11-08. **Review draft for T09b/T10; no payments enabled.** Read together with
+ACCOUNTING_LEDGER_SPEC.md and DRIVER_SETTLEMENT.md. These documents prepare the
+shared prerequisite; they do not claim M6 or end-to-end settlement is complete.
+
+## Source of truth and states
+
+Fulfillment and payment remain independent. Failed delivery cancellation does not
+refund, successful delivery does not capture, and driver return does not settle.
+The hub owns the quote, outstanding amount, allocation and resulting payment state.
+Clients display hub amounts and send versioned intents with idempotency keys.
+
+Proposed payment-attempt states: CREATED → PENDING → CAPTURED, FAILED or CANCELLED.
+An uncertain response stays PENDING/needs reconciliation, never a new attempt
+with a new key. Authorization alone is not capture. REFUNDED/PARTIALLY_REFUNDED
+derive from separately confirmed refund records. Captures and refunds emit order
+events and immutable revisions in the transaction that books their ledger facts.
+
+For cash collection, the driver confirms actual cash received for the selected
+order. The hub determines due from confirmed payment allocations and current
+revision. Tendered cash and change must reconcile to the captured order amount;
+retained cash tips are declared separately. Cash collection needs a reachable hub
+in this first release. Lost replies recover the same saved request before another
+collection is allowed. No browser acknowledgement alone marks an order paid.
+
+For cards, only Stripe Terminal/hosted payment flows handle card entry. Provider
+adapter calls and keys stay on the hub; only confirmed captured provider amounts
+can become payments/tip liabilities. This draft adds no Stripe SDK, API version,
+reader configuration, key or network call. Current official Stripe documentation
+must be checked when implementing that provider; no sandbox/live setup is assumed.
+
+## Driver settlement integration
+
+Actual bank issuance, captured customer cash, manager cash receipt and card-tip
+payout are distinct audited facts. The initial bank recommendation is2000 cents,
+explicitly confirmed from a chosen drawer, never silently copied from a declaration.
+No per-mile/per-delivery vehicle reimbursement is part of the normal company-truck
+workflow. Cash tips stay with drivers. Card tips remain owed until an actual,
+manager-confirmed drawer payout allocates each cent once. Payroll export must
+distinguish already-paid tips from tips still owed to prevent double payment.
+
+## Required integration evidence before use
+
+Tests must prove exact outstanding amount, full/partial collection, change,
+repeated keys, changed-key payload rejection, conflicting managers, service restart,
+capture/ledger/order/outbox rollback, stale revisions, current authorization before
+replay, failed-delivery payment isolation and tip allocations that cannot overpay.
+UI needs lost-reply/storage-failure recovery and real-hub synthetic cash handoff.
+T10 simulation must balance cash, drawer movements and tips to the cent. Card
+approval/decline/cancel/network/refund tests require the later FakeProvider and
+Stripe sandbox/simulated reader. No real money/hardware is part of these checks.
+
+H-PAY approval is required before merging prepared financial code. H-SCOPE applies
+to the explicit common-ledger prerequisite adjustment described in the ledger spec.
+H-PROD/live keys/spending remain separate gates. Q-18 workflow answers are settled;
+the pending review is of concrete code and sequencing, not a repeat policy interview.

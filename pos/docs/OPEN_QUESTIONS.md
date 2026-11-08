@@ -71,7 +71,21 @@ Payment implementation still follows the existing H-PAY review process; no live
 keys or real-shop actions authorized by inference. Q-18 business questions are
 answered; do not keep blocking design work on the former vehicle question.
 
-## Q-35 — Undelivered stops (answered; implementation pending)
+## Q-36 — Cash foundation review and shared-ledger prerequisite (open)
+
+The failed-delivery workflow is complete (b559bdb). The next concrete review is
+the pure cash/tip settlement projection in packages/payments and the proposed
+payment/ledger specs. See milestones/M5-T10a-review.md for files, validation and
+limits. Financial code and its workspace dependency remain uncommitted until H-PAY.
+
+Recommended: approve this narrow calculation foundation and build the common
+cash/payment ledger before finishing driver settlement, reusing it for M6. M6
+currently depends on T10 but introduces the ledger that T10 needs; this explicitly
+resolves that prerequisite cycle without a duplicate delivery-only ledger.
+H-SCOPE covers that sequence adjustment. No real cash, Stripe/live keys, hardware,
+shop deployment or provider spending is included. Q-18 answers are not being re-asked.
+
+## Q-35 — Undelivered stops (answered; implemented)
 
 Owner approved all three recommendations in chat on2026-11-08:
 - Drivers may report failure with a reason; managers decide the outcome.
@@ -82,9 +96,9 @@ Owner approved all three recommendations in chat on2026-11-08:
 
 This explicitly approves the scope extension for audited OUT_FOR_DELIVERY→READY
 retry and OUT_FOR_DELIVERY→CANCELLED exception paths. Refunds remain separate.
-Blueprint §8.3 and DISPATCH.md record the approved requirement; current code still
-blocks return until all stops are delivered. Next M5-T08d adds tests, atomic
-exception commands, scoped UI and live verification before this behavior ships.
+Blueprint §8.3 and DISPATCH.md record the approved requirement. M5-T08d now
+implements atomic exception commands, scoped UI and resolved-stop return, with
+tests and live verification (fe0a209/07618f3/b559bdb; M5-T08d-verification.md).
 
 ## Q-34 — Address lookup provider (open; M5-T03b)
 

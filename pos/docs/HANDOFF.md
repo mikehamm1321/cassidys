@@ -14,6 +14,13 @@ see milestones/M5-T08d-verification.md). DRIVER_SETTLEMENT.md records the chosen
 Earlier checkpoint references below to unanswered Q-18/Q-35 are historical;
 payment implementation still follows H-PAY review. PROGRESS is authoritative.
 
+**Current stop:** T08d UI shipped b559bdb. T10a settlement calculation foundation
+is prepared, payments22/type/lint pass and independent review approved. Owner
+review Q-36/H-PAY/H-SCOPE is next; see milestones/M5-T10a-review.md. Preserve the
+uncommitted financial source/tests, package dependency and pnpm-lock.yaml listed
+there. Payment/ledger specs are drafts; no cash/Stripe operation is enabled.
+Normal hub loc_main restored, migration0808 applied; stale-hub check before live work.
+
 **Resumed by the owner, 2026-11-08.** M5-T02 is complete: attachment/isolation
 c456e67, UI100b1ad, live acceptance/runner bbbe92f. Reuse the committed Playwright
 runner with installed Edge; no Firefox restoration is needed. T03a geocoding/cache
