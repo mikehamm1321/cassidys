@@ -266,7 +266,7 @@ export function OrdersBoard({
             <button
               type="button"
               className="pos-board-row ui-target"
-              aria-label={`Order ${number(o.displayNumber)}, ${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${money(o.totalCents)}`}
+              aria-label={`Order ${number(o.displayNumber)}, ${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
               onClick={() => {
                 void open(o);
               }}
@@ -302,7 +302,9 @@ export function OrdersBoard({
               <span className="pos-board-lines">
                 {o.lineCount} {o.lineCount === 1 ? 'item' : 'items'}
               </span>
-              <span className="pos-board-total">{money(o.totalCents)}</span>
+              <span className="pos-board-total">
+                {o.totalCents === null ? 'Price not ready' : money(o.totalCents)}
+              </span>
             </button>
           </li>
         ))}
@@ -382,25 +384,33 @@ export function OrdersBoard({
                   <span> · {snapshot.fulfillment.note}</span>
                 )}
               </p>
-              <ul className="pos-board-detail-lines">
-                {snapshot.quote.lines.map((line) => (
-                  <li key={line.lineId}>
-                    <span>
-                      {line.quantity} × {line.kitchen.name}
-                      {line.kitchen.modifiers.length > 0 && <small>{kitchenText(line)}</small>}
-                    </span>
-                    <span>{money(line.extendedCents)}</span>
-                  </li>
-                ))}
-              </ul>
-              <dl className="pos-facts">
-                <dt>Subtotal</dt>
-                <dd>{money(snapshot.quote.subtotalCents - snapshot.quote.discountCents)}</dd>
-                <dt>Tax</dt>
-                <dd>{money(snapshot.quote.taxCents)}</dd>
-                <dt>Total</dt>
-                <dd>{money(snapshot.quote.totalCents)}</dd>
-              </dl>
+              {snapshot.quote.ok ? (
+                <>
+                  <ul className="pos-board-detail-lines">
+                    {snapshot.quote.lines.map((line) => (
+                      <li key={line.lineId}>
+                        <span>
+                          {line.quantity} × {line.kitchen.name}
+                          {line.kitchen.modifiers.length > 0 && <small>{kitchenText(line)}</small>}
+                        </span>
+                        <span>{money(line.extendedCents)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <dl className="pos-facts">
+                    <dt>Subtotal</dt>
+                    <dd>{money(snapshot.quote.subtotalCents - snapshot.quote.discountCents)}</dd>
+                    <dt>Tax</dt>
+                    <dd>{money(snapshot.quote.taxCents)}</dd>
+                    <dt>Total</dt>
+                    <dd>{money(snapshot.quote.totalCents)}</dd>
+                  </dl>
+                </>
+              ) : (
+                <p role="alert">
+                  Price not ready. {snapshot.quote.errors.map((error) => error.message).join(' ')}
+                </p>
+              )}
             </>
           )}
         </Sheet>

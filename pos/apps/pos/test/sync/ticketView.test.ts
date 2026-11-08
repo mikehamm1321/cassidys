@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { CartLine, OrderLineInput, OrderSnapshot } from '@cassidys/contracts';
+import type {
+  CartLine,
+  OrderLineInput,
+  PricedOrderSnapshot as OrderSnapshot,
+} from '@cassidys/contracts';
 import { cassidysMenu } from '@cassidys/testing';
 import { menuView } from '../../src/order/menuView';
 import { ticketLines } from '../../src/order/ticketView';

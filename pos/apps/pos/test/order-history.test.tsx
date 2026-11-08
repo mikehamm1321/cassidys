@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { CustomerOrderHistory, OrderSnapshot, RepeatPreview } from '@cassidys/contracts';
+import type {
+  CustomerOrderHistory,
+  PricedOrderSnapshot as OrderSnapshot,
+  RepeatPreview,
+} from '@cassidys/contracts';
 import { cassidysMenu } from '@cassidys/testing';
 import { OrderHistorySheet } from '../src/customers/OrderHistorySheet';
 import { getCustomerOrders, getRepeatPreview } from '../src/api/order-history';

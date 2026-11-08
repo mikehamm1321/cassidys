@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { QuoteOkSchema } from '@cassidys/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Customer, OrderSnapshot } from '@cassidys/contracts';
 import { CustomerStore, createDb, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
@@ -129,7 +130,9 @@ describe.skipIf(!base)('order customer attachment', () => {
       flags: ['VIP'],
     });
     expect(JSON.stringify(attached.customer)).not.toContain('Private CRM note');
-    expect(attached.quote.totalCents).toBe(order.quote.totalCents);
+    expect(QuoteOkSchema.parse(attached.quote).totalCents).toBe(
+      QuoteOkSchema.parse(order.quote).totalCents,
+    );
     expect((await select(order, selection, 'attach-replay')).json()).toEqual(attached);
     const events = await db
       .selectFrom('order_events')

@@ -52,22 +52,25 @@ export class CustomerOrderHistoryStore {
     const snapshots = rows.slice(0, limit).map((row) => OrderSnapshotSchema.parse(row.snapshot));
     const last = rows.slice(0, limit).at(-1);
     return CustomerOrderHistorySchema.parse({
-      orders: snapshots.map((order) => ({
-        id: order.id,
-        revision: order.revision,
-        displayNumber: order.displayNumber,
-        businessDate: order.businessDate,
-        createdAt: order.createdAt,
-        submittedAt: order.submittedAt,
-        fulfillmentType: order.fulfillment.type,
-        fulfillmentStatus: order.fulfillmentStatus,
-        totalCents: order.quote.totalCents,
-        lines: order.quote.lines.map((line) => ({
-          name: line.itemName,
-          variant: line.variantName,
-          quantity: line.quantity,
-        })),
-      })),
+      orders: snapshots.map((order) => {
+        if (!order.quote.ok) throw new Error('Submitted history requires a priced order');
+        return {
+          id: order.id,
+          revision: order.revision,
+          displayNumber: order.displayNumber,
+          businessDate: order.businessDate,
+          createdAt: order.createdAt,
+          submittedAt: order.submittedAt,
+          fulfillmentType: order.fulfillment.type,
+          fulfillmentStatus: order.fulfillmentStatus,
+          totalCents: order.quote.totalCents,
+          lines: order.quote.lines.map((line) => ({
+            name: line.itemName,
+            variant: line.variantName,
+            quantity: line.quantity,
+          })),
+        };
+      }),
       nextCursor:
         rows.length > limit && last ? { createdAt: last.cursor_created_at, id: last.id } : null,
     });

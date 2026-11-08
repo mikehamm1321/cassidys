@@ -9,6 +9,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { assertLocalDev, allowedBrowserUrl } from './live-guard.mjs';
 import { checkHistory } from './history-live.mjs';
+import { checkUnpricedDelivery } from './unpriced-live.mjs';
 
 assertLocalDev(process.env, process.argv.slice(2));
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -84,6 +85,7 @@ try {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('heading', { name: 'What kind of order?' }).waitFor();
   report.checks.push('Fresh profile paired and signed in with development owner PIN');
+  await checkUnpricedDelivery({ page, context, headers, report, shot });
   const draftReply = apiResponse('POST', '/v1/orders');
   await page.getByRole('button', { name: /Pickup/ }).click();
   const draft = await (await draftReply).json();

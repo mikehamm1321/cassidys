@@ -375,6 +375,52 @@ describe.skipIf(!base)('saved-order delivery preview', () => {
     });
     expect(provider.locate).not.toHaveBeenCalled();
   });
+  it('saves an incomplete delivery draft and later meal edits, but refuses submission until the hub can price it', async () => {
+    const created = await post('/v1/orders', {
+      channel: 'COUNTER',
+      fulfillment: { type: 'DELIVERY' },
+      cart: { lines: [], couponCodes: [] },
+    });
+    expect(created.statusCode).toBe(201);
+    const order = created.json<OrderSnapshot>();
+    expect(order.quote).toMatchObject({
+      ok: false,
+      errors: [expect.objectContaining({ code: 'OUT_OF_ZONE' })],
+    });
+    const edited = await post(`/v1/orders/${order.id}/revise`, {
+      expectedRevision: order.revision,
+      events: [
+        {
+          type: 'LineAdded',
+          line: {
+            lineId: 'pending-food',
+            itemId: 'pizza_cheese',
+            variantId: 'large',
+            quantity: 1,
+            modifiers: [],
+          },
+        },
+      ],
+    });
+    expect(edited.statusCode).toBe(200);
+    const pending = edited.json<OrderSnapshot>();
+    expect(pending.cart.lines).toHaveLength(1);
+    expect(pending.quote.ok).toBe(false);
+    const refused = await post(`/v1/orders/${order.id}/submit`, {
+      expectedRevision: pending.revision,
+    });
+    expect(refused.statusCode).toBe(422);
+    expect(await app.orders?.get(order.id)).toEqual(pending);
+    const cancelled = await post(`/v1/orders/${order.id}/cancel`, {
+      expectedRevision: pending.revision,
+      reason: 'Synthetic incomplete order',
+    });
+    expect(cancelled.statusCode).toBe(200);
+    expect(cancelled.json<OrderSnapshot>()).toMatchObject({
+      fulfillmentStatus: 'CANCELLED',
+      quote: { ok: false },
+    });
+  });
   it('discards a provider reply when another terminal revises the draft', async () => {
     const order = await draft();
     vi.mocked(provider.locate).mockImplementationOnce(async () => {

@@ -171,6 +171,53 @@ describe.skipIf(baseUrl === undefined)('OrderStore against Postgres (M3-T01)', (
     expect(outbox.map((o) => o.event_type)).toContain('order.created');
     expect(outbox.some((o) => (o.payload as { orderId: string }).orderId === s.id)).toBe(true);
   });
+  it('persists unpriceable draft intent with null money, and forbids null prices on an accepted order', async () => {
+    const s = snapshot({
+      fulfillment: { type: 'DELIVERY' },
+      cart: {
+        lines: [
+          {
+            lineId: 'pending-food',
+            itemId: 'pizza_cheese',
+            variantId: 'large',
+            quantity: 1,
+            modifiers: [],
+          },
+        ],
+        couponCodes: [],
+        declinedComplimentary: [],
+      },
+      quote: {
+        ok: false,
+        errors: [{ code: 'OUT_OF_ZONE', message: 'Select an address', suggestions: [] }],
+      },
+    });
+    await store.create({ snapshot: s, events: [drafted(s)], actor, occurredAt: clock.now() });
+    expect(await store.get(s.id)).toEqual(s);
+    const row = await db
+      .selectFrom('orders')
+      .select(['subtotal_cents', 'discount_cents', 'fee_cents', 'tax_cents', 'total_cents'])
+      .where('id', '=', s.id)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({
+      subtotal_cents: null,
+      discount_cents: null,
+      fee_cents: null,
+      tax_cents: null,
+      total_cents: null,
+    });
+    expect((await store.list(locationId)).find((order) => order.id === s.id)).toMatchObject({
+      lineCount: 1,
+      totalCents: null,
+    });
+    await expect(
+      db
+        .updateTable('orders')
+        .set({ fulfillment_status: 'ACCEPTED' })
+        .where('id', '=', s.id)
+        .execute(),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
 
   it('revises with the expected revision and rewrites the projection; stale revision → 409 class, nothing written', async () => {
     const s1 = snapshot();
@@ -344,7 +391,9 @@ describe.skipIf(baseUrl === undefined)('OrderStore against Postgres (M3-T01)', (
     const all = await store.list(locationId);
     expect(all.length).toBeGreaterThanOrEqual(4);
     expect(all.every((o) => o.fulfillmentStatus === 'DRAFT')).toBe(true);
-    const withLines = all.find((o) => o.lineCount > 0 || o.totalCents > 0);
+    const withLines = all.find(
+      (o) => o.lineCount > 0 || (o.totalCents !== null && o.totalCents > 0),
+    );
     expect(withLines === undefined || withLines.lineCount >= 0).toBe(true);
     expect(await store.list(locationId, { statuses: ['COMPLETED'] })).toEqual([]);
     expect((await store.list(locationId, { limit: 2 })).length).toBe(2);

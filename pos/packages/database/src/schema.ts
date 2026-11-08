@@ -197,11 +197,11 @@ export interface OrdersTable {
   /** Optimistic lock: the number of accepted revise calls, starting at 1. */
   revision: number;
   menu_version_id: string;
-  subtotal_cents: number;
-  discount_cents: number;
-  fee_cents: number;
-  tax_cents: number;
-  total_cents: number;
+  subtotal_cents: number | null;
+  discount_cents: number | null;
+  fee_cents: number | null;
+  tax_cents: number | null;
+  total_cents: number | null;
   created_device_id: string;
   created_employee_id: string | null;
   created_at: Timestamp;

@@ -121,7 +121,9 @@ export function ticketLines(order: LocalOrder, view: MenuView): TicketLineView[]
   const confirmed = isConfirmed(order);
   return order.cart.lines.map((line) => {
     const lineId = line.lineId ?? '';
-    const pricedLine = snapshot?.quote.lines.find((p) => p.lineId === lineId);
+    const pricedLine = snapshot?.quote.ok
+      ? snapshot.quote.lines.find((p) => p.lineId === lineId)
+      : undefined;
     const hubLine = snapshot?.cart.lines.find((l) => l.lineId === lineId);
     const priced =
       pricedLine !== undefined &&

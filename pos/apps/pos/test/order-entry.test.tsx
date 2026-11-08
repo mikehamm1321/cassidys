@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { CartLine, OrderEditEvent, OrderSnapshot } from '@cassidys/contracts';
+import { QuoteOkSchema } from '@cassidys/contracts';
 import { cassidysMenu } from '@cassidys/testing';
 import { ToastProvider } from '@cassidys/ui';
 import { OrderEntryScreen } from '../src/order/OrderEntryScreen';
@@ -105,7 +106,7 @@ class OrderHub {
       revision: this.snapshot.revision + 1,
       cart: { ...this.snapshot.cart, lines, declinedComplimentary: declined },
       quote: {
-        ...this.snapshot.quote,
+        ...QuoteOkSchema.parse(this.snapshot.quote),
         lines: pricedLines,
         subtotalCents: subtotal,
         taxCents: tax,
@@ -168,6 +169,40 @@ function renderEntry(extra: Partial<React.ComponentProps<typeof OrderEntryScreen
 }
 
 describe('customer attachment on the order screen', () => {
+  it('shows a hub pricing problem without totals or a working submit shortcut', async () => {
+    orders.snapshot = {
+      ...orders.snapshot,
+      fulfillment: { type: 'DELIVERY' },
+      cart: {
+        lines: [
+          {
+            lineId: 'pending',
+            itemId: 'breadsticks',
+            variantId: 'regular',
+            quantity: 1,
+            modifiers: [],
+          },
+        ],
+        couponCodes: [],
+        declinedComplimentary: [],
+      },
+      quote: {
+        ok: false,
+        errors: [{ code: 'OUT_OF_ZONE', message: 'Select a delivery address', suggestions: [] }],
+      },
+    };
+    orders.install();
+    const view = renderEntry();
+    expect(screen.getByText('Select a delivery address')).toBeTruthy();
+    expect(screen.queryByText('Total', { exact: true })).toBeNull();
+    expect(screen.getByRole('button', { name: /Send to kitchen/ }).hasAttribute('disabled')).toBe(
+      true,
+    );
+    fireEvent.keyDown(document, { key: 's', ctrlKey: true });
+    await Promise.resolve();
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+    expect(view.onSent).not.toHaveBeenCalled();
+  });
   const customerId = '019a4b2c-0000-7000-8000-000000000107';
   const access = { employeeId: 'cashier', deviceId: 'terminal', canEdit: true };
   const customer = { customerId, customerVersion: 1, name: 'Synthetic Guest', flags: [] };
@@ -247,7 +282,7 @@ function sentOrder(): void {
     displayNumber: 5,
     cart: { ...orders.snapshot.cart, lines: [line] },
     quote: {
-      ...orders.snapshot.quote,
+      ...QuoteOkSchema.parse(orders.snapshot.quote),
       lines: [pricedLine(menu, line, 849)],
       subtotalCents: 849,
       taxCents: 83,

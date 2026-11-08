@@ -174,7 +174,7 @@ export function Ticket({
           </li>
         ))}
       </ol>
-      {confirmed && quote !== undefined ? (
+      {confirmed && quote?.ok ? (
         <dl className="pos-ticket-totals">
           {quote.adjustments.map((a) => (
             <div key={a.id} className="pos-ticket-row">
@@ -220,6 +220,13 @@ export function Ticket({
             <dd>{money(quote.totalCents)}</dd>
           </div>
         </dl>
+      ) : confirmed && quote && !quote.ok ? (
+        <div className="pos-ticket-totals" role="alert">
+          <strong>Price not ready</strong>
+          {quote.errors.map((error, index) => (
+            <p key={index}>{error.message}</p>
+          ))}
+        </div>
       ) : (
         <p className="pos-ticket-totals pos-muted" role="status">
           Totals come from the hub, which is not answering. The order is saved on this terminal and
@@ -245,7 +252,7 @@ export function Ticket({
               size="lg"
               shortcut="Ctrl+S"
               loading={busy}
-              disabled={lines.length === 0}
+              disabled={lines.length === 0 || (quote !== undefined && !quote.ok)}
               onClick={onSend}
             >
               Send to kitchen

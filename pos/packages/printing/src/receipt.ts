@@ -26,6 +26,7 @@ function money(value: number, signed = false): string {
 }
 
 export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): TicketDocument {
+  if (!order.quote.ok) throw new RangeError('A priced order is required');
   validateColumns(options.columns);
   if (
     !Number.isSafeInteger(order.displayNumber) ||

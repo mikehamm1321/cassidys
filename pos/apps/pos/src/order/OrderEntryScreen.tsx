@@ -220,7 +220,7 @@ export function OrderEntryScreen({
     order.cart.lines.find((l) => l.lineId === lineId);
 
   const send = async () => {
-    if (busy || sent || lines.length === 0) return;
+    if (busy || sent || lines.length === 0 || order.snapshot?.quote.ok === false) return;
     setBusy(true);
     try {
       const result = await client.send(order);

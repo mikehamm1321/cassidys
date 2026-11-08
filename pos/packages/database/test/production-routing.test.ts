@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   MenuDocumentSchema,
+  QuoteOkSchema,
   type OrderEventBody,
   type OrderSnapshot,
   type PricedLine,
@@ -360,9 +361,13 @@ describe.skipIf(!base)('atomic production routing', () => {
     const kitchen = new KitchenStore(db, clock, systemIdGen);
     const revised = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], {
       quote: {
-        ...s.quote,
+        ...QuoteOkSchema.parse(s.quote),
         lines: [
-          { ...s.quote.lines[0]!, quantity: 3, kitchen: { name: 'KDS COUNT TEST', modifiers: [] } },
+          {
+            ...QuoteOkSchema.parse(s.quote).lines[0]!,
+            quantity: 3,
+            kitchen: { name: 'KDS COUNT TEST', modifiers: [] },
+          },
         ],
       },
     });
@@ -421,8 +426,10 @@ describe.skipIf(!base)('atomic production routing', () => {
     s = await change(s, [{ type: 'OrderReady' }], { fulfillmentStatus: 'READY' });
     expect(await tickets(s.id)).toHaveLength(2);
     const quote = {
-      ...s.quote,
-      lines: s.quote.lines.map((l) => (l.lineId === 'pizza' ? { ...l, quantity: 2 } : l)),
+      ...QuoteOkSchema.parse(s.quote),
+      lines: QuoteOkSchema.parse(s.quote).lines.map((l) =>
+        l.lineId === 'pizza' ? { ...l, quantity: 2 } : l,
+      ),
     };
     s = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], { quote });
     const printed = await jobs(s.id);
@@ -433,7 +440,7 @@ describe.skipIf(!base)('atomic production routing', () => {
     expect(preview).toContain('ADD 2x LG PIZZA');
     expect(preview).not.toContain('WINGS');
     await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], {
-      quote: { ...s.quote, totalCents: 999 },
+      quote: { ...QuoteOkSchema.parse(s.quote), totalCents: 999 },
     });
     expect(await tickets(s.id)).toHaveLength(4);
   });
@@ -550,7 +557,10 @@ describe.skipIf(!base)('atomic production routing', () => {
   });
   it('sends removed work to its previous station and sends note-only changes', async () => {
     let s = await fire();
-    const quote = { ...s.quote, lines: s.quote.lines.filter((l) => l.lineId !== 'pizza') };
+    const quote = {
+      ...QuoteOkSchema.parse(s.quote),
+      lines: QuoteOkSchema.parse(s.quote).lines.filter((l) => l.lineId !== 'pizza'),
+    };
     s = await change(s, [{ type: 'LineVoided', lineId: 'pizza', reason: 'Changed mind' }], {
       quote,
     });

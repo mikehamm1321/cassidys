@@ -290,7 +290,7 @@ export class OrderStore {
   async list(locationId: string, options: ListOrdersOptions = {}): Promise<OrderSummary[]> {
     let query = this.db
       .selectFrom('orders')
-      .select((eb) => [
+      .select([
         'id',
         'revision',
         'channel',
@@ -304,11 +304,10 @@ export class OrderStore {
         'total_cents',
         'created_at',
         'updated_at',
-        eb
-          .selectFrom('order_lines')
-          .whereRef('order_lines.order_id', '=', 'orders.id')
-          .select(({ fn }) => fn.countAll<number>().as('n'))
-          .as('line_count'),
+        // Unpriced drafts have cart intent but no priced order_lines projection.
+        sql<number | null>`(SELECT jsonb_array_length(r.snapshot->'cart'->'lines')
+          FROM order_revisions r
+          WHERE r.order_id = orders.id AND r.revision = orders.revision)`.as('line_count'),
       ])
       .where('location_id', '=', locationId)
       .limit(Math.min(options.limit ?? 100, 500));
@@ -479,7 +478,7 @@ export class OrderStore {
         orderId: snapshot.id,
         revision: snapshot.revision,
         fulfillmentStatus: snapshot.fulfillmentStatus,
-        totalCents: snapshot.quote.totalCents,
+        totalCents: snapshot.quote.ok ? snapshot.quote.totalCents : null,
         displayNumber: snapshot.displayNumber,
       },
     });
@@ -490,6 +489,7 @@ export class OrderStore {
     const orderId = snapshot.id;
     await trx.deleteFrom('order_adjustments').where('order_id', '=', orderId).execute();
     await trx.deleteFrom('order_lines').where('order_id', '=', orderId).execute(); // cascades modifiers
+    if (!snapshot.quote.ok) return; // Full unpriced meal remains in its durable snapshot/events.
     const notes = new Map(snapshot.cart.lines.map((l) => [l.lineId, l.note]));
     if (snapshot.quote.lines.length > 0) {
       await trx
@@ -575,11 +575,11 @@ function orderRow(snapshot: OrderSnapshot, now: Date): OrderRow {
     promised_at: snapshot.promise ? new Date(snapshot.promise.promisedAt) : null,
     revision: snapshot.revision,
     menu_version_id: snapshot.menuVersionId,
-    subtotal_cents: snapshot.quote.subtotalCents,
-    discount_cents: snapshot.quote.discountCents,
-    fee_cents: snapshot.quote.feeCents,
-    tax_cents: snapshot.quote.taxCents,
-    total_cents: snapshot.quote.totalCents,
+    subtotal_cents: snapshot.quote.ok ? snapshot.quote.subtotalCents : null,
+    discount_cents: snapshot.quote.ok ? snapshot.quote.discountCents : null,
+    fee_cents: snapshot.quote.ok ? snapshot.quote.feeCents : null,
+    tax_cents: snapshot.quote.ok ? snapshot.quote.taxCents : null,
+    total_cents: snapshot.quote.ok ? snapshot.quote.totalCents : null,
     updated_at: now,
   };
 }

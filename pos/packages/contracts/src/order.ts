@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CartLineSchema, CartSchema, PricingContextSchema } from './cart';
 import { MenuIdSchema } from './menu';
-import { QuoteOkSchema } from './quote';
+import { QuoteResultSchema, type QuoteOk } from './quote';
 import { CustomerAddressSchema, CustomerFlagSchema, CustomerPhoneSchema } from './customer';
 
 /**
@@ -255,7 +255,7 @@ export type OrderEvent = z.infer<typeof OrderEventSchema>;
 
 // ---- Snapshot (what GET /v1/orders/:id returns) -------------------------------
 
-export const OrderSnapshotSchema = z.object({
+const OrderSnapshotBaseSchema = z.object({
   customer: OrderCustomerSchema.nullable().optional(),
   promise: PromiseEstimateSchema.optional(),
   id: z.uuid(),
@@ -275,15 +275,31 @@ export const OrderSnapshotSchema = z.object({
   pricedAt: IsoDateTime,
   /** Set by OrderSubmitted: the moment of sale (§4 principle 8); null for drafts. */
   submittedAt: IsoDateTime.nullable(),
-  quote: QuoteOkSchema,
+  quote: QuoteResultSchema,
   createdBy: OrderActorSchema,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
+export const OrderSnapshotSchema = OrderSnapshotBaseSchema.superRefine((order, context) => {
+  if (
+    !order.quote.ok &&
+    (!['DRAFT', 'CANCELLED'].includes(order.fulfillmentStatus) ||
+      order.paymentStatus !== 'UNPAID' ||
+      order.displayNumber !== null ||
+      order.submittedAt !== null)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['quote'],
+      message: 'Only an unsubmitted unpaid draft or its cancellation may have unknown prices',
+    });
+  }
+});
 export type OrderSnapshot = z.infer<typeof OrderSnapshotSchema>;
+export type PricedOrderSnapshot = OrderSnapshot & { quote: QuoteOk };
 
 /** Row of GET /v1/orders (the open-orders board, M3-T14, reads this). */
-export const OrderSummarySchema = OrderSnapshotSchema.pick({
+export const OrderSummarySchema = OrderSnapshotBaseSchema.pick({
   id: true,
   revision: true,
   channel: true,
@@ -300,7 +316,7 @@ export const OrderSummarySchema = OrderSnapshotSchema.pick({
   scheduledFireAt: IsoDateTime.nullable().optional(),
   scheduleTimeZone: z.string().optional(),
   scheduleIssue: z.string().nullable().optional(),
-  totalCents: z.number().int(),
+  totalCents: z.number().int().nullable(),
   lineCount: z.number().int().min(0),
 });
 export type OrderSummary = z.infer<typeof OrderSummarySchema>;

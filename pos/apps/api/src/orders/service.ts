@@ -523,6 +523,8 @@ export class OrderService {
     });
     const result = price(state.cart, menu.document, ctx);
     if (!result.ok) {
+      if (state.fulfillmentStatus === 'DRAFT' && state.fulfillment.type === 'DELIVERY')
+        return result;
       throw ApiError.unprocessable(
         'ORDER_NOT_PRICEABLE',
         'The order cannot be priced as it stands; fix the listed problems and retry',

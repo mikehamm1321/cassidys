@@ -1,0 +1,33 @@
+# M5-T05b2a — Incomplete delivery drafts
+
+Verified 2026-11-08. This is the draft representation foundation; address-derived
+zone events, fresh submission eligibility and delivery review UI remain T05b2b/c.
+
+## What works
+
+- Hub failed quotes can persist for unsubmitted unpaid drafts and their cancellation.
+- Five money projections are NULL together, never fabricated zero totals. The full
+  meal remains in revision snapshots/events; the board counts those cart lines.
+- Existing priced orders retain their totals. Submission requires a successful quote;
+  receipts and kitchen routing reject unpriceable snapshots.
+- POS shows the hub's error, preserves item names, hides totals and blocks Send/Ctrl+S.
+
+## Evidence
+
+Red contract/API/POS regressions preceded implementation. An additional self-review
+item-count test failed with zero rather than one before the query was corrected.
+Scoped checks: contracts27, database77, printing43, API155, POS199; types/lint checked.
+Full release gate is recorded with the commit in PROGRESS.
+
+The committed `tests/e2e/src/customer-live.mjs` calls `unpriced-live.mjs` using installed
+Edge at1024×768. Live run11:41:40–11:42:05UTC passed against one fresh local hub after
+stale hub preflight and additive migration2026110804. A synthetic delivery draft
+starts, adds breadsticks, reloads with one durable item and null total, disables Send,
+ignores Ctrl+S, and cancels through an event. Existing CRM/history lost-response
+recovery also passed. Screenshot `logs/customer-unpriced-delivery.png` inspected;
+report in `logs/customer-browser-report.json`. Logs are local evidence, not committed.
+
+No FIRE or payment was sent, no real customer/provider/printer was contacted. The
+pre-existing uncertain-print warning remains unrelated to this run. Real delivery
+fees/areas and geocoder approval remain Q-06/Q-34. This slice does not yet establish
+that a client-supplied zone matches the saved address; T05b2b must enforce that.

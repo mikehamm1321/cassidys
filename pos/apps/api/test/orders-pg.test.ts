@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { OrderSnapshot } from '@cassidys/contracts';
+import { QuoteOkSchema } from '@cassidys/contracts';
 import { createDb, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
 import { systemClock, systemIdGen } from '@cassidys/domain';
 import { ensureTestDatabase, placeholderMenuInput, testDatabaseBaseUrl } from '@cassidys/testing';
@@ -87,8 +88,8 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
     expect(order.revision).toBe(1);
     expect(order.fulfillmentStatus).toBe('DRAFT');
     expect(order.paymentStatus).toBe('UNPAID');
-    expect(order.quote.totalCents).toBe(1599 + 200);
-    expect(order.quote.lines[0]?.toppingCount).toBe(1);
+    expect(QuoteOkSchema.parse(order.quote).totalCents).toBe(1599 + 200);
+    expect(QuoteOkSchema.parse(order.quote).lines[0]?.toppingCount).toBe(1);
     expect(order.displayNumber).toBeNull();
 
     const replay = await post('/v1/orders', createPayload, 'create-1');
@@ -171,7 +172,7 @@ describe.skipIf(baseUrl === undefined)('orders routes against Postgres (M3-T01)'
       ['a', 2],
       ['b', 2],
     ]);
-    expect(r2.quote.totalCents).toBe(2 * 1799 + 2 * 149);
+    expect(QuoteOkSchema.parse(r2.quote).totalCents).toBe(2 * 1799 + 2 * 149);
     expect(r2.fulfillment.note).toBe('call on arrival');
     expect(r2.menuVersionId).toBe(order.menuVersionId);
 

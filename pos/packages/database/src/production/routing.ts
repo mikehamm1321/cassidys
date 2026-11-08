@@ -20,6 +20,8 @@ const stable = (value: unknown): string => {
   return JSON.stringify(value);
 };
 function kitchenOrder(snapshot: OrderSnapshot, lineIds: ReadonlySet<string>): KitchenOrder {
+  if (!snapshot.quote.ok)
+    throw new ProductionRoutingError('Kitchen routing requires a priced order');
   if (snapshot.displayNumber === null)
     throw new ProductionRoutingError('Kitchen routing needs an order number');
   return {
@@ -49,6 +51,16 @@ export async function routeProduction(
   const paper = purpose === 'SCHEDULED_PAPER';
   const firing = write.events.some((e) => e.type === 'OrderFired');
   const cancelling = write.events.some((e) => e.type === 'OrderCancelled');
+  if (!s.quote.ok) {
+    if (
+      s.submittedAt === null &&
+      ['DRAFT', 'CANCELLED'].includes(s.fulfillmentStatus) &&
+      !firing &&
+      !paper
+    )
+      return;
+    throw new ProductionRoutingError('Kitchen routing requires a priced order');
+  }
   if (!paper && !firing && !cancelling && !['IN_PRODUCTION', 'READY'].includes(s.fulfillmentStatus))
     return;
   const previousTickets = await trx

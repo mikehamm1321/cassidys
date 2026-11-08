@@ -58,7 +58,7 @@ const quote: QuoteOk = {
   warnings: [],
   complimentary: [{ ruleId: 'ranch', label: 'Ranch', quantity: 1, declined: false, reasons: [] }],
 };
-const order: ReceiptOrder = {
+const order: ReceiptOrder & { quote: QuoteOk } = {
   displayNumber: 42,
   fulfillment: { type: 'DELIVERY' },
   fulfillmentStatus: 'IN_PRODUCTION',
@@ -74,6 +74,20 @@ const options: ReceiptOptions = {
 };
 
 describe('customer receipt', () => {
+  it('refuses a failed quote even if a caller supplies a display number', () => {
+    expect(() =>
+      receiptTicket(
+        {
+          ...order,
+          quote: {
+            ok: false,
+            errors: [{ code: 'OUT_OF_ZONE', message: 'Select an address', suggestions: [] }],
+          },
+        },
+        options,
+      ),
+    ).toThrow('A priced order is required');
+  });
   it.each([42, 48])('snapshots discounts, tax, fees and portions at %i columns', (columns) => {
     const doc = receiptTicket(order, { ...options, columns });
     expect(textPreview(doc)).toMatchSnapshot();

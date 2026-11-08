@@ -31,7 +31,12 @@ export function prepareRepeat(
     );
   if (!target.customer || source.customer?.customerId !== target.customer.customerId)
     throw ApiError.notFound('Customer order');
-  if (!source.submittedAt || source.fulfillmentStatus === 'CANCELLED' || !source.cart.lines.length)
+  if (
+    !source.submittedAt ||
+    source.fulfillmentStatus === 'CANCELLED' ||
+    !source.cart.lines.length ||
+    !source.quote.ok
+  )
     throw ApiError.conflict(
       'ORDER_NOT_REPEATABLE',
       'Choose a submitted, non-cancelled order with items',

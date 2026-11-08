@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { ManagerOverrideResponse, OrderSnapshot } from '@cassidys/contracts';
+import { QuoteOkSchema } from '@cassidys/contracts';
 import { createDb, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
 import { systemClock, systemIdGen } from '@cassidys/domain';
 import {
@@ -120,7 +121,7 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     expect(s.displayNumber).toBe(1);
     expect(s.businessDate).toBe('2026-11-07');
     expect(s.submittedAt).toBe(clock.now().toISOString());
-    expect(s.quote.totalCents).toBe(d.quote.totalCents);
+    expect(QuoteOkSchema.parse(s.quote).totalCents).toBe(QuoteOkSchema.parse(d.quote).totalCents);
 
     const second = await submit(await draft());
     expect(second.displayNumber).toBe(2);
@@ -252,7 +253,7 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     });
     expect(voided.statusCode, voided.body).toBe(200);
     expect(voided.json<OrderSnapshot>().cart.lines).toEqual([]);
-    expect(voided.json<OrderSnapshot>().quote.totalCents).toBe(0);
+    expect(QuoteOkSchema.parse(voided.json<OrderSnapshot>().quote).totalCents).toBe(0);
 
     // The same approval cannot be spent twice.
     const again = await post(`/v1/orders/${fired.id}/revise`, {
@@ -339,7 +340,7 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     expect(out.fulfillmentStatus).toBe('OUT_FOR_DELIVERY');
     const delivered = (await step(out, 'DELIVERED')).json<OrderSnapshot>();
     expect(delivered.fulfillmentStatus).toBe('DELIVERED');
-    expect(delivered.quote.fees.some((f) => f.kind === 'DELIVERY')).toBe(true);
+    expect(QuoteOkSchema.parse(delivered.quote).fees.some((f) => f.kind === 'DELIVERY')).toBe(true);
   });
   it('returns actionable routing errors and deduplicates a successful kitchen fire over HTTP', async () => {
     const stationId = systemIdGen.next();

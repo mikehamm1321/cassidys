@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { OrderSnapshot, OrderSummary } from '@cassidys/contracts';
+import type { PricedOrderSnapshot as OrderSnapshot, OrderSummary } from '@cassidys/contracts';
 import { cassidysMenu } from '@cassidys/testing';
 import { ToastProvider } from '@cassidys/ui';
 import { OrdersBoard } from '../src/board/OrdersBoard';
@@ -160,6 +160,16 @@ describe('board actions follow the lifecycle table', () => {
 });
 
 describe('open orders board (M3-T14)', () => {
+  it('shows an unpriceable draft without inventing a zero total', async () => {
+    const pending = summary({ ...DRAFT, totalCents: null, fulfillmentType: 'DELIVERY' });
+    installList(hub, [pending]);
+    hub.install();
+    renderBoard();
+    fireEvent.click(chip('Status', 'Drafts'));
+    expect(await screen.findByText('Price not ready')).toBeTruthy();
+    expect(screen.queryByText('$0.00')).toBeNull();
+    expect(rows()).toHaveLength(1);
+  });
   it('shows the persisted hub estimate in the shop timezone', async () => {
     installList(hub, [
       summary({
