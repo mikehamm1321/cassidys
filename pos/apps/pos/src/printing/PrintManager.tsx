@@ -1,0 +1,305 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { PrintManagerSnapshot } from '@cassidys/contracts';
+import { Button, Sheet } from '@cassidys/ui';
+import { ApiError, describeError, idempotencyKey } from '../api';
+import { getPrintManager, printAction, type PrintAction } from '../api/printing';
+
+const labels = {
+  test: 'test print',
+  retry: 'retry',
+  reprint: 'reprint',
+  reroute: 'backup routing',
+};
+interface Draft extends PrintAction {
+  attempted: boolean;
+}
+function restore(key: string): Draft | null {
+  try {
+    const raw: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+    if (typeof raw !== 'object' || raw === null) return null;
+    const value = raw as Partial<PrintAction>;
+    if (
+      !['test', 'retry', 'reprint', 'reroute'].includes(value.action ?? '') ||
+      typeof value.targetId !== 'string' ||
+      typeof value.key !== 'string' ||
+      typeof value.reason !== 'string'
+    )
+      return null;
+    return { ...value, attempted: true } as Draft;
+  } catch {
+    return null;
+  }
+}
+
+/** Requests remain explicit, durable at the hub and recoverable on a terminal reload. */
+export function PrintManager({ employeeId, onBack }: { employeeId: string; onBack: () => void }) {
+  const storageKey = `cassidys.pos.printAction.${employeeId}`;
+  const [data, setData] = useState<PrintManagerSnapshot | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(() => restore(storageKey));
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [notice, setNotice] = useState('');
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      setData(await getPrintManager());
+      setError('');
+    } catch (cause) {
+      setError(describeError(cause));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(() => {
+      void refresh();
+    }, 10000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [refresh]);
+  const open = (action: PrintAction['action'], targetId: string) => {
+    setActionError('');
+    setNotice('');
+    setDraft(
+      restore(storageKey) ?? {
+        action,
+        targetId,
+        reason: '',
+        key: idempotencyKey(),
+        attempted: false,
+      },
+    );
+  };
+  const submit = async () => {
+    if (!draft || busy || !draft.reason.trim()) return;
+    const pending = { ...draft, reason: draft.reason.trim(), attempted: true };
+    // Save before transmission. If storage fails, do not send an unrecoverable action.
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(pending));
+    } catch {
+      setActionError('Cannot save the request on this terminal. Free storage before printing.');
+      return;
+    }
+    setDraft(pending);
+    setBusy(true);
+    setActionError('');
+    try {
+      await printAction({
+        action: pending.action,
+        targetId: pending.targetId,
+        reason: pending.reason,
+        key: pending.key,
+      });
+      sessionStorage.removeItem(storageKey);
+      setDraft(null);
+      setNotice('Request recorded. Check the job status and paper output.');
+      await refresh();
+    } catch (cause) {
+      // A lost/5xx/in-progress response may follow a committed job. Never issue a new key.
+      const uncertain =
+        !(cause instanceof ApiError) ||
+        cause.status === 0 ||
+        cause.status === 401 ||
+        cause.status === 403 ||
+        cause.status >= 500 ||
+        cause.code === 'IDEMPOTENCY_IN_PROGRESS';
+      if (uncertain)
+        setActionError(
+          `Request outcome is unknown. Check the same request to recover its result. ${describeError(cause)}`,
+        );
+      else {
+        sessionStorage.removeItem(storageKey);
+        setDraft(null);
+        setNotice('');
+        setError(describeError(cause));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const disabled = loading || !!error || busy;
+  return (
+    <section className="pos-print-manager" aria-labelledby="print-title">
+      <div className="pos-print-actions">
+        <h1 id="print-title" className="pos-title">
+          Print manager
+        </h1>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            void refresh();
+          }}
+          disabled={loading || busy}
+        >
+          Refresh
+        </Button>
+        <Button variant="secondary" onClick={onBack} disabled={busy}>
+          Back to orders
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="pos-banner pos-banner-error">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="pos-banner pos-banner-info">
+          {notice}
+        </p>
+      )}
+      {loading && !data && <p role="status">Loading printers…</p>}
+      <h2>Printers</h2>
+      {data?.printers.length === 0 && (
+        <p>No printers configured. Hardware setup is waiting for the printer inventory.</p>
+      )}
+      <div className="pos-print-printers">
+        {data?.printers.map((printer) => (
+          <article className="pos-print-card" key={printer.id}>
+            <h3>{printer.name}</h3>
+            <p>
+              {printer.enabled ? 'Enabled' : 'Disabled'} · {printer.transport} · {printer.profile}
+            </p>
+            <p className="pos-muted">Physical status has not been observed.</p>
+            <Button
+              disabled={disabled || !printer.enabled}
+              onClick={() => {
+                open('test', printer.id);
+              }}
+            >
+              Test print
+            </Button>
+          </article>
+        ))}
+      </div>
+      <h2>Print jobs</h2>
+      <p className="pos-muted">
+        Up to 200 jobs, with uncertain and failed jobs first. Sent does not confirm paper output.
+      </p>
+      {data?.jobs.length === 0 && <p>No print jobs yet.</p>}
+      <div className="pos-print-jobs">
+        {data?.jobs.map((job) => {
+          const printer = data.printers.find((p) => p.id === job.printerId);
+          const name = printer?.name ?? 'Unknown printer';
+          return (
+            <article
+              className={`pos-print-card pos-print-${job.status.toLowerCase()}`}
+              aria-label={`Print job ${job.id}`}
+              key={job.id}
+            >
+              <div className="pos-print-actions">
+                <strong>
+                  {name} · {job.status}
+                </strong>
+                <span>
+                  {new Date(job.createdAt).toLocaleString()} · {job.attempts} attempts
+                </span>
+              </div>
+              <p className="pos-muted pos-mono">
+                Job {job.id}
+                {job.reprintOf ? ` · Copy of ${job.reprintOf}` : ''}
+              </p>
+              {job.lastError && <p>{job.lastError}</p>}
+              {job.status === 'UNKNOWN' && (
+                <p>Check the paper before requesting another copy. Delivery may have succeeded.</p>
+              )}
+              <div className="pos-print-actions">
+                {(job.status === 'FAILED' || job.status === 'QUEUED') && (
+                  <Button
+                    disabled={disabled || !printer?.enabled}
+                    onClick={() => {
+                      open('retry', job.id);
+                    }}
+                  >
+                    Retry job
+                  </Button>
+                )}
+                {job.status === 'QUEUED' &&
+                  job.backupPrinterId &&
+                  job.backupPrinterId !== job.printerId && (
+                    <Button
+                      variant="secondary"
+                      disabled={disabled}
+                      onClick={() => {
+                        open('reroute', job.id);
+                      }}
+                    >
+                      Use backup
+                    </Button>
+                  )}
+                {(job.status === 'SENT' || job.status === 'UNKNOWN') && (
+                  <Button
+                    variant="secondary"
+                    disabled={disabled || !printer?.enabled}
+                    onClick={() => {
+                      open('reprint', job.id);
+                    }}
+                  >
+                    Reprint with reason
+                  </Button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      <Sheet
+        open={draft !== null}
+        title={draft ? `Confirm ${labels[draft.action]}` : 'Print action'}
+        onClose={() => {
+          if (!busy) setDraft(null);
+        }}
+        dismissOnBackdrop={!busy}
+        actions={
+          <Button
+            disabled={busy || !draft?.reason.trim()}
+            onClick={() => {
+              void submit();
+            }}
+          >
+            {busy
+              ? 'Recording…'
+              : draft?.attempted
+                ? 'Check same request'
+                : `Confirm ${draft ? labels[draft.action] : 'action'}`}
+          </Button>
+        }
+      >
+        {draft && (
+          <p className="pos-mono">
+            Request for{' '}
+            {data?.printers.find((p) => p.id === draft.targetId)?.name ?? `job ${draft.targetId}`}
+          </p>
+        )}
+        {draft?.action === 'reprint' && (
+          <p>This makes an additional copy marked REPRINT. Check existing paper first.</p>
+        )}
+        {draft?.attempted && (
+          <p>
+            A saved request is waiting for its result. Checking it will not request another copy.
+          </p>
+        )}
+        {actionError && (
+          <p role="alert" className="pos-banner pos-banner-error">
+            {actionError}
+          </p>
+        )}
+        <label className="pos-field">
+          <span>Reason</span>
+          <input
+            className="pos-input"
+            maxLength={200}
+            value={draft?.reason ?? ''}
+            disabled={busy || draft?.attempted}
+            onChange={(event) => {
+              if (draft) setDraft({ ...draft, reason: event.target.value });
+            }}
+          />
+        </label>
+      </Sheet>
+    </section>
+  );
+}

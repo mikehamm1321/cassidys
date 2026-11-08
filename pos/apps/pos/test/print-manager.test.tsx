@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { PrintManagerSnapshot } from '@cassidys/contracts';
+import { PrintManager } from '../src/printing/PrintManager';
+import { getPrintManager, printAction } from '../src/api/printing';
+import { ApiError } from '../src/api';
+vi.mock('../src/api/printing', () => ({ getPrintManager: vi.fn(), printAction: vi.fn() }));
+const data: PrintManagerSnapshot = {
+  printers: [
+    {
+      id: 'printer',
+      name: 'Kitchen',
+      profile: 'escpos',
+      transport: 'TCP',
+      enabled: true,
+      health: 'UNOBSERVED',
+    },
+  ],
+  jobs: ['UNKNOWN', 'FAILED', 'SENDING', 'SENT', 'QUEUED'].map((status, i) => ({
+    id: `job-${i}`,
+    printerId: 'printer',
+    status: status as PrintManagerSnapshot['jobs'][number]['status'],
+    attempts: 2,
+    lastError: status === 'UNKNOWN' ? 'WRITE_TIMEOUT' : null,
+    createdAt: '2026-11-07T18:00:00Z',
+    reprintOf: null,
+    backupPrinterId: 'backup',
+  })),
+};
+beforeEach(() => {
+  sessionStorage.clear();
+  vi.mocked(getPrintManager).mockResolvedValue(structuredClone(data));
+  vi.mocked(printAction).mockResolvedValue({ jobId: 'result' });
+});
+afterEach(() => {
+  vi.clearAllMocks();
+});
+const mount = () => render(<PrintManager employeeId="manager" onBack={vi.fn()} />);
+describe('print manager', () => {
+  it('shows honest status and only legal actions', async () => {
+    mount();
+    await screen.findByText('Kitchen');
+    expect(screen.getByText(/Physical status has not been observed/)).toBeTruthy();
+    const unknown = within(screen.getByRole('article', { name: 'Print job job-0' }));
+    expect(unknown.getByText(/Check the paper/)).toBeTruthy();
+    expect(unknown.queryByRole('button', { name: 'Retry job' })).toBeNull();
+    expect(unknown.getByRole('button', { name: 'Reprint with reason' })).toBeTruthy();
+    expect(
+      within(screen.getByRole('article', { name: 'Print job job-2' })).queryByRole('button'),
+    ).toBeNull();
+    expect(
+      within(screen.getByRole('article', { name: 'Print job job-4' })).getByRole('button', {
+        name: 'Use backup',
+      }),
+    ).toBeTruthy();
+  });
+  it('requires a reason and sends a named test print action', async () => {
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Test print' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(
+      dialog.getByRole('button', { name: 'Confirm test print' }).hasAttribute('disabled'),
+    ).toBe(true);
+    fireEvent.change(dialog.getByLabelText('Reason'), { target: { value: 'Bench test' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Confirm test print' }));
+    await screen.findByText(/Request recorded/);
+    expect(printAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetId: 'printer',
+        action: 'test',
+        reason: 'Bench test',
+      }),
+    );
+  });
+  it('preserves a lost-response action across remount and retries with the original key', async () => {
+    vi.mocked(printAction).mockRejectedValueOnce(
+      new ApiError(0, 'NETWORK', 'Cannot reach the hub'),
+    );
+    const view = mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Test print' }));
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Cable fixed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm test print' }));
+    await screen.findByText(/Request outcome is unknown/);
+    const first = vi.mocked(printAction).mock.calls[0]?.[0];
+    expect(first).toBeDefined();
+    expect(typeof first?.key).toBe('string');
+    view.unmount();
+    mount();
+    expect(await screen.findByDisplayValue('Cable fixed')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Check same request' }));
+    await waitFor(() => {
+      expect(printAction).toHaveBeenCalledTimes(2);
+    });
+    expect(vi.mocked(printAction).mock.calls[1]?.[0]).toEqual(first);
+    await waitFor(() => {
+      expect(sessionStorage.getItem('cassidys.pos.printAction.manager')).toBeNull();
+    });
+  });
+  it('explains an unreachable hub and offers refresh without printing', async () => {
+    vi.mocked(getPrintManager).mockRejectedValueOnce(new Error('Hub unavailable'));
+    mount();
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', { name: 'Test print' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('Kitchen');
+    expect(printAction).not.toHaveBeenCalled();
+  });
+  it('shows empty setup without inventing a printer or ready status', async () => {
+    vi.mocked(getPrintManager).mockResolvedValue({ printers: [], jobs: [] });
+    mount();
+    expect(await screen.findByText(/No printers configured/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Test print' })).toBeNull();
+  });
+  it('retains a previously sent request when the session expires', async () => {
+    vi.mocked(printAction).mockRejectedValueOnce(
+      new ApiError(401, 'UNAUTHENTICATED', 'Sign in again'),
+    );
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Test print' }));
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Session recovery' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm test print' }));
+    await screen.findByText(/Request outcome is unknown/);
+    expect(sessionStorage.getItem('cassidys.pos.printAction.manager')).toContain(
+      'Session recovery',
+    );
+  });
+  it('disables a printer and ends a rejected action without retaining a phantom pending request', async () => {
+    vi.mocked(printAction).mockRejectedValueOnce(
+      new ApiError(409, 'PRINT_CONFLICT', 'Printer is disabled'),
+    );
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Test print' }));
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Check status' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm test print' }));
+    await screen.findByText('Printer is disabled');
+    expect(sessionStorage.getItem('cassidys.pos.printAction.manager')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Test print' }).hasAttribute('disabled')).toBe(true);
+  });
+});

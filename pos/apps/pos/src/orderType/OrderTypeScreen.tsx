@@ -28,6 +28,7 @@ export interface OrderTypeScreenProps {
   onCreated: (order: LocalOrder) => void;
   /** The open orders board (M3-T14). */
   onOpenBoard?: (() => void) | undefined;
+  onOpenPrinting?: (() => void) | undefined;
 }
 
 /**
@@ -36,7 +37,12 @@ export interface OrderTypeScreenProps {
  * draft starts on this terminal and its create call waits in the outbox
  * (M3-T13); the shell's banner says so.
  */
-export function OrderTypeScreen({ client, onCreated, onOpenBoard }: OrderTypeScreenProps) {
+export function OrderTypeScreen({
+  client,
+  onCreated,
+  onOpenBoard,
+  onOpenPrinting,
+}: OrderTypeScreenProps) {
   const toast = useToast();
   const [sheet, setSheet] = useState<'table' | 'schedule' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -93,6 +99,11 @@ export function OrderTypeScreen({ client, onCreated, onOpenBoard }: OrderTypeScr
   useEffect(() => {
     if (sheet !== null) return undefined;
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'F10' && onOpenPrinting && !disabled) {
+        event.preventDefault();
+        onOpenPrinting();
+        return;
+      }
       const spec = CHOICES.find((candidate) => candidate.key === event.key);
       if (spec === undefined) return;
       event.preventDefault(); // F5 would reload the terminal.
@@ -130,6 +141,11 @@ export function OrderTypeScreen({ client, onCreated, onOpenBoard }: OrderTypeScr
             Open orders
           </Button>
         </p>
+      )}
+      {onOpenPrinting && (
+        <Button variant="secondary" shortcut="F10" disabled={disabled} onClick={onOpenPrinting}>
+          Print manager
+        </Button>
       )}
       <TableNumberSheet
         open={sheet === 'table'}

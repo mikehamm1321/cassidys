@@ -13,6 +13,7 @@ export type Screen =
   | { kind: 'login'; notice?: string }
   | { kind: 'orderType' }
   | { kind: 'board' }
+  | { kind: 'printing' }
   | { kind: 'order'; order: LocalOrder };
 
 /** Centre slot of the status header. */
@@ -28,6 +29,8 @@ export function screenTitle(screen: Screen): string {
       return 'New order';
     case 'board':
       return 'Open orders';
+    case 'printing':
+      return 'Print manager';
     case 'order': {
       const { snapshot, queued } = screen.order;
       const status =

@@ -471,3 +471,47 @@ code {
   align-items: center;
   gap: 4px;
 }
+.pos-print-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1100px;
+  margin: auto;
+}
+.pos-print-manager h2,
+.pos-print-manager h3,
+.pos-print-manager p {
+  margin: 0;
+}
+.pos-print-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pos-print-actions h1 {
+  margin-right: auto;
+}
+.pos-print-printers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.pos-print-jobs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pos-print-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: 16px;
+  background: var(--ui-surface-raised);
+}
+.pos-print-unknown,
+.pos-print-failed {
+  border-color: var(--ui-warning);
+}

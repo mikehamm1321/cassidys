@@ -22,6 +22,7 @@ import { OrderTypeScreen } from '../orderType/OrderTypeScreen';
 import { PizzaBuilder } from '../builder';
 import { OrderEntryScreen } from '../order/OrderEntryScreen';
 import { OrdersBoard } from '../board/OrdersBoard';
+import { PrintManager } from '../printing/PrintManager';
 import { createDrainer, memoryOutbox, openOutbox } from '../outbox';
 import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
 import { createOrderClient, deliver, localFromSnapshot } from '../sync';
@@ -417,8 +418,27 @@ export function Shell({ outbox }: ShellProps) {
             onOpenBoard={() => {
               setScreen({ kind: 'board' });
             }}
+            onOpenPrinting={
+              session?.permissions.includes('PRINT_MANAGE')
+                ? () => {
+                    setScreen({ kind: 'printing' });
+                  }
+                : undefined
+            }
           />
         );
+      break;
+    case 'printing':
+      body = session ? (
+        <PrintManager
+          employeeId={session.employee.id}
+          onBack={() => {
+            setScreen({ kind: 'orderType' });
+          }}
+        />
+      ) : (
+        starting
+      );
       break;
     case 'board':
       body = (

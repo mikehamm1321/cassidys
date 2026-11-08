@@ -32,3 +32,17 @@ F9 opens/leaves the board from the order-type/board screens. Ctrl+P waits for M6
 
 Dev: `pnpm --filter @cassidys/app-pos dev` (proxies `/v1` to the hub on :4000). Tests use the
 scripted fetch in `test/fake-hub.ts`.
+# Print manager (M4-T08)
+
+Owner/manager sessions with PRINT_MANAGE can open Print manager from the order-type
+screen or F10. It shows configured printers and up to 200 jobs, prioritizing uncertain
+and failed work. Reasons are required for test print, retry, backup routing and reprint.
+Only known-unsent work retries; uncertain output requires checking paper and requesting
+an explicit labeled copy. The hub enforces every permission and state restriction.
+
+Before transmission, a pending action is saved in sessionStorage under the employee's
+ID. Lost responses, server failures and auth expiry preserve its key across reloads;
+"Check same request" recovers the existing result. A definitive rejection or success
+clears it. Physical printer health stays unobserved until M4-T12 connects hardware
+observations. This screen never opens a browser print dialog or a raw printer socket.
+
