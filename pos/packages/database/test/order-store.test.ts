@@ -158,6 +158,85 @@ describe.skipIf(baseUrl === undefined)('OrderStore against Postgres (M3-T01)', (
     await db.destroy();
   });
 
+  it('commits grouped revisions and their events through one caller-owned transaction', async () => {
+    const group = [snapshot(), snapshot()];
+    for (const s of group)
+      await store.create({ snapshot: s, events: [drafted(s)], actor, occurredAt: clock.now() });
+    await db.transaction().execute(async (trx) => {
+      for (const s of group)
+        await store.reviseInTransaction(trx, s.id, 1, {
+          snapshot: { ...s, revision: 2, fulfillment: { type: 'DELIVERY' } },
+          events: [{ type: 'FulfillmentSet', fulfillment: { type: 'DELIVERY' } }],
+          actor,
+          occurredAt: clock.now(),
+        });
+      // Outside this transaction, neither new revision is visible yet.
+      for (const s of group) expect((await store.get(s.id))?.revision).toBe(1);
+    });
+    for (const s of group) {
+      expect(await store.get(s.id)).toMatchObject({
+        revision: 2,
+        fulfillment: { type: 'DELIVERY' },
+      });
+      expect((await store.events(s.id)).map((e) => e.seq)).toEqual([1, 2]);
+    }
+  });
+
+  it('rolls back earlier grouped writes and notifications when a later order is stale', async () => {
+    const group = [snapshot(), snapshot()];
+    for (const s of group)
+      await store.create({ snapshot: s, events: [drafted(s)], actor, occurredAt: clock.now() });
+    const before = await db.selectFrom('outbox_events').select('id').execute();
+    await expect(
+      db.transaction().execute(async (trx) => {
+        for (const [i, s] of group.entries())
+          await store.reviseInTransaction(trx, s.id, i === 0 ? 1 : 2, {
+            snapshot: { ...s, revision: i === 0 ? 2 : 3, fulfillment: { type: 'DELIVERY' } },
+            events: [{ type: 'FulfillmentSet', fulfillment: { type: 'DELIVERY' } }],
+            actor,
+            occurredAt: clock.now(),
+          });
+      }),
+    ).rejects.toBeInstanceOf(OrderRevisionConflictError);
+    for (const s of group) {
+      expect(await store.get(s.id)).toEqual(s);
+      expect(await store.events(s.id)).toHaveLength(1);
+      expect(
+        await db
+          .selectFrom('order_revisions')
+          .select('revision')
+          .where('order_id', '=', s.id)
+          .execute(),
+      ).toEqual([{ revision: 1 }]);
+    }
+    expect(await db.selectFrom('outbox_events').select('id').execute()).toEqual(before);
+  });
+
+  it('rolls back a successful revision when the surrounding operation fails, and rejects foreign-location snapshots', async () => {
+    const s = snapshot();
+    await store.create({ snapshot: s, events: [drafted(s)], actor, occurredAt: clock.now() });
+    const write = {
+      snapshot: { ...s, revision: 2 },
+      events: [{ type: 'FulfillmentSet' as const, fulfillment: s.fulfillment }],
+      actor,
+      occurredAt: clock.now(),
+    };
+    await expect(
+      db.transaction().execute(async (trx) => {
+        await store.reviseInTransaction(trx, s.id, 1, write);
+        throw new Error('Run assignment failed');
+      }),
+    ).rejects.toThrow('Run assignment failed');
+    expect(await store.get(s.id)).toEqual(s);
+    await expect(
+      store.revise(s.id, 1, {
+        ...write,
+        snapshot: { ...write.snapshot, locationId: systemIdGen.next() },
+      }),
+    ).rejects.toBeInstanceOf(OrderNotFoundError);
+    expect(await store.events(s.id)).toHaveLength(1);
+  });
+
   it('creates an order: event seq 1, revision 1, snapshot round-trips, outbox notified', async () => {
     const s = snapshot();
     await store.create({ snapshot: s, events: [drafted(s)], actor, occurredAt: clock.now() });

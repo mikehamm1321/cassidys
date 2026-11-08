@@ -116,67 +116,84 @@ export class OrderStore {
     write: OrderWrite,
     options: ReviseOptions = {},
   ): Promise<OrderSnapshot> {
+    return this.db
+      .transaction()
+      .execute((trx) => this.reviseInTransaction(trx, orderId, expectedRevision, write, options));
+  }
+
+  /**
+   * Compose order events, projections and notifications with another durable operation.
+   * The caller owns commit/rollback. For multiple orders, lock all order rows in sorted
+   * ID order before taking any location/shift locks; never acquire another order later.
+   * Pricing and event reduction remain the caller's responsibility, as with revise().
+   */
+  async reviseInTransaction(
+    trx: Transaction<Database>,
+    orderId: string,
+    expectedRevision: number,
+    write: OrderWrite,
+    options: ReviseOptions = {},
+  ): Promise<OrderSnapshot> {
     if (write.snapshot.id !== orderId) throw new Error('Snapshot id does not match the order');
     if (write.snapshot.revision !== expectedRevision + 1) {
       throw new Error(`Snapshot revision must be ${expectedRevision + 1}`);
     }
-    return this.db.transaction().execute(async (trx) => {
-      const current = await trx
-        .selectFrom('orders')
-        .select(['revision'])
-        .where('id', '=', orderId)
-        .forUpdate()
-        .executeTakeFirst();
-      if (current === undefined) throw new OrderNotFoundError(orderId);
-      if (current.revision !== expectedRevision) {
-        throw new OrderRevisionConflictError(orderId, expectedRevision, current.revision);
-      }
-      let effective = write;
-      const allocate = options.allocateDisplayNumber;
-      if (allocate !== undefined && write.snapshot.displayNumber === null) {
-        const displayNumber = await this.nextDisplayNumber(
-          trx,
-          write.snapshot.locationId,
-          allocate.businessDate,
-        );
-        effective = {
-          ...write,
-          snapshot: { ...write.snapshot, displayNumber, businessDate: allocate.businessDate },
-        };
-      }
-      if (write.customerGuard) {
-        // After number allocation, lock location then customer, matching CRM saves.
-        // Scheduled pickups also allocate before locking location for paper enqueue.
-        await trx
-          .selectFrom('locations')
-          .select('id')
-          .where('id', '=', write.snapshot.locationId)
-          .forUpdate()
-          .executeTakeFirstOrThrow();
-        const customer = await trx
-          .selectFrom('customers')
-          .select('version')
-          .where('id', '=', write.customerGuard.id)
-          .where('location_id', '=', write.snapshot.locationId)
-          .forShare()
-          .executeTakeFirst();
-        if (customer?.version !== write.customerGuard.version)
-          throw new OrderCustomerConflictError('Customer changed before the order was saved');
-      }
-      const last = await trx
-        .selectFrom('order_events')
-        .select(({ fn }) => fn.max<number | null>('seq').as('seq'))
-        .where('order_id', '=', orderId)
-        .executeTakeFirst();
-      const now = this.clock.now();
+    const current = await trx
+      .selectFrom('orders')
+      .select(['revision'])
+      .where('id', '=', orderId)
+      .where('location_id', '=', write.snapshot.locationId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (current === undefined) throw new OrderNotFoundError(orderId);
+    if (current.revision !== expectedRevision) {
+      throw new OrderRevisionConflictError(orderId, expectedRevision, current.revision);
+    }
+    let effective = write;
+    const allocate = options.allocateDisplayNumber;
+    if (allocate !== undefined && write.snapshot.displayNumber === null) {
+      const displayNumber = await this.nextDisplayNumber(
+        trx,
+        write.snapshot.locationId,
+        allocate.businessDate,
+      );
+      effective = {
+        ...write,
+        snapshot: { ...write.snapshot, displayNumber, businessDate: allocate.businessDate },
+      };
+    }
+    if (write.customerGuard) {
+      // After number allocation, lock location then customer, matching CRM saves.
+      // Scheduled pickups also allocate before locking location for paper enqueue.
       await trx
-        .updateTable('orders')
-        .set(orderRow(effective.snapshot, now))
-        .where('id', '=', orderId)
-        .execute();
-      await this.appendRevision(trx, effective, (last?.seq ?? 0) + 1, now, 'order.revised');
-      return effective.snapshot;
-    });
+        .selectFrom('locations')
+        .select('id')
+        .where('id', '=', write.snapshot.locationId)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      const customer = await trx
+        .selectFrom('customers')
+        .select('version')
+        .where('id', '=', write.customerGuard.id)
+        .where('location_id', '=', write.snapshot.locationId)
+        .forShare()
+        .executeTakeFirst();
+      if (customer?.version !== write.customerGuard.version)
+        throw new OrderCustomerConflictError('Customer changed before the order was saved');
+    }
+    const last = await trx
+      .selectFrom('order_events')
+      .select(({ fn }) => fn.max<number | null>('seq').as('seq'))
+      .where('order_id', '=', orderId)
+      .executeTakeFirst();
+    const now = this.clock.now();
+    await trx
+      .updateTable('orders')
+      .set(orderRow(effective.snapshot, now))
+      .where('id', '=', orderId)
+      .execute();
+    await this.appendRevision(trx, effective, (last?.seq ?? 0) + 1, now, 'order.revised');
+    return effective.snapshot;
   }
 
   /** Per-location, per-business-day counter under a row lock (BLUEPRINT §10.2 rule 3). */

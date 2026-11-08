@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M5 (customer CRM, delivery and dispatch). M4 software self-review complete; physical T05 remains blocked Q-08. M3/M2 self-reviews recorded.
-- **Current task:** M5-T07b POS driver roster/clock-in controls and live verification. T07a shipped983e0d9. Actual phone adapter Q-12, areas/fees Q-06 and geocoder Q-34 remain gated.
+- **Current task:** M5-T08a atomic order revision support for grouped dispatch, followed by T08b run persistence/API and T08c dispatch board/live checks. T07 shipped983e0d9/25ec3b7. Actual phone adapter Q-12, areas/fees Q-06 and geocoder Q-34 remain gated.
 - **Last session:** 2026-11-08: M5-T04/T05/T06 software complete. T06 commits c7e0ed2/c3cddc9, migration2026110805 applied to development; one hub/POS running. Inventory/stop stale hubs before next realtime run.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** Full gate c3cddc9; contracts34/domain393/database83/API168/POS226/realtime7/E2E3. Live Edge delivery/CRM/history/caller recovery passed12:53:06UTC; M5-T05/T06-verification.md record evidence and limits. No real phone/geocoder/area/printer/payment enabled.
+- **Verified:** Full gate25ec3b7; contracts36/domain393/database89/API173/POS238/realtime7/E2E3, boundaries18/18. Live Edge driver/CRM/history/caller recovery passed13:29:39UTC; M5-T07-verification.md records evidence and limits. No real phone/geocoder/area/printer/payment enabled.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -19,7 +19,7 @@
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
-| M5 | T01/T02/T03a/T04/T05/T06 software done; T07 in progress; providers gated | [T06 verification](milestones/M5-T06-verification.md) |
+| M5 | T01/T02/T03a/T04/T05/T06/T07 software done; T08 in progress; providers gated | [T07 verification](milestones/M5-T07-verification.md) |
 | M6 | not started | — |
 | M7 | not started | — |
 | M8 | not started | — |
@@ -141,10 +141,13 @@
   - [x] M5-T06a — Durable normalized incoming-call inbox and guarded development simulator API — c7e0ed2
   - [x] M5-T06b — Permission-scoped POS screen pop/customer matching with reconnect recovery — c3cddc9
   - [!] M5-T06c — Actual Twilio/USB relay adapter and shop integration — Q-12/H-PROD/H-SPEND
-- [~] M5-T07 — Driver shifts: clock-in as driver, bank amount, availability roster
+- [x] M5-T07 — Driver shifts: clock-in as driver, bank amount, availability roster
   - [x] M5-T07a — Contracts, durable shift/event store and self/manage API — 983e0d9
-  - [~] M5-T07b — POS roster/clock-in controls and live verification
-- [ ] M5-T08 — Dispatch board: ready orders, drivers, group 2–3 stops, depart/return, late warnings, map/zone view
+  - [x] M5-T07b — POS roster/clock-in controls and live verification — 25ec3b7
+- [~] M5-T08 — Dispatch board: ready orders, drivers, group 2–3 stops, depart/return, late warnings, map/zone view
+  - [~] M5-T08a — Compose existing order revisions in a caller-owned transaction; rollback/concurrency tests
+  - [ ] M5-T08b — Durable grouped-run commands, order/driver assignment constraints, active-run shift guards and scoped API
+  - [ ] M5-T08c — Dispatch board, explicit grouping/departure/return, late/zone views and live verification
 - [ ] M5-T09 — Driver web app (minimal P1): my run, stops, navigate link, mark delivered, cash collected
 - [ ] M5-T10 — Driver settlement: cash collected vs owed, tips, per-delivery/mileage reimbursement (Q-18), shortages
 - [ ] M5-T11 — SP1 customer import (from M0-T06 export) with dedupe and dry-run report (H-DATA)
@@ -236,6 +239,8 @@
 ## Session log
 
 ### 2026-11-08 — Owner resumed; blueprint and customer review
+- T08a red observed: three new transaction tests failed because the composable writer did not exist. Extracted existing revision path into reviseInTransaction; standalone revise delegates to it, and scoped row lookup rejects cross-location snapshots. Database92/type/lint pass; self-review confirms no duplicated event/projection/pricing path. DISPATCH.md records lock order and T08b/c plan. Full gate/commit next; no visible UI change or development migration in T08a.
+- T07b shipped25ec3b7 through full gate; no cash/payment/settlement policy enabled. Gate initially caught parseFloat in a CSS-size browser assertion; replaced with Number on the px-stripped value, keeping the no-floating-money lint rule intact. T08 split recorded. T08a plan: expose the existing revision writer inside a caller-owned Kysely transaction (no second event/projection path), prove grouped revisions/outbox roll back together and stale/missing/cross-location writes reject; caller locks order IDs in sorted order before location/shift to preserve current lock ordering. Subsequent run commands atomically use that writer and durable command receipts; no provider/geocoder required.
 - T07b final live repeat passed13:29:39.006UTC, including input-font sizing and all recovery/role checks; final bank detail/roster screenshots reviewed, diff whitespace check clean. Fixtures closed/deactivated and history retained. Ready for full ship gate; next T08 dispatch must atomically compose order events and assignments, enforce one active run per driver/order, and block active-run shift closure/unavailability.
 - T07b live functional run passed13:27:07UTC: exact2005-cent declaration, committed/lost clock-in reply recovered with same key/body and one version, availability toggles, explicit close retained bank, separate driver page self-only routing, no caller data; fixtures closed/deactivated. Screenshots inspected. Visual inspection caught bank input's small browser-default font and a max-width rule overridden by generic .pos-screen; corrected to inherited18px input font and specific roster width. Fresh single hub started; final visual run logs/driver-browser-verified.log active with input-size assertion. Verification report saved; ship only after final run/gate. No outstanding synthetic cleanup.
 - T07b live attempt stopped at synthetic staff setup: both fixtures used the same PIN, correctly refused by hub PIN_IN_USE. First created fixture deactivated by finally cleanup, existing synthetic orders cancelled; no shift/cash mutation occurred. Fixed fixture to distinct6789/6790 PINs, confirmed inactive accounts do not reserve PINs, stopped stale hubs and restarted one hub (logs/dev-hub-driver-ui-final.log). Corrected run active in logs/driver-browser-final.log. This is a harness correction, not a relaxed application validation.
