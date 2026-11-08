@@ -19,6 +19,9 @@ export type LifecycleEventType =
   | 'OrderServed'
   | 'OrderOutForDelivery'
   | 'OrderDelivered'
+  | 'OrderDeliveryFailed'
+  | 'OrderDeliveryRetryAuthorized'
+  | 'OrderDeliveryCancelled'
   | 'OrderCompleted'
   | 'OrderCancelled';
 
@@ -39,6 +42,9 @@ export const LIFECYCLE: Readonly<Record<LifecycleEventType, Transition>> = {
   OrderServed: { from: ['READY'], to: 'SERVED', only: ['DINE_IN'] },
   OrderOutForDelivery: { from: ['READY'], to: 'OUT_FOR_DELIVERY', only: ['DELIVERY'] },
   OrderDelivered: { from: ['OUT_FOR_DELIVERY'], to: 'DELIVERED', only: ['DELIVERY'] },
+  OrderDeliveryFailed: { from: ['OUT_FOR_DELIVERY'], to: 'OUT_FOR_DELIVERY', only: ['DELIVERY'] },
+  OrderDeliveryRetryAuthorized: { from: ['OUT_FOR_DELIVERY'], to: 'READY', only: ['DELIVERY'] },
+  OrderDeliveryCancelled: { from: ['OUT_FOR_DELIVERY'], to: 'CANCELLED', only: ['DELIVERY'] },
   OrderCompleted: {
     from: ['PICKED_UP', 'SERVED', 'DELIVERED'],
     to: 'COMPLETED',

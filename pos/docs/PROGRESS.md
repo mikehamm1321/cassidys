@@ -145,7 +145,9 @@
   - [x] M5-T07a — Contracts, durable shift/event store and self/manage API — 983e0d9
   - [x] M5-T07b — POS roster/clock-in controls and live verification — 25ec3b7
 - [x] M5-T08 — Dispatch board: ready orders, drivers, group 2–3 stops, depart/return, late warnings, map/zone view (software; failed-delivery exceptions Q-35)
-  - [ ] M5-T08d — Owner-approved Q-35 extension: driver failure reason, manager retry/cancel, resolved-stop return; atomic events, attempt history, tests and live UI verification
+  - [~] M5-T08d — Owner-approved Q-35 extension: driver failure reason, manager retry/cancel, resolved-stop return; atomic events, attempt history, tests and live UI verification
+    - [x] T08d1 — Strict contracts/domain events, additive stop resolution storage, atomic commands and scoped reads/API regressions; backend ship recorded below
+    - [ ] T08d2 — Dispatcher/driver controls, persisted recovery and guarded live failure/retry/cancel verification
   - [x] M5-T08a — Compose existing order revisions in a caller-owned transaction; rollback/concurrency tests — 5d9bc49
   - [x] M5-T08b — Durable grouped-run commands, order/driver assignment constraints, active-run shift guards and scoped API
     - [x] M5-T08b1 — Run persistence/constraints, atomic order events, durable retries and shift guards — d30c013
@@ -242,6 +244,11 @@
 - [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
 
 ## Session log
+
+### 2026-11-08 — Failed-delivery implementation resumed
+- Final reviewer follow-up found the scheduled-paper worker reconstructed empty events and could reroute after retry. Stopped ship before commit, added a previously printed scheduled delivery + delayed worker replay regression and observed routing failure. Worker now recognizes the persisted latest retry event too. This preserves one morning ticket. Recheck/ship pending; previous successful scoped checks were contracts39/domain393/database109/API180.
+- T08d1 backend implemented after red contracts/domain/store tests. Scoped database/API checks passed (108/180 tests); independent reviewer caught retry rerouting already-ready food. Added routing-change regression, observed missing-route failure, then made the single retry-authorization event a kitchen no-op. Cancellation retains correction routing and PAID status. Added outbox rollback, competing resolutions, SQL constraints, manager/cache authority, exact replay and frozen/private resolved reads. Final scoped/full ship checks follow; T08d2 UI/live verification remains. New migration0808 is not yet applied to development. No financial code or real data touched.
+- Owner directs failed-delivery workflow then settlement, committing through normal gates. T08d split into backend and visible workflow. Plan REPORT_FAILURE (reason, expected run/order version), manager RESOLVE_RETRY (explicit food readiness) and RESOLVE_CANCEL; dedicated audited order events, no price/payment changes. Failed stops remain assigned until manager resolution; resolved assignment released atomically for retry, while original run/stop attempt remains historical. Old-run return must never alter a subsequent assignment. Freeze resolved order read data and avoid exposing newly changed/reassigned customer details through the old driver's active run. Red-first contracts/domain/store/API tests, independent review, then UI/live verification. No migration applied to dev yet; DebugReview untouched.
 
 ### 2026-11-08 — Owner answers Q-18 and Q-35
 - Recorded owner workflow: $20 starting bank, employee drivers, cash tips kept, manager-assisted register cash payout of card tips, counted cash bundled with receipts, manager reviews cash owed. Follow-up confirms company trucks, company-paid gas/insurance and drivers added to insurance. No personal-vehicle reimbursement in normal workflow. Owner authorized sound established procedures rather than copying every current step.

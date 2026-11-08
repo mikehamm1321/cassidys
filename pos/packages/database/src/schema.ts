@@ -442,6 +442,12 @@ export interface Database {
     position: number;
     delivered_at: Timestamp | null;
     active: boolean;
+    failed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+    failure_reason: Generated<string | null>;
+    resolved_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+    resolution: Generated<'RETRY' | 'CANCEL' | null>;
+    resolution_reason: Generated<string | null>;
+    resolved_snapshot: ColumnType<unknown, string | undefined, string>;
   };
   delivery_events: {
     id: string;
@@ -450,7 +456,8 @@ export interface Database {
     version: number;
     command_key: string;
     command_hash: string;
-    event_type: 'DEPART' | 'DELIVER' | 'RETURN';
+    event_type:
+      'DEPART' | 'DELIVER' | 'RETURN' | 'REPORT_FAILURE' | 'RESOLVE_RETRY' | 'RESOLVE_CANCEL';
     recorded_at: Timestamp;
     device_id: string;
     employee_id: string;

@@ -188,6 +188,19 @@ export const OrderPickedUpSchema = z.object({ type: z.literal('OrderPickedUp') }
 export const OrderServedSchema = z.object({ type: z.literal('OrderServed') });
 export const OrderOutForDeliverySchema = z.object({ type: z.literal('OrderOutForDelivery') });
 export const OrderDeliveredSchema = z.object({ type: z.literal('OrderDelivered') });
+const DeliveryExceptionFields = { runId: z.uuid(), reason: z.string().trim().min(1).max(200) };
+export const OrderDeliveryFailedSchema = z.object({
+  type: z.literal('OrderDeliveryFailed'),
+  ...DeliveryExceptionFields,
+});
+export const OrderDeliveryRetryAuthorizedSchema = z.object({
+  type: z.literal('OrderDeliveryRetryAuthorized'),
+  ...DeliveryExceptionFields,
+});
+export const OrderDeliveryCancelledSchema = z.object({
+  type: z.literal('OrderDeliveryCancelled'),
+  ...DeliveryExceptionFields,
+});
 export const OrderCompletedSchema = z.object({ type: z.literal('OrderCompleted') });
 
 /** Fulfillment steps (§8.3); the hub's lifecycle table decides which are legal (M3-T03). */
@@ -199,6 +212,9 @@ export const OrderLifecycleEventSchema = z.discriminatedUnion('type', [
   OrderServedSchema,
   OrderOutForDeliverySchema,
   OrderDeliveredSchema,
+  OrderDeliveryFailedSchema,
+  OrderDeliveryRetryAuthorizedSchema,
+  OrderDeliveryCancelledSchema,
   OrderCompletedSchema,
   OrderCancelledSchema,
 ]);

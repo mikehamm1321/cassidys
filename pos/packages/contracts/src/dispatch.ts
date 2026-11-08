@@ -4,7 +4,19 @@ import { AddressLocationSchema } from './geocoding';
 import { CustomerPhoneSchema, CustomerAddressSchema } from './customer';
 const Version = z.number().int().positive();
 const StopSelection = z.object({ orderId: z.uuid(), expectedRevision: Version }).strict();
+const FailureFields = {
+  runId: z.uuid(),
+  expectedVersion: Version,
+  orderId: z.uuid(),
+  expectedRevision: Version,
+  reason: z.string().trim().min(1).max(200),
+};
 export const DispatchCommandSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('REPORT_FAILURE'), ...FailureFields }).strict(),
+  z
+    .object({ type: z.literal('RESOLVE_RETRY'), ...FailureFields, foodReady: z.literal(true) })
+    .strict(),
+  z.object({ type: z.literal('RESOLVE_CANCEL'), ...FailureFields }).strict(),
   z
     .object({
       type: z.literal('DEPART'),
@@ -49,6 +61,18 @@ export const DeliveryRunSchema = z.object({
         orderId: z.uuid(),
         position: z.number().int().min(1).max(3),
         deliveredAt: z.iso.datetime().nullable(),
+        failure: z
+          .object({ reportedAt: z.iso.datetime(), reason: z.string() })
+          .nullable()
+          .optional(),
+        resolution: z
+          .object({
+            outcome: z.enum(['RETRY', 'CANCEL']),
+            resolvedAt: z.iso.datetime(),
+            reason: z.string(),
+          })
+          .nullable()
+          .optional(),
       }),
     )
     .min(1)

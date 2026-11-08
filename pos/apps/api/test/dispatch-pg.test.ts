@@ -361,4 +361,118 @@ describe.skipIf(!base)('dispatch authorization, privacy and command recovery', (
     expect(board.readyOrders).toHaveLength(100);
     expect(board.truncated.orders).toBe(true);
   });
+  it('reports failures with ownership checks and requires current manager authority to resolve or replay', async () => {
+    const s = await seedOrder(),
+      failedRun = systemIdGen.next();
+    expect(
+      (
+        await command({
+          type: 'DEPART',
+          runId: failedRun,
+          shiftId,
+          expectedShiftVersion: 1,
+          stops: [{ orderId: s.id, expectedRevision: 1 }],
+        })
+      ).statusCode,
+    ).toBe(200);
+    const report = {
+      type: 'REPORT_FAILURE',
+      runId: failedRun,
+      expectedVersion: 1,
+      orderId: s.id,
+      expectedRevision: 2,
+      reason: 'No answer',
+    };
+    expect((await command(report, otherHeaders)).statusCode).toBe(403);
+    expect((await command({ ...report, reason: ' ' }, ownHeaders)).statusCode).toBe(400);
+    expect((await command({ ...report, expectedRevision: 9 }, ownHeaders)).statusCode).toBe(409);
+    expect((await command(report, ownHeaders, 'report-failure')).json()).toEqual({
+      runId: failedRun,
+      version: 2,
+    });
+    expect((await command(report, ownHeaders, 'report-failure')).json()).toEqual({
+      runId: failedRun,
+      version: 2,
+    });
+    expect(
+      (await command({ ...report, reason: 'Changed' }, ownHeaders, 'report-failure')).statusCode,
+    ).toBe(422);
+    const resolve = {
+      ...report,
+      type: 'RESOLVE_RETRY',
+      expectedVersion: 2,
+      expectedRevision: 3,
+      reason: 'Customer reached; food ready',
+      foodReady: true,
+    };
+    expect((await command(resolve, ownHeaders)).statusCode).toBe(403);
+    expect((await command({ ...resolve, foodReady: false })).statusCode).toBe(400);
+    expect(
+      (await command({ type: 'RETURN', runId: failedRun, expectedVersion: 2 }, ownHeaders))
+        .statusCode,
+    ).toBe(409);
+    const bypass = await app.inject({
+      method: 'POST',
+      url: `/v1/orders/${s.id}/fulfillment`,
+      headers: { ...staff.manager.headers, 'idempotency-key': 'failure-bypass' },
+      payload: { action: 'READY', expectedRevision: 3 },
+    });
+    expect(bypass.statusCode).toBe(409);
+    expect((await command(resolve, staff.manager.headers, 'resolve-failure')).json()).toEqual({
+      runId: failedRun,
+      version: 3,
+    });
+    const role = await db
+      .selectFrom('roles')
+      .select('permissions')
+      .where('id', '=', 'MANAGER')
+      .executeTakeFirstOrThrow();
+    await db
+      .updateTable('roles')
+      .set({
+        permissions: JSON.stringify(role.permissions.filter((p) => p !== 'DELIVERY_RUN_MANAGE')),
+      })
+      .where('id', '=', 'MANAGER')
+      .execute();
+    try {
+      expect((await command(resolve, staff.manager.headers, 'resolve-failure')).statusCode).toBe(
+        403,
+      );
+    } finally {
+      await db
+        .updateTable('roles')
+        .set({ permissions: JSON.stringify(role.permissions) })
+        .where('id', '=', 'MANAGER')
+        .execute();
+    }
+    await db.deleteFrom('idempotency_keys').where('key', '=', 'resolve-failure').execute();
+    expect((await command(resolve, staff.manager.headers, 'resolve-failure')).json()).toEqual({
+      runId: failedRun,
+      version: 3,
+    });
+    const detail = DispatchRunDetailSchema.parse(
+      (await get(`/dispatch/runs/${failedRun}`, ownHeaders)).json(),
+    );
+    expect(detail.run.stops[0]).toMatchObject({
+      failure: { reason: 'No answer' },
+      resolution: { outcome: 'RETRY' },
+    });
+    expect(detail.orders[0]).toMatchObject({
+      revision: 4,
+      fulfillmentStatus: 'READY',
+      customer: null,
+      note: null,
+      location: null,
+    });
+    expect(
+      (await command({ type: 'RETURN', runId: failedRun, expectedVersion: 3 }, ownHeaders))
+        .statusCode,
+    ).toBe(200);
+    expect((await get(`/dispatch/runs/${failedRun}`, ownHeaders)).statusCode).toBe(404);
+    expect(await orders.get(s.id)).toMatchObject({
+      fulfillmentStatus: 'READY',
+      paymentStatus: 'UNPAID',
+      quote: s.quote,
+    });
+  });
 });

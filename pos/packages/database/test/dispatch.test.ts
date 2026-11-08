@@ -14,6 +14,7 @@ import { MenuStore } from '../src/menu/store';
 import { OrderStore } from '../src/orders/store';
 import { DriverShiftStore } from '../src/delivery/driver-shifts';
 import { DispatchStore } from '../src/delivery/dispatch';
+import { DispatchQueries } from '../src/delivery/dispatch-queries';
 import { OutboxQueue } from '../src/outbox/queue';
 
 const base = testDatabaseBaseUrl();
@@ -133,6 +134,259 @@ describe.skipIf(!base)('atomic grouped dispatch', () => {
     };
     return { employeeId, shiftId, snapshots, depart };
   }
+  it('holds failed stops for manager resolution, then retries in a different run without corrupting the old attempt', async () => {
+    const f = await fixture(1),
+      other = await fixture(1),
+      id = f.snapshots[0]!.id;
+    await run(f.depart);
+    const report = {
+      type: 'REPORT_FAILURE' as const,
+      runId: f.depart.runId,
+      expectedVersion: 1,
+      orderId: id,
+      expectedRevision: 2,
+      reason: 'No answer',
+    };
+    const self = {
+      actor: { ...actor, employeeId: f.employeeId },
+      canManage: false,
+      key: 'failure-report',
+    };
+    expect(await store.execute(location, report, self)).toEqual({
+      runId: f.depart.runId,
+      version: 2,
+    });
+    expect(await store.execute(location, report, self)).toEqual({
+      runId: f.depart.runId,
+      version: 2,
+    });
+    expect(await orders.get(id)).toMatchObject({
+      revision: 3,
+      fulfillmentStatus: 'OUT_FOR_DELIVERY',
+      quote: f.snapshots[0]!.quote,
+    });
+    await expect(
+      run({ type: 'RETURN', runId: f.depart.runId, expectedVersion: 2 }),
+    ).rejects.toMatchObject({ kind: 'UNDELIVERED_STOPS' });
+    await expect(
+      run({
+        type: 'DELIVER',
+        runId: f.depart.runId,
+        expectedVersion: 2,
+        orderId: id,
+        expectedRevision: 3,
+      }),
+    ).rejects.toMatchObject({ kind: 'STOP_FAILED' });
+    const retry = {
+      type: 'RESOLVE_RETRY' as const,
+      runId: f.depart.runId,
+      expectedVersion: 2,
+      orderId: id,
+      expectedRevision: 3,
+      reason: 'Customer reached; food ready',
+      foodReady: true as const,
+    };
+    await expect(
+      store.execute(location, retry, { ...self, key: 'forbidden-resolution' }),
+    ).rejects.toMatchObject({ kind: 'FORBIDDEN' });
+    await run(retry, 'resolve-retry');
+    expect(await orders.get(id)).toMatchObject({
+      revision: 4,
+      fulfillmentStatus: 'READY',
+      paymentStatus: 'UNPAID',
+      quote: f.snapshots[0]!.quote,
+    });
+    const next = { ...other.depart, stops: [{ orderId: id, expectedRevision: 4 }] };
+    await run(next);
+    await run({ type: 'RETURN', runId: f.depart.runId, expectedVersion: 3 });
+    expect(await store.get(location, f.depart.runId)).toMatchObject({
+      status: 'RETURNED',
+      stops: [
+        { deliveredAt: null, failure: { reason: 'No answer' }, resolution: { outcome: 'RETRY' } },
+      ],
+    });
+    expect(await store.get(location, next.runId)).toMatchObject({
+      status: 'DEPARTED',
+      stops: [{ deliveredAt: null }],
+    });
+    expect(
+      await db
+        .selectFrom('delivery_run_stops')
+        .select('run_id')
+        .where('order_id', '=', id)
+        .where('active', '=', true)
+        .execute(),
+    ).toEqual([{ run_id: next.runId }]);
+    expect(await run(retry, 'resolve-retry')).toEqual({ runId: f.depart.runId, version: 3 });
+    expect((await orders.events(id)).map((e) => e.event.type)).toEqual([
+      'OrderDrafted',
+      'OrderOutForDelivery',
+      'OrderDeliveryFailed',
+      'OrderDeliveryRetryAuthorized',
+      'OrderOutForDelivery',
+    ]);
+  });
+  it('cancels failed stops without refunding paid orders and rejects resolution before a report', async () => {
+    const f = await fixture(1, 'PAID'),
+      id = f.snapshots[0]!.id;
+    await run(f.depart);
+    const resolve = {
+      type: 'RESOLVE_CANCEL' as const,
+      runId: f.depart.runId,
+      expectedVersion: 1,
+      orderId: id,
+      expectedRevision: 2,
+      reason: 'Customer cancelled',
+    };
+    await expect(run(resolve)).rejects.toMatchObject({ kind: 'FAILURE_REQUIRED' });
+    await run({ ...resolve, type: 'REPORT_FAILURE', reason: 'Customer refused' });
+    await run({ ...resolve, expectedVersion: 2, expectedRevision: 3 });
+    await run({ type: 'RETURN', runId: f.depart.runId, expectedVersion: 3 });
+    expect(await orders.get(id)).toMatchObject({
+      fulfillmentStatus: 'CANCELLED',
+      paymentStatus: 'PAID',
+      quote: f.snapshots[0]!.quote,
+    });
+    expect((await store.get(location, f.depart.runId))?.stops[0]?.resolution?.outcome).toBe(
+      'CANCEL',
+    );
+  });
+  it('freezes resolved stop details and hides contact information after a later edit', async () => {
+    const f = await fixture(1),
+      id = f.snapshots[0]!.id;
+    await run(f.depart);
+    const failure = {
+      type: 'REPORT_FAILURE' as const,
+      runId: f.depart.runId,
+      expectedVersion: 1,
+      orderId: id,
+      expectedRevision: 2,
+      reason: 'No answer',
+    };
+    await run(failure);
+    await run({
+      ...failure,
+      type: 'RESOLVE_RETRY',
+      expectedVersion: 2,
+      expectedRevision: 3,
+      reason: 'Confirmed ready',
+      foodReady: true,
+    });
+    const current = await orders.get(id);
+    if (!current) throw new Error('Missing fixture');
+    const fulfillment = {
+      ...current.fulfillment,
+      note: 'Private instructions for the new attempt',
+    };
+    await orders.revise(id, 4, {
+      snapshot: { ...current, revision: 5, fulfillment },
+      events: [{ type: 'FulfillmentSet', fulfillment }],
+      actor,
+      occurredAt: clock.now(),
+    });
+    const detail = await new DispatchQueries(db, clock).get(location, f.depart.runId, f.employeeId);
+    expect(detail?.orders).toEqual([
+      expect.objectContaining({
+        revision: 4,
+        fulfillmentStatus: 'READY',
+        totalCents: 0,
+        customer: null,
+        note: null,
+        location: null,
+      }),
+    ]);
+  });
+  it('rolls back reports and resolutions on outbox failure and rejects racing resolutions', async () => {
+    const f = await fixture(1),
+      id = f.snapshots[0]!.id;
+    await run(f.depart);
+    const report = {
+      type: 'REPORT_FAILURE' as const,
+      runId: f.depart.runId,
+      expectedVersion: 1,
+      orderId: id,
+      expectedRevision: 2,
+      reason: 'No answer',
+    };
+    const resolve = {
+      ...report,
+      type: 'RESOLVE_CANCEL' as const,
+      expectedVersion: 2,
+      expectedRevision: 3,
+      reason: 'Manager cancelled',
+    };
+    for (const command of [report, resolve]) {
+      const before = await store.get(location, f.depart.runId);
+      const snapshot = await orders.get(id);
+      const events = await orders.events(id);
+      const original = OutboxQueue.enqueue.bind(OutboxQueue);
+      const spy = vi.spyOn(OutboxQueue, 'enqueue').mockImplementation(async (trx, input) => {
+        if (input.eventType === 'dispatch.changed') throw new Error('late outbox failure');
+        return original(trx, input);
+      });
+      try {
+        await expect(run(command, command.type)).rejects.toThrow('late outbox failure');
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await store.get(location, f.depart.runId)).toEqual(before);
+      expect(await orders.get(id)).toEqual(snapshot);
+      expect(await orders.events(id)).toEqual(events);
+      expect(
+        await db
+          .selectFrom('delivery_events')
+          .select('id')
+          .where('command_key', '=', command.type)
+          .execute(),
+      ).toEqual([]);
+      if (command.type === 'REPORT_FAILURE') await run(report, command.type);
+    }
+    const outcomes = await Promise.allSettled([
+      run(resolve, 'cancel-race'),
+      run({ ...resolve, type: 'RESOLVE_RETRY', foodReady: true }, 'retry-race'),
+    ]);
+    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.find((o) => o.status === 'rejected')).toMatchObject({
+      reason: { kind: 'CONFLICT' },
+    });
+    expect(await orders.events(id)).toHaveLength(4);
+    expect((await store.get(location, f.depart.runId))?.version).toBe(3);
+    await expect(
+      run({ ...report, reason: 'Different reason' }, 'REPORT_FAILURE'),
+    ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
+  });
+  it('rejects incomplete failure and active resolution rows at the database boundary', async () => {
+    const f = await fixture(1),
+      id = f.snapshots[0]!.id;
+    await run(f.depart);
+    await expect(
+      db
+        .updateTable('delivery_run_stops')
+        .set({ failed_at: clock.now() })
+        .where('order_id', '=', id)
+        .execute(),
+    ).rejects.toMatchObject({ code: '23514' });
+    await run({
+      type: 'REPORT_FAILURE',
+      runId: f.depart.runId,
+      expectedVersion: 1,
+      orderId: id,
+      expectedRevision: 2,
+      reason: 'No answer',
+    });
+    await expect(
+      db
+        .updateTable('delivery_run_stops')
+        .set({
+          resolved_at: clock.now(),
+          resolution: 'RETRY',
+          resolution_reason: 'Ready',
+          resolved_snapshot: '{}',
+        })
+        .where('order_id', '=', id)
+        .execute(),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
   it('departs three stops atomically, survives restart replay and preserves price/payment', async () => {
     const f = await fixture(3);
     const [a, b] = await Promise.all([

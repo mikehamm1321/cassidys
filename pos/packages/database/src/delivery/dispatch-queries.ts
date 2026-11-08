@@ -103,11 +103,25 @@ async function runDetails(
         orderId: s.order_id,
         position: s.position,
         deliveredAt: s.delivered_at?.toISOString() ?? null,
+        failure: s.failed_at
+          ? { reportedAt: s.failed_at.toISOString(), reason: s.failure_reason }
+          : null,
+        resolution: s.resolution
+          ? {
+              outcome: s.resolution,
+              resolvedAt: s.resolved_at?.toISOString(),
+              reason: s.resolution_reason,
+            }
+          : null,
       })),
     });
     return DispatchRunDetailSchema.parse({
       run,
-      orders: members.map((s) => orders.get(s.order_id)),
+      orders: members.map((s) =>
+        s.resolution
+          ? { ...orderCard(s.resolved_snapshot), customer: null, note: null, location: null }
+          : orders.get(s.order_id),
+      ),
     });
   });
 }

@@ -108,11 +108,33 @@ export class ScheduledPaperStore {
       const snapshot = OrderSnapshotSchema.parse(row.snapshot);
       const previous = await trx
         .selectFrom('production_tickets')
-        .select('id')
+        .select(['id', 'order_revision'])
         .where('order_id', '=', orderId)
         .where('purpose', '=', 'SCHEDULED_PAPER')
+        .orderBy('order_revision', 'desc')
         .executeTakeFirst();
       const now = this.clock.now();
+      if (previous) {
+        const events = await trx
+          .selectFrom('order_events')
+          .select('type')
+          .where('order_id', '=', orderId)
+          .where('revision', '>', previous.order_revision)
+          .execute();
+        // Paper already exists. Pure lifecycle progress does not change its food,
+        // even across retry/reassignment before this delayed command runs. Real
+        // edits and cancellation still route from the latest locked snapshot.
+        const progressOnly = new Set([
+          'OrderFired',
+          'OrderReady',
+          'OrderOutForDelivery',
+          'OrderDelivered',
+          'OrderCompleted',
+          'OrderDeliveryFailed',
+          'OrderDeliveryRetryAuthorized',
+        ]);
+        if (events.every((event) => progressOnly.has(event.type))) return;
+      }
       if (!previous) {
         if (
           !['ACCEPTED', 'IN_PRODUCTION', 'READY'].includes(snapshot.fulfillmentStatus) ||

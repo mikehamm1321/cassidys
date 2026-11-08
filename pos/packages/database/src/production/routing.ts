@@ -48,9 +48,14 @@ export async function routeProduction(
   purpose: 'PRODUCTION' | 'SCHEDULED_PAPER' = 'PRODUCTION',
 ): Promise<void> {
   const s = write.snapshot;
+  // A manager has explicitly confirmed this retry's food is ready. Route changes
+  // since its first departure must neither reject that decision nor make new food.
+  if (write.events.length === 1 && write.events[0]?.type === 'OrderDeliveryRetryAuthorized') return;
   const paper = purpose === 'SCHEDULED_PAPER';
   const firing = write.events.some((e) => e.type === 'OrderFired');
-  const cancelling = write.events.some((e) => e.type === 'OrderCancelled');
+  const cancelling = write.events.some(
+    (e) => e.type === 'OrderCancelled' || e.type === 'OrderDeliveryCancelled',
+  );
   if (!s.quote.ok) {
     if (
       s.submittedAt === null &&

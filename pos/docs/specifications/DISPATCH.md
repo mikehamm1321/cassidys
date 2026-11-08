@@ -144,3 +144,30 @@ stays blocked while any stop is unresolved (Q-35). Cash and settlement are uncha
 
 See ../milestones/M5-T08-verification.md and tests/e2e/README.md for the isolated
 synthetic fixture, live checks, privacy/recovery regressions and remaining gates.
+
+## Failed deliveries (T08d, Q-35 approved 2026-11-08)
+
+`REPORT_FAILURE` requires the run/order versions and a trimmed 1–200 character
+reason. The assigned driver or dispatcher may report; the order stays
+OUT_FOR_DELIVERY and assigned, with an OrderDeliveryFailed event. Delivery and
+return are blocked until a manager resolves the failed stop.
+
+`RESOLVE_RETRY` requires a new reason and `foodReady: true`; it emits
+OrderDeliveryRetryAuthorized and returns the order to READY without generating
+new kitchen work, even when routing configuration has changed. `RESOLVE_CANCEL`
+emits OrderDeliveryCancelled, cancels fulfillment and routes a kitchen correction.
+Neither command changes the quote or payment status or issues a refund.
+
+Resolution releases only that stop's active assignment. Its original attempt,
+failure, manager reason and frozen resolution snapshot remain in the run history.
+Resolved read cards omit contact, delivery note and coordinates; subsequent edits
+or reassignment cannot expose new details through the old driver's run. A run may
+return once each stop is delivered or resolved. Returning the old run never touches
+a new run's assignment; delivered stops remain delivered.
+
+Migration2026110808 is additive. Commands, order revisions/events, assignment,
+production correction, durable acknowledgement and outbox entries share one
+transaction. Current manager authority is checked before cached or durable replay.
+Tests cover permissions, invalid reasons/readiness, races, outbox rollback,
+assignment reuse, frozen/private reads, SQL constraints, paid cancellation,
+routing changes and exact replay after HTTP-cache loss.

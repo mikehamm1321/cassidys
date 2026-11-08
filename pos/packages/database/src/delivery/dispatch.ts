@@ -26,6 +26,9 @@ const messages = {
   ORDER_ASSIGNED: 'An order is already assigned to a run',
   ORDER_NOT_READY: 'Choose ready delivery orders',
   STOP_DELIVERED: 'This stop is already delivered',
+  STOP_FAILED: 'This stop needs manager resolution',
+  STOP_RESOLVED: 'This delivery attempt has already been resolved',
+  FAILURE_REQUIRED: 'Report the failed delivery before resolving it',
   UNDELIVERED_STOPS:
     'Confirm each stop’s delivery before returning; unresolved stops need manager attention',
 } as const;
@@ -63,6 +66,16 @@ async function readRun(db: Executor, locationId: string, id: string) {
       orderId: s.order_id,
       position: s.position,
       deliveredAt: s.delivered_at?.toISOString() ?? null,
+      failure: s.failed_at
+        ? { reportedAt: s.failed_at.toISOString(), reason: s.failure_reason }
+        : null,
+      resolution: s.resolution
+        ? {
+            outcome: s.resolution,
+            resolvedAt: s.resolved_at?.toISOString(),
+            reason: s.resolution_reason,
+          }
+        : null,
     })),
   });
 }
@@ -88,7 +101,8 @@ export class DispatchStore {
     context: { actor: { deviceId: string; employeeId: string }; key: string; canManage: boolean },
   ) {
     const command = DispatchCommandSchema.parse(raw);
-    if (command.type === 'DEPART' && !context.canManage) throw new DispatchError('FORBIDDEN');
+    if (['DEPART', 'RESOLVE_RETRY', 'RESOLVE_CANCEL'].includes(command.type) && !context.canManage)
+      throw new DispatchError('FORBIDDEN');
     const hash = createHash('sha256')
       .update(JSON.stringify({ command, actor: context.actor }))
       .digest('hex');
@@ -144,11 +158,8 @@ export class DispatchStore {
         if (!row) throw new DispatchError('ORDER_CHANGED');
         return OrderSnapshotSchema.parse(row.snapshot);
       };
-      const revise = async (
-        order: OrderSnapshot,
-        type: 'OrderOutForDelivery' | 'OrderDelivered',
-      ) => {
-        const events: OrderEventBody[] = [{ type }];
+      const revise = async (order: OrderSnapshot, event: OrderEventBody) => {
+        const events: OrderEventBody[] = [event];
         const state = applyOrderEvents(
           {
             channel: order.channel,
@@ -159,7 +170,7 @@ export class DispatchStore {
           },
           events,
         );
-        await this.orders.reviseInTransaction(
+        return this.orders.reviseInTransaction(
           trx,
           order.id,
           order.revision,
@@ -255,36 +266,75 @@ export class DispatchStore {
             })),
           )
           .execute();
-        for (const order of group) await revise(order, 'OrderOutForDelivery');
+        for (const order of group) await revise(order, { type: 'OrderOutForDelivery' });
       } else {
         if (!current) throw new DispatchError('NOT_FOUND');
         if (current.status !== 'DEPARTED' || current.version !== command.expectedVersion)
           throw new DispatchError('CONFLICT');
         version = current.version + 1;
-        if (command.type === 'DELIVER') {
+        if (command.type !== 'RETURN') {
           const stop = current.stops.find((s) => s.orderId === command.orderId);
           if (!stop) throw new DispatchError('NOT_FOUND');
           if (stop.deliveredAt) throw new DispatchError('STOP_DELIVERED');
+          if (stop.resolution) throw new DispatchError('STOP_RESOLVED');
           const order = await loadOrder(command.orderId);
           if (
             order.revision !== command.expectedRevision ||
             order.fulfillmentStatus !== 'OUT_FOR_DELIVERY'
           )
             throw new DispatchError('ORDER_CHANGED');
-          await revise(order, 'OrderDelivered');
-          await trx
-            .updateTable('delivery_run_stops')
-            .set({ delivered_at: now })
-            .where('run_id', '=', command.runId)
-            .where('order_id', '=', command.orderId)
-            .execute();
+          if (command.type === 'DELIVER') {
+            if (stop.failure) throw new DispatchError('STOP_FAILED');
+            await revise(order, { type: 'OrderDelivered' });
+            await trx
+              .updateTable('delivery_run_stops')
+              .set({ delivered_at: now })
+              .where('run_id', '=', command.runId)
+              .where('order_id', '=', command.orderId)
+              .execute();
+          } else if (command.type === 'REPORT_FAILURE') {
+            if (stop.failure) throw new DispatchError('STOP_FAILED');
+            await revise(order, {
+              type: 'OrderDeliveryFailed',
+              runId: command.runId,
+              reason: command.reason,
+            });
+            await trx
+              .updateTable('delivery_run_stops')
+              .set({ failed_at: now, failure_reason: command.reason })
+              .where('run_id', '=', command.runId)
+              .where('order_id', '=', command.orderId)
+              .execute();
+          } else {
+            if (!stop.failure) throw new DispatchError('FAILURE_REQUIRED');
+            const snapshot = await revise(order, {
+              type:
+                command.type === 'RESOLVE_RETRY'
+                  ? 'OrderDeliveryRetryAuthorized'
+                  : 'OrderDeliveryCancelled',
+              runId: command.runId,
+              reason: command.reason,
+            });
+            await trx
+              .updateTable('delivery_run_stops')
+              .set({
+                active: false,
+                resolved_at: now,
+                resolution: command.type === 'RESOLVE_RETRY' ? 'RETRY' : 'CANCEL',
+                resolution_reason: command.reason,
+                resolved_snapshot: JSON.stringify(snapshot),
+              })
+              .where('run_id', '=', command.runId)
+              .where('order_id', '=', command.orderId)
+              .execute();
+          }
           await trx
             .updateTable('delivery_runs')
             .set({ version })
             .where('id', '=', command.runId)
             .execute();
         } else {
-          if (current.stops.some((s) => !s.deliveredAt))
+          if (current.stops.some((s) => !s.deliveredAt && !s.resolution))
             throw new DispatchError('UNDELIVERED_STOPS');
           await trx
             .updateTable('delivery_run_stops')

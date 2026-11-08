@@ -459,6 +459,90 @@ describe.skipIf(!base)('atomic production routing', () => {
     expect(rows.every((r) => r.status === 'CANCELLED')).toBe(true);
     expect(textPreview((await jobs(s.id))[1]!.document as TicketDocument)).toContain('CANCELLED');
   });
+  it('routes failed-delivery cancellation to the kitchen without changing a paid balance', async () => {
+    let s = await fire();
+    s = await change(s, [{ type: 'OrderOutForDelivery' }], {
+      fulfillment: { type: 'DELIVERY' },
+      fulfillmentStatus: 'OUT_FOR_DELIVERY',
+      paymentStatus: 'PAID',
+    });
+    const runId = systemIdGen.next();
+    s = await change(s, [{ type: 'OrderDeliveryFailed', runId, reason: 'No answer' }]);
+    expect(await tickets(s.id)).toHaveLength(2);
+    const cancelled = await change(
+      s,
+      [{ type: 'OrderDeliveryCancelled', runId, reason: 'Manager cancelled' }],
+      {
+        fulfillmentStatus: 'CANCELLED',
+      },
+    );
+    expect(cancelled).toMatchObject({ paymentStatus: 'PAID', quote: s.quote });
+    const rows = await tickets(s.id);
+    expect(rows.filter((r) => r.kind === 'CANCELLED')).toHaveLength(2);
+    expect(rows.every((r) => r.status === 'CANCELLED')).toBe(true);
+    expect(textPreview((await jobs(s.id))[1]!.document as TicketDocument)).toContain('CANCELLED');
+  });
+  it('keeps manager-confirmed ready food out of production when retry routing has changed', async () => {
+    let s = await fire();
+    s = await change(s, [{ type: 'OrderOutForDelivery' }], {
+      fulfillmentStatus: 'OUT_FOR_DELIVERY',
+    });
+    const runId = systemIdGen.next();
+    s = await change(s, [{ type: 'OrderDeliveryFailed', runId, reason: 'No answer' }]);
+    const beforeTickets = await tickets(s.id),
+      beforeJobs = await jobs(s.id);
+    await db
+      .updateTable('routing_rules')
+      .set({ enabled: false })
+      .where('location_id', '=', loc)
+      .execute();
+    const ready = await change(
+      s,
+      [{ type: 'OrderDeliveryRetryAuthorized', runId, reason: 'Food confirmed ready' }],
+      {
+        fulfillmentStatus: 'READY',
+      },
+    );
+    expect(ready.fulfillmentStatus).toBe('READY');
+    expect(await tickets(s.id)).toEqual(beforeTickets);
+    expect(await jobs(s.id)).toEqual(beforeJobs);
+  });
+  it('does not print scheduled food again when the paper worker runs after retry authorization', async () => {
+    let s = await draft();
+    s = await change(s, [{ type: 'OrderSubmitted' }], {
+      fulfillment: { type: 'DELIVERY', scheduledAt: clock.nowIso() },
+      fulfillmentStatus: 'ACCEPTED',
+      displayNumber: displayNumber++,
+      businessDate: '2026-11-07',
+    });
+    await store.openKitchenDay(loc, actor);
+    await store.releaseScheduledPaper(loc, s.id);
+    expect(await jobs(s.id)).toHaveLength(1);
+    s = await change(s, [{ type: 'OrderFired' }], { fulfillmentStatus: 'IN_PRODUCTION' });
+    s = await change(s, [{ type: 'OrderOutForDelivery' }], {
+      fulfillmentStatus: 'OUT_FOR_DELIVERY',
+    });
+    const runId = systemIdGen.next();
+    s = await change(s, [{ type: 'OrderDeliveryFailed', runId, reason: 'No answer' }]);
+    const beforeTickets = await tickets(s.id),
+      beforeJobs = await jobs(s.id);
+    await db
+      .updateTable('routing_rules')
+      .set({ enabled: false })
+      .where('location_id', '=', loc)
+      .execute();
+    s = await change(s, [{ type: 'OrderDeliveryRetryAuthorized', runId, reason: 'Ready' }], {
+      fulfillmentStatus: 'READY',
+    });
+    await store.releaseScheduledPaper(loc, s.id);
+    await store.releaseScheduledPaper(loc, s.id);
+    s = await change(s, [{ type: 'OrderOutForDelivery' }], {
+      fulfillmentStatus: 'OUT_FOR_DELIVERY',
+    });
+    await store.releaseScheduledPaper(loc, s.id);
+    expect(await tickets(s.id)).toEqual(beforeTickets);
+    expect(await jobs(s.id)).toEqual(beforeJobs);
+  });
   it('uses the enabled backup when the primary is explicitly disabled', async () => {
     await db.updateTable('printers').set({ enabled: false }).where('id', '=', primary).execute();
     const s = await fire();
