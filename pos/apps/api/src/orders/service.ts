@@ -16,6 +16,8 @@ import {
   type Customer,
   type CustomerSelection,
   type OrderCustomer,
+  type RepeatPreview,
+  type RepeatPreviewRequest,
 } from '@cassidys/contracts';
 import {
   OrderNotFoundError,
@@ -41,6 +43,7 @@ import { price } from '@cassidys/pricing';
 import type { StaffPrincipal } from '../auth';
 import { ApiError } from '../errors';
 import type { MenuSource } from '../menu/source';
+import { prepareRepeat } from './repeat';
 
 export interface OrderServiceDeps {
   store: OrderStore;
@@ -93,6 +96,25 @@ const LIFECYCLE_REFUSALS = new Set([
  */
 export class OrderService {
   constructor(private readonly deps: OrderServiceDeps) {}
+
+  async repeatPreview(
+    orderId: string,
+    request: RepeatPreviewRequest,
+    principal: StaffPrincipal,
+  ): Promise<RepeatPreview> {
+    await this.need(principal, 'CUSTOMER_VIEW', undefined);
+    await this.need(principal, 'ORDER_EDIT', undefined);
+    const target = await this.current(orderId, request.expectedRevision);
+    const source = await this.get(request.sourceOrderId);
+    if (!source) throw ApiError.notFound('Customer order');
+    return prepareRepeat(
+      source,
+      target,
+      await this.menuFor(undefined),
+      this.deps.clock.now(),
+      this.deps.location.timeZone,
+    );
+  }
 
   async create(request: CreateOrderRequest, principal: StaffPrincipal): Promise<OrderSnapshot> {
     const { clock, idGen, locationId } = this.deps;
