@@ -71,12 +71,21 @@ Payment implementation still follows the existing H-PAY review process; no live
 keys or real-shop actions authorized by inference. Q-18 business questions are
 answered; do not keep blocking design work on the former vehicle question.
 
-## Q-36 — Cash foundation review and shared-ledger prerequisite (open)
+## Q-36 — Cash foundation review and shared-ledger prerequisite (approved)
 
-The failed-delivery workflow is complete (b559bdb). The next concrete review is
+2026-11-08 owner: "I approve both. Commit the cash settlement foundation and build
+the shared money ledger before completing settlement. Carry on, keep PROGRESS
+updated and commit as you go. Do not stop anymore, use your best recommendations."
+This approves the prepared foundation, the shared-ledger prerequisite adjustment,
+and continued implementation/commits of the cash-settlement workflow. Do not ask
+for repeated H-PAY approvals for this authorized work. Keep independent reviews,
+tests and synthetic live checks. Real shop operations, live card keys, spending,
+destructive real-data actions and unrelated scope are not implied by this approval.
+
+The failed-delivery workflow is complete (b559bdb). The approved concrete review is
 the pure cash/tip settlement projection in packages/payments and the proposed
 payment/ledger specs. See milestones/M5-T10a-review.md for files, validation and
-limits. Financial code and its workspace dependency remain uncommitted until H-PAY.
+limits. Financial code and its workspace dependency may now be committed.
 
 Recommended: approve this narrow calculation foundation and build the common
 cash/payment ledger before finishing driver settlement, reusing it for M6. M6

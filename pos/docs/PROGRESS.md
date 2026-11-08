@@ -6,9 +6,9 @@
 
 ## Current state
 - **Current milestone:** M5 available operational scope complete by self-review; financial/external-integration tasks remain gated. See milestones/M5-acceptance.md. M4 physical T05 remains Q-08; prior M2/M3/M4 software reviews retained.
-- **Current task / resume point:** STOP at Q-36/H-PAY/H-SCOPE: T10a calculation foundation and concrete payment/ledger specs prepared; independent review approved, payments22/type/lint passed. Financial code + dependency lockfile remain deliberately uncommitted for owner review; exact files and next steps in milestones/M5-T10a-review.md. M5-T08d complete fe0a209/07618f3/b559bdb, live verified. Q-18/Q-35 answered; no repeat policy questions. Other gates: Q-34 geocoder, Q-12 phone, M0-T06 export/H-DATA, Q-06 real areas/fees.
+- **Current task / resume point:** Q-36 approved2026-11-08. Ship reviewed T10a foundation, then build shared money ledger/cash collection T10b/T09b and settlement T10c. Owner explicitly authorizes continuing implementation and commits without repeated approval within this scope. Preserve review/tests/live checks. M5-T08d complete fe0a209/07618f3/b559bdb. Other gates: Q-34 geocoder, Q-12 phone, M0-T06 export/H-DATA, Q-06 real areas/fees; no live shop/payment-provider activation implied.
 - **Last session:** 2026-11-08: failed-delivery/report/retry/cancel completed and committed; cash settlement foundation prepared for review. Normal hub loc_main (session37504), POS5173 (13021), driver5177 (68575). Synthetic runs returned/shifts closed/unused orders cancelled through events; history retained. Migration0808 applied. Inventory/stop stale hubs before next realtime run.
-- **Blocked on owner:** Q-36 concrete T10a financial-code review and shared-ledger prerequisite adjustment (H-PAY/H-SCOPE). Provider/import/hardware and real menu policy inputs remain open. Q-18/Q-35 answered; do not ask again. Live operations remain a separate gate.
+- **Blocked on owner:** Provider/import/hardware and real menu policy inputs remain open. Q-18/Q-35/Q-36 answered; cash-settlement work proceeds. Live operations remain a separate gate.
 - **Verified:** Full gate b559bdb:24 checks/32 test tasks/boundaries18/18; contracts39/domain393/database110/API180/POS261/driver22/realtime7/E2E5. Live Edge failed-delivery/manager retry/reassignment/cancel20:40:01UTC passed; T08d report records evidence/limits. No real phone/geocoder/area/printer/payment enabled. T10a draft scoped payments22/type/lint pass; independent review approved; final docs ship gate recorded below.
 
 ## Milestone status
@@ -157,7 +157,7 @@
   - [x] M5-T09a — Mobile operational app: pairing/sign-in, assigned run, navigation link, durable delivery/return and live mobile verification — 4f34652
   - [!] M5-T09b — Cash collection/payment recording — H-PAY; no cash mutation in operational app
 - [~] M5-T10 — Driver settlement design recorded; Q-18 answered. Cash ledger/collection/payout implementation and H-PAY review remain; company vehicles mean no normal mileage reimbursement.
-  - [!] T10a — Pure integer-cent settlement projection and payment/ledger specs prepared; Q-36/H-PAY/H-SCOPE review pending, code uncommitted, no DB/UI/payment activation
+  - [x] T10a — Pure integer-cent settlement projection and payment/ledger specs approved Q-36; payments22/type/lint passed, shipping
   - [ ] T10b — After review: shared append-only money ledger, durable cash/receipt commands and audited tip allocations; explicit M5/M6 prerequisite sequencing
   - [ ] T10c — Manager/driver settlement screens, live synthetic handoff and cent-balanced shift simulation
 - [!] M5-T11 — SP1 customer import with dedupe/dry-run — M0-T06 actual export format/sample unavailable; real import H-DATA
@@ -247,6 +247,9 @@
 - [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
 
 ## Session log
+
+### 2026-11-08 — Cash foundation approved; shared ledger resumed
+- Owner approved both reviewed cash foundation and shared-ledger sequencing, explicitly directs continued implementation/commits using recommendations. Q-36/blueprint updated; no repeated financial approval within this scope. Rechecked draft payment22/type/lint; source/dependency diff matches reviewed files. Ship T10a, then split T10b into common journal/store invariants, transactional cash/order integration, API and settlement closure, followed by visible screens/live synthetic validation. Existing live/shop/provider gates remain; DebugReview untouched.
 
 ### 2026-11-08 — Cash settlement preparation (H-PAY review draft)
 - Review docs committed4da495e through full gate:24 check tasks,32 test tasks,18/18 boundaries and format/secret checks passed against the prepared tree (payments22 included). Financial files were not staged/committed; git status contains only those five listed files plus owner's untouched DebugReview. Exact stop is Q-36; after approval ship the reviewed foundation through the full gate, record the approved shared-ledger sequence, then T10b/T09b persistence/cash collection. No automatic resumption before this gate is answered.

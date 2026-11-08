@@ -304,7 +304,11 @@ importers:
 
   packages/integrations: {}
 
-  packages/payments: {}
+  packages/payments:
+    dependencies:
+      '@cassidys/domain':
+        specifier: workspace:*
+        version: link:../domain
 
   packages/pricing:
     dependencies:

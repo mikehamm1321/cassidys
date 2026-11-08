@@ -1,2 +1,4 @@
 /** PaymentProvider interface, Stripe Terminal adapter and FakeProvider */
 export const PACKAGE_NAME = '@cassidys/payments' as const;
+
+export * from './driver-settlement';

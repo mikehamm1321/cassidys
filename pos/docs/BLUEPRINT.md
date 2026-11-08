@@ -925,6 +925,12 @@ Each task row: **ID · Task · Done when (acceptance)**. Owner inputs and prereq
 **Objective:** Every tender, tip, refund and close reconciles.
 **Prerequisites:** M3, M5-T10. Stripe sandbox account. Human gate **H-PAY** applies to merges.
 
+Q-36 approved2026-11-08: extract the common cash/payment ledger prerequisite into
+M5-T10b/T09b, complete driver settlement, then reuse that ledger in M6. Owner
+approved the reviewed foundation and continued cash-settlement implementation and
+commits; do not request repeat payment approvals within that scope. This does not
+authorize live Stripe/shop operations or unrelated payment-provider work.
+
 | ID | Task | Done when |
 |---|---|---|
 | M6-T01 | `docs/specifications/PAYMENTS_SPEC.md` + `ACCOUNTING_LEDGER_SPEC.md` (states, flows, ledger accounts, reconciliation) | Owner reviewed |

@@ -1,6 +1,10 @@
 # Cash settlement foundation — owner review
 
-2026-11-08. **Prepared; financial code remains uncommitted pending H-PAY.**
+2026-11-08. **Approved by owner, Q-36; foundation may ship.**
+Owner also approved continuing shared-ledger and cash-settlement implementation
+and commits. Approval applies to this scope, with independent review and tests;
+no repeated H-PAY question is required for each internal slice. Sections below
+retain the concrete review submitted and implementation limits at that checkpoint.
 Failed-delivery work is committed: fe0a209,07618f3,b559bdb. This is the next
 reviewable step toward cash settlement, not a functioning cash-collection screen.
 
