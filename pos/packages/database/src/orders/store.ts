@@ -30,6 +30,9 @@ export class OrderCustomerConflictError extends Error {
 export class OrderDispatchConflictError extends Error {
   override readonly name = 'OrderDispatchConflictError';
 }
+export class OrderPaymentConflictError extends Error {
+  override readonly name = 'OrderPaymentConflictError';
+}
 
 export class OrderRevisionConflictError extends Error {
   override readonly name = 'OrderRevisionConflictError';
@@ -145,7 +148,7 @@ export class OrderStore {
     }
     const current = await trx
       .selectFrom('orders')
-      .select(['revision', 'fulfillment_status'])
+      .select(['revision', 'fulfillment_status', 'total_cents'])
       .where('id', '=', orderId)
       .where('location_id', '=', write.snapshot.locationId)
       .forUpdate()
@@ -153,6 +156,18 @@ export class OrderStore {
     if (current === undefined) throw new OrderNotFoundError(orderId);
     if (current.revision !== expectedRevision) {
       throw new OrderRevisionConflictError(orderId, expectedRevision, current.revision);
+    }
+    const nextTotal = write.snapshot.quote.ok ? write.snapshot.quote.totalCents : null;
+    if (nextTotal !== current.total_cents) {
+      const payment = await trx
+        .selectFrom('payments')
+        .select('id')
+        .where('order_id', '=', orderId)
+        .executeTakeFirst();
+      if (payment)
+        throw new OrderPaymentConflictError(
+          'An order with a captured payment needs a payment adjustment before changing its total',
+        );
     }
     // Completing a settled, delivered stop does not release or alter its run assignment.
     const completingDelivered =

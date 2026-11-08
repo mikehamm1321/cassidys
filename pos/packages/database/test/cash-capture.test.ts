@@ -1,0 +1,408 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { sql } from 'kysely';
+import type { OrderSnapshot } from '@cassidys/contracts';
+import { systemIdGen } from '@cassidys/domain';
+import {
+  ensureTestDatabase,
+  fakeClock,
+  placeholderMenuInput,
+  testDatabaseBaseUrl,
+} from '@cassidys/testing';
+import { createDb, type Db } from '../src/db';
+import { resetAndMigrate } from '../src/migrate';
+import { MenuStore } from '../src/menu/store';
+import { OrderStore } from '../src/orders/store';
+import { DriverShiftStore } from '../src/delivery/driver-shifts';
+import { DispatchStore } from '../src/delivery/dispatch';
+import { CashStore } from '../src/accounting/cash';
+import { LedgerStore } from '../src/accounting/ledger';
+import { OutboxQueue } from '../src/outbox/queue';
+const base = testDatabaseBaseUrl();
+describe.skipIf(!base)('authoritative driver cash collection', () => {
+  let db: Db,
+    url: string,
+    menuId: string,
+    cash: CashStore,
+    orders: OrderStore,
+    shifts: DriverShiftStore,
+    dispatch: DispatchStore;
+  const location = systemIdGen.next(),
+    manager = systemIdGen.next();
+  const actor = { employeeId: manager, deviceId: systemIdGen.next() },
+    clock = fakeClock('2026-11-08T20:00:00Z');
+  beforeAll(async () => {
+    url = await ensureTestDatabase(base ?? '', 'cassidys_test_cash_capture');
+    db = createDb({ connectionString: url });
+    await resetAndMigrate(db);
+    await sql`INSERT INTO locations(id,slug,name,timezone,business_day_cutoff,currency,settings) VALUES(${location},${location},'Synthetic','UTC','04:00','USD','{}')`.execute(
+      db,
+    );
+    const menus = new MenuStore(db, clock, systemIdGen);
+    await menus.saveDraft(location, placeholderMenuInput(location), { updatedBy: null });
+    menuId = (await menus.publish(location)).id;
+    cash = new CashStore(db, clock, systemIdGen);
+    orders = new OrderStore(db, clock, systemIdGen);
+    shifts = new DriverShiftStore(db, clock, systemIdGen);
+    dispatch = new DispatchStore(db, clock, systemIdGen);
+  });
+  afterAll(async () => {
+    await db.destroy();
+  });
+  const manage = (command: Parameters<DispatchStore['execute']>[1]) =>
+    dispatch.execute(location, command, { actor, key: systemIdGen.next(), canManage: true });
+  async function fixture() {
+    const driver = systemIdGen.next(),
+      shiftId = systemIdGen.next(),
+      orderId = systemIdGen.next(),
+      runId = systemIdGen.next();
+    await db
+      .insertInto('employees')
+      .values({
+        id: driver,
+        location_id: location,
+        display_name: 'Synthetic driver',
+        role_id: 'DRIVER',
+        active: true,
+        pin_hash: 'test',
+        failed_pin_attempts: 0,
+        locked_until: null,
+        created_at: clock.now(),
+        updated_at: clock.now(),
+      })
+      .execute();
+    await shifts.execute(
+      location,
+      { type: 'OPEN', shiftId, employeeId: driver, bankCents: 2000 },
+      { actor, key: systemIdGen.next(), canManage: true },
+    );
+    const snapshot: OrderSnapshot = {
+      id: orderId,
+      locationId: location,
+      revision: 1,
+      channel: 'COUNTER',
+      fulfillment: { type: 'DELIVERY' },
+      fulfillmentStatus: 'READY',
+      paymentStatus: 'UNPAID',
+      displayNumber: null,
+      businessDate: '2026-11-08',
+      cart: { lines: [], couponCodes: [], declinedComplimentary: [] },
+      menuVersionId: menuId,
+      pricedAt: clock.now().toISOString(),
+      submittedAt: clock.now().toISOString(),
+      createdBy: actor,
+      createdAt: clock.now().toISOString(),
+      updatedAt: clock.now().toISOString(),
+      quote: {
+        ok: true,
+        menuVersionId: menuId,
+        lines: [],
+        adjustments: [],
+        fees: [],
+        taxes: [],
+        subtotalCents: 8001,
+        discountCents: 0,
+        feeCents: 0,
+        taxCents: 0,
+        totalCents: 8001,
+        explanation: [],
+        complimentary: [],
+        suggestions: [],
+        warnings: [],
+      },
+    };
+    await orders.create({
+      snapshot,
+      events: [
+        {
+          type: 'OrderDrafted',
+          channel: snapshot.channel,
+          fulfillment: snapshot.fulfillment,
+          cart: snapshot.cart,
+        },
+      ],
+      actor,
+      occurredAt: clock.now(),
+    });
+    await manage({
+      type: 'DEPART',
+      runId,
+      shiftId,
+      expectedShiftVersion: 1,
+      stops: [{ orderId, expectedRevision: 1 }],
+    });
+    const command = {
+      type: 'CAPTURE_CASH' as const,
+      shiftId,
+      expectedVersion: 0,
+      orderId,
+      expectedRevision: 2,
+      amountCents: 3000,
+      tenderedCents: 5000,
+    };
+    const context = {
+      actor: { ...actor, employeeId: driver },
+      key: systemIdGen.next() as string,
+      canManage: false,
+    };
+    return { driver, shiftId, orderId, runId, command, context };
+  }
+  it('captures partial then full payment after return, returns exact change, and replays once after restart', async () => {
+    const f = await fixture();
+    const [a, b] = await Promise.all([
+      cash.execute(location, f.command, f.context),
+      cash.execute(location, f.command, f.context),
+    ]);
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({
+      version: 1,
+      orderRevision: 3,
+      changeCents: 2000,
+      remainingCents: 5001,
+    });
+    expect(await orders.get(f.orderId)).toMatchObject({
+      revision: 3,
+      paymentStatus: 'PARTIALLY_PAID',
+      fulfillmentStatus: 'OUT_FOR_DELIVERY',
+    });
+    await manage({
+      type: 'DELIVER',
+      runId: f.runId,
+      expectedVersion: 1,
+      orderId: f.orderId,
+      expectedRevision: 3,
+    });
+    await manage({ type: 'RETURN', runId: f.runId, expectedVersion: 2 });
+    const full = await cash.execute(
+      location,
+      {
+        ...f.command,
+        expectedVersion: 1,
+        expectedRevision: 4,
+        amountCents: 5001,
+        tenderedCents: 10000,
+      },
+      { ...f.context, key: 'full' },
+    );
+    expect(full).toMatchObject({
+      version: 2,
+      orderRevision: 5,
+      changeCents: 4999,
+      remainingCents: 0,
+    });
+    expect(await orders.get(f.orderId)).toMatchObject({
+      paymentStatus: 'PAID',
+      fulfillmentStatus: 'DELIVERED',
+    });
+    const restarted = createDb({ connectionString: url });
+    try {
+      expect(
+        await new CashStore(restarted, clock, systemIdGen).execute(location, f.command, f.context),
+      ).toEqual(a);
+    } finally {
+      await restarted.destroy();
+    }
+    expect(await cash.get(location, f.shiftId)).toMatchObject({
+      version: 2,
+      projection: { cashBalanceCents: 8001, declaredCashTipsCents: 0 },
+    });
+    expect(
+      await db.selectFrom('payments').selectAll().where('order_id', '=', f.orderId).execute(),
+    ).toHaveLength(2);
+    const entries = await db
+      .selectFrom('order_events')
+      .select('type')
+      .where('order_id', '=', f.orderId)
+      .execute();
+    expect(entries.filter((e) => e.type === 'OrderCashCaptured')).toHaveLength(2);
+  });
+  it('rejects wrong driver, changed retries, stale revisions and excess due without recording cash', async () => {
+    const f = await fixture();
+    await expect(cash.execute(location, f.command, { ...f.context, actor })).rejects.toMatchObject({
+      kind: 'FORBIDDEN',
+    });
+    await expect(
+      cash.execute(location, { ...f.command, expectedRevision: 1 }, f.context),
+    ).rejects.toMatchObject({ kind: 'CONFLICT' });
+    await expect(
+      cash.execute(location, { ...f.command, amountCents: 8002, tenderedCents: 10000 }, f.context),
+    ).rejects.toMatchObject({ kind: 'AMOUNT_EXCEEDS_DUE' });
+    await cash.execute(location, f.command, f.context);
+    await expect(
+      cash.execute(location, { ...f.command, amountCents: 3001 }, f.context),
+    ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
+    expect(await cash.get(location, f.shiftId)).toMatchObject({
+      version: 1,
+      projection: { cashBalanceCents: 3000 },
+    });
+  });
+  it('allows only one of two different concurrent collection commands at the reviewed versions', async () => {
+    const f = await fixture();
+    const results = await Promise.allSettled([
+      cash.execute(location, f.command, f.context),
+      cash.execute(location, f.command, { ...f.context, key: 'competing-capture' }),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((r) => r.status === 'rejected')).toMatchObject([
+      { reason: { kind: 'CONFLICT' } },
+    ]);
+    expect(await cash.get(location, f.shiftId)).toMatchObject({
+      version: 1,
+      projection: { cashBalanceCents: 3000 },
+    });
+    expect(
+      await db.selectFrom('payments').select('id').where('order_id', '=', f.orderId).execute(),
+    ).toHaveLength(1);
+  });
+  it('keeps captured cash intact when a later failed delivery is cancelled and rejects further collection', async () => {
+    const f = await fixture();
+    await cash.execute(location, f.command, f.context);
+    await manage({
+      type: 'REPORT_FAILURE',
+      runId: f.runId,
+      expectedVersion: 1,
+      orderId: f.orderId,
+      expectedRevision: 3,
+      reason: 'Customer changed mind',
+    });
+    await manage({
+      type: 'RESOLVE_CANCEL',
+      runId: f.runId,
+      expectedVersion: 2,
+      orderId: f.orderId,
+      expectedRevision: 4,
+      reason: 'Manager cancellation; refund separately',
+    });
+    expect(await orders.get(f.orderId)).toMatchObject({
+      fulfillmentStatus: 'CANCELLED',
+      paymentStatus: 'PARTIALLY_PAID',
+    });
+    expect(await cash.get(location, f.shiftId)).toMatchObject({
+      projection: { cashBalanceCents: 3000 },
+    });
+    await expect(
+      cash.execute(
+        location,
+        { ...f.command, expectedVersion: 1, expectedRevision: 5 },
+        { ...f.context, key: 'after-cancel' },
+      ),
+    ).rejects.toMatchObject({ kind: 'ORDER_UNAVAILABLE' });
+    await expect(
+      db
+        .updateTable('payments')
+        .set({ amount_cents: 1 })
+        .where('order_id', '=', f.orderId)
+        .execute(),
+    ).rejects.toThrow();
+    await expect(
+      db.deleteFrom('payments').where('order_id', '=', f.orderId).execute(),
+    ).rejects.toThrow();
+  });
+  it('blocks collection on failed and reassigned delivery attempts', async () => {
+    const f = await fixture();
+    await manage({
+      type: 'REPORT_FAILURE',
+      runId: f.runId,
+      expectedVersion: 1,
+      orderId: f.orderId,
+      expectedRevision: 2,
+      reason: 'No answer',
+    });
+    await expect(
+      cash.execute(location, { ...f.command, expectedRevision: 3 }, f.context),
+    ).rejects.toMatchObject({ kind: 'ORDER_UNAVAILABLE' });
+    await manage({
+      type: 'RESOLVE_RETRY',
+      runId: f.runId,
+      expectedVersion: 2,
+      orderId: f.orderId,
+      expectedRevision: 3,
+      reason: 'Manager retry',
+      foodReady: true,
+    });
+    await expect(
+      cash.execute(location, { ...f.command, expectedRevision: 4 }, f.context),
+    ).rejects.toMatchObject({ kind: 'ORDER_UNAVAILABLE' });
+    expect(await cash.get(location, f.shiftId)).toMatchObject({
+      version: 0,
+      projection: { cashBalanceCents: 0 },
+    });
+  });
+  it('rolls back payment, order event, ledger, receipt and cash state on late failure', async () => {
+    const f = await fixture(),
+      before = await orders.get(f.orderId),
+      ledger = new LedgerStore(db, clock, systemIdGen),
+      balances = await ledger.balances(location);
+    const original = OutboxQueue.enqueue.bind(OutboxQueue),
+      spy = vi.spyOn(OutboxQueue, 'enqueue').mockImplementation(async (trx, input) => {
+        if (input.eventType === 'cash.changed') throw new Error('Late failure');
+        return original(trx, input);
+      });
+    try {
+      await expect(cash.execute(location, f.command, f.context)).rejects.toThrow('Late failure');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await orders.get(f.orderId)).toEqual(before);
+    expect(await ledger.balances(location)).toEqual(balances);
+    expect(
+      await db.selectFrom('payments').selectAll().where('order_id', '=', f.orderId).execute(),
+    ).toEqual([]);
+    expect(await cash.get(location, f.shiftId)).toMatchObject({ version: 0 });
+    expect(await cash.execute(location, f.command, f.context)).toMatchObject({ version: 1 });
+  });
+  it('rejects a payment event and revision falsely claiming a partial capture fully paid the order', async () => {
+    const f = await fixture(),
+      original = orders.reviseInTransaction.bind(orders);
+    const spy = vi
+      .spyOn(OrderStore.prototype, 'reviseInTransaction')
+      .mockImplementation((trx, id, revision, write, options) =>
+        original(
+          trx,
+          id,
+          revision,
+          {
+            ...write,
+            snapshot: { ...write.snapshot, paymentStatus: 'PAID' },
+            events: write.events.map((e) =>
+              e.type === 'OrderCashCaptured' ? { ...e, capturedCents: 8001 } : e,
+            ),
+          },
+          options,
+        ),
+      );
+    try {
+      await expect(cash.execute(location, f.command, f.context)).rejects.toThrow(
+        'Cash capture needs its matching payment event and revision',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await orders.get(f.orderId)).toMatchObject({ revision: 2, paymentStatus: 'UNPAID' });
+    expect(await cash.get(location, f.shiftId)).toMatchObject({ version: 0 });
+  });
+  it('rejects total-changing edits after capture but preserves nonfinancial revisions', async () => {
+    const f = await fixture();
+    await cash.execute(location, f.command, f.context);
+    const current = (await orders.get(f.orderId))!;
+    if (!current.quote.ok) throw new Error('Priced fixture');
+    const write = {
+      snapshot: {
+        ...current,
+        revision: current.revision + 1,
+        quote: { ...current.quote, totalCents: 8002 },
+      },
+      events: [{ type: 'FulfillmentSet' as const, fulfillment: current.fulfillment }],
+      actor,
+      occurredAt: clock.now(),
+    };
+    await expect(orders.revise(f.orderId, current.revision, write)).rejects.toThrow(
+      'captured payment',
+    );
+    expect(
+      await orders.revise(f.orderId, current.revision, {
+        ...write,
+        snapshot: { ...write.snapshot, quote: current.quote },
+      }),
+    ).toMatchObject({ paymentStatus: 'PARTIALLY_PAID' });
+  });
+});

@@ -1,6 +1,25 @@
 import { expect, it } from 'vitest';
 import { CashCommandSchema } from '../src/cash';
 const id = '00000000-0000-4000-8000-000000000001';
+it('accepts cash collection intent, requiring tender, current order and cash versions', () => {
+  const command = {
+    type: 'CAPTURE_CASH',
+    shiftId: id,
+    expectedVersion: 0,
+    orderId: id,
+    expectedRevision: 2,
+    amountCents: 3000,
+    tenderedCents: 5000,
+  };
+  expect(CashCommandSchema.safeParse(command).success).toBe(true);
+  for (const invalid of [
+    { ...command, amountCents: 0 },
+    { ...command, tenderedCents: 2999 },
+    { ...command, expectedRevision: 0 },
+    { ...command, paymentStatus: 'PAID' },
+  ])
+    expect(CashCommandSchema.safeParse(invalid).success).toBe(false);
+});
 it('requires actual integer cents, review versions and strict cash command bodies', () => {
   expect(
     CashCommandSchema.parse({

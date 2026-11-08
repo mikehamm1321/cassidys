@@ -8,6 +8,17 @@ const transfer = { ...shift, drawerId: z.uuid(), amountCents: positive, reason }
 export const CashCommandSchema = z.discriminatedUnion('type', [
   z
     .object({
+      type: z.literal('CAPTURE_CASH'),
+      ...shift,
+      orderId: z.uuid(),
+      expectedRevision: version.min(1),
+      amountCents: positive,
+      tenderedCents: positive,
+    })
+    .strict()
+    .refine((c) => c.tenderedCents >= c.amountCents, 'Tender must cover the collected amount'),
+  z
+    .object({
       type: z.literal('CREATE_DRAWER'),
       drawerId: z.uuid(),
       name: z.string().trim().min(1).max(80),
@@ -20,6 +31,14 @@ export const CashCommandSchema = z.discriminatedUnion('type', [
 ]);
 export type CashCommand = z.infer<typeof CashCommandSchema>;
 export const CashMovementSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('CASH_CAPTURED'),
+      paymentId: z.uuid(),
+      orderId: z.uuid(),
+      amountCents: positive,
+    })
+    .strict(),
   z.object({ type: z.literal('BANK_ISSUED'), drawerId: z.uuid(), amountCents: positive }).strict(),
   z
     .object({ type: z.literal('CASH_HANDED_IN'), drawerId: z.uuid(), amountCents: positive })
@@ -33,6 +52,10 @@ export const CashSavedSchema = z
     drawerId: z.uuid().optional(),
     shiftId: z.uuid().optional(),
     version: version.optional(),
+    paymentId: z.uuid().optional(),
+    orderRevision: version.min(1).optional(),
+    changeCents: amount.optional(),
+    remainingCents: amount.optional(),
   })
   .strict();
 export type CashSaved = z.infer<typeof CashSavedSchema>;

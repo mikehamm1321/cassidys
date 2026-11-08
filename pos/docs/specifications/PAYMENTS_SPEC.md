@@ -24,6 +24,20 @@ retained cash tips are declared separately. Cash collection needs a reachable hu
 in this first release. Lost replies recover the same saved request before another
 collection is allowed. No browser acknowledgement alone marks an order paid.
 
+T10b2b internal implementation: CAPTURE_CASH requires the cash-state version and
+order revision, positive collected cents, and tendered cents covering collection.
+Only the shift's eligible active/successful delivery attempt may collect; a
+successful returned stop can still collect before shift closure. Failed/resolved
+attempts cannot. The immutable shared payments row, cash movement, balanced journal,
+OrderCashCaptured event/revision, durable receipt and notifications commit together.
+Partial/full status comes from confirmed payment sums versus the saved hub quote.
+Cash tips remain a separate declaration. Changes to an already-captured order's
+total require a future reviewed adjustment/refund flow; contact-only changes that
+preserve totals remain governed by the usual fulfillment/edit permissions.
+
+This slice does not expose cash HTTP routes or UI yet. Integration and real-hub
+synthetic verification remain in PROGRESS; no payment provider has been enabled.
+
 For cards, only Stripe Terminal/hosted payment flows handle card entry. Provider
 adapter calls and keys stay on the hub; only confirmed captured provider amounts
 can become payments/tip liabilities. This draft adds no Stripe SDK, API version,

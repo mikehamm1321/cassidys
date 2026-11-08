@@ -425,6 +425,22 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  payments: {
+    id: string;
+    location_id: string;
+    order_id: string;
+    shift_id: string;
+    command_id: string;
+    journal_id: string;
+    tender_type: 'CASH';
+    state: 'CAPTURED';
+    amount_cents: number;
+    tendered_cents: number;
+    change_cents: number;
+    order_revision: number;
+    captured_at: Timestamp;
+    created_txid: Generated<string>;
+  };
   delivery_runs: {
     id: string;
     location_id: string;
@@ -553,6 +569,7 @@ export interface Database {
     recorded_at: Timestamp;
   };
   driver_cash_movements: {
+    payment_id: Generated<string | null>;
     sequence: Generated<number>;
     id: string;
     location_id: string;

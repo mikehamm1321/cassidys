@@ -9,14 +9,25 @@ import {
   type CashMovement,
   type CashSaved,
   type LedgerPost,
+  OrderSnapshotSchema,
+  type OrderEventBody,
 } from '@cassidys/contracts';
-import { cents, subtract, ZERO, type Clock, type IdGen } from '@cassidys/domain';
+import {
+  add,
+  applyOrderEvent,
+  cents,
+  subtract,
+  ZERO,
+  type Clock,
+  type IdGen,
+} from '@cassidys/domain';
 import { projectDriverSettlement, type DriverSettlementEntry } from '@cassidys/payments';
 import { sql, type Transaction } from 'kysely';
 import type { Db } from '../db';
 import type { Database } from '../schema';
 import { LedgerStore } from './ledger';
 import { OutboxQueue } from '../outbox/queue';
+import { OrderStore } from '../orders/store';
 
 export class CashError extends Error {
   constructor(
@@ -29,7 +40,9 @@ export class CashError extends Error {
       | 'SETTLED'
       | 'DRAWER_UNAVAILABLE'
       | 'INSUFFICIENT_CASH'
-      | 'DRIVER_UNAVAILABLE',
+      | 'DRIVER_UNAVAILABLE'
+      | 'ORDER_UNAVAILABLE'
+      | 'AMOUNT_EXCEEDS_DUE',
   ) {
     super(
       {
@@ -42,6 +55,8 @@ export class CashError extends Error {
         DRAWER_UNAVAILABLE: 'Choose an active drawer at this location',
         INSUFFICIENT_CASH: 'The drawer has insufficient recorded cash',
         DRIVER_UNAVAILABLE: 'This driver is not available for a bank issue',
+        ORDER_UNAVAILABLE: 'This order is not available for collection on this shift',
+        AMOUNT_EXCEEDS_DUE: 'The amount exceeds the remaining order balance',
       }[kind],
     );
   }
@@ -152,7 +167,7 @@ export class CashStore {
   }
   async execute(locationId: string, raw: CashCommand, context: Context): Promise<CashSaved> {
     const command = CashCommandSchema.parse(raw);
-    if (command.type !== 'DECLARE_CASH_TIPS' && !context.canManage)
+    if (!['DECLARE_CASH_TIPS', 'CAPTURE_CASH'].includes(command.type) && !context.canManage)
       throw new CashError('FORBIDDEN');
     const hash = createHash('sha256')
       .update(
@@ -163,6 +178,17 @@ export class CashStore {
       )
       .digest('hex');
     return this.db.transaction().execute(async (trx) => {
+      // Global lock order: affected orders, then location, then driver shift.
+      if (command.type === 'CAPTURE_CASH') {
+        const order = await trx
+          .selectFrom('orders')
+          .select('id')
+          .where('location_id', '=', locationId)
+          .where('id', '=', command.orderId)
+          .forUpdate()
+          .executeTakeFirst();
+        if (!order) throw new CashError('NOT_FOUND');
+      }
       const location = await trx
         .selectFrom('locations')
         .select('id')
@@ -198,6 +224,10 @@ export class CashStore {
       let result: CashSaved,
         journalId: string | null = null,
         movement: CashMovement | undefined;
+      let captured: Pick<
+        CashSaved,
+        'paymentId' | 'orderRevision' | 'changeCents' | 'remainingCents'
+      > = {};
       if (command.type === 'CREATE_DRAWER') {
         const exists = await trx
           .selectFrom('cash_drawers')
@@ -247,7 +277,12 @@ export class CashStore {
           .executeTakeFirst();
         if (state?.settled_at) throw new CashError('SETTLED');
         if ((state?.version ?? 0) !== command.expectedVersion) throw new CashError('CONFLICT');
-        if (command.type === 'DECLARE_CASH_TIPS') {
+        if (command.type === 'CAPTURE_CASH') {
+          const capture = await this.capture(trx, locationId, command, context, commandId, now);
+          movement = capture.movement;
+          journalId = capture.journalId;
+          captured = capture.saved;
+        } else if (command.type === 'DECLARE_CASH_TIPS') {
           if (command.amountCents > 0)
             movement = { type: 'CASH_TIPS_DECLARED', amountCents: command.amountCents };
         } else {
@@ -309,7 +344,12 @@ export class CashStore {
             .insertInto('driver_cash_states')
             .values({ shift_id: shift.id, location_id: locationId, version: 0, settled_at: null })
             .execute();
-        result = { commandId, shiftId: shift.id, version: command.expectedVersion + 1 };
+        result = {
+          commandId,
+          shiftId: shift.id,
+          version: command.expectedVersion + 1,
+          ...captured,
+        };
         await trx
           .updateTable('driver_cash_states')
           .set({ version: command.expectedVersion + 1 })
@@ -343,6 +383,7 @@ export class CashStore {
             command_id: commandId,
             payload: JSON.stringify(movement),
             journal_id: journalId,
+            payment_id: movement.type === 'CASH_CAPTURED' ? movement.paymentId : null,
             drawer_id: 'drawerId' in movement ? movement.drawerId : null,
             recorded_at: now,
           })
@@ -363,5 +404,135 @@ export class CashStore {
       });
       return result;
     });
+  }
+  private async capture(
+    trx: Transaction<Database>,
+    locationId: string,
+    command: Extract<CashCommand, { type: 'CAPTURE_CASH' }>,
+    context: Context,
+    commandId: string,
+    now: Date,
+  ) {
+    const row = await trx
+      .selectFrom('orders as o')
+      .innerJoin('order_revisions as r', (join) =>
+        join.onRef('r.order_id', '=', 'o.id').onRef('r.revision', '=', 'o.revision'),
+      )
+      .select('r.snapshot')
+      .where('o.location_id', '=', locationId)
+      .where('o.id', '=', command.orderId)
+      .executeTakeFirst();
+    if (!row) throw new CashError('NOT_FOUND');
+    const order = OrderSnapshotSchema.parse(row.snapshot);
+    if (order.revision !== command.expectedRevision) throw new CashError('CONFLICT');
+    const stop = await trx
+      .selectFrom('delivery_run_stops as s')
+      .innerJoin('delivery_runs as r', 'r.id', 's.run_id')
+      .select(['s.delivered_at', 'r.status'])
+      .where('s.location_id', '=', locationId)
+      .where('s.order_id', '=', order.id)
+      .where('r.shift_id', '=', command.shiftId)
+      .where('s.failed_at', 'is', null)
+      .where('s.resolved_at', 'is', null)
+      .where((eb) => eb.or([eb('s.active', '=', true), eb('s.delivered_at', 'is not', null)]))
+      .executeTakeFirst();
+    if (
+      !stop ||
+      !order.quote.ok ||
+      !['OUT_FOR_DELIVERY', 'DELIVERED'].includes(order.fulfillmentStatus) ||
+      !['UNPAID', 'PARTIALLY_PAID'].includes(order.paymentStatus)
+    )
+      throw new CashError('ORDER_UNAVAILABLE');
+    const sum = await trx
+      .selectFrom('payments')
+      .select(sql<string>`COALESCE(sum(amount_cents),0)::text`.as('captured'))
+      .where('location_id', '=', locationId)
+      .where('order_id', '=', order.id)
+      .executeTakeFirstOrThrow();
+    const previous = cents(Number(sum.captured)),
+      total = cents(order.quote.totalCents),
+      amount = cents(command.amountCents);
+    const due = subtract(total, previous);
+    if (amount > due) throw new CashError('AMOUNT_EXCEEDS_DUE');
+    const paymentId = this.ids.next(),
+      captured = add(previous, amount),
+      remainingCents = subtract(total, captured),
+      changeCents = subtract(cents(command.tenderedCents), amount);
+    const journal = await this.ledger.postInTransaction(
+      trx,
+      locationId,
+      {
+        sourceType: 'CASH_CAPTURED',
+        sourceId: paymentId,
+        reason: 'Confirmed customer cash collected',
+        postings: [
+          { account: { kind: 'DRIVER_CASH', shiftId: command.shiftId }, deltaCents: amount },
+          { account: { kind: 'ORDER_CLEARING' }, deltaCents: subtract(ZERO, amount) },
+        ],
+      },
+      { actor: context.actor, key: `cash:${commandId}` },
+    );
+    const event: OrderEventBody = {
+      type: 'OrderCashCaptured',
+      paymentId,
+      amountCents: amount,
+      capturedCents: captured,
+      totalCents: total,
+    };
+    const state = applyOrderEvent(
+        {
+          channel: order.channel,
+          cart: order.cart,
+          fulfillment: order.fulfillment,
+          fulfillmentStatus: order.fulfillmentStatus,
+          paymentStatus: order.paymentStatus,
+        },
+        event,
+      ),
+      orderRevision = order.revision + 1;
+    await trx
+      .insertInto('payments')
+      .values({
+        id: paymentId,
+        location_id: locationId,
+        order_id: order.id,
+        shift_id: command.shiftId,
+        command_id: commandId,
+        journal_id: journal.transactionId,
+        tender_type: 'CASH',
+        state: 'CAPTURED',
+        amount_cents: amount,
+        tendered_cents: command.tenderedCents,
+        change_cents: changeCents,
+        order_revision: orderRevision,
+        captured_at: now,
+      })
+      .execute();
+    await new OrderStore(this.db, this.clock, this.ids).reviseInTransaction(
+      trx,
+      order.id,
+      order.revision,
+      {
+        snapshot: {
+          ...order,
+          revision: orderRevision,
+          paymentStatus: state.paymentStatus,
+          updatedAt: now.toISOString(),
+        },
+        events: [event],
+        actor: context.actor,
+        occurredAt: now,
+      },
+    );
+    return {
+      movement: {
+        type: 'CASH_CAPTURED' as const,
+        paymentId,
+        orderId: order.id,
+        amountCents: amount,
+      },
+      journalId: journal.transactionId,
+      saved: { paymentId, orderRevision, changeCents, remainingCents },
+    };
   }
 }

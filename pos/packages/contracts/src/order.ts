@@ -246,12 +246,28 @@ export const OrderEditEventSchema = z.discriminatedUnion('type', [
 ]);
 export type OrderEditEvent = z.infer<typeof OrderEditEventSchema>;
 
-/** Every order event body (§8.6 subset for M3-T01; payment and production events come later). */
+/** Internal only: constructed from the hub's confirmed cash payment and current quote. */
+export const OrderCashCapturedSchema = z
+  .object({
+    type: z.literal('OrderCashCaptured'),
+    paymentId: z.uuid(),
+    amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    capturedCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    totalCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  })
+  .strict()
+  .refine(
+    (e) => e.amountCents <= e.capturedCents && e.capturedCents <= e.totalCents,
+    'Capture must fit the confirmed order total',
+  );
+
+/** Every persisted order event body. */
 export const OrderEventBodySchema = z.discriminatedUnion('type', [
   OrderDraftedSchema,
   PromiseEstimatedSchema,
   CustomerAssignedSchema,
   DeliveryZoneResolvedSchema,
+  OrderCashCapturedSchema,
   ...OrderEditEventSchema.options,
   ...OrderLifecycleEventSchema.options,
 ]);

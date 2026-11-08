@@ -27,6 +27,7 @@ import {
   OrderNotFoundError,
   OrderCustomerConflictError,
   OrderDispatchConflictError,
+  OrderPaymentConflictError,
   OrderRevisionConflictError,
   ProductionRoutingError,
   type ListOrdersOptions,
@@ -516,6 +517,8 @@ export class OrderService {
       );
     } catch (error) {
       if (error instanceof OrderCustomerConflictError) throw customerChanged();
+      if (error instanceof OrderPaymentConflictError)
+        throw ApiError.conflict('ORDER_PAYMENT_ADJUSTMENT_REQUIRED', error.message);
       if (error instanceof OrderDispatchConflictError)
         throw ApiError.conflict(
           'ORDER_ASSIGNED_TO_RUN',

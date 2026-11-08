@@ -2,6 +2,7 @@ export {
   OrderNotFoundError,
   OrderCustomerConflictError,
   OrderDispatchConflictError,
+  OrderPaymentConflictError,
   OrderRevisionConflictError,
   OrderStore,
   ordersTopic,

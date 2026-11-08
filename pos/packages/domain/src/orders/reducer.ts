@@ -57,7 +57,7 @@ export interface OrderState {
   fulfillment: Fulfillment;
   cart: Cart;
   fulfillmentStatus: FulfillmentStatus;
-  /** Derived from payments (§8.4); the reducer only reads it. */
+  /** Derived from confirmed internal payment events (§8.4). */
   paymentStatus: PaymentStatus;
 }
 
@@ -95,6 +95,17 @@ export function initialOrderState(event: OrderEventBody): OrderState {
 
 /** Apply one event. Returns a new state; never mutates the input. */
 export function applyOrderEvent(state: OrderState, event: OrderEventBody): OrderState {
+  if (event.type === 'OrderCashCaptured') {
+    if (
+      ['DRAFT', 'CANCELLED', 'COMPLETED'].includes(state.fulfillmentStatus) ||
+      !['UNPAID', 'PARTIALLY_PAID'].includes(state.paymentStatus)
+    )
+      throw new OrderEventError('ORDER_CLOSED', 'This order cannot receive a cash capture');
+    return {
+      ...state,
+      paymentStatus: event.capturedCents === event.totalCents ? 'PAID' : 'PARTIALLY_PAID',
+    };
+  }
   if (event.type === 'OrderDrafted') {
     throw new OrderEventError('ALREADY_DRAFTED', 'This order has already been drafted');
   }
