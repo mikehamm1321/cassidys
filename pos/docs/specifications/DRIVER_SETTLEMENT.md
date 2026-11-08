@@ -53,8 +53,10 @@ CASH_VARIANCE; it does not change sales, drawer counts or retained cash tips.
 The immutable summary retains issued bank, captured cash, actual hand-ins and the
 signed difference. A settled shift cannot receive more deliveries; clock out and
 open a new shift for new work. Ordinary close cannot bypass unpaid delivery work,
-even when no bank was issued. HTTP/UI and confirmed-card-tip payout integration
-remain subsequent slices tracked in PROGRESS. No actual provider is enabled.
+even when no bank was issued. Internal confirmed-card tip attribution and manager
+drawer payouts now support partial/prior allocations, exact source caps, funded
+drawers and immutable earned/paid settlement totals. HTTP/UI remain subsequent
+slices tracked in PROGRESS. No actual provider is enabled.
 
 With a shop-issued $20 bank and $180 customer cash payments (excluding retained
 cash tips), no prior hand-ins or approved adjustments: expected hand-in is $200.

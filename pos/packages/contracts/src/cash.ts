@@ -1,12 +1,29 @@
 import { z } from 'zod';
+const uuid = z.uuid().transform((value) => value.toLowerCase());
 const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const positive = amount.min(1);
 const signed = z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
 const version = z.number().int().nonnegative();
 const reason = z.string().trim().min(1).max(200);
-const shift = { shiftId: z.uuid(), expectedVersion: version };
-const transfer = { ...shift, drawerId: z.uuid(), amountCents: positive, reason };
+const shift = { shiftId: uuid, expectedVersion: version };
+const transfer = { ...shift, drawerId: uuid, amountCents: positive, reason };
+const tipAllocations = z
+  .array(z.object({ tipEntryId: uuid, amountCents: positive }).strict())
+  .min(1)
+  .max(100)
+  .refine(
+    (allocations) => new Set(allocations.map((a) => a.tipEntryId)).size === allocations.length,
+    'Choose each earned tip once',
+  );
 export const CashCommandSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('PAY_CARD_TIPS'),
+      ...shift,
+      drawerId: uuid,
+      allocations: tipAllocations,
+    })
+    .strict(),
   z
     .object({
       type: z.literal('SETTLE'),
@@ -25,7 +42,7 @@ export const CashCommandSchema = z.discriminatedUnion('type', [
     .object({
       type: z.literal('CAPTURE_CASH'),
       ...shift,
-      orderId: z.uuid(),
+      orderId: uuid,
       expectedRevision: version.min(1),
       amountCents: positive,
       tenderedCents: positive,
@@ -35,7 +52,7 @@ export const CashCommandSchema = z.discriminatedUnion('type', [
   z
     .object({
       type: z.literal('CREATE_DRAWER'),
-      drawerId: z.uuid(),
+      drawerId: uuid,
       name: z.string().trim().min(1).max(80),
       openingCents: amount,
     })
@@ -47,10 +64,13 @@ export const CashCommandSchema = z.discriminatedUnion('type', [
 export type CashCommand = z.infer<typeof CashCommandSchema>;
 export const CashMovementSchema = z.discriminatedUnion('type', [
   z
+    .object({ type: z.literal('CARD_TIP_PAID'), drawerId: uuid, allocations: tipAllocations })
+    .strict(),
+  z
     .object({
       type: z.literal('CARD_TIP_EARNED'),
-      paymentId: z.uuid(),
-      orderId: z.uuid(),
+      paymentId: uuid,
+      orderId: uuid,
       amountCents: positive,
     })
     .strict(),
@@ -64,38 +84,36 @@ export const CashMovementSchema = z.discriminatedUnion('type', [
   z
     .object({
       type: z.literal('CASH_CAPTURED'),
-      paymentId: z.uuid(),
-      orderId: z.uuid(),
+      paymentId: uuid,
+      orderId: uuid,
       amountCents: positive,
     })
     .strict(),
-  z.object({ type: z.literal('BANK_ISSUED'), drawerId: z.uuid(), amountCents: positive }).strict(),
-  z
-    .object({ type: z.literal('CASH_HANDED_IN'), drawerId: z.uuid(), amountCents: positive })
-    .strict(),
+  z.object({ type: z.literal('BANK_ISSUED'), drawerId: uuid, amountCents: positive }).strict(),
+  z.object({ type: z.literal('CASH_HANDED_IN'), drawerId: uuid, amountCents: positive }).strict(),
   z.object({ type: z.literal('CASH_TIPS_DECLARED'), amountCents: positive }).strict(),
 ]);
 export type CashMovement = z.infer<typeof CashMovementSchema>;
 export const CashSavedSchema = z
   .object({
-    commandId: z.uuid(),
-    drawerId: z.uuid().optional(),
-    shiftId: z.uuid().optional(),
+    commandId: uuid,
+    drawerId: uuid.optional(),
+    shiftId: uuid.optional(),
     version: version.optional(),
-    paymentId: z.uuid().optional(),
+    paymentId: uuid.optional(),
     orderRevision: version.min(1).optional(),
     changeCents: amount.optional(),
     remainingCents: amount.optional(),
-    settlementId: z.uuid().optional(),
+    settlementId: uuid.optional(),
   })
   .strict();
 export type CashSaved = z.infer<typeof CashSavedSchema>;
 export const CashSettlementSchema = z
   .object({
-    id: z.uuid(),
-    shiftId: z.uuid(),
-    driverId: z.uuid(),
-    approvedBy: z.uuid(),
+    id: uuid,
+    shiftId: uuid,
+    driverId: uuid,
+    approvedBy: uuid,
     settledAt: z.iso.datetime({ offset: true }),
     bankIssuedCents: amount,
     cashCapturedCents: amount,
@@ -116,12 +134,12 @@ export const CashProjectionSchema = z.object({
   declaredCashTipsCents: amount,
   countedCashCents: amount.nullable(),
   varianceCents: signed.nullable(),
-  drawerChanges: z.array(z.object({ drawerId: z.uuid(), deltaCents: signed })),
-  unpaidCardTips: z.array(z.object({ tipEntryId: z.uuid(), remainingCents: positive })),
+  drawerChanges: z.array(z.object({ drawerId: uuid, deltaCents: signed })),
+  unpaidCardTips: z.array(z.object({ tipEntryId: uuid, remainingCents: positive })),
 });
 export const DriverCashSchema = z.object({
-  shiftId: z.uuid(),
-  driverId: z.uuid(),
+  shiftId: uuid,
+  driverId: uuid,
   version,
   status: z.enum(['UNSTARTED', 'OPEN', 'SETTLED']),
   shiftStatus: z.enum(['OPEN', 'CLOSED']),
@@ -130,5 +148,5 @@ export const DriverCashSchema = z.object({
 });
 export type DriverCash = z.infer<typeof DriverCashSchema>;
 export const CashDrawersSchema = z.array(
-  z.object({ id: z.uuid(), name: z.string(), active: z.boolean(), balanceCents: signed }),
+  z.object({ id: uuid, name: z.string(), active: z.boolean(), balanceCents: signed }),
 );

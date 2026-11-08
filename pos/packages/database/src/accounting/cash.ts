@@ -29,6 +29,7 @@ import { LedgerStore } from './ledger';
 import { OutboxQueue } from '../outbox/queue';
 import { OrderStore } from '../orders/store';
 import { settleDriverCash } from './settlement';
+import { payDriverCardTips } from './tip-payout';
 
 import { CashError } from './cash-errors';
 export { CashError } from './cash-errors';
@@ -191,12 +192,23 @@ export class CashStore {
         throw new CashError('FORBIDDEN');
       const prior = await trx
         .selectFrom('money_commands')
-        .select(['command_hash', 'result'])
+        .select(['command_hash', 'request', 'actor_id', 'device_id', 'result'])
         .where('location_id', '=', locationId)
         .where('command_key', '=', context.key)
         .executeTakeFirst();
       if (prior) {
-        if (prior.command_hash !== hash) throw new CashError('KEY_REUSED');
+        if (prior.command_hash !== hash) {
+          // Pre-canonicalization receipts retain UUID casing. Compare their parsed
+          // intent and original actor without mutating immutable historical facts.
+          const previous = CashCommandSchema.safeParse(prior.request);
+          if (
+            !previous.success ||
+            prior.actor_id !== context.actor.employeeId ||
+            prior.device_id !== context.actor.deviceId ||
+            JSON.stringify(previous.data) !== JSON.stringify(command)
+          )
+            throw new CashError('KEY_REUSED');
+        }
         return CashSavedSchema.parse(prior.result);
       }
       const commandId = this.ids.next(),
@@ -269,6 +281,19 @@ export class CashStore {
           movement = settlement.movement;
           journalId = settlement.journalId;
           captured = { settlementId: settlement.settlementId };
+        } else if (command.type === 'PAY_CARD_TIPS') {
+          const payout = await payDriverCardTips(
+            trx,
+            this.ledger,
+            locationId,
+            command,
+            commandId,
+            shift.employee_id,
+            context.actor,
+            await this.entries(trx, locationId, shift.id),
+          );
+          movement = payout.movement;
+          journalId = payout.journalId;
         } else if (command.type === 'CAPTURE_CASH') {
           const capture = await this.capture(trx, locationId, command, context, commandId, now);
           movement = capture.movement;

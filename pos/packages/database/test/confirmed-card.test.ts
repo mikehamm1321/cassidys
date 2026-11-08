@@ -77,7 +77,7 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
     );
     return { id, shiftId };
   }
-  async function fixture() {
+  async function fixture(totalCents = 10000) {
     const orderId = systemIdGen.next();
     const snapshot: OrderSnapshot = {
       id: orderId,
@@ -103,11 +103,11 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
         adjustments: [],
         fees: [],
         taxes: [],
-        subtotalCents: 10000,
+        subtotalCents: totalCents,
         discountCents: 0,
         feeCents: 0,
         taxCents: 0,
-        totalCents: 10000,
+        totalCents,
         explanation: [],
         complimentary: [],
         suggestions: [],
@@ -133,12 +133,311 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
       expectedRevision: 1,
       providerAccountId: 'synthetic-account',
       providerRef: systemIdGen.next(),
-      amountCents: 10000,
+      amountCents: totalCents,
       tipCents: 3500,
       capturedAt: clock.now().toISOString(),
     };
     return { orderId, fact };
   }
+  it('pays full captured tips separately, allocates partial retries once and settles the owner example to the cent', async () => {
+    const card = await fixture(),
+      sale = await fixture(18000),
+      d = await driver(),
+      runId = systemIdGen.next(),
+      drawerId = systemIdGen.next(),
+      emptyDrawer = systemIdGen.next();
+    const context = (key: string = systemIdGen.next()) => ({ actor, key, canManage: true });
+    await cash.execute(
+      location,
+      { type: 'CREATE_DRAWER', drawerId, name: 'Payout drawer', openingCents: 10000 },
+      context(),
+    );
+    await cash.execute(
+      location,
+      {
+        type: 'CREATE_DRAWER',
+        drawerId: emptyDrawer,
+        name: 'Empty payout drawer',
+        openingCents: 0,
+      },
+      context(),
+    );
+    await cash.execute(
+      location,
+      {
+        type: 'ISSUE_BANK',
+        shiftId: d.shiftId,
+        expectedVersion: 0,
+        drawerId,
+        amountCents: 2000,
+        reason: 'Actual starting bank',
+      },
+      context(),
+    );
+    await cards.record(location, card.fact, { actor });
+    await run({
+      type: 'DEPART',
+      runId,
+      shiftId: d.shiftId,
+      expectedShiftVersion: 1,
+      stops: [
+        { orderId: card.orderId, expectedRevision: 2 },
+        { orderId: sale.orderId, expectedRevision: 1 },
+      ],
+    });
+    await run({
+      type: 'DELIVER',
+      runId,
+      expectedVersion: 1,
+      orderId: card.orderId,
+      expectedRevision: 3,
+    });
+    await run({
+      type: 'DELIVER',
+      runId,
+      expectedVersion: 2,
+      orderId: sale.orderId,
+      expectedRevision: 2,
+    });
+    await run({ type: 'RETURN', runId, expectedVersion: 3 });
+    await cash.execute(
+      location,
+      {
+        type: 'CAPTURE_CASH',
+        shiftId: d.shiftId,
+        expectedVersion: 2,
+        orderId: sale.orderId,
+        expectedRevision: 3,
+        amountCents: 18000,
+        tenderedCents: 20000,
+      },
+      context(),
+    );
+    await cash.execute(
+      location,
+      { type: 'DECLARE_CASH_TIPS', shiftId: d.shiftId, expectedVersion: 3, amountCents: 1200 },
+      { ...context(), actor: { ...actor, employeeId: d.id }, canManage: false },
+    );
+    await cash.execute(
+      location,
+      {
+        type: 'HAND_IN',
+        shiftId: d.shiftId,
+        expectedVersion: 4,
+        drawerId,
+        amountCents: 19500,
+        reason: 'Counted cash received',
+      },
+      context(),
+    );
+    const tipEntryId = (await cash.get(location, d.shiftId))!.projection.unpaidCardTips[0]!
+      .tipEntryId;
+    const payout = {
+      type: 'PAY_CARD_TIPS' as const,
+      shiftId: d.shiftId,
+      expectedVersion: 5,
+      drawerId,
+      allocations: [{ tipEntryId: tipEntryId.toUpperCase(), amountCents: 1000 }],
+    };
+    await expect(
+      cash.execute(location, payout, { ...context('pay-tip'), canManage: false }),
+    ).rejects.toMatchObject({ kind: 'FORBIDDEN' });
+    const [first, retry] = await Promise.all([
+      cash.execute(location, payout, context('pay-tip')),
+      cash.execute(location, payout, context('pay-tip')),
+    ]);
+    expect(first).toEqual(retry);
+    await expect(
+      cash.execute(location, payout, { ...context('pay-tip'), canManage: false }),
+    ).rejects.toMatchObject({ kind: 'FORBIDDEN' });
+    expect(await cash.get(location, d.shiftId)).toMatchObject({
+      version: 6,
+      projection: { cashBalanceCents: 500, cardTipsOwedCents: 2500, declaredCashTipsCents: 1200 },
+    });
+    await expect(
+      cash.execute(
+        location,
+        { ...payout, allocations: [{ tipEntryId, amountCents: 1001 }] },
+        context('pay-tip'),
+      ),
+    ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
+    await expect(
+      cash.execute(
+        location,
+        { ...payout, expectedVersion: 6, allocations: [{ tipEntryId, amountCents: 2501 }] },
+        context(),
+      ),
+    ).rejects.toMatchObject({ kind: 'TIP_ALLOCATION_INVALID' });
+    await expect(
+      cash.execute(location, { ...payout, expectedVersion: 6, drawerId: emptyDrawer }, context()),
+    ).rejects.toMatchObject({ kind: 'INSUFFICIENT_CASH' });
+    await expect(
+      cash.execute(
+        location,
+        {
+          ...payout,
+          expectedVersion: 6,
+          allocations: [{ tipEntryId: systemIdGen.next(), amountCents: 1 }],
+        },
+        context(),
+      ),
+    ).rejects.toMatchObject({ kind: 'TIP_ALLOCATION_INVALID' });
+    const finalPayout = {
+      ...payout,
+      expectedVersion: 6,
+      allocations: [{ tipEntryId, amountCents: 2500 }],
+    };
+    const before = await cash.get(location, d.shiftId),
+      balances = await new LedgerStore(db, clock, systemIdGen).balances(location);
+    const original = OutboxQueue.enqueue.bind(OutboxQueue),
+      spy = vi.spyOn(OutboxQueue, 'enqueue').mockImplementation(async (trx, input) => {
+        if (input.eventType === 'cash.changed') throw new Error('Payout notification failed');
+        return original(trx, input);
+      });
+    try {
+      await expect(cash.execute(location, finalPayout, context('final-tip'))).rejects.toThrow(
+        'Payout notification failed',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await cash.get(location, d.shiftId)).toEqual(before);
+    expect(await new LedgerStore(db, clock, systemIdGen).balances(location)).toEqual(balances);
+    expect(
+      await db
+        .selectFrom('driver_tip_allocations')
+        .selectAll()
+        .where('shift_id', '=', d.shiftId)
+        .execute(),
+    ).toHaveLength(1);
+    const final = await cash.execute(location, finalPayout, context('final-tip'));
+    await cash.execute(
+      location,
+      {
+        type: 'SETTLE',
+        shiftId: d.shiftId.toUpperCase(),
+        expectedVersion: 7,
+        expectedBalanceCents: 500,
+        receiptsReceived: true,
+        allCashReceived: true,
+        varianceReason: 'Manager accepted five-dollar counted shortage',
+      },
+      context(),
+    );
+    expect(await cash.get(location, d.shiftId)).toMatchObject({
+      status: 'SETTLED',
+      version: 8,
+      projection: { cashBalanceCents: 0, cardTipsOwedCents: 0, declaredCashTipsCents: 1200 },
+      settlement: {
+        bankIssuedCents: 2000,
+        cashCapturedCents: 18000,
+        cashHandedInCents: 19500,
+        cardTipsEarnedCents: 3500,
+        cardTipsPaidCents: 3500,
+        declaredCashTipsCents: 1200,
+        varianceCents: -500,
+      },
+    });
+    expect((await cash.drawers(location)).find((d) => d.id === drawerId)?.balanceCents).toBe(24000);
+    expect(await cash.execute(location, finalPayout, context('final-tip'))).toEqual(final);
+    await expect(
+      db.deleteFrom('driver_tip_allocations').where('shift_id', '=', d.shiftId).execute(),
+    ).rejects.toThrow();
+    expect(await orders.get(sale.orderId)).toMatchObject({
+      paymentStatus: 'PAID',
+      quote: { totalCents: 18000 },
+    });
+  });
+  it('rejects a structurally balanced journal that overallocates a captured tip at the database boundary', async () => {
+    const f = await fixture(),
+      d = await driver(),
+      runId = systemIdGen.next(),
+      drawerId = systemIdGen.next();
+    await cards.record(location, f.fact, { actor });
+    await run({
+      type: 'DEPART',
+      runId,
+      shiftId: d.shiftId,
+      expectedShiftVersion: 1,
+      stops: [{ orderId: f.orderId, expectedRevision: 2 }],
+    });
+    await run({
+      type: 'DELIVER',
+      runId,
+      expectedVersion: 1,
+      orderId: f.orderId,
+      expectedRevision: 3,
+    });
+    await cash.execute(
+      location,
+      { type: 'CREATE_DRAWER', drawerId, name: drawerId, openingCents: 10000 },
+      { actor, key: drawerId, canManage: true },
+    );
+    const tipEntryId = (await cash.get(location, d.shiftId))!.projection.unpaidCardTips[0]!
+      .tipEntryId;
+    await expect(
+      db.transaction().execute(async (trx) => {
+        const commandId = systemIdGen.next(),
+          allocations = [{ tipEntryId, amountCents: 3501 }];
+        const journal = await new LedgerStore(db, clock, systemIdGen).postInTransaction(
+          trx,
+          location,
+          {
+            sourceType: 'CARD_TIP_PAID',
+            sourceId: commandId,
+            reason: 'Synthetic overallocated payout',
+            postings: [
+              { account: { kind: 'DRIVER_TIPS_PAYABLE', shiftId: d.shiftId }, deltaCents: 3501 },
+              { account: { kind: 'DRAWER_CASH', drawerId }, deltaCents: -3501 },
+            ],
+          },
+          { actor, key: commandId },
+        );
+        await trx
+          .insertInto('money_commands')
+          .values({
+            id: commandId,
+            location_id: location,
+            shift_id: d.shiftId,
+            command_key: commandId,
+            command_hash: '0'.repeat(64),
+            type: 'PAY_CARD_TIPS',
+            request: JSON.stringify({
+              type: 'PAY_CARD_TIPS',
+              shiftId: d.shiftId,
+              expectedVersion: 1,
+              drawerId,
+              allocations,
+            }),
+            result: '{}',
+            actor_id: actor.employeeId,
+            device_id: actor.deviceId,
+            recorded_at: clock.now(),
+          })
+          .execute();
+        await trx
+          .insertInto('driver_cash_movements')
+          .values({
+            id: systemIdGen.next(),
+            location_id: location,
+            shift_id: d.shiftId,
+            driver_id: d.id,
+            command_id: commandId,
+            journal_id: journal.transactionId,
+            drawer_id: drawerId,
+            payment_id: null,
+            payload: JSON.stringify({ type: 'CARD_TIP_PAID', drawerId, allocations }),
+            recorded_at: clock.now(),
+          })
+          .execute();
+      }),
+    ).rejects.toThrow('Payout must match its command and unpaid earned tips');
+    expect(await cash.get(location, d.shiftId)).toMatchObject({
+      version: 1,
+      projection: { cardTipsOwedCents: 3500 },
+    });
+    expect((await cash.drawers(location)).find((d) => d.id === drawerId)?.balanceCents).toBe(10000);
+  });
   it('holds tips before driver assignment, then attributes them once to successful delivery', async () => {
     const f = await fixture(),
       d = await driver();

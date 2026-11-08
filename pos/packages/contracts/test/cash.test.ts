@@ -1,6 +1,45 @@
 import { expect, it } from 'vitest';
 import { CashCommandSchema } from '../src/cash';
 const id = '00000000-0000-4000-8000-000000000001';
+it('validates payout allocations and canonical UUID identities without exposing an earned-tip command', () => {
+  const uuid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const command = {
+    type: 'PAY_CARD_TIPS',
+    shiftId: uuid.toUpperCase(),
+    expectedVersion: 1,
+    drawerId: uuid.toUpperCase(),
+    allocations: [{ tipEntryId: uuid.toUpperCase(), amountCents: 1000 }],
+  };
+  expect(CashCommandSchema.parse(command)).toMatchObject({
+    shiftId: uuid,
+    drawerId: uuid,
+    allocations: [{ tipEntryId: uuid, amountCents: 1000 }],
+  });
+  for (const allocations of [
+    [],
+    [{ tipEntryId: uuid, amountCents: 0 }],
+    [{ tipEntryId: uuid, amountCents: 1.1 }],
+    [
+      { tipEntryId: uuid, amountCents: 1 },
+      { tipEntryId: uuid.toUpperCase(), amountCents: 1 },
+    ],
+  ])
+    expect(CashCommandSchema.safeParse({ ...command, allocations }).success).toBe(false);
+  expect(
+    CashCommandSchema.safeParse({ type: 'CARD_TIP_EARNED', shiftId: uuid, amountCents: 1000 })
+      .success,
+  ).toBe(false);
+  expect(
+    CashCommandSchema.parse({
+      type: 'SETTLE',
+      shiftId: uuid.toUpperCase(),
+      expectedVersion: 1,
+      expectedBalanceCents: 0,
+      receiptsReceived: true,
+      allCashReceived: true,
+    }),
+  ).toMatchObject({ shiftId: uuid });
+});
 it('requires explicit receipt and cash handoff confirmation before settlement', () => {
   const command = {
     type: 'SETTLE',

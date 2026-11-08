@@ -14,7 +14,8 @@ export class CashError extends Error {
       | 'AMOUNT_EXCEEDS_DUE'
       | 'ACTIVE_RUN'
       | 'UNPAID_ORDERS'
-      | 'TIPS_OWED',
+      | 'TIPS_OWED'
+      | 'TIP_ALLOCATION_INVALID',
   ) {
     super(
       {
@@ -32,6 +33,8 @@ export class CashError extends Error {
         ACTIVE_RUN: 'Return all delivery runs before settlement',
         UNPAID_ORDERS: 'Collect payment for delivered orders before settlement',
         TIPS_OWED: 'Pay the outstanding captured card tips before settlement',
+        TIP_ALLOCATION_INVALID:
+          'Choose unpaid captured tips and amounts within their remaining balances',
       }[kind],
     );
   }

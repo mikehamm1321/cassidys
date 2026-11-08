@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { systemIdGen } from '@cassidys/domain';
 import type { CashCommand } from '@cassidys/contracts';
 import { ensureTestDatabase, fakeClock, testDatabaseBaseUrl } from '@cassidys/testing';
@@ -74,6 +75,52 @@ describe.skipIf(!base)('authorized driver cash movements', () => {
     await db.destroy();
   });
   let shiftId: string;
+  it('replays legacy uppercase UUID receipts after canonicalization without accepting changed content or actors', async () => {
+    const command = {
+      type: 'CREATE_DRAWER' as const,
+      drawerId: systemIdGen.next().toUpperCase(),
+      name: 'Legacy empty drawer',
+      openingCents: 0,
+    };
+    const key = systemIdGen.next(),
+      id = systemIdGen.next();
+    const result = { commandId: id, drawerId: command.drawerId };
+    await db
+      .insertInto('money_commands')
+      .values({
+        id,
+        location_id: location,
+        shift_id: null,
+        command_key: key,
+        command_hash: createHash('sha256')
+          .update(
+            JSON.stringify({ command, actor: { employeeId: manager, deviceId: actor.deviceId } }),
+          )
+          .digest('hex'),
+        type: command.type,
+        request: JSON.stringify(command),
+        result: JSON.stringify(result),
+        actor_id: manager,
+        device_id: actor.deviceId,
+        recorded_at: clock.now(),
+      })
+      .execute();
+    expect(await run(command, key)).toEqual({
+      ...result,
+      drawerId: command.drawerId.toLowerCase(),
+    });
+    await expect(run({ ...command, openingCents: 1 }, key)).rejects.toMatchObject({
+      kind: 'KEY_REUSED',
+    });
+    await expect(run(command, key, true, coworker)).rejects.toMatchObject({ kind: 'KEY_REUSED' });
+    await expect(
+      cash.execute(location, command, {
+        key,
+        actor: { ...actor, deviceId: systemIdGen.next() },
+        canManage: true,
+      }),
+    ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
+  });
   it('requires manager drawer setup and records zero as a count without inventing a posting', async () => {
     const command = {
       type: 'CREATE_DRAWER' as const,
@@ -545,6 +592,43 @@ describe.skipIf(!base)('authorized driver cash movements', () => {
           .execute();
       }),
     ).rejects.toThrow('Settled cash history cannot receive new movements');
+  });
+  it('records an accepted overage with the opposite variance sign and retains the physical drawer cash', async () => {
+    const id = await openShift(driver);
+    const before = (await cash.drawers(location)).find((d) => d.id === drawerId)!.balanceCents;
+    await run({
+      type: 'ISSUE_BANK',
+      shiftId: id,
+      expectedVersion: 0,
+      drawerId,
+      amountCents: 100,
+      reason: 'Actual bank',
+    });
+    await run({
+      type: 'HAND_IN',
+      shiftId: id,
+      expectedVersion: 1,
+      drawerId,
+      amountCents: 150,
+      reason: 'Actual counted cash',
+    });
+    await run({
+      type: 'SETTLE',
+      shiftId: id,
+      expectedVersion: 2,
+      expectedBalanceCents: -50,
+      receiptsReceived: true,
+      allCashReceived: true,
+      varianceReason: 'Manager accepted fifty-cent overage',
+    });
+    expect(await cash.get(location, id)).toMatchObject({
+      status: 'SETTLED',
+      projection: { cashBalanceCents: 0 },
+      settlement: { bankIssuedCents: 100, cashHandedInCents: 150, varianceCents: 50 },
+    });
+    expect((await cash.drawers(location)).find((d) => d.id === drawerId)?.balanceCents).toBe(
+      before + 50,
+    );
   });
   it('cannot silently reopen an already-settled cash state', async () => {
     await expect(

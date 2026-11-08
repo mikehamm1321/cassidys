@@ -99,7 +99,8 @@ The remainder below describes integration requirements for T10b2/T10b3:
   manager and driver, pending payments and unresolved exceptions. It must not
   erase a shortage, automatically deduct wages/tips, or mark unpaid tips paid.
   T10b2c1 implements cash discrepancy disposition and close guards internally;
-  HTTP/UI and captured-card-tip payout remain the next integration slices.
+  T10b2c2 adds confirmed-card tip attribution and source-capped manager payouts;
+  HTTP/UI remain the next integration slices.
 
 ## Prepared code limits
 

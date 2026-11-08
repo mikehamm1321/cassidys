@@ -64,11 +64,16 @@ remain visible to the future provider reconciliation workflow. Do not modify a
 settled history. Every attribution transfers liability from TIPS_HELD to
 DRIVER_TIPS_PAYABLE and records a source-linked immutable cash history entry.
 
-T10b2c2b next: manager payout selects earned-tip entries and positive allocated cents, validates
+T10b2c2b implemented internally: manager payout selects earned-tip entries and positive allocated cents, validates
 remaining liability and available drawer cash under the shared location/shift
 lock, and posts DRIVER_TIPS_PAYABLE against DRAWER_CASH. Partial/prior payouts
 remain supported. The physical payout confirmation, allocations, receipt and
 notification commit together. No fees or shortage offsets reduce the tip.
+Immutable normalized allocation rows and deferred database checks prevent overpaying
+an earned source, adding allocations later, or settling while tips remain owed.
+Settlement summaries retain actual earned and paid totals. Existing uppercase-ID
+receipts replay through canonical request comparison with the original actor/device;
+changed amounts or actors still fail. HTTP/UI remain the next integration slices.
 
 Actual bank issuance, captured customer cash, manager cash receipt and card-tip
 payout are distinct audited facts. The initial bank recommendation is2000 cents,

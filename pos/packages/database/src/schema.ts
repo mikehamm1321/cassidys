@@ -425,6 +425,13 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  driver_tip_allocations: {
+    location_id: string;
+    shift_id: string;
+    payout_entry_id: string;
+    tip_entry_id: string;
+    amount_cents: number;
+  };
   driver_settlements: {
     id: string;
     location_id: string;
