@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { OrderEditEvent, OrderSnapshot } from '@cassidys/contracts';
-import { OrderEventError } from '@cassidys/domain';
-import { memoryOutbox } from '../../src/outbox';
+import { OrderEventError, applyOrderEvents, initialOrderState } from '@cassidys/domain';
+import { memoryOutbox, createDrainer } from '../../src/outbox';
 import type { OutboxStore } from '../../src/outbox/types';
 import { createOrderClient, deliver, localFromSnapshot } from '../../src/sync';
 import { DOWN, FakeHub, ORDER_ID, draftSnapshot, envelope } from '../fake-hub';
@@ -26,6 +26,52 @@ afterEach(() => {
 });
 
 describe('order client (M3-T13): hub first, queue when it is away', () => {
+  it('keeps an offline pickup change through a later note edit and ordered drain', async () => {
+    hub.on('POST', REVISE, DOWN).install();
+    const initial = {
+      ...snapshotAt(1),
+      fulfillment: { type: 'DELIVERY' as const, deliveryZoneId: 'zone_a' },
+    };
+    const client = createOrderClient(store);
+    const pickup = await client.apply(localFromSnapshot(initial), [
+      { type: 'FulfillmentSet', fulfillment: { type: 'PICKUP' } },
+    ]);
+    expect(pickup.kind).toBe('queued');
+    expect(pickup.order.fulfillment).toEqual({ type: 'PICKUP' });
+    const noted = await client.apply(pickup.order, [
+      {
+        type: 'FulfillmentSet',
+        fulfillment: { ...pickup.order.fulfillment, note: 'Pickup at side counter' },
+      },
+    ]);
+    expect(noted.order.queued).toBe(2);
+    const entries = await store.list();
+    let snapshot = initial as OrderSnapshot;
+    hub.on('POST', REVISE, (call) => {
+      const body = call.body as { events: OrderEditEvent[]; expectedRevision: number };
+      expect(body.expectedRevision).toBe(snapshot.revision);
+      const state = applyOrderEvents(
+        initialOrderState({
+          type: 'OrderDrafted',
+          channel: snapshot.channel,
+          fulfillment: snapshot.fulfillment,
+          cart: snapshot.cart,
+        }),
+        body.events,
+      );
+      snapshot = { ...snapshot, fulfillment: state.fulfillment, revision: snapshot.revision + 1 };
+      return { status: 200, body: snapshot };
+    });
+    expect((await createDrainer(store, deliver)()).sent).toHaveLength(2);
+    expect(snapshot.fulfillment).toEqual({ type: 'PICKUP', note: 'Pickup at side counter' });
+    expect(
+      hub
+        .callsTo('POST', REVISE)
+        .slice(-2)
+        .map((call) => call.headers['idempotency-key']),
+    ).toEqual(entries.map((entry) => entry.idempotencyKey));
+    expect(await store.count()).toBe(0);
+  });
   it('queues customer selection without inventing profile data and clears pending state only on hub confirmation', async () => {
     hub.on('POST', REVISE, DOWN).install();
     const original = localFromSnapshot(snapshotAt(1));

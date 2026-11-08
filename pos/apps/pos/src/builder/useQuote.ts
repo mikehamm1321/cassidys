@@ -13,6 +13,8 @@ export interface QuoteState {
   readonly errors: readonly string[];
   /** The hub did not answer the latest quote: nothing wrong with the pizza, no price yet (M3-T13). */
   readonly hubAway: boolean;
+  /** Only eligibility/minimum errors: the meal can be saved in an incomplete delivery draft. */
+  readonly deliveryIncomplete: boolean;
 }
 
 /**
@@ -30,6 +32,7 @@ export function useQuote(
     ok: null,
     errors: [],
     hubAway: false,
+    deliveryIncomplete: false,
   });
   const sequence = useRef(0);
   const quoteRef = useRef(quote);
@@ -48,7 +51,8 @@ export function useQuote(
       };
       quoteRef.current(JSON.parse(key) as CartLine).then(
         (result) => {
-          if (result.ok) settle({ ok: result, errors: [], hubAway: false });
+          if (result.ok)
+            settle({ ok: result, errors: [], hubAway: false, deliveryIncomplete: false });
           else
             setState((prev) =>
               sequence.current === mine
@@ -57,6 +61,13 @@ export function useQuote(
                     ok: prev.ok,
                     errors: result.errors.map((e) => e.message),
                     hubAway: false,
+                    deliveryIncomplete:
+                      result.errors.length > 0 &&
+                      result.errors.every((error) =>
+                        ['OUT_OF_ZONE', 'DELIVERY_UNRESOLVED', 'BELOW_DELIVERY_MINIMUM'].includes(
+                          error.code,
+                        ),
+                      ),
                   }
                 : prev,
             );
@@ -65,7 +76,7 @@ export function useQuote(
           if (isHubAway(reason)) {
             setState((prev) =>
               sequence.current === mine
-                ? { pending: false, ok: null, errors: [], hubAway: true }
+                ? { pending: false, ok: null, errors: [], hubAway: true, deliveryIncomplete: false }
                 : prev,
             );
             return;
@@ -78,6 +89,7 @@ export function useQuote(
                   ok: prev.ok,
                   errors: [`Could not price this pizza (${detail}).`],
                   hubAway: false,
+                  deliveryIncomplete: false,
                 }
               : prev,
           );

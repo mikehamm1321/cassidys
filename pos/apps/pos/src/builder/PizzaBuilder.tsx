@@ -59,6 +59,7 @@ export interface PizzaBuilderProps {
   initialQuantity?: number;
   /** Priced by the caller through the hub (POST /v1/orders/quote with a one-line cart); the builder only displays it. */
   quote: (line: CartLine) => Promise<QuoteResult>;
+  allowIncompleteDelivery?: boolean;
   onDone: (line: CartLine) => void;
   onCancel: () => void;
 }
@@ -78,6 +79,7 @@ export function PizzaBuilder({
   initial,
   initialQuantity = 1,
   quote,
+  allowIncompleteDelivery = false,
   onDone,
   onCancel,
 }: PizzaBuilderProps) {
@@ -98,8 +100,10 @@ export function PizzaBuilder({
   );
   const priced = useQuote(line, quote);
   // With the hub away the pizza goes on the ticket unpriced and is priced on replay (M3-T13).
+  const deferredDelivery = allowIncompleteDelivery && priced.deliveryIncomplete;
   const canDone =
-    !priced.pending && priced.errors.length === 0 && (priced.ok !== null || priced.hubAway);
+    !priced.pending &&
+    (deferredDelivery || (priced.errors.length === 0 && (priced.ok !== null || priced.hubAway)));
 
   const [sheetFor, setSheetFor] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -313,6 +317,12 @@ export function PizzaBuilder({
 
       <aside className="pb-side">
         <PricePanel quote={priced} quantity={state.quantity} />
+        {deferredDelivery && !priced.pending && (
+          <p role="status">
+            Done adds this pizza to the draft without a price. Delivery must be resolved before
+            sending the order.
+          </p>
+        )}
         <div className="pb-qty" role="group" aria-label="Quantity">
           <Button
             aria-label="Fewer"

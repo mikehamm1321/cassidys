@@ -169,6 +169,92 @@ function renderEntry(extra: Partial<React.ComponentProps<typeof OrderEntryScreen
 }
 
 describe('customer attachment on the order screen', () => {
+  it('preserves a newly opened note when an older pickup response finishes', async () => {
+    orders.snapshot = { ...orders.snapshot, fulfillment: { type: 'DELIVERY' } };
+    orders.install();
+    const client = createOrderClient(outbox);
+    let resolve!: (result: Awaited<ReturnType<typeof client.apply>>) => void;
+    client.apply = () =>
+      new Promise((complete) => {
+        resolve = complete;
+      });
+    const view = renderEntry({
+      client,
+      customerAccess: { employeeId: 'owner', deviceId: 'terminal', canEdit: true },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Delivery details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change to pickup' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Order note' }));
+    fireEvent.change(screen.getByLabelText('Note for the kitchen or the counter'), {
+      target: { value: 'Unsaved note' },
+    });
+    resolve({
+      kind: 'confirmed',
+      order: localFromSnapshot({
+        ...orders.snapshot,
+        revision: 2,
+        fulfillment: { type: 'PICKUP' },
+      }),
+    });
+    await waitFor(() => {
+      expect(view.onOrderChanged).toHaveBeenCalled();
+    });
+    expect(screen.getByRole('dialog', { name: 'Order note' })).toBeTruthy();
+    expect(screen.getByDisplayValue('Unsaved note')).toBeTruthy();
+  });
+
+  it('rechecks delivery and changes to pickup through revisioned events, preserving time and notes', async () => {
+    orders.snapshot = {
+      ...orders.snapshot,
+      fulfillment: {
+        type: 'DELIVERY',
+        deliveryZoneId: 'zone_a',
+        scheduledAt: '2026-11-10T20:00:00Z',
+        note: 'Call first',
+      },
+    };
+    orders.install();
+    renderEntry({ customerAccess: { employeeId: 'owner', deviceId: 'terminal', canEdit: true } });
+    fireEvent.click(screen.getByRole('button', { name: 'Delivery details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check address again' }));
+    await waitFor(() => {
+      expect(hub.callsTo('POST', REVISE)).toHaveLength(1);
+    });
+    expect(hub.callsTo('POST', REVISE)[0]?.body).toMatchObject({
+      expectedRevision: 1,
+      events: [
+        {
+          type: 'FulfillmentSet',
+          fulfillment: {
+            type: 'DELIVERY',
+            scheduledAt: '2026-11-10T20:00:00Z',
+            note: 'Call first',
+          },
+        },
+      ],
+    });
+    expect(JSON.stringify(hub.callsTo('POST', REVISE)[0]?.body)).not.toContain('zone_a');
+    await waitFor(() => {
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name: 'Change to pickup' }).disabled,
+      ).toBe(false);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Change to pickup' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(hub.callsTo('POST', REVISE)[1]?.body).toMatchObject({
+      expectedRevision: 2,
+      events: [
+        {
+          type: 'FulfillmentSet',
+          fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-10T20:00:00Z', note: 'Call first' },
+        },
+      ],
+    });
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+  });
   it('shows a hub pricing problem without totals or a working submit shortcut', async () => {
     orders.snapshot = {
       ...orders.snapshot,

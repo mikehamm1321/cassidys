@@ -19,6 +19,7 @@ import { OptionsSheet } from './OptionsSheet';
 import { OverrideSheet, overridable } from './OverrideSheet';
 import { ReasonSheet } from './ReasonSheet';
 import { Ticket } from './Ticket';
+import { DeliverySheet } from './DeliverySheet';
 import { CustomerSheet } from '../customers/CustomerSheet';
 import { OrderHistorySheet } from '../customers/OrderHistorySheet';
 import { menuView, priceRange } from './menuView';
@@ -56,6 +57,7 @@ type SheetState =
   | { kind: 'note' }
   | { kind: 'customer' }
   | { kind: 'history' }
+  | { kind: 'delivery' }
   | null;
 
 /** A hub refusal a manager can lift: the PIN sheet, then the same call again with the approval. */
@@ -451,6 +453,13 @@ export function OrderEntryScreen({
         onSend={() => {
           void send();
         }}
+        onDelivery={
+          customerAccess
+            ? () => {
+                setSheet({ kind: 'delivery' });
+              }
+            : undefined
+        }
         onHistory={
           customerAccess && order.snapshot?.customer
             ? () => {
@@ -465,6 +474,31 @@ export function OrderEntryScreen({
         }}
       />
 
+      {sheet?.kind === 'delivery' && customerAccess && (
+        <DeliverySheet
+          order={order}
+          busy={busy}
+          onClose={() => {
+            setSheet(null);
+          }}
+          onCustomer={() => {
+            setSheet({ kind: 'customer' });
+          }}
+          onRecheck={() => {
+            const { deliveryZoneId: _zone, ...fulfillment } = order.fulfillment;
+            void apply([{ type: 'FulfillmentSet', fulfillment }], 'check delivery again');
+          }}
+          onPickup={() => {
+            const { deliveryZoneId: _zone, ...fulfillment } = order.fulfillment;
+            void apply(
+              [{ type: 'FulfillmentSet', fulfillment: { ...fulfillment, type: 'PICKUP' } }],
+              'change to pickup',
+            ).then((accepted) => {
+              if (accepted) setSheet((current) => (current?.kind === 'delivery' ? null : current));
+            });
+          }}
+        />
+      )}
       {sheet?.kind === 'history' && customerAccess && order.snapshot?.customer && (
         <OrderHistorySheet
           key={`${order.id}:${order.snapshot.customer.customerId}`}

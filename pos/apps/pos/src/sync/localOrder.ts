@@ -63,6 +63,14 @@ export function startedLocally(
  * `OrderEventError` for an impossible event (voiding a line that is gone).
  */
 export function foldCart(order: LocalOrder, events: readonly OrderEditEvent[]): Cart {
+  return foldOrderEdits(order, events).cart;
+}
+
+/** Preserve fulfillment intent too, so a later offline edit cannot restore an old type/zone. */
+export function foldOrderEdits(
+  order: LocalOrder,
+  events: readonly OrderEditEvent[],
+): Pick<LocalOrder, 'cart' | 'fulfillment'> {
   const state = initialOrderState({
     type: 'OrderDrafted',
     channel: 'COUNTER',
@@ -70,10 +78,11 @@ export function foldCart(order: LocalOrder, events: readonly OrderEditEvent[]): 
     cart: order.cart,
   });
   // Selection references need the hub's CRM snapshot and do not change the local cart.
-  return applyOrderEvents(
+  const folded = applyOrderEvents(
     state,
     events.filter((event) => event.type !== 'CustomerSelected'),
-  ).cart;
+  );
+  return { cart: folded.cart, fulfillment: folded.fulfillment };
 }
 
 /** True when the hub has every change, so its quote describes this exact cart. */

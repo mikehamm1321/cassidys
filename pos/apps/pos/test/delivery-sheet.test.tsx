@@ -1,0 +1,143 @@
+import { expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { OrderSnapshot } from '@cassidys/contracts';
+import { OrderSnapshotSchema } from '@cassidys/contracts';
+import { DeliverySheet } from '../src/order/DeliverySheet';
+import { localFromSnapshot } from '../src/sync';
+import { draftSnapshot } from './fake-hub';
+
+const snapshot = (): OrderSnapshot => ({
+  ...OrderSnapshotSchema.parse(draftSnapshot({ type: 'DELIVERY' })),
+  customer: {
+    customerId: '11111111-1111-4111-8111-111111111111',
+    customerVersion: 1,
+    name: 'Synthetic',
+    flags: [],
+    address: {
+      id: '22222222-2222-4222-8222-222222222222',
+      label: 'Home',
+      line1: '100 Synthetic Street',
+      line2: 'Unit 2',
+      city: 'Testville',
+      region: 'CA',
+      postalCode: '95076',
+      country: 'US',
+      primary: true,
+      instructions: 'Side door',
+    },
+  },
+  delivery: {
+    menuVersionId: '33333333-3333-4333-8333-333333333333',
+    checkedAt: '2026-11-08T20:00:00Z',
+    eligibility: {
+      status: 'MATCH',
+      zoneId: 'synthetic',
+      zoneName: 'Synthetic delivery area',
+      feeCents: 300,
+      minimumSubtotalCents: 1500,
+    },
+    location: {
+      status: 'MATCH',
+      coordinates: { latitude: 1, longitude: 1 },
+      provider: 'test',
+      precision: 'ROOFTOP',
+      source: 'CACHE',
+      stale: true,
+      lookedUpAt: '2026-11-07T20:00:00Z',
+      freshUntil: '2026-11-08T19:00:00Z',
+    },
+    notices: [
+      'Using last-known address coordinates while lookup is unavailable. Check the saved address before accepting delivery.',
+    ],
+  },
+});
+const callbacks = () => ({
+  busy: false,
+  onClose: vi.fn(),
+  onCustomer: vi.fn(),
+  onRecheck: vi.fn(),
+  onPickup: vi.fn(),
+});
+
+it('shows a waived hub delivery fee instead of the standard zone charge', () => {
+  const base = snapshot();
+  if (!base.quote.ok) throw new Error('Expected priced fixture');
+  base.quote.fees = [
+    { kind: 'DELIVERY', label: 'Delivery fee (waived)', cents: 0, taxable: false },
+  ];
+  render(<DeliverySheet order={localFromSnapshot(base)} {...callbacks()} />);
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText('Delivery fee (waived)')).toBeTruthy();
+  expect(dialog.queryByText('$3.00')).toBeNull();
+});
+
+it('shows the selected address and hub fee/minimum with explicit stale cached evidence', () => {
+  const actions = callbacks();
+  render(<DeliverySheet order={localFromSnapshot(snapshot())} {...actions} />);
+  const dialog = within(screen.getByRole('dialog', { name: 'Delivery details' }));
+  expect(dialog.getByText('100 Synthetic Street')).toBeTruthy();
+  expect(dialog.getByText('Side door')).toBeTruthy();
+  expect(dialog.getByText('Synthetic delivery area')).toBeTruthy();
+  expect(dialog.getByText('$3.00')).toBeTruthy();
+  expect(dialog.getByText('$15.00')).toBeTruthy();
+  expect(dialog.getByText(/Using last-known/)).toBeTruthy();
+  fireEvent.click(dialog.getByRole('button', { name: 'Check address again' }));
+  expect(actions.onRecheck).toHaveBeenCalledOnce();
+});
+
+it('hides old eligibility and amounts while a change is queued', () => {
+  render(
+    <DeliverySheet order={{ ...localFromSnapshot(snapshot()), queued: 1 }} {...callbacks()} />,
+  );
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText(/Waiting for the hub/)).toBeTruthy();
+  expect(dialog.queryByText('Synthetic delivery area')).toBeNull();
+  expect(dialog.queryByText('$3.00')).toBeNull();
+  expect(
+    dialog.getByRole<HTMLButtonElement>('button', { name: 'Check address again' }).disabled,
+  ).toBe(true);
+});
+
+it.each(['OUTSIDE', 'AMBIGUOUS', 'BLOCKED'] as const)(
+  'shows %s and offers customer or pickup recovery without invented totals',
+  (status) => {
+    const base = snapshot();
+    if (!base.delivery) throw new Error('Missing evidence');
+    base.delivery.eligibility =
+      status === 'OUTSIDE'
+        ? { status }
+        : status === 'AMBIGUOUS'
+          ? { status, zoneIds: ['a', 'b'] }
+          : { status, reason: 'NO_DELIVERY' };
+    base.quote = {
+      ok: false,
+      errors: [
+        {
+          code: 'DELIVERY_UNRESOLVED',
+          message: 'Resolve delivery before sending',
+          suggestions: [],
+        },
+      ],
+    };
+    const actions = callbacks();
+    render(<DeliverySheet order={localFromSnapshot(base)} {...actions} />);
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText('Resolve delivery before sending')).toBeTruthy();
+    expect(dialog.queryByText('$3.00')).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'Select customer / address' }));
+    expect(actions.onCustomer).toHaveBeenCalledOnce();
+    fireEvent.click(dialog.getByRole('button', { name: 'Change to pickup' }));
+    expect(actions.onPickup).toHaveBeenCalledOnce();
+  },
+);
+
+it('does not offer draft mutation actions on a sent delivery', () => {
+  render(
+    <DeliverySheet
+      order={localFromSnapshot({ ...snapshot(), fulfillmentStatus: 'ACCEPTED' })}
+      {...callbacks()}
+    />,
+  );
+  expect(screen.queryByRole('button', { name: 'Change to pickup' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Check address again' })).toBeNull();
+});

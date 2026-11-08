@@ -16,6 +16,7 @@ export interface TicketProps {
   onNote: () => void;
   onCustomer?: (() => void) | undefined;
   onHistory?: (() => void) | undefined;
+  onDelivery?: (() => void) | undefined;
   onSend: () => void;
   onDone: () => void;
   onDiscard: () => void;
@@ -51,6 +52,7 @@ export function Ticket({
   onNote,
   onCustomer,
   onHistory,
+  onDelivery,
   onSend,
   onDone,
   onDiscard,
@@ -63,7 +65,13 @@ export function Ticket({
   return (
     <aside className="pos-ticket" aria-label="Ticket">
       <header className="pos-ticket-head">
-        <strong>{TYPE_LABEL[fulfillment.type]}</strong>
+        {fulfillment.type === 'DELIVERY' && onDelivery ? (
+          <Button variant="ghost" onClick={onDelivery} aria-label="Delivery details">
+            Delivery details
+          </Button>
+        ) : (
+          <strong>{TYPE_LABEL[fulfillment.type]}</strong>
+        )}
         {fulfillment.tableNumber !== undefined && <span> · table {fulfillment.tableNumber}</span>}
         {fulfillment.scheduledAt !== undefined && <span> · scheduled</span>}
         {sent && status !== undefined && (

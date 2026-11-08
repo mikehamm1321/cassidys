@@ -52,3 +52,37 @@ blocked submission, event cancellation, plus CRM/history recovery. Screenshot
 reviewed. First harness attempt used an out-of-band mutation and correctly met a
 stale-revision409; the final harness follows the terminal's own request/revision.
 No real fee/service area/provider activated. Delivery details/action UI remains T05c.
+
+
+## T05c — Delivery details and operational recovery
+
+The POS delivery header opens an address/status sheet with hub eligibility,
+fee/minimum, lookup source/precision/last lookup, and stale-cache notices. Priced
+fees use quote amounts, including waivers; unpriced configured fees are labeled.
+Queued changes hide old eligibility and amounts. Recheck and pickup actions use
+revisioned, idempotent order events and preserve meal, note and scheduled time.
+The pizza builder may add an unpriced delivery line only when every hub error is
+eligibility/minimum related; unavailable items/modifiers still block completion.
+Kitchen submission remains blocked until the full order is priced by the hub.
+
+Scoped POS214/E2E3/type/lint pass. Independent reviewer found and re-reviewed fixes
+for queued pickup reverting after a later note, late pickup completion discarding
+a newer note sheet, and fee waivers. All three were reproduced red; offline
+pickup→note→drain also asserts exact original idempotency keys. Existing validation
+assertions remain intact.
+
+Live installed Edge1024×768 finished12:17:07UTC. Forged-zone creation was cleared;
+pizza and breadsticks survived reload with null total; Send/Ctrl+S stayed blocked.
+Details, recheck, Escape isolation and >=56px action targets passed. Pickup retained
+the two items, cleared zone/evidence and restored the hub total ($33.34 synthetic
+fixture), then cancelled through an event. Existing CRM/history recovery passed.
+Screenshots `customer-delivery-{pizza-builder,details,to-pickup}.png` reviewed.
+A prior runner keyboard action raced UI busy state; final harness synchronizes
+button actions and awaits response promises together. Its exact interrupted DEV
+draft was cancelled; temporary cleanup code was removed before commit.
+
+Successful geometry/cache/fee/waiver states are covered by isolated API/component
+checks. The live development menu was not reconfigured into an invented service
+area; positive real-shop geography/provider/hardware remain unverified. Q-06 real
+areas/fees/minimum and Q-34 provider remain owner decisions. T05 software is ready
+for those configurations; it does not imply approval for shop operation.

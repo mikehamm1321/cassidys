@@ -645,6 +645,15 @@ code {
 .pos-order-history {
   overflow-wrap: anywhere;
 }
+.pos-delivery-details {
+  overflow-wrap: anywhere;
+}
+.pos-delivery-details h3 {
+  margin-top: 20px;
+}
+.pos-delivery-details p {
+  margin: 8px 0;
+}
 @media (max-width: 600px) {
   .pos-customer-fields,
   .pos-history-comparison {

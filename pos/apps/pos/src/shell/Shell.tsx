@@ -564,6 +564,7 @@ export function Shell({ outbox }: ShellProps) {
               menu={menu}
               item={builder.item}
               initialQuantity={builder.quantity}
+              allowIncompleteDelivery={screen.order.fulfillment.type === 'DELIVERY'}
               {...(builder.initial === undefined ? {} : { initial: builder.initial })}
               quote={(line) =>
                 quoteCart(

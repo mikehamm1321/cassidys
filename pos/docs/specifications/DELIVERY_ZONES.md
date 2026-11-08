@@ -107,9 +107,20 @@ races are tested with synthetic isolated databases. Actual Edge checks exercise
 forged-zone rejection and failed-draft reload against the local development hub.
 No real provider is enabled before Q-34; actual areas/fees remain Q-06/H-MONEY-POLICY.
 
-## Next slice
+## POS delivery details (T05c)
 
-T05c adds operational delivery status/quote UI, empty/unresolved/outside/ambiguous
-states, cached-coordinate notices, retry and pickup actions, plus browser verification.
-The generic pricing error is currently visible, but this foundation does not enable
-real delivery operations or settle the owner's area/fee/provider decisions.
+Delivery details displays the confirmed saved address, eligibility, configured
+minimum, quoted delivery fee (including waivers), lookup source/precision/date and
+stale notices. Failed quotes remain explicit; queued changes hide old eligibility
+and money. Recheck uses a normal audited FulfillmentSet, with no supplied zone.
+Pickup preserves meal, note and scheduling while the hub clears delivery evidence.
+Offline fulfillment intent is folded locally as well as cart intent, so later note
+edits cannot undo an earlier pickup change during replay.
+
+The per-line pizza builder can defer eligibility/minimum errors for delivery only,
+showing no invented price. Other validation errors continue to block Done. The
+full draft is priced by the hub after adding the line; submission still requires
+successful full-order eligibility and pricing. See milestones/M5-T05-verification.md.
+
+Real area/fee/minimum activation remains Q-06; provider/account/privacy/permanent
+storage approval remains Q-34. No physical delivery operation was tested.

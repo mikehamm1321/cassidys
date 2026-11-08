@@ -8,7 +8,7 @@ import type {
   OutboxKind,
   OutboxStore,
 } from '../outbox/types';
-import { foldCart, localFromSnapshot, newOrderId, startedLocally } from './localOrder';
+import { foldOrderEdits, localFromSnapshot, newOrderId, startedLocally } from './localOrder';
 
 /**
  * The order screen's one way to the hub (M3-T13). Every call goes to the hub
@@ -121,7 +121,7 @@ export function createOrderClient(
     },
 
     async apply(order, events, overrideId) {
-      const cart = foldCart(order, events);
+      const edits = foldOrderEdits(order, events);
       const repeating = events.some((event) => event.type === 'PreviousOrderRepeated');
       const entry = entryFor(order.id, 'revise', orderPath(order.id, '/revise'), {
         expectedRevision: order.nextExpectedRevision,
@@ -132,7 +132,7 @@ export function createOrderClient(
         kind: 'queued',
         order: {
           ...order,
-          cart,
+          ...edits,
           ...(events.some((event) => event.type === 'CustomerSelected')
             ? { customerSelectionPending: true }
             : {}),
