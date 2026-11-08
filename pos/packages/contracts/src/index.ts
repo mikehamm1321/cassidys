@@ -12,3 +12,4 @@ export * from './kitchen';
 export * from './customer';
 export * from './geocoding';
 export * from './order-history';
+export * from './delivery';

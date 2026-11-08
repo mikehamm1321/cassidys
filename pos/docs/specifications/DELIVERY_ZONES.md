@@ -49,15 +49,45 @@ unresolved. Other countries compare normalized uppercase postal codes within the
 same country. A ZIP match is a whole configured postal area, never evidence of a
 precise rooftop location.
 
-## Next slices (not implemented by T05a)
+## Read-only order preview (T05b1)
 
-T05b must resolve the order's saved, location-scoped customer/address on the hub;
-terminals may not supply trusted coordinates or choose a cheaper zone. Use the
-permanent geocode cache from T03 and distinguish insufficient precision, stale
-cached evidence, absent provider and true outside area. A cache/provider answer
-alone must not change an order. Order changes need event/revision/idempotency and
-must prevent stale address/menu evidence from selecting a fee. Keep exact customer
-snapshot semantics; private notes/contact fields never go to a provider.
+`POST /v1/orders/:id/delivery-preview` accepts only expectedRevision. Requires
+CUSTOMER_VIEW and ORDER_EDIT, a location-scoped draft, and the current version of
+the attached customer profile. It uses the exact selected saved address, never a
+caller-supplied coordinate or zone. The response includes order/revision, pinned
+menu version, check time, eligibility, optional location evidence, optional quote
+and notices. It does not change the draft, fulfillment, events or kitchen state.
+
+MATCH identifies the unique zone and configured fee/minimum; the separate quote is
+the pricing engine's DELIVERY-context result. A minimum-order or other pricing
+error stays an explicit failed quote. OUTSIDE and AMBIGUOUS have no price. BLOCKED
+reasons distinguish missing customer/address, NO_DELIVERY, incomplete configuration,
+unresolved or imprecise location and invalid future-dated evidence. No zero-price
+fallback. The endpoint quotes the pinned menu, even if a newer menu is published.
+
+Postal-only zones require no provider call. Geometry requires ROOFTOP evidence;
+street/postal/locality centroids are not accepted as proof of the selected address.
+This conservative engineering default does not choose a real service boundary.
+Last-known rooftop coordinates remain usable when the provider is unavailable,
+with stale/source/timestamps and a visible notice. Future-dated records are blocked.
+Provider input contains address components only, not customer names, phones, flags
+or delivery instructions. Unexpected errors are sanitized before HTTP/logging.
+
+The route rechecks order revision and customer version after lookup. A change during
+the await requires reload/reselection instead of displaying a stale eligible quote.
+Derived cache writes use the existing T03 permanence rules; no provider is activated.
+API tests cover fresh/cache/stale fallback, fee/minimum, postal-only matching,
+overlap/unconfigured/outside/imprecise cases, unchanged orders, forged coordinate
+input, staff/location boundaries and customer/order changes during lookup.
+
+## Next slices
+
+T05b2 must integrate these decisions with order events/revision/idempotency and
+submission. Existing snapshots require successful quotes, which currently prevents
+starting a delivery draft without a zone. Model unpriceable drafts explicitly rather
+than inventing a fee or borrowing pickup pricing. Update snapshot consumers,
+projections, pending totals and submit validation together. A preview alone is never
+authority to accept delivery; recheck the saved address and pinned menu on mutation.
 
 Quote through the existing pricing engine, including zone minimum, delivery fee,
 tax and errors. Preserve local ordering when internet is down; cached last-known
@@ -65,4 +95,5 @@ coordinates remain available, with age/precision visible. No real provider is
 enabled before Q-34. Real fee/zone activation remains Q-06/H-MONEY-POLICY.
 
 T05c adds operational delivery status/quote UI, empty/unresolved/outside/ambiguous
-states, and actual browser verification. T05a's pure tests do not complete T05.
+states, and actual browser verification. These foundation/preview tests do not
+complete T05 or enable real delivery operations.
