@@ -8,8 +8,9 @@ access to this folder. Everything here is also in the repo; this page is the map
 cash tips retained, manager-confirmed card-tip cash payout and cash/receipt handoff;
 company trucks, fuel and insurance (drivers added to policy), so no normal mileage
 reimbursement. Failed stops may be reported by drivers, resolved only by manager
-retry/cancel, and must be resolved before run closure. Next T08d implements this
-approved exception flow; DRIVER_SETTLEMENT.md records the chosen cash design.
+retry/cancel, and must be resolved before run closure. T08d now implements this
+approved exception flow (backend fe0a209, paper correction07618f3, UI/live verified;
+see milestones/M5-T08d-verification.md). DRIVER_SETTLEMENT.md records the chosen cash design.
 Earlier checkpoint references below to unanswered Q-18/Q-35 are historical;
 payment implementation still follows H-PAY review. PROGRESS is authoritative.
 
@@ -30,7 +31,7 @@ H-PAY/Q-18 and block the M6 prerequisite. Owner-requested optional Ollama workfl
 shipped e50db00; see runbooks/local-model-helper.md. PROGRESS has the exact state.
 Docker Postgres and normal hub loc_main are running, with POS5173/driver5177.
 Inventory and stop stale hubs before the next realtime check.
-Customer/geocode/history/caller/driver/dispatch migrations through2026110807 are applied to cassidys_dev. Only synthetic
+Customer/geocode/history/caller/driver/dispatch migrations through2026110808 are applied to cassidys_dev. Only synthetic
 DEV fixtures; no real import.
 
 ---

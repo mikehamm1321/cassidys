@@ -42,3 +42,23 @@ it('retains corrupt or foreign-shaped requests instead of silently sending or de
   );
   expect(() => readPending(prefix)).toThrow();
 });
+it('never restores a manager resolution as a driver command', () => {
+  const prefix = pendingPrefix('device', 'driver'),
+    saved = change();
+  localStorage.setItem(
+    `${prefix}.${saved.key}`,
+    JSON.stringify({
+      ...saved,
+      command: {
+        type: 'RESOLVE_CANCEL',
+        runId: saved.command.runId,
+        expectedVersion: 2,
+        orderId: '00000000-0000-4000-8000-000000000002',
+        expectedRevision: 3,
+        reason: 'Cancel',
+      },
+    }),
+  );
+  expect(() => readPending(prefix)).toThrow('Invalid driver command');
+  expect(localStorage.length).toBe(1);
+});

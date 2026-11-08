@@ -4,6 +4,12 @@
 remain gated.** This is a development checkpoint, not full live-shop acceptance.
 No milestone sign-off is requested. T12 shipped b588c6b through the full gate.
 
+**Later checkpoint:** Q-18/Q-35 answered; T08d failed-delivery workflow now verified
+by red-first tests, independent review and real-hub Edge at20:40:01UTC. Backend
+fe0a209/paper fix07618f3; see M5-T08d-verification.md. Current totals are
+contracts39/domain393/database110/API180/POS261/driver22. Earlier counts below
+remain evidence for the original checkpoint. Financial behavior is still gated.
+
 ## Blueprint coverage
 
 | Task | Result and evidence | Remaining boundary |
@@ -14,15 +20,15 @@ No milestone sign-off is requested. T12 shipped b588c6b through the full gate.
 | T05 delivery eligibility | Address-derived zone/evidence, geometry/ZIP fees/minimums, unpriceable draft preservation and send guards; software5ec19d5 | Q-06 actual zones/fees/minimums; Q-34 actual geocoder |
 | T06 caller ID | Durable deduplicated inbox and permission-scoped screen pop c7e0ed2/c3cddc9; live simulator and modal shortcut recovery | T06c phone hardware/provider Q-12 |
 | T07 driver shifts | Explicit integer-cent bank declaration, own/manage roster, durable commands983e0d9/25ec3b7; live retry | Declaration is not cash movement, wages or settlement |
-| T08 grouped dispatch | Atomic order writer5d9bc49, run store d30c013, scoped API29ae129, board4316573; real hub/Edge departure/retry/delivery/return | Q-35 failed-delivery exception requires new approved lifecycle arrows; zone view fulfills map/zone option |
+| T08 grouped dispatch | Atomic order writer5d9bc49, run store d30c013, scoped API29ae129, board4316573; T08d failure/report/manager retry/cancel now verified | Zone view fulfills map/zone option; no payment mutation |
 | T09 driver app | Mobile operational app4f34652, own run/stops, explicit navigation/delivery/return, durable ID-only commands; live390×844 | T09b cash collection H-PAY; off-site transport ADR-0008 |
-| T10 settlement | Blocked, not implemented | Q-18 bank/reimbursement/cash-settlement policy and H-PAY; no ledger yet |
+| T10 settlement | Foundation/review next | Q-18 answered; concrete ledger implementation still requires H-PAY review |
 | T11 SP1 import | Blocked, not implemented | M0-T06 export format/sample; actual import H-DATA |
 | T12 simulation | b588c6b:8-hour/three-driver/18-order/six-run API/Postgres simulation; assignment race, restart replay, session expiry, exact events/quotes/banks | Operational shift only; financial balancing waits T10/M6 |
 
 Checkpoint A's order-entry → kitchen → delivery path works with synthetic data and
 placeholder menu, without payments. The full delivery operation cannot be accepted
-for the shop until settlement, exception handling, physical hardware and configured
+for the shop until settlement, physical hardware and configured
 service area are resolved. M6 explicitly lists M5-T10 as a prerequisite; do not
 silently change milestone order to bypass this gate.
 
@@ -58,7 +64,8 @@ material corrections; it did not rerun validation or authorize a human-gated act
 - Order/run/shift changes retain events, expected versions and durable keys. Active
   assignments are constrained in PostgreSQL. Partial groups roll back together.
 - Auth scopes location, staff, device and current permissions; drivers lose customer
-  access on return. Client pending commands contain IDs/versions, not customer PII.
+  access on return or stop resolution. Pending commands contain IDs/versions and
+  operational reasons, without copied customer profiles.
 - Dispatch planning needs the hub; uncertain changes remain visibly pending and
   retry identically. The mobile app currently requires a reachable local hub; no
   insecure public hub exposure or cloud provider was added.
@@ -71,11 +78,11 @@ material corrections; it did not rerun validation or authorize a human-gated act
 
 ## Resume point and owner inputs
 
-Next dependency is M5-T10 settlement, alongside T09b payment recording. Obtain Q-18
-starting-bank, reimbursement and cash-settlement rules, then prepare the concrete
+Next dependency is M5-T10 settlement, alongside T09b payment recording. Q-18's
+bank, company-vehicle and cash-settlement answers are recorded. Prepare the concrete
 payment/ledger design and implementation review required by H-PAY. Do not merge
-payment behavior or activate rates without the relevant approval. Q-35 separately
-needs the retry/cancel decision before changing fulfillment transitions.
+payment behavior or activate rates without the relevant approval. Q-35's approved
+retry/cancel workflow is now implemented and verified.
 
 Other branches can resume when inputs arrive: Q-06 service area/prices, Q-12 phone
 stack, Q-34 permitted geocoder, M0-T06 synthetic/anonymized export format, and Q-08
@@ -84,4 +91,4 @@ physical printer inventory. Real imports/shop operations/spending remain gated.
 All synthetic browser runs returned, shifts closed and unused orders cancelled via
 events; delivered unpaid fixtures and history retained. The normal hub is restored
 to loc_main; POS5173 and driver5177 are development servers. Inventory processes
-before reusing them. Migrations through2026110807 are applied to cassidys_dev.
+before reusing them. Migrations through2026110808 are applied to cassidys_dev.

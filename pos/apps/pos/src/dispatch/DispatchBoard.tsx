@@ -52,6 +52,8 @@ export function DispatchBoard({
   const [selected, setSelected] = useState<Selection[]>([]);
   const [driver, setDriver] = useState<Driver>();
   const [confirm, setConfirm] = useState<DispatchCommand>();
+  const [reason, setReason] = useState(''),
+    [foodReady, setFoodReady] = useState(false);
   const [zone, setZone] = useState('all');
   const [displayClock, setDisplayClock] = useState(() => performance.now());
   const receivedAt = useRef(performance.now());
@@ -72,6 +74,8 @@ export function DispatchBoard({
     setSelected([]);
     setDriver(undefined);
     setConfirm(undefined);
+    setReason('');
+    setFoodReady(false);
     setLoading(false);
   }, []);
   const load = useCallback(async () => {
@@ -167,11 +171,18 @@ export function DispatchBoard({
       );
     const detail = board.runs.find((r) => r.run.id === command.runId);
     if (detail?.run.version !== command.expectedVersion) return false;
-    if (command.type === 'RETURN') return detail.run.stops.every((s) => s.deliveredAt !== null);
+    if (command.type === 'RETURN')
+      return detail.run.stops.every((s) => !!s.deliveredAt || !!s.resolution);
+    const stop = detail.run.stops.find((s) => s.orderId === command.orderId);
+    const resolving = command.type === 'RESOLVE_RETRY' || command.type === 'RESOLVE_CANCEL';
     return (
       detail.orders.some(
         (o) => o.id === command.orderId && o.revision === command.expectedRevision,
-      ) && detail.run.stops.some((s) => s.orderId === command.orderId && s.deliveredAt === null)
+      ) &&
+      !!stop &&
+      !stop.deliveredAt &&
+      !stop.resolution &&
+      (resolving ? !!stop.failure : !stop.failure)
     );
   };
   const deliver = async (saved: SavedDispatchCommand) => {
@@ -184,6 +195,7 @@ export function DispatchBoard({
       await sendDispatchCommand(saved);
       acknowledged = true;
       if (!active()) return;
+      purge();
       clearDispatchPending(prefix, saved.key);
       setPending(readDispatchPending(prefix));
       setSelected([]);
@@ -200,6 +212,7 @@ export function DispatchBoard({
         !cause.retryable &&
         !denied(cause)
       ) {
+        purge();
         try {
           clearDispatchPending(prefix, saved.key);
           setPending(readDispatchPending(prefix));
@@ -226,7 +239,12 @@ export function DispatchBoard({
   };
   const send = () => {
     if (blocked || lock.current || !confirm || !currentCommand(confirm) || !active()) return;
-    const saved = { key: crypto.randomUUID(), command: confirm };
+    if ('reason' in confirm && !reason.trim()) return;
+    if (confirm.type === 'RESOLVE_RETRY' && !foodReady) return;
+    const saved = {
+      key: crypto.randomUUID(),
+      command: 'reason' in confirm ? { ...confirm, reason: reason.trim() } : confirm,
+    };
     try {
       writeDispatchPending(prefix, saved);
     } catch {
@@ -284,7 +302,17 @@ export function DispatchBoard({
     );
   };
   const confirmationLabel =
-    confirm?.type === 'DEPART' ? 'departure' : confirm?.type === 'DELIVER' ? 'delivery' : 'return';
+    confirm?.type === 'DEPART'
+      ? 'departure'
+      : confirm?.type === 'DELIVER'
+        ? 'delivery'
+        : confirm?.type === 'REPORT_FAILURE'
+          ? 'failure report'
+          : confirm?.type === 'RESOLVE_RETRY'
+            ? 'retry'
+            : confirm?.type === 'RESOLVE_CANCEL'
+              ? 'cancellation'
+              : 'return';
   const confirmationRun = board?.runs.find((detail) => detail.run.id === confirm?.runId);
   return (
     <section className="pos-screen pos-dispatch" aria-labelledby="dispatch-title">
@@ -503,40 +531,104 @@ export function DispatchBoard({
             <h3>{driverName(detail.run.employeeId)}</h3>
             <ol>
               {detail.orders.map((order) => {
-                const delivered = detail.run.stops.find((s) => s.orderId === order.id)?.deliveredAt;
+                const stop = detail.run.stops.find((s) => s.orderId === order.id);
+                const delivered = stop?.deliveredAt;
+                const review = (type: 'REPORT_FAILURE' | 'RESOLVE_RETRY' | 'RESOLVE_CANCEL') => {
+                  setReason('');
+                  setFoodReady(false);
+                  const base = {
+                    runId: detail.run.id,
+                    expectedVersion: detail.run.version,
+                    orderId: order.id,
+                    expectedRevision: order.revision,
+                    reason: '',
+                  };
+                  setConfirm(
+                    type === 'RESOLVE_RETRY'
+                      ? { ...base, type, foodReady: true }
+                      : { ...base, type },
+                  );
+                };
                 return (
                   <li key={order.id}>
                     <h4>
                       {label(order)}
                       {delivered ? ' · Delivered' : ''}
                     </h4>
-                    {orderDetails(order)}
-                    {!delivered && (
-                      <Button
-                        variant="secondary"
-                        disabled={blocked}
-                        onClick={() => {
-                          setConfirm({
-                            type: 'DELIVER',
-                            runId: detail.run.id,
-                            expectedVersion: detail.run.version,
-                            orderId: order.id,
-                            expectedRevision: order.revision,
-                          });
-                        }}
-                      >
-                        Mark {label(order)} delivered
-                      </Button>
+                    {stop?.resolution ? (
+                      <>
+                        <strong>
+                          {stop.resolution.outcome === 'RETRY'
+                            ? 'Retry authorized by manager'
+                            : 'Cancelled by manager'}
+                        </strong>
+                        <p>{stop.resolution.reason}</p>
+                      </>
+                    ) : (
+                      orderDetails(order)
+                    )}
+                    {stop?.failure && !stop.resolution && (
+                      <>
+                        <strong>Delivery failed — manager resolution needed</strong>
+                        <p>{stop.failure.reason}</p>
+                        <div className="pos-dispatch-actions">
+                          <Button
+                            disabled={blocked}
+                            onClick={() => {
+                              review('RESOLVE_RETRY');
+                            }}
+                          >
+                            Retry delivery {label(order)}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            disabled={blocked}
+                            onClick={() => {
+                              review('RESOLVE_CANCEL');
+                            }}
+                          >
+                            Cancel delivery {label(order)}
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                    {!delivered && !stop?.failure && !stop?.resolution && (
+                      <div className="pos-dispatch-actions">
+                        <Button
+                          variant="secondary"
+                          disabled={blocked}
+                          onClick={() => {
+                            setConfirm({
+                              type: 'DELIVER',
+                              runId: detail.run.id,
+                              expectedVersion: detail.run.version,
+                              orderId: order.id,
+                              expectedRevision: order.revision,
+                            });
+                          }}
+                        >
+                          Mark {label(order)} delivered
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          disabled={blocked}
+                          onClick={() => {
+                            review('REPORT_FAILURE');
+                          }}
+                        >
+                          Report problem with {label(order)}
+                        </Button>
+                      </div>
                     )}
                   </li>
                 );
               })}
             </ol>
-            {detail.run.stops.some((s) => !s.deliveredAt) && (
+            {detail.run.stops.some((s) => !s.deliveredAt && !s.resolution) && (
               <p>Undelivered stops need confirmation or manager attention before return.</p>
             )}
             <Button
-              disabled={blocked || detail.run.stops.some((s) => !s.deliveredAt)}
+              disabled={blocked || detail.run.stops.some((s) => !s.deliveredAt && !s.resolution)}
               onClick={() => {
                 setConfirm({
                   type: 'RETURN',
@@ -568,7 +660,15 @@ export function DispatchBoard({
               >
                 Keep reviewing
               </Button>
-              <Button disabled={blocked || !currentCommand(confirm)} onClick={send}>
+              <Button
+                disabled={
+                  blocked ||
+                  !currentCommand(confirm) ||
+                  ('reason' in confirm && !reason.trim()) ||
+                  (confirm.type === 'RESOLVE_RETRY' && !foodReady)
+                }
+                onClick={send}
+              >
                 Confirm {confirmationLabel}
               </Button>
             </div>
@@ -597,7 +697,7 @@ export function DispatchBoard({
             <div>
               <p>
                 {confirmationRun ? driverName(confirmationRun.run.employeeId) : 'Driver'}
-                {confirm.type === 'DELIVER'
+                {confirm.type !== 'RETURN'
                   ? ` · ${confirmationRun?.orders
                       .filter((o) => o.id === confirm.orderId)
                       .map((o) => `${label(o)} · ${o.customer?.name ?? 'Customer'}`)
@@ -607,8 +707,39 @@ export function DispatchBoard({
               <p>
                 {confirm.type === 'DELIVER'
                   ? 'Confirm this order reached the customer. This does not record payment.'
-                  : 'Confirm the driver has returned. This does not settle cash or close the shift.'}
+                  : confirm.type === 'REPORT_FAILURE'
+                    ? 'Record why this delivery could not be completed. A manager must resolve it before return.'
+                    : confirm.type === 'RESOLVE_RETRY'
+                      ? 'Return this order to ready deliveries. Confirm the food is ready; this will not send another kitchen ticket.'
+                      : confirm.type === 'RESOLVE_CANCEL'
+                        ? 'Cancel this delivery and notify the kitchen. Payment stays unchanged; any refund must be handled separately.'
+                        : 'Confirm the driver has returned. This does not settle cash or close the shift.'}
               </p>
+              {'reason' in confirm && (
+                <label className="pos-dispatch-filter">
+                  Reason
+                  <textarea
+                    className="pos-input"
+                    value={reason}
+                    maxLength={200}
+                    onChange={(e) => {
+                      setReason(e.target.value);
+                    }}
+                  />
+                </label>
+              )}
+              {confirm.type === 'RESOLVE_RETRY' && (
+                <label className="pos-dispatch-readiness">
+                  <input
+                    type="checkbox"
+                    checked={foodReady}
+                    onChange={(e) => {
+                      setFoodReady(e.target.checked);
+                    }}
+                  />
+                  I confirmed the food is ready for another delivery
+                </label>
+              )}
             </div>
           )}
           {!currentCommand(confirm) && (

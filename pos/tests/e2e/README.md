@@ -92,3 +92,15 @@ link, real committed/lost delivery reply, coworker isolation, reload/exact retry
 second delivery and return. The allowlist adds only local5177 for this context.
 No external request is allowed. Output: logs/driver-mobile-browser-report.json and
 driver-mobile-{stops,confirm,pending,returned}.png. Inspect the screenshots.
+
+## Failed-delivery extension (M5-T08d)
+
+With the same isolated fixture and single-hub setup, plus POS5173/driver5177, run
+`pnpm --filter @cassidys/test-e2e smoke:delivery-failures`. It reuses both runners:
+driver failure report with lost-reply/reload recovery; required manager reason and
+readiness; manager retry with lost-reply/reload recovery; another driver departing
+before the old run returns; second failure/cancellation/return; unchanged payments
+and totals, frozen attempt history and resolved-stop contact removal. The final
+cleanup resolves any synthetic failed stop, returns runs and closes shifts through
+audited commands. Output: logs/failed-delivery-browser-report.json plus the existing
+dispatch/driver screenshot names and new failure/retry/cancel images. No cash moves.

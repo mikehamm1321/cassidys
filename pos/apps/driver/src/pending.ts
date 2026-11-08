@@ -1,5 +1,8 @@
 import { DispatchCommandSchema, type DispatchCommand } from '@cassidys/contracts';
-export type DriverCommand = Exclude<DispatchCommand, { type: 'DEPART' }>;
+export type DriverCommand = Extract<
+  DispatchCommand,
+  { type: 'DELIVER' | 'RETURN' | 'REPORT_FAILURE' }
+>;
 export interface SavedChange {
   key: string;
   command: DriverCommand;
@@ -21,7 +24,8 @@ export function readPending(prefix: string): SavedChange | undefined {
   )
     throw new Error('Invalid saved key');
   const command = DispatchCommandSchema.parse(record['command']);
-  if (command.type === 'DEPART') throw new Error('Invalid driver command');
+  if (command.type !== 'DELIVER' && command.type !== 'RETURN' && command.type !== 'REPORT_FAILURE')
+    throw new Error('Invalid driver command');
   return { key: record['key'], command };
 }
 export function savePending(prefix: string, saved: SavedChange) {

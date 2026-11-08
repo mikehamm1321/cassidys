@@ -768,6 +768,19 @@ code {
 .pos-dispatch-run li {
   margin-bottom: 24px;
 }
+.pos-dispatch-readiness {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  margin-top: 16px;
+  cursor: pointer;
+}
+.pos-dispatch-readiness input {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
 @media (max-width: 800px) {
   .pos-dispatch-columns {
     grid-template-columns: 1fr;

@@ -74,3 +74,21 @@ body {
   outline: 3px solid var(--ui-focus);
   outline-offset: 3px;
 }
+.driver-reason {
+  display: grid;
+  gap: 8px;
+}
+.driver-reason textarea {
+  min-height: 96px;
+  width: 100%;
+  padding: 12px;
+  font: inherit;
+  color: var(--ui-text);
+  background: var(--ui-bg);
+  border: 2px solid var(--ui-line);
+  border-radius: 8px;
+}
+.driver-reason textarea:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
+}

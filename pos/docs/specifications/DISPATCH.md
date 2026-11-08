@@ -1,16 +1,16 @@
 # Grouped delivery dispatch — M5-T08
 
-## Q-35 update — approved2026-11-08, implementation pending
+## Q-35 update — approved and implemented2026-11-08
 
 Owner approved driver failure reports with reasons, manager-only retry/cancel and
-mandatory disposition of every failed stop before run closure. M5-T08d will add
+mandatory disposition of every failed stop before run closure. M5-T08d adds
 atomic audited exception commands and OUT_FOR_DELIVERY→READY/CANCELLED transitions.
 Retry requires manager confirmation that food is ready. Preserve old attempt/run
 history and successful stops; release an order for reassignment only through the
 resolved exception, with database uniqueness retained. Do not mistake resolved
 failure for delivery. No automatic price, payment or refund changes. The sections
-below describe shipped behavior before this extension; their Q-35 gate is now
-answered, but code still requires all stops delivered until T08d ships.
+below include historical checkpoints; this extension permits return once each
+stop is delivered or manager-resolved. See M5-T08d-verification.md for evidence.
 
 ## Scope and sequencing
 
@@ -171,3 +171,11 @@ transaction. Current manager authority is checked before cached or durable repla
 Tests cover permissions, invalid reasons/readiness, races, outbox rollback,
 assignment reuse, frozen/private reads, SQL constraints, paid cancellation,
 routing changes and exact replay after HTTP-cache loss.
+
+Driver and dispatcher screens collect the reason before saving a command; retry
+also requires the manager's explicit food-readiness checkbox. Failed stops display
+manager attention, resolved stops display Retry authorized or Cancelled, and neither
+offers a delivered action. Reasoned commands retain their exact body/key across
+lost replies and reload. Acknowledgements, denials and terminal conflicts clear
+stale contact data before fallible local-storage cleanup. Pending driver recovery
+accepts only delivery, failure report and return commands, never manager resolutions.

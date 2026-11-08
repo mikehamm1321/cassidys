@@ -102,6 +102,81 @@ async function selectGroup() {
   fireEvent.click(screen.getByRole('button', { name: 'Choose Driver One' }));
   fireEvent.click(screen.getByRole('button', { name: 'Review departure' }));
 }
+it.each(['RETRY', 'CANCEL'] as const)(
+  'requires a manager reason for %s and retains the exact resolution after a lost reply',
+  async (outcome) => {
+    const failed = run();
+    failed.run.stops = failed.run.stops.map((s) => ({
+      ...s,
+      failure: { reportedAt: '2026-11-08T20:00:00Z', reason: 'No answer' },
+    }));
+    vi.mocked(getDispatchBoard).mockResolvedValue({ ...board(), readyOrders: [], runs: [failed] });
+    vi.mocked(sendDispatchCommand).mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Lost reply'));
+    const first = mount();
+    const verb = outcome === 'RETRY' ? 'Retry delivery' : 'Cancel delivery';
+    fireEvent.click(await screen.findByRole('button', { name: `${verb} #101` }));
+    const name = outcome === 'RETRY' ? 'Confirm retry' : 'Confirm cancellation';
+    expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: ' Manager decision ' } });
+    if (outcome === 'RETRY') {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
+      fireEvent.click(screen.getByLabelText('I confirmed the food is ready for another delivery'));
+    }
+    fireEvent.click(screen.getByRole('button', { name }));
+    await screen.findByText('Cannot reach the hub. Check the network and try again.');
+    const saved = readDispatchPending(dispatchPendingKey(employeeId, 'device'));
+    expect(saved?.command).toEqual({
+      type: `RESOLVE_${outcome}`,
+      runId,
+      expectedVersion: 1,
+      orderId: firstOrder().id,
+      expectedRevision: 5,
+      reason: 'Manager decision',
+      ...(outcome === 'RETRY' ? { foodReady: true } : {}),
+    });
+    first.unmount();
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry saved dispatch change' }));
+    await waitFor(() => {
+      expect(sendDispatchCommand).toHaveBeenCalledTimes(2);
+    });
+    expect(vi.mocked(sendDispatchCommand).mock.calls[1]?.[0]).toEqual(saved);
+  },
+);
+it('allows return after resolution and removes old contact details and delivery actions', async () => {
+  const resolved = run();
+  resolved.run.stops = resolved.run.stops.map((s) => ({
+    ...s,
+    failure: { reportedAt: '2026-11-08T20:00:00Z', reason: 'No answer' },
+    resolution: { outcome: 'CANCEL', resolvedAt: '2026-11-08T20:01:00Z', reason: 'Cancelled' },
+  }));
+  vi.mocked(getDispatchBoard).mockResolvedValue({ ...board(), readyOrders: [], runs: [resolved] });
+  mount();
+  await screen.findByText('Cancelled by manager');
+  expect(screen.queryByText(/Guest 1/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Mark #101 delivered' })).toBeNull();
+  expect(
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Return Driver One' }).disabled,
+  ).toBe(false);
+});
+it('clears stale board contacts before fallible cleanup of a conflicting report', async () => {
+  vi.mocked(getDispatchBoard).mockResolvedValue({ ...board(), readyOrders: [], runs: [run()] });
+  vi.mocked(sendDispatchCommand).mockRejectedValueOnce(
+    new ApiError(409, 'CONFLICT', 'Run changed'),
+  );
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Report problem with #101' }));
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'No answer' } });
+  vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+    throw new Error('Storage blocked');
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm failure report' }));
+  await screen.findByText(
+    'Could not update the saved dispatch request. Keep it for recovery and retry when local storage is available.',
+  );
+  expect(screen.queryByText(/Guest 1/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Retry saved dispatch change' })).toBeTruthy();
+});
 it('shows hub totals, late/zone/contact details and limits groups to three explicit stops', async () => {
   mount();
   await screen.findByRole('button', { name: 'Add #101' });

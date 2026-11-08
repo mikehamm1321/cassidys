@@ -52,6 +52,7 @@ export function MyRun({ session }: { session: Session }) {
   const [pending, setPending] = useState(recovery.saved);
   const [detail, setDetail] = useState<DispatchRunDetail | null>();
   const [confirm, setConfirm] = useState<DriverCommand>();
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(false),
     [connected, setConnected] = useState(false);
@@ -69,6 +70,7 @@ export function MyRun({ session }: { session: Session }) {
     sequence.current++;
     setDetail(undefined);
     setConfirm(undefined);
+    setReason('');
     setLoading(false);
   }, []);
   const load = useCallback(async () => {
@@ -125,9 +127,13 @@ export function MyRun({ session }: { session: Session }) {
     detail.run.id === command.runId &&
     detail.run.version === command.expectedVersion &&
     (command.type === 'RETURN'
-      ? detail.run.stops.every((stop) => stop.deliveredAt !== null)
+      ? detail.run.stops.every((stop) => !!stop.deliveredAt || !!stop.resolution)
       : detail.run.stops.some(
-          (stop) => stop.orderId === command.orderId && stop.deliveredAt === null,
+          (stop) =>
+            stop.orderId === command.orderId &&
+            !stop.deliveredAt &&
+            !stop.failure &&
+            !stop.resolution,
         ) &&
         detail.orders.some(
           (order) => order.id === command.orderId && order.revision === command.expectedRevision,
@@ -159,6 +165,7 @@ export function MyRun({ session }: { session: Session }) {
         !cause.retryable &&
         !denied(cause)
       ) {
+        purge();
         try {
           clearPending(prefix, saved.key);
           setPending(readPending(prefix));
@@ -182,7 +189,11 @@ export function MyRun({ session }: { session: Session }) {
   const blocked = busy || !!pending || recovery.failed || loading || !!readError || !detail;
   const commit = () => {
     if (!confirm || blocked || lock.current || !current(confirm)) return;
-    const saved = { key: crypto.randomUUID(), command: confirm };
+    if (confirm.type === 'REPORT_FAILURE' && !reason.trim()) return;
+    const saved = {
+      key: crypto.randomUUID(),
+      command: confirm.type === 'REPORT_FAILURE' ? { ...confirm, reason: reason.trim() } : confirm,
+    };
     try {
       savePending(prefix, saved);
     } catch {
@@ -194,7 +205,7 @@ export function MyRun({ session }: { session: Session }) {
     void transmit(saved);
   };
   const target =
-    confirm?.type === 'DELIVER'
+    confirm && confirm.type !== 'RETURN'
       ? detail?.orders.find((order) => order.id === confirm.orderId)
       : undefined;
   return (
@@ -249,20 +260,38 @@ export function MyRun({ session }: { session: Session }) {
                   <h2>
                     Stop {stop.position} · {number(order)}
                   </h2>
-                  <p>{order.customer?.name ?? 'Delivery customer'}</p>
-                  <p>
-                    {money(order.totalCents)} · {order.paymentStatus.toLowerCase()}
-                  </p>
-                  {order.promisedAt && (
-                    <p>Promised {new Date(order.promisedAt).toLocaleString()}</p>
+                  {!stop.resolution && (
+                    <>
+                      <p>{order.customer?.name ?? 'Delivery customer'}</p>
+                      <p>
+                        {money(order.totalCents)} · {order.paymentStatus.toLowerCase()}
+                      </p>
+                      {order.promisedAt && (
+                        <p>Promised {new Date(order.promisedAt).toLocaleString()}</p>
+                      )}
+                      <p>{destination(order)}</p>
+                      {order.customer?.address?.instructions && (
+                        <p>{order.customer.address.instructions}</p>
+                      )}
+                      {order.note && <p>{order.note}</p>}
+                      {order.customer?.phone && <p>{order.customer.phone.number}</p>}
+                    </>
                   )}
-                  <p>{destination(order)}</p>
-                  {order.customer?.address?.instructions && (
-                    <p>{order.customer.address.instructions}</p>
-                  )}
-                  {order.note && <p>{order.note}</p>}
-                  {order.customer?.phone && <p>{order.customer.phone.number}</p>}
-                  {stop.deliveredAt ? (
+                  {stop.resolution ? (
+                    <>
+                      <strong>
+                        {stop.resolution.outcome === 'RETRY'
+                          ? 'Retry authorized by manager'
+                          : 'Cancelled by manager'}
+                      </strong>
+                      <p>{stop.resolution.reason}</p>
+                    </>
+                  ) : stop.failure ? (
+                    <>
+                      <strong>Waiting for manager resolution</strong>
+                      <p>{stop.failure.reason}</p>
+                    </>
+                  ) : stop.deliveredAt ? (
                     <strong>Delivered</strong>
                   ) : (
                     <div className="driver-actions">
@@ -291,6 +320,23 @@ export function MyRun({ session }: { session: Session }) {
                       >
                         Mark {number(order)} delivered
                       </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={blocked}
+                        onClick={() => {
+                          setReason('');
+                          setConfirm({
+                            type: 'REPORT_FAILURE',
+                            runId: detail.run.id,
+                            expectedVersion: detail.run.version,
+                            orderId: order.id,
+                            expectedRevision: order.revision,
+                            reason: '',
+                          });
+                        }}
+                      >
+                        Report problem with {number(order)}
+                      </Button>
                     </div>
                   )}
                 </li>
@@ -298,14 +344,16 @@ export function MyRun({ session }: { session: Session }) {
             })}
           </ol>
           <p>Delivery does not record a payment. Cash collection is not available here yet.</p>
-          {detail.run.stops.some((stop) => stop.deliveredAt === null) && (
+          {detail.run.stops.some((stop) => !stop.deliveredAt && !stop.resolution) && (
             <p>
-              Finish each delivery before returning. If a delivery cannot be completed, contact
-              dispatch.
+              Deliver each stop or report a problem. A manager must resolve failed stops before you
+              return.
             </p>
           )}
           <Button
-            disabled={blocked || detail.run.stops.some((stop) => stop.deliveredAt === null)}
+            disabled={
+              blocked || detail.run.stops.some((stop) => !stop.deliveredAt && !stop.resolution)
+            }
             onClick={() => {
               setConfirm({
                 type: 'RETURN',
@@ -320,7 +368,13 @@ export function MyRun({ session }: { session: Session }) {
       )}
       <Sheet
         open={!!confirm}
-        title={confirm?.type === 'RETURN' ? 'Confirm return' : 'Confirm delivery'}
+        title={
+          confirm?.type === 'RETURN'
+            ? 'Confirm return'
+            : confirm?.type === 'REPORT_FAILURE'
+              ? 'Confirm failure report'
+              : 'Confirm delivery'
+        }
         onClose={() => {
           if (!busy) setConfirm(undefined);
         }}
@@ -336,20 +390,43 @@ export function MyRun({ session }: { session: Session }) {
             </Button>
             <Button
               variant="primary"
-              disabled={blocked || !confirm || !current(confirm)}
+              disabled={
+                blocked ||
+                !confirm ||
+                !current(confirm) ||
+                (confirm.type === 'REPORT_FAILURE' && !reason.trim())
+              }
               onClick={commit}
             >
-              {confirm?.type === 'RETURN' ? 'Confirm return' : 'Confirm delivery'}
+              {confirm?.type === 'RETURN'
+                ? 'Confirm return'
+                : confirm?.type === 'REPORT_FAILURE'
+                  ? 'Confirm failure report'
+                  : 'Confirm delivery'}
             </Button>
           </div>
         }
       >
         <p>
-          {target
-            ? `Confirm ${number(target)} was delivered to ${target.customer?.name ?? 'the customer'}.`
-            : 'Confirm you have returned to the shop.'}
+          {confirm?.type === 'REPORT_FAILURE'
+            ? `Report why ${target ? number(target) : 'this delivery'} could not be completed. A manager will decide whether to retry or cancel.`
+            : target
+              ? `Confirm ${number(target)} was delivered to ${target.customer?.name ?? 'the customer'}.`
+              : 'Confirm you have returned to the shop.'}
         </p>
         <p>This does not collect cash or settle your shift.</p>
+        {confirm?.type === 'REPORT_FAILURE' && (
+          <label className="driver-reason">
+            Reason
+            <textarea
+              value={reason}
+              maxLength={200}
+              onChange={(e) => {
+                setReason(e.target.value);
+              }}
+            />
+          </label>
+        )}
         {confirm && !current(confirm) && (
           <p role="alert">The run changed. Go back and review the latest stops.</p>
         )}

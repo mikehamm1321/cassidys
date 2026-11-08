@@ -6,7 +6,15 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath, URL } from 'node:url';
 import { allowedDriverBrowserUrl } from './live-guard.mjs';
 
-export async function driverMobileLive({ browser, root, logs, report, numbers, getRun }) {
+export async function driverMobileLive({
+  browser,
+  root,
+  logs,
+  report,
+  numbers,
+  getRun,
+  resolveFailure,
+}) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -73,9 +81,9 @@ export async function driverMobileLive({ browser, root, logs, report, numbers, g
     const attempts = [];
     await context.route(commandPath, async (route) => {
       const body = route.request().postDataJSON();
-      if (body.type !== 'DELIVER') return route.continue();
+      if (!['DELIVER', 'REPORT_FAILURE'].includes(body.type)) return route.continue();
       attempts.push({ key: route.request().headers()['idempotency-key'], body });
-      if (attempts.length === 1) {
+      if (attempts.filter((entry) => entry.body.type === body.type).length === 1) {
         const result = await route.fetch();
         assert.equal(result.status(), 200);
         await route.abort('failed');
@@ -108,16 +116,65 @@ export async function driverMobileLive({ browser, root, logs, report, numbers, g
     assert.equal(attempts.length, 2);
     assert.deepEqual(attempts[0], attempts[1]);
     assert.equal((await getRun()).run.version, 2);
-    await page.getByRole('button', { name: `Mark #${numbers[1]} delivered`, exact: true }).click();
-    const delivered = reply();
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Confirm delivery', exact: true })
-      .click();
-    assert.equal((await delivered).status(), 200);
-    await page
-      .getByRole('button', { name: `Mark #${numbers[1]} delivered`, exact: true })
-      .waitFor({ state: 'detached' });
+    if (resolveFailure) {
+      await page
+        .getByRole('button', { name: `Report problem with #${numbers[1]}`, exact: true })
+        .click();
+      const reportButton = page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Confirm failure report', exact: true });
+      assert.equal(await reportButton.isDisabled(), true);
+      await page.getByLabel('Reason', { exact: true }).fill('Synthetic no answer at door');
+      await shot('failure-reason');
+      await reportButton.click();
+      await page.getByText('Cannot reach the hub. Reconnect and retry.', { exact: true }).waitFor();
+      await page.reload();
+      const recoveredReport = reply();
+      await page.getByRole('button', { name: 'Retry saved change', exact: true }).click();
+      assert.equal((await recoveredReport).status(), 200);
+      assert.equal(attempts.length, 4);
+      assert.deepEqual(attempts[2], attempts[3]);
+      await page.getByText('Waiting for manager resolution', { exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole('button', { name: 'Return to shop', exact: true }).isDisabled(),
+        true,
+      );
+      const failed = await getRun();
+      assert.equal(failed.run.version, 3);
+      assert.ok(failed.run.stops[0].deliveredAt);
+      assert.equal(failed.run.stops[1].failure.reason, 'Synthetic no answer at door');
+      await shot('waiting-manager');
+      await resolveFailure();
+      await page.getByText('Retry authorized by manager', { exact: true }).waitFor();
+      const resolvedText = await page.locator('.driver-stop').nth(1).innerText();
+      for (const privateText of [
+        failed.orders[1].customer.name,
+        failed.orders[1].customer.address.line1,
+        failed.orders[1].customer.phone.number,
+        failed.orders[1].note,
+      ]) {
+        assert.ok(privateText);
+        assert.equal(resolvedText.includes(privateText), false);
+      }
+      assert.equal(
+        await page.getByRole('link', { name: 'Navigate in Google Maps', exact: true }).count(),
+        0,
+      );
+      await shot('retry-resolved');
+    } else {
+      await page
+        .getByRole('button', { name: `Mark #${numbers[1]} delivered`, exact: true })
+        .click();
+      const delivered = reply();
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Confirm delivery', exact: true })
+        .click();
+      assert.equal((await delivered).status(), 200);
+      await page
+        .getByRole('button', { name: `Mark #${numbers[1]} delivered`, exact: true })
+        .waitFor({ state: 'detached' });
+    }
     await page.getByRole('button', { name: 'Return to shop', exact: true }).click();
     const returned = reply();
     await page
@@ -140,6 +197,10 @@ export async function driverMobileLive({ browser, root, logs, report, numbers, g
     report.checks.push(
       '390×844 driver app: scoped own stops, explicit maps link, delivered lost-reply/reload recovery, coworker privacy, explicit return and removal of contacts; no external requests',
     );
+    if (resolveFailure)
+      report.checks.push(
+        'Driver failure reason, committed/lost report reply, reload/same-key recovery, unresolved return blocked, manager retry live update and resolved contact removal',
+      );
   } catch (error) {
     await shot('failure').catch(() => undefined);
     throw error;

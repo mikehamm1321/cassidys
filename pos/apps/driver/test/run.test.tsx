@@ -82,6 +82,88 @@ const view = () => render(<MyRun session={session} />);
 async function reviewDelivery() {
   fireEvent.click(await screen.findByRole('button', { name: 'Mark #42 delivered' }));
 }
+it('requires a failure reason and recovers the identical report after a lost reply and reload', async () => {
+  vi.mocked(api.send).mockRejectedValueOnce(
+    new api.HubError(0, 'NETWORK', 'Hub unreachable', true),
+  );
+  const first = view();
+  fireEvent.click(await screen.findByRole('button', { name: 'Report problem with #42' }));
+  expect(
+    screen.getByRole('button', { name: 'Confirm failure report' }).hasAttribute('disabled'),
+  ).toBe(true);
+  fireEvent.change(screen.getByLabelText('Reason'), {
+    target: { value: '  No answer at the door  ' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm failure report' }));
+  await screen.findByText('Hub unreachable');
+  const saved = vi.mocked(api.send).mock.calls[0]?.[0];
+  expect(saved?.command).toEqual({
+    type: 'REPORT_FAILURE',
+    runId: id,
+    expectedVersion: 1,
+    orderId,
+    expectedRevision: 2,
+    reason: 'No answer at the door',
+  });
+  first.unmount();
+  view();
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry saved change' }));
+  await waitFor(() => {
+    expect(api.send).toHaveBeenCalledTimes(2);
+  });
+  expect(vi.mocked(api.send).mock.calls[1]?.[0]).toEqual(saved);
+});
+it('blocks failed stops until manager resolution and hides resolved contact details', async () => {
+  const failed = detail();
+  failed.run.stops = [
+    {
+      orderId,
+      position: 1,
+      deliveredAt: null,
+      failure: { reportedAt: '2026-11-08T10:10:00Z', reason: 'No answer' },
+    },
+  ];
+  vi.mocked(api.mine).mockResolvedValue(failed);
+  view();
+  await screen.findByText('No answer');
+  expect(screen.queryByRole('button', { name: 'Mark #42 delivered' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /retry delivery|cancel delivery/i })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Return to shop' }).hasAttribute('disabled')).toBe(
+    true,
+  );
+  failed.run.stops = failed.run.stops.map((s) => ({
+    ...s,
+    resolution: { outcome: 'RETRY', resolvedAt: '2026-11-08T10:15:00Z', reason: 'Ready' },
+  }));
+  vi.mocked(api.mine).mockResolvedValue({ ...failed });
+  await act(async () => {
+    refresh();
+    await Promise.resolve();
+  });
+  await screen.findByText('Retry authorized by manager');
+  expect(screen.queryByText('Synthetic Guest')).toBeNull();
+  expect(screen.queryByText('Leave at side door')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Navigate in Google Maps' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Return to shop' }).hasAttribute('disabled')).toBe(
+    false,
+  );
+});
+it('clears stale contacts before fallible cleanup when a report conflicts with manager resolution', async () => {
+  vi.mocked(api.send).mockRejectedValueOnce(
+    new api.HubError(409, 'CONFLICT', 'Run changed', false),
+  );
+  view();
+  fireEvent.click(await screen.findByRole('button', { name: 'Report problem with #42' }));
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'No answer' } });
+  vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+    throw new Error('Storage blocked');
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm failure report' }));
+  await screen.findByText('Could not update saved request. Keep it for recovery and retry.');
+  expect(screen.queryByText('Synthetic Guest')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Navigate in Google Maps' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Retry saved change' })).toBeTruthy();
+});
 it('shows only my assigned contact, safe address navigation and hub money; return waits for delivery', async () => {
   view();
   await screen.findByText('Synthetic Guest');
