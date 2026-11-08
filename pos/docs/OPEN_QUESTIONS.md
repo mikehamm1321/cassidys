@@ -87,12 +87,16 @@ the pure cash/tip settlement projection in packages/payments and the proposed
 payment/ledger specs. See milestones/M5-T10a-review.md for files, validation and
 limits. Financial code and its workspace dependency may now be committed.
 
-Recommended: approve this narrow calculation foundation and build the common
+Approved sequence: commit this narrow calculation foundation and build the common
 cash/payment ledger before finishing driver settlement, reusing it for M6. M6
 currently depends on T10 but introduces the ledger that T10 needs; this explicitly
 resolves that prerequisite cycle without a duplicate delivery-only ledger.
 H-SCOPE covers that sequence adjustment. No real cash, Stripe/live keys, hardware,
 shop deployment or provider spending is included. Q-18 answers are not being re-asked.
+
+Implemented through3769498: shared ledger, actual delivery cash collection,
+manager bank/hand-in/card-tip payout, explained variance and immutable settlement.
+Real-hub synthetic browser evidence and limits: milestones/M5-T10-verification.md.
 
 ## Q-35 — Undelivered stops (answered; implemented)
 

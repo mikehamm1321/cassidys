@@ -81,8 +81,9 @@ summary is available in the POS's scrollable workspace. No browser errors.
 
 The first browser attempt used an overly strict label selector for the drawer
 dropdown. Its accessible combobox name was correct; the runner was corrected and
-the accessible-name test retained. That failed attempt only created a synthetic
-drawer; its original fixture location/history remains on disk. Subsequent runs
+the accessible-name test retained. Its only financial fact was a synthetic opening
+drawer; setup also left two unfunded shifts and three synthetic unassigned orders.
+That original fixture location/history remains on disk. Subsequent runs
 used a fresh synthetic location and completed cleanup successfully.
 
 ## Limits and remaining owner inputs

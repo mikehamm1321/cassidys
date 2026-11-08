@@ -4,6 +4,14 @@
 **For:** the next lead engineer (human or model) continuing from the blueprint with
 access to this folder. Everything here is also in the repo; this page is the map.
 
+**Latest continuation:** delivery cash and settlement shipped3769498; M5 available
+software is self-reviewed in milestones/M5-acceptance.md. Shared ledger, collection,
+manager hand-in and captured-tip payout, immutable settlement and recovery passed
+the full gate and real-hub Edge22:59:09UTC. Dev migrations through0815 applied;
+normal loc_main hub restored after the synthetic run. Resume M6 remaining specs
+from PROGRESS. Earlier paragraphs saying cash awaits Q-18/H-PAY are historical;
+Q-18/Q-35/Q-36 are answered. Actual provider/shop activation remains gated.
+
 **Latest owner answers, 2026-11-08:** Q-18/Q-35 are now answered. $20 bank,
 cash tips retained, manager-confirmed card-tip cash payout and cash/receipt handoff;
 company trucks, fuel and insurance (drivers added to policy), so no normal mileage

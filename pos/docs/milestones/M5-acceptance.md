@@ -1,94 +1,41 @@
-# M5 operational acceptance self-review — 2026-11-08
+# M5 acceptance self-review — 2026-11-08
 
-**Available operational scope is verified; financial and external-integration tasks
-remain gated.** This is a development checkpoint, not full live-shop acceptance.
-No milestone sign-off is requested. T12 shipped b588c6b through the full gate.
-
-**Later checkpoint:** Q-18/Q-35 answered; T08d failed-delivery workflow now verified
-by red-first tests, independent review and real-hub Edge at20:40:01UTC. Backend
-fe0a209/paper fix07618f3; see M5-T08d-verification.md. Current totals are
-contracts39/domain393/database110/API180/POS261/driver22. Earlier counts below
-remain evidence for the original checkpoint. Financial behavior is still gated.
+**Available operational and delivery-cash software is complete.** This is a local development checkpoint, not live-shop acceptance. Q-18/Q-35/Q-36 approved the driver workflow and shared-ledger sequence. No milestone sign-off is requested.
 
 ## Blueprint coverage
 
 | Task | Result and evidence | Remaining boundary |
 |---|---|---|
-| T01–T02 CRM and order attachment | Normalized phones, multiple addresses, inline lookup/edit, selected-contact snapshot, role/location isolation and durable save/attachment recovery; T02 live report | Synthetic data only |
-| T03 geocoding | Provider-neutral port, permanent local cache and offline fallback, aeef520 | T03b provider/storage terms/account/budget Q-34 |
-| T04 history/repeat | Exact PostgreSQL timestamp/ID pagination a046c1c; current hub-price comparison, confirmed repeat9f8f4f7/6d63369; live lost-reply/reload recovery | History/reprice needs hub; real prices remain pending |
-| T05 delivery eligibility | Address-derived zone/evidence, geometry/ZIP fees/minimums, unpriceable draft preservation and send guards; software5ec19d5 | Q-06 actual zones/fees/minimums; Q-34 actual geocoder |
-| T06 caller ID | Durable deduplicated inbox and permission-scoped screen pop c7e0ed2/c3cddc9; live simulator and modal shortcut recovery | T06c phone hardware/provider Q-12 |
-| T07 driver shifts | Explicit integer-cent bank declaration, own/manage roster, durable commands983e0d9/25ec3b7; live retry | Declaration is not cash movement, wages or settlement |
-| T08 grouped dispatch | Atomic order writer5d9bc49, run store d30c013, scoped API29ae129, board4316573; T08d failure/report/manager retry/cancel now verified | Zone view fulfills map/zone option; no payment mutation |
-| T09 driver app | Mobile operational app4f34652, own run/stops, explicit navigation/delivery/return, durable ID-only commands; live390×844 | T09b cash collection H-PAY; off-site transport ADR-0008 |
-| T10 settlement | Foundation/review next | Q-18 answered; concrete ledger implementation still requires H-PAY review |
-| T11 SP1 import | Blocked, not implemented | M0-T06 export format/sample; actual import H-DATA |
-| T12 simulation | b588c6b:8-hour/three-driver/18-order/six-run API/Postgres simulation; assignment race, restart replay, session expiry, exact events/quotes/banks | Operational shift only; financial balancing waits T10/M6 |
+| T01–T02 CRM/attachment | Normalized phones, addresses, inline lookup/edit, immutable contact snapshots, durable recovery; T02 live report | Synthetic data only |
+| T03 geocoding | Provider-neutral port, permanent local cache and offline fallback aeef520 | Actual provider/storage/account/budget Q-34 |
+| T04 history/repeat | Exact timestamp/ID pagination a046c1c; hub reprice/repeat and lost-reply recovery9f8f4f7/6d63369 | Real prices remain pending |
+| T05 eligibility | Address-derived zone/evidence, geometry/ZIP fees/minimums and send guards5ec19d5 | Actual areas/fees Q-06; geocoder Q-34 |
+| T06 caller ID | Durable inbox, scoped screen pop and live simulator c7e0ed2/c3cddc9 | Hardware/provider Q-12 |
+| T07 shifts | Durable clock-in/availability, own/manage roster983e0d9/25ec3b7 | Bank declaration alone never moves cash; not payroll |
+| T08 dispatch | Atomic grouped runs, scoped board, failed-stop report/manager retry/cancel; fe0a209/07618f3/b559bdb and T08d live report | Zone view satisfies map/zone option; no inferred refunds |
+| T09 driver app | Own run/stops/navigation/delivery/return4f34652; shared cash/recovery3769498 | Reachable hub required; off-site transport ADR-0008 |
+| T10 settlement | Shared ledger66b963e, cash capturee00b05a, settlementf09619e, internal card factsd391e2c, payouts2387844, API3e2f734, UI/live3769498 | Actual provider capture/refunds and counter checkout remain M6 |
+| T11 import | Blocked | Actual export format/sample M0-T06; import H-DATA |
+| T12 simulation | Three-driver/18-order operational simulation b588c6b, extended financial close guards; balanced cash simulation in T10 | Full provider/rush simulation remains M6/M10 |
 
-Checkpoint A's order-entry → kitchen → delivery path works with synthetic data and
-placeholder menu, without payments. The full delivery operation cannot be accepted
-for the shop until settlement, physical hardware and configured
-service area are resolved. M6 explicitly lists M5-T10 as a prerequisite; do not
-silently change milestone order to bypass this gate.
+## Verification
 
-## Verification and review
+Full ship gate3769498 passed24 check tasks,33 test tasks,18/18 boundary probes, format and secret scan. Relevant tests: contracts46/domain396/database157/API189/POS262/driver24/UI90/payments23/realtime7/E2E guards5. Scaffold tests in future milestones are not implementation evidence.
 
-Latest full gate:24 check tasks,32 test tasks,18/18 boundary probes, format and
-secret scan passed. Relevant counts: contracts38, domain393, database102, API179,
-POS257, driver18, KDS20, realtime7, browser guards5. Pricing remains117 plus494
-fixture-runner cases (492 fixtures,134 owner-verified). Scaffold tests in future
-milestones are not implementation evidence.
+Live installed-Edge cash pass2026-11-08T22:59:09.874Z used POS1024×768 and driver390×844 against one clean real hub. Collection and tip payout each committed before a deliberately lost reply; reload retried identical saved keys/bodies. Bank2000, customer cash1899, hand-in3399, full card-tip payout3500 and explained shortage500 ended with drawer7899 from10000 opening, zero driver cash and zero tip liability. Manager confirmed receipts/cash, settled, then clocked out. Screenshots inspected; no browser errors. See M5-T10-verification.md for exact fixture, tests, independent review fixes and limits. No actual provider was used.
 
-The reusable installed-Edge runners use fresh profiles and loopback-only requests.
-Stale hubs were stopped before each realtime run. Latest dispatch live check passed
-14:25:50UTC; mobile extension passed14:43:15UTC, also rerunning dispatch setup and
-departure recovery. Screenshots were inspected; no browser errors. See individual
-T02/T04/T05/T06/T07/T08/T09/T12 verification reports for earlier counts and limits.
-No browser verification is claimed for actual geocoding, telephone hardware,
-physical printers, on-road phones, payment or settlement.
+Independent reviews across M5 found timestamp pagination, privacy, modal shortcut, atomicity and recovery defects. Each was fixed with a regression before shipping. Latest cash review reproduced and fixed legacy UUID receipt replay, post-ack storage ordering and change-instruction loss on transient refresh. Lead integrated and committed all work; helpers made no commits.
 
-Narrow read-only reviews found meaningful defects and led to regression-first fixes:
-timestamp cursor precision, repeat intent recovery, contact projection privacy,
-modal shortcut leakage, realtime subscription gaps, late denied reads, grouped-run
-atomicity/read consistency and contact cleanup despite local storage failures.
-T12 review strengthened replay/session checks across service reconstruction.
-Lead integrated every change and committed it; no helper made commits.
-Independent final disposition review approved this operational checkpoint with no
-material corrections; it did not rerun validation or authorize a human-gated action.
+## Invariants and limits
 
-## Invariants and operational limits
+- Integer cents; hub alone prices. Delivery never infers payment, failure never infers refund, bank declaration never issues cash. Real captured facts alone update paid state through immutable order events and the shared journal.
+- Current permissions precede cached/durable cash replay. Order/payment/ledger/receipt/outbox commit atomically; uncertain UI commands retain the original key.
+- Tip payouts allocate confirmed earned sources once and stay separate from cash hand-in. Shortage never automatically reduces tips or wages. Company trucks mean no invented mileage reimbursement. Settlement blocks active runs/unpaid work/tips.
+- Driver contact access ends on return/resolution. Money notifications contain identifiers only; monetary reads reauthorize. Denied/session-ended screens clear.
+- Actual geocoder/phone, physical printers/drawer kick, off-site transport, real import, actual card provider/refunds/payroll and shop rollout remain unverified.
+- Successful latest synthetic fixture returned/closed/cancelled unused work by events; history retained. Earlier selector-failure fixture remains synthetic with unfunded shifts/unassigned orders and one opening drawer (see T10 report).
+- Dev migrations through0815 applied; normal loc_main hub restored. Inventory/stop stale hubs before realtime tests. Hardening/DebugReview remains M10/M11.
 
-- Hub alone prices; integer cents and original quotes/payment states survive dispatch.
-  Driver delivery never claims payment. No card data or Stripe changes were added.
-- Order/run/shift changes retain events, expected versions and durable keys. Active
-  assignments are constrained in PostgreSQL. Partial groups roll back together.
-- Auth scopes location, staff, device and current permissions; drivers lose customer
-  access on return or stop resolution. Pending commands contain IDs/versions and
-  operational reasons, without copied customer profiles.
-- Dispatch planning needs the hub; uncertain changes remain visibly pending and
-  retry identically. The mobile app currently requires a reachable local hub; no
-  insecure public hub exposure or cloud provider was added.
-- Maps links are explicit user actions, not background address lookup. Live checks
-  inspect the href without allowing external requests. Q-34 still gates geocoding.
-- Failed-delivery return/cancel cannot be invented from existing transitions. An
-  unresolved stop blocks normal return and stays visible for dispatch attention.
-- Full Friday-rush/physical interruption drills, single-instance outbox protection,
-  deployment, backups and broader hardening remain M10/M11. DebugReview untouched.
+## Continue
 
-## Resume point and owner inputs
-
-Next dependency is M5-T10 settlement, alongside T09b payment recording. Q-18's
-bank, company-vehicle and cash-settlement answers are recorded. Prepare the concrete
-payment/ledger design and implementation review required by H-PAY. Do not merge
-payment behavior or activate rates without the relevant approval. Q-35's approved
-retry/cancel workflow is now implemented and verified.
-
-Other branches can resume when inputs arrive: Q-06 service area/prices, Q-12 phone
-stack, Q-34 permitted geocoder, M0-T06 synthetic/anonymized export format, and Q-08
-physical printer inventory. Real imports/shop operations/spending remain gated.
-
-All synthetic browser runs returned, shifts closed and unused orders cancelled via
-events; delivered unpaid fixtures and history retained. The normal hub is restored
-to loc_main; POS5173 and driver5177 are development servers. Inventory processes
-before reusing them. Migrations through2026110808 are applied to cassidys_dev.
+M5-T10 prerequisite is satisfied. Complete remaining M6 payment/ledger specs and provider-neutral contract tests next. Actual provider setup/live keys, spending, real pricing, destructive imports and shop actions retain their gates. Existing owner inputs: Q-06 areas/fees, Q-12 phone, Q-34 geocoder, M0-T06 export and Q-08 physical printer inventory. No new decision is needed for approved delivery cash.

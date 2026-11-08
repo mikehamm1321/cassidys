@@ -5,11 +5,11 @@
 > Split tasks get sub-IDs on their own line (e.g. `M3-T04a`).
 
 ## Current state
-- **Current milestone:** M5 available operational scope complete by self-review; financial/external-integration tasks remain gated. See milestones/M5-acceptance.md. M4 physical T05 remains Q-08; prior M2/M3/M4 software reviews retained.
-- **Current task / resume point:** Q-36 approved2026-11-08. T10a0a08ace; ledger66b963e; cash movementsf6cc1d6; cash capturee00b05a shipped. Cash settlement f09619e and confirmed-card attribution d391e2c shipped. Manager payouts2387844 and API/read/auth/realtime3e2f734 shipped. Current: T09b/T10c shared cash workspace, POS/driver integration, recovery tests and real-hub synthetic balanced shift. Owner explicitly authorizes continuing implementation and commits without repeated approval within this scope. Preserve review/tests/live checks. M5-T08d complete fe0a209/07618f3/b559bdb. Other gates: Q-34 geocoder, Q-12 phone, M0-T06 export/H-DATA, Q-06 real areas/fees; no live shop/payment-provider activation implied.
-- **Last session:** 2026-11-08: failed-delivery/report/retry/cancel completed and committed; cash settlement foundation prepared for review. Normal hub loc_main (session37504), POS5173 (13021), driver5177 (68575). Synthetic runs returned/shifts closed/unused orders cancelled through events; history retained. Migration0808 applied. Inventory/stop stale hubs before next realtime run.
+- **Current milestone:** M5 available operational and delivery-cash software complete by self-review; external integrations/import remain gated. M6 specification completion next. See milestones/M5-acceptance.md; M4 physical T05 remains Q-08.
+- **Current task / resume point:** T09b/T10c shipped3769498 after ledger66b963e, cash capturee00b05a, settlementf09619e, card factsd391e2c, payouts2387844 and API3e2f734. Finish M5 acceptance documentation, then M6-T01 remaining payment/ledger specifications and provider-neutral test foundation. Q-18/Q-35/Q-36 answered; continue without repeated approval for authorized cash work. Actual provider activation, live shop, spending, real pricing and destructive data remain gates.
+- **Last session:** 2026-11-08: shared POS/mobile cash workflow live-verified22:59:09UTC and committed3769498. Successful synthetic run returned, shifts closed, unused order cancelled, history retained. Earlier selector-failure fixture remains synthetic with unfunded shifts/orders and one opening drawer. Migrations through0815 applied. Normal loc_main hub restored (session5844); POS5173/driver5177. Inventory/stop stale hubs before realtime tests.
 - **Blocked on owner:** Provider/import/hardware and real menu policy inputs remain open. Q-18/Q-35/Q-36 answered; cash-settlement work proceeds. Live operations remain a separate gate.
-- **Verified:** Full gate b559bdb:24 checks/32 test tasks/boundaries18/18; contracts39/domain393/database110/API180/POS261/driver22/realtime7/E2E5. Live Edge failed-delivery/manager retry/reassignment/cancel20:40:01UTC passed; T08d report records evidence/limits. No real phone/geocoder/area/printer/payment enabled. T10a draft scoped payments22/type/lint pass; independent review approved; final docs ship gate recorded below.
+- **Verified:** Full gate3769498:24 checks/33 test tasks/boundaries18/18 plus format/secret scan. Contracts46/domain396/database157/API189/POS262/driver24/UI90/payments23/realtime7/E2E5. Real-hub Edge cash collection/payout lost-reply recovery, partial cash/change, hand-in, full tips, explained shortage and settlement passed at1024x768/390x844. See M5-T10-verification.md. No actual card provider, phone, geocoder, printer or shop enabled.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -19,8 +19,8 @@
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
-| M5 | Available operational scope verified; payment/settlement, actual providers and import gated | [M5-acceptance.md](milestones/M5-acceptance.md) |
-| M6 | not started | — |
+| M5 | Available operational and cash software verified; actual providers/import remain gated | [M5-acceptance.md](milestones/M5-acceptance.md) |
+| M6 | Shared ledger prerequisite complete; remaining specifications next | — |
 | M7 | not started | — |
 | M8 | not started | — |
 | M9 | not started | — |
@@ -153,12 +153,12 @@
     - [x] M5-T08b1 — Run persistence/constraints, atomic order events, durable retries and shift guards — d30c013
     - [x] M5-T08b2 — Scoped dispatch board/run HTTP reads and command API with authorization/replay tests — 29ae129
   - [x] M5-T08c — Dispatch board, explicit grouping/departure/return, late/zone views and live verification — 4316573
-- [~] M5-T09 — Driver web app (minimal P1): my run, stops, navigate link, mark delivered, cash collected
+- [x] M5-T09 — Driver web app: own run, stops, navigation, delivery and cash collection
   - [x] M5-T09a — Mobile operational app: pairing/sign-in, assigned run, navigation link, durable delivery/return and live mobile verification — 4f34652
-  - [~] M5-T09b — Cash collection screens; backend/API approved Q-36 and shipped; mobile UI/live in progress
-- [~] M5-T10 — Driver settlement design recorded; Q-18 answered. Cash ledger/collection/payout implementation and H-PAY review remain; company vehicles mean no normal mileage reimbursement.
+  - [x] M5-T09b — Shared mobile cash collection/recovery and live verification;3769498
+- [x] M5-T10 — Shared ledger, actual collection/hand-in, captured-tip payouts and immutable settlement; Q-18/Q-36 approved, live verified3769498
   - [x] T10a — Pure integer-cent settlement projection and payment/ledger specs approved Q-36; 0a08ace
-  - [~] T10b — Approved shared append-only money ledger, durable cash/receipt commands and audited tip allocations; explicit M5/M6 prerequisite sequencing
+  - [x] T10b — Approved shared append-only money ledger, durable cash/receipt commands and audited tip allocations; explicit M5/M6 prerequisite sequencing
     - [x] T10b1 — Shared accounts, immutable balanced journals, durable replay/source uniqueness, same-location constraints and transactional outbox tests; shipped66b963e
     - [x] T10b2 — Cash capture/order events, actual bank and hand-in commands, tip allocations and settlement-close guards
       - [x] T10b2a — Drawer setup, explicit bank/hand-in/tip-declaration commands, durable movement/receipt state and funded-shift close guard; f6cc1d6
@@ -169,7 +169,7 @@
           - [x] T10b2c2a — Internal verified card-capture accounting, held tip liability and successful-driver attribution; d391e2c
           - [x] T10b2c2b — Manager drawer payouts against earned-tip entries, partial/prior allocation safety and settlement summaries;2387844 full gate passed
     - [x] T10b3 — Permission-scoped HTTP reads/commands and recovery integration tests;3e2f734 full gate24/33/boundaries18/18, API189
-  - [~] T10c — Manager/driver settlement screens, live synthetic handoff and cent-balanced shift simulation
+  - [x] T10c — Manager/driver screens, live synthetic handoff and cent-balanced shift simulation;3769498
 - [!] M5-T11 — SP1 customer import with dedupe/dry-run — M0-T06 actual export format/sample unavailable; real import H-DATA
 - [x] M5-T12 — Delivery simulation tests:8-hour/three-driver/18-order operational shift — b588c6b; financial settlement waits for T10
 
@@ -259,6 +259,7 @@
 ## Session log
 
 ### 2026-11-08 — Cash foundation approved; shared ledger resumed
+- T09b/T10c shipped3769498: full gate24 checks/33 test tasks/boundaries18/18 plus format/secret checks passed. Restored normal loc_main hub session5844 after synthetic browser pass; migrations0815 applied. M5 acceptance updated for completed cash software and remaining external gates. Next M6-T01 specs; no new provider account or live keys implied.
 - T09b/T10c live cash PASS2026-11-08T22:59:09.874Z, Edge POS1024x768/driver390x844. Shared screens collect actual cash, manager bank/hand-in/full captured-tip payout and accepted variance; same key/body recovery after both capture/payout committed/lost replies and reload. Opening10000+cash1899-tip3500-shortage500 = drawer7899, cash/tip liabilities0; shift closed, unused fixture cancelled. Screenshot inspection prompted direct My run/My cash buttons and removed obsolete unavailable wording; new navigation red then green, full live repeated. UI90/POS262/driver24; final gate pending. Reviewer findings both red then fixed: enumerate next pending BEFORE deleting acknowledged key, preserve confirmed change on transient refresh error while purging on auth/session loss. Independent re-review approved. Migration0815 applied to dev; original failed-selector fixture retained, fresh successful bench dev-dispatch-01a1bd60-442f-7217-9fd3-c8b233198c80. Latest hub session71400 is synthetic; restore normal loc_main after ship. Detailed evidence/limits in milestones/M5-T10-verification.md. Next M5 acceptance update/self-review, then M6 specification completion within approvals.
 - UI work checkpoint: API3e2f734 shipped full24/33/18. Shared injected CashWorkspace/CashForm/pending in packages/ui, used by POS CashPanel/DriverShifts and driver MyCash. UI88/POS262/driver23 tests pass; one UI test Promise generic type corrected after scoped run, recheck pending. Initial lost-reply reload test caught malformed UUID recovery regex; corrected without weakening test. New red run test caught missing money subscription after cash changes order revision; MyRun now listens when CASH_COLLECT. Saved-before-send, fractional/overpayment rejection, scope isolation, malformed storage, lost response/reload, post-ack cleanup failure, stale form, denied read/mutation, session change, partial tip allocation and settlement confirmations covered. .agent-drafts/cash-ui-review.md with read-only reviewer. Next: resolve reviewer findings, guarded reusable cash mode in existing dispatch Edge runner (POS1024x768/driver390x844), synthetic confirmed-card seed helper (no provider calls), forward dev migration0815, one hub per HANDOFF, browser screenshot inspection, full gate and commit. Shared UI adds only existing workspace contracts/domain links (pnpm offline, no downloads). No UI/live commit yet.
 - T10b3 implemented; initial red API187 included7 expected missing-route/topic failures. Database156/contract46/domain396 checks green. Cash read tests include captured vs due, successful returned stops and failed/reassigned exclusion; API adds partial collection/change and exact retry after hub restart/cache eviction. Money realtime integration proves ID-only notifications and cashier denial. Independent review approved authorization/read/replay boundaries. Final API check and full ship next, then shared injected cash workspace used by POS/driver so recovery behavior stays consistent. UI tests will cover saved-before-send, lost replies/reload, stale versions, access loss and storage failures, followed by committed Edge live runner. Stale dev hub processes stopped before realtime verification; dev migrations still0808, new ones test-only.
