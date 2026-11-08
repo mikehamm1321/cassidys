@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M5 (customer CRM, delivery and dispatch). M4 software self-review complete; physical T05 remains blocked Q-08. M3/M2 self-reviews recorded.
-- **Current task:** M5-T06b POS caller notice/customer review and live simulator verification. T06a shipped c7e0ed2. Real caller adapter waits Q-12; areas/fees Q-06 and geocoder Q-34 remain gated.
-- **Last session:** 2026-11-08: M5-T04/T05 software complete. T05 commits9a32a72/16aa4ba/aeb4752/f3936b6/5ec19d5. Migration2026110804 applied to development; one hub/POS running. Inventory/stop stale hubs before next realtime run.
+- **Current task:** M5-T07 driver shifts, explicit bank declaration and availability roster. T06 software shipped c7e0ed2/c3cddc9; actual phone adapter remains Q-12. Areas/fees Q-06 and geocoder Q-34 remain gated.
+- **Last session:** 2026-11-08: M5-T04/T05/T06 software complete. T06 commits c7e0ed2/c3cddc9, migration2026110805 applied to development; one hub/POS running. Inventory/stop stale hubs before next realtime run.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** Full gate5ec19d5; contracts27/domain393/database79/API163/POS214/E2E3. Live Edge delivery/CRM/history recovery passed12:17:07UTC; M5-T05-verification.md records evidence and limits. No real geocoder/area/printer/payment enabled.
+- **Verified:** Full gate c3cddc9; contracts34/domain393/database83/API168/POS226/realtime7/E2E3. Live Edge delivery/CRM/history/caller recovery passed12:53:06UTC; M5-T05/T06-verification.md record evidence and limits. No real phone/geocoder/area/printer/payment enabled.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -19,7 +19,7 @@
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
-| M5 | T01/T02/T03a/T04/T05 done; T06 in progress; T03b gated Q-34 | [T05 verification](milestones/M5-T05-verification.md) |
+| M5 | T01/T02/T03a/T04/T05/T06 software done; T07 in progress; providers gated | [T06 verification](milestones/M5-T06-verification.md) |
 | M6 | not started | — |
 | M7 | not started | — |
 | M8 | not started | — |
@@ -137,11 +137,11 @@
       - [x] T05b2a — Failed hub quotes for unpriceable drafts, nullable money projections and truthful POS totals
       - [x] T05b2b — Hub-resolved zone events, stale-address protection and submission enforcement
   - [x] M5-T05c — Delivery quote/status UI and live verification
-- [~] M5-T06 — Caller-ID integration (Twilio webhook relay and/or USB box adapter) → screen pop
+- [!] M5-T06 — Caller-ID simulator/inbox/screen pop complete; actual phone adapter gated Q-12
   - [x] M5-T06a — Durable normalized incoming-call inbox and guarded development simulator API — c7e0ed2
-  - [~] M5-T06b — Permission-scoped POS screen pop/customer matching with reconnect recovery
+  - [x] M5-T06b — Permission-scoped POS screen pop/customer matching with reconnect recovery — c3cddc9
   - [!] M5-T06c — Actual Twilio/USB relay adapter and shop integration — Q-12/H-PROD/H-SPEND
-- [ ] M5-T07 — Driver shifts: clock-in as driver, bank amount, availability roster
+- [~] M5-T07 — Driver shifts: clock-in as driver, bank amount, availability roster
 - [ ] M5-T08 — Dispatch board: ready orders, drivers, group 2–3 stops, depart/return, late warnings, map/zone view
 - [ ] M5-T09 — Driver web app (minimal P1): my run, stops, navigate link, mark delivered, cash collected
 - [ ] M5-T10 — Driver settlement: cash collected vs owed, tips, per-delivery/mileage reimbursement (Q-18), shortages
@@ -234,6 +234,7 @@
 ## Session log
 
 ### 2026-11-08 — Owner resumed; blueprint and customer review
+- T06b shipped c3cddc9 through full gate; T06 software complete, actual phone provider remains Q-12. Next T07 plan saved in specifications/DRIVER_SHIFTS.md: operational driver clock-in (not payroll/M9), explicit integer-cent bank declaration (no invented $20 default or cash movement), one open shift per driver, event/idempotency/versioned availability, scoped roster. Driver self-service; dedicated manage permission for others. Real bank/reimbursement/settlement policy remains Q-18; T10/M6 handle financial reconciliation. Begin contract/schema/store tests before implementation.
 - T06b ready for ship: POS226/realtime7/E2E3 type/lint/tests pass, reviewer approved final delayed-denial fix (Escape before403 now purges across read streams). Final live Edge1024×768 passed12:53:06UTC: ID-only socket event, duplicate source retry, preserved pizza builder, shared matches, explicit confirmation, unchanged meal/quote, reload recovery, real-dialog digits/Ctrl+S/F1 isolation and >=56px target. Screenshots reviewed, synthetic draft/history cancelled by events; customer/call records retained. M5-T06-verification.md saved. Full gate/commit next, then T07 shifts/availability; Q-12 real phone adapter remains gated. No Ollama delegation for these coupled privacy/state changes.
 - T06b checkpoint: initial UI223 tests passed; independent review then found three regressions, all reproduced red: global caller dialog leaked order shortcuts; first WebSocket subscribe gap could hide a call; denied detail read retained cached phone data. Fixed global modal guard, acknowledged-subscription REST recovery and shared read invalidation/PII purge. Re-review/scoped checks active. Unknown caller/previous attached guest regression also fixed. Migration2026110805 applied to development after stopping two workspace hub processes; one new hub running (logs/dev-hub-caller.log), POS Vite reused. Caller browser helper extends existing guarded CRM/history runner; live check next. No real phone service/hardware.
 - T06a shipped c7e0ed2 through full gate (24/24 build checks,32/32 test tasks, boundaries18/18). T06b plan: nonmodal caller notice, explicit call/match review, existing CustomerSheet confirmation and CustomerSelected event path; preserve cart/builder, no automatic order/customer creation. REST recovery on reconnect/resync, clear late replies on sign-out, expire alerts locally without background REST polling that would keep staff sessions alive. UI tests first, then one-clean-hub Edge verification. Real adapter remains gated.

@@ -11,10 +11,11 @@ foundation shipped aeef520; T03b actual provider waits for Q-34. T04a history/re
 preview shipped a046c1c after exact-timestamp pagination regression/review. T04b1
 confirmation and atomic terminal recovery shipped9f8f4f7. T04b2 UI/live verification
 shipped6d63369; T05 delivery software shipped5ec19d5 (foundation9a32a72, preview16aa4ba,
-unpriceable drafts aeb4752, authoritative integration f3936b6). T06 caller-ID foundation is next. Owner-requested optional Ollama workflow
+unpriceable drafts aeb4752, authoritative integration f3936b6). T06 caller-ID software
+shipped c7e0ed2/c3cddc9; real phone adapter remains Q-12. T07 driver shifts is next. Owner-requested optional Ollama workflow
 shipped e50db00; see runbooks/local-model-helper.md. PROGRESS has the exact state.
 Docker Postgres is running; inventory hub4000/POS5173 before the next live check.
-Customer/geocode/history migrations through2026110804 are applied to cassidys_dev. Only synthetic
+Customer/geocode/history/caller migrations through2026110805 are applied to cassidys_dev. Only synthetic
 DEV fixtures; no real import.
 
 ---
