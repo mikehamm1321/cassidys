@@ -518,6 +518,9 @@ describe.skipIf(!base)('atomic production routing', () => {
     await store.openKitchenDay(loc, actor);
     await store.releaseScheduledPaper(loc, s.id);
     expect(await jobs(s.id)).toHaveLength(1);
+    s = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }]);
+    await store.releaseScheduledPaper(loc, s.id);
+    expect(await jobs(s.id)).toHaveLength(1);
     s = await change(s, [{ type: 'OrderFired' }], { fulfillmentStatus: 'IN_PRODUCTION' });
     s = await change(s, [{ type: 'OrderOutForDelivery' }], {
       fulfillmentStatus: 'OUT_FOR_DELIVERY',
@@ -542,6 +545,27 @@ describe.skipIf(!base)('atomic production routing', () => {
     await store.releaseScheduledPaper(loc, s.id);
     expect(await tickets(s.id)).toEqual(beforeTickets);
     expect(await jobs(s.id)).toEqual(beforeJobs);
+    await db
+      .updateTable('routing_rules')
+      .set({ enabled: true })
+      .where('location_id', '=', loc)
+      .execute();
+    const fulfillment = { ...s.fulfillment, note: 'Kitchen correction after retry' };
+    s = await change(s, [{ type: 'FulfillmentSet', fulfillment }], { fulfillment });
+    await store.releaseScheduledPaper(loc, s.id);
+    expect(await jobs(s.id)).toHaveLength(beforeJobs.length + 1);
+    expect(textPreview((await jobs(s.id)).at(-1)!.document as TicketDocument)).toContain(
+      'Kitchen correction after retry',
+    );
+    await change(s, [{ type: 'OrderDeliveryCancelled', runId, reason: 'Manager cancelled' }], {
+      fulfillmentStatus: 'CANCELLED',
+    });
+    await store.releaseScheduledPaper(loc, s.id);
+    expect(
+      (await tickets(s.id))
+        .filter((t) => t.purpose === 'SCHEDULED_PAPER')
+        .every((t) => t.status === 'CANCELLED'),
+    ).toBe(true);
   });
   it('uses the enabled backup when the primary is explicitly disabled', async () => {
     await db.updateTable('printers').set({ enabled: false }).where('id', '=', primary).execute();

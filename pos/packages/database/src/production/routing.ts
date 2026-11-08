@@ -1,4 +1,4 @@
-import { MenuDocumentSchema, type OrderSnapshot } from '@cassidys/contracts';
+import { MenuDocumentSchema, OrderSnapshotSchema, type OrderSnapshot } from '@cassidys/contracts';
 import type { IdGen } from '@cassidys/domain';
 import { kitchenTicket, type KitchenOrder } from '@cassidys/printing';
 import type { Transaction } from 'kysely';
@@ -77,6 +77,22 @@ export async function routeProduction(
     .orderBy('order_revision', 'desc')
     .execute();
   if (((!paper && !firing) || cancelling) && previousTickets.length === 0) return;
+  if (paper && !cancelling && previousTickets[0]) {
+    const row = await trx
+      .selectFrom('order_revisions')
+      .select('snapshot')
+      .where('order_id', '=', s.id)
+      .where('revision', '=', previousTickets[0].order_revision)
+      .executeTakeFirstOrThrow();
+    const printed = OrderSnapshotSchema.parse(row.snapshot);
+    if (printed.quote.ok) {
+      // Compare durable food content before consulting current routes. Later status,
+      // contact or price-only revisions (including retries) do not need new paper.
+      const before = kitchenOrder(printed, new Set(printed.quote.lines.map((l) => l.lineId)));
+      const after = kitchenOrder(s, new Set(s.quote.lines.map((l) => l.lineId)));
+      if (stable(before) === stable(after)) return;
+    }
+  }
   const paperHistory = paper
     ? previousTickets
     : await trx
