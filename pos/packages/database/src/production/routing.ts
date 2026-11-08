@@ -48,6 +48,13 @@ export async function routeProduction(
   purpose: 'PRODUCTION' | 'SCHEDULED_PAPER' = 'PRODUCTION',
 ): Promise<void> {
   const s = write.snapshot;
+  // Capturing money changes neither food nor fulfillment. Route configuration may
+  // have changed since firing; it must not block payment or make another ticket.
+  if (
+    write.events.length > 0 &&
+    write.events.every((e) => e.type === 'OrderCashCaptured' || e.type === 'OrderCardCaptured')
+  )
+    return;
   // A manager has explicitly confirmed this retry's food is ready. Route changes
   // since its first departure must neither reject that decision nor make new food.
   if (write.events.length === 1 && write.events[0]?.type === 'OrderDeliveryRetryAuthorized') return;

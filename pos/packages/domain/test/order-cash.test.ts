@@ -17,6 +17,19 @@ const state = {
   }),
   fulfillmentStatus: 'OUT_FOR_DELIVERY' as const,
 };
+it('derives card payment independently of fulfillment and excludes gratuity from the order balance', () => {
+  const card = { ...event, type: 'OrderCardCaptured' as const, tipCents: 3500 };
+  expect(OrderEventBodySchema.safeParse(card).success).toBe(true);
+  expect(OrderEditEventSchema.safeParse(card).success).toBe(false);
+  expect(applyOrderEvent({ ...state, fulfillmentStatus: 'READY' }, card)).toMatchObject({
+    paymentStatus: 'PARTIALLY_PAID',
+    fulfillmentStatus: 'READY',
+  });
+  expect(applyOrderEvent(state, { ...card, amountCents: 8001, capturedCents: 8001 })).toMatchObject(
+    { paymentStatus: 'PAID' },
+  );
+  expect(OrderEventBodySchema.safeParse({ ...card, tipCents: -1 }).success).toBe(false);
+});
 it('derives partial and full payment from an internal capture event without changing fulfillment', () => {
   expect(OrderEventBodySchema.safeParse(event).success).toBe(true);
   expect(OrderEditEventSchema.safeParse(event).success).toBe(false);

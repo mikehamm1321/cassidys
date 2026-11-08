@@ -18,6 +18,7 @@ import { resetAndMigrate } from '../src/migrate';
 import { OrderStore } from '../src/orders/store';
 import { PrintJobStore } from '../src/production/print-jobs';
 import { KitchenStore } from '../src/production/kitchen';
+import { ConfirmedCardStore } from '../src/accounting/confirmed-card';
 import { textPreview, type TicketDocument } from '@cassidys/printing';
 const base = testDatabaseBaseUrl();
 if (!base) console.warn('[database] no TEST_DATABASE_URL: production routing tests skipped');
@@ -705,4 +706,68 @@ describe.skipIf(!base)('atomic production routing', () => {
         .execute();
     }
   });
+  it.each(['disabled', 'added'] as const)(
+    'records payment without consulting changed kitchen routing (%s)',
+    async (changeKind) => {
+      let s = await fire();
+      s = await change(s, [{ type: 'FulfillmentSet', fulfillment: { type: 'DELIVERY' } }], {
+        fulfillment: { type: 'DELIVERY' },
+      });
+      s = await change(s, [{ type: 'OrderReady' }], { fulfillmentStatus: 'READY' });
+      const beforeTickets = await tickets(s.id),
+        beforeJobs = await jobs(s.id);
+      if (changeKind === 'disabled')
+        await db
+          .updateTable('routing_rules')
+          .set({ enabled: false })
+          .where('location_id', '=', loc)
+          .execute();
+      else {
+        const id = systemIdGen.next();
+        await db
+          .insertInto('kitchen_stations')
+          .values({
+            id,
+            location_id: loc,
+            name: 'New paper route',
+            mode: 'BOTH',
+            primary_printer_id: primary,
+            backup_printer_id: backup,
+            enabled: true,
+          })
+          .execute();
+        await db
+          .insertInto('routing_rules')
+          .values({
+            id: systemIdGen.next(),
+            location_id: loc,
+            station_id: id,
+            target_type: 'ALL',
+            target_id: null,
+          })
+          .execute();
+      }
+      await new ConfirmedCardStore(db, clock, systemIdGen).record(
+        loc,
+        {
+          status: 'CAPTURED',
+          orderId: s.id,
+          expectedRevision: s.revision,
+          providerAccountId: 'synthetic',
+          providerRef: systemIdGen.next(),
+          amountCents: 200,
+          tipCents: 35,
+          capturedAt: clock.nowIso(),
+        },
+        { actor: { ...actor, employeeId: systemIdGen.next() } },
+      );
+      expect(await store.get(s.id)).toMatchObject({
+        paymentStatus: 'PAID',
+        fulfillmentStatus: 'READY',
+        quote: s.quote,
+      });
+      expect(await tickets(s.id)).toEqual(beforeTickets);
+      expect(await jobs(s.id)).toEqual(beforeJobs);
+    },
+  );
 });

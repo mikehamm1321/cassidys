@@ -16,6 +16,10 @@ drawer and settlement behavior is not yet implemented. Existing H-PAY review app
    register/drawer and confirms the actual payout. Link every payout to its tip
    allocations, driver, shift, drawer, approver and idempotency key so it cannot be
    paid twice. Unpaid tips remain owed; payout failure never means paid.
+   Implementation recommendation: a tip captured before dispatch stays held until
+   a driver successfully delivers that order. Attribute it once to that successful
+   driver; failed/reassigned attempts do not earn it. This supports payment before
+   driver assignment without assigning a gratuity to an unsuccessful attempt.
 4. Driver counts cash and hands it to the manager with receipts. Show cash expected,
    actual counted, prior hand-ins and difference. Manager confirms receipt; print
    or retain a settlement summary that can accompany the existing receipt bundle.

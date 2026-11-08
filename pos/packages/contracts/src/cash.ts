@@ -48,6 +48,14 @@ export type CashCommand = z.infer<typeof CashCommandSchema>;
 export const CashMovementSchema = z.discriminatedUnion('type', [
   z
     .object({
+      type: z.literal('CARD_TIP_EARNED'),
+      paymentId: z.uuid(),
+      orderId: z.uuid(),
+      amountCents: positive,
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('VARIANCE_ACCEPTED'),
       deltaCents: signed.refine((n) => n !== 0),
       reason,

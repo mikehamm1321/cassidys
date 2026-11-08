@@ -262,12 +262,27 @@ export const OrderCashCapturedSchema = z
   );
 
 /** Every persisted order event body. */
+export const OrderCardCapturedSchema = z
+  .object({
+    type: z.literal('OrderCardCaptured'),
+    paymentId: z.uuid(),
+    amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    capturedCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    totalCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    tipCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  })
+  .strict()
+  .refine(
+    (e) => e.amountCents <= e.capturedCents && e.capturedCents <= e.totalCents,
+    'Capture must fit the confirmed order total',
+  );
 export const OrderEventBodySchema = z.discriminatedUnion('type', [
   OrderDraftedSchema,
   PromiseEstimatedSchema,
   CustomerAssignedSchema,
   DeliveryZoneResolvedSchema,
   OrderCashCapturedSchema,
+  OrderCardCapturedSchema,
   ...OrderEditEventSchema.options,
   ...OrderLifecycleEventSchema.options,
 ]);

@@ -18,3 +18,4 @@ export * from './driver-shifts';
 export * from './dispatch';
 export * from './ledger';
 export * from './cash';
+export * from './confirmed-card';

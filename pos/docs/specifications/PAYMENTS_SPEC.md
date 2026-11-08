@@ -46,6 +46,30 @@ must be checked when implementing that provider; no sandbox/live setup is assume
 
 ## Driver settlement integration
 
+T10b2c2a internal implementation: accept confirmed card-capture facts only through
+an internal service for a future verified provider adapter/inbox. Record them in
+the shared payments table with opaque provider account/reference identity, base
+order cents and separate tip cents. No public command can fabricate this fact.
+Provider code must durably retain its verified fact before accounting; stale-order,
+overpayment or closed-state conflicts require reconciliation, not discarding the
+provider result or blindly trying a new charge. This slice uses synthetic facts
+only and does not implement or activate a payment provider.
+
+Delivery tips can be captured before a driver is assigned. Hold those cents in a
+separate TIPS_HELD liability account until successful delivery, then attribute
+each captured tip once to the successful driver's open cash shift. Failed/retried
+attempts do not earn the tip. A capture confirmed after delivery can use that same
+successful stop if its shift remains open/unsettled; a closed-state conflict must
+remain visible to the future provider reconciliation workflow. Do not modify a
+settled history. Every attribution transfers liability from TIPS_HELD to
+DRIVER_TIPS_PAYABLE and records a source-linked immutable cash history entry.
+
+T10b2c2b next: manager payout selects earned-tip entries and positive allocated cents, validates
+remaining liability and available drawer cash under the shared location/shift
+lock, and posts DRIVER_TIPS_PAYABLE against DRAWER_CASH. Partial/prior payouts
+remain supported. The physical payout confirmation, allocations, receipt and
+notification commit together. No fees or shortage offsets reduce the tip.
+
 Actual bank issuance, captured customer cash, manager cash receipt and card-tip
 payout are distinct audited facts. The initial bank recommendation is2000 cents,
 explicitly confirmed from a chosen drawer, never silently copied from a declaration.

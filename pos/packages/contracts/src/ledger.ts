@@ -4,9 +4,15 @@ export const MoneyAccountSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('DRAWER_CASH'), drawerId: z.uuid() }).strict(),
   z.object({ kind: z.literal('DRIVER_CASH'), shiftId: z.uuid() }).strict(),
   z.object({ kind: z.literal('DRIVER_TIPS_PAYABLE'), shiftId: z.uuid() }).strict(),
-  ...(['ORDER_CLEARING', 'PROCESSOR_CLEARING', 'CASH_VARIANCE', 'OPENING_EQUITY'] as const).map(
-    (kind) => z.object({ kind: z.literal(kind) }).strict(),
-  ),
+  ...(
+    [
+      'ORDER_CLEARING',
+      'PROCESSOR_CLEARING',
+      'CASH_VARIANCE',
+      'OPENING_EQUITY',
+      'TIPS_HELD',
+    ] as const
+  ).map((kind) => z.object({ kind: z.literal(kind) }).strict()),
 ]);
 export type MoneyAccount = z.infer<typeof MoneyAccountSchema>;
 export const LedgerSourceSchema = z.enum([
@@ -15,6 +21,7 @@ export const LedgerSourceSchema = z.enum([
   'CASH_CAPTURED',
   'CASH_HANDED_IN',
   'CARD_CAPTURED',
+  'CARD_TIP_EARNED',
   'CARD_TIP_PAID',
   'CASH_VARIANCE',
   'REVERSAL',

@@ -29,3 +29,4 @@ export * from './delivery/dispatch-queries';
 export { ProductionRoutingError } from './production/routing';
 export * from './accounting/ledger';
 export * from './accounting/cash';
+export * from './accounting/confirmed-card';

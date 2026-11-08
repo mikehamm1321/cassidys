@@ -13,6 +13,8 @@ import type { Db } from '../db';
 import type { Database } from '../schema';
 import { OrderStore } from '../orders/store';
 import { OutboxQueue } from '../outbox/queue';
+import { LedgerStore } from '../accounting/ledger';
+import { allocateDeliveredCardTips } from '../accounting/card-tips';
 
 const messages = {
   SHIFT_SETTLED: 'This driver has settled cash; close the shift before starting another',
@@ -299,6 +301,15 @@ export class DispatchStore {
               .where('run_id', '=', command.runId)
               .where('order_id', '=', command.orderId)
               .execute();
+            await allocateDeliveredCardTips(
+              trx,
+              new LedgerStore(this.db, this.clock, this.ids),
+              locationId,
+              command.orderId,
+              context.actor,
+              this.clock,
+              this.ids,
+            );
           } else if (command.type === 'REPORT_FAILURE') {
             if (stop.failure) throw new DispatchError('STOP_FAILED');
             await revise(order, {
