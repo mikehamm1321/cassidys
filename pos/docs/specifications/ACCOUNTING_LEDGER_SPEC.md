@@ -1,14 +1,14 @@
-# Accounting ledger — proposed settlement prerequisite
+# Accounting ledger — implemented foundation and remaining M6 design
 
-2026-11-08. **Q-36 approved; shared ledger implementation in progress.** Applies owner Q-18 and ADR-0005.
-The pure driver-settlement projection in packages/payments shipped0a08ace. T10b1
-adds internal journal storage; authorized cash commands and screens follow. No
+2026-11-08. **Q-36 approved; shared ledger and delivery settlement implemented.** Applies owner Q-18 and ADR-0005.
+Projection0a08ace and journal66b963e underpin cash commands, settlement, confirmed
+card facts, tip payouts and shared screens through3769498. No
 provider or real-shop operation is enabled by this development work.
 
 ## Sequencing and review boundary
 
 M5-T10 needs cash/payment facts, but the blueprint introduces their shared tables
-in M6, which itself requires T10. Proposed resolution: implement the minimum common
+in M6, which itself requires T10. Q-36 approved and implemented the minimum common
 ledger and cash-capture foundation as T10b/T09b prerequisites, then finish T10's
 settlement simulation before starting the rest of M6. Reuse these facts in M6;
 never create a competing delivery-only paid flag or duplicate ledger. H-SCOPE
@@ -51,7 +51,7 @@ against driver-tip liability. Operational facts and balanced journal entries sha
 one transaction. Revenue/tax allocation uses the hub's existing quote; this module
 does not price, compute tax, infer wages or calculate vehicle expenses.
 
-## Journal implemented; cash integration requirements next
+## Implemented journal and cash integration requirements
 
 T10b1 implements the common journal portion: cash_drawers, money_accounts,
 journal_transactions and journal_postings (migration0809). Journal rows/postings
@@ -69,7 +69,8 @@ before another posting must not write using stale balances. Read-only projection
 can use a repeatable-read snapshot. There is no arbitrary-journal HTTP endpoint;
 future cash services construct postings after authorization and business checks.
 
-The remainder below describes integration requirements for T10b2/T10b3:
+The remainder below describes T10b2/T10b3 invariants. Reversal commands remain
+future work; projection support alone does not make an operational refund safe:
 
 - Append-only records and compensating entries; no DELETE/UPDATE of history.
   Unique (location, command key) receipt with canonical request hash and original
@@ -118,3 +119,43 @@ need reviewed source/allocation rules before activation. An actual provider, a
 cash refund and counter checkout remain unimplemented. Delivery cash collection
 and settlement use the common journal, immutable summaries and deferred database
 consistency checks; scoped API/UI and live evidence are in M5-T10-verification.md.
+
+## Account map and future close/reconciliation
+
+Positive deltas increase assets; liabilities/clearing are credited with negative
+deltas. Every journal sums to zero. These are control accounts, not a complete
+sales/tax general ledger.
+
+| Implemented account | Meaning and entry |
+|---|---|
+| DRAWER_CASH | Actual physical drawer asset; initial count, transfers and payouts |
+| DRIVER_CASH | Shop cash held by a driver shift; bank + capture − hand-in |
+| OPENING_EQUITY | Counter-entry for one-time physical drawer opening balance |
+| ORDER_CLEARING | Counter-entry for captured base order amounts |
+| PROCESSOR_CLEARING | Confirmed captured card base plus tip awaiting settlement |
+| TIPS_HELD | Captured delivery tips not yet attributed to successful delivery |
+| DRIVER_TIPS_PAYABLE | Earned captured tips still owed to a driver |
+| CASH_VARIANCE | Explicit manager-accepted shortage/overage at settlement |
+
+Future revenue/tax/discount allocation must use the saved hub quote and source
+references, never a second pricing engine or current menu repricing. Processor
+fees and payouts need separate sourced entries; fees do not reduce driver tips.
+Pending/unknown provider operations are durable workflow reservations, not money
+postings. Confirmed refunds use compensating source-linked journals and allocation
+caps; they never delete or relabel captured history. Preserve actual provider
+effective time and ingestion time for late observations and close exceptions.
+
+Future daily drawer shifts count the existing asset; do not post OPENING_EQUITY
+again every morning. Counted cash and expected journal balance remain distinct.
+Deposits, drops, paid-outs and count variances require their own explicit commands,
+permissions and immutable reasons. Business-day close checks unresolved attempts,
+inbox exceptions, cash/tip liabilities and missing counts before locking its
+report. Late provider facts must remain recordable through an explicit adjustment
+linked to the closed day; never discard actual money to keep a report unchanged.
+
+T12/T13 must prove captures minus confirmed refunds equal net tenders; drawer
+opening plus movements equals expected closing; tip liabilities reconcile earned
+and paid allocations; processor gross minus refunds/actual fees and other explicit
+balance transactions equals payout. Summing taxes/sales uses original quote
+allocations, not ORDER_CLEARING alone. Actual GL/export mapping and policy-specific
+daily close requirements remain later implementation, not inferred accounting advice.

@@ -1,8 +1,9 @@
-# Payment boundaries for driver settlement
+# Payments: implemented cash boundary and remaining M6 design
 
 2026-11-08. **Q-36 approved implementation for T09b/T10; no live payments enabled.** Read together with
-ACCOUNTING_LEDGER_SPEC.md and DRIVER_SETTLEMENT.md. These documents prepare the
-shared prerequisite; they do not claim M6 or end-to-end settlement is complete.
+ACCOUNTING_LEDGER_SPEC.md and DRIVER_SETTLEMENT.md. Delivery cash and settlement
+are implemented through3769498. The M6 provider/refund sections below are design
+requirements, not implemented checkout or authorization to activate a provider.
 
 ## Source of truth and states
 
@@ -11,7 +12,9 @@ refund, successful delivery does not capture, and driver return does not settle.
 The hub owns the quote, outstanding amount, allocation and resulting payment state.
 Clients display hub amounts and send versioned intents with idempotency keys.
 
-Proposed payment-attempt states: CREATED → PENDING → CAPTURED, FAILED or CANCELLED.
+Proposed payment-attempt states: CREATED → PENDING → AUTHORIZED → CAPTURED;
+automatic capture may go directly from PENDING to CAPTURED. FAILED and CANCELLED
+are confirmed outcomes, not guesses from a timeout.
 An uncertain response stays PENDING/needs reconciliation, never a new attempt
 with a new key. Authorization alone is not capture. REFUNDED/PARTIALLY_REFUNDED
 derive from separately confirmed refund records. Captures and refunds emit order
@@ -128,3 +131,101 @@ at connection. Notifications contain IDs/version only; all monetary details come
 from freshly authorized HTTP reads. Clients must refresh after reconnect and poll
 as a fallback, and clear visible financial state on failed/denied reads. Permission
 changes on an existing socket cannot disclose balances through its ID-only events.
+
+## M6 provider contract and durable attempt lifecycle (planned)
+
+The provider port is hub-only, with createCheckout, getStatus, capture, cancel,
+refund and reconcile (ADR-0003), plus separately keyed process for reader start
+and deliberate same-intent retry after decline. Saved payment methods remain deferred. Inputs use
+hub-priced base cents and separate tip cents, USD, location/order/attempt identity,
+reader identity and an explicit capture mode. No card data or browser secrets.
+The first fake exercises provider outcomes only: it does not authorize staff,
+price, mutate orders, journal money or prove Stripe compatibility.
+
+Persist an attempt and exact provider operation/key before network I/O. Store the
+provider account/reference as soon as known. Separate keys for create, reader
+processing, capture, cancel and each refund; retry one operation with identical
+parameters. A reader's action success is not captured-payment evidence. Cancellation
+must reconcile the PaymentIntent as well as the reader action; a race may already
+have captured. Decline permits another presentation on the same intent only after
+reconciliation and explicit staff action, not an automatic new charge.
+
+Network failure means UNKNOWN observation, not FAILED payment. Keep the order
+balance reserved by the unresolved attempt; another terminal cannot charge that
+same outstanding amount until reconciliation releases it. Reserve selected split
+amounts transactionally and cap combined captures/reservations by the saved quote.
+Do not hold a database transaction open during a provider call.
+
+Hub command receipts persist independently of provider retry windows. For Stripe
+API v1, retry identical requests within the documented first24 hours; beyond that,
+reconcile before any further mutation. Provider5xx/409/network errors must not
+generate new keys. See [Stripe error handling](https://docs.stripe.com/error-low-level).
+
+## Verified inbox and reconciliation (planned T04/T10/T13)
+
+Persist verified, minimally retained provider observations in a durable inbox,
+uniquely keyed by account and event identity, before accounting consumption.
+Verify webhook signatures over raw bytes with timestamp/replay checks; polling
+authenticated provider state uses the same ingestion path. Do not log raw payment
+payloads or allow browser-submitted provider facts. Webhook relay delivery is
+durable/retryable; polling recovers missed events and pending/unknown attempts.
+
+Deduplicate by business capture/refund identity as well as event ID, since several
+events and polling can describe one payment. Fetch authoritative current status
+when events arrive out of order. Never regress a capture to pending. Apply the
+existing confirmed-card service only after account/order/currency/amount matching;
+commit its order event, journal and inbox applied marker atomically. A stale quote,
+closed shift, unknown order or excess capture leaves an explicit reconciliation
+exception with the provider fact retained; it must not disappear or trigger a
+second charge. Refund/dispute facts need their own immutable stores, not updates
+to original captured rows. Scheduled reconciliation compares provider captures,
+refunds and settlements with journal sources; differences remain visible until
+explicitly resolved. Payout matching uses provider balance transactions and fees,
+not an assumed percentage or the date of the order.
+
+## Refund and void behavior (planned T09)
+
+An unpaid void changes the order, not the provider. An uncaptured authorization
+requires confirmed cancellation; a captured payment requires a refund. Manager
+authority, a reason, source payment and exact base/tip allocation are required.
+Reserve pending refund allocations under source locks so concurrent managers cannot
+refund more than captured. A request acknowledgement is not money returned:
+PENDING/UNKNOWN remains reserved; only confirmed FAILED/CANCELLED releases it and
+SUCCEEDED posts refund/order/journal facts once. Partial refunds preserve the
+original capture and remaining balance. Full refund means all eligible captured
+cents, not the order's latest edited price. Refunds may remain pending and multiple
+partial refunds cannot exceed the original charge; see [Stripe refunds](https://docs.stripe.com/refunds).
+
+Already-paid driver tips cannot be silently clawed back or deducted from wages.
+Any tip-refund accounting conflict requires an explicit exception/disposition; do
+not rewrite settled shifts. Counter tip pooling/after-the-fact tip adjustment Q-10
+remains open; delivery captured-tip cash payout Q-18 is settled. No default new tip
+policy or refund endpoint is activated by this document.
+
+## Provider integration readiness
+
+Use the accepted server-driven Terminal design and sandbox simulated reader for
+T03. It needs internet and does not support offline card acceptance. Current docs
+separate authorization and capture; see [Terminal collection](https://docs.stripe.com/terminal/payments/collect-card-payment?terminal-sdk-platform=server-driven).
+The page checked2026-11-08 uses allowed_payment_method_types, while ADR-0003 and the
+local skill example use payment_method_types. Before T03, pin/verify the actual
+SDK/API pair and update the lower-level example with a sandbox contract test;
+do not silently choose an incompatible parameter or change the accepted architecture.
+
+T02's prepared, uncommitted fake models a declined presentation as PENDING with lastFailure;
+the same intent remains available for a later deliberate process command. Each
+reader action has IDLE/WAITING state; replaying a prior process receipt does not
+restart the reader. Fake-only present simulates a reader outcome after process.
+AUTHORIZED,
+CAPTURED and CANCELLED refer to intent state. Its refund PENDING/SUCCEEDED/FAILED
+states are independent; capture history stays unchanged after refund. Captures
+use the exact authorized base/tip; adjustments and on-reader tip selection remain
+T03/T08 work, not silently approximated by this fake.
+
+Contract tests must cover approval, decline, reader unavailable, cancel/capture
+race, manual authorization, partial/full refund, pending/failed refund, changed
+payload/key rejection, and committed-but-lost replies recovered without duplicate
+effects. Hub integration additionally needs restart/rollback, competing terminals,
+current authorization, durable inbox duplicates/out-of-order events and exact
+ledger reconciliation. Provider-neutral fake tests cannot satisfy T03's sandbox
+acceptance. Actual provider account/configuration and live activation remain gates.

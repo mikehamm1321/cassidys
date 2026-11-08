@@ -24,7 +24,7 @@
 | Q-15 | Order numbers | Do order numbers reset daily? Starting number? | Reset daily at business-day start, start at 1 | M3-T04 | Open | |
 | Q-16 | Kitchen | Kitchen stations (make line, oven, cut/expo, wings/fryer, salads) and which items print where? Paper, KDS, or both? | One make-line printer + one expo/receipt printer | M4-T01, M4-T06 | Open | |
 | Q-17 | Fees & surcharges | Any service fee, card surcharge, or cash discount program? (California fee-display rules apply) | None | M2-T11 | Open | |
-| Q-18 | Drivers | Bank, vehicle reimbursement, tips and cash settlement | $20 bank; cash tips retained; manager-recorded card-tip cash payout and counted cash/receipt handoff. Company trucks, fuel and insurance; no personal-vehicle mileage in normal settlement. | M5-T09b/T10 implementation; H-PAY review remains | Answered | 2026-11-08 owner chat and vehicle follow-up; specifications/DRIVER_SETTLEMENT.md |
+| Q-18 | Drivers | Bank, vehicle reimbursement, tips and cash settlement | $20 bank; cash tips retained; manager-recorded card-tip cash payout and counted cash/receipt handoff. Company trucks, fuel and insurance; no personal-vehicle mileage in normal settlement. | Implemented M5-T09b/T10 through3769498; Q-36 approval | Answered | 2026-11-08 owner chat and vehicle follow-up; specifications/DRIVER_SETTLEMENT.md |
 | Q-19 | Cloud | Hosting preference and monthly budget for cloud services (online ordering, backups, reports)? | Decide in ADR-0008 before M7 | ADR-0008, M7, M8 | Open | |
 | Q-20 | Volume | Typical and peak orders per hour (Friday), split by delivery/pickup/dine-in; average ticket | 60 orders/hour peak; 60% delivery | §15.3 targets, M10-T06 | Open | |
 | Q-21 | Accounting | Accounting system (QuickBooks Online? accountant's preferred export)? | CSV journal export | M9-T10 | Open | |
@@ -98,7 +98,22 @@ Implemented through3769498: shared ledger, actual delivery cash collection,
 manager bank/hand-in/card-tip payout, explained variance and immutable settlement.
 Real-hub synthetic browser evidence and limits: milestones/M5-T10-verification.md.
 
+## Q-37 — M6 provider contract and test fake review (prepared; awaiting review)
+
+Recommendation: approve committing the prepared provider interface and fake-only
+contract tests. This creates no real charge/refund and connects no Stripe account,
+reader, network adapter or application checkout. Concrete review packet:
+milestones/M6-T02-review.md; five draft files are on disk and deliberately unstaged.
+
+The cash work approved by Q-36 is completed and committed. BLUEPRINT §16.3 gates
+merges to packages/payments; its M6 prerequisite note expressly limits Q-36 to the
+cash-settlement sequence, excluding unrelated provider work. This is a new bounded
+provider contract, not another approval for the completed cash workflow. T01's
+remaining provider/refund design also awaits owner review; actual account setup,
+sandbox adapter, live keys and shop rollout are not included in this request.
+
 ## Q-35 — Undelivered stops (answered; implemented)
+
 
 Owner approved all three recommendations in chat on2026-11-08:
 - Drivers may report failure with a reason; managers decide the outcome.
