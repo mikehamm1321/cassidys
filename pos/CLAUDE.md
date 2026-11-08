@@ -7,6 +7,7 @@ Custom, local-first point-of-sale system for Cassidy's Pizza, replacing SelbySof
 2. Read only the `docs/BLUEPRINT.md` sections the task needs (the blueprint is the anchor: scope, architecture, specs, milestones M0–M12, task IDs).
 3. Load the relevant project skill(s) below.
 4. Work the build loop (BLUEPRINT §16): orient → plan → test first → implement → verify → self-review → document → commit → update PROGRESS.
+5. Use `docs/DELEGATION_PLAYBOOK.md` §6b for scoped reading/checks, reusable tools and compact checkpoints; correctness and functionality take priority over efficiency.
 
 ## Key files
 - `docs/BLUEPRINT.md`: what to build, why, and in what order (task IDs like `M2-T07`)

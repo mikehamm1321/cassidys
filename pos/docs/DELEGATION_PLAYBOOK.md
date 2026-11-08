@@ -165,11 +165,16 @@ Mostly **L** + owner (live operations). W: training material drafts (`docs/train
 - **Hand-computed expected values worked** for the money utils and will be the rule for pricing fixtures: the worker derives numbers from the spec, not from running the code.
 
 ## 6b. Lead inner loop (token hygiene)
+- **Quality and functionality first.** Reduce repeated work, never required tests, browser verification, self-review or human gates. Investigate recurring failures; do not rerun until green or weaken assertions.
+- Read orientation once, then the task's contracts, relevant blueprint sections and owning package. Locate files with scoped `rg --files`, locate passages with `rg -n`, and read bounded sections. Widen only when focused searches miss or dependencies require it. A folder inventory is not a reason to read every file or old session entry.
 - `node scripts/dev/check-pkg.mjs <pkg…>` for the packages you touched (formats, then typecheck/lint/test, compact output, logs in `logs/`).
 - `node scripts/ship.mjs --message <file> [--paths …]` to gate and commit; it refuses on red. Write the commit message to a scratch file first.
+- Format changed code and resolve scoped failures before the full ship gate. Repeat a passing check only for new changes or unresolved concerns. Read saved logs around failures; keep full output on disk and report counts, failed assertions and next investigation.
+- Inspect `scripts/` and package helpers before generating tools. When a routine repeats three times, promote it to a tested, documented script with parameters. Keep one-off diagnostics and fixture IDs in ignored scratch/log files; never commit transient tokens or temporary debug logging. Reuse committed tools in later sessions.
 - Edit scripts go in the scratchpad as `.mjs` files and are run with `node <path>`; never inline JavaScript with backticks in a shell command.
 - Prettier runs on save paths after every write; exact-string edits must target formatted text, or use formatting-tolerant regex replacements.
 - Fixture workers compute by hand and report engine disagreements; three of four cards found something real (one engine bug, one data bug, several spec ambiguities). Keep that rule.
+- Keep PROGRESS checkpoints compact and current: committed hashes, uncommitted paths, latest evidence, next action and blockers. Correct stale HANDOFF next steps instead of creating a second tracker. Preserve enough evidence to resume without repeating completed research.
 
 ## 7. Running helpers on one Windows machine
 - Each worktree has its own `node_modules`. Expect the first `pnpm install` in a worktree to take a few minutes. pnpm's shared store keeps disk use low.
