@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M4 (kitchen printing, KDS and production). M3 closed by self-review; M2 closed with owner-policy items still tracked.
-- **Current task:** M4-T10 scheduled fire and future-order board, then T11 promised times and T12 printer alerts. T09 shipped cb711f1/651128a. Efficiency review/docs 6a00e94 and reusable tooling 5de08d2 complete. T05 waits for Q-08; payments remain M6/H-PAY.
-- **Last session:** 2026-11-07 (session 5 continued): T09b 19 tests, production build and two-station browser check passed. Tooling repairs shipped 5de08d2 through the full gate. T10 next.
+- **Current task:** M4-T11 promised-time estimates, then T12 printer alerts. T10 shipped d5bbd6d; T09 cb711f1/651128a. T05 waits for Q-08; payments remain M6/H-PAY.
+- **Last session:** 2026-11-07 (session 5 continued): T10 shipped d5bbd6d through the full gate; morning paper/KDS separation and dated future board verified. Owner Q-33 opening choices recorded on disk.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** Latest full gate (5de08d2): 19 KDS, 146 POS, 64 database, 81 API, 34 hardware, 41 printing tests plus four tooling tests; 18/18 boundaries. KDS live check and build passed. No physical printer tested. Docs-only follow-ups use ship with `--skip-check`.
+- **Verified:** Latest full gate d5bbd6d: 19 KDS, 148 POS, 64 database, 90 API, 34 hardware, 42 printing tests plus four tooling tests; 18/18 boundaries. Live scheduled board at 1024×768 passed. No physical printer tested.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -18,7 +18,7 @@
 | M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
-| M4 | in progress (T01–T04 and T06–T08 done; T05 blocked Q-08; T09 underway) | — |
+| M4 | in progress (T01–T04 and T06–T08 done; T05 blocked Q-08; T09/T10 done) | — |
 | M5 | not started | — |
 | M6 | not started | — |
 | M7 | not started | — |
@@ -111,8 +111,8 @@
 - [x] M4-T09 — KDS app: station queues, aging colors, bump/recall, MODIFIED flags, all-day counts, bump-bar keys
   - [x] M4-T09a — Station-scoped queue/event API, atomic bump/recall/idempotency and realtime ownership
   - [x] M4-T09b — KDS app, keyboard/touch queue, all-day counts, aging, two-station live verification
-- [~] M4-T10 — Morning paper at first staff sign-in; KDS at `scheduled_at − lead time`; future-order board. Implemented; final self-review/full ship gate pending.
-- [ ] M4-T11 — Promised-time v1: base prep time by type + load factor from open tickets (configurable)
+- [x] M4-T10 — Morning paper at first staff sign-in; KDS at scheduled minus prep lead; future-order board — d5bbd6d. Nine fake-clock PostgreSQL tests plus dated ticket snapshot and board/race tests; live 1024×768 check.
+- [~] M4-T11 — Promised-time v1: base prep time by type + load factor from open tickets (configurable) — planning/test-first next.
 - [ ] M4-T12 — Printer/paper alerts on POS header and Print manager
 
 ### M5 — Customer CRM, delivery and dispatch
@@ -215,6 +215,7 @@
 ## Session log
 
 ### 2026-11-07 — M4-T10 owner answers and durable checkpoint
+- Shipped d5bbd6d, full gate and format check green. Synthetic #11 cancelled; hub stopped; Vite may remain. General dead-letter operations UI is still M6/M10; routing failures are visible on the board and retry automatically before exhaustion. T11 plan: pure configurable base-plus-load time rule, count distinct active production orders (exclude morning-paper history and superseded station tickets), persist/audit the accepted estimate, preserve it through fire/replay, display on POS/KDS/paper. Scheduled requested times remain authoritative; no price or payment changes. Defaults remain explicitly developmental pending Q-33.
 - Implementation checkpoint: additive scheduled-paper migration applied locally; independent paper/KDS histories, atomic first-sign-in opening, durable prep jobs, dated/timezone-aware server-filtered future board. Nine scheduler tests pass (API90), database64, POS148, printing42; final API typecheck repair passes. Live hub order #11 verified at 1024×768 with 56px row/no page overflow, screenshot logs/m4-scheduled-board.png. Native datetime widget automation failed; reused existing API fixture helper instead. Next: cancel fixture, finish self-review/recovery limitation documentation, full ship gate, commit and record. Main path remains T11/T12 after T10.
 - Q-33 answered: one morning paper ticket at first successful staff sign-in per shop-local calendar day; KDS at prep time, no second automatic paper copy. Recorded in OPEN_QUESTIONS. Prep lead remains configurable 15-minute development placeholder.
 - Work remains uncommitted. Existing five scheduler PostgreSQL tests pass; new future-board API and UI tests failed as expected (logs/scheduled-list-red.log and logs/scheduled-board-red.log). Next: separate scheduled paper history from production/KDS history using an additive migration; durable daily opening event and paper commands; edits/cancellations retain correction tickets. Then finish server-side scheduled filtering and dated board display, scoped/full checks, browser proof, self-review and ship.

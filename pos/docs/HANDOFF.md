@@ -48,7 +48,7 @@ M10/M11** — do not act on it before then).
   with thin Fable entry points; existing project rules remain authoritative.
 - **T07/T08 shipped:** receipts 4f44353; print manager efe0c30/1e23310, verified with
   the live hub and loopback fake printer. **T09a backend cb711f1** adds station queues
-  and audited bump/recall. T09b display shipped 651128a with a two-station live check. T10 scheduling is in final verification; exact checkpoint in PROGRESS.
+  and audited bump/recall. T09b display shipped 651128a with a two-station live check. T10 scheduling shipped d5bbd6d; exact checkpoint in PROGRESS.
   Latest full gate: 64 database, 81 API, 146 POS tests; 18/18 boundaries.
   POS test sign-in synchronization fixed in 4f1d649; assertions unchanged.
 - Pricing report: 492 fixtures (134 verified), 79/79 rules. See M3 acceptance for
@@ -174,7 +174,7 @@ Q-31 a topping on both halves (1.55 + 1.55 vs 3.10), Q-32 combos and deals.
 > close is a self-review, the owner does not want sign-off questions. Use helper agents only
 > for narrow, file-scoped work you integrate and commit yourself. Keep progress on disk at
 > every step: context fills up. Skill adaptations were approved and the build resumed.
-> Continue from PROGRESS (M4-T10 scheduling, then T11–T12). Leave
+> Continue from PROGRESS (M4-T11 promised times, then T12). Leave
 > `docs/CassidysPOSDebugReview` for the M10 hardening phase. Before any realtime test, kill
 > stale hub processes (see HANDOFF §4). When you finish a task, say in plain language what
 > now works, what you checked, and what the owner still has to decide.
