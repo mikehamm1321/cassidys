@@ -18,7 +18,8 @@
     "smoke:customers": "node --env-file-if-exists=../../.env src/customer-live.mjs --dev",
     "smoke:dispatch": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev",
     "smoke:driver": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --driver",
-    "smoke:delivery-failures": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --failures"
+    "smoke:delivery-failures": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --failures",
+    "smoke:cash": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --cash"
   },
   "devDependencies": {
     "playwright-core": "1.65.0"

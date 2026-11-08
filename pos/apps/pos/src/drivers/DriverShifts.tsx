@@ -11,6 +11,7 @@ import {
 } from '../api/driver-shifts';
 import { openDispatchFeed } from '../api/realtime';
 import { formatCents } from '../builder/format';
+import { CashPanel } from './CashPanel';
 import {
   driverPendingKey,
   readDriverPending,
@@ -31,12 +32,14 @@ export function DriverShifts({
   deviceId,
   locationId,
   canManage,
+  cashAccess = 'NONE',
   onBack,
 }: {
   employeeId: string;
   deviceId: string;
   locationId: string;
   canManage: boolean;
+  cashAccess?: 'NONE' | 'OWN' | 'MANAGE' | undefined;
   onBack?: (() => void) | undefined;
 }) {
   const prefix = driverPendingKey(employeeId, deviceId);
@@ -50,6 +53,7 @@ export function DriverShifts({
   const [pending, setPending] = useState(recovery.saved);
   const [roster, setRoster] = useState<Roster>();
   const [selected, setSelected] = useState<Selection>();
+  const [cashTarget, setCashTarget] = useState<Selection>();
   const selectionRef = useRef<Selection | undefined>(undefined);
   const [detail, setDetail] = useState<DriverShift>();
   const [bank, setBank] = useState('');
@@ -225,12 +229,44 @@ export function DriverShifts({
     roster?.drivers.find((driver) => driver.employeeId === selected?.employeeId)?.eligible === true;
   const onRun = !!roster?.drivers.find((driver) => driver.employeeId === selected?.employeeId)
     ?.shift?.activeRunId;
+  if (cashTarget)
+    return (
+      <section className="pos-screen pos-driver-shifts">
+        <Button
+          onClick={() => {
+            setCashTarget(undefined);
+            void load();
+          }}
+        >
+          Back to driver shifts
+        </Button>
+        <CashPanel
+          scope={{ employeeId, deviceId, locationId }}
+          shiftId={cashTarget.shiftId}
+          driverName={cashTarget.name}
+          canManage={cashAccess === 'MANAGE'}
+        />
+      </section>
+    );
   return (
     <section className="pos-screen pos-driver-shifts" aria-labelledby="driver-shifts-title">
       <header className="pos-board-head">
         <h1 className="pos-title" id="driver-shifts-title">
           Driver shifts
         </h1>
+        {cashAccess !== 'NONE' && (
+          <Button
+            disabled={blocked}
+            onClick={() => {
+              setCashTarget({
+                employeeId,
+                name: cashAccess === 'MANAGE' ? 'Drawer setup and recovery' : 'My shift',
+              });
+            }}
+          >
+            Cash records and recovery
+          </Button>
+        )}
         {onBack && (
           <Button variant="secondary" onClick={onBack}>
             Back
@@ -293,15 +329,17 @@ export function DriverShifts({
               {driver.employeeId === employeeId ? ' (you)' : ''}
             </h2>
             <p>
-              {!driver.eligible
-                ? 'Inactive or no longer a driver — unavailable for dispatch'
-                : !driver.shift
-                  ? 'Not clocked in'
-                  : driver.shift.activeRunId
-                    ? 'On a delivery run'
-                    : driver.shift.availability === 'AVAILABLE'
-                      ? 'Available for dispatch'
-                      : 'Unavailable for dispatch'}
+              {driver.shift?.cashSettled
+                ? 'Cash settled — clock out'
+                : !driver.eligible
+                  ? 'Inactive or no longer a driver — unavailable for dispatch'
+                  : !driver.shift
+                    ? 'Not clocked in'
+                    : driver.shift.activeRunId
+                      ? 'On a delivery run'
+                      : driver.shift.availability === 'AVAILABLE'
+                        ? 'Available for dispatch'
+                        : 'Unavailable for dispatch'}
             </p>
             {(canManage || driver.employeeId === employeeId) && (
               <Button
@@ -372,6 +410,18 @@ export function DriverShifts({
             detail && (
               <>
                 <p>Declared starting bank: {formatCents(detail.bankCents)}</p>
+                {cashAccess !== 'NONE' &&
+                  (cashAccess === 'MANAGE' || selected.employeeId === employeeId) && (
+                    <Button
+                      disabled={blocked}
+                      onClick={() => {
+                        setCashTarget(selected);
+                        close();
+                      }}
+                    >
+                      Cash collection and settlement
+                    </Button>
+                  )}
                 {onRun && (
                   <p>
                     Return the active delivery run before changing availability or clocking out.

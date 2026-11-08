@@ -96,6 +96,7 @@ export function feed(
   locationId: string,
   changed: () => void,
   status: (connected: boolean) => void,
+  prefixes: readonly ('dispatch' | 'money')[] = ['dispatch'],
 ): Pick<RealtimeClient, 'close'> {
   const client = new RealtimeClient({
     reconnect: true,
@@ -113,7 +114,7 @@ export function feed(
       if (state === 'open') changed();
     },
   });
-  client.subscribe(`dispatch.${locationId}`, changed);
+  for (const prefix of prefixes) client.subscribe(`${prefix}.${locationId}`, changed);
   client.connect();
   return client;
 }

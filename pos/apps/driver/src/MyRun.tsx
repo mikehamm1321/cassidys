@@ -110,6 +110,7 @@ export function MyRun({ session }: { session: Session }) {
       (state) => {
         if (active()) setConnected(state);
       },
+      session.permissions.includes('CASH_COLLECT') ? ['dispatch', 'money'] : ['dispatch'],
     );
     const visible = () => {
       if (document.visibilityState === 'visible' && active()) void load();
@@ -121,7 +122,7 @@ export function MyRun({ session }: { session: Session }) {
       updates.close();
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [load, session.locationId, active]);
+  }, [load, session.locationId, session.permissions, active]);
   const current = (command: DriverCommand) =>
     !!detail &&
     detail.run.id === command.runId &&
@@ -343,7 +344,12 @@ export function MyRun({ session }: { session: Session }) {
               );
             })}
           </ol>
-          <p>Delivery does not record a payment. Cash collection is not available here yet.</p>
+          <p>
+            Delivery does not record a payment.{' '}
+            {session.permissions.includes('CASH_COLLECT')
+              ? 'Use My cash to record customer cash separately.'
+              : 'Ask a manager to record cash collection.'}
+          </p>
           {detail.run.stops.some((stop) => !stop.deliveredAt && !stop.resolution) && (
             <p>
               Deliver each stop or report a problem. A manager must resolve failed stops before you

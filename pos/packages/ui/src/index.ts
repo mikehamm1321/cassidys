@@ -50,3 +50,6 @@ export type { StatusHeaderProps, StatusLightProps, StatusState } from './status/
 
 export { Sheet } from './sheet/Sheet';
 export type { SheetProps, SheetSide, SheetSize } from './sheet/Sheet';
+export { CashWorkspace } from './cash/CashWorkspace';
+export type { CashAdapter, CashWorkspaceProps } from './cash/CashWorkspace';
+export type { CashScope, SavedCashAction } from './cash/pending';

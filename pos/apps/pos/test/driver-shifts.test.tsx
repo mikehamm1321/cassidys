@@ -43,6 +43,37 @@ const mount = (canManage = false) =>
       onBack={vi.fn()}
     />,
   );
+it('labels a settled driver correctly and exposes cash review while leaving clock out available', async () => {
+  vi.mocked(getDriverRoster).mockResolvedValue({
+    drivers: [
+      {
+        employeeId,
+        name: 'Driver One',
+        eligible: false,
+        shift: { id: shiftId, version: 1, availability: 'AVAILABLE', cashSettled: true },
+      },
+    ],
+    truncated: false,
+  });
+  render(
+    <DriverShifts
+      employeeId={employeeId}
+      deviceId="device"
+      locationId={shift().locationId}
+      canManage
+      cashAccess="MANAGE"
+    />,
+  );
+  expect(await screen.findByText('Cash settled — clock out')).toBeTruthy();
+  expect(
+    screen.queryByText('Inactive or no longer a driver — unavailable for dispatch'),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Manage Driver One' }));
+  expect(
+    await screen.findByRole('button', { name: 'Cash collection and settlement' }),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Clock out' })).toBeTruthy();
+});
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();

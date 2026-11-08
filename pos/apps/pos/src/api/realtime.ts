@@ -74,7 +74,7 @@ interface RefreshFeedOptions {
   origin?: string;
 }
 function openRefreshFeed(
-  prefixes: readonly ('calls' | 'dispatch' | 'orders')[],
+  prefixes: readonly ('calls' | 'dispatch' | 'orders' | 'money')[],
   options: RefreshFeedOptions,
 ): Pick<RealtimeClient, 'close'> {
   const client = new RealtimeClient({
@@ -108,4 +108,7 @@ export function openDispatchFeed(options: RefreshFeedOptions): Pick<RealtimeClie
 }
 export function openDispatchBoardFeed(options: RefreshFeedOptions): Pick<RealtimeClient, 'close'> {
   return openRefreshFeed(['orders', 'dispatch'], options);
+}
+export function openCashFeed(options: RefreshFeedOptions): Pick<RealtimeClient, 'close'> {
+  return openRefreshFeed(['money', 'dispatch'], options);
 }

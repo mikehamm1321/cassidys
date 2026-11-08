@@ -35,8 +35,8 @@ Cash tips remain a separate declaration. Changes to an already-captured order's
 total require a future reviewed adjustment/refund flow; contact-only changes that
 preserve totals remain governed by the usual fulfillment/edit permissions.
 
-This slice does not expose cash HTTP routes or UI yet. Integration and real-hub
-synthetic verification remain in PROGRESS; no payment provider has been enabled.
+Scoped cash HTTP routes and shared POS/driver UI are implemented; real-hub
+synthetic verification is in M5-T10-verification.md. No payment provider is enabled.
 
 For cards, only Stripe Terminal/hosted payment flows handle card entry. Provider
 adapter calls and keys stay on the hub; only confirmed captured provider amounts
@@ -73,7 +73,7 @@ Immutable normalized allocation rows and deferred database checks prevent overpa
 an earned source, adding allocations later, or settling while tips remain owed.
 Settlement summaries retain actual earned and paid totals. Existing uppercase-ID
 receipts replay through canonical request comparison with the original actor/device;
-changed amounts or actors still fail. HTTP/UI remain the next integration slices.
+changed amounts or actors still fail. Scoped HTTP/UI integration is implemented.
 
 Actual bank issuance, captured customer cash, manager cash receipt and card-tip
 payout are distinct audited facts. The initial bank recommendation is2000 cents,

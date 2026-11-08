@@ -23,6 +23,12 @@ body {
 .driver-header p {
   margin: 8px 0 0;
 }
+.driver-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px 16px;
+}
 .driver-main {
   max-width: 720px;
   margin: 0 auto;

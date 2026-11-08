@@ -7,6 +7,7 @@ vi.mock('../src/api', async (original) => ({
   request: vi.fn(),
 }));
 vi.mock('../src/MyRun', () => ({ MyRun: () => <p>Assigned stops</p> }));
+vi.mock('../src/MyCash', () => ({ MyCash: () => <h2>Cash workspace</h2> }));
 const session: api.Session = {
   sessionId: 's1',
   deviceId: 'd1',
@@ -20,6 +21,22 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   vi.clearAllMocks();
+});
+it('gives cash staff direct run/cash navigation and clears both workspaces when locked', async () => {
+  localStorage.setItem(api.DEVICE, 'synthetic-device');
+  sessionStorage.setItem(api.STAFF, 'synthetic-staff');
+  vi.mocked(api.request).mockResolvedValue({
+    ...session,
+    permissions: ['DELIVERY_DISPATCH', 'CASH_COLLECT'],
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'My cash' }));
+  expect(screen.getByRole('heading', { name: 'Cash workspace' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'My run' }));
+  expect(screen.queryByRole('heading', { name: 'Cash workspace' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
+  expect(screen.queryByText('Cash workspace')).toBeNull();
+  expect(screen.queryByText('Assigned stops')).toBeNull();
 });
 it('hides private stops when local token removal fails during lock', async () => {
   localStorage.setItem(api.DEVICE, 'synthetic-device');

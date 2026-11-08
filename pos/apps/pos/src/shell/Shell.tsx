@@ -495,6 +495,13 @@ export function Shell({ outbox }: ShellProps) {
             deviceId={session.deviceId}
             locationId={location.id}
             canManage={session.permissions.includes('DRIVER_SHIFT_MANAGE')}
+            cashAccess={
+              session.permissions.includes('CASH_COLLECT')
+                ? session.permissions.includes('CASH_MANAGE')
+                  ? 'MANAGE'
+                  : 'OWN'
+                : 'NONE'
+            }
             onBack={
               session.permissions.includes('ORDER_CREATE')
                 ? () => {

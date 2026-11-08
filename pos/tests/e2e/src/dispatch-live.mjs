@@ -10,12 +10,16 @@ import { fileURLToPath, URL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { assertLocalDev, allowedBrowserUrl, assertDispatchLocation } from './live-guard.mjs';
 import { driverMobileLive } from './driver-mobile-live.mjs';
+import { cashSettlementLive } from './cash-live.mjs';
 
 const failureMode = process.argv.includes('--failures');
+const cashMode = process.argv.includes('--cash');
 const driverMode = process.argv.includes('--driver') || failureMode;
 assertLocalDev(
   process.env,
-  process.argv.slice(2).filter((arg) => arg !== '--driver' && arg !== '--failures'),
+  process.argv
+    .slice(2)
+    .filter((arg) => arg !== '--driver' && arg !== '--failures' && arg !== '--cash'),
 );
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const logs = new URL('../../../logs/', import.meta.url);
@@ -43,6 +47,7 @@ const origin = 'http://localhost:5173',
 const orderIds = [],
   shiftIds = [],
   quotes = new Map();
+report.fixture = { orderIds, shiftIds };
 let fixtureRunId,
   retryRunId,
   intercepted = false;
@@ -191,203 +196,232 @@ try {
       });
     ready.push(order);
   }
-  await page.keyboard.press('F3');
-  await page.getByRole('heading', { name: 'Dispatch', exact: true }).waitFor();
-  const n1 = ready[0].displayNumber,
-    n2 = ready[1].displayNumber,
-    n3 = ready[2].displayNumber;
-  await page.getByRole('button', { name: `Add #${n1}`, exact: true }).waitFor();
-  await post(`/orders/${ready[2].id}/fulfillment`, {
-    expectedRevision: ready[2].revision,
-    action: 'READY',
-  });
-  await page.getByRole('button', { name: `Add #${n3}`, exact: true }).waitFor();
-  report.checks.push('A new kitchen READY event appeared without manual refresh');
-  await shot('ready');
-  await page.getByRole('button', { name: `Add #${n1}`, exact: true }).click();
-  await page.getByRole('button', { name: `Add #${n2}`, exact: true }).click();
-  await page.getByRole('button', { name: `Move #${n2} earlier`, exact: true }).click();
-  await page.getByRole('button', { name: `Choose ${drivers[0].name}`, exact: true }).click();
-  await page.getByRole('button', { name: 'Review departure', exact: true }).click();
-  assert.ok(
-    (await page.getByRole('dialog').getByRole('listitem').first().innerText()).startsWith(`#${n2}`),
-  );
-  const confirmBounds = await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Confirm departure', exact: true })
-    .boundingBox();
-  assert.ok(confirmBounds?.height >= 56);
-  await shot('departure');
-  const attempts = [];
-  await context.route(commandPath, async (route) => {
-    const body = route.request().postDataJSON();
-    if (body.type !== 'DEPART') return route.continue();
-    attempts.push({ key: route.request().headers()['idempotency-key'], body });
-    if (!fixtureRunId) {
-      const response = await route.fetch();
-      assert.equal(response.status(), 200);
-      fixtureRunId = (await response.json()).runId;
-      await route.abort('failed');
-    } else await route.continue();
-  });
-  intercepted = true;
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Confirm departure', exact: true })
-    .click();
-  await page
-    .getByText('Cannot reach the hub. Check the network and try again.', { exact: true })
-    .waitFor();
-  await shot('pending');
-  await page.reload();
-  await page.getByRole('heading', { name: 'What kind of order?', exact: true }).waitFor();
-  await page.keyboard.press('F3');
-  const recovered = reply();
-  await page.getByRole('button', { name: 'Retry saved dispatch change', exact: true }).click();
-  assert.equal((await recovered).status(), 200);
-  assert.equal(attempts.length, 2);
-  assert.deepEqual(attempts[0], attempts[1]);
-  let detail = await get(`/dispatch/runs/${fixtureRunId}`);
-  assert.equal(detail.run.version, 1);
-  assert.deepEqual(
-    detail.run.stops.map((s) => s.orderId),
-    [ready[1].id, ready[0].id],
-  );
-  assert.equal(
-    await page.getByRole('button', { name: `Choose ${drivers[0].name}`, exact: true }).isDisabled(),
-    true,
-  );
-  const conflict = await context.request.post(commandPath, {
-    headers: { ...(await headers()), 'idempotency-key': randomUUID() },
-    data: {
-      type: 'DEPART',
-      runId: randomUUID(),
-      shiftId: shiftIds[1],
-      expectedShiftVersion: 1,
-      stops: [{ orderId: ready[0].id, expectedRevision: ready[0].revision }],
-    },
-  });
-  assert.equal(conflict.status(), 409);
-  await shot('on-road');
-  assert.equal(
-    await page.getByRole('button', { name: `Return ${drivers[0].name}`, exact: true }).isDisabled(),
-    true,
-  );
-  if (driverMode) {
-    await driverMobileLive({
+  if (cashMode) {
+    fixtureRunId = randomUUID();
+    await cashSettlementLive({
       browser,
+      context,
+      page,
       root,
       logs,
       report,
-      numbers: [n2, n1],
-      getRun: () => get(`/dispatch/runs/${fixtureRunId}`),
-      resolveFailure: failureMode
-        ? async () => {
-            await page.getByRole('button', { name: `Retry delivery #${n1}`, exact: true }).click();
-            const button = page
-              .getByRole('dialog')
-              .getByRole('button', { name: 'Confirm retry', exact: true });
-            assert.equal(await button.isDisabled(), true);
-            await page
-              .getByLabel('Reason', { exact: true })
-              .fill('Synthetic customer reached; food ready');
-            assert.equal(await button.isDisabled(), true);
-            await page
-              .getByLabel('I confirmed the food is ready for another delivery', { exact: true })
-              .check();
-            await shot('retry-review');
-            const resolutions = [];
-            await context.route(commandPath, async (route) => {
-              const body = route.request().postDataJSON();
-              if (body.type !== 'RESOLVE_RETRY') return route.fallback();
-              resolutions.push({ key: route.request().headers()['idempotency-key'], body });
-              if (resolutions.length === 1) {
-                const res = await route.fetch();
-                assert.equal(res.status(), 200);
-                await route.abort('failed');
-              } else await route.continue();
-            });
-            await button.click();
-            await page
-              .getByText('Cannot reach the hub. Check the network and try again.', { exact: true })
-              .waitFor();
-            await page.reload();
-            await page.getByRole('heading', { name: 'What kind of order?', exact: true }).waitFor();
-            await page.keyboard.press('F3');
-            const replay = reply();
-            await page
-              .getByRole('button', { name: 'Retry saved dispatch change', exact: true })
-              .click();
-            assert.equal((await replay).status(), 200);
-            assert.equal(resolutions.length, 2);
-            assert.deepEqual(resolutions[0], resolutions[1]);
-            await page.getByRole('button', { name: `Add #${n1}`, exact: true }).click();
-            await page
-              .getByRole('button', { name: `Choose ${drivers[1].name}`, exact: true })
-              .click();
-            await page.getByRole('button', { name: 'Review departure', exact: true }).click();
-            const departure = reply();
-            await page
-              .getByRole('dialog')
-              .getByRole('button', { name: 'Confirm departure', exact: true })
-              .click();
-            const res = await departure;
-            assert.equal(res.status(), 200);
-            retryRunId = (await res.json()).runId;
-            assert.notEqual(retryRunId, fixtureRunId);
-          }
-        : undefined,
+      ready,
+      shiftId: shiftIds[0],
+      runId: fixtureRunId,
+      get,
+      post,
     });
   } else {
-    for (const n of [n2, n1]) {
-      await page.getByRole('button', { name: `Mark #${n} delivered`, exact: true }).click();
-      await confirm('Confirm delivery');
+    await page.keyboard.press('F3');
+    await page.getByRole('heading', { name: 'Dispatch', exact: true }).waitFor();
+    const n1 = ready[0].displayNumber,
+      n2 = ready[1].displayNumber,
+      n3 = ready[2].displayNumber;
+    await page.getByRole('button', { name: `Add #${n1}`, exact: true }).waitFor();
+    await post(`/orders/${ready[2].id}/fulfillment`, {
+      expectedRevision: ready[2].revision,
+      action: 'READY',
+    });
+    await page.getByRole('button', { name: `Add #${n3}`, exact: true }).waitFor();
+    report.checks.push('A new kitchen READY event appeared without manual refresh');
+    await shot('ready');
+    await page.getByRole('button', { name: `Add #${n1}`, exact: true }).click();
+    await page.getByRole('button', { name: `Add #${n2}`, exact: true }).click();
+    await page.getByRole('button', { name: `Move #${n2} earlier`, exact: true }).click();
+    await page.getByRole('button', { name: `Choose ${drivers[0].name}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Review departure', exact: true }).click();
+    assert.ok(
+      (await page.getByRole('dialog').getByRole('listitem').first().innerText()).startsWith(
+        `#${n2}`,
+      ),
+    );
+    const confirmBounds = await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Confirm departure', exact: true })
+      .boundingBox();
+    assert.ok(confirmBounds?.height >= 56);
+    await shot('departure');
+    const attempts = [];
+    await context.route(commandPath, async (route) => {
+      const body = route.request().postDataJSON();
+      if (body.type !== 'DEPART') return route.continue();
+      attempts.push({ key: route.request().headers()['idempotency-key'], body });
+      if (!fixtureRunId) {
+        const response = await route.fetch();
+        assert.equal(response.status(), 200);
+        fixtureRunId = (await response.json()).runId;
+        await route.abort('failed');
+      } else await route.continue();
+    });
+    intercepted = true;
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Confirm departure', exact: true })
+      .click();
+    await page
+      .getByText('Cannot reach the hub. Check the network and try again.', { exact: true })
+      .waitFor();
+    await shot('pending');
+    await page.reload();
+    await page.getByRole('heading', { name: 'What kind of order?', exact: true }).waitFor();
+    await page.keyboard.press('F3');
+    const recovered = reply();
+    await page.getByRole('button', { name: 'Retry saved dispatch change', exact: true }).click();
+    assert.equal((await recovered).status(), 200);
+    assert.equal(attempts.length, 2);
+    assert.deepEqual(attempts[0], attempts[1]);
+    let detail = await get(`/dispatch/runs/${fixtureRunId}`);
+    assert.equal(detail.run.version, 1);
+    assert.deepEqual(
+      detail.run.stops.map((s) => s.orderId),
+      [ready[1].id, ready[0].id],
+    );
+    assert.equal(
       await page
-        .getByRole('button', { name: `Mark #${n} delivered`, exact: true })
-        .waitFor({ state: 'detached' });
+        .getByRole('button', { name: `Choose ${drivers[0].name}`, exact: true })
+        .isDisabled(),
+      true,
+    );
+    const conflict = await context.request.post(commandPath, {
+      headers: { ...(await headers()), 'idempotency-key': randomUUID() },
+      data: {
+        type: 'DEPART',
+        runId: randomUUID(),
+        shiftId: shiftIds[1],
+        expectedShiftVersion: 1,
+        stops: [{ orderId: ready[0].id, expectedRevision: ready[0].revision }],
+      },
+    });
+    assert.equal(conflict.status(), 409);
+    await shot('on-road');
+    assert.equal(
+      await page
+        .getByRole('button', { name: `Return ${drivers[0].name}`, exact: true })
+        .isDisabled(),
+      true,
+    );
+    if (driverMode) {
+      await driverMobileLive({
+        browser,
+        root,
+        logs,
+        report,
+        numbers: [n2, n1],
+        getRun: () => get(`/dispatch/runs/${fixtureRunId}`),
+        resolveFailure: failureMode
+          ? async () => {
+              await page
+                .getByRole('button', { name: `Retry delivery #${n1}`, exact: true })
+                .click();
+              const button = page
+                .getByRole('dialog')
+                .getByRole('button', { name: 'Confirm retry', exact: true });
+              assert.equal(await button.isDisabled(), true);
+              await page
+                .getByLabel('Reason', { exact: true })
+                .fill('Synthetic customer reached; food ready');
+              assert.equal(await button.isDisabled(), true);
+              await page
+                .getByLabel('I confirmed the food is ready for another delivery', { exact: true })
+                .check();
+              await shot('retry-review');
+              const resolutions = [];
+              await context.route(commandPath, async (route) => {
+                const body = route.request().postDataJSON();
+                if (body.type !== 'RESOLVE_RETRY') return route.fallback();
+                resolutions.push({ key: route.request().headers()['idempotency-key'], body });
+                if (resolutions.length === 1) {
+                  const res = await route.fetch();
+                  assert.equal(res.status(), 200);
+                  await route.abort('failed');
+                } else await route.continue();
+              });
+              await button.click();
+              await page
+                .getByText('Cannot reach the hub. Check the network and try again.', {
+                  exact: true,
+                })
+                .waitFor();
+              await page.reload();
+              await page
+                .getByRole('heading', { name: 'What kind of order?', exact: true })
+                .waitFor();
+              await page.keyboard.press('F3');
+              const replay = reply();
+              await page
+                .getByRole('button', { name: 'Retry saved dispatch change', exact: true })
+                .click();
+              assert.equal((await replay).status(), 200);
+              assert.equal(resolutions.length, 2);
+              assert.deepEqual(resolutions[0], resolutions[1]);
+              await page.getByRole('button', { name: `Add #${n1}`, exact: true }).click();
+              await page
+                .getByRole('button', { name: `Choose ${drivers[1].name}`, exact: true })
+                .click();
+              await page.getByRole('button', { name: 'Review departure', exact: true }).click();
+              const departure = reply();
+              await page
+                .getByRole('dialog')
+                .getByRole('button', { name: 'Confirm departure', exact: true })
+                .click();
+              const res = await departure;
+              assert.equal(res.status(), 200);
+              retryRunId = (await res.json()).runId;
+              assert.notEqual(retryRunId, fixtureRunId);
+            }
+          : undefined,
+      });
+    } else {
+      for (const n of [n2, n1]) {
+        await page.getByRole('button', { name: `Mark #${n} delivered`, exact: true }).click();
+        await confirm('Confirm delivery');
+        await page
+          .getByRole('button', { name: `Mark #${n} delivered`, exact: true })
+          .waitFor({ state: 'detached' });
+      }
+      await page.getByRole('button', { name: `Return ${drivers[0].name}`, exact: true }).click();
+      await confirm('Confirm return');
     }
-    await page.getByRole('button', { name: `Return ${drivers[0].name}`, exact: true }).click();
-    await confirm('Confirm return');
-  }
-  if (failureMode) {
-    assert.equal((await get(`/dispatch/runs/${fixtureRunId}`)).run.status, 'RETURNED');
-    assert.equal((await get(`/dispatch/runs/${retryRunId}`)).run.status, 'DEPARTED');
-    await page.getByRole('button', { name: `Report problem with #${n1}`, exact: true }).click();
-    await page.getByLabel('Reason', { exact: true }).fill('Synthetic second attempt refused');
-    await confirm('Confirm failure report');
-    await page.getByRole('button', { name: `Cancel delivery #${n1}`, exact: true }).click();
-    await page.getByLabel('Reason', { exact: true }).fill('Synthetic manager cancellation');
-    await shot('cancel-review');
-    await confirm('Confirm cancellation');
-    await page.getByRole('button', { name: `Return ${drivers[1].name}`, exact: true }).click();
-    await confirm('Confirm return');
-    const cancelled = await get(`/orders/${ready[0].id}`);
-    assert.equal(cancelled.fulfillmentStatus, 'CANCELLED');
-    assert.equal(cancelled.paymentStatus, 'UNPAID');
-    assert.equal(cancelled.quote.totalCents, quotes.get(cancelled.id));
-    const firstAttempt = await get(`/dispatch/runs/${fixtureRunId}`);
-    assert.equal(firstAttempt.orders[1].fulfillmentStatus, 'READY');
-    assert.equal(firstAttempt.orders[1].customer, null);
+    if (failureMode) {
+      assert.equal((await get(`/dispatch/runs/${fixtureRunId}`)).run.status, 'RETURNED');
+      assert.equal((await get(`/dispatch/runs/${retryRunId}`)).run.status, 'DEPARTED');
+      await page.getByRole('button', { name: `Report problem with #${n1}`, exact: true }).click();
+      await page.getByLabel('Reason', { exact: true }).fill('Synthetic second attempt refused');
+      await confirm('Confirm failure report');
+      await page.getByRole('button', { name: `Cancel delivery #${n1}`, exact: true }).click();
+      await page.getByLabel('Reason', { exact: true }).fill('Synthetic manager cancellation');
+      await shot('cancel-review');
+      await confirm('Confirm cancellation');
+      await page.getByRole('button', { name: `Return ${drivers[1].name}`, exact: true }).click();
+      await confirm('Confirm return');
+      const cancelled = await get(`/orders/${ready[0].id}`);
+      assert.equal(cancelled.fulfillmentStatus, 'CANCELLED');
+      assert.equal(cancelled.paymentStatus, 'UNPAID');
+      assert.equal(cancelled.quote.totalCents, quotes.get(cancelled.id));
+      const firstAttempt = await get(`/dispatch/runs/${fixtureRunId}`);
+      assert.equal(firstAttempt.orders[1].fulfillmentStatus, 'READY');
+      assert.equal(firstAttempt.orders[1].customer, null);
+      report.checks.push(
+        'Manager readiness/reason required; retry reply lost/reloaded/replayed; other driver departed same order before old run returned; original attempt frozen; second attempt failed/cancelled/returned without payment or price change',
+      );
+    }
+    await page.getByText('No active delivery runs.', { exact: true }).waitFor();
+    detail = await get(`/dispatch/runs/${fixtureRunId}`);
+    assert.equal(detail.run.status, 'RETURNED');
+    assert.equal(detail.run.version, failureMode ? 5 : 4);
+    for (const order of detail.orders) {
+      assert.equal(order.paymentStatus, 'UNPAID');
+      assert.equal(order.totalCents, quotes.get(order.id));
+    }
+    assert.equal((await get(`/driver-shifts/${shiftIds[0]}`)).bankCents, 2005);
+    await shot('returned');
+    assert.deepEqual(failures, []);
     report.checks.push(
-      'Manager readiness/reason required; retry reply lost/reloaded/replayed; other driver departed same order before old run returned; original attempt frozen; second attempt failed/cancelled/returned without payment or price change',
+      'Ordered grouped departure survived committed/lost response and reload with the same key/body and one version',
+      'Duplicate assignment rejected; busy driver unavailable; unresolved stop blocked return',
+      'Explicit stop delivery and return preserved hub totals, unpaid status and2005-cent declared bank',
     );
   }
-  await page.getByText('No active delivery runs.', { exact: true }).waitFor();
-  detail = await get(`/dispatch/runs/${fixtureRunId}`);
-  assert.equal(detail.run.status, 'RETURNED');
-  assert.equal(detail.run.version, failureMode ? 5 : 4);
-  for (const order of detail.orders) {
-    assert.equal(order.paymentStatus, 'UNPAID');
-    assert.equal(order.totalCents, quotes.get(order.id));
-  }
-  assert.equal((await get(`/driver-shifts/${shiftIds[0]}`)).bankCents, 2005);
-  await shot('returned');
-  assert.deepEqual(failures, []);
-  report.checks.push(
-    'Ordered grouped departure survived committed/lost response and reload with the same key/body and one version',
-    'Duplicate assignment rejected; busy driver unavailable; unresolved stop blocked return',
-    'Explicit stop delivery and return preserved hub totals, unpaid status and2005-cent declared bank',
-  );
   report.result = 'PASS';
 } catch (error) {
   report.result = 'FAIL';
@@ -402,6 +436,12 @@ try {
   try {
     if (intercepted) await context.unroute(commandPath);
     for (const cleanupRunId of [fixtureRunId, retryRunId].filter(Boolean)) {
+      const exists = await context.request.get(`${origin}/v1/dispatch/runs/${cleanupRunId}`, {
+        headers: await headers(),
+      });
+      // A scenario can fail before DEPART is recorded. There is no run to undo.
+      if (exists.status() === 404) continue;
+      assert.equal(exists.status(), 200, await exists.text());
       let detail = await get(`/dispatch/runs/${cleanupRunId}`);
       if (detail.run.status === 'DEPARTED') {
         for (const stop of detail.run.stops) {
@@ -441,8 +481,9 @@ try {
           expectedVersion: shift.version,
         });
     }
-    report.cleanup =
-      'Synthetic runs returned and shifts closed; unassigned fixtures cancelled through events. Delivered unpaid fixtures and all history retained. No cash moved.';
+    report.cleanup = cashMode
+      ? 'Synthetic cash shift settled and closed, remaining operational shift closed, unused fixture cancelled. All money/events retained; no provider or real funds.'
+      : 'Synthetic runs returned and shifts closed; unassigned fixtures cancelled through events. Delivered unpaid fixtures and all history retained. No cash moved.';
   } catch (error) {
     report.cleanupError = String(error);
     report.result = 'FAIL';
@@ -451,11 +492,13 @@ try {
   report.completedAt = new Date().toISOString();
   await writeFile(
     new URL(
-      failureMode
-        ? 'failed-delivery-browser-report.json'
-        : driverMode
-          ? 'driver-mobile-browser-report.json'
-          : 'dispatch-browser-report.json',
+      cashMode
+        ? 'cash-browser-report.json'
+        : failureMode
+          ? 'failed-delivery-browser-report.json'
+          : driverMode
+            ? 'driver-mobile-browser-report.json'
+            : 'dispatch-browser-report.json',
       logs,
     ),
     `${JSON.stringify(report, null, 2)}\n`,

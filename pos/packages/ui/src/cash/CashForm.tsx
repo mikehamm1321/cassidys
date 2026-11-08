@@ -1,0 +1,300 @@
+import { useState } from 'react';
+import {
+  CashCommandSchema,
+  type CashCommand,
+  type CashDrawersSchema,
+  type DriverCashView,
+} from '@cassidys/contracts';
+import {
+  cents,
+  centsToDecimalString,
+  formatCents,
+  parseDecimalToCents,
+  subtract,
+} from '@cassidys/domain';
+import { Button } from '../button/Button';
+
+export type CashAction = CashCommand['type'];
+export interface CashSelection {
+  type: CashAction;
+  version: number;
+  shiftId?: string;
+  orderId?: string;
+  revision?: number;
+}
+export const cashText = (value: number) => formatCents(cents(value));
+const decimal = (value: number) => centsToDecimalString(cents(value));
+export const CASH_LABELS: Record<CashAction, string> = {
+  CREATE_DRAWER: 'Confirm initial drawer count',
+  ISSUE_BANK: 'Confirm bank issued',
+  HAND_IN: 'Confirm cash received',
+  DECLARE_CASH_TIPS: 'Confirm additional cash tips',
+  CAPTURE_CASH: 'Confirm cash collected',
+  PAY_CARD_TIPS: 'Confirm card tips paid',
+  SETTLE: 'Confirm settlement',
+};
+export function CashForm({
+  selection,
+  view,
+  drawers,
+  blocked,
+  onConfirm,
+  makeId,
+}: {
+  selection: CashSelection;
+  view: DriverCashView | null;
+  drawers: ReturnType<typeof CashDrawersSchema.parse>;
+  blocked: boolean;
+  onConfirm: (command: CashCommand) => void;
+  makeId: () => string;
+}) {
+  const type = selection.type,
+    cash = view?.cash;
+  const order = view?.orders.find((o) => o.orderId === selection.orderId);
+  const [amount, setAmount] = useState(
+    type === 'ISSUE_BANK'
+      ? '20.00'
+      : type === 'CAPTURE_CASH'
+        ? decimal(order?.dueCents ?? 0)
+        : type === 'PAY_CARD_TIPS'
+          ? decimal(cash?.projection.cardTipsOwedCents ?? 0)
+          : '',
+  );
+  const [tender, setTender] = useState(''),
+    [name, setName] = useState(''),
+    [reason, setReason] = useState('');
+  const [drawerId, setDrawerId] = useState(drawers.find((d) => d.active)?.id ?? '');
+  const [receipts, setReceipts] = useState(false),
+    [allCash, setAllCash] = useState(false),
+    [error, setError] = useState('');
+  const needsDrawer = ['ISSUE_BANK', 'HAND_IN', 'PAY_CARD_TIPS'].includes(type);
+  const moneyLabel =
+    type === 'CREATE_DRAWER'
+      ? 'Initial counted drawer cash'
+      : type === 'ISSUE_BANK'
+        ? 'Bank cash handed to driver'
+        : type === 'HAND_IN'
+          ? 'Cash counted and received by manager'
+          : type === 'PAY_CARD_TIPS'
+            ? 'Card tips paid in cash'
+            : type === 'DECLARE_CASH_TIPS'
+              ? 'Additional cash tips kept by driver'
+              : 'Amount applied to order';
+  const submit = () => {
+    try {
+      const common = { shiftId: selection.shiftId, expectedVersion: selection.version };
+      let raw: unknown;
+      if (type === 'SETTLE')
+        raw = {
+          type,
+          ...common,
+          expectedBalanceCents: cash?.projection.cashBalanceCents,
+          receiptsReceived: receipts,
+          allCashReceived: allCash,
+          ...(reason.trim() ? { varianceReason: reason } : {}),
+        };
+      else {
+        const amountCents = parseDecimalToCents(amount);
+        if (type === 'CREATE_DRAWER')
+          raw = { type, drawerId: makeId(), name, openingCents: amountCents };
+        else if (type === 'CAPTURE_CASH') {
+          if (!order?.collectible || order.dueCents === null || amountCents > order.dueCents)
+            throw new Error('Amount exceeds the hub balance. Refresh the order.');
+          raw = {
+            type,
+            ...common,
+            orderId: selection.orderId,
+            expectedRevision: selection.revision,
+            amountCents,
+            tenderedCents: parseDecimalToCents(tender),
+          };
+        } else if (type === 'PAY_CARD_TIPS') {
+          let remaining = amountCents;
+          const allocations: { tipEntryId: string; amountCents: number }[] = [];
+          for (const tip of cash?.projection.unpaidCardTips ?? []) {
+            if (remaining <= 0 || allocations.length === 100) break;
+            const allocated = cents(Math.min(remaining, tip.remainingCents));
+            allocations.push({ tipEntryId: tip.tipEntryId, amountCents: allocated });
+            remaining = subtract(remaining, allocated);
+          }
+          if (remaining !== 0)
+            throw new Error(
+              'Choose an amount within the unpaid tips shown; large payouts may need smaller batches.',
+            );
+          raw = { type, ...common, drawerId, allocations };
+        } else if (type === 'DECLARE_CASH_TIPS') raw = { type, ...common, amountCents };
+        else raw = { type, ...common, drawerId, amountCents, reason };
+      }
+      const result = CashCommandSchema.safeParse(raw);
+      if (!result.success)
+        throw new Error(
+          'Check the amounts, drawer and required confirmations. Use dollars and cents, with no more than two decimal places.',
+        );
+      setError('');
+      onConfirm(result.data);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Check this cash action.');
+    }
+  };
+  return (
+    <form
+      className="ui-cash-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!blocked) submit();
+      }}
+    >
+      {type === 'CREATE_DRAWER' && (
+        <>
+          <p>
+            Count the cash in this physical drawer once when adding it. Do not add it again at the
+            start of each day.
+          </p>
+          <label>
+            Drawer name
+            <input
+              autoFocus
+              value={name}
+              maxLength={80}
+              onChange={(e) => {
+                setName(e.target.value);
+              }}
+            />
+          </label>
+        </>
+      )}
+      {needsDrawer && (
+        <label>
+          Cash drawer
+          <select
+            value={drawerId}
+            onChange={(e) => {
+              setDrawerId(e.target.value);
+            }}
+          >
+            <option value="">Choose drawer</option>
+            {drawers
+              .filter((d) => d.active)
+              .map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} — {cashText(d.balanceCents)}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      {type !== 'SETTLE' && (
+        <label>
+          {moneyLabel}
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            value={amount}
+            onChange={(e) => {
+              setAmount(e.target.value);
+            }}
+          />
+        </label>
+      )}
+      {type === 'CAPTURE_CASH' && (
+        <>
+          <p>Order balance from hub: {cashText(order?.dueCents ?? 0)}. Keep cash tips separate.</p>
+          <label>
+            Cash received from customer
+            <input
+              inputMode="decimal"
+              autoComplete="off"
+              value={tender}
+              onChange={(e) => {
+                setTender(e.target.value);
+              }}
+            />
+          </label>
+          <p>
+            Confirm after receiving and counting the customer's cash. The hub will confirm change.
+          </p>
+        </>
+      )}
+      {type === 'DECLARE_CASH_TIPS' && (
+        <p>
+          This adds to previously declared cash tips. Enter only additional tips, not the shift
+          total. The driver keeps them.
+        </p>
+      )}
+      {type === 'PAY_CARD_TIPS' && (
+        <p>
+          Pay these tips from the selected drawer. This is separate from cash handed in; do not
+          reduce tips for a shortage.
+        </p>
+      )}
+      {(type === 'ISSUE_BANK' || type === 'HAND_IN') && (
+        <label>
+          Reason
+          <input
+            value={reason}
+            maxLength={200}
+            onChange={(e) => {
+              setReason(e.target.value);
+            }}
+          />
+        </label>
+      )}
+      {type === 'SETTLE' && (
+        <>
+          <p>
+            Remaining cash balance: {cashText(cash?.projection.cashBalanceCents ?? 0)}. Record
+            actual hand-ins and tip payouts before settling.
+          </p>
+          <label className="ui-cash-check">
+            <input
+              type="checkbox"
+              checked={allCash}
+              onChange={(e) => {
+                setAllCash(e.target.checked);
+              }}
+            />
+            All counted cash has been received and recorded
+          </label>
+          <label className="ui-cash-check">
+            <input
+              type="checkbox"
+              checked={receipts}
+              onChange={(e) => {
+                setReceipts(e.target.checked);
+              }}
+            />
+            Receipts have been received
+          </label>
+          {cash?.projection.cashBalanceCents !== 0 && (
+            <>
+              <label>
+                Reason for cash difference
+                <textarea
+                  value={reason}
+                  maxLength={200}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                  }}
+                />
+              </label>
+              <p>This accepts the difference for review. It does not deduct wages or tips.</p>
+            </>
+          )}
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <Button
+        type="submit"
+        variant="primary"
+        disabled={
+          blocked ||
+          (needsDrawer && !drawerId) ||
+          (type === 'SETTLE' &&
+            (!receipts || !allCash || (cash?.projection.cashBalanceCents !== 0 && !reason.trim())))
+        }
+      >
+        {CASH_LABELS[type]}
+      </Button>
+    </form>
+  );
+}

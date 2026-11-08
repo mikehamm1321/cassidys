@@ -1,0 +1,86 @@
+.ui-cash {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+}
+.ui-cash h2,
+.ui-cash h3,
+.ui-cash p {
+  margin: 0;
+}
+.ui-cash-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ui-cash-balances,
+.ui-cash-summary,
+.ui-cash-drawers,
+.ui-cash-recovery {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  padding: 16px;
+}
+.ui-cash-balances {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.ui-cash-order {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  border-bottom: 1px solid var(--ui-line);
+  padding-bottom: 8px;
+}
+.ui-cash-order strong {
+  min-width: 64px;
+}
+.ui-cash-form {
+  display: grid;
+  gap: 16px;
+}
+.ui-cash-form label {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+.ui-cash-form input:not([type='checkbox']),
+.ui-cash-form select,
+.ui-cash-form textarea {
+  min-height: 56px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  font: inherit;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+}
+.ui-cash-form .ui-cash-check {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  cursor: pointer;
+}
+.ui-cash-check input {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+}
+@media (max-width: 600px) {
+  .ui-cash-actions > button,
+  .ui-cash-order > button {
+    width: 100%;
+  }
+  .ui-cash {
+    padding: 16px 8px;
+  }
+}

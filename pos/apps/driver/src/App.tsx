@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, PinPad } from '@cassidys/ui';
 import { DEVICE, STAFF, SIGNED_OUT, request, type Session } from './api';
 import { MyRun } from './MyRun';
+import { MyCash } from './MyCash';
 import './driver.css';
 
 export function App() {
   const [paired, setPaired] = useState(() => !!localStorage.getItem(DEVICE));
   const [checking, setChecking] = useState(() => !!sessionStorage.getItem(STAFF));
   const [session, setSession] = useState<Session>();
+  const [cashTab, setCashTab] = useState(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const epoch = useRef(0),
@@ -15,6 +17,7 @@ export function App() {
   const lock = useCallback(() => {
     epoch.current++;
     setSession(undefined);
+    setCashTab(false);
     setChecking(false);
     try {
       sessionStorage.removeItem(STAFF);
@@ -125,7 +128,38 @@ export function App() {
         <p className="driver-main">Checking staff session…</p>
       ) : session ? (
         session.permissions.includes('DELIVERY_DISPATCH') ? (
-          <MyRun key={session.sessionId} session={session} />
+          <div key={session.sessionId}>
+            {session.permissions.includes('CASH_COLLECT') && (
+              <nav className="driver-tabs" aria-label="Driver workspace">
+                <Button
+                  aria-pressed={!cashTab}
+                  variant={cashTab ? 'secondary' : 'primary'}
+                  onClick={() => {
+                    setCashTab(false);
+                  }}
+                >
+                  My run
+                </Button>
+                <Button
+                  aria-pressed={cashTab}
+                  variant={cashTab ? 'primary' : 'secondary'}
+                  onClick={() => {
+                    setCashTab(true);
+                  }}
+                >
+                  My cash
+                </Button>
+              </nav>
+            )}
+            <div hidden={cashTab}>
+              <MyRun session={session} />
+            </div>
+            {session.permissions.includes('CASH_COLLECT') && (
+              <div hidden={!cashTab}>
+                <MyCash session={session} />
+              </div>
+            )}
+          </div>
         ) : (
           <p className="driver-main" role="alert">
             Driver access is required. Ask a manager.

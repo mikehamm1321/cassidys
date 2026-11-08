@@ -100,7 +100,7 @@ The remainder below describes integration requirements for T10b2/T10b3:
   erase a shortage, automatically deduct wages/tips, or mark unpaid tips paid.
   T10b2c1 implements cash discrepancy disposition and close guards internally;
   T10b2c2 adds confirmed-card tip attribution and source-capped manager payouts;
-  HTTP/UI remain the next integration slices.
+  Scoped HTTP and shared POS/driver screens now integrate those commands.
 
 ## Prepared code limits
 
@@ -115,6 +115,6 @@ owner's example, partial allocations, multiple drawers, variance and invalid dat
 Card-tip accrual is one fact per payment in this initial projection. Future manual
 capture adjustments, tip reassignment across shifts, cash refunds and split tender
 need reviewed source/allocation rules before activation. An actual provider, a
-cash collection screen remain unimplemented. Internal cash capture and settlement
-closure now use the common journal, immutable summaries and deferred database
-consistency checks; their API/UI integration is tracked in PROGRESS.
+cash refund and counter checkout remain unimplemented. Delivery cash collection
+and settlement use the common journal, immutable summaries and deferred database
+consistency checks; scoped API/UI and live evidence are in M5-T10-verification.md.

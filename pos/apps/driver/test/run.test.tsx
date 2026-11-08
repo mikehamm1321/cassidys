@@ -79,6 +79,22 @@ beforeEach(() => {
   });
 });
 const view = () => render(<MyRun session={session} />);
+it('refreshes the run revision after cash collection so delivery confirmation stays current', async () => {
+  render(<MyRun session={{ ...session, permissions: ['DELIVERY_DISPATCH', 'CASH_COLLECT'] }} />);
+  await screen.findByText('Synthetic Guest');
+  expect(vi.mocked(api.feed).mock.calls[0]?.[3]).toEqual(['dispatch', 'money']);
+  const updated = detail();
+  const order = updated.orders[0];
+  if (!order) throw new Error('Missing fixture order');
+  updated.orders[0] = { ...order, revision: 3, paymentStatus: 'PAID' };
+  vi.mocked(api.mine).mockResolvedValue(updated);
+  act(() => {
+    refresh();
+  });
+  await waitFor(() => {
+    expect(api.mine).toHaveBeenCalledTimes(2);
+  });
+});
 async function reviewDelivery() {
   fireEvent.click(await screen.findByRole('button', { name: 'Mark #42 delivered' }));
 }
