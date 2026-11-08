@@ -2,3 +2,5 @@
 export const PACKAGE_NAME = '@cassidys/payments' as const;
 
 export * from './driver-settlement';
+export * from './provider';
+export * from './fake-provider';

@@ -2,8 +2,9 @@
 
 2026-11-08. Cash settlement and its shared ledger are committed through3769498;
 M5 acceptance22b04a5 and efficiency review1d01b8f are complete. This separate M6
-provider foundation is prepared on disk, not merged or activated. Q-37 records
-the remaining review boundary from BLUEPRINT §16.3 and the Q-36 scope note.
+provider foundation was approved by the owner's "Approved continue" response
+(Q-37). The five reviewed files may be committed; no provider is activated.
+The preparation evidence below is retained; PROGRESS records the ship result.
 
 ## Proposed result
 

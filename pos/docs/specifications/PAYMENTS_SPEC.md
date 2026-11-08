@@ -212,7 +212,7 @@ local skill example use payment_method_types. Before T03, pin/verify the actual
 SDK/API pair and update the lower-level example with a sandbox contract test;
 do not silently choose an incompatible parameter or change the accepted architecture.
 
-T02's prepared, uncommitted fake models a declined presentation as PENDING with lastFailure;
+T02's Q-37-approved fake models a declined presentation as PENDING with lastFailure;
 the same intent remains available for a later deliberate process command. Each
 reader action has IDLE/WAITING state; replaying a prior process receipt does not
 restart the reader. Fake-only present simulates a reader outcome after process.

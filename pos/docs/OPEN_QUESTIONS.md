@@ -98,18 +98,23 @@ Implemented through3769498: shared ledger, actual delivery cash collection,
 manager bank/hand-in/card-tip payout, explained variance and immutable settlement.
 Real-hub synthetic browser evidence and limits: milestones/M5-T10-verification.md.
 
-## Q-37 — M6 provider contract and test fake review (prepared; awaiting review)
+## Q-37 — M6 provider contract and test fake review (approved)
+
+2026-11-08 owner: "Approved continue" in response to the prepared test-only
+foundation review. Commit the five reviewed files and their documented design;
+continue the blueprint without asking again about this foundation. This approval
+does not activate an account, reader, live keys or real payments.
 
 Recommendation: approve committing the prepared provider interface and fake-only
 contract tests. This creates no real charge/refund and connects no Stripe account,
 reader, network adapter or application checkout. Concrete review packet:
-milestones/M6-T02-review.md; five draft files are on disk and deliberately unstaged.
+milestones/M6-T02-review.md; five reviewed files may now be committed.
 
 The cash work approved by Q-36 is completed and committed. BLUEPRINT §16.3 gates
 merges to packages/payments; its M6 prerequisite note expressly limits Q-36 to the
 cash-settlement sequence, excluding unrelated provider work. This is a new bounded
 provider contract, not another approval for the completed cash workflow. T01's
-remaining provider/refund design also awaits owner review; actual account setup,
+remaining provider/refund foundation design is reviewed with this approval; actual account setup,
 sandbox adapter, live keys and shop rollout are not included in this request.
 
 ## Q-35 — Undelivered stops (answered; implemented)
