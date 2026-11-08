@@ -114,3 +114,11 @@ rolls back all changed children; notifications contain only ID/version. No real
 customer import is performed. See `docs/specifications/CUSTOMERS.md` for the API,
 normalization, privacy boundaries and upcoming POS/order integration.
 
+## Geocode cache (M5-T03a)
+
+Additive migration2026110802 creates `geocode_cache`, scoped by location and a
+SHA-256 address-content key. `PgGeocodeCache` persists only explicitly permitted
+permanent results, including negative matches, and ignores older observations.
+This derived cache never edits customer-entered addresses or order snapshots.
+See `docs/specifications/GEOCODING.md` for retention limits and Q-34.
+

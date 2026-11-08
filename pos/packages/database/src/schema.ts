@@ -425,6 +425,15 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  geocode_cache: {
+    location_id: string;
+    address_hash: string;
+    provider: string;
+    storage_policy: string;
+    looked_up_at: Timestamp;
+    fresh_until: Timestamp;
+    result: JsonColumn;
+  };
   customers: CustomersTable;
   customer_contacts: CustomerContactsTable;
   customer_addresses: CustomerAddressesTable;

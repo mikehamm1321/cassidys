@@ -12,3 +12,4 @@ export * from './staff/index';
 export * from './time/index';
 export * from './time/promised-time';
 export * from './customers/phone';
+export * from './customers/geocoding';

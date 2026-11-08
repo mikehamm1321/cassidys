@@ -1,4 +1,4 @@
- Follow-up: when an order coupon meets a line that already has an automatic deal, does the coupon skip that line, or is it refused?  Follow-ups: swapping to a pricier topping: charge the difference, full price, or not allowed? Does EXTRA count as 1 or 2 toppings for N-topping prices?  Follow-up: with "higher half" pricing, is a topping on the cheaper half charged as an extra even if the pricier specialty already includes it? # Open Questions — Owner Decisions
+# Open Questions — Owner Decisions
 
 > Each question has an ID referenced in `BLUEPRINT.md` as *(confirm Q-xx)*.
 > Until answered, Fable builds the behavior **configurable** using the default shown, labeled `placeholder`.
@@ -11,7 +11,7 @@
 | Q-02 | Pricing | Half-pizza topping price: half of the whole-pizza price, or full price? Do you sell thirds/quarters? | Half = 50% of whole, rounded half-up; WHOLE/LEFT/RIGHT only | M2-T04 | Answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3.6: halves, thirds and quarters are all sold (one style per pizza; Personal never split). A topping on any section costs **half** the regular add-on price, whatever the section size. Engine: partialToppingPricing FLAT_HALF, sectionStyles all three (ADR-0011). |
 | Q-03 | Pricing | Half-and-half specialty pizzas: charge the higher-priced half, average both, or sum the halves? | Higher half | M2-T07 | Answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3.6: price each section as a whole pizza (its specialty price or the cheese price) plus its own half-price toppings; **the pizza costs the most expensive section**; whole-pizza toppings add full price. Engine: splitPricing MAX_SECTION (ADR-0011). |
 | Q-04 | Pricing | How do "N-topping" prices count toppings? Does double/extra count as 2? Credit for removing a specialty topping? Substitution rules? | Double = 2 toppings; no removal credit; 1-for-1 swap for equal/lower tier | M2-T05, M2-T06 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3.5: no N-topping price tiers at Cassidy's (every topping is a flat per-size add-on); leaving a topping off a specialty does not lower the price (no credit); adding a topping to a specialty costs the regular add-on; if the topping is already on it, ask whether they want extra. Still open: whether extra cheese and the alternative sauces (pesto, creamy, BBQ) cost an add-on (doc says "likely"), and substitution rules. |
-| Q-05 | Coupons | Can coupons be combined? With combo deals? List current coupons and specials | One order-level coupon + automatic line deals; no double discount on a line | M2-T09 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §12: discounts in use: $3 off an XL, $2 off a Large, | Q-05 | Coupons | Can coupons be combined? With combo deals? List current coupons and specials | One order-level coupon + automatic line deals; no double discount on a line | M2-T09 | off a Medium, 15% business, 20% employee, 15% school, 10% other, manual %, gift certificate redemption; each needs an owner/manager approval rule. Still open: per-pizza vs per-order for the $ offs, and stacking. |
+| Q-05 | Coupons | Can coupons be combined? With combo deals? List current coupons and specials | One order-level coupon + automatic line deals; no double discount on a line | M2-T09 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §12: discounts in use: $3 off an XL, $2 off a Large, $1 off a Medium, 15% business, 20% employee, 15% school, 10% other, manual %, gift certificate redemption; each needs an owner/manager approval rule. Still open: per-pizza vs per-order for the $ offs, and stacking. |
 | Q-06 | Delivery | Delivery fee(s), zones, minimum order, and is the delivery fee taxed? | Flat $3.00 placeholder, $15 minimum, fee not taxed | M2-T11, M5-T05 | Open (confirmed unknown) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §2: delivery fee, area and minimum are TO CONFIRM; the phone agent does not take delivery today. |
 | Q-07 | Permissions | Discount size that needs a manager PIN? Which actions need a manager? | > 10% or > $5 needs manager; voids after send, refunds, no-sale need manager | M3-T02, M6-T10 | Open | |
 | Q-08 | Hardware | Number of terminals (model/OS), kitchen printers (exact Star model, USB/LAN), cash drawers, network setup, KDS screens? | Assume 3 terminals, 2 kitchen + 1 receipt printer | M0-T05, M4 | Open | |
@@ -39,6 +39,27 @@
 | Q-32 | Combos & deals | The menu document lists no combos or deals (family deal, pizza + wings + 2-liter, lunch special). Are there any? Items, sizes, price, days and hours, and whether the counter should offer them automatically when a cart qualifies | No combos published; the combo builder (M3-T09) waits for the first real deal | M3-T09 | Open | 2026-11-07 |
 | Q-31 | Split pricing | A topping added to both halves separately (left pepperoni + right pepperoni) prices as two half toppings (1.55 + 1.55 = 3.10 at Large, same as a whole topping); but a half topping on one half only is a flat half price (1.55) while the other half's specialty covers its own toppings. Confirm this matches how you charge; also whether a topping on 2 of 3 thirds is 2/3 or the flat half price | Flat-half rule as configured (ADR-0011); thirds/quarters portions priced by fraction | M3-T08, H-MONEY-POLICY | Open | 2026-11-07, builder card |
 | Q-30 | Free ranch | Confirm the free-ranch counts (1 per order with any pizza; +2 per 10 wings, +1 per 5 wings, +2 per large twists, +1 per small twists) and the price of extra ranch | Rule built as configuration from §5; extra ranch unpriced | M2-T17, M4-T02 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §5 |
+
+Recovered follow-up notes (format repair only, 2026-11-08): Q-05 still needs the
+owner's rule when a coupon meets an already-discounted line (skip or refuse).
+Q-04 substitution pricing remains open; the earlier EXTRA-count question assumed
+N-topping tiers, which the owner's answer says Cassidy's does not use. The earlier
+Q-03 cheaper-half topping question is superseded by the owner's per-section/MAX_SECTION
+answer above, with the remaining split-pricing confirmation tracked in Q-31.
+
+## Q-34 — Address lookup provider (open; M5-T03b)
+
+Which service may receive customer address fields, under what privacy/storage
+terms, and with what spending limit? Engineering recommends shortlisting Mapbox
+Permanent and Geocodio with an applicable data agreement. The [geocoding spec](specifications/GEOCODING.md)
+records dated official sources, costs and unresolved terms. Permanent local storage
+is required for the current offline design; a free temporary API is not equivalent.
+
+Default: disabled, no account, no address transmission and no spending. T03a's
+synthetic-tested adapter port and permanent cache can ship; real provider activation
+waits for the owner's choice, appropriate terms and H-SPEND if paid. This does not
+block order history or configurable local delivery logic. No message has been sent
+to any vendor and no terms have been accepted on the owner's behalf.
 
 ## Q-33 — Kitchen timing (open; M4-T10/T11)
 

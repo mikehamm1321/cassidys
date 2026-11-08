@@ -9,4 +9,13 @@ location, and bind write replay to staff/device. POST creates, PATCH replaces th
 aggregate at an expected version, GET retrieves, and phone-prefix search returns
 bounded summaries. Durable command audit survives HTTP-cache expiry. No customer
 body or phone query is logged. See `docs/specifications/CUSTOMERS.md` for contracts,
-concurrency and privacy details. Order attachment/POS lookup follow in T02b.
+concurrency and privacy details. Order attachment and POS lookup shipped in T02b.
+
+## Saved-address lookup (M5-T03a)
+
+`POST /v1/customers/:id/addresses/:addressId/locate` requires CUSTOMER_VIEW,
+Idempotency-Key and `{ expectedVersion }`. It resolves only saved address fields
+through an injected Geocoder, with durable cache and explicit stale/offline results.
+The production server has no provider enabled. See
+`docs/specifications/GEOCODING.md` and Q-34 before any vendor activation.
+

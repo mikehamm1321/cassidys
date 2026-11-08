@@ -8,7 +8,7 @@ import {
   StaffStore,
   type Db,
 } from '@cassidys/database';
-import { systemClock, systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
+import { systemClock, systemIdGen, type Clock, type IdGen, type Geocoder } from '@cassidys/domain';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { AppConfig } from './config';
 import { ApiError, type ApiErrorBody } from './errors';
@@ -25,6 +25,7 @@ import { adminMenuRoutes } from './routes/admin-menu';
 import { ordersRoutes } from './routes/orders';
 import { printingRoutes } from './routes/printing';
 import { customerRoutes } from './routes/customers';
+import { geocodingRoutes } from './routes/geocoding';
 import { kitchenRoutes } from './routes/kitchen';
 import { authRoutes } from './routes/auth';
 import { devicesRoutes } from './routes/devices';
@@ -39,6 +40,8 @@ import { realtimePlugin, ticketAuthenticator } from './ws/plugin';
 
 export interface AppDeps {
   config: AppConfig;
+  /** Disabled until provider/storage/privacy/spending decisions are reviewed (M5-T03). */
+  geocoder?: Geocoder;
   /** Hub database. Optional only so the skeleton and unit tests can run without Postgres. */
   db?: Db;
   /** Where menus come from; defaults to Postgres when `db` is given. Tests inject MemoryMenuSource. */
@@ -317,6 +320,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(ordersRoutes, { prefix: '/v1' });
   void app.register(printingRoutes, { prefix: '/v1' });
   void app.register(customerRoutes, { prefix: '/v1' });
+  void app.register(geocodingRoutes, { prefix: '/v1', provider: deps.geocoder });
   void app.register(kitchenRoutes, { prefix: '/v1' });
   void app.register(authRoutes, { prefix: '/v1' });
   void app.register(devicesRoutes, { prefix: '/v1' });

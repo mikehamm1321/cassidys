@@ -10,3 +10,4 @@ export * from './staff';
 export * from './printing';
 export * from './kitchen';
 export * from './customer';
+export * from './geocoding';

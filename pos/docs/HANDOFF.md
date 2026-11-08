@@ -4,12 +4,14 @@
 **For:** the next lead engineer (human or model) continuing from the blueprint with
 access to this folder. Everything here is also in the repo; this page is the map.
 
-**Resumed by the owner, 2026-11-08.** M5-T02a is committed as aedf755. Continue
-M5-T02b1 attachment/isolation shipped c456e67; UI100b1ad. T02 live browser
-acceptance now passes through the reusable Playwright/installed Edge runner.
-Final label fix/runner ship checkpoint, then continue T03. PROGRESS has
-the exact state. Docker Postgres, one hub4000 and POS5173 are running; all customer
-migrations are applied. Only synthetic DEV customer fixtures created; no real import.
+**Resumed by the owner, 2026-11-08.** M5-T02 is complete: attachment/isolation
+c456e67, UI100b1ad, live acceptance/runner bbbe92f. Reuse the committed Playwright
+runner with installed Edge; no Firefox restoration is needed. T03a geocoding/cache
+foundation is in final verification; T03b actual provider waits for Q-34. Continue
+with T04 order history/repeat after shipping T03a. PROGRESS has the exact state.
+Docker Postgres is running; hub4000/POS5173 are stopped after the live check.
+Customer migrations through 2026110801 are applied; new2026110802 geocode cache
+is pending development application. Only synthetic DEV fixtures; no real import.
 
 ---
 
@@ -75,8 +77,9 @@ orders board on every terminal (realtime + 30 s poll) → lifecycle steps from t
 edit or cancel a sent order with a manager PIN → the hub down: keep ordering, queue,
 replay in order when it is back (`docs/runbooks/hub-failure.md`).
 
-Not built yet (by design, later milestones): customers and delivery
-(M5), payments and cash (M6), AI phone (M7), online ordering (M8).
+Customer lookup/create/edit and immutable order attachment now work, including
+offline queued attachment changes and durable profile-save retries. Order history,
+delivery and dispatch remain in M5; payments/cash in M6, AI phone M7, online M8.
 
 ## 3. How to work here (the rules that bit us)
 
@@ -125,10 +128,10 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 1. **Build resumed by owner after skill approval.** Approved adaptations are committed;
    preserve existing project instructions as authoritative.
-2. **M5-T02b in progress:** order attachment then POS lookup.
-   T02a authorized customer API shipped aedf755; T01 schema/normalization 1d25fbc.
-   Customer migrations through 2026110801_order_customer are applied locally.
-   UI and live browser checks pass; reuse tests/e2e smoke:customers (T-04 resolved for testing).
+2. **M5-T03a final verification, then T04:** authenticated saved-address lookup
+   and permanent local cache. Read specifications/GEOCODING.md; real provider waits
+   Q-34. T02 UI/live checks pass in bbbe92f; reuse tests/e2e smoke:customers (T-04
+   resolved for testing). Apply pending additive2026110802 before next live run.
    No real customers have been imported.
    M4 KDS, scheduled morning paper/prep release, promised
    estimates and printer alerts are committed. Owner morning-paper choices are Q-33;
@@ -190,8 +193,8 @@ Q-31 a topping on both halves (1.55 + 1.55 vs 3.10), Q-32 combos and deals.
 > close is a self-review, the owner does not want sign-off questions. Use helper agents only
 > for narrow, file-scoped work you integrate and commit yourself. Keep progress on disk at
 > every step: context fills up. Skill adaptations were approved and the build resumed.
-> Continue from PROGRESS only after the owner's explicit resume (M5-T02b customer
-> order attachment and POS lookup; T02a is committed aedf755). Leave
+> The owner resumed on 2026-11-08; continue the next unblocked task from PROGRESS.
+> M5-T02 is complete, T03a is at final verification, and T04 follows. Leave
 > `docs/CassidysPOSDebugReview` for the M10 hardening phase. Before any realtime test, kill
 > stale hub processes (see HANDOFF §4). When you finish a task, say in plain language what
 > now works, what you checked, and what the owner still has to decide.
