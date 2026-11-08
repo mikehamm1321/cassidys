@@ -24,3 +24,8 @@ Nonproduction `/v1/integrations/caller-id` accepts simulated calls only, with
 DEVICE_REGISTER + CUSTOMER_VIEW and an idempotency key. Source retry deduplication
 is durable; realtime carries only call IDs. See `docs/specifications/CALLER_ID.md`.
 
+Driver shifts (M5-T07a): dispatch staff can read `/v1/drivers/roster` and manage their
+own operational shift through `/v1/driver-shifts/commands`. DRIVER_SHIFT_MANAGE is
+required for another driver; `/v1/driver-shifts/:id` protects bank detail likewise.
+No cash is moved or settled. See `docs/specifications/DRIVER_SHIFTS.md` and Q-18.
+

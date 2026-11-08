@@ -32,6 +32,7 @@ export const PermissionSchema = z.enum([
   'PRINT_MANAGE',
   'CUSTOMER_VIEW',
   'CUSTOMER_EDIT',
+  'DRIVER_SHIFT_MANAGE',
 ]);
 export type Permission = z.infer<typeof PermissionSchema>;
 export const ALL_PERMISSIONS: readonly Permission[] = PermissionSchema.options;

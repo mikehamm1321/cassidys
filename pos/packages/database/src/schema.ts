@@ -425,6 +425,30 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  driver_shifts: {
+    id: string;
+    location_id: string;
+    employee_id: string;
+    bank_cents: number;
+    status: 'OPEN' | 'CLOSED';
+    availability: 'AVAILABLE' | 'UNAVAILABLE';
+    version: number;
+    opened_at: Timestamp;
+    closed_at: Timestamp | null;
+  };
+  driver_shift_events: {
+    id: string;
+    location_id: string;
+    shift_id: string;
+    version: number;
+    command_key: string;
+    command_hash: string;
+    event_type: 'OPEN' | 'AVAILABILITY' | 'CLOSE';
+    recorded_at: Timestamp;
+    device_id: string;
+    employee_id: string;
+    snapshot: JsonColumn;
+  };
   incoming_calls: {
     id: string;
     location_id: string;

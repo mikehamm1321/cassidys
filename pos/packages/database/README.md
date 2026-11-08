@@ -127,3 +127,9 @@ deduplicates source retries, commits the ID-only notification atomically and rea
 bounded recent calls/current exact-number matches within the hub location.
 See `docs/specifications/CALLER_ID.md`; real phone integration remains Q-12.
 
+Migration2026110806 adds operational driver shifts with one-open-shift enforcement,
+scoped employee references and append-only revision events. `DriverShiftStore`
+serializes commands per location and commits snapshots/events/dispatch outbox
+together. Bank declarations are integer cents; this does not implement cash transfers,
+payroll or settlement. See `docs/specifications/DRIVER_SHIFTS.md`.
+

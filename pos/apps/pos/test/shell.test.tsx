@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../src/App';
+import { Sheet } from '@cassidys/ui';
 import { memoryOutbox } from '../src/outbox';
 import type { OutboxStore } from '../src/outbox/types';
 import {
@@ -236,6 +237,17 @@ describe('order type', () => {
     });
     // The id is made on the device (local-first), so an order started offline keeps it.
     expect((create?.body as { id: string }).id).toMatch(UUID);
+  });
+  it('does not create an order behind a shell-owned caller dialog', async () => {
+    await signIn();
+    render(
+      <Sheet open title="Incoming calls" onClose={vi.fn()}>
+        <button>Review caller</button>
+      </Sheet>,
+    );
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Review caller' }), { key: 'F6' });
+    expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(0);
+    expect(screen.getByRole('heading', { name: 'What kind of order?' })).toBeTruthy();
   });
 
   it('Dine-in asks for a table and sends tableNumber', async () => {

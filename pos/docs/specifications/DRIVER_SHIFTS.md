@@ -9,7 +9,7 @@ The bank is explicitly entered; no $20 default is activated from the unanswered
 Q-18 placeholder. Actual bank, pay/reimbursement and settlement policy remains Q-18;
 financial reconciliation belongs to T10/M6. All verification uses synthetic staff.
 
-## Planned invariant and permissions
+## Invariant and permissions
 
 An active DRIVER employee may open/close their own operational shift and mark it
 AVAILABLE or UNAVAILABLE. DELIVERY_DISPATCH gates access. A dedicated
@@ -28,8 +28,25 @@ add the active-run close/availability guards when runs exist, before dispatch sh
 
 Store command lock order: location then shift/employee. Source keys are scoped to
 staff/device at the API boundary. Shared roster is bounded with explicit truncation,
-lists only open shifts, and exposes current staff active state so an inactive driver
-cannot appear dispatchable. Detail reads require self or manage permission.
+lists active DRIVER candidates with a nullable open shift, plus ineligible staff
+who still have an open shift for manager closure. Closed shifts stay in history.
+The `eligible` flag describes current active DRIVER status; dispatch additionally
+requires an open AVAILABLE shift. Detail reads require self or manage permission.
+
+`GET /v1/drivers/roster` returns at most100 staff entries with explicit truncation.
+`GET /v1/driver-shifts/:id` returns a self/manager-only shift including the bank.
+`POST /v1/driver-shifts/commands` accepts OPEN, AVAILABILITY or CLOSE, with
+Idempotency-Key. OPEN requires shiftId, employeeId and bankCents. Later commands
+require shiftId and expectedVersion; AVAILABILITY also requires its new value.
+Responses acknowledge `{ shiftId, version }`, never a cash movement. Clients reload
+the current shift after acknowledgement; replay can return an older version.
+
+Migration2026110806 adds the scoped shift/event tables and manager permission.
+Event snapshots retain each revision and declared bank. Command serialization uses
+the location row, so competing opens/changes produce one accepted result. The HTTP
+cache scope includes current management permission; its removal cannot replay a
+previously authorized command for another driver. Store authorization precedes
+durable replay too. Notifications carry only shiftId/version.
 
 ## Verification plan
 

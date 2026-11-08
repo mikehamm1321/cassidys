@@ -99,6 +99,11 @@ export function OrderTypeScreen({
   useEffect(() => {
     if (sheet !== null) return undefined;
     const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || document.querySelector('[role="dialog"], dialog[open]')) {
+        if (event.key === 'F10' || CHOICES.some((choice) => choice.key === event.key))
+          event.preventDefault();
+        return;
+      }
       if (event.key === 'F10' && onOpenPrinting && !disabled) {
         event.preventDefault();
         onOpenPrinting();

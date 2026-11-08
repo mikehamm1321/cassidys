@@ -86,6 +86,16 @@ try {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('heading', { name: 'What kind of order?' }).waitFor();
   report.checks.push('Fresh profile paired and signed in with development owner PIN');
+  await page.getByRole('button', { name: /Incoming calls \(\d+\)/ }).click();
+  await page.keyboard.press('F6');
+  await page.keyboard.press('F9');
+  await page.keyboard.press('F10');
+  await page.getByRole('dialog', { name: 'Incoming calls' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('heading', { name: 'What kind of order?' }).waitFor();
+  report.checks.push(
+    'New-order caller dialog blocks F6/F9/F10 and Escape returns to the order-type screen',
+  );
   await checkUnpricedDelivery({ page, context, headers, report, shot });
   const draftReply = apiResponse('POST', '/v1/orders');
   await page.getByRole('button', { name: /Pickup/ }).click();

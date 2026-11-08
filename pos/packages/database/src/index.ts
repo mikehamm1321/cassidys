@@ -23,4 +23,5 @@ export * from './customers/store';
 export * from './customers/geocode-cache';
 export * from './customers/order-history';
 export * from './customers/caller-id';
+export * from './delivery/driver-shifts';
 export { ProductionRoutingError } from './production/routing';
