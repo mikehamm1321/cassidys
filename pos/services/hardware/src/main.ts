@@ -1,4 +1,4 @@
-import { createDb, PrintJobStore } from '@cassidys/database';
+import { createDb, PrintJobStore, PrinterHealthStore } from '@cassidys/database';
 import { systemClock, systemIdGen } from '@cassidys/domain';
 import { PrintSpooler } from './spooler';
 import { createHardwareSender, createHealthProbe, hardwareConfig, runWorkerLoop } from './runtime';
@@ -31,6 +31,7 @@ try {
     },
   });
   const probe = createHealthProbe(config.escposStatusIds);
+  const health = new PrinterHealthStore(db, systemClock, systemIdGen);
   await runWorkerLoop({
     signal: controller.signal,
     clock: systemClock,
@@ -47,10 +48,12 @@ try {
         .execute();
       for (const printer of printers) {
         if (controller.signal.aborted) break;
+        const state = await probe(printer);
+        await health.record(location.id, printer.id, state, systemClock.now());
         log({
           event: 'printer_health',
           printerId: printer.id,
-          state: await probe(printer),
+          state,
           checkedAt: systemClock.nowIso(),
         });
       }

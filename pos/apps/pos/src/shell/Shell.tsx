@@ -30,6 +30,7 @@ import { QueueBanner } from './QueueBanner';
 import { screenTitle, type Screen } from './screens';
 import { useHubStatus } from './useHubStatus';
 import { useIdleTimeout } from './useIdleTimeout';
+import { usePrinterHealth } from './usePrinterHealth';
 
 /** Shown in the header until the hub names the location. */
 const DEFAULT_LOCATION_NAME = "Cassidy's Pizza";
@@ -60,6 +61,7 @@ export function Shell({ outbox }: ShellProps) {
   const [menu, setMenu] = useState<MenuDocument | undefined>(undefined);
   const [menuError, setMenuError] = useState<string | undefined>(undefined);
   const { state: hub, probes } = useHubStatus();
+  const printerHealth = usePrinterHealth(session !== null);
   const screenRef = useRef(screen);
   screenRef.current = screen;
   // Bumped on every realtime order event; the open orders board refetches on it (M3-T14).
@@ -363,10 +365,22 @@ export function Shell({ outbox }: ShellProps) {
 
   const lights: StatusLightProps[] = [
     { id: 'hub', label: 'Hub', state: hub },
-    // Internet, printer and reader stay `unknown` until their subsystems exist:
-    // M4 wires the print manager and the LAN/internet probe, M6 the card reader.
+    // Internet and reader stay unknown until their subsystems are implemented.
     { id: 'internet', label: 'Internet', state: 'unknown' },
-    { id: 'printer', label: 'Printer', state: 'unknown' },
+    {
+      id: 'printer',
+      label: 'Printer',
+      state: printerHealth.state,
+      queued: printerHealth.queued,
+      detail: printerHealth.message,
+      ...(session?.permissions.includes('PRINT_MANAGE')
+        ? {
+            onPress: () => {
+              setScreen({ kind: 'printing' });
+            },
+          }
+        : {}),
+    },
     { id: 'reader', label: 'Reader', state: 'unknown' },
   ];
 
@@ -524,6 +538,11 @@ export function Shell({ outbox }: ShellProps) {
           </Button>
         )}
       </StatusHeader>
+      {session && ['down', 'degraded'].includes(printerHealth.state) && (
+        <div className="pos-printer-alert" role="alert">
+          {printerHealth.message}
+        </div>
+      )}
       {session !== null && (
         <QueueBanner
           hub={hub}

@@ -34,6 +34,7 @@ export function idempotencyKey(): string {
 }
 
 export interface RequestInit {
+  signal?: AbortSignal;
   /** Serialised as JSON. */
   body?: unknown;
   /** Adds an `Idempotency-Key` header with a fresh UUID. */
@@ -87,6 +88,7 @@ export async function request<T>(method: string, url: string, init: RequestInit 
   try {
     response = await fetch(url, {
       method,
+      ...(init.signal ? { signal: init.signal } : {}),
       headers,
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     });

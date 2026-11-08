@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PrintManagerSnapshot } from '@cassidys/contracts';
+import { PRINTER_HEALTH_LABELS } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
 import { ApiError, describeError, idempotencyKey } from '../api';
 import { getPrintManager, printAction, type PrintAction } from '../api/printing';
@@ -163,7 +164,16 @@ export function PrintManager({ employeeId, onBack }: { employeeId: string; onBac
             <p>
               {printer.enabled ? 'Enabled' : 'Disabled'} · {printer.transport} · {printer.profile}
             </p>
-            <p className="pos-muted">Physical status has not been observed.</p>
+            <p>
+              {printer.health === 'UNOBSERVED'
+                ? 'Physical status has not been observed.'
+                : PRINTER_HEALTH_LABELS[printer.health]}
+            </p>
+            {printer.checkedAt && (
+              <p className="pos-muted">
+                Last checked: {new Date(printer.checkedAt).toLocaleString()}
+              </p>
+            )}
             <Button
               disabled={disabled || !printer.enabled}
               onClick={() => {

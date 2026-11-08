@@ -58,6 +58,28 @@ async function signIn(outbox: OutboxStore = memoryOutbox()): Promise<OutboxStore
 
 const HUB_UP = { status: 200, body: { status: 'ok' } };
 
+it('shows paper faults in the header and gives managers a direct recovery path', async () => {
+  const login = loginResponse();
+  (login.body as { session: { permissions: string[] } }).session.permissions.push('PRINT_MANAGE');
+  hub.on('POST', '/v1/auth/pin', () => login);
+  hub.on('GET', '/v1/printing/health', () => ({
+    status: 200,
+    body: {
+      state: 'down',
+      message: 'Kitchen: Out of paper',
+      queued: 2,
+      attention: 2,
+      serverTime: new Date().toISOString(),
+      printers: [],
+    },
+  }));
+  hub.on('GET', '/v1/printing', () => ({ status: 200, body: { printers: [], jobs: [] } }));
+  await signIn();
+  expect(await screen.findByText('Kitchen: Out of paper')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Printer: Down/ }));
+  expect(await screen.findByRole('heading', { name: 'Print manager' })).toBeTruthy();
+});
+
 describe('pairing', () => {
   it('rejects a bad code, pairs with a good one, then shows the PIN screen', async () => {
     hub

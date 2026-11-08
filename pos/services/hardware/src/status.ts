@@ -1,14 +1,6 @@
 import { createConnection } from 'node:net';
-export type PrinterHealth =
-  | 'READY'
-  | 'QUEUE_READY'
-  | 'PAPER_LOW'
-  | 'PAPER_OUT'
-  | 'COVER_OPEN'
-  | 'OFFLINE'
-  | 'PAUSED'
-  | 'ERROR'
-  | 'UNKNOWN';
+import type { PrinterHealthState } from '@cassidys/database';
+export type PrinterHealth = PrinterHealthState;
 
 /** Epson DLE EOT replies to n=1,2,4; invalid/reserved patterns never mean healthy. */
 export function decodeEscposStatus(bytes: readonly number[]): PrinterHealth {

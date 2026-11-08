@@ -37,6 +37,17 @@ afterEach(() => {
 });
 const mount = () => render(<PrintManager employeeId="manager" onBack={vi.fn()} />);
 describe('print manager', () => {
+  it('shows observed paper faults and the observation time', async () => {
+    const fault = structuredClone(data);
+    const printer = fault.printers[0];
+    if (!printer) throw new Error('Missing test printer');
+    printer.health = 'PAPER_OUT';
+    printer.checkedAt = '2026-11-07T18:00:00Z';
+    vi.mocked(getPrintManager).mockResolvedValue(fault);
+    mount();
+    expect(await screen.findByText('Out of paper')).toBeTruthy();
+    expect(screen.getByText(/Last checked:/)).toBeTruthy();
+  });
   it('shows honest status and only legal actions', async () => {
     mount();
     await screen.findByText('Kitchen');

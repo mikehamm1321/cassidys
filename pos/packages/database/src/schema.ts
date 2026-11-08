@@ -1,4 +1,5 @@
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
+import type { PrinterHealthState } from '@cassidys/contracts';
 
 /**
  * Kysely table types for the hub database. Mirrors the migrations in
@@ -385,6 +386,12 @@ export interface PrintJobsTable {
 }
 
 export interface Database {
+  printer_health: {
+    printer_id: string;
+    location_id: string;
+    health: PrinterHealthState;
+    checked_at: Timestamp;
+  };
   kitchen_day_openings: {
     location_id: string;
     calendar_date: string;

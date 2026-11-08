@@ -1,7 +1,12 @@
 import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
 import { PrintActionSchema } from '@cassidys/contracts';
-import { PrintJobStore, PrintManagementError, PrintManagerStore } from '@cassidys/database';
+import {
+  PrintJobStore,
+  PrintManagementError,
+  PrintManagerStore,
+  PrinterHealthStore,
+} from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
 
@@ -12,6 +17,9 @@ export const printingRoutes: FastifyPluginCallback = (app, _opts, done) => {
   };
   app.get('/printing', { config: { auth: { permission: 'PRINT_MANAGE' } } }, () =>
     new PrintManagerStore(database(), app.clock, app.idGen).snapshot(app.locationId),
+  );
+  app.get('/printing/health', { config: { auth: {} } }, () =>
+    new PrinterHealthStore(database(), app.clock, app.idGen).summary(app.locationId),
   );
   for (const action of ['test', 'retry', 'reprint', 'reroute'] as const) {
     app.post(

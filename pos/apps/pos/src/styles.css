@@ -24,6 +24,12 @@ body {
   display: flex;
   flex-direction: column;
 }
+.pos-printer-alert {
+  padding: 8px 16px;
+  background: var(--ui-warning, #9a5b00);
+  color: #fff;
+  font-weight: 600;
+}
 
 .pos-main {
   flex: 1 1 auto;

@@ -5,6 +5,7 @@ import { sql } from 'kysely';
 import type { Db } from '../db';
 import { PrintJobStore } from './print-jobs';
 import { PrintManagementError } from './errors';
+import { PrinterHealthStore } from './health';
 export { PrintManagementError } from './errors';
 interface ActionInput {
   locationId: string;
@@ -24,12 +25,9 @@ export class PrintManagerStore {
   ) {}
 
   async snapshot(locationId: string): Promise<PrintManagerSnapshot> {
-    const printers = await this.db
-      .selectFrom('printers')
-      .select(['id', 'name', 'profile', 'transport', 'enabled'])
-      .where('location_id', '=', locationId)
-      .orderBy('name')
-      .execute();
+    const printers = await new PrinterHealthStore(this.db, this.clock, this.ids).printers(
+      locationId,
+    );
     const jobs = await this.db
       .selectFrom('print_jobs as j')
       .leftJoin('production_tickets as t', 't.id', 'j.ticket_id')
@@ -53,7 +51,7 @@ export class PrintManagerStore {
       .limit(200)
       .execute();
     return {
-      printers: printers.map((p) => ({ ...p, health: 'UNOBSERVED' })),
+      printers,
       jobs: jobs.map((j) => ({
         id: j.id,
         printerId: j.printer_id,

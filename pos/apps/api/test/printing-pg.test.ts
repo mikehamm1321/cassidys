@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { PrintManagerSnapshot } from '@cassidys/contracts';
-import { createDb, resetAndMigrate, type Db } from '@cassidys/database';
+import { createDb, resetAndMigrate, PrinterHealthStore, type Db } from '@cassidys/database';
 import { systemIdGen } from '@cassidys/domain';
 import { ensureTestDatabase, testDatabaseBaseUrl } from '@cassidys/testing';
 import { buildApp } from '../src/app';
@@ -99,6 +99,30 @@ describe.skipIf(!base)('print manager against PostgreSQL', () => {
       (await post(`/v1/printing/printers/${printerId}/test`, 'x', undefined, staff.cashier.headers))
         .statusCode,
     ).toBe(403);
+  });
+  it('lets signed-in cashiers see printer faults without exposing addresses or management access', async () => {
+    expect((await app.inject({ method: 'GET', url: '/v1/printing/health' })).statusCode).toBe(401);
+    await new PrinterHealthStore(db, app.clock, systemIdGen).record(
+      locationId,
+      printerId,
+      'PAPER_OUT',
+      app.clock.now(),
+    );
+    const reply = await app.inject({
+      method: 'GET',
+      url: '/v1/printing/health',
+      headers: staff.cashier.headers,
+    });
+    expect(reply.statusCode).toBe(200);
+    expect(reply.json()).toMatchObject({ state: 'down', message: 'Fake printer: Out of paper' });
+    expect(reply.body).not.toContain('127.0.0.1');
+    expect(reply.body).not.toContain(foreignPrinter);
+    const manager = await app.inject({
+      method: 'GET',
+      url: '/v1/printing',
+      headers: staff.owner.headers,
+    });
+    expect(manager.json<PrintManagerSnapshot>().printers[0]?.health).toBe('PAPER_OUT');
   });
   it('requires a key and nonblank reason', async () => {
     expect(

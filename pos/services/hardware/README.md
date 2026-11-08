@@ -16,15 +16,16 @@ ownership to reject stale completions. A known failure before any write retries 
 1s, 2s, 4s… up to 60s (five attempts by default). Attention is reported after two
 failures. Invalid documents fail before transport. Any potentially written or
 unclassified failure becomes UNKNOWN; an expired 60-second send lease does too.
-UNKNOWN jobs are not automatically replayed. Staff reconciliation/reprint is M4-T08.
+UNKNOWN jobs are not automatically replayed. Staff use the print manager's reasoned
+reprint after checking actual paper; the original uncertain record is retained.
 
 SENT records transport completion, not proof of physical printing. A TCP printer
 cannot promise exactly-once paper across an ambiguous disconnect. The local fake
 printer test proves one complete delivery after a known pre-write outage and no
 resend after restart; it does not claim that uncertain physical output is knowable.
 
-Queue rows survive process restart. `onAttention` is an integration hook; visible
-alerts and print-manager UI arrive in T08/T12.
+Queue rows survive process restart. `onAttention` is an integration hook; the POS
+header and print manager expose persisted device health and job alerts (T08/T12).
 No drawer commands or payment paths are implemented here.
 
 ## Running the worker (M4-T04b)
@@ -56,11 +57,41 @@ is rejected. Missing/unsupported status is UNKNOWN, never a green health claim.
 The allowlist defaults empty. Star devices receive no speculative status commands;
 their exact firmware/status protocol and sensor support must be confirmed in T05
 (Q-08). TCP profiles without a confirmed status adapter retain transport-only
-delivery semantics. Health persistence and visible staff alerts are T08/T12.
+delivery semantics. Observations are persisted with monotonic timestamps; readings
+older than 60 seconds become stale. See `docs/specifications/PRINTER_ALERTS.md`.
 
 Tests include a local fake status printer, retry/shutdown behavior, injected helper
 responses, native compilation and eight native API-fake scenarios. They contact no
 physical printer. Model/driver bench verification is still required in T05.
+
+## Reusable local fault bench
+
+From the repository root, with the migrated development database and no enabled
+printers in that development location:
+
+```powershell
+pnpm --filter @cassidys/service-hardware exec tsx --env-file-if-exists=../../.env src/dev-bench.ts
+```
+
+The bench checks `assertDevDatabase`, creates one temporary enabled printer on an
+ephemeral `127.0.0.1` port, and runs the real status reader, spooler and health store.
+Its sender refuses any other target. It does not connect to physical hardware.
+Use a second terminal to inject faults:
+
+```powershell
+Set-Content -LiteralPath logs/printer-bench-mode.txt -Value paper-out
+Set-Content -LiteralPath logs/printer-bench-mode.txt -Value ready
+Set-Content -LiteralPath logs/printer-bench-mode.txt -Value stop
+```
+
+Other modes: `paper-low`, `cover-open`, `offline`. The POS print manager can queue a
+reasoned test job. Paper-out blocks before any ticket bytes, fails after two bench
+attempts, then permits a reasoned retry after recovery. The byte count is recorded
+in `logs/printer-bench-bytes.txt`; the printer ID/port in `logs/printer-bench.json`.
+Use `stop` for normal cleanup: it disables only its own printer and retains jobs and
+audit history. A forced process kill may leave that fixture enabled; inspect the
+manifest and exact DEV printer before disabling it. Do not erase uncertain jobs to
+make the header green. Older local helpers are superseded by this committed bench.
 
 Primary references: [Microsoft RAW printing](https://learn.microsoft.com/en-us/windows/win32/printdocs/sending-data-directly-to-a-printer),
 [GetPrinter](https://learn.microsoft.com/en-us/windows/win32/printdocs/getprinter),

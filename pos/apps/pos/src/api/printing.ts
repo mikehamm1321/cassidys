@@ -1,4 +1,9 @@
-import { PrintManagerSchema, type PrintManagerSnapshot } from '@cassidys/contracts';
+import {
+  PrintManagerSchema,
+  PrintingHealthSchema,
+  type PrintManagerSnapshot,
+  type PrintingHealth,
+} from '@cassidys/contracts';
 import { request } from './request';
 
 export interface PrintAction {
@@ -9,6 +14,11 @@ export interface PrintAction {
 }
 export async function getPrintManager(): Promise<PrintManagerSnapshot> {
   return PrintManagerSchema.parse(await request('GET', '/v1/printing'));
+}
+export async function getPrintingHealth(signal?: AbortSignal): Promise<PrintingHealth> {
+  return PrintingHealthSchema.parse(
+    await request('GET', '/v1/printing/health', signal ? { signal } : {}),
+  );
 }
 export function printAction(input: PrintAction): Promise<{ jobId: string }> {
   return request(
