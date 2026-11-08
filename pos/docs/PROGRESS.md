@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M5 (customer CRM, delivery and dispatch). M4 software self-review complete; physical T05 remains blocked Q-08. M3/M2 self-reviews recorded.
-- **Current task:** M5-T02b2 code reviewed/verified, full ship gate next; live browser acceptance blocked by tooling T-04. Continue backend-only M5-T03 adapter/local geocode cache after this checkpoint. Backend T02b1 shipped c456e67. Real customer import remains M5-T11/H-DATA; payments M6/H-PAY.
+- **Current task:** M5-T02 live acceptance passed; final label fix/reusable browser runner going through ship. Then M5-T03 address/geocoding adapter and local cache. T02b1 c456e67/T02b2 UI100b1ad. Real customer import remains M5-T11/H-DATA; payments M6/H-PAY.
 - **Last session:** 2026-11-08 resumed: reviewed blueprint and committed CRM, fixed session/order location isolation, shipped T02b1 c456e67. T02b2 UI implemented with review fixes; POS175/type/lint/build pass. Three additive customer migrations applied locally. One hub4000 and POS5173 running; browser tool stopped before app interaction (T-04).
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** Latest full gate c456e67: contracts14, domain370, KDS20, POS155, database73, API111, hardware40, printing42 plus four tooling tests; boundaries18/18. T02b2 scoped POS175/type/lint/build pass; browser acceptance pending T-04. No physical printer tested.
+- **Verified:** Latest full gate100b1ad: contracts14, domain370, KDS20, POS175, database73, API111, hardware40, printing42 plus four tooling tests; boundaries18/18. Final POS176 label regression and E2E3 guard tests added. Live customer workflow passes in Edge1024×768, screenshots reviewed (M5-T02-verification.md). No physical printer tested.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -19,7 +19,7 @@
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
-| M5 | T01/T02a done; T02b resumed | — |
+| M5 | T01/T02 done; T03 next | [T02 verification](milestones/M5-T02-verification.md) |
 | M6 | not started | — |
 | M7 | not started | — |
 | M8 | not started | — |
@@ -117,11 +117,11 @@
 
 ### M5 — Customer CRM, delivery and dispatch
 - [x] M5-T01 — Customers schema (group C, minus auth/payment): phones, multiple addresses, notes, flags (e.g., "no delivery", "VIP") — 1d25fbc; 24 new tests, full gate.
-- [~] M5-T02 — Phone-first lookup UI with instant search; create/edit customer inline
+- [x] M5-T02 — Phone-first lookup UI with instant search; create/edit customer inline; live two-tap attachment verified.
   - [x] M5-T02a — Authorized scoped CRUD/search API, durable write replay/audit, privacy-safe logs — aedf755.
-  - [~] M5-T02b — Customer/address order attachment event and inline POS lookup/create/edit; browser tap-budget verification.
+  - [x] M5-T02b — Customer/address order attachment event and inline POS lookup/create/edit; browser tap-budget verification.
     - [x] T02b1 — Hub-resolved immutable attachment, location/role isolation, queued-selection foundation — c456e67, full gate green.
-    - [~] T02b2 — POS lookup/create/edit, visible confirmed/pending details implemented and reviewed; full gate next, browser tap-budget acceptance pending T-04.
+    - [x] T02b2 — UI100b1ad; live browser passed with final label fix and reusable runner (commit pending final gate).
 - [ ] M5-T03 — Address validation/geocoding adapter (provider TBD, cached locally; works offline with last-known coords)
 - [ ] M5-T04 — Order history + "repeat last order" (re-priced on current menu, with diff shown)
 - [ ] M5-T05 — Delivery zones (polygon or radius), fees, minimums, out-of-zone handling, delivery quote
@@ -219,6 +219,8 @@
 ## Session log
 
 ### 2026-11-08 — Owner resumed; blueprint and customer review
+- Live acceptance PASS: installed Edge/Playwright Core, one clean hub4000 and POS5173, 1024×768. Latest run09:41:00–09:41:14UTC verifies fresh pairing/PIN, create with two addresses, Work selection retention, CRM/order snapshot separation, real PATCH response loss/reload/same-key retry(version3 only once), offline detach/replay, and two-tap returning lookup. Reviewed all five screenshots; report/PNGs in logs/customer-*. All synthetic drafts cancelled through events; labeled DEV profiles/devices/history retained. No real customer/hardware/payment activity. Live test found textarea implicit label included existing content; failing component regression then explicit label IDs fixed it. Final POS176/E2E3/full gate next. T-04 resolved for testing via committed Playwright path after owner reminder; no Firefox/native automation required.
+- T02b2 code committed 100b1ad through full gate. Owner reminded lead of Fable's embedded Chromium/Playwright advice; investigated that route before T03. Host Node runtime Playwright imports fail, but installed Edge is available. Added exact playwright-core1.65.0 to existing tests/e2e (no browser/driver install), with a reusable guarded localhost scenario and local-target guard tests. The runner verifies pairing/PIN, inline create/edit, contact preservation, real-hub lost-response replay after reload, offline queued detach, two-tap returning lookup and screenshots. Requires --dev/NODE_ENV development/local cassidys_dev; blocks remote browser origins; only cancels its own synthetic draft, retaining history. Stale hub preflight rerun, one hub restarted. First live run underway; T-04 acceptance stays pending until actual results and screenshot review.
 - T02b2 final code checkpoint: POS175/type/lint and production build pass. Reviewer found three issues: contact choices reset to profile defaults; late selection lookup could outlive sign-out; offline detach hidden behind successful lookup. Each received a failing regression, fix, then read-only re-review approving the narrow changes. Lead also covered multiple-tab pending saves (per-command storage) and partial outbox confirmation. No failing assertions weakened. Specs/README document the implemented workflow, local PII storage limit and pending live acceptance. Full gate/commit next, then backend T03 while T-04 remains unresolved.
 - Browser verification limitation: used the host computer-use skill and launched installed Firefox; the tool then stopped the turn's computer control because URL-policy enforcement is unsupported for this Windows browser. No browser app input follows that block and no alternate automation bypass. POS170 unit/component tests/type/lint pass, but T02b2 live/browser acceptance remains pending. All three additive customer migrations are applied locally; one hub4000 and POS5173 are running (logs/customer-live-{hub,pos}.log). Independent read-only UI review is in progress via .agent-drafts/m5-customer-ui-review.md. Continue code review/scoped verification and document this partial status honestly; next backend-only M5-T03 can proceed independently.
 - T02b1 committed c456e67 after full gate passed. T02b2 now uncommitted: nine component tests pass (shared-number choice, late response suppression, ambiguous contacts, aggregate preservation, uncertain-save remount/retry, storage refusal, stale edit, create/flags, view-only/error). Saved profile commands persist before send, partitioned by employee/device, retaining original ID/key/body until confirmed. No lookup cache or guessed customer identity. Entry/sync tests added red for two-tap wiring, keyboard isolation, queued status and partial outbox confirmation. Scoped POS check next; lint autofix for braces, then browser/independent review. No server started yet.

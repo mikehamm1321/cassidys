@@ -78,6 +78,18 @@ const search = async () => {
   return screen.findByRole('button', { name: /Use Test Household/ });
 };
 describe('customer lookup and editing', () => {
+  it('keeps textarea labels stable when saved private notes and delivery instructions are loaded', async () => {
+    mount();
+    await search();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Test Household' }));
+    await screen.findByLabelText('Customer name');
+    const notes = screen.getByLabelText<HTMLTextAreaElement>('Private customer notes');
+    const instructions = screen.getByLabelText<HTMLTextAreaElement>(
+      'Address 1 delivery instructions',
+    );
+    expect(notes.labels[0]?.textContent).toBe('Private customer notes');
+    expect(instructions.labels[0]?.textContent).toBe('Address 1 delivery instructions');
+  });
   it('ignores a result lookup that finishes after the customer screen is abandoned', async () => {
     let finish: ((value: Customer) => void) | undefined;
     vi.mocked(getCustomer).mockImplementationOnce(

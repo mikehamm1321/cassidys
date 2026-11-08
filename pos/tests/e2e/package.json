@@ -14,6 +14,10 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "smoke:customers": "node --env-file-if-exists=../../.env src/customer-live.mjs --dev"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.0"
   }
 }

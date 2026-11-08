@@ -106,7 +106,7 @@ selections, PII-free notifications, role-filtered replies including cached actio
 cross-location sessions/orders, and queued selection confirmation. The two location
 regressions were observed failing before their fixes. All fixtures are synthetic.
 
-## T02b2 POS integration — implemented; live browser acceptance pending
+## T02b2 POS integration
 
 The ticket's Add customer action opens a phone-first sheet. Lookup is debounced
 200ms, begins at three digits, bounds results to the hub's 20-match response and
@@ -139,10 +139,12 @@ completion cannot reopen the old screen after sign-out. Outbox reconciliation
 clears a confirmed customer selection even if later cart edits are still waiting.
 Tests cover these behaviors, keyboard isolation, two-tap wiring and cached-profile
 privacy. Independent reviewer findings were reproduced red, fixed and re-reviewed.
-POS175 tests, typecheck, lint and production build pass. Live hub/browser acceptance
-is still required: the host computer-use tool stopped on unsupported URL-policy
-enforcement for the Windows browser (OPEN_QUESTIONS T-04). Do not claim T02 complete
-until that check runs. No real customers were imported or created.
+POS176 tests cover the final textarea-label regression; typecheck/lint/build and live
+hub/browser acceptance are recorded in docs/milestones/M5-T02-verification.md.
+The Windows computer-control limitation was resolved for testing by using the
+project's Playwright Core runner with installed Edge (T-04). A real lost save reply,
+reload/retry and offline detach/replay passed. No real customers imported or created;
+only labeled synthetic DEV profiles were added by the browser scenario.
 
 Retention/export/deletion policy remains M10. Real customer import remains
 M5-T11/H-DATA. Marketing consent must be separately designed before any outreach;

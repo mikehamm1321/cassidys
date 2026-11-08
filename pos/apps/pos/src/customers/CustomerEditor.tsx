@@ -163,9 +163,12 @@ export function CustomerEditor({ value, onChange, disabled }: CustomerEditorProp
               </div>
             ))}
           </div>
-          <label className="pos-field">
-            <span>Address {i + 1} delivery instructions</span>
+          <div className="pos-field">
+            <label htmlFor={`${prefix}-instructions-${address.id}`}>
+              Address {i + 1} delivery instructions
+            </label>
             <textarea
+              id={`${prefix}-instructions-${address.id}`}
               rows={2}
               maxLength={1000}
               value={address.instructions}
@@ -178,7 +181,7 @@ export function CustomerEditor({ value, onChange, disabled }: CustomerEditorProp
                 });
               }}
             />
-          </label>
+          </div>
           <div className="pos-customer-options">
             <label className="pos-customer-choice">
               <input
@@ -234,9 +237,10 @@ export function CustomerEditor({ value, onChange, disabled }: CustomerEditorProp
       >
         Add address
       </Button>
-      <label className="pos-field">
-        <span>Private customer notes</span>
+      <div className="pos-field">
+        <label htmlFor={`${prefix}-notes`}>Private customer notes</label>
         <textarea
+          id={`${prefix}-notes`}
           rows={3}
           maxLength={2000}
           value={value.notes}
@@ -244,7 +248,7 @@ export function CustomerEditor({ value, onChange, disabled }: CustomerEditorProp
             onChange({ ...value, notes: e.target.value });
           }}
         />
-      </label>
+      </div>
       <p className="pos-muted">Private notes stay in the customer profile.</p>
     </fieldset>
   );

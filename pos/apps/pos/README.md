@@ -54,5 +54,6 @@ into immutable order snapshots. CUSTOMER_VIEW/EDIT gate the screen/actions; queu
 selections show pending instead of inventing confirmation. Persisted profile-save
 commands keep their original IDs/keys/body across lost replies, reload and sign-in,
 scoped by device/employee/command. See `docs/specifications/CUSTOMERS.md` for recovery
-and privacy limits. Component checks pass; live browser acceptance is pending T-04.
+and privacy limits. Live acceptance passes via tests/e2e's smoke:customers command;
+see docs/milestones/M5-T02-verification.md for evidence.
 

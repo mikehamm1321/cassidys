@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": ".",
+    "allowJs": true,
     "outDir": "dist",
     "types": ["node"]
   },

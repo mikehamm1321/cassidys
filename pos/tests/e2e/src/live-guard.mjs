@@ -1,0 +1,26 @@
+import { URL } from 'node:url';
+
+/** @param {Record<string, string | undefined>} env @param {string[]} args */
+export function assertLocalDev(env, args) {
+  if (args.length !== 1 || args[0] !== '--dev' || env.NODE_ENV !== 'development')
+    throw new Error('Live smoke requires --dev and NODE_ENV=development');
+  const db = new URL(env.DATABASE_URL ?? '');
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(db.hostname) || db.pathname !== '/cassidys_dev')
+    throw new Error('Live smoke permits only the local cassidys_dev database');
+  if (
+    !['localhost', '127.0.0.1', '::1'].includes(env.HOST ?? '127.0.0.1') ||
+    (env.PORT ?? '4000') !== '4000'
+  )
+    throw new Error('Live smoke requires the local hub on port4000');
+}
+/** @param {string} input */
+export function allowedBrowserUrl(input) {
+  const url = new URL(input);
+  return (
+    ['http:', 'ws:'].includes(url.protocol) &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+    ['4000', '5173'].includes(url.port) &&
+    !url.username &&
+    !url.password
+  );
+}
