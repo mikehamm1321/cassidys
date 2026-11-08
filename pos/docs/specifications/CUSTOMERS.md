@@ -33,20 +33,53 @@ newly allocated ranges solely because digit-pattern metadata has aged.
 Source for these API choices: [upstream parsing and validation documentation](https://github.com/catamphetamine/libphonenumber-js#parsephonenumberstring-defaultcountry-options).
 This is the only new dependency and performs no network calls.
 
-## Next: T02 API and lookup
+## T02a API and persistence
 
-T01 supplies only tested contracts/domain/schema; it exposes no unauthenticated
-customer endpoint and does not attach a customer to an order. T02 must add:
+`GET /v1/customers/search?phone=` accepts at least three digits, with US national
+prefixes or explicit international `+` prefixes. It returns up to 20 customer
+summaries with a truncation flag; it never chooses among shared-number matches.
+`GET /v1/customers/:id` retrieves a full profile. Both require CUSTOMER_VIEW.
+Search results omit addresses/notes; selecting a profile fetches them separately.
+Reads use a repeatable-read transaction so concurrent saves cannot mix old and new
+children. All queries are location-scoped.
 
-- Staff authorization and location scoping for reads and writes, with safe logs
-  that omit phone query strings and customer/address bodies.
-- Transactional aggregate writes with expected versions, durable idempotency,
-  audit/outbox events and no PII in event notifications.
-- Phone-first lookup with explicit selection for shared numbers; create/edit
-  inline; customer/address attachment as an order event, preserving the selected
-  order snapshot if the profile changes later.
-- Synthetic integration/browser tests, including replay, stale edits, permission
-  rejection and the returning-customer tap budget.
+`POST /v1/customers` takes `{ id, details }`. `PATCH /v1/customers/:id` takes
+`{ expectedVersion, details }`, where details is the full aggregate, not a partial
+field patch. Both require CUSTOMER_EDIT and Idempotency-Key. Cashier, manager and
+owner receive these two permissions; cook and driver do not. Phone entry is
+normalized on the hub before canonical validation. Supplied child IDs must belong
+to this aggregate or be new; a collision rolls back the entire save.
+
+Writes return only `{ customerId, version }`. The caller then retrieves the current
+profile. A saved command's acknowledgement remains stable after later edits.
+Location-row serialization protects command keys even for concurrent creates;
+expected versions reject stale writes. This modest shared lock is deliberate for
+counter profile edits, not bulk imports (M5-T11 needs its own reviewed importer).
+Child replacement, preferences, version, audit and notification commit atomically.
+
+HTTP replay scopes include location, device, employee and method. A durable audit
+record independently binds the staff/device command key to a hash of normalized
+content and its result, surviving HTTP-cache expiry. Reusing the key with different
+content is rejected. Audit and `customer.changed` notifications on the existing
+system topic carry IDs/version/hash, never names, phones, addresses or notes.
+
+Request logging serializes only method and URL path, omitting query strings,
+headers and bodies. Customer routes translate unexpected database errors to a safe
+unavailable message without logging raw query/detail values. Customer data remains
+in the authorized CRM tables, not notification or operational log payloads.
+
+Tests cover authentication/permissions, shared-number lookup, limits/truncation,
+normalization/duplicate phones, durable replay after later edits, staff-bound cache,
+concurrent stale edits, atomic cross-location child collision rollback, flag/address
+updates and query/body logging. The T01 timestamp type was corrected when the typed
+store exposed nested Generated<Timestamp>; the SQL migration was unchanged.
+
+## Next: T02b order and POS integration
+
+No customer/order mutation or lookup UI is included in T02a. Add customer/address
+attachment as an order event, preserving the selected snapshot if the profile
+changes later; explicit shared-number selection; inline create/edit; and browser
+checks against the hub for the returning-customer tap budget. Use synthetic data.
 
 Retention/export/deletion policy remains M10. Real customer import remains
 M5-T11/H-DATA. Marketing consent must be separately designed before any outreach;

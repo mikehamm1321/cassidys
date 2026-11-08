@@ -19,4 +19,5 @@ export * from './production/print-jobs';
 export * from './production/manager';
 export * from './production/kitchen';
 export * from './production/health';
+export * from './customers/store';
 export { ProductionRoutingError } from './production/routing';

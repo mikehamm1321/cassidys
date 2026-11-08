@@ -34,6 +34,7 @@ export function loggerOptions(config: AppConfig): NonNullable<FastifyServerOptio
     config.NODE_ENV === 'test' && config.LOG_LEVEL === 'info' ? 'silent' : config.LOG_LEVEL;
   return {
     level,
+    serializers: { req: safeRequestLog },
     redact: { paths: [...REDACT_PATHS], censor: '[redacted]' },
     base: { service: 'cassidys-hub-api', locationId: config.LOCATION_ID },
     ...(config.NODE_ENV === 'development'
@@ -45,4 +46,9 @@ export function loggerOptions(config: AppConfig): NonNullable<FastifyServerOptio
         }
       : {}),
   };
+}
+
+/** Request URLs can contain customer phone searches. Never serialize their query or body. */
+export function safeRequestLog(request: { method: string; url: string }) {
+  return { method: request.method, url: request.url.split('?')[0] ?? '/' };
 }

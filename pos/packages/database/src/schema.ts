@@ -391,8 +391,8 @@ export interface CustomersTable {
   name: string;
   notes: Generated<string>;
   version: Generated<number>;
-  created_at: Generated<Timestamp>;
-  updated_at: Generated<Timestamp>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
 }
 export interface CustomerContactsTable {
   id: string;

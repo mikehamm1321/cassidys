@@ -7,7 +7,7 @@ import { ALL_PERMISSIONS, type Permission, type RoleId } from '@cassidys/contrac
  * at runtime. A test keeps the migration's copy equal to this one.
  */
 export const ROLE_PERMISSIONS: Readonly<Record<RoleId, readonly Permission[]>> = {
-  CASHIER: ['MENU_VIEW', 'ORDER_CREATE', 'ORDER_EDIT'],
+  CASHIER: ['MENU_VIEW', 'ORDER_CREATE', 'ORDER_EDIT', 'CUSTOMER_VIEW', 'CUSTOMER_EDIT'],
   COOK: ['MENU_VIEW', 'KITCHEN_BUMP'],
   DRIVER: ['MENU_VIEW', 'DELIVERY_DISPATCH'],
   MANAGER: ALL_PERMISSIONS.filter((p) => p !== 'STAFF_MANAGE'),

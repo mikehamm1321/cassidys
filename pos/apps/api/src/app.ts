@@ -23,6 +23,7 @@ import { healthRoutes } from './routes/health';
 import { adminMenuRoutes } from './routes/admin-menu';
 import { ordersRoutes } from './routes/orders';
 import { printingRoutes } from './routes/printing';
+import { customerRoutes } from './routes/customers';
 import { kitchenRoutes } from './routes/kitchen';
 import { authRoutes } from './routes/auth';
 import { devicesRoutes } from './routes/devices';
@@ -313,6 +314,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(adminMenuRoutes, { prefix: '/v1' });
   void app.register(ordersRoutes, { prefix: '/v1' });
   void app.register(printingRoutes, { prefix: '/v1' });
+  void app.register(customerRoutes, { prefix: '/v1' });
   void app.register(kitchenRoutes, { prefix: '/v1' });
   void app.register(authRoutes, { prefix: '/v1' });
   void app.register(devicesRoutes, { prefix: '/v1' });

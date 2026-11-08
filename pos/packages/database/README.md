@@ -108,6 +108,9 @@ cross-location children; per-customer unique phone and primary-entry constraints
 keep aggregates consistent. Phone lookup is indexed by location and canonical value;
 shared household numbers remain legal across customer records. Tests use synthetic
 data and verify constraint error codes and persistence through a new connection.
-There is no customer API or import in T01. See `docs/specifications/CUSTOMERS.md`
-for normalization, privacy boundaries and T02 write/lookup requirements.
+T02a adds `CustomerStore`: repeatable-read profile/search, atomic versioned aggregate
+saves and durable command audit/replay serialized per location. An ID collision
+rolls back all changed children; notifications contain only ID/version. No real
+customer import is performed. See `docs/specifications/CUSTOMERS.md` for the API,
+normalization, privacy boundaries and upcoming POS/order integration.
 

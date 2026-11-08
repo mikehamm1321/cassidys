@@ -61,6 +61,31 @@ export const CustomerInputSchema = z
         ctx.addIssue({ code: 'custom', path: [field], message: 'Choose only one primary entry' });
   });
 export type CustomerInput = z.infer<typeof CustomerInputSchema>;
+/** Entry form numbers are normalized by the hub before canonical validation/storage. */
+export const CustomerWriteDetailsSchema = CustomerInputSchema.safeExtend({
+  phones: z
+    .array(CustomerPhoneSchema.extend({ number: z.string().trim().min(1).max(100) }))
+    .max(10)
+    .default([]),
+});
+export const CustomerSavedSchema = z.object({
+  customerId: z.uuid(),
+  version: z.number().int().positive(),
+});
+export type CustomerSaved = z.infer<typeof CustomerSavedSchema>;
+export const CustomerSearchSchema = z.object({
+  customers: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      version: z.number().int().positive(),
+      phones: z.array(CustomerPhoneSchema),
+      flags: z.array(CustomerFlagSchema),
+    }),
+  ),
+  truncated: z.boolean(),
+});
+export type CustomerSearch = z.infer<typeof CustomerSearchSchema>;
 export const CustomerSchema = z
   .object({
     id: z.uuid(),

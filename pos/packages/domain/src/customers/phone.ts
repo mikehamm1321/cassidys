@@ -12,3 +12,19 @@ export function normalizeCustomerPhone(input: string, defaultCountry: CountryCod
     throw invalid();
   return phone.number;
 }
+
+/** Prefix search uses US national input or an explicit international + prefix. */
+export function customerPhonePrefix(input: string): string {
+  const value = input.trim();
+  const invalid = () =>
+    new Error('Enter at least three phone digits; use + for an international number');
+  if (value.length > 100 || !/^\+?[\d\s().-]+$/.test(value)) throw invalid();
+  const digits = value.replace(/\D/g, '');
+  if (digits.length < 3 || digits.length > 15) throw invalid();
+  if (value.startsWith('+')) {
+    if (digits.startsWith('0')) throw invalid();
+    return `+${digits}`;
+  }
+  if (digits.length > 11 || (digits.length === 11 && !digits.startsWith('1'))) throw invalid();
+  return `+${digits.startsWith('1') ? '' : '1'}${digits}`;
+}

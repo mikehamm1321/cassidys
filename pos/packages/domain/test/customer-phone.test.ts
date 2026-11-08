@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeCustomerPhone } from '../src/customers/phone';
+import { normalizeCustomerPhone, customerPhonePrefix } from '../src/customers/phone';
 
 describe('customer phone normalization', () => {
+  it('normalizes US lookup prefixes and explicit international prefixes without accepting wildcards', () => {
+    expect(customerPhonePrefix('831')).toBe('+1831');
+    expect(customerPhonePrefix('(831) 555-0100')).toBe('+18315550100');
+    expect(customerPhonePrefix('+44 20')).toBe('+4420');
+    for (const input of ['83', '%831', '831/555', '+', 'Call 831', '1234567890123456'])
+      expect(() => customerPhonePrefix(input)).toThrow();
+  });
   it.each(['(831) 555-0100', '831.555.0100', '1-831-555-0100', '+1 831 555 0100'])(
     'normalizes %s to one E.164 lookup key',
     (input) => {

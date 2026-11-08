@@ -12,7 +12,7 @@ const DEFAULT_TTL_SECONDS = 24 * 60 * 60;
 /** Per-route opt-in: `{ config: { idempotency: {} } }` on the route options. */
 export interface IdempotencyRouteConfig {
   /** Defaults to "METHOD routeUrl", e.g. "POST /v1/orders". */
-  scope?: string;
+  scope?: string | ((request: FastifyRequest) => string);
   ttlSeconds?: number;
 }
 
@@ -70,7 +70,10 @@ export function installIdempotency(app: FastifyInstance, opts: IdempotencyPlugin
       );
     }
 
-    const scope = cfg.scope ?? `${request.method} ${request.routeOptions.url ?? request.url}`;
+    const scope =
+      typeof cfg.scope === 'function'
+        ? cfg.scope(request)
+        : (cfg.scope ?? `${request.method} ${request.routeOptions.url ?? request.url}`);
     const requestHash = requestFingerprint(request.method, request.url, request.body);
     const now = clock.now();
     const expiresAt = new Date(now.getTime() + (cfg.ttlSeconds ?? DEFAULT_TTL_SECONDS) * 1000);
