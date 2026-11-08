@@ -174,7 +174,7 @@ Q-31 a topping on both halves (1.55 + 1.55 vs 3.10), Q-32 combos and deals.
 > close is a self-review, the owner does not want sign-off questions. Use helper agents only
 > for narrow, file-scoped work you integrate and commit yourself. Keep progress on disk at
 > every step: context fills up. Skill adaptations were approved and the build resumed.
-> Continue from PROGRESS (M4-T11 promised times, then T12). Leave
+> Continue from PROGRESS (M4-T12 printer alerts). Leave
 > `docs/CassidysPOSDebugReview` for the M10 hardening phase. Before any realtime test, kill
 > stale hub processes (see HANDOFF §4). When you finish a task, say in plain language what
 > now works, what you checked, and what the owner still has to decide.

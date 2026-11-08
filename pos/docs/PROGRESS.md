@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M4 (kitchen printing, KDS and production). M3 closed by self-review; M2 closed with owner-policy items still tracked.
-- **Current task:** M4-T11 promised-time estimates, then T12 printer alerts. T10 shipped d5bbd6d; T09 cb711f1/651128a. T05 waits for Q-08; payments remain M6/H-PAY.
-- **Last session:** 2026-11-07 (session 5 continued): T10 shipped d5bbd6d through the full gate; morning paper/KDS separation and dated future board verified. Owner Q-33 opening choices recorded on disk.
+- **Current task:** M4-T12 printer/paper alerts. T11 shipped 8dbd1df; T10 d5bbd6d. Then M4 acceptance self-review; physical printer T05 remains blocked Q-08. Payments remain M6/H-PAY.
+- **Last session:** 2026-11-07: T11 estimates shipped 8dbd1df through the full gate, live POS/KDS targets matched. Test #12 cancelled; synthetic stations disabled; hub stopped.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** Latest full gate d5bbd6d: 19 KDS, 148 POS, 64 database, 90 API, 34 hardware, 42 printing tests plus four tooling tests; 18/18 boundaries. Live scheduled board at 1024×768 passed. No physical printer tested.
+- **Verified:** Latest full gate 8dbd1df: domain353, KDS20, POS150, database64, API91, hardware34, printing42 plus four tooling tests; boundaries18/18. Live matching estimate on POS/KDS at 1024×768. No physical printer tested.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -112,8 +112,8 @@
   - [x] M4-T09a — Station-scoped queue/event API, atomic bump/recall/idempotency and realtime ownership
   - [x] M4-T09b — KDS app, keyboard/touch queue, all-day counts, aging, two-station live verification
 - [x] M4-T10 — Morning paper at first staff sign-in; KDS at scheduled minus prep lead; future-order board — d5bbd6d. Nine fake-clock PostgreSQL tests plus dated ticket snapshot and board/race tests; live 1024×768 check.
-- [~] M4-T11 — Promised-time v1: base prep time by type + load factor from open tickets (configurable) — planning/test-first next.
-- [ ] M4-T12 — Printer/paper alerts on POS header and Print manager
+- [x] M4-T11 — Configurable hub estimate, distinct active-order load, event audit, stable target on POS/KDS/paper — 8dbd1df.
+- [~] M4-T12 — Printer/paper alerts on POS header and Print manager — plan/test first.
 
 ### M5 — Customer CRM, delivery and dispatch
 - [ ] M5-T01 — Customers schema (group C, minus auth/payment): phones, multiple addresses, notes, flags (e.g., "no delivery", "VIP")
@@ -213,6 +213,10 @@
 - [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
 
 ## Session log
+
+### 2026-11-07 — T11 shipped; T12 resume plan
+- T11 committed 8dbd1df; full gate/format passed. Important behavior and evidence are in specifications/PROMISED_TIMES.md; Q-33 contains unconfirmed timing defaults.
+- T12 plan: additive printer-health projection with monotonic observation timestamps; hardware poll persists readings; stale/unobserved/unsupported status never becomes green. Staff-safe health summary reports paper/offline errors plus FAILED/UNKNOWN and repeated safe-retry jobs. POS header and manager show plain-language alerts; existing reasoned retry/reprint controls remain authoritative. Start with fake-clock database and fault-injection/UI tests, then browser check and full ship gate. No actual printer probing without Q-08/model opt-in.
 
 ### 2026-11-07 — M4-T11 implementation checkpoint (uncommitted)
 - Live check complete: synthetic #12 at 5:28 p.m. showed the same 5:43 p.m. estimate on POS board, sent ticket and Expo KDS at 1024×768. Cancelled through POS; KDS showed cancellation/zero active counts. Screenshots saved in logs/m4-promised-board.png and logs/m4-promised-kds.png. Next: disable DEV stations, stop hub, final self-review/format/full gate/commit. Scoped evidence: domain353, database64, API91, POS150, KDS20; two fixture type omissions and KDS test non-null lint were repaired without weakening assertions.
