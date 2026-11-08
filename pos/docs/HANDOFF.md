@@ -10,10 +10,11 @@ runner with installed Edge; no Firefox restoration is needed. T03a geocoding/cac
 foundation shipped aeef520; T03b actual provider waits for Q-34. T04a history/repeat
 preview shipped a046c1c after exact-timestamp pagination regression/review. T04b1
 confirmation and atomic terminal recovery shipped9f8f4f7. T04b2 UI/live verification
-shipped6d63369; T05 delivery-zone foundation is next. Owner-requested optional Ollama workflow
+shipped6d63369; T05 delivery software shipped5ec19d5 (foundation9a32a72, preview16aa4ba,
+unpriceable drafts aeb4752, authoritative integration f3936b6). T06 caller-ID foundation is next. Owner-requested optional Ollama workflow
 shipped e50db00; see runbooks/local-model-helper.md. PROGRESS has the exact state.
 Docker Postgres is running; inventory hub4000/POS5173 before the next live check.
-Customer/geocode/history migrations through2026110803 are applied to cassidys_dev. Only synthetic
+Customer/geocode/history migrations through2026110804 are applied to cassidys_dev. Only synthetic
 DEV fixtures; no real import.
 
 ---
@@ -132,15 +133,15 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 1. **Build resumed by owner after skill approval.** Approved adaptations are committed;
    preserve existing project instructions as authoritative.
-2. **M5-T03a final verification, then T04:** authenticated saved-address lookup
-   and permanent local cache. Read specifications/GEOCODING.md; real provider waits
-   Q-34. T02 UI/live checks pass in bbbe92f; reuse tests/e2e smoke:customers (T-04
-   resolved for testing). Apply pending additive2026110802 before next live run.
-   No real customers have been imported.
-   M4 KDS, scheduled morning paper/prep release, promised
-   estimates and printer alerts are committed. Owner morning-paper choices are Q-33;
-   prep defaults still need actual shop timing. Reuse the guarded printer bench in
-   services/hardware/README.md for future faults; do not regenerate scratch tools.
+2. **M5-T06 caller-ID foundation, then driver workflow:** T04 history/repeat and T05
+   delivery software are complete. Read milestones/M5-T05-verification.md and
+   specifications/DELIVERY_ZONES.md. T06a durable incoming-call inbox and guarded
+   simulator precedes T06b POS screen pop; real Twilio/USB integration waits Q-12.
+   T03b real geocoder waits Q-34 and actual area/fees/minimum remain Q-06. No real
+   customers imported. Reuse tests/e2e smoke:customers with installed Edge; it now
+   covers delivery builder/details/pickup recovery as well as CRM/history.
+   Development migrations through2026110804 applied. M4 morning-paper decisions
+   remain Q-33; reuse the committed hardware bench, no regenerated scratch tools.
 3. **M4-T05** waits for Q-08 hardware inventory. T06 routing is implemented but no
    addresses or actual routing were seeded (Q-16). Read database/hardware READMEs for
    UNKNOWN outcomes, status opt-in and Windows helper setup. TCP cannot prove

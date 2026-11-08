@@ -7,7 +7,7 @@ export interface OrderFeedPayload {
   orderId: string;
   revision: number;
   fulfillmentStatus: string;
-  totalCents: number;
+  totalCents: number | null;
   displayNumber: number | null;
 }
 
@@ -57,7 +57,7 @@ export function openOrdersFeed(options: OrdersFeedOptions): RealtimeClient {
       revision: typeof payload.revision === 'number' ? payload.revision : 0,
       fulfillmentStatus:
         typeof payload.fulfillmentStatus === 'string' ? payload.fulfillmentStatus : 'UNKNOWN',
-      totalCents: typeof payload.totalCents === 'number' ? payload.totalCents : 0,
+      totalCents: typeof payload.totalCents === 'number' ? payload.totalCents : null,
       displayNumber: typeof payload.displayNumber === 'number' ? payload.displayNumber : null,
     });
   });

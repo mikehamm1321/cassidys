@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M5 (customer CRM, delivery and dispatch). M4 software self-review complete; physical T05 remains blocked Q-08. M3/M2 self-reviews recorded.
-- **Current task:** M5-T05c delivery status/quote/actions UI and live verification. T05b2b f3936b6 committed through full gate after reviewer fixes. Real areas/fees Q-06 and provider Q-34 remain gated.
-- **Last session:** 2026-11-08: T04 complete; T05a/b1/b2a committed. Migration2026110804 applied to development; one hub/POS running for ongoing checks. Inventory/stop stale hubs before next realtime run.
+- **Current task:** M5-T06a caller-ID durable inbox/normalized simulator contract and scoped API, then T06b POS screen pop. T05 shipped5ec19d5; tiny realtime-null follow-up shipping. Real caller adapter waits Q-12; areas/fees Q-06 and geocoder Q-34 remain gated.
+- **Last session:** 2026-11-08: M5-T04/T05 software complete. T05 commits9a32a72/16aa4ba/aeb4752/f3936b6/5ec19d5. Migration2026110804 applied to development; one hub/POS running. Inventory/stop stale hubs before next realtime run.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
-- **Verified:** Full gate at9f8f4f7: contracts14/domain374/database76/API143/POS186/E2E3/KDS20/hardware40/printing42, tooling9/boundaries18. T04b2 scoped POS197 and live Edge1024×768 history/repeat checks pass; M5-T04-verification.md records evidence/limits. No physical printer tested.
+- **Verified:** Full gate5ec19d5; contracts27/domain393/database79/API163/POS214/E2E3. Live Edge delivery/CRM/history recovery passed12:17:07UTC; M5-T05-verification.md records evidence and limits. No real geocoder/area/printer/payment enabled.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -129,15 +129,18 @@
   - [x] M5-T04a — Permission/location-scoped history and current-menu preview; a046c1c, exact timestamp pagination verified
   - [x] M5-T04b1 — Confirmed repeat event, fresh-preview validation and durable terminal intent — 9f8f4f7
   - [x] M5-T04b2 — History/price-diff UI and live browser acceptance — 6d63369
-- [~] M5-T05 — Delivery zones (polygon or radius), fees, minimums, out-of-zone handling, delivery quote
+- [x] M5-T05 — Delivery zones (polygon or radius), fees, minimums, out-of-zone handling, delivery quote
   - [x] M5-T05a — Validated zone shapes and pure matching; synthetic geometry only — 9a32a72
   - [x] M5-T05b — Hub saved-address resolution/quote and authoritative order integration
     - [x] T05b1 — Read-only saved-address delivery preview with current evidence and pinned-menu pricing — 16aa4ba
     - [x] T05b2 — Delivery draft pricing states, authoritative zone events and submit enforcement
       - [x] T05b2a — Failed hub quotes for unpriceable drafts, nullable money projections and truthful POS totals
       - [x] T05b2b — Hub-resolved zone events, stale-address protection and submission enforcement
-  - [~] M5-T05c — Delivery quote/status UI and live verification
-- [ ] M5-T06 — Caller-ID integration (Twilio webhook relay and/or USB box adapter) → screen pop
+  - [x] M5-T05c — Delivery quote/status UI and live verification
+- [~] M5-T06 — Caller-ID integration (Twilio webhook relay and/or USB box adapter) → screen pop
+  - [~] M5-T06a — Durable normalized incoming-call inbox and guarded development simulator API
+  - [ ] M5-T06b — Permission-scoped POS screen pop/customer matching with reconnect recovery
+  - [!] M5-T06c — Actual Twilio/USB relay adapter and shop integration — Q-12/H-PROD/H-SPEND
 - [ ] M5-T07 — Driver shifts: clock-in as driver, bank amount, availability roster
 - [ ] M5-T08 — Dispatch board: ready orders, drivers, group 2–3 stops, depart/return, late warnings, map/zone view
 - [ ] M5-T09 — Driver web app (minimal P1): my run, stops, navigate link, mark delivered, cash collected
@@ -231,6 +234,7 @@
 ## Session log
 
 ### 2026-11-08 — Owner resumed; blueprint and customer review
+- T05c shipped5ec19d5 through full gate after formatting the cleaned browser runner; T05 software complete with Q-06/Q-34 configuration gates retained. Follow-up inspection found POS realtime metadata coercing null draft totals to0; regression reproduced and fallback changed to null (no screen behavior change, authoritative snapshot already correct). HANDOFF/current state refreshed. T06 split: durable privacy-safe incoming-call inbox and nonproduction simulator, then explicit customer screen pop; actual provider/USB adapter waits Q-12, never activate a live phone line/account by assumption.
 - T05c final scoped POS214/E2E3/type/lint pass. Independent re-review approved all3 fixes. Live Edge1024×768 finished12:17:07UTC: forged zone cleared, unpriced pizza+breadsticks build/reload, Send/Ctrl+S block, details/recheck/Escape/56px actions, pickup preserved meal and restored hub total, event cancellation; CRM/history recovery passes. Screenshots reviewed. Interrupted synthetic draft cancelled successfully; TEMP cleanup removed from committed runner. Acceptance report/spec updated; full gate/commit next. Actual geography/provider still Q-06/Q-34. Then T06 simulated caller-ID integration foundation, real provider/hardware adapters gated.
 - T05c independent review found three regressions; all reproduced red: queued pickup retained DELIVERY locally (later note would reverse it), late pickup reply closed a newer note sheet, fee display ignored waivers. Implemented shared local cart+fulfillment folding, conditional delivery-sheet closure, and quoted delivery fee display (configured label only when no priced fee). Scoped recheck active. First live UI run built a pizza successfully but harness F3 raced the busy state before breadsticks; response-wait rejection escaped cleanup. Corrected action synchronization/Promise.all and arranged exact synthetic draft01a1bb12-15a8-7625-a8b4-96cdfd9349c8 event cancellation on next guarded run; TEMP cleanup block must be removed before ship. No FIRE/payment occurred.
 - T05c checkpoint: missing-sheet red and three delivery-builder Done-disabled reds observed. Details/actions, truthful queued state and selective unpriced-pizza completion implemented; scoped POS211/type/lint pass. Integration test checks fresh revision events, no client zone and preserved scheduled time/note on pickup. Reusable live runner extended for actual pizza build, details/recheck/Escape/56px actions/pickup recovery; next fresh-hub browser verification and independent UI review. No development menu/provider mutation needed.

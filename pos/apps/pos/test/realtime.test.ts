@@ -113,6 +113,22 @@ describe('orders feed (M3-T12 client)', () => {
       totalCents: 1234,
       displayNumber: 5,
     });
+    socket.message({
+      type: 'event',
+      topic: 'orders.loc_hub',
+      epoch: 'e1',
+      seq: 2,
+      eventType: 'order.revised',
+      ts: '2026-11-07T19:00:02.000Z',
+      payload: {
+        orderId: 'draft',
+        revision: 1,
+        fulfillmentStatus: 'DRAFT',
+        totalCents: null,
+        displayNumber: null,
+      },
+    });
+    expect(onEvent.mock.calls.at(-1)?.[1]).toMatchObject({ orderId: 'draft', totalCents: null });
     feed.close();
   });
 });
