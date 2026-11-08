@@ -1,0 +1,73 @@
+# Driver settlement design — Q-18
+
+2026-11-08. Owner answers recorded in OPEN_QUESTIONS.md. Design only; payment,
+drawer and settlement behavior is not yet implemented. Existing H-PAY review applies.
+
+## Chosen workflow
+
+1. Confirm a2000-cent starting bank and its funding source. Recommend shop-issued
+   change money, returned with sales cash; the owner confirmed the amount but did
+   not explicitly identify the current funding source. Store actual cash issued,
+   not an automatic declaration that a transfer occurred. Manager audits changes.
+2. Drivers retain their cash tips. Record declared cash tips separately for reporting;
+   they are not restaurant sales or cash expected back from the driver. No pooling
+   or automatic withholding is introduced.
+3. Record captured card tips owed to the driver. Manager pays them from a specific
+   register/drawer and confirms the actual payout. Link every payout to its tip
+   allocations, driver, shift, drawer, approver and idempotency key so it cannot be
+   paid twice. Unpaid tips remain owed; payout failure never means paid.
+4. Driver counts cash and hands it to the manager with receipts. Show cash expected,
+   actual counted, prior hand-ins and difference. Manager confirms receipt; print
+   or retain a settlement summary that can accompany the existing receipt bundle.
+5. Review discrepancies together with the driver. Record the reason and disposition;
+   do not silently change sales or automatically take money from wages/tips.
+
+Cash hand-in and tip payout are separate confirmations. A one-screen summary may
+show both, but money handed in cannot silently count as a tip payout or vice versa.
+Wages/payroll stay separate. Owner clarified company-owned trucks, company-paid
+fuel and insurance, with employees added to insurance when becoming drivers.
+Normal settlement therefore has no personal-vehicle mileage/per-delivery vehicle
+reimbursement. Company fuel/insurance costs are business expenses, not deductions
+from driver tips or cash sales. Future personal-vehicle exceptions require an
+explicit policy; do not invent a mileage rate or treat the current arrangement as
+proof that reimbursement can be omitted in a different vehicle arrangement.
+
+## Accounting examples and required checks
+
+With a shop-issued $20 bank and $180 customer cash payments (excluding retained
+cash tips), no prior hand-ins or approved adjustments: expected hand-in is $200.
+If $35 captured card tips are owed, manager records $200 received and $35 paid out
+as separate drawer movements. A prior $10 card-tip payout leaves $25 to pay, not $35.
+If the driver previously handed in $50 of that cash, the remaining hand-in is $150.
+Counting $195 against expected $200 produces a $5 discrepancy for review, not an
+automatic $5 wage or tip deduction. All values stored/operated on in integer cents.
+
+Before implementation ships: test partial/prior payouts, repeated commands,
+lost replies/restart, concurrent manager actions, reversal/audit rather than deletion,
+refund/payment status isolation, exact drawer/driver reconciliation and authorization.
+Hub payment records determine money owed; driver delivery completion is not proof
+of collection. A report must distinguish undelivered/unpaid work from collected cash.
+This design does not resolve the T10/M6 ledger dependency by inventing paid orders;
+plan the common ledger prerequisite explicitly before changing milestone order.
+
+## Evidence and vehicle clarification
+
+There is no single universal restaurant settlement method. Toast documents both
+netting and separate cash collection/tip payout; the separate method suits Cassidy's
+manager-assisted register payout and receipt handoff. See [Toast Shift Review](https://support.toasttab.com/en/article/Shift-Review-Overview),
+consulted2026-11-08. This is public workflow research, not copying POS software.
+
+California's [DLSE tip guidance](https://www.dir.ca.gov/dlse/FAQ_TipsandGratuities.htm)
+says card tips must be paid by the next regular payday and processing fees cannot
+be deducted from those tips. Preserve the full tip and avoid duplicate payroll
+payouts when cash was already paid. [DLSE deduction guidance](https://www.dir.ca.gov/dlse/FAQ_Deductions.htm)
+restricts deductions for cash shortages; the POS therefore records a discrepancy
+without automatically deducting wages. These are engineering safeguards, not a
+case-specific legal determination or a replacement for payroll/accountant review.
+
+Employee status alone did not establish the vehicle reimbursement arrangement. The
+[DLSE vehicle-expense opinion](https://www.dir.ca.gov/dlse/opinions/1998-11-05.pdf)
+discusses necessary vehicle expenses separately; it is historical guidance and
+does not establish a current reimbursement rate. The owner's follow-up resolved
+this: shop trucks, shop fuel and insurance, with drivers added to the policy.
+No personal-vehicle reimbursement rate is needed for the confirmed normal workflow.

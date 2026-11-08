@@ -1,5 +1,17 @@
 # Grouped delivery dispatch — M5-T08
 
+## Q-35 update — approved2026-11-08, implementation pending
+
+Owner approved driver failure reports with reasons, manager-only retry/cancel and
+mandatory disposition of every failed stop before run closure. M5-T08d will add
+atomic audited exception commands and OUT_FOR_DELIVERY→READY/CANCELLED transitions.
+Retry requires manager confirmation that food is ready. Preserve old attempt/run
+history and successful stops; release an order for reassignment only through the
+resolved exception, with database uniqueness retained. Do not mistake resolved
+failure for delivery. No automatic price, payment or refund changes. The sections
+below describe shipped behavior before this extension; their Q-35 gate is now
+answered, but code still requires all stops delivered until T08d ships.
+
 ## Scope and sequencing
 
 The dispatcher selects one to three READY delivery orders and an open, available

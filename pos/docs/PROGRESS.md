@@ -6,9 +6,9 @@
 
 ## Current state
 - **Current milestone:** M5 available operational scope complete by self-review; financial/external-integration tasks remain gated. See milestones/M5-acceptance.md. M4 physical T05 remains Q-08; prior M2/M3/M4 software reviews retained.
-- **Current task / resume point:** M5-T10 settlement and T09b cash collection await Q-18/H-PAY. M6 lists T10 as a prerequisite; do not skip that dependency. T12 shipped b588c6b; T09a4f34652; T08c4316573. Other blocked branches: T03b Q-34 geocoder, T06c Q-12 phone, T11 M0-T06 export/H-DATA. Q-35 failed-delivery transition choice and Q-06 real areas/fees remain owner gates.
+- **Current task / resume point:** Q-18/Q-35 answered2026-11-08. Next M5-T08d failed-delivery exception implementation (test first); settlement design is recorded in specifications/DRIVER_SETTLEMENT.md for T09b/T10. Company trucks/fuel/insurance confirmed, no normal personal-vehicle reimbursement. Payment implementation follows H-PAY review; M6 still lists T10 as prerequisite. T12 b588c6b, T09a4f34652, T08c4316573. Other gates: Q-34 geocoder, Q-12 phone, M0-T06 export/H-DATA, Q-06 real areas/fees.
 - **Last session:** 2026-11-08: history pagination/repeat, delivery, caller software, driver shifts, grouped dispatch, mobile driver operations and three-driver simulation completed. Normal hub restored to loc_main; POS5173/driver5177 retained. Synthetic runs returned/shifts closed/unused orders cancelled through events; history retained. Inventory/stop stale hubs before next realtime run.
-- **Blocked on owner:** open entries in `OPEN_QUESTIONS.md`, especially Q-18 bank/reimbursement/cash settlement and Q-35 failed deliveries. Provider/import/hardware inputs remain above. Menu remains `placeholder` pending Q-26…Q-30, Q-01 rounding and Q-31 policy; no real pricing policy activated.
+- **Blocked on owner:** provider/import/hardware and real menu policy inputs remain open. Q-18 and Q-35 are answered; do not ask again. Payment merge/live operations gates remain distinct from these workflow answers. Menu remains placeholder pending its existing policy questions.
 - **Verified:** Full gate b588c6b:24 checks/32 test tasks/boundaries18/18; contracts38/domain393/database102/API179/POS257/driver18/realtime7/E2E5. Live Edge dispatch14:25:50UTC and mobile390×84414:43:15UTC passed; T08/T09/T12 reports record evidence/limits. No real phone/geocoder/area/printer/payment enabled.
 
 ## Milestone status
@@ -145,6 +145,7 @@
   - [x] M5-T07a — Contracts, durable shift/event store and self/manage API — 983e0d9
   - [x] M5-T07b — POS roster/clock-in controls and live verification — 25ec3b7
 - [x] M5-T08 — Dispatch board: ready orders, drivers, group 2–3 stops, depart/return, late warnings, map/zone view (software; failed-delivery exceptions Q-35)
+  - [ ] M5-T08d — Owner-approved Q-35 extension: driver failure reason, manager retry/cancel, resolved-stop return; atomic events, attempt history, tests and live UI verification
   - [x] M5-T08a — Compose existing order revisions in a caller-owned transaction; rollback/concurrency tests — 5d9bc49
   - [x] M5-T08b — Durable grouped-run commands, order/driver assignment constraints, active-run shift guards and scoped API
     - [x] M5-T08b1 — Run persistence/constraints, atomic order events, durable retries and shift guards — d30c013
@@ -153,7 +154,7 @@
 - [~] M5-T09 — Driver web app (minimal P1): my run, stops, navigate link, mark delivered, cash collected
   - [x] M5-T09a — Mobile operational app: pairing/sign-in, assigned run, navigation link, durable delivery/return and live mobile verification — 4f34652
   - [!] M5-T09b — Cash collection/payment recording — H-PAY; no cash mutation in operational app
-- [!] M5-T10 — Driver settlement: cash collected vs owed, tips, per-delivery/mileage reimbursement, shortages — Q-18/H-PAY; no payment/cash ledger yet
+- [~] M5-T10 — Driver settlement design recorded; Q-18 answered. Cash ledger/collection/payout implementation and H-PAY review remain; company vehicles mean no normal mileage reimbursement.
 - [!] M5-T11 — SP1 customer import with dedupe/dry-run — M0-T06 actual export format/sample unavailable; real import H-DATA
 - [x] M5-T12 — Delivery simulation tests:8-hour/three-driver/18-order operational shift — b588c6b; financial settlement waits for T10
 
@@ -241,6 +242,11 @@
 - [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
 
 ## Session log
+
+### 2026-11-08 — Owner answers Q-18 and Q-35
+- Recorded owner workflow: $20 starting bank, employee drivers, cash tips kept, manager-assisted register cash payout of card tips, counted cash bundled with receipts, manager reviews cash owed. Follow-up confirms company trucks, company-paid gas/insurance and drivers added to insurance. No personal-vehicle reimbursement in normal workflow. Owner authorized sound established procedures rather than copying every current step.
+- Selected documented design: confirm actual bank issuance, separately audit cash received and card-tip payouts, allocate each tip payout once, show count/expected/difference, no automatic wage/tip deduction. Official Toast shift-review and California DLSE sources recorded in DRIVER_SETTLEMENT.md; no universal industry policy or legal-rate claim. No payment code/default activated in this documentation change.
+- Q-35 answered yes to driver failure reporting, manager retry/cancel and mandatory resolution before closing a run. Scope extension approved; blueprint §8.3 updated, implementation pending T08d. Successful stops/history retained; no automatic reprice/refund. Next implement T08d with red tests and live verification, then concrete T09b/T10 ledger work/review. No need to ask the same policy questions again. Existing H-PAY/live shop gates remain; DebugReview untouched.
 
 ### 2026-11-08 — Owner resumed; blueprint and customer review
 - M5 stopping point at human/dependency gates: T12 shipped b588c6b, full gate24/32/boundaries18/18. Independent test review approved after restart replay/session assertions. Available operational scope reviewed against blueprint; M5-acceptance.md records every task disposition and limits without claiming full financial/live-shop completion. Independent acceptance disposition review approved with no material corrections. Next T10/T09b needs Q-18/H-PAY before M6 prerequisite can be satisfied; provider/import/failed-delivery branches remain explicitly gated. HANDOFF/current state refreshed; normal hub loc_main, POS5173/driver5177 retained, synthetic history intact. No new owner policy answer, no push, no DebugReview changes. Documentation-only checkpoint committed through ship with code checks already green at b588c6b; resume from Current task after the relevant input/approval.

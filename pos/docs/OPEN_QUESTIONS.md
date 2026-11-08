@@ -24,7 +24,7 @@
 | Q-15 | Order numbers | Do order numbers reset daily? Starting number? | Reset daily at business-day start, start at 1 | M3-T04 | Open | |
 | Q-16 | Kitchen | Kitchen stations (make line, oven, cut/expo, wings/fryer, salads) and which items print where? Paper, KDS, or both? | One make-line printer + one expo/receipt printer | M4-T01, M4-T06 | Open | |
 | Q-17 | Fees & surcharges | Any service fee, card surcharge, or cash discount program? (California fee-display rules apply) | None | M2-T11 | Open | |
-| Q-18 | Drivers | How are drivers paid (hourly + per-delivery? mileage?) and how do they settle cash? Driver bank amount? | Explicit bank entry; reimbursement/settlement disabled until policy is supplied. Earlier $20 was an unapproved planning placeholder. | M5-T09b/T10, M6 prerequisite | Open | |
+| Q-18 | Drivers | Bank, vehicle reimbursement, tips and cash settlement | $20 bank; cash tips retained; manager-recorded card-tip cash payout and counted cash/receipt handoff. Company trucks, fuel and insurance; no personal-vehicle mileage in normal settlement. | M5-T09b/T10 implementation; H-PAY review remains | Answered | 2026-11-08 owner chat and vehicle follow-up; specifications/DRIVER_SETTLEMENT.md |
 | Q-19 | Cloud | Hosting preference and monthly budget for cloud services (online ordering, backups, reports)? | Decide in ADR-0008 before M7 | ADR-0008, M7, M8 | Open | |
 | Q-20 | Volume | Typical and peak orders per hour (Friday), split by delivery/pickup/dine-in; average ticket | 60 orders/hour peak; 60% delivery | §15.3 targets, M10-T06 | Open | |
 | Q-21 | Accounting | Accounting system (QuickBooks Online? accountant's preferred export)? | CSV journal export | M9-T10 | Open | |
@@ -49,34 +49,42 @@ answer above, with the remaining split-pricing confirmation tracked in Q-31.
 
 ## Q-18 implementation checkpoint — bank, reimbursement and settlement
 
-2026-11-08 engineering checkpoint, not an owner answer. Operational shifts,
-dispatch and the mobile driver app are verified; declaring a starting bank does
-not move cash. The three-driver simulation proves prices/banks/events are preserved,
-not that cash settlement is implemented. M6 explicitly depends on T10.
+Owner answers, 2026-11-08 chat: starting bank $20; drivers are paid employees;
+drivers keep cash tips; card tips are paid in cash from the register with a manager;
+drivers count cash, bundle it with receipts and hand it to the manager; a manager
+shows the driver what is owed. Owner authorized engineering judgment on established,
+efficient procedures rather than requiring an exact copy of current practice.
 
-Needed from the owner: usual starting bank; whether vehicle reimbursement is per
-delivery, per mile or another method and its actual rate; how collected cash,
-card/cash tips and reimbursement are handed over or paid at shift end; and how
-shortages/overages are approved. Recommendation: keep these separately recorded,
-use explicit amounts and manager review for discrepancies. No reimbursement rate,
-automatic $20 bank, payment recording or settlement policy is active.
+Selected design: explicit $20 bank confirmation, separate recorded cash hand-in
+and card-tip payout, manager approval, expected/count/difference shown separately,
+no automatic wage/tip deductions. Details, sources and examples are in
+specifications/DRIVER_SETTLEMENT.md. This is a recorded design, not implemented
+payment behavior. No additional approval is needed to retain these owner answers.
 
-After the workflow is supplied, prepare the concrete ledger/payment design and
-review required by H-PAY. No payment merge, real rate activation or shop action is
-authorized merely by this operational milestone review. No milestone sign-off is
-needed. Other missing inputs remain their own Q entries below/in the table.
+Owner follow-up, 2026-11-08: company-owned trucks, company-paid fuel and insurance;
+employees are added to insurance when becoming drivers. No personal-vehicle mileage
+reimbursement belongs in this normal workflow. Any future personal-vehicle exception
+needs its own explicit policy; do not infer permission to use an uninsured vehicle.
+Shop-funded float is the recommended
+design, not a confirmed historical fact about who currently supplies the $20.
+Payment implementation still follows the existing H-PAY review process; no live
+keys or real-shop actions authorized by inference. Q-18 business questions are
+answered; do not keep blocking design work on the former vehicle question.
 
-## Q-35 — Undelivered stops (open; dispatch exception workflow)
+## Q-35 — Undelivered stops (answered; implementation pending)
 
-When a driver returns with an undelivered order, should a manager put it back on
-the ready board for another attempt, cancel it, or choose between those outcomes?
-Recommendation: a manager records the reason and chooses retry versus cancellation;
-any refund remains a separate payment action. No owner answer yet (2026-11-08).
-The blueprint currently has no return-to-READY or cancellation arrow from
-OUT_FOR_DELIVERY. Normal dispatch return therefore requires explicitly delivered
-stops; an unresolved stop stays visible and blocks return, without inventing a
-delivery or payment. Exception transitions wait for owner scope approval before
-implementation; resolve before live-shop delivery acceptance.
+Owner approved all three recommendations in chat on2026-11-08:
+- Drivers may report failure with a reason; managers decide the outcome.
+- Manager chooses retry or cancellation. Retry returns to dispatch after the
+  manager confirms food readiness. Neither choice changes price or refunds money.
+- Every failed stop needs manager disposition before the run can close; successful
+  stops remain delivered and unresolved stops remain visible.
+
+This explicitly approves the scope extension for audited OUT_FOR_DELIVERY→READY
+retry and OUT_FOR_DELIVERY→CANCELLED exception paths. Refunds remain separate.
+Blueprint §8.3 and DISPATCH.md record the approved requirement; current code still
+blocks return until all stops are delivered. Next M5-T08d adds tests, atomic
+exception commands, scoped UI and live verification before this behavior ships.
 
 ## Q-34 — Address lookup provider (open; M5-T03b)
 

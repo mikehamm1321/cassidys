@@ -4,6 +4,15 @@
 **For:** the next lead engineer (human or model) continuing from the blueprint with
 access to this folder. Everything here is also in the repo; this page is the map.
 
+**Latest owner answers, 2026-11-08:** Q-18/Q-35 are now answered. $20 bank,
+cash tips retained, manager-confirmed card-tip cash payout and cash/receipt handoff;
+company trucks, fuel and insurance (drivers added to policy), so no normal mileage
+reimbursement. Failed stops may be reported by drivers, resolved only by manager
+retry/cancel, and must be resolved before run closure. Next T08d implements this
+approved exception flow; DRIVER_SETTLEMENT.md records the chosen cash design.
+Earlier checkpoint references below to unanswered Q-18/Q-35 are historical;
+payment implementation still follows H-PAY review. PROGRESS is authoritative.
+
 **Resumed by the owner, 2026-11-08.** M5-T02 is complete: attachment/isolation
 c456e67, UI100b1ad, live acceptance/runner bbbe92f. Reuse the committed Playwright
 runner with installed Edge; no Firefox restoration is needed. T03a geocoding/cache

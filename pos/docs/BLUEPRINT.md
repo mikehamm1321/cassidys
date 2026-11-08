@@ -340,6 +340,7 @@ DRAFT ──submit──► ACCEPTED ──fire──► IN_PRODUCTION ──bum
 - Q-33 owner decision (2026-11-07): scheduled paper releases once at the first staff sign-in on its shop-local calendar day. KDS waits for prep time, with no second automatic paper copy. Later edits/cancellations issue marked correction tickets. Restarting or signing in again must not duplicate the morning release.
 - Revisions after `IN_PRODUCTION` create a `MODIFIED` production ticket (only the deltas).
 - `COMPLETED` requires fulfillment done **and** payment state in {`PAID`, `COMPED`} (or a manager-approved `HOUSE_ACCOUNT`).
+- Q-35 owner decision (2026-11-08, implementation pending M5-T08d): a driver may report a failed stop with a reason. A manager explicitly resolves it with retry (`OUT_FOR_DELIVERY → READY`, after confirming food readiness) or cancellation (`OUT_FOR_DELIVERY → CANCELLED`). Run return requires every stop delivered or manager-resolved. Preserve successful stops and attempt history; never automatically change price, payment or refund status.
 
 ### 8.4 Payment state machine (per order)
 `UNPAID → PARTIALLY_PAID → PAID`; from `PAID`/`PARTIALLY_PAID`: `PARTIALLY_REFUNDED → REFUNDED`; side states `COMPED`, `DISPUTED`.

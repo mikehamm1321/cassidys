@@ -1,5 +1,11 @@
 # Driver shifts — M5-T07
 
+2026-11-08 owner update: Q-18 now confirms a $20 starting bank, employee drivers,
+cash tips retained and manager-assisted card-tip cash payout/receipt handoff.
+See DRIVER_SETTLEMENT.md for the selected design. The shipped declaration-only
+behavior described below is unchanged. Owner confirmed company trucks/fuel/insurance;
+personal-vehicle mileage reimbursement is not part of the normal workflow.
+
 ## Scope and policy boundary
 
 An operational driver shift records who is available for delivery and the declared
