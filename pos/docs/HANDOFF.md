@@ -118,8 +118,9 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 1. **Build resumed by owner after skill approval.** Approved adaptations are committed;
    preserve existing project instructions as authoritative.
-2. **M5-T01 next:** customer schema, phones/addresses/notes/flags and normalization,
-   using synthetic data only. M4 KDS, scheduled morning paper/prep release, promised
+2. **M5-T02a next:** authorized customer CRUD/search API; T01 schema/normalization
+   shipped 1d25fbc with synthetic tests. Then T02b order attachment and POS lookup.
+   M4 KDS, scheduled morning paper/prep release, promised
    estimates and printer alerts are committed. Owner morning-paper choices are Q-33;
    prep defaults still need actual shop timing. Reuse the guarded printer bench in
    services/hardware/README.md for future faults; do not regenerate scratch tools.
@@ -179,7 +180,7 @@ Q-31 a topping on both halves (1.55 + 1.55 vs 3.10), Q-32 combos and deals.
 > close is a self-review, the owner does not want sign-off questions. Use helper agents only
 > for narrow, file-scoped work you integrate and commit yourself. Keep progress on disk at
 > every step: context fills up. Skill adaptations were approved and the build resumed.
-> Continue from PROGRESS (M5-T01 customer schema). Leave
+> Continue from PROGRESS (M5-T02a customer API). Leave
 > `docs/CassidysPOSDebugReview` for the M10 hardening phase. Before any realtime test, kill
 > stale hub processes (see HANDOFF §4). When you finish a task, say in plain language what
 > now works, what you checked, and what the owner still has to decide.

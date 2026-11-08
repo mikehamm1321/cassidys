@@ -6,8 +6,8 @@
 
 ## Current state
 - **Current milestone:** M5 (customer CRM, delivery and dispatch). M4 software self-review complete; physical T05 remains blocked Q-08. M3/M2 self-reviews recorded.
-- **Current task:** M5-T01 customer schema and phone normalization, synthetic data only. First read group C and customer/privacy requirements; plan contracts/domain normalization/additive migration/store tests before implementation. Real customer import remains M5-T11/H-DATA; payments M6/H-PAY.
-- **Last session:** 2026-11-07: T12 alerts shipped fcf384d through full gate; live paper-out/no-write/recovery verified. Bench disabled its fixture; hub stopped. M4 acceptance report written; resume M5-T01.
+- **Current task:** M5-T02a customer CRUD/lookup API; T02b order attachment and inline POS lookup follows. T01 shipped 1d25fbc. Synthetic data only; real customer import remains M5-T11/H-DATA; payments M6/H-PAY.
+- **Last session:** 2026-11-07: T01 shipped 1d25fbc through full gate (contracts14/domain367/database73); M4 software review 450dc24. Hub stopped, additive customer migration not yet applied to development DB.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
 - **Verified:** Latest full gate fcf384d: domain353, KDS20, POS154, database67, API92, hardware40, printing42 plus four tooling tests; boundaries18/18. Live printer fault/recovery at 1024×768. No physical printer tested.
 
@@ -19,7 +19,7 @@
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
-| M5 | starting T01 | — |
+| M5 | T01 done; starting T02a | — |
 | M6 | not started | — |
 | M7 | not started | — |
 | M8 | not started | — |
@@ -116,8 +116,10 @@
 - [x] M4-T12 — Printer/paper alerts on POS header and Print manager — fcf384d; persisted fresh observations, fault/uncertain/retry/disabled-printer alerts, guarded reusable bench and live recovery check.
 
 ### M5 — Customer CRM, delivery and dispatch
-- [~] M5-T01 — Customers schema (group C, minus auth/payment): phones, multiple addresses, notes, flags (e.g., "no delivery", "VIP")
-- [ ] M5-T02 — Phone-first lookup UI with instant search; create/edit customer inline
+- [x] M5-T01 — Customers schema (group C, minus auth/payment): phones, multiple addresses, notes, flags (e.g., "no delivery", "VIP") — 1d25fbc; 24 new tests, full gate.
+- [~] M5-T02 — Phone-first lookup UI with instant search; create/edit customer inline
+  - [~] M5-T02a — Authorized scoped CRUD/search API, durable write replay/audit, privacy-safe logs.
+  - [ ] M5-T02b — Customer/address order attachment event and inline POS lookup/create/edit; browser tap-budget verification.
 - [ ] M5-T03 — Address validation/geocoding adapter (provider TBD, cached locally; works offline with last-known coords)
 - [ ] M5-T04 — Order history + "repeat last order" (re-priced on current menu, with diff shown)
 - [ ] M5-T05 — Delivery zones (polygon or radius), fees, minimums, out-of-zone handling, delivery quote
@@ -213,6 +215,10 @@
 - [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
 
 ## Session log
+
+### 2026-11-07 — M5-T01 shipped; T02a plan
+- T01 committed 1d25fbc through full ship gate: contracts14/domain367/database73, remaining suites green, boundaries18/18. Four additive CRM tables, 24 new normalization/contract/schema tests, libphonenumber-js pinned1.13.15. No customer API or records imported. Current development DB still needs this additive migration before the next live hub check.
+- T02 split because API/privacy/persistence and order/UI touch different boundaries. T02a plan: CUSTOMER_VIEW/EDIT for cashier/manager/owner only; staff-bound HTTP replay cache plus durable audited command replay; transactional expected-version saves, all shared-number matches with bounded search and location isolation. Customer query strings/body/database error detail must not reach logs. Write notifications carry IDs/versions only. Tests first for auth, duplicate replay after cache expiry, stale/concurrent updates, foreign child IDs, canonical duplicate phones and shared-number lookup. No order mutation until T02b.
 
 ### 2026-11-07 — M4 software self-review; resume M5-T01
 - T01 implementation checkpoint: domain14 new normalization cases, contracts4 and database6 schema tests passed after observed missing-module/table failures. Added libphonenumber-js 1.13.15 (one pinned dependency; strict offline parsing/possible length), four scoped CRM tables and Kysely types. Self-review tightened database negative assertions to exact unique/check/foreign-key codes; contracts null-character lint fixed without relaxing validation. Spec CUSTOMERS.md records scope and T02 privacy/idempotency obligations. Next final checks/full ship; no live DB customer migration/import yet.
