@@ -10,7 +10,7 @@ runner with installed Edge; no Firefox restoration is needed. T03a geocoding/cac
 foundation shipped aeef520; T03b actual provider waits for Q-34. T04a history/repeat
 preview shipped a046c1c after exact-timestamp pagination regression/review. T04b1
 confirmation and atomic terminal recovery shipped9f8f4f7. T04b2 UI/live verification
-is complete pending final ship; T05 delivery-zone foundation follows. Owner-requested optional Ollama workflow
+shipped6d63369; T05 delivery-zone foundation is next. Owner-requested optional Ollama workflow
 shipped e50db00; see runbooks/local-model-helper.md. PROGRESS has the exact state.
 Docker Postgres is running; inventory hub4000/POS5173 before the next live check.
 Customer/geocode/history migrations through2026110803 are applied to cassidys_dev. Only synthetic

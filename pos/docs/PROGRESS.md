@@ -6,7 +6,7 @@
 
 ## Current state
 - **Current milestone:** M5 (customer CRM, delivery and dispatch). M4 software self-review complete; physical T05 remains blocked Q-08. M3/M2 self-reviews recorded.
-- **Current task:** M5-T04b2 comparison/history screen and live browser check, test-first. T04a a046c1c and T04b1 9f8f4f7 shipped through review/full gate. Ollama optional per e50db00 runbook. T03b provider waits Q-34; real import M5-T11/H-DATA; payments M6/H-PAY.
+- **Current task:** M5-T05a delivery-zone shape validation and pure matching, test-first. T04 complete: a046c1c/9f8f4f7/6d63369, reviewed and live-verified. T05b hub saved-address quote/attachment and T05c UI follow. Ollama optional per e50db00 runbook. Real zones/fees Q-06, provider Q-34, import H-DATA and payments H-PAY remain gated.
 - **Last session:** 2026-11-08: T04a history/pagination and T04b1 confirmation/recovery committed. T04b2 UI independently reviewed and live-verified with installed Edge/Playwright; final ship pending. Migrations through2026110803 applied to development. Postgres and dev servers running during verification; inventory before next realtime run.
 - **Blocked on owner:** `OPEN_QUESTIONS.md` (Q-01…Q-31 open; questionnaire at `docs/discovery/OWNER_QUESTIONNAIRE.md`). The published menu stays `placeholder` until the TO CONFIRM items (Q-26…Q-30) and the tax rounding question (Q-01) are answered; Q-31 (a topping on both halves) is an H-MONEY-POLICY question for the owner.
 - **Verified:** Full gate at9f8f4f7: contracts14/domain374/database76/API143/POS186/E2E3/KDS20/hardware40/printing42, tooling9/boundaries18. T04b2 scoped POS197 and live Edge1024×768 history/repeat checks pass; M5-T04-verification.md records evidence/limits. No physical printer tested.
@@ -19,7 +19,7 @@
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
 | M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
-| M5 | T01/T02/T03a done; T04 final ship; T03b gated Q-34 | [T04 verification](milestones/M5-T04-verification.md) |
+| M5 | T01/T02/T03a/T04 done; T05 in progress; T03b gated Q-34 | [T04 verification](milestones/M5-T04-verification.md) |
 | M6 | not started | — |
 | M7 | not started | — |
 | M8 | not started | — |
@@ -125,11 +125,14 @@
 - [~] M5-T03 — Address validation/geocoding adapter (provider TBD, cached locally; works offline with last-known coords)
   - [x] M5-T03a — Provider-neutral hub port, authenticated saved-address route and permanent local cache; aeef520, full gate passed
   - [!] M5-T03b — Real provider adapter/activation after Q-34 privacy/storage/account/spending decision
-- [~] M5-T04 — Order history + "repeat last order" (re-priced on current menu, with diff shown)
+- [x] M5-T04 — Order history + "repeat last order" (re-priced on current menu, with diff shown)
   - [x] M5-T04a — Permission/location-scoped history and current-menu preview; a046c1c, exact timestamp pagination verified
   - [x] M5-T04b1 — Confirmed repeat event, fresh-preview validation and durable terminal intent — 9f8f4f7
-  - [~] M5-T04b2 — History/price-diff UI and live browser acceptance
-- [ ] M5-T05 — Delivery zones (polygon or radius), fees, minimums, out-of-zone handling, delivery quote
+  - [x] M5-T04b2 — History/price-diff UI and live browser acceptance — 6d63369
+- [~] M5-T05 — Delivery zones (polygon or radius), fees, minimums, out-of-zone handling, delivery quote
+  - [~] M5-T05a — Validated zone shapes and pure matching; synthetic geometry only
+  - [ ] M5-T05b — Hub saved-address resolution/quote and authoritative order integration
+  - [ ] M5-T05c — Delivery quote/status UI and live verification
 - [ ] M5-T06 — Caller-ID integration (Twilio webhook relay and/or USB box adapter) → screen pop
 - [ ] M5-T07 — Driver shifts: clock-in as driver, bank amount, availability roster
 - [ ] M5-T08 — Dispatch board: ready orders, drivers, group 2–3 stops, depart/return, late warnings, map/zone view
@@ -224,6 +227,9 @@
 ## Session log
 
 ### 2026-11-08 — Owner resumed; blueprint and customer review
+- T05a final scoped verification contracts20/domain392/type/lint green;18 matcher cases include exact radius edge/high latitude/nonzero-area crossings/backtracking. Independent reviewer approved bounded geometry implementation, no findings. Pure foundation only; no new UI/provider/pricing policy to live-test. Full gate/ship next, then T05b saved-address quote and event integration.
+- T05a checkpoint:6 contract failures and missing-domain-module red observed. Radius centers/country/bounded polygon contracts and pure matcher implemented; contracts20/domain389/type/lint green before3 additional radius/intersection cases. No new dependency. Added DELIVERY_ZONES.md with coordinate order, geometry limits, unknown/overlap semantics and remaining b/c obligations. Read-only review card m5-zone-geometry-review.md active. Real menu/service area unchanged; Q-06/Q-34 intact. Dev hub/POS still running from T04 check; stop before next realtime task.
+- T04b2 committed6d63369 through full gate; M5-T04 complete. T05 plan split before work: extend existing published-menu delivery shapes (fee authority remains versioned menu), add radius origin and bounded polygon validation/pure matching; no guessed real geometry. Tests cover radius/edge/vertex/concave/overlap/missing inputs/inactive zones. Unconfigured, ambiguous or insufficient address evidence must not silently select a fee. T05b will resolve attached saved addresses on hub, reuse geocode cache, price via existing engine and enforce event/revision/idempotency. T05c UI/live check follows. No new real pricing policy or geocoder account.
 - T04b2 final verification: corrected duplicate variant label after screenshot finding/red regression. POS197 and E2E3/type/lint green; final live Edge run11:05:47–11:06:12UTC passed and list/comparison/scrolled meal/confirmed ticket screenshots reviewed. Independent review approved. Acceptance report M5-T04-verification.md saved; final full ship now. Next T05 geometry/zone matching with placeholder configuration; real fees/area remain Q-06.
 - T04b2 checkpoint: history/comparison UI implemented and independent reviewer approved. POS196/type/lint green. Live Edge1024x768 against one fresh dev hub passed 11:02:04–11:02:29UTC: empty history, submitted synthetic source, +110c hub diff (100c prior discount plus tax), note, explicit confirm, deliberately lost real reply, reload/same key+body retry, exact one revision, unchanged source/contact, DRAFT/UNPAID target. Source never fired; source/target cancelled through events. Screenshots reviewed; adding scrolled meal/list evidence then final docs/gate. Additive migrations2026110802/03 applied to cassidys_dev. Hub/POS currently running for verification, no real provider or printer activity.
 - T04b1 committed 9f8f4f7 after independent re-review approval/full gate (API143/domain374/POS186; all other suites green). T04b2 plan: history sheet with exact cursor pagination, canceled labels and repeat-last shortcut; hub-only before/current totals and line/fee/tax details, unavailable selection blockers and explicit confirm. Disable repeat for nonempty/unconfirmed drafts; invalidate stale previews/session responses, reuse existing order client and touch kit. Component/API tests first, then extend committed Edge live runner with synthetic submitted-but-never-fired source and lost-response/reload confirmation. No actual printer/payment/menu policy activity.

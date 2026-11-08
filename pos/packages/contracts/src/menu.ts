@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CoordinatesSchema } from './geocoding';
 
 /**
  * The menu document (ADR-0010): one validated structure shared by the CSV
@@ -263,14 +264,29 @@ export const DeliveryZoneSchema = z.object({
   name: z.string().min(1),
   feeCents: CentsSchema,
   minimumSubtotalCents: CentsSchema.default(0),
-  /** Geometry arrives with M5; a description is enough to price by zone id now. */
+  /** Published geometry; legacy descriptive/uncentered shapes require configuration before matching. */
   shape: z
     .discriminatedUnion('kind', [
-      z.object({ kind: z.literal('RADIUS_MILES'), miles: z.number().positive() }),
-      z.object({ kind: z.literal('ZIP_CODES'), zips: z.array(z.string().min(3)).min(1) }),
+      z.object({
+        kind: z.literal('RADIUS_MILES'),
+        miles: z.number().positive(),
+        center: CoordinatesSchema.optional(),
+      }),
+      z.object({
+        kind: z.literal('ZIP_CODES'),
+        zips: z.array(z.string().min(3).max(20)).min(1).max(500),
+        country: z
+          .string()
+          .regex(/^[A-Z]{2}$/)
+          .default('US'),
+      }),
       z.object({
         kind: z.literal('POLYGON'),
-        points: z.array(z.tuple([z.number(), z.number()])).min(3),
+        /** Longitude, latitude in decimal degrees; one simple ring, optional repeated closing point. */
+        points: z
+          .array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]))
+          .min(3)
+          .max(128),
       }),
       z.object({ kind: z.literal('DESCRIPTION'), text: z.string().min(1) }),
     ])
