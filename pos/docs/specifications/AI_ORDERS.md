@@ -277,3 +277,45 @@ handling; this match is for pickup history and the customer record.
 - **Limits:** the phone is what the agent reports, not verified caller ID, so the name
   check matters. Names outside plain Latin letters (after removing accents) never match,
   which fails safe: nothing is attached and staff decide.
+
+### Built in M7-T10 (test-call harness)
+
+`apps/api/test/ai-call-harness-pg.test.ts` plays 110 scripted phone calls
+(`apps/api/test/ai-calls/scenarios.ts`) against the hub's AI routes on Cassidy's real menu
+fixture, with its own test database. Each scenario is what the caller said, the calls a
+well-behaved agent makes (quote, create, revise, cancel) and how the call must end:
+
+| Group | Calls | Must end with |
+|---|---|---|
+| Common: 8 pizzas × 5 sizes, some doubled | 40 | the kitchen ticket and the owner's price |
+| Build-your-own toppings, extra/light, no/sub, pan, sauce | 15 | the ticket; price where it is the price list |
+| Halves, thirds, quarters, half toppings | 12 | the ticket; the dearest section prices it |
+| Sides, salads, sandwiches, drinks | 11 | the ticket and price |
+| Mixed orders | 6 | every line on the ticket, the summed price |
+| Changes mid-call (size, add, remove, quantity, swap, cancel) | 8 | the revised ticket, or a refusal after cancel |
+| Ambiguous or impossible (unknown item, typo, missing flavour, size not sold…) | 10 | a clarification with the right option to offer |
+| Coupons, delivery, table service, discounts, prices from the agent | 8 | a refusal and nothing stored |
+
+Expected tickets are written out by hand in the kitchen's own words (`Large Hawaiian: NO
+HAM, SUB Bacon`, `Large Cheese Pizza: Pepperoni (LEFT)`), never derived from the pricing
+engine, so the harness checks the engine rather than repeating it. For every placed order
+it also checks the order is still a draft waiting for staff (never sent by itself), and
+that a quote of the stored cart gives the same total the caller was read.
+
+**Scoring.** A call is correct when it ends exactly as written. A *silent wrong
+finalization* is an order the hub accepted that differs from what the caller asked
+(ticket, subtotal, total, or a status past draft), or any order stored where the call
+should have stopped. The suite fails on any wrong call (the deterministic hub target is
+100%) and separately asserts the Blueprint bar (≥95% correct, none silent-wrong). Each run
+prints one summary line: `[M7-T10] 110/110 correct, 0 silent wrong`.
+
+**Proved by planted bugs** (scripts/dev/mutate.mjs): a revision that keeps removed lines
+or ignores changes, a coupon slipped into an AI order, a removed topping printed without
+NO, a substitution without its NO row, a half topping printed as whole, a split priced by
+the first section, delivery accepted, and no clarification for an unknown item: all nine
+were caught. One scenario was strengthened on the way (both halves had the same price, so
+"dearest half" was not tested; it is now half Hawaiian, half BBQ).
+
+**Limits.** These are the hub's half of a call: what the phone agent hears and how it
+turns speech into a cart is tested in the agent's own repository (M7-T09) and in
+supervised live calls before unattended use.
