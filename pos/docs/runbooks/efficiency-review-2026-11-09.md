@@ -92,3 +92,41 @@ Commits 412756c, 9265492, 547f04d and T05d. Quality first; this records workflow
 - No code workers yet. T06 touches the cash drawer (an exclusive device path) and
   payments; it stays with the lead. A good worker candidate later is M6-T15 (PCI scope
   note and checklist): file-only, checkable against the skill, independent of code.
+
+# Third review — after M6-T05e, M6-T15, M6-T10a, M7-T01
+
+Commits 7892e35, 5d81f50, bc8a5db and ece3bb8. Quality first; workflow only.
+
+## What worked (keep)
+
+- **Fresh reviewer per area with a one-page brief.** Cost per first round: about
+  108k (T05e), 120k (M7-T01 on Sonnet), against about 300k for the long-resumed
+  reviewer. Narrow confirms on the same agent stay cheap (2–9 tool uses). Every first
+  round still found real defects, including blockers: a refused kitchen fire could
+  open the card sheet; a reader-held grace that never expires; the AI schema offering
+  "remove the only crust"; a stale ETag.
+- **Cheapest model that can do the job.** Sonnet reviewed the non-money M7 diff and
+  found two blockers and six should-fix items. Keep the strong model for money diffs.
+- **Browser checks against the real sandbox** found a layout bug no test saw (three
+  ticket buttons squeezing "Send to kitchen") and confirmed the payment-hold refusal.
+- **Mutation checks catch vacuous tests.** The first AI-schema agreement test passed
+  with a wrong error-path filter; a mutant survived and exposed it.
+
+## Waste observed and corrections
+
+| Observation | Cost | Correction |
+|---|---|---|
+| A second POS shell test lost a key under full-gate load (same race as before) | one refused gate | When a flake class repeats, fix the class: all window key presses go through `press()`, which flushes effects first |
+| Oracle tests written after the code (AI schema, attention reasons) missed cases the reviewer found | two review rounds | For code derived from a source of truth, write the comparison test first (errors with and without the selection), then prove it can fail with a mutant before trusting green |
+| Time-window logic keyed on a timestamp that background work keeps refreshing | one review round | For any grace or age rule, name what writes that timestamp before using it |
+| Heredocs with backticks or `${` broke twice | two re-runs | Edit scripts with backticks go through the Write tool, never a heredoc |
+| `mutate.mjs` lost the summary when a mutant printed megabytes | one manual run | Fixed: large output buffer |
+
+## Agent handoffs (per agent-team-ops)
+
+- Keep: one lead; one fresh reviewer per area, resumed only for narrow confirms within
+  that area; Sonnet for non-money, strong model for money.
+- No code workers yet. M7-T02 (alias table: migration, admin route, admin screen,
+  schema aliases) touches several layers but one feature; the lead does it. A worker
+  candidate later: M7-T10's 100-scenario test-call harness, which is file-only and
+  checkable against the hub's quote endpoint.
