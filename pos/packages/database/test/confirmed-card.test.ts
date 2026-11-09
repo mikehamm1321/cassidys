@@ -359,6 +359,31 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
     }
   });
 
+  // Risk R-14 (playbook PM-02, OF-06): the same capture reported three times (two webhooks
+  // and a poll) and applied newest first still makes one payment, and every copy gets the
+  // same answer.
+  it('makes one payment from three reports of one capture applied in reverse order', async () => {
+    const f = await fixture();
+    const capture = {
+      ...f.fact,
+      tipCents: 0,
+      providerScope: { provider: 'stripe', environment: 'TEST' as const },
+    };
+    const inbox = new VerifiedCardInboxStore(db, clock, systemIdGen);
+    const reports = [];
+    for (const source of ['WEBHOOK', 'WEBHOOK', 'POLL'] as const)
+      reports.push(
+        await inbox.observe(location, { source, eventRef: systemIdGen.next(), capture, actor }),
+      );
+    const applied = [];
+    for (const r of [...reports].reverse()) applied.push(await inbox.apply(location, r.id));
+    expect(applied.every((a) => a.state === 'APPLIED')).toBe(true);
+    expect(new Set(applied.map((a) => JSON.stringify(a.result))).size).toBe(1);
+    expect(
+      await db.selectFrom('payments').select('id').where('order_id', '=', f.orderId).execute(),
+    ).toHaveLength(1);
+  });
+
   it('retains a stale verified capture as a reconciliation exception rather than losing it', async () => {
     const f = await fixture();
     const inbox = new VerifiedCardInboxStore(db, clock, systemIdGen);
