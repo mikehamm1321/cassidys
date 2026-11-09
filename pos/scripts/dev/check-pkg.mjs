@@ -5,7 +5,7 @@
 // Runs prettier --write on the package, then typecheck, lint, test; prints ≤ ~25 lines
 // per package (counts + first errors as file:line) and writes full logs to logs/.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseCheckArgs } from './check-args.mjs';
 
@@ -18,6 +18,25 @@ try {
   process.exit(2);
 }
 const { names, only, noFormat } = options;
+
+// Refuse unknown names up front (a typo used to run three empty steps and print FAIL).
+const known = ['apps', 'packages'].flatMap((root) =>
+  existsSync(root)
+    ? readdirSync(root)
+        .map((dir) => join(root, dir, 'package.json'))
+        .filter((file) => existsSync(file))
+        .map((file) => JSON.parse(readFileSync(file, 'utf8')).name)
+    : [],
+);
+const unknown = names
+  .map((name) => (name.startsWith('@') ? name : `@cassidys/${name}`))
+  .filter((pkg) => !known.includes(pkg));
+if (unknown.length > 0) {
+  console.error(`unknown package: ${unknown.join(', ')}`);
+  const short = known.map((n) => n.replace('@cassidys/', '')).sort();
+  console.error(`known: ${short.join(' ')}`);
+  process.exit(2);
+}
 mkdirSync('logs', { recursive: true });
 const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
 
