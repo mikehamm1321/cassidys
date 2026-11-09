@@ -1146,4 +1146,22 @@ describe('AI phone order caller card (M7-T05)', () => {
     expect(caller()).toBeNull();
     expect(hub.callsTo('GET', AI_REQUEST)).toHaveLength(0);
   });
+
+  // Risk R-07 (playbook CH-13): an allergy said on the call is flagged for anyone checking
+  // the order, with or without customer access.
+  it('flags an allergy mentioned on an AI phone order for everyone checking it', async () => {
+    orders.snapshot = {
+      ...orders.snapshot,
+      channel: 'AI_PHONE',
+      fulfillment: {
+        ...orders.snapshot.fulfillment,
+        note: 'Severe peanut allergy, please be careful',
+      },
+    };
+    orders.install();
+    renderEntry();
+    const alert = await screen.findByRole('alert', { name: 'Allergy mentioned' });
+    expect(alert.textContent).toMatch(/“Severe peanut allergy, please be careful”/);
+    expect(alert.textContent).toMatch(/tell the kitchen before sending/);
+  });
 });

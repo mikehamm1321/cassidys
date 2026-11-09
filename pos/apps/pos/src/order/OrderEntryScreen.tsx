@@ -21,6 +21,7 @@ import { ReasonSheet } from './ReasonSheet';
 import { Ticket } from './Ticket';
 import { CardPaymentSheet } from './CardPaymentSheet';
 import { AiCallerCard } from './AiCallerCard';
+import { AllergyNotice } from './AllergyNotice';
 import { DeliverySheet } from './DeliverySheet';
 import { CustomerSheet } from '../customers/CustomerSheet';
 import type { CallerReviewRequest } from '../customers/CallerInbox';
@@ -673,8 +674,17 @@ export function OrderEntryScreen({
       <Ticket
         order={order}
         notice={
-          order.snapshot?.channel === 'AI_PHONE' && customerAccess ? (
-            <AiCallerCard key={order.id} orderId={order.id} sent={sent} />
+          order.snapshot?.channel === 'AI_PHONE' ? (
+            <>
+              {/* R-07: an allergy on the call is flagged for everyone checking the order. */}
+              <AllergyNotice
+                notes={[
+                  order.snapshot.fulfillment.note,
+                  ...order.snapshot.cart.lines.map((l) => l.note),
+                ]}
+              />
+              {customerAccess && <AiCallerCard key={order.id} orderId={order.id} sent={sent} />}
+            </>
           ) : undefined
         }
         lines={lines}

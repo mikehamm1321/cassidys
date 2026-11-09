@@ -14,6 +14,10 @@ XML until cutover).
   refused (422 `ITEM_UNAVAILABLE`, naming it), although the order keeps its prices. Risk
   R-03.
 
+- An allergy in an AI order's notes (allergy, gluten, peanut, nuts, shellfish, EpiPen…)
+  shows a warning quoting the note to everyone checking the order before it is sent.
+  Risk R-07.
+
 ## How the agent reaches the hub
 
 Not decided yet. Either a cloud relay or a LAN-reachable endpoint, decided with
