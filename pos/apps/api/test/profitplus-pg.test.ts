@@ -168,17 +168,17 @@ describe.skipIf(!base)('ProfitPlus sales export (M9-T06)', () => {
       'attachment; filename="profitplus-sales-2026-11-09-to-2026-11-09.csv"',
     );
     expect(res.body.trim().split('\r\n')).toEqual([
-      'Date,Type,Code,Name,Size code,Size,Action,Quantity,Net sales',
-      `2026-11-09,Item,pizza_cheese,Cheese Pizza,large,Large,,1,${dollars(pan)}`,
+      'Date,Sold or waste,Type,Code,Name,Size code,Size,Action,Quantity,Net sales',
+      `2026-11-09,Sold,Item,pizza_cheese,Cheese Pizza,large,Large,,1,${dollars(pan)}`,
       // 2 from the discounted order (68.58 − 3.00) and half of the split pizza (17.15).
-      `2026-11-09,Item,pizza_combination,Combination,large,Large,,2.5,${dollars(2 * combination - 300 + 1715)}`,
-      '2026-11-09,Item,pizza_hawaiian,Hawaiian,large,Large,,0.5,17.14',
-      '2026-11-09,Modifier,bacon,Bacon,large,Large,Substitute,0.5,',
-      '2026-11-09,Modifier,ham,Ham,large,Large,Replaced,0.5,',
-      '2026-11-09,Modifier,crust_pan,Pan crust,large,Large,Add,1,',
-      '2026-11-09,Modifier,pepperoni,Pepperoni,large,Large,Add,1,',
+      `2026-11-09,Sold,Item,pizza_combination,Combination,large,Large,,2.5,${dollars(2 * combination - 300 + 1715)}`,
+      '2026-11-09,Sold,Item,pizza_hawaiian,Hawaiian,large,Large,,0.5,17.14',
+      '2026-11-09,Sold,Modifier,bacon,Bacon,large,Large,Substitute,0.5,',
+      '2026-11-09,Sold,Modifier,ham,Ham,large,Large,Replaced,0.5,',
+      '2026-11-09,Sold,Modifier,crust_pan,Pan crust,large,Large,Add,1,',
+      '2026-11-09,Sold,Modifier,pepperoni,Pepperoni,large,Large,Add,1,',
       // Two Combinations and the split pizza on the regular crust (not the pan pizza).
-      '2026-11-09,Modifier,crust_regular,Regular crust,large,Large,Default,3,',
+      '2026-11-09,Sold,Modifier,crust_regular,Regular crust,large,Large,Default,3,',
     ]);
   });
 
@@ -186,10 +186,10 @@ describe.skipIf(!base)('ProfitPlus sales export (M9-T06)', () => {
     const res = await csv('2026-11-08', '2026-11-09');
     const rows = res.body.trim().split('\r\n').slice(1);
     expect(rows[0]).toBe(
-      `2026-11-08,Item,pizza_cheese,Cheese Pizza,large,Large,,1,${dollars(pan)}`,
+      `2026-11-08,Sold,Item,pizza_cheese,Cheese Pizza,large,Large,,1,${dollars(pan)}`,
     );
-    const items = rows.filter((r) => r.split(',')[1] === 'Item');
-    const net = items.reduce((s, r) => s + Math.round(Number(r.split(',')[8]) * 100), 0);
+    const items = rows.filter((r) => r.split(',')[2] === 'Item');
+    const net = items.reduce((s, r) => s + Math.round(Number(r.split(',')[9]) * 100), 0);
     const sales = await get('/v1/reports/sales?from=2026-11-08&to=2026-11-09');
     expect(net).toBe(sales.json<{ totals: { netCents: number } }>().totals.netCents);
   });
@@ -204,5 +204,40 @@ describe.skipIf(!base)('ProfitPlus sales export (M9-T06)', () => {
     expect((await get('/v1/reports/profitplus.csv?from=2025-01-01&to=2026-11-09')).statusCode).toBe(
       400,
     );
+  });
+
+  // Risk R-06 (playbook IV-04): a pizza made and then cancelled used up food. It shows as
+  // Waste with no sales; an order cancelled before the kitchen got it does not show at all.
+  it('lists food made and then cancelled as waste, with no sales', async () => {
+    clock.set('2026-11-11T02:30:00Z'); // Tuesday 6:30 PM: 2026-11-10
+    staff = await refreshLogins(app, staff);
+    const made = await order([panPepperoni]);
+    const fired = await post(`/v1/orders/${made.id}/fulfillment`, {
+      expectedRevision: made.revision,
+      action: 'FIRE',
+    });
+    expect(fired.statusCode, fired.body).toBe(200);
+    const cancel = await post(`/v1/orders/${made.id}/cancel`, {
+      expectedRevision: fired.json<OrderSnapshot>().revision,
+      reason: 'customer left',
+    });
+    expect(cancel.statusCode, cancel.body).toBe(200);
+    // Cancelled before the kitchen: no rows.
+    const unmade = await order([combos]);
+    expect(
+      (
+        await post(`/v1/orders/${unmade.id}/cancel`, {
+          expectedRevision: unmade.revision,
+          reason: 'wrong order',
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    const rows = (await csv('2026-11-10', '2026-11-10')).body.trim().split('\r\n').slice(1);
+    expect(rows).toEqual([
+      '2026-11-10,Waste,Item,pizza_cheese,Cheese Pizza,large,Large,,1,0.00',
+      '2026-11-10,Waste,Modifier,crust_pan,Pan crust,large,Large,Add,1,',
+      '2026-11-10,Waste,Modifier,pepperoni,Pepperoni,large,Large,Add,1,',
+    ]);
   });
 });

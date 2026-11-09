@@ -24,6 +24,11 @@ export interface ProfitPlusOrder {
   quote: Pick<QuoteOk, 'lines'>;
   /** The menu version the order was priced on, for names. */
   menu: Pick<MenuDocument, 'items' | 'modifiers'>;
+  /**
+   * Cancelled after the kitchen got it (R-06): the food was made but not sold. Its rows say
+   * Waste and carry no sales, so ProfitPlus still counts what was used.
+   */
+  waste?: boolean;
 }
 
 export type ProfitPlusAction =
@@ -31,6 +36,8 @@ export type ProfitPlusAction =
 
 export interface ProfitPlusRow {
   date: string;
+  /** Sold, or Waste: made, then cancelled (R-06). */
+  outcome: 'Sold' | 'Waste';
   type: 'Item' | 'Modifier';
   code: string;
   name: string;
@@ -84,7 +91,9 @@ const ACTION_ORDER: readonly (ProfitPlusAction | '')[] = [
 export function profitPlusRows(orders: Iterable<ProfitPlusOrder>): ProfitPlusRow[] {
   const rows = new Map<string, ProfitPlusRow>();
   const add = (row: ProfitPlusRow) => {
-    const key = [row.date, row.type, row.code, row.sizeCode, row.action].join('\u0000');
+    const key = [row.date, row.outcome, row.type, row.code, row.sizeCode, row.action].join(
+      '\u0000',
+    );
     const seen = rows.get(key);
     if (seen === undefined) rows.set(key, { ...row });
     else {
@@ -100,8 +109,14 @@ export function profitPlusRows(orders: Iterable<ProfitPlusOrder>): ProfitPlusRow
 
     order.quote.lines.forEach((line, index) => {
       const cartLine = cartLines.get(line.lineId) ?? order.cart.lines[index];
-      const base = { date: order.businessDate, sizeCode: line.sizeKey, size: line.variantName };
-      const net = line.extendedCents - line.discountCents;
+      const outcome: ProfitPlusRow['outcome'] = order.waste === true ? 'Waste' : 'Sold';
+      const base = {
+        date: order.businessDate,
+        outcome,
+        sizeCode: line.sizeKey,
+        size: line.variantName,
+      };
+      const net = order.waste === true ? 0 : line.extendedCents - line.discountCents;
       const sections = cartLine?.sections;
 
       if (sections === undefined) {
@@ -170,6 +185,7 @@ export function profitPlusRows(orders: Iterable<ProfitPlusOrder>): ProfitPlusRow
   return [...rows.values()].sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
+      (a.outcome === b.outcome ? 0 : a.outcome === 'Sold' ? -1 : 1) ||
       (a.type === b.type ? 0 : a.type === 'Item' ? -1 : 1) ||
       a.name.localeCompare(b.name) ||
       a.sizeCode.localeCompare(b.sizeCode) ||

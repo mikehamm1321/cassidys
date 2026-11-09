@@ -210,6 +210,26 @@ describe('ProfitPlus sales export (M9-T06)', () => {
     ]);
   });
 
+  it('keeps food made then cancelled apart as waste, with no sales (R-06)', () => {
+    const sold: ProfitPlusOrder = {
+      businessDate: '2026-11-06',
+      menu,
+      cart: {
+        lines: [
+          { lineId: 'w', itemId: 'pizza_cheese', variantId: 'large', quantity: 1, modifiers: [] },
+        ],
+        couponCodes: [],
+        declinedComplimentary: [],
+      },
+      quote: { lines: [line({ lineId: 'w', itemId: 'pizza_cheese', extendedCents: 1500 })] },
+    };
+    const rows = profitPlusRows([sold, { ...sold, waste: true }]);
+    expect(rows.map((r) => [r.outcome, r.code, quantityText(r.twelfths), r.netCents])).toEqual([
+      ['Sold', 'pizza_cheese', '1', 1500],
+      ['Waste', 'pizza_cheese', '1', 0],
+    ]);
+  });
+
   it('writes quantities exactly to three decimals at most', () => {
     expect([12, 6, 3, 4, 8, 27, 0, 1].map(quantityText)).toEqual([
       '1',

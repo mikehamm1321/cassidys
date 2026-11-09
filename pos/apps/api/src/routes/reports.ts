@@ -173,9 +173,21 @@ export function accountSafe(name: string): string {
 /** The ProfitPlus export as CSV rows, header first (docs/specifications/PROFITPLUS_EXPORT.md). */
 export function profitPlusCsvRows(rows: readonly ProfitPlusRow[]): CsvCell[][] {
   return [
-    ['Date', 'Type', 'Code', 'Name', 'Size code', 'Size', 'Action', 'Quantity', 'Net sales'],
+    [
+      'Date',
+      'Sold or waste',
+      'Type',
+      'Code',
+      'Name',
+      'Size code',
+      'Size',
+      'Action',
+      'Quantity',
+      'Net sales',
+    ],
     ...rows.map((r) => [
       r.date,
+      r.outcome,
       r.type,
       r.code,
       r.name,

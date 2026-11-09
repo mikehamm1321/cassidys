@@ -26,6 +26,7 @@ revision), with names from the menu version it was priced on.
 | Column | Meaning |
 |---|---|
 | Date | Business date |
+| Sold or waste | `Sold`, or `Waste`: made, then the order was cancelled (no sales) |
 | Type | `Item` or `Modifier` |
 | Code | The menu id (`pizza_combination`, `pepperoni`). Stable when a name changes; map recipes to this |
 | Name | The name on that day's menu |
@@ -38,6 +39,10 @@ One row per date, type, code, size and action, added up over the day. Items come
 then modifiers, each by name.
 
 ## Counting rules
+
+- **Waste (risk R-06):** an order cancelled after it was sent to the kitchen used food.
+  Its items and toppings are listed the same way with `Waste` and no sales, on the date it
+  was sent. An order cancelled before the kitchen got it is not listed.
 
 - **Items.** One row per item and size sold. A **split pizza counts as its sections**:
   "½ Combination / ½ Hawaiian" is 0.5 Combination and 0.5 Hawaiian of that size, so
@@ -64,7 +69,9 @@ then modifiers, each by name.
 ## Not covered yet
 
 - Refunds (M6-T09, H-PAY): a refunded order still counts here, as in the sales reports.
-- Waste, comps and staff meals have no separate row; they appear as sold items.
+- Comps and staff meals have no separate row; they appear as sold items (a fully comped
+  order with $0 net). Food thrown out for other reasons (dropped, burnt) is not recorded
+  in the POS: ProfitPlus counts it.
 - Combos and coupons only change the net; each item in a combo is its own item row.
 
 ## Tested

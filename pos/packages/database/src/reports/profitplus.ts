@@ -18,8 +18,9 @@ export class ProfitPlusExportStore {
     const out: ProfitPlusRow[] = [];
     for (const date of businessDates(range.from, range.to)) {
       const found = (
-        await sql<{ menuVersionId: string; snapshot: unknown }>`
-          SELECT o.menu_version_id AS "menuVersionId", r.snapshot
+        await sql<{ menuVersionId: string; snapshot: unknown; status: string }>`
+          SELECT o.menu_version_id AS "menuVersionId", r.snapshot,
+                 o.fulfillment_status AS status
           FROM orders o
           CROSS JOIN LATERAL (
             SELECT snapshot FROM order_revisions
@@ -27,7 +28,13 @@ export class ProfitPlusExportStore {
           ) r
           WHERE o.location_id = ${locationId}
             AND o.business_date = ${date}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+            AND (
+              o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+              -- R-06: cancelled after the kitchen got it: made, so it is waste.
+              OR (o.fulfillment_status = 'CANCELLED' AND EXISTS (
+                SELECT 1 FROM order_events e
+                WHERE e.order_id = o.id AND e.type = 'OrderFired'))
+            )
           ORDER BY o.id`.execute(this.db)
       ).rows;
       const orders: ProfitPlusOrder[] = [];
@@ -39,6 +46,7 @@ export class ProfitPlusExportStore {
           cart: snapshot.cart,
           quote: snapshot.quote,
           menu: await this.menu(row.menuVersionId, menus),
+          waste: row.status === 'CANCELLED',
         });
       }
       out.push(...profitPlusRows(orders));
