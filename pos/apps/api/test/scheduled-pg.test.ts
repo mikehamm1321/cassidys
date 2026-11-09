@@ -243,15 +243,26 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
         true,
       );
       const kitchen = new KitchenStore(db, clock, systemIdGen);
-      const bump = async (ticket: (typeof tickets)[number]) =>
-        kitchen.act({
+      // These are changed tickets: a cook acknowledges them ("Got it", START) first (R-08).
+      const bump = async (ticket: (typeof tickets)[number]) => {
+        const by = { deviceId: staff.deviceId, employeeId: staff.owner.employeeId };
+        const seen = await kitchen.act({
           locationId: loc,
           ticketId: ticket.id,
           expectedVersion: ticket.version,
+          action: 'START',
+          key: systemIdGen.next(),
+          actor: by,
+        });
+        return kitchen.act({
+          locationId: loc,
+          ticketId: ticket.id,
+          expectedVersion: seen.version,
           action: 'BUMP',
           key: systemIdGen.next(),
-          actor: { deviceId: staff.deviceId, employeeId: staff.owner.employeeId },
+          actor: by,
         });
+      };
       await bump(tickets[0]!);
       expect((await make()).promise?.openOrders).toBe(1);
       await bump(tickets[1]!);

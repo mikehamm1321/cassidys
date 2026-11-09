@@ -2,6 +2,10 @@ import type { KitchenTicket } from '@cassidys/contracts';
 import { Button } from '@cassidys/ui';
 import { age, LATE_MINUTES, WARN_MINUTES } from './age';
 
+/** R-08: a change after the kitchen started is acknowledged ("Got it") before bumping. */
+export const needsAck = (t: Pick<KitchenTicket, 'kind' | 'status'>): boolean =>
+  t.kind === 'MODIFIED' && t.status === 'QUEUED';
+
 function Instructions({
   kitchen,
 }: {
@@ -127,14 +131,15 @@ export function Ticket({
               onClick={() => {
                 action('START');
               }}
-              aria-label={`Start #${t.order.displayNumber}`}
+              aria-label={`${needsAck(t) ? 'Got it' : 'Start'} #${t.order.displayNumber}`}
             >
-              Start
+              {needsAck(t) ? 'Got it' : 'Start'}
             </Button>
           )}
+          {needsAck(t) && <p className="kds-critical">Read the changes, then tap Got it</p>}
           <Button
             variant="primary"
-            disabled={disabled}
+            disabled={disabled || needsAck(t)}
             onClick={() => {
               action(t.status === 'DONE' ? 'RECALL' : 'BUMP');
             }}

@@ -445,6 +445,33 @@ describe.skipIf(!base)('atomic production routing', () => {
     });
     expect(await tickets(s.id)).toHaveLength(4);
   });
+  // Risk R-08 (playbook KT-05): a change after the kitchen started must be seen. A changed
+  // ticket is acknowledged ("Got it", the START action, recorded with who) before it can be
+  // bumped; an original ticket bumps straight from the queue as before.
+  it('needs a changed ticket acknowledged before it can be bumped', async () => {
+    let s = await fire();
+    const quote = {
+      ...QuoteOkSchema.parse(s.quote),
+      lines: QuoteOkSchema.parse(s.quote).lines.map((l) =>
+        l.lineId === 'pizza' ? { ...l, quantity: 2 } : l,
+      ),
+    };
+    s = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], { quote });
+    const changed = (await tickets(s.id)).find(
+      (t) => t.station_id === make && t.kind === 'MODIFIED',
+    )!;
+    const kitchen = new KitchenStore(db, clock, systemIdGen);
+    const base = { locationId: loc, ticketId: changed.id, actor };
+    await expect(
+      kitchen.act({ ...base, action: 'BUMP', expectedVersion: 1, key: 'r08-bump' }),
+    ).rejects.toThrow(/changed.*Got it/);
+    expect(
+      await kitchen.act({ ...base, action: 'START', expectedVersion: 1, key: 'r08-ack' }),
+    ).toMatchObject({ status: 'IN_PROGRESS', version: 2 });
+    expect(
+      await kitchen.act({ ...base, action: 'BUMP', expectedVersion: 2, key: 'r08-bump-2' }),
+    ).toMatchObject({ status: 'DONE' });
+  });
   it('cancels every previously routed station even if a routing rule was disabled', async () => {
     const s = await fire();
     await db

@@ -40,7 +40,8 @@ beforeEach(() => {
         revision: 3,
         version: 1,
         kind: 'MODIFIED',
-        status: 'QUEUED',
+        // A changed ticket a cook already acknowledged (R-08), so Bump is live.
+        status: 'IN_PROGRESS',
         firedAt: new Date(now - 21 * 60000).toISOString(),
         promisedAt: null,
         completedAt: null,
@@ -206,6 +207,42 @@ it('handles bump-bar keys and ignores editable controls and repeated keys', asyn
   await waitFor(() => {
     expect(request.mock.calls.filter(([method]) => method === 'POST')).toHaveLength(1);
   });
+});
+// Risk R-08 (playbook KT-05): a change after the kitchen started is acknowledged before bump.
+it('asks a cook to acknowledge a changed ticket ("Got it") before it can be bumped', async () => {
+  firstTicket().status = 'QUEUED';
+  await open();
+  const gotIt = await screen.findByRole('button', { name: 'Got it #42' });
+  expect(screen.getByRole('button', { name: 'Bump #42' })).toHaveProperty('disabled', true);
+  expect(screen.getByText('Read the changes, then tap Got it')).toBeTruthy();
+  fireEvent.click(gotIt);
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith(
+      'POST',
+      '/v1/kitchen/events',
+      { ticketId: ticket, expectedVersion: 1, action: 'START' },
+      expect.any(String),
+    );
+  });
+});
+it('makes the bump bar acknowledge a changed ticket instead of bumping it', async () => {
+  firstTicket().status = 'QUEUED';
+  await open();
+  await act(() => Promise.resolve());
+  fireEvent.keyDown(window, { key: 'Enter' });
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith(
+      'POST',
+      '/v1/kitchen/events',
+      expect.objectContaining({ action: 'START' }),
+      expect.any(String),
+    );
+  });
+  expect(
+    request.mock.calls.some(
+      ([method, , body]) => method === 'POST' && (body as { action?: string }).action === 'BUMP',
+    ),
+  ).toBe(false);
 });
 it('keeps cancellation visible and disables action for read-only staff', async () => {
   firstTicket().status = 'CANCELLED';

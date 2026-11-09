@@ -3,7 +3,7 @@ import { KitchenQueueSchema, type KitchenQueue, type KitchenTicket } from '@cass
 import { Button } from '@cassidys/ui';
 import { feed, HubError, request, type Session } from './api';
 import { readPending, savePending, type Pending } from './pending';
-import { Ticket } from './Ticket';
+import { needsAck, Ticket } from './Ticket';
 
 export function KitchenBoard({ session }: { session: Session }) {
   const [recovery] = useState(() => {
@@ -168,7 +168,9 @@ export function KitchenBoard({ session }: { session: Session }) {
       } else if (event.key === 'Enter' && !finished && visible[index]?.status !== 'CANCELLED') {
         if (event.target instanceof HTMLElement && event.target.closest('button')) return;
         event.preventDefault();
-        if (visible[index]) act(visible[index], 'BUMP');
+        // A changed ticket is acknowledged first (R-08): Enter means "Got it" there.
+        const current = visible[index];
+        if (current) act(current, needsAck(current) ? 'START' : 'BUMP');
       } else if (event.key.toLowerCase() === 'r' && finished && visible[index]) {
         event.preventDefault();
         act(visible[index], 'RECALL');

@@ -188,6 +188,12 @@ export class KitchenStore {
         (input.action === 'RECALL' && ticket.status !== 'DONE')
       )
         throw new KitchenError('CONFLICT', 'Kitchen action is not valid for this state');
+      // R-08: a change after the kitchen started is acknowledged (START, "Got it") first.
+      if (input.action === 'BUMP' && ticket.kind === 'MODIFIED' && ticket.status === 'QUEUED')
+        throw new KitchenError(
+          'CONFLICT',
+          'This order changed: read the changes and tap Got it before bumping',
+        );
       const status =
         input.action === 'BUMP' ? 'DONE' : input.action === 'START' ? 'IN_PROGRESS' : 'QUEUED';
       const version = ticket.version + 1,
