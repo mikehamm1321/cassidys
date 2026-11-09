@@ -209,9 +209,13 @@
     {
       "id": "S15",
       "scenario": "Database restore, then reconciliation",
-      "status": "partial",
-      "note": "The nightly drill restores and checks the newest backup (scripts/backup/drill.mjs). Reconciling what happened after the backup is T05e.",
+      "status": "covered",
+      "note": "The nightly drill restores and checks the newest backup; the after-restore step keeps printed order numbers, sign-ins and approvals from coming back. Card payments after the backup are checked by hand at the provider (H-PAY, DR runbook).",
       "tests": [
+        {
+          "file": "packages/database/test/after-restore.test.ts",
+          "name": "*"
+        },
         {
           "file": "scripts/backup/policy.test.mjs",
           "name": "*"

@@ -33,6 +33,17 @@ export function parseKeep(value, fallback) {
   return n;
 }
 
+/**
+ * When a dump started, from its name (`<db>_2026-11-10_02-56-00Z.dump`, written by `backup`
+ * before pg_dump runs), as a Date; undefined for any other name.
+ */
+export function backupTimeFromName(name) {
+  const m = /_(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})Z\.dump$/.exec(name);
+  if (m === null) return undefined;
+  const at = new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4]}Z`);
+  return Number.isNaN(at.getTime()) ? undefined : at;
+}
+
 /** Is the newest backup recent enough? A missing backup is never OK. */
 export function backupStatus(entries, database, nowMs, maxAgeMinutes = MAX_AGE_MINUTES) {
   const newest = newestBackup(entries, database);

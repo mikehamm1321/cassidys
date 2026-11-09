@@ -83,3 +83,33 @@ runbook (M10-T09) drills those.
 **Evidence (2026-11-09, dev PC):** drill on the dev database: PASS, restored and checked in
 under a minute (target 15). A damaged checksum and a 20-minute-old dump both fail the check;
 a sealed copy opens to the identical dump; a wrong key or a changed byte is refused.
+
+## After a restore (M10-T05e)
+
+A backup is some minutes old, so orders taken just before the failure are gone from the
+database while their tickets are on the line. `restore` therefore runs the **after-restore
+step** on the restored database before anyone takes orders:
+
+- order numbers move forward from the backup's business day on, including continuous
+  numbering, by 100 (Q-47) or 5 per minute the backup is old, whichever is more, so no
+  number already printed is handed out again;
+- every staff sign-in ends (everyone signs in again); unused manager approvals and device
+  pairing codes lapse;
+- print jobs not yet sent at the backup may have printed since: they show as uncertain, and a
+  manager checks the paper before reprinting;
+- scheduled orders due to go to the kitchen may have gone already: their send is held, and
+  the terminals' "past its kitchen time and not sent" alert lists them; send them from the
+  order board if the kitchen has no ticket;
+- the restored hub lease is cleared, and each location gets a `DATABASE_RESTORED` audit entry.
+
+The backup time comes from the dump's name (`<db>_<UTC start>Z.dump`); for a renamed file pass
+`--backup-time <ISO ending in Z or an offset>`. Both are checked before anything is wiped. To
+run the step by hand (the hub runs with `NODE_ENV=production`, which `restore` refuses):
+`pnpm --filter @cassidys/database exec tsx src/cli.ts after-restore --backup-time <ISO> [--gap N]`
+with `DATABASE_URL` pointing at the restored database. Running it twice only makes the
+numbers bigger. `--no-after-restore` is only for a scratch copy (the row-for-row `verify`).
+
+**Still by hand** (the step prints this list; the disaster-recovery runbook, M10-T09): card
+payments taken since the backup are only at the card provider (H-PAY); integration keys,
+devices and staff removed since the backup are active again, so remove them again; re-enter
+the lost orders from their printed tickets.

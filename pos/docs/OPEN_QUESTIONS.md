@@ -113,6 +113,17 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
+## Q-47 — Order numbers after restoring the database (open; M10-T05e)
+
+Added 2026-11-09. If the hub ever has to be restored from a backup, the backup can be up
+to 5 minutes old, so a few orders taken just before the failure are gone from the system
+while their tickets are already on the line. To make sure no new order gets the same
+number as one of those tickets, **order numbers jump forward by 100** after a restore
+(order #42 is followed by #142). Everyone also signs in again.
+
+**Default now:** a jump of 100 (enough for any 5-minute window at Cassidy's volume), or 5 numbers per minute the backup is old if that is more.
+**Recommendation:** keep it. The jump only happens after a restore, which should be rare.
+
 ## Q-46 — Limits on AI phone orders (open; risk R-13)
 
 Added 2026-11-09. So a runaway or misled phone agent cannot flood the shop, the hub now

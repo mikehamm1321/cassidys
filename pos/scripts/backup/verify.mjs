@@ -37,7 +37,8 @@ await psql(runner, source, 'postgres', `create database "${scratchName}"`);
 const targetUrl = `postgres://${encodeURIComponent(source.user)}:${encodeURIComponent(source.password)}@${source.host}:${source.port}/${scratchName}`;
 execFileSync(
   process.execPath,
-  [resolve('scripts/backup/restore.mjs'), '--file', dump, '--url', targetUrl],
+  // A scratch copy compared row for row: the after-restore step would change it.
+  [resolve('scripts/backup/restore.mjs'), '--file', dump, '--url', targetUrl, '--no-after-restore'],
   { stdio: 'inherit' },
 );
 

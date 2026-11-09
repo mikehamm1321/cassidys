@@ -1,10 +1,16 @@
 #!/usr/bin/env node
 // Restore a pg_dump custom-format file into a LOCAL database.
 //   node scripts/backup/restore.mjs --file backups/x.dump --url postgres://u:p@localhost:5432/<target> [--create]
+//     [--backup-time <ISO>] [--no-after-restore]
+// After the restore it runs the after-restore step (M10-T05e): order numbers move on, sign-ins
+// end, approvals lapse. The backup time comes from the dump's name unless given.
 // Safety: refuses non-local hosts and NODE_ENV=production. The target is wiped
 // first (--clean --if-exists). Use a scratch database name unless you mean it.
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { arg, assertLocal, detectRunner, parseDbUrl, psql, run } from './lib.mjs';
+import { backupTimeFromName } from './policy.mjs';
 
 const file = arg('file');
 const url = arg('url');
@@ -24,6 +30,26 @@ if (process.env.NODE_ENV === 'production') {
 }
 const conn = parseDbUrl(String(url));
 assertLocal(conn, 'restore');
+
+// The after-restore step needs to know when the backup started: checked before anything is
+// wiped. From --backup-time (ISO with Z or an offset) or the dump's name.
+let backupTakenAt;
+if (arg('no-after-restore', false) !== true) {
+  const given = arg('backup-time', undefined);
+  const at =
+    typeof given === 'string'
+      ? /(Z|[+-]\d{2}:\d{2})$/.test(given)
+        ? new Date(given)
+        : undefined
+      : backupTimeFromName(String(file));
+  if (at === undefined || Number.isNaN(at.getTime())) {
+    console.error(
+      'restore: the backup time is unknown: pass --backup-time <ISO ending in Z or an offset> (docs/runbooks/backup-restore.md)',
+    );
+    process.exit(2);
+  }
+  backupTakenAt = at.toISOString();
+}
 const runner = detectRunner();
 
 if (arg('create', false)) {
@@ -57,3 +83,31 @@ try {
 console.log(
   `restore: ${file} -> ${conn.database} in ${Date.now() - started} ms via ${runner.kind}`,
 );
+
+// M10-T05e: before anyone takes orders on the restored database, move order numbers past
+// any already printed, end sign-ins and lapse approvals. Skip only for a scratch copy.
+if (backupTakenAt !== undefined) {
+  const step = spawnSync(
+    'pnpm',
+    [
+      '--filter',
+      '@cassidys/database',
+      'exec',
+      'tsx',
+      'src/cli.ts',
+      'after-restore',
+      '--backup-time',
+      backupTakenAt,
+    ],
+    {
+      cwd: resolve(import.meta.dirname, '../..'),
+      env: { ...process.env, DATABASE_URL: String(url) },
+      stdio: 'inherit',
+      shell: true,
+    },
+  );
+  if (step.status !== 0) {
+    console.error('restore: the after-restore step failed: do not take orders until it has run');
+    process.exit(1);
+  }
+}

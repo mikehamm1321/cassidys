@@ -5,6 +5,7 @@ import { StaffStore } from './staff/store';
 import { IntegrationKeyStore } from './integrations/keys';
 import { IntegrationScopeSchema } from '@cassidys/contracts';
 import { migrateToLatest, migrationStatus, resetAndMigrate } from './migrate';
+import { afterRestore } from './restore/after-restore';
 
 /**
  * pnpm db:migrate | db:reset | db:status | hub:pair
@@ -43,6 +44,45 @@ async function main(): Promise<number> {
             `${row.executedAt === undefined ? 'pending ' : 'applied '} ${row.name}\n`,
           );
         }
+        return 0;
+      }
+      case 'after-restore': {
+        // M10-T05e: run once right after a restore, before the shop takes orders again.
+        const flag = (name: string) => {
+          const i = process.argv.indexOf(`--${name}`);
+          return i === -1 ? undefined : process.argv[i + 1];
+        };
+        const taken = flag('backup-time');
+        // An ISO time with Z or an offset: a bare local time would depend on this PC's zone.
+        if (
+          taken === undefined ||
+          !/(Z|[+-]\d{2}:\d{2})$/.test(taken) ||
+          Number.isNaN(Date.parse(taken))
+        ) {
+          process.stderr.write(
+            'after-restore: pass --backup-time <ISO time the backup started, ending in Z or an offset>\n',
+          );
+          return 2;
+        }
+        const gap = flag('gap');
+        const result = await afterRestore(db, {
+          now: systemClock.now(),
+          backupTakenAt: new Date(taken),
+          idGen: systemIdGen,
+          ...(gap === undefined ? {} : { gap: Number(gap) }),
+        });
+        const lines = [
+          `after-restore (backup from ${new Date(taken).toISOString()}):`,
+          `- order numbers moved on by ${String(result.gap)} at ${String(result.locations.length)} location(s)`,
+          `- ${String(result.sessionsEnded)} sign-in(s) ended; unused approvals and pairing codes lapsed`,
+          `- ${String(result.printJobsToCheck)} print job(s) marked to check before reprinting`,
+          `- ${String(result.scheduledSendsHeld)} scheduled kitchen send(s) held: send them from the order board if the kitchen has no ticket`,
+          'A backup cannot tell, so check by hand (DR runbook):',
+          '- card payments taken since the backup are only at the card provider;',
+          '- integration keys, devices and staff removed since the backup are active again: remove them again;',
+          '- orders taken since the backup: re-enter them from their printed tickets.',
+        ];
+        process.stdout.write(`${lines.join('\n')}\n`);
         return 0;
       }
       case 'pair': {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   backupStatus,
+  backupTimeFromName,
   drillVerdict,
   newestBackup,
   parseKeep,
@@ -82,6 +83,19 @@ test('refuses short or crafted sealed files, and seals each copy with a fresh IV
   const a = seal(Buffer.from('same'), key);
   const b = seal(Buffer.from('same'), key);
   assert.notDeepEqual(a.subarray(4, 16), b.subarray(4, 16));
+});
+
+test('reads when a dump started from its name', () => {
+  assert.equal(
+    backupTimeFromName('backups/cassidys_2026-11-10_02-56-00Z.dump')?.toISOString(),
+    '2026-11-10T02:56:00.000Z',
+  );
+  for (const bad of [
+    'cassidys.dump',
+    'cassidys_2026-11-10_02-56-00Z.dump.sealed',
+    'x_2026-13-40_99-00-00Z.dump',
+  ])
+    assert.equal(backupTimeFromName(bad), undefined);
 });
 
 test('a key file must hold exactly 64 hex characters', () => {
