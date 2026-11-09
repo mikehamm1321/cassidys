@@ -7,14 +7,17 @@ access to this folder. Everything here is also in the repo; this page is the map
 **Latest continuation:** delivery cash and settlement shipped3769498; M5 available
 software is self-reviewed in milestones/M5-acceptance.md. Shared ledger, collection,
 manager hand-in and captured-tip payout, immutable settlement and recovery passed
-the full gate and real-hub Edge22:59:09UTC. Dev migrations through0815 applied;
-normal loc_main hub restored after the synthetic run. Resume M6 remaining specs
-from PROGRESS. M6-T01/T02 foundation approved Q-37 and shipped d247dfd; browser
+the full gate and real-hub Edge22:59:09UTC. Dev migrations through0817 applied;
+resume M6 durable attempts/operations from the exact current state in PROGRESS.
+M6-T01/T02 foundation approved Q-37 and shipped d247dfd; browser
 cleanup corrected/live-verified832463e. Q-38 approved sandbox-only T03–T05; T03a1
 boundary shipped72520ae (payments93/full gate). Owner authorized Cassidy's sandbox;
 test location and online simulated reader now exist. Runbook stripe-sandbox-setup.md
-records their identities; reuse them. Resume T03a2/T04 durable operations/inbox,
-including original-provider binding for future processor switches. The restricted
+records their identities; reuse them. Namespace62e6c4b, capture transaction246728a
+and internal capture inbox e50b63f passed independent reviews/full gates; latest
+database171/contracts50/payments93. Resume T03a2b durable reservations/operation
+receipts, retaining original-provider binding; then actual adapter and checkout.
+The inbox is not yet an authenticated webhook endpoint or polling worker. The restricted
 test SDK credential is saved in ignored .env.stripe-sandbox and verified against
 the known test location/reader; operation write permissions remain untested. Q-18/Q-35/Q-36/Q-37
 are answered.

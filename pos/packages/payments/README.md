@@ -7,9 +7,13 @@ M6-T03a1 adds an internal stripe-boundary module and pinned Stripe23.1.0 depende
 sandbox-only restricted-key SDK construction, current request parameters, exact
 hub-intent/provider response checks and sanitized errors. It performs no network
 call on construction and is not wired to checkout. The full operation/durable
-receipt/inbox layer and actual sandbox Terminal acceptance still follow. Creating
-the claimable sandbox succeeded; its temporary key requires owner claim/sign-in
-before Terminal location/reader access is available. See the sandbox runbook.
+receipt layer and actual sandbox Terminal acceptance still follow. The owner has
+authorized a dedicated Cassidy sandbox with an online simulated reader; a restricted
+test key passed read-only SDK checks. See docs/runbooks/stripe-sandbox-setup.md.
+The database now has provider-scoped capture identities, a shared capture
+transaction entry point and a durable internal capture inbox. Attempt reservations,
+provider-operation receipts and authenticated webhook/polling integration are still
+required before the adapter or checkout is wired. No actual payment has been tested.
 
 The fake supports separately keyed reader processing/retry, manual/automatic capture, decline/reader failure, explicit
 cancellation, source-capped partial/full pending refunds and confirmed outcomes.

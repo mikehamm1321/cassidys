@@ -229,8 +229,9 @@ No webhook endpoint, polling worker, exception-resolution UI, pending/authorized
 intent handling or non-delivery capture eligibility is implemented by this slice.
 Exceptions remain retained for explicit reconciliation, never a new charge. The
 scoped `get`/`pending` methods are internal; callers must apply their own staff
-authorization before exposing anything to a UI. Migration0817 is test-only until
-the reviewed commit. Real adapter/checkout acceptance is still outstanding.
+authorization before exposing anything to a UI. Migration0817 shipped e50b63f
+after independent review and the full gate, and is applied to local development.
+Real adapter/checkout acceptance is still outstanding.
 
 Persist verified, minimally retained provider observations in a durable inbox,
 uniquely keyed by account and event identity, before accounting consumption.
