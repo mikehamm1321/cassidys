@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { AlertNotification } from '@cassidys/domain';
@@ -29,6 +30,14 @@ export class LogNotifier implements Notifier {
     appendFileSync(this.file, `${JSON.stringify(alert)}\n`);
     return Promise.resolve();
   }
+}
+
+/**
+ * A private ntfy topic for the shop (Q-48): anyone who knows the name can read and send to
+ * it, so it is long and random, made once at the hub install and kept in the hub's .env.
+ */
+export function newNtfyTopicUrl(server = 'https://ntfy.sh'): string {
+  return `${server}/cassidys-${randomBytes(16).toString('hex')}`;
 }
 
 /**

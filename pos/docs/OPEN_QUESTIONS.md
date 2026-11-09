@@ -113,7 +113,15 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
-## Q-48 — How should hub alerts reach your phone? (open; M10-T07)
+## Q-48 — How should hub alerts reach your phone? (answered 2026-11-09: ntfy, plus a heartbeat)
+
+**Answer (owner chat, 2026-11-09):** "Do what you think is best." Chosen: **the ntfy app**
+for alerts (free, no account) and an **outside heartbeat** (e.g. healthchecks.io, free) for
+the hub PC going dark. Both are switched on at the hub install (M10-T03): the installer
+makes a private topic name and the owner subscribes to it in the ntfy app; the owner makes
+the free heartbeat account (an account in the owner's name; an agent never makes one) and
+pastes its ping link into the hub's settings. Steps: docs/runbooks/monitoring.md.
+
 
 Added 2026-11-09. The hub now checks itself every minute: is it answering, can it reach its
 database, are kitchen and screen updates flowing, are orders reaching the kitchen, is the

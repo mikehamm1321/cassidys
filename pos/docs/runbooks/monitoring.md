@@ -27,24 +27,36 @@ Sync lag to the cloud is not checked yet: there is no cloud sync (ADR-0008, M8).
 - Every alert is also written to `logs/alerts.jsonl`; the state between runs is
   `logs/monitor-state.json` (delete it to start fresh; at worst alerts repeat once).
 
-## Channels
+## Channels (Q-48: ntfy and a heartbeat)
 
 - **Log** (always): `logs/alerts.jsonl`.
-- **Phone through ntfy** (Q-48): set `MONITOR_NTFY_URL=https://ntfy.sh/<long random topic>` in
-  the hub's `.env` and subscribe to that topic in the ntfy app. The topic name is the only
-  secret: keep it long and random, and never put it in git.
+- **The owner's phone, through the ntfy app**: `MONITOR_NTFY_URL` in the hub's `.env`.
+- **An outside heartbeat** (healthchecks.io or similar): `MONITOR_HEARTBEAT_URL` in the hub's
+  `.env`. The monitor pings it every minute; the service texts or emails the owner when the
+  pings stop, which covers the hub PC losing power (nothing on the hub can report that).
+
+## Setting up the phone (at the hub install, M10-T03)
+
+1. On the hub: `pnpm hub:monitor -- --new-topic`. It prints a `MONITOR_NTFY_URL=…` line with a
+   long random topic: put it in the hub's `.env`. The topic name is the only secret: anyone
+   who knows it can read the alerts (shop status only, never customer or card data), so
+   never put it in git or a chat that others can read.
+2. The owner installs **ntfy** on their phone and subscribes to that topic name.
+3. On the hub: `pnpm hub:monitor -- --test-alert`. The phone shows "Cassidy's POS: Test alert".
+4. Heartbeat (the owner, about two minutes): make a free account at healthchecks.io (or a
+   similar service), add a check with a 2-minute period and a 3-minute grace time, set it to
+   text or email the owner, and copy its ping link into the hub's `.env` as
+   `MONITOR_HEARTBEAT_URL=…`. The check turns green within a minute.
 
 ## Commands
 
 ```bash
 pnpm hub:monitor                      # one run (what the scheduled task does)
 pnpm hub:monitor -- --test-alert      # send a test alert through every channel
+pnpm hub:monitor -- --new-topic       # print a fresh private ntfy topic
 ```
 
-After setting up the phone channel, run the test alert and check it arrives.
+## Not covered
 
-## Not covered (needs the owner)
-
-- The **whole hub PC off or unplugged**: nothing on it can alert. An outside heartbeat
-  service (Q-48) closes this gap.
 - Card payments and other cloud-side problems: M8 and the Stripe dashboard.
+- Sync lag to the cloud: there is no cloud sync yet.

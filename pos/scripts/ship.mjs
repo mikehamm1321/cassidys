@@ -6,6 +6,7 @@
 // On red prints the first failures and commits nothing. Never pushes.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { controlCharProblems } from './dev/text-guard.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.indexOf(name);
@@ -27,6 +28,23 @@ const sh = (cmd, args, opts = {}) =>
   spawnSync(cmd, args, { encoding: 'utf8', shell: process.platform === 'win32', ...opts });
 
 mkdirSync('logs', { recursive: true });
+
+// Before the long gate: no control characters in the files about to be committed.
+const candidates =
+  paths.length > 0
+    ? paths
+    : sh('git', ['status', '--porcelain', '-uall'])
+        .stdout.split('\n')
+        .filter((l) => l.length > 3)
+        .map((l) => l.slice(3).trim());
+const hidden = controlCharProblems(candidates);
+if (hidden.length > 0) {
+  console.log(
+    'ship: control characters in files to commit (an escape written as the real character?):',
+  );
+  for (const p of hidden) console.log(`  ${p}`);
+  process.exit(1);
+}
 
 if (!skipCheck) {
   const check = sh('pnpm', ['check']);

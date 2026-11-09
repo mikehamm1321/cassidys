@@ -6,7 +6,10 @@
  * Settings (environment, the hub's .env):
  *   DATABASE_URL           the hub database (required)
  *   HUB_URL                default http://127.0.0.1:4000
- *   MONITOR_NTFY_URL       the owner's phone (ntfy topic URL; Q-48); unset = log only
+ *   MONITOR_NTFY_URL       the owner's phone (ntfy topic URL; Q-48); unset = log only.
+ *                          `--new-topic` prints a fresh private one.
+ *   MONITOR_HEARTBEAT_URL  pinged every run (e.g. a healthchecks.io check, Q-48); it alerts
+ *                          the owner when the pings stop (hub PC off); unset = no heartbeat
  *   MONITOR_BACKUP_DIR     check backups are fresh; default backups/ on the hub (NODE_ENV=production),
  *                          skipped elsewhere unless set
  *   MONITOR_DISK_PATHS     comma-separated folders on the drives to watch; default this folder
@@ -17,10 +20,19 @@ import { resolve } from 'node:path';
 import { createDb, databaseChecks, ping } from '@cassidys/database';
 import { systemClock, systemIdGen, type CheckResult } from '@cassidys/domain';
 import { backupCheck, diskCheck, hubCheck } from './monitor/checks';
-import { LogNotifier, NtfyNotifier, type Notifier } from './monitor/notify';
+import { LogNotifier, newNtfyTopicUrl, NtfyNotifier, type Notifier } from './monitor/notify';
 import { runMonitor, sendTestAlert } from './monitor/run';
 
 const env = process.env;
+if (process.argv.includes('--new-topic')) {
+  // At the hub install: the private topic the owner subscribes to in the ntfy app.
+  const url = newNtfyTopicUrl();
+  console.log(
+    `monitor: put this line in the hub's .env, then subscribe to the topic in the ntfy app:\nMONITOR_NTFY_URL=${url}\n(topic name: ${url.slice(url.lastIndexOf('/') + 1)}; keep it private)`,
+  );
+  process.exit(0);
+}
+const heartbeatUrl = env['MONITOR_HEARTBEAT_URL'];
 const databaseUrl = env['DATABASE_URL'];
 if (databaseUrl === undefined || databaseUrl === '') {
   console.error('monitor: DATABASE_URL is required');
@@ -49,6 +61,14 @@ try {
     now: systemClock.now(),
     stateFile: env['MONITOR_STATE_FILE'] ?? resolve(root, 'logs/monitor-state.json'),
     notifiers,
+    ...(heartbeatUrl
+      ? {
+          heartbeat: async () => {
+            const res = await fetch(heartbeatUrl, { signal: AbortSignal.timeout(10_000) });
+            if (!res.ok) throw new Error(`heartbeat answered ${String(res.status)}`);
+          },
+        }
+      : {}),
     collect: async () => {
       const results: CheckResult[] = [await hubCheck(env['HUB_URL'] ?? 'http://127.0.0.1:4000')];
       try {

@@ -69,6 +69,11 @@ export async function runMonitor(deps: {
   notifiers: readonly Notifier[];
   stateFile: string;
   now: Date;
+  /**
+   * Q-48: tell an outside service the monitor ran. It alerts the owner when the pings stop
+   * (the hub PC lost power, or the monitor stopped), which nothing on the hub can do.
+   */
+  heartbeat?: () => Promise<void>;
 }): Promise<MonitorRun> {
   const checks = await deps.collect();
   const previous = loadState(deps.stateFile);
@@ -86,11 +91,17 @@ export async function runMonitor(deps: {
     }
   }
   saveState(deps.stateFile, state);
-  return {
-    checks,
-    sent: notifications,
-    failures: failures.map(({ notifier, error }) => ({ notifier, error })),
-  };
+  const reported = failures.map(({ notifier, error }) => ({ notifier, error }));
+  if (deps.heartbeat !== undefined)
+    try {
+      await deps.heartbeat();
+    } catch (error) {
+      reported.push({
+        notifier: 'heartbeat',
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  return { checks, sent: notifications, failures: reported };
 }
 
 /** `--test-alert`: proves every channel reaches the owner (BLUEPRINT M10-T07 "alert test fires"). */

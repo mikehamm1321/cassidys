@@ -179,6 +179,26 @@ Mostly **L** + owner (live operations). W: training material drafts (`docs/train
 - Finish scoped checks and incorporate reviewer findings before the final full gate. While review runs, prepare documentation or inspect the diff; do not start the expensive gate early unless that overlap resolves a specific risk. New code after a green gate requires renewed validation; never reuse stale evidence.
 - Review authorization at task selection. A cash-work approval is not automatically provider activation approval. Prepare a bounded reviewable result before a new gate, but do not build a large gated branch or repeatedly ask about already-approved work.
 
+- **Standing lessons (efficiency reviews 1–13, docs/runbooks/efficiency-review-*.md).** Read
+  these instead of the reviews:
+  - Any edit containing a backslash escape, a backtick, `$` or a regex goes through the Edit
+    tool (or a file written with Write), never through a shell, `node -e` or a Python string.
+    `ship` now refuses control characters, the usual symptom.
+  - Before `ship`: `check-pkg` on every package with uncommitted changes, chained with `&&`.
+  - After a formatter rewrote a file, read it again before rewriting it whole.
+  - Read a helper's signature before reusing it in a new test.
+  - Tests that move the clock past a scheduled fire run with `outbox: { enabled: false }`.
+  - Plant bugs where the behaviour is enforced; a survivor means a stronger test first.
+  - Independent read-only review for money, privacy, security, order state and
+    restore/operations scripts; it finds real gaps every time.
+  - A file another process reads is written to a temporary name and renamed when complete;
+    an in-flight record always has a short expiry.
+  - Start helper processes with `node` directly, never through a shell, so they always stop.
+  - While package installs are offline, prefer designs that need no new dependency.
+- **Efficiency reviews** (owner, 2026-11-09): no longer on a fixed count of tasks. Write one
+  at a milestone close, or when a new kind of waste appears; a lesson that repeats goes into
+  the list above or into a tool, not only into a review.
+
 ## 7. Running helpers on one Windows machine
 
 The owner also authorized evaluating installed local Ollama/gpt-oss for bounded

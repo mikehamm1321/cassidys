@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CheckResult } from '@cassidys/domain';
 import { backupCheck, diskCheck, hubCheck } from '../src/monitor/checks';
-import { LogNotifier, NtfyNotifier } from '../src/monitor/notify';
+import { LogNotifier, newNtfyTopicUrl, NtfyNotifier } from '../src/monitor/notify';
 import { runMonitor, sendTestAlert } from '../src/monitor/run';
 
 /**
@@ -134,6 +134,43 @@ describe('hub monitor (M10-T07)', () => {
     await tick(() =>
       Promise.resolve([{ id: 'disk', severity: 'ok', summary: 'Disk space is fine' } as const]),
     );
+  });
+
+  // Q-48: an outside service expects a ping every minute and texts the owner when they stop
+  // (the hub PC lost power, or the monitor itself stopped).
+  it('pings the heartbeat every run, and reports a ping that failed without stopping', async () => {
+    let pings = 0;
+    let beat = true;
+    const ok = (): Promise<CheckResult[]> =>
+      Promise.resolve([{ id: 'hub', severity: 'ok', summary: 'The hub is answering' } as const]);
+    const heartbeat = () => {
+      pings += 1;
+      return beat ? Promise.resolve() : Promise.reject(new Error('offline'));
+    };
+    const first = await runMonitor({
+      collect: ok,
+      notifiers: notifiers(),
+      stateFile,
+      now: new Date(),
+      heartbeat,
+    });
+    expect(first.failures).toEqual([]);
+    beat = false;
+    const second = await runMonitor({
+      collect: ok,
+      notifiers: notifiers(),
+      stateFile,
+      now: new Date(),
+      heartbeat,
+    });
+    expect(second.failures).toEqual([{ notifier: 'heartbeat', error: 'offline' }]);
+    expect(pings).toBe(2);
+  });
+
+  it('makes a long random private topic for the phone', () => {
+    const a = newNtfyTopicUrl();
+    expect(a).toMatch(/^https:\/\/ntfy\.sh\/cassidys-[0-9a-f]{32}$/);
+    expect(newNtfyTopicUrl()).not.toBe(a);
   });
 
   it('a test alert reaches every channel', async () => {
