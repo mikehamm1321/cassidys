@@ -130,3 +130,38 @@ Commits 7892e35, 5d81f50, bc8a5db and ece3bb8. Quality first; workflow only.
   schema aliases) touches several layers but one feature; the lead does it. A worker
   candidate later: M7-T10's 100-scenario test-call harness, which is file-only and
   checkable against the hub's quote endpoint.
+
+# Fourth review — after M7-T02, M7-T03a, M7-T03b1, M7-T03b2
+
+Commits f616e95, 7deaa40, 52f3a5e and c40ed8d. Quality first; workflow only.
+
+## What worked (keep)
+
+- **Independent review on every security-facing slice.** Each first round found a real
+  blocker: aliases resolved to the wrong item's option; an AI agent could send a 100%
+  manual discount; an over-long cancel reason would have written a permanent unreadable
+  event. It also surfaced an existing staff-path gap (manual discounts never need a
+  manager), now M6-T10c.
+- **Design note before code** for the AI order routes (committed with owner question
+  Q-41) kept the kitchen-safety rule fixed while the details changed in review.
+- **Mutation checks** again caught weak tests (a wrong header name, a shared idempotency
+  scope that one key could not reveal).
+
+## Waste observed and corrections
+
+| Observation | Cost | Correction |
+|---|---|---|
+| Reused schemas exposed fields to a less-trusted caller (manualDiscount, coupons, delivery zone, table number) | two review rounds | When a less-trusted caller (integration, public) reuses a schema, build it with `.pick` (allow-list), never `.extend` or `.omit` of a staff schema |
+| Strings stored with a prefix overflowed their destination limit (note, cancel reason) | one blocker | Any composed string is validated against the destination's limit, computed from the real prefix |
+| `String.replace` with `$$` in the replacement wrote `$` into a migration | one repair | Edit scripts replace with `split(a).join(b)`, never `.replace(a, b)` |
+| The dev database was migrated for a CLI smoke test before review (the rule existed) | a manual schema patch | CLI smoke tests run against a test database until review is done |
+| A test changed a random key's last character to "A" (1-in-64 flake) | one confusing failure | Mutating random test values always picks a value guaranteed to differ |
+
+## Agent handoffs (per agent-team-ops)
+
+- Reviewer context grows with every resume (about 100k to 190k over four rounds). Keep
+  resuming within one feature (M7 integration), start fresh for the next area (M6-T10c
+  staff discounts).
+- Sonnet stays the reviewer for non-money, non-auth diffs (it found the alias blocker);
+  auth and money diffs keep the strong model.
+- No code workers: these slices were tightly coupled (contract, database, route, tests).
