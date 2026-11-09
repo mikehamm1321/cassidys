@@ -695,3 +695,132 @@ textarea.input {
   font-weight: 600;
   margin-right: 8px;
 }
+
+/* ---- Reports (M9-T07b) ---- */
+.reports {
+  display: grid;
+  gap: 20px;
+  max-width: 1100px;
+}
+.reports-head h2 {
+  margin: 0 0 4px;
+}
+.reports-head p {
+  margin: 0;
+}
+.reports-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.btn-selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.reports-date {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.reports-date input {
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.reports-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.reports-figure {
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.reports-figure dt {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.reports-figure dd {
+  margin: 4px 0 0;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.reports-figure-strong dd {
+  font-weight: 700;
+}
+.reports-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+.reports-section {
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.reports-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.reports-section-head h3 {
+  margin: 0;
+}
+.reports-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* One series, one hue: bars rounded at the data end only, 2px gaps, recessive baseline. */
+.reports-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 160px;
+  margin-bottom: 16px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+.reports-bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  position: relative;
+  min-width: 18px;
+}
+.reports-bar-fill {
+  display: block;
+  min-height: 1px;
+  background: var(--accent);
+  border-radius: 4px 4px 0 0;
+}
+.reports-bar:hover .reports-bar-fill {
+  filter: brightness(0.85);
+}
+.reports-bar-label {
+  position: absolute;
+  bottom: -22px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--muted);
+  white-space: nowrap;
+}

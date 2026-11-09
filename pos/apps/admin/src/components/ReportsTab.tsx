@@ -1,0 +1,377 @@
+import { useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { SalesReport, SalesReportSection } from '@cassidys/contracts';
+import { addDays, businessDate, getSalesCsv, getSalesReport, saveCsv } from '../api/reports';
+import { describeError } from '../state/useMenuEditor';
+import { dollars } from '../model/money';
+
+const CHANNEL: Record<string, string> = {
+  COUNTER: 'Counter',
+  PHONE: 'Phone',
+  AI_PHONE: 'AI phone',
+  WEB: 'Web',
+  MARKETPLACE: 'Marketplace',
+};
+const ORDER_TYPE: Record<string, string> = {
+  PICKUP: 'Pickup',
+  DELIVERY: 'Delivery',
+  DINE_IN: 'Dine-in',
+  CATERING: 'Catering',
+};
+const DISCOUNT_KIND: Record<string, string> = {
+  COUPON: 'Coupon',
+  AUTOMATIC_DEAL: 'Deal',
+  COMBO: 'Combo',
+  MANUAL: 'Manual',
+  PRICE_RULE: 'Price rule',
+};
+
+const percent = (bps: number) => `${(bps / 100).toFixed(1)}%`;
+const hourLabel = (h: number) => {
+  const am = h < 12;
+  const twelve = h % 12 === 0 ? 12 : h % 12;
+  return `${String(twelve)} ${am ? 'AM' : 'PM'}`;
+};
+
+/**
+ * M9-T07b: the owner's sales reports. Pick business dates (quick ranges or two dates),
+ * read the totals and the four sections, download any section as CSV. Definitions:
+ * docs/specifications/REPORTS.md.
+ */
+export function ReportsTab({ now = () => new Date() }: { now?: () => Date }) {
+  const today = businessDate(now());
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(today);
+  const valid = from !== '' && to !== '' && from <= to;
+  const report = useQuery({
+    queryKey: ['sales-report', from, to],
+    queryFn: () => getSalesReport(from, to),
+    enabled: valid,
+    retry: false,
+  });
+  const presets: { label: string; from: string; to: string }[] = [
+    { label: 'Today', from: today, to: today },
+    { label: 'Yesterday', from: addDays(today, -1), to: addDays(today, -1) },
+    { label: 'Last 7 days', from: addDays(today, -6), to: today },
+    { label: 'This month', from: `${today.slice(0, 8)}01`, to: today },
+  ];
+
+  return (
+    <section className="reports" aria-labelledby="reports-title">
+      <div className="reports-head">
+        <h2 id="reports-title">Sales reports</h2>
+        <p className="muted">
+          Sent orders by business date (the day runs to 4 AM), cancelled orders left out. Net is
+          after discounts, before tax.
+        </p>
+      </div>
+      <div className="reports-range" role="group" aria-label="Dates">
+        {presets.map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            className={`btn${p.from === from && p.to === to ? ' btn-selected' : ''}`}
+            aria-pressed={p.from === from && p.to === to}
+            onClick={() => {
+              setFrom(p.from);
+              setTo(p.to);
+            }}
+          >
+            {p.label}
+          </button>
+        ))}
+        <label className="reports-date">
+          From
+          <input
+            type="date"
+            value={from}
+            max={to}
+            onChange={(e) => {
+              setFrom(e.target.value);
+            }}
+          />
+        </label>
+        <label className="reports-date">
+          To
+          <input
+            type="date"
+            value={to}
+            min={from}
+            onChange={(e) => {
+              setTo(e.target.value);
+            }}
+          />
+        </label>
+      </div>
+
+      {!valid && (
+        <div className="banner banner-error" role="alert">
+          The start date must be on or before the end date.
+        </div>
+      )}
+      {valid && report.isPending && <p className="loading">Loading the report…</p>}
+      {report.error !== null && (
+        <div className="banner banner-error" role="alert">
+          Could not load the report: {describeError(report.error)}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              void report.refetch();
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+      {valid && report.data !== undefined && <ReportBody r={report.data} />}
+    </section>
+  );
+}
+
+function ReportBody({ r }: { r: SalesReport }) {
+  const t = r.totals;
+  const average = t.orders === 0 ? 0 : Math.round(t.netCents / t.orders);
+  if (t.orders === 0)
+    return (
+      <p className="reports-empty" role="status">
+        No sent orders on these dates.
+      </p>
+    );
+  return (
+    <>
+      <dl className="reports-totals" aria-label="Totals">
+        <Figure label="Orders" value={String(t.orders)} />
+        <Figure label="Net sales" value={dollars(t.netCents)} strong />
+        <Figure label="Gross" value={dollars(t.grossCents)} />
+        <Figure label="Discounts" value={dollars(t.discountCents)} />
+        <Figure label="Tax" value={dollars(t.taxCents)} />
+        <Figure label="Average ticket" value={dollars(average)} />
+      </dl>
+
+      <Section title="Product mix" section="product-mix" r={r}>
+        <table className="grid-table reports-table">
+          <thead>
+            <tr>
+              <th scope="col">Item</th>
+              <th scope="col">Size</th>
+              <th scope="col" className="num">
+                Qty
+              </th>
+              <th scope="col" className="num">
+                Gross
+              </th>
+              <th scope="col" className="num">
+                Discounts
+              </th>
+              <th scope="col" className="num">
+                Net
+              </th>
+              <th scope="col" className="num">
+                Share
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.productMix.map((p) => (
+              <tr key={`${p.itemId} ${p.variantId} ${p.itemName}`}>
+                <td>{p.itemName}</td>
+                <td>{p.variantName}</td>
+                <td className="num">{p.quantity}</td>
+                <td className="num">{dollars(p.grossCents)}</td>
+                <td className="num">{p.discountCents === 0 ? '—' : dollars(p.discountCents)}</td>
+                <td className="num">{dollars(p.netCents)}</td>
+                <td className="num">{percent(p.shareBps)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+
+      <Section title="Sales by hour" section="hourly" r={r}>
+        <HourlyChart r={r} />
+      </Section>
+
+      <Section title="Channels" section="channels" r={r}>
+        <table className="grid-table reports-table">
+          <thead>
+            <tr>
+              <th scope="col">Channel</th>
+              <th scope="col">Order type</th>
+              <th scope="col" className="num">
+                Orders
+              </th>
+              <th scope="col" className="num">
+                Net
+              </th>
+              <th scope="col" className="num">
+                Average ticket
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.channels.map((c) => (
+              <tr key={`${c.channel} ${c.fulfillmentType}`}>
+                <td>{CHANNEL[c.channel] ?? c.channel}</td>
+                <td>{ORDER_TYPE[c.fulfillmentType] ?? c.fulfillmentType}</td>
+                <td className="num">{c.orders}</td>
+                <td className="num">{dollars(c.netCents)}</td>
+                <td className="num">{dollars(c.averageCents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+
+      <Section title="Discounts" section="discounts" r={r}>
+        {r.discounts.length === 0 ? (
+          <p className="muted">No discounts on these dates.</p>
+        ) : (
+          <table className="grid-table reports-table">
+            <thead>
+              <tr>
+                <th scope="col">Kind</th>
+                <th scope="col">Discount</th>
+                <th scope="col" className="num">
+                  Times used
+                </th>
+                <th scope="col" className="num">
+                  Orders
+                </th>
+                <th scope="col" className="num">
+                  Given
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.discounts.map((d) => (
+                <tr key={`${d.kind} ${d.label}`}>
+                  <td>{DISCOUNT_KIND[d.kind] ?? d.kind}</td>
+                  <td>{d.label}</td>
+                  <td className="num">{d.uses}</td>
+                  <td className="num">{d.orders}</td>
+                  <td className="num">{dollars(d.cents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Section>
+    </>
+  );
+}
+
+function Figure({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className={`reports-figure${strong === true ? ' reports-figure-strong' : ''}`}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
+/** A report section with its CSV download. */
+function Section({
+  title,
+  section,
+  r,
+  children,
+}: {
+  title: string;
+  section: SalesReportSection;
+  r: SalesReport;
+  children: ReactNode;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const id = `reports-${section}`;
+  return (
+    <section className="reports-section" aria-labelledby={id}>
+      <div className="reports-section-head">
+        <h3 id={id}>{title}</h3>
+        <button
+          type="button"
+          className="btn btn-small"
+          disabled={busy}
+          aria-label={`Download ${title} as CSV`}
+          onClick={() => {
+            setBusy(true);
+            setError(undefined);
+            getSalesCsv(section, r.from, r.to)
+              .then((text) => {
+                saveCsv(text, `${section}-${r.from}-to-${r.to}.csv`);
+              })
+              .catch((cause: unknown) => {
+                setError(describeError(cause));
+              })
+              .finally(() => {
+                setBusy(false);
+              });
+          }}
+        >
+          {busy ? 'Preparing…' : 'Download CSV'}
+        </button>
+      </div>
+      {error !== undefined && (
+        <div className="banner banner-error" role="alert">
+          Could not download: {error}
+        </div>
+      )}
+      <div className="table-scroll">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * Net sales by the hour orders were sent: one series in the accent colour, a value on
+ * hover (title) and the same numbers in the table under it. Only open hours show: the
+ * first through the last hour with an order.
+ */
+function HourlyChart({ r }: { r: SalesReport }) {
+  const busy = r.hourly.filter((h) => h.orders > 0);
+  const first = busy[0]?.hour ?? 0;
+  const last = busy.at(-1)?.hour ?? 23;
+  const hours = r.hourly.filter((h) => h.hour >= first && h.hour <= last);
+  const max = Math.max(1, ...hours.map((h) => h.netCents));
+  return (
+    <>
+      <div className="reports-bars" aria-hidden="true">
+        {hours.map((h) => (
+          <div
+            key={h.hour}
+            className="reports-bar"
+            title={`${hourLabel(h.hour)}: ${String(h.orders)} orders, ${dollars(h.netCents)}`}
+          >
+            <span
+              className="reports-bar-fill"
+              style={{ height: `${String(Math.round((h.netCents / max) * 100))}%` }}
+            />
+            <span className="reports-bar-label">{hourLabel(h.hour)}</span>
+          </div>
+        ))}
+      </div>
+      <table className="grid-table reports-table">
+        <thead>
+          <tr>
+            <th scope="col">Hour</th>
+            <th scope="col" className="num">
+              Orders
+            </th>
+            <th scope="col" className="num">
+              Net
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {hours.map((h) => (
+            <tr key={h.hour}>
+              <td>{hourLabel(h.hour)}</td>
+              <td className="num">{h.orders}</td>
+              <td className="num">{dollars(h.netCents)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}

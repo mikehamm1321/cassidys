@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { SalesReport } from '@cassidys/contracts';
+import { addDays, businessDate } from '../src/api/reports';
+import { FakeHub, PRINCIPAL } from './fake-hub';
+import { smallMenu } from './fixtures/menu';
+import { renderApp } from './render';
+
+let hub: FakeHub;
+beforeEach(() => {
+  hub = new FakeHub();
+});
+afterEach(() => {
+  delete (globalThis as { fetch?: unknown }).fetch;
+  vi.restoreAllMocks();
+});
+
+const MANAGER = { ...PRINCIPAL, permissions: [...PRINCIPAL.permissions, 'REPORTS_VIEW'] };
+
+function report(from: string, to: string, orders = 3): SalesReport {
+  const hourly = Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    orders: hour === 18 ? 2 : hour === 19 ? 1 : 0,
+    netCents: hour === 18 ? 7906 : hour === 19 ? 3429 : 0,
+  }));
+  return {
+    from,
+    to,
+    timeZone: 'America/Los_Angeles',
+    generatedAt: '2026-11-10T04:00:00.000Z',
+    totals: {
+      orders,
+      grossCents: 11635,
+      discountCents: 300,
+      netCents: 11335,
+      taxCents: 1105,
+      feeCents: 0,
+      totalCents: 12440,
+    },
+    productMix: [
+      {
+        itemId: 'pizza_combination',
+        itemName: 'Combination',
+        variantId: 'large',
+        variantName: 'Large',
+        quantity: 3,
+        grossCents: 10287,
+        discountCents: 300,
+        netCents: 9987,
+        shareBps: 8811,
+      },
+    ],
+    discounts: [{ kind: 'MANUAL', label: 'Manual discount', uses: 1, orders: 1, cents: 300 }],
+    hourly,
+    channels: [
+      {
+        channel: 'COUNTER',
+        fulfillmentType: 'PICKUP',
+        orders: 2,
+        netCents: 9987,
+        averageCents: 4994,
+      },
+    ],
+  };
+}
+
+function withReports(orders = 3) {
+  return hub
+    .withDraft(smallMenu())
+    .withPublished(smallMenu())
+    .on('GET', '/v1/auth/session', { status: 200, body: MANAGER })
+    .on('GET', '/v1/reports/sales', (call) => {
+      const q = new URL(call.url, 'http://hub').searchParams;
+      return { status: 200, body: report(q.get('from') ?? '', q.get('to') ?? '', orders) };
+    });
+}
+
+async function openReports() {
+  fireEvent.click(await screen.findByRole('tab', { name: 'Reports' }));
+  return screen.findByRole('region', { name: 'Sales reports' });
+}
+
+describe('sales reports (M9-T07b)', () => {
+  it('is a tab only for staff who may read reports', async () => {
+    hub.withDraft(smallMenu()).withPublished(smallMenu()).install();
+    renderApp();
+    await screen.findByRole('tab', { name: 'Editor' });
+    expect(screen.queryByRole('tab', { name: 'Reports' })).toBeNull();
+  });
+
+  it("opens on today's business date with the totals and every section", async () => {
+    withReports().install();
+    renderApp();
+    const page = await openReports();
+    const today = businessDate(new Date());
+    await within(page).findByText('$113.35');
+    const last = hub.calls.filter((c) => c.url.startsWith('/v1/reports/sales')).at(-1);
+    expect(last?.url).toBe(`/v1/reports/sales?from=${today}&to=${today}`);
+    const totals = within(page).getByLabelText('Totals');
+    expect(within(totals).getByText('Orders').nextSibling?.textContent).toBe('3');
+    // Average ticket: 113.35 / 3, rounded.
+    expect(within(totals).getByText('$37.78')).toBeTruthy();
+    const mix = within(page).getByRole('region', { name: 'Product mix' });
+    expect(within(mix).getByRole('cell', { name: 'Combination' })).toBeTruthy();
+    expect(within(mix).getByRole('cell', { name: '88.1%' })).toBeTruthy();
+    const hours = within(page).getByRole('region', { name: 'Sales by hour' });
+    // Only the hours from the first to the last order.
+    expect(within(hours).getAllByRole('row')).toHaveLength(3);
+    expect(within(hours).getByRole('cell', { name: '6 PM' })).toBeTruthy();
+    expect(within(page).getByRole('cell', { name: 'Counter' })).toBeTruthy();
+    expect(within(page).getByRole('cell', { name: 'Manual discount' })).toBeTruthy();
+  });
+
+  it('changes dates with the quick ranges and refuses a backwards range', async () => {
+    withReports().install();
+    renderApp();
+    const page = await openReports();
+    const today = businessDate(new Date());
+    fireEvent.click(within(page).getByRole('button', { name: 'Last 7 days' }));
+    await waitFor(() => {
+      expect(hub.calls.at(-1)?.url).toBe(
+        `/v1/reports/sales?from=${addDays(today, -6)}&to=${today}`,
+      );
+    });
+    fireEvent.change(within(page).getByLabelText('From'), {
+      target: { value: addDays(today, 1) },
+    });
+    expect(await within(page).findByRole('alert')).toHaveProperty(
+      'textContent',
+      'The start date must be on or before the end date.',
+    );
+  });
+
+  it('says so when nothing was sold', async () => {
+    withReports(0).install();
+    renderApp();
+    const page = await openReports();
+    expect(await within(page).findByText('No sent orders on these dates.')).toBeTruthy();
+  });
+
+  it('downloads a section as CSV through the hub, with the staff session', async () => {
+    const saved: string[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:report');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    withReports()
+      .on('GET', '/v1/reports/sales/product-mix.csv', {
+        status: 200,
+        body: 'Item,Size\r\nCombination,Large\r\n',
+      })
+      .install();
+    renderApp();
+    const page = await openReports();
+    await within(page).findByText('$113.35');
+    fireEvent.click(within(page).getByRole('button', { name: 'Download Product mix as CSV' }));
+    const today = businessDate(new Date());
+    await waitFor(() => {
+      expect(saved).toEqual([`product-mix-${today}-to-${today}.csv`]);
+    });
+    const call = hub.calls.find((c) => c.url.startsWith('/v1/reports/sales/product-mix.csv'));
+    expect(call?.headers['accept']).toBe('text/csv');
+    expect(call?.headers['x-device-token'] ?? call?.headers['authorization']).toBeTruthy();
+  });
+
+  it('counts the business day to 4 AM', () => {
+    expect(businessDate(new Date(2026, 10, 14, 1, 30))).toBe('2026-11-13');
+    expect(businessDate(new Date(2026, 10, 14, 4, 0))).toBe('2026-11-14');
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+  });
+});

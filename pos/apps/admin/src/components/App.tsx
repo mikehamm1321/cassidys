@@ -7,14 +7,21 @@ import { SignIn } from './SignIn';
 import { ChangesTab } from './ChangesTab';
 import { Editor } from './Editor';
 import { VersionsTab } from './VersionsTab';
+import { ReportsTab } from './ReportsTab';
 
-type Tab = 'editor' | 'changes' | 'versions';
+type Tab = 'editor' | 'changes' | 'versions' | 'reports';
 
-const TABS: { id: Tab; label: string }[] = [
+const MENU_TABS: { id: Tab; label: string }[] = [
   { id: 'editor', label: 'Editor' },
   { id: 'changes', label: 'Changes' },
   { id: 'versions', label: 'Versions' },
 ];
+/** Reports (M9-T07b) only for staff who may read them (managers, the owner). */
+function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
+  return principal.permissions.includes('REPORTS_VIEW')
+    ? [...MENU_TABS, { id: 'reports', label: 'Reports' }]
+    : MENU_TABS;
+}
 
 function sourceLabel(source: Source): string {
   switch (source.kind) {
@@ -142,8 +149,8 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
         </div>
       )}
 
-      <nav className="tabs" role="tablist" aria-label="Menu editor views">
-        {TABS.map((t) => (
+      <nav className="tabs" role="tablist" aria-label="Back office views">
+        {tabsFor(principal).map((t) => (
           <button
             key={t.id}
             type="button"
@@ -160,8 +167,10 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
       </nav>
 
       <main className="main">
-        {editor.loading && <p className="loading">Loading the menu from the hub…</p>}
-        {editor.loadError !== undefined && (
+        {tab !== 'reports' && editor.loading && (
+          <p className="loading">Loading the menu from the hub…</p>
+        )}
+        {tab !== 'reports' && editor.loadError !== undefined && (
           <div className="banner banner-error" role="alert">
             Could not load the menu: {editor.loadError}
             <button type="button" className="btn" onClick={editor.retryLoad}>
@@ -196,6 +205,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
           />
         )}
         {tab === 'versions' && <VersionsTab />}
+        {tab === 'reports' && <ReportsTab />}
       </main>
     </div>
   );

@@ -37,7 +37,9 @@ All money is integer cents in the data and plain dollars in CSV (`102.87`).
   `product-mix-2026-11-01-to-2026-11-30.csv`.
 - CSV is safe to open in Excel: a text cell that would start a formula (`=`, `+`, `@`,
   `-` before text) gets a leading apostrophe.
-- The admin app's Reports screen (M9-T07b) shows these and offers the downloads.
+- The admin app's **Reports** tab (M9-T07b, managers and the owner) shows these with quick
+  ranges (today, yesterday, last 7 days, this month) or any two dates, an hourly bar
+  chart of the open hours, and a Download CSV button on each section.
 
 ## Tested
 
