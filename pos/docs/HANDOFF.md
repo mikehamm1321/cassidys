@@ -8,7 +8,7 @@ access to this folder. Everything here is also in the repo; this page is the map
 software is self-reviewed in milestones/M5-acceptance.md. Shared ledger, collection,
 manager hand-in and captured-tip payout, immutable settlement and recovery passed
 the full gate and real-hub Edge22:59:09UTC. Dev migrations through0817 applied;
-resume M6 durable attempts/operations from the exact current state in PROGRESS.
+resume M6 hub gateway/reader ownership from the exact current state in PROGRESS.
 M6-T01/T02 foundation approved Q-37 and shipped d247dfd; browser
 cleanup corrected/live-verified832463e. Q-38 approved sandbox-only T03–T05; T03a1
 boundary shipped72520ae (payments93/full gate). Owner authorized Cassidy's sandbox;
@@ -20,7 +20,11 @@ receipts, retaining original-provider binding; then actual adapter and checkout.
 The inbox is not yet an authenticated webhook endpoint or polling worker. The restricted
 test SDK credential is saved in ignored .env.stripe-sandbox and verified against
 the known test location/reader; operation write permissions remain untested. Q-18/Q-35/Q-36/Q-37
-are answered.
+are answered. Reservations77e65cf, durable journal9b95c59 and sandbox SDK
+transport6484cd9 now passed independent reviews/full gates; latest database191,
+contracts53/payments110. Dev migrations0818/0819 applied and hub stopped. No actual
+sandbox payment mutation or checkout UI yet. Next gateway composes these pieces;
+research/known limitations are recorded in PAYMENTS_SPEC and PROGRESS.
 Actual provider/shop activation remains gated.
 
 ---
