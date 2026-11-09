@@ -43,9 +43,10 @@ synthetic verification is in M5-T10-verification.md. No payment provider is enab
 
 For cards, only Stripe Terminal/hosted payment flows handle card entry. Provider
 adapter calls and keys stay on the hub; only confirmed captured provider amounts
-can become payments/tip liabilities. This draft adds no Stripe SDK, API version,
-reader configuration, key or network call. Current official Stripe documentation
-must be checked when implementing that provider; no sandbox/live setup is assumed.
+can become payments/tip liabilities. T03a1 added the internal SDK boundary; the
+owner-authorized test sandbox and simulated reader are now provisioned (see
+runbooks/stripe-sandbox-setup.md). Durable integration and checkout remain planned;
+no live setup or completed payment-provider acceptance is implied.
 
 ## Driver settlement integration
 
@@ -133,6 +134,27 @@ as a fallback, and clear visible financial state on failed/denied reads. Permiss
 changes on an existing socket cannot disclose balances through its ID-only events.
 
 ## M6 provider contract and durable attempt lifecycle (planned)
+
+Owner requirement (2026-11-08): make a future processor change practical when rates
+or service improve. ADR-0003 defines the portability boundary. The current port
+and fake are the foundation, not proof that provider switching is implemented.
+Durable T03a2/T04 work must bind attempts, operations and observations to a provider,
+account and environment independently of the current default. Preserve the existing
+shared ledger's provider/source identity; keep provider-specific validation and SDK
+objects inside the adapter. The ledger consumes normalized confirmed money facts.
+Current confirmed-card deduplication uses account/reference only. Before another
+provider is supported, add a durable provider/environment namespace (with an
+additive migration and explicit compatibility for existing receipts); raw account
+IDs alone are not a cross-processor uniqueness guarantee. T03a2/T04 must establish
+that binding now rather than making future routing depend on a mutable default.
+
+Required regression evidence: changing the default leaves existing attempts bound
+to the old provider; delayed observations, refunds and reconciliation still route
+there; identical reference strings from different providers/accounts cannot collide;
+an unresolved attempt cannot be retried on the replacement provider; unsupported
+capabilities fail explicitly without silently changing capture or tip behavior.
+New attempts use the new configured binding only after its integration is verified.
+No second processor, live configuration or automatic rate routing is added now.
 
 The provider port is hub-only, with createCheckout, getStatus, capture, cancel,
 refund and reconcile (ADR-0003), plus separately keyed process for reader start

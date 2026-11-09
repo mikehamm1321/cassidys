@@ -7,7 +7,8 @@ belong in this file, chat, committed scripts or test logs.
 
 ## Current local state
 
-- PaymentProvider/FakeProvider committed;51 payment tests and full gate pass.
+- PaymentProvider/FakeProvider committed d247dfd; Stripe boundary72520ae passed
+  93 payment tests and full gate (24 checks/33 test tasks/boundaries18/18).
 - Stripe CLI1.55.8 installed only in ignored .agent-drafts/stripe-tools; no global
   installation or project agent hooks. Stripe SDK23.1.0 added to payments.
 - .env has neither STRIPE_RESTRICTED_KEY nor STRIPE_WEBHOOK_SECRET assignment.
@@ -17,21 +18,28 @@ belong in this file, chat, committed scripts or test logs.
 
 ## Provisioning checkpoint
 
-Claimable sandbox acct_1UZebDKDBegDFkri exists under a separate CLI profile in
-.agent-drafts/stripe-sandbox/config.toml. CLI used the repository-configured identity;
-no live account/settings were reused. Its private claim link and credential output
-are only in that ignored folder. The owner requested help opening the saved
-Claim Stripe Sandbox.url shortcut, and it was opened in the default browser.
-Owner claim/sign-in is pending, not a new permission request.
+2026-11-08 owner created and authorized **Cassidy's POS Development**. The isolated
+CLI profile `.agent-drafts/stripe-sandbox/config.toml`, project `cassidys-pos-dev`,
+now selects account **acct_1UZgcoRoci4wCXcW**, verified by whoami in **test** mode.
+Created Terminal location **tml_Gu3bYg5TtdVa6V** using Stripe's synthetic example
+address, then reader **tmr_Gu3bdw2C9lpuCV** with registration code simulated-wpe.
+Responses verified livemode=false, matching location, simulated_wisepos_e and
+reader status online. No charge/refund has been attempted. This verifies resource
+setup, not adapter/checkout acceptance.
 
-The temporary restricted key uses Stripe's rkcs_test prefix. Its Terminal-location
-request was rejected because unclaimed sandbox keys lack access to that endpoint;
-no Terminal location or reader was created. Do not broaden permissions or claim
-actual contract acceptance. whoami also requests a separate Business Network
-Profile Read permission which is unnecessary just to test our Terminal integration.
-After ownership is claimed, authenticate the isolated CLI profile and obtain the
-appropriate restricted sandbox access; no key/password should be pasted into chat.
-Reuse saved setup-intent.json keys on retry rather than duplicating setup resources.
+Saved account-bound idempotency keys in ignored cassidys-setup-intent.json and
+nonsecret identities in sandbox-manifest.json in the same private folder. Reuse
+these resources; do not recreate them on resume. CLI authentication succeeded,
+but its config contains no standard restricted test key for the SDK. Provisioning
+a least-privilege hub credential remains necessary before actual adapter tests;
+never request keys/passwords in chat or substitute unrelated account credentials.
+
+Historical setup: the initial anonymous sandbox acct_1UZebDKDBegDFkri had a
+temporary rkcs_test key without Terminal access. Its claim was never confirmed;
+no location/reader was created there. Login initially selected HeyReceipt sandbox,
+which was not used for resource creation. Owner added Cassidy's through the
+authorization page's Add another account, and reauthorization completed. No live
+mode switch was used. Private authorization/claim outputs remain ignored.
 
 ## Approved setup sequence
 
@@ -114,4 +122,5 @@ do not support offline acceptance; preserve ADR-0009's cash-only fallback. See
 No live keys, real charges/refunds, hardware purchase, customer import, shop
 deployment or new tip/pricing policy is included. Q-37 approved the test foundation;
 Q-38 approved isolated sandbox creation/configuration and T03–T05 integration.
-The remaining claim/sign-in step is an authentication dependency, not another gate.
+Owner sign-in and sandbox selection are complete; restricted hub-key setup is an
+authentication/configuration dependency within Q-38, not another approval gate.

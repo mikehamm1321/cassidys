@@ -13,6 +13,27 @@ The owner chose Stripe as the card processor on 2026-11-06 after comparing Strip
 - All payment logic sits behind a `PaymentProvider` interface in `packages/payments` (`createCheckout`, `getStatus`, `capture`, `cancel`, `refund`, `reconcile`, later `savePaymentMethod`). `StripeTerminalProvider` is the first implementation; `FakeProvider` is used in tests. Only `packages/payments` may import the Stripe SDK.
 - Restricted API keys (`rk_`) live only on the hub.
 
+### Processor portability (owner reaffirmed 2026-11-08)
+
+The owner explicitly requires the ability to change processors for better rates.
+Keep pricing, orders, cash, tips and the shared ledger independent of Stripe. The
+hub selects a configured adapter; provider SDK types, status strings and reader
+protocols stay inside that adapter. Provider references are opaque outside it.
+
+Each durable attempt and financial source must retain its original provider,
+account and environment binding. Changing the default affects new attempts only;
+capture, cancellation, refunds and reconciliation of earlier payments continue
+through their original binding. Never retry an uncertain charge on a new processor.
+Keep old bindings available for outstanding work and history; do not rewrite them
+on cutover. Test these rules in the durable integration before checkout ships.
+
+An additional adapter must pass the common payment contract and declare unsupported
+capabilities explicitly. Switching is an integration/configuration change, not a
+rewrite of ordering or accounting. Readers, provider onboarding and saved payment
+methods may need replacement or migration; compatibility is not promised. Stripe
+remains the only authorized initial card integration. A future provider selection
+and shop cutover still need the applicable payment/live-operation approvals.
+
 ## Alternatives considered
 - **Square Terminal API:** comparable pattern, higher per-swipe fee (15¢), stronger pull toward Square's own ecosystem. Rejected.
 - **Helcim or an independent processor with PAX/Dejavoo terminals via middleware:** potentially cheaper at volume, but weaker developer tooling and harder testing. Kept as a possible later adapter; the interface exists for that reason.

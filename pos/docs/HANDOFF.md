@@ -10,8 +10,13 @@ manager hand-in and captured-tip payout, immutable settlement and recovery passe
 the full gate and real-hub Edge22:59:09UTC. Dev migrations through0815 applied;
 normal loc_main hub restored after the synthetic run. Resume M6 remaining specs
 from PROGRESS. M6-T01/T02 foundation approved Q-37 and shipped d247dfd; browser
-cleanup corrected/live-verified832463e. Runbook stripe-sandbox-setup.md records the
-next concrete Q-38 provider setup gate. Q-18/Q-35/Q-36/Q-37 are answered.
+cleanup corrected/live-verified832463e. Q-38 approved sandbox-only T03–T05; T03a1
+boundary shipped72520ae (payments93/full gate). Owner authorized Cassidy's sandbox;
+test location and online simulated reader now exist. Runbook stripe-sandbox-setup.md
+records their identities; reuse them. Resume T03a2/T04 durable operations/inbox,
+including original-provider binding for future processor switches. A restricted
+SDK credential is still needed before actual adapter tests. Q-18/Q-35/Q-36/Q-37
+are answered.
 Actual provider/shop activation remains gated.
 
 ---

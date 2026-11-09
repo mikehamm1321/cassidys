@@ -119,6 +119,14 @@ sandbox adapter, live keys and shop rollout are not included in this request.
 
 ## Q-38 — Isolated Stripe sandbox setup and integration (approved)
 
+2026-11-08 owner additionally reaffirmed processor portability: "make sure that it
+is easy to switch credit card processors if we decide to later on, if someone has
+a better rate." This reinforces ADR-0003, not a request to activate another
+processor now. Keep a provider-neutral port/ledger and original-provider routing
+for historical payments, refunds and unresolved attempts; acceptance requirements
+are recorded in PAYMENTS_SPEC.md. No further owner decision is needed for this
+architecture requirement.
+
 2026-11-08 owner selected "Approve a new isolated sandbox" for the explicit
 request to create a Stripe test sandbox/simulated reader and implement/test
 M6-T03–T05 there. Proceed with this sandbox-only scope and commits without
@@ -131,8 +139,9 @@ owner-controlled sandbox if available; otherwise use Stripe's documented anonymo
 sandbox provisioning and record its ownership/claim path. Never request keys in chat.
 
 Concrete plan, local inventory, dependency/permission boundaries and acceptance
-checks: runbooks/stripe-sandbox-setup.md. No Stripe CLI, SDK or sandbox credentials
-are currently configured in this project. Q-37 foundation shipped d247dfd; that
+checks: runbooks/stripe-sandbox-setup.md. At proposal time no Stripe CLI, SDK or
+sandbox credentials were configured; current setup evidence is in that runbook
+and PROGRESS. Q-37 foundation shipped d247dfd; that
 approval explicitly did not create/connect an account. This is the new provider
 configuration gate in BLUEPRINT §16.3, not a repeat foundation/cash approval. Live
 keys, shop operations, spending, actual hardware and new pricing/tip policy remain
