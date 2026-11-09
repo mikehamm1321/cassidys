@@ -40,6 +40,8 @@ export const PermissionSchema = z.enum([
   'CARD_COLLECT',
   /** See card payments that need a manager (M6-T10a; read-only). */
   'PAYMENT_REVIEW',
+  /** See everyone's time clock, fix punches with a reason, export payroll (M9-T08). */
+  'TIME_MANAGE',
 ]);
 export type Permission = z.infer<typeof PermissionSchema>;
 export const ALL_PERMISSIONS: readonly Permission[] = PermissionSchema.options;

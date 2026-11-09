@@ -290,6 +290,51 @@ export class AuthService {
 
   async login(device: DeviceRow, request: PinLoginRequest): Promise<PinLoginResponse> {
     const { store, clock, idGen, locationId, policy } = this.deps;
+    const matched = await this.identify(device, request);
+    const now = clock.now();
+    await store.touchDevice(device.id, now);
+    const token = newToken();
+    const sessionId = idGen.next();
+    const expiresAt = plusSeconds(now, policy.maxSeconds);
+    await store.createSession({
+      id: sessionId,
+      locationId,
+      employeeId: matched.id,
+      deviceId: device.id,
+      tokenHash: tokenHash(token),
+      now,
+      expiresAt,
+      idleTimeoutSeconds: policy.idleSeconds,
+    });
+    return {
+      token,
+      session: {
+        id: sessionId,
+        employee: summary(matched),
+        permissions: await this.permissionsFor(matched.roleId),
+        deviceId: device.id,
+        issuedAt: now.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+        idleTimeoutSeconds: policy.idleSeconds,
+      },
+    };
+  }
+
+  /**
+   * Who this PIN belongs to, with the same lockouts as sign-in (device and employee
+   * failure counts): used by sign-in and by time clock punches (M9-T08b), which identify
+   * the employee without starting a session.
+   *
+   * `clearDeviceFailures: false` (the time clock) leaves the terminal's wrong-PIN count as
+   * it is on success: otherwise anyone could guess four PINs, check their own time clock
+   * (which leaves no trace) to reset the count, and guess again.
+   */
+  async identify(
+    device: DeviceRow,
+    request: PinLoginRequest,
+    opts: { clearDeviceFailures: boolean } = { clearDeviceFailures: true },
+  ): Promise<EmployeeRow> {
+    const { store, clock, idGen, locationId, policy } = this.deps;
     const now = clock.now();
     if (isLocked(device.lockedUntil, now))
       throw lockedError('DEVICE_LOCKED', device.lockedUntil, now);
@@ -331,34 +376,9 @@ export class AuthService {
       throw lockedError('EMPLOYEE_LOCKED', matched.lockedUntil, now);
     }
 
-    await store.clearDevicePinFailures(device.id);
+    if (opts.clearDeviceFailures) await store.clearDevicePinFailures(device.id);
     await store.clearEmployeePinFailures(matched.id, now);
-    await store.touchDevice(device.id, now);
-    const token = newToken();
-    const sessionId = idGen.next();
-    const expiresAt = plusSeconds(now, policy.maxSeconds);
-    await store.createSession({
-      id: sessionId,
-      locationId,
-      employeeId: matched.id,
-      deviceId: device.id,
-      tokenHash: tokenHash(token),
-      now,
-      expiresAt,
-      idleTimeoutSeconds: policy.idleSeconds,
-    });
-    return {
-      token,
-      session: {
-        id: sessionId,
-        employee: summary(matched),
-        permissions: await this.permissionsFor(matched.roleId),
-        deviceId: device.id,
-        issuedAt: now.toISOString(),
-        expiresAt: expiresAt.toISOString(),
-        idleTimeoutSeconds: policy.idleSeconds,
-      },
-    };
+    return matched;
   }
 
   /** Resolve a bearer token to a live session, sliding the idle window. */

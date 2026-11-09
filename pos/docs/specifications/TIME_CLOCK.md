@@ -8,7 +8,7 @@ confirmed with the owner and the payroll provider.
 | Slice | What | Status |
 |---|---|---|
 | M9-T08a | Rules: worked time, overtime, seventh day, meal checks (`packages/domain/src/labor/rules.ts`) | done |
-| M9-T08b | Shifts and breaks on the hub; punch with a PIN | in progress |
+| M9-T08b | Shifts and breaks on the hub; punch with a PIN | done |
 | M9-T08c | Manager view, edits with a reason (audited), payroll CSV | next |
 | M9-T08d | POS: clock in/out and breaks from the sign-in screen | next |
 
@@ -37,6 +37,26 @@ calculation. A missed, late or short meal usually means a premium of one hour's 
 
 A summary over a range that cuts a workweek is flagged **PARTIAL_WEEK**, because its
 weekly overtime and seventh day may be missing. Reports ask for whole workweeks.
+
+## Punching (M9-T08b)
+
+`POST /v1/time-clock/status` and `POST /v1/time-clock/punch` on a paired terminal take the
+employee's PIN (and the name tapped, if any) and never start a POS session. A punch names
+what it does (`CLOCK_IN`, `CLOCK_OUT`, `MEAL_START`, `REST_START`, `BREAK_END`), so a
+retried request can only be refused with a clear message (409 with what to do), never
+punch twice. Clocking out on a break ends the break at the same moment. One open shift per
+employee and one open break per shift are enforced by the database as well as the
+transaction that locks the open shift.
+
+The PIN goes through sign-in's own checks (`AuthService.identify`): the same terminal
+and employee lockouts. Unlike sign-in, a correct PIN at the time clock never resets the
+terminal's wrong-PIN count (security review: otherwise four guesses, a free status check
+of your own, and four more, without a trace).
+
+Follow-ups from that review: a lockout or a deactivated account can stop someone clocking
+out (the manager fix in M9-T08c covers it); sign-in itself still resets the count on a
+correct PIN and has no rate limit, and a burst of parallel guesses can pass the lockout.
+Both predate the time clock and belong to M10-T02.
 
 ## Review
 

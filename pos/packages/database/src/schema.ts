@@ -427,6 +427,37 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  /** M9-T08b: one row per shift; at most one open shift per employee. */
+  time_entries: {
+    id: string;
+    location_id: string;
+    employee_id: string;
+    clock_in_at: Timestamp;
+    clock_out_at: Timestamp | null;
+    clock_in_device_id: string | null;
+    clock_out_device_id: string | null;
+    revision: Generated<number>;
+    created_at: Timestamp;
+    updated_at: Timestamp;
+  };
+  /** M9-T08b: breaks within a shift (MEAL unpaid, REST paid); at most one open. */
+  time_breaks: {
+    id: string;
+    entry_id: string;
+    kind: 'MEAL' | 'REST';
+    start_at: Timestamp;
+    end_at: Timestamp | null;
+  };
+  /** M9-T08c: every manager edit of a shift, with the reason and before/after. */
+  time_entry_edits: {
+    id: string;
+    entry_id: string;
+    edited_by: string;
+    reason: string;
+    before: unknown;
+    after: unknown;
+    created_at: Timestamp;
+  };
   /** M7-T03b: one row per AI phone order (key, agent id, request hash, caller). */
   ai_order_requests: {
     order_id: string;

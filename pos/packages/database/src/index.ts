@@ -40,3 +40,4 @@ export * from './accounting/checkout-gateway';
 export { PaymentAttemptStore, PaymentAttemptError } from './accounting/payment-attempts';
 export { CheckoutRecoveryError } from './accounting/checkout-recovery';
 export * from './reports/sales';
+export * from './staff/time-clock';

@@ -254,7 +254,7 @@
   - [x] M9-T07b — Admin Reports screen (date range, the four sections, CSV downloads)
 - [~] M9-T08 — Time clock: clock in/out, breaks, edits with manager approval, overtime flags (CA rules per Q-25)
   - [x] M9-T08a — Rules: worked time, daily/weekly/seventh-day overtime, meal checks (docs/specifications/TIME_CLOCK.md)
-  - [ ] M9-T08b — Shifts and breaks on the hub, punch with a PIN
+  - [x] M9-T08b — Shifts and breaks on the hub, punch with a PIN
   - [ ] M9-T08c — Manager view, edits with a reason, payroll CSV
   - [ ] M9-T08d — POS clock in/out and breaks
 - [ ] M9-T09 — Labor % report and basic schedule view
@@ -262,7 +262,7 @@
 
 ### M10 — Reliability, security and production hardening
 - [ ] M10-T01 — `THREAT_MODEL.md` + fixes
-- [ ] M10-T02 — Security review: auth, permissions, API keys, dependency audit, secret scan, pen-test of role escalation
+- [ ] M10-T02 — Security review: auth, permissions, API keys, dependency audit, secret scan, pen-test of role escalation (known: PIN sign-in resets the terminal's failure count on any correct PIN and has no rate limit; parallel guesses can pass the lockout — M9-T08b review)
 - [ ] M10-T03 — Hub installer (service, Postgres, migrations, certs), upgrade + rollback scripts
 - [ ] M10-T04 — Backups: 5-min local WAL/incremental + nightly encrypted cloud copy; restore drill
 - [ ] M10-T05 — Fault-injection suite: internet loss, hub restart mid-submit, printer pull, Stripe timeout, duplicate webhooks, clock/DST
@@ -301,6 +301,7 @@
 - M9-T07a: sales reports API. Product mix, discounts, hourly (by the hour each order was sent, shop time zone) and channels, with totals; CSV per section with a spreadsheet-formula guard. Counted: sent, not cancelled orders by business date; net is before tax and fees. Hand-computed pg test on real API orders; 6 of 7 planted bugs caught (the survivor is a defensive filter with no test case). Next: M9-T07b admin screen.
 - M9-T07b: admin Reports tab (managers and the owner only): quick ranges (today, yesterday, last 7 days, this month) or two dates by business day (to 4 AM), totals with average ticket, product mix with share, an hourly bar chart (open hours only, values on hover, same numbers in a table), channels and discounts, a CSV download per section through the hub with the staff session. Checked on the dev data at 1024×768.
 - M9-T08a: time clock rules (California defaults, Q-25): workday = business day (4 AM), daily OT/DT, weekly OT on regular hours only, seventh day, meal checks over the whole workday with exact times. Independent review found six real defects (a crash on a meal never ended, lunch clock-outs hiding meal violations, rounding hiding short/late meals, total drift, split meals, silent partial weeks); all fixed with tests; 12 of 12 planted bugs caught. Inventory (M9-T01–T06) paused on Q-13 (follow-up logged with a recommendation).
+- M9-T08b: time clock on the hub: shifts and breaks (one open shift and one open break, enforced twice), PIN punches on a paired terminal without a POS session, through sign-in's own lockout checks (AuthService.identify, refactor reviewed as behaviour-identical). Independent security review: a correct PIN at the time clock no longer resets the terminal's wrong-PIN count (the free status check made a trace-free reset); two clock-ins at once answer 409, not 500. For M10-T02: sign-in still resets the count on success, no rate limit, parallel bursts can pass the lockout (all pre-existing). Next: M9-T08c manager view, edits, payroll CSV.
 - M7-T10: test-call harness. 110 scripted phone calls on the real menu (common orders, toppings, halves/thirds/quarters, sides, mixed, changes mid-call, ambiguous, coupons/delivery/price tricks), each with a hand-written kitchen ticket or the clarification/refusal it must get; 110/110 correct, 0 silent wrong. Nine planted bugs all caught; one weak scenario (equal-priced halves) strengthened. Owner asked for tests that use the screens like a person: browser tap-through tests and a hands-on bug hunt are next.
 
 ### 2026-11-09 — POS layout rework from SP-1 (owner present)
