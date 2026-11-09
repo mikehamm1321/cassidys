@@ -104,4 +104,49 @@ describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () =>
     expect(stats).toEqual({ pending: 0, dead: 0, locked: 0 });
     client.close();
   });
+
+  // Risk R-09 (playbook MG-09): a second hub process on the same database (a restart that
+  // left the old one running) takes the pump over; the old one stops sending events.
+  it('lets the newest hub process send events; the older one stops', async () => {
+    const newer = buildApp({
+      config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'loc_pump' }),
+      db,
+      clock: systemClock,
+      outbox: { pollMs: 50 },
+    });
+    await newer.ready();
+    try {
+      const sentByOld: unknown[] = [];
+      const sentByNew: unknown[] = [];
+      const oldPublish = app.realtime.publish.bind(app.realtime);
+      const newPublish = newer.realtime.publish.bind(newer.realtime);
+      app.realtime.publish = (...args) => {
+        sentByOld.push(args);
+        return oldPublish(...args);
+      };
+      newer.realtime.publish = (...args) => {
+        sentByNew.push(args);
+        return newPublish(...args);
+      };
+      // The old process notices on its next lease check (at most 2 seconds).
+      await new Promise((r) => setTimeout(r, 2300));
+      for (let i = 0; i < 5; i++)
+        await OutboxQueue.enqueue(db, {
+          id: systemIdGen.next(),
+          locationId,
+          topic: ORDERS,
+          eventType: 'OrderSubmitted',
+          payload: { i },
+        });
+      app.outboxPump?.poke();
+      newer.outboxPump?.poke();
+      const start = Date.now();
+      while (sentByNew.length < 5 && Date.now() - start < 3000)
+        await new Promise((r) => setTimeout(r, 20));
+      expect(sentByNew).toHaveLength(5);
+      expect(sentByOld).toHaveLength(0);
+    } finally {
+      await newer.close();
+    }
+  });
 });

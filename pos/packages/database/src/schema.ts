@@ -427,6 +427,13 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  /** R-09: one hub process at a time runs a hub-wide job; the newest takes over. */
+  hub_leases: {
+    name: string;
+    holder: string;
+    expires_at: Timestamp;
+    taken_at: Timestamp;
+  };
   /** M9-T09: hourly pay rates as history; the newest entry for a date wins. */
   employee_pay_rates: {
     id: string;

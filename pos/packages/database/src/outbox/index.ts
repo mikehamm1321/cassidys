@@ -14,3 +14,4 @@ export {
   type OutboxWorkerOptions,
   type BackoffPolicy,
 } from './worker';
+export { HubLease } from './lease';

@@ -10,6 +10,7 @@ import { createDb, type Db } from '../src/db';
 import { resetAndMigrate } from '../src/migrate';
 import { OutboxQueue } from '../src/outbox/queue';
 import { OutboxWorker } from '../src/outbox/worker';
+import { HubLease } from '../src/outbox/lease';
 import type { OutboxEvent } from '../src/outbox/queue';
 
 const baseUrl = testDatabaseBaseUrl();
@@ -275,5 +276,45 @@ describe.skipIf(baseUrl === undefined)('outbox queue + worker (M1-T10)', () => {
     expect(handled).toHaveLength(2);
     await w.stop();
     await loop;
+  });
+
+  // Risk R-09 (playbook MG-09): one hub process pumps at a time; the newest takes over.
+  describe('hub lease (R-09)', () => {
+    beforeEach(async () => {
+      await db.deleteFrom('hub_leases').execute();
+    });
+
+    it('lets the newest process take over; the older one stops until the lease expires', async () => {
+      const old = new HubLease(db, 'outbox-pump', 'old', clock, 30_000);
+      const fresh = new HubLease(db, 'outbox-pump', 'new', clock, 30_000);
+      await old.takeOver();
+      expect(await old.holds()).toBe(true);
+      await fresh.takeOver(); // a hub starting while a stale one still runs
+      expect(await fresh.holds()).toBe(true);
+      expect(await old.holds()).toBe(false);
+      // The holder renews as it goes, so the old one stays out.
+      clock.advance(20_000);
+      expect(await fresh.holds()).toBe(true);
+      clock.advance(20_000);
+      expect(await old.holds()).toBe(false);
+      // The new one dies (stops renewing): after the lease runs out the old one resumes.
+      clock.advance(31_000);
+      expect(await old.holds()).toBe(true);
+      expect(await fresh.holds()).toBe(false);
+    });
+
+    it('a worker that does not hold the lease claims nothing', async () => {
+      await enqueue();
+      const seen: string[] = [];
+      const lease = new HubLease(db, 'outbox-pump', 'stale', clock);
+      await new HubLease(db, 'outbox-pump', 'live', clock).takeOver();
+      const stale = worker('stale', (e) => void seen.push(e.id), { gate: () => lease.holds() });
+      expect(await stale.runOnce()).toBe(0);
+      expect(seen).toEqual([]);
+      const live = new HubLease(db, 'outbox-pump', 'live', clock);
+      const mine = worker('live', (e) => void seen.push(e.id), { gate: () => live.holds() });
+      expect(await mine.runOnce()).toBe(1);
+      expect(seen).toHaveLength(1);
+    });
   });
 });

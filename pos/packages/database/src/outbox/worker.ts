@@ -16,6 +16,11 @@ export interface OutboxWorkerOptions {
   backoff?: BackoffPolicy;
   /** Called on handler failures and dead letters. Defaults to console.error. */
   onError?: (info: { event: OutboxEvent; error: unknown; outcome: 'retry' | 'dead' }) => void;
+  /**
+   * Checked before each claim: false means another process runs this job (risk R-09, a
+   * HubLease), so this one claims nothing and waits.
+   */
+  gate?: () => Promise<boolean>;
 }
 
 export interface BackoffPolicy {
@@ -44,6 +49,7 @@ export class OutboxWorker {
   private readonly pollMs: number;
   private readonly batchSize: number;
   private readonly lockTimeoutMs: number;
+  private readonly gate: (() => Promise<boolean>) | undefined;
   private readonly maxAttempts: number;
   private readonly backoff: BackoffPolicy;
   private readonly onError: NonNullable<OutboxWorkerOptions['onError']>;
@@ -59,6 +65,7 @@ export class OutboxWorker {
     this.pollMs = options.pollMs ?? 250;
     this.batchSize = options.batchSize ?? 50;
     this.lockTimeoutMs = options.lockTimeoutMs ?? 60_000;
+    this.gate = options.gate;
     this.maxAttempts = options.maxAttempts ?? 10;
     this.backoff = options.backoff ?? DEFAULT_BACKOFF;
     this.onError =
@@ -84,6 +91,7 @@ export class OutboxWorker {
 
   /** Claim and process one batch. Returns how many events were claimed. */
   async runOnce(): Promise<number> {
+    if (this.gate !== undefined && !(await this.gate())) return 0;
     const now = this.clock.now();
     const batch = await this.queue.claimBatch({
       workerId: this.workerId,

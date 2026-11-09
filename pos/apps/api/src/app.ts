@@ -4,6 +4,7 @@ import {
   CustomerStore,
   PgGeocodeCache,
   OrderStore,
+  HubLease,
   OutboxQueue,
   OutboxWorker,
   IntegrationKeyStore,
@@ -119,13 +120,43 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // outbox rows in its transaction; this pump publishes them to connected screens after
   // commit. Topics that are not realtime topics are left for the worker service.
   const outbox = deps.db === undefined ? undefined : new OutboxQueue(deps.db);
+  // R-09: one hub process pumps at a time. A starting hub takes the lease over (an older
+  // process may be a stale one left running); the older one waits, and resumes only if the
+  // newer one stops renewing.
+  const pumpId = `api-${idGen.next()}`;
+  const pumpLease =
+    deps.db === undefined ? undefined : new HubLease(deps.db, 'outbox-pump', pumpId, clock);
+  let leaseCheckedAt = 0;
+  let holdsLease = false;
+  let leaseFailed = false;
+  const pumpGate = async (): Promise<boolean> => {
+    if (pumpLease === undefined) return true;
+    const t = Date.now();
+    if (t - leaseCheckedAt >= 2000) {
+      leaseCheckedAt = t;
+      const was = holdsLease;
+      // A lease that cannot be read (a hub started before its migration) must not stop
+      // screen updates: pump, and say why once.
+      holdsLease = await pumpLease.holds().catch((error: unknown) => {
+        if (!leaseFailed) app.log.error({ err: error }, 'pump lease unreadable; pumping anyway');
+        leaseFailed = true;
+        return true;
+      });
+      if (was && !holdsLease)
+        app.log.warn(
+          'Another hub process now sends screen updates and timed orders; this one waits',
+        );
+    }
+    return holdsLease;
+  };
   const outboxPump =
     outbox === undefined || deps.outbox?.enabled === false
       ? undefined
       : new OutboxWorker({
           queue: outbox,
           clock,
-          workerId: `api-${idGen.next()}`,
+          workerId: pumpId,
+          gate: pumpGate,
           pollMs: deps.outbox?.pollMs ?? 250,
           onError: ({ event, error, outcome }) => {
             app.log.error({ err: error, eventId: event.id, topic: event.topic, outcome }, 'outbox');
@@ -294,7 +325,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   // Resolve location and restore pre-T10 schedules before any scheduled job can run.
   app.addHook('onReady', (done) => {
-    void outboxPump?.start();
+    if (outboxPump !== undefined)
+      void (pumpLease?.takeOver() ?? Promise.resolve())
+        .catch((error: unknown) => {
+          app.log.error({ err: error }, 'could not take the pump lease');
+        })
+        .then(() => outboxPump.start());
     void recovery?.start();
     done();
   });

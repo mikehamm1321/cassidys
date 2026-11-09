@@ -333,3 +333,34 @@ Commits 0e78dac, b796523, 09d2874, b1d4952.
 - None this stretch: the crust change and the export were each a few files in sequence,
   with the browser and the dev hub as exclusive resources. M9-T10 (accounting export)
   carries money weight, so it gets an independent read-only review before it ships.
+
+# Review 10 — after M9-T10, the numbering fix, M9-T09, the M10 audit and R-01 to R-05
+
+Commits fd093c2, 4f4f77e, 53cd9b6, 1f42026, 17410b6.
+
+## What worked (keep)
+
+- **Independent review on everything with money, privacy or order-state weight.** Four
+  reviews this stretch; each found something real that tests had not: past journal days
+  being rewritten (a design flaw, not a bug), continuous numbering hiding every order,
+  managers able to infer pay, and a type-only change tripping the past-time check.
+- **Reader agents for a wide, read-only audit.** Four mid-size-model readers mapped all 152
+  playbook IDs in parallel; the lead confirmed the top claims in the code before acting.
+  Asking each reader to save its own table to the scratchpad avoided retyping 150 rows.
+- **Red first, then a planted bug.** Every risk fix had a failing test before the code; two
+  planted bugs survived and each pointed at a weak test (a single-rate fixture, a
+  migration-seeded role tested through the domain list).
+
+## Waste observed and corrections
+
+| Observation | Cost | Correction |
+|---|---|---|
+| Inline `node -e` with template literals broke three more times (`$0` and backticks expanded by the shell) | three repair edits | No exceptions: any edit containing a backtick, `$` or a regex goes through the Edit tool or a script written with Write |
+| `ship` refused again on lint in work in progress for the next task (review 9's lesson, not followed) | one gate rerun | Before every ship, run `check-pkg` on each package with any uncommitted change (the loop now used is the habit) |
+| A test that moved the clock forward raced the app's own scheduler in the full gate (passed alone) | one gate rerun | Tests that advance time past a scheduled fire run in an app with `outbox: { enabled: false }` |
+| A planted bug in the domain role list "survived" because the database roles come from migrations | none (found the real guard) | Plant the bug where the behaviour is enforced (the migration), and keep the cross-check test for the copy |
+
+## Agent handoffs (per agent-team-ops)
+
+- Readers (mid-size model, read-only) for the audit; reviewers (strong model, read-only)
+  for money, privacy and state. No code workers: each fix touched shared files in order.
