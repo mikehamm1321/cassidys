@@ -34,7 +34,7 @@
 | Q-25 | Labor | Number of employees, current time clock/payroll provider, break tracking needs | Basic time clock; payroll export CSV | M9-T08 | Partly answered | 2026-11-09 owner chat, on the California time clock defaults and a manager fixing their own shift (logged under their name): "Yes that is fine." Both stay as built (specifications/TIME_CLOCK.md). Still open for M9-T09: pay rates for labor %. |
 | Q-26 | Menu | Prices for: heart-shaped pizza (Large only), a slice, pan specialty pizzas (likely specialty + pan add-on), fried mushrooms S/L, fries S/L, bottled water, large/to-go soda, coffee, apple juice, milk, sides (ranch, pizza sauce, jalapeños, chips, BBQ sauce, anchovies), extra ranch, salad bar single/all-you-can-eat, merchandise | Item absent from the published menu until priced | M2-T17 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §14 |
 | Q-27 | Menu | Store hours per day (the menu document has none) | Placeholder hours until answered; never shown as real | M2-T17, M3-T06 | Open | |
-| Q-28 | Menu | Sandwich upcharges (cheese choices, extras) and the Pizza Sandwich build | Sandwiches at 9.89 with free options; Pizza Sandwich inactive until confirmed | M2-T17 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §7 |
+| Q-28 | Menu | Sandwich upcharges (cheese choices, extras) and the Pizza Sandwich build | Sandwiches at 9.89 with free options. Pizza Sandwich build answered 2026-11-09 (up to three toppings; forced side and cheese on sandwiches); topping charges and sauce in Q-51 | M2-T17 | Partly answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §7 |
 | Q-29 | Beer & wine | Tap, bottle and house-wine prices; ID check flow at the counter | Not on the published menu until priced; AI agent never sells alcohol | M2-T17, M3-T07 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §9 |
 | Q-32 | Combos & deals | The menu document lists no combos or deals (family deal, pizza + wings + 2-liter, lunch special). Are there any? Items, sizes, price, days and hours, and whether the counter should offer them automatically when a cart qualifies | No combos published; the combo builder (M3-T09) waits for the first real deal | M3-T09 | Open | 2026-11-07 |
 | Q-31 | Split pricing | A topping added to both halves separately (left pepperoni + right pepperoni) prices as two half toppings (1.55 + 1.55 = 3.10 at Large, same as a whole topping); but a half topping on one half only is a flat half price (1.55) while the other half's specialty covers its own toppings. Confirm this matches how you charge; also whether a topping on 2 of 3 thirds is 2/3 or the flat half price | Flat-half rule as configured (ADR-0011); thirds/quarters portions priced by fraction | M3-T08, H-MONEY-POLICY | Open | 2026-11-07, builder card |
@@ -112,6 +112,28 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   feed it the product-mix CSV (or whatever format it imports; tell us what it is: a
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
+
+## Q-51 — Chicken Pesto pizza and its bacon choice; Pizza Sandwich details (open)
+
+Added 2026-11-09 (your message: pizza sandwiches, and forced modifiers for the Chicken Pesto
+pizza's bacon and the sandwiches' side and cheese).
+
+Done now: the **Pizza Sandwich** is on the menu at 9.89 with up to three pizza toppings,
+chips or a side salad (forced), extra or no cheese, and a dressing. The other sandwiches ask
+**chips or salad** and **American, Swiss or no cheese** every time (forced, nothing picked in
+advance); extra cheese moved to the extras. Managers and the owner can make any group forced
+in the admin (Menu → Modifier groups → "Forced: the cashier must pick").
+
+1. **Chicken Pesto pizza.** It is not on the menu you sent on 2026-11-07 (the closest are
+   Chicken Delight and Pesto Lovers Delight). What is on it, and its price per size? And the
+   bacon choice: is it "with bacon / no bacon" (must answer), or something else?
+2. **Pizza Sandwich toppings.** Default now: the three toppings are included in the 9.89
+   and nothing more is charged. Is that right, or do toppings cost extra?
+3. **Pizza Sandwich sauce.** Default now: pizza sauce and mozzarella come on it, with no
+   sauce choice. Should the cashier be able to change the sauce?
+
+**Recommendation:** send the Chicken Pesto recipe and prices (a photo of the SP-1 screen or
+the menu is enough); I will add it with the forced bacon choice.
 
 ## Q-50 — Wall tickets for orders taken ahead: which orders, and how many copies? (answered 2026-11-09)
 

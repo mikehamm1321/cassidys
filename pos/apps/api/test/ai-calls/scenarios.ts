@@ -524,9 +524,15 @@ function sides(): Scenario[] {
     ),
     s(
       'turkey',
-      'Turkey sandwich, Italian dressing.',
-      one('sandwich_turkey', { modifiers: [{ modifierId: 'italian_dressing' }] }),
-      'Turkey Sandwich: Italian',
+      'Turkey sandwich with a side salad, Italian dressing, no cheese.',
+      one('sandwich_turkey', {
+        modifiers: [
+          { modifierId: 'side_salad' },
+          { modifierId: 'italian_dressing' },
+          { modifierId: 'sw_no_cheese' },
+        ],
+      }),
+      'Turkey Sandwich: Italian, No cheese, Side green salad',
     ),
     s(
       'two-liter',
@@ -591,9 +597,16 @@ function mixed(): Scenario[] {
     order(
       'sandwiches',
       'mixed',
-      'Ham sandwich and a salami sandwich, both with chips.',
-      [one('sandwich_ham'), one('sandwich_salami')],
-      ['Ham Sandwich', 'Salami Sandwich'],
+      'Ham sandwich with American and a salami sandwich with Swiss, both with chips.',
+      [
+        one('sandwich_ham', {
+          modifiers: [{ modifierId: 'side_chips' }, { modifierId: 'sw_american' }],
+        }),
+        one('sandwich_salami', {
+          modifiers: [{ modifierId: 'side_chips' }, { modifierId: 'sw_swiss' }],
+        }),
+      ],
+      ['Ham Sandwich: American cheese, Chips', 'Salami Sandwich: Chips, Swiss cheese'],
       2 * 989,
     ),
     order(
@@ -742,6 +755,21 @@ function ambiguous(): Scenario[] {
       code: 'REQUIRED_GROUP_MISSING',
       offers: 'coke',
     }),
+    // Owner, 2026-11-09: a sandwich's side and cheese are forced choices; the agent asks.
+    ask(
+      'sandwich-cheese',
+      'A ham sandwich with chips.',
+      'create',
+      [one('sandwich_ham', { modifiers: [{ modifierId: 'side_chips' }] })],
+      { code: 'REQUIRED_GROUP_MISSING', offers: 'sw_swiss' },
+    ),
+    ask(
+      'sandwich-side',
+      'A pizza sandwich with pepperoni.',
+      'create',
+      [one('sandwich_pizza', { modifiers: [{ modifierId: 'pepperoni' }] })],
+      { code: 'REQUIRED_GROUP_MISSING', offers: 'side_salad' },
+    ),
     ask(
       'two-crusts',
       'Large, pan crust… and regular crust.',

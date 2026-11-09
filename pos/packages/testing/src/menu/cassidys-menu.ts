@@ -6,7 +6,7 @@ import { MenuDocumentSchema, type MenuDocument, type MenuDocumentInput } from '@
  * that document; nothing is invented. Items whose price is still TO CONFIRM
  * (heart-shaped, slices, fries, fried mushrooms, sides, extra ranch, beer and
  * wine, merchandise, salad bar) are simply absent until the owner answers
- * Q-26…Q-30, and the Pizza Sandwich is inactive until its build is known.
+ * Q-26…Q-30. The Pizza Sandwich takes up to three toppings (owner, 2026-11-09).
  *
  * `status` stays `placeholder` until the TO CONFIRM list is closed, because a
  * few option prices (extra cheese, the alternative sauces) follow the
@@ -82,7 +82,8 @@ function topping(id: string, name: string, extra: Partial<ModifierInput> = {}): 
   return {
     id,
     name,
-    pricesBySize: { ...CASSIDYS_ADD_ON },
+    // `regular` is the sandwiches' size: toppings come with the Pizza Sandwich (up to three).
+    pricesBySize: { ...CASSIDYS_ADD_ON, regular: 0 },
     allowsPortions: true,
     allowsExtra: true,
     countsAsTopping: true,
@@ -384,16 +385,19 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         'Ham, salami, turkey, lettuce, tomato, mayo, mustard',
         5,
       ),
-      {
-        ...sandwich(
-          'sandwich_pizza',
-          'Pizza Sandwich',
-          'Sauce and cheese plus chosen pizza toppings',
-          6,
-        ),
-        // Q-28: exact build and topping charges TO CONFIRM; not orderable until then.
-        active: false,
-      },
+      // Owner, 2026-11-09 (Q-28 in part): up to three pizza toppings; chips or a salad as on
+      // every sandwich. The toppings are included in the 9.89 until the owner says otherwise.
+      single('sandwich_pizza', 'sandwiches', 'Pizza Sandwich', 989, {
+        description:
+          'Sauce and cheese with up to three pizza toppings. Oven baked on a French roll, with chips or a side green salad.',
+        modifierGroupIds: [
+          'sandwich_side',
+          'pizza_sandwich_cheese',
+          'pizza_sandwich_toppings',
+          'dressing',
+        ],
+        sortOrder: 6,
+      }),
 
       // §8 beverages
       single('soda_16oz', 'drinks', '16 oz Bottled Soda', 269, {
@@ -480,23 +484,26 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         minSelect: 0,
         maxSelect: 1,
         modifierIds: ['ranch_dressing', 'thousand_island', 'italian_dressing', 'blue_cheese'],
-        sortOrder: 1,
+        // Last on a sandwich (side, cheese, toppings or extras, then the salad's dressing).
+        sortOrder: 4,
       },
       {
+        // Owner, 2026-11-09: a forced choice, so no default: the cashier asks chips or salad.
         id: 'sandwich_side',
         name: 'Side',
         minSelect: 1,
         maxSelect: 1,
-        defaultModifierIds: ['side_chips'],
         modifierIds: ['side_chips', 'side_salad'],
         sortOrder: 1,
       },
       {
+        // Owner, 2026-11-09: a forced choice, American, Swiss or no cheese (extra cheese is
+        // one of the extras).
         id: 'sandwich_cheese',
         name: 'Cheese',
-        minSelect: 0,
+        minSelect: 1,
         maxSelect: 1,
-        modifierIds: ['sw_american', 'sw_swiss', 'sw_extra_cheese', 'sw_no_cheese'],
+        modifierIds: ['sw_american', 'sw_swiss', 'sw_no_cheese'],
         sortOrder: 2,
       },
       {
@@ -504,7 +511,24 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         name: 'Extras',
         minSelect: 0,
         maxSelect: null,
-        modifierIds: ['sw_onion', 'sw_red_onion', 'sw_jalapeno'],
+        modifierIds: ['sw_extra_cheese', 'sw_onion', 'sw_red_onion', 'sw_jalapeno'],
+        sortOrder: 3,
+      },
+      {
+        id: 'pizza_sandwich_cheese',
+        name: 'Cheese',
+        minSelect: 0,
+        maxSelect: 1,
+        modifierIds: ['sw_extra_cheese', 'sw_no_cheese'],
+        sortOrder: 2,
+      },
+      {
+        // Owner, 2026-11-09: up to three toppings per pizza sandwich.
+        id: 'pizza_sandwich_toppings',
+        name: 'Toppings',
+        minSelect: 0,
+        maxSelect: 3,
+        modifierIds: toppings.filter((t) => t.sizeKeys === undefined).map((t) => t.id),
         sortOrder: 3,
       },
       {

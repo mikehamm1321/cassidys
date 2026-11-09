@@ -1,14 +1,13 @@
 {
   "id": "CM-SAND-001",
-  "description": "Pastrami Sandwich with the default side (chips) (§7): 9.89",
+  "description": "Pastrami Sandwich with no side and no cheese chosen: refused, the cashier must ask (owner, 2026-11-09)",
   "status": "verified",
-  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
-  "verifiedOn": "2026-11-07",
-  "tags": ["cassidys:sandwich", "default:group", "tax:half-up"],
+  "verifiedBy": "owner chat 2026-11-09 (forced sandwich side and cheese)",
+  "verifiedOn": "2026-11-09",
+  "tags": ["cassidys:sandwich", "error:required"],
   "notes": [
-    "All sandwiches 989 (§7); chips or side green salad is included; cheese and extras carry no upcharge yet (Q-28)",
-    "No side chosen → the required side group defaults to chips",
-    "Tax 9.75%: 989 × 0.0975 = 96.4275 → 96; total 1085"
+    "Owner, 2026-11-09: chips or side salad and American, Swiss or no cheese are forced choices (no default); the price is unchanged",
+    "Was: no side meant chips by default (2026-11-07); the owner made the side a forced choice"
   ],
   "menu": {
     "kind": "cassidys"
@@ -28,15 +27,7 @@
     ]
   },
   "expected": {
-    "ok": true,
-    "subtotalCents": 989,
-    "taxCents": 96,
-    "totalCents": 1085,
-    "lines": [
-      {
-        "lineId": "s",
-        "unitCents": 989
-      }
-    ]
+    "ok": false,
+    "errorCodes": ["REQUIRED_GROUP_MISSING", "REQUIRED_GROUP_MISSING"]
   }
 }

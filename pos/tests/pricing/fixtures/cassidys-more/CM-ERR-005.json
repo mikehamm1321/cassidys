@@ -1,18 +1,19 @@
 {
   "id": "CM-ERR-005",
-  "description": "Pizza Sandwich is not orderable until its build is confirmed (§7 TO CONFIRM, Q-28)",
+  "description": "Pizza Sandwich with four toppings: refused, up to three (owner, 2026-11-09)",
   "status": "verified",
-  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
-  "verifiedOn": "2026-11-07",
-  "tags": ["cassidys:sandwich", "error:item-unavailable"],
+  "verifiedBy": "owner chat 2026-11-09 (pizza sandwich: up to three toppings)",
+  "verifiedOn": "2026-11-09",
+  "tags": ["cassidys:sandwich", "error:max-selections"],
   "notes": [
-    "sandwich_pizza is on the menu but inactive → ITEM_UNAVAILABLE (contracts quote.ts code name)"
+    "Owner, 2026-11-09: up to three toppings per pizza sandwich",
+    "Was: the Pizza Sandwich was not orderable until its build was confirmed (2026-11-07)"
   ],
   "menu": {
     "kind": "cassidys"
   },
   "context": {
-    "at": "2026-11-07T19:00:00-08:00",
+    "at": "2026-11-09T19:00:00-08:00",
     "channel": "COUNTER",
     "fulfillmentType": "PICKUP"
   },
@@ -21,13 +22,29 @@
       {
         "lineId": "s",
         "itemId": "sandwich_pizza",
-        "variantId": "regular"
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "side_chips"
+          },
+          {
+            "modifierId": "pepperoni"
+          },
+          {
+            "modifierId": "mushroom"
+          },
+          {
+            "modifierId": "ham"
+          },
+          {
+            "modifierId": "bacon"
+          }
+        ]
       }
     ]
   },
   "expected": {
     "ok": false,
-    "errorCodes": ["ITEM_UNAVAILABLE"],
-    "messageIncludes": ["not available right now"]
+    "errorCodes": ["MAX_SELECTIONS_EXCEEDED"]
   }
 }

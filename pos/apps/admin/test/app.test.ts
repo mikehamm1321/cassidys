@@ -315,4 +315,45 @@ describe('printing a group default (Q-43)', () => {
     ).document.modifierGroups[1];
     expect(again !== undefined && 'printDefault' in again).toBe(false);
   });
+
+  it('makes a group forced, warns when a default answers it, and saves it (owner, 2026-11-09)', async () => {
+    const menu = smallMenu();
+    hub
+      .withDraft(menu, 3)
+      .withPublished(smallMenu())
+      .on('PUT', '/v1/admin/menu/draft', {
+        status: 200,
+        body: { revision: 4, updatedAt: '2026-11-06T11:00:00.000Z' },
+      })
+      .install();
+    renderApp();
+    await openSection('Modifier groups');
+    const toppings = await expandRow(rowDomId('modifierGroups.0'), /^Toppings/);
+    const forced = within(toppings).getByRole('switch', { name: 'Forced: the cashier must pick' });
+    expect(forced.getAttribute('aria-checked')).toBe('false');
+    expect(forced.textContent).toBe('Optional');
+    fireEvent.click(forced);
+    expect(forced.getAttribute('aria-checked')).toBe('true');
+    expect(within(toppings).getByLabelText<HTMLInputElement>('Must pick at least').value).toBe('1');
+    expect(within(toppings).queryByRole('note')).toBeNull();
+    // A default would answer the question for the cashier: say so.
+    const byDefault = () =>
+      within(within(toppings).getByRole('group', { name: 'Picked by default' })).getByRole(
+        'button',
+        { name: /Pepperoni/ },
+      );
+    fireEvent.click(byDefault());
+    expect(within(toppings).getByRole('note').textContent).toMatch(/never asked/);
+    fireEvent.click(byDefault());
+    expect(within(toppings).queryByRole('note')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText(/Draft saved \(revision 4\)/);
+    const saved = (
+      hub.callsTo('PUT', '/v1/admin/menu/draft')[0]!.body as { document: MenuDocument }
+    ).document.modifierGroups[0];
+    expect(saved?.minSelect).toBe(1);
+    // Off again: optional.
+    fireEvent.click(forced);
+    expect(within(toppings).getByLabelText<HTMLInputElement>('Must pick at least').value).toBe('0');
+  });
 });

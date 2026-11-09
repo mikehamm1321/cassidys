@@ -17,7 +17,9 @@ export function ModifierGroupsSection({ doc, onChange, issues }: SectionProps) {
       <h2>Modifier groups</h2>
       <p className="help">
         A group is one question asked when an item is rung up: Crust (pick exactly 1), Sauce,
-        Toppings (any number), Bake… Attach groups to items in the Items section.
+        Toppings (any number), Bake… Attach groups to items in the Items section. A forced group
+        must be answered before the item goes on the order (a sandwich’s chips or salad); set “May
+        pick at most” to 1 for one answer only.
       </p>
       {doc.modifierGroups.map((group, i) => {
         const usedBy = doc.items.filter((it) => it.modifierGroupIds.includes(group.id)).length;
@@ -29,7 +31,7 @@ export function ModifierGroupsSection({ doc, onChange, issues }: SectionProps) {
             key={group.id}
             domId={rowDomId(`modifierGroups.${i}`)}
             title={group.name}
-            subtitle={`${group.modifierIds.length} choices · pick ${group.minSelect}–${group.maxSelect ?? 'any'} · on ${usedBy} item${usedBy === 1 ? '' : 's'}`}
+            subtitle={`${group.minSelect > 0 ? 'Forced · ' : ''}${group.modifierIds.length} choices · pick ${group.minSelect}–${group.maxSelect ?? 'any'} · on ${usedBy} item${usedBy === 1 ? '' : 's'}`}
             issues={issues.forRow(`modifierGroups.${i}`)}
             defaultOpen={group.id === justAdded}
             onRemove={() => {
@@ -63,6 +65,16 @@ export function ModifierGroupsSection({ doc, onChange, issues }: SectionProps) {
               />
             </div>
             <div className="toggles">
+              {/* A forced modifier, as SP-1 calls it: the cashier must pick before the item
+                  goes on the order (owner, 2026-11-09). The same as "must pick at least 1". */}
+              <Toggle
+                label="Forced: the cashier must pick"
+                offLabel="Optional"
+                checked={group.minSelect > 0}
+                onChange={(forced) => {
+                  set(i, { ...group, minSelect: forced ? Math.max(1, group.minSelect) : 0 });
+                }}
+              />
               <Toggle
                 label="Choices can go on half the pizza"
                 offLabel="Whole pizza only"
@@ -100,6 +112,12 @@ export function ModifierGroupsSection({ doc, onChange, issues }: SectionProps) {
                 }}
               />
             </div>
+            {group.minSelect > 0 && group.defaultModifierIds.length > 0 && (
+              <p className="help" role="note">
+                Forced, but a choice is picked by default, so the cashier is never asked. Clear
+                “Picked by default” to make them ask the customer.
+              </p>
+            )}
             <MultiPick
               label="Choices in this group"
               options={modifierOptions}

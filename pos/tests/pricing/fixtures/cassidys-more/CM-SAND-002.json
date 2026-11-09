@@ -8,7 +8,8 @@
   "notes": [
     "All sandwiches 989 (§7); chips or side green salad is included; cheese and extras carry no upcharge yet (Q-28)",
     "Side salad is the included choice, not an add-on; dressing is free",
-    "Tax 9.75%: 989 × 0.0975 = 96.4275 → 96; total 1085"
+    "Tax 9.75%: 989 × 0.0975 = 96.4275 → 96; total 1085",
+    "Owner, 2026-11-09: chips or side salad and American, Swiss or no cheese are forced choices (no default); the price is unchanged; the cheese choice was added to the cart"
   ],
   "menu": {
     "kind": "cassidys"
@@ -30,6 +31,9 @@
           },
           {
             "modifierId": "italian_dressing"
+          },
+          {
+            "modifierId": "sw_american"
           }
         ]
       }
