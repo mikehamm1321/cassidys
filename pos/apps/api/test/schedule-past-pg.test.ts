@@ -106,4 +106,42 @@ describe.skipIf(!base)('a scheduled time that has passed (R-05)', () => {
     });
     expect(moved.statusCode).toBe(422);
   });
+
+  // Risk R-17: a scheduled order whose timed send never happened shows as an alert on every
+  // terminal (through printing health), with five minutes of slack.
+  it('alerts when a scheduled order is past its kitchen time and not sent', async () => {
+    clock.set('2026-11-09T20:00:00Z'); // noon
+    staff = await refreshLogins(app, staff);
+    const created = await post('/v1/orders', {
+      channel: 'COUNTER',
+      fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-09T21:00:00.000Z' }, // 1:00 PM
+      cart: {
+        lines: [{ itemId: 'breadsticks', variantId: 'regular', quantity: 1, modifiers: [] }],
+        couponCodes: [],
+      },
+    });
+    const draft = created.json<OrderSnapshot>();
+    expect(
+      (await post(`/v1/orders/${draft.id}/submit`, { expectedRevision: draft.revision }))
+        .statusCode,
+    ).toBe(200);
+    const health = async () =>
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/v1/printing/health',
+          headers: staff.manager.headers,
+        })
+      ).json<{ state: string; message: string }>();
+    // The first test's order (11:00, never sent: no scheduler runs here) is already late.
+    // This one's kitchen time is 12:45 (15 minutes' lead); at 12:49 it is not yet an alarm.
+    clock.set('2026-11-09T20:49:00Z');
+    staff = await refreshLogins(app, staff);
+    expect((await health()).message).toMatch(/^1 scheduled order is past its kitchen time/);
+    clock.set('2026-11-09T20:51:00Z');
+    staff = await refreshLogins(app, staff);
+    const late = await health();
+    expect(late.state).toBe('down');
+    expect(late.message).toMatch(/^2 scheduled orders are past their kitchen time and not sent/);
+  });
 });

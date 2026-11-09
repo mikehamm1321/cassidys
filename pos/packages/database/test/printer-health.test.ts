@@ -45,6 +45,13 @@ describe.skipIf(!base)('durable printer health and alerts', () => {
   afterAll(async () => {
     await db.destroy();
   });
+  // Risk R-17: a live hub with no kitchen station on cannot send food; say so up front.
+  it('reports no kitchen station turned on, on a live hub only', async () => {
+    const live = await store.summary(loc, { requireKitchenStation: true });
+    expect(live).toMatchObject({ state: 'down', attention: 1 });
+    expect(live.message).toMatch(/^No kitchen station is turned on/);
+    expect((await store.summary(loc)).message).not.toMatch(/kitchen station/);
+  });
   it('distinguishes unobserved, paper-out, recovery and stale readings', async () => {
     expect(await store.summary(loc)).toMatchObject({ state: 'unknown', queued: 0, attention: 0 });
     await store.record(loc, printer, 'PAPER_OUT', clock.now());

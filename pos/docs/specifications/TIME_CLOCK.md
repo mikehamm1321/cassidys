@@ -103,7 +103,7 @@ shift; the edit log names them.
   rate. A mistake is fixed by entering the right rate for the same date (the newest entry
   wins, and it changes the cost of the days it covers). 0 is allowed for someone not paid
   by the hour; at most $1,000.00. `GET /v1/staff/pay-rates`, `POST /v1/staff/:id/pay-rates`.
-- **Labor %** is a section of the Reports tab, for the owner only (`PAY_RATES_MANAGE`; Q-45):
+- **Labor %** is a section of the Reports tab, for the owner only (`PAY_RATES_MANAGE`; Q-45, owner's answer 2026-11-09: "Owner only"):
   managers see hours on the timesheet, and with daily labor dollars they could work out
   anyone's rate. Each business day's hours,
   labor cost, net sales (the same as the sales report) and labor as a share of sales.

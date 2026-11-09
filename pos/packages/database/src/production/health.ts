@@ -93,9 +93,28 @@ export class PrinterHealthStore {
             : row.health,
     }));
   }
-  async summary(locationId: string): Promise<PrintingHealth> {
+  async summary(
+    locationId: string,
+    options: {
+      /** A live hub refuses to send food with no station on (R-01): say so before it bites. */
+      requireKitchenStation?: boolean;
+      /** Minutes before a scheduled time that it goes to the kitchen (SCHEDULE_PREP_LEAD_MINUTES). */
+      scheduleLeadMinutes?: number;
+    } = {},
+  ): Promise<PrintingHealth> {
     const printers = await this.printers(locationId),
       enabled = printers.filter((p) => p.enabled);
+    // R-17: problems that keep orders from the kitchen come first, whatever the printers say.
+    const kitchen = await this.kitchenProblem(locationId, options);
+    if (kitchen !== undefined)
+      return {
+        state: 'down',
+        message: kitchen.message,
+        queued: 0,
+        attention: kitchen.count,
+        printers,
+        serverTime: this.clock.nowIso(),
+      };
     const jobs = await this.db
       .selectFrom('print_jobs')
       .select(['status', 'attempts', 'printer_id'])
@@ -146,6 +165,48 @@ export class PrinterHealthStore {
       attention: failed + uncertain + retrying + blocked,
       printers,
       serverTime: this.clock.nowIso(),
+    };
+  }
+
+  /**
+   * R-17: no kitchen station turned on (on a live hub), or scheduled orders past the time
+   * they should have gone to the kitchen and still not sent (their timed send failed or is
+   * stuck). Five minutes of slack so a send in progress is not an alarm.
+   */
+  private async kitchenProblem(
+    locationId: string,
+    options: { requireKitchenStation?: boolean; scheduleLeadMinutes?: number },
+  ): Promise<{ message: string; count: number } | undefined> {
+    if (options.requireKitchenStation === true) {
+      const on = await this.db
+        .selectFrom('kitchen_stations')
+        .select('id')
+        .where('location_id', '=', locationId)
+        .where('enabled', '=', true)
+        .limit(1)
+        .executeTakeFirst();
+      if (on === undefined)
+        return {
+          message:
+            'No kitchen station is turned on: orders cannot be sent to the kitchen. Ask a manager to turn one on in Printing settings',
+          count: 1,
+        };
+    }
+    const lead = options.scheduleLeadMinutes ?? 15;
+    const due = new Date(this.clock.now().getTime() + (lead - 5) * 60_000);
+    const late = await this.db
+      .selectFrom('orders')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('location_id', '=', locationId)
+      .where('fulfillment_status', '=', 'ACCEPTED')
+      .where('scheduled_at', 'is not', null)
+      .where('scheduled_at', '<', due)
+      .executeTakeFirstOrThrow();
+    const n = Number(late.n);
+    if (n === 0) return undefined;
+    return {
+      message: `${String(n)} scheduled order${n === 1 ? ' is' : 's are'} past ${n === 1 ? 'its' : 'their'} kitchen time and not sent: check the order board and send ${n === 1 ? 'it' : 'them'}`,
+      count: n,
     };
   }
 }

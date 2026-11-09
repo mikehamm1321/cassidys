@@ -30,6 +30,17 @@ creating a copy; a complete reconciliation/acknowledgement workflow is not yet b
 and belongs to operational hardening before shop deployment. SENT proves transport
 acceptance only. No real printer status compatibility is claimed until M4-T05/Q-08.
 
+## Orders that cannot reach the kitchen (risk R-17)
+
+The same alert on every terminal (`GET /v1/printing/health`, state `down`) also covers two
+problems that keep orders out of the kitchen, ahead of any printer state:
+
+- **No kitchen station turned on** (a live hub only): sending would be refused (R-01), so
+  it is said before anyone tries.
+- **A scheduled order past its kitchen time and not sent** (its timed send failed or is
+  stuck), five minutes after it was due. The message counts them and points to the order
+  board.
+
 ## Verification and repeatable bench
 
 - Fake-clock PostgreSQL tests: recovery, stale/unknown/Windows queue states, older

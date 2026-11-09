@@ -19,7 +19,10 @@ export const printingRoutes: FastifyPluginCallback = (app, _opts, done) => {
     new PrintManagerStore(database(), app.clock, app.idGen).snapshot(app.locationId),
   );
   app.get('/printing/health', { config: { auth: {} } }, () =>
-    new PrinterHealthStore(database(), app.clock, app.idGen).summary(app.locationId),
+    new PrinterHealthStore(database(), app.clock, app.idGen).summary(app.locationId, {
+      requireKitchenStation: app.config.NODE_ENV === 'production',
+      scheduleLeadMinutes: app.config.SCHEDULE_PREP_LEAD_MINUTES,
+    }),
   );
   for (const action of ['test', 'retry', 'reprint', 'reroute'] as const) {
     app.post(

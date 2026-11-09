@@ -113,7 +113,13 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
-## Q-45 — May managers see labor cost? (open; M9-T09)
+## Q-45 — May managers see labor cost? (answered 2026-11-09: owner only)
+
+**Answer (owner chat, 2026-11-09):** "Owner only." Labor dollars, labor % and pay rates stay
+with the owner (`PAY_RATES_MANAGE`), as built. Managers keep hours and overtime on the
+time clock.
+
+The original question, kept for the record:
 
 Added 2026-11-09. Labor % needs labor dollars. Managers already see each person's hours
 on the timesheet, so with daily labor dollars they could work out anyone's hourly rate:
