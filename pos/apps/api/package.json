@@ -17,7 +17,8 @@
     "test": "vitest run --passWithNoTests",
     "dev": "tsx watch --env-file-if-exists=../../.env --env-file-if-exists=../../.env.stripe-sandbox src/server.ts",
     "start": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.stripe-sandbox src/server.ts",
-    "smoke:card-sandbox": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.stripe-sandbox scripts/card-sandbox-smoke.ts"
+    "smoke:card-sandbox": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.stripe-sandbox scripts/card-sandbox-smoke.ts",
+    "sandbox:tap": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.stripe-sandbox scripts/card-sandbox-tap.ts"
   },
   "dependencies": {
     "@cassidys/contracts": "workspace:*",

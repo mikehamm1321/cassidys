@@ -35,6 +35,33 @@ Not covered by the real sandbox: a decline (no number-free decline selector was
 verified and our code holds no card numbers; simulator-backed tests cover it),
 refunds (T09) and webhooks (T04).
 
+## POS browser check with the simulated reader (M6-T05c)
+
+Passed 2026-11-08 night: a cashier took a card payment for a sent pickup order in the
+POS, against a dev hub with card payments on and the simulated reader.
+
+1. Stop stale hubs: `node scripts/dev/hub-processes.mjs --stop`.
+2. Start a dev hub with card payments on (the ids are sandbox identifiers, not secrets;
+   the key stays in `.env.stripe-sandbox`):
+
+   ```bash
+   CARD_PAYMENTS=sandbox STRIPE_ACCOUNT_ID=acct_1UZgcoRoci4wCXcW STRIPE_TERMINAL_LOCATION_ID=tml_Gu3bYg5TtdVa6V STRIPE_READER_ID=tmr_Gu3bdw2C9lpuCV pnpm --filter @cassidys/app-api start
+   ```
+
+3. In the POS (pair with `pnpm hub:pair`, sign in as the dev cashier), send an order,
+   reopen it from Open orders, press **Pay by card**. The sheet shows the hub's amount
+   and "Ask the customer to tap…".
+4. Stand in for the customer with the sandbox-only tap command. It sends no card data,
+   touches no database and is never a hub route:
+
+   ```bash
+   STRIPE_ACCOUNT_ID=acct_1UZgcoRoci4wCXcW STRIPE_TERMINAL_LOCATION_ID=tml_Gu3bYg5TtdVa6V STRIPE_READER_ID=tmr_Gu3bdw2C9lpuCV pnpm --filter @cassidys/app-api sandbox:tap -- --confirm-sandbox
+   ```
+
+5. The sheet shows "Paid." within a few seconds; after Done the ticket no longer offers
+   Pay by card. Result: order #8 PAID 548 cents, one CAPTURED attempt with tip 0, no hub
+   warnings or errors. Stop the hub afterwards (step 1).
+
 ## Current local state
 
 - PaymentProvider/FakeProvider committed d247dfd; Stripe boundary72520ae passed
