@@ -142,6 +142,8 @@ export const PricingErrorSchema = z.object({
   /** Dotted path into the cart, e.g. "lines.2.modifiers.0". */
   path: z.string().optional(),
   lineId: z.string().optional(),
+  /** The choice (modifier group) a required or maximum rule is about. */
+  groupId: z.string().optional(),
   /** Things a caller (or the AI agent) could say instead. */
   suggestions: z.array(z.string()).default([]),
 });

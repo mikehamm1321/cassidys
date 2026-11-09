@@ -14,6 +14,12 @@ export interface IdempotencyRouteConfig {
   /** Defaults to "METHOD routeUrl", e.g. "POST /v1/orders". */
   scope?: string | ((request: FastifyRequest) => string);
   ttlSeconds?: number;
+  /**
+   * Error codes that changed nothing and invite a corrected retry under the same key (an
+   * AI cart the hub could not price, M7-T04): the claim is released, not stored, so the
+   * corrected request is processed instead of refused as a reused key.
+   */
+  retryableCodes?: readonly string[];
 }
 
 export interface IdempotencyPluginOptions {
@@ -114,11 +120,12 @@ export function installIdempotency(app: FastifyInstance, opts: IdempotencyPlugin
   app.addHook('onSend', async (request, reply, payload) => {
     const claim = (request as WithClaim)[claimKey];
     if (claim === undefined) return payload;
-    if (reply.statusCode >= 500) {
+    const body = parseJson(payload);
+    if (reply.statusCode >= 500 || retryable(request, reply.statusCode, body)) {
       await store.release(claim.scope, claim.key);
       return payload;
     }
-    await store.complete(claim.scope, claim.key, reply.statusCode, parseJson(payload));
+    await store.complete(claim.scope, claim.key, reply.statusCode, body);
     return payload;
   });
 
@@ -132,6 +139,14 @@ export function installIdempotency(app: FastifyInstance, opts: IdempotencyPlugin
       (request as WithClaim)[claimKey] = undefined;
     }
   });
+}
+
+/** A 4xx error whose code the route lists as retryable (it changed nothing). */
+function retryable(request: FastifyRequest, status: number, body: unknown): boolean {
+  const codes = request.routeOptions.config.idempotency?.retryableCodes;
+  if (codes === undefined || status < 400) return false;
+  const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
+  return typeof code === 'string' && codes.includes(code);
 }
 
 function parseJson(payload: unknown): unknown {

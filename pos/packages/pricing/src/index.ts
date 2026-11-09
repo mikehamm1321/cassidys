@@ -6,6 +6,7 @@ export { indexMenu, type MenuIndex } from './engine/menu-index';
 export { validateCart, lineIdOf, type ResolvedLine } from './engine/validate';
 export { ErrorCollector, similarNames } from './engine/errors';
 export { buildAiMenu, type PublishedMenuMeta } from './ai-menu';
+export { clarifyForAgent, type Clarification } from './clarify';
 export {
   lookupSpokenName,
   type SpokenNameLookup,

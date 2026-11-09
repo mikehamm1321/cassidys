@@ -61,7 +61,7 @@ editor, under an item's description and in the toppings table's "Other names" co
   phrase names more than one entry in scope, or none with close suggestions. It never
   guesses; pass the item being ordered to scope options.
 - **Out of scope here:** number words ("two liter") and plurals belong to the
-  clarification work in M7-T04.
+  clarification work in M7-T04 (number words and plurals are still not matched).
 
 ## Integration API keys (M7-T03a)
 
@@ -190,3 +190,40 @@ hours and closed answers (M7-T08), customer matching (M7-T06).
   it when nothing of its own is waiting to send. If a send races a revision, the hub
   refuses the stale revision and the ticket reloads with "This order changed on another
   terminal", so nothing unchecked reaches the kitchen.
+
+### Built in M7-T04 (clarifications)
+
+When a cart cannot be priced, the hub explains every problem so the agent can ask the
+caller instead of guessing. A failed quote carries `clarifications` next to `errors`;
+create and revise answer `422 ORDER_NOT_PRICEABLE` with both in `error.details`. There is
+one clarification per error, in the same order:
+
+| Field | Meaning |
+|---|---|
+| `code`, `message`, `path`, `lineId` | The hub error; `path` points into the cart the agent sent |
+| `ask` | A question to read to the caller, in menu names (never ids) |
+| `options` | Up to six `{ id, name }` choices that fit that line: in stock, sold by phone, offered in that size |
+| `fix` | `replace`: put the chosen id at `path` (item, size, option, portion or action) · `add`: add `{ modifierId }` to the line or section at `path` · `keep`: keep at most `keep` of these options · `none`: nothing to pick; ask and change the order with the caller |
+
+- **Unknown names:** an id the menu does not know is read as words ("bread_sticks" =
+  "bread sticks") and matched to names and aliases first, then to close names; an item
+  scopes its own options ("no sauce" on wings is the wing option).
+- **Out of stock or not sold by phone:** up to three items from the same category; an
+  option offers close options from the same choice, or the whole choice when it is small.
+- **Sizes, portions, amounts and swaps:** the item's sizes; the parts of the pizza the
+  option may go on (only the whole pizza inside a split section); the amounts the AI menu
+  offers for that option; for a swap, the toppings it may replace under the tier rule.
+- **Choices:** a missing required choice offers its options (`add`); too many offers the
+  ones chosen (`keep`).
+- **Every option is checked by the hub's own validator** before it is offered: put into
+  the cart as `fix` says, it must leave nothing wrong where it went (that option, or the
+  item, size, sections, combo and options of the line it replaces) and break no choice
+  rule on that line. A choice still to make is allowed, since it is the next question (a
+  2 liter soda still needs a flavor).
+- **Retry under the same id:** a refused cart stores nothing, so the corrected create
+  goes out under the same call id (and a corrected revise under the same key) instead of
+  being refused as a reused key.
+- **Revise** explains against the order's own menu version, as the hub prices it.
+- **Error catalog** (packages/pricing/test/clarify.test.ts): every pricing error code has
+  a cart that triggers it, or the reason an AI cart cannot reach it (coupons, delivery,
+  quantity below 1); every offered option, put back into the cart, clears its error.

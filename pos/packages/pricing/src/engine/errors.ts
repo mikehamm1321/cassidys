@@ -7,13 +7,14 @@ export class ErrorCollector {
   add(
     code: PricingErrorCode,
     message: string,
-    where: { path?: string; lineId?: string; suggestions?: string[] } = {},
+    where: { path?: string; lineId?: string; groupId?: string; suggestions?: string[] } = {},
   ): void {
     this.errors.push({
       code,
       message,
       ...(where.path === undefined ? {} : { path: where.path }),
       ...(where.lineId === undefined ? {} : { lineId: where.lineId }),
+      ...(where.groupId === undefined ? {} : { groupId: where.groupId }),
       suggestions: where.suggestions ?? [],
     });
   }

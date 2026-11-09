@@ -456,6 +456,7 @@ function validateSelections(
         {
           path: scope.basePath.replace(/\.modifiers$/, ''),
           lineId,
+          groupId: group.id,
           suggestions: group.modifierIds,
         },
       );
@@ -464,7 +465,7 @@ function validateSelections(
       errors.add(
         'MAX_SELECTIONS_EXCEEDED',
         `${group.name} allows at most ${group.maxSelect} for ${item.name}`,
-        { path: scope.basePath.replace(/\.modifiers$/, ''), lineId },
+        { path: scope.basePath.replace(/\.modifiers$/, ''), lineId, groupId: group.id },
       );
     }
   }

@@ -8,7 +8,7 @@ import {
 } from './menu';
 import { CartLineSchema, CartModifierSchema, CartSchema } from './cart';
 import { FulfillmentSchema } from './order';
-import { QuoteResultSchema } from './quote';
+import { PricingErrorCodeSchema, QuoteResultSchema } from './quote';
 
 /**
  * The menu as the AI phone agent reads it (M7-T01, BLUEPRINT §11.2
@@ -238,3 +238,32 @@ export const AiOrderRequestViewSchema = z
   })
   .strict();
 export type AiOrderRequestView = z.infer<typeof AiOrderRequestViewSchema>;
+
+/** One thing the agent may offer the caller: an id to put in the cart and its spoken name. */
+export const AiClarificationOptionSchema = z
+  .object({ id: z.string().min(1), name: z.string().min(1) })
+  .strict();
+
+/**
+ * A pricing problem in an AI cart, explained for the caller (M7-T04). `ask` is a question
+ * in menu names (never ids); `options` are real choices that fit that line (at most six).
+ * `fix` says what to do with the chosen option:
+ * - replace: put its id at `path` (an item, size, option, portion or action).
+ * - add: add it to the line or section at `path` as `{ modifierId: id }`.
+ * - keep: keep at most `keep` of these options at `path` and drop the others.
+ * - none: nothing to pick; read `ask` to the caller and change the order with them.
+ */
+export const AiClarificationSchema = z
+  .object({
+    code: PricingErrorCodeSchema,
+    message: z.string(),
+    path: z.string().optional(),
+    lineId: z.string().optional(),
+    ask: z.string().min(1),
+    fix: z.enum(['replace', 'add', 'keep', 'none']),
+    keep: z.number().int().min(1).optional(),
+    options: z.array(AiClarificationOptionSchema).max(6),
+  })
+  .strict();
+export type AiClarification = z.infer<typeof AiClarificationSchema>;
+export type AiClarificationOption = z.infer<typeof AiClarificationOptionSchema>;

@@ -13,7 +13,7 @@ import {
   type Fulfillment,
   type OrderSnapshot,
 } from '@cassidys/contracts';
-import { price } from '@cassidys/pricing';
+import { clarifyForAgent, price } from '@cassidys/pricing';
 import { AiOrderRequestStore } from '@cassidys/database';
 import { requireIntegration } from '../auth/plugin';
 import { canonicalJson, requestFingerprint } from '../idempotency/hash';
@@ -124,6 +124,42 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
     menuVersionId: snapshot.menuVersionId,
     quote: snapshot.quote,
   });
+  /** The context the hub prices orders with (order creation uses the same). */
+  const pricingContext = (type: Fulfillment['type']) =>
+    PricingContextSchema.parse({
+      locationId: app.locationId,
+      at: app.clock.now().toISOString(),
+      channel: 'AI_PHONE',
+      fulfillmentType: type,
+      // The same time zone order creation prices with (hours, timed prices).
+      timeZone: app.location.timeZone,
+    });
+  /**
+   * An order that cannot be priced (M7-T04): price the agent's own cart again with the
+   * same menu, so every path points into what it sent, and answer each problem with a
+   * question and options for the caller. Anything else is rethrown as it was.
+   */
+  const explained = async (
+    error: unknown,
+    cart: AiOrderCreateRequest['cart'],
+    type: Fulfillment['type'],
+    menuVersionId: string | undefined,
+  ): Promise<never> => {
+    if (!(error instanceof ApiError && error.code === 'ORDER_NOT_PRICEABLE')) throw error;
+    const menu =
+      menuVersionId === undefined
+        ? await app.menuSource.latest(app.locationId)
+        : await app.menuSource.byId(menuVersionId);
+    if (menu === undefined) throw error;
+    const result = price({ ...cart, couponCodes: [] }, menu.document, pricingContext(type));
+    if (result.ok) throw error;
+    throw ApiError.unprocessable('ORDER_NOT_PRICEABLE', error.message, {
+      details: {
+        errors: result.errors,
+        clarifications: clarifyForAgent(result.errors, cart, menu.document),
+      },
+    });
+  };
 
   app.post('/integrations/ai-orders/quote', { config: { auth } }, async (request) => {
     const body = parseWith(AiOrderQuoteRequestSchema, request.body, 'body');
@@ -133,16 +169,14 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
       throw new ApiError(503, 'MENU_NOT_PUBLISHED', 'No menu has been published yet', {
         retryable: true,
       });
-    const ctx = PricingContextSchema.parse({
-      locationId: app.locationId,
-      at: app.clock.now().toISOString(),
-      channel: 'AI_PHONE',
-      fulfillmentType: body.fulfillment.type,
-      // The same time zone order creation prices with (hours, timed prices).
-      timeZone: app.location.timeZone,
-    });
+    const ctx = pricingContext(body.fulfillment.type);
     const result = price({ ...body.cart, couponCodes: [] }, published.document, ctx);
-    return result.ok ? { ...result, menuVersionId: published.id } : result;
+    return result.ok
+      ? { ...result, menuVersionId: published.id }
+      : {
+          ...result,
+          clarifications: clarifyForAgent(result.errors, body.cart, published.document),
+        };
   });
 
   app.post(
@@ -154,6 +188,9 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
         // changed body under the same id is refused (422 IDEMPOTENCY_KEY_REUSED).
         idempotency: {
           scope: (request: FastifyRequest) => `ai-orders:${requireIntegration(request).keyId}`,
+          // A cart the hub could not price stores nothing: the corrected cart may follow
+          // under the same call id (M7-T04).
+          retryableCodes: ['ORDER_NOT_PRICEABLE'],
         },
       },
     },
@@ -200,7 +237,8 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
         await record();
         return await reply.status(201).send(answer(snapshot, body.externalOrderId));
       } catch (error) {
-        if (!(error instanceof ApiError && error.code === 'ORDER_EXISTS')) throw error;
+        if (!(error instanceof ApiError && error.code === 'ORDER_EXISTS'))
+          return await explained(error, body.cart, body.fulfillment.type, undefined);
         // The idempotency record expired but the order exists: never a second order. The
         // same request answers it as it stands now; a different request is refused.
         const existing = await orders().get(id);
@@ -244,6 +282,8 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
   const scopedIdempotency = (action: 'revise' | 'cancel') => ({
     scope: (request: FastifyRequest) =>
       `ai-orders:${requireIntegration(request).keyId}:${action}:${String((request.params as { orderId?: unknown }).orderId)}`,
+    // A revised cart the hub could not price changed nothing; a corrected one may follow.
+    retryableCodes: ['ORDER_NOT_PRICEABLE'],
   });
 
   app.post(
@@ -254,19 +294,25 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
       const body = parseWith(AiOrderReviseRequestSchema, request.body, 'body');
       pickupOnly(body.fulfillment.type);
       const note = orderNote(saved.callerName ?? undefined, body.fulfillment);
-      const snapshot = await orders().integrationChange(
-        orderId,
-        body.expectedRevision,
-        actor,
-        (current) => {
-          const events = cartEvents(current.cart, body.cart);
-          const fulfillment = { ...body.fulfillment, note };
-          if (canonicalJson(fulfillment) !== canonicalJson(current.fulfillment))
-            events.push({ type: 'FulfillmentSet', fulfillment });
-          return events;
-        },
-      );
-      return answer(snapshot, saved.externalOrderId);
+      try {
+        const snapshot = await orders().integrationChange(
+          orderId,
+          body.expectedRevision,
+          actor,
+          (current) => {
+            const events = cartEvents(current.cart, body.cart);
+            const fulfillment = { ...body.fulfillment, note };
+            if (canonicalJson(fulfillment) !== canonicalJson(current.fulfillment))
+              events.push({ type: 'FulfillmentSet', fulfillment });
+            return events;
+          },
+        );
+        return answer(snapshot, saved.externalOrderId);
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === 'ORDER_NOT_PRICEABLE')) throw error;
+        const current = await orders().get(orderId);
+        return await explained(error, body.cart, body.fulfillment.type, current?.menuVersionId);
+      }
     },
   );
 

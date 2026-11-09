@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { AiOrderResponseSchema, type OrderSnapshot } from '@cassidys/contracts';
+import {
+  AiClarificationSchema,
+  AiOrderResponseSchema,
+  type OrderSnapshot,
+} from '@cassidys/contracts';
 import {
   createDb,
   IntegrationKeyStore,
@@ -208,6 +212,111 @@ describe.skipIf(!base)('AI phone order routes (M7-T03b)', () => {
     expect(result.ok).toBe(false);
     expect(result.errors?.[0]?.suggestions).toContain('breadsticks');
     expect(await db.selectFrom('orders').select('id').execute()).toHaveLength(before.length);
+  });
+
+  it('explains every cart it cannot price with a question and options for the caller (M7-T04)', async () => {
+    interface Explained {
+      errors: { code: string }[];
+      clarifications: unknown[];
+    }
+    // Quote: the failed quote carries the clarifications.
+    const quote = await app.inject({
+      method: 'POST',
+      url: '/v1/integrations/ai-orders/quote',
+      headers: { 'x-api-key': agentKey },
+      payload: {
+        fulfillment: { type: 'PICKUP' },
+        cart: { lines: [{ itemId: 'bread_sticks', variantId: 'regular', quantity: 1 }] },
+      },
+    });
+    const quoted = quote.json<Explained>();
+    const [ask] = quoted.clarifications.map((c) => AiClarificationSchema.parse(c));
+    expect(ask).toMatchObject({
+      code: 'ITEM_UNKNOWN',
+      path: 'lines.0.itemId',
+      fix: 'replace',
+      options: [{ id: 'breadsticks', name: 'Breadsticks' }],
+    });
+    expect(ask?.ask).toContain('Breadsticks');
+
+    // Create: 422 with the same explanation, and nothing stored.
+    const before = await db.selectFrom('orders').select('id').execute();
+    const bad = {
+      ...order('call-7000'),
+      cart: { lines: [{ itemId: 'bread_sticks', variantId: 'regular', quantity: 1 }] },
+    };
+    const refused = await create(bad, 'call-7000');
+    expect([refused.statusCode, code(refused)]).toEqual([422, 'ORDER_NOT_PRICEABLE']);
+    const created = refused.json<{ error: { details: Explained } }>().error.details;
+    expect(AiClarificationSchema.parse(created.clarifications[0])).toMatchObject({
+      code: 'ITEM_UNKNOWN',
+      path: 'lines.0.itemId',
+      fix: 'replace',
+      options: [{ id: 'breadsticks' }],
+    });
+    expect(await db.selectFrom('orders').select('id').execute()).toHaveLength(before.length);
+    // A refused cart stored nothing, so the corrected cart follows under the same call id.
+    const fixed = await create(order('call-7000'), 'call-7000');
+    expect(fixed.statusCode).toBe(201);
+    expect(fixed.headers['idempotent-replayed']).toBeUndefined();
+
+    // Revise: paths point into the cart the agent sent, even when the hub keeps the lines
+    // in another order (the kept line first, the new one after it).
+    const waiting = AiOrderResponseSchema.parse(
+      (await create(order('call-7001'), 'call-7001')).json(),
+    );
+    // A newer menu sells large breadsticks, but the order is priced with its own menu
+    // version, so the explanation must come from that version too.
+    const newer = placeholderMenuInput(location);
+    const sticks = newer.items.find((i) => i.id === 'breadsticks');
+    if (sticks === undefined) throw new Error('no breadsticks in the placeholder menu');
+    sticks.variants = [
+      ...sticks.variants,
+      { id: 'large', sizeKey: 'large', name: 'Large', priceCents: 899 },
+    ];
+    const menus = new MenuStore(db, clock, systemIdGen);
+    await menus.saveDraft(location, newer, { updatedBy: null });
+    await menus.publish(location);
+    const revise = await post(
+      `/v1/integrations/ai-orders/${waiting.orderId}/revise`,
+      {
+        expectedRevision: waiting.revision,
+        fulfillment: { type: 'PICKUP' },
+        cart: {
+          lines: [
+            { itemId: 'breadsticks', variantId: 'large', quantity: 1 },
+            { lineId: 'ai-1', itemId: 'breadsticks', variantId: 'regular', quantity: 1 },
+          ],
+        },
+      },
+      'rev-7001',
+    );
+    expect([revise.statusCode, code(revise)]).toEqual([422, 'ORDER_NOT_PRICEABLE']);
+    const revised = revise.json<{ error: { details: Explained } }>().error.details;
+    expect(revised.clarifications.map((c) => AiClarificationSchema.parse(c))).toMatchObject([
+      {
+        code: 'VARIANT_UNKNOWN',
+        path: 'lines.0.variantId',
+        fix: 'replace',
+        options: [{ id: 'regular' }],
+      },
+    ]);
+    // The caller picks Regular: the corrected revise goes through under the same key.
+    const corrected = await post(
+      `/v1/integrations/ai-orders/${waiting.orderId}/revise`,
+      {
+        expectedRevision: waiting.revision,
+        fulfillment: { type: 'PICKUP' },
+        cart: {
+          lines: [
+            { itemId: 'breadsticks', variantId: 'regular', quantity: 1 },
+            { lineId: 'ai-1', itemId: 'breadsticks', variantId: 'regular', quantity: 1 },
+          ],
+        },
+      },
+      'rev-7001',
+    );
+    expect(corrected.statusCode).toBe(200);
   });
 
   it('never takes discounts, coupons, cart totals, empty carts, delivery or an overlong note', async () => {
