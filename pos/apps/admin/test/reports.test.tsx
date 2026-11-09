@@ -195,6 +195,40 @@ describe('sales reports (M9-T07b)', () => {
     );
   });
 
+  it('downloads the sales journal for the bookkeeper, and says when the hub refuses (M9-T10)', async () => {
+    const saved: string[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:journal');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    let refuse = false;
+    withReports()
+      .on('GET', '/v1/reports/journal.csv', () =>
+        refuse
+          ? envelope(409, 'JOURNAL_UNBALANCED', 'Order 12: its saved prices do not add up')
+          : { status: 200, body: 'Journal No.\r\n' },
+      )
+      .install();
+    renderApp();
+    const page = await openReports();
+    const block = await within(page).findByRole('region', { name: 'For your bookkeeper' });
+    const today = businessDate(new Date());
+    fireEvent.click(within(block).getByRole('button', { name: 'Download sales journal' }));
+    await waitFor(() => {
+      expect(saved).toEqual([`sales-journal-${today}-to-${today}.csv`]);
+    });
+    expect(hub.calls.at(-1)?.url).toBe(`/v1/reports/journal.csv?from=${today}&to=${today}`);
+    refuse = true;
+    fireEvent.click(within(block).getByRole('button', { name: 'Download sales journal' }));
+    expect((await within(block).findByRole('alert')).textContent).toMatch(
+      /Could not download: .*do not add up/,
+    );
+    expect(saved).toHaveLength(1);
+  });
+
   it('says why the ProfitPlus file could not be made', async () => {
     withReports()
       .on(

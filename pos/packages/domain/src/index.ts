@@ -18,3 +18,4 @@ export * from './delivery/zones';
 export * from './reports/csv';
 export * from './labor/rules';
 export * from './reports/profitplus';
+export * from './reports/journal';

@@ -7,10 +7,19 @@ import {
   type SalesReportQuery,
   type SalesReportSection,
 } from '@cassidys/contracts';
-import { ProfitPlusExportStore, SalesReportStore, type Db } from '@cassidys/database';
+import {
+  JournalDayOpenError,
+  JournalExportStore,
+  ProfitPlusExportStore,
+  SalesReportStore,
+  type Db,
+  type JournalExport,
+} from '@cassidys/database';
 import {
   csvDollars,
   csvPercent,
+  DEFAULT_JOURNAL_ACCOUNTS,
+  JournalUnbalancedError,
   quantityText,
   toCsv,
   type CsvCell,
@@ -52,6 +61,39 @@ export const reportRoutes: FastifyPluginCallback = (app, _opts, done) => {
     load(request.query),
   );
 
+  // M9-T10 (Q-21): the daily sales journal for the bookkeeper (QuickBooks Online layout).
+  app.get(
+    '/reports/journal.csv',
+    { config: { auth: { permission: 'REPORTS_VIEW' } } },
+    async (request, reply) => {
+      const { db, range } = rangeOf(request.query);
+      let journal: JournalExport;
+      try {
+        journal = await new JournalExportStore(db).export(app.locationId, range, app.clock.now());
+      } catch (error) {
+        if (error instanceof JournalDayOpenError)
+          throw new ApiError(
+            409,
+            'JOURNAL_DAY_NOT_FINISHED',
+            `The journal covers finished business days only, and ${error.date} has not finished yet (a day is ready 15 minutes after its cutoff). Choose dates up to yesterday.`,
+            { details: { date: error.date, endsAt: error.endsAt.toISOString() }, retryable: true },
+          );
+        if (error instanceof JournalUnbalancedError)
+          throw new ApiError(409, 'JOURNAL_UNBALANCED', error.message, {
+            details: { orderId: error.orderId ?? null },
+          });
+        throw error;
+      }
+      return reply
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header(
+          'content-disposition',
+          `attachment; filename="sales-journal-${range.from}-to-${range.to}.csv"`,
+        )
+        .send(toCsv(journalCsvRows(journal)));
+    },
+  );
+
   // M9-T06 (Q-13): what sold, for ProfitPlus to work out usage from its recipes.
   app.get(
     '/reports/profitplus.csv',
@@ -89,6 +131,44 @@ export const reportRoutes: FastifyPluginCallback = (app, _opts, done) => {
   );
   done();
 };
+
+/**
+ * The daily journal as CSV rows in QuickBooks Online's journal import layout (US dates),
+ * header first; account names are the defaults until the bookkeeper names theirs (Q-21).
+ */
+export function journalCsvRows({ days, taxCategoryNames }: JournalExport): CsvCell[][] {
+  const rows: CsvCell[][] = [
+    ['Journal No.', 'Journal Date', 'Account Name', 'Debits', 'Credits', 'Description'],
+  ];
+  for (const { entry } of days) {
+    const [y, m, d] = entry.date.split('-');
+    const date = `${m ?? ''}/${d ?? ''}/${y ?? ''}`;
+    for (const line of entry.lines) {
+      const base = DEFAULT_JOURNAL_ACCOUNTS[line.account];
+      const account =
+        line.taxCategoryId === undefined
+          ? base
+          : `${base} - ${accountSafe(taxCategoryNames.get(line.taxCategoryId) ?? line.taxCategoryId)}`;
+      rows.push([
+        entry.number,
+        date,
+        account,
+        line.debitCents === 0 ? '' : csvDollars(line.debitCents),
+        line.creditCents === 0 ? '' : csvDollars(line.creditCents),
+        `${entry.date}: ${line.memo}`,
+      ]);
+    }
+  }
+  return rows;
+}
+
+/**
+ * A name usable inside a QuickBooks account name: a colon would make it a sub-account and a
+ * double quote is refused, so both become plain characters.
+ */
+export function accountSafe(name: string): string {
+  return name.replaceAll(':', ' -').replaceAll('"', "'").replace(/\s+/g, ' ').trim();
+}
 
 /** The ProfitPlus export as CSV rows, header first (docs/specifications/PROFITPLUS_EXPORT.md). */
 export function profitPlusCsvRows(rows: readonly ProfitPlusRow[]): CsvCell[][] {

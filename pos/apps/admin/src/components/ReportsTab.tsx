@@ -4,6 +4,7 @@ import type { SalesReport, SalesReportSection } from '@cassidys/contracts';
 import {
   addDays,
   businessDate,
+  getJournalCsv,
   getProfitPlusCsv,
   getSalesCsv,
   getSalesReport,
@@ -265,19 +266,60 @@ function ReportBody({ r }: { r: SalesReport }) {
         )}
       </Section>
 
-      <ProfitPlusDownload r={r} />
+      {/* M9-T06 (Q-13): ProfitPlus keeps the recipes and inventory. */}
+      <ExportDownload
+        id="reports-profitplus"
+        title="For ProfitPlus"
+        button="Download for ProfitPlus"
+        fileName={`profitplus-sales-${r.from}-to-${r.to}.csv`}
+        load={() => getProfitPlusCsv(r.from, r.to)}
+      >
+        What sold each day by item and size, with every topping and choice: a half-and-half counts
+        as half of each pizza, and a half topping as 0.5. ProfitPlus applies its recipes to work out
+        what was used.
+      </ExportDownload>
+
+      {/* M9-T10 (Q-21): the daily journal for the bookkeeper. */}
+      <ExportDownload
+        id="reports-journal"
+        title="For your bookkeeper"
+        button="Download sales journal"
+        fileName={`sales-journal-${r.from}-to-${r.to}.csv`}
+        load={() => getJournalCsv(r.from, r.to)}
+      >
+        One balanced journal entry per day for QuickBooks Online: sales by tax category, discounts,
+        fees and sales tax against card and cash payments, card tips owed to staff and what is still
+        unpaid. Each day records what changed that day (a later payment or cancellation goes on its
+        own day), so a day already imported never changes; a day is ready at 4:15 AM the next
+        morning. Money taken on a cancelled order is kept apart for a refund or review. Account
+        names are placeholders until your bookkeeper names theirs.
+      </ExportDownload>
     </>
   );
 }
 
-/** M9-T06 (Q-13): the sales file for ProfitPlus, which keeps the recipes and inventory. */
-function ProfitPlusDownload({ r }: { r: SalesReport }) {
+/** A file to hand to another system, with its own button and error. */
+function ExportDownload({
+  id,
+  title,
+  button,
+  fileName,
+  load,
+  children,
+}: {
+  id: string;
+  title: string;
+  button: string;
+  fileName: string;
+  load: () => Promise<string>;
+  children: ReactNode;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   return (
-    <section className="reports-section" aria-labelledby="reports-profitplus">
+    <section className="reports-section" aria-labelledby={id}>
       <div className="reports-section-head">
-        <h3 id="reports-profitplus">For ProfitPlus</h3>
+        <h3 id={id}>{title}</h3>
         <button
           type="button"
           className="btn btn-small"
@@ -285,9 +327,9 @@ function ProfitPlusDownload({ r }: { r: SalesReport }) {
           onClick={() => {
             setBusy(true);
             setError(undefined);
-            getProfitPlusCsv(r.from, r.to)
+            load()
               .then((text) => {
-                saveCsv(text, `profitplus-sales-${r.from}-to-${r.to}.csv`);
+                saveCsv(text, fileName);
               })
               .catch((cause: unknown) => {
                 setError(describeError(cause));
@@ -297,14 +339,10 @@ function ProfitPlusDownload({ r }: { r: SalesReport }) {
               });
           }}
         >
-          {busy ? 'Preparing…' : 'Download for ProfitPlus'}
+          {busy ? 'Preparing…' : button}
         </button>
       </div>
-      <p className="muted">
-        What sold each day by item and size, with every topping and choice: a half-and-half counts
-        as half of each pizza, and a half topping as 0.5. ProfitPlus applies its recipes to work out
-        what was used.
-      </p>
+      <p className="muted">{children}</p>
       {error !== undefined && (
         <div className="banner banner-error" role="alert">
           Could not download: {error}

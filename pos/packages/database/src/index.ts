@@ -42,3 +42,4 @@ export { CheckoutRecoveryError } from './accounting/checkout-recovery';
 export * from './reports/sales';
 export * from './staff/time-clock';
 export * from './reports/profitplus';
+export * from './reports/journal';

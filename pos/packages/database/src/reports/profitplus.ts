@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 import { MenuDocumentSchema, OrderSnapshotSchema, type MenuDocument } from '@cassidys/contracts';
 import { profitPlusRows, type ProfitPlusOrder, type ProfitPlusRow } from '@cassidys/domain';
 import type { Db } from '../db';
+import { businessDates } from './dates';
 
 /**
  * M9-T06 (Q-13): the sales ProfitPlus needs for usage, from each counted order's latest
@@ -61,14 +62,4 @@ export class ProfitPlusExportStore {
     cache.set(id, names);
     return names;
   }
-}
-
-/** Every YYYY-MM-DD from `from` to `to`, inclusive. */
-function businessDates(from: string, to: string): string[] {
-  const out: string[] = [];
-  for (let d = new Date(`${from}T00:00:00Z`); d.toISOString().slice(0, 10) <= to;) {
-    out.push(d.toISOString().slice(0, 10));
-    d = new Date(d.getTime() + 86_400_000);
-  }
-  return out;
 }
