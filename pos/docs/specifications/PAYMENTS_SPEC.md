@@ -207,6 +207,31 @@ does not verify a provider message, persist observations or implement an inbox;
 those remain separate responsibilities, and a durable observation must exist before
 application so a rollback cannot lose the provider fact.
 
+T04b implements the internal **capture-only** `VerifiedCardInboxStore`. `observe`
+accepts only normalized CAPTURED facts with explicit providerScope, account,
+original local actor, source WEBHOOK/POLL and stable eventRef. It commits before
+`apply` starts. The observation body and identity are immutable. Equal event
+identities replay only identical content at the same location; duplicate provider
+events and poll observations of one capture share the accounting source receipt.
+
+`apply` locks one inbox entry, then uses the capture service's order/location lock
+order in the same transaction as its APPLIED marker. Known business rejections
+become retained EXCEPTION entries with allowlisted codes. Infrastructure failures
+roll back accounting and leave the already-saved observation PENDING. A conditional
+exception update cannot overwrite another worker's successful application. SQL
+checks bind applied markers to the exact scoped payment, order, amounts, capture
+time, command and revision. Terminal entries cannot be rewritten or deleted.
+
+This internal store does **not** authenticate webhook payloads or accept browser
+facts. The future verified adapter must derive facts from authenticated provider
+state and the immutable local attempt; do not pass provider metadata directly.
+No webhook endpoint, polling worker, exception-resolution UI, pending/authorized
+intent handling or non-delivery capture eligibility is implemented by this slice.
+Exceptions remain retained for explicit reconciliation, never a new charge. The
+scoped `get`/`pending` methods are internal; callers must apply their own staff
+authorization before exposing anything to a UI. Migration0817 is test-only until
+the reviewed commit. Real adapter/checkout acceptance is still outstanding.
+
 Persist verified, minimally retained provider observations in a durable inbox,
 uniquely keyed by account and event identity, before accounting consumption.
 Verify webhook signatures over raw bytes with timestamp/replay checks; polling

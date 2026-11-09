@@ -17,6 +17,7 @@ import { DriverShiftStore } from '../src/delivery/driver-shifts';
 import { DispatchStore } from '../src/delivery/dispatch';
 import { CashStore } from '../src/accounting/cash';
 import { ConfirmedCardStore } from '../src/accounting/confirmed-card';
+import { VerifiedCardInboxStore } from '../src/accounting/card-inbox';
 import { LedgerStore } from '../src/accounting/ledger';
 import { OutboxQueue } from '../src/outbox/queue';
 const base = testDatabaseBaseUrl();
@@ -293,6 +294,181 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
         .orderBy('revision')
         .execute(),
     ).toEqual([{ revision: 1 }, { revision: 2 }]);
+  });
+
+  it('durably saves verified captures before accounting and deduplicates both observations and captures', async () => {
+    const f = await fixture();
+    const capture = {
+      ...f.fact,
+      tipCents: 0,
+      providerScope: { provider: 'stripe', environment: 'TEST' as const },
+    };
+    const input = { source: 'WEBHOOK' as const, eventRef: systemIdGen.next(), capture, actor };
+    const inbox = new VerifiedCardInboxStore(db, clock, systemIdGen);
+    const [first, same] = await Promise.all([
+      inbox.observe(location, input),
+      inbox.observe(location, input),
+    ]);
+    expect(first).toEqual(same);
+    expect(first.state).toBe('PENDING');
+    expect(
+      await db.selectFrom('payments').select('id').where('order_id', '=', f.orderId).execute(),
+    ).toEqual([]);
+    const reopened = createDb({ connectionString: url });
+    try {
+      const worker = new VerifiedCardInboxStore(reopened, clock, systemIdGen);
+      expect(await worker.pending(location)).toContain(first.id);
+      const [a, b] = await Promise.all([
+        worker.apply(location, first.id),
+        inbox.apply(location, first.id),
+      ]);
+      expect(a).toEqual(b);
+      expect(a.state).toBe('APPLIED');
+      const polled = await inbox.observe(location, {
+        ...input,
+        source: 'POLL',
+        eventRef: systemIdGen.next(),
+      });
+      expect((await inbox.apply(location, polled.id)).result).toEqual(a.result);
+      expect(await inbox.pending(location)).not.toContain(first.id);
+      expect(
+        await db.selectFrom('payments').select('id').where('order_id', '=', f.orderId).execute(),
+      ).toHaveLength(1);
+      await expect(
+        inbox.observe(location, { ...input, capture: { ...capture, amountCents: 1 } }),
+      ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
+    } finally {
+      await reopened.destroy();
+    }
+  });
+
+  it('retains a stale verified capture as a reconciliation exception rather than losing it', async () => {
+    const f = await fixture();
+    const inbox = new VerifiedCardInboxStore(db, clock, systemIdGen);
+    const input = {
+      source: 'POLL' as const,
+      eventRef: systemIdGen.next(),
+      actor,
+      capture: {
+        ...f.fact,
+        tipCents: 0,
+        expectedRevision: 2,
+        providerScope: { provider: 'stripe', environment: 'TEST' as const },
+      },
+    };
+    const saved = await inbox.observe(location, input);
+    expect(await inbox.apply(location, saved.id)).toMatchObject({
+      state: 'EXCEPTION',
+      failureCode: 'CONFLICT',
+      result: null,
+    });
+    expect(await inbox.observe(location, input)).toMatchObject({
+      id: saved.id,
+      state: 'EXCEPTION',
+    });
+    expect(
+      (
+        await db
+          .selectFrom('verified_card_inbox')
+          .select('observation')
+          .where('id', '=', saved.id)
+          .executeTakeFirstOrThrow()
+      ).observation,
+    ).toEqual(input);
+    expect(
+      await db.selectFrom('payments').select('id').where('order_id', '=', f.orderId).execute(),
+    ).toEqual([]);
+  });
+
+  it('keeps the saved observation pending after infrastructure failure and recovers once', async () => {
+    const f = await fixture();
+    const inbox = new VerifiedCardInboxStore(db, clock, systemIdGen);
+    const saved = await inbox.observe(location, {
+      source: 'POLL',
+      eventRef: systemIdGen.next(),
+      actor,
+      capture: {
+        ...f.fact,
+        tipCents: 0,
+        providerScope: { provider: 'stripe', environment: 'TEST' },
+      },
+    });
+    const spy = vi.spyOn(OutboxQueue, 'enqueue').mockRejectedValueOnce(new Error('inbox outage'));
+    try {
+      await expect(inbox.apply(location, saved.id)).rejects.toThrow('inbox outage');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await inbox.get(location, saved.id)).toMatchObject({
+      state: 'PENDING',
+      result: null,
+      failureCode: null,
+    });
+    expect(
+      await db.selectFrom('payments').select('id').where('order_id', '=', f.orderId).execute(),
+    ).toEqual([]);
+    expect(await inbox.apply(location, saved.id)).toMatchObject({ state: 'APPLIED' });
+    expect(
+      await db.selectFrom('payments').select('id').where('order_id', '=', f.orderId).execute(),
+    ).toHaveLength(1);
+    await expect(
+      sql`UPDATE verified_card_inbox SET observation='{}'::jsonb WHERE id=${saved.id}`.execute(db),
+    ).rejects.toThrow(/immutable/i);
+    await expect(
+      sql`UPDATE verified_card_inbox SET state='PENDING',result=NULL,finished_at=NULL WHERE id=${saved.id}`.execute(
+        db,
+      ),
+    ).rejects.toThrow(/terminal/i);
+    await expect(
+      sql`DELETE FROM verified_card_inbox WHERE id=${saved.id}`.execute(db),
+    ).rejects.toThrow();
+    expect(await inbox.get(systemIdGen.next(), saved.id)).toBeNull();
+    await expect(inbox.apply(systemIdGen.next(), saved.id)).rejects.toMatchObject({
+      kind: 'NOT_FOUND',
+    });
+  });
+
+  it('requires explicit provider scope and rejects extra provider/card payload fields before saving', async () => {
+    const f = await fixture();
+    const inbox = new VerifiedCardInboxStore(db, clock, systemIdGen);
+    for (const capture of [
+      f.fact,
+      { ...f.fact, providerScope: { provider: 'stripe', environment: 'TEST' }, rawProvider: {} },
+    ]) {
+      await expect(
+        inbox.observe(location, { source: 'POLL', eventRef: systemIdGen.next(), actor, capture }),
+      ).rejects.toThrow();
+    }
+  });
+
+  it('separates equal inbox event references by provider identity and rejects forged applied markers', async () => {
+    const inbox = new VerifiedCardInboxStore(db, clock, systemIdGen);
+    const eventRef = systemIdGen.next();
+    const rows = [];
+    for (const provider of ['stripe', 'alternate']) {
+      const f = await fixture();
+      rows.push(
+        await inbox.observe(location, {
+          source: 'WEBHOOK',
+          eventRef,
+          actor,
+          capture: { ...f.fact, tipCents: 0, providerScope: { provider, environment: 'TEST' } },
+        }),
+      );
+    }
+    expect(rows[0]!.id).not.toBe(rows[1]!.id);
+    const real = await inbox.apply(location, rows[0]!.id);
+    await expect(
+      sql`UPDATE verified_card_inbox SET state='APPLIED',result=${JSON.stringify(real.result)}::jsonb,finished_at=now()
+      WHERE id=${rows[1]!.id}`.execute(db),
+    ).rejects.toThrow('Verified card application must match its captured payment');
+    expect(await inbox.get(location, rows[1]!.id)).toMatchObject({
+      state: 'PENDING',
+      result: null,
+    });
+    await inbox.apply(location, rows[1]!.id);
+    for (const invalid of [0, -1, 1.5, 101, NaN])
+      await expect(inbox.pending(location, invalid)).rejects.toThrow('Invalid inbox batch limit');
   });
 
   it('preserves the original legacy command key, fact hash and receipt shape', async () => {

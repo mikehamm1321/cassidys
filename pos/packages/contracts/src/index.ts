@@ -19,3 +19,4 @@ export * from './dispatch';
 export * from './ledger';
 export * from './cash';
 export * from './confirmed-card';
+export * from './card-inbox';

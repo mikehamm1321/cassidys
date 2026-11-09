@@ -425,6 +425,22 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  verified_card_inbox: {
+    id: string;
+    location_id: string;
+    provider_name: string;
+    provider_environment: 'TEST' | 'LIVE';
+    provider_account_id: string;
+    source: 'WEBHOOK' | 'POLL';
+    event_ref: string;
+    observation_hash: string;
+    observation: JsonColumn;
+    state: 'PENDING' | 'APPLIED' | 'EXCEPTION';
+    result: JsonColumn;
+    failure_code: string | null;
+    recorded_at: Timestamp;
+    finished_at: Timestamp | null;
+  };
   driver_tip_allocations: {
     location_id: string;
     shift_id: string;
