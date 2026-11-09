@@ -113,7 +113,9 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
-## Q-50 — Wall tickets for orders taken ahead: which orders, and how many copies? (open)
+## Q-50 — Wall tickets for orders taken ahead: which orders, and how many copies? (answered 2026-11-09)
+
+**Answer (owner chat, 2026-11-09):** "1. Yes every ticket. 2. The same kitchen printer. It gets printed and put on the wall." Kept: every order taken for a later day prints a wall ticket, on the kitchen printer its kitchen tickets go to (one copy with the shop's one kitchen paper printer). If a second paper printer is ever added, the wall copy should still print once, on the kitchen printer: revisit then.
 
 Added 2026-11-09 (your request: an order taken in advance prints a ticket for the wall
 right away, with the day and time on top, and prints again on the day). Built and working.

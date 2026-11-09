@@ -44,8 +44,8 @@ correction, not another original); days are shop calendar days, as for the day-o
 that cannot print shows as "Wall ticket retrying" on the Scheduled board. Delivery is
 the same durable path as the day-of paper (`order.advance_due` commands through the outbox,
 latest locked revision, one original per station, reprints only through the print manager).
-Which orders get one (all, or only large ones) and how many copies print with several paper
-stations are Q-50. Evidence: `apps/api/test/advance-ticket-pg.test.ts`,
+Every order taken for a later day gets one, on the kitchen printer (owner, Q-50); with a
+second paper printer the wall copy should still print once there (revisit if one is added). Evidence: `apps/api/test/advance-ticket-pg.test.ts`,
 `packages/printing/test/advance-ticket.test.ts`.
 
 ## Durable behavior
