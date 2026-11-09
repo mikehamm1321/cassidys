@@ -55,3 +55,97 @@ export const TimeClockStateSchema = z
   })
   .strict();
 export type TimeClockState = z.infer<typeof TimeClockStateSchema>;
+
+// ---- M9-T08c: the manager's timesheet, fixes and payroll export (TIME_MANAGE) ----------
+
+const Instant = z.iso.datetime({ offset: true });
+
+export const TimeShiftSchema = z
+  .object({
+    id: z.uuid(),
+    employeeId: z.uuid(),
+    clockInAt: Instant,
+    clockOutAt: Instant.nullable(),
+    /** For fixes: send the revision you saw. */
+    revision: z.number().int().min(1),
+    breaks: z.array(TimeBreakSchema),
+    /** A manager changed or added it (the edit log keeps who, why, before and after). */
+    edited: z.boolean(),
+  })
+  .strict();
+export type TimeShift = z.infer<typeof TimeShiftSchema>;
+
+export const LaborFlagSchema = z
+  .object({
+    code: z.string(),
+    shiftId: z.string().optional(),
+    workday: z.string().optional(),
+    minutes: z.number().int().optional(),
+    message: z.string(),
+  })
+  .strict();
+
+const Minutes = z.number().int().min(0);
+export const LaborDaySchema = z
+  .object({
+    workday: z.iso.date(),
+    workedMinutes: Minutes,
+    regularMinutes: Minutes,
+    overtimeMinutes: Minutes,
+    doubleTimeMinutes: Minutes,
+  })
+  .strict();
+
+/** GET /v1/time-clock/timesheet?from&to (business dates): every employee with hours. */
+export const TimesheetSchema = z
+  .object({
+    from: z.iso.date(),
+    to: z.iso.date(),
+    timeZone: z.string(),
+    employees: z.array(
+      z
+        .object({
+          employee: z
+            .object({ id: z.uuid(), displayName: z.string(), active: z.boolean() })
+            .strict(),
+          shifts: z.array(TimeShiftSchema),
+          days: z.array(LaborDaySchema),
+          totals: z
+            .object({
+              workedMinutes: Minutes,
+              regularMinutes: Minutes,
+              overtimeMinutes: Minutes,
+              doubleTimeMinutes: Minutes,
+            })
+            .strict(),
+          flags: z.array(LaborFlagSchema),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type Timesheet = z.infer<typeof TimesheetSchema>;
+
+const ShiftTimesSchema = z.object({
+  clockInAt: Instant,
+  clockOutAt: Instant.nullable(),
+  breaks: z
+    .array(
+      z
+        .object({ kind: z.enum(['MEAL', 'REST']), startAt: Instant, endAt: Instant.nullable() })
+        .strict(),
+    )
+    .max(20),
+  /** Why: kept with the before and after (1–200 characters). */
+  reason: z.string().trim().min(1).max(200),
+});
+
+/** PUT /v1/time-clock/shifts/:id: the shift as it should be, at the revision you saw. */
+export const TimeShiftFixSchema = ShiftTimesSchema.extend({
+  expectedRevision: z.number().int().min(1),
+}).strict();
+export type TimeShiftFix = z.infer<typeof TimeShiftFixSchema>;
+
+/** POST /v1/time-clock/shifts: a shift someone forgot to punch. */
+export const TimeShiftAddSchema = ShiftTimesSchema.extend({ employeeId: z.uuid() }).strict();
+export type TimeShiftAdd = z.infer<typeof TimeShiftAddSchema>;

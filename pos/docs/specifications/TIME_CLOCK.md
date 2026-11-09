@@ -9,7 +9,8 @@ confirmed with the owner and the payroll provider.
 |---|---|---|
 | M9-T08a | Rules: worked time, overtime, seventh day, meal checks (`packages/domain/src/labor/rules.ts`) | done |
 | M9-T08b | Shifts and breaks on the hub; punch with a PIN | done |
-| M9-T08c | Manager view, edits with a reason (audited), payroll CSV | next |
+| M9-T08c | Manager timesheet, fixes with a reason (audited), payroll CSV (API) | done |
+| M9-T08e | Admin Time clock tab (timesheet, fix and add shifts, download payroll) | next |
 | M9-T08d | POS: clock in/out and breaks from the sign-in screen | next |
 
 ## Rules (defaults)
@@ -57,6 +58,23 @@ Follow-ups from that review: a lockout or a deactivated account can stop someone
 out (the manager fix in M9-T08c covers it); sign-in itself still resets the count on a
 correct PIN and has no rate limit, and a burst of parallel guesses can pass the lockout.
 Both predate the time clock and belong to M10-T02.
+
+## The manager's side (M9-T08c, TIME_MANAGE: managers and the owner)
+
+- `GET /v1/time-clock/timesheet?from&to` (business dates, at most 62 days): every active
+  employee (so a missing punch shows) and anyone who worked, with shifts, hours per
+  workday and the flags. Whole workweeks avoid PARTIAL_WEEK.
+- `PUT /v1/time-clock/shifts/:id`: the shift as it should be (times and breaks), the
+  revision seen, and a reason. The before, the after, who and why are written in the same
+  transaction (`time_entry_edits`). Every punch moves the revision too, so a fix made from
+  a view older than the employee's last break is refused, never drops the break.
+- `POST /v1/time-clock/shifts`: a shift someone forgot to punch, with a reason. Shifts of
+  one person never overlap.
+- `GET /v1/time-clock/payroll.csv?from&to`: one row per person and workday, then their
+  total; hours in decimals (8.50), the day's flag codes.
+
+Owner choice, not decided: a manager can fix their own shift (the edit log names them).
+Many shops let only the owner do that.
 
 ## Review
 

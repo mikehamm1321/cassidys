@@ -24,6 +24,35 @@ function isUniqueViolation(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === '23505';
 }
 
+/** A shift as a manager sets it (M9-T08c). */
+export interface ShiftTimes {
+  clockInAt: Date;
+  clockOutAt: Date | null;
+  breaks: readonly { kind: 'MEAL' | 'REST'; startAt: Date; endAt: Date | null }[];
+}
+
+/** A manager's fix that cannot be saved: the message says what to do. */
+export class TimeShiftError extends Error {
+  override readonly name = 'TimeShiftError';
+  constructor(
+    readonly code:
+      'TIME_SHIFT_NOT_FOUND' | 'TIME_SHIFT_CHANGED' | 'TIME_SHIFT_OVERLAP' | 'TIME_SHIFT_TWO_OPEN',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** A fix that would leave two open shifts, or two open breaks, hits the unique indexes. */
+function reopened(error: unknown): never {
+  if (isUniqueViolation(error))
+    throw new TimeShiftError(
+      'TIME_SHIFT_TWO_OPEN',
+      'Only one shift (and one break in it) can be left open: give it an end time',
+    );
+  throw error;
+}
+
 /** A punch that does not fit the employee's state: the message says what to do. */
 export class TimePunchError extends Error {
   override readonly name = 'TimePunchError';
@@ -100,6 +129,16 @@ export class TimeClockStore {
           .execute();
         onBreak.endAt = now;
       };
+      // Every punch moves the shift's revision, so a manager's fix made from an older view
+      // (before this break) is refused rather than silently dropping the break.
+      const bump = async () => {
+        await trx
+          .updateTable('time_entries')
+          .set((eb) => ({ updated_at: now, revision: eb('revision', '+', 1) }))
+          .where('id', '=', open.id)
+          .execute();
+        open.revision += 1;
+      };
       switch (action) {
         case 'CLOCK_OUT': {
           // Clocking out on a break ends the break at the same moment.
@@ -126,12 +165,14 @@ export class TimeClockStore {
             .insertInto('time_breaks')
             .values({ id, entry_id: open.id, kind, start_at: now })
             .execute();
+          await bump();
           return { ...open, breaks: [...open.breaks, { id, kind, startAt: now, endAt: null }] };
         }
         case 'BREAK_END': {
           if (onBreak === undefined)
             throw new TimePunchError('TIME_NOT_ON_BREAK', 'Not on a break');
           await endBreak();
+          await bump();
           return open;
         }
       }
@@ -153,6 +194,197 @@ export class TimeClockStore {
     if (employeeId !== undefined) query = query.where('employee_id', '=', employeeId);
     const rows = await query.orderBy('clock_in_at').orderBy('id').execute();
     return this.withBreaks(this.db, rows);
+  }
+
+  /** Which of these shifts a manager changed or added. */
+  async editedIds(ids: readonly string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.db
+      .selectFrom('time_entry_edits')
+      .select('entry_id')
+      .distinct()
+      .where('entry_id', 'in', [...ids])
+      .execute();
+    return new Set(rows.map((r) => r.entry_id));
+  }
+
+  /**
+   * A manager's fix (M9-T08c): the shift as it should be, at the revision they saw. The
+   * before and after and the reason are written in the same transaction.
+   */
+  async fixShift(input: {
+    locationId: string;
+    shiftId: string;
+    expectedRevision: number;
+    next: ShiftTimes;
+    editedBy: string;
+    reason: string;
+    now: Date;
+    newId: () => string;
+  }): Promise<TimeEntryRow> {
+    const { locationId, shiftId, next, now, newId } = input;
+    return this.db.transaction().execute(async (trx) => {
+      const row = await trx
+        .selectFrom('time_entries')
+        .selectAll()
+        .where('id', '=', shiftId)
+        .where('location_id', '=', locationId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (row === undefined) throw new TimeShiftError('TIME_SHIFT_NOT_FOUND', 'Shift not found');
+      if (row.revision !== input.expectedRevision)
+        throw new TimeShiftError(
+          'TIME_SHIFT_CHANGED',
+          'This shift changed since you opened it: reload and try again',
+        );
+      const [before] = await this.withBreaks(trx, [row]);
+      await this.assertNoOverlap(trx, locationId, row.employee_id, next, shiftId);
+      await trx.deleteFrom('time_breaks').where('entry_id', '=', shiftId).execute();
+      await this.insertBreaks(trx, shiftId, next, newId);
+      await trx
+        .updateTable('time_entries')
+        .set({
+          clock_in_at: next.clockInAt,
+          clock_out_at: next.clockOutAt,
+          revision: row.revision + 1,
+          updated_at: now,
+        })
+        .where('id', '=', shiftId)
+        .execute()
+        .catch(reopened);
+      const [after] = await this.withBreaks(trx, [
+        {
+          ...row,
+          clock_in_at: next.clockInAt,
+          clock_out_at: next.clockOutAt,
+          revision: row.revision + 1,
+        },
+      ]);
+      await trx
+        .insertInto('time_entry_edits')
+        .values({
+          id: newId(),
+          entry_id: shiftId,
+          edited_by: input.editedBy,
+          reason: input.reason,
+          before: JSON.stringify(before),
+          after: JSON.stringify(after),
+          created_at: now,
+        })
+        .execute();
+      if (after === undefined) throw new Error('Shift vanished during a fix');
+      return after;
+    });
+  }
+
+  /** A shift someone forgot to punch, added by a manager with the reason. */
+  async addShift(input: {
+    locationId: string;
+    employeeId: string;
+    next: ShiftTimes;
+    editedBy: string;
+    reason: string;
+    now: Date;
+    newId: () => string;
+  }): Promise<TimeEntryRow> {
+    const { locationId, employeeId, next, now, newId } = input;
+    return this.db.transaction().execute(async (trx) => {
+      // Serialise fixes for one employee: lock their row while checking for overlaps.
+      const employee = await trx
+        .selectFrom('employees')
+        .select('id')
+        .where('id', '=', employeeId)
+        .where('location_id', '=', locationId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (employee === undefined)
+        throw new TimeShiftError('TIME_SHIFT_NOT_FOUND', 'Employee not found');
+      await this.assertNoOverlap(trx, locationId, employeeId, next);
+      const id = newId();
+      await trx
+        .insertInto('time_entries')
+        .values({
+          id,
+          location_id: locationId,
+          employee_id: employeeId,
+          clock_in_at: next.clockInAt,
+          clock_out_at: next.clockOutAt,
+          created_at: now,
+          updated_at: now,
+        })
+        .execute()
+        .catch(reopened);
+      await this.insertBreaks(trx, id, next, newId);
+      const [after] = await this.withBreaks(trx, [
+        {
+          id,
+          employee_id: employeeId,
+          clock_in_at: next.clockInAt,
+          clock_out_at: next.clockOutAt,
+          revision: 1,
+        },
+      ]);
+      await trx
+        .insertInto('time_entry_edits')
+        .values({
+          id: newId(),
+          entry_id: id,
+          edited_by: input.editedBy,
+          reason: input.reason,
+          before: JSON.stringify(null),
+          after: JSON.stringify(after),
+          created_at: now,
+        })
+        .execute();
+      if (after === undefined) throw new Error('Shift vanished while being added');
+      return after;
+    });
+  }
+
+  private async assertNoOverlap(
+    trx: Transaction<Database>,
+    locationId: string,
+    employeeId: string,
+    next: ShiftTimes,
+    except?: string,
+  ): Promise<void> {
+    let query = trx
+      .selectFrom('time_entries')
+      .select('id')
+      .where('location_id', '=', locationId)
+      .where('employee_id', '=', employeeId)
+      .where('clock_in_at', '<', next.clockOutAt ?? new Date(8.64e15))
+      .where((eb) =>
+        eb.or([eb('clock_out_at', 'is', null), eb('clock_out_at', '>', next.clockInAt)]),
+      );
+    if (except !== undefined) query = query.where('id', '!=', except);
+    if ((await query.executeTakeFirst()) !== undefined)
+      throw new TimeShiftError(
+        'TIME_SHIFT_OVERLAP',
+        'This overlaps another shift of the same person: fix that one first',
+      );
+  }
+
+  private async insertBreaks(
+    trx: Transaction<Database>,
+    entryId: string,
+    next: ShiftTimes,
+    newId: () => string,
+  ): Promise<void> {
+    if (next.breaks.length === 0) return;
+    await trx
+      .insertInto('time_breaks')
+      .values(
+        next.breaks.map((b) => ({
+          id: newId(),
+          entry_id: entryId,
+          kind: b.kind,
+          start_at: b.startAt,
+          end_at: b.endAt,
+        })),
+      )
+      .execute()
+      .catch(reopened);
   }
 
   private async openIn(

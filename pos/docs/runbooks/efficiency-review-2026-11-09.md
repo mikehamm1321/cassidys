@@ -270,3 +270,33 @@ observations from the session, not measured token counts.
 - None this stretch: each piece needed the live browser, the dev servers or a single
   checker the lead was building. The cashier suite is now the checker that would make
   UI work delegable (a worker can run `pnpm test:cashier`).
+
+# Review 8 — after M9-T07a/b and M9-T08a/b
+
+Commits dc5143a, f07c300, b8eb6f0, 9fc8b3d.
+
+## What worked (keep)
+
+- **Independent review on rules that carry legal or security weight, not only on payment
+  code.** The California rules passed 13 tests and 8 planted bugs, and the review still
+  found six real defects (a crash, hidden meal violations, rounding, drift, split meals,
+  partial weeks). The security review of the time clock found a trace-free lockout reset
+  that no test would have looked for. Both cost about 90k subagent tokens each and were
+  worth it; extend the rule to "legal, security or money".
+- **A planted bug that survives is a finding about the test.** Three this stretch: a
+  concurrency test that never raced (now a deterministic race with a held transaction),
+  a filter with no case, and a clamp only visible through meal length.
+
+## Waste observed and corrections
+
+| Observation | Cost | Correction |
+|---|---|---|
+| `ship` refused on format because unformatted work in progress for the *next* task sat on disk (the format check covers the whole repo) | one gate rerun (about 8 minutes) | Format new files as they are written, before any ship runs; or draft the next task's files outside the repo (done once with the admin test, worked) |
+| Two test expectations were off by my own arithmetic (half a minute of overtime) | two quick reruns | Work hand-computed expectations to the second when inputs carry seconds |
+| A Blueprint prerequisite (Q-13 for M9 inventory) was only noticed when starting the task | none (caught before building) | Read the milestone's Prerequisites line before picking its next task |
+
+## Agent handoffs (per agent-team-ops)
+
+- Two read-only reviewers (strong model), each with a scoped brief naming the files and
+  the questions; both reports came back with failing inputs, which made every fix
+  test-first. No code workers: each slice touched the same few files in sequence.
