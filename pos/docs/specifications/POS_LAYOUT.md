@@ -110,6 +110,8 @@ sparingly so they never compete with the order.
   Note, Send to kitchen).
 - **UX-3 Pizza on one screen:** sizes with pan versions, specialties, toppings grid, with
   sauce, cheese and split as compact controls; no scrolling at 1024 × 768.
+- **Done 2026-11-09 (UX-2 for pizza, UX-3, ticket):** one Pizza tab (all pizza categories); the tab is the builder beside the ticket, opened at once: sizes largest first with the pan versions under them, then (after a size, with one short reveal) split, specialties, toppings, sauce and cheese, and a bottom bar (Cancel, quantity, Note, Done). The pizza shows on the ticket as it is built (tinted, dashed: not printed yet); Done adds it and a fresh pizza waits at the sizes (as SP-1 Next). A tab switch never drops a started pizza. Drafts only: a sent order opened for a fix starts no pizza. The ticket reads as a printed slip: quantity column, each change on its own line, dashed rules, a tear line above the totals. The empty caller bar takes no room on the order screen.
+- **Next (UX-2b):** sandwiches, salads and the rest the same way (item row, specialties, options inline instead of the sheet).
 - **UX-4 Pictures:** icons on groups, items and toppings; an optional picture per menu
   entry set in the admin (photo upload after that).
 EOF

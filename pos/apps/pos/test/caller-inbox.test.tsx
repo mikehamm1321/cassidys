@@ -157,3 +157,14 @@ it('purges phone data after denied detail reads and ignores an older pending lis
   expect(screen.queryByRole('button', { name: /Line 1.*18315550188/ })).toBeNull();
   expect(screen.getByRole('button', { name: 'Incoming calls unavailable' })).toBeTruthy();
 });
+it('takes no room on the order screen until a call comes in (POS_LAYOUT)', async () => {
+  vi.mocked(recentCalls).mockResolvedValue({ calls: [], truncated: false });
+  const view = render(<CallerInbox locationId={call.locationId} quietWhenEmpty />);
+  await act(() => Promise.resolve());
+  expect(screen.queryByRole('button', { name: /Incoming calls/ })).toBeNull();
+  // A call arrives: the bar appears with it.
+  vi.mocked(recentCalls).mockResolvedValue({ calls: [call], truncated: false });
+  view.unmount();
+  render(<CallerInbox locationId={call.locationId} quietWhenEmpty />);
+  expect(await screen.findByRole('button', { name: 'Incoming calls (1)' })).toBeTruthy();
+});

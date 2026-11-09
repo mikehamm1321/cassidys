@@ -21,7 +21,7 @@ import {
 import { LoginScreen } from '../login/LoginScreen';
 import { PairingScreen } from '../login/PairingScreen';
 import { OrderTypeScreen } from '../orderType/OrderTypeScreen';
-import { PizzaBuilder } from '../builder';
+import { PizzaBuilder, type PizzaPreview } from '../builder';
 import { OrderEntryScreen } from '../order/OrderEntryScreen';
 import { OrdersBoard } from '../board/OrdersBoard';
 import { CardAttention } from '../payments/CardAttention';
@@ -162,14 +162,27 @@ export function Shell({ outbox }: ShellProps) {
     setScreen(open === undefined ? { kind: 'orderType' } : { kind: 'order', order: open });
   }, []);
 
-  // The pizza builder (M3-T08) opens over the order screen and resolves a cart line, or nothing.
+  // The pizza builder (M3-T08) opens beside the ticket (SP-1 flow, POS_LAYOUT.md) and
+  // resolves a cart line, or nothing. Each opening is a fresh pizza (its own key).
   const [builder, setBuilder] = useState<{
+    key: number;
     orderId: string;
     item: MenuItem;
     initial: CartLine | undefined;
     quantity: number;
     resolve: (line: CartLine | undefined) => void;
   } | null>(null);
+  const builderKey = useRef(0);
+  /** The pizza being built, shown on the ticket as it takes shape. */
+  const [pizzaPreview, setPizzaPreview] = useState<PizzaPreview | null>(null);
+  const builderRef = useRef(builder);
+  builderRef.current = builder;
+  const closeBuilder = useCallback((line: CartLine | undefined) => {
+    builderRef.current?.resolve(line);
+    builderRef.current = null;
+    setBuilder(null);
+    setPizzaPreview(null);
+  }, []);
   const buildPizza = useCallback(
     (item: MenuItem, initial?: CartLine, quantity = 1) =>
       new Promise<CartLine | undefined>((resolve) => {
@@ -178,7 +191,15 @@ export function Shell({ outbox }: ShellProps) {
           resolve(undefined);
           return;
         }
-        setBuilder({ orderId: current.order.id, item, initial, quantity, resolve });
+        builderKey.current += 1;
+        setBuilder({
+          key: builderKey.current,
+          orderId: current.order.id,
+          item,
+          initial,
+          quantity,
+          resolve,
+        });
       }),
     [],
   );
@@ -193,6 +214,7 @@ export function Shell({ outbox }: ShellProps) {
     if (builder !== null && builderOrderId === undefined) {
       builder.resolve(undefined);
       setBuilder(null);
+      setPizzaPreview(null);
     }
   }, [builder, builderOrderId]);
 
@@ -424,6 +446,36 @@ export function Shell({ outbox }: ShellProps) {
     </p>
   );
 
+  const builderElement =
+    builder !== null &&
+    builderOrderId !== undefined &&
+    menu !== undefined &&
+    screen.kind === 'order' ? (
+      <PizzaBuilder
+        key={builder.key}
+        embedded
+        chooseSizeFirst
+        menu={menu}
+        item={builder.item}
+        initialQuantity={builder.quantity}
+        allowIncompleteDelivery={screen.order.fulfillment.type === 'DELIVERY'}
+        {...(builder.initial === undefined ? {} : { initial: builder.initial })}
+        quote={(line) =>
+          quoteCart(
+            { lines: [line], couponCodes: [], declinedComplimentary: [] },
+            screen.order.fulfillment.type,
+          )
+        }
+        onPreview={setPizzaPreview}
+        onDone={(line) => {
+          closeBuilder(line);
+        }}
+        onCancel={() => {
+          closeBuilder(undefined);
+        }}
+      />
+    ) : undefined;
+
   let body;
   switch (screen.kind) {
     case 'checking':
@@ -477,6 +529,7 @@ export function Shell({ outbox }: ShellProps) {
             <OrderTypeScreen
               client={client}
               menu={menu}
+              onePizzaGroup
               onCreated={(order, categoryId) => {
                 startCategoryRef.current = categoryId;
                 showOrder(order, { kind: 'orderType' });
@@ -625,6 +678,12 @@ export function Shell({ outbox }: ShellProps) {
           menu={menu}
           client={client}
           initialCategoryId={startCategoryRef.current}
+          sp1
+          builder={builderElement}
+          draftLine={pizzaPreview}
+          onCancelBuilder={() => {
+            closeBuilder(undefined);
+          }}
           buildPizza={buildPizza}
           callerReview={callerReview}
           canPayByCard={
@@ -709,9 +768,13 @@ export function Shell({ outbox }: ShellProps) {
         <CallerInbox
           key={session.sessionId}
           locationId={location.id}
-          disabled={builder !== null}
+          // The builder sits beside the ticket now: only a pizza in progress holds the inbox.
+          disabled={pizzaPreview !== null}
+          quietWhenEmpty={screen.kind === 'order'}
           onChoose={
-            screen.kind === 'order' && !builder && session.permissions.includes('ORDER_EDIT')
+            screen.kind === 'order' &&
+            pizzaPreview === null &&
+            session.permissions.includes('ORDER_EDIT')
               ? (choice) => {
                   setCallerReview({
                     ...choice,
@@ -724,34 +787,6 @@ export function Shell({ outbox }: ShellProps) {
         />
       )}
       <main className="pos-main">{body}</main>
-      {builder !== null &&
-        builderOrderId !== undefined &&
-        menu !== undefined &&
-        screen.kind === 'order' && (
-          <div className="pos-builder-overlay">
-            <PizzaBuilder
-              menu={menu}
-              item={builder.item}
-              initialQuantity={builder.quantity}
-              allowIncompleteDelivery={screen.order.fulfillment.type === 'DELIVERY'}
-              {...(builder.initial === undefined ? {} : { initial: builder.initial })}
-              quote={(line) =>
-                quoteCart(
-                  { lines: [line], couponCodes: [], declinedComplimentary: [] },
-                  screen.order.fulfillment.type,
-                )
-              }
-              onDone={(line) => {
-                builder.resolve(line);
-                setBuilder(null);
-              }}
-              onCancel={() => {
-                builder.resolve(undefined);
-                setBuilder(null);
-              }}
-            />
-          </div>
-        )}
     </div>
   );
 }

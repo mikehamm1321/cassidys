@@ -96,6 +96,35 @@ export function wholeGroupsFor(view: MenuView, itemId: string): MenuModifierGrou
   return groupsFor(view, itemId).filter((g) => !g.portionable);
 }
 
+/**
+ * The item's crust choice, when it has one: a whole-pizza, pick-one group named crust
+ * with its default first ("Regular crust", then "Pan crust"). The order screen shows
+ * each size once per crust ("Large", "Large Pan"), as SP-1 does (POS_LAYOUT.md).
+ */
+export function crustChoiceFor(
+  view: MenuView,
+  itemId: string,
+): { group: MenuModifierGroup; crusts: MenuModifier[] } | undefined {
+  const group = wholeGroupsFor(view, itemId).find(
+    (g) => /crust/i.test(g.name) && g.maxSelect === 1 && g.modifierIds.length >= 2,
+  );
+  if (group === undefined) return undefined;
+  const crusts = group.modifierIds
+    .map((id) => view.modifiersById.get(id))
+    .filter((m): m is MenuModifier => m?.active === true)
+    .sort(
+      (a, b) =>
+        Number(group.defaultModifierIds.includes(b.id)) -
+        Number(group.defaultModifierIds.includes(a.id)),
+    );
+  return crusts.length >= 2 ? { group, crusts } : undefined;
+}
+
+/** "Pan crust" → "Pan": the short word a size tile carries ("Large Pan"). */
+export function crustWord(crust: MenuModifier): string {
+  return crust.name.replace(/\s*crust\s*/i, '').trim() || crust.name;
+}
+
 /** Toppings: may go on a section or part of the pizza. */
 export function toppingGroupsFor(view: MenuView, itemId: string): MenuModifierGroup[] {
   return groupsFor(view, itemId).filter((g) => g.portionable);

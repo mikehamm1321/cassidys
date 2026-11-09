@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   CartLine,
   MenuDocument,
@@ -27,7 +27,8 @@ import type { CallerReviewRequest } from '../customers/CallerInbox';
 import { OrderHistorySheet } from '../customers/OrderHistorySheet';
 import { menuView, priceRange } from './menuView';
 import { newLineId } from './lineId';
-import { ticketLines } from './ticketView';
+import { draftLineView, ticketLines } from './ticketView';
+import type { PizzaPreview } from '../builder';
 
 /** Hook for the pizza builder (M3-T08): build or edit a pizza line; undefined = cancelled. */
 export type BuildPizza = (
@@ -42,6 +43,17 @@ export interface OrderEntryScreenProps {
   client: OrderClient;
   /** The menu group to open first (the start screen tile that began this order). */
   initialCategoryId?: string | undefined;
+  /**
+   * The SP-1 order flow (POS_LAYOUT.md): one Pizza group whose tab is the pizza builder
+   * beside the ticket, opened at once and fresh again after every pizza.
+   */
+  sp1?: boolean | undefined;
+  /** The open pizza builder, shown in the work area beside the ticket. */
+  builder?: ReactNode;
+  /** The pizza being built, shown on the ticket as it takes shape. */
+  draftLine?: PizzaPreview | null | undefined;
+  /** Closes the open builder without adding anything. */
+  onCancelBuilder?: (() => void) | undefined;
   buildPizza?: BuildPizza | undefined;
   customerAccess?: { employeeId: string; deviceId: string; canEdit: boolean } | undefined;
   callerReview?: CallerReviewRequest | undefined;
@@ -119,6 +131,10 @@ export function OrderEntryScreen({
   order,
   menu,
   initialCategoryId,
+  sp1 = false,
+  builder,
+  draftLine,
+  onCancelBuilder,
   client,
   buildPizza,
   customerAccess,
@@ -131,7 +147,7 @@ export function OrderEntryScreen({
   onDiscarded,
 }: OrderEntryScreenProps) {
   const toast = useToast();
-  const view = useMemo(() => menuView(menu), [menu]);
+  const view = useMemo(() => menuView(menu, { onePizzaGroup: sp1 }), [menu, sp1]);
   const lines = useMemo(() => ticketLines(order, view), [order, view]);
   const [categoryId, setCategoryId] = useState<string | undefined>(
     view.categories.some((c) => c.id === initialCategoryId)
@@ -177,6 +193,37 @@ export function OrderEntryScreen({
 
   const sent = order.snapshot !== undefined && order.snapshot.fulfillmentStatus !== 'DRAFT';
   const items = categoryId === undefined ? [] : view.itemsIn(categoryId);
+  // SP-1: the Pizza tab is the builder itself (sizes, specialties, toppings).
+  const pizzaTab = sp1 && items.length > 0 && items.every((item) => item.kind === 'PIZZA');
+  const draft = useMemo(
+    () =>
+      draftLine === null || draftLine === undefined
+        ? undefined
+        : draftLineView(view, draftLine.line, draftLine.priced),
+    [draftLine, view],
+  );
+  /**
+   * Another menu group. With a pizza in progress (a size chosen) it stays until it is added
+   * or cancelled; an untouched builder simply closes.
+   */
+  const chooseCategory = (id: string) => {
+    if (id === categoryId) return;
+    if (building) {
+      if (draft !== undefined) {
+        toast.show({
+          kind: 'info',
+          title: 'Finish this pizza first',
+          message: 'Done adds it to the ticket; Cancel clears it.',
+          id: 'pos-pizza-open',
+        });
+        return;
+      }
+      onCancelBuilder?.();
+      // Item taps work at once; the closed builder's promise settles a moment later.
+      setBuilding(false);
+    }
+    setCategoryId(id);
+  };
 
   /** Send events; on a stale revision reload the order; on a manager-only refusal ask for the PIN. */
   const apply = useCallback(
@@ -292,6 +339,29 @@ export function OrderEntryScreen({
     });
     if (added) resetQuantity();
   };
+
+  // SP-1: on the Pizza tab a fresh builder is always open; after Done or Cancel the next
+  // pizza starts at once (as SP-1's Next). A builder that keeps closing by itself (five
+  // openings within a second, faster than any cashier) is not reopened until the tab changes.
+  const autoOpen = useRef<{ blockedFor: string; opened: number[] }>({ blockedFor: '', opened: [] });
+  useEffect(() => {
+    // Drafts only: a sent order opened for a fix or a payment does not start a pizza.
+    if (!pizzaTab || sent || buildPizza === undefined || building || busy || sheet !== null) return;
+    if (categoryId === undefined || autoOpen.current.blockedFor === categoryId) return;
+    const first = items.find((item) => item.available);
+    if (first === undefined) return;
+    const now = Date.now();
+    const recent = autoOpen.current.opened.filter((at) => now - at < 1000);
+    if (recent.length >= 5) {
+      autoOpen.current.blockedFor = categoryId;
+      return;
+    }
+    autoOpen.current.opened = [...recent, now];
+    void tapItem(first);
+  });
+  useEffect(() => {
+    autoOpen.current.blockedFor = '';
+  }, [categoryId]);
 
   const cartLineOf = (lineId: string): CartLine | undefined =>
     order.cart.lines.find((l) => l.lineId === lineId);
@@ -416,6 +486,20 @@ export function OrderEntryScreen({
         CATEGORY_KEYS.includes(event.key) ||
         ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's');
       if (
+        sp1 &&
+        building &&
+        sheet === null &&
+        override === null &&
+        !event.repeat &&
+        CATEGORY_KEYS.includes(event.key) &&
+        !document.querySelector('[role="dialog"], dialog[open]')
+      ) {
+        event.preventDefault();
+        const target = view.categories[CATEGORY_KEYS.indexOf(event.key)];
+        if (target !== undefined) chooseCategory(target.id);
+        return;
+      }
+      if (
         sheet !== null ||
         override !== null ||
         building ||
@@ -461,7 +545,7 @@ export function OrderEntryScreen({
         const category = view.categories[fIndex];
         if (category !== undefined) {
           event.preventDefault();
-          setCategoryId(category.id);
+          chooseCategory(category.id);
         }
         return;
       }
@@ -497,52 +581,56 @@ export function OrderEntryScreen({
               detail={CATEGORY_KEYS[i]}
               selected={c.id === categoryId}
               onPress={() => {
-                setCategoryId(c.id);
+                chooseCategory(c.id);
               }}
             />
           ))}
         </TileGrid>
       </nav>
-      <div
-        className="pos-items"
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey) return;
-          const target = event.target;
-          const button = target instanceof HTMLElement ? target.closest('button') : null;
-          if (button === null) return;
-          event.preventDefault();
-          if (!event.repeat && !button.disabled) button.click();
-        }}
-      >
-        <p className="pos-muted">
-          Next item quantity:{' '}
-          <output aria-label="Next item quantity" aria-live="polite">
-            {quantity}
-          </output>{' '}
-          · Digits set quantity · Tab to an item, Enter adds · Esc clears
-        </p>
-        <TileGrid label="Items" minTileWidth={160}>
-          {items.map((item) => (
-            <Tile
-              key={item.id}
-              label={item.name}
-              detail={
-                item.kind === 'PIZZA'
-                  ? `from ${priceRange(item).split(' – ')[0] ?? ''}`
-                  : priceRange(item)
-              }
-              disabled={!item.available || busy || building}
-              badge={item.available ? undefined : '86'}
-              badgeTone="danger"
-              badgeLabel="sold out"
-              onPress={() => {
-                void tapItem(item);
-              }}
-            />
-          ))}
-          {items.length === 0 && <p className="pos-muted">Nothing in this category.</p>}
-        </TileGrid>
-      </div>
+      {builder !== undefined && builder !== null ? (
+        <div className="pos-items pos-work-builder">{builder}</div>
+      ) : (
+        <div
+          className="pos-items"
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey) return;
+            const target = event.target;
+            const button = target instanceof HTMLElement ? target.closest('button') : null;
+            if (button === null) return;
+            event.preventDefault();
+            if (!event.repeat && !button.disabled) button.click();
+          }}
+        >
+          <p className="pos-muted">
+            Next item quantity:{' '}
+            <output aria-label="Next item quantity" aria-live="polite">
+              {quantity}
+            </output>{' '}
+            · Digits set quantity · Tab to an item, Enter adds · Esc clears
+          </p>
+          <TileGrid label="Items" minTileWidth={160}>
+            {items.map((item) => (
+              <Tile
+                key={item.id}
+                label={item.name}
+                detail={
+                  item.kind === 'PIZZA'
+                    ? `from ${priceRange(item).split(' – ')[0] ?? ''}`
+                    : priceRange(item)
+                }
+                disabled={!item.available || busy || building}
+                badge={item.available ? undefined : '86'}
+                badgeTone="danger"
+                badgeLabel="sold out"
+                onPress={() => {
+                  void tapItem(item);
+                }}
+              />
+            ))}
+            {items.length === 0 && <p className="pos-muted">Nothing in this category.</p>}
+          </TileGrid>
+        </div>
+      )}
       <Ticket
         order={order}
         notice={
@@ -551,6 +639,7 @@ export function OrderEntryScreen({
           ) : undefined
         }
         lines={lines}
+        draft={draft}
         busy={busy}
         sent={sent}
         onLine={(lineId) => {

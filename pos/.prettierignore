@@ -5,3 +5,7 @@ coverage/
 .agent-drafts/
 *.csv
 *.md
+# Vendored third-party skill (impeccable): keep its own formatting.
+.agents/skills/impeccable/
+.claude/skills/impeccable/
+.github/skills/impeccable/

@@ -31,6 +31,8 @@ export interface OrderTypeScreenProps {
   onCreated: (order: LocalOrder, categoryId?: string) => void;
   /** The published menu: its groups are the big tiles that start a pickup order. */
   menu?: MenuDocument | undefined;
+  /** As the order screen: one Pizza group for all pizza categories (SP-1). */
+  onePizzaGroup?: boolean | undefined;
   /** The open orders board (M3-T14). */
   onOpenBoard?: (() => void) | undefined;
   onOpenPrinting?: (() => void) | undefined;
@@ -49,6 +51,7 @@ export function OrderTypeScreen({
   client,
   onCreated,
   menu,
+  onePizzaGroup = false,
   onOpenBoard,
   onOpenPrinting,
   onOpenDrivers,
@@ -58,7 +61,10 @@ export function OrderTypeScreen({
   const [sheet, setSheet] = useState<'table' | 'schedule' | null>(null);
   const [busy, setBusy] = useState(false);
   const disabled = busy;
-  const groups = useMemo(() => (menu === undefined ? [] : menuView(menu).categories), [menu]);
+  const groups = useMemo(
+    () => (menu === undefined ? [] : menuView(menu, { onePizzaGroup }).categories),
+    [menu, onePizzaGroup],
+  );
 
   const start = async (fulfillment: FulfillmentInput, categoryId?: string) => {
     if (disabled) return;

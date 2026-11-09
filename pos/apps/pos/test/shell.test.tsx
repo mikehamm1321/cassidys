@@ -383,9 +383,9 @@ describe('order type', () => {
     expect(groups.getByRole('button', { name: /Sandwiches/ }).getAttribute('aria-pressed')).toBe(
       'true',
     );
-    expect(
-      groups.getByRole('button', { name: /Build Your Own Pizza/ }).getAttribute('aria-pressed'),
-    ).toBe('false');
+    expect(groups.getByRole('button', { name: /^Pizza/ }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
   });
 
   it('F6 creates a PICKUP draft carrying both tokens and an Idempotency-Key', async () => {
@@ -731,24 +731,83 @@ describe('open orders board (M3-T14)', () => {
   );
 });
 
-describe('pizza builder over the shell', () => {
-  it('receives next-item quantity and Escape closes only the builder', async () => {
+/** The first of several matches (getAllBy already threw if there were none). */
+function firstOf(elements: HTMLElement[]): HTMLElement {
+  const first = elements[0];
+  if (first === undefined) throw new Error('no element');
+  return first;
+}
+
+describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
+  /** The regular (not pan) tile of a size: the first match, as the regular row comes first. */
+  const sizeTile = (builder: HTMLElement, size: RegExp) =>
+    firstOf(within(builder).getAllByRole('button', { name: size }));
+
+  it('opens on the Pizza tab at once: size first, then specialties and toppings', async () => {
     await signIn();
     await press('F6');
     await screen.findByRole('button', { name: /Send to kitchen/ });
-    await press('3');
-    expect(screen.getByLabelText('Next item quantity').textContent).toBe('3');
-    fireEvent.click(screen.getByRole('button', { name: /Cheese Pizza/ }));
-    const builder = await screen.findByRole('region', { name: 'Pizza builder' });
-    expect(within(builder).getByLabelText('Quantity', { selector: 'output' }).textContent).toBe(
-      '3',
+    const groups = within(screen.getByRole('navigation', { name: 'Categories' }));
+    expect(groups.getByRole('button', { name: /^Pizza/ }).getAttribute('aria-pressed')).toBe(
+      'true',
     );
+    // One Pizza group: no separate specialty tab.
+    expect(groups.queryByRole('button', { name: /Specialty Pizzas/ })).toBeNull();
+    const builder = await screen.findByRole('region', { name: 'Pizza builder' });
+    expect(within(builder).getByRole('heading', { name: 'Pizza' })).toBeTruthy();
+    expect(within(builder).queryByRole('region', { name: 'Specialties' })).toBeNull();
+    fireEvent.click(sizeTile(builder, /^Large/));
+    expect(
+      await within(builder).findByRole('heading', { name: /Large Cheese Pizza/ }),
+    ).toBeTruthy();
+    expect(within(builder).getByRole('region', { name: 'Specialties' })).toBeTruthy();
+    expect(within(builder).getByRole('region', { name: 'Toppings' })).toBeTruthy();
+    // The pan version of a size picks size and crust in one tap.
+    fireEvent.click(within(builder).getByRole('button', { name: /^Large Pan/ }));
+    expect(
+      await within(builder).findByRole('heading', { name: /Large Pan Cheese Pizza/ }),
+    ).toBeTruthy();
+  });
+
+  it('shows the pizza on the ticket as it is built, and Escape starts a fresh one', async () => {
+    await signIn();
+    await press('F6');
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    let builder = await screen.findByRole('region', { name: 'Pizza builder' });
+    fireEvent.click(sizeTile(builder, /^Large/));
+    const ticket = screen.getByRole('complementary', { name: 'Ticket' });
+    expect(await within(ticket).findByLabelText(/Being added: .*Cheese Pizza/)).toBeTruthy();
     fireEvent.keyDown(builder, { key: 'Escape' });
+    await waitFor(() => {
+      expect(within(ticket).queryByLabelText(/Being added/)).toBeNull();
+    });
+    // A fresh pizza waits on the Pizza tab, size first again; nothing was cancelled.
+    builder = await screen.findByRole('region', { name: 'Pizza builder' });
+    expect(within(builder).getByRole('heading', { name: 'Pizza' })).toBeTruthy();
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/cancel`)).toHaveLength(0);
+  });
+
+  it('lets another group take over while no size is chosen, and keeps a started pizza', async () => {
+    await signIn();
+    await press('F6');
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    const builder = await screen.findByRole('region', { name: 'Pizza builder' });
+    fireEvent.click(sizeTile(builder, /^Large/));
+    await within(builder).findByRole('heading', { name: /Large Cheese Pizza/ });
+    // A started pizza is never thrown away by a tab: finish or cancel it first.
+    fireEvent.click(screen.getByRole('button', { name: /Appetizers/ }));
+    expect(await screen.findByText('Finish this pizza first')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Pizza builder' })).toBeTruthy();
+    fireEvent.keyDown(builder, { key: 'Escape' });
+    await within(await screen.findByRole('region', { name: 'Pizza builder' })).findByRole(
+      'heading',
+      { name: 'Pizza' },
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Appetizers/ }));
     await waitFor(() => {
       expect(screen.queryByRole('region', { name: 'Pizza builder' })).toBeNull();
     });
-    expect(screen.getByRole('navigation', { name: 'Categories' })).toBeTruthy();
-    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/cancel`)).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Bread Sticks/ })).toBeTruthy();
   });
   it('is cancelled by the idle lock and does not reappear over the next order', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -756,7 +815,8 @@ describe('pizza builder over the shell', () => {
     await signIn();
     await press('F6');
     await screen.findByRole('button', { name: /Send to kitchen/ });
-    fireEvent.click(await screen.findByRole('button', { name: /Cheese Pizza/ }));
+    const builder = await screen.findByRole('region', { name: 'Pizza builder' });
+    fireEvent.click(firstOf(within(builder).getAllByRole('button', { name: /^Large/ })));
     await screen.findByRole('heading', { name: /Large Cheese Pizza/ });
 
     act(() => {

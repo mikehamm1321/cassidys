@@ -142,3 +142,23 @@ export function ticketLines(order: LocalOrder, view: MenuView): TicketLineView[]
     return { lineId, ...fromMenu(view, line), priced: undefined };
   });
 }
+
+/**
+ * The line being built (the pizza on the work area, POS_LAYOUT.md), named exactly as it
+ * will be once added: from the hub's pricing of it when that has arrived, else the menu.
+ */
+export function draftLineView(
+  view: MenuView,
+  line: CartLine,
+  priced: PricedLine | undefined,
+): TicketLineView {
+  if (priced !== undefined)
+    return {
+      lineId: 'draft',
+      quantity: priced.quantity,
+      name: `${priced.variantName} ${priced.itemName}`,
+      modifiers: kitchenText(priced),
+      priced,
+    };
+  return { lineId: 'draft', ...fromMenu(view, line), priced: undefined };
+}

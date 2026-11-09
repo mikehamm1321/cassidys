@@ -57,8 +57,6 @@
   font-size: var(--ui-text-sm);
   font-weight: 600;
   color: var(--ui-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .pb-matrix {
@@ -244,4 +242,90 @@
   .pb-price {
     flex: 1 1 100%;
   }
+}
+
+/*
+ * Embedded beside the ticket, as SP-1 (docs/specifications/POS_LAYOUT.md): the size row
+ * on top, specialties then toppings in one scrolling column, the action bar always in
+ * reach. Choosing a size reveals the rest with one short ease-out.
+ */
+.pb-embedded {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  padding: 0;
+}
+.pb-embedded .pb-head {
+  min-height: 0;
+  justify-content: space-between;
+}
+.pb-problem {
+  margin: 0;
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  color: var(--ui-danger);
+}
+.pb-sizes .ui-tile {
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  text-align: center;
+}
+.pb-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--ui-space-xs);
+}
+.pb-reveal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-md);
+  animation: pb-reveal 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes pb-reveal {
+  from {
+    opacity: 0.35;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pb-reveal {
+    animation: none;
+  }
+}
+.pb-step-title {
+  margin: 0 0 var(--ui-space-xs);
+  font-size: var(--ui-text-md);
+  font-weight: 700;
+  color: var(--ui-accent);
+}
+.pb-hint {
+  margin: var(--ui-space-lg) 0;
+  font-size: var(--ui-text-md);
+  color: var(--ui-text-muted);
+}
+.pb-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-gap);
+}
+.pb-embedded .pb-matrix {
+  overflow: visible;
+  min-height: 0;
+  padding-right: 0;
+}
+.pb-note-open {
+  padding-top: var(--ui-space-sm);
+}
+.pb-bar {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ui-gap);
+  padding-top: var(--ui-space-sm);
+  border-top: 2px solid var(--ui-line);
+}
+.pb-bar .pb-qty output {
+  min-width: 2.5ch;
+}
+/* One topping group: the step heading already names it. */
+.pb-embedded .pb-matrix > div:only-child > .pb-group-label {
+  display: none;
 }

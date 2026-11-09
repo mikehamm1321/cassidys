@@ -28,10 +28,13 @@ export function CallerInbox({
   locationId,
   onChoose,
   disabled = false,
+  quietWhenEmpty = false,
 }: {
   locationId: string;
   onChoose?: ((choice: CallerChoice) => void) | undefined;
   disabled?: boolean;
+  /** On the order screen the bar takes no room until a call comes in (POS_LAYOUT.md). */
+  quietWhenEmpty?: boolean;
 }) {
   const [calls, setCalls] = useState<IncomingCall[]>([]);
   const [truncated, setTruncated] = useState(false);
@@ -138,6 +141,7 @@ export function CallerInbox({
     dismiss();
     onChoose(choice);
   };
+  if (quietWhenEmpty && recent.length === 0 && !error && !open) return null;
   return (
     <>
       <div className="pos-caller-notice">

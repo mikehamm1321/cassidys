@@ -976,3 +976,67 @@ code {
   padding-left: var(--ui-space-sm);
   padding-right: var(--ui-space-sm);
 }
+
+/* ---- The ticket as a printed slip (POS_LAYOUT.md): quantity column, item, price on the
+   right; each change on its own indented line; dashed rules as on a receipt; a tear line
+   above the totals. The pizza still being built sits on a tinted row, not yet printed. ---- */
+.pos-entry > .pos-ticket {
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 2px 8px rgba(36, 25, 26, 0.12);
+}
+.pos-ticket-line,
+.pos-ticket-draft {
+  display: grid;
+  grid-template-columns: 2.5ch minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--ui-space-sm);
+  padding: var(--ui-space-sm) var(--ui-space-xs);
+  border-bottom: 1px dashed var(--ui-line-strong);
+}
+.pos-ticket-qty {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pos-ticket-name {
+  font-weight: 600;
+}
+.pos-ticket-mods {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.pos-ticket-mods > span {
+  display: block;
+  padding-left: var(--ui-space-sm);
+}
+.pos-ticket-cents {
+  font-weight: 600;
+}
+.pos-ticket-draft {
+  list-style: none;
+  margin-top: var(--ui-space-xs);
+  background: var(--ui-accent-soft);
+  border: 1px dashed var(--ui-accent);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-accent);
+  animation: pos-draft-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.pos-ticket-draft .pos-ticket-mods {
+  color: var(--ui-accent);
+}
+@keyframes pos-draft-in {
+  from {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pos-ticket-draft {
+    animation: none;
+  }
+}
+.pos-entry .pos-ticket-totals {
+  border-top: 2px dashed var(--ui-line-strong);
+}
+.pos-entry .pos-ticket-total {
+  border-top: 0;
+}

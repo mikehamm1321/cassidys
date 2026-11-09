@@ -12,7 +12,9 @@ import {
   type CartLine,
   type MenuDocument,
   type MenuItem,
+  type MenuModifier,
   type Portion,
+  type PricedLine,
   type QuoteResult,
   type SectionStyle,
 } from '@cassidys/contracts';
@@ -21,10 +23,13 @@ import { formatAddOn, formatCents } from './format';
 import {
   addOnCents,
   buildMenuView,
+  crustChoiceFor,
+  crustWord,
   hasSize,
   itemName,
   itemOf,
   modifiersIn,
+  offeredInSize,
   recipeOf,
   variantFor,
   wholeGroupsFor,
@@ -62,6 +67,23 @@ export interface PizzaBuilderProps {
   allowIncompleteDelivery?: boolean;
   onDone: (line: CartLine) => void;
   onCancel: () => void;
+  /**
+   * On the order screen beside the ticket, laid out as SP-1 (POS_LAYOUT.md): the size
+   * row with pan versions, then specialties, then toppings, with a bottom action bar.
+   */
+  embedded?: boolean;
+  /** SP-1: a new pizza shows only the sizes; specialties and toppings follow the size. */
+  chooseSizeFirst?: boolean;
+  /** The pizza as built so far, for the ticket; null before a size and when closed. */
+  onPreview?: ((preview: PizzaPreview | null) => void) | undefined;
+}
+
+/** The line being built, as the ticket shows it while the builder is open. */
+export interface PizzaPreview {
+  line: CartLine;
+  /** The hub's pricing of exactly this line, when it has answered. */
+  priced: PricedLine | undefined;
+  pending: boolean;
 }
 
 /** Digits typed in a row within this window form one quantity ("1" then "2" = 12). */
@@ -82,6 +104,9 @@ export function PizzaBuilder({
   allowIncompleteDelivery = false,
   onDone,
   onCancel,
+  embedded = false,
+  chooseSizeFirst = false,
+  onPreview,
 }: PizzaBuilderProps) {
   const view = useMemo(() => buildMenuView(menu, item), [menu, item]);
   const reducer = useCallback(
@@ -99,9 +124,25 @@ export function PizzaBuilder({
     [view, state, initial?.lineId],
   );
   const priced = useQuote(line, quote);
+  // SP-1: a new pizza starts with the sizes only; editing a line starts complete.
+  const [sizeChosen, setSizeChosen] = useState(!chooseSizeFirst || initial !== undefined);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const previewRef = useRef(onPreview);
+  previewRef.current = onPreview;
+  const pricedLine = priced.ok?.lines[0];
+  useEffect(() => {
+    previewRef.current?.(sizeChosen ? { line, priced: pricedLine, pending: priced.pending } : null);
+  }, [sizeChosen, line, pricedLine, priced.pending]);
+  useEffect(
+    () => () => {
+      previewRef.current?.(null);
+    },
+    [],
+  );
   // With the hub away the pizza goes on the ticket unpriced and is priced on replay (M3-T13).
   const deferredDelivery = allowIncompleteDelivery && priced.deliveryIncomplete;
   const canDone =
+    sizeChosen &&
     !priced.pending &&
     (deferredDelivery || (priced.errors.length === 0 && (priced.ok !== null || priced.hubAway)));
 
@@ -169,6 +210,292 @@ export function PizzaBuilder({
     state.style === null
       ? `${sizeLabel} ${lineItem.name}`
       : `${sizeLabel} pizza, ${STYLE_LABELS[state.style].toLowerCase()}`;
+
+  if (embedded) {
+    const crust = crustChoiceFor(view, lineItem.id);
+    const chosenCrust =
+      crust === undefined
+        ? undefined
+        : (state.options.get(crust.group.id)?.[0] ?? crust.crusts[0]?.id);
+    const panWord =
+      crust !== undefined && chosenCrust !== crust.crusts[0]?.id
+        ? crust.crusts.find((c) => c.id === chosenCrust)
+        : undefined;
+    const embeddedTitle = sizeChosen
+      ? state.style === null
+        ? `${sizeLabel}${panWord === undefined ? '' : ` ${crustWord(panWord)}`} ${lineItem.name}`
+        : title
+      : 'Pizza';
+    // As SP-1: the largest size first, each size once per crust (Large, Large Pan).
+    const sizesLargestFirst = [...view.sizes].reverse();
+    const rows: (MenuModifier | undefined)[] = crust === undefined ? [undefined] : crust.crusts;
+    const chooseSize = (sizeKey: string, crustId: string | undefined) => {
+      dispatch({ type: 'size', sizeKey });
+      if (crust !== undefined && crustId !== undefined && crustId !== chosenCrust)
+        dispatch({ type: 'option', groupId: crust.group.id, modifierId: crustId });
+      setSizeChosen(true);
+    };
+    return (
+      <div
+        ref={rootRef}
+        className="pb pb-embedded"
+        role="region"
+        aria-label="Pizza builder"
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+      >
+        <header className="pb-head">
+          <h2 className="pb-title">{embeddedTitle}</h2>
+          {sizeChosen && priced.errors.length > 0 && (
+            <p className="pb-problem" role="alert">
+              {priced.errors[0]}
+            </p>
+          )}
+        </header>
+        <TileGrid label="Size" columns={sizesLargestFirst.length} className="pb-sizes">
+          {rows.flatMap((rowCrust) =>
+            sizesLargestFirst.map((size) => {
+              const sizeVariant = variantFor(lineItem, size.sizeKey);
+              const isDefault = rowCrust === undefined || rowCrust.id === crust?.crusts[0]?.id;
+              const offered =
+                (split || hasSize(lineItem, size.sizeKey)) &&
+                (rowCrust === undefined || offeredInSize(rowCrust, size.sizeKey));
+              const add =
+                rowCrust === undefined ? '' : formatAddOn(addOnCents(rowCrust, size.sizeKey));
+              return (
+                <Tile
+                  key={`${rowCrust?.id ?? 'size'}:${size.sizeKey}`}
+                  label={isDefault ? size.name : `${size.name} ${crustWord(rowCrust)}`}
+                  detail={
+                    isDefault
+                      ? sizeVariant === undefined
+                        ? 'n/a'
+                        : formatCents(sizeVariant.priceCents)
+                      : add === ''
+                        ? undefined
+                        : add
+                  }
+                  selected={
+                    sizeChosen &&
+                    size.sizeKey === state.sizeKey &&
+                    (rowCrust === undefined || rowCrust.id === chosenCrust)
+                  }
+                  disabled={!offered}
+                  onPress={() => {
+                    chooseSize(size.sizeKey, rowCrust?.id);
+                  }}
+                />
+              );
+            }),
+          )}
+        </TileGrid>
+
+        <div className="pb-body">
+          {!sizeChosen ? (
+            <p className="pb-hint">Choose a size. Specialties and toppings come next.</p>
+          ) : (
+            <div className="pb-reveal">
+              {state.notices.length > 0 && (
+                <div className="pb-notices" role="status" aria-label="Notices">
+                  <ul>
+                    {state.notices.map((notice) => (
+                      <li key={notice}>{notice}</li>
+                    ))}
+                  </ul>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      dispatch({ type: 'dismissNotices' });
+                    }}
+                  >
+                    OK
+                  </Button>
+                </div>
+              )}
+
+              {canSplit && (
+                <div className="pb-step pb-split">
+                  <TileGrid label="Split" columns={view.menu.policies.sectionStyles.length + 1}>
+                    <Tile
+                      label="Whole"
+                      selected={!split}
+                      onPress={() => {
+                        dispatch({ type: 'style', style: null });
+                      }}
+                    />
+                    {view.menu.policies.sectionStyles.map((style: SectionStyle) => (
+                      <Tile
+                        key={style}
+                        label={STYLE_LABELS[style]}
+                        selected={state.style === style}
+                        onPress={() => {
+                          dispatch({ type: 'style', style });
+                        }}
+                      />
+                    ))}
+                  </TileGrid>
+                  {state.style !== null && (
+                    <TileGrid label="Section" columns={SECTION_PORTIONS[state.style].length + 1}>
+                      <Tile
+                        label="Whole"
+                        detail="Every section"
+                        selected={state.scope === 'WHOLE'}
+                        onPress={() => {
+                          dispatch({ type: 'scope', scope: 'WHOLE' });
+                        }}
+                      />
+                      {SECTION_PORTIONS[state.style].map((portion) => (
+                        <Tile
+                          key={portion}
+                          label={portionLabel(portion)}
+                          detail={itemName(
+                            view,
+                            state.parts.get(portion)?.itemId ?? view.baseItem.id,
+                          )}
+                          selected={state.scope === portion}
+                          onPress={() => {
+                            dispatch({ type: 'scope', scope: portion });
+                          }}
+                        />
+                      ))}
+                    </TileGrid>
+                  )}
+                </div>
+              )}
+
+              {(state.scope !== 'WHOLE' || !split) && (
+                <section className="pb-step" aria-label="Specialties">
+                  <h3 className="pb-step-title">
+                    {split ? `${portionLabel(state.scope)} is` : 'Specialties'}
+                  </h3>
+                  <TileGrid label="Specialties" minTileWidth={118}>
+                    {[view.baseItem, ...view.specialties.filter((s) => s.id !== view.baseItem.id)]
+                      .filter((candidate) => hasSize(candidate, state.sizeKey))
+                      .map((candidate) => (
+                        <Tile
+                          key={candidate.id}
+                          label={candidate.name}
+                          detail={formatCents(
+                            variantFor(candidate, state.sizeKey)?.priceCents ?? 0,
+                          )}
+                          selected={scopeItem === candidate.id}
+                          onPress={() => {
+                            dispatch({ type: 'pizza', itemId: candidate.id });
+                          }}
+                        />
+                      ))}
+                  </TileGrid>
+                </section>
+              )}
+
+              <section className="pb-step" aria-label="Toppings">
+                <h3 className="pb-step-title">Toppings</h3>
+                <ToppingMatrix
+                  view={view}
+                  itemId={scopeItem}
+                  sizeKey={state.sizeKey}
+                  scope={state.scope}
+                  included={scopeRecipe}
+                  selections={selections}
+                  onTap={(modifierId) => {
+                    dispatch({ type: 'tap', modifierId });
+                  }}
+                  onMore={(modifierId) => {
+                    setSheetFor(modifierId);
+                  }}
+                />
+              </section>
+
+              <WholeGroups
+                view={view}
+                state={state}
+                lineItem={lineItem}
+                dispatch={dispatch}
+                {...(crust === undefined ? {} : { exclude: crust.group.id })}
+              />
+            </div>
+          )}
+        </div>
+
+        {noteOpen && (
+          <label className="pb-note pb-note-open">
+            Note for this pizza
+            <textarea
+              value={state.note}
+              maxLength={MAX_NOTE_LENGTH}
+              rows={2}
+              placeholder="Well done, cut in squares…"
+              onChange={(event) => {
+                dispatch({ type: 'note', note: event.target.value });
+              }}
+            />
+          </label>
+        )}
+        <footer className="pb-bar">
+          <Button shortcut="Esc" onClick={onCancel}>
+            Cancel
+          </Button>
+          <div className="pb-qty" role="group" aria-label="Quantity">
+            <Button
+              aria-label="Fewer"
+              disabled={state.quantity <= 1}
+              onClick={() => {
+                dispatch({ type: 'quantity', quantity: state.quantity - 1 });
+              }}
+            >
+              −
+            </Button>
+            <output aria-label="Quantity">{state.quantity}</output>
+            <Button
+              aria-label="More"
+              disabled={state.quantity >= MAX_QUANTITY}
+              onClick={() => {
+                dispatch({ type: 'quantity', quantity: state.quantity + 1 });
+              }}
+            >
+              +
+            </Button>
+          </div>
+          <Button
+            variant="secondary"
+            aria-expanded={noteOpen}
+            onClick={() => {
+              setNoteOpen((open) => !open);
+            }}
+          >
+            {state.note === '' ? 'Note' : 'Edit note'}
+          </Button>
+          <Button
+            variant="primary"
+            shortcut="Enter"
+            disabled={!canDone}
+            onClick={done}
+            className="pb-done"
+          >
+            Done
+          </Button>
+        </footer>
+
+        <ToppingSheet
+          modifier={sheetModifier}
+          selection={sheetFor === null ? undefined : selections.get(sheetFor)}
+          isIncluded={sheetFor !== null && scopeRecipe.has(sheetFor)}
+          portions={sheetPortions}
+          onSet={(action, portion) => {
+            if (sheetFor === null) return;
+            dispatch(
+              portion === undefined
+                ? { type: 'set', modifierId: sheetFor, action }
+                : { type: 'set', modifierId: sheetFor, action, portion },
+            );
+          }}
+          onClose={() => {
+            setSheetFor(null);
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -392,41 +719,45 @@ interface WholeGroupsProps {
   state: BuilderState;
   lineItem: MenuItem;
   dispatch: (action: BuilderAction) => void;
+  /** A group shown elsewhere (the crust, in the size row). */
+  exclude?: string;
 }
 
 /** Crust, sauce, cheese: whole-pizza single/multi-select groups with their add-on for the size. */
-function WholeGroups({ view, state, lineItem, dispatch }: WholeGroupsProps) {
+function WholeGroups({ view, state, lineItem, dispatch, exclude }: WholeGroupsProps) {
   const recipe = state.style === null ? recipeOf(view, lineItem.id) : new Set<string>();
   return (
     <div className="pb-row">
-      {wholeGroupsFor(view, lineItem.id).map((group) => {
-        const chosen = state.options.get(group.id) ?? [];
-        return (
-          <div key={group.id}>
-            <span className="pb-group-label">{group.name}</span>
-            <TileGrid label={group.name} minTileWidth={120}>
-              {modifiersIn(view, group, state.sizeKey).map((modifier) => {
-                const included = recipe.has(modifier.id);
-                const price = formatAddOn(addOnCents(modifier, state.sizeKey));
-                return (
-                  <Tile
-                    key={modifier.id}
-                    label={modifier.name}
-                    detail={included ? 'Included' : price === '' ? undefined : price}
-                    selected={included || chosen.includes(modifier.id)}
-                    onPress={() => {
-                      // A recipe option (Italian Delight's creamy sauce) stays as it is; the
-                      // line never repeats it, and taking it off is not offered here.
-                      if (included) return;
-                      dispatch({ type: 'option', groupId: group.id, modifierId: modifier.id });
-                    }}
-                  />
-                );
-              })}
-            </TileGrid>
-          </div>
-        );
-      })}
+      {wholeGroupsFor(view, lineItem.id)
+        .filter((group) => group.id !== exclude)
+        .map((group) => {
+          const chosen = state.options.get(group.id) ?? [];
+          return (
+            <div key={group.id}>
+              <span className="pb-group-label">{group.name}</span>
+              <TileGrid label={group.name} minTileWidth={120}>
+                {modifiersIn(view, group, state.sizeKey).map((modifier) => {
+                  const included = recipe.has(modifier.id);
+                  const price = formatAddOn(addOnCents(modifier, state.sizeKey));
+                  return (
+                    <Tile
+                      key={modifier.id}
+                      label={modifier.name}
+                      detail={included ? 'Included' : price === '' ? undefined : price}
+                      selected={included || chosen.includes(modifier.id)}
+                      onPress={() => {
+                        // A recipe option (Italian Delight's creamy sauce) stays as it is; the
+                        // line never repeats it, and taking it off is not offered here.
+                        if (included) return;
+                        dispatch({ type: 'option', groupId: group.id, modifierId: modifier.id });
+                      }}
+                    />
+                  );
+                })}
+              </TileGrid>
+            </div>
+          );
+        })}
     </div>
   );
 }

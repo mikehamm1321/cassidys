@@ -16,20 +16,36 @@ export interface MenuView {
   modifierPrice(modifier: MenuModifier, sizeKey: string): number;
 }
 
-export function menuView(menu: MenuDocument): MenuView {
+/**
+ * `onePizzaGroup`: SP-1 has one Pizza group (POS_LAYOUT.md); categories that sell only
+ * pizzas then show as one tab, "Pizza", holding all of their pizzas in menu order.
+ */
+export function menuView(menu: MenuDocument, options: { onePizzaGroup?: boolean } = {}): MenuView {
   const items = new Map(menu.items.map((i) => [i.id, i]));
   const groups = new Map(menu.modifierGroups.map((g) => [g.id, g]));
   const modifiers = new Map(menu.modifiers.map((m) => [m.id, m]));
   const bySort = <T extends { sortOrder: number; name: string }>(a: T, b: T): number =>
     a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
-  const categories = menu.categories
+  const active = menu.categories
     .filter((c) => c.active && menu.items.some((i) => i.active && i.categoryId === c.id))
     .sort(bySort);
+  const itemsOf = (categoryId: string) =>
+    menu.items.filter((i) => i.active && i.categoryId === categoryId).sort(bySort);
+  const pizzaOnly = options.onePizzaGroup
+    ? active.filter((c) => itemsOf(c.id).every((i) => i.kind === 'PIZZA'))
+    : [];
+  const merged = pizzaOnly.length > 1 ? pizzaOnly[0] : undefined;
+  const categories =
+    merged === undefined
+      ? active
+      : active
+          .filter((c) => c === merged || !pizzaOnly.includes(c))
+          .map((c) => (c === merged ? { ...c, name: 'Pizza' } : c));
   return {
     menu,
     categories,
     itemsIn: (categoryId) =>
-      menu.items.filter((i) => i.active && i.categoryId === categoryId).sort(bySort),
+      categoryId === merged?.id ? pizzaOnly.flatMap((c) => itemsOf(c.id)) : itemsOf(categoryId),
     item: (id) => items.get(id),
     groups: (item) =>
       item.modifierGroupIds

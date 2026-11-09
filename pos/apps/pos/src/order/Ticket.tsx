@@ -9,6 +9,8 @@ import type { TicketLineView } from './ticketView';
 export interface TicketProps {
   order: LocalOrder;
   lines: TicketLineView[];
+  /** The line being built on the work area (the pizza builder), highlighted at the end. */
+  draft?: TicketLineView | undefined;
   busy: boolean;
   /** The order was sent already: changes are revisions, Esc is Done, cancelling needs a reason. */
   sent: boolean;
@@ -66,6 +68,7 @@ const STATUS_WORD: Readonly<Record<string, string>> = {
 export function Ticket({
   order,
   lines,
+  draft,
   busy,
   sent,
   onLine,
@@ -207,7 +210,9 @@ export function Ticket({
           <p className="pos-ticket-note">“{fulfillment.note}”</p>
         )}
         <ol className="pos-ticket-lines">
-          {lines.length === 0 && <li className="pos-muted">Nothing on the ticket yet.</li>}
+          {lines.length === 0 && draft === undefined && (
+            <li className="pos-muted">Nothing on the ticket yet.</li>
+          )}
           {lines.map((line) => (
             <li key={line.lineId}>
               <button
@@ -220,7 +225,7 @@ export function Ticket({
                 <span className="pos-ticket-qty">{line.quantity} ×</span>
                 <span className="pos-ticket-name">
                   {line.name}
-                  {line.modifiers !== '' && <small>{line.modifiers}</small>}
+                  <Mods text={line.modifiers} />
                 </span>
                 <span className="pos-ticket-cents">
                   {line.priced === undefined ? (
@@ -232,6 +237,22 @@ export function Ticket({
               </button>
             </li>
           ))}
+          {draft !== undefined && (
+            <li className="pos-ticket-draft" aria-label={`Being added: ${draft.name}`}>
+              <span className="pos-ticket-qty">{draft.quantity} ×</span>
+              <span className="pos-ticket-name">
+                {draft.name}
+                <Mods text={draft.modifiers} />
+              </span>
+              <span className="pos-ticket-cents">
+                {draft.priced === undefined ? (
+                  <span aria-label="price pending">—</span>
+                ) : (
+                  money(draft.priced.extendedCents)
+                )}
+              </span>
+            </li>
+          )}
         </ol>
       </div>
       {confirmed && quote?.ok ? (
@@ -348,5 +369,17 @@ export function Ticket({
         )}
       </div>
     </aside>
+  );
+}
+
+/** A printed ticket lists each change on its own line under the item ("no onions", "extra cheese (left)"). */
+function Mods({ text }: { text: string }) {
+  if (text === '') return null;
+  return (
+    <small className="pos-ticket-mods">
+      {text.split(', ').map((mod, i) => (
+        <span key={`${String(i)}:${mod}`}>{mod}</span>
+      ))}
+    </small>
   );
 }
