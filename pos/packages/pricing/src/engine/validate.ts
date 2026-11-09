@@ -287,6 +287,8 @@ function validateSelections(
   const { item, included, lineId } = scope;
   const policies = index.menu.policies;
   const selectionsByGroup: SelectionsByGroup = new Map();
+  // R-04: one topping and portion once per scope (more of it is Extra or Double).
+  const seen = new Set<string>();
 
   scope.selections.forEach((sel, j) => {
     const selPath = `${scope.basePath}.${j}`;
@@ -314,6 +316,16 @@ function validateSelections(
       });
       return;
     }
+    const once = `${modifier.id}|${sel.portion}`;
+    if (seen.has(once)) {
+      errors.add(
+        'INVALID_ACTION',
+        `${modifier.name} is already on this pizza${sel.portion === 'WHOLE' ? '' : ` (${sel.portion})`}; for more, choose Extra or Double`,
+        { path: `${selPath}.modifierId`, lineId },
+      );
+      return;
+    }
+    seen.add(once);
     // Some options exist only in some sizes (Cassidy's: strawberries are Large only).
     if (modifier.sizeKeys !== undefined && !modifier.sizeKeys.includes(scope.sizeKey)) {
       errors.add(

@@ -484,4 +484,169 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
         .execute();
     }
   });
+
+  // Risk R-05 (playbook FT-09): a scheduled time that has already passed is refused when the
+  // order is sent or re-timed (a draft may hold one while it is being fixed).
+  it('refuses a scheduled time in the past when sending or re-timing', async () => {
+    const at = (minutes: number) =>
+      new Date(clock.now().getTime() + minutes * 60_000).toISOString();
+    const past = await draft({ type: 'PICKUP', scheduledAt: at(-30) });
+    const refused = await post(`/v1/orders/${past.id}/submit`, {
+      expectedRevision: past.revision,
+    });
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json<ErrorBody>().error.code).toBe('SCHEDULE_IN_PAST');
+
+    const later = await submit(await draft({ type: 'PICKUP', scheduledAt: at(90) }));
+    expect(later.fulfillmentStatus).toBe('ACCEPTED');
+    const retime = await post(`/v1/orders/${later.id}/revise`, {
+      expectedRevision: later.revision,
+      events: [
+        {
+          type: 'FulfillmentSet',
+          fulfillment: { type: 'PICKUP', scheduledAt: at(-90) },
+        },
+      ],
+    });
+    expect(retime.statusCode).toBe(422);
+    expect(retime.json<ErrorBody>().error.code).toBe('SCHEDULE_IN_PAST');
+
+    // The grace is one minute: 30 seconds late still sends, 2 minutes late does not.
+    const justLate = await submit(await draft({ type: 'PICKUP', scheduledAt: at(-0.5) }));
+    expect(justLate.fulfillmentStatus).toBe('ACCEPTED');
+    const tooLate = await draft({ type: 'PICKUP', scheduledAt: at(-2) });
+    expect(
+      (await post(`/v1/orders/${tooLate.id}/submit`, { expectedRevision: tooLate.revision }))
+        .statusCode,
+    ).toBe(422);
+    // (Changing only the type once the time has passed: schedule-past-pg.test.ts, where no
+    // scheduler runs to fire the order first.)
+  });
+
+  // Risk R-02 (playbook PZ-18, PM-06): a fully comped order owes nothing, so it settles as
+  // COMPED when sent and can be completed; it owes again if a later edit adds money.
+  it('settles a $0 order as comped when sent, and owes again when an edit adds money', async () => {
+    const d = await draft();
+    const comp = await post(
+      `/v1/orders/${d.id}/revise`,
+      {
+        expectedRevision: d.revision,
+        events: [
+          {
+            type: 'AdjustmentApplied',
+            adjustment: {
+              kind: 'MANUAL',
+              discount: { kind: 'PERCENT', bps: 10_000, reason: 'Make-good for a late order' },
+            },
+          },
+        ],
+      },
+      'manager',
+    );
+    expect(comp.statusCode, comp.body).toBe(200);
+    const comped = comp.json<OrderSnapshot>();
+    expect(comped.quote.ok && comped.quote.totalCents).toBe(0);
+    expect(comped.paymentStatus).toBe('UNPAID'); // a draft is not settled
+    const sent = await submit(comped);
+    expect(sent.paymentStatus).toBe('COMPED');
+
+    // A later edit that adds money makes it owe again.
+    const more = await post(
+      `/v1/orders/${sent.id}/revise`,
+      {
+        expectedRevision: sent.revision,
+        events: [{ type: 'AdjustmentRemoved', adjustment: { kind: 'MANUAL' } }],
+      },
+      'manager',
+    );
+    expect(more.statusCode, more.body).toBe(200);
+    expect(more.json<OrderSnapshot>().paymentStatus).toBe('UNPAID');
+    const again = await post(
+      `/v1/orders/${sent.id}/revise`,
+      {
+        expectedRevision: more.json<OrderSnapshot>().revision,
+        events: [
+          {
+            type: 'AdjustmentApplied',
+            adjustment: {
+              kind: 'MANUAL',
+              discount: { kind: 'PERCENT', bps: 10_000, reason: 'Make-good for a late order' },
+            },
+          },
+        ],
+      },
+      'manager',
+    );
+    expect(again.json<OrderSnapshot>().paymentStatus).toBe('COMPED');
+
+    const fired = (await step(again.json<OrderSnapshot>(), 'FIRE')).json<OrderSnapshot>();
+    const ready = (await step(fired, 'READY', 'manager')).json<OrderSnapshot>();
+    const pickedUp = (await step(ready, 'PICKED_UP')).json<OrderSnapshot>();
+    const done = await step(pickedUp, 'COMPLETED');
+    expect(done.statusCode, done.body).toBe(200);
+    expect(done.json<OrderSnapshot>()).toMatchObject({
+      fulfillmentStatus: 'COMPLETED',
+      paymentStatus: 'COMPED',
+    });
+  });
+
+  // Risk R-03 (playbook PZ-10, CH-03): an item 86'd after the order was started is refused
+  // at Send, naming it, even though the order keeps the prices it started with.
+  it('refuses to send an item 86’d since the order was started, then sends once it is back', async () => {
+    const d = await draft();
+    const created = await post('/v1/orders', {
+      channel: 'COUNTER',
+      fulfillment: { type: 'PICKUP' },
+      cart: {
+        lines: [
+          {
+            lineId: 'p',
+            itemId: 'pizza_cheese',
+            variantId: 'large',
+            quantity: 1,
+            modifiers: [{ modifierId: 'pepperoni' }],
+          },
+        ],
+        couponCodes: [],
+      },
+    });
+    const withTopping = created.json<OrderSnapshot>();
+    const menus = new MenuStore(db, systemClock, systemIdGen);
+    const setAvailable = async (available: boolean, ids = ['pizza_cheese']) => {
+      const latest = await menus.getLatestPublished(locationId);
+      if (latest === undefined) throw new Error('no menu');
+      const doc = structuredClone(latest.document);
+      for (const item of doc.items) if (ids.includes(item.id)) item.available = available;
+      for (const m of doc.modifiers) if (ids.includes(m.id)) m.available = available;
+      const draftNow = await menus.getDraft(locationId);
+      await menus.saveDraft(locationId, doc, {
+        ...(draftNow === undefined ? {} : { expectedRevision: draftNow.revision }),
+        updatedBy: null,
+      });
+      await menus.publish(locationId);
+    };
+    await setAvailable(false);
+    try {
+      const refused = await post(`/v1/orders/${d.id}/submit`, { expectedRevision: d.revision });
+      expect(refused.statusCode).toBe(422);
+      const error = refused.json<ErrorBody>().error;
+      expect(error.code).toBe('ITEM_UNAVAILABLE');
+      expect(error.message).toMatch(/no longer available/);
+    } finally {
+      await setAvailable(true);
+    }
+    expect((await submit(d)).fulfillmentStatus).toBe('ACCEPTED');
+
+    // A topping 86'd since: refused by name.
+    await setAvailable(false, ['pepperoni']);
+    try {
+      const refused = await post(`/v1/orders/${withTopping.id}/submit`, {
+        expectedRevision: withTopping.revision,
+      });
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json<ErrorBody>().error.message).toMatch(/^Pepperoni is no longer available/);
+    } finally {
+      await setAvailable(true, ['pepperoni']);
+    }
+  });
 });

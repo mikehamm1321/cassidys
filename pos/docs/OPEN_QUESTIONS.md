@@ -83,6 +83,11 @@ over $5 in money, whatever kind was typed, and re-check when lines are added lat
 **Recommendation:** the stricter reading, since it caps the money given away. Say which
 you want (and the real limits) when you answer Q-07; it is a small change.
 
+**Why it matters more now (2026-11-09):** a sent order whose total is $0 now settles as
+comped and can be completed (risk R-02). Under the current reading a cashier can make a
+small order $0 alone (a $5 amount discount on a $4.50 item) and close it. The stricter
+reading would need a manager for that, since it is 100% off.
+
 ## Q-13 follow-up — Should the POS keep inventory, or should ProfitPlus? (answered 2026-11-09: ProfitPlus)
 
 **Answer (owner chat, 2026-11-09):** "Yes, use ProfitPlus." ProfitPlus keeps inventory,

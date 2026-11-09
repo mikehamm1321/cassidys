@@ -46,6 +46,8 @@ export async function routeProduction(
   now: Date,
   idGen: IdGen,
   purpose: 'PRODUCTION' | 'SCHEDULED_PAPER' = 'PRODUCTION',
+  /** A live hub refuses to send food when no station is turned on (risk R-01). */
+  requireStation = false,
 ): Promise<void> {
   const s = write.snapshot;
   // Capturing money changes neither food nor fulfillment. Route configuration may
@@ -117,8 +119,17 @@ export async function routeProduction(
     .orderBy('id')
     .execute();
   const enabled = stations.filter((station) => station.enabled);
-  // No configured production stations preserves dev operation; configuration UI exposes this.
-  if (enabled.length === 0 && previousTickets.length === 0) return;
+  if (enabled.length === 0 && previousTickets.length === 0) {
+    // With no station turned on, development sends orders without tickets. A live hub
+    // refuses instead: food sent nowhere is an order the kitchen never sees (R-01).
+    // (Scheduled morning paper is called without requireStation: a background job must not
+    // throw forever; the timed kitchen fire is what is guarded.)
+    if (requireStation && firing)
+      throw new ProductionRoutingError(
+        'No kitchen station is turned on: turn one on in the admin Printing settings, then send again',
+      );
+    return;
+  }
   const rules = await trx
     .selectFrom('routing_rules')
     .selectAll()

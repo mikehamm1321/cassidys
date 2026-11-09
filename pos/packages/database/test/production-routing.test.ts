@@ -611,6 +611,66 @@ describe.skipIf(!base)('atomic production routing', () => {
     const s = await fire();
     expect(await tickets(s.id)).toHaveLength(0);
   });
+  // Risk R-01 (playbook KT-01): on a live hub, sending food nowhere is refused, and the
+  // order stays accepted so it can be sent again once a station is turned on.
+  it('refuses to fire on a live hub with no station turned on, and fires once one is', async () => {
+    const live = new OrderStore(db, clock, systemIdGen, { requireKitchenStation: true });
+    await db.updateTable('kitchen_stations').set({ enabled: false }).execute();
+    const s = await draft();
+    const accepted = await change(s, [{ type: 'OrderSubmitted' }], {
+      fulfillmentStatus: 'ACCEPTED',
+      displayNumber: displayNumber++,
+      businessDate: '2026-11-07',
+    });
+    const firing = {
+      snapshot: {
+        ...accepted,
+        revision: accepted.revision + 1,
+        fulfillmentStatus: 'IN_PRODUCTION' as const,
+      },
+      events: [{ type: 'OrderFired' as const }],
+      actor,
+      occurredAt: clock.now(),
+    };
+    await expect(live.revise(accepted.id, accepted.revision, firing)).rejects.toThrow(
+      /No kitchen station is turned on/,
+    );
+    expect((await live.get(accepted.id))?.fulfillmentStatus).toBe('ACCEPTED');
+    expect(await tickets(accepted.id)).toHaveLength(0);
+    // Accepting an order without sending it to the kitchen is never blocked.
+    const other = await draft();
+    await expect(
+      live.revise(other.id, other.revision, {
+        snapshot: {
+          ...other,
+          revision: other.revision + 1,
+          fulfillmentStatus: 'ACCEPTED',
+          displayNumber: displayNumber++,
+          businessDate: '2026-11-07',
+        },
+        events: [{ type: 'OrderSubmitted' }],
+        actor,
+        occurredAt: clock.now(),
+      }),
+    ).resolves.toMatchObject({ fulfillmentStatus: 'ACCEPTED' });
+    // Cancelling an order that never reached the kitchen is never blocked either.
+    const accepted2 = (await live.get(other.id))!;
+    await expect(
+      live.revise(accepted2.id, accepted2.revision, {
+        snapshot: {
+          ...accepted2,
+          revision: accepted2.revision + 1,
+          fulfillmentStatus: 'CANCELLED',
+        },
+        events: [{ type: 'OrderCancelled', reason: 'customer left' }],
+        actor,
+        occurredAt: clock.now(),
+      }),
+    ).resolves.toMatchObject({ fulfillmentStatus: 'CANCELLED' });
+    await db.updateTable('kitchen_stations').set({ enabled: true }).execute();
+    await live.revise(accepted.id, accepted.revision, firing);
+    expect((await tickets(accepted.id)).length).toBeGreaterThan(0);
+  });
   it('reroutes a queued job to the configured backup once, reflows narrow paper and audits the reason', async () => {
     const s = await fire();
     const job = (await jobs(s.id))[0]!;

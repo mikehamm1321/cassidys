@@ -181,6 +181,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       : new OrderService({
           store: new OrderStore(deps.db, clock, idGen, {
             scheduleLeadMinutes: config.SCHEDULE_PREP_LEAD_MINUTES,
+            // A live hub never sends food nowhere (R-01); development keeps working unset up.
+            requireKitchenStation: config.NODE_ENV === 'production',
           }),
           menuSource,
           customers: new CustomerStore(deps.db, clock, idGen),

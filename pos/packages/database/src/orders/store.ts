@@ -119,7 +119,11 @@ export class OrderStore {
     private readonly db: Db,
     private readonly clock: Clock,
     private readonly idGen: IdGen,
-    private readonly options: { scheduleLeadMinutes?: number } = {},
+    private readonly options: {
+      scheduleLeadMinutes?: number;
+      /** Refuse to fire food when no kitchen station is turned on (a live hub; R-01). */
+      requireKitchenStation?: boolean;
+    } = {},
   ) {}
 
   async create(write: OrderWrite): Promise<OrderSnapshot> {
@@ -630,7 +634,14 @@ export class OrderStore {
       })
       .execute();
     await this.projectCurrent(trx, snapshot);
-    await routeProduction(trx, write, now, this.idGen);
+    await routeProduction(
+      trx,
+      write,
+      now,
+      this.idGen,
+      'PRODUCTION',
+      this.options.requireKitchenStation === true,
+    );
     await this.enqueueScheduled(trx, snapshot);
     await enqueueScheduledPaper(trx, snapshot, now, this.idGen);
     await OutboxQueue.enqueue(trx, {

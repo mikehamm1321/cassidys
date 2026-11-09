@@ -76,6 +76,8 @@ export interface OrderServiceDeps {
 
 /** Sentinel business date for continuous numbering: one counter row forever. */
 const CONTINUOUS_KEY = '0001-01-01';
+/** A scheduled time up to a minute old still sends (clock skew, a slow tap). */
+const SCHEDULE_GRACE_MS = 60_000;
 
 const ACTION_EVENT = {
   FIRE: { type: 'OrderFired' },
@@ -539,6 +541,19 @@ export class OrderService {
       current.fulfillmentStatus === 'ACCEPTED' &&
       (state.fulfillment.type !== current.fulfillment.type ||
         state.fulfillment.scheduledAt !== current.fulfillment.scheduledAt);
+    if (submitting) await this.refuseNewlyUnavailable(state.cart, current.menuVersionId);
+    // Risk R-05: a time that has already passed is a typo or a stale screen, never an order.
+    const scheduledAt = state.fulfillment.scheduledAt;
+    if (
+      // Only a time being set: changing just the order type must not trip over it.
+      (submitting || scheduledAt !== current.fulfillment.scheduledAt) &&
+      scheduledAt !== undefined &&
+      Date.parse(scheduledAt) < now.getTime() - SCHEDULE_GRACE_MS
+    )
+      throw ApiError.unprocessable(
+        'SCHEDULE_IN_PAST',
+        'The scheduled time has already passed: choose a later time, or send it now without one',
+      );
     if (submitting || retiming) {
       const promise = estimatePromise({
         now,
@@ -598,7 +613,7 @@ export class OrderService {
       revision: current.revision + 1,
       fulfillment: state.fulfillment,
       fulfillmentStatus: state.fulfillmentStatus,
-      paymentStatus: state.paymentStatus,
+      paymentStatus: settledFree(state.paymentStatus, state.fulfillmentStatus, quote),
       cart: state.cart,
       quote,
       pricedAt,
@@ -778,6 +793,46 @@ export class OrderService {
     });
   }
 
+  /**
+   * Risk R-03: the order keeps the prices it started with, but an item or option 86'd (or
+   * removed) on the menu published since then is refused at Send, by name. Removing a
+   * topping never counts.
+   */
+  private async refuseNewlyUnavailable(cart: Cart, menuVersionId: string): Promise<void> {
+    const latest = await this.deps.menuSource.latest(this.deps.locationId);
+    if (latest === undefined || latest.id === menuVersionId) return;
+    // Names come from the menu the order started on when the new one no longer has them.
+    const pinned = await this.deps.menuSource.byId(menuVersionId);
+    const nameOf = (id: string) =>
+      pinned?.document.items.find((i) => i.id === id)?.name ??
+      pinned?.document.modifiers.find((m) => m.id === id)?.name ??
+      id;
+    const items = new Map(latest.document.items.map((i) => [i.id, i]));
+    const modifiers = new Map(latest.document.modifiers.map((m) => [m.id, m]));
+    const out = new Set<string>();
+    for (const line of cart.lines) {
+      const parts = line.sections?.parts ?? [];
+      for (const id of [line.itemId, ...parts.map((p) => p.itemId)]) {
+        const item = items.get(id);
+        if (item === undefined || !item.active || !item.available)
+          out.add(item?.name ?? nameOf(id));
+      }
+      for (const sel of [...line.modifiers, ...parts.flatMap((p) => p.modifiers)]) {
+        if (sel.action === 'REMOVE') continue;
+        const modifier = modifiers.get(sel.modifierId);
+        if (modifier === undefined || !modifier.active || !modifier.available)
+          out.add(modifier?.name ?? nameOf(sel.modifierId));
+      }
+    }
+    if (out.size === 0) return;
+    const names = [...out];
+    throw ApiError.unprocessable(
+      'ITEM_UNAVAILABLE',
+      `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} no longer available (86'd since this order was started): remove ${names.length === 1 ? 'it' : 'them'} and send again`,
+      { details: { unavailable: names } },
+    );
+  }
+
   private async menuFor(menuVersionId: string | undefined): Promise<PublishedMenu> {
     const { menuSource, locationId } = this.deps;
     const menu =
@@ -866,6 +921,24 @@ const INTEGRATION_EVENTS: ReadonlySet<OrderEventBody['type']> = new Set([
   'FulfillmentSet',
   'OrderCancelled',
 ]);
+
+/**
+ * Risk R-02: a sent order whose total is $0 (fully comped, with the manager approval the
+ * discount needed) owes nothing, so it is settled as COMPED and can be completed. If an
+ * edit later makes it owe money, it is UNPAID again. Drafts and cancelled orders, and
+ * orders with any payment, keep their status.
+ */
+function settledFree(
+  status: OrderSnapshot['paymentStatus'],
+  fulfillment: OrderSnapshot['fulfillmentStatus'],
+  quote: OrderSnapshot['quote'],
+): OrderSnapshot['paymentStatus'] {
+  const owesNothing = quote.ok && quote.totalCents === 0;
+  const live = fulfillment !== 'DRAFT' && fulfillment !== 'CANCELLED';
+  if (status === 'UNPAID' && live && owesNothing) return 'COMPED';
+  if (status === 'COMPED' && !owesNothing) return 'UNPAID';
+  return status;
+}
 
 function actorOf(principal: StaffPrincipal): OrderActor {
   return { deviceId: principal.deviceId, employeeId: principal.employee.id };

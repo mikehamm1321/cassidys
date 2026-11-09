@@ -5,6 +5,15 @@ BLUEPRINT §11.2 and §11.4, ADR-0004 (the hub is the only pricer) and Q-12 (the
 agent's stack; defaults: Claude + LiveKit + Twilio, orders still written to SelbySoft
 XML until cutover).
 
+## Cart rules added by the M10 audit
+
+- The same topping on the same part of a pizza is listed once: a second entry is
+  refused as `INVALID_ACTION` naming the topping (more of it is Extra or Double; two of a
+  side is the quantity). Risk R-04.
+- At Send, an item or option 86'd on the menu published since the order was started is
+  refused (422 `ITEM_UNAVAILABLE`, naming it), although the order keeps its prices. Risk
+  R-03.
+
 ## How the agent reaches the hub
 
 Not decided yet. Either a cloud relay or a LAN-reachable endpoint, decided with

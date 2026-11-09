@@ -17,6 +17,10 @@ commands. Editing a scheduled order queues a command for its new revision.
 
 ## Durable behavior
 
+- A scheduled time that has already passed (more than a minute ago) is refused when
+  the order is sent or an accepted order is re-timed: 422 `SCHEDULE_IN_PAST` (risk R-05).
+  A draft may hold one while it is being fixed. Closing-time checks wait on store hours
+  (Q-27).
 - Daily openings and their paper commands commit together. A unique location/date
   key serializes simultaneous sign-ins. Each subsequent order revision queues its
   own paper check, so a concurrent submit cannot be missed by opening.
