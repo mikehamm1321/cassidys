@@ -66,6 +66,7 @@ export function PairingScreen({ onPaired }: PairingScreenProps) {
         value={code}
         maxLength={CODE_LENGTH}
         allowLeadingZeros
+        keyboardAnywhere
         placeholder="······"
         disabled={busy}
         onChange={setCode}

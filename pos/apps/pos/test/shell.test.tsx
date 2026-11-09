@@ -262,6 +262,31 @@ describe('pairing', () => {
     const register = hub.callsTo('POST', '/v1/devices/register').at(-1);
     expect(register?.body).toEqual({ pairingCode: '123456', name: 'Terminal', kind: 'TERMINAL' });
   });
+
+  // The owner: "I can't type anything" on this screen (the code pad only heard keys
+  // while it had focus, and nothing focused it).
+  it('takes the code typed on a keyboard, while the name field keeps its own typing', async () => {
+    hub
+      .on('POST', '/v1/devices/register', {
+        status: 201,
+        body: { deviceToken: DEVICE_TOKEN, device: { id: 'd1', name: 'Front', kind: 'TERMINAL' } },
+      })
+      .install();
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Pair this terminal with the hub' });
+    const name = screen.getByRole('textbox', { name: 'Name for this terminal' });
+    fireEvent.keyDown(name, { key: '7' });
+    expect(screen.getByRole('status', { name: 'Pairing code' }).textContent).toBe('······');
+    for (const key of '123456') fireEvent.keyDown(document.body, { key });
+    await act(() => {
+      fireEvent.keyDown(document.body, { key: 'Enter' });
+      return Promise.resolve();
+    });
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(hub.callsTo('POST', '/v1/devices/register').at(-1)?.body).toMatchObject({
+      pairingCode: '123456',
+    });
+  });
 });
 
 describe('PIN login', () => {

@@ -4,6 +4,13 @@ Playwright end-to-end flows
 
 See `docs/BLUEPRINT.md` §7 for this module's role and dependency rules.
 
+## Cashier browser tests (self-contained)
+
+`pnpm test:cashier` from the workspace root (with `TEST_DATABASE_URL` set) uses the POS the
+way a cashier does, in installed Edge at 1024×768, against its own throwaway database, hub
+(port 4100) and POS (port 5190): no dev data, no Stripe keys, no printers. Scripted flows
+plus a seeded random-tap run. Details: `docs/runbooks/cashier-browser-tests.md`.
+
 ## Customer and repeat-order live check (M5-T02/T04)
 
 Uses pinned Playwright Core 1.65.0 and the already installed Microsoft Edge browser,

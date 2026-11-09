@@ -1,6 +1,6 @@
-import type { KeyboardEvent } from 'react';
 import { Button } from '../button/Button';
 import { cx, isDigitKey, targetClass } from '../internal/cx';
+import { usePageKeys, type PadKey } from '../internal/usePageKeys';
 import './numpad.css';
 
 export interface QuickButton {
@@ -29,6 +29,11 @@ export interface NumpadProps {
   disabled?: boolean | undefined;
   /** Keep "0" prefixes (default false: typing 5 over "0" gives "5"). */
   allowLeadingZeros?: boolean | undefined;
+  /**
+   * Take keyboard digits wherever focus is (except text fields), for screens where this
+   * pad is the main thing to type, such as the pairing code.
+   */
+  keyboardAnywhere?: boolean | undefined;
 }
 
 export interface AppendDigitOptions {
@@ -70,6 +75,7 @@ export function Numpad({
   placeholder = '0',
   disabled = false,
   allowLeadingZeros = false,
+  keyboardAnywhere = false,
 }: NumpadProps) {
   const options = { maxLength, allowLeadingZeros };
   const push = (digit: string) => {
@@ -87,7 +93,7 @@ export function Numpad({
     if (!disabled) onEnter?.(value);
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const onKeyDown = (event: PadKey) => {
     if (disabled) return;
     if (isDigitKey(event.key)) {
       event.preventDefault();
@@ -103,6 +109,8 @@ export function Numpad({
       enter();
     }
   };
+
+  usePageKeys(keyboardAnywhere, onKeyDown);
 
   const shown = display ?? value;
   const keyClass = cx('ui-key', targetClass('lg'));

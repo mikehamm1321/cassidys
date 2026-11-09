@@ -83,6 +83,23 @@ over $5 in money, whatever kind was typed, and re-check when lines are added lat
 **Recommendation:** the stricter reading, since it caps the money given away. Say which
 you want (and the real limits) when you answer Q-07; it is a small change.
 
+## Q-43 — Three small ticket and screen choices (open; found in the cashier bug hunt)
+
+Added 2026-11-09 overnight while testing the order screen by hand. None is a bug; each is
+your taste, so nothing changed. Tell me if you want any of them different.
+
+1. **"Regular crust" on every pizza.** The ticket (screen and kitchen printout) lists the
+   regular crust on every pizza, because crust is a required choice with a default. SP-1
+   style would print only Pan. **Default now:** shown. **Recommendation:** hide the
+   untouched default on tickets (Pan and other changes still print).
+2. **The total leaves out the pizza still being built.** While a pizza is on the builder
+   it shows on the ticket with its price, but Subtotal/Total count it only after Done.
+   **Default now:** counted after Done. **Recommendation:** keep, but say "+ pizza being
+   built" under the total so nobody reads out a low total mid-pizza.
+3. **Pan sizes show the add-on price** ("Large Pan +$3.10") beside full prices on the
+   regular sizes ("Large $21.89"). **Recommendation:** show the full price on pan tiles too
+   ("Large Pan $24.99"), so every tile answers "how much is it?" the same way.
+
 ## Q-42 — A "pause phone orders" switch for busy nights? (open; M7-T08)
 
 Added 2026-11-09 overnight. The AI phone agent now asks the hub at the start of each call

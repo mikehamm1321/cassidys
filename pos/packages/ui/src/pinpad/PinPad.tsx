@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../button/Button';
 import { cx, isDigitKey, targetClass } from '../internal/cx';
+import { usePageKeys, type PadKey } from '../internal/usePageKeys';
 import './pinpad.css';
 
 export interface PinPadProps {
@@ -73,7 +74,7 @@ export function PinPad({
   };
 
   /** A key from the pad, or from the page with keyboardAnywhere. */
-  const onKeyDown = (event: { key: string; preventDefault: () => void }) => {
+  const onKeyDown = (event: PadKey) => {
     if (disabled) return;
     if (isDigitKey(event.key)) {
       event.preventDefault();
@@ -90,24 +91,7 @@ export function PinPad({
     }
   };
 
-  // The latest handler, for the page-wide listener (it is added once).
-  const keyRef = useRef(onKeyDown);
-  keyRef.current = onKeyDown;
-  useEffect(() => {
-    if (!keyboardAnywhere) return undefined;
-    const onPageKey = (event: globalThis.KeyboardEvent) => {
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      // Inside the pad its own handler runs; text fields keep their typing.
-      if (target !== null && rootRef.current?.contains(target)) return;
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
-      if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
-      keyRef.current(event);
-    };
-    window.addEventListener('keydown', onPageKey);
-    return () => {
-      window.removeEventListener('keydown', onPageKey);
-    };
-  }, [keyboardAnywhere]);
+  usePageKeys(keyboardAnywhere, onKeyDown);
 
   const keyClass = cx('ui-key', targetClass('lg'));
 

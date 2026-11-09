@@ -439,9 +439,18 @@ importers:
 
   tests/e2e:
     devDependencies:
+      '@cassidys/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      '@cassidys/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       playwright-core:
         specifier: 1.65.0
         version: 1.65.0
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
 
   tests/performance: {}
 

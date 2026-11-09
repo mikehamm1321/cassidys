@@ -11,7 +11,12 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/v1': { target: 'http://127.0.0.1:4000', changeOrigin: false, ws: true },
+      // CASSIDYS_HUB_URL: the cashier browser tests point a second POS at their own hub.
+      '/v1': {
+        target: process.env['CASSIDYS_HUB_URL'] ?? 'http://127.0.0.1:4000',
+        changeOrigin: false,
+        ws: true,
+      },
     },
   },
   build: { outDir: 'dist', sourcemap: true },

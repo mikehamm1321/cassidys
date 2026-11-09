@@ -19,9 +19,13 @@
     "smoke:dispatch": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev",
     "smoke:driver": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --driver",
     "smoke:delivery-failures": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --failures",
-    "smoke:cash": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --cash"
+    "smoke:cash": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --cash",
+    "cashier": "node --import tsx src/cashier/run.ts"
   },
   "devDependencies": {
-    "playwright-core": "1.65.0"
+    "@cassidys/database": "workspace:*",
+    "@cassidys/testing": "workspace:*",
+    "playwright-core": "1.65.0",
+    "tsx": "^4.23.15"
   }
 }

@@ -116,4 +116,36 @@ describe('Numpad', () => {
     fireEvent.keyDown(screen.getByRole('group', { name: 'Number pad' }), { key: '1' });
     expect(raw()).toBe('7');
   });
+
+  // The owner could not type a pairing code: the pad only heard keys while focused.
+  it('with keyboardAnywhere, takes digits typed anywhere except text fields', () => {
+    render(
+      <>
+        <input aria-label="Terminal name" />
+        <button type="button">Elsewhere</button>
+        <Harness keyboardAnywhere maxLength={6} allowLeadingZeros />
+      </>,
+    );
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    for (const k of '0427') fireEvent.keyDown(elsewhere, { key: k });
+    expect(raw()).toBe('0427');
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Terminal name' }), { key: '9' });
+    expect(raw()).toBe('0427');
+    fireEvent.keyDown(elsewhere, { key: 'Backspace' });
+    expect(raw()).toBe('042');
+    // Inside the pad, its own handler counts the key once.
+    fireEvent.keyDown(screen.getByRole('group', { name: 'Number pad' }), { key: '5' });
+    expect(raw()).toBe('0425');
+  });
+
+  it('without keyboardAnywhere, ignores keys outside the pad', () => {
+    render(
+      <>
+        <button type="button">Elsewhere</button>
+        <Harness />
+      </>,
+    );
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Elsewhere' }), { key: '4' });
+    expect(raw()).toBe('');
+  });
 });
