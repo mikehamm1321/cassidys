@@ -7,6 +7,8 @@ export type BadgeTone = 'neutral' | 'accent' | 'danger';
 
 export interface TileProps {
   label: string;
+  /** A picture above the label (an icon or photo); decorative: the label names the tile. */
+  icon?: ReactNode;
   /** Second line: price, size, count. Never computed here; the caller formats it. */
   detail?: string | undefined;
   /** Corner badge: a count, or "86" for sold out. */
@@ -29,6 +31,7 @@ export interface TileProps {
 /** One cell of the order-screen grid: a real button with a selected state and a corner badge. */
 export function Tile({
   label,
+  icon,
   detail,
   badge,
   badgeTone = 'neutral',
@@ -54,6 +57,7 @@ export function Tile({
         disabled && 'ui-tile-disabled',
         color !== undefined && 'ui-tile-colored',
         badge !== undefined && 'ui-tile-badged',
+        icon !== undefined && 'ui-tile-pictured',
       )}
       style={style}
       aria-pressed={selected}
@@ -63,6 +67,11 @@ export function Tile({
         onPress?.();
       }}
     >
+      {icon !== undefined && (
+        <span className="ui-tile-icon" aria-hidden="true">
+          {icon}
+        </span>
+      )}
       <span className="ui-tile-label">{label}</span>
       {detail !== undefined && <span className="ui-tile-detail">{detail}</span>}
       {badge !== undefined && (

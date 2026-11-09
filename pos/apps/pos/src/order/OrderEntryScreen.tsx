@@ -158,6 +158,8 @@ export function OrderEntryScreen({
   const [override, setOverride] = useState<PendingOverride | null>(null);
   const [busy, setBusy] = useState(false);
   const [building, setBuilding] = useState(false);
+  /** The open builder was opened by the Pizza tab itself (not a line being edited). */
+  const autoBuilt = useRef(false);
   /** The send in progress also takes the card ("Send & pay by card"). */
   const [sendingWithCard, setSendingWithCard] = useState(false);
   const [quantity, setQuantity] = useState(1);
@@ -321,6 +323,7 @@ export function OrderEntryScreen({
         if (line !== undefined) await addLine(line);
       } finally {
         setBuilding(false);
+        autoBuilt.current = false;
         resetQuantity();
       }
       return;
@@ -359,11 +362,28 @@ export function OrderEntryScreen({
       return;
     }
     autoOpen.current.opened = [...recent, now];
+    autoBuilt.current = true;
     void tapItem(first);
   });
   useEffect(() => {
     autoOpen.current.blockedFor = '';
   }, [categoryId]);
+  // The builder lives on the Pizza tab. Checked after every render, not from a tap's view
+  // of the screen (a tab tapped as the builder opened could miss it): an untouched builder
+  // the tab opened itself closes; a pizza in progress or a line being edited brings the
+  // Pizza tab back.
+  const pizzaCategoryId = sp1
+    ? view.categories.find((c) => view.itemsIn(c.id).every((item) => item.kind === 'PIZZA'))?.id
+    : undefined;
+  useEffect(() => {
+    if (!building || !sp1 || pizzaTab) return;
+    if (autoBuilt.current && draft === undefined) {
+      onCancelBuilder?.();
+      setBuilding(false);
+      return;
+    }
+    if (pizzaCategoryId !== undefined) setCategoryId(pizzaCategoryId);
+  });
 
   const cartLineOf = (lineId: string): CartLine | undefined =>
     order.cart.lines.find((l) => l.lineId === lineId);

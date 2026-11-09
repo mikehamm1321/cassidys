@@ -107,3 +107,19 @@
   color: var(--ui-danger-text);
   border-color: var(--ui-danger);
 }
+
+/* A picture above the label (SP-1 style picture buttons): centred, the label under it. */
+.ui-tile-pictured {
+  align-items: center;
+  text-align: center;
+}
+.ui-tile-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+.ui-tile-icon svg {
+  width: 32px;
+  height: 32px;
+}

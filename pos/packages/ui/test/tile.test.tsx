@@ -28,6 +28,15 @@ describe('TileGrid', () => {
 });
 
 describe('Tile', () => {
+  it('shows a picture above the label without changing its name', () => {
+    render(<Tile label="Pizza" icon={<svg data-testid="pic" />} />);
+    const button = screen.getByRole('button', { name: 'Pizza' });
+    expect(button.className).toContain('ui-tile-pictured');
+    const picture = screen.getByTestId('pic').parentElement;
+    expect(picture?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.firstElementChild).toBe(picture);
+  });
+
   it('is a real button carrying the 56 px target class', () => {
     render(<Tile label="Wings" detail="12 pc" />);
     // Accessible names concatenate inline spans without a separator in jsdom (no CSS display).

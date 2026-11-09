@@ -1076,3 +1076,11 @@ code {
   border-top: 2px solid var(--ui-line);
   background: var(--ui-surface);
 }
+/* Start screen picture tiles (UX-4): the picture leads, in the brand maroon. */
+.pos-start-groups .ui-tile-icon {
+  color: var(--ui-accent);
+}
+.pos-start-groups .ui-tile-icon svg {
+  width: 44px;
+  height: 44px;
+}

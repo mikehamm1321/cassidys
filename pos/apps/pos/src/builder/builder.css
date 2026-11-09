@@ -329,3 +329,8 @@
 .pb-embedded .pb-matrix > div:only-child > .pb-group-label {
   display: none;
 }
+/* The size row carries a pizza drawn to scale (UX-4); smaller than group pictures. */
+.pb-sizes .ui-tile-icon svg {
+  width: 26px;
+  height: 26px;
+}

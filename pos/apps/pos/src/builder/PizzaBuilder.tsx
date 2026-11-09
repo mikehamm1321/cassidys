@@ -53,6 +53,7 @@ import { PricePanel } from './PricePanel';
 import { ToppingMatrix } from './ToppingMatrix';
 import { ToppingSheet } from './ToppingSheet';
 import { useQuote } from './useQuote';
+import { PizzaSizeIcon } from '../icons/MenuIcons';
 import './builder.css';
 
 export interface PizzaBuilderProps {
@@ -254,7 +255,7 @@ export function PizzaBuilder({
         </header>
         <TileGrid label="Size" columns={sizesLargestFirst.length} className="pb-sizes">
           {rows.flatMap((rowCrust) =>
-            sizesLargestFirst.map((size) => {
+            sizesLargestFirst.map((size, index) => {
               const sizeVariant = variantFor(lineItem, size.sizeKey);
               const isDefault = rowCrust === undefined || rowCrust.id === crust?.crusts[0]?.id;
               const offered =
@@ -265,6 +266,13 @@ export function PizzaBuilder({
               return (
                 <Tile
                   key={`${rowCrust?.id ?? 'size'}:${size.sizeKey}`}
+                  icon={
+                    <PizzaSizeIcon
+                      rank={sizesLargestFirst.length - 1 - index}
+                      of={sizesLargestFirst.length}
+                      pan={!isDefault}
+                    />
+                  }
                   label={isDefault ? size.name : `${size.name} ${crustWord(rowCrust)}`}
                   detail={
                     isDefault
