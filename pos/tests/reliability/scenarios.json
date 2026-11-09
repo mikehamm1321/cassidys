@@ -61,8 +61,11 @@
       "id": "S05",
       "scenario": "Printer unplugged mid-print",
       "status": "covered",
-      "note": "Spooler level with a real TCP fake printer that is closed and reopened; end to end from Send is T05c.",
       "tests": [
+        {
+          "file": "apps/api/test/kitchen-printer-fault-pg.test.ts",
+          "name": "takes and sends the order, says the printer is retrying, and prints once when it is back"
+        },
         {
           "file": "services/hardware/test/spooler.test.ts",
           "name": "*"
@@ -76,9 +79,13 @@
     {
       "id": "S06",
       "scenario": "Internet loss during the rush",
-      "status": "partial",
-      "note": "Address lookup offline is covered. There is no cloud relay yet (ADR-0008); the end-to-end run with every outbound call failing is T05c.",
+      "status": "covered",
+      "note": "Sending to the kitchen and printing need no outbound call (address lookup and card calls fail and are never made on that path). Re-check when the cloud relay is built (ADR-0008).",
       "tests": [
+        {
+          "file": "apps/api/test/kitchen-printer-fault-pg.test.ts",
+          "name": "takes and sends the order, says the printer is retrying, and prints once when it is back"
+        },
         {
           "file": "apps/api/test/geocoding.test.ts",
           "name": "*"
