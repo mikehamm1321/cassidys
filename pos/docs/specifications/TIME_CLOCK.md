@@ -10,7 +10,7 @@ confirmed with the owner and the payroll provider.
 | M9-T08a | Rules: worked time, overtime, seventh day, meal checks (`packages/domain/src/labor/rules.ts`) | done |
 | M9-T08b | Shifts and breaks on the hub; punch with a PIN | done |
 | M9-T08c | Manager timesheet, fixes with a reason (audited), payroll CSV (API) | done |
-| M9-T08e | Admin Time clock tab (timesheet, fix and add shifts, download payroll) | next |
+| M9-T08e | Admin Time clock tab (timesheet, fix and add shifts, download payroll) | done |
 | M9-T08d | POS: clock in/out and breaks from the sign-in screen | done |
 
 ## Rules (defaults)
@@ -84,6 +84,12 @@ invites a mis-tap.
   one person never overlap.
 - `GET /v1/time-clock/payroll.csv?from&to`: one row per person and workday, then their
   total; hours in decimals (8.50), the day's flag codes.
+
+The admin app's **Time clock** tab (TIME_MANAGE) shows one workweek at a time (Sunday to
+Saturday, so weekly overtime is complete), each person's worked, regular, overtime and
+double-time hours with the flags in words, their shifts with a Fix button, Add a shift,
+and Download payroll CSV. Times in the fix form are in the back-office computer's time
+zone (the shop's).
 
 Owner choice, not decided: a manager can fix their own shift (the edit log names them).
 Many shops let only the owner do that.

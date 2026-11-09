@@ -8,19 +8,23 @@ import { ChangesTab } from './ChangesTab';
 import { Editor } from './Editor';
 import { VersionsTab } from './VersionsTab';
 import { ReportsTab } from './ReportsTab';
+import { TimeClockTab } from './TimeClockTab';
 
-type Tab = 'editor' | 'changes' | 'versions' | 'reports';
+type Tab = 'editor' | 'changes' | 'versions' | 'reports' | 'time-clock';
 
 const MENU_TABS: { id: Tab; label: string }[] = [
   { id: 'editor', label: 'Editor' },
   { id: 'changes', label: 'Changes' },
   { id: 'versions', label: 'Versions' },
 ];
-/** Reports (M9-T07b) only for staff who may read them (managers, the owner). */
+/** Reports (M9-T07b) and the time clock (M9-T08e) only for staff who may use them. */
 function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
-  return principal.permissions.includes('REPORTS_VIEW')
-    ? [...MENU_TABS, { id: 'reports', label: 'Reports' }]
-    : MENU_TABS;
+  const can = (p: string) => principal.permissions.includes(p);
+  return [
+    ...MENU_TABS,
+    ...(can('REPORTS_VIEW') ? [{ id: 'reports' as const, label: 'Reports' }] : []),
+    ...(can('TIME_MANAGE') ? [{ id: 'time-clock' as const, label: 'Time clock' }] : []),
+  ];
 }
 
 function sourceLabel(source: Source): string {
@@ -167,10 +171,10 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
       </nav>
 
       <main className="main">
-        {tab !== 'reports' && editor.loading && (
+        {(tab === 'editor' || tab === 'changes') && editor.loading && (
           <p className="loading">Loading the menu from the hub…</p>
         )}
-        {tab !== 'reports' && editor.loadError !== undefined && (
+        {(tab === 'editor' || tab === 'changes') && editor.loadError !== undefined && (
           <div className="banner banner-error" role="alert">
             Could not load the menu: {editor.loadError}
             <button type="button" className="btn" onClick={editor.retryLoad}>
@@ -206,6 +210,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
         )}
         {tab === 'versions' && <VersionsTab />}
         {tab === 'reports' && <ReportsTab />}
+        {tab === 'time-clock' && <TimeClockTab />}
       </main>
     </div>
   );

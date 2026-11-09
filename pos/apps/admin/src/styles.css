@@ -824,3 +824,75 @@ textarea.input {
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* ---- Time clock (M9-T08e) ---- */
+.timeclock-week {
+  align-self: center;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.timeclock-people {
+  display: grid;
+  gap: 12px;
+}
+.timeclock-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 0 0 8px;
+}
+.timeclock-totals dt {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.timeclock-totals dd {
+  margin: 2px 0 0;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.timeclock-flags {
+  margin: 8px 0;
+  padding: 8px 12px 8px 28px;
+  background: var(--info-bg);
+  border-radius: 8px;
+}
+.timeclock-shifts {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.timeclock-shifts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.timeclock-editor {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+.timeclock-editor h4 {
+  margin: 0;
+}
+.timeclock-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.timeclock-editor select,
+.timeclock-editor input[type='text'] {
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
