@@ -1,9 +1,11 @@
 import {
   PricingContextSchema,
   type CancelOrderRequest,
+  type Cart,
   type CreateOrderRequest,
   type FulfillmentAction,
   type FulfillmentActionRequest,
+  type MenuDocument,
   type OrderActor,
   type OrderEventBody,
   type OrderSnapshot,
@@ -146,6 +148,12 @@ export class OrderService {
     const actor = 'employee' in by ? actorOf(by) : by;
     const { clock, idGen, locationId } = this.deps;
     const menu = await this.menuFor(request.menuVersionId);
+    // Integrations never give discounts (their schema refuses them too); staff need a
+    // manager above the limit.
+    if (request.cart.manualDiscount !== undefined && !('employee' in by))
+      throw ApiError.forbidden('Integrations cannot give discounts');
+    if ('employee' in by && overLimit(request.cart.manualDiscount, menu.document))
+      await this.need(by, 'DISCOUNT_OVER_LIMIT', undefined);
     const drafted: OrderEventBody = {
       type: 'OrderDrafted',
       channel: request.channel,
@@ -246,7 +254,30 @@ export class OrderService {
     const voidsSentLine =
       SENT_STATUSES.includes(current.fulfillmentStatus) &&
       request.events.some((e) => e.type === 'LineVoided');
+    // A manual discount over the staff limit (Q-07 default 10% or $5) needs a manager.
+    const manual = request.events.flatMap((e) =>
+      e.type === 'AdjustmentApplied' && e.adjustment.kind === 'MANUAL'
+        ? [e.adjustment.discount]
+        : [],
+    );
+    const menu = manual.length > 0 ? await this.menuFor(current.menuVersionId) : undefined;
+    const bigDiscount = menu !== undefined && manual.some((d) => overLimit(d, menu.document));
+    // One approval covers one thing: when both would need an approval, refuse up front
+    // rather than spend one and then fail on the other.
+    if (
+      voidsSentLine &&
+      bigDiscount &&
+      !principal.permissions.includes('ORDER_VOID_SENT') &&
+      !principal.permissions.includes('DISCOUNT_OVER_LIMIT')
+    )
+      throw ApiError.unprocessable(
+        'APPROVAL_BATCH_INVALID',
+        'Void the sent line and give the discount as two separate changes',
+      );
     if (voidsSentLine) await this.need(principal, 'ORDER_VOID_SENT', request.overrideId);
+    if (bigDiscount) {
+      await this.need(principal, 'DISCOUNT_OVER_LIMIT', request.overrideId);
+    }
     const events: OrderEventBody[] = [];
     for (const event of request.events) {
       if (event.type !== 'CustomerSelected') events.push(event);
@@ -760,6 +791,15 @@ function customerChanged(): ApiError {
     'CUSTOMER_VERSION_CONFLICT',
     'Customer changed; select the current profile before checking delivery',
   );
+}
+
+/** True when a manual discount is above the menu's staff limit (Q-07; same rule as pricing). */
+function overLimit(discount: Cart['manualDiscount'], menu: MenuDocument): boolean {
+  if (discount === undefined) return false;
+  const limit = menu.policies.managerDiscountThreshold;
+  return discount.kind === 'PERCENT'
+    ? discount.bps > limit.percentBps
+    : discount.cents > limit.amountCents;
 }
 
 /** What an integration may do to its own draft (no discounts, submit, fire or customers). */

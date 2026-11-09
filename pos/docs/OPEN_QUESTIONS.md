@@ -71,6 +71,18 @@ Payment implementation still follows the existing H-PAY review process; no live
 keys or real-shop actions authorized by inference. Q-18 business questions are
 answered; do not keep blocking design work on the former vehicle question.
 
+## Q-07 interim reading — discount limit (2026-11-09 overnight, M6-T10c)
+
+The hub now asks for a manager above the discount limit. Q-07's default says "more than
+10% or more than $5 needs a manager". It is applied **per kind** for now: a percent
+discount over 10%, or a dollar discount over $5. So 10% off a $200 catering order ($20)
+needs no manager, and $5 off a $6 order does not either.
+
+**The stricter reading** would ask for a manager whenever the discount is over 10% *or*
+over $5 in money, whatever kind was typed, and re-check when lines are added later.
+**Recommendation:** the stricter reading, since it caps the money given away. Say which
+you want (and the real limits) when you answer Q-07; it is a small change.
+
 ## Q-41 — Should AI phone orders ever go to the kitchen without a staff tap? (open; M7-T03, M7-T05)
 
 Added 2026-11-09 overnight while building the AI phone ordering routes. When the phone
