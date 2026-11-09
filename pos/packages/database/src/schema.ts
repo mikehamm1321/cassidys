@@ -457,6 +457,8 @@ export interface Database {
     tip_cents: Generated<number>;
     provider_account_id: Generated<string | null>;
     provider_ref: Generated<string | null>;
+    provider_name: Generated<string | null>;
+    provider_environment: Generated<'TEST' | 'LIVE' | null>;
     order_revision: number;
     captured_at: Timestamp;
     created_txid: Generated<string>;

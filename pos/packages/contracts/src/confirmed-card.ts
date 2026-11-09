@@ -1,4 +1,12 @@
 import { z } from 'zod';
+/** Explicit namespace for new provider facts. Missing scope preserves legacy identity. */
+export const PaymentProviderScopeSchema = z
+  .object({
+    provider: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
+    environment: z.enum(['TEST', 'LIVE']),
+  })
+  .strict();
+export type PaymentProviderScope = z.infer<typeof PaymentProviderScopeSchema>;
 /** INTERNAL verified provider fact; never accepted by a public client command route. */
 export const ConfirmedCardCaptureSchema = z
   .object({
@@ -10,6 +18,7 @@ export const ConfirmedCardCaptureSchema = z
     amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     tipCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     capturedAt: z.iso.datetime({ offset: true }),
+    providerScope: PaymentProviderScopeSchema.optional(),
   })
   .strict();
 export type ConfirmedCardCapture = z.infer<typeof ConfirmedCardCaptureSchema>;

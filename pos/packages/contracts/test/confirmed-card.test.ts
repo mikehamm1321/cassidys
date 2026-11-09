@@ -24,3 +24,29 @@ it('accepts only a strict confirmed capture fact and keeps it outside public cas
   ])
     expect(ConfirmedCardCaptureSchema.safeParse(invalid).success).toBe(false);
 });
+
+it('accepts an explicit processor/environment scope without rewriting legacy facts', () => {
+  const scoped = { ...fact, providerScope: { provider: 'stripe', environment: 'TEST' } };
+  expect(ConfirmedCardCaptureSchema.parse(scoped)).toEqual(scoped);
+  expect(ConfirmedCardCaptureSchema.parse(fact)).not.toHaveProperty('providerScope');
+  expect(CashCommandSchema.safeParse({ ...scoped, type: 'RECORD_CARD_CAPTURE' }).success).toBe(
+    false,
+  );
+});
+
+it('rejects incomplete, ambiguous or extra provider scope fields', () => {
+  for (const providerScope of [
+    null,
+    {},
+    { provider: 'stripe' },
+    { environment: 'TEST' },
+    { provider: 'stripe', environment: 'test' },
+    { provider: ' stripe', environment: 'TEST' },
+    { provider: 'stripe\n', environment: 'TEST' },
+    { provider: 'Stripe', environment: 'TEST' },
+    { provider: '', environment: 'TEST' },
+    { provider: 's'.repeat(65), environment: 'TEST' },
+    { provider: 'stripe', environment: 'TEST', accountId: 'other' },
+  ])
+    expect(ConfirmedCardCaptureSchema.safeParse({ ...fact, providerScope }).success).toBe(false);
+});

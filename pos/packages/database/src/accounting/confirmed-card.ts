@@ -42,8 +42,13 @@ export class ConfirmedCardStore {
   ) {
     const fact = ConfirmedCardCaptureSchema.parse(raw),
       actor = context.actor;
-    const key = `card:${createHash('sha256')
-      .update(JSON.stringify([fact.providerAccountId, fact.providerRef]))
+    // Do not reinterpret pre-scope receipts as Stripe or change their hash/key.
+    const scope = fact.providerScope;
+    const source = scope
+      ? [scope.provider, scope.environment, fact.providerAccountId, fact.providerRef]
+      : [fact.providerAccountId, fact.providerRef];
+    const key = `${scope ? 'card:v2' : 'card'}:${createHash('sha256')
+      .update(JSON.stringify(source))
       .digest('hex')}`;
     const hash = createHash('sha256').update(JSON.stringify(fact)).digest('hex');
     return this.db.transaction().execute(async (trx) => {
@@ -77,6 +82,8 @@ export class ConfirmedCardStore {
           .select('id')
           .where('provider_account_id', '=', fact.providerAccountId)
           .where('provider_ref', '=', fact.providerRef)
+          .where('provider_name', scope ? '=' : 'is', scope?.provider ?? null)
+          .where('provider_environment', scope ? '=' : 'is', scope?.environment ?? null)
           .executeTakeFirst()
       )
         throw new CashError('KEY_REUSED');
@@ -145,6 +152,8 @@ export class ConfirmedCardStore {
           change_cents: null,
           provider_account_id: fact.providerAccountId,
           provider_ref: fact.providerRef,
+          provider_name: scope?.provider ?? null,
+          provider_environment: scope?.environment ?? null,
           order_revision: orderRevision,
           captured_at: new Date(fact.capturedAt),
         })

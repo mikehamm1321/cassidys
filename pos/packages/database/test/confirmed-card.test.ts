@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 import type { DispatchCommand, OrderSnapshot } from '@cassidys/contracts';
 import { systemIdGen } from '@cassidys/domain';
@@ -139,6 +140,132 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
     };
     return { orderId, fact };
   }
+  it('isolates identical references across processor, environment, account and legacy namespaces', async () => {
+    const ref = systemIdGen.next();
+    const identities = [
+      {},
+      { providerScope: { provider: 'stripe', environment: 'TEST' as const } },
+      { providerScope: { provider: 'alternate', environment: 'TEST' as const } },
+      { providerScope: { provider: 'stripe', environment: 'LIVE' as const } },
+      {
+        providerScope: { provider: 'stripe', environment: 'TEST' as const },
+        providerAccountId: 'another-account',
+      },
+    ];
+    const paymentIds = [];
+    for (const identity of identities) {
+      const f = await fixture(1000);
+      const fact = { ...f.fact, tipCents: 0, providerRef: ref, ...identity };
+      const saved = await cards.record(location, fact, { actor });
+      paymentIds.push(saved.paymentId);
+      const reopenedDb = createDb({ connectionString: url });
+      try {
+        await expect(
+          new ConfirmedCardStore(reopenedDb, clock, systemIdGen).record(location, fact, { actor }),
+        ).resolves.toEqual(saved);
+      } finally {
+        await reopenedDb.destroy();
+      }
+      const row = await db
+        .selectFrom('payments')
+        .selectAll()
+        .where('id', '=', saved.paymentId)
+        .executeTakeFirstOrThrow();
+      expect(row).toMatchObject({
+        provider_name: identity.providerScope?.provider ?? null,
+        provider_environment: identity.providerScope?.environment ?? null,
+      });
+      await expect(
+        cards.record(location, { ...fact, tipCents: 1 }, { actor }),
+      ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
+      const other = await fixture(1000);
+      await expect(
+        cards.record(location, { ...fact, orderId: other.orderId }, { actor }),
+      ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
+    }
+    expect(new Set(paymentIds).size).toBe(5);
+  });
+
+  it('preserves the original legacy command key, fact hash and receipt shape', async () => {
+    const f = await fixture();
+    f.fact.tipCents = 0;
+    const saved = await cards.record(location, f.fact, { actor });
+    const receipt = await db
+      .selectFrom('money_commands')
+      .selectAll()
+      .where('id', '=', saved.commandId)
+      .executeTakeFirstOrThrow();
+    const digest = (value: unknown) =>
+      createHash('sha256').update(JSON.stringify(value)).digest('hex');
+    expect(receipt.command_key).toBe(
+      `card:${digest([f.fact.providerAccountId, f.fact.providerRef])}`,
+    );
+    expect(receipt.command_hash).toBe(digest(f.fact));
+    expect(receipt.request).toEqual({ type: 'RECORD_CARD_CAPTURE', ...f.fact });
+    expect(await cards.record(location, f.fact, { actor })).toEqual(saved);
+  });
+
+  it('rolls back a scoped capture completely on notification failure and can retry its original source', async () => {
+    const f = await fixture();
+    const fact = {
+      ...f.fact,
+      tipCents: 0,
+      providerScope: { provider: 'stripe', environment: 'TEST' as const },
+    };
+    const spy = vi
+      .spyOn(OutboxQueue, 'enqueue')
+      .mockRejectedValueOnce(new Error('scoped rollback'));
+    try {
+      await expect(cards.record(location, fact, { actor })).rejects.toThrow('scoped rollback');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(
+      await db.selectFrom('payments').select('id').where('order_id', '=', f.orderId).execute(),
+    ).toEqual([]);
+    expect(
+      await db
+        .selectFrom('money_commands')
+        .select('id')
+        .where(sql<string>`request->>'orderId'`, '=', f.orderId)
+        .execute(),
+    ).toEqual([]);
+    expect(
+      await db
+        .selectFrom('orders')
+        .select('revision')
+        .where('id', '=', f.orderId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ revision: 1 });
+    await expect(cards.record(location, fact, { actor })).resolves.toMatchObject({
+      orderRevision: 2,
+    });
+  });
+
+  it('rejects a payment whose provider scope differs from its immutable receipt', async () => {
+    const f = await fixture();
+    const fact = {
+      ...f.fact,
+      tipCents: 0,
+      providerScope: { provider: 'stripe', environment: 'TEST' as const },
+    };
+    try {
+      // Fault injection: corrupt identity before insert, without changing the receipt.
+      await sql`CREATE FUNCTION test_scope_rewrite() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.provider_name := 'other'; RETURN NEW; END $$;
+        CREATE TRIGGER test_scope_rewrite BEFORE INSERT ON payments FOR EACH ROW EXECUTE FUNCTION test_scope_rewrite();`.execute(
+        db,
+      );
+      await expect(cards.record(location, fact, { actor })).rejects.toThrow(/provider scope/i);
+    } finally {
+      await sql`DROP TRIGGER IF EXISTS test_scope_rewrite ON payments; DROP FUNCTION IF EXISTS test_scope_rewrite();`.execute(
+        db,
+      );
+    }
+    expect(
+      await db.selectFrom('payments').select('id').where('order_id', '=', f.orderId).execute(),
+    ).toEqual([]);
+  });
+
   it('pays full captured tips separately, allocates partial retries once and settles the owner example to the cent', async () => {
     const card = await fixture(),
       sale = await fixture(18000),

@@ -142,11 +142,23 @@ Durable T03a2/T04 work must bind attempts, operations and observations to a prov
 account and environment independently of the current default. Preserve the existing
 shared ledger's provider/source identity; keep provider-specific validation and SDK
 objects inside the adapter. The ledger consumes normalized confirmed money facts.
-Current confirmed-card deduplication uses account/reference only. Before another
-provider is supported, add a durable provider/environment namespace (with an
-additive migration and explicit compatibility for existing receipts); raw account
-IDs alone are not a cross-processor uniqueness guarantee. T03a2/T04 must establish
-that binding now rather than making future routing depend on a mutable default.
+T03a2a adds strict optional `providerScope: { provider, environment }` to internal
+confirmed capture facts. New adapters must always supply it from their saved
+binding, never from a browser or mutable default. Scoped receipts and database
+uniqueness include provider/environment/account/reference. Environments are TEST
+or LIVE as a data discriminator; accepting a synthetic LIVE-labeled fact in a
+test is not authorization to activate a live provider.
+
+Migration0816 adds nullable provider_name/provider_environment without updating old
+payments or receipts. Unscoped historical/synthetic callers retain their original
+account/reference namespace and byte-compatible command keys/hashes. Do not infer
+that old rows belong to Stripe or retroactively label them. New scoped captures use
+versioned keys; the database checks their exact scope against the immutable receipt
+and retains append-only protections. The raw old account/reference identifiers may
+also exist in a new explicit namespace; this is deliberate, not a way to retry an
+existing payment. Durable attempts/inbox must prevent recording the same provider
+fact under different namespaces. This slice does not implement those services or
+change the default processor; migration is test-validated, not yet applied to dev.
 
 Required regression evidence: changing the default leaves existing attempts bound
 to the old provider; delayed observations, refunds and reconciliation still route
