@@ -975,4 +975,96 @@ describe('pay by card from the ticket (M6-T05b)', () => {
     expect(await within(sheet).findByText(/No card payment is open on this order/)).toBeTruthy();
     expect(hub.callsTo('POST', '/v1/card-checkouts')).toHaveLength(0);
   });
+
+  it('sends and takes the card at once, then leaves the order when the sheet closes', async () => {
+    orders.install();
+    let revisionAtStart = 0;
+    hub
+      .on('GET', `/v1/orders/${ORDER_ID}/card-checkouts`, { status: 200, body: { checkouts: [] } })
+      .on('POST', '/v1/card-checkouts', () => {
+        revisionAtStart = orders.snapshot.revision;
+        orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
+        return { status: 201, body: captured };
+      });
+    const { onSent } = renderEntry({ canPayByCard: true });
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    await screen.findByText('Regular Bread Sticks');
+    fireEvent.click(screen.getByRole('button', { name: 'Send & pay by card' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Card payment' });
+    expect(await within(sheet).findByText('Paid.')).toBeTruthy();
+    // Sent and fired first; the card payment names the revision after firing.
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/fulfillment`)).toHaveLength(1);
+    expect(hub.callsTo('POST', '/v1/card-checkouts')[0]?.body).toMatchObject({
+      expectedRevision: revisionAtStart,
+    });
+    expect(onSent).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('sends normally and says to take cash when the hub queues the order', async () => {
+    orders.install();
+    const { onSent } = renderEntry({ canPayByCard: true });
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    await screen.findByText('Regular Bread Sticks');
+    hub.on('POST', `/v1/orders/${ORDER_ID}/submit`, DOWN);
+    fireEvent.click(screen.getByRole('button', { name: 'Send & pay by card' }));
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByText('Card payment not started')).toBeTruthy();
+    expect(screen.getByText(/once its changes reach the hub/)).toBeTruthy();
+    expect(hub.callsTo('POST', '/v1/card-checkouts')).toHaveLength(0);
+  });
+
+  it('never takes the card when the kitchen did not get the order', async () => {
+    orders.install();
+    hub.on(
+      'POST',
+      `/v1/orders/${ORDER_ID}/fulfillment`,
+      envelope(409, 'ORDER_TRANSITION_INVALID', 'Not now'),
+    );
+    const { onSent } = renderEntry({ canPayByCard: true });
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    await screen.findByText('Regular Bread Sticks');
+    fireEvent.click(screen.getByRole('button', { name: 'Send & pay by card' }));
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByText('Accepted, but not fired to the kitchen')).toBeTruthy();
+    expect(
+      screen.getByText('Open the order from Orders (F9) to take the card payment.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Card payment' })).toBeNull();
+    expect(hub.callsTo('POST', '/v1/card-checkouts')).toHaveLength(0);
+  });
+
+  it('offers send-and-pay only with card payments, and shows paid or partly paid on a sent ticket', () => {
+    orders.install();
+    const plain = renderEntry();
+    expect(screen.queryByRole('button', { name: 'Send & pay by card' })).toBeNull();
+    plain.unmount();
+
+    sentOrder();
+    const view = renderEntry();
+    const badge = () => document.querySelector('.pos-ticket-paid')?.textContent.trim() ?? null;
+    expect(badge()).toBeNull();
+    for (const [paymentStatus, word] of [
+      ['PARTIALLY_PAID', '· partly paid'],
+      ['PAID', '· paid'],
+      ['COMPED', '· comped'],
+      ['REFUNDED', '· refunded'],
+      ['UNPAID', null],
+    ] as const) {
+      act(() => {
+        view.onOrderChanged(localFromSnapshot({ ...orders.snapshot, paymentStatus }));
+      });
+      expect(badge()).toBe(word);
+    }
+  });
 });

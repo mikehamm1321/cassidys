@@ -156,6 +156,19 @@ code {
   color: var(--ui-danger);
 }
 
+/* ---- payment badge on the ticket (M6-T05e) ---- */
+.pos-ticket-paid-paid {
+  color: var(--ui-success);
+  font-weight: 700;
+}
+.pos-ticket-paid-partially_paid {
+  font-weight: 700;
+}
+.pos-ticket-paid-disputed {
+  color: var(--ui-danger);
+  font-weight: 700;
+}
+
 /* ---- card payment sheet (M6-T05b) ---- */
 .pos-card-amount {
   margin: 0;
@@ -368,6 +381,10 @@ code {
   grid-template-columns: auto 1fr;
   gap: var(--ui-gap);
   padding-top: var(--ui-space-sm);
+}
+/* Card buttons take their own full row so the two main actions keep their widths. */
+.pos-ticket-actions > .pos-ticket-wide {
+  grid-column: 1 / -1;
 }
 .pos-option-group {
   margin-bottom: var(--ui-space-md);

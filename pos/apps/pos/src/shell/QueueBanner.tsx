@@ -42,8 +42,18 @@ export function QueueBanner({ hub, count, stuck, onRemoveOrder }: QueueBannerPro
       )}
       {stuck.map((entry) => (
         <p key={entry.orderId} className="pos-banner pos-banner-error">
-          An order started at {startedAt(entry.createdAt)} could not be sent:{' '}
-          {entry.lastError?.message}{' '}
+          {entry.lastError?.code === 'ORDER_PAYMENT_ADJUSTMENT_REQUIRED' ? (
+            <>
+              A change to an order started at {startedAt(entry.createdAt)} was refused because a
+              payment holds its price. Finish or cancel an open card payment on that order, or ask a
+              manager. Then remove this order&apos;s waiting changes and make them again.{' '}
+            </>
+          ) : (
+            <>
+              An order started at {startedAt(entry.createdAt)} could not be sent:{' '}
+              {entry.lastError?.message}{' '}
+            </>
+          )}
           <Button
             variant="secondary"
             onClick={() => {

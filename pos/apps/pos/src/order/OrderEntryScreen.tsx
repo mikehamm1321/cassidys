@@ -64,7 +64,7 @@ type SheetState =
   | { kind: 'customer'; initialCustomerId?: string | undefined; initialPhone?: string | undefined }
   | { kind: 'history' }
   | { kind: 'delivery' }
-  | { kind: 'card'; revision: number; resumeOnly?: boolean }
+  | { kind: 'card'; revision: number; resumeOnly?: boolean; leaveOnClose?: boolean }
   | null;
 
 /**
@@ -132,6 +132,8 @@ export function OrderEntryScreen({
   const [override, setOverride] = useState<PendingOverride | null>(null);
   const [busy, setBusy] = useState(false);
   const [building, setBuilding] = useState(false);
+  /** The send in progress also takes the card ("Send & pay by card"). */
+  const [sendingWithCard, setSendingWithCard] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const reviewedCall = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -283,8 +285,11 @@ export function OrderEntryScreen({
   const cartLineOf = (lineId: string): CartLine | undefined =>
     order.cart.lines.find((l) => l.lineId === lineId);
 
-  const send = async () => {
+  /** Send to the kitchen; with `andPay`, stay on the order and open the card sheet. */
+  const send = async (andPay = false) => {
     if (busy || sent || lines.length === 0 || order.snapshot?.quote.ok === false) return;
+    const sessionAtStart = staffToken();
+    setSendingWithCard(andPay);
     setBusy(true);
     try {
       const result = await client.send(order);
@@ -307,6 +312,35 @@ export function OrderEntryScreen({
           title: `Order #${String(result.order.snapshot?.displayNumber ?? '—')} sent`,
         });
       }
+      const revision = result.order.snapshot?.revision;
+      const here = mounted.current && staffToken() === sessionAtStart;
+      if (
+        andPay &&
+        here &&
+        !result.queued &&
+        result.fireError === undefined &&
+        payable(result.order) &&
+        revision !== undefined
+      ) {
+        // Fired to the kitchen and still owed: take the card now. Closing the sheet leaves
+        // the order (the hub keeps following the payment; reopening resumes it).
+        setBusy(false);
+        onOrderChanged(result.order);
+        setSheet({ kind: 'card', revision, leaveOnClose: true });
+        return;
+      }
+      if (andPay && here) {
+        const status = result.order.snapshot?.paymentStatus;
+        toast.show({
+          kind: 'warning',
+          title: 'Card payment not started',
+          message: result.queued
+            ? 'Take cash, or open the order and pay by card once its changes reach the hub.'
+            : status === 'PAID' || status === 'COMPED'
+              ? 'Nothing is left to pay on this order.'
+              : 'Open the order from Orders (F9) to take the card payment.',
+        });
+      }
       onSent(result.order, result.queued);
     } catch (error) {
       toast.show({
@@ -314,6 +348,7 @@ export function OrderEntryScreen({
         title: 'Could not send the order',
         message: describeError(error),
       });
+      setSendingWithCard(false);
       setBusy(false);
     }
   };
@@ -521,6 +556,14 @@ export function OrderEntryScreen({
         onSend={() => {
           void send();
         }}
+        sendingWithCard={busy && sendingWithCard}
+        onSendAndPay={
+          canPayByCard && order.queued === 0
+            ? () => {
+                void send(true);
+              }
+            : undefined
+        }
         onDelivery={
           customerAccess
             ? () => {
@@ -729,6 +772,7 @@ export function OrderEntryScreen({
           key={order.id}
           orderId={order.id}
           revision={sheet.revision}
+          dismissOnBackdrop={false}
           noStart={
             sheet.resumeOnly === true
               ? 'No card payment is open on this order. A payment already taken holds its price; ask a manager to change the order.'
@@ -741,6 +785,11 @@ export function OrderEntryScreen({
           }}
           onClose={() => {
             setSheet(null);
+            if (sheet.leaveOnClose === true) {
+              // Sent and (maybe) paid: back to the next order, like a plain send.
+              onSent(order, false);
+              return;
+            }
             // The payment may have finished while the sheet was closing: show the hub's order.
             void client.reload(order).then(onOrderChanged, () => undefined);
           }}

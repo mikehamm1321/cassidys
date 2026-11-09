@@ -26,6 +26,8 @@ export interface CardPaymentSheetProps {
   noStart?: string | undefined;
   /** How often to ask the hub for the payment's status. */
   pollMs?: number | undefined;
+  /** False keeps a stray tap on the dimmed screen from closing the sheet. */
+  dismissOnBackdrop?: boolean | undefined;
   /** The hub booked the payment; the caller reloads the order. */
   onPaid: (status: CheckoutStatus) => void;
   onClose: () => void;
@@ -90,6 +92,7 @@ export function CardPaymentSheet({
   revision,
   noStart,
   pollMs = 1_000,
+  dismissOnBackdrop = true,
   onPaid,
   onClose,
 }: CardPaymentSheetProps) {
@@ -257,6 +260,7 @@ export function CardPaymentSheet({
       onClose={onClose}
       title="Card payment"
       side="right"
+      dismissOnBackdrop={dismissOnBackdrop}
       actions={
         <>
           {status?.canRetry === true && !confirmCancel && (

@@ -368,6 +368,10 @@ a decline Stripe shows no action, but another order would wait). One Stripe read
 as UNKNOWN with no provider details. Terminals poll every 15 s, and only while someone
 is signed in and the hub takes cards. The light is never payment state: payments
 follow the attempt's own status.
+M6-T05e adds "Send & pay by card": the order goes to the kitchen first, and the card
+sheet opens only when the hub accepted and fired it and money is still owed. Otherwise
+the cashier is told why no card payment started. Sent tickets show the hub's payment
+status (paid, partly paid, comped, refunded, partly refunded, disputed).
 
 Polling timestamp limit: retrieved PaymentIntent/Charge `created` is object creation,
 not a capture timestamp. Future gateway normalization must persist and reuse the

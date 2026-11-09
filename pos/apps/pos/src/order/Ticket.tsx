@@ -18,6 +18,10 @@ export interface TicketProps {
   onHistory?: (() => void) | undefined;
   onDelivery?: (() => void) | undefined;
   onSend: () => void;
+  /** Send to the kitchen, then take a card payment; absent when cards are not available. */
+  onSendAndPay?: (() => void) | undefined;
+  /** The send in progress is a send-and-pay: its button shows the spinner. */
+  sendingWithCard?: boolean | undefined;
   /** Take a card payment on the reader; absent when the order cannot be paid by card now. */
   onPayCard?: (() => void) | undefined;
   onDone: () => void;
@@ -30,6 +34,16 @@ const TYPE_LABEL: Readonly<Record<OrderSnapshot['fulfillment']['type'], string>>
   PICKUP: 'Pickup',
   DINE_IN: 'Dine-in',
   CATERING: 'Catering',
+};
+
+/** Shown on a sent ticket so nobody collects twice; UNPAID shows nothing. */
+const PAYMENT_WORD: Readonly<Partial<Record<OrderSnapshot['paymentStatus'], string>>> = {
+  PAID: 'paid',
+  PARTIALLY_PAID: 'partly paid',
+  COMPED: 'comped',
+  REFUNDED: 'refunded',
+  PARTIALLY_REFUNDED: 'partly refunded',
+  DISPUTED: 'disputed',
 };
 
 const STATUS_WORD: Readonly<Record<string, string>> = {
@@ -56,6 +70,8 @@ export function Ticket({
   onHistory,
   onDelivery,
   onSend,
+  onSendAndPay,
+  sendingWithCard = false,
   onPayCard,
   onDone,
   onDiscard,
@@ -65,6 +81,7 @@ export function Ticket({
   const confirmed = isConfirmed(order);
   const quote = order.snapshot?.quote;
   const status = order.snapshot?.fulfillmentStatus;
+  const payment = order.snapshot?.paymentStatus;
   return (
     <aside className="pos-ticket" aria-label="Ticket">
       <header className="pos-ticket-head">
@@ -79,6 +96,12 @@ export function Ticket({
         {fulfillment.scheduledAt !== undefined && <span> · scheduled</span>}
         {sent && status !== undefined && (
           <span className="pos-ticket-sent"> · {STATUS_WORD[status] ?? status.toLowerCase()}</span>
+        )}
+        {sent && payment !== undefined && PAYMENT_WORD[payment] !== undefined && (
+          <span className={`pos-ticket-paid pos-ticket-paid-${payment.toLowerCase()}`}>
+            {' '}
+            · {PAYMENT_WORD[payment]}
+          </span>
         )}
         {order.queued > 0 && (
           <span className="pos-ticket-pending" role="status">
@@ -250,14 +273,20 @@ export function Ticket({
             <Button variant="danger" disabled={busy} onClick={onCancelOrder}>
               Cancel order
             </Button>
-            {onPayCard && (
-              <Button size="lg" variant="secondary" disabled={busy} onClick={onPayCard}>
-                Pay by card
-              </Button>
-            )}
             <Button size="lg" shortcut="Esc" loading={busy} onClick={onDone}>
               Done
             </Button>
+            {onPayCard && (
+              <Button
+                size="lg"
+                variant="secondary"
+                className="pos-ticket-wide"
+                disabled={busy}
+                onClick={onPayCard}
+              >
+                Pay by card
+              </Button>
+            )}
           </>
         ) : (
           <>
@@ -267,12 +296,28 @@ export function Ticket({
             <Button
               size="lg"
               shortcut="Ctrl+S"
-              loading={busy}
-              disabled={lines.length === 0 || (quote !== undefined && !quote.ok)}
+              loading={busy && !sendingWithCard}
+              disabled={
+                (busy && sendingWithCard) ||
+                lines.length === 0 ||
+                (quote !== undefined && !quote.ok)
+              }
               onClick={onSend}
             >
               Send to kitchen
             </Button>
+            {onSendAndPay && (
+              <Button
+                size="lg"
+                variant="secondary"
+                className="pos-ticket-wide"
+                loading={sendingWithCard}
+                disabled={busy || lines.length === 0 || (quote !== undefined && !quote.ok)}
+                onClick={onSendAndPay}
+              >
+                Send &amp; pay by card
+              </Button>
+            )}
           </>
         )}
       </div>
