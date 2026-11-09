@@ -419,3 +419,38 @@ Commits dd5a850, 8f5762f, 3ecac2f, 34bf5a2, f79ab0d.
 
 - One read-only reviewer (strong model) for the backup scripts. No code workers: each
   risk fix touched shared files in sequence, and the dev database is an exclusive resource.
+
+# Review 13 — after M10-T05a/b/d, T05c, T05e and M10-T07a
+
+Commits 6c01638, 32b2b93, 62fc614, 66be54b.
+
+## What worked (keep)
+
+- **A scenario map as data, checked by a test.** `tests/reliability/scenarios.json` lists
+  every §15.4 scenario with its tests; one test proves every named test exists and one
+  command (`pnpm test:reliability`, about 30 s) reports per scenario. Cheap to keep honest.
+- **Real topology over mocks where it is cheap.** The printer fault test starts the real
+  hardware service as its own process (node directly, never a shell, so it always stops)
+  against the hub app and a TCP socket; it passed first time and now guards the seam.
+- **Independent review keeps paying.** Both reviews (replay after a crash, after-restore)
+  found real gaps no test had: an alert that hid printer faults and never expired, unsent
+  print jobs and timed sends that would run twice after a restore.
+- **Planted bugs found weak tests twice** (a scheduled order not covered by the alert's
+  filter; a future send not counted): each time the test was strengthened, not the bug
+  ignored.
+
+## Waste observed and corrections
+
+| Observation | Cost | Correction |
+|---|---|---|
+| Python heredocs turned `\u0000` and `\n` into a real NUL and a real newline inside TypeScript strings (twice) | two repair passes | Same rule as reviews 10–12, now without exception: any edit with a backslash escape goes through the Edit tool |
+| `ship` refused once on lint in a test file: the lint ran in a `;` chain whose failure did not stop the ship | one gate rerun | Chain the pre-ship checks with `&&`, or run check-pkg (which fails loudly) first |
+| A Write was refused because the formatter had changed the file since it was read | one re-read | After running prettier on a file, read it again before a full rewrite |
+| A dependency install for one test was blocked (offline store incomplete) | one redesign | Prefer a design that needs no new dependency (a spawned process, or the test in the package that already has the dependency) |
+
+## Agent handoffs (per agent-team-ops)
+
+- One read-only survey agent (mid-size model) mapped the fault scenarios to existing
+  tests before planning; two read-only reviewers (strong model) for order state and the
+  restore. No code workers: every slice touched shared files in order, and the test
+  database and dev hub are exclusive resources.
