@@ -71,6 +71,39 @@ Payment implementation still follows the existing H-PAY review process; no live
 keys or real-shop actions authorized by inference. Q-18 business questions are
 answered; do not keep blocking design work on the former vehicle question.
 
+## Q-40 — Approve counter cash tender and counter cash drawers (open; M6-T06, M6-T11)
+
+Added 2026-11-09 overnight. Card checkout (M6-T05) is finished in the Stripe TEST
+sandbox. The next blueprint task, M6-T06 counter cash tender, is new payment code. Q-36
+approved delivery cash only, and Q-38 approved the card sandbox only, so the H-PAY gate
+needs your yes before I build it. Until then I am working on card follow-ups and the
+PCI scope note.
+
+**What I would build**
+1. **Cash tender at the counter.** The cashier taps the cash received ($5, $10, $20,
+   $50, $100, exact, or a typed amount). The hub works out the change due and books the
+   cash payment in the shared money ledger, with no rounding. The order shows paid or
+   partly paid.
+2. **A counter cash drawer (the minimum part of M6-T11).** A manager opens the drawer
+   with a starting float. Every counter cash payment belongs to that open drawer. Closing
+   it uses a blind count and shows the expected amount, the counted amount and the
+   difference, the same way driver settlement already works.
+3. **Drawer kick.** The drawer opens only for a cash tender, or for a logged "No Sale"
+   with a manager. The kick goes through the receipt printer's drawer port. Until the
+   real printers are known (Q-08) it is tested with the fake printer only.
+
+**Defaults I would use (all changeable settings)**
+- Starting float: $100.
+- A difference over $5 at close needs a manager's approval.
+- Counter cash needs the hub on the shop network. The internet can be down; cash
+  still works. Card payments stay hub- and internet-only (Q-09).
+
+**What this does not include:** no live card keys, no real shop use, no spending and no
+hardware purchase. Paid-outs, cash drops and the daily close stay in later tasks.
+
+**Recommendation:** approve M6-T06 together with the minimal counter drawer above.
+Synthetic data only; the usual independent review, tests and browser check apply.
+
 ## Q-39 — Who takes card payments, and tips at the counter (open; M6-T05)
 
 Added 2026-11-08 overnight while building counter card checkout. Two decisions:

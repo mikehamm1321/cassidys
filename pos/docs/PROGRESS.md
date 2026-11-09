@@ -6,9 +6,9 @@
 
 ## Current state
 - **Current milestone:** M6 payment specifications and provider-neutral foundation complete (T01/T02 d247dfd). M5 available operational/delivery-cash software accepted; external integrations/import remain gated. M4 physical T05 remains Q-08.
-- **Current task / resume point:** M6-T06 — cash tender: quick bills, change due, drawer kick, no rounding (read BLUEPRINT M6-T06, PAYMENTS_SPEC cash sections, escpos-printer skill for the drawer kick). Consider a send-and-pay step on the ticket at the same time (T05 follow-up). M6-T05 (card payment UI) closed in the commit recording this line.
+- **Current task / resume point:** M6-T05e — card follow-ups on the POS: a paid/partly paid badge on the ticket, a send-and-pay step (send, then offer Pay by card without reopening the order), clearer queue wording for a replayed edit refused because a payment holds the price. Then M6-T15 PCI scope note. M6-T06 counter cash and the counter drawer wait for owner question Q-40 (H-PAY).
 - **Last session:** 2026-11-08 night (Opus 5.5 lead, owner asleep; overnight rules in OPEN_QUESTIONS/session log): T03a2b5a declined-card retry generations + status/pending (additive0821) and T03a2b5b hub config/wiring/recovery scheduler, both independently reviewed twice (no blockers; all findings fixed with tests). Dev migrations through0821 applied. No real provider mutation yet.
-- **Blocked on owner:** No new decision is needed to resume approved Q-38 sandbox-only T03–T05 work. Live operations, spending, destructive imports, hardware and unanswered real policy remain separate gates. Q-18/Q-35/Q-36/Q-37 are answered/implemented.
+- **Blocked on owner:** Q-40 — approve counter cash tender and a minimal counter drawer (M6-T06/T11) before that payment code is built; recommendation recorded. Q-39 card defaults (cashier may take cards; no counter tips) are in effect until answered. Live operations, spending, destructive imports, hardware and real policy remain separate gates.
 - **Verified:** dc4989b full gate (24 checks/33 test tasks/boundaries18/18, format, secret scan): database219, api199, payments111 (+2 simulator tests in b5c), contracts53. Real Stripe TEST sandbox smoke 2026-11-09 04:37 UTC: automatic capture, staff cancel and manual capture all PASS with reader released (evidence logs/card-sandbox-smoke-1794199039608.json; runbook table).
 
 ## Milestone status
@@ -176,11 +176,11 @@
 ### M6 — Payments, cash handling and financial integrity
 - [x] M6-T01 — Payment/provider/refund and accounting lifecycle foundation specs reviewed/approved Q-37; delivery cash implemented, provider configuration remains later work
 - [x] M6-T02 — Provider port + isolated fake approved Q-37; d247dfd full gate, payments51. No SDK/network, app wiring or live activation; saved methods deferred
-- [~] M6-T03 — StripeTerminalProvider: isolated sandbox setup/integration approved Q-38; adapter contract acceptance requires actual sandbox/simulated reader
+- [x] M6-T03 — StripeTerminalProvider: isolated sandbox setup/integration approved Q-38; adapter accepted against the real sandbox and simulated reader (smoke 36347a8, browser check 547f04d)
   - [x] T03a1 — Pinned sandbox-only SDK client, strict response/identity/cents mapping and sanitized error boundary;72520ae, payments93/full gate
-  - [ ] T03a2 — Keyed Terminal operations and provider contract integration with durable attempt/receipt requirements; no in-memory production idempotency substitute
+  - [x] T03a2 — Keyed Terminal operations and provider contract integration with durable attempt/receipt requirements; no in-memory production idempotency substitute
     - [x] T03a2a — Provider/environment namespace for confirmed captures;62e6c4b, additive0816, database164/contracts48/full gate; independent review approved
-    - [ ] T03a2b — Durable attempt reservations, original-provider binding and keyed operation journal; then adapter transport/inbox integration
+    - [x] T03a2b — Durable attempt reservations, original-provider binding and keyed operation journal; then adapter transport/inbox integration
       - [x] T03a2b1 — Reserve selected hub-priced base cents under the order lock; immutable provider/reader binding, receipt replay, lifecycle events, cash/edit guards and atomic capture release —77e65cf full gate; database186/contracts52
       - [x] T03a2b2 — Persist exact provider operations/keys before sending, first-send retry window and durable receipts; UNKNOWN keeps reservation and cannot generate a fresh charge —9b95c59 full gate; contracts53/database191
       - [x] T03a2b3 — Execute pinned saved commands through Stripe sandbox transport, independently retain intent/reader evidence —6484cd9 full gate; payments110
@@ -189,16 +189,19 @@
         - [x] T03a2b5a — Presentation generations: staff retry after a proven decline (same intent, original keys), DB-enforced proof and PROCESS key rule, durable status/pending (additive0821); two independent reviews, 9+5 findings fixed
         - [x] T03a2b5b — Hub wiring: CARD_PAYMENTS off|sandbox config (TEST keys only), binding-exact resolver, background CheckoutRecoveryScheduler (paging, backoff, single flight)
         - [x] T03a2b5c — Guarded real-sandbox smoke `smoke:card-sandbox`: automatic capture, staff cancel, manual capture all pass against the real sandbox with reader release; key write permissions proven; simulator helper sends no card data
-  - [~] T03b — Correct owner-authorized Cassidy sandbox and online simulated reader created; actual adapter acceptance awaits T03a2/T04 and restricted hub credential
-- [ ] M6-T04 — Webhook path: cloud relay or polling fallback → hub inbox with dedupe
+  - [x] T03b — Owner-authorized Cassidy sandbox and online simulated reader; adapter acceptance passed (guarded smoke A/B/C, POS browser check)
+- [~] M6-T04 — Webhook path: cloud relay or polling fallback → hub inbox with dedupe (polling fallback done; cloud relay waits for the cloud decision)
   - [x] T04a — Capture accounting composes in caller transaction;246728a, database166/full gate and independent approval
   - [x] T04b — Durable internal capture inbox e50b63f; database171/contracts50/full gate, independent approval; no webhook endpoint/poller yet
+  - [x] T04c — Polling fallback: CheckoutRecoveryScheduler reads each unresolved attempt from Stripe and books verified captures once through the inbox/ledger (T03a2b5b dc4989b; proven by smoke 36347a8)
+  - [-] T04d — Cloud webhook relay to the hub inbox: deferred until ADR-0008/Q-19 picks the cloud (M7); polling covers the hub until then
 - [x] M6-T05 — Payment UI: reader status, waiting state, cancel, approved/declined, retry (T05a 412756c, T05b 9265492, T05c 547f04d, T05d in the commit recording this line)
   - [x] T05a — Hub card-checkout API (/v1/card-checkouts start/status/order list/retry/cancel), hub-computed balance due, CARD_COLLECT permission (migration0822, Q-39), counter captures without tips (Q-10 open); independent review: no blockers, 5 findings fixed with tests
   - [x] T05b — POS card payment sheet, "Pay by card" on the ticket, health `cardPayments`; two independent review rounds (blockers: "take cash" shown while a payment could be live; a refused edit could start a payment) fixed with tests, six mutation checks
   - [x] T05c — Browser check passed: sent pickup order, Pay by card, simulated reader tapped by the sandbox-only `sandbox:tap` script, "Paid.", order PAID with one capture (runbook stripe-sandbox-setup.md)
   - [x] T05d — Header Reader light from the hub (ONLINE/BUSY/OFFLINE/UNKNOWN; BUSY includes a held reader claim); verified green against the real simulated reader. Open follow-ups: send-and-pay flow, paid badge on the ticket, outbox wording for a replayed edit refused because a payment holds the price
-- [ ] M6-T06 — Cash tender: quick bills, change due, drawer kick, rounding none
+  - [ ] T05e — POS follow-ups: paid badge on the ticket, send-and-pay step, queue wording for a replayed edit refused because a payment holds the price
+- [!] M6-T06 — Cash tender: quick bills, change due, drawer kick, rounding none (waits for Q-40, H-PAY; plan and defaults recorded there)
 - [ ] M6-T07 — Split tender/split check (by item, even, amount) using allocation utils
 - [ ] M6-T08 — Tips: on-reader tipping config; delivery/after-the-fact tips via manual capture or adjustment per ADR; tips by employee
 - [ ] M6-T09 — Refunds (full/partial) and voids with manager PIN; refund after production
@@ -278,6 +281,7 @@
 ## Session log
 
 ### 2026-11-08 night — Opus 5.5 takes over M6 (owner asleep)
+- Gate check before M6-T06: Q-36 covers delivery cash and Q-38 the card sandbox; counter cash tender and drawers are new payment code (BLUEPRINT §16.3 H-PAY). Logged Q-40 with a concrete plan, defaults and recommendation instead of building it. Bookkeeping: M6-T03 closed (adapter accepted against the real sandbox); M6-T04 polling fallback recorded as T04c, cloud relay deferred to M7 (T04d). Second efficiency review d717b33 (check-pkg name guard, scripts/dev/mutate.mjs).
 - M6-T05d: transport `readerHealth()` (read-only, strict reader validation), `GET /v1/card-reader` (any signed-in staff; one Stripe read per 15 s shared by all terminals, failures cached as UNKNOWN without details), `useReaderHealth` drives the header light. Review: no blockers; fixed: the light said "ready" while a declined payment still held the reader claim (now BUSY via `gateway.readerHeld`, a DB read), and two doc comments had drifted onto the wrong declarations. Browser: Reader light green "Card reader ready" against the real simulated reader; hub stopped afterwards.
 - M6-T05c: `pnpm --filter @cassidys/app-api sandbox:tap -- --confirm-sandbox` (script only; refuses without the flag; TEST keys only; no card data or database). Browser check in the Claude_Browser pane against a dev hub with CARD_PAYMENTS=sandbox: order #8 $5.48 → Pay by card → WAITING → tap → "Paid." → ticket without Pay by card; dev DB order PAID 548, one CAPTURED attempt, tip 0; hub log clean; hub stopped afterwards. The dev .env files hold no STRIPE ids; the runbook passes the sandbox ids on the command line. UX notes for T05d/T06: send-and-pay flow, paid badge, header Reader light.
 - M6-T05a ship: the first full gate failed on a POS shell test that pressed a digit before the order screen attached its key listener (a passive effect; lost only under full-gate load, 8 concurrent isolated runs passed). Test now flushes effects first, as signIn() does, and asserts the readout; shipped 412756c.
