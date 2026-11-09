@@ -207,10 +207,21 @@ policy or refund endpoint is activated by this document.
 Use the accepted server-driven Terminal design and sandbox simulated reader for
 T03. It needs internet and does not support offline card acceptance. Current docs
 separate authorization and capture; see [Terminal collection](https://docs.stripe.com/terminal/payments/collect-card-payment?terminal-sdk-platform=server-driven).
-The page checked2026-11-08 uses allowed_payment_method_types, while ADR-0003 and the
-local skill example use payment_method_types. Before T03, pin/verify the actual
-SDK/API pair and update the lower-level example with a sandbox contract test;
-do not silently choose an incompatible parameter or change the accepted architecture.
+The page checked2026-11-08 uses allowed_payment_method_types. T03a1 pins Stripe
+Node23.1.0/API2026-10-28.endive; the generated request is type-checked against that
+SDK and tested. ADR-0003/project PCI example now use that spelling; upstream Stripe
+skill remains unmodified. Actual sandbox contract acceptance is still pending
+owner claim/sign-in, since the temporary claimable key cannot create Terminal
+resources. No change to the accepted server-driven architecture is implied.
+
+T03a1's internal boundary checks response amounts, currency, sandbox mode,
+PaymentIntent/reader/location identities and metadata against the saved hub intent.
+Only succeeded with the exact expected captured amount maps to CAPTURED. Reader
+success alone never does. Unknown/malformed states and mismatched source facts
+require reconciliation; raw error messages, client secrets and customer/card fields
+never enter the projected result. Another intent's active reader action remains
+explicitly busy. SDK automatic retries are disabled so durable hub operations own
+the saved key/retry window; this boundary alone is not that durable operation layer.
 
 T02's Q-37-approved fake models a declined presentation as PENDING with lastFailure;
 the same intent remains available for a later deliberate process command. Each

@@ -117,7 +117,12 @@ provider contract, not another approval for the completed cash workflow. T01's
 remaining provider/refund foundation design is reviewed with this approval; actual account setup,
 sandbox adapter, live keys and shop rollout are not included in this request.
 
-## Q-38 — Isolated Stripe sandbox setup and integration (ready for approval)
+## Q-38 — Isolated Stripe sandbox setup and integration (approved)
+
+2026-11-08 owner selected "Approve a new isolated sandbox" for the explicit
+request to create a Stripe test sandbox/simulated reader and implement/test
+M6-T03–T05 there. Proceed with this sandbox-only scope and commits without
+repeating approval. No real payment, physical purchase, live key or shop rollout.
 
 Recommendation: authorize a dedicated Stripe development sandbox with one simulated
 reader, then sandbox-only T03 adapter, T04 verified-inbox/polling and T05 checkout
@@ -131,7 +136,7 @@ are currently configured in this project. Q-37 foundation shipped d247dfd; that
 approval explicitly did not create/connect an account. This is the new provider
 configuration gate in BLUEPRINT §16.3, not a repeat foundation/cash approval. Live
 keys, shop operations, spending, actual hardware and new pricing/tip policy remain
-separate. No external sandbox/configuration has been created while awaiting it.
+separate. PROGRESS and the sandbox runbook record actual setup and verification.
 
 ## Q-35 — Undelivered stops (answered; implemented)
 

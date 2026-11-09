@@ -3,6 +3,14 @@
 Pure driver-settlement projection, hub-only PaymentProvider port and in-memory
 FakeProvider. The Stripe adapter is **not implemented or configured**.
 
+M6-T03a1 adds an internal stripe-boundary module and pinned Stripe23.1.0 dependency:
+sandbox-only restricted-key SDK construction, current request parameters, exact
+hub-intent/provider response checks and sanitized errors. It performs no network
+call on construction and is not wired to checkout. The full operation/durable
+receipt/inbox layer and actual sandbox Terminal acceptance still follow. Creating
+the claimable sandbox succeeded; its temporary key requires owner claim/sign-in
+before Terminal location/reader access is available. See the sandbox runbook.
+
 The fake supports separately keyed reader processing/retry, manual/automatic capture, decline/reader failure, explicit
 cancellation, source-capped partial/full pending refunds and confirmed outcomes.
 loseNextReply simulates a successful operation followed by a lost answer; repeat

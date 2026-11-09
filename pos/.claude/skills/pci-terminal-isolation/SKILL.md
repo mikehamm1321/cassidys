@@ -39,8 +39,10 @@ and Q-09. All of this sits behind the `PaymentProvider` interface in
 
 
 1. Hub creates a PaymentIntent with `amount` (cents), `currency: 'usd'`,
-   `payment_method_types: ['card_present']`, and `metadata.orderId`. This is
-   the one place `payment_method_types` is allowed (see stripe-best-practices).
+   `allowed_payment_method_types: ['card_present']`, and scoped order/attempt
+   metadata. M6-T03a1 verified this parameter with Node23.1.0/API2026-10-28.endive;
+   the original payment_method_types example predates that SDK/API pair. Keep the
+   official upstream skill unmodified and follow the verified ADR-0003 example.
 2. Hub calls `stripe.terminal.readers.processPaymentIntent(readerId, { payment_intent })`.
    The terminal UI shows "Waiting for card…" with a Cancel button that calls
    `stripe.terminal.readers.cancelAction(readerId)`.

@@ -1,20 +1,39 @@
 # M6-T03: isolated Stripe sandbox readiness
 
 Prepared2026-11-08 after approved provider foundation d247dfd. This is a concrete
-setup/integration plan, not evidence of an activated account or passing Stripe
-integration. Q-38 covers the next provider-resource boundary. No secret values
+setup/integration plan, not evidence of a passing Stripe integration. Q-38 now
+approves sandbox setup and T03–T05 implementation. No secret values
 belong in this file, chat, committed scripts or test logs.
 
 ## Current local state
 
 - PaymentProvider/FakeProvider committed;51 payment tests and full gate pass.
-- No Stripe SDK dependency in the lockfile; no Stripe CLI on PATH.
+- Stripe CLI1.55.8 installed only in ignored .agent-drafts/stripe-tools; no global
+  installation or project agent hooks. Stripe SDK23.1.0 added to payments.
 - .env has neither STRIPE_RESTRICTED_KEY nor STRIPE_WEBHOOK_SECRET assignment.
   Only assignment presence was reported; no secret value was printed.
 - No connected Stripe tool is available. Normal dev hub uses loc_main; live
   browser fixtures remain in isolated synthetic locations.
 
-## Recommended setup after approval
+## Provisioning checkpoint
+
+Claimable sandbox acct_1UZebDKDBegDFkri exists under a separate CLI profile in
+.agent-drafts/stripe-sandbox/config.toml. CLI used the repository-configured identity;
+no live account/settings were reused. Its private claim link and credential output
+are only in that ignored folder. The owner requested help opening the saved
+Claim Stripe Sandbox.url shortcut, and it was opened in the default browser.
+Owner claim/sign-in is pending, not a new permission request.
+
+The temporary restricted key uses Stripe's rkcs_test prefix. Its Terminal-location
+request was rejected because unclaimed sandbox keys lack access to that endpoint;
+no Terminal location or reader was created. Do not broaden permissions or claim
+actual contract acceptance. whoami also requests a separate Business Network
+Profile Read permission which is unnecessary just to test our Terminal integration.
+After ownership is claimed, authenticate the isolated CLI profile and obtain the
+appropriate restricted sandbox access; no key/password should be pasted into chat.
+Reuse saved setup-intent.json keys on retry rather than duplicating setup resources.
+
+## Approved setup sequence
 
 Create a dedicated development sandbox and a simulated WisePOS E reader. Use an
 owner-controlled sandbox if one already exists; otherwise Stripe documents CLI
@@ -93,5 +112,6 @@ do not support offline acceptance; preserve ADR-0009's cash-only fallback. See
 [Terminal collection](https://docs.stripe.com/terminal/payments/collect-card-payment?terminal-sdk-platform=server-driven).
 
 No live keys, real charges/refunds, hardware purchase, customer import, shop
-deployment or new tip/pricing policy is included. Owner Q-37 approved the test
-foundation; new external sandbox creation/configuration is the next concrete gate.
+deployment or new tip/pricing policy is included. Q-37 approved the test foundation;
+Q-38 approved isolated sandbox creation/configuration and T03–T05 integration.
+The remaining claim/sign-in step is an authentication dependency, not another gate.
