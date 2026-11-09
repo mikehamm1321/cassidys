@@ -203,3 +203,37 @@ Commits 4b1ef7f, 96bea28, 6d83d10 and 4eb14ed. Quality first; workflow only.
 - Still no code workers: each slice crossed contract, pricing, route and tests. The next
   worker candidate remains M7-T10's scenario harness; M7-T09 (the agent adapter) lives in
   another repository and is a separate session when the owner points to it.
+
+# Sixth review — after M6-T10d, M7-T06, UX-1, brand restyle, UX-3, UX-2b, UX-4
+
+Commits f028f9d, a343bac, 8faf3e7, 7380779, f22648d, daffc66 and 222e8c8. Seven tasks:
+the review was due after four and slipped while the owner was steering the UI live.
+Quality first; workflow only.
+
+## What worked (keep)
+
+- **Looking at the real screen at 1024 × 768 after every slice** found what tests could
+  not: words broken mid-tile, a ticket squeezed to one line, a header pushed off the
+  edge, a builder crushed into one column, duplicate headings.
+- **Strong-model review on auth** again found a regression the old code did not have
+  (M6-T10d: one permission's check dropped the other's approval).
+- **Opt-in modes instead of rewriting tests**: the SP-1 flow is the embedded builder and
+  the order screen's `sp1` mode, so the 300+ standalone tests kept guarding the old paths
+  while new tests pinned the new ones.
+
+## Waste observed and corrections
+
+| Observation | Cost | Correction |
+|---|---|---|
+| The Vite watcher missed CSS appended with `cat >>`; the page kept old rules after reloads | two debugging rounds | After a shell append to a CSS file, rewrite it once (or edit with the Edit tool) before checking the page |
+| Anchor scripts failed after prettier reformatted a file (five times) | retries | Edit tool for one or two changes; for scripts, re-read the exact lines after any format run |
+| A flaky UI test passed once and failed twice: a tap read a stale render | one false green before the fix | Run every new UI flow test five times before shipping; state rules that must hold go in an effect checked after every render, not in a click handler's snapshot |
+| `ship` refused on format: the owner's vendored skill files | one retry | Vendored folders go in `.prettierignore` (done) |
+| The efficiency review cadence slipped during owner-driven work | a late review | Count owner-driven slices as tasks too |
+
+## Agent handoffs (per agent-team-ops)
+
+- UI slices stayed with the lead: each one crossed the shell, the order screen, the
+  builder and the shared kit, and needed live looks at the browser. No workers.
+- Reviews: strong model for M6-T10d (auth), Sonnet for M7-T06 (customer data, privacy);
+  UI slices self-reviewed against the impeccable craft floor plus screenshots.
