@@ -425,6 +425,36 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  payment_attempts: {
+    id: string;
+    location_id: string;
+    order_id: string;
+    request_key: string;
+    request_hash: string;
+    intent: JsonColumn;
+    actor: JsonColumn;
+    base_cents: number;
+    tip_cents: number;
+    provider_name: string;
+    provider_environment: 'TEST' | 'LIVE';
+    provider_account_id: string;
+    state: 'RESERVED' | 'CANCELLED' | 'CAPTURED';
+    version: number;
+    provider_ref: string | null;
+    payment_id: string | null;
+    created_at: Timestamp;
+    updated_at: Timestamp;
+  };
+  payment_attempt_events: {
+    id: string;
+    location_id: string;
+    attempt_id: string;
+    version: number;
+    event_key: string;
+    type: 'RESERVED' | 'REFERENCE_BOUND' | 'CANCELLED' | 'CAPTURED';
+    payload: JsonColumn;
+    recorded_at: Timestamp;
+  };
   verified_card_inbox: {
     id: string;
     location_id: string;
@@ -475,6 +505,7 @@ export interface Database {
     provider_ref: Generated<string | null>;
     provider_name: Generated<string | null>;
     provider_environment: Generated<'TEST' | 'LIVE' | null>;
+    attempt_id: Generated<string | null>;
     order_revision: number;
     captured_at: Timestamp;
     created_txid: Generated<string>;

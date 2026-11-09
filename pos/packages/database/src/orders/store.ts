@@ -158,6 +158,21 @@ export class OrderStore {
       throw new OrderRevisionConflictError(orderId, expectedRevision, current.revision);
     }
     const nextTotal = write.snapshot.quote.ok ? write.snapshot.quote.totalCents : null;
+    if (
+      nextTotal !== current.total_cents ||
+      ['CANCELLED', 'COMPLETED'].includes(write.snapshot.fulfillmentStatus)
+    ) {
+      const pending = await trx
+        .selectFrom('payment_attempts')
+        .select('id')
+        .where('order_id', '=', orderId)
+        .where('state', '=', 'RESERVED')
+        .executeTakeFirst();
+      if (pending)
+        throw new OrderPaymentConflictError(
+          'Resolve the payment reservation before changing the total or closing the order',
+        );
+    }
     if (nextTotal !== current.total_cents) {
       const payment = await trx
         .selectFrom('payments')

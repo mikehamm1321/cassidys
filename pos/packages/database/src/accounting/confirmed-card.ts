@@ -24,6 +24,12 @@ import { OutboxQueue } from '../outbox/queue';
 import { LedgerStore } from './ledger';
 import { CashError } from './cash-errors';
 import { allocateDeliveredCardTips } from './card-tips';
+import {
+  advanceAttempt,
+  matchingCaptureAttempt,
+  rejectUnlinkedReservedSource,
+  reservedBase,
+} from './payment-attempts';
 
 /**
  * INTERNAL verified capture accounting, not a payment provider or a client command.
@@ -104,7 +110,8 @@ export class ConfirmedCardStore {
         .executeTakeFirst()
     )
       throw new CashError('KEY_REUSED');
-    if (locked.revision !== fact.expectedRevision) throw new CashError('CONFLICT');
+    const attempt = await matchingCaptureAttempt(trx, locationId, fact);
+    if (!attempt && locked.revision !== fact.expectedRevision) throw new CashError('CONFLICT');
     const row = await trx
       .selectFrom('order_revisions')
       .select('snapshot')
@@ -129,7 +136,11 @@ export class ConfirmedCardStore {
       amount = cents(fact.amountCents),
       tip = cents(fact.tipCents),
       charged = add(amount, tip);
-    if (amount > subtract(total, previous)) throw new CashError('AMOUNT_EXCEEDS_DUE');
+    if (
+      amount > subtract(subtract(total, previous), await reservedBase(trx, order.id, attempt?.id))
+    )
+      throw new CashError('AMOUNT_EXCEEDS_DUE');
+    await rejectUnlinkedReservedSource(trx, fact);
     const commandId = this.ids.next(),
       paymentId = this.ids.next(),
       now = this.clock.now(),
@@ -170,10 +181,22 @@ export class ConfirmedCardStore {
         provider_ref: fact.providerRef,
         provider_name: scope?.provider ?? null,
         provider_environment: scope?.environment ?? null,
+        attempt_id: fact.attemptId ?? null,
         order_revision: orderRevision,
         captured_at: new Date(fact.capturedAt),
       })
       .execute();
+    if (attempt)
+      await advanceAttempt(
+        trx,
+        attempt,
+        'CAPTURED',
+        fact.providerRef,
+        paymentId,
+        'CAPTURED',
+        this.clock,
+        this.ids,
+      );
     const event: OrderEventBody = {
       type: 'OrderCardCaptured',
       paymentId,
@@ -218,7 +241,13 @@ export class ConfirmedCardStore {
         command_key: key,
         command_hash: hash,
         type: 'RECORD_CARD_CAPTURE',
-        request: JSON.stringify({ type: 'RECORD_CARD_CAPTURE', ...fact }),
+        request: JSON.stringify({
+          type: 'RECORD_CARD_CAPTURE',
+          ...fact,
+          ...(attempt
+            ? { expectedRevision: order.revision, reservationRevision: fact.expectedRevision }
+            : {}),
+        }),
         result: JSON.stringify(result),
         actor_id: actor.employeeId,
         device_id: actor.deviceId,

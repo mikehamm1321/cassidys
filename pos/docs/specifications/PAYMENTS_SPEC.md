@@ -198,6 +198,20 @@ generate new keys. See [Stripe error handling](https://docs.stripe.com/error-low
 
 ## Verified inbox and reconciliation (planned T04/T10/T13)
 
+T03a2b1 implements internal payment reservations in additive0818. The hub locks
+the order and location, reserves only unpaid/unreserved base cents, and saves the
+original provider/account/environment/reader/amount/capture mode and actor. Exact
+authorized retries return the original intent. Cash and other captures cannot spend
+reserved cents; repricing or closing an unresolved order is blocked. Only a matched
+authenticated intent cancellation releases a reservation. Captures convert their
+own reservation atomically with accounting; permitted cash payments can advance
+the order revision while the original reservation revision remains in the receipt.
+Both SQL and service require READ COMMITTED. Scoped provider references cannot be
+shared by an unlinked capture and reservation in either write order. Append-only
+events validate each transition, including intermediate states in one transaction.
+These are internal primitives: no browser payment facts or network calls are exposed.
+The durable operation journal and actual adapter remain required before checkout.
+
 T04a internal prerequisite: `ConfirmedCardStore.recordInTransaction` composes with
 the caller's transaction; `record` retains its transaction-owning wrapper. An inbox
 consumer can commit the existing capture/ledger/order/outbox effects and its applied

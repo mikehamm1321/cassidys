@@ -23,6 +23,7 @@ import {
   type IdGen,
 } from '@cassidys/domain';
 import { projectDriverSettlement, type DriverSettlementEntry } from '@cassidys/payments';
+import { reservedBase } from './payment-attempts';
 import { sql, type Transaction } from 'kysely';
 import type { Db } from '../db';
 import type { Database } from '../schema';
@@ -570,7 +571,7 @@ export class CashStore {
     const previous = cents(Number(sum.captured)),
       total = cents(order.quote.totalCents),
       amount = cents(command.amountCents);
-    const due = subtract(total, previous);
+    const due = subtract(subtract(total, previous), await reservedBase(trx, order.id));
     if (amount > due) throw new CashError('AMOUNT_EXCEEDS_DUE');
     const paymentId = this.ids.next(),
       captured = add(previous, amount),

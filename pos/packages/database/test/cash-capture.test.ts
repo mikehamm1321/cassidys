@@ -17,6 +17,8 @@ import { DispatchStore } from '../src/delivery/dispatch';
 import { CashStore } from '../src/accounting/cash';
 import { LedgerStore } from '../src/accounting/ledger';
 import { OutboxQueue } from '../src/outbox/queue';
+import { PaymentAttemptStore } from '../src/accounting/payment-attempts';
+import { VerifiedCardInboxStore } from '../src/accounting/card-inbox';
 const base = testDatabaseBaseUrl();
 describe.skipIf(!base)('authoritative driver cash collection', () => {
   let db: Db,
@@ -147,6 +149,124 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
     };
     return { driver, shiftId, orderId, runId, command, context };
   }
+  it('cannot collect cash already reserved by an unresolved card attempt', async () => {
+    const f = await fixture();
+    const attempts = new PaymentAttemptStore(db, clock, systemIdGen);
+    await attempts.reserve(
+      location,
+      {
+        attemptId: systemIdGen.next(),
+        orderId: f.orderId,
+        expectedRevision: 2,
+        baseCents: 6000,
+        tipCents: 0,
+        currency: 'usd',
+        captureMode: 'AUTOMATIC',
+        binding: {
+          provider: 'stripe',
+          environment: 'TEST',
+          accountId: 'synthetic',
+          terminalLocationId: 'synthetic',
+          readerId: 'synthetic',
+        },
+      },
+      { actor, key: systemIdGen.next(), canCollect: true },
+    );
+    await expect(cash.execute(location, f.command, f.context)).rejects.toMatchObject({
+      kind: 'AMOUNT_EXCEEDS_DUE',
+    });
+    await expect(
+      cash.execute(location, { ...f.command, amountCents: 2001 }, f.context),
+    ).resolves.toMatchObject({ remainingCents: 6000 });
+  });
+  it('applies a reserved capture after unreserved cash collection with its original receipt identity', async () => {
+    const f = await fixture(),
+      attemptId = systemIdGen.next();
+    const attempts = new PaymentAttemptStore(db, clock, systemIdGen);
+    const binding = {
+      provider: 'stripe',
+      environment: 'TEST' as const,
+      accountId: 'synthetic',
+      terminalLocationId: 'synthetic',
+      readerId: 'synthetic',
+    };
+    await attempts.reserve(
+      location,
+      {
+        attemptId,
+        orderId: f.orderId,
+        expectedRevision: 2,
+        baseCents: 6000,
+        tipCents: 0,
+        currency: 'usd',
+        captureMode: 'AUTOMATIC',
+        binding,
+      },
+      { actor, key: systemIdGen.next(), canCollect: true },
+    );
+    await attempts.bindReference(location, attemptId, binding, 'mixed-capture');
+    await cash.execute(location, { ...f.command, amountCents: 2001 }, f.context);
+    const inbox = new VerifiedCardInboxStore(db, clock, systemIdGen);
+    const input = {
+      source: 'POLL' as const,
+      eventRef: systemIdGen.next(),
+      actor,
+      capture: {
+        status: 'CAPTURED',
+        attemptId,
+        orderId: f.orderId,
+        expectedRevision: 2,
+        providerScope: { provider: binding.provider, environment: binding.environment },
+        providerAccountId: binding.accountId,
+        providerRef: 'mixed-capture',
+        amountCents: 6000,
+        tipCents: 0,
+        capturedAt: clock.now().toISOString(),
+      },
+    };
+    const observed = await inbox.observe(location, input);
+    const applied = await inbox.apply(location, observed.id);
+    expect(applied).toMatchObject({ state: 'APPLIED', result: { orderRevision: 4 } });
+    const repeat = await inbox.observe(location, { ...input, eventRef: systemIdGen.next() });
+    expect((await inbox.apply(location, repeat.id)).result).toEqual(applied.result);
+    expect(await orders.get(f.orderId)).toMatchObject({ paymentStatus: 'PAID', revision: 4 });
+    expect(await attempts.get(location, attemptId)).toMatchObject({ state: 'CAPTURED' });
+  });
+  it('serializes a competing cash payment and reservation under the same order lock', async () => {
+    const f = await fixture();
+    const attempts = new PaymentAttemptStore(db, clock, systemIdGen);
+    const results = await Promise.allSettled([
+      attempts.reserve(
+        location,
+        {
+          attemptId: systemIdGen.next(),
+          orderId: f.orderId,
+          expectedRevision: 2,
+          baseCents: 6000,
+          tipCents: 0,
+          currency: 'usd',
+          captureMode: 'AUTOMATIC',
+          binding: {
+            provider: 'stripe',
+            environment: 'TEST',
+            accountId: 'synthetic',
+            terminalLocationId: 'synthetic',
+            readerId: 'synthetic',
+          },
+        },
+        { actor, key: systemIdGen.next(), canCollect: true },
+      ),
+      cash.execute(location, f.command, f.context),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    const money = await sql<{ total: string }>`SELECT (
+      COALESCE((SELECT sum(amount_cents) FROM payments WHERE order_id=${f.orderId}),0) +
+      COALESCE((SELECT sum(base_cents) FROM payment_attempts WHERE order_id=${f.orderId} AND state='RESERVED'),0))::text AS total`.execute(
+      db,
+    );
+    expect(Number(money.rows[0]!.total)).toBeLessThanOrEqual(8001);
+  });
   it('captures partial then full payment after return, returns exact change, and replays once after restart', async () => {
     const f = await fixture();
     const [a, b] = await Promise.all([

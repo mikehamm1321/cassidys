@@ -19,6 +19,10 @@ export const ConfirmedCardCaptureSchema = z
     tipCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     capturedAt: z.iso.datetime({ offset: true }),
     providerScope: PaymentProviderScopeSchema.optional(),
+    attemptId: z
+      .uuid()
+      .transform((value) => value.toLowerCase())
+      .optional(),
   })
   .strict();
 export type ConfirmedCardCapture = z.infer<typeof ConfirmedCardCaptureSchema>;
