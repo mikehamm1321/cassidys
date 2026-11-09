@@ -92,6 +92,25 @@ describe('realtime hub (M1-T11)', () => {
     clientB.close();
   });
 
+  // Risk R-15 (playbook OF-05): the outbox delivers at least once, so the same event can
+  // come back after a crash before it was marked sent. Terminals hear it once, one seq.
+  it('publishes an event the outbox delivers twice only once', async () => {
+    const a = collector();
+    const client = await openClient(h.url, a);
+    const first = h.app.realtime.publish(ORDERS, 'OrderFired', { orderId: 'o1' }, 'evt-1');
+    const again = h.app.realtime.publish(ORDERS, 'OrderFired', { orderId: 'o1' }, 'evt-1');
+    h.app.realtime.publish(ORDERS, 'OrderReady', { orderId: 'o1' }, 'evt-2');
+    await waitFor(() => a.events.length >= 2, 'two events');
+    await new Promise((r) => setTimeout(r, 50)); // room for a duplicate to arrive
+    expect(a.events.map((e) => [e.seq, e.eventType])).toEqual([
+      [1, 'OrderFired'],
+      [2, 'OrderReady'],
+    ]);
+    expect(again).toEqual(first);
+    expect(h.app.realtime.latestSeq(ORDERS)).toBe(2);
+    client.close();
+  });
+
   it('does not deliver events for topics a client did not subscribe to', async () => {
     const a = collector();
     const client = await openClient(h.url, a);

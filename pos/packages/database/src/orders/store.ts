@@ -80,6 +80,8 @@ export interface OrderWrite {
   actor: OrderActor;
   /** Device time of the change. */
   occurredAt: Date;
+  /** Hash of the request's idempotency scope and key (R-10), so a replay finds it. */
+  requestKey?: string;
 }
 
 export interface ReviseOptions {
@@ -554,6 +556,17 @@ export class OrderStore {
     return (await query.execute()).length;
   }
 
+  /** Did the request with this key already write a revision of the order? (R-10) */
+  async appliedRequest(orderId: string, requestKey: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('order_revisions')
+      .select('revision')
+      .where('order_id', '=', orderId)
+      .where('request_key', '=', requestKey)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   releaseScheduledPaper(locationId: string, orderId: string): Promise<void> {
     return new ScheduledPaperStore(this.db, this.clock, this.idGen).release(locationId, orderId);
   }
@@ -631,6 +644,7 @@ export class OrderStore {
         device_id: actor.deviceId,
         employee_id: actor.employeeId,
         created_at: now,
+        request_key: write.requestKey ?? null,
       })
       .execute();
     await this.projectCurrent(trx, snapshot);

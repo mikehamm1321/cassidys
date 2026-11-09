@@ -234,10 +234,20 @@ export class OrderService {
     }
   }
 
-  async revise(
+  revise(
     orderId: string,
     request: ReviseOrderRequest,
     principal: StaffPrincipal,
+    ctx: OrderCommandContext = {},
+  ): Promise<OrderSnapshot> {
+    return this.once(orderId, ctx, () => this.reviseNow(orderId, request, principal, ctx));
+  }
+
+  private async reviseNow(
+    orderId: string,
+    request: ReviseOrderRequest,
+    principal: StaffPrincipal,
+    ctx: OrderCommandContext,
   ): Promise<OrderSnapshot> {
     const current = await this.current(orderId, request.expectedRevision);
     const repeated = request.events.find((event) => event.type === 'PreviousOrderRepeated');
@@ -267,6 +277,7 @@ export class OrderService {
         expectedRevision: request.expectedRevision,
         occurredAt: request.occurredAt,
         repeated: { menuVersionId: reviewed.menuVersionId, quote: reviewed.quote },
+        ...keyOf(ctx),
       });
     }
     const voidsSentLine =
@@ -318,6 +329,7 @@ export class OrderService {
       expectedRevision: request.expectedRevision,
       occurredAt: request.occurredAt,
       ...(approval === undefined ? {} : { approval }),
+      ...keyOf(ctx),
     });
   }
 
@@ -372,10 +384,20 @@ export class OrderService {
   }
 
   /** DRAFT → ACCEPTED: the moment of sale. Re-prices and allocates the display number. */
-  async submit(
+  submit(
     orderId: string,
     request: SubmitOrderRequest,
     principal: StaffPrincipal,
+    ctx: OrderCommandContext = {},
+  ): Promise<OrderSnapshot> {
+    return this.once(orderId, ctx, () => this.submitNow(orderId, request, principal, ctx));
+  }
+
+  private async submitNow(
+    orderId: string,
+    request: SubmitOrderRequest,
+    principal: StaffPrincipal,
+    ctx: OrderCommandContext,
   ): Promise<OrderSnapshot> {
     const current = await this.current(orderId, request.expectedRevision);
     return this.apply(current, [{ type: 'OrderSubmitted' }], actorOf(principal), {
@@ -383,13 +405,24 @@ export class OrderService {
       occurredAt: request.occurredAt,
       allocate: true,
       submitted: true,
+      ...keyOf(ctx),
     });
   }
 
-  async cancel(
+  cancel(
     orderId: string,
     request: CancelOrderRequest,
     principal: StaffPrincipal,
+    ctx: OrderCommandContext = {},
+  ): Promise<OrderSnapshot> {
+    return this.once(orderId, ctx, () => this.cancelNow(orderId, request, principal, ctx));
+  }
+
+  private async cancelNow(
+    orderId: string,
+    request: CancelOrderRequest,
+    principal: StaffPrincipal,
+    ctx: OrderCommandContext,
   ): Promise<OrderSnapshot> {
     const current = await this.current(orderId, request.expectedRevision);
     // Discarding a draft is routine; cancelling an accepted order is a manager's call (Q-07).
@@ -409,6 +442,7 @@ export class OrderService {
         expectedRevision: request.expectedRevision,
         occurredAt: request.occurredAt,
         ...(approval === undefined ? {} : { approval }),
+        ...keyOf(ctx),
       },
     );
   }
@@ -423,9 +457,22 @@ export class OrderService {
     expectedRevision: number,
     actor: OrderActor,
     build: (current: OrderSnapshot) => OrderEventBody[],
+    ctx: OrderCommandContext = {},
   ): Promise<OrderSnapshot> {
     const found = await this.get(orderId);
     if (found?.createdBy.deviceId !== actor.deviceId) throw ApiError.notFound('Order');
+    return this.once(orderId, ctx, () =>
+      this.integrationChangeNow(orderId, expectedRevision, actor, build, ctx),
+    );
+  }
+
+  private async integrationChangeNow(
+    orderId: string,
+    expectedRevision: number,
+    actor: OrderActor,
+    build: (current: OrderSnapshot) => OrderEventBody[],
+    ctx: OrderCommandContext,
+  ): Promise<OrderSnapshot> {
     // Status on the same read as the revision: a submit in between is caught here, and
     // the store's optimistic check refuses anything that lands after this read.
     const current = await this.current(orderId, expectedRevision);
@@ -447,13 +494,27 @@ export class OrderService {
     if (events.some((e) => !INTEGRATION_EVENTS.has(e.type)))
       throw new Error('integration tried an event it may not use');
     if (events.length === 0) return current;
-    return this.apply(current, events, actor, { expectedRevision, occurredAt: undefined });
+    return this.apply(current, events, actor, {
+      expectedRevision,
+      occurredAt: undefined,
+      ...keyOf(ctx),
+    });
   }
 
-  async fulfillment(
+  fulfillment(
     orderId: string,
     request: FulfillmentActionRequest,
     principal: StaffPrincipal,
+    ctx: OrderCommandContext = {},
+  ): Promise<OrderSnapshot> {
+    return this.once(orderId, ctx, () => this.fulfillmentNow(orderId, request, principal, ctx));
+  }
+
+  private async fulfillmentNow(
+    orderId: string,
+    request: FulfillmentActionRequest,
+    principal: StaffPrincipal,
+    ctx: OrderCommandContext,
   ): Promise<OrderSnapshot> {
     const current = await this.current(orderId, request.expectedRevision);
     const permission = ACTION_PERMISSION[request.action];
@@ -461,6 +522,7 @@ export class OrderService {
     return this.apply(current, [ACTION_EVENT[request.action]], actorOf(principal), {
       expectedRevision: request.expectedRevision,
       occurredAt: request.occurredAt,
+      ...keyOf(ctx),
     });
   }
 
@@ -511,6 +573,42 @@ export class OrderService {
 
   // ---- internals -----------------------------------------------------------------
 
+  /**
+   * Run an order command once per request (R-10). A twin of this request that won between
+   * the check and the write (two copies racing after a lapsed claim) also counts as done.
+   */
+  private async once(
+    orderId: string,
+    ctx: OrderCommandContext,
+    run: () => Promise<OrderSnapshot>,
+  ): Promise<OrderSnapshot> {
+    const done = await this.replayed(orderId, ctx);
+    if (done !== undefined) return done;
+    try {
+      return await run();
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'ORDER_REVISION_CONFLICT') {
+        const twin = await this.replayed(orderId, ctx);
+        if (twin !== undefined) return twin;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Risk R-10: the hub saved this request's change but died before recording its answer,
+   * so the terminal replays it after the dead hub's claim lapsed. The change is done: answer
+   * with the order as it is now, never a stale-revision refusal (which strands the order).
+   */
+  private async replayed(
+    orderId: string,
+    ctx: OrderCommandContext,
+  ): Promise<OrderSnapshot | undefined> {
+    if (ctx.requestKey === undefined) return undefined;
+    if (!(await this.deps.store.appliedRequest(orderId, ctx.requestKey))) return undefined;
+    return this.get(orderId);
+  }
+
   private async current(orderId: string, expectedRevision: number): Promise<OrderSnapshot> {
     const current = await this.get(orderId);
     if (current === undefined) throw ApiError.notFound('Order');
@@ -532,6 +630,8 @@ export class OrderService {
       repeated?: { menuVersionId: string; quote: OrderSnapshot['quote'] };
       /** A manager approval spent inside the write (M6-T10d). */
       approval?: OrderApproval;
+      /** The request's key, kept with the revision so its replay finds it (R-10). */
+      requestKey?: string;
     },
   ): Promise<OrderSnapshot> {
     let state = fold(() => applyOrderEvents(stateOf(current), events));
@@ -629,6 +729,7 @@ export class OrderService {
           events,
           ...(customerGuard ? { customerGuard } : {}),
           ...(opts.approval === undefined ? {} : { approval: opts.approval }),
+          ...(opts.requestKey === undefined ? {} : { requestKey: opts.requestKey }),
           actor,
           occurredAt: opts.occurredAt === undefined ? now : new Date(opts.occurredAt),
         },
@@ -938,6 +1039,15 @@ function settledFree(
   if (status === 'UNPAID' && live && owesNothing) return 'COMPED';
   if (status === 'COMPED' && !owesNothing) return 'UNPAID';
   return status;
+}
+
+/** Per-request facts the commands need beyond the body: the idempotency key (R-10). */
+export interface OrderCommandContext {
+  requestKey?: string;
+}
+
+function keyOf(ctx: OrderCommandContext): { requestKey?: string } {
+  return ctx.requestKey === undefined ? {} : { requestKey: ctx.requestKey };
 }
 
 function actorOf(principal: StaffPrincipal): OrderActor {

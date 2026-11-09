@@ -683,4 +683,49 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
       board.json<{ orders: OrderSummary[] }>().orders.find((o) => o.id === order.id)?.scheduleIssue,
     ).toBeNull();
   });
+
+  // M10-T05 (playbook clock/DST): on the fall-back night 1:30 AM happens twice. Each order
+  // keeps its own instant: they go to the kitchen an hour apart, each at its own time.
+  it('fires each 1:30 AM of the fall-back night at its own time', async () => {
+    await db
+      .updateTable('locations')
+      .set({ timezone: 'America/Los_Angeles' })
+      .where('id', '=', loc)
+      .execute();
+    try {
+      clock.advanceMinutes(
+        (new Date('2030-11-03T07:45:00Z').getTime() - clock.now().getTime()) / 60000,
+      );
+      staff = await refreshLogins(app, staff); // Sunday 00:45 PDT
+      const first = await scheduled(45); // 08:30Z = 1:30 AM PDT
+      const second = await scheduled(105); // 09:30Z = 1:30 AM PST, after the clocks go back
+      // Each goes to the kitchen the prep lead (15 minutes) before its own instant.
+      const lead = (await job(first)).availableAt.getTime() - Date.parse('2030-11-03T08:30:00Z');
+      expect(lead).toBe(-15 * 60_000);
+      expect(
+        (await job(second)).availableAt.getTime() - (await job(first)).availableAt.getTime(),
+      ).toBe(60 * 60_000);
+      const status = async (order: OrderSnapshot) =>
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/v1/orders/${order.id}`,
+            headers: staff.owner.headers,
+          })
+        ).json<OrderSnapshot>().fulfillmentStatus;
+      const runAt = async (iso: string) => {
+        clock.advanceMinutes((Date.parse(iso) - clock.now().getTime()) / 60000);
+        staff = await refreshLogins(app, staff);
+        await worker().runOnce();
+        await worker().runOnce();
+      };
+      await runAt(new Date(Date.parse('2030-11-03T08:30:00Z') + lead + 60_000).toISOString());
+      expect(await status(first)).toBe('IN_PRODUCTION');
+      expect(await status(second)).toBe('ACCEPTED'); // the second 1:30 has not come yet
+      await runAt(new Date(Date.parse('2030-11-03T09:30:00Z') + lead + 60_000).toISOString());
+      expect(await status(second)).toBe('IN_PRODUCTION');
+    } finally {
+      await db.updateTable('locations').set({ timezone: 'UTC' }).where('id', '=', loc).execute();
+    }
+  });
 });

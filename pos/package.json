@@ -31,6 +31,7 @@
     "db:offsite": "node --env-file-if-exists=.env scripts/backup/offsite.mjs",
     "test:pricing": "pnpm --filter @cassidys/test-pricing report",
     "test:cashier": "pnpm --filter @cassidys/test-e2e cashier",
+    "test:reliability": "node scripts/dev/reliability.mjs",
     "db:seed": "pnpm --filter @cassidys/database db:seed",
     "hub:pair": "pnpm --filter @cassidys/database hub:pair",
     "hub:key": "pnpm --filter @cassidys/database hub:key",

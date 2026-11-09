@@ -390,3 +390,32 @@ Commits 18a7de5, 7edd3b1, b3b14d5, b7f8856.
 
 - None this stretch: each fix was a few files in sequence, checked by tests and planted
   bugs. Reviews stay for money, privacy and order state.
+
+# Review 12 — after R-17, R-13, R-14, R-20 and M10-T04
+
+Commits dd5a850, 8f5762f, 3ecac2f, 34bf5a2, f79ab0d.
+
+## What worked (keep)
+
+- **An independent review for operational scripts, not just money.** The backup review
+  found two blockers no unit test could: the drill refused the hub's own production
+  settings, and the check could read a dump still being written. Both were fixed by
+  design (pg_restore directly; partial file, then checksum, then rename).
+- **Pure policy module plus thin scripts.** Freshness, keep counts, sealing and the drill
+  verdict live in `scripts/backup/policy.mjs` with `node --test` tests; the scripts only
+  do I/O. End-to-end runs on the dev database then confirmed the wiring.
+- **Settings-changing scripts are written, never run.** The Task Scheduler installer is
+  reviewed and documented but left for the hub installer, as the rules require.
+
+## Waste observed and corrections
+
+| Observation | Cost | Correction |
+|---|---|---|
+| The first backup design let readers see an unfinished dump | one redesign after review | Any file another process reads is written to a temporary name and renamed when complete; readers require the completion marker |
+| The runbook and progress notes were patched with inline `node -e` replacements again (worked, but fragile) | none this time | Same rule as reviews 10 and 11: prose edits with quotes or backslashes go through the Edit tool |
+| A crashed in-flight idempotency claim blocked retries for 24 hours (R-20) and was only found by the audit | none (found before the shop) | In-flight records always get a short expiry; the long TTL is set only on completion |
+
+## Agent handoffs (per agent-team-ops)
+
+- One read-only reviewer (strong model) for the backup scripts. No code workers: each
+  risk fix touched shared files in sequence, and the dev database is an exclusive resource.

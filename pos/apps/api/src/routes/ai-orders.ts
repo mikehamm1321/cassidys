@@ -22,6 +22,7 @@ import { requireIntegration } from '../auth/plugin';
 import { canonicalJson, requestFingerprint } from '../idempotency/hash';
 import { ApiError, parseWith } from '../errors';
 import { MinuteLimiter } from '../integration/rate-limit';
+import { commandContext } from '../orders/command-context';
 import { IDEMPOTENCY_HEADER } from '../idempotency/plugin';
 import { cartEvents, withLineIds } from '../orders/ai-diff';
 import { z } from 'zod';
@@ -436,6 +437,7 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
               events.push({ type: 'FulfillmentSet', fulfillment });
             return events;
           },
+          commandContext(request),
         );
         return answer(snapshot, saved.externalOrderId);
       } catch (error) {
@@ -457,6 +459,7 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
         body.expectedRevision,
         actor,
         () => [{ type: 'OrderCancelled', reason: `${AI_CANCEL_PREFIX}${body.reason}` }],
+        commandContext(request),
       );
       return answer(snapshot, saved.externalOrderId);
     },

@@ -771,6 +771,28 @@ describe.skipIf(!base)('AI phone order routes (M7-T03b)', () => {
     }
   });
 
+  // M10-T05 / R-10: the hub saved the agent's cancel but died before recording the answer;
+  // the agent's retry, after the dead hub's claim lapsed, is told it is done.
+  it('answers a replayed cancel the hub saved before it crashed as done', async () => {
+    const created = AiOrderResponseSchema.parse(
+      (await create(order('call-6100'), 'call-6100')).json(),
+    );
+    const body = { expectedRevision: created.revision, reason: 'caller hung up' };
+    const url = `/v1/integrations/ai-orders/${created.orderId}/cancel`;
+    expect((await post(url, body, 'cancel-6100')).statusCode).toBe(200);
+    await db
+      .updateTable('idempotency_keys')
+      .set({ response_status: null, response_body: null, expires_at: new Date(0) })
+      .where('key', '=', 'cancel-6100')
+      .executeTakeFirstOrThrow();
+    const replay = await post(url, body, 'cancel-6100');
+    expect(replay.statusCode).toBe(200);
+    expect(AiOrderResponseSchema.parse(replay.json())).toMatchObject({
+      orderId: created.orderId,
+      revision: created.revision + 1,
+    });
+  });
+
   it('needs an ai-orders key', async () => {
     const web = await create(order('call-1006'), 'call-1006', webKey);
     expect([web.statusCode, code(web)]).toEqual([403, 'INTEGRATION_SCOPE_DENIED']);

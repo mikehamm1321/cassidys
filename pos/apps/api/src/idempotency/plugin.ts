@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Clock } from '@cassidys/domain';
 import { ApiError } from '../errors';
@@ -35,6 +36,8 @@ export interface IdempotencyPluginOptions {
 interface Claim {
   scope: string;
   key: string;
+  /** Fingerprint of the claimed request (method, path, body). */
+  requestHash: string;
   /** How long the finished answer is kept. */
   ttlSeconds: number;
 }
@@ -42,6 +45,20 @@ interface Claim {
 const claimKey = Symbol('idempotencyClaim');
 interface WithClaim {
   [claimKey]?: Claim | undefined;
+}
+
+/**
+ * A stable hash of the scope, key and body this request claimed, for a handler that saves
+ * it with its change (risk R-10: a replay after a crash finds the change it already made;
+ * the same key with a different body, after the claim lapsed, never matches).
+ * Undefined on routes without idempotency and on replays answered from the store.
+ */
+export function claimedRequestKey(request: FastifyRequest): string | undefined {
+  const claim = (request as WithClaim)[claimKey];
+  if (claim === undefined) return undefined;
+  return createHash('sha256')
+    .update(`${claim.scope}\u0000${claim.key}\u0000${claim.requestHash}`)
+    .digest('hex');
 }
 
 /**
@@ -101,6 +118,7 @@ export function installIdempotency(app: FastifyInstance, opts: IdempotencyPlugin
       (request as WithClaim)[claimKey] = {
         scope,
         key,
+        requestHash,
         ttlSeconds: cfg.ttlSeconds ?? DEFAULT_TTL_SECONDS,
       };
       return;

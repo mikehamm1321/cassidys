@@ -218,6 +218,8 @@ export interface OrderRevisionsTable {
   device_id: string;
   employee_id: string | null;
   created_at: Timestamp;
+  /** Hash of the idempotency scope and key of the request that wrote it (R-10); null for older rows. */
+  request_key: ColumnType<string | null, string | null | undefined, never>;
 }
 
 export interface OrderEventsTable {

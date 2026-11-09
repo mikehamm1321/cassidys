@@ -12,6 +12,7 @@ import {
 } from '@cassidys/contracts';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
+import { commandContext } from '../orders/command-context';
 
 /**
  * Orders (BLUEPRINT §11.2; M3-T01/T03/T04): create, read, list, revise,
@@ -90,7 +91,10 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(ReviseOrderRequestSchema, request.body, 'body');
-      return visible(await service().revise(id, body, requireStaff(request)), request);
+      return visible(
+        await service().revise(id, body, requireStaff(request), commandContext(request)),
+        request,
+      );
     },
   );
 
@@ -100,7 +104,10 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(SubmitOrderRequestSchema, request.body, 'body');
-      return visible(await service().submit(id, body, requireStaff(request)), request);
+      return visible(
+        await service().submit(id, body, requireStaff(request), commandContext(request)),
+        request,
+      );
     },
   );
 
@@ -110,7 +117,10 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(CancelOrderRequestSchema, request.body, 'body');
-      return visible(await service().cancel(id, body, requireStaff(request)), request);
+      return visible(
+        await service().cancel(id, body, requireStaff(request), commandContext(request)),
+        request,
+      );
     },
   );
 
@@ -120,7 +130,10 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(FulfillmentActionRequestSchema, request.body, 'body');
-      return visible(await service().fulfillment(id, body, requireStaff(request)), request);
+      return visible(
+        await service().fulfillment(id, body, requireStaff(request), commandContext(request)),
+        request,
+      );
     },
   );
 

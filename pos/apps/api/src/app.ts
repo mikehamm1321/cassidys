@@ -163,9 +163,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           },
         });
   if (outboxPump !== undefined) {
-    const toRealtime = (event: { topic: string; eventType: string; payload: unknown }): void => {
+    const toRealtime = (event: {
+      id: string;
+      topic: string;
+      eventType: string;
+      payload: unknown;
+    }): void => {
       const topic = TopicSchema.parse(event.topic);
-      realtime.publish(topic, event.eventType, event.payload);
+      // The event id makes a re-delivery after a crash a no-op for terminals (R-15).
+      realtime.publish(topic, event.eventType, event.payload, event.id);
     };
     for (const prefix of TOPIC_PREFIXES) {
       outboxPump.register(prefix, toRealtime);

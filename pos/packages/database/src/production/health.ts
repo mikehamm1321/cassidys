@@ -10,6 +10,10 @@ import { OutboxQueue } from '../outbox/queue';
 export type { PrinterHealthState } from '@cassidys/contracts';
 
 export const PRINTER_HEALTH_STALE_MS = 60_000;
+/** An order for now still only accepted after this long lost its kitchen send (R-10). */
+export const UNSENT_ORDER_ALERT_MS = 3 * 60_000;
+/** ...and is still alerted on for this long, within a shift, not forever. */
+export const UNSENT_ORDER_WINDOW_MS = 12 * 60 * 60_000;
 const faults = new Set(['PAPER_OUT', 'COVER_OPEN', 'OFFLINE', 'PAUSED', 'ERROR']);
 
 export class PrinterHealthStore {
@@ -158,11 +162,19 @@ export class PrinterHealthStore {
         ? `${unknown.name}: ${PRINTER_HEALTH_LABELS[unknown.health]}`
         : 'No enabled printers';
     }
+    // An order that never reached the kitchen is as urgent as a printer fault, and neither
+    // hides the other (R-10).
+    const unsent = await this.unsentOrders(locationId);
+    if (unsent > 0) {
+      const lost = `${String(unsent)} order${unsent === 1 ? ' was' : 's were'} accepted but not sent to the kitchen: check the order board and send ${unsent === 1 ? 'it' : 'them'}`;
+      message = state === 'down' ? `${lost}. Also: ${message}` : lost;
+      state = 'down';
+    }
     return {
       state,
       message,
       queued,
-      attention: failed + uncertain + retrying + blocked,
+      attention: failed + uncertain + retrying + blocked + unsent,
       printers,
       serverTime: this.clock.nowIso(),
     };
@@ -208,5 +220,25 @@ export class PrinterHealthStore {
       message: `${String(n)} scheduled order${n === 1 ? ' is' : 's are'} past ${n === 1 ? 'its' : 'their'} kitchen time and not sent: check the order board and send ${n === 1 ? 'it' : 'them'}`,
       count: n,
     };
+  }
+
+  /**
+   * R-10: an order for now is sent straight after it is accepted. One still only accepted
+   * minutes later lost its send (the terminal died between its two calls, or the kitchen
+   * refused it) and nothing will retry it. Orders older than the window are left to the
+   * end-of-day review, so one abandoned order cannot hold the alert on for good.
+   */
+  private async unsentOrders(locationId: string): Promise<number> {
+    const now = this.clock.now().getTime();
+    const row = await this.db
+      .selectFrom('orders')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('location_id', '=', locationId)
+      .where('fulfillment_status', '=', 'ACCEPTED')
+      .where('scheduled_at', 'is', null)
+      .where('updated_at', '<', new Date(now - UNSENT_ORDER_ALERT_MS))
+      .where('updated_at', '>', new Date(now - UNSENT_ORDER_WINDOW_MS))
+      .executeTakeFirstOrThrow();
+    return Number(row.n);
   }
 }

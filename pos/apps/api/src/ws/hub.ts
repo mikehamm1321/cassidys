@@ -42,6 +42,8 @@ export class RealtimeHub {
   private readonly buffers = new Map<Topic, WsEvent[]>();
   private readonly subscribers = new Map<Topic, Map<string, Subscriber>>();
   private readonly topicsBySubscriber = new Map<string, Set<Topic>>();
+  /** Recently published outbox event ids (R-15), oldest first, bounded like the buffers. */
+  private readonly published = new Map<string, WsEvent>();
 
   constructor(options: RealtimeHubOptions) {
     this.clock = options.clock;
@@ -53,8 +55,16 @@ export class RealtimeHub {
     return this.seqs.get(topic) ?? 0;
   }
 
-  /** Assign the next seq, buffer the event and deliver it to current subscribers. */
-  publish(topic: Topic, eventType: string, payload: unknown): WsEvent {
+  /**
+   * Assign the next seq, buffer the event and deliver it to current subscribers. With
+   * `eventId` (the outbox event's id), a second delivery of the same event is ignored: the
+   * outbox delivers at least once, and a terminal must hear each event once (R-15).
+   */
+  publish(topic: Topic, eventType: string, payload: unknown, eventId?: string): WsEvent {
+    if (eventId !== undefined) {
+      const seen = this.published.get(eventId);
+      if (seen !== undefined) return seen;
+    }
     const seq = this.latestSeq(topic) + 1;
     this.seqs.set(topic, seq);
     const event: WsEvent = {
@@ -74,6 +84,15 @@ export class RealtimeHub {
     }
     buffer.push(event);
     if (buffer.length > this.bufferSize) buffer.splice(0, buffer.length - this.bufferSize);
+
+    if (eventId !== undefined) {
+      this.published.set(eventId, event);
+      // Keep as many ids as the buffers keep events per topic, across a few busy topics.
+      if (this.published.size > this.bufferSize * 4) {
+        const oldest = this.published.keys().next();
+        if (oldest.done !== true) this.published.delete(oldest.value);
+      }
+    }
 
     const subs = this.subscribers.get(topic);
     if (subs !== undefined) {

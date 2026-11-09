@@ -1,0 +1,222 @@
+{
+  "source": "BLUEPRINT §15.4 non-negotiable scenarios, plus the M10-T05 fault list",
+  "scenarios": [
+    {
+      "id": "S01",
+      "scenario": "Simultaneous orders from many terminals",
+      "status": "covered",
+      "tests": [
+        {
+          "file": "apps/api/test/orders-lifecycle-pg.test.ts",
+          "name": "gives twelve concurrent submits twelve different numbers"
+        },
+        {
+          "file": "packages/database/test/order-store.test.ts",
+          "name": "serializes concurrent revisions: exactly one of five same-revision writes wins"
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "scenario": "Two employees editing one ticket",
+      "status": "covered",
+      "tests": [
+        {
+          "file": "apps/api/test/orders-pg.test.ts",
+          "name": "revises with the expected revision, re-prices, and refuses a stale revision with 409"
+        }
+      ]
+    },
+    {
+      "id": "S03",
+      "scenario": "Half-and-half with substitutions",
+      "status": "covered",
+      "tests": [
+        {
+          "file": "packages/pricing/test/half-and-half.test.ts",
+          "name": "changes inside a half stay on that half: remove, light, extra, substitute"
+        },
+        {
+          "file": "packages/pricing/test/half-and-half.test.ts",
+          "name": "BLUEPRINT §21.4: half Combination / half custom pepperoni, extra cheese whole = $24.49"
+        }
+      ]
+    },
+    {
+      "id": "S04",
+      "scenario": "Discount, combo and tax order of operations",
+      "status": "covered",
+      "tests": [
+        {
+          "file": "packages/pricing/test/property/totals.test.ts",
+          "name": "taxable = extended − discount per line, never negative"
+        },
+        {
+          "file": "packages/pricing/test/combos.test.ts",
+          "name": "half toppings use up the allowance in halves"
+        }
+      ]
+    },
+    {
+      "id": "S05",
+      "scenario": "Printer unplugged mid-print",
+      "status": "covered",
+      "note": "Spooler level with a real TCP fake printer that is closed and reopened; end to end from Send is T05c.",
+      "tests": [
+        {
+          "file": "services/hardware/test/spooler.test.ts",
+          "name": "*"
+        },
+        {
+          "file": "packages/database/test/print-jobs.test.ts",
+          "name": "*"
+        }
+      ]
+    },
+    {
+      "id": "S06",
+      "scenario": "Internet loss during the rush",
+      "status": "partial",
+      "note": "Address lookup offline is covered. There is no cloud relay yet (ADR-0008); the end-to-end run with every outbound call failing is T05c.",
+      "tests": [
+        {
+          "file": "apps/api/test/geocoding.test.ts",
+          "name": "*"
+        }
+      ]
+    },
+    {
+      "id": "S07",
+      "scenario": "Hub restart during submit",
+      "status": "covered",
+      "tests": [
+        {
+          "file": "apps/api/test/restart-mid-submit-pg.test.ts",
+          "name": "*"
+        },
+        {
+          "file": "apps/api/test/idempotency-pg.test.ts",
+          "name": "replays across a hub restart (two app instances sharing the database)"
+        }
+      ]
+    },
+    {
+      "id": "S08",
+      "scenario": "Card captured but the response lost",
+      "status": "covered",
+      "tests": [
+        {
+          "file": "packages/database/test/payment-attempts.test.ts",
+          "name": "*"
+        },
+        {
+          "file": "packages/payments/test/provider.test.ts",
+          "name": "*"
+        }
+      ]
+    },
+    {
+      "id": "S09",
+      "scenario": "Duplicate webhooks",
+      "status": "covered",
+      "note": "Card events (webhook, poll, operation reply) go through one inbox; there is no HTTP webhook receiver yet.",
+      "tests": [
+        {
+          "file": "packages/database/test/confirmed-card.test.ts",
+          "name": "*"
+        }
+      ]
+    },
+    {
+      "id": "S10",
+      "scenario": "Duplicate outbox delivery to terminals and printers",
+      "status": "covered",
+      "tests": [
+        {
+          "file": "apps/api/test/ws.test.ts",
+          "name": "publishes an event the outbox delivers twice only once"
+        },
+        {
+          "file": "apps/api/test/outbox-realtime.test.ts",
+          "name": "an event committed to the outbox reaches a subscribed terminal exactly once"
+        },
+        {
+          "file": "packages/database/test/outbox.test.ts",
+          "name": "*"
+        }
+      ]
+    },
+    {
+      "id": "S11",
+      "scenario": "Refund after production started",
+      "status": "gated",
+      "gate": "Refunds are not built (G-01, H-PAY: M6-T07, M6-T09).",
+      "tests": []
+    },
+    {
+      "id": "S12",
+      "scenario": "Driver with a grouped run",
+      "status": "covered",
+      "tests": [
+        {
+          "file": "packages/database/test/dispatch.test.ts",
+          "name": "departs three stops atomically, survives restart replay and preserves price/payment"
+        }
+      ]
+    },
+    {
+      "id": "S13",
+      "scenario": "Shift close with short or over cash",
+      "status": "covered",
+      "note": "Driver banks (Q-36). Counter cash drawers wait on Q-40 (H-PAY).",
+      "tests": [
+        {
+          "file": "packages/database/test/cash.test.ts",
+          "name": "settles reviewed discrepancies once, retains the signed summary and permits ordinary shift closure"
+        },
+        {
+          "file": "packages/database/test/cash.test.ts",
+          "name": "records an accepted overage with the opposite variance sign and retains the physical drawer cash"
+        }
+      ]
+    },
+    {
+      "id": "S14",
+      "scenario": "Overnight business-day rollover and DST changes",
+      "status": "covered",
+      "tests": [
+        {
+          "file": "packages/domain/test/business-date.test.ts",
+          "name": "*"
+        },
+        {
+          "file": "apps/api/test/scheduled-pg.test.ts",
+          "name": "fires each 1:30 AM of the fall-back night at its own time"
+        },
+        {
+          "file": "apps/api/test/scheduled-pg.test.ts",
+          "name": "uses shop calendar dates through DST, excludes cancelled future orders, and prints later same-day orders"
+        }
+      ]
+    },
+    {
+      "id": "S15",
+      "scenario": "Database restore, then reconciliation",
+      "status": "partial",
+      "note": "The nightly drill restores and checks the newest backup (scripts/backup/drill.mjs). Reconciling what happened after the backup is T05e.",
+      "tests": [
+        {
+          "file": "scripts/backup/policy.test.mjs",
+          "name": "*"
+        }
+      ]
+    },
+    {
+      "id": "S16",
+      "scenario": "Friday-rush simulation (150 orders in 60 minutes, 3 terminals, a 10-minute internet cut)",
+      "status": "planned",
+      "gate": "M10-T06 load test.",
+      "tests": []
+    }
+  ]
+}

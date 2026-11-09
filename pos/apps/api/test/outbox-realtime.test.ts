@@ -70,9 +70,9 @@ describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () =>
     });
     client.subscribe(ORDERS, (e) => received.push(e));
     client.connect();
-    const until = async (check: () => boolean, label: string): Promise<void> => {
+    const until = async (check: () => boolean | Promise<boolean>, label: string): Promise<void> => {
       const start = Date.now();
-      while (!check()) {
+      while (!(await check())) {
         if (Date.now() - start > 3000) throw new Error(`timed out: ${label}`);
         await new Promise((r) => setTimeout(r, 10));
       }
@@ -102,6 +102,19 @@ describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () =>
     });
     const stats = await app.outbox?.stats(new Date());
     expect(stats).toEqual({ pending: 0, dead: 0, locked: 0 });
+
+    // Risk R-15: the hub sent it but crashed before marking it sent, so the pump sends it
+    // again. The terminal still hears it once.
+    await db
+      .updateTable('outbox_events')
+      .set({ published_at: null, locked_by: null, locked_at: null })
+      .where('id', '=', eventId)
+      .execute();
+    app.outboxPump?.poke();
+    await until(async () => (await app.outbox?.stats(new Date()))?.pending === 0, 'redelivered');
+    await new Promise((r) => setTimeout(r, 150));
+    expect(received).toHaveLength(1);
+    expect(app.realtime.latestSeq(ORDERS)).toBe(1);
     client.close();
   });
 
