@@ -58,7 +58,10 @@ export function priceLine(
   const acc: LineAccumulator = { components: [], kitchen: [], toppingTwelfths: 0 };
 
   let itemName = item.name;
-  let kitchenName = `${variant.name} ${item.name}`;
+  // "2 Liter Soda", not "Regular 2 Liter Soda": the size word says nothing when the item
+  // comes in one unsized variant. Real sizes stay ("Large Strawberry Pizza").
+  const sizeless = item.variants.length === 1 && variant.sizeKey === 'regular';
+  let kitchenName = sizeless ? item.name : `${variant.name} ${item.name}`;
   let priceRuleName: string | undefined;
   let baseNote: string | undefined;
 

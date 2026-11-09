@@ -501,7 +501,7 @@ describe('order type', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Appetizers/ }));
     fireEvent.click(screen.getByRole('button', { name: /Bread Sticks/ }));
-    await screen.findByText('Regular Bread Sticks');
+    await screen.findByText('Bread Sticks');
     expect(screen.getByLabelText('price pending')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
     await screen.findByRole('heading', { name: 'Start a new order' });
@@ -582,7 +582,7 @@ describe('order type', () => {
     await screen.findByRole('button', { name: /Send to kitchen/ });
     fireEvent.click(screen.getByRole('button', { name: /Appetizers/ }));
     fireEvent.click(screen.getByRole('button', { name: /Bread Sticks/ }));
-    await screen.findByText('Regular Bread Sticks');
+    await screen.findByText('Bread Sticks');
 
     act(() => {
       vi.advanceTimersByTime(65_000);
@@ -591,7 +591,7 @@ describe('order type', () => {
     pressDigits('1234');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await screen.findByRole('button', { name: /Send to kitchen/ });
-    expect(screen.getByText('Regular Bread Sticks')).toBeTruthy();
+    expect(screen.getByText('Bread Sticks')).toBeTruthy();
     expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(1);
   });
 

@@ -62,6 +62,7 @@ function modifierText(view: MenuView, modifiers: readonly CartModifier[]): strin
 function fromMenu(view: MenuView, line: CartLine): Omit<TicketLineView, 'priced' | 'lineId'> {
   const item = view.item(line.itemId);
   const variant = item?.variants.find((v) => v.id === line.variantId);
+  const sizeless = item?.variants.length === 1 && variant?.sizeKey === 'regular';
   const sections =
     line.sections === undefined
       ? ''
@@ -73,7 +74,8 @@ function fromMenu(view: MenuView, line: CartLine): Omit<TicketLineView, 'priced'
     [];
   return {
     quantity: line.quantity,
-    name: `${variant?.name ?? line.variantId} ${item?.name ?? line.itemId}${sections}`,
+    // As the hub names it for the kitchen: no size word on a one-size item.
+    name: `${sizeless ? '' : `${variant?.name ?? line.variantId} `}${item?.name ?? line.itemId}${sections}`,
     modifiers: modifierText(view, [...line.modifiers, ...sectionModifiers]),
   };
 }
@@ -135,7 +137,7 @@ export function ticketLines(order: LocalOrder, view: MenuView): TicketLineView[]
       return {
         lineId,
         quantity: priced.quantity,
-        name: `${priced.variantName} ${priced.itemName}`,
+        name: priced.kitchen.name,
         modifiers: kitchenText(priced),
         priced,
       };
@@ -153,13 +155,15 @@ export function draftLineView(
   line: CartLine,
   priced: PricedLine | undefined,
 ): TicketLineView {
+  // An edited line keeps its id, so the ticket shows the change in that line's place.
+  const lineId = line.lineId ?? 'draft';
   if (priced !== undefined)
     return {
-      lineId: 'draft',
+      lineId,
       quantity: priced.quantity,
-      name: `${priced.variantName} ${priced.itemName}`,
+      name: priced.kitchen.name,
       modifiers: kitchenText(priced),
       priced,
     };
-  return { lineId: 'draft', ...fromMenu(view, line), priced: undefined };
+  return { lineId, ...fromMenu(view, line), priced: undefined };
 }

@@ -102,7 +102,11 @@ export function pricedLine(menu: MenuDocument, line: CartLine, unitCents: number
     taxableCents: unitCents * line.quantity,
     toppingCount: 0,
     kitchen: {
-      name: item?.name ?? '',
+      // Named as the pricing engine names it: no size word on a one-size item.
+      name:
+        item?.variants.length === 1 && variant?.sizeKey === 'regular'
+          ? item.name
+          : `${variant?.name ?? line.variantId} ${item?.name ?? line.itemId}`,
       // Labelled as the pricing engine prints them: the action is in the label.
       modifiers: line.modifiers.map((m) => {
         const mod = menu.modifiers.find((x) => x.id === m.modifierId);

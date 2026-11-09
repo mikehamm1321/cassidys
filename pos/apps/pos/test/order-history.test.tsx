@@ -163,12 +163,12 @@ describe('customer order history and repeat review', () => {
   it('uses the full hub kitchen label without duplicating its size or variant', async () => {
     const value = structuredClone(preview);
     if (!value.quote.ok || !value.quote.lines[0]) throw new Error('Missing priced fixture');
-    value.quote.lines[0].kitchen.name = 'Regular Bread Sticks';
+    value.quote.lines[0].kitchen.name = 'Bread Sticks';
     vi.mocked(getRepeatPreview).mockResolvedValue(value);
     mount();
     await review();
-    expect(screen.getByText('2 × Regular Bread Sticks')).toBeTruthy();
-    expect(screen.queryByText('2 × Regular Regular Bread Sticks')).toBeNull();
+    expect(screen.getByText('2 × Bread Sticks')).toBeTruthy();
+    expect(screen.queryByText('2 × Regular Bread Sticks')).toBeNull();
   });
   it('offers recovery after hub failure and shows an empty history', async () => {
     vi.mocked(getCustomerOrders)

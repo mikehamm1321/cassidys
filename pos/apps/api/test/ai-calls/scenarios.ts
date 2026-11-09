@@ -482,35 +482,35 @@ function sides(): Scenario[] {
       'wings-5-no-sauce',
       'Five wings, no sauce.',
       one('wings_5', { modifiers: [{ modifierId: 'wings_no_sauce' }] }),
-      'Regular Buffalo Wings, 5 pc: No sauce',
+      'Buffalo Wings, 5 pc: No sauce',
       899,
     ),
-    s('wings-10', 'Ten wings.', one('wings_10'), 'Regular Buffalo Wings, 10 pc', 1699),
+    s('wings-10', 'Ten wings.', one('wings_10'), 'Buffalo Wings, 10 pc', 1699),
     s(
       'wings-side',
       'Ten wings, sauce on the side.',
       one('wings_10', { modifiers: [{ modifierId: 'wings_sauce_on_side' }] }),
-      'Regular Buffalo Wings, 10 pc: Sauce on the side',
+      'Buffalo Wings, 10 pc: Sauce on the side',
     ),
     s(
       'garlic-bread-cheese',
       'Garlic bread with cheese.',
       one('garlic_bread', { modifiers: [{ modifierId: 'bread_add_cheese' }] }),
-      'Regular Garlic Bread: Add cheese',
+      'Garlic Bread: Add cheese',
       399 + 100,
     ),
     s(
       'breadsticks',
       'Three orders of bread sticks.',
       one('breadsticks', { quantity: 3 }),
-      '3× Regular Bread Sticks',
+      '3× Bread Sticks',
       3 * 849,
     ),
     s(
       'salad-ranch',
       'A salad with ranch.',
       one('salad', { modifiers: [{ modifierId: 'ranch_dressing' }] }),
-      'Regular Salad: Ranch',
+      'Salad: Ranch',
       979,
     ),
     s(
@@ -519,27 +519,27 @@ function sides(): Scenario[] {
       one('sandwich_pastrami', {
         modifiers: [{ modifierId: 'side_salad' }, { modifierId: 'sw_swiss' }],
       }),
-      'Regular Pastrami Sandwich: Side green salad, Swiss cheese',
+      'Pastrami Sandwich: Side green salad, Swiss cheese',
       989,
     ),
     s(
       'turkey',
       'Turkey sandwich, Italian dressing.',
       one('sandwich_turkey', { modifiers: [{ modifierId: 'italian_dressing' }] }),
-      'Regular Turkey Sandwich: Italian',
+      'Turkey Sandwich: Italian',
     ),
     s(
       'two-liter',
       'A two liter of Diet Coke.',
       one('soda_2l', { modifiers: [{ modifierId: 'diet_coke' }] }),
-      'Regular 2 Liter Soda: Diet Coke',
+      '2 Liter Soda: Diet Coke',
       499,
     ),
     s(
       'bottle',
       'A bottle of Sprite.',
       one('soda_16oz', { modifiers: [{ modifierId: 'sprite' }] }),
-      'Regular 16 oz Bottled Soda: Sprite',
+      '16 oz Bottled Soda: Sprite',
       269,
     ),
     s(
@@ -563,7 +563,7 @@ function mixed(): Scenario[] {
         one('wings_10'),
         one('soda_2l', { modifiers: [{ modifierId: 'coke' }] }),
       ],
-      ['Large Combination', 'Regular 2 Liter Soda: Coke', 'Regular Buffalo Wings, 10 pc'],
+      ['Large Combination', '2 Liter Soda: Coke', 'Buffalo Wings, 10 pc'],
       CASSIDYS_SPECIALTY.large + 1699 + 499,
     ),
     order(
@@ -585,7 +585,7 @@ function mixed(): Scenario[] {
         pizza('pizza_cheese', 'personal'),
         one('soda_16oz', { modifiers: [{ modifierId: 'coke' }] }),
       ],
-      ['Personal Cheese Pizza', 'Regular 16 oz Bottled Soda: Coke'],
+      ['Personal Cheese Pizza', '16 oz Bottled Soda: Coke'],
       CASSIDYS_CHEESE.personal + 269,
     ),
     order(
@@ -593,7 +593,7 @@ function mixed(): Scenario[] {
       'mixed',
       'Ham sandwich and a salami sandwich, both with chips.',
       [one('sandwich_ham'), one('sandwich_salami')],
-      ['Regular Ham Sandwich', 'Regular Salami Sandwich'],
+      ['Ham Sandwich', 'Salami Sandwich'],
       2 * 989,
     ),
     order(
@@ -605,7 +605,7 @@ function mixed(): Scenario[] {
         one('garlic_bread'),
         one('soda_2l', { quantity: 2, modifiers: [{ modifierId: 'sprite' }] }),
       ],
-      ['2× Extra Large All Meat Combo', '2× Regular 2 Liter Soda: Sprite', 'Regular Garlic Bread'],
+      ['2× Extra Large All Meat Combo', '2× 2 Liter Soda: Sprite', 'Garlic Bread'],
       2 * CASSIDYS_SPECIALTY.xlarge + 399 + 2 * 499,
     ),
     order(
@@ -619,7 +619,7 @@ function mixed(): Scenario[] {
         }),
         one('breadsticks'),
       ],
-      ['Large Cheese Pizza: Pepperoni — well done', 'Regular Bread Sticks'],
+      ['Large Cheese Pizza: Pepperoni — well done', 'Bread Sticks'],
     ),
   ];
 }
@@ -647,7 +647,7 @@ function changes(): Scenario[] {
       'add-line',
       'Large pepperoni… and add five wings.',
       [{ do: 'revise', lines: [kept, wings] }],
-      placed([pep, 'Regular Buffalo Wings, 5 pc']),
+      placed([pep, 'Buffalo Wings, 5 pc']),
     ),
     change(
       'remove-line',

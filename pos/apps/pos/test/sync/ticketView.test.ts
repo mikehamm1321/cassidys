@@ -48,7 +48,7 @@ describe('ticket lines (M3-T13): hub prices only for what the hub has', () => {
   it('shows every line priced when the hub has the whole cart', () => {
     const lines = ticketLines(confirmedOrder([sticks, pizza]), view);
     expect(lines.map((l) => [l.name, l.priced?.extendedCents])).toEqual([
-      ['Regular Bread Sticks', 849],
+      ['Bread Sticks', 849],
       ['Large Cheese Pizza', 2189],
     ]);
     expect(lines[1]?.modifiers).toBe('Pepperoni (left)');
@@ -113,7 +113,7 @@ describe('ticket lines (M3-T13): hub prices only for what the hub has', () => {
     ]);
     const lines = ticketLines({ ...order, cart, queued: 3 }, view);
     expect(lines.every((l) => l.priced === undefined)).toBe(true);
-    expect(lines[0]?.name).toBe('Regular Bread Sticks');
+    expect(lines[0]?.name).toBe('Bread Sticks');
     expect(lines[1]?.name).toBe('Large Cheese Pizza · halves: Combination / Cheese Pizza');
     expect(lines[1]?.modifiers).toBe('Pepperoni (right)');
   });

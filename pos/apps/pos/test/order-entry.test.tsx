@@ -579,7 +579,7 @@ describe('order entry (M3-T07)', () => {
     expect(within(nav).getByText('F1')).toBeTruthy();
     fireEvent.click(within(nav).getByRole('button', { name: /Appetizers/ }));
     fireEvent.click(tile(/Bread Sticks/));
-    await screen.findByText('Regular Bread Sticks');
+    await screen.findByText('Bread Sticks');
     const body = lastRevise();
     expect(body?.expectedRevision).toBe(1);
     expect(body?.events).toHaveLength(1);
@@ -655,7 +655,7 @@ describe('order entry (M3-T07)', () => {
     );
     fireEvent.keyDown(window, { key: 'F3' });
     fireEvent.click(tile(/Bread Sticks/));
-    await screen.findByText('Regular Bread Sticks');
+    await screen.findByText('Bread Sticks');
     fireEvent.keyDown(window, { key: 's', ctrlKey: true });
     await waitFor(() => {
       expect(onSent).toHaveBeenCalledTimes(1);
@@ -676,7 +676,7 @@ describe('order entry (M3-T07)', () => {
     const { onDiscarded } = renderEntry();
     fireEvent.keyDown(window, { key: 'F3' });
     fireEvent.click(tile(/Bread Sticks/));
-    await screen.findByText('Regular Bread Sticks');
+    await screen.findByText('Bread Sticks');
     fireEvent.keyDown(window, { key: 'Escape' });
     const confirm = await screen.findByRole('dialog');
     expect(within(confirm).getByText(/1 line will be thrown away/)).toBeTruthy();
@@ -726,7 +726,7 @@ describe('order entry (M3-T07)', () => {
     const { onSent } = renderEntry();
     fireEvent.keyDown(window, { key: 'F3' });
     fireEvent.click(tile(/Bread Sticks/));
-    await screen.findByText('Regular Bread Sticks');
+    await screen.findByText('Bread Sticks');
     const ticket = () => within(screen.getByRole('complementary', { name: 'Ticket' }));
     expect(ticket().getByText('$9.32')).toBeTruthy();
 
@@ -789,7 +789,7 @@ describe('order entry (M3-T07)', () => {
     fireEvent.click(screen.getByRole('button', { name: /1 ×.*Bread Sticks/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
     const approval = await screen.findByRole('dialog', { name: /Manager approval needed/ });
-    expect(within(approval).getByText(/remove Regular Bread Sticks/)).toBeTruthy();
+    expect(within(approval).getByText(/remove Bread Sticks/)).toBeTruthy();
     pressPin(approval, '1111');
     await within(approval).findByText('Wrong PIN. Try again.');
     pressPin(approval, '9999');
@@ -799,7 +799,7 @@ describe('order entry (M3-T07)', () => {
     expect(override?.body).toEqual({
       pin: '9999',
       permission: 'ORDER_VOID_SENT',
-      reason: 'remove Regular Bread Sticks',
+      reason: 'remove Bread Sticks',
       challenge: 'a'.repeat(64),
     });
     const revises = hub.callsTo('POST', REVISE);
@@ -1018,7 +1018,7 @@ describe('pay by card from the ticket (M6-T05b)', () => {
     const { onSent } = renderEntry({ canPayByCard: true });
     fireEvent.keyDown(window, { key: 'F3' });
     fireEvent.click(tile(/Bread Sticks/));
-    await screen.findByText('Regular Bread Sticks');
+    await screen.findByText('Bread Sticks');
     fireEvent.click(screen.getByRole('button', { name: 'Send & pay by card' }));
     const sheet = await screen.findByRole('dialog', { name: 'Card payment' });
     expect(await within(sheet).findByText('Paid.')).toBeTruthy();
@@ -1039,7 +1039,7 @@ describe('pay by card from the ticket (M6-T05b)', () => {
     const { onSent } = renderEntry({ canPayByCard: true });
     fireEvent.keyDown(window, { key: 'F3' });
     fireEvent.click(tile(/Bread Sticks/));
-    await screen.findByText('Regular Bread Sticks');
+    await screen.findByText('Bread Sticks');
     hub.on('POST', `/v1/orders/${ORDER_ID}/submit`, DOWN);
     fireEvent.click(screen.getByRole('button', { name: 'Send & pay by card' }));
     await waitFor(() => {
@@ -1060,7 +1060,7 @@ describe('pay by card from the ticket (M6-T05b)', () => {
     const { onSent } = renderEntry({ canPayByCard: true });
     fireEvent.keyDown(window, { key: 'F3' });
     fireEvent.click(tile(/Bread Sticks/));
-    await screen.findByText('Regular Bread Sticks');
+    await screen.findByText('Bread Sticks');
     fireEvent.click(screen.getByRole('button', { name: 'Send & pay by card' }));
     await waitFor(() => {
       expect(onSent).toHaveBeenCalledTimes(1);

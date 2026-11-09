@@ -1,5 +1,5 @@
 import type { OrderSnapshot } from '@cassidys/contracts';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Button } from '@cassidys/ui';
 import type { LocalOrder } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
@@ -213,45 +213,36 @@ export function Ticket({
           {lines.length === 0 && draft === undefined && (
             <li className="pos-muted">Nothing on the ticket yet.</li>
           )}
-          {lines.map((line) => (
-            <li key={line.lineId}>
-              <button
-                type="button"
-                className="pos-ticket-line ui-target"
-                onClick={() => {
-                  onLine(line.lineId);
-                }}
-              >
-                <span className="pos-ticket-qty">{line.quantity} ×</span>
-                <span className="pos-ticket-name">
-                  {line.name}
-                  <Mods text={line.modifiers} />
-                </span>
-                <span className="pos-ticket-cents">
-                  {line.priced === undefined ? (
-                    <span aria-label="price pending">—</span>
-                  ) : (
-                    money(line.priced.extendedCents)
-                  )}
-                </span>
-              </button>
-            </li>
-          ))}
-          {draft !== undefined && (
-            <li className="pos-ticket-draft" aria-label={`Being added: ${draft.name}`}>
-              <span className="pos-ticket-qty">{draft.quantity} ×</span>
-              <span className="pos-ticket-name">
-                {draft.name}
-                <Mods text={draft.modifiers} />
-              </span>
-              <span className="pos-ticket-cents">
-                {draft.priced === undefined ? (
-                  <span aria-label="price pending">—</span>
-                ) : (
-                  money(draft.priced.extendedCents)
-                )}
-              </span>
-            </li>
+          {lines.map((line) =>
+            draft?.lineId === line.lineId ? (
+              <DraftRow key={line.lineId} draft={draft} verb="Being changed" />
+            ) : (
+              <li key={line.lineId}>
+                <button
+                  type="button"
+                  className="pos-ticket-line ui-target"
+                  onClick={() => {
+                    onLine(line.lineId);
+                  }}
+                >
+                  <span className="pos-ticket-qty">{line.quantity} ×</span>
+                  <span className="pos-ticket-name">
+                    {line.name}
+                    <Mods text={line.modifiers} />
+                  </span>
+                  <span className="pos-ticket-cents">
+                    {line.priced === undefined ? (
+                      <span aria-label="price pending">—</span>
+                    ) : (
+                      money(line.priced.extendedCents)
+                    )}
+                  </span>
+                </button>
+              </li>
+            ),
+          )}
+          {draft !== undefined && !lines.some((line) => line.lineId === draft.lineId) && (
+            <DraftRow draft={draft} verb="Being added" />
           )}
         </ol>
       </div>
@@ -373,6 +364,41 @@ export function Ticket({
 }
 
 /** A printed ticket lists each change on its own line under the item ("no onions", "extra cheese (left)"). */
+/** The pizza being built: a new one at the bottom, an edited one in its line's place. */
+function DraftRow({
+  draft,
+  verb,
+}: {
+  draft: TicketLineView;
+  verb: 'Being added' | 'Being changed';
+}) {
+  // Keep it in sight as it changes: on a long ticket it would sit below the fold.
+  const ref = useRef<HTMLLIElement>(null);
+  const shown = `${String(draft.quantity)} ${draft.name} ${draft.modifiers}`;
+  useEffect(() => {
+    const row = ref.current;
+    // jsdom has no scrollIntoView.
+    if (row !== null && typeof row.scrollIntoView === 'function')
+      row.scrollIntoView({ block: 'nearest' });
+  }, [shown]);
+  return (
+    <li ref={ref} className="pos-ticket-draft" aria-label={`${verb}: ${draft.name}`}>
+      <span className="pos-ticket-qty">{draft.quantity} ×</span>
+      <span className="pos-ticket-name">
+        {draft.name}
+        <Mods text={draft.modifiers} />
+      </span>
+      <span className="pos-ticket-cents">
+        {draft.priced === undefined ? (
+          <span aria-label="price pending">—</span>
+        ) : (
+          money(draft.priced.extendedCents)
+        )}
+      </span>
+    </li>
+  );
+}
+
 function Mods({ text }: { text: string }) {
   if (text === '') return null;
   return (
