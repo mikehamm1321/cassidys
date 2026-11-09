@@ -113,6 +113,21 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
+## Q-50 — Wall tickets for orders taken ahead: which orders, and how many copies? (open)
+
+Added 2026-11-09 (your request: an order taken in advance prints a ticket for the wall
+right away, with the day and time on top, and prints again on the day). Built and working.
+
+1. **Which orders?** Default now: **every** order taken for a later day prints a wall
+   ticket. If you only want them for big orders, tell me the size (e.g. 5 pizzas or more).
+2. **How many copies?** One per kitchen paper printer the order goes to. With one printer
+   that is one copy. If the shop has two paper printers, tell me which one should print the
+   wall copy.
+
+**Recommendation:** keep "every advance order" (small advance orders are rare and still
+worth seeing), and one copy on the main kitchen printer. (The wall ticket never prints the
+customer's name; please keep names and phone numbers out of order notes.)
+
 ## Q-49 — Longer PINs for the owner and managers? (answered 2026-11-09: 4 digits for now)
 
 **Answer (owner chat, 2026-11-09):** "4 digits for now." Kept: 4-digit PINs for everyone. Slow guessing is limited per terminal and alerted to the owner (M10-T01); revisit if the alert ever fires.

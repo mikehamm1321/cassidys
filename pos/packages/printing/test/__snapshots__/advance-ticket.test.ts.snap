@@ -1,0 +1,14 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`advance order ticket (for the wall) > leads with ADVANCE ORDER and the day and time, large, then how much to prepare 1`] = `
+"ADVANCE ORDER
+FRI NOV 13
+5:30 PM
+PICKUP #17
+MAKE LINE
+14 ITEMS
+10x LG PEPPERONI
+4x LG CHEESE
+ORDER NOTE: Birthday party
+Prints again on the day, at the first sign-in"
+`;

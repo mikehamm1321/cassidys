@@ -334,7 +334,7 @@ export interface RoutingRulesTable {
 }
 
 export interface ProductionTicketsTable {
-  purpose: Generated<'PRODUCTION' | 'SCHEDULED_PAPER'>;
+  purpose: Generated<'PRODUCTION' | 'SCHEDULED_PAPER' | 'ADVANCE_NOTICE'>;
   id: string;
   location_id: string;
   order_id: string;

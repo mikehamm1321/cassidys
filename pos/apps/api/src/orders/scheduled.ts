@@ -14,6 +14,11 @@ export function scheduledFireHandler(
     if (event.locationId !== locationId()) throw new Error('Unexpected scheduled command scope');
     const orders = service();
     if (!orders) throw new Error('Orders unavailable for scheduled fire');
+    if (event.eventType === 'order.advance_due') {
+      const { orderId } = z.object({ orderId: z.uuid() }).strict().parse(event.payload);
+      await orders.releaseAdvanceNotice(orderId);
+      return;
+    }
     if (event.eventType === 'order.paper_due') {
       const { orderId } = z.object({ orderId: z.uuid() }).strict().parse(event.payload);
       await orders.releaseScheduledPaper(orderId);

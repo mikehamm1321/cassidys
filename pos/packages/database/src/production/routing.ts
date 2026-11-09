@@ -40,12 +40,15 @@ function kitchenOrder(snapshot: OrderSnapshot, lineIds: ReadonlySet<string>): Ki
 }
 
 /** Called inside the locked order-revision transaction. No hardware I/O or pricing. */
+/** The wall ticket is taken down because the order moved or started, not cancelled. */
+export const ADVANCE_MOVED_REASON = 'Advance order moved or started';
+
 export async function routeProduction(
   trx: Transaction<Database>,
   write: OrderWrite,
   now: Date,
   idGen: IdGen,
-  purpose: 'PRODUCTION' | 'SCHEDULED_PAPER' = 'PRODUCTION',
+  purpose: 'PRODUCTION' | 'SCHEDULED_PAPER' | 'ADVANCE_NOTICE' = 'PRODUCTION',
   /** A live hub refuses to send food when no station is turned on (risk R-01). */
   requireStation = false,
 ): Promise<void> {
@@ -60,7 +63,9 @@ export async function routeProduction(
   // A manager has explicitly confirmed this retry's food is ready. Route changes
   // since its first departure must neither reject that decision nor make new food.
   if (write.events.length === 1 && write.events[0]?.type === 'OrderDeliveryRetryAuthorized') return;
-  const paper = purpose === 'SCHEDULED_PAPER';
+  // Morning paper and the advance wall ticket are paper only: never kitchen-screen work.
+  const paper = purpose !== 'PRODUCTION';
+  const advance = purpose === 'ADVANCE_NOTICE';
   const firing = write.events.some((e) => e.type === 'OrderFired');
   const cancelling = write.events.some(
     (e) => e.type === 'OrderCancelled' || e.type === 'OrderDeliveryCancelled',
@@ -196,7 +201,7 @@ export async function routeProduction(
     if (!cancelling && previous && stable(order) === stable(previous)) continue;
     const kind = cancelling ? 'CANCELLED' : previous ? 'MODIFIED' : 'ORIGINAL';
     const id = idGen.next(),
-      key = `${s.id}/${station.id}/${paper ? 'paper/' : ''}${s.revision}`;
+      key = `${s.id}/${station.id}/${advance ? 'advance/' : paper ? 'paper/' : ''}${s.revision}`;
     await trx
       .insertInto('production_tickets')
       .values({
@@ -276,6 +281,12 @@ export async function routeProduction(
         ...(s.promise ? { promisedAt: s.promise.promisedAt } : {}),
         ...(previous && !cancelling ? { previous } : {}),
         cancelled: cancelling,
+        ...(advance ? { advance: true } : {}),
+        ...(advance &&
+        cancelling &&
+        write.events.some((e) => e.type === 'OrderCancelled' && e.reason === ADVANCE_MOVED_REASON)
+          ? { wallMoved: true }
+          : {}),
       });
       await new PrintJobStore(trx).enqueue(
         {

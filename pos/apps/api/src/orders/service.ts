@@ -544,6 +544,10 @@ export class OrderService {
     return this.deps.store.openKitchenDay(this.deps.locationId, actor);
   }
 
+  releaseAdvanceNotice(orderId: string): Promise<void> {
+    return this.deps.store.releaseAdvanceNotice(this.deps.locationId, orderId);
+  }
+
   releaseScheduledPaper(orderId: string): Promise<void> {
     return this.deps.store.releaseScheduledPaper(this.deps.locationId, orderId);
   }

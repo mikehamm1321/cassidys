@@ -460,6 +460,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
       db
         .selectFrom('print_jobs as j')
         .innerJoin('production_tickets as t', 't.id', 'j.ticket_id')
+        .where('t.purpose', '!=', 'ADVANCE_NOTICE') // wall tickets: advance-ticket-pg.test.ts
         .selectAll('j')
         .where('t.order_id', '=', order.id)
         .orderBy('j.created_at')
@@ -603,6 +604,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
         await db
           .selectFrom('print_jobs as j')
           .innerJoin('production_tickets as t', 't.id', 'j.ticket_id')
+          .where('t.purpose', '!=', 'ADVANCE_NOTICE') // wall tickets: advance-ticket-pg.test.ts
           .select('j.id')
           .where('t.order_id', '=', id)
           .execute()
@@ -632,6 +634,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
     const doc = await db
       .selectFrom('print_jobs as j')
       .innerJoin('production_tickets as t', 't.id', 'j.ticket_id')
+      .where('t.purpose', '!=', 'ADVANCE_NOTICE') // wall tickets: advance-ticket-pg.test.ts
       .select('j.document')
       .where('t.order_id', '=', sunday.id)
       .executeTakeFirstOrThrow();
@@ -670,6 +673,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
     const paper = await db
       .selectFrom('print_jobs as j')
       .innerJoin('production_tickets as t', 't.id', 'j.ticket_id')
+      .where('t.purpose', '!=', 'ADVANCE_NOTICE') // wall tickets: advance-ticket-pg.test.ts
       .select('j.id')
       .where('t.order_id', '=', order.id)
       .execute();

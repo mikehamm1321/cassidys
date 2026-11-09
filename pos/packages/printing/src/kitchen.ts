@@ -16,6 +16,14 @@ export interface KitchenTicketOptions {
   previous?: KitchenOrder;
   cancelled?: boolean;
   reprintReason?: string;
+  /**
+   * Owner request 2026-11-09: the ticket printed when an order for a later day is taken, for
+   * the wall. Leads with the day and time; a change prints the whole order again (it replaces
+   * the wall copy); a cancellation says to take it down.
+   */
+  advance?: boolean;
+  /** With `advance` and `cancelled`: the order moved or started early, not cancelled. */
+  wallMoved?: boolean;
 }
 const portions: Record<Portion, string> = {
   WHOLE: 'WHOLE',
@@ -42,6 +50,7 @@ export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions
   validateColumns(options.columns);
   if (!Number.isSafeInteger(order.displayNumber) || order.displayNumber < 1)
     throw new RangeError('A submitted order number is required');
+  if (options.advance === true) return advanceTicket(order, options);
   if (options.reprintReason !== undefined && !printable(options.reprintReason))
     throw new Error('Reprint reason is required');
   const doc: TicketDocument = {
@@ -151,5 +160,71 @@ export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions
   const note = order.fulfillment.note;
   if (oldNote && oldNote !== note) critical(`REMOVE ORDER NOTE: ${oldNote}`);
   if (note && note !== oldNote) critical(`${previous ? 'ADD ' : ''}ORDER NOTE: ${note}`);
+  return doc;
+}
+
+/** The wall ticket for an order taken ahead of time (see KitchenTicketOptions.advance). */
+function advanceTicket(order: KitchenOrder, options: KitchenTicketOptions): TicketDocument {
+  const at = order.fulfillment.scheduledAt;
+  if (at === undefined) throw new Error('An advance ticket needs a scheduled time');
+  const when = new Date(at);
+  if (!Number.isFinite(when.getTime())) throw new Error('Invalid ticket time');
+  const doc: TicketDocument = {
+    version: 1,
+    columns: options.columns,
+    lines: [],
+    feedLines: 4,
+    cut: 'partial',
+  };
+  const add = (text: string, bold = false, invert = false) => {
+    appendText(doc, text, { bold, invert });
+  };
+  const big = (text: string) => {
+    appendText(doc, text, { bold: true, scale: 2 });
+  };
+  const part = (format: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { timeZone: options.timeZone, ...format })
+      .format(when)
+      .toUpperCase();
+  // Nothing left for this station after a change: the wall copy here comes down too.
+  const empty = !options.cancelled && order.lines.length === 0;
+  const down = options.cancelled === true || empty;
+  add('ADVANCE ORDER', true, true);
+  if (options.cancelled && options.wallMoved)
+    add('TAKE IT OFF THE WALL: ORDER MOVED OR STARTED', true, true);
+  else if (options.cancelled) add('CANCELLED: TAKE IT OFF THE WALL', true, true);
+  else if (empty) add('TAKE IT DOWN: NO ITEMS FOR THIS STATION', true, true);
+  else if (options.previous) add('CHANGED: REPLACE THE TICKET ON THE WALL', true, true);
+  big(`${part({ weekday: 'short' })} ${part({ month: 'short' })} ${part({ day: 'numeric' })}`);
+  big(part({ hour: 'numeric', minute: '2-digit', hour12: true }));
+  const table =
+    order.fulfillment.type === 'DINE_IN' && order.fulfillment.tableNumber
+      ? ` T${order.fulfillment.tableNumber}`
+      : '';
+  add(`${labels[order.fulfillment.type]}${table} #${String(order.displayNumber)}`, true);
+  add(options.station, true);
+  const items = order.lines.reduce((n, l) => n + l.quantity, 0);
+  add(`${String(items)} ITEMS`, true);
+  // The whole order, never a list of edits: this copy replaces the one on the wall.
+  for (const line of order.lines) {
+    if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 99)
+      throw new RangeError('Invalid kitchen quantity');
+    add(`${String(line.quantity)}x ${line.kitchen.name}`, true);
+    for (const m of [...line.kitchen.modifiers].sort(
+      (a, b) => portionOrder.indexOf(a.portion) - portionOrder.indexOf(b.portion),
+    ))
+      appendText(
+        doc,
+        `${portions[m.portion]}: ${m.label}`,
+        { bold: m.action === 'REMOVE', invert: m.action === 'REMOVE' },
+        '  ',
+      );
+    if (line.kitchen.note)
+      appendText(doc, `NOTE: ${line.kitchen.note}`, { bold: true, invert: true }, '  ');
+  }
+  for (const c of order.complimentary)
+    if (!c.declined && c.quantity > 0) add(`${String(c.quantity)}x ${c.label} (FREE)`, true);
+  if (order.fulfillment.note) add(`ORDER NOTE: ${order.fulfillment.note}`, true, true);
+  if (!down) add('Prints again on the day, at the first sign-in');
   return doc;
 }

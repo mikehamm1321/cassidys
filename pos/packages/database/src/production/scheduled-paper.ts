@@ -3,8 +3,9 @@ import { localDateTime, type Clock, type IdGen } from '@cassidys/domain';
 import type { Transaction } from 'kysely';
 import type { Db } from '../db';
 import type { Database } from '../schema';
+import type { OrderWrite } from '../orders/store';
 import { OutboxQueue } from '../outbox/queue';
-import { routeProduction } from './routing';
+import { ADVANCE_MOVED_REASON, routeProduction } from './routing';
 
 export async function enqueueScheduledPaper(
   trx: Transaction<Database>,
@@ -153,4 +154,127 @@ export class ScheduledPaperStore {
       );
     });
   }
+}
+
+/**
+ * Owner request 2026-11-09: queue the wall ticket for an order taken for a later day (and
+ * its corrections). Cheap filter here; the release decides on the locked latest revision.
+ */
+export async function enqueueAdvanceNotice(
+  trx: Transaction<Database>,
+  snapshot: OrderSnapshot,
+  now: Date,
+  ids: IdGen,
+): Promise<void> {
+  if (snapshot.fulfillmentStatus === 'DRAFT') return;
+  if (!snapshot.fulfillment.scheduledAt) {
+    // No longer scheduled: only an order with a wall copy up needs a step (to take it down).
+    const wall = await trx
+      .selectFrom('production_tickets')
+      .select('id')
+      .where('order_id', '=', snapshot.id)
+      .where('purpose', '=', 'ADVANCE_NOTICE')
+      .limit(1)
+      .executeTakeFirst();
+    if (!wall) return;
+  }
+  await OutboxQueue.enqueue(trx, {
+    id: ids.next(),
+    locationId: snapshot.locationId,
+    topic: `schedule.${snapshot.locationId}`,
+    eventType: 'order.advance_due',
+    payload: { orderId: snapshot.id },
+    availableAt: now,
+  });
+}
+
+/**
+ * Print, correct or take down the wall ticket, on the order's latest locked revision. The
+ * order is "ahead" while it is accepted and scheduled for a shop-calendar day after today.
+ * - Ahead: the first wall ticket prints (even if the order had a day-of ticket for an earlier
+ *   day: it was moved to a later one); a change to its food, time or note prints the whole
+ *   order again; price-only changes print nothing.
+ * - No longer ahead before its day (moved to now or to today, started early, cancelled):
+ *   a ticket says to take the wall copy down, once.
+ * - On its day: nothing more (the day-of ticket replaces the wall copy).
+ */
+export async function releaseAdvanceNotice(
+  db: Db,
+  clock: Clock,
+  ids: IdGen,
+  locationId: string,
+  orderId: string,
+): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    const row = await trx
+      .selectFrom('orders as o')
+      .innerJoin('order_revisions as r', (join) =>
+        join.onRef('r.order_id', '=', 'o.id').onRef('r.revision', '=', 'o.revision'),
+      )
+      .select('r.snapshot')
+      .where('o.id', '=', orderId)
+      .where('o.location_id', '=', locationId)
+      .forUpdate('o')
+      .executeTakeFirst();
+    if (!row) return;
+    const snapshot = OrderSnapshotSchema.parse(row.snapshot);
+    const now = clock.now();
+    const location = await trx
+      .selectFrom('locations')
+      .select('timezone')
+      .where('id', '=', locationId)
+      .executeTakeFirstOrThrow();
+    const today = localDateTime(now, location.timezone).date;
+    const dayOf = (iso: string | undefined) =>
+      iso === undefined ? undefined : localDateTime(new Date(iso), location.timezone).date;
+    const orderDay = dayOf(snapshot.fulfillment.scheduledAt);
+    const ahead =
+      snapshot.fulfillmentStatus === 'ACCEPTED' && orderDay !== undefined && orderDay > today;
+    // The wall copy as it stands: the latest wall ticket and the day it promised.
+    const wall = await trx
+      .selectFrom('production_tickets')
+      .select(['kind', 'order_revision'])
+      .where('order_id', '=', orderId)
+      .where('purpose', '=', 'ADVANCE_NOTICE')
+      .orderBy('order_revision', 'desc')
+      .executeTakeFirst();
+    let wallDay: string | undefined;
+    if (wall !== undefined && wall.kind !== 'CANCELLED') {
+      const printed = await trx
+        .selectFrom('order_revisions')
+        .select('snapshot')
+        .where('order_id', '=', orderId)
+        .where('revision', '=', wall.order_revision)
+        .executeTakeFirstOrThrow();
+      wallDay = dayOf(OrderSnapshotSchema.parse(printed.snapshot).fulfillment.scheduledAt);
+    }
+    const route = (events: OrderWrite['events']) =>
+      routeProduction(
+        trx,
+        {
+          snapshot,
+          events,
+          actor: { deviceId: 'hub-scheduler', employeeId: null },
+          occurredAt: now,
+        },
+        now,
+        ids,
+        'ADVANCE_NOTICE',
+      );
+    if (!ahead) {
+      // A wall copy promising a day that has not come yet is now wrong: take it down.
+      if (wallDay !== undefined && wallDay > today)
+        await route([
+          {
+            type: 'OrderCancelled',
+            reason:
+              snapshot.fulfillmentStatus === 'CANCELLED'
+                ? 'Advance order cancelled'
+                : ADVANCE_MOVED_REASON,
+          },
+        ]);
+      return;
+    }
+    await route([]);
+  });
 }

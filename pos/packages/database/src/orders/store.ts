@@ -16,7 +16,12 @@ import type { Db } from '../db';
 import { OutboxQueue } from '../outbox/queue';
 import type { Database } from '../schema';
 import { routeProduction } from '../production/routing';
-import { ScheduledPaperStore, enqueueScheduledPaper } from '../production/scheduled-paper';
+import {
+  ScheduledPaperStore,
+  enqueueAdvanceNotice,
+  enqueueScheduledPaper,
+  releaseAdvanceNotice,
+} from '../production/scheduled-paper';
 
 export class OrderNotFoundError extends Error {
   override readonly name = 'OrderNotFoundError';
@@ -460,9 +465,10 @@ export class OrderStore {
     const paperFailures = rows.length
       ? await this.db
           .selectFrom('outbox_events')
-          .select(['payload', 'dead_at'])
+          .select(['payload', 'dead_at', 'event_type'])
           .where('location_id', '=', locationId)
-          .where('event_type', '=', 'order.paper_due')
+          // The wall ticket's failures show here too (owner request 2026-11-09).
+          .where('event_type', 'in', ['order.paper_due', 'order.advance_due'])
           .where('published_at', 'is', null)
           .where('last_error', 'is not', null)
           .where(
@@ -472,12 +478,16 @@ export class OrderStore {
           )
           .execute()
       : [];
-    const paperIssue = new Map(
-      paperFailures.map((job) => [
+    const paperIssue = new Map<string, string>();
+    // The day-of ticket's problem wins when both fail: it is the one the kitchen cooks from.
+    for (const job of [
+      ...paperFailures.filter((j) => j.event_type !== 'order.paper_due'),
+      ...paperFailures.filter((j) => j.event_type === 'order.paper_due'),
+    ])
+      paperIssue.set(
         (job.payload as { orderId: string }).orderId,
-        job.dead_at ? 'Morning paper release needs attention' : 'Morning paper release retrying',
-      ]),
-    );
+        `${job.event_type === 'order.paper_due' ? 'Morning paper release' : 'Wall ticket'} ${job.dead_at ? 'needs attention' : 'retrying'}`,
+      );
     const ids = rows
       .filter((r) => r.scheduled_at && r.fulfillment_status === 'ACCEPTED')
       .map((r) => r.id);
@@ -565,6 +575,11 @@ export class OrderStore {
       .where('request_key', '=', requestKey)
       .executeTakeFirst();
     return row !== undefined;
+  }
+
+  /** The wall ticket for an order taken for a later day (owner request 2026-11-09). */
+  releaseAdvanceNotice(locationId: string, orderId: string): Promise<void> {
+    return releaseAdvanceNotice(this.db, this.clock, this.idGen, locationId, orderId);
   }
 
   releaseScheduledPaper(locationId: string, orderId: string): Promise<void> {
@@ -658,6 +673,7 @@ export class OrderStore {
     );
     await this.enqueueScheduled(trx, snapshot);
     await enqueueScheduledPaper(trx, snapshot, now, this.idGen);
+    await enqueueAdvanceNotice(trx, snapshot, now, this.idGen);
     await OutboxQueue.enqueue(trx, {
       id: this.idGen.next(),
       locationId: snapshot.locationId,

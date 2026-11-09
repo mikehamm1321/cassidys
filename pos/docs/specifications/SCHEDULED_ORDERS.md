@@ -15,6 +15,39 @@ development**, pending the owner's actual timing policy. The value is stored in
 each queued command; changing configuration does not silently retime existing
 commands. Editing a scheduled order queues a command for its new revision.
 
+## Advance tickets for the wall (owner request 2026-11-09)
+
+An order taken for a later day prints a **wall ticket** the moment it is sent, so the shop
+knows ahead and can prepare extra dough and help; the day-of ticket above still prints that
+morning. The wall ticket:
+
+- leads with **ADVANCE ORDER** and the day and time in large type (`FRI NOV 13`, `5:30 PM`,
+  shop time), then the order number, the station, the number of items, every item and the
+  order note, and "Prints again on the day, at the first sign-in". No customer name (it
+  hangs on a wall; a free-text note can still carry one, so staff keep names out of notes);
+- goes to the paper stations the order routes to (`production_tickets.purpose =
+  ADVANCE_NOTICE`), never to kitchen screens, kitchen counts or bumpable work;
+- is corrected until the day: a change to the food, time or note prints the whole order
+  again under **CHANGED: REPLACE THE TICKET ON THE WALL**; a price-only change prints nothing;
+  a change that leaves nothing for a station prints **TAKE IT DOWN: NO ITEMS FOR THIS
+  STATION** there;
+- is taken down when the order stops being for a later day before that day: cancelled
+  (**CANCELLED: TAKE IT OFF THE WALL**), or moved to now, moved to today, or started early by
+  staff (**TAKE IT OFF THE WALL: ORDER MOVED OR STARTED**);
+- on the day, nothing more prints for the wall: the day-of ticket replaces it.
+
+An order for later today gets no wall ticket (its day-of ticket prints at once); an order for
+today moved to a later day gets its wall ticket then. Known limits, recorded: such an order's
+day-of ticket does not print again on its new day (the older rule: a reschedule prints a
+correction, not another original); days are shop calendar days, as for the day-of ticket
+(Q-33), not business days; a restore can print a wall ticket twice (harmless). A wall ticket
+that cannot print shows as "Wall ticket retrying" on the Scheduled board. Delivery is
+the same durable path as the day-of paper (`order.advance_due` commands through the outbox,
+latest locked revision, one original per station, reprints only through the print manager).
+Which orders get one (all, or only large ones) and how many copies print with several paper
+stations are Q-50. Evidence: `apps/api/test/advance-ticket-pg.test.ts`,
+`packages/printing/test/advance-ticket.test.ts`.
+
 ## Durable behavior
 
 - A scheduled time that has already passed (more than a minute ago) is refused when
