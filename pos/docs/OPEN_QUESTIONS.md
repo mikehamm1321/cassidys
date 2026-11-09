@@ -113,7 +113,30 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
-## Q-47 — Order numbers after restoring the database (open; M10-T05e)
+## Q-48 — How should hub alerts reach your phone? (open; M10-T07)
+
+Added 2026-11-09. The hub now checks itself every minute: is it answering, can it reach its
+database, are kitchen and screen updates flowing, are orders reaching the kitchen, is the
+disk filling up, are backups running. Each problem is written to a log on the hub. To get
+it on your phone, pick one:
+
+1. **The ntfy app (recommended):** free, no account. Install "ntfy" on your phone and
+   subscribe to a private topic name I give you; alerts arrive as notifications (urgent
+   ones can ring through Do Not Disturb). Works today: it is built and tested.
+2. **Email:** needs an email account for the hub to send from (e.g. a Gmail app password).
+3. **Text message (SMS):** needs a paid service such as Twilio (about $1 a month plus about a
+   cent per text) and an account in your name (H-SPEND).
+
+**Also worth deciding:** if the whole hub PC loses power, nothing on it can send an alert.
+A free outside "heartbeat" service (e.g. healthchecks.io) can text or email you when the
+hub stops checking in. It needs a free account in your name.
+
+**Default now:** alerts go to the hub's log only, and the shop's terminals show the kitchen
+and printer problems as before.
+
+## Q-47 — Order numbers after restoring the database (answered 2026-11-09: keep the default)
+
+**Answer (owner chat, 2026-11-09):** after the example (next order #142, then #143 and up; #45–#141 skipped that day only; the next business day starts at #1), "do whatever is developer standard". Kept: a jump of 100, or 5 per minute the backup is old if more.
 
 Added 2026-11-09. If the hub ever has to be restored from a backup, the backup can be up
 to 5 minutes old, so a few orders taken just before the failure are gone from the system

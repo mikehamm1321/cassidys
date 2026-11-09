@@ -1,0 +1,193 @@
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { CheckResult } from '@cassidys/domain';
+import { backupCheck, diskCheck, hubCheck } from '../src/monitor/checks';
+import { LogNotifier, NtfyNotifier } from '../src/monitor/notify';
+import { runMonitor, sendTestAlert } from '../src/monitor/run';
+
+/**
+ * M10-T07 "alert test fires": the monitor, a fake hub and a fake phone service (ntfy) on
+ * this machine. Nothing leaves the PC.
+ */
+interface Received {
+  headers: IncomingHttpHeaders;
+  body: string;
+}
+
+async function listen(handler: Parameters<typeof createServer>[1]): Promise<{
+  server: Server;
+  url: string;
+}> {
+  const server = createServer(handler);
+  await new Promise<void>((done) => {
+    server.listen(0, '127.0.0.1', () => {
+      done();
+    });
+  });
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('no port');
+  return { server, url: `http://127.0.0.1:${String(address.port)}` };
+}
+const close = (server: Server) =>
+  new Promise<void>((done) => {
+    server.close(() => {
+      done();
+    });
+  });
+
+describe('hub monitor (M10-T07)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cassidys-monitor-'));
+  const stateFile = join(dir, 'state.json');
+  const logFile = join(dir, 'alerts.jsonl');
+  const phone: Received[] = [];
+  let phoneUp = true;
+  let ntfy: { server: Server; url: string };
+  let hub: { server: Server; url: string };
+  let hubDatabase = 'ok';
+
+  beforeAll(async () => {
+    ntfy = await listen((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        if (!phoneUp) {
+          res.statusCode = 503;
+          res.end();
+          return;
+        }
+        phone.push({ headers: req.headers, body: Buffer.concat(chunks).toString('utf8') });
+        res.end('{}');
+      });
+    });
+    hub = await listen((req, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ status: 'ok', checks: { database: hubDatabase } }));
+    });
+  });
+  afterAll(async () => {
+    await close(ntfy.server);
+    await close(hub.server);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const notifiers = () => [new LogNotifier(logFile), new NtfyNotifier(`${ntfy.url}/cassidys-test`)];
+  let minute = 0;
+  const tick = (collect: () => Promise<CheckResult[]>) =>
+    runMonitor({
+      collect,
+      notifiers: notifiers(),
+      stateFile,
+      now: new Date(Date.UTC(2026, 10, 9, 19, minute++)),
+    });
+
+  it('tells the phone when the hub stops answering (on the second run), and when it is back', async () => {
+    const down = 'http://127.0.0.1:1'; // nothing listens there
+    expect((await tick(async () => [await hubCheck(down, { timeoutMs: 1000 })])).sent).toEqual([]);
+    expect(phone).toHaveLength(0);
+    const second = await tick(async () => [await hubCheck(down, { timeoutMs: 1000 })]);
+    expect(second.sent.map((s) => s.kind)).toEqual(['FIRING']);
+    expect(phone).toHaveLength(1);
+    expect(phone[0]?.headers['title']).toBe("Cassidy's POS: Problem");
+    expect(phone[0]?.headers['priority']).toBe('urgent');
+    expect(phone[0]?.body).toMatch(/^The hub does not answer: terminals cannot send orders/);
+
+    await tick(async () => [await hubCheck(hub.url)]);
+    expect(phone).toHaveLength(2);
+    expect(phone[1]?.headers['title']).toBe("Cassidy's POS: Fixed");
+    expect(phone[1]?.body).toBe('The hub is answering');
+
+    const logged = readFileSync(logFile, 'utf8').trim().split('\n');
+    expect(logged.map((l) => (JSON.parse(l) as { kind: string }).kind)).toEqual([
+      'FIRING',
+      'RESOLVED',
+    ]);
+  });
+
+  it('says when the hub runs but cannot reach its database', async () => {
+    hubDatabase = 'down';
+    try {
+      const result = await hubCheck(hub.url);
+      expect(result.severity).toBe('critical');
+      expect(result.summary).toMatch(/cannot reach its database/);
+    } finally {
+      hubDatabase = 'ok';
+    }
+  });
+
+  it('sends an alert the phone missed again on the next run (no internet at the time)', async () => {
+    phone.length = 0;
+    const bad = (): Promise<CheckResult[]> =>
+      Promise.resolve([{ id: 'disk', severity: 'critical', summary: 'Disk nearly full' }]);
+    phoneUp = false;
+    await tick(bad);
+    const missed = await tick(bad);
+    expect(missed.sent.map((s) => s.kind)).toEqual(['FIRING']);
+    expect(missed.failures).toEqual([{ notifier: 'ntfy', error: 'ntfy answered 503' }]);
+    phoneUp = true;
+    const retried = await tick(bad);
+    expect(retried.sent.map((s) => s.kind)).toEqual(['FIRING']);
+    expect(phone.map((p) => p.body)).toEqual(['Disk nearly full']);
+    expect((await tick(bad)).sent).toEqual([]); // told once, not every minute
+    await tick(() =>
+      Promise.resolve([{ id: 'disk', severity: 'ok', summary: 'Disk space is fine' } as const]),
+    );
+  });
+
+  it('a test alert reaches every channel', async () => {
+    phone.length = 0;
+    expect(await sendTestAlert(notifiers(), new Date())).toEqual([]);
+    expect(phone[0]?.headers['title']).toBe("Cassidy's POS: Test alert");
+    expect(phone[0]?.body).toMatch(/hub alerts reach this phone/);
+  });
+
+  it('watches free disk space: warning under 10% or 5 GB, critical under 5% or 2 GB', () => {
+    const gib = 1024 ** 3;
+    const disk = (freeGib: number, totalGib: number) => () => ({
+      bsize: 4096,
+      blocks: (totalGib * gib) / 4096,
+      bavail: (freeGib * gib) / 4096,
+    });
+    expect(diskCheck(['C:\\'], disk(100, 256)).severity).toBe('ok');
+    expect(diskCheck(['C:\\'], disk(20, 256)).severity).toBe('warning'); // 7.8%
+    expect(diskCheck(['C:\\'], disk(4, 40)).severity).toBe('warning'); // 10% but under 5 GB
+    const low = diskCheck(['C:\\'], disk(10, 256));
+    expect(low.severity).toBe('critical'); // 3.9%
+    expect(low.summary).toMatch(/^Only 10\.0 GB \(4%\) free on C:\\/);
+    expect(
+      diskCheck(['C:\\'], () => {
+        throw new Error('no such drive');
+      }).severity,
+    ).toBe('warning');
+  });
+
+  it('says when backups have stopped, ignoring a dump still being written', () => {
+    const backups = mkdtempSync(join(tmpdir(), 'cassidys-monitor-backups-'));
+    try {
+      const now = new Date();
+      expect(backupCheck(backups, 'cassidys', now)).toMatchObject({
+        severity: 'critical',
+        summary: 'There is no backup of the hub database',
+      });
+      const dump = (name: string, minutesOld: number, finished: boolean) => {
+        const file = join(backups, name);
+        writeFileSync(file, 'PGDMP');
+        if (finished) writeFileSync(`${file}.sha256`, 'x');
+        const at = new Date(now.getTime() - minutesOld * 60_000);
+        utimesSync(file, at, at);
+      };
+      dump('cassidys_old.dump', 25, true);
+      dump('cassidys_new.dump', 0, false); // no checksum yet: not finished
+      const stale = backupCheck(backups, 'cassidys', now);
+      expect(stale.severity).toBe('critical');
+      expect(stale.summary).toMatch(/^The newest backup is 25 minutes old: backups have stopped/);
+      dump('cassidys_fresh.dump', 4, true);
+      expect(backupCheck(backups, 'cassidys', now).severity).toBe('ok');
+      expect(backupCheck(join(backups, 'missing'), 'cassidys', now).severity).toBe('critical');
+    } finally {
+      rmSync(backups, { recursive: true, force: true });
+    }
+  });
+});

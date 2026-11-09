@@ -1,0 +1,89 @@
+/**
+ * M10-T07 hub monitor: one run, started every minute by Task Scheduler on the hub
+ * (scripts/backup/install-schedule.ps1), outside the hub process so it can say when the hub
+ * stops. `--test-alert` sends a test through every channel.
+ *   pnpm hub:monitor [-- --test-alert]
+ * Settings (environment, the hub's .env):
+ *   DATABASE_URL           the hub database (required)
+ *   HUB_URL                default http://127.0.0.1:4000
+ *   MONITOR_NTFY_URL       the owner's phone (ntfy topic URL; Q-48); unset = log only
+ *   MONITOR_BACKUP_DIR     check backups are fresh; default backups/ on the hub (NODE_ENV=production),
+ *                          skipped elsewhere unless set
+ *   MONITOR_DISK_PATHS     comma-separated folders on the drives to watch; default this folder
+ *   MONITOR_STATE_FILE     default ../../logs/monitor-state.json
+ *   MONITOR_ALERT_LOG      default ../../logs/alerts.jsonl
+ */
+import { resolve } from 'node:path';
+import { createDb, databaseChecks, ping } from '@cassidys/database';
+import { systemClock, systemIdGen, type CheckResult } from '@cassidys/domain';
+import { backupCheck, diskCheck, hubCheck } from './monitor/checks';
+import { LogNotifier, NtfyNotifier, type Notifier } from './monitor/notify';
+import { runMonitor, sendTestAlert } from './monitor/run';
+
+const env = process.env;
+const databaseUrl = env['DATABASE_URL'];
+if (databaseUrl === undefined || databaseUrl === '') {
+  console.error('monitor: DATABASE_URL is required');
+  process.exit(78);
+}
+const root = resolve(import.meta.dirname, '../../..');
+const notifiers: Notifier[] = [
+  new LogNotifier(env['MONITOR_ALERT_LOG'] ?? resolve(root, 'logs/alerts.jsonl')),
+];
+if (env['MONITOR_NTFY_URL']) notifiers.push(new NtfyNotifier(env['MONITOR_NTFY_URL']));
+
+if (process.argv.includes('--test-alert')) {
+  const failures = await sendTestAlert(notifiers, systemClock.now());
+  for (const f of failures)
+    console.error(`monitor: test alert via ${f.notifier} failed: ${f.error}`);
+  console.log(
+    `monitor: test alert sent via ${notifiers.map((n) => n.name).join(', ')}${env['MONITOR_NTFY_URL'] ? '' : ' (no phone channel set: MONITOR_NTFY_URL)'}`,
+  );
+  process.exit(failures.length === 0 ? 0 : 1);
+}
+
+const db = createDb({ connectionString: databaseUrl, max: 2, applicationName: 'cassidys-monitor' });
+const database = new URL(databaseUrl).pathname.replace(/^\//, '');
+try {
+  const run = await runMonitor({
+    now: systemClock.now(),
+    stateFile: env['MONITOR_STATE_FILE'] ?? resolve(root, 'logs/monitor-state.json'),
+    notifiers,
+    collect: async () => {
+      const results: CheckResult[] = [await hubCheck(env['HUB_URL'] ?? 'http://127.0.0.1:4000')];
+      try {
+        await ping(db);
+        results.push({ id: 'database', severity: 'ok', summary: 'The database is answering' });
+        results.push(
+          ...(await databaseChecks(db, systemClock, systemIdGen, {
+            requireKitchenStation: env['NODE_ENV'] === 'production',
+            scheduleLeadMinutes: Number(env['SCHEDULE_PREP_LEAD_MINUTES'] ?? 15),
+          })),
+        );
+      } catch {
+        // The database checks did not run: their alerts stay as they were.
+        results.push({
+          id: 'database',
+          severity: 'critical',
+          summary:
+            'The hub database does not answer: the shop cannot take orders. Restart the hub PC.',
+        });
+      }
+      results.push(
+        diskCheck((env['MONITOR_DISK_PATHS'] ?? process.cwd()).split(',').map((p) => p.trim())),
+      );
+      const backups =
+        env['MONITOR_BACKUP_DIR'] ??
+        (env['NODE_ENV'] === 'production' ? resolve(root, 'backups') : undefined);
+      if (backups) results.push(backupCheck(backups, database, systemClock.now()));
+      return results;
+    },
+  });
+  for (const f of run.failures) console.error(`monitor: ${f.notifier} failed: ${f.error}`);
+  const bad = run.checks.filter((c) => c.severity !== 'ok');
+  console.log(
+    `monitor: ${String(run.checks.length)} checks, ${String(bad.length)} not ok${bad.length ? ` (${bad.map((c) => c.id).join(', ')})` : ''}; ${String(run.sent.length)} alert(s) sent`,
+  );
+} finally {
+  await db.destroy();
+}

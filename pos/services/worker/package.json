@@ -16,7 +16,8 @@
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
-    "start": "tsx --env-file-if-exists=../../.env src/main.ts"
+    "start": "tsx --env-file-if-exists=../../.env src/main.ts",
+    "monitor": "tsx --env-file-if-exists=../../.env src/monitor-main.ts"
   },
   "dependencies": {
     "@cassidys/database": "workspace:*",

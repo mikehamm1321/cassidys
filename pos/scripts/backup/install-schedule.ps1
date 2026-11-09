@@ -12,6 +12,7 @@
 #   CassidysPOS Backup check  every 5 minutes (+2)   exit 1 when backups stopped or a dump is damaged
 #   CassidysPOS Restore drill nightly 03:30          restore the newest dump to a scratch DB, check, time
 #   CassidysPOS Offsite copy  nightly 03:45          seal the newest dump (AES-256-GCM) into -OffsiteDir
+#   CassidysPOS Monitor       every minute           hub, database, queue, kitchen, disk, backups -> alerts (M10-T07)
 # The off-site copy is installed only when -OffsiteDir and -KeyFile are given: the
 # destination is the owner's choice (Q-19, H-SPEND).
 param(
@@ -30,8 +31,8 @@ function Restrict([string]$Path) {
 }
 Restrict $backups
 
-function Register-HubTask([string]$Name, [string]$Arguments, $Trigger) {
-  $action = New-ScheduledTaskAction -Execute "`"$node`"" -Argument $Arguments -WorkingDirectory $Repo
+function Register-HubTask([string]$Name, [string]$Arguments, $Trigger, [string]$Folder = $Repo) {
+  $action = New-ScheduledTaskAction -Execute "`"$node`"" -Argument $Arguments -WorkingDirectory $Folder
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
   Register-ScheduledTask -TaskName $Name -Action $action -Trigger $Trigger -Settings $settings `
@@ -46,6 +47,11 @@ $env = '--env-file-if-exists=.env'
 Register-HubTask 'CassidysPOS Backup' "$env scripts\backup\backup.mjs --keep 288" $every5
 Register-HubTask 'CassidysPOS Backup check' "$env scripts\backup\status.mjs" $every5Later
 Register-HubTask 'CassidysPOS Restore drill' "$env scripts\backup\drill.mjs" (New-ScheduledTaskTrigger -Daily -At '03:30')
+# M10-T07: the monitor runs outside the hub process, so it can say when the hub stops. It
+# watches backups\ too (NODE_ENV=production); the phone channel is MONITOR_NTFY_URL in the
+# hub's .env (Q-48).
+$every1 = New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (New-TimeSpan -Minutes 1)
+Register-HubTask 'CassidysPOS Monitor' "--env-file-if-exists=..\..\.env --import tsx src\monitor-main.ts" $every1 (Join-Path $Repo 'services\worker')
 
 if ($OffsiteDir -and $KeyFile) {
   if (-not (Test-Path $KeyFile)) { throw "Key file $KeyFile not found: create it with seal.mjs --new-key first" }

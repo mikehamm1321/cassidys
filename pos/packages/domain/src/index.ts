@@ -20,3 +20,4 @@ export * from './labor/rules';
 export * from './labor/cost';
 export * from './reports/profitplus';
 export * from './reports/journal';
+export * from './monitoring/alerts';

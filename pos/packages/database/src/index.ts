@@ -45,3 +45,4 @@ export * from './staff/pay-rates';
 export * from './reports/profitplus';
 export * from './reports/journal';
 export * from './restore/after-restore';
+export * from './monitoring/checks';
