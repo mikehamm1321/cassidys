@@ -1,0 +1,55 @@
+# Time clock (M9-T08)
+
+Staff clock in and out on a terminal with their PIN, and take meal and rest breaks. A
+manager or the owner sees everyone's hours with flags, fixes a wrong punch with a reason,
+and exports payroll. Q-25 is open; the defaults below follow California rules and must be
+confirmed with the owner and the payroll provider.
+
+| Slice | What | Status |
+|---|---|---|
+| M9-T08a | Rules: worked time, overtime, seventh day, meal checks (`packages/domain/src/labor/rules.ts`) | done |
+| M9-T08b | Shifts and breaks on the hub; punch with a PIN | in progress |
+| M9-T08c | Manager view, edits with a reason (audited), payroll CSV | next |
+| M9-T08d | POS: clock in/out and breaks from the sign-in screen | next |
+
+## Rules (defaults)
+
+- **Workday:** the shop's business day, 4 AM to 4 AM, so a closing shift stays on one
+  day. A shift that crosses 4 AM is split there.
+- **Workweek:** seven workdays from Sunday 4 AM.
+- **Daily:** over 8 hours worked in a workday is overtime; over 12 is double time.
+- **Weekly:** regular hours past 40 in the workweek become overtime. Daily overtime is
+  not counted again.
+- **Seventh day:** working all seven workdays of a workweek makes the seventh day's
+  first 8 hours overtime and the rest double time.
+- **Meal periods:** unpaid. The first must start by the end of the fifth hour of work
+  and last at least 30 minutes; a work period of 6 hours or less may waive it with a
+  signed waiver. Over 10 hours needs a second meal by the end of the tenth hour (also
+  30 minutes), waivable up to 12 hours if the first was taken. Meals are checked over
+  the **whole workday**: clocking out for lunch counts as the meal, and a meal punched in
+  two pieces is one meal. Times are exact: a 29½-minute meal is short.
+- **Rest breaks:** paid, so they count as work. They are **not checked** (10 minutes per 4
+  hours is rarely punched); "no flags" does not mean rest breaks were given.
+
+Flags tell the manager and the payroll provider what to look at; they are not a pay
+calculation. A missed, late or short meal usually means a premium of one hour's pay
+(Labor Code §226.7), and the flag says so. Minutes are rounded once per workday.
+
+A summary over a range that cuts a workweek is flagged **PARTIAL_WEEK**, because its
+weekly overtime and seventh day may be missing. Reports ask for whole workweeks.
+
+## Review
+
+An independent review of the rules (2026-11-09) found six defects, all fixed with tests:
+1. A meal never ended on a closed shift made the summary fail.
+2. Meals were checked per shift, so clocking out for lunch hid a missed or late meal.
+3. Rounding hid short and late meals.
+4. Per-shift rounding drifted totals.
+5. A meal punched in two pieces counted as the second meal, and the second meal's
+   length was not checked.
+6. Partial workweeks were silently undercounted.
+
+Twelve planted bugs are all caught by `packages/domain/test/labor.test.ts`.
+
+Not modelled: on-duty paid meals, split-shift premiums, reporting-time pay, and
+rest-break checks.

@@ -23,7 +23,7 @@ import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 const base = testDatabaseBaseUrl();
 describe.skipIf(!base)('sales reports (M9-T07)', () => {
   let db: Db, app: FastifyInstance, staff: StaffFixture;
-  // Saturday 6:30 PM in Watsonville (PST, UTC−8): business date 2026-11-08.
+  // Sunday 6:30 PM in Watsonville (PST, UTC−8): business date 2026-11-08.
   const clock = fakeClock('2026-11-09T02:30:00Z');
   const location = systemIdGen.next();
   let n = 0;
@@ -109,10 +109,10 @@ describe.skipIf(!base)('sales reports (M9-T07)', () => {
     await app.ready();
     staff = await seedStaff(db, app, location, clock.now());
 
-    // Saturday 2026-11-08: one counter order (the day before the range).
+    // Sunday 2026-11-08: one counter order (the day before the range).
     await order('COUNTER', [sticks]);
 
-    // Sunday 2026-11-09, 6:30 PM: A (counter, $3 off) and B (phone); a draft never sent;
+    // Monday 2026-11-09, 6:30 PM: A (counter, $3 off) and B (phone); a draft never sent;
     // an order sent and then cancelled.
     clock.set('2026-11-10T02:30:00Z');
     staff = await refreshLogins(app, staff);

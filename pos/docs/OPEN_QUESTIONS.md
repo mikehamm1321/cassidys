@@ -83,6 +83,22 @@ over $5 in money, whatever kind was typed, and re-check when lines are added lat
 **Recommendation:** the stricter reading, since it caps the money given away. Say which
 you want (and the real limits) when you answer Q-07; it is a small change.
 
+## Q-13 follow-up — Should the POS keep inventory, or should ProfitPlus? (open; M9-T01–T06)
+
+Added 2026-11-09 overnight. The Blueprint's M9 builds inventory, recipes, counts and
+food-cost variance into the POS (M9-T01 to T05) and a ProfitPlus connector (T06). You
+already keep inventory and recipes in ProfitPlus, so building both would mean two
+places to keep recipes and counts, and two food-cost numbers that disagree.
+
+- **Paused until you answer:** M9-T01 to T06. Nothing is lost by waiting; the sales
+  side is ready.
+- **Ready now:** the sales reports (M9-T07). The product-mix CSV (what sold, by item and
+  size, per day or any range) is what most inventory tools import to work out usage.
+- **Recommendation:** keep ProfitPlus as the inventory and recipe system for go-live and
+  feed it the product-mix CSV (or whatever format it imports; tell us what it is: a
+  program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
+  cannot take sales in.
+
 ## Q-43 — Three small ticket and screen choices (open; found in the cashier bug hunt)
 
 Added 2026-11-09 overnight while testing the order screen by hand. None is a bug; each is
