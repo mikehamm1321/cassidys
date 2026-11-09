@@ -158,7 +158,8 @@ and retains append-only protections. The raw old account/reference identifiers m
 also exist in a new explicit namespace; this is deliberate, not a way to retry an
 existing payment. Durable attempts/inbox must prevent recording the same provider
 fact under different namespaces. This slice does not implement those services or
-change the default processor; migration is test-validated, not yet applied to dev.
+change the default processor; migration0816 is applied to local dev after full-gate
+commit62e6c4b. No live shop or provider was changed.
 
 Required regression evidence: changing the default leaves existing attempts bound
 to the old provider; delayed observations, refunds and reconciliation still route
@@ -196,6 +197,15 @@ reconcile before any further mutation. Provider5xx/409/network errors must not
 generate new keys. See [Stripe error handling](https://docs.stripe.com/error-low-level).
 
 ## Verified inbox and reconciliation (planned T04/T10/T13)
+
+T04a internal prerequisite: `ConfirmedCardStore.recordInTransaction` composes with
+the caller's transaction; `record` retains its transaction-owning wrapper. An inbox
+consumer can commit the existing capture/ledger/order/outbox effects and its applied
+marker together. Results are provisional until the outer commit. Tests prove outer
+failure rolls everything back and retry/replay creates one payment. This method
+does not verify a provider message, persist observations or implement an inbox;
+those remain separate responsibilities, and a durable observation must exist before
+application so a rollback cannot lose the provider fact.
 
 Persist verified, minimally retained provider observations in a durable inbox,
 uniquely keyed by account and event identity, before accounting consumption.

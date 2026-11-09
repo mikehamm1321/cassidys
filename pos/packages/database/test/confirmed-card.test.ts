@@ -186,6 +186,115 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
     expect(new Set(paymentIds).size).toBe(5);
   });
 
+  it('rolls back a capture and its caller marker together when the outer inbox transaction fails', async () => {
+    const f = await fixture();
+    const fact = {
+      ...f.fact,
+      tipCents: 0,
+      providerScope: { provider: 'stripe', environment: 'TEST' as const },
+    };
+    const marker = systemIdGen.next();
+    const before = await db
+      .selectFrom('journal_transactions')
+      .select('id')
+      .where('location_id', '=', location)
+      .execute();
+    await expect(
+      db.transaction().execute(async (trx) => {
+        await cards.recordInTransaction(trx, location, fact, { actor });
+        await OutboxQueue.enqueue(trx, {
+          id: marker,
+          locationId: location,
+          topic: `money.${location}`,
+          eventType: 'test.inbox-applied',
+          payload: { orderId: f.orderId },
+        });
+        throw new Error('outer inbox failure');
+      }),
+    ).rejects.toThrow('outer inbox failure');
+    expect(
+      await db.selectFrom('payments').select('id').where('order_id', '=', f.orderId).execute(),
+    ).toEqual([]);
+    expect(
+      await db
+        .selectFrom('money_commands')
+        .select('id')
+        .where(sql<string>`request->>'orderId'`, '=', f.orderId)
+        .execute(),
+    ).toEqual([]);
+    expect(
+      await db
+        .selectFrom('order_revisions')
+        .select('revision')
+        .where('order_id', '=', f.orderId)
+        .execute(),
+    ).toEqual([{ revision: 1 }]);
+    expect(
+      await db.selectFrom('outbox_events').select('id').where('id', '=', marker).execute(),
+    ).toEqual([]);
+    expect(
+      await db
+        .selectFrom('outbox_events')
+        .select('id')
+        .where('event_type', '=', 'card.capture-recorded')
+        .where(sql<string>`payload->>'orderId'`, '=', f.orderId)
+        .execute(),
+    ).toEqual([]);
+    expect(
+      await db
+        .selectFrom('journal_transactions')
+        .select('id')
+        .where('location_id', '=', location)
+        .execute(),
+    ).toEqual(before);
+    await expect(cards.record(location, fact, { actor })).resolves.toMatchObject({
+      orderRevision: 2,
+    });
+  });
+
+  it('commits an outer marker with a capture and replays without duplicating accounting', async () => {
+    const f = await fixture();
+    const fact = {
+      ...f.fact,
+      tipCents: 0,
+      providerScope: { provider: 'stripe', environment: 'TEST' as const },
+    };
+    const marker = systemIdGen.next();
+    const result = await db.transaction().execute(async (trx) => {
+      const saved = await cards.recordInTransaction(trx, location, fact, { actor });
+      expect(await cards.recordInTransaction(trx, location, fact, { actor })).toEqual(saved);
+      await OutboxQueue.enqueue(trx, {
+        id: marker,
+        locationId: location,
+        topic: `money.${location}`,
+        eventType: 'test.inbox-applied',
+        payload: { paymentId: saved.paymentId },
+      });
+      return saved;
+    });
+    expect(await cards.record(location, fact, { actor })).toEqual(result);
+    expect(
+      await db.selectFrom('payments').select('id').where('order_id', '=', f.orderId).execute(),
+    ).toEqual([{ id: result.paymentId }]);
+    expect(
+      (
+        await db
+          .selectFrom('outbox_events')
+          .select('payload')
+          .where('id', '=', marker)
+          .executeTakeFirstOrThrow()
+      ).payload,
+    ).toEqual({ paymentId: result.paymentId });
+    expect(
+      await db
+        .selectFrom('order_revisions')
+        .select('revision')
+        .where('order_id', '=', f.orderId)
+        .orderBy('revision')
+        .execute(),
+    ).toEqual([{ revision: 1 }, { revision: 2 }]);
+  });
+
   it('preserves the original legacy command key, fact hash and receipt shape', async () => {
     const f = await fixture();
     f.fact.tipCents = 0;
