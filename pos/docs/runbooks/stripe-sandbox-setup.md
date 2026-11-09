@@ -30,20 +30,31 @@ setup, not adapter/checkout acceptance.
 Saved account-bound idempotency keys in ignored cassidys-setup-intent.json and
 nonsecret identities in sandbox-manifest.json in the same private folder. Reuse
 these resources; do not recreate them on resume. CLI authentication succeeded,
-but its config contains no standard restricted test key for the SDK. Provisioning
-a least-privilege hub credential remains necessary before actual adapter tests;
-never request keys/passwords in chat or substitute unrelated account credentials.
+but its config contains no standard restricted test key for the SDK. The owner
+separately saved one in ignored `.env.stripe-sandbox`; read verification is below.
+Never request keys/passwords in chat or substitute unrelated account credentials.
 
 Credential handoff (2026-11-08): owner reports completing the permission selection.
 Requested starting permissions are Payment Intents Write, Refunds Write, Terminal
-Readers Write and Terminal Locations Read; actual access is not verified yet.
+Readers Write and Terminal Locations Read; mutation permissions remain untested.
 Prepared `.env.stripe-sandbox` at the repository root, confirmed ignored/untracked,
 and opened it in Notepad for the owner to paste after `STRIPE_RESTRICTED_KEY=` and
 save. Do not print or commit this file. After save, validate restricted test-key
 format and read the known Cassidy location/reader before any mutation; reject a
 wrong-account or live credential. Load this file explicitly for the future guarded
 sandbox runner; it is not automatically enabled in the hub. Add only permissions
-demonstrably required by the integration. No saved-key confirmation yet.
+demonstrably required by the integration.
+
+Owner confirmed saved on2026-11-08. The restricted test-key format passed, and
+Stripe SDK23.1.0/API2026-10-28.endive successfully retrieved the exact known test
+location and reader. Verified livemode=false, location linkage, simulated_wisepos_e
+and online status. No credentials/raw provider payloads were printed; no payment
+or mutation was attempted. Ignored verification helper/report are
+`.agent-drafts/stripe-sandbox/verify-restricted-key.mjs` and
+`restricted-key-verification.json`; reuse the helper for this read-only check.
+The helper's initial local SDK import path failed before network I/O and was
+corrected before the passing run. This proves known-resource read access only,
+not PaymentIntent/refund/test-helper write access or checkout acceptance.
 
 Historical setup: the initial anonymous sandbox acct_1UZebDKDBegDFkri had a
 temporary rkcs_test key without Terminal access. Its claim was never confirmed;
@@ -133,5 +144,5 @@ do not support offline acceptance; preserve ADR-0009's cash-only fallback. See
 No live keys, real charges/refunds, hardware purchase, customer import, shop
 deployment or new tip/pricing policy is included. Q-37 approved the test foundation;
 Q-38 approved isolated sandbox creation/configuration and T03–T05 integration.
-Owner sign-in and sandbox selection are complete; restricted hub-key setup is an
-authentication/configuration dependency within Q-38, not another approval gate.
+Owner sign-in, sandbox selection and restricted-key handoff/read verification are
+complete. Remaining operation-permission and integration tests are within Q-38.

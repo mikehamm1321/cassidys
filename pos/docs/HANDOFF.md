@@ -14,8 +14,9 @@ cleanup corrected/live-verified832463e. Q-38 approved sandbox-only T03–T05; T0
 boundary shipped72520ae (payments93/full gate). Owner authorized Cassidy's sandbox;
 test location and online simulated reader now exist. Runbook stripe-sandbox-setup.md
 records their identities; reuse them. Resume T03a2/T04 durable operations/inbox,
-including original-provider binding for future processor switches. A restricted
-SDK credential is still needed before actual adapter tests. Q-18/Q-35/Q-36/Q-37
+including original-provider binding for future processor switches. The restricted
+test SDK credential is saved in ignored .env.stripe-sandbox and verified against
+the known test location/reader; operation write permissions remain untested. Q-18/Q-35/Q-36/Q-37
 are answered.
 Actual provider/shop activation remains gated.
 
