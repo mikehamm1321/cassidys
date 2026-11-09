@@ -11,6 +11,26 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 
+// Batch: node scripts/dev/mutate.mjs --batch list.json, where the list holds
+// { label?, dir, file, from, to, test, pattern } entries; one line per mutation. Snippets
+// live in JSON, so "||", quotes and backticks never pass through a shell.
+if (process.argv[2] === '--batch') {
+  const list = JSON.parse(readFileSync(process.argv[3] ?? '', 'utf8'));
+  let failed = 0;
+  for (const m of list) {
+    const r = spawnSync(
+      process.execPath,
+      [process.argv[1], m.dir, m.file, m.from, m.to, m.test, m.pattern],
+      { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    );
+    if (r.status !== 0) failed++;
+    const last = `${r.stdout}${r.stderr}`.trim().split('\n').at(-1);
+    console.log(`${m.label ?? m.from.trim().slice(0, 50)} => ${last}`);
+  }
+  console.log(`${String(list.length - failed)} of ${String(list.length)} killed`);
+  process.exit(failed === 0 ? 0 : 1);
+}
+
 const [dir, file, from, to, testFile, pattern] = process.argv.slice(2);
 if (!dir || !file || from === undefined || to === undefined || !testFile || !pattern) {
   console.error('usage: mutate.mjs <package dir> <file> <from> <to> <test file> <-t pattern>');

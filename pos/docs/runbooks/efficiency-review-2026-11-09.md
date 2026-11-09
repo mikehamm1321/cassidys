@@ -165,3 +165,41 @@ Commits f616e95, 7deaa40, 52f3a5e and c40ed8d. Quality first; workflow only.
 - Sonnet stays the reviewer for non-money, non-auth diffs (it found the alias blocker);
   auth and money diffs keep the strong model.
 - No code workers: these slices were tightly coupled (contract, database, route, tests).
+
+# Fifth review — after M6-T10c, M7-T05, M7-T04, M7-T08
+
+Commits 4b1ef7f, 96bea28, 6d83d10 and 4eb14ed. Quality first; workflow only.
+
+## What worked (keep)
+
+- **Independent review found what tests could not:** the AI queue filtered after the
+  hub's 200-row limit (a busy night could hide AI orders); a refused AI cart was stored
+  under its call id, so the corrected cart was refused for 24 hours; hand-written option
+  filters drifted from the validator's rules.
+- **Check with the authority instead of copying its rules.** Clarification options are
+  now generated cheaply and then checked with the hub validator itself; a whole class of
+  "offered but refused" bugs closed, and the copied rules became plain pre-filters.
+- **Self-review for small slices** (M7-T08: no money, behind existing auth, pure core)
+  saved a reviewer run (about 100k tokens) and still found two bugs (a loop that never
+  ended for ranges chaining round the clock, an ambiguous "Monday" a week out).
+- **Narrow confirms by resume** cost 3k–20k tokens against about 105k for a fresh review.
+
+## Waste observed and corrections
+
+| Observation | Cost | Correction |
+|---|---|---|
+| `mutate.mjs` ran vitest through a Windows shell: a multi-word pattern split into file filters, and a run with no test summary counted as KILLED | two false kills (re-checked: both guards were real) | Fixed: vitest runs without a shell; a run without a summary is an ERROR, never a kill. A check that cannot tell "failed" from "did not run" is not a check |
+| Mutation batches typed into a shell loop split snippets on `\|` (snippets contain `\|\|`) | one wrong batch, one restore from backup | `mutate.mjs --batch list.json`: snippets live in JSON and never pass through a shell |
+| `node -e` edits with nested quotes failed three times | three retries | Single replacements use the Edit tool; several use a scratch script written with Write. No `node -e` with quotes inside |
+| Edit-script anchors missed after `check-pkg` ran prettier | two retries | Write edit scripts after the last format run, or re-read the lines first |
+| A test date built without zero padding (`2026-11-9`) | one confusing RangeError | Build dates in tests with `padStart(2, '0')` |
+
+## Agent handoffs (per agent-team-ops)
+
+- Fresh reviewer per task, resumed only for that task's confirm: kept each reviewer's
+  context near 100k instead of growing across features.
+- Model choice held: the strong model for the PII route (M7-T05), Sonnet for pricing
+  logic (M7-T04, it found the idempotency dead end), self-review for M7-T08.
+- Still no code workers: each slice crossed contract, pricing, route and tests. The next
+  worker candidate remains M7-T10's scenario harness; M7-T09 (the agent adapter) lives in
+  another repository and is a separate session when the owner points to it.
