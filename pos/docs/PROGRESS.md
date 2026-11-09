@@ -289,6 +289,7 @@
 ### 2026-11-09 — POS layout rework from SP-1 (owner present)
 
 - Owner sent photos of SP-1 (layout and flow only) and chose: icons now, photos later; Pickup on the ticket; sizes with pan versions. Plan and comparison: docs/specifications/POS_LAYOUT.md.
+- Brand restyle (owner: menu colour and logo, white background, ease of use first): white surfaces, maroon where staff act, a maroon header band with the gold chef logo (converted from the owner's CorelDRAW PDF to SVG) and the menu's double gold rule, gold bar under the selected menu group, Bahnschrift (built into Windows, offline). Shared tokens, so the kitchen display and admin follow. Header tightened to fit 1024 px. Plan in POS_LAYOUT.md (Visual design).
 - UX-1 layout shell: the ticket is on the left on the order screen; menu groups are tabs across the top of the work area (F1–F6 unchanged); the start screen shows the menu groups as tiles that start a pickup order open on that group, with Delivery / Pickup / Dine-in / Future (F5–F8) and the front-desk tools below; the ticket switches a pickup order to delivery in one tap and opens the delivery details. Only the middle of the ticket scrolls, so the total and Send always show; tile labels keep words whole. Checked at 1024 × 768 in the browser (start, Sandwiches tile, Delivery switch).
 
 ### 2026-11-08 night — Opus 5.5 takes over M6 (owner asleep)

@@ -2,7 +2,8 @@
  * Design tokens for Cassidy's POS touch kit (BLUEPRINT §13.1).
  * Mirrored in ./tokens.ts; test/tokens.test.ts keeps the two in step.
  *
- * Default theme is LIGHT: warm paper surfaces with near-black ink. Under kitchen
+ * Default theme is LIGHT: white surfaces with maroon-black ink and the Cassidy's
+ * brand (menu maroon and gold, docs/specifications/POS_LAYOUT.md). Under kitchen
  * fluorescents and front-counter daylight a glossy touchscreen reflects the room;
  * dark UIs lose most of their contrast to that glare while dark-on-light text
  * stays readable. It also matches the admin console. `[data-theme='dark']`
@@ -10,17 +11,19 @@
  */
 :root {
   /* colour roles */
-  --ui-surface: #f6f3ee;
+  --ui-surface: #ffffff;
   --ui-surface-raised: #ffffff;
-  --ui-surface-sunken: #ebe6de;
-  --ui-text: #1d1a17;
-  --ui-text-muted: #5f574e;
-  --ui-line: #d9d2c8;
-  --ui-line-strong: #a79e92;
-  --ui-accent: #b5321f;
+  --ui-surface-sunken: #f4f0ee;
+  --ui-text: #24191a;
+  --ui-text-muted: #6b5d5c;
+  --ui-line: #ddd3cf;
+  --ui-line-strong: #a89996;
+  --ui-accent: #7b1d27;
   --ui-accent-text: #ffffff;
-  --ui-accent-soft: #f8e3df;
-  --ui-danger: #b00020;
+  --ui-accent-soft: #f6e8e9;
+  --ui-brand: #561219;
+  --ui-gold: #d8be72;
+  --ui-danger: #c62828;
   --ui-danger-text: #ffffff;
   --ui-danger-soft: #fdecef;
   --ui-warning: #9a5b00;
@@ -32,10 +35,10 @@
   --ui-info: #1f5fbf;
   --ui-info-soft: #eef2f8;
   --ui-focus: #1f5fbf;
-  --ui-selected: #1d1a17;
+  --ui-selected: #7b1d27;
   --ui-selected-text: #ffffff;
-  --ui-backdrop: rgba(29, 26, 23, 0.55);
-  --ui-shadow: 0 8px 24px rgba(29, 26, 23, 0.18);
+  --ui-backdrop: rgba(36, 25, 26, 0.55);
+  --ui-shadow: 0 8px 24px rgba(36, 25, 26, 0.18);
 
   /* spacing: 8 px base */
   --ui-space-xs: 4px;
@@ -51,7 +54,10 @@
   --ui-radius-lg: 16px;
 
   /* type scale, readable at arm's length (md is body) */
-  --ui-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Bahnschrift ships with Windows (the terminals): a DIN signage face, offline, whose
+     semi-condensed width fits menu names on a tile. */
+  --ui-font-sans:
+    Bahnschrift, 'DIN Alternate', 'Barlow Semi Condensed', 'Segoe UI', system-ui, sans-serif;
   --ui-font-mono: ui-monospace, Consolas, monospace;
   --ui-text-xs: 14px;
   --ui-text-sm: 16px;
@@ -77,6 +83,8 @@
   --ui-accent: #e4553f;
   --ui-accent-text: #15181c;
   --ui-accent-soft: #3a211d;
+  --ui-brand: #3a0c11;
+  --ui-gold: #d8be72;
   --ui-danger: #ff5c6c;
   --ui-danger-text: #15181c;
   --ui-danger-soft: #3b1a20;

@@ -918,3 +918,61 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- Brand (POS_LAYOUT.md): the menu's maroon band with its double gold rule carries the
+   identity; everything under it stays white and quiet, maroon only where staff act. ---- */
+.pos-app .ui-status-header {
+  background: var(--ui-brand);
+  color: #ffffff;
+  border-bottom: 6px double var(--ui-gold);
+}
+.pos-app .ui-status-location,
+.pos-app .ui-status-title {
+  color: #ffffff;
+}
+.pos-app .ui-status-employee {
+  color: var(--ui-gold);
+}
+.pos-app .ui-status-right .ui-button-ghost {
+  color: #ffffff;
+}
+.pos-app .ui-status-header :focus-visible {
+  outline-color: var(--ui-gold);
+}
+.ui-status-logo {
+  flex: none;
+}
+.pos-logo {
+  display: block;
+  height: 52px;
+  width: auto;
+}
+/* The selected menu group: maroon with a gold bar, like a heading on the menu. */
+.pos-categories .ui-tile-selected {
+  box-shadow: inset 0 -5px 0 var(--ui-gold);
+}
+/* Menu names fit a tile in Bahnschrift's semi-condensed width; prices line up. */
+.pos-app .ui-tile {
+  font-stretch: semi-condensed;
+}
+.pos-app .ui-tile-detail,
+.pos-ticket-cents,
+.pos-ticket-totals dd {
+  font-variant-numeric: tabular-nums;
+}
+/* At 1024 px the band holds the logo, who is signed in, four status lights and two
+   buttons: tighter gaps so nothing is pushed off the right edge. */
+.pos-app .ui-status-header {
+  gap: var(--ui-space-sm);
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+}
+.pos-app .ui-lights {
+  gap: var(--ui-space-xs);
+}
+.pos-app .ui-light {
+  padding: 0 var(--ui-space-sm) 0 var(--ui-space-xs);
+}
+.pos-app .ui-status-right .ui-button {
+  padding-left: var(--ui-space-sm);
+  padding-right: var(--ui-space-sm);
+}

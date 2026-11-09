@@ -82,6 +82,8 @@ export function StatusLight({ id, label, state, queued, detail, onPress }: Statu
 
 export interface StatusHeaderProps {
   locationName: string;
+  /** The brand mark at the very left (the POS shows the Cassidy's logo). */
+  logo?: ReactNode;
   /** Null/undefined shows "Not signed in". */
   employeeName?: string | null | undefined;
   /** Centre slot: ticket number, order type, customer. */
@@ -94,6 +96,7 @@ export interface StatusHeaderProps {
 /** The always-visible top bar (BLUEPRINT §13.1 #4: always show system state). */
 export function StatusHeader({
   locationName,
+  logo,
   employeeName,
   title,
   lights,
@@ -101,6 +104,7 @@ export function StatusHeader({
 }: StatusHeaderProps) {
   return (
     <header className="ui-status-header">
+      {logo !== undefined && <div className="ui-status-logo">{logo}</div>}
       <div className="ui-status-identity">
         <span className="ui-status-location">{locationName}</span>
         <span className="ui-status-employee">{employeeName ?? 'Not signed in'}</span>

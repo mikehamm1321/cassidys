@@ -24,7 +24,7 @@ export const radius = { sm: 6, md: 10, lg: 16 } as const;
 export const typeScale = { xs: 14, sm: 16, md: 18, lg: 22, xl: 28, xxl: 40 } as const;
 
 export const fonts = {
-  sans: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+  sans: "Bahnschrift, 'DIN Alternate', 'Barlow Semi Condensed', 'Segoe UI', system-ui, sans-serif",
   mono: 'ui-monospace, Consolas, monospace',
 } as const;
 
@@ -39,6 +39,8 @@ export type ColorRole =
   | 'accent'
   | 'accent-text'
   | 'accent-soft'
+  | 'brand'
+  | 'gold'
   | 'danger'
   | 'danger-text'
   | 'danger-soft'
@@ -56,19 +58,21 @@ export type ColorRole =
   | 'backdrop'
   | 'shadow';
 
-/** Default (light) palette: warm paper and near-black ink, chosen for glare. */
+/** Default (light) palette: white surfaces, maroon-black ink, the menu's maroon and gold. */
 export const lightColors: Readonly<Record<ColorRole, string>> = {
-  surface: '#f6f3ee',
+  surface: '#ffffff',
   'surface-raised': '#ffffff',
-  'surface-sunken': '#ebe6de',
-  text: '#1d1a17',
-  'text-muted': '#5f574e',
-  line: '#d9d2c8',
-  'line-strong': '#a79e92',
-  accent: '#b5321f',
+  'surface-sunken': '#f4f0ee',
+  text: '#24191a',
+  'text-muted': '#6b5d5c',
+  line: '#ddd3cf',
+  'line-strong': '#a89996',
+  accent: '#7b1d27',
   'accent-text': '#ffffff',
-  'accent-soft': '#f8e3df',
-  danger: '#b00020',
+  'accent-soft': '#f6e8e9',
+  brand: '#561219',
+  gold: '#d8be72',
+  danger: '#c62828',
   'danger-text': '#ffffff',
   'danger-soft': '#fdecef',
   warning: '#9a5b00',
@@ -80,10 +84,10 @@ export const lightColors: Readonly<Record<ColorRole, string>> = {
   info: '#1f5fbf',
   'info-soft': '#eef2f8',
   focus: '#1f5fbf',
-  selected: '#1d1a17',
+  selected: '#7b1d27',
   'selected-text': '#ffffff',
-  backdrop: 'rgba(29, 26, 23, 0.55)',
-  shadow: '0 8px 24px rgba(29, 26, 23, 0.18)',
+  backdrop: 'rgba(36, 25, 26, 0.55)',
+  shadow: '0 8px 24px rgba(36, 25, 26, 0.18)',
 };
 
 /** Optional dark palette (`<html data-theme="dark">`), for the kitchen display at night. */
@@ -98,6 +102,8 @@ export const darkColors: Readonly<Record<ColorRole, string>> = {
   accent: '#e4553f',
   'accent-text': '#15181c',
   'accent-soft': '#3a211d',
+  brand: '#3a0c11',
+  gold: '#d8be72',
   danger: '#ff5c6c',
   'danger-text': '#15181c',
   'danger-soft': '#3b1a20',

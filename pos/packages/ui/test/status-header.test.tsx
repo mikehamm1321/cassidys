@@ -18,6 +18,21 @@ describe('StatusHeader', () => {
     expect(group.querySelectorAll('.ui-light')).toHaveLength(4);
   });
 
+  it('shows the brand mark first when given one, and nothing in its place otherwise', () => {
+    const { container, rerender } = render(
+      <StatusHeader
+        logo={<img src="logo.svg" alt="Cassidy's Pizza logo" />}
+        locationName="Main"
+        lights={[]}
+      />,
+    );
+    const header = container.querySelector('.ui-status-header');
+    expect(header?.firstElementChild?.className).toBe('ui-status-logo');
+    expect(screen.getByRole('img', { name: "Cassidy's Pizza logo" })).toBeDefined();
+    rerender(<StatusHeader locationName="Main" lights={[]} />);
+    expect(container.querySelector('.ui-status-logo')).toBeNull();
+  });
+
   it('says "Not signed in" without an employee', () => {
     render(<StatusHeader locationName="Main" lights={[]} />);
     expect(screen.getByText('Not signed in')).toBeDefined();

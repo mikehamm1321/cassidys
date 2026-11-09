@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CartLine, MenuDocument, MenuItem, OrderSnapshot } from '@cassidys/contracts';
 import { Button, StatusHeader, useToast, type StatusLightProps } from '@cassidys/ui';
+import logoUrl from '../assets/cassidys-logo.svg';
 import {
   describeError,
   deviceToken,
@@ -661,6 +662,7 @@ export function Shell({ outbox }: ShellProps) {
   return (
     <div className="pos-app ui-app">
       <StatusHeader
+        logo={<img className="pos-logo" src={logoUrl} alt="Cassidy's Pizza" />}
         locationName={location?.name ?? DEFAULT_LOCATION_NAME}
         employeeName={session?.employee.displayName ?? null}
         title={screenTitle(screen)}

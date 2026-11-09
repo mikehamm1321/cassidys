@@ -79,6 +79,27 @@ Every change keeps the rule that the hub prices the order; this is layout only.
 - **Pizza sizes:** one row with the pan versions (EX LARGE, EX LARGE PAN, LARGE, LARGE
   PAN, ...): one tap picks size and crust.
 
+## Visual design (owner direction, 2026-11-09: colour and logo from the printed menu)
+
+White surfaces for readability; the menu's colours and logo carry the brand, used
+sparingly so they never compete with the order.
+
+| Role | Value | Where |
+|---|---|---|
+| Brand band | deep maroon `#561219` | the header across every screen |
+| Gold | `#d8be72` (menu rules), logo gold `#fdcd8c` | the logo, the double rule under the header, the bar under the selected menu group |
+| Maroon | `#7b1d27` | where staff act: the selected group or option, primary buttons (Send, Done) |
+| Ink / muted | `#24191a` / `#6b5d5c` | text; both well above 4.5:1 on white |
+| Surfaces / lines | `#ffffff`, `#f4f0ee`, `#ddd3cf` | page, keypad side keys, tile borders |
+| Danger | `#c62828` | a brighter red than the brand maroon, so Discard never reads as brand |
+
+- **Type:** one family, Bahnschrift (built into Windows, so offline): a DIN signage face
+  whose semi-condensed width fits menu names on tiles; prices use tabular figures.
+- **The one bold element:** the maroon band with the gold chef logo (converted from the
+  owner's CorelDRAW PDF to SVG by `scripts/dev/logo-pdf2svg.mjs`) and the menu's double
+  gold rule under it. Everything else stays flat and white: bordered tiles, no shadows
+  except on sheets, sentence case (no all-caps labels).
+
 ## Slices (each shipped and checked on its own)
 
 - **UX-1 Layout shell:** ticket on the left; group tabs across the top; start on the
