@@ -19,7 +19,7 @@
 | Q-10 | Tips | On-reader tip prompt at the counter? Delivery tips added later? Tip pooling? Pay tips without deducting card fees? | On-reader tips for card; delivery tip on reader at door or added by driver; no fee deduction | M6-T08 | Open | Interim 2026-11-08 (Q-39): counter card payments carry no tip until this is answered; delivery keeps the driver-tip flow. |
 | Q-11 | Migration | Can SelbySoft export customers, addresses, order history, gift card balances? In what format? | Assume CSV export available | M0-T06, M5-T11 | Open | |
 | Q-12 | AI phone agent | Current agent stack and repo location; how orders reach SP1 today (XML folder path/format); do phone lines run through Twilio (for caller ID)? | Claude + LiveKit + Twilio; XML drop folder | M5-T06, M7 | Open | |
-| Q-13 | ProfitPlus | What is ProfitPlus technically (spreadsheet, app, database)? How should sales/usage data flow in and out? | CSV export/import | M9-T06 | Open | |
+| Q-13 | ProfitPlus | What is ProfitPlus technically (spreadsheet, app, database)? How should sales/usage data flow in and out? | CSV export/import | M9-T06 | Partly answered | 2026-11-09 owner chat: "Yes, use ProfitPlus": ProfitPlus stays the inventory and recipe system; the POS does not build its own (M9-T01–T05 deferred). Still open: a sample of the file ProfitPlus imports, so the export columns can be matched (default: specifications/PROFITPLUS_EXPORT.md). |
 | Q-14 | Business day | What time does the business day end (for late-night orders)? | 04:00 local | M3-T04 | Open | |
 | Q-15 | Order numbers | Do order numbers reset daily? Starting number? | Reset daily at business-day start, start at 1 | M3-T04 | Open | |
 | Q-16 | Kitchen | Kitchen stations (make line, oven, cut/expo, wings/fryer, salads) and which items print where? Paper, KDS, or both? | One make-line printer + one expo/receipt printer | M4-T01, M4-T06 | Open | |
@@ -31,7 +31,7 @@
 | Q-22 | Online ordering | Website domain and current online-ordering provider (if any)? | New subdomain e.g. order.<domain> | M8 | Open | |
 | Q-23 | Review | Who reviews payment/security code before it goes live (owner, hired reviewer)? | Owner + Claude code review | H-PAY gate | Open | |
 | Q-24 | Gift cards | Do you sell gift cards today? Balances to carry over? | Defer gift cards to after go-live | M6-T14 | Open | |
-| Q-25 | Labor | Number of employees, current time clock/payroll provider, break tracking needs | Basic time clock; payroll export CSV | M9-T08 | Open | |
+| Q-25 | Labor | Number of employees, current time clock/payroll provider, break tracking needs | Basic time clock; payroll export CSV | M9-T08 | Partly answered | 2026-11-09 owner chat, on the California time clock defaults and a manager fixing their own shift (logged under their name): "Yes that is fine." Both stay as built (specifications/TIME_CLOCK.md). Still open for M9-T09: pay rates for labor %. |
 | Q-26 | Menu | Prices for: heart-shaped pizza (Large only), a slice, pan specialty pizzas (likely specialty + pan add-on), fried mushrooms S/L, fries S/L, bottled water, large/to-go soda, coffee, apple juice, milk, sides (ranch, pizza sauce, jalapeños, chips, BBQ sauce, anchovies), extra ranch, salad bar single/all-you-can-eat, merchandise | Item absent from the published menu until priced | M2-T17 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §14 |
 | Q-27 | Menu | Store hours per day (the menu document has none) | Placeholder hours until answered; never shown as real | M2-T17, M3-T06 | Open | |
 | Q-28 | Menu | Sandwich upcharges (cheese choices, extras) and the Pizza Sandwich build | Sandwiches at 9.89 with free options; Pizza Sandwich inactive until confirmed | M2-T17 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §7 |
@@ -83,7 +83,16 @@ over $5 in money, whatever kind was typed, and re-check when lines are added lat
 **Recommendation:** the stricter reading, since it caps the money given away. Say which
 you want (and the real limits) when you answer Q-07; it is a small change.
 
-## Q-13 follow-up — Should the POS keep inventory, or should ProfitPlus? (open; M9-T01–T06)
+## Q-13 follow-up — Should the POS keep inventory, or should ProfitPlus? (answered 2026-11-09: ProfitPlus)
+
+**Answer (owner chat, 2026-11-09):** "Yes, use ProfitPlus." ProfitPlus keeps inventory,
+recipes and counts; the POS sends it sales. M9-T01 to T05 are deferred (not built);
+M9-T06 becomes the ProfitPlus sales export. **Still useful:** a sample of a file
+ProfitPlus imports (or a screenshot of its import screen), so the columns can be
+matched exactly; until then the export uses the default layout in
+`docs/specifications/PROFITPLUS_EXPORT.md`.
+
+The original question, kept for the record:
 
 Added 2026-11-09 overnight. The Blueprint's M9 builds inventory, recipes, counts and
 food-cost variance into the POS (M9-T01 to T05) and a ProfitPlus connector (T06). You
@@ -99,7 +108,7 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
-## Q-43 — Three small ticket and screen choices (open; found in the cashier bug hunt)
+## Q-43 — Three small ticket and screen choices (1 answered 2026-11-09; 2 and 3 open)
 
 Added 2026-11-09 overnight while testing the order screen by hand. None is a bug; each is
 your taste, so nothing changed. Tell me if you want any of them different.
@@ -108,6 +117,11 @@ your taste, so nothing changed. Tell me if you want any of them different.
    regular crust on every pizza, because crust is a required choice with a default. SP-1
    style would print only Pan. **Default now:** shown. **Recommendation:** hide the
    untouched default on tickets (Pan and other changes still print).
+   **Answer (owner chat, 2026-11-09):** "no, regular crust is default unless they choose
+   pan." Built: the Crust group no longer prints Regular on kitchen tickets, the KDS or
+   the POS ticket (tapped or untouched); Pan prints. It is a per-group menu setting
+   ("Print the default on tickets" in the admin Modifier groups editor), so wing style
+   (Regular, sauced) and the sandwich side (Chips) still print as before.
 2. **The total leaves out the pizza still being built.** While a pizza is on the builder
    it shows on the ticket with its price, but Subtotal/Total count it only after Done.
    **Default now:** counted after Done. **Recommendation:** keep, but say "+ pizza being

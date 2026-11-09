@@ -365,11 +365,13 @@ function priceScope(scope: PriceScope, index: MenuIndex, acc: LineAccumulator): 
           action: 'ADD',
           ...(modifier.countsAsTopping ? { countedTwelfths: PORTION_TWELFTHS.WHOLE } : {}),
         });
-        acc.kitchen.push({
-          label: modifier.printLabel ?? modifier.name,
-          portion: 'WHOLE',
-          action: 'ADD',
-        });
+        if (group.printDefault !== false) {
+          acc.kitchen.push({
+            label: modifier.printLabel ?? modifier.name,
+            portion: 'WHOLE',
+            action: 'ADD',
+          });
+        }
         if (modifier.countsAsTopping) acc.toppingTwelfths += PORTION_TWELFTHS.WHOLE;
       }
     }
@@ -433,7 +435,12 @@ function priceScope(scope: PriceScope, index: MenuIndex, acc: LineAccumulator): 
         continue;
       }
 
-      pushSelection(acc, modifier, sel, portion, priceOf(modifier), isIncluded, policies);
+      // Tapping the default of a group that does not print it (Regular crust) prints nothing.
+      const silent =
+        group.printDefault === false &&
+        sel.action === 'ADD' &&
+        group.defaultModifierIds.includes(modifier.id);
+      pushSelection(acc, modifier, sel, portion, priceOf(modifier), isIncluded, policies, silent);
     }
 
     for (const { modifier: sel } of selections.filter((s) => s.modifier.action === 'REMOVE')) {
@@ -471,6 +478,7 @@ function pushSelection(
   wholePriceCents: number,
   included: boolean,
   policies: MenuPolicies,
+  silent = false,
 ): void {
   const effect = actionEffect(sel.action, included, policies);
   const onePortion = portionPrice(wholePriceCents, portion, policies);
@@ -490,6 +498,7 @@ function pushSelection(
     });
     acc.toppingTwelfths += countedTwelfths;
   }
+  if (silent) return;
   acc.kitchen.push({
     label: `${ACTION_PRINT_PREFIX[sel.action]}${modifier.printLabel ?? modifier.name}`,
     portion,

@@ -71,6 +71,17 @@ export function ModifierGroupsSection({ doc, onChange, issues }: SectionProps) {
                   set(i, { ...group, portionable: v });
                 }}
               />
+              {group.defaultModifierIds.length > 0 && (
+                <Toggle
+                  label="Print the default on tickets"
+                  offLabel="Print only when changed"
+                  checked={group.printDefault !== false}
+                  onChange={(v) => {
+                    const { printDefault: _omit, ...rest } = group;
+                    set(i, v ? rest : { ...rest, printDefault: false });
+                  }}
+                />
+              )}
               <NumberField
                 label="Sort order"
                 compact

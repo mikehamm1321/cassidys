@@ -2,8 +2,9 @@
 
 Staff clock in and out on a terminal with their PIN, and take meal and rest breaks. A
 manager or the owner sees everyone's hours with flags, fixes a wrong punch with a reason,
-and exports payroll. Q-25 is open; the defaults below follow California rules and must be
-confirmed with the owner and the payroll provider.
+and exports payroll. The rules below follow California defaults; the owner accepted them
+on 2026-11-09 (Q-25: "Yes that is fine"). Payroll still checks the flags; they are not a
+pay calculation.
 
 | Slice | What | Status |
 |---|---|---|
@@ -91,7 +92,8 @@ double-time hours with the flags in words, their shifts with a Fix button, Add a
 and Download payroll CSV. Times in the fix form are in the back-office computer's time
 zone (the shop's).
 
-Owner choice, not decided: a manager can fix their own shift (the edit log names them).
+Owner choice (Q-25, answered 2026-11-09: "Yes that is fine"): a manager can fix their own
+shift; the edit log names them.
 Many shops let only the owner do that.
 
 ## Review

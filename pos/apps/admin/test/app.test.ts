@@ -4,6 +4,7 @@ import type { MenuDocument } from '@cassidys/contracts';
 import { envelope, FakeHub } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp } from './render';
+import { rowDomId } from '../src/model/issues';
 
 let hub: FakeHub;
 
@@ -262,5 +263,56 @@ describe('changes and publishing', () => {
     await waitFor(() => {
       expect(screen.getByText('Breadsticks › Regular price $5.99 → $6.49')).toBeTruthy();
     });
+  });
+});
+
+describe('printing a group default (Q-43)', () => {
+  it('can keep the regular crust off tickets and turn it back on', async () => {
+    const menu = smallMenu();
+    menu.modifiers.push({ ...menu.modifiers[0]!, id: 'crust_regular', name: 'Regular crust' });
+    menu.modifierGroups.push({
+      id: 'crust',
+      name: 'Crust',
+      minSelect: 1,
+      maxSelect: 1,
+      defaultModifierIds: ['crust_regular'],
+      modifierIds: ['crust_regular'],
+      portionable: false,
+      sortOrder: 2,
+    });
+    hub
+      .withDraft(menu, 3)
+      .withPublished(smallMenu())
+      .on('PUT', '/v1/admin/menu/draft', {
+        status: 200,
+        body: { revision: 4, updatedAt: '2026-11-06T11:00:00.000Z' },
+      })
+      .install();
+    renderApp();
+    await openSection('Modifier groups');
+    // A group without a default has no such switch.
+    const toppings = await expandRow(rowDomId('modifierGroups.0'), /^Toppings/);
+    expect(within(toppings).queryByRole('switch', { name: /default on tickets/ })).toBeNull();
+    const crust = await expandRow(rowDomId('modifierGroups.1'), /^Crust/);
+    const toggle = within(crust).getByRole('switch', { name: 'Print the default on tickets' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe('Print only when changed');
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText(/Draft saved \(revision 4\)/);
+    const saved = (
+      hub.callsTo('PUT', '/v1/admin/menu/draft')[0]!.body as { document: MenuDocument }
+    ).document.modifierGroups[1];
+    expect(saved?.printDefault).toBe(false);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => {
+      expect(hub.callsTo('PUT', '/v1/admin/menu/draft')).toHaveLength(2);
+    });
+    const again = (
+      hub.callsTo('PUT', '/v1/admin/menu/draft')[1]!.body as { document: MenuDocument }
+    ).document.modifierGroups[1];
+    expect(again !== undefined && 'printDefault' in again).toBe(false);
   });
 });

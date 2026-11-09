@@ -255,6 +255,15 @@ const kitchenWords: Scenario = {
     await expectRows(page, [/^1 × Large Combination .*XTRA Pepperoni.*NO DICED ONION.*\$37\.39$/]);
     const text = (await rows(page)).join(' ');
     if (/no NO|extra XTRA/i.test(text.replace(/NO DICED/, ''))) throw new Error(`doubled: ${text}`);
+    // Q-43: regular crust is assumed; only Pan is written on the ticket.
+    if (/regular/i.test(text)) throw new Error(`regular crust on the ticket: ${text}`);
+    await discard(page);
+
+    await page.getByRole('button', { name: 'Start a pickup order: Pizza' }).click();
+    await tap(builder(page), /^Large Pan\b/);
+    await tap(builder(page).getByRole('region', { name: 'Toppings' }), /^Pepperoni\b/);
+    await done(page);
+    await expectRows(page, [/^1 × Large .*PAN.*Pepperoni/]);
     await discard(page);
   },
 };

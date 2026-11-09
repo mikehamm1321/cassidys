@@ -243,12 +243,12 @@
 - [ ] M8-T08 — Online menu availability sync (86 at store → hidden online)
 
 ### M9 — Inventory, recipe costing, labor and reporting
-- [ ] M9-T01 — Inventory schema (group I), units and conversions (lb, oz, case, each)
-- [ ] M9-T02 — Recipes per item/size/modifier portion (half topping = half quantity)
-- [ ] M9-T03 — Sales → theoretical usage movements (transactional with order completion)
-- [ ] M9-T04 — Physical counts, receipts, vendor prices, waste entries
-- [ ] M9-T05 — Variance (ideal vs actual) and food-cost % reports
-- [ ] M9-T06 — ProfitPlus connector (format per Q-13: file export/import or API)
+- [-] M9-T01 — Inventory schema (group I), units and conversions (lb, oz, case, each) (Q-13 answered 2026-11-09: inventory stays in ProfitPlus)
+- [-] M9-T02 — Recipes per item/size/modifier portion (half topping = half quantity) (Q-13 answered 2026-11-09: inventory stays in ProfitPlus)
+- [-] M9-T03 — Sales → theoretical usage movements (transactional with order completion) (Q-13 answered 2026-11-09: inventory stays in ProfitPlus)
+- [-] M9-T04 — Physical counts, receipts, vendor prices, waste entries (Q-13 answered 2026-11-09: inventory stays in ProfitPlus)
+- [-] M9-T05 — Variance (ideal vs actual) and food-cost % reports (Q-13 answered 2026-11-09: inventory stays in ProfitPlus)
+- [~] M9-T06 — ProfitPlus connector (format per Q-13: file export/import or API)
 - [x] M9-T07 — Product mix, discount, hourly sales, channel reports; CSV export
   - [x] M9-T07a — Hub reports API and CSV (docs/specifications/REPORTS.md)
   - [x] M9-T07b — Admin Reports screen (date range, the four sections, CSV downloads)
@@ -306,6 +306,8 @@
 - M9-T08c: manager timesheet (rules applied, every active employee listed), shift fixes and forgotten shifts with a reason (before/after/who/why in the same transaction), no overlapping shifts, payroll CSV in decimal hours. Found by a test: break punches did not move the shift's revision, so a manager's fix from an older view could silently drop a break; every punch now moves it. 6 of 6 planted bugs caught. Efficiency review 8 written. Next: M9-T08d POS clock in/out, M9-T08e admin tab.
 - M9-T08d: Time clock beside the Sign in heading: PIN (keyboard or pad), where you stand (since when, minutes worked, the break you are on), only the punches that fit, one tap, a toast, back to sign-in; no session; back by itself after 30 s. Found by looking at 1024×768: the first placement (under the pad) was below the fold, moved to the heading row; no highlighted default while working. Dev database migrated (additive 2026110901). Cashier browser suite gains time-clock (8/8). Next: M9-T08e admin Time clock tab.
 - M9-T08e: admin Time clock tab (TIME_MANAGE): one workweek at a time with hours and flags in words, shifts with Fix, Add a shift, Download payroll CSV; checked on the dev data at 1024×768. M9-T08 complete. Next: M9-T09 needs pay rates for labor % (Q-25); M9-T10 accounting export (Q-21 default CSV journal); M9-T01–T06 paused on Q-13.
+- Owner answers 2026-11-09 morning: Q-13 "Yes, use ProfitPlus" (M9-T01–T05 deferred; M9-T06 becomes a ProfitPlus sales export, default layout until an import sample arrives); Q-43 item 1 "regular crust is default unless they choose pan"; Q-25 California defaults and manager self-fix "Yes that is fine".
+- Q-43a: modifier groups gain `printDefault` (absent = print). Cassidy's Crust group sets it false: Regular crust no longer appears on kitchen tickets, the KDS or the POS ticket, tapped or untouched; Pan prints; prices and the breakdown keep it. Admin Modifier groups editor has the switch (only on groups with a default). Wing style and sandwich side still print. Pricing test, admin test, cashier browser check (kitchen-words: no Regular, Pan prints); 4/4 planted bugs caught plus the browser check failing on the planted bug.
 - M7-T10: test-call harness. 110 scripted phone calls on the real menu (common orders, toppings, halves/thirds/quarters, sides, mixed, changes mid-call, ambiguous, coupons/delivery/price tricks), each with a hand-written kitchen ticket or the clarification/refusal it must get; 110/110 correct, 0 silent wrong. Nine planted bugs all caught; one weak scenario (equal-priced halves) strengthened. Owner asked for tests that use the screens like a person: browser tap-through tests and a hands-on bug hunt are next.
 
 ### 2026-11-09 — POS layout rework from SP-1 (owner present)

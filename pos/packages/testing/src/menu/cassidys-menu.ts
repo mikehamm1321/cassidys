@@ -422,6 +422,8 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         defaultModifierIds: ['crust_regular'],
         modifierIds: ['crust_regular', 'crust_pan'],
         sortOrder: 1,
+        // Q-43 (owner, 2026-11-09): regular unless they choose Pan; only Pan prints.
+        printDefault: false,
       },
       {
         id: 'sauce',

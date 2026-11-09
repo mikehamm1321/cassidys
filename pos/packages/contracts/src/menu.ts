@@ -157,6 +157,11 @@ export const ModifierGroupSchema = z.object({
   /** Toppings: selections may carry a portion (WHOLE/LEFT/RIGHT…). */
   portionable: z.boolean().default(false),
   sortOrder: z.number().int().default(0),
+  /**
+   * false: the group's default prints on kitchen tickets only when something else is
+   * picked (Cassidy's crust: Regular is assumed, Pan prints; Q-43). Absent = true.
+   */
+  printDefault: z.boolean().optional(),
 });
 
 export const ModifierSchema = z.object({
