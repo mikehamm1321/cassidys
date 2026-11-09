@@ -71,6 +71,23 @@ Payment implementation still follows the existing H-PAY review process; no live
 keys or real-shop actions authorized by inference. Q-18 business questions are
 answered; do not keep blocking design work on the former vehicle question.
 
+## Q-41 — Should AI phone orders ever go to the kitchen without a staff tap? (open; M7-T03, M7-T05)
+
+Added 2026-11-09 overnight while building the AI phone ordering routes. When the phone
+agent places an order, the hub prices it. The question is whether it then waits for a
+person before the kitchen sees it.
+
+- **Default now: always wait.** Every AI order arrives as a priced order marked "AI
+  order waiting". A staff member opens it, checks it and sends it to the kitchen, the
+  same way as a counter order. Nothing the agent says can fire a ticket by itself.
+- **The alternative, later:** orders the agent is confident about, with no unclear
+  items, go straight to the kitchen; unclear ones still wait (BLUEPRINT M7-T05 calls
+  these NEEDS_REVIEW).
+
+**Recommendation:** keep "always wait" through supervised testing (M7-T10) and the
+first weeks of live use, then decide with real call data. No answer is needed to keep
+building; the default is the safe one.
+
 ## Q-40 — Approve counter cash tender and counter cash drawers (open; M6-T06, M6-T11)
 
 Added 2026-11-09 overnight. Card checkout (M6-T05) is finished in the Stripe TEST

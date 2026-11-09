@@ -94,3 +94,28 @@ on staff routes.
 - **Check:** `GET /v1/integrations/whoami` answers the key's name, scope and prefix.
 - **Before exposing the hub beyond the shop network:** add per-IP limits on failed key
   checks and per-key limits on order creation.
+
+## AI order routes: design (M7-T03b, before code)
+
+Routes under `/v1/integrations/ai-orders`, all `auth: { mode: 'integration', scope:
+'ai-orders' }`. The agent never sends prices; the hub prices with the published menu.
+
+- **Quote:** `POST /quote` with the cart and fulfillment. Answers the hub quote, or
+  structured errors with suggestions (item and option names resolved through the menu
+  and `lookupSpokenName`, scoped to the item). Nothing is stored.
+- **Create:** `POST /` with `externalOrderId` (the agent's call id), caller name and
+  phone, fulfillment, cart and an optional note. Idempotent on (key, externalOrderId):
+  the same id answers the same order; a different body under the same id is a 409.
+  Channel AI_PHONE; actor is the integration key (id and name), never a staff member.
+- **Revise and cancel:** `POST /:orderId/revise` with the revision the agent last saw,
+  and `POST /:orderId/cancel` with a reason. Only orders this key created, and only
+  before staff accepted them.
+
+**Kitchen safety (until M7-T05):** an AI order never reaches the kitchen on its own. It
+is created as a priced draft on the hub and appears to staff as "AI order waiting";
+a person opens it, checks it with the caller's details and sends it, exactly like a
+counter order. M7-T05 adds the review queue screen and a NEEDS_REVIEW status; whether
+confident orders may skip the staff tap is an owner decision (Q-41), default: never.
+
+**Not here:** payment (pay at pickup or door; hosted payment links are M7-T07), store
+hours and closed answers (M7-T08), customer matching (M7-T06).
