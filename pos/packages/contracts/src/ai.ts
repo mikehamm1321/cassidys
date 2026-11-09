@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import {
+  DayOfWeekSchema,
   ItemKindSchema,
   ModifierActionSchema,
   PortionSchema,
   SectionStyleSchema,
   TierSchema,
+  TimeOfDaySchema,
 } from './menu';
 import { CartLineSchema, CartModifierSchema, CartSchema } from './cart';
 import { FulfillmentSchema } from './order';
@@ -267,3 +269,30 @@ export const AiClarificationSchema = z
   .strict();
 export type AiClarification = z.infer<typeof AiClarificationSchema>;
 export type AiClarificationOption = z.infer<typeof AiClarificationOptionSchema>;
+
+/**
+ * GET /v1/integrations/ai-orders/status (M7-T08): whether the shop takes phone orders
+ * now, for the agent to check at the start of a call. Any answer means the hub is up
+ * (`now` is its clock); no answer is "store offline" (the cloud relay pauses ordering
+ * on hub silence, M8-T02). `message` is what to read to the caller.
+ */
+export const AiStoreStatusSchema = z
+  .object({
+    /** OPEN and CLOSED follow the published hours; NOT_READY: no menu or no order database. */
+    status: z.enum(['OPEN', 'CLOSED', 'NOT_READY']),
+    acceptingOrders: z.boolean(),
+    now: z.iso.datetime({ offset: true }),
+    timeZone: z.string().min(1),
+    /** While open: when today's hours end (HH:MM, possibly after midnight). */
+    closesAt: TimeOfDaySchema.optional(),
+    /** While closed: the next opening, `inDays` from today (0 = later today). */
+    opensAt: z
+      .object({ day: DayOfWeekSchema, time: TimeOfDaySchema, inDays: z.number().int().min(0) })
+      .strict()
+      .optional(),
+    message: z.string().min(1),
+    /** NOT_READY: ask again after this long. */
+    retryAfterSeconds: z.number().int().min(1).optional(),
+  })
+  .strict();
+export type AiStoreStatus = z.infer<typeof AiStoreStatusSchema>;

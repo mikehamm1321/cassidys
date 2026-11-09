@@ -146,6 +146,7 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
   const rules = [
     'The hub prices every order. Prices here are for reading back only; get the total from the hub quote before confirming with the caller.',
     'Never order an item or option with available false; tell the caller it is out right now.',
+    'Ask GET /v1/integrations/ai-orders/status at the start of each call and read its message; when acceptingOrders is false, tell the caller instead of ordering. No answer means the store is offline.',
     'The hub refuses orders while the store is closed; tell the caller instead of retrying.',
     'Each choice needs at least minSelect options; when the caller picks none, the default options count. Choosing any option in a choice replaces its defaults.',
     'maxSelect limits the options added to one choice; removals do not count.',

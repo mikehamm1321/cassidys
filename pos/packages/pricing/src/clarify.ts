@@ -18,8 +18,14 @@ import {
 import { ErrorCollector, similarNames } from './engine/errors';
 import { indexMenu, type MenuIndex } from './engine/menu-index';
 import { tierRank, validateCart } from './engine/validate';
+import { storeMessage, storeStatus } from './store-status';
 
 export type Clarification = AiClarification;
+/** When the cart was priced, in the shop's time zone (a closed store says when it opens). */
+export interface ClarifyTime {
+  at: string;
+  timeZone: string;
+}
 
 /** Fields of one selection (an option on a line or section). */
 const SELECTION_FIELDS = new Set(['modifierId', 'portion', 'action', 'replacesModifierId']);
@@ -185,6 +191,7 @@ class Clarifier {
   constructor(
     private readonly index: MenuIndex,
     private readonly cart: Pick<Cart, 'lines'>,
+    private readonly when: ClarifyTime | undefined,
   ) {
     this.before = new Set(this.problems(cart).map(key));
   }
@@ -555,6 +562,17 @@ class Clarifier {
             : `How should the pizza be split: ${either(styles)}, with each part a pizza we make in that size?`,
         };
       }
+      case 'STORE_CLOSED':
+        // Say when the shop opens, as the status route does.
+        if (this.when === undefined) return undefined;
+        return {
+          fix: 'none',
+          options: [],
+          ask: () => '',
+          fallback: storeMessage(
+            storeStatus(this.index.menu.hours, this.when.at, this.when.timeZone),
+          ),
+        };
       case 'QUANTITY_INVALID':
         return {
           fix: 'none',
@@ -578,7 +596,8 @@ export function clarifyForAgent(
   errors: readonly PricingError[],
   cart: Pick<Cart, 'lines'>,
   menu: MenuDocument,
+  when?: ClarifyTime,
 ): Clarification[] {
-  const clarifier = new Clarifier(indexMenu(menu), cart);
+  const clarifier = new Clarifier(indexMenu(menu), cart, when);
   return errors.map((error) => clarifier.explain(error));
 }

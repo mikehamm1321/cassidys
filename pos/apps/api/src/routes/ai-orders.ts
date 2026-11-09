@@ -10,10 +10,11 @@ import {
   type AiOrderCreateRequest,
   type AiOrderRequestView,
   type AiOrderResponse,
+  type AiStoreStatus,
   type Fulfillment,
   type OrderSnapshot,
 } from '@cassidys/contracts';
-import { clarifyForAgent, price } from '@cassidys/pricing';
+import { clarifyForAgent, price, storeMessage, storeStatus } from '@cassidys/pricing';
 import { AiOrderRequestStore } from '@cassidys/database';
 import { requireIntegration } from '../auth/plugin';
 import { canonicalJson, requestFingerprint } from '../idempotency/hash';
@@ -156,10 +157,44 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
     throw ApiError.unprocessable('ORDER_NOT_PRICEABLE', error.message, {
       details: {
         errors: result.errors,
-        clarifications: clarifyForAgent(result.errors, cart, menu.document),
+        clarifications: clarifyForAgent(result.errors, cart, menu.document, when()),
       },
     });
   };
+
+  /** Now, in the shop's time zone (a closed store's answer says when it opens). */
+  const when = () => ({ at: app.clock.now().toISOString(), timeZone: app.location.timeZone });
+
+  /**
+   * Whether the shop takes phone orders now (M7-T08): the agent asks at the start of a
+   * call and reads `message` to the caller. Any answer means the hub is up.
+   */
+  app.get(
+    '/integrations/ai-orders/status',
+    { config: { auth } },
+    async (): Promise<AiStoreStatus> => {
+      const { at, timeZone } = when();
+      const base = { now: at, timeZone };
+      const published = await app.menuSource.latest(app.locationId);
+      if (published === undefined || app.orders === undefined)
+        return {
+          ...base,
+          status: 'NOT_READY',
+          acceptingOrders: false,
+          retryAfterSeconds: 60,
+          message: "We can't take phone orders right now. Please call back in a few minutes.",
+        };
+      const s = storeStatus(published.document.hours, at, timeZone);
+      return {
+        ...base,
+        status: s.open ? 'OPEN' : 'CLOSED',
+        acceptingOrders: s.open,
+        ...(s.closesAt === undefined ? {} : { closesAt: s.closesAt }),
+        ...(s.opensAt === undefined ? {} : { opensAt: s.opensAt }),
+        message: storeMessage(s),
+      };
+    },
+  );
 
   app.post('/integrations/ai-orders/quote', { config: { auth } }, async (request) => {
     const body = parseWith(AiOrderQuoteRequestSchema, request.body, 'body');
@@ -175,7 +210,7 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
       ? { ...result, menuVersionId: published.id }
       : {
           ...result,
-          clarifications: clarifyForAgent(result.errors, body.cart, published.document),
+          clarifications: clarifyForAgent(result.errors, body.cart, published.document, when()),
         };
   });
 

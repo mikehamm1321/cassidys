@@ -83,6 +83,22 @@ over $5 in money, whatever kind was typed, and re-check when lines are added lat
 **Recommendation:** the stricter reading, since it caps the money given away. Say which
 you want (and the real limits) when you answer Q-07; it is a small change.
 
+## Q-42 — A "pause phone orders" switch for busy nights? (open; M7-T08)
+
+Added 2026-11-09 overnight. The AI phone agent now asks the hub at the start of each call
+whether the shop is taking phone orders. Today the answer follows the store hours only
+(and those hours are still placeholders until Q-27 is answered).
+
+- **Default now: hours only.** Inside the hours the agent takes orders; outside them it
+  tells the caller when you open ("We open tomorrow at 11:00 AM").
+- **The option:** a manager button on the POS, "Pause phone orders", for a slammed
+  Friday or a short-staffed night. While paused, the agent would say you are not taking
+  phone orders right now and suggest calling back or ordering at the counter.
+
+**Recommendation:** add the switch before live AI use (it is small: one setting, one
+button, the status answer). It is a scope decision, so it waits for your yes. Q-27
+(real store hours) matters more: the agent will read the hours out loud.
+
 ## Q-41 — Should AI phone orders ever go to the kitchen without a staff tap? (open; M7-T03, M7-T05)
 
 Added 2026-11-09 overnight while building the AI phone ordering routes. When the phone

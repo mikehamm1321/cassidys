@@ -227,3 +227,27 @@ one clarification per error, in the same order:
 - **Error catalog** (packages/pricing/test/clarify.test.ts): every pricing error code has
   a cart that triggers it, or the reason an AI cart cannot reach it (coupons, delivery,
   quantity below 1); every offered option, put back into the cart, clears its error.
+
+### Built in M7-T08 (store status)
+
+`GET /v1/integrations/ai-orders/status` (the agent's key) tells the agent at the start of a
+call whether the shop takes phone orders now. The AI menu's rules say to ask it.
+
+| Field | Meaning |
+|---|---|
+| `status` | OPEN or CLOSED by the published hours; NOT_READY when no menu is published (with `retryAfterSeconds`) |
+| `acceptingOrders` | True only when OPEN |
+| `closesAt` / `opensAt` | While open, when the hours end ("HH:MM", after midnight for late nights); while closed, the next opening `{ day, time, inDays }` |
+| `message` | What to read: "We're open until 9:00 PM.", "We're closed right now. We open tomorrow at 11:00 AM." |
+| `now`, `timeZone` | The hub's clock and the shop's time zone |
+
+- **Same rule as pricing:** the status uses the check the pricing engine refuses orders
+  with (`isStoreOpen`), tested at every half hour of a week; back-to-back ranges count as
+  one stretch, and hours past midnight stay open in the small hours.
+- **Closed carts:** a quote or order while closed answers `STORE_CLOSED` with the same
+  message as its clarification.
+- **Store offline:** any answer means the hub is up. No answer means the store is
+  offline, and the agent tells the caller. Pausing online and phone ordering when the
+  hub goes silent is the cloud relay's job (M8-T02, BLUEPRINT §5), after ADR-0008.
+- **Not here:** a staff switch to pause phone orders on a busy night; that is a scope
+  question for the owner if wanted.

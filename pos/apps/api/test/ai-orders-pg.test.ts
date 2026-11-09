@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   AiClarificationSchema,
   AiOrderResponseSchema,
+  AiStoreStatusSchema,
   type OrderSnapshot,
 } from '@cassidys/contracts';
 import {
@@ -627,6 +628,52 @@ describe.skipIf(!base)('AI phone order routes (M7-T03b)', () => {
     expect(listed.map((o) => o.id)).toContain(created.orderId);
     expect(listed.every((o) => o.channel === 'AI_PHONE')).toBe(true);
     expect(listed.map((o) => o.id)).not.toContain(counter.json<OrderSnapshot>().id);
+  });
+
+  it('tells the agent whether the shop takes phone orders now (M7-T08)', async () => {
+    const status = async (headers: Record<string, string> = { 'x-api-key': agentKey }) =>
+      app.inject({ method: 'GET', url: '/v1/integrations/ai-orders/status', headers });
+    // Wednesday 11:00 in the shop: open until 22:00.
+    expect(AiStoreStatusSchema.parse((await status()).json())).toMatchObject({
+      status: 'OPEN',
+      acceptingOrders: true,
+      closesAt: '22:00',
+      message: "We're open until 10:00 PM.",
+    });
+    expect((await status({})).statusCode).toBe(401);
+
+    // Closed on Wednesdays: the status and a quote's clarification both say when it opens.
+    const menus = new MenuStore(db, clock, systemIdGen);
+    const closed = placeholderMenuInput(location);
+    closed.hours = { ...closed.hours, WED: [] };
+    await menus.saveDraft(location, closed, { updatedBy: null });
+    await menus.publish(location);
+    try {
+      const shut = AiStoreStatusSchema.parse((await status()).json());
+      expect(shut).toMatchObject({
+        status: 'CLOSED',
+        acceptingOrders: false,
+        opensAt: { day: 'THU', time: '11:00', inDays: 1 },
+        message: "We're closed right now. We open tomorrow at 11:00 AM.",
+      });
+      expect(shut.closesAt).toBeUndefined();
+      const quote = await app.inject({
+        method: 'POST',
+        url: '/v1/integrations/ai-orders/quote',
+        headers: { 'x-api-key': agentKey },
+        payload: {
+          fulfillment: { type: 'PICKUP' },
+          cart: { lines: [{ itemId: 'breadsticks', variantId: 'regular', quantity: 1 }] },
+        },
+      });
+      const explained = quote
+        .json<{ clarifications: unknown[] }>()
+        .clarifications.map((c) => AiClarificationSchema.parse(c));
+      expect(explained.find((c) => c.code === 'STORE_CLOSED')?.ask).toBe(shut.message);
+    } finally {
+      await menus.saveDraft(location, placeholderMenuInput(location), { updatedBy: null });
+      await menus.publish(location);
+    }
   });
 
   it('needs an ai-orders key', async () => {
