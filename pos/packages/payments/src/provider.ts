@@ -1,5 +1,15 @@
 import type { PaymentOperationCommand, PaymentOperationResult } from '@cassidys/contracts';
+/**
+ * Read-only reader availability for the terminals' header light (M6-T05d). Not payment
+ * state: a busy reader may be busy with any action, and nothing here moves money.
+ */
+export interface ReaderHealth {
+  readonly status: 'ONLINE' | 'OFFLINE';
+  readonly busy: boolean;
+}
 export interface PaymentOperationTransport {
+  /** Optional: transports that can read the configured reader's availability. */
+  readerHealth?(): Promise<ReaderHealth>;
   execute(
     command: PaymentOperationCommand,
     validity: { sentAt: string; leaseUntil: string; retryBefore: string },

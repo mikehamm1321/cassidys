@@ -10,13 +10,14 @@ import {
   createStripeSandboxClient,
   decodeStripeIntent,
   decodeStripeReader,
+  decodeStripeReaderHealth,
   stripeCheckoutParams,
   stripeFailure,
   validateStripeLocation,
   StripeBoundaryError,
   type StripeCheckoutContext,
 } from './stripe-boundary';
-import type { CheckoutRequest } from './provider';
+import type { CheckoutRequest, ReaderHealth } from './provider';
 export const STRIPE_OPERATION_VERSION = 'stripe-terminal/2026-10-28.endive/v1';
 interface Validity {
   sentAt: string;
@@ -224,6 +225,17 @@ export class StripeSandboxTransport {
         await this.client.paymentIntents.retrieve(command.reference),
         request,
         command.reference,
+      );
+    } catch (error) {
+      throw stripeFailure(error);
+    }
+  }
+  /** The configured reader's availability for the header light; reads only. */
+  async readerHealth(): Promise<ReaderHealth> {
+    try {
+      return decodeStripeReaderHealth(
+        await this.client.terminal.readers.retrieve(this.binding.readerId),
+        this.binding,
       );
     } catch (error) {
       throw stripeFailure(error);

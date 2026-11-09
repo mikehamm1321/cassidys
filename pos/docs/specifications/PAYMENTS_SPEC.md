@@ -358,6 +358,17 @@ An edit that the hub refuses because a payment holds the price
 and opens the sheet. Closing the sheet does not stop the payment: the hub keeps
 recovering it, and reopening the sheet resumes it.
 
+M6-T05d lights the header's Reader light. The transport gets a read-only
+`readerHealth()`. It retrieves only the configured reader and validates it as
+strictly as checkout reads do. The hub's `GET /v1/card-reader` is open to any
+signed-in staff. It answers ONLINE, BUSY (any reader action in progress), OFFLINE or
+UNKNOWN. BUSY also covers an open card payment that holds the hub's reader claim (after
+a decline Stripe shows no action, but another order would wait). One Stripe read per
+15 s is shared by every terminal; failures are cached
+as UNKNOWN with no provider details. Terminals poll every 15 s, and only while someone
+is signed in and the hub takes cards. The light is never payment state: payments
+follow the attempt's own status.
+
 Polling timestamp limit: retrieved PaymentIntent/Charge `created` is object creation,
 not a capture timestamp. Future gateway normalization must persist and reuse the
 first verified hub observation time, documenting its provenance; never substitute

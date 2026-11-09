@@ -581,6 +581,25 @@ export class PaymentCheckoutGateway {
     return rows.map((r) => r.id);
   }
   /** What a payment screen shows, from durable facts only; never calls the provider. */
+  /**
+   * True while any card attempt holds the hub's exclusive claim on this reader (from
+   * creation until the reader is released with fresh idle proof). The header light
+   * shows such a reader as busy: another order's payment would get READER_BUSY.
+   * A database read only; never a provider call.
+   */
+  async readerHeld(binding: ProviderBinding): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('checkout_reader_claims')
+      .select('attempt_id')
+      .where('provider_name', '=', binding.provider)
+      .where('provider_environment', '=', binding.environment)
+      .where('provider_account_id', '=', binding.accountId)
+      .where('reader_id', '=', binding.readerId)
+      .where('release_observation_id', 'is', null)
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
   async status(locationId: string, rawId: string): Promise<CheckoutStatus> {
     const id = attemptId(rawId);
     const a = await this.attempts.get(locationId, id);

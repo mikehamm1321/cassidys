@@ -1,7 +1,7 @@
-import type { CheckoutStatus } from '@cassidys/contracts';
+import type { CardReaderStatus, CheckoutStatus } from '@cassidys/contracts';
 import { request } from './request';
 
-export type { CheckoutStatus } from '@cassidys/contracts';
+export type { CardReaderStatus, CheckoutStatus } from '@cassidys/contracts';
 
 /**
  * Card checkout on the hub (M6-T05). The terminal names the order, the revision it saw
@@ -50,4 +50,9 @@ export function cancelCardCheckout(attemptId: string): Promise<CheckoutStatus> {
     `/v1/card-checkouts/${encodeURIComponent(attemptId)}/cancel`,
     { idempotent: true, body: {} },
   );
+}
+
+/** The card reader for the header light (M6-T05d); the hub caches its Stripe read. */
+export function getCardReader(signal?: AbortSignal): Promise<CardReaderStatus> {
+  return request<CardReaderStatus>('GET', '/v1/card-reader', signal ? { signal } : {});
 }

@@ -36,6 +36,7 @@ import { screenTitle, type Screen } from './screens';
 import { useHubStatus } from './useHubStatus';
 import { useIdleTimeout } from './useIdleTimeout';
 import { usePrinterHealth } from './usePrinterHealth';
+import { useReaderHealth } from './useReaderHealth';
 
 /** Shown in the header until the hub names the location. */
 const DEFAULT_LOCATION_NAME = "Cassidy's Pizza";
@@ -68,6 +69,7 @@ export function Shell({ outbox }: ShellProps) {
   const [menuError, setMenuError] = useState<string | undefined>(undefined);
   const { state: hub, probes } = useHubStatus();
   const printerHealth = usePrinterHealth(session !== null);
+  const readerLight = useReaderHealth(session !== null, location?.cardPayments === true);
   const screenRef = useRef(screen);
   screenRef.current = screen;
   // Bumped on every realtime order event; the open orders board refetches on it (M3-T14).
@@ -387,7 +389,7 @@ export function Shell({ outbox }: ShellProps) {
           }
         : {}),
     },
-    { id: 'reader', label: 'Reader', state: 'unknown' },
+    { id: 'reader', label: 'Reader', state: readerLight.state, detail: readerLight.detail },
   ];
 
   const starting = (

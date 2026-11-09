@@ -290,3 +290,42 @@ describe('saved Stripe sandbox operations', () => {
     await expect(transport().execute(command(), validity)).rejects.toThrow('RESPONSE_MISMATCH');
   });
 });
+
+describe('reader health for the header light (M6-T05d)', () => {
+  it('reads the configured reader only and reports online, busy or offline', async () => {
+    expect(await transport().readerHealth()).toEqual({ status: 'ONLINE', busy: false });
+    expect(api.terminal.readers.retrieve).toHaveBeenCalledWith(binding.readerId);
+    api.terminal.readers.retrieve.mockResolvedValueOnce(reader('pi_someone_else'));
+    expect(await transport().readerHealth()).toEqual({ status: 'ONLINE', busy: true });
+    api.terminal.readers.retrieve.mockResolvedValueOnce({ ...reader(), status: 'offline' });
+    expect(await transport().readerHealth()).toEqual({ status: 'OFFLINE', busy: false });
+    api.terminal.readers.retrieve.mockResolvedValueOnce({
+      ...reader(),
+      action: { type: 'process_payment_intent', status: 'succeeded', process_payment_intent: {} },
+    });
+    expect(await transport().readerHealth()).toEqual({ status: 'ONLINE', busy: false });
+    // Reading health never touches payments.
+    expect(api.paymentIntents.create).not.toHaveBeenCalled();
+    expect(api.terminal.readers.processPaymentIntent).not.toHaveBeenCalled();
+  });
+
+  it('refuses a reader that is not the configured test-mode reader at its location', async () => {
+    for (const odd of [
+      { ...reader(), id: 'tmr_other' },
+      { ...reader(), livemode: true },
+      { ...reader(), location: 'tml_other' },
+      { ...reader(), deleted: true },
+      { ...reader(), object: 'terminal.location' },
+    ]) {
+      api.terminal.readers.retrieve.mockResolvedValueOnce(odd);
+      await expect(transport().readerHealth()).rejects.toMatchObject({ code: 'RESPONSE_MISMATCH' });
+    }
+    for (const odd of [
+      { ...reader(), status: 'rebooting' },
+      { ...reader(), action: { type: 'set_reader_display', status: 'paused' } },
+    ]) {
+      api.terminal.readers.retrieve.mockResolvedValueOnce(odd);
+      await expect(transport().readerHealth()).rejects.toMatchObject({ code: 'UNSUPPORTED_STATE' });
+    }
+  });
+});

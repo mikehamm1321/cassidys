@@ -1,4 +1,4 @@
-import type { ProviderBinding } from '@cassidys/contracts';
+import type { CardReaderStatus, ProviderBinding } from '@cassidys/contracts';
 import { PaymentCheckoutGateway, type Db } from '@cassidys/database';
 import type { Clock, IdGen } from '@cassidys/domain';
 import {
@@ -23,7 +23,15 @@ export interface CardPayments {
   binding: ProviderBinding;
   adapterVersion: string;
   gateway: PaymentCheckoutGateway;
+  /**
+   * The configured reader for the header light, asked at most once per
+   * READER_STATUS_TTL_MS however many terminals poll (failures too: UNKNOWN).
+   */
+  readerStatus(): Promise<CardReaderStatus>;
 }
+
+/** How long one reader read answers every terminal's header light. */
+export const READER_STATUS_TTL_MS = 15_000;
 
 export type TransportFactory = (
   key: string,
@@ -70,11 +78,44 @@ export function cardPayments(
     readerId: STRIPE_READER_ID,
   };
   let transport: PaymentOperationTransport | undefined;
+  const shared = () => (transport ??= factory(key, binding, clock));
   const gateway = new PaymentCheckoutGateway(db, clock, ids, (saved, adapterVersion) => {
     if (!sameBinding(saved, binding)) return null;
     if (adapterVersion !== undefined && adapterVersion !== STRIPE_OPERATION_VERSION) return null;
-    transport ??= factory(key, binding, clock);
-    return { adapterVersion: STRIPE_OPERATION_VERSION, transport };
+    return { adapterVersion: STRIPE_OPERATION_VERSION, transport: shared() };
   });
-  return { binding, adapterVersion: STRIPE_OPERATION_VERSION, gateway };
+  let cached: { at: number; status: CardReaderStatus } | undefined;
+  let inFlight: Promise<CardReaderStatus> | undefined;
+  const readerStatus = (): Promise<CardReaderStatus> => {
+    const now = clock.now().getTime();
+    if (cached && now - cached.at < READER_STATUS_TTL_MS && now >= cached.at)
+      return Promise.resolve(cached.status);
+    inFlight ??= (async () => {
+      const checkedAt = clock.now();
+      let state: CardReaderStatus['state'] = 'UNKNOWN';
+      try {
+        const reader = shared();
+        if (reader.readerHealth !== undefined) {
+          const health = await reader.readerHealth();
+          // Busy also while an open card payment holds the hub's claim on the reader
+          // (after a decline Stripe shows no action, but a new payment would wait).
+          state =
+            health.status === 'OFFLINE'
+              ? 'OFFLINE'
+              : health.busy || (await gateway.readerHeld(binding))
+                ? 'BUSY'
+                : 'ONLINE';
+        }
+      } catch {
+        // Provider and database details never reach the terminal; the light says unknown.
+      }
+      const status: CardReaderStatus = { state, checkedAt: checkedAt.toISOString() };
+      cached = { at: checkedAt.getTime(), status };
+      return status;
+    })().finally(() => {
+      inFlight = undefined;
+    });
+    return inFlight;
+  };
+  return { binding, adapterVersion: STRIPE_OPERATION_VERSION, gateway, readerStatus };
 }

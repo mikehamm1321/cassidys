@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { CheckoutStatus, OrderSnapshot, PaymentOperationResult } from '@cassidys/contracts';
+import {
+  CardReaderStatusSchema,
+  type CheckoutStatus,
+  type OrderSnapshot,
+  type PaymentOperationResult,
+} from '@cassidys/contracts';
 import {
   createDb,
   hashPin,
@@ -95,6 +100,7 @@ function reader() {
     },
     observeIntent: (command) => Promise.resolve(intentOf(command.reference ?? '')),
     observeReader: (command) => Promise.resolve(readerOf(command.reference ?? '')),
+    readerHealth: () => Promise.resolve({ status: 'ONLINE', busy: action === 'WAITING' }),
   };
   return {
     transport,
@@ -242,6 +248,16 @@ describe.skipIf(!base)('card checkout routes (M6-T05a)', () => {
   it('tells terminals in health that this hub takes card payments', async () => {
     const res = await app.inject({ method: 'GET', url: '/v1/health' });
     expect(res.json<{ cardPayments: boolean }>().cardPayments).toBe(true);
+    // The header light: any signed-in staff, never anonymous.
+    const anonymous = await app.inject({ method: 'GET', url: '/v1/card-reader' });
+    expect(anonymous.statusCode).toBe(401);
+    const light = await app.inject({
+      method: 'GET',
+      url: '/v1/card-reader',
+      headers: staff.cashier.headers,
+    });
+    expect(light.statusCode).toBe(200);
+    expect(CardReaderStatusSchema.parse(light.json())).toMatchObject({ state: 'ONLINE' });
   });
 
   it('takes a counter card payment: hub-computed amount, decline, staff retry, one capture', async () => {
@@ -277,6 +293,14 @@ describe.skipIf(!base)('card checkout routes (M6-T05a)', () => {
     expect(await advance(attemptId)).toMatchObject({ state: 'DECLINED' });
     const declined = (await get(`/v1/card-checkouts/${attemptId}`)).json<CheckoutStatus>();
     expect(declined).toMatchObject({ phase: 'DECLINED', canRetry: true, generation: 1 });
+    // Stripe shows no action after a decline, but this payment still holds the reader:
+    // the header light must say busy, or a second cashier would wait on READER_BUSY.
+    const cards = app.cards;
+    if (cards === undefined) throw new Error('card payments off');
+    expect(await cards.gateway.readerHeld(cards.binding)).toBe(true);
+    expect(
+      await cards.gateway.readerHeld({ ...cards.binding, readerId: 'tmr_SomeOtherReader' }),
+    ).toBe(false);
 
     const retried = await post(`/v1/card-checkouts/${attemptId}/retry`, { generation: 1 });
     expect(retried.statusCode).toBe(200);
@@ -428,6 +452,12 @@ describe.skipIf(!base)('card checkout routes (M6-T05a)', () => {
       });
       expect(res.statusCode).toBe(503);
       expect(res.json<{ error: { code: string } }>().error.code).toBe('CARD_PAYMENTS_OFF');
+      const reader = await off.inject({
+        method: 'GET',
+        url: '/v1/card-reader',
+        headers: staff.cashier.headers,
+      });
+      expect(reader.statusCode).toBe(503);
       const health = await off.inject({ method: 'GET', url: '/v1/health' });
       expect(health.json<{ cardPayments: boolean }>().cardPayments).toBe(false);
     } finally {

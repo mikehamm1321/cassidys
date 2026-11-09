@@ -43,6 +43,18 @@ export const PaymentOperationResultSchema = z.discriminatedUnion('kind', [
 export type PaymentOperationResult = z.infer<typeof PaymentOperationResultSchema>;
 
 /**
+ * The card reader as the terminals' header light shows it (M6-T05d). UNKNOWN when the
+ * hub could not ask Stripe; never payment state.
+ */
+export const CardReaderStatusSchema = z
+  .object({
+    state: z.enum(['ONLINE', 'BUSY', 'OFFLINE', 'UNKNOWN']),
+    checkedAt: z.iso.datetime({ offset: true }),
+  })
+  .strict();
+export type CardReaderStatus = z.infer<typeof CardReaderStatusSchema>;
+
+/**
  * Hub checkout status from durable facts only (no network): what a payment screen
  * shows and which staff actions are possible now. Not payment authority by itself;
  * money moves only through the inbox/ledger after verified capture evidence.

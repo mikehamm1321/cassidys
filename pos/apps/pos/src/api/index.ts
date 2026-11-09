@@ -47,8 +47,9 @@ export type { HubLocation } from './hub';
 export {
   cancelCardCheckout,
   getCardCheckout,
+  getCardReader,
   orderCardCheckouts,
   retryCardCheckout,
   startCardCheckout,
 } from './cards';
-export type { CheckoutStatus } from './cards';
+export type { CardReaderStatus, CheckoutStatus } from './cards';

@@ -126,6 +126,9 @@ export const cardRoutes: FastifyPluginCallback = (app, _options, done) => {
     },
   );
 
+  // The header light (M6-T05d): any signed-in staff; cached on the hub.
+  app.get('/card-reader', { config: { auth: {} } }, () => cards().readerStatus());
+
   app.get(
     '/card-checkouts/:id',
     { config: { auth: { permission: 'CARD_COLLECT' } } },

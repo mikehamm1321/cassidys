@@ -111,6 +111,38 @@ function nonnegative(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return mismatch();
   return value;
 }
+/**
+ * The configured reader's availability (M6-T05d), validated as strictly as checkout reads:
+ * the right test-mode reader at the right location, a known status and a known action
+ * state. Busy means any reader action is in progress.
+ */
+export function decodeStripeReaderHealth(
+  rawReader: unknown,
+  expected: { readerId: string; terminalLocationId: string },
+): { status: 'ONLINE' | 'OFFLINE'; busy: boolean } {
+  const reader = object(rawReader);
+  if (
+    reader['object'] !== 'terminal.reader' ||
+    reader['id'] !== expected.readerId ||
+    reader['livemode'] !== false ||
+    reader['location'] !== expected.terminalLocationId ||
+    reader['deleted'] === true
+  )
+    mismatch();
+  if (reader['status'] !== 'online' && reader['status'] !== 'offline')
+    throw new StripeBoundaryError('UNSUPPORTED_STATE');
+  let busy = false;
+  if (reader['action'] !== null) {
+    const action = object(reader['action']);
+    if (
+      typeof action['status'] !== 'string' ||
+      !['in_progress', 'succeeded', 'failed'].includes(action['status'])
+    )
+      throw new StripeBoundaryError('UNSUPPORTED_STATE');
+    busy = action['status'] === 'in_progress';
+  }
+  return { status: reader['status'] === 'online' ? 'ONLINE' : 'OFFLINE', busy };
+}
 export function validateStripeLocation(raw: unknown, expectedId: string): void {
   const location = object(raw);
   if (
