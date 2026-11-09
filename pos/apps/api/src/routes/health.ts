@@ -12,6 +12,8 @@ export interface HealthResponse {
   uptimeSeconds: number;
   /** Subsystem checks are added as they exist (DB in M1-T04, printers in M4, sync in M8). */
   checks: Record<string, 'ok' | 'degraded' | 'down' | 'not_configured'>;
+  /** Card-present payments are configured on this hub (terminals show "Pay by card"). */
+  cardPayments: boolean;
 }
 
 export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
@@ -36,6 +38,7 @@ export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
       time: now.toISOString(),
       uptimeSeconds: Math.max(0, Math.floor((now.getTime() - app.startedAt.getTime()) / 1000)),
       checks: { database },
+      cardPayments: app.cards !== undefined,
     };
   });
   done();

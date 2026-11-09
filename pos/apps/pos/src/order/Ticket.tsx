@@ -18,6 +18,8 @@ export interface TicketProps {
   onHistory?: (() => void) | undefined;
   onDelivery?: (() => void) | undefined;
   onSend: () => void;
+  /** Take a card payment on the reader; absent when the order cannot be paid by card now. */
+  onPayCard?: (() => void) | undefined;
   onDone: () => void;
   onDiscard: () => void;
   onCancelOrder: () => void;
@@ -54,6 +56,7 @@ export function Ticket({
   onHistory,
   onDelivery,
   onSend,
+  onPayCard,
   onDone,
   onDiscard,
   onCancelOrder,
@@ -247,6 +250,11 @@ export function Ticket({
             <Button variant="danger" disabled={busy} onClick={onCancelOrder}>
               Cancel order
             </Button>
+            {onPayCard && (
+              <Button size="lg" variant="secondary" disabled={busy} onClick={onPayCard}>
+                Pay by card
+              </Button>
+            )}
             <Button size="lg" shortcut="Esc" loading={busy} onClick={onDone}>
               Done
             </Button>

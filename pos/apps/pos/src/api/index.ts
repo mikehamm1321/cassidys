@@ -43,3 +43,12 @@ export type { PublishedMenu } from './menu';
 export { openOrdersFeed } from './realtime';
 export type { OrderFeedPayload, OrdersFeedOptions } from './realtime';
 export { fetchHubStatus, fetchLocation, fetchLocationName } from './hub';
+export type { HubLocation } from './hub';
+export {
+  cancelCardCheckout,
+  getCardCheckout,
+  orderCardCheckouts,
+  retryCardCheckout,
+  startCardCheckout,
+} from './cards';
+export type { CheckoutStatus } from './cards';

@@ -54,6 +54,7 @@ describe('hub api skeleton', () => {
       version: '9.9.9',
       locationId: 'loc_test',
       checks: { database: 'not_configured' },
+      cardPayments: false,
     });
     expect(body['time']).toBe('2026-11-07T19:00:01.000Z');
     expect(body['uptimeSeconds']).toBe(1);

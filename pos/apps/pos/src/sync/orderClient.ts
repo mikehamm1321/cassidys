@@ -167,7 +167,12 @@ export function createOrderClient(
               expectedRevision: order.nextExpectedRevision + 1,
             });
           if (error instanceof ApiError && error.status === 409) {
-            if (error.code === 'CUSTOMER_VERSION_CONFLICT') throw error;
+            // Not a stale ticket: reloading and tapping again would only repeat the refusal.
+            if (
+              error.code === 'CUSTOMER_VERSION_CONFLICT' ||
+              error.code === 'ORDER_PAYMENT_ADJUSTMENT_REQUIRED'
+            )
+              throw error;
             if (repeating && error.code !== 'ORDER_REVISION_CONFLICT') throw error;
             return { kind: 'conflict', order: await reload(order) };
           }

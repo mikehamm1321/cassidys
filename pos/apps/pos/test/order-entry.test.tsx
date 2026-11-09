@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { CartLine, OrderEditEvent, OrderSnapshot } from '@cassidys/contracts';
 import { QuoteOkSchema } from '@cassidys/contracts';
 import { cassidysMenu } from '@cassidys/testing';
@@ -833,5 +833,146 @@ describe('order entry (M3-T07)', () => {
     fireEvent.click(tile(/Cheese Pizza/));
     expect(await screen.findByText('The pizza builder arrives next')).toBeTruthy();
     expect(hub.callsTo('POST', REVISE)).toHaveLength(0);
+  });
+});
+
+describe('pay by card from the ticket (M6-T05b)', () => {
+  const ATTEMPT = '019a4b2c-0000-7000-8000-0000000000bb';
+  const captured = {
+    attemptId: ATTEMPT,
+    orderId: ORDER_ID,
+    state: 'CAPTURED',
+    phase: 'CAPTURED',
+    presentations: 1,
+    generation: 1,
+    baseCents: 932,
+    tipCents: 0,
+    cancelRequested: false,
+    readerHeld: false,
+    canRetry: false,
+    canCancel: false,
+    exception: null,
+    lastObservedAt: '2026-11-11T19:00:00.000Z',
+  };
+
+  it('takes a card payment for a sent unpaid order at the revision on screen, then shows the paid order', async () => {
+    sentOrder();
+    orders.install();
+    hub
+      .on('GET', `/v1/orders/${ORDER_ID}/card-checkouts`, {
+        status: 200,
+        body: { checkouts: [] },
+      })
+      .on('POST', '/v1/card-checkouts', () => {
+        orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
+        return { status: 201, body: captured };
+      });
+    const view = renderEntry({ canPayByCard: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Pay by card' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Card payment' });
+    expect(await within(sheet).findByText('Paid.')).toBeTruthy();
+    expect(hub.callsTo('POST', '/v1/card-checkouts')[0]?.body).toMatchObject({
+      orderId: ORDER_ID,
+      expectedRevision: 4,
+    });
+    // The paid order comes back from the hub; nothing is left to pay by card.
+    await waitFor(() => {
+      expect(view.onOrderChanged).toHaveBeenCalled();
+    });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Pay by card' })).toBeNull();
+    });
+  });
+
+  it('is not offered on a draft, a completed or paid order, or without card permission or hub support', () => {
+    orders.install();
+    const draft = renderEntry({ canPayByCard: true });
+    expect(screen.queryByRole('button', { name: 'Pay by card' })).toBeNull();
+    draft.unmount();
+
+    sentOrder();
+    const notAllowed = renderEntry();
+    expect(screen.queryByRole('button', { name: 'Pay by card' })).toBeNull();
+    notAllowed.unmount();
+
+    const allowed = renderEntry({ canPayByCard: true });
+    expect(screen.getByRole('button', { name: 'Pay by card' })).toBeTruthy();
+    for (const change of [
+      { fulfillmentStatus: 'COMPLETED' },
+      { fulfillmentStatus: 'CANCELLED' },
+      { paymentStatus: 'PAID' },
+    ] as const) {
+      act(() => {
+        allowed.onOrderChanged(localFromSnapshot({ ...orders.snapshot, ...change }));
+      });
+      expect(screen.queryByRole('button', { name: 'Pay by card' })).toBeNull();
+    }
+  });
+
+  it('with changes still in the outbox, resumes an open card payment but never starts one', async () => {
+    sentOrder();
+    orders.install();
+    hub.on('GET', `/v1/orders/${ORDER_ID}/card-checkouts`, {
+      status: 200,
+      body: { checkouts: [] },
+    });
+    const view = renderEntry({ canPayByCard: true });
+    act(() => {
+      view.onOrderChanged({ ...localFromSnapshot(orders.snapshot), queued: 1 });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Pay by card' }));
+    expect(await screen.findByText(/changes still waiting for the hub/)).toBeTruthy();
+    expect(hub.callsTo('POST', '/v1/card-checkouts')).toHaveLength(0);
+  });
+
+  it('turns an edit refused because a card payment holds the price into "finish or cancel the card payment"', async () => {
+    sentOrder();
+    orders.install();
+    hub
+      .on(
+        'POST',
+        REVISE,
+        envelope(409, 'ORDER_PAYMENT_ADJUSTMENT_REQUIRED', 'A payment holds the price'),
+      )
+      .on('GET', `/v1/orders/${ORDER_ID}/card-checkouts`, {
+        status: 200,
+        body: {
+          checkouts: [{ ...captured, state: 'RESERVED', phase: 'WAITING', canCancel: true }],
+        },
+      })
+      .on('GET', `/v1/card-checkouts/${ATTEMPT}`, {
+        status: 200,
+        body: { ...captured, state: 'RESERVED', phase: 'WAITING', canCancel: true },
+      });
+    renderEntry({ canPayByCard: true });
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/^Bread Sticks/));
+    expect(await screen.findByText(/Finish or cancel an open card payment first/)).toBeTruthy();
+    // No "changed on another terminal" reload loop, and the open payment is one tap away.
+    expect(screen.queryByText(/changed on another terminal/)).toBeNull();
+    const sheet = await screen.findByRole('dialog', { name: 'Card payment' });
+    expect(await within(sheet).findByText(/Ask the customer to tap/)).toBeTruthy();
+    expect(hub.callsTo('POST', '/v1/card-checkouts')).toHaveLength(0);
+  });
+
+  it('never starts a card payment because an edit was refused on a partly paid order', async () => {
+    sentOrder();
+    orders.snapshot = { ...orders.snapshot, paymentStatus: 'PARTIALLY_PAID' };
+    orders.install();
+    hub
+      .on(
+        'POST',
+        REVISE,
+        envelope(409, 'ORDER_PAYMENT_ADJUSTMENT_REQUIRED', 'A payment holds the price'),
+      )
+      .on('GET', `/v1/orders/${ORDER_ID}/card-checkouts`, { status: 200, body: { checkouts: [] } })
+      .on('POST', '/v1/card-checkouts', { status: 201, body: captured });
+    renderEntry({ canPayByCard: true });
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/^Bread Sticks/));
+    const sheet = await screen.findByRole('dialog', { name: 'Card payment' });
+    expect(await within(sheet).findByText(/No card payment is open on this order/)).toBeTruthy();
+    expect(hub.callsTo('POST', '/v1/card-checkouts')).toHaveLength(0);
   });
 });

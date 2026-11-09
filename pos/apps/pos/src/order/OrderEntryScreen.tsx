@@ -8,7 +8,7 @@ import type {
 } from '@cassidys/contracts';
 import { OrderEventError } from '@cassidys/domain';
 import { Button, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
-import { describeError } from '../api';
+import { ApiError, describeError } from '../api';
 import { staffToken } from '../api/session';
 import type { LocalOrder } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
@@ -19,6 +19,7 @@ import { OptionsSheet } from './OptionsSheet';
 import { OverrideSheet, overridable } from './OverrideSheet';
 import { ReasonSheet } from './ReasonSheet';
 import { Ticket } from './Ticket';
+import { CardPaymentSheet } from './CardPaymentSheet';
 import { DeliverySheet } from './DeliverySheet';
 import { CustomerSheet } from '../customers/CustomerSheet';
 import type { CallerReviewRequest } from '../customers/CallerInbox';
@@ -42,6 +43,8 @@ export interface OrderEntryScreenProps {
   customerAccess?: { employeeId: string; deviceId: string; canEdit: boolean } | undefined;
   callerReview?: CallerReviewRequest | undefined;
   onCallerReviewed?: (() => void) | undefined;
+  /** The hub takes card payments and this cashier may collect them (CARD_COLLECT). */
+  canPayByCard?: boolean | undefined;
   /** Every accepted or queued change (and every reload after a conflict) arrives here. */
   onOrderChanged: (order: LocalOrder) => void;
   /** The order was sent: to the kitchen, or into the queue when the hub is away. */
@@ -61,7 +64,26 @@ type SheetState =
   | { kind: 'customer'; initialCustomerId?: string | undefined; initialPhone?: string | undefined }
   | { kind: 'history' }
   | { kind: 'delivery' }
+  | { kind: 'card'; revision: number; resumeOnly?: boolean }
   | null;
+
+/**
+ * Card payments are offered for a sent, open order the hub has priced and that is not yet
+ * fully paid. The hub decides the amount; the terminal only decides whether to show the
+ * button. With changes still in this terminal's outbox the sheet can resume or cancel an
+ * open card payment but not start one (the hub would refuse the stale revision).
+ */
+function payable(order: LocalOrder): boolean {
+  const snapshot = order.snapshot;
+  return (
+    snapshot !== undefined &&
+    snapshot.quote.ok &&
+    snapshot.fulfillmentStatus !== 'DRAFT' &&
+    snapshot.fulfillmentStatus !== 'COMPLETED' &&
+    snapshot.fulfillmentStatus !== 'CANCELLED' &&
+    (snapshot.paymentStatus === 'UNPAID' || snapshot.paymentStatus === 'PARTIALLY_PAID')
+  );
+}
 
 /** A hub refusal a manager can lift: the PIN sheet, then the same call again with the approval. */
 interface PendingOverride {
@@ -96,6 +118,7 @@ export function OrderEntryScreen({
   customerAccess,
   callerReview,
   onCallerReviewed,
+  canPayByCard = false,
   onOrderChanged,
   onSent,
   onDone,
@@ -172,6 +195,23 @@ export function OrderEntryScreen({
         }
         return true;
       } catch (error) {
+        if (error instanceof ApiError && error.code === 'ORDER_PAYMENT_ADJUSTMENT_REQUIRED') {
+          if (!mounted.current) return false;
+          // An open card payment or a payment already taken holds the price. Show the card
+          // sheet in resume-only mode: it follows an open payment and never starts one.
+          const card = canPayByCard && payable(order);
+          toast.show({
+            kind: 'warning',
+            title: 'A payment holds this order’s price',
+            message: card
+              ? 'Finish or cancel an open card payment first, or ask a manager to change the order.'
+              : 'A payment is open or already taken on this order. Ask a manager to change it.',
+          });
+          const revision = order.snapshot?.revision;
+          if (card && revision !== undefined)
+            setSheet({ kind: 'card', revision, resumeOnly: true });
+          return false;
+        }
         const permission = overridable(error);
         if (permission !== undefined) {
           setOverride({
@@ -193,7 +233,7 @@ export function OrderEntryScreen({
         setBusy(false);
       }
     },
-    [client, order, onOrderChanged, toast],
+    [client, order, onOrderChanged, toast, canPayByCard],
   );
 
   const addLine = (line: CartLine) =>
@@ -495,6 +535,14 @@ export function OrderEntryScreen({
               }
             : undefined
         }
+        onPayCard={
+          canPayByCard && payable(order)
+            ? () => {
+                const revision = order.snapshot?.revision;
+                if (revision !== undefined) setSheet({ kind: 'card', revision });
+              }
+            : undefined
+        }
         onDone={onDone}
         onDiscard={askDiscard}
         onCancelOrder={() => {
@@ -673,6 +721,28 @@ export function OrderEntryScreen({
           }}
           onClose={() => {
             setSheet(null);
+          }}
+        />
+      )}
+      {sheet?.kind === 'card' && (
+        <CardPaymentSheet
+          key={order.id}
+          orderId={order.id}
+          revision={sheet.revision}
+          noStart={
+            sheet.resumeOnly === true
+              ? 'No card payment is open on this order. A payment already taken holds its price; ask a manager to change the order.'
+              : order.queued > 0
+                ? 'This order has changes still waiting for the hub. Wait until they are sent, then try the card again.'
+                : undefined
+          }
+          onPaid={() => {
+            void client.reload(order).then(onOrderChanged, () => undefined);
+          }}
+          onClose={() => {
+            setSheet(null);
+            // The payment may have finished while the sheet was closing: show the hub's order.
+            void client.reload(order).then(onOrderChanged, () => undefined);
           }}
         />
       )}

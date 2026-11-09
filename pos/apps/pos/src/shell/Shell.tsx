@@ -14,6 +14,7 @@ import {
   restoreSession,
   setStaffToken,
   staffToken,
+  type HubLocation,
   type StaffSession,
 } from '../api';
 import { LoginScreen } from '../login/LoginScreen';
@@ -62,7 +63,7 @@ export function Shell({ outbox }: ShellProps) {
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [session, setSession] = useState<StaffSession | null>(null);
   const [callerReview, setCallerReview] = useState<CallerReviewRequest>();
-  const [location, setLocation] = useState<{ id: string; name: string } | undefined>(undefined);
+  const [location, setLocation] = useState<HubLocation | undefined>(undefined);
   const [menu, setMenu] = useState<MenuDocument | undefined>(undefined);
   const [menuError, setMenuError] = useState<string | undefined>(undefined);
   const { state: hub, probes } = useHubStatus();
@@ -565,6 +566,10 @@ export function Shell({ outbox }: ShellProps) {
           client={client}
           buildPizza={buildPizza}
           callerReview={callerReview}
+          canPayByCard={
+            location?.cardPayments === true &&
+            session?.permissions.includes('CARD_COLLECT') === true
+          }
           onCallerReviewed={() => {
             setCallerReview(undefined);
           }}

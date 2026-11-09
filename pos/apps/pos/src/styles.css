@@ -156,6 +156,31 @@ code {
   color: var(--ui-danger);
 }
 
+/* ---- card payment sheet (M6-T05b) ---- */
+.pos-card-amount {
+  margin: 0;
+  font-size: 2.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pos-card-amount small {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.pos-card-phase {
+  margin: 0;
+  min-height: 3em;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.pos-card-captured {
+  color: var(--ui-success);
+}
+.pos-card-declined,
+.pos-card-reader_unavailable {
+  color: var(--ui-danger);
+}
+
 /* ---- fields ---- */
 .pos-field {
   display: flex;

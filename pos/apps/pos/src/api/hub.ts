@@ -19,15 +19,27 @@ export async function fetchHubStatus(): Promise<StatusState> {
 interface HealthResponse {
   status: string;
   location?: { id: string; name: string };
+  cardPayments?: boolean;
+}
+
+export interface HubLocation {
+  id: string;
+  name: string;
+  /** The hub has card-present payments configured (an older hub without the flag: no). */
+  cardPayments: boolean;
 }
 
 /** The shop (id for realtime topics, name for headers) from the hub's health probe. */
-export async function fetchLocation(): Promise<{ id: string; name: string } | undefined> {
+export async function fetchLocation(): Promise<HubLocation | undefined> {
   try {
     const res = await request<HealthResponse>('GET', '/v1/health');
     if (res.location === undefined) return undefined;
     const name = res.location.name.trim();
-    return { id: res.location.id, name: name === '' ? res.location.id : name };
+    return {
+      id: res.location.id,
+      name: name === '' ? res.location.id : name,
+      cardPayments: res.cardPayments === true,
+    };
   } catch {
     return undefined;
   }

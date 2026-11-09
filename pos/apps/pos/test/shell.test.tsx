@@ -555,6 +555,68 @@ describe('open orders board (M3-T14)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Done/ }));
     await screen.findByRole('heading', { name: 'Open orders' });
   });
+
+  it.each([
+    { cardPayments: true, collect: true, shown: true },
+    { cardPayments: true, collect: false, shown: false },
+    { cardPayments: false, collect: true, shown: false },
+  ])(
+    'offers Pay by card on a sent order only when the hub takes cards and the cashier may collect (%o)',
+    async ({ cardPayments, collect, shown }) => {
+      const login = loginResponse();
+      const session = (login.body as { session: { permissions: string[] } }).session;
+      if (collect) session.permissions = [...session.permissions, 'CARD_COLLECT'];
+      hub
+        .on('POST', '/v1/auth/pin', () => login)
+        .on('GET', '/v1/health', {
+          status: 200,
+          body: {
+            status: 'ok',
+            location: { id: 'loc_hub', name: "Cassidy's Pizza · Test St" },
+            cardPayments,
+          },
+        })
+        .on('GET', '/v1/orders', {
+          status: 200,
+          body: {
+            orders: [
+              {
+                id: ORDER_ID,
+                revision: 3,
+                channel: 'COUNTER',
+                fulfillmentStatus: 'IN_PRODUCTION',
+                paymentStatus: 'UNPAID',
+                displayNumber: 21,
+                businessDate: '2026-11-07',
+                createdAt: '2026-11-07T18:00:00.000Z',
+                updatedAt: '2026-11-07T18:05:00.000Z',
+                fulfillmentType: 'PICKUP',
+                scheduledAt: null,
+                totalCents: 0,
+                lineCount: 0,
+              },
+            ],
+          },
+        })
+        .on('GET', `/v1/orders/${ORDER_ID}`, {
+          status: 200,
+          body: {
+            ...draftSnapshot({ type: 'PICKUP' }, 3),
+            fulfillmentStatus: 'IN_PRODUCTION',
+            displayNumber: 21,
+          },
+        });
+      await signIn();
+      // The shop's details (and card support) arrive with the health probe.
+      await screen.findByText(/Test St/);
+      fireEvent.keyDown(window, { key: 'F9' });
+      fireEvent.click(await screen.findByRole('button', { name: /Order #21/ }));
+      const sheet = within(await screen.findByRole('dialog'));
+      fireEvent.click(await sheet.findByRole('button', { name: 'Edit order' }));
+      await screen.findByRole('button', { name: /Done/ });
+      expect(screen.queryByRole('button', { name: 'Pay by card' }) !== null).toBe(shown);
+    },
+  );
 });
 
 describe('pizza builder over the shell', () => {

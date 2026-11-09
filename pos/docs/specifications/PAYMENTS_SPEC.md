@@ -337,6 +337,27 @@ its driver-tip flow). With CARD_PAYMENTS off every route answers 503 CARD_PAYMEN
 The simulated reader's test card is never reachable from hub routes; demos use a
 sandbox-only dev command.
 
+M6-T05b adds the POS side. The hub's health probe reports `cardPayments`, a boolean. The
+ticket shows "Pay by card" when the hub takes cards, the cashier has CARD_COLLECT, and the
+order is sent, open, priced by the hub and not fully paid. The card payment sheet resumes
+the order's open card payment or starts one, once per open sheet. The terminal sends no
+amount and no tip, only its attempt id, the order and the revision on screen. One loop
+talks to the hub at a time, so polls never overlap, and a late reply never moves the
+status backwards. The sheet reports "Paid." only when the hub has booked the capture.
+Present again appears only when the hub allows a retry, and it sends the generation the
+cashier saw. Cancel needs a confirmation and can be backed out of with Keep payment.
+
+The sheet says "take cash" only when the hub answers that card payments are off. If the
+hub never answered, it warns that a payment may be on the reader and never starts one later. Once a
+start was sent, losing the hub shows "the reader may still be asking for the card, do not
+take cash yet". The sheet keeps checking and resends a start that got no reply with the
+same attempt id. A card payment is never queued offline. While this terminal still has
+order changes queued, or when an edit refusal opened it, the sheet can resume or cancel an open payment but not start one.
+An edit that the hub refuses because a payment holds the price
+(ORDER_PAYMENT_ADJUSTMENT_REQUIRED) tells the cashier to finish or cancel the card payment
+and opens the sheet. Closing the sheet does not stop the payment: the hub keeps
+recovering it, and reopening the sheet resumes it.
+
 Polling timestamp limit: retrieved PaymentIntent/Charge `created` is object creation,
 not a capture timestamp. Future gateway normalization must persist and reuse the
 first verified hub observation time, documenting its provenance; never substitute

@@ -239,6 +239,11 @@ describe.skipIf(!base)('card checkout routes (M6-T05a)', () => {
     return app.cards.gateway.advance(app.locationId, id);
   };
 
+  it('tells terminals in health that this hub takes card payments', async () => {
+    const res = await app.inject({ method: 'GET', url: '/v1/health' });
+    expect(res.json<{ cardPayments: boolean }>().cardPayments).toBe(true);
+  });
+
   it('takes a counter card payment: hub-computed amount, decline, staff retry, one capture', async () => {
     const orderId = await order(2189);
     const attemptId = systemIdGen.next();
@@ -423,6 +428,8 @@ describe.skipIf(!base)('card checkout routes (M6-T05a)', () => {
       });
       expect(res.statusCode).toBe(503);
       expect(res.json<{ error: { code: string } }>().error.code).toBe('CARD_PAYMENTS_OFF');
+      const health = await off.inject({ method: 'GET', url: '/v1/health' });
+      expect(health.json<{ cardPayments: boolean }>().cardPayments).toBe(false);
     } finally {
       await off.close();
     }
