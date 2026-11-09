@@ -9,8 +9,10 @@ software is self-reviewed in milestones/M5-acceptance.md. Shared ledger, collect
 manager hand-in and captured-tip payout, immutable settlement and recovery passed
 the full gate and real-hub Edge22:59:09UTC. Dev migrations through0815 applied;
 normal loc_main hub restored after the synthetic run. Resume M6 remaining specs
-from PROGRESS. Earlier paragraphs saying cash awaits Q-18/H-PAY are historical;
-Q-18/Q-35/Q-36 are answered. Actual provider/shop activation remains gated.
+from PROGRESS. M6-T01/T02 foundation approved Q-37 and shipped d247dfd; browser
+cleanup corrected/live-verified832463e. Runbook stripe-sandbox-setup.md records the
+next concrete Q-38 provider setup gate. Q-18/Q-35/Q-36/Q-37 are answered.
+Actual provider/shop activation remains gated.
 
 ---
 

@@ -117,7 +117,24 @@ provider contract, not another approval for the completed cash workflow. T01's
 remaining provider/refund foundation design is reviewed with this approval; actual account setup,
 sandbox adapter, live keys and shop rollout are not included in this request.
 
+## Q-38 — Isolated Stripe sandbox setup and integration (ready for approval)
+
+Recommendation: authorize a dedicated Stripe development sandbox with one simulated
+reader, then sandbox-only T03 adapter, T04 verified-inbox/polling and T05 checkout
+integration/tests. No physical hardware or real charge/refund is involved. Reuse an
+owner-controlled sandbox if available; otherwise use Stripe's documented anonymous
+sandbox provisioning and record its ownership/claim path. Never request keys in chat.
+
+Concrete plan, local inventory, dependency/permission boundaries and acceptance
+checks: runbooks/stripe-sandbox-setup.md. No Stripe CLI, SDK or sandbox credentials
+are currently configured in this project. Q-37 foundation shipped d247dfd; that
+approval explicitly did not create/connect an account. This is the new provider
+configuration gate in BLUEPRINT §16.3, not a repeat foundation/cash approval. Live
+keys, shop operations, spending, actual hardware and new pricing/tip policy remain
+separate. No external sandbox/configuration has been created while awaiting it.
+
 ## Q-35 — Undelivered stops (answered; implemented)
+
 
 
 Owner approved all three recommendations in chat on2026-11-08:
