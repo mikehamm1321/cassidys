@@ -9,21 +9,23 @@ import { Editor } from './Editor';
 import { VersionsTab } from './VersionsTab';
 import { ReportsTab } from './ReportsTab';
 import { TimeClockTab } from './TimeClockTab';
+import { PayRatesTab } from './PayRatesTab';
 
-type Tab = 'editor' | 'changes' | 'versions' | 'reports' | 'time-clock';
+type Tab = 'editor' | 'changes' | 'versions' | 'reports' | 'time-clock' | 'pay-rates';
 
 const MENU_TABS: { id: Tab; label: string }[] = [
   { id: 'editor', label: 'Editor' },
   { id: 'changes', label: 'Changes' },
   { id: 'versions', label: 'Versions' },
 ];
-/** Reports (M9-T07b) and the time clock (M9-T08e) only for staff who may use them. */
+/** Reports (M9-T07b), the time clock (M9-T08e) and pay rates (M9-T09) only for staff who may use them. */
 function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
   const can = (p: string) => principal.permissions.includes(p);
   return [
     ...MENU_TABS,
     ...(can('REPORTS_VIEW') ? [{ id: 'reports' as const, label: 'Reports' }] : []),
     ...(can('TIME_MANAGE') ? [{ id: 'time-clock' as const, label: 'Time clock' }] : []),
+    ...(can('PAY_RATES_MANAGE') ? [{ id: 'pay-rates' as const, label: 'Pay rates' }] : []),
   ];
 }
 
@@ -209,8 +211,11 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
           />
         )}
         {tab === 'versions' && <VersionsTab />}
-        {tab === 'reports' && <ReportsTab />}
+        {tab === 'reports' && (
+          <ReportsTab showLabor={principal.permissions.includes('PAY_RATES_MANAGE')} />
+        )}
         {tab === 'time-clock' && <TimeClockTab />}
+        {tab === 'pay-rates' && <PayRatesTab />}
       </main>
     </div>
   );

@@ -17,7 +17,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleId, readonly Permission[]>> =
   ],
   COOK: ['MENU_VIEW', 'KITCHEN_BUMP'],
   DRIVER: ['MENU_VIEW', 'DELIVERY_DISPATCH', 'CASH_COLLECT'],
-  MANAGER: ALL_PERMISSIONS.filter((p) => p !== 'STAFF_MANAGE'),
+  // Pay rates are private to the owner (M9-T09); managers see labor totals in the reports.
+  MANAGER: ALL_PERMISSIONS.filter((p) => p !== 'STAFF_MANAGE' && p !== 'PAY_RATES_MANAGE'),
   OWNER: ALL_PERMISSIONS,
 };
 

@@ -427,6 +427,18 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  /** M9-T09: hourly pay rates as history; the newest entry for a date wins. */
+  employee_pay_rates: {
+    id: string;
+    location_id: string;
+    employee_id: string;
+    hourly_cents: number;
+    /** YYYY-MM-DD business date it takes effect. */
+    effective_from: ColumnType<string, string, string>;
+    set_by: string;
+    reason: string;
+    created_at: Timestamp;
+  };
   /** M9-T08b: one row per shift; at most one open shift per employee. */
   time_entries: {
     id: string;

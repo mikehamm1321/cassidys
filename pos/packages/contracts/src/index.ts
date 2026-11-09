@@ -25,3 +25,4 @@ export * from './payment-operations';
 export * from './ai';
 export * from './reports';
 export * from './time-clock';
+export * from './pay-rates';

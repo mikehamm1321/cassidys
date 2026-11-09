@@ -302,7 +302,7 @@ function addByWorkday(
 }
 
 /** The workweek a workday belongs to, named by its first workday. */
-function weekOf(workday: string, startsOn: number): string {
+export function weekOf(workday: string, startsOn: number): string {
   const [y, m, d] = workday.split('-').map(Number) as [number, number, number];
   const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return addDays(workday, -((weekday - startsOn + 7) % 7));

@@ -94,7 +94,34 @@ zone (the shop's).
 
 Owner choice (Q-25, answered 2026-11-09: "Yes that is fine"): a manager can fix their own
 shift; the edit log names them.
-Many shops let only the owner do that.
+
+## Pay rates and labor % (M9-T09)
+
+- **Pay rates** are the owner's (`PAY_RATES_MANAGE`; managers do not have it). The admin
+  app's **Pay rates** tab shows each person's rate today and its history. A new rate
+  starts on a chosen date, with a reason, and is never edited: earlier days keep their
+  rate. A mistake is fixed by entering the right rate for the same date (the newest entry
+  wins, and it changes the cost of the days it covers). 0 is allowed for someone not paid
+  by the hour; at most $1,000.00. `GET /v1/staff/pay-rates`, `POST /v1/staff/:id/pay-rates`.
+- **Labor %** is a section of the Reports tab, for the owner only (`PAY_RATES_MANAGE`; Q-45):
+  managers see hours on the timesheet, and with daily labor dollars they could work out
+  anyone's rate. Each business day's hours,
+  labor cost, net sales (the same as the sales report) and labor as a share of sales.
+  `GET /v1/reports/labor?from&to`, at most 62 days.
+  - Labor cost is each person's hours at the rate in effect that day: regular at the
+    rate, overtime at 1.5×, double time at 2×, rounded to the cent per person per day.
+    Weekly overtime is worked out over whole workweeks, even when the dates asked for
+    cover part of one.
+  - Hours by someone with no rate are named and counted apart, never costed at $0.
+  - Not included: meal and rest break premiums, tips, payroll taxes and benefits.
+  - Shifts still clocked in are counted up to now and named in a notice, so a forgotten
+    clock-out shows instead of quietly growing. A day with hours that have no rate is
+    marked *.
+  - Not covered: a shift that began before the first workweek read (an overnight shift
+    across the week boundary loses its minutes past the boundary, as on the timesheet).
+- **Schedule view:** the Blueprint also asks for a basic schedule view. Planning shifts
+  ahead is a new feature, so it is a scope question for the owner (Q-44). The weekly
+  timesheet already shows who worked when.
 
 ## Review
 

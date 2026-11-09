@@ -782,6 +782,12 @@ textarea.input {
 .reports-section-head h3 {
   margin: 0;
 }
+/* M9-T09: the rate in effect today, beside the person's name. */
+.payrates-current {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .reports-table .num {
   text-align: right;
   font-variant-numeric: tabular-nums;

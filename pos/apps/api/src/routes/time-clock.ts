@@ -5,14 +5,22 @@ import {
   TimePunchRequestSchema,
   TimeShiftAddSchema,
   TimeShiftFixSchema,
+  LaborReportSchema,
+  PayRateAddSchema,
+  PayRatesSchema,
   TimesheetSchema,
   TimeStatusRequestSchema,
+  type LaborReport,
+  type PayRates,
   type TimeClockState,
   type TimePunchAction,
   type TimeShift,
   type Timesheet,
 } from '@cassidys/contracts';
 import {
+  netSalesByDay,
+  PayRateError,
+  PayRateStore,
   StaffStore,
   TimeClockStore,
   TimePunchError,
@@ -22,9 +30,14 @@ import {
 } from '@cassidys/database';
 import {
   addDays,
+  businessDate,
   CALIFORNIA_LABOR,
   csvDollars,
+  divideRounded,
+  laborByDay,
   laborSummary,
+  rateOn,
+  weekOf,
   toCsv,
   zonedInstant,
   type CsvCell,
@@ -328,5 +341,121 @@ export const timeClockRoutes: FastifyPluginCallback = (app, _opts, done) => {
       .send(toCsv(rows));
   });
 
+  // ---- M9-T09: pay rates (PAY_RATES_MANAGE, the owner) and the labor % report --------
+
+  const payRateAccess = { config: { auth: { permission: 'PAY_RATES_MANAGE' } } } as const;
+
+  app.get('/staff/pay-rates', payRateAccess, async (): Promise<PayRates> => {
+    const { db } = deps();
+    const employees = await new StaffStore(db).listEmployees(app.locationId);
+    const history = await new PayRateStore(db, app.idGen).history(app.locationId);
+    const p = policy();
+    const today = businessDate(app.clock.now(), p.timeZone, p.workdayStart);
+    return PayRatesSchema.parse({
+      today,
+      employees: employees
+        .map((e) => {
+          const own = history.filter((r) => r.employeeId === e.id);
+          return {
+            employee: { id: e.id, displayName: e.displayName, active: e.active },
+            currentCents: rateOn(own, today) ?? null,
+            history: own,
+          };
+        })
+        .filter((e) => e.employee.active || e.history.length > 0)
+        .sort((a, b) => a.employee.displayName.localeCompare(b.employee.displayName)),
+    });
+  });
+
+  const employeeParams = z.object({ id: z.uuid() }).strict();
+  app.post('/staff/:id/pay-rates', payRateAccess, async (request, reply) => {
+    const { db } = deps();
+    const { id } = parseWith(employeeParams, request.params, 'params');
+    const body = parseWith(PayRateAddSchema, request.body, 'body');
+    const saved = await new PayRateStore(db, app.idGen)
+      .add(app.locationId, id, body, requireStaff(request).employee.id, app.clock.now())
+      .catch((error: unknown) => {
+        if (error instanceof PayRateError) throw ApiError.notFound('Employee');
+        throw error;
+      });
+    return reply.status(201).send(saved);
+  });
+
+  /**
+   * Labor % (PAY_RATES_MANAGE, the owner, by default): each business day's time-clock hours
+   * at each person's rate in effect that day, overtime and double time worked out over whole
+   * workweeks, against that day's net sales. Owner-only because daily labor dollars plus the
+   * per-person hours on the timesheet would let a manager work out anyone's rate (Q-45).
+   */
+  app.get('/reports/labor', payRateAccess, async (request): Promise<LaborReport> => {
+    const { store, db } = deps();
+    const range = rangeOf(request.query);
+    const p = policy();
+    const weekFrom = weekOf(range.from, p.workweekStartsOn);
+    const weekTo = addDays(weekOf(range.to, p.workweekStartsOn), 6);
+    const shifts = await store.shifts(app.locationId, {
+      from: zonedInstant(weekFrom, p.workdayStart, p.timeZone),
+      to: zonedInstant(addDays(weekTo, 1), p.workdayStart, p.timeZone),
+    });
+    const employees = await new StaffStore(db).listEmployees(app.locationId);
+    const rates = await new PayRateStore(db, app.idGen).history(app.locationId);
+    const now = app.clock.now();
+    const people = employees.map((e) => ({
+      name: e.displayName,
+      days: laborSummary(shifts.filter((s) => s.employeeId === e.id).map(asRules), p, now).days,
+      rates: rates.filter((r) => r.employeeId === e.id),
+    }));
+    const dates: string[] = [];
+    for (let d = range.from; d <= range.to; d = addDays(d, 1)) dates.push(d);
+    const sales = await netSalesByDay(db, app.locationId, range);
+    const days = laborByDay(people, dates).map((l) => {
+      const net = sales.get(l.workday) ?? 0;
+      return {
+        date: l.workday,
+        workedMinutes: l.workedMinutes,
+        laborCents: l.payCents,
+        netSalesCents: net,
+        laborBps: share(l.payCents, net),
+        unpricedMinutes: l.unpricedMinutes,
+        missingRates: l.missingRates,
+      };
+    });
+    const sum = (pick: (d: (typeof days)[number]) => number) =>
+      days.reduce((s, d) => s + pick(d), 0);
+    const laborCents = sum((d) => d.laborCents);
+    const netSalesCents = sum((d) => d.netSalesCents);
+    return LaborReportSchema.parse({
+      from: range.from,
+      to: range.to,
+      days,
+      totals: {
+        workedMinutes: sum((d) => d.workedMinutes),
+        laborCents,
+        netSalesCents,
+        laborBps: share(laborCents, netSalesCents),
+        unpricedMinutes: sum((d) => d.unpricedMinutes),
+        missingRates: [...new Set(days.flatMap((d) => d.missingRates))].sort((a, b) =>
+          a.localeCompare(b),
+        ),
+      },
+      // Costed up to now: a forgotten clock-out would quietly grow, so name them.
+      openShifts: shifts
+        .filter((s) => s.clockOutAt === null)
+        .map((s) => ({
+          name: employees.find((e) => e.id === s.employeeId)?.displayName ?? 'Someone',
+          since: s.clockInAt.toISOString(),
+        }))
+        .sort((a, b) => a.since.localeCompare(b.since)),
+      excludes:
+        'Pay at each rate with overtime (1.5×) and double time (2×). Not included: meal and rest break premiums, tips, payroll taxes and benefits.',
+    });
+  });
+
   done();
 };
+
+/** a as a share of b in basis points, rounded half up; null when b is not positive. */
+function share(a: number, b: number): number | null {
+  if (b <= 0) return null;
+  return Number(divideRounded(BigInt(a) * 10_000n, BigInt(b), 'HALF_UP'));
+}

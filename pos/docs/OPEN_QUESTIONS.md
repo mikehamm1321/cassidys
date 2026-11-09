@@ -108,6 +108,35 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
+## Q-45 — May managers see labor cost? (open; M9-T09)
+
+Added 2026-11-09. Labor % needs labor dollars. Managers already see each person's hours
+on the timesheet, so with daily labor dollars they could work out anyone's hourly rate:
+compare two days, or add a one-hour shift on an empty past day and read the cost. The
+independent review showed both.
+
+- **Default now (privacy first):** only you see labor dollars and labor % (in Reports)
+  and pay rates (the Pay rates tab). Managers still see hours and overtime on the time
+  clock.
+- **The option:** let managers see labor % too (useful for staffing on a busy night),
+  accepting that a determined manager could work out rates.
+- **Recommendation:** keep it owner-only unless you want managers running labor; it is a
+  one-line permission change either way.
+
+## Q-44 — Plan staff shifts in the POS? (open; M9-T09 schedule view)
+
+Added 2026-11-09. The Blueprint's M9-T09 asks for labor % (built) and "a basic schedule
+view". Planning who works when, ahead of time, is a feature of its own: entering the
+week's shifts, showing them to staff, maybe comparing planned with worked hours.
+
+- **Built now:** the Time clock tab's weekly view of who worked when, the payroll file,
+  and labor % per day in Reports (with the pay rates you set on the Pay rates tab).
+- **The option:** a week grid where a manager plans shifts, shown on the terminals, with
+  planned against worked hours.
+- **Recommendation:** keep however you schedule today (paper, a group chat or an app) for
+  go-live, and add planning later if it would save you time. It is a scope decision, so
+  nothing is built until you say yes.
+
 ## Q-43 — Three small ticket and screen choices (1 answered 2026-11-09; 2 and 3 open)
 
 Added 2026-11-09 overnight while testing the order screen by hand. None is a bug; each is

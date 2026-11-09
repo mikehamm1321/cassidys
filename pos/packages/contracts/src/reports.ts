@@ -107,3 +107,40 @@ export type DiscountRow = z.infer<typeof DiscountRowSchema>;
 export type HourRow = z.infer<typeof HourRowSchema>;
 export type ChannelRow = z.infer<typeof ChannelRowSchema>;
 export type SalesTotals = z.infer<typeof SalesTotalsSchema>;
+
+/**
+ * M9-T09 labor report: GET /v1/reports/labor?from&to (PAY_RATES_MANAGE: the owner, by
+ * default; Q-45), at most 62 days. Labor is time-clock hours at each person's pay rate
+ * (overtime 1.5×, double time 2×, per the California defaults); sales are the same net
+ * sales as the sales report.
+ */
+export const LaborReportDaySchema = z
+  .object({
+    date: BusinessDateSchema,
+    workedMinutes: Count,
+    laborCents: Count,
+    netSalesCents: Cents,
+    /** Labor as a share of net sales, basis points; null with no sales. */
+    laborBps: z.number().int().nullable(),
+    /** Minutes worked by people with no pay rate: not in laborCents. */
+    unpricedMinutes: Count,
+    missingRates: z.array(z.string()),
+  })
+  .strict();
+
+export const LaborReportSchema = z
+  .object({
+    from: BusinessDateSchema,
+    to: BusinessDateSchema,
+    days: z.array(LaborReportDaySchema),
+    totals: LaborReportDaySchema.omit({ date: true }),
+    /** Shifts still clocked in: costed up to now, so a forgotten clock-out shows here. */
+    openShifts: z.array(
+      z.object({ name: z.string(), since: z.iso.datetime({ offset: true }) }).strict(),
+    ),
+    /** What labor cost leaves out, in words. */
+    excludes: z.string(),
+  })
+  .strict();
+export type LaborReport = z.infer<typeof LaborReportSchema>;
+export type LaborReportDay = z.infer<typeof LaborReportDaySchema>;

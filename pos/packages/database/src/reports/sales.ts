@@ -193,6 +193,27 @@ export class SalesReportStore {
   }
 }
 
+/**
+ * M9-T09: net sales (after discounts, before tax and fees) per business date, counted as in
+ * the sales report: sent orders of those dates, not drafts and not cancelled.
+ */
+export async function netSalesByDay(
+  db: Db,
+  locationId: string,
+  range: { from: string; to: string },
+): Promise<Map<string, number>> {
+  const rows = (
+    await sql<{ date: string; net: string }>`
+      SELECT o.business_date AS date, sum(o.subtotal_cents - o.discount_cents) AS net
+      FROM orders o
+      WHERE o.location_id = ${locationId}
+        AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
+        AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+      GROUP BY o.business_date`.execute(db)
+  ).rows;
+  return new Map(rows.map((r) => [r.date, Number(r.net)]));
+}
+
 /** a / b rounded half away from zero, in integers (b > 0). */
 function roundHalfUp(a: number, b: number): number {
   const q = Math.floor(Math.abs(a) / b);

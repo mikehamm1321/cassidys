@@ -41,5 +41,6 @@ export { PaymentAttemptStore, PaymentAttemptError } from './accounting/payment-a
 export { CheckoutRecoveryError } from './accounting/checkout-recovery';
 export * from './reports/sales';
 export * from './staff/time-clock';
+export * from './staff/pay-rates';
 export * from './reports/profitplus';
 export * from './reports/journal';
