@@ -37,6 +37,7 @@ type Claim =
       command: PaymentOperationCommand;
       retryBefore: string;
       leaseUntil: string;
+      sentAt: string;
     };
 async function isolation(trx: Trx) {
   const result = await sql<{
@@ -217,6 +218,7 @@ export class PaymentOperationStore {
         command: view(op).command,
         retryBefore: retryBefore.toISOString(),
         leaseUntil: leaseUntil.toISOString(),
+        sentAt: now.toISOString(),
       };
     });
   }

@@ -226,6 +226,28 @@ check a send lease immediately before dispatch, and dispatch the pinned adapter
 version with identical parameters. The journal is internal, with no HTTP endpoints.
 No raw Stripe/card payloads are stored. The actual adapter remains required.
 
+T03a2b3 implements `StripeSandboxTransport`, the low-level SDK executor. It accepts
+only the saved command, matching original binding and pinned adapter version. The
+journal supplies sentAt/leaseUntil/retryBefore; transport checks them before reads
+and immediately before its single POST. Restricted TEST keys only, no SDK retries.
+Known location/reader resources must match before mutation. Intent replies are
+validated and returned independently of reader replies, with no secondary lookup
+that could discard a successful CREATE/CAPTURE response. PROCESS must acknowledge
+the intended intent, including completed/failed actions; CANCEL_READER must return
+a cleared action. Read-only intent observation works with an unreachable reader.
+This is not yet a full checkout gateway or PaymentProvider implementation: the hub
+must serialize reader ownership across unknown outcomes, persist replies, reconcile
+captures/cancellation and authorize staff. No public checkout is exposed by this class.
+
+Polling timestamp limit: retrieved PaymentIntent/Charge `created` is object creation,
+not a capture timestamp. Future gateway normalization must persist and reuse the
+first verified hub observation time, documenting its provenance; never substitute
+creation time for manual capture. Provider event times may be retained separately.
+The sandbox helper can present the documented default successful card without card
+numbers; its exact restricted-key permission remains unverified. Sources:
+[PaymentIntent fields](https://docs.stripe.com/api/payment_intents/object),
+[simulated presentation](https://docs.stripe.com/api/terminal/readers/present_payment_method).
+
 Stripe v1 POST retries are limited to24h; an HTTP200 PROCESS response acknowledges
 the reader action, not capture. Reader cancellation has no conditional intent
 parameter and must never target a different attempt's work. Empty PaymentIntent

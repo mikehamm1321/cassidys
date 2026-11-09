@@ -309,6 +309,9 @@ importers:
 
   packages/payments:
     dependencies:
+      '@cassidys/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@cassidys/domain':
         specifier: workspace:*
         version: link:../domain

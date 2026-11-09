@@ -111,27 +111,33 @@ function nonnegative(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return mismatch();
   return value;
 }
+export function validateStripeLocation(raw: unknown, expectedId: string): void {
+  const location = object(raw);
+  if (
+    location['object'] !== 'terminal.location' ||
+    location['id'] !== expectedId ||
+    location['livemode'] !== false ||
+    location['deleted'] === true
+  )
+    mismatch();
+}
 
 /** Translate a retrieved PaymentIntent + reader against the durable hub intent.
  * Unknown/mismatched observations must remain reconciliation work, never payment
  * failures or made-up success. This function neither books money nor authorizes a
  * caller. Account authentication and durable event ingestion are separate steps.
  */
-export function decodeStripeCheckout(
-  rawIntent: unknown,
-  rawReader: unknown,
-  context: StripeCheckoutContext,
-): StripeCheckoutObservation {
+export function decodeStripeIntent(rawIntent: unknown, context: StripeCheckoutContext) {
   const { request } = context;
   const amount = validRequest(request);
   if (
     !/^acct_[A-Za-z0-9]+$/.test(context.accountId) ||
     !/^tml_[A-Za-z0-9]+$/.test(context.terminalLocationId) ||
+    typeof context.reference !== 'string' ||
     !/^pi_[A-Za-z0-9]+$/.test(context.reference)
   )
     throw new StripeBoundaryError('INVALID_INPUT');
-  const intent = object(rawIntent),
-    reader = object(rawReader);
+  const intent = object(rawIntent);
   if (
     intent['object'] !== 'payment_intent' ||
     intent['id'] !== context.reference ||
@@ -150,16 +156,6 @@ export function decodeStripeCheckout(
   const savedMetadata = object(intent['metadata']);
   for (const [key, value] of Object.entries(metadata(request)))
     if (savedMetadata[key] !== value) mismatch();
-  if (
-    reader['object'] !== 'terminal.reader' ||
-    reader['id'] !== request.readerId ||
-    reader['livemode'] !== false ||
-    reader['location'] !== context.terminalLocationId ||
-    reader['deleted'] === true
-  )
-    mismatch();
-  if (reader['status'] !== 'online' && reader['status'] !== 'offline')
-    throw new StripeBoundaryError('UNSUPPORTED_STATE');
   const received = nonnegative(intent['amount_received']),
     capturable = nonnegative(intent['amount_capturable']);
   let state: ProviderCheckout['state'];
@@ -187,7 +183,28 @@ export function decodeStripeCheckout(
     capturable !== (state === 'AUTHORIZED' ? amount : 0)
   )
     mismatch();
+  const lastError = intent['last_payment_error'];
+  const declined =
+    lastError !== undefined && lastError !== null && object(lastError)['code'] === 'card_declined';
+  return { state, capturedCents: received, declined };
+}
+export function decodeStripeReader(
+  rawReader: unknown,
+  context: Omit<StripeCheckoutContext, 'reference'> & { reference: string | null },
+) {
+  const reader = object(rawReader);
+  if (
+    reader['object'] !== 'terminal.reader' ||
+    reader['id'] !== context.request.readerId ||
+    reader['livemode'] !== false ||
+    reader['location'] !== context.terminalLocationId ||
+    reader['deleted'] === true
+  )
+    mismatch();
+  if (reader['status'] !== 'online' && reader['status'] !== 'offline')
+    throw new StripeBoundaryError('UNSUPPORTED_STATE');
   let waiting = false,
+    ownAction = false,
     other = false,
     declined = false,
     readerUnavailable = false;
@@ -206,6 +223,7 @@ export function decodeStripeCheckout(
       )
         mismatch();
       if (processing['payment_intent'] === context.reference) {
+        ownAction = true;
         waiting = action['status'] === 'in_progress';
         declined = action['status'] === 'failed' && action['failure_code'] === 'card_declined';
         readerUnavailable =
@@ -218,15 +236,30 @@ export function decodeStripeCheckout(
       other = action['status'] === 'in_progress';
     }
   }
-  const lastError = intent['last_payment_error'];
-  if (lastError !== undefined && lastError !== null)
-    declined ||= object(lastError)['code'] === 'card_declined';
+  return {
+    ownAction,
+    cleared: reader['action'] === null,
+    waiting,
+    other,
+    declined,
+    readerUnavailable: reader['status'] === 'offline' || readerUnavailable,
+  };
+}
+export function decodeStripeCheckout(
+  rawIntent: unknown,
+  rawReader: unknown,
+  context: StripeCheckoutContext,
+): StripeCheckoutObservation {
+  const { request } = context;
+  const intent = decodeStripeIntent(rawIntent, context),
+    reader = decodeStripeReader(rawReader, context);
+  const state = intent.state;
   const lastFailure: ProviderCheckout['lastFailure'] =
     state !== 'PENDING'
       ? null
-      : reader['status'] === 'offline' || readerUnavailable
+      : reader.readerUnavailable
         ? 'READER_UNAVAILABLE'
-        : declined
+        : intent.declined || reader.declined
           ? 'DECLINED'
           : null;
   return {
@@ -242,11 +275,11 @@ export function decodeStripeCheckout(
       tipCents: request.tipCents,
       captureMode: request.captureMode,
       state,
-      capturedCents: received,
-      readerAction: state === 'PENDING' && waiting ? 'WAITING' : 'IDLE',
+      capturedCents: intent.capturedCents,
+      readerAction: state === 'PENDING' && reader.waiting ? 'WAITING' : 'IDLE',
       lastFailure,
     },
-    readerBusyWithOtherIntent: other,
+    readerBusyWithOtherIntent: reader.other,
   };
 }
 
