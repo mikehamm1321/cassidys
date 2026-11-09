@@ -85,8 +85,12 @@ export interface OrderWrite {
 export interface ReviseOptions {
   /** Internal dispatch transaction only: assigned fulfillment changes use the run commands. */
   dispatchRunId?: string;
-  /** Give the order its display number for this business date (YYYY-MM-DD) if it has none yet. */
-  allocateDisplayNumber?: { businessDate: string };
+  /**
+   * Give the order its business date (YYYY-MM-DD) and the next display number of the
+   * counter `counterKey` (default: that date) if it has none yet. Continuous numbering
+   * (Q-15) uses one counter forever, but the order still keeps its real business date.
+   */
+  allocateDisplayNumber?: { businessDate: string; counterKey?: string };
 }
 
 export interface ListOrdersOptions {
@@ -231,7 +235,7 @@ export class OrderStore {
       const displayNumber = await this.nextDisplayNumber(
         trx,
         write.snapshot.locationId,
-        allocate.businessDate,
+        allocate.counterKey ?? allocate.businessDate,
       );
       effective = {
         ...write,

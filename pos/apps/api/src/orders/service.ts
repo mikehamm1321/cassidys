@@ -617,9 +617,7 @@ export class OrderService {
           actor,
           occurredAt: opts.occurredAt === undefined ? now : new Date(opts.occurredAt),
         },
-        opts.allocate === true
-          ? { allocateDisplayNumber: { businessDate: this.businessDateAt(now) } }
-          : {},
+        opts.allocate === true ? { allocateDisplayNumber: this.numberingAt(now) } : {},
       );
     } catch (error) {
       if (error instanceof OrderApprovalSpentError)
@@ -738,10 +736,17 @@ export class OrderService {
     }
   }
 
-  private businessDateAt(now: Date): string {
-    if (this.deps.numbering === 'CONTINUOUS') return CONTINUOUS_KEY;
+  /**
+   * The order's real business date, and the counter its number comes from: that date,
+   * or one counter forever under continuous numbering (Q-15). Reports and the journal
+   * read the business date, so it is never the counter's sentinel.
+   */
+  private numberingAt(now: Date): { businessDate: string; counterKey?: string } {
     const { timeZone, businessDayCutoff } = this.deps.location;
-    return businessDate(now, timeZone, businessDayCutoff);
+    const date = businessDate(now, timeZone, businessDayCutoff);
+    return this.deps.numbering === 'CONTINUOUS'
+      ? { businessDate: date, counterKey: CONTINUOUS_KEY }
+      : { businessDate: date };
   }
 
   /**
