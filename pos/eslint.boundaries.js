@@ -64,6 +64,8 @@ const MSG = {
   stripe: 'Only packages/payments may import the Stripe SDK (ADR-0003).',
   db: 'Only apps/api, services/* and packages/database may touch PostgreSQL (BLUEPRINT §7.1).',
   net: 'Only services/hardware (and test fakes in packages/testing) may open raw sockets.',
+  sandbox:
+    'The Stripe test-card simulator is for sandbox scripts and tests only, never hub runtime (pci-terminal-isolation).',
   apps: 'Nobody imports an app; apps are leaves (BLUEPRINT §7.1).',
   services: 'Packages and apps do not import services; services are leaves run by the hub.',
   pricingInClient:
@@ -220,7 +222,11 @@ export const boundaries = [
       'services/sync/src/**/*.ts',
     ],
     {
-      paths: [...paths(STRIPE_MODULES, MSG.stripe), ...paths(NET_MODULES, MSG.net)],
+      paths: [
+        ...paths(STRIPE_MODULES, MSG.stripe),
+        ...paths(NET_MODULES, MSG.net),
+        ...paths(['@cassidys/payments/sandbox'], MSG.sandbox),
+      ],
       patterns: [APPS_PATTERN, TESTING_PATTERN],
     },
   ),

@@ -5,6 +5,36 @@ setup/integration plan, not evidence of a passing Stripe integration. Q-38 now
 approves sandbox setup and T03–T05 implementation. No secret values
 belong in this file, chat, committed scripts or test logs.
 
+## Guarded sandbox smoke (M6-T03a2b5c)
+
+First real provider mutations, 2026-11-09 04:36–04:37 UTC, all passing:
+
+```bash
+STRIPE_ACCOUNT_ID=acct_1UZgcoRoci4wCXcW STRIPE_TERMINAL_LOCATION_ID=tml_Gu3bYg5TtdVa6V STRIPE_READER_ID=tmr_Gu3bdw2C9lpuCV pnpm --filter @cassidys/app-api smoke:card-sandbox -- --confirm-sandbox
+```
+
+| Scenario | Hub states | Operations sent | Time | Reader released |
+|---|---|---|---|---|
+| A automatic capture, simulator default card | WAITING → CAPTURED, one payment row | CREATE, PROCESS | 3.5 s | yes |
+| B staff cancel while waiting | WAITING → CANCELLED, reservation released | CREATE, PROCESS, CANCEL_READER, CANCEL_INTENT | 3.7 s | yes |
+| C manual capture by the hub | WAITING → CAPTURED, one payment row | CREATE, PROCESS, CAPTURE | 4.2 s | yes |
+
+This proves the restricted TEST key's write permissions for PaymentIntent create,
+capture and cancel, reader process/cancel and the simulator's
+present_payment_method, through the real gateway, journal and pinned transport.
+Before running, stop any dev hub (`node scripts/dev/hub-processes.mjs --stop`): a hub with
+`CARD_PAYMENTS=sandbox` would share the simulated reader. The runner refuses while a
+hub answers on HOST:PORT (`--allow-running-hub` only for a hub with card payments off),
+refuses without `--confirm-sandbox`, requires `TEST_DATABASE_URL` and writes only to the
+isolated `cassidys_test_card_sandbox_smoke` database (reset each run; never the
+DATABASE_URL database),
+sends no card data (the simulator's documented default card) and writes evidence
+without the key to the root `logs/card-sandbox-smoke-<ms>.json`. The account,
+location and reader ids are not secret; the key stays in `.env.stripe-sandbox`.
+Not covered by the real sandbox: a decline (no number-free decline selector was
+verified and our code holds no card numbers; simulator-backed tests cover it),
+refunds (T09) and webhooks (T04).
+
 ## Current local state
 
 - PaymentProvider/FakeProvider committed d247dfd; Stripe boundary72520ae passed

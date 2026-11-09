@@ -92,6 +92,12 @@ const probes = [
     why: 'api uses @cassidys/payments, not the SDK',
   },
   {
+    file: 'apps/api/src/__probe_sandbox.ts',
+    code: "import { presentSandboxTestCard } from '@cassidys/payments/sandbox';\nexport { presentSandboxTestCard };\n",
+    expect: 'no-restricted-imports',
+    why: 'hub runtime never imports the test-card simulator',
+  },
+  {
     file: 'services/worker/src/__probe_app.ts',
     code: "import { PACKAGE_NAME } from '@cassidys/app-api';\nexport { PACKAGE_NAME };\n",
     expect: 'no-restricted-imports',
