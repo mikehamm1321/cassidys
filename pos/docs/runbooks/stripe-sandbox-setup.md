@@ -34,6 +34,17 @@ but its config contains no standard restricted test key for the SDK. Provisionin
 a least-privilege hub credential remains necessary before actual adapter tests;
 never request keys/passwords in chat or substitute unrelated account credentials.
 
+Credential handoff (2026-11-08): owner reports completing the permission selection.
+Requested starting permissions are Payment Intents Write, Refunds Write, Terminal
+Readers Write and Terminal Locations Read; actual access is not verified yet.
+Prepared `.env.stripe-sandbox` at the repository root, confirmed ignored/untracked,
+and opened it in Notepad for the owner to paste after `STRIPE_RESTRICTED_KEY=` and
+save. Do not print or commit this file. After save, validate restricted test-key
+format and read the known Cassidy location/reader before any mutation; reject a
+wrong-account or live credential. Load this file explicitly for the future guarded
+sandbox runner; it is not automatically enabled in the hub. Add only permissions
+demonstrably required by the integration. No saved-key confirmation yet.
+
 Historical setup: the initial anonymous sandbox acct_1UZebDKDBegDFkri had a
 temporary rkcs_test key without Terminal access. Its claim was never confirmed;
 no location/reader was created there. Login initially selected HeyReceipt sandbox,
