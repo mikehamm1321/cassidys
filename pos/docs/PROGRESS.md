@@ -288,6 +288,7 @@
 
 ### 2026-11-09 night — Blueprint resumed (owner asleep)
 
+- Cashier bug hunt in the browser (owner asked for human-style testing), first fixes: removed/extra toppings showed doubled on the POS ticket and the kitchen display ("no NO MUSHROOM", "RIGHT · NO NO BLACK OLIVES"); the test fakes labelled modifiers unlike the real engine, so no test saw it (fakes corrected, regression tests guard both). A keyboard PIN went nowhere after tapping a name on sign-in (PinPad keyboardAnywhere). Checked fine: Large-only toppings hidden on other sizes, halves with a specialty each and a half topping price as the dearer half.
 - M7-T10: test-call harness. 110 scripted phone calls on the real menu (common orders, toppings, halves/thirds/quarters, sides, mixed, changes mid-call, ambiguous, coupons/delivery/price tricks), each with a hand-written kitchen ticket or the clarification/refusal it must get; 110/110 correct, 0 silent wrong. Nine planted bugs all caught; one weak scenario (equal-priced halves) strengthened. Owner asked for tests that use the screens like a person: browser tap-through tests and a hands-on bug hunt are next.
 
 ### 2026-11-09 — POS layout rework from SP-1 (owner present)

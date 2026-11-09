@@ -278,6 +278,24 @@ describe('PIN login', () => {
     expect(sessionStorage.getItem(STAFF_KEY)).toBeNull();
   });
 
+  // Found by hand: after tapping a name, a PIN typed on a keyboard went nowhere.
+  it('takes a keyboard PIN after a name is tapped', async () => {
+    localStorage.setItem(DEVICE_KEY, DEVICE_TOKEN);
+    hub.install();
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Sign in' });
+    const owner = await screen.findByRole('button', { name: /Owner \(dev\)/ });
+    fireEvent.click(owner);
+    owner.focus();
+    for (const key of '1234') fireEvent.keyDown(owner, { key });
+    expect(screen.getByText('4 of 6 digits entered')).toBeTruthy();
+    await act(() => {
+      fireEvent.keyDown(owner, { key: 'Enter' });
+      return Promise.resolve();
+    });
+    await screen.findByRole('heading', { name: 'Start a new order' });
+  });
+
   it('explains a lockout with the retry time', async () => {
     localStorage.setItem(DEVICE_KEY, DEVICE_TOKEN);
     hub

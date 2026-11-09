@@ -71,6 +71,17 @@ export function loginResponse(idleTimeoutSeconds = 120): FakeResponse {
 
 export const ORDER_ID = '019a4b2c-0000-7000-8000-000000000001';
 
+/** The pricing engine's kitchen prefixes (packages/pricing portions.ts ACTION_PRINT_PREFIX). */
+const PRINT_PREFIX: Readonly<Record<string, string>> = {
+  ADD: '',
+  REMOVE: 'NO ',
+  LIGHT: 'LIGHT ',
+  EXTRA: 'XTRA ',
+  DOUBLE: 'DBL ',
+  SUBSTITUTE: 'SUB ',
+  ON_SIDE: 'SIDE ',
+};
+
 /** A priced line the way the hub would return it, with made-up but consistent cents. */
 export function pricedLine(menu: MenuDocument, line: CartLine, unitCents: number): PricedLine {
   const item = menu.items.find((i) => i.id === line.itemId);
@@ -92,11 +103,19 @@ export function pricedLine(menu: MenuDocument, line: CartLine, unitCents: number
     toppingCount: 0,
     kitchen: {
       name: item?.name ?? '',
-      modifiers: line.modifiers.map((m) => ({
-        label: menu.modifiers.find((x) => x.id === m.modifierId)?.name ?? m.modifierId,
-        portion: m.portion,
-        action: m.action,
-      })),
+      // Labelled as the pricing engine prints them: the action is in the label.
+      modifiers: line.modifiers.map((m) => {
+        const mod = menu.modifiers.find((x) => x.id === m.modifierId);
+        const label = mod?.printLabel ?? mod?.name ?? m.modifierId;
+        return {
+          label:
+            m.action === 'REMOVE'
+              ? `NO ${label.toUpperCase()}`
+              : `${PRINT_PREFIX[m.action] ?? ''}${label}`,
+          portion: m.portion,
+          action: m.action,
+        };
+      }),
     },
   };
 }

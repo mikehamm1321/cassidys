@@ -53,7 +53,11 @@ beforeEach(() => {
               quantity: 2,
               kitchen: {
                 name: 'Large pepperoni',
-                modifiers: [{ label: 'Onion', portion: 'LEFT', action: 'REMOVE' }],
+                // As the pricing engine labels them: the action is already in the label.
+                modifiers: [
+                  { label: 'NO ONION', portion: 'LEFT', action: 'REMOVE' },
+                  { label: 'XTRA Pepperoni', portion: 'WHOLE', action: 'EXTRA' },
+                ],
                 note: 'Well done',
               },
             },
@@ -104,7 +108,9 @@ it('uses configurable aging thresholds with text and clamps clock skew', () => {
 it('shows station-only instructions, removals, notes, modifiers and hub all-day counts', async () => {
   await open();
   expect(screen.getByText('MODIFIED · revision 3')).toBeTruthy();
-  expect(screen.getByText('LEFT · NO Onion')).toBeTruthy();
+  // Each word once: "LEFT · NO NO ONION" was on screen before (found by hand).
+  expect(screen.getByText('LEFT · NO ONION')).toBeTruthy();
+  expect(screen.getByText('WHOLE · XTRA Pepperoni')).toBeTruthy();
   expect(screen.getByText('REMOVE · 1 × Bread sticks')).toBeTruthy();
   expect(screen.getByText('ALLERGY: dairy')).toBeTruthy();
   expect(screen.getByText('Late · 21 min')).toBeTruthy();

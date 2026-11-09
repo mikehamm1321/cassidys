@@ -79,6 +79,7 @@ export function LoginScreen({ notice, onSignedIn }: LoginScreenProps) {
       )}
       <PinPad
         autoFocus
+        keyboardAnywhere
         error={error}
         disabled={busy}
         submitLabel="Sign in"

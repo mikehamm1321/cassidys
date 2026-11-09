@@ -54,6 +54,23 @@ describe('ticket lines (M3-T13): hub prices only for what the hub has', () => {
     expect(lines[1]?.modifiers).toBe('Pepperoni (left)');
   });
 
+  it('shows the kitchen words once (the hub label already says NO / XTRA)', () => {
+    // Found by hand in the browser: "no NO MUSHROOM (right)" on a half-and-half.
+    const combo: OrderLineInput = {
+      lineId: 'l-3',
+      itemId: 'pizza_combination',
+      variantId: 'large',
+      quantity: 1,
+      modifiers: [
+        { modifierId: 'black_olives', action: 'REMOVE', portion: 'RIGHT', quantity: 1 },
+        { modifierId: 'pepperoni', action: 'EXTRA', portion: 'WHOLE', quantity: 1 },
+        { modifierId: 'white_onion', action: 'DOUBLE', portion: 'WHOLE', quantity: 1 },
+      ],
+    };
+    const [line] = ticketLines(confirmedOrder([combo]), view);
+    expect(line?.modifiers).toBe('NO BLACK OLIVES (right), XTRA Pepperoni, DBL DICED ONION');
+  });
+
   it('keeps prices on untouched lines and drops them from a line the cashier changed since', () => {
     const order = confirmedOrder([sticks, pizza]);
     const cart = foldCart(order, [

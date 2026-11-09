@@ -12,7 +12,8 @@ function Instructions({
       <ul>
         {kitchen.modifiers.map((m, i) => (
           <li key={i} className={m.action === 'REMOVE' ? 'kds-critical' : ''}>
-            {`${m.portion} · ${m.action === 'REMOVE' ? 'NO' : m.action.replaceAll('_', ' ')} ${m.label}`}
+            {/* The hub's label already says NO / XTRA / SUB, as the printed ticket does. */}
+            {`${m.portion} · ${m.label}`}
           </li>
         ))}
       </ul>

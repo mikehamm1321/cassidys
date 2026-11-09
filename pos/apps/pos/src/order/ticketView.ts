@@ -41,11 +41,12 @@ const portionSuffix = (portion: string): string => {
   return label === '' ? '' : ` (${label})`;
 };
 
-/** The kitchen line of a priced line, as the hub labelled it. */
+/**
+ * The kitchen line of a priced line, as the hub labelled it. The label already carries
+ * the action ("NO BLACK OLIVES", "XTRA Pepperoni"), so it is shown as printed.
+ */
 export function kitchenText(priced: PricedLine): string {
-  return priced.kitchen.modifiers
-    .map((m) => `${actionWord(m.action)}${m.label}${portionSuffix(m.portion)}`)
-    .join(', ');
+  return priced.kitchen.modifiers.map((m) => `${m.label}${portionSuffix(m.portion)}`).join(', ');
 }
 
 function modifierText(view: MenuView, modifiers: readonly CartModifier[]): string {

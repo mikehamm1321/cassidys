@@ -90,4 +90,40 @@ describe('PinPad', () => {
     render(<PinPad onSubmit={() => undefined} autoFocus />);
     expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Enter PIN' }));
   });
+
+  // Found by hand: tapping a name on the sign-in screen moved focus off the pad, and a
+  // keyboard PIN then went nowhere.
+  it('with keyboardAnywhere, takes keyboard digits wherever focus is (not in text fields)', () => {
+    const onSubmit = vi.fn();
+    render(
+      <>
+        <button type="button">Cashier</button>
+        <input aria-label="Search" />
+        <PinPad onSubmit={onSubmit} keyboardAnywhere />
+      </>,
+    );
+    const name = screen.getByRole('button', { name: 'Cashier' });
+    name.focus();
+    for (const k of '2345') fireEvent.keyDown(name, { key: k });
+    expect(entered()).toBe('4 of 6 digits entered');
+    // A text field keeps its own typing.
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search' }), { key: '9' });
+    expect(entered()).toBe('4 of 6 digits entered');
+    // Keys inside the pad count once, not twice.
+    fireEvent.keyDown(key('5'), { key: '6' });
+    expect(entered()).toBe('5 of 6 digits entered');
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledWith('23456');
+  });
+
+  it('without keyboardAnywhere, ignores keys outside the pad', () => {
+    render(
+      <>
+        <button type="button">Cashier</button>
+        <PinPad onSubmit={() => undefined} />
+      </>,
+    );
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Cashier' }), { key: '2' });
+    expect(entered()).toBe('0 of 6 digits entered');
+  });
 });
