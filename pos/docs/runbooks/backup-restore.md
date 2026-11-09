@@ -46,3 +46,40 @@ dump. Remote host and production refusals print a one-line error and exit 1.
 Point-in-time recovery (WAL archiving), scheduling on the hub, encryption at rest for the
 off-site copy, monitoring that a backup is missing or stale, and the timed restore drill
 that proves the 15-minute RTO.
+
+## The shop hub's schedule (M10-T04)
+
+On the hub the backup runs on a schedule set up once by `scripts\backup\install-schedule.ps1`
+(administrator, part of the hub installer, M10-T03; it changes Windows settings, so it is
+never run from a development PC):
+
+| Task | When | What |
+|---|---|---|
+| Backup | every 5 minutes | `pg_dump`, keeps 24 hours (288 dumps) |
+| Backup check | every 5 minutes, 2 minutes after the backup | `pnpm db:backup-status`: fails when the newest dump is over 10 minutes old or does not match its checksum (for the monitoring alert, M10-T07) |
+| Restore drill | nightly 03:30 | `pnpm db:restore-drill`: restores the newest **finished** dump into a scratch database (it runs `pg_restore` itself, so it works on the hub), checks every migration is present by name, the location and menu are there and the core tables read, times the restore against the 15-minute target, and logs every outcome, failures included, appends to `backups/drill-log.jsonl` |
+| Off-site copy | nightly 03:45 | `pnpm db:offsite -- --to <folder> --key <key file>`: seals the newest finished dump (AES-256-GCM, authenticated) into a folder that leaves the shop, only if it matches its checksum; keeps 30; installed only when a destination is given |
+
+**The key.** `node scripts/backup/seal.mjs --new-key <file>` writes a fresh 256-bit key (it
+never overwrites one). Keep the key on the hub and a second copy somewhere safe apart from
+the backups: a sealed copy cannot be opened without it. To open one:
+`node scripts/backup/seal.mjs --key <file> --open <name>.dump.sealed --out <folder>` (a
+folder that holds no sealed copies, so a plain dump never lands in a synced off-site
+folder), then restore the `.dump` with `pnpm db:restore`.
+
+**Off-site destination** (a cloud folder or a drive rotated home) is the owner's choice
+(Q-19, H-SPEND); until then the off-site task is not installed (the script installs it only
+when `-OffsiteDir` and `-KeyFile` are given).
+
+**Finished dumps only.** `backup` writes `<name>.dump.partial`, waits for the file to be fully
+written, writes the checksum sidecar, then renames; the check, the drill and the off-site
+copy only use dumps that have a sidecar. The install script restricts `backups` and the key
+to SYSTEM and Administrators. SYSTEM's PATH must include the PostgreSQL `bin` folder.
+
+**What the drill measures** is restore time into a running PostgreSQL. A full recovery
+also opens a sealed copy or reinstalls and repoints the hub: the disaster-recovery
+runbook (M10-T09) drills those.
+
+**Evidence (2026-11-09, dev PC):** drill on the dev database: PASS, restored and checked in
+under a minute (target 15). A damaged checksum and a 20-minute-old dump both fail the check;
+a sealed copy opens to the identical dump; a wrong key or a changed byte is refused.

@@ -90,16 +90,24 @@ export function run(runner, tool, args, conn, { stdoutFile, stdinFile } = {}) {
     let stderr = '';
     let stdout = '';
     child.stderr.on('data', (d) => (stderr += d.toString()));
+    // With an output file, resolve only once the file is fully written (not just when the
+    // tool exits), so a checksum never reads a short file (M10-T04 review).
+    let written = Promise.resolve();
     if (stdoutFile) {
       mkdirSync(dirname(stdoutFile), { recursive: true });
-      child.stdout.pipe(createWriteStream(stdoutFile));
+      const out = createWriteStream(stdoutFile);
+      written = new Promise((done, failed) => {
+        out.on('finish', done);
+        out.on('error', failed);
+      });
+      child.stdout.pipe(out);
     } else {
       child.stdout.on('data', (d) => (stdout += d.toString()));
     }
     if (stdinFile) createReadStream(stdinFile).pipe(child.stdin);
     child.on('error', reject);
     child.on('close', (code) => {
-      if (code === 0) resolve({ stdout, stderr });
+      if (code === 0) written.then(() => resolve({ stdout, stderr }), reject);
       else reject(new Error(`${tool} exited ${code}: ${stderr.trim() || stdout.trim()}`));
     });
   });
