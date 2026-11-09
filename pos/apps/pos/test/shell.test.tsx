@@ -192,6 +192,46 @@ it.each([
   },
 );
 
+it('tells staff when AI phone orders wait for a check and opens them (M7-T05)', async () => {
+  const aiDraft = {
+    id: '019a4b2c-0000-7000-8000-0000000000a1',
+    revision: 1,
+    channel: 'AI_PHONE',
+    fulfillmentStatus: 'DRAFT',
+    paymentStatus: 'UNPAID',
+    displayNumber: null,
+    businessDate: null,
+    createdAt: '2026-11-07T18:00:00.000Z',
+    updatedAt: '2026-11-07T18:00:00.000Z',
+    fulfillmentType: 'PICKUP',
+    scheduledAt: null,
+    totalCents: 849,
+    lineCount: 1,
+  };
+  // A counter draft too: only AI phone drafts count, even from a hub that ignores the filter.
+  const counterDraft = {
+    ...aiDraft,
+    id: '019a4b2c-0000-7000-8000-0000000000c1',
+    channel: 'COUNTER',
+  };
+  hub.on('GET', '/v1/orders', { status: 200, body: { orders: [aiDraft, counterDraft] } });
+  await signIn();
+  expect(await screen.findByText('1 AI phone order is waiting for a check.')).toBeTruthy();
+  const asked = hub.calls
+    .filter((c) => c.method === 'GET' && c.url.startsWith('/v1/orders?'))
+    .map((c) => new URL(c.url, 'http://hub').searchParams);
+  expect(asked.some((q) => q.get('channel') === 'AI_PHONE' && q.get('status') === 'DRAFT')).toBe(
+    true,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Open AI orders' }));
+  expect(await screen.findByRole('heading', { name: 'Open orders' })).toBeTruthy();
+  const status = within(screen.getByRole('group', { name: 'Status' }));
+  expect(status.getByRole('button', { name: 'AI orders' }).getAttribute('aria-pressed')).toBe(
+    'true',
+  );
+  expect(await screen.findByRole('button', { name: /AI phone order, Pickup/ })).toBeTruthy();
+});
+
 describe('pairing', () => {
   it('rejects a bad code, pairs with a good one, then shows the PIN screen', async () => {
     hub

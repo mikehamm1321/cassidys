@@ -69,6 +69,8 @@ export interface ReviseOptions {
 export interface ListOrdersOptions {
   scheduled?: 'ONLY' | 'NONE';
   statuses?: readonly FulfillmentStatus[];
+  /** Only this channel (the AI review queue asks for AI_PHONE drafts, M7-T05). */
+  channel?: OrderSummary['channel'];
   limit?: number;
 }
 
@@ -410,6 +412,7 @@ export class OrderStore {
     if (options.statuses !== undefined && options.statuses.length > 0) {
       query = query.where('fulfillment_status', 'in', [...options.statuses]);
     }
+    if (options.channel !== undefined) query = query.where('channel', '=', options.channel);
     const rows = await query.execute();
     const location = await this.db
       .selectFrom('locations')

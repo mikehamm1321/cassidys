@@ -1068,3 +1068,48 @@ describe('pay by card from the ticket (M6-T05b)', () => {
     }
   });
 });
+
+describe('AI phone order caller card (M7-T05)', () => {
+  const AI_REQUEST = `/v1/orders/${ORDER_ID}/ai-request`;
+  const access = { employeeId: 'owner', deviceId: 'terminal', canEdit: true };
+  const caller = () => screen.queryByRole('region', { name: 'AI phone order caller' });
+  beforeEach(() => {
+    hub.on('GET', AI_REQUEST, {
+      status: 200,
+      body: { externalOrderId: 'call-1', callerName: 'Dana', callerPhone: '+1 831 555 0100' },
+    });
+  });
+
+  it('shows the caller on an AI phone draft to staff with customer access', async () => {
+    orders.snapshot = { ...orders.snapshot, channel: 'AI_PHONE' };
+    orders.install();
+    renderEntry({ customerAccess: access });
+    const card = await screen.findByRole('region', { name: 'AI phone order caller' });
+    expect(card.textContent).toMatch(/Dana · \+1 831 555 0100/);
+    expect(card.textContent).toMatch(/then send it to the kitchen/);
+  });
+
+  it('says it was sent once the AI phone order left the draft', async () => {
+    orders.snapshot = { ...orders.snapshot, channel: 'AI_PHONE', fulfillmentStatus: 'ACCEPTED' };
+    orders.install();
+    renderEntry({ customerAccess: access });
+    const card = await screen.findByRole('region', { name: 'AI phone order caller' });
+    expect(card.textContent).toMatch(/Sent to the kitchen after a staff check/);
+  });
+
+  it('asks nothing without customer access or for a counter order', async () => {
+    orders.snapshot = { ...orders.snapshot, channel: 'AI_PHONE' };
+    orders.install();
+    const first = renderEntry();
+    await act(() => Promise.resolve());
+    expect(caller()).toBeNull();
+    expect(hub.callsTo('GET', AI_REQUEST)).toHaveLength(0);
+    first.unmount();
+
+    orders.snapshot = { ...orders.snapshot, channel: 'COUNTER' };
+    renderEntry({ customerAccess: access });
+    await act(() => Promise.resolve());
+    expect(caller()).toBeNull();
+    expect(hub.callsTo('GET', AI_REQUEST)).toHaveLength(0);
+  });
+});

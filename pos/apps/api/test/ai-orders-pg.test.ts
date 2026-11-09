@@ -462,6 +462,64 @@ describe.skipIf(!base)('AI phone order routes (M7-T03b)', () => {
     expect([blocked.statusCode, code(blocked)]).toEqual([409, 'AI_ORDER_IN_REVIEW']);
   });
 
+  it('shows the caller to staff with customer access only (M7-T05)', async () => {
+    const created = AiOrderResponseSchema.parse(
+      (await create(order('call-6000'), 'call-6000')).json(),
+    );
+    const view = (headers: Record<string, string>) =>
+      app.inject({ method: 'GET', url: `/v1/orders/${created.orderId}/ai-request`, headers });
+    const owner = await view(staff.owner.headers);
+    expect(owner.statusCode).toBe(200);
+    expect(owner.json()).toEqual({
+      externalOrderId: 'call-6000',
+      callerName: 'Dana',
+      callerPhone: '+1 831 555 0100',
+    });
+    // The agent's key cannot read it back, and a counter order has no AI request.
+    expect((await view({ 'x-api-key': agentKey })).statusCode).toBe(401);
+    const counter = await app.inject({
+      method: 'POST',
+      url: '/v1/orders',
+      headers: { ...staff.owner.headers, 'idempotency-key': 'counter-6000' },
+      payload: { channel: 'COUNTER', fulfillment: { type: 'PICKUP' } },
+    });
+    const counterView = await app.inject({
+      method: 'GET',
+      url: `/v1/orders/${counter.json<OrderSnapshot>().id}/ai-request`,
+      headers: staff.owner.headers,
+    });
+    expect(counterView.statusCode).toBe(404);
+
+    // Staff without customer access (a cook) are refused, not shown an empty card.
+    await db
+      .updateTable('employees')
+      .set({ role_id: 'COOK' })
+      .where('id', '=', staff.cashier.employeeId)
+      .execute();
+    try {
+      const cook = await view(staff.cashier.headers);
+      expect([cook.statusCode, code(cook)]).toEqual([403, 'PERMISSION_DENIED']);
+    } finally {
+      await db
+        .updateTable('employees')
+        .set({ role_id: 'CASHIER' })
+        .where('id', '=', staff.cashier.employeeId)
+        .execute();
+    }
+
+    // The queue asks the hub for AI drafts only, so busy counter drafts never push them out.
+    const queue = await app.inject({
+      method: 'GET',
+      url: '/v1/orders?status=DRAFT&channel=AI_PHONE&limit=500',
+      headers: staff.owner.headers,
+    });
+    expect(queue.statusCode).toBe(200);
+    const listed = queue.json<{ orders: { id: string; channel: string }[] }>().orders;
+    expect(listed.map((o) => o.id)).toContain(created.orderId);
+    expect(listed.every((o) => o.channel === 'AI_PHONE')).toBe(true);
+    expect(listed.map((o) => o.id)).not.toContain(counter.json<OrderSnapshot>().id);
+  });
+
   it('needs an ai-orders key', async () => {
     const web = await create(order('call-1006'), 'call-1006', webKey);
     expect([web.statusCode, code(web)]).toEqual([403, 'INTEGRATION_SCOPE_DENIED']);

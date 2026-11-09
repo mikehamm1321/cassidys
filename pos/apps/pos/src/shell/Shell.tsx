@@ -33,11 +33,12 @@ import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
 import { createOrderClient, deliver, localFromSnapshot } from '../sync';
 import { reconcileOrder } from '../sync/localOrder';
 import { QueueBanner } from './QueueBanner';
-import { screenTitle, type Screen } from './screens';
+import { screenTitle, type ReturnScreen, type Screen } from './screens';
 import { useHubStatus } from './useHubStatus';
 import { useIdleTimeout } from './useIdleTimeout';
 import { usePrinterHealth } from './usePrinterHealth';
 import { useReaderHealth } from './useReaderHealth';
+import { useAiOrdersWaiting } from './useAiOrdersWaiting';
 
 /** Shown in the header until the hub names the location. */
 const DEFAULT_LOCATION_NAME = "Cassidy's Pizza";
@@ -75,6 +76,10 @@ export function Shell({ outbox }: ShellProps) {
   screenRef.current = screen;
   // Bumped on every realtime order event; the open orders board refetches on it (M3-T14).
   const [boardVersion, setBoardVersion] = useState(0);
+  const aiWaiting = useAiOrdersWaiting(
+    session !== null && screen.kind === 'orderType',
+    boardVersion,
+  );
 
   // The terminal outbox: IndexedDB on a terminal; unit tests hand in a memory store.
   const [store, setStore] = useState<OutboxStore | undefined>(
@@ -123,10 +128,11 @@ export function Shell({ outbox }: ShellProps) {
   }, [refreshQueue, store]);
 
   // The order on screen is saved on the device, so a reload or a lock loses nothing.
-  // Leaving it returns to where it was opened from: the order-type screen, or the board.
-  const returnRef = useRef<'orderType' | 'board'>('orderType');
+  // Leaving it returns to where it was opened from: the order-type screen, or the board
+  // on the tab it was opened from (the AI orders tab while working through AI calls).
+  const returnRef = useRef<ReturnScreen>({ kind: 'orderType' });
   const showOrder = useCallback(
-    (order: LocalOrder, from?: 'orderType' | 'board') => {
+    (order: LocalOrder, from?: ReturnScreen) => {
       if (from !== undefined) returnRef.current = from;
       setScreen({ kind: 'order', order });
       void storeRef.current?.saveOpenOrder(order);
@@ -135,8 +141,8 @@ export function Shell({ outbox }: ShellProps) {
     [refreshQueue],
   );
   const leaveOrder = useCallback(() => {
-    setScreen({ kind: returnRef.current });
-    returnRef.current = 'orderType';
+    setScreen(returnRef.current);
+    returnRef.current = { kind: 'orderType' };
     void storeRef.current?.saveOpenOrder(undefined);
   }, []);
   /** After sign-in: back to the order this terminal had open, else a new order. */
@@ -448,41 +454,58 @@ export function Shell({ outbox }: ShellProps) {
         client === undefined ? (
           starting
         ) : (
-          <OrderTypeScreen
-            client={client}
-            onCreated={(order) => {
-              showOrder(order, 'orderType');
-            }}
-            onOpenBoard={() => {
-              setScreen({ kind: 'board' });
-            }}
-            onOpenPrinting={
-              session?.permissions.includes('PRINT_MANAGE')
-                ? () => {
-                    setScreen({ kind: 'printing' });
-                  }
-                : undefined
-            }
-            onOpenDrivers={
-              session?.permissions.includes('DELIVERY_DISPATCH')
-                ? () => {
-                    setScreen({ kind: 'drivers' });
-                  }
-                : undefined
-            }
-            onOpenDispatch={
-              session &&
-              ['DELIVERY_DISPATCH', 'DELIVERY_RUN_MANAGE', 'CUSTOMER_VIEW'].every((permission) =>
-                session.permissions.includes(
-                  permission as 'DELIVERY_DISPATCH' | 'DELIVERY_RUN_MANAGE' | 'CUSTOMER_VIEW',
-                ),
-              )
-                ? () => {
-                    setScreen({ kind: 'dispatch' });
-                  }
-                : undefined
-            }
-          />
+          <>
+            {aiWaiting > 0 && (
+              <p className="pos-banner pos-banner-info pos-ai-waiting" role="status">
+                {aiWaiting === 1
+                  ? '1 AI phone order is waiting for a check.'
+                  : `${String(aiWaiting)} AI phone orders are waiting for a check.`}{' '}
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setScreen({ kind: 'board', filter: 'AI' });
+                  }}
+                >
+                  Open AI orders
+                </Button>
+              </p>
+            )}
+            <OrderTypeScreen
+              client={client}
+              onCreated={(order) => {
+                showOrder(order, { kind: 'orderType' });
+              }}
+              onOpenBoard={() => {
+                setScreen({ kind: 'board' });
+              }}
+              onOpenPrinting={
+                session?.permissions.includes('PRINT_MANAGE')
+                  ? () => {
+                      setScreen({ kind: 'printing' });
+                    }
+                  : undefined
+              }
+              onOpenDrivers={
+                session?.permissions.includes('DELIVERY_DISPATCH')
+                  ? () => {
+                      setScreen({ kind: 'drivers' });
+                    }
+                  : undefined
+              }
+              onOpenDispatch={
+                session &&
+                ['DELIVERY_DISPATCH', 'DELIVERY_RUN_MANAGE', 'CUSTOMER_VIEW'].every((permission) =>
+                  session.permissions.includes(
+                    permission as 'DELIVERY_DISPATCH' | 'DELIVERY_RUN_MANAGE' | 'CUSTOMER_VIEW',
+                  ),
+                )
+                  ? () => {
+                      setScreen({ kind: 'dispatch' });
+                    }
+                  : undefined
+              }
+            />
+          </>
         );
       break;
     case 'dispatch':
@@ -559,9 +582,11 @@ export function Shell({ outbox }: ShellProps) {
     case 'board':
       body = (
         <OrdersBoard
+          key={screen.filter ?? 'default'}
           refreshKey={boardVersion}
-          onOpenOrder={(order) => {
-            showOrder(order, 'board');
+          initialFilter={screen.filter}
+          onOpenOrder={(order, filter) => {
+            showOrder(order, { kind: 'board', filter });
           }}
           onBack={() => {
             setScreen({ kind: 'orderType' });

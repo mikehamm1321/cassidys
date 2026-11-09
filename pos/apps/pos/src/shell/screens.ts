@@ -1,4 +1,5 @@
 import type { LocalOrder } from '../outbox/types';
+import type { StatusFilter } from '../board/OrdersBoard';
 
 /**
  * The POS shell is a small state machine, not a router (BLUEPRINT §13.1 #2:
@@ -12,12 +13,15 @@ export type Screen =
   | { kind: 'pairing' }
   | { kind: 'login'; notice?: string }
   | { kind: 'orderType' }
-  | { kind: 'board' }
+  | { kind: 'board'; filter?: StatusFilter }
   | { kind: 'printing' }
   | { kind: 'cards' }
   | { kind: 'drivers' }
   | { kind: 'dispatch' }
   | { kind: 'order'; order: LocalOrder };
+
+/** Where leaving an order goes back to. */
+export type ReturnScreen = Extract<Screen, { kind: 'orderType' } | { kind: 'board' }>;
 
 /** Centre slot of the status header. */
 export function screenTitle(screen: Screen): string {

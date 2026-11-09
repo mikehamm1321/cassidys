@@ -72,6 +72,7 @@ function installList(hub: FakeHub, orders = ORDERS): void {
   hub.on('GET', '/v1/orders', (call) => {
     const query = new URL(call.url, 'http://hub').searchParams.get('status');
     const scheduled = new URL(call.url, 'http://hub').searchParams.get('scheduled');
+    const channel = new URL(call.url, 'http://hub').searchParams.get('channel');
     const statuses = query === null || query === '' ? [] : query.split(',');
     return {
       status: 200,
@@ -79,6 +80,7 @@ function installList(hub: FakeHub, orders = ORDERS): void {
         orders: orders.filter(
           (o) =>
             (statuses.length === 0 || statuses.includes(o.fulfillmentStatus)) &&
+            (channel === null || o.channel === channel) &&
             (scheduled === 'ONLY'
               ? o.scheduledAt !== null
               : scheduled === 'NONE'
@@ -328,6 +330,8 @@ describe('open orders board (M3-T14)', () => {
     const opened = onOpenOrder.mock.calls[0]?.[0] as LocalOrder;
     expect(opened.id).toBe(draft.id);
     expect(opened.queued).toBe(0);
+    // The tab it came from, so leaving the order returns there.
+    expect(onOpenOrder.mock.calls[0]?.[1]).toBe('DRAFTS');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onBack).toHaveBeenCalledTimes(1);
   });
@@ -380,5 +384,42 @@ describe('open orders board (M3-T14)', () => {
     bump(2);
     await screen.findByText(/Could not load orders from the hub/);
     expect(rows()).toHaveLength(3);
+  });
+});
+
+describe('AI phone orders waiting for a check (M7-T05)', () => {
+  it('lists only AI phone drafts on the AI orders tab, marked as AI phone orders', async () => {
+    const ai = summary({ ...DRAFT, id: 'o-ai', channel: 'AI_PHONE', totalCents: 849 });
+    installList(hub, [...ORDERS, ai]);
+    hub.on('GET', `/v1/orders/${ai.id}`, { status: 200, body: snapshotFor(ai) }).install();
+    const onOpenOrder = vi.fn();
+    render(
+      <ToastProvider>
+        <OrdersBoard refreshKey={0} initialFilter="AI" onOpenOrder={onOpenOrder} onBack={vi.fn()} />
+      </ToastProvider>,
+    );
+    await waitFor(() => {
+      expect(rows()).toHaveLength(1);
+    });
+    expect(rows()[0]?.getAttribute('aria-label')).toMatch(/AI phone order, Pickup, Draft/);
+    expect(chip('Status', 'AI orders').getAttribute('aria-pressed')).toBe('true');
+    // The hub filters by channel, before its row limit (busy counter drafts never hide AI ones).
+    const asked = new URL(
+      hub.calls.filter((c) => c.method === 'GET').at(-1)?.url ?? '',
+      'http://hub',
+    );
+    expect(asked.searchParams.get('channel')).toBe('AI_PHONE');
+    expect(asked.searchParams.get('status')).toBe('DRAFT');
+    // Opening one reports the AI tab, so leaving the order comes back to it.
+    fireEvent.click(await screen.findByRole('button', { name: /AI phone order, Pickup/ }));
+    fireEvent.click(
+      await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Open draft' }),
+    );
+    expect(onOpenOrder.mock.calls[0]?.[1]).toBe('AI');
+    // The plain Drafts tab still shows every draft, AI ones marked.
+    fireEvent.click(chip('Status', 'Drafts'));
+    await waitFor(() => {
+      expect(rows()).toHaveLength(2);
+    });
   });
 });

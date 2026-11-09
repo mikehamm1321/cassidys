@@ -15,7 +15,7 @@ import { localFromSnapshot } from '../sync';
 import { EDITABLE_STATUSES } from '@cassidys/domain';
 import { STATUS_LABEL, TYPE_LABEL, boardActions } from './actions';
 
-type StatusFilter = 'OPEN' | 'DRAFTS' | 'READY' | 'DONE' | 'CANCELLED' | 'ALL';
+export type StatusFilter = 'AI' | 'OPEN' | 'DRAFTS' | 'READY' | 'DONE' | 'CANCELLED' | 'ALL';
 type TypeFilter = 'ALL' | FulfillmentType;
 type TimeFilter = 'ALL' | 'NOW' | 'LATER';
 
@@ -23,7 +23,10 @@ const STATUS_FILTERS: readonly {
   id: StatusFilter;
   label: string;
   statuses: readonly FulfillmentStatus[];
+  /** Only orders from this channel (AI phone orders waiting for a staff check, M7-T05). */
+  channel?: OrderSummary['channel'];
 }[] = [
+  { id: 'AI', label: 'AI orders', statuses: ['DRAFT'], channel: 'AI_PHONE' },
   {
     id: 'OPEN',
     label: 'Open',
@@ -79,10 +82,13 @@ export const BOARD_POLL_MS = 30_000;
 export interface OrdersBoardProps {
   /** Bump to refetch (the shell does on every realtime order event). */
   refreshKey: number;
+  /** The tab to open on ("AI" from the AI-orders banner). */
+  initialFilter?: StatusFilter | undefined;
   /** Fallback refetch interval; tests shorten it. */
   pollMs?: number | undefined;
   /** An order the hub still lets staff edit (draft or sent) opens in the order screen. */
-  onOpenOrder: (order: LocalOrder) => void;
+  /** `filter`: the tab it was opened from, to come back to. */
+  onOpenOrder: (order: LocalOrder, filter: StatusFilter) => void;
   onBack: () => void;
 }
 
@@ -95,12 +101,13 @@ export interface OrdersBoardProps {
  */
 export function OrdersBoard({
   refreshKey,
+  initialFilter = 'OPEN',
   pollMs = BOARD_POLL_MS,
   onOpenOrder,
   onBack,
 }: OrdersBoardProps) {
   const toast = useToast();
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('OPEN');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilter);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('ALL');
   const [orders, setOrders] = useState<OrderSummary[] | undefined>(undefined);
@@ -111,12 +118,14 @@ export function OrdersBoard({
     () => STATUS_FILTERS.find((f) => f.id === statusFilter)?.statuses ?? [],
     [statusFilter],
   );
+  const channel = STATUS_FILTERS.find((f) => f.id === statusFilter)?.channel;
   const generation = useRef(0);
   const load = useCallback(async () => {
     const current = ++generation.current;
     try {
       const result = await listOrders({
         statuses,
+        channel,
         limit: 200,
         ...(timeFilter === 'ALL' ? {} : { scheduled: timeFilter === 'LATER' ? 'ONLY' : 'NONE' }),
       });
@@ -126,7 +135,7 @@ export function OrdersBoard({
     } catch (e) {
       if (current === generation.current) setError(describeError(e));
     }
-  }, [statuses, timeFilter]);
+  }, [statuses, channel, timeFilter]);
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
@@ -143,11 +152,12 @@ export function OrdersBoard({
     () =>
       (orders ?? []).filter(
         (o) =>
+          (channel === undefined || o.channel === channel) &&
           (typeFilter === 'ALL' || o.fulfillmentType === typeFilter) &&
           (timeFilter === 'ALL' ||
             (timeFilter === 'NOW' ? o.scheduledAt === null : o.scheduledAt !== null)),
       ),
-    [orders, typeFilter, timeFilter],
+    [orders, channel, typeFilter, timeFilter],
   );
 
   const open = async (summary: OrderSummary) => {
@@ -266,13 +276,16 @@ export function OrdersBoard({
             <button
               type="button"
               className="pos-board-row ui-target"
-              aria-label={`Order ${number(o.displayNumber)}, ${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
+              aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
               onClick={() => {
                 void open(o);
               }}
             >
               <span className="pos-board-number">{number(o.displayNumber)}</span>
-              <span className="pos-board-type">{TYPE_LABEL[o.fulfillmentType]}</span>
+              <span className="pos-board-type">
+                {TYPE_LABEL[o.fulfillmentType]}
+                {o.channel === 'AI_PHONE' && <small className="pos-board-ai"> · AI phone</small>}
+              </span>
               <span className={`pos-board-status pos-status-${o.fulfillmentStatus.toLowerCase()}`}>
                 {STATUS_LABEL[o.fulfillmentStatus]}
               </span>
@@ -326,7 +339,7 @@ export function OrdersBoard({
                   variant="secondary"
                   onClick={() => {
                     setDetail(null);
-                    onOpenOrder(localFromSnapshot(snapshot));
+                    onOpenOrder(localFromSnapshot(snapshot), statusFilter);
                   }}
                 >
                   {snapshot.fulfillmentStatus === 'DRAFT' ? 'Open draft' : 'Edit order'}

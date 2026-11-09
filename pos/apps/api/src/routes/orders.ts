@@ -2,6 +2,7 @@ import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   CancelOrderRequestSchema,
+  ChannelSchema,
   CreateOrderRequestSchema,
   FulfillmentActionRequestSchema,
   FulfillmentStatusSchema,
@@ -29,6 +30,7 @@ const ListQuerySchema = z.object({
     .optional()
     .transform((s) => (s === undefined || s === '' ? [] : s.split(',')))
     .pipe(z.array(FulfillmentStatusSchema)),
+  channel: ChannelSchema.optional(),
   limit: z.coerce.number().int().min(1).max(500).default(100),
 });
 
@@ -70,6 +72,7 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
         statuses: query.status,
         limit: query.limit,
         ...(query.scheduled ? { scheduled: query.scheduled } : {}),
+        ...(query.channel ? { channel: query.channel } : {}),
       }),
     };
   });

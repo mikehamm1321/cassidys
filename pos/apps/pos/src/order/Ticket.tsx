@@ -1,4 +1,5 @@
 import type { OrderSnapshot } from '@cassidys/contracts';
+import type { ReactNode } from 'react';
 import { Button } from '@cassidys/ui';
 import type { LocalOrder } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
@@ -27,6 +28,8 @@ export interface TicketProps {
   onDone: () => void;
   onDiscard: () => void;
   onCancelOrder: () => void;
+  /** Shown under the header (an AI phone order's caller, M7-T05). */
+  notice?: ReactNode;
 }
 
 const TYPE_LABEL: Readonly<Record<OrderSnapshot['fulfillment']['type'], string>> = {
@@ -76,6 +79,7 @@ export function Ticket({
   onDone,
   onDiscard,
   onCancelOrder,
+  notice,
 }: TicketProps) {
   const { fulfillment } = order;
   const confirmed = isConfirmed(order);
@@ -113,6 +117,7 @@ export function Ticket({
           {fulfillment.note === undefined || fulfillment.note === '' ? 'Note' : 'Edit note'}
         </Button>
       </header>
+      {notice}
       {onCustomer && (
         <div className="pos-ticket-customer">
           <Button

@@ -8,6 +8,7 @@ import {
   AiOrderReviseRequestSchema,
   PricingContextSchema,
   type AiOrderCreateRequest,
+  type AiOrderRequestView,
   type AiOrderResponse,
   type Fulfillment,
   type OrderSnapshot,
@@ -282,6 +283,22 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
         () => [{ type: 'OrderCancelled', reason: `${AI_CANCEL_PREFIX}${body.reason}` }],
       );
       return answer(snapshot, saved.externalOrderId);
+    },
+  );
+
+  // Staff checking an AI order see who called (M7-T05); private, so CUSTOMER_VIEW.
+  app.get(
+    '/orders/:orderId/ai-request',
+    { config: { auth: { permission: 'CUSTOMER_VIEW' } } },
+    async (request): Promise<AiOrderRequestView> => {
+      const { orderId } = parseWith(ParamsSchema, request.params, 'params');
+      const saved = await requestStore().byOrderId(app.locationId, orderId);
+      if (saved === undefined) throw ApiError.notFound('AI order');
+      return {
+        externalOrderId: saved.externalOrderId,
+        callerName: saved.callerName,
+        callerPhone: saved.callerPhone,
+      };
     },
   );
   done();

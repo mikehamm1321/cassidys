@@ -20,6 +20,7 @@ import { OverrideSheet, overridable } from './OverrideSheet';
 import { ReasonSheet } from './ReasonSheet';
 import { Ticket } from './Ticket';
 import { CardPaymentSheet } from './CardPaymentSheet';
+import { AiCallerCard } from './AiCallerCard';
 import { DeliverySheet } from './DeliverySheet';
 import { CustomerSheet } from '../customers/CustomerSheet';
 import type { CallerReviewRequest } from '../customers/CallerInbox';
@@ -533,6 +534,11 @@ export function OrderEntryScreen({
       </div>
       <Ticket
         order={order}
+        notice={
+          order.snapshot?.channel === 'AI_PHONE' && customerAccess ? (
+            <AiCallerCard key={order.id} orderId={order.id} sent={sent} />
+          ) : undefined
+        }
         lines={lines}
         busy={busy}
         sent={sent}

@@ -225,3 +225,16 @@ export const AiOrderCancelRequestSchema = z
 export type AiOrderReviseRequest = z.infer<typeof AiOrderReviseRequestSchema>;
 export type AiOrderCancelRequest = z.infer<typeof AiOrderCancelRequestSchema>;
 export type AiCart = z.infer<typeof AiCartSchema>;
+
+/**
+ * GET /v1/orders/:orderId/ai-request (staff, CUSTOMER_VIEW): who called, for the person
+ * checking an AI order before sending it (M7-T05). Private: never on tickets.
+ */
+export const AiOrderRequestViewSchema = z
+  .object({
+    externalOrderId: AiExternalOrderIdSchema,
+    callerName: z.string().nullable(),
+    callerPhone: z.string().nullable(),
+  })
+  .strict();
+export type AiOrderRequestView = z.infer<typeof AiOrderRequestViewSchema>;

@@ -161,3 +161,32 @@ hours and closed answers (M7-T08), customer matching (M7-T06).
 - **For M7-T05:** the review screen must show the agent's later revisions to a staff
   member who has the draft open but has not changed it yet ("in review" starts with the
   first staff change).
+
+### Built in M7-T05 (review queue on the POS)
+
+- **No new status.** "Waiting for a check" is exactly an AI_PHONE order in DRAFT, so the
+  queue reads that instead of adding NEEDS_REVIEW to the fulfillment state machine (one
+  more state would need its own transitions and gain nothing while every AI order waits
+  for a person, Q-41).
+- **Banner:** the POS start screen (order type) shows "N AI phone order(s) waiting for a
+  check" with **Open AI orders**. It checks again on every live order event and every 15
+  seconds as a safety net, and keeps the last count if the hub does not answer. AI drafts
+  from earlier days still count: an unhandled call is never hidden; staff discard it.
+- **Board:** an **AI orders** tab lists AI phone drafts; their rows read "AI phone". The
+  Drafts tab still shows them too. Both the banner and the tab ask the hub for
+  `GET /v1/orders?status=DRAFT&channel=AI_PHONE`, so the hub filters before its row
+  limit and busy counter drafts never push an AI order out. Leaving an order opened from
+  the board returns to the tab it came from.
+- **Caller details:** opening the draft shows a card on the ticket with the caller's name
+  and phone and "Check the items and time with the caller, then send it to the kitchen."
+  They come from `GET /v1/orders/:orderId/ai-request` (permission CUSTOMER_VIEW, this
+  location only; integration keys get 401, staff without customer access 403). Staff
+  without customer access see the ticket without the card, and the terminal does not
+  ask. The phone never prints and never appears on the board; the caller's first name is
+  on the ticket note ("AI phone order for Dana") by design. Once sent, the card reads
+  "Sent to the kitchen after a staff check."
+- **Agent revisions:** AI routes write through the same order store as the POS, so every
+  revise or cancel goes out on the live order feed; a terminal with the draft open reloads
+  it when nothing of its own is waiting to send. If a send races a revision, the hub
+  refuses the stale revision and the ticket reloads with "This order changed on another
+  terminal", so nothing unchecked reaches the kitchen.

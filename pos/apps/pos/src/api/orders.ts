@@ -87,6 +87,8 @@ export interface ListOrdersOptions {
   /** Empty or absent: every status. */
   statuses?: readonly FulfillmentStatus[] | undefined;
   limit?: number | undefined;
+  /** Only this channel: filtered by the hub, before its row limit. */
+  channel?: OrderSummary['channel'] | undefined;
 }
 
 /** GET /v1/orders: this location's orders, newest change first (the open orders board, M3-T14). */
@@ -97,6 +99,7 @@ export async function listOrders(options: ListOrdersOptions = {}): Promise<Order
   }
   if (options.limit !== undefined) params.set('limit', String(options.limit));
   if (options.scheduled) params.set('scheduled', options.scheduled);
+  if (options.channel) params.set('channel', options.channel);
   const query = params.toString();
   const res = await request<{ orders: OrderSummary[] }>(
     'GET',
