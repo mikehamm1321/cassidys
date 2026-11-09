@@ -18,6 +18,8 @@ export interface TicketProps {
   onCustomer?: (() => void) | undefined;
   onHistory?: (() => void) | undefined;
   onDelivery?: (() => void) | undefined;
+  /** A pickup order becomes delivery in one tap (orders start as pickup, POS_LAYOUT.md). */
+  onChangeToDelivery?: (() => void) | undefined;
   onSend: () => void;
   /** Send to the kitchen, then take a card payment; absent when cards are not available. */
   onSendAndPay?: (() => void) | undefined;
@@ -72,6 +74,7 @@ export function Ticket({
   onCustomer,
   onHistory,
   onDelivery,
+  onChangeToDelivery,
   onSend,
   onSendAndPay,
   sendingWithCard = false,
@@ -96,6 +99,18 @@ export function Ticket({
         ) : (
           <strong>{TYPE_LABEL[fulfillment.type]}</strong>
         )}
+        {fulfillment.type === 'PICKUP' &&
+          fulfillment.scheduledAt === undefined &&
+          onChangeToDelivery && (
+            <Button
+              variant="ghost"
+              disabled={busy}
+              aria-label="Change to delivery"
+              onClick={onChangeToDelivery}
+            >
+              Delivery
+            </Button>
+          )}
         {fulfillment.tableNumber !== undefined && <span> · table {fulfillment.tableNumber}</span>}
         {fulfillment.scheduledAt !== undefined && <span> · scheduled</span>}
         {sent && status !== undefined && (
@@ -117,102 +132,108 @@ export function Ticket({
           {fulfillment.note === undefined || fulfillment.note === '' ? 'Note' : 'Edit note'}
         </Button>
       </header>
-      {notice}
-      {onCustomer && (
-        <div className="pos-ticket-customer">
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onClick={onCustomer}
-            aria-label={
-              order.snapshot?.customer
-                ? `Customer: ${order.snapshot.customer.name}`
-                : 'Add customer'
-            }
-          >
-            {order.snapshot?.customer?.name ?? 'Add customer'}
-          </Button>
-          {onHistory && (
+      {/* Only the middle scrolls: the header, totals and Send always stay in view. */}
+      <div className="pos-ticket-body">
+        {notice}
+        {onCustomer && (
+          <div className="pos-ticket-customer">
             <Button
               variant="secondary"
-              disabled={busy || order.customerSelectionPending}
-              onClick={onHistory}
+              disabled={busy}
+              onClick={onCustomer}
+              aria-label={
+                order.snapshot?.customer
+                  ? `Customer: ${order.snapshot.customer.name}`
+                  : 'Add customer'
+              }
             >
-              Order history
+              {order.snapshot?.customer?.name ?? 'Add customer'}
             </Button>
-          )}
-          {order.customerSelectionPending && (
-            <p role="status">Customer change waiting for the hub</p>
-          )}
-          {order.snapshot?.customer && (
-            <>
-              {order.customerSelectionPending && <small>Last confirmed details:</small>}
-              {order.snapshot.customer.phone && <span>{order.snapshot.customer.phone.number}</span>}
-              {order.snapshot.customer.address && (
-                <span>
-                  {order.snapshot.customer.address.line1} {order.snapshot.customer.address.line2}
-                  <small>
-                    {order.snapshot.customer.address.city}, {order.snapshot.customer.address.region}{' '}
-                    {order.snapshot.customer.address.postalCode}
-                  </small>
-                  {order.snapshot.customer.address.instructions && (
-                    <small>{order.snapshot.customer.address.instructions}</small>
+            {onHistory && (
+              <Button
+                variant="secondary"
+                disabled={busy || order.customerSelectionPending}
+                onClick={onHistory}
+              >
+                Order history
+              </Button>
+            )}
+            {order.customerSelectionPending && (
+              <p role="status">Customer change waiting for the hub</p>
+            )}
+            {order.snapshot?.customer && (
+              <>
+                {order.customerSelectionPending && <small>Last confirmed details:</small>}
+                {order.snapshot.customer.phone && (
+                  <span>{order.snapshot.customer.phone.number}</span>
+                )}
+                {order.snapshot.customer.address && (
+                  <span>
+                    {order.snapshot.customer.address.line1} {order.snapshot.customer.address.line2}
+                    <small>
+                      {order.snapshot.customer.address.city},{' '}
+                      {order.snapshot.customer.address.region}{' '}
+                      {order.snapshot.customer.address.postalCode}
+                    </small>
+                    {order.snapshot.customer.address.instructions && (
+                      <small>{order.snapshot.customer.address.instructions}</small>
+                    )}
+                  </span>
+                )}
+                {order.snapshot.customer.flags.length > 0 && (
+                  <strong className="pos-customer-flags">
+                    {order.snapshot.customer.flags
+                      .map((f) => (f === 'VIP' ? 'VIP' : 'No delivery'))
+                      .join(' · ')}
+                  </strong>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {confirmed && order.snapshot?.promise && (
+          <p className="pos-ticket-note">
+            {order.snapshot.promise.basis === 'SCHEDULED' ? 'Scheduled for:' : 'Estimated by:'}{' '}
+            {new Date(order.snapshot.promise.promisedAt).toLocaleString('en-US', {
+              timeZone: order.snapshot.promise.timeZone,
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+            })}
+          </p>
+        )}
+        {fulfillment.note !== undefined && fulfillment.note !== '' && (
+          <p className="pos-ticket-note">“{fulfillment.note}”</p>
+        )}
+        <ol className="pos-ticket-lines">
+          {lines.length === 0 && <li className="pos-muted">Nothing on the ticket yet.</li>}
+          {lines.map((line) => (
+            <li key={line.lineId}>
+              <button
+                type="button"
+                className="pos-ticket-line ui-target"
+                onClick={() => {
+                  onLine(line.lineId);
+                }}
+              >
+                <span className="pos-ticket-qty">{line.quantity} ×</span>
+                <span className="pos-ticket-name">
+                  {line.name}
+                  {line.modifiers !== '' && <small>{line.modifiers}</small>}
+                </span>
+                <span className="pos-ticket-cents">
+                  {line.priced === undefined ? (
+                    <span aria-label="price pending">—</span>
+                  ) : (
+                    money(line.priced.extendedCents)
                   )}
                 </span>
-              )}
-              {order.snapshot.customer.flags.length > 0 && (
-                <strong className="pos-customer-flags">
-                  {order.snapshot.customer.flags
-                    .map((f) => (f === 'VIP' ? 'VIP' : 'No delivery'))
-                    .join(' · ')}
-                </strong>
-              )}
-            </>
-          )}
-        </div>
-      )}
-      {confirmed && order.snapshot?.promise && (
-        <p className="pos-ticket-note">
-          {order.snapshot.promise.basis === 'SCHEDULED' ? 'Scheduled for:' : 'Estimated by:'}{' '}
-          {new Date(order.snapshot.promise.promisedAt).toLocaleString('en-US', {
-            timeZone: order.snapshot.promise.timeZone,
-            month: 'short',
-            day: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit',
-          })}
-        </p>
-      )}
-      {fulfillment.note !== undefined && fulfillment.note !== '' && (
-        <p className="pos-ticket-note">“{fulfillment.note}”</p>
-      )}
-      <ol className="pos-ticket-lines">
-        {lines.length === 0 && <li className="pos-muted">Nothing on the ticket yet.</li>}
-        {lines.map((line) => (
-          <li key={line.lineId}>
-            <button
-              type="button"
-              className="pos-ticket-line ui-target"
-              onClick={() => {
-                onLine(line.lineId);
-              }}
-            >
-              <span className="pos-ticket-qty">{line.quantity} ×</span>
-              <span className="pos-ticket-name">
-                {line.name}
-                {line.modifiers !== '' && <small>{line.modifiers}</small>}
-              </span>
-              <span className="pos-ticket-cents">
-                {line.priced === undefined ? (
-                  <span aria-label="price pending">—</span>
-                ) : (
-                  money(line.priced.extendedCents)
-                )}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
       {confirmed && quote?.ok ? (
         <dl className="pos-ticket-totals">
           {quote.adjustments.map((a) => (

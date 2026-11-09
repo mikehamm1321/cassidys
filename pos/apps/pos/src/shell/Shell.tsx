@@ -131,6 +131,8 @@ export function Shell({ outbox }: ShellProps) {
   // Leaving it returns to where it was opened from: the order-type screen, or the board
   // on the tab it was opened from (the AI orders tab while working through AI calls).
   const returnRef = useRef<ReturnScreen>({ kind: 'orderType' });
+  /** The menu group a new order was started from (start screen tiles), opened first. */
+  const startCategoryRef = useRef<string | undefined>(undefined);
   const showOrder = useCallback(
     (order: LocalOrder, from?: ReturnScreen) => {
       if (from !== undefined) returnRef.current = from;
@@ -143,6 +145,7 @@ export function Shell({ outbox }: ShellProps) {
   const leaveOrder = useCallback(() => {
     setScreen(returnRef.current);
     returnRef.current = { kind: 'orderType' };
+    startCategoryRef.current = undefined;
     void storeRef.current?.saveOpenOrder(undefined);
   }, []);
   /** After sign-in: back to the order this terminal had open, else a new order. */
@@ -472,7 +475,9 @@ export function Shell({ outbox }: ShellProps) {
             )}
             <OrderTypeScreen
               client={client}
-              onCreated={(order) => {
+              menu={menu}
+              onCreated={(order, categoryId) => {
+                startCategoryRef.current = categoryId;
                 showOrder(order, { kind: 'orderType' });
               }}
               onOpenBoard={() => {
@@ -618,6 +623,7 @@ export function Shell({ outbox }: ShellProps) {
           order={screen.order}
           menu={menu}
           client={client}
+          initialCategoryId={startCategoryRef.current}
           buildPizza={buildPizza}
           callerReview={callerReview}
           canPayByCard={

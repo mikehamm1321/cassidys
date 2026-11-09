@@ -1,0 +1,95 @@
+# POS layout and order taking (owner direction, 2026-11-09)
+
+The owner keeps SelbySoft SP-1 for one reason: staff take orders fast and without
+thinking. This note records what SP-1 does in **layout and flow only** (its look, colours
+and software are outdated and are not copied), compares our POS, and lists the changes.
+Source: six photos of the shop's SP-1 terminal (Elo 15", about 1024 × 768).
+
+## What SP-1 does well
+
+1. **The ticket is always on the left.** It never hides behind a sheet. The item being
+   built shows as a highlighted line at once ("add PIZZA") and fills in as you tap;
+   the running total sits under it.
+2. **Every button is picture-coded,** with a short label under the picture: menu groups,
+   items, sizes and ingredients. Staff find things by picture before reading.
+3. **Start screen = menu groups.** Big picture tiles (Pizza, Sands, Salads, Apps,
+   Beverages, Beer, Wine, Sides, Gift, Retail, Spec Pizzas), with the front-desk tools
+   below them (Phone/ID search, On hold, Customer file, Review ticket, Paid out, Misc
+   charge, Delivery driver, Gift card).
+4. **Inside a group, one screen, top to bottom, in the order you think:**
+   - group tabs across the top (jump to Sands or Beverages without going back);
+   - row 1: the item or size (EX LRG, EX LRG PAN, LARGE, LARGE PAN, MEDIUM, ...);
+   - row 2: **Specialties** for that choice (Pastrami, Salami, Combo, Ham, Turkey);
+   - row 3: **Ingredients** as a picture grid (chips, dressings, cheeses, meats,
+     vegetables). Everything fits without scrolling.
+5. **A clear sequence with a fixed action bar.** Tap a size, then a specialty, then
+   ingredients. **Next** finishes this item and starts another, **Repeat** copies it,
+   **Multiple** sets the quantity, **Delete Unit** removes it. Coupon, Disc and Comment
+   are always in the same place. **Complete Ticket** (the one red button) ends the order.
+
+## Where our POS differs today (checked in the browser at 1024 × 768)
+
+- The ticket is on the **right**, and only about one line shows when the caller card,
+  customer button and totals are on it.
+- Categories are a text list on the left (F1–F6); items are small text cards with a
+  lot of empty space; no pictures.
+- Tapping a pizza opens a **full-screen builder that hides the ticket.** Sizes are on top,
+  but crust, sauce, cheese, split, the specialty pizzas and finally the toppings stack
+  below. The toppings (the most-used buttons) are at the very bottom, in their own
+  scrolling box under a page that also scrolls.
+- Sandwich and other options open in a **side sheet over the ticket**, which scrolls.
+- The order type (Pickup or Delivery) is chosen first, on its own screen.
+
+What already matches and stays: keyboard shortcuts, touch-sized buttons, the hub
+pricing everything, the open orders board, half and quarter toppings, manager PIN
+approvals, the AI caller card.
+
+## The changes
+
+1. **Ticket on the left, always visible,** on every order screen including while building
+   a pizza. The line being built is highlighted and updates as you tap; the total and
+   the Send button stay under it.
+2. **Group tabs across the top** of the work area (Pizza, Specialty, Apps, Salads,
+   Sandwiches, Beverages), always one tap away; F1–F6 keep working.
+3. **Pizza on one screen, in SP-1 order:** sizes (with crust as pan / regular choices on
+   the same row, like EX LRG PAN), then the specialty pizzas, then the toppings grid,
+   all visible at 1024 × 768 without scrolling. Sauce, cheese and split (halves,
+   thirds, quarters) become compact controls beside the toppings instead of rows above
+   them. Tap a topping = whole; the existing portion control stays for halves.
+4. **Sandwiches, salads and the rest the same way:** item row, then specialties, then
+   options inline in the work area, never a sheet over the ticket.
+5. **A fixed action bar:** Next item, Repeat, Quantity, Remove item, then Coupon,
+   Discount, Note, and one primary **Send to kitchen** (our Complete Ticket).
+6. **Pictures on buttons:** each menu group, item and topping can carry a picture, set in
+   the admin menu editor; until a picture is set, the button shows a clear icon. Labels
+   stay under the picture, in short plain words.
+7. **Start screen:** menu-group picture tiles with the front-desk tools under them (phone
+   search, open orders, customer, AI orders, cards), like SP-1. Pickup or Delivery
+   moves to the ticket (one tap, defaulting to Pickup) instead of a screen of its own.
+
+Every change keeps the rule that the hub prices the order; this is layout only.
+
+## Owner choices (2026-11-09)
+
+- **Pictures:** a built-in icon set now, so every button has a picture; the owner's own
+  photos later, uploaded per entry in the admin menu editor, replace the icons.
+- **Pickup / Delivery:** moves onto the ticket. Every order starts on the menu; the
+  ticket shows Pickup with a one-tap switch to Delivery (which asks for the customer and
+  address).
+- **Pizza sizes:** one row with the pan versions (EX LARGE, EX LARGE PAN, LARGE, LARGE
+  PAN, ...): one tap picks size and crust.
+
+## Slices (each shipped and checked on its own)
+
+- **UX-1 Layout shell:** ticket on the left; group tabs across the top; start on the
+  menu with Pickup on the ticket; front-desk tools on the start screen.
+- **UX-2 Inline items:** item row, specialties and options in the work area (no sheet
+  over the ticket); the line being built is highlighted on the ticket and updates as you
+  tap; the fixed action bar (Next item, Repeat, Quantity, Remove item, Coupon, Discount,
+  Note, Send to kitchen).
+- **UX-3 Pizza on one screen:** sizes with pan versions, specialties, toppings grid, with
+  sauce, cheese and split as compact controls; no scrolling at 1024 × 768.
+- **UX-4 Pictures:** icons on groups, items and toppings; an optional picture per menu
+  entry set in the admin (photo upload after that).
+EOF
+echo ok

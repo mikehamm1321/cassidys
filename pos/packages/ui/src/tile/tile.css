@@ -36,7 +36,8 @@
 
 .ui-tile-label {
   display: block;
-  overflow-wrap: anywhere;
+  /* Whole words; only a word too long for the tile is broken. */
+  overflow-wrap: break-word;
 }
 /* Leave room so the corner badge never sits on the first line of text. */
 .ui-tile-badged .ui-tile-label {

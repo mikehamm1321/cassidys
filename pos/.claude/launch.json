@@ -26,6 +26,12 @@
       "port": 5176
     },
     {
+      "name": "driver",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@cassidys/app-driver", "dev"],
+      "port": 5177
+    },
+    {
       "name": "pos",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@cassidys/app-pos", "dev"],

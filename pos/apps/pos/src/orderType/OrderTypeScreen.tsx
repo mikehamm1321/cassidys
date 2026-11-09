@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { MenuDocument } from '@cassidys/contracts';
 import { Button, Tile, TileGrid, useToast } from '@cassidys/ui';
+import { menuView } from '../order/menuView';
 import { ApiError, describeError, type FulfillmentInput } from '../api';
 import type { LocalOrder } from '../outbox/types';
 import type { OrderClient } from '../sync/orderClient';
@@ -25,7 +27,10 @@ const CHOICES: readonly ChoiceSpec[] = [
 
 export interface OrderTypeScreenProps {
   client: OrderClient;
-  onCreated: (order: LocalOrder) => void;
+  /** The order was started; `categoryId` is the menu group to open it on (SP-1 style). */
+  onCreated: (order: LocalOrder, categoryId?: string) => void;
+  /** The published menu: its groups are the big tiles that start a pickup order. */
+  menu?: MenuDocument | undefined;
   /** The open orders board (M3-T14). */
   onOpenBoard?: (() => void) | undefined;
   onOpenPrinting?: (() => void) | undefined;
@@ -34,14 +39,16 @@ export interface OrderTypeScreenProps {
 }
 
 /**
- * Order type: Delivery / Pickup / Dine-in / Future. A tap creates an empty
- * draft on the hub and hands it to the order screen. With the hub away the
- * draft starts on this terminal and its create call waits in the outbox
- * (M3-T13); the shell's banner says so.
+ * The start screen (POS_LAYOUT.md, as SP-1): the menu groups as big tiles. A tap starts
+ * a pickup order already open on that group; the ticket switches it to delivery in one
+ * tap. Delivery / Pickup / Dine-in / Future stay below (F5–F8), with the front-desk
+ * tools. A start creates an empty draft on the hub; with the hub away the draft starts on
+ * this terminal and its create call waits in the outbox (M3-T13).
  */
 export function OrderTypeScreen({
   client,
   onCreated,
+  menu,
   onOpenBoard,
   onOpenPrinting,
   onOpenDrivers,
@@ -51,8 +58,9 @@ export function OrderTypeScreen({
   const [sheet, setSheet] = useState<'table' | 'schedule' | null>(null);
   const [busy, setBusy] = useState(false);
   const disabled = busy;
+  const groups = useMemo(() => (menu === undefined ? [] : menuView(menu).categories), [menu]);
 
-  const start = async (fulfillment: FulfillmentInput) => {
+  const start = async (fulfillment: FulfillmentInput, categoryId?: string) => {
     if (disabled) return;
     setBusy(true);
     try {
@@ -66,7 +74,7 @@ export function OrderTypeScreen({
           id: 'pos-hub-away',
         });
       }
-      onCreated(order);
+      onCreated(order, categoryId);
     } catch (error) {
       // A 401 already sent the shell back to the PIN screen; anything else is shown and we stay.
       if (!(error instanceof ApiError && error.status === 401)) {
@@ -142,13 +150,29 @@ export function OrderTypeScreen({
   return (
     <section className="pos-screen pos-order-type" aria-labelledby="pos-order-type-title">
       <h1 id="pos-order-type-title" className="pos-title">
-        What kind of order?
+        Start a new order
       </h1>
-      <TileGrid label="Order type" minTileWidth={200} className="pos-tiles">
+      {groups.length > 0 && (
+        <TileGrid label="Menu" minTileWidth={115} className="pos-tiles pos-start-groups">
+          {groups.map((group) => (
+            <Tile
+              key={group.id}
+              size="lg"
+              label={group.name}
+              detail="Pickup"
+              aria-label={`Start a pickup order: ${group.name}`}
+              disabled={disabled}
+              onPress={() => {
+                void start({ type: 'PICKUP' }, group.id);
+              }}
+            />
+          ))}
+        </TileGrid>
+      )}
+      <TileGrid label="Order type" minTileWidth={150} className="pos-tiles pos-start-types">
         {CHOICES.map((spec) => (
           <Tile
             key={spec.id}
-            size="lg"
             label={spec.label}
             detail={spec.detail}
             aria-label={spec.label}

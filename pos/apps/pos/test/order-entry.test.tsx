@@ -209,6 +209,28 @@ describe('customer attachment on the order screen', () => {
     expect(screen.getByDisplayValue('Unsaved note')).toBeTruthy();
   });
 
+  it('turns a pickup order into delivery in one tap on the ticket (POS_LAYOUT)', async () => {
+    orders.snapshot = { ...orders.snapshot, fulfillment: { type: 'PICKUP', note: 'Ring twice' } };
+    orders.install();
+    renderEntry({ customerAccess: { employeeId: 'owner', deviceId: 'terminal', canEdit: true } });
+    fireEvent.click(screen.getByRole('button', { name: 'Change to delivery' }));
+    await waitFor(() => {
+      expect(hub.callsTo('POST', REVISE)).toHaveLength(1);
+    });
+    expect(hub.callsTo('POST', REVISE)[0]?.body).toMatchObject({
+      events: [{ type: 'FulfillmentSet', fulfillment: { type: 'DELIVERY', note: 'Ring twice' } }],
+    });
+    // The delivery details open for the customer and address.
+    expect(await screen.findByRole('dialog', { name: /Delivery/ })).toBeTruthy();
+  });
+
+  it('offers no delivery switch without customer access', () => {
+    orders.snapshot = { ...orders.snapshot, fulfillment: { type: 'PICKUP' } };
+    orders.install();
+    renderEntry();
+    expect(screen.queryByRole('button', { name: 'Change to delivery' })).toBeNull();
+  });
+
   it('rechecks delivery and changes to pickup through revisioned events, preserving time and notes', async () => {
     orders.snapshot = {
       ...orders.snapshot,

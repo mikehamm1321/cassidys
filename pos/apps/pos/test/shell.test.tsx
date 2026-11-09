@@ -63,7 +63,7 @@ async function signIn(outbox: OutboxStore = memoryOutbox()): Promise<OutboxStore
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     return Promise.resolve();
   });
-  await screen.findByRole('heading', { name: 'What kind of order?' });
+  await screen.findByRole('heading', { name: 'Start a new order' });
   return outbox;
 }
 
@@ -92,7 +92,7 @@ it('opens dispatch with F3 only for management with customer access', async () =
   await press('F3');
   await screen.findByRole('heading', { name: 'Dispatch' });
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  await screen.findByRole('heading', { name: 'What kind of order?' });
+  await screen.findByRole('heading', { name: 'Start a new order' });
 });
 it('opens driver shifts with F4 for authorized staff and returns to order entry', async () => {
   const login = loginResponse();
@@ -104,7 +104,7 @@ it('opens driver shifts with F4 for authorized staff and returns to order entry'
   await press('F4');
   await screen.findByRole('heading', { name: 'Driver shifts' });
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  await screen.findByRole('heading', { name: 'What kind of order?' });
+  await screen.findByRole('heading', { name: 'Start a new order' });
 });
 it('lands a driver without order-create access directly on the driver roster', async () => {
   const login = loginResponse();
@@ -122,7 +122,7 @@ it('lands a driver without order-create access directly on the driver roster', a
   pressDigits('1234');
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   await screen.findByRole('heading', { name: 'Driver shifts' });
-  expect(screen.queryByRole('heading', { name: 'What kind of order?' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Start a new order' })).toBeNull();
   expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(0);
 });
 
@@ -305,7 +305,7 @@ describe('PIN login', () => {
     pressDigits('1234');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    await screen.findByRole('heading', { name: 'What kind of order?' });
+    await screen.findByRole('heading', { name: 'Start a new order' });
     const header = screen.getByRole('banner');
     expect(within(header).getByText(EMPLOYEE.displayName)).toBeTruthy();
     expect(within(header).getByText("Cassidy's Pizza · Test St")).toBeTruthy();
@@ -331,7 +331,7 @@ describe('PIN login', () => {
     act(() => {
       vi.advanceTimersByTime(45_000);
     });
-    expect(screen.getByRole('heading', { name: 'What kind of order?' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Start a new order' })).toBeTruthy();
 
     act(() => {
       vi.advanceTimersByTime(20_000);
@@ -370,6 +370,24 @@ describe('order type', () => {
     await press('F7');
     expect(await screen.findByRole('dialog', { name: 'Table number' })).toBeTruthy();
   });
+  it('starts a pickup order from a menu group tile, open on that group (POS_LAYOUT)', async () => {
+    await signIn();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Start a pickup order: Sandwiches' }),
+    );
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    expect(hub.callsTo('POST', '/v1/orders')[0]?.body).toMatchObject({
+      fulfillment: { type: 'PICKUP' },
+    });
+    const groups = within(screen.getByRole('navigation', { name: 'Categories' }));
+    expect(groups.getByRole('button', { name: /Sandwiches/ }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(
+      groups.getByRole('button', { name: /Build Your Own Pizza/ }).getAttribute('aria-pressed'),
+    ).toBe('false');
+  });
+
   it('F6 creates a PICKUP draft carrying both tokens and an Idempotency-Key', async () => {
     await signIn();
     await press('F6');
@@ -398,7 +416,7 @@ describe('order type', () => {
     );
     fireEvent.keyDown(screen.getByRole('button', { name: 'Review caller' }), { key: 'F6' });
     expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(0);
-    expect(screen.getByRole('heading', { name: 'What kind of order?' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Start a new order' })).toBeTruthy();
   });
 
   it('Dine-in asks for a table and sends tableNumber', async () => {
@@ -443,7 +461,7 @@ describe('order type', () => {
     await signIn();
     fireEvent.click(screen.getByRole('button', { name: 'Delivery' }));
     await textShown('Choose a delivery zone before pricing');
-    expect(screen.getByRole('heading', { name: 'What kind of order?' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Start a new order' })).toBeTruthy();
     expect(hub.callsTo('POST', '/v1/orders')[0]?.body).toMatchObject({
       fulfillment: { type: 'DELIVERY' },
     });
@@ -468,7 +486,7 @@ describe('order type', () => {
     await screen.findByText('Regular Bread Sticks');
     expect(screen.getByLabelText('price pending')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
-    await screen.findByRole('heading', { name: 'What kind of order?' });
+    await screen.findByRole('heading', { name: 'Start a new order' });
     await textShown(/4 changes on this terminal not yet sent/);
     const queued = await outbox.list();
     expect(queued.map((e) => e.kind)).toEqual(['create', 'revise', 'submit', 'fire']);
@@ -602,11 +620,11 @@ describe('open orders board (M3-T14)', () => {
     await screen.findByRole('heading', { name: 'Open orders' });
     expect(await screen.findByRole('button', { name: /Order #21, Pickup, Ready/ })).toBeTruthy();
     await press('F9');
-    await screen.findByRole('heading', { name: 'What kind of order?' });
+    await screen.findByRole('heading', { name: 'Start a new order' });
     await press('F9');
     await screen.findByRole('heading', { name: 'Open orders' });
     await press('Escape');
-    await screen.findByRole('heading', { name: 'What kind of order?' });
+    await screen.findByRole('heading', { name: 'Start a new order' });
   });
 
   it('opens a sent order from the board for editing and comes back to the board on Done', async () => {
@@ -763,7 +781,7 @@ describe('order placeholder', () => {
     await press('F6');
     await screen.findByRole('button', { name: /Send to kitchen/ });
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-    await screen.findByRole('heading', { name: 'What kind of order?' });
+    await screen.findByRole('heading', { name: 'Start a new order' });
 
     const cancel = hub.callsTo('POST', `/v1/orders/${ORDER_ID}/cancel`)[0];
     expect(cancel?.body).toEqual({ expectedRevision: 1, reason: 'discarded' });

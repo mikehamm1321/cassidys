@@ -240,6 +240,15 @@ code {
   text-align: center;
   font-size: var(--ui-text-xl);
 }
+/* Start screen (POS_LAYOUT.md): every menu group on one row, the order types under it. */
+.pos-tiles.pos-start-groups .ui-tile {
+  min-height: 112px;
+  font-size: var(--ui-text-md);
+}
+.pos-tiles.pos-start-types .ui-tile {
+  min-height: 72px;
+  font-size: var(--ui-text-md);
+}
 
 /* ---- order placeholder ---- */
 .pos-facts {
@@ -295,13 +304,28 @@ code {
   }
 }
 
-/* ---- order entry: categories | items | ticket (BLUEPRINT §13.3) ---- */
+/* ---- order entry (POS_LAYOUT.md, as SP-1): the ticket always on the left; menu group
+   tabs across the top of the work area, the items under them ---- */
 .pos-entry {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--ui-gap);
   height: 100%;
   min-height: 0;
+}
+.pos-entry > .pos-ticket {
+  grid-column: 1;
+  grid-row: 1 / -1;
+}
+.pos-entry > .pos-categories {
+  grid-column: 2;
+  grid-row: 1;
+  overflow: visible;
+}
+.pos-entry > .pos-items {
+  grid-column: 2;
+  grid-row: 2;
 }
 .pos-categories,
 .pos-items,
@@ -311,6 +335,16 @@ code {
 }
 .pos-items {
   padding-right: var(--ui-space-xs);
+}
+.pos-entry > .pos-ticket {
+  overflow: hidden;
+}
+.pos-ticket-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
 }
 .pos-ticket {
   display: flex;
@@ -328,8 +362,9 @@ code {
   list-style: none;
   margin: 0;
   padding: 0;
-  flex: 1 1 auto;
-  overflow: auto;
+  flex: 1 0 auto;
+  /* Always room for a few lines: the ticket is the point of the left column. */
+  min-height: 8rem;
 }
 .pos-ticket-line {
   display: grid;
@@ -412,21 +447,24 @@ code {
 }
 @media (max-width: 1023px) {
   .pos-entry {
-    grid-template-columns: 140px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .pos-ticket {
-    grid-column: 1 / -1;
-    max-height: 45vh;
+    grid-template-columns: minmax(250px, 300px) minmax(0, 1fr);
   }
 }
 @media (max-width: 599px) {
   .pos-entry {
     grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .pos-entry > .pos-categories,
+  .pos-entry > .pos-items,
+  .pos-entry > .pos-ticket {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .pos-entry > .pos-ticket {
+    max-height: 45vh;
   }
   .pos-categories .ui-tile-grid {
-    grid-auto-flow: column;
-    grid-template-columns: none;
     overflow-x: auto;
   }
 }
@@ -568,8 +606,27 @@ code {
   font-style: italic;
   opacity: 0.85;
 }
-.pos-ticket-head .ui-button {
+/* One compact row: order type, its switch, and the note button at the end. */
+.pos-ticket-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-xs);
+}
+.pos-ticket-head > .ui-button:last-child {
   margin-left: auto;
+}
+/* Menu group tabs: whole words, centred, a little smaller than item tiles. */
+.pos-categories .ui-tile {
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  font-size: var(--ui-text-sm);
+  text-align: center;
+  min-height: 3.5rem;
+}
+.pos-categories .ui-tile-label {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: auto;
 }
 .pos-override-what {
   margin: 0 0 12px;

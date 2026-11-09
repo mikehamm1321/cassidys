@@ -40,6 +40,8 @@ export interface OrderEntryScreenProps {
   order: LocalOrder;
   menu: MenuDocument;
   client: OrderClient;
+  /** The menu group to open first (the start screen tile that began this order). */
+  initialCategoryId?: string | undefined;
   buildPizza?: BuildPizza | undefined;
   customerAccess?: { employeeId: string; deviceId: string; canEdit: boolean } | undefined;
   callerReview?: CallerReviewRequest | undefined;
@@ -116,6 +118,7 @@ const CANCEL_REASONS = [
 export function OrderEntryScreen({
   order,
   menu,
+  initialCategoryId,
   client,
   buildPizza,
   customerAccess,
@@ -130,7 +133,11 @@ export function OrderEntryScreen({
   const toast = useToast();
   const view = useMemo(() => menuView(menu), [menu]);
   const lines = useMemo(() => ticketLines(order, view), [order, view]);
-  const [categoryId, setCategoryId] = useState<string | undefined>(view.categories[0]?.id);
+  const [categoryId, setCategoryId] = useState<string | undefined>(
+    view.categories.some((c) => c.id === initialCategoryId)
+      ? initialCategoryId
+      : view.categories[0]?.id,
+  );
   const [sheet, setSheet] = useState<SheetState>(null);
   const [override, setOverride] = useState<PendingOverride | null>(null);
   const [busy, setBusy] = useState(false);
@@ -482,7 +489,7 @@ export function OrderEntryScreen({
   return (
     <section className="pos-entry" aria-label="Order entry">
       <nav className="pos-categories" aria-label="Categories">
-        <TileGrid label="Categories" columns={1}>
+        <TileGrid label="Categories" columns={Math.max(1, view.categories.length)}>
           {view.categories.map((c, i) => (
             <Tile
               key={c.id}
@@ -578,6 +585,25 @@ export function OrderEntryScreen({
           customerAccess
             ? () => {
                 setSheet({ kind: 'delivery' });
+              }
+            : undefined
+        }
+        onChangeToDelivery={
+          customerAccess && !sent
+            ? () => {
+                // Orders start as pickup (POS_LAYOUT.md); one tap makes it delivery and
+                // opens the delivery details (customer and address).
+                void apply(
+                  [
+                    {
+                      type: 'FulfillmentSet',
+                      fulfillment: { ...order.fulfillment, type: 'DELIVERY' },
+                    },
+                  ],
+                  'change to delivery',
+                ).then((accepted) => {
+                  if (accepted) setSheet({ kind: 'delivery' });
+                });
               }
             : undefined
         }
