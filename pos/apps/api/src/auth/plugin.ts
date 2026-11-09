@@ -1,17 +1,22 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { Permission } from '@cassidys/contracts';
+import type { IntegrationScope, Permission } from '@cassidys/contracts';
 import type { DeviceRow } from '@cassidys/database';
 import { ApiError } from '../errors';
-import type { AuthService, StaffPrincipal } from './service';
+import type { AuthService, IntegrationPrincipal, StaffPrincipal } from './service';
 
 export const DEVICE_TOKEN_HEADER = 'x-device-token';
+/** Integration API key header (M7-T03a); redacted in logs. */
+export const API_KEY_HEADER = 'x-api-key';
 
-/** Per-route opt-in: `{ config: { auth: { permission: 'MENU_PUBLISH' } } }`. */
-export interface AuthRouteConfig {
-  /** `staff` (default) needs a session; `device` needs only a paired device. */
-  mode?: 'staff' | 'device';
-  permission?: Permission;
-}
+/**
+ * Per-route opt-in: `{ config: { auth: { permission: 'MENU_PUBLISH' } } }`.
+ * `staff` (default) needs a session; `device` needs only a paired device;
+ * `integration` needs an integration API key and must name its scope (`'any'` only
+ * for routes every integration may call, like whoami), so a route cannot forget it.
+ */
+export type AuthRouteConfig =
+  | { mode?: 'staff' | 'device'; permission?: Permission }
+  | { mode: 'integration'; scope: IntegrationScope | 'any' };
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -20,6 +25,7 @@ declare module 'fastify' {
   interface FastifyRequest {
     staff: StaffPrincipal | undefined;
     device: DeviceRow | undefined;
+    integration: IntegrationPrincipal | undefined;
   }
 }
 
@@ -47,6 +53,7 @@ export function installAuth(
 ): void {
   app.decorateRequest('staff', undefined);
   app.decorateRequest('device', undefined);
+  app.decorateRequest('integration', undefined);
 
   app.addHook('preHandler', async (request) => {
     const cfg = request.routeOptions.config.auth;
@@ -56,6 +63,11 @@ export function installAuth(
       throw new ApiError(503, 'AUTH_UNAVAILABLE', 'Staff sign-in needs the hub database', {
         retryable: true,
       });
+    }
+    if (cfg.mode === 'integration') {
+      const raw = request.headers[API_KEY_HEADER];
+      request.integration = await service.integration(Array.isArray(raw) ? raw[0] : raw, cfg.scope);
+      return;
     }
     if (cfg.mode === 'device') {
       request.device = await service.device(deviceToken(request));
@@ -82,4 +94,10 @@ export function requireDevice(request: FastifyRequest): DeviceRow {
     throw new ApiError(401, 'DEVICE_TOKEN_REQUIRED', 'This device is not paired with the hub');
   }
   return request.device;
+}
+
+export function requireIntegration(request: FastifyRequest): IntegrationPrincipal {
+  if (request.integration === undefined)
+    throw new ApiError(401, 'INTEGRATION_KEY_REQUIRED', 'Send the integration key as X-Api-Key');
+  return request.integration;
 }

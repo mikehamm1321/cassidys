@@ -62,3 +62,35 @@ editor, under an item's description and in the toppings table's "Other names" co
   guesses; pass the item being ordered to scope options.
 - **Out of scope here:** number words ("two liter") and plurals belong to the
   clarification work in M7-T04.
+
+## Integration API keys (M7-T03a)
+
+Integrations call their hub routes with an API key in the `X-Api-Key` header. A staff
+session or device token is never accepted on these routes, and a key is never accepted
+on staff routes.
+
+- **Format:** `cpk_` plus 32 random bytes (base64url). The pre-commit secret scan
+  refuses anything that looks like one.
+- **Storage:** the hub keeps only a SHA-256 hash and the first 10 characters for the
+  owner to tell keys apart. Rows are never deleted and the database refuses any change except revoking once and
+  recording use, so a revoked key never comes back.
+  Use is recorded at most once a minute.
+- **Scope and place:** each key has one scope (`ai-orders` or `web-orders`) and
+  belongs to one location. A missing key is `401 INTEGRATION_KEY_REQUIRED`; an unknown,
+  other-location or revoked key gets the same `401 INTEGRATION_KEY_INVALID`; a key used
+  outside its scope is `403 INTEGRATION_SCOPE_DENIED`.
+- **Commands (on the hub):**
+
+  ```bash
+  pnpm hub:key create ai-orders "Phone agent"
+  pnpm hub:key list
+  pnpm hub:key revoke <id>
+  ```
+
+  `create` prints the key once. Put it straight into the agent's secret settings, never
+  in code, chat or a ticket. Never paste a key into a terminal command (shells and pnpm echo
+  it); if that happens, revoke the key and create a new one.
+- **Routes:** every integration route must name its scope (`any` only for whoami).
+- **Check:** `GET /v1/integrations/whoami` answers the key's name, scope and prefix.
+- **Before exposing the hub beyond the shop network:** add per-IP limits on failed key
+  checks and per-key limits on order creation.

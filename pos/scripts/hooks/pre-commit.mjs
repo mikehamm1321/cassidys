@@ -14,7 +14,8 @@ const BINARY_EXT =
 
 /** @type {{name: string, re: RegExp}[]} */
 const RULES = [
-  { name: 'stripe-key', re: /\b(sk|rk|pk)_(live|test)_[0-9a-zA-Z]{10,}/g },
+  { name: 'stripe-key', re: /\b(sk|rk|rkcs|pk)_(live|test)_[0-9a-zA-Z]{10,}/g },
+  { name: 'cassidys-integration-key', re: /\bcpk_[A-Za-z0-9_-]{20,}/g },
   { name: 'stripe-webhook-secret', re: /\bwhsec_[0-9a-zA-Z]{10,}/g },
   { name: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/g },
   { name: 'private-key-block', re: /-----BEGIN (RSA |EC |OPENSSH |)PRIVATE KEY-----/g },

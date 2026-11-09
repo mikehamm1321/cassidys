@@ -15,6 +15,11 @@ export * from './outbox/index';
 export * from './menu/index';
 export * from './orders/index';
 export * from './staff/index';
+export {
+  IntegrationKeyStore,
+  INTEGRATION_KEY_PREFIX,
+  type IntegrationKeyRow,
+} from './integrations/keys';
 export * from './production/print-jobs';
 export * from './production/manager';
 export * from './production/kitchen';

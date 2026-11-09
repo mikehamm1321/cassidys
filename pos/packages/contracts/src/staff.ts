@@ -45,7 +45,18 @@ export type Permission = z.infer<typeof PermissionSchema>;
 export const ALL_PERMISSIONS: readonly Permission[] = PermissionSchema.options;
 
 export const DeviceKindSchema = z.enum(['TERMINAL', 'KDS', 'DISPATCH', 'HUB', 'PRINT_AGENT']);
+
 export type DeviceKind = z.infer<typeof DeviceKindSchema>;
+
+/** What an integration API key may do (M7-T03a; BLUEPRINT §11.1). */
+export const IntegrationScopeSchema = z.enum(['ai-orders', 'web-orders']);
+export type IntegrationScope = z.infer<typeof IntegrationScopeSchema>;
+
+/** GET /v1/integrations/whoami: which key the caller is using (never the key). */
+export const IntegrationWhoamiSchema = z
+  .object({ name: z.string().min(1), scope: IntegrationScopeSchema, keyPrefix: z.string().min(1) })
+  .strict();
+export type IntegrationWhoami = z.infer<typeof IntegrationWhoamiSchema>;
 
 /** 4–6 digits (pizza-pos-domain skill). */
 export const PinSchema = z.string().regex(/^\d{4,6}$/, 'PIN is 4 to 6 digits');

@@ -425,6 +425,18 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  /** M7-T03a: integration API keys (hash and prefix only). */
+  integration_keys: {
+    id: string;
+    location_id: string;
+    name: string;
+    scope: 'ai-orders' | 'web-orders';
+    key_prefix: string;
+    key_hash: string;
+    created_at: Timestamp;
+    revoked_at: Timestamp | null;
+    last_used_at: Timestamp | null;
+  };
   checkout_observations: {
     id: string;
     location_id: string;

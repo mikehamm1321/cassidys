@@ -3,6 +3,7 @@ import type {
   Device,
   Employee,
   EmployeeSummary,
+  IntegrationScope,
   ManagerOverrideRequest,
   ManagerOverrideResponse,
   PairingCodeResponse,
@@ -22,6 +23,7 @@ import {
   type DeviceRow,
   type EmployeeRow,
   type StaffStore,
+  type IntegrationKeyStore,
 } from '@cassidys/database';
 import type { Clock, IdGen } from '@cassidys/domain';
 import { ApiError } from '../errors';
@@ -57,8 +59,18 @@ export interface StaffPrincipal {
   idleTimeoutSeconds: number;
 }
 
+/** The integration (not a person) calling an integration route (M7-T03a). */
+export interface IntegrationPrincipal {
+  keyId: string;
+  name: string;
+  scope: IntegrationScope;
+  keyPrefix: string;
+}
+
 export interface AuthDeps {
   store: StaffStore;
+  /** Integration API keys; absent without a database. */
+  integrationKeys?: IntegrationKeyStore | undefined;
   clock: Clock;
   idGen: IdGen;
   readonly locationId: string;
@@ -135,6 +147,35 @@ export class AuthService {
 
   private pruneWsTickets(now: Date): void {
     for (const [key, t] of this.wsTickets) if (t.expiresAt <= now) this.wsTickets.delete(key);
+  }
+
+  // ---- integrations --------------------------------------------------------------
+
+  /**
+   * Resolve the `X-Api-Key` header to a live key of this location (M7-T03a). One
+   * answer for every unknown key, so callers learn nothing about which keys exist; a
+   * key for another scope is a 403. Use is recorded at most once a minute.
+   */
+  async integration(
+    key: string | undefined,
+    // 'any' must be explicit: a route that leaves the scope out (JS, a cast) is refused.
+    scope: IntegrationScope | 'any',
+  ): Promise<IntegrationPrincipal> {
+    const keys = this.deps.integrationKeys;
+    if (keys === undefined)
+      throw new ApiError(503, 'AUTH_UNAVAILABLE', 'Integrations need the hub database', {
+        retryable: true,
+      });
+    if (key === undefined || key === '')
+      throw new ApiError(401, 'INTEGRATION_KEY_REQUIRED', 'Send the integration key as X-Api-Key');
+    const row = await keys.byKey(key);
+    if (row?.locationId !== this.deps.locationId || row.revokedAt !== null)
+      throw new ApiError(401, 'INTEGRATION_KEY_INVALID', 'This integration key is not valid here');
+    if (scope !== 'any' && row.scope !== scope)
+      throw new ApiError(403, 'INTEGRATION_SCOPE_DENIED', `This key cannot be used for ${scope}`);
+    const now = this.deps.clock.now();
+    await keys.touch(row.id, now, new Date(now.getTime() - 60_000));
+    return { keyId: row.id, name: row.name, scope: row.scope, keyPrefix: row.keyPrefix };
   }
 
   // ---- devices -----------------------------------------------------------------

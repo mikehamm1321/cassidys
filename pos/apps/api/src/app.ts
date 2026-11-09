@@ -6,6 +6,7 @@ import {
   OrderStore,
   OutboxQueue,
   OutboxWorker,
+  IntegrationKeyStore,
   StaffStore,
   type Db,
 } from '@cassidys/database';
@@ -43,6 +44,7 @@ import { OrderService } from './orders/service';
 import { GeocodingService } from './customers/geocoding';
 import { scheduledFireHandler } from './orders/scheduled';
 import { menuRoutes } from './routes/menu';
+import { integrationRoutes } from './routes/integrations';
 import { quoteRoutes } from './routes/quote';
 import { RealtimeHub } from './ws/hub';
 import { cardPayments, type CardPayments, type TransportFactory } from './payments/card';
@@ -217,6 +219,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       ? undefined
       : new AuthService({
           store: new StaffStore(deps.db),
+          integrationKeys: new IntegrationKeyStore(deps.db),
           clock,
           idGen,
           get locationId() {
@@ -361,6 +364,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   installIdempotency(app, { store: idempotencyStore, clock });
   void app.register(healthRoutes, { prefix: '/v1' });
   void app.register(menuRoutes, { prefix: '/v1' });
+  void app.register(integrationRoutes, { prefix: '/v1' });
   void app.register(quoteRoutes, { prefix: '/v1' });
   void app.register(adminMenuRoutes, { prefix: '/v1' });
   void app.register(ordersRoutes, { prefix: '/v1' });
