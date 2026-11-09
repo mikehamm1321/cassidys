@@ -15,6 +15,7 @@ export * from './outbox/index';
 export * from './menu/index';
 export * from './orders/index';
 export * from './staff/index';
+export { AiOrderRequestStore, type AiOrderRequestRow } from './integrations/ai-orders';
 export {
   IntegrationKeyStore,
   INTEGRATION_KEY_PREFIX,

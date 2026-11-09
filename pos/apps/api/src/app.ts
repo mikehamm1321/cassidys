@@ -45,6 +45,7 @@ import { GeocodingService } from './customers/geocoding';
 import { scheduledFireHandler } from './orders/scheduled';
 import { menuRoutes } from './routes/menu';
 import { integrationRoutes } from './routes/integrations';
+import { aiOrderRoutes } from './routes/ai-orders';
 import { quoteRoutes } from './routes/quote';
 import { RealtimeHub } from './ws/hub';
 import { cardPayments, type CardPayments, type TransportFactory } from './payments/card';
@@ -365,6 +366,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(healthRoutes, { prefix: '/v1' });
   void app.register(menuRoutes, { prefix: '/v1' });
   void app.register(integrationRoutes, { prefix: '/v1' });
+  void app.register(aiOrderRoutes, { prefix: '/v1' });
   void app.register(quoteRoutes, { prefix: '/v1' });
   void app.register(adminMenuRoutes, { prefix: '/v1' });
   void app.register(ordersRoutes, { prefix: '/v1' });

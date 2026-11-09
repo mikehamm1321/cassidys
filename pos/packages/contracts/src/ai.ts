@@ -6,6 +6,9 @@ import {
   SectionStyleSchema,
   TierSchema,
 } from './menu';
+import { CartLineSchema, CartModifierSchema, CartSchema } from './cart';
+import { FulfillmentSchema } from './order';
+import { QuoteResultSchema } from './quote';
 
 /**
  * The menu as the AI phone agent reads it (M7-T01, BLUEPRINT §11.2
@@ -108,3 +111,74 @@ export const AiMenuSchemaSchema = z
 export type AiMenuSchema = z.infer<typeof AiMenuSchemaSchema>;
 export type AiMenuItem = z.infer<typeof AiMenuItemSchema>;
 export type AiMenuOption = z.infer<typeof AiMenuOptionSchema>;
+
+// ---- AI order routes (M7-T03b) ------------------------------------------------------
+
+/** The agent's own id for one order (its call id), unique per integration key. */
+export const AiExternalOrderIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9._:-]{1,80}$/, 'letters, digits and . _ : - only, at most 80');
+
+/** Who called, as the agent heard it; staff confirm it before the order is sent. */
+export const AiOrderCallerSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60).optional(),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9 ()-]{7,20}$/, 'a phone number')
+      .optional(),
+  })
+  .strict();
+
+/** An AI cart line: like a counter line, but unknown fields (a price, say) are refused. */
+export const AiCartLineSchema = CartLineSchema.extend({
+  modifiers: z.array(CartModifierSchema.strict()).default([]),
+}).strict();
+/**
+ * An AI cart: at least one line, and no staff-only money fields. A manual discount is a
+ * staff decision and coupons wait for the owner's coupon rules (Q-05), so an agent can
+ * send neither; unknown fields are refused.
+ */
+export const AiCartSchema = CartSchema.omit({ manualDiscount: true, couponCodes: true })
+  .extend({ lines: z.array(AiCartLineSchema).min(1).max(200) })
+  .strict();
+
+/** POST /v1/integrations/ai-orders/quote: price a cart; nothing is stored. */
+export const AiOrderQuoteRequestSchema = z
+  .object({ fulfillment: FulfillmentSchema, cart: AiCartSchema })
+  .strict();
+
+/**
+ * POST /v1/integrations/ai-orders: create an AI phone order. Send the same
+ * externalOrderId as the Idempotency-Key header; a retry answers the same order. The
+ * agent never sends prices; unknown fields are refused.
+ */
+export const AiOrderCreateRequestSchema = z
+  .object({
+    externalOrderId: AiExternalOrderIdSchema,
+    caller: AiOrderCallerSchema.default({}),
+    fulfillment: FulfillmentSchema,
+    cart: AiCartSchema,
+  })
+  .strict();
+
+/** What the agent gets back: the hub's order, its price and that staff must send it. */
+export const AiOrderResponseSchema = z
+  .object({
+    orderId: z.uuid(),
+    externalOrderId: AiExternalOrderIdSchema,
+    revision: z.number().int().min(1),
+    /**
+     * WAITING_FOR_STAFF until a person sends it (Q-41 default); SENT once staff sent it
+     * to the kitchen; CANCELLED when staff or the agent cancelled it.
+     */
+    status: z.enum(['WAITING_FOR_STAFF', 'SENT', 'CANCELLED']),
+    menuVersionId: z.string().min(1),
+    quote: QuoteResultSchema,
+  })
+  .strict();
+
+export type AiOrderQuoteRequest = z.infer<typeof AiOrderQuoteRequestSchema>;
+export type AiOrderCreateRequest = z.infer<typeof AiOrderCreateRequestSchema>;
+export type AiOrderResponse = z.infer<typeof AiOrderResponseSchema>;

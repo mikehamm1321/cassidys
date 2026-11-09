@@ -425,6 +425,17 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  /** M7-T03b: one row per AI phone order (key, agent id, request hash, caller). */
+  ai_order_requests: {
+    order_id: string;
+    location_id: string;
+    key_id: string;
+    external_order_id: string;
+    request_hash: string;
+    caller_name: string | null;
+    caller_phone: string | null;
+    created_at: Timestamp;
+  };
   /** M7-T03a: integration API keys (hash and prefix only). */
   integration_keys: {
     id: string;

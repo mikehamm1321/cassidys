@@ -1,0 +1,223 @@
+import { createHash } from 'node:crypto';
+import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
+import {
+  AiOrderCreateRequestSchema,
+  AiOrderQuoteRequestSchema,
+  PricingContextSchema,
+  type AiOrderCreateRequest,
+  type AiOrderResponse,
+  type Fulfillment,
+  type OrderSnapshot,
+} from '@cassidys/contracts';
+import { price } from '@cassidys/pricing';
+import { AiOrderRequestStore } from '@cassidys/database';
+import { requireIntegration } from '../auth/plugin';
+import { requestFingerprint } from '../idempotency/hash';
+import { ApiError, parseWith } from '../errors';
+import { IDEMPOTENCY_HEADER } from '../idempotency/plugin';
+
+/**
+ * AI phone order routes (M7-T03b; design in docs/specifications/AI_ORDERS.md). The agent
+ * never sends prices: the hub prices with the published menu. An AI order is a priced
+ * AI_PHONE draft that waits for a staff tap before the kitchen sees it (Q-41 default),
+ * created by the integration key, never by a person.
+ */
+const auth = { mode: 'integration', scope: 'ai-orders' } as const;
+
+/**
+ * The order id for one (key, externalOrderId): the same call always names the same order,
+ * a second guard behind the idempotency record (which expires). UUID version 8 layout.
+ */
+export function aiOrderId(keyId: string, externalOrderId: string): string {
+  const h = createHash('sha256').update(`ai-order:${keyId}:${externalOrderId}`).digest('hex');
+  const variant = ((parseInt(h.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/**
+ * The order note: who the order is for (a first name, as on any pickup ticket) and the
+ * agent's own note. The caller's phone stays in ai_order_requests, never on tickets.
+ * Too long is refused, never cut (a cut could drop an allergy).
+ */
+function orderNote(body: AiOrderCreateRequest): string {
+  const prefix = `AI phone order${body.caller.name === undefined ? '' : ` for ${body.caller.name}`}`;
+  const own = body.fulfillment.note ?? '';
+  if (own === '') return prefix;
+  const room = NOTE_MAX - prefix.length - SEPARATOR.length;
+  if (own.length > room)
+    throw new ApiError(
+      400,
+      'AI_NOTE_TOO_LONG',
+      `Keep the note to ${String(room)} characters or fewer`,
+    );
+  return `${prefix}${SEPARATOR}${own}`;
+}
+const SEPARATOR = ' · ';
+
+/**
+ * Whether a stored order is what this request would have created (cart and fulfillment,
+ * ignoring line ids and the note the hub writes). Used only when the request record is
+ * missing after a crash between creating the order and recording the request.
+ */
+function sameOrder(existing: OrderSnapshot, body: AiOrderCreateRequest): boolean {
+  const shape = (cart: { lines: readonly object[]; declinedComplimentary: readonly string[] }) => ({
+    lines: cart.lines.map((line) => {
+      const { lineId: _lineId, ...rest } = line as { lineId?: string };
+      return rest;
+    }),
+    declinedComplimentary: [...cart.declinedComplimentary],
+  });
+  const fulfillment = (f: Fulfillment) => ({ type: f.type, scheduledAt: f.scheduledAt ?? null });
+  return (
+    requestFingerprint('POST', 'ai-orders', {
+      cart: shape(existing.cart),
+      fulfillment: fulfillment(existing.fulfillment),
+    }) ===
+    requestFingerprint('POST', 'ai-orders', {
+      cart: shape(body.cart),
+      fulfillment: fulfillment(body.fulfillment),
+    })
+  );
+}
+const NOTE_MAX = 500;
+
+function statusOf(snapshot: OrderSnapshot): AiOrderResponse['status'] {
+  if (snapshot.fulfillmentStatus === 'DRAFT') return 'WAITING_FOR_STAFF';
+  return snapshot.fulfillmentStatus === 'CANCELLED' ? 'CANCELLED' : 'SENT';
+}
+
+function pickupOnly(type: Fulfillment['type']): void {
+  if (type !== 'PICKUP')
+    throw new ApiError(
+      422,
+      'AI_FULFILLMENT_NOT_SUPPORTED',
+      'AI phone orders are pickup only for now; delivery comes with address matching',
+    );
+}
+
+export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
+  const orders = () => {
+    if (app.orders === undefined)
+      throw new ApiError(503, 'ORDERS_UNAVAILABLE', 'Orders need the hub database', {
+        retryable: true,
+      });
+    return app.orders;
+  };
+  const requestStore = () => {
+    if (app.db === undefined)
+      throw new ApiError(503, 'ORDERS_UNAVAILABLE', 'Orders need the hub database', {
+        retryable: true,
+      });
+    return new AiOrderRequestStore(app.db);
+  };
+  const answer = (snapshot: OrderSnapshot, externalOrderId: string): AiOrderResponse => ({
+    orderId: snapshot.id,
+    externalOrderId,
+    revision: snapshot.revision,
+    status: statusOf(snapshot),
+    menuVersionId: snapshot.menuVersionId,
+    quote: snapshot.quote,
+  });
+
+  app.post('/integrations/ai-orders/quote', { config: { auth } }, async (request) => {
+    const body = parseWith(AiOrderQuoteRequestSchema, request.body, 'body');
+    pickupOnly(body.fulfillment.type);
+    const published = await app.menuSource.latest(app.locationId);
+    if (published === undefined)
+      throw new ApiError(503, 'MENU_NOT_PUBLISHED', 'No menu has been published yet', {
+        retryable: true,
+      });
+    const ctx = PricingContextSchema.parse({
+      locationId: app.locationId,
+      at: app.clock.now().toISOString(),
+      channel: 'AI_PHONE',
+      fulfillmentType: body.fulfillment.type,
+      // The same time zone order creation prices with (hours, timed prices).
+      timeZone: app.location.timeZone,
+    });
+    const result = price({ ...body.cart, couponCodes: [] }, published.document, ctx);
+    return result.ok ? { ...result, menuVersionId: published.id } : result;
+  });
+
+  app.post(
+    '/integrations/ai-orders',
+    {
+      config: {
+        auth,
+        // One record per (key, externalOrderId): a retry replays the first answer and a
+        // changed body under the same id is refused (422 IDEMPOTENCY_KEY_REUSED).
+        idempotency: {
+          scope: (request: FastifyRequest) => `ai-orders:${requireIntegration(request).keyId}`,
+        },
+      },
+    },
+    async (request, reply) => {
+      const who = requireIntegration(request);
+      const body = parseWith(AiOrderCreateRequestSchema, request.body, 'body');
+      if (request.headers[IDEMPOTENCY_HEADER] !== body.externalOrderId)
+        throw new ApiError(
+          400,
+          'AI_ORDER_ID_MISMATCH',
+          'Send the externalOrderId as the Idempotency-Key header',
+        );
+      pickupOnly(body.fulfillment.type);
+      const note = orderNote(body);
+      const id = aiOrderId(who.keyId, body.externalOrderId);
+      const actor = { deviceId: `integration:${who.keyId}`, employeeId: null };
+      const requestHash = requestFingerprint('POST', 'ai-orders', body);
+      const requests = requestStore();
+      const record = () =>
+        requests.record(
+          app.locationId,
+          {
+            orderId: id,
+            keyId: who.keyId,
+            externalOrderId: body.externalOrderId,
+            requestHash,
+            callerName: body.caller.name ?? null,
+            callerPhone: body.caller.phone ?? null,
+          },
+          app.clock.now(),
+        );
+      try {
+        const snapshot = await orders().create(
+          {
+            id,
+            channel: 'AI_PHONE',
+            fulfillment: { ...body.fulfillment, note },
+            cart: { ...body.cart, couponCodes: [] },
+            isFirstOrder: false,
+          },
+          actor,
+        );
+        await record();
+        return await reply.status(201).send(answer(snapshot, body.externalOrderId));
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === 'ORDER_EXISTS')) throw error;
+        // The idempotency record expired but the order exists: never a second order. The
+        // same request answers it as it stands now; a different request is refused.
+        const existing = await orders().get(id);
+        if (existing?.createdBy.deviceId !== actor.deviceId) throw error;
+        const saved = await requests.byExternalId(app.locationId, who.keyId, body.externalOrderId);
+        if (saved === undefined) {
+          // Created, but the crash came before the request was recorded: accept this
+          // request only if it is the same order.
+          if (!sameOrder(existing, body))
+            throw new ApiError(
+              409,
+              'AI_ORDER_CHANGED',
+              'This call id already has a different order; revise it or use a new call id',
+            );
+          await record();
+        } else if (saved.requestHash !== requestHash)
+          throw new ApiError(
+            409,
+            'AI_ORDER_CHANGED',
+            'This call id already has a different order; revise it or use a new call id',
+          );
+        return reply.status(200).send(answer(existing, body.externalOrderId));
+      }
+    },
+  );
+  done();
+};

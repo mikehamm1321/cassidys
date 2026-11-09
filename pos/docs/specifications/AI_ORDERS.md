@@ -119,3 +119,25 @@ confident orders may skip the staff tap is an owner decision (Q-41), default: ne
 
 **Not here:** payment (pay at pickup or door; hosted payment links are M7-T07), store
 hours and closed answers (M7-T08), customer matching (M7-T06).
+
+### Built in M7-T03b1 (quote and create)
+
+- **Cart:** at least one line; no manual discount and no coupon codes (a discount is a
+  staff decision, coupons wait for Q-05); unknown fields such as a price are refused at
+  the cart, line and option level.
+- **Pickup only** for now (`422 AI_FULFILLMENT_NOT_SUPPORTED`); delivery comes with
+  address and customer matching (M7-T06).
+- **Idempotency:** send `externalOrderId` as the `Idempotency-Key` (`400
+  AI_ORDER_ID_MISMATCH` otherwise). Within 24 hours a retry replays the first answer and a
+  changed body is `422 IDEMPOTENCY_KEY_REUSED`. After that, the order id derived from the
+  key and the call id (a UUID version 8, not the usual version 7) still names the same
+  order: the same request answers it as it stands, a different one is `409
+  AI_ORDER_CHANGED`.
+- **Caller details** go to `ai_order_requests` (order, key, call id, request hash,
+  caller name and phone), never into order events or kitchen tickets; the ticket note
+  reads "AI phone order for <name>" plus the agent's note, refused over 500 characters
+  rather than cut.
+- **Status in answers:** WAITING_FOR_STAFF while a draft, SENT once staff sent it,
+  CANCELLED.
+- **Staff side:** the order is an AI_PHONE draft in the POS board's Drafts tab. A
+  visible AI queue or badge is a hard dependency of M7-T05 before any live use.

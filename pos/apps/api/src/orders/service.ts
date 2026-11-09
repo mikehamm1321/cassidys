@@ -138,7 +138,12 @@ export class OrderService {
     );
   }
 
-  async create(request: CreateOrderRequest, principal: StaffPrincipal): Promise<OrderSnapshot> {
+  /** Create a draft; `by` is a signed-in person or, for integrations, the actor itself. */
+  async create(
+    request: CreateOrderRequest,
+    by: StaffPrincipal | OrderActor,
+  ): Promise<OrderSnapshot> {
+    const actor = 'employee' in by ? actorOf(by) : by;
     const { clock, idGen, locationId } = this.deps;
     const menu = await this.menuFor(request.menuVersionId);
     const drafted: OrderEventBody = {
@@ -181,7 +186,7 @@ export class OrderService {
       pricedAt: now.toISOString(),
       submittedAt: null,
       quote,
-      createdBy: actorOf(principal),
+      createdBy: actor,
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
     };
@@ -189,7 +194,7 @@ export class OrderService {
       return await this.deps.store.create({
         snapshot,
         events,
-        actor: actorOf(principal),
+        actor,
         occurredAt: request.occurredAt === undefined ? now : new Date(request.occurredAt),
       });
     } catch (error) {
