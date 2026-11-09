@@ -209,9 +209,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             minutesPerOpenOrder: config.PROMISE_LOAD_MINUTES_PER_ORDER,
             maxLoadMinutes: config.PROMISE_MAX_LOAD_MINUTES,
           },
-          get overrides() {
-            return app.auth;
-          },
         }),
   );
   app.decorate(

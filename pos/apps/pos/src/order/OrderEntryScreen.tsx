@@ -16,7 +16,7 @@ import type { OrderClient } from '../sync/orderClient';
 import { LineSheet } from './LineSheet';
 import { NoteSheet } from './NoteSheet';
 import { OptionsSheet } from './OptionsSheet';
-import { OverrideSheet, overridable } from './OverrideSheet';
+import { approvalChallenge, OverrideSheet, overridable } from './OverrideSheet';
 import { ReasonSheet } from './ReasonSheet';
 import { Ticket } from './Ticket';
 import { CardPaymentSheet } from './CardPaymentSheet';
@@ -90,6 +90,8 @@ function payable(order: LocalOrder): boolean {
 interface PendingOverride {
   permission: Permission;
   what: string;
+  /** The change the hub asked approval for. */
+  challenge: string | undefined;
   retry: (overrideId: string) => void;
 }
 
@@ -220,6 +222,7 @@ export function OrderEntryScreen({
           setOverride({
             permission,
             what,
+            challenge: approvalChallenge(error),
             retry: (id) => {
               void apply(events, what, id);
             },
@@ -367,6 +370,7 @@ export function OrderEntryScreen({
         setOverride({
           permission,
           what: `cancel order #${String(order.snapshot?.displayNumber ?? '—')}: ${reason}`,
+          challenge: approvalChallenge(error),
           retry: (id) => {
             void cancel(reason, id);
           },
@@ -815,6 +819,7 @@ export function OrderEntryScreen({
         <OverrideSheet
           permission={override.permission}
           what={override.what}
+          challenge={override.challenge}
           onApproved={(overrideId) => {
             const { retry } = override;
             setOverride(null);

@@ -48,7 +48,30 @@ export class OrderRevisionConflictError extends Error {
 }
 
 /** One accepted change to an order: the events and the state they produced. */
+/**
+ * A manager approval the write spends (M6-T10d): checked by the API, spent here inside the
+ * order write's transaction, so a write that fails keeps it and two writes cannot share it.
+ */
+export interface OrderApproval {
+  overrideId: string;
+  permission: string;
+  /** Only the session that asked for the approval may spend it. */
+  sessionId: string;
+  /** Hash of the change the manager approved. */
+  challenge: string;
+}
+
+/** The approval was spent, expired, or is not for this change or session. */
+export class OrderApprovalSpentError extends Error {
+  constructor(readonly overrideId: string) {
+    super('That manager approval was already used, has expired, or is for another change');
+    this.name = 'OrderApprovalSpentError';
+  }
+}
+
 export interface OrderWrite {
+  /** A manager approval this write spends (M6-T10d). */
+  approval?: OrderApproval;
   /** Eligibility was resolved against this exact CRM version; lock it until commit. */
   customerGuard?: { id: string; version: number };
   /** State after the events; `snapshot.revision` is the revision being written. */
@@ -530,6 +553,44 @@ export class OrderStore {
     eventType: 'order.created' | 'order.revised',
   ): Promise<void> {
     const { snapshot, events, actor } = write;
+    if (write.approval !== undefined) {
+      const a = write.approval;
+      const used = await trx
+        .updateTable('manager_overrides')
+        .set({ consumed_at: now })
+        .where('id', '=', a.overrideId)
+        .where('location_id', '=', snapshot.locationId)
+        .where('permission', '=', a.permission)
+        .where('requested_by_session_id', '=', a.sessionId)
+        .where('challenge', '=', a.challenge)
+        .where('consumed_at', 'is', null)
+        .where('expires_at', '>', now)
+        .returning('approved_by_employee_id')
+        .executeTakeFirst();
+      if (used === undefined) throw new OrderApprovalSpentError(a.overrideId);
+      // Who approved what, with the order and revision it was used for.
+      await trx
+        .insertInto('audit_logs')
+        .values({
+          id: this.idGen.next(),
+          location_id: snapshot.locationId,
+          actor_employee_id: used.approved_by_employee_id,
+          device_id: actor.deviceId,
+          action: 'MANAGER_OVERRIDE_USED',
+          target_type: 'order',
+          target_id: snapshot.id,
+          reason: null,
+          details: JSON.stringify({
+            overrideId: a.overrideId,
+            permission: a.permission,
+            revision: snapshot.revision,
+            challenge: a.challenge,
+            requestedByEmployeeId: actor.employeeId,
+          }),
+          request_id: null,
+        })
+        .execute();
+    }
     await trx
       .insertInto('order_events')
       .values(

@@ -1,4 +1,6 @@
 export {
+  OrderApprovalSpentError,
+  type OrderApproval,
   OrderNotFoundError,
   OrderCustomerConflictError,
   OrderDispatchConflictError,

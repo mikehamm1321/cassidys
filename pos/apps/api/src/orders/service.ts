@@ -26,6 +26,7 @@ import {
   type QuoteResult,
 } from '@cassidys/contracts';
 import {
+  OrderApprovalSpentError,
   OrderNotFoundError,
   OrderCustomerConflictError,
   OrderDispatchConflictError,
@@ -33,6 +34,7 @@ import {
   OrderRevisionConflictError,
   ProductionRoutingError,
   type ListOrdersOptions,
+  type OrderApproval,
   type OrderStore,
 } from '@cassidys/database';
 import {
@@ -48,6 +50,7 @@ import {
   type IdGen,
   type OrderState,
 } from '@cassidys/domain';
+import { createHash } from 'node:crypto';
 import { price } from '@cassidys/pricing';
 import type { StaffPrincipal } from '../auth';
 import { ApiError } from '../errors';
@@ -69,9 +72,6 @@ export interface OrderServiceDeps {
   /** Q-15: reset display numbers daily, or count on forever. */
   numbering: 'DAILY' | 'CONTINUOUS';
   promisePolicy: PromisePolicy;
-  /** Spends a manager override (AuthService); absent without a database. */
-  readonly overrides:
-    { consumeOverride(id: string, permission: Permission): Promise<boolean> } | undefined;
 }
 
 /** Sentinel business date for continuous numbering: one counter row forever. */
@@ -114,8 +114,8 @@ export class OrderService {
     request: RepeatPreviewRequest,
     principal: StaffPrincipal,
   ): Promise<RepeatPreview> {
-    await this.need(principal, 'CUSTOMER_VIEW', undefined);
-    await this.need(principal, 'ORDER_EDIT', undefined);
+    this.need(principal, 'CUSTOMER_VIEW', undefined);
+    this.need(principal, 'ORDER_EDIT', undefined);
     const target = await this.current(orderId, request.expectedRevision);
     const source = await this.get(request.sourceOrderId);
     if (!source) throw ApiError.notFound('Customer order');
@@ -153,7 +153,7 @@ export class OrderService {
     if (request.cart.manualDiscount !== undefined && !('employee' in by))
       throw ApiError.forbidden('Integrations cannot give discounts');
     if ('employee' in by && overLimit(request.cart.manualDiscount, menu.document))
-      await this.need(by, 'DISCOUNT_OVER_LIMIT', undefined);
+      this.need(by, 'DISCOUNT_OVER_LIMIT', undefined);
     const drafted: OrderEventBody = {
       type: 'OrderDrafted',
       channel: request.channel,
@@ -274,15 +274,22 @@ export class OrderService {
         'APPROVAL_BATCH_INVALID',
         'Void the sent line and give the discount as two separate changes',
       );
-    if (voidsSentLine) await this.need(principal, 'ORDER_VOID_SENT', request.overrideId);
-    if (bigDiscount) {
-      await this.need(principal, 'DISCOUNT_OVER_LIMIT', request.overrideId);
-    }
+    // The change a manager approves (M6-T10d): this order, at this revision, these events.
+    const change = { orderId, expectedRevision: request.expectedRevision, events: request.events };
+    // At most one approval is needed (both is refused above); a permission the cashier
+    // holds needs none, and must never drop the approval the other one needs.
+    const approval =
+      (voidsSentLine
+        ? this.need(principal, 'ORDER_VOID_SENT', request.overrideId, change)
+        : undefined) ??
+      (bigDiscount
+        ? this.need(principal, 'DISCOUNT_OVER_LIMIT', request.overrideId, change)
+        : undefined);
     const events: OrderEventBody[] = [];
     for (const event of request.events) {
       if (event.type !== 'CustomerSelected') events.push(event);
       else {
-        await this.need(principal, 'CUSTOMER_VIEW', undefined);
+        this.need(principal, 'CUSTOMER_VIEW', undefined);
         events.push({
           type: 'CustomerAssigned',
           customer: await this.resolveCustomer(event.selection),
@@ -292,6 +299,7 @@ export class OrderService {
     return this.apply(current, events, actorOf(principal), {
       expectedRevision: request.expectedRevision,
       occurredAt: request.occurredAt,
+      ...(approval === undefined ? {} : { approval }),
     });
   }
 
@@ -367,9 +375,14 @@ export class OrderService {
   ): Promise<OrderSnapshot> {
     const current = await this.current(orderId, request.expectedRevision);
     // Discarding a draft is routine; cancelling an accepted order is a manager's call (Q-07).
-    if (current.fulfillmentStatus !== 'DRAFT') {
-      await this.need(principal, 'ORDER_CANCEL', request.overrideId);
-    }
+    const approval =
+      current.fulfillmentStatus === 'DRAFT'
+        ? undefined
+        : this.need(principal, 'ORDER_CANCEL', request.overrideId, {
+            orderId,
+            expectedRevision: request.expectedRevision,
+            cancel: request.reason,
+          });
     return this.apply(
       current,
       [{ type: 'OrderCancelled', reason: request.reason }],
@@ -377,6 +390,7 @@ export class OrderService {
       {
         expectedRevision: request.expectedRevision,
         occurredAt: request.occurredAt,
+        ...(approval === undefined ? {} : { approval }),
       },
     );
   }
@@ -425,7 +439,7 @@ export class OrderService {
   ): Promise<OrderSnapshot> {
     const current = await this.current(orderId, request.expectedRevision);
     const permission = ACTION_PERMISSION[request.action];
-    if (permission !== undefined) await this.need(principal, permission, undefined);
+    if (permission !== undefined) this.need(principal, permission, undefined);
     return this.apply(current, [ACTION_EVENT[request.action]], actorOf(principal), {
       expectedRevision: request.expectedRevision,
       occurredAt: request.occurredAt,
@@ -498,6 +512,8 @@ export class OrderService {
       allocate?: boolean;
       submitted?: boolean;
       repeated?: { menuVersionId: string; quote: OrderSnapshot['quote'] };
+      /** A manager approval spent inside the write (M6-T10d). */
+      approval?: OrderApproval;
     },
   ): Promise<OrderSnapshot> {
     let state = fold(() => applyOrderEvents(stateOf(current), events));
@@ -581,6 +597,7 @@ export class OrderService {
           snapshot,
           events,
           ...(customerGuard ? { customerGuard } : {}),
+          ...(opts.approval === undefined ? {} : { approval: opts.approval }),
           actor,
           occurredAt: opts.occurredAt === undefined ? now : new Date(opts.occurredAt),
         },
@@ -589,6 +606,10 @@ export class OrderService {
           : {},
       );
     } catch (error) {
+      if (error instanceof OrderApprovalSpentError)
+        throw new ApiError(403, 'APPROVAL_NOT_VALID', error.message, {
+          details: { overrideId: error.overrideId },
+        });
       if (error instanceof OrderCustomerConflictError) throw customerChanged();
       if (error instanceof OrderPaymentConflictError)
         throw ApiError.conflict('ORDER_PAYMENT_ADJUSTMENT_REQUIRED', error.message);
@@ -707,19 +728,32 @@ export class OrderService {
     return businessDate(now, timeZone, businessDayCutoff);
   }
 
-  /** The principal has the permission, or spends a live manager override for it. */
-  private async need(
+  /**
+   * The principal has the permission (nothing to spend), or names a manager approval for
+   * exactly this change, which the order write spends inside its transaction (M6-T10d):
+   * only from the session that asked, only for the change it was approved for, and a
+   * write that fails keeps it. Without one, the refusal carries the challenge the
+   * approval must name.
+   */
+  private need(
     principal: StaffPrincipal,
     permission: Permission,
     overrideId: string | undefined,
-  ): Promise<void> {
-    if (principal.permissions.includes(permission)) return;
-    if (overrideId !== undefined && this.deps.overrides !== undefined) {
-      if (await this.deps.overrides.consumeOverride(overrideId, permission)) return;
-      throw ApiError.forbidden('That manager approval was already used or has expired');
-    }
+    change?: unknown,
+  ): OrderApproval | undefined {
+    if (principal.permissions.includes(permission)) return undefined;
+    const challenge =
+      change === undefined
+        ? undefined
+        : createHash('sha256').update(canonicalJson({ permission, change })).digest('hex');
+    if (overrideId !== undefined && challenge !== undefined)
+      return { overrideId, permission, sessionId: principal.sessionId, challenge };
     throw new ApiError(403, 'PERMISSION_DENIED', 'A manager needs to approve this', {
-      details: { permission, overridable: true },
+      details: {
+        permission,
+        overridable: challenge !== undefined,
+        ...(challenge === undefined ? {} : { challenge }),
+      },
     });
   }
 

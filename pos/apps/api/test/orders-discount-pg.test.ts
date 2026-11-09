@@ -130,23 +130,27 @@ describe.skipIf(baseUrl === undefined)(
       }
     });
 
-    it('accepts a manager, or a one-time manager approval', async () => {
-      expect(
-        (await discount(await draft(), { kind: 'PERCENT', bps: 5000 }, 'manager')).statusCode,
-      ).toBe(200);
-      const approval = await post('/v1/auth/override', {
+    /** The POS flow: refused with a challenge, a manager approves that change by PIN. */
+    const approve = async (refused: { statusCode: number; body: string }) => {
+      expect(refused.statusCode).toBe(403);
+      const challenge = errorOf(refused).details?.['challenge'];
+      expect(challenge).toMatch(/^[0-9a-f]{64}$/);
+      const res = await post('/v1/auth/override', {
         pin: PINS.manager,
         permission: 'DISCOUNT_OVER_LIMIT',
         reason: 'loyal customer',
+        challenge,
       });
-      expect(approval.statusCode).toBe(201);
-      const { overrideId } = approval.json<ManagerOverrideResponse>();
-      const approved = await discount(
-        await draft(),
-        { kind: 'PERCENT', bps: 5000 },
-        'cashier',
-        overrideId,
-      );
+      expect(res.statusCode, res.body).toBe(201);
+      return res.json<ManagerOverrideResponse>().overrideId;
+    };
+    const fifty = { kind: 'PERCENT', bps: 5000 } as const;
+
+    it('accepts a manager, or a one-time manager approval', async () => {
+      expect((await discount(await draft(), fifty, 'manager')).statusCode).toBe(200);
+      const order = await draft();
+      const overrideId = await approve(await discount(order, fifty));
+      const approved = await discount(order, fifty, 'cashier', overrideId);
       expect(approved.statusCode, approved.body).toBe(200);
       // The same approval cannot be spent twice.
       const again = await discount(
@@ -156,6 +160,179 @@ describe.skipIf(baseUrl === undefined)(
         overrideId,
       );
       expect(again.statusCode).toBe(403);
+    });
+
+    it('binds an approval to the order, the change and the session that asked (M6-T10d)', async () => {
+      const order = await draft();
+      const overrideId = await approve(await discount(order, fifty));
+      const refusedAs = (res: { statusCode: number; body: string }) => [
+        res.statusCode,
+        errorOf(res).code,
+      ];
+      // A bigger discount than the manager approved.
+      expect(
+        refusedAs(await discount(order, { kind: 'PERCENT', bps: 10000 }, 'cashier', overrideId)),
+      ).toEqual([403, 'APPROVAL_NOT_VALID']);
+      // The same change on another order.
+      expect(refusedAs(await discount(await draft(), fifty, 'cashier', overrideId))).toEqual([
+        403,
+        'APPROVAL_NOT_VALID',
+      ]);
+      // Another session (signed in again on this terminal) cannot spend it.
+      const other = await refreshLogins(app, staff);
+      const elsewhere = await app.inject({
+        method: 'POST',
+        url: `/v1/orders/${order.id}/revise`,
+        headers: { ...other.cashier.headers, 'idempotency-key': key() },
+        payload: {
+          expectedRevision: order.revision,
+          events: [
+            {
+              type: 'AdjustmentApplied',
+              adjustment: { kind: 'MANUAL', discount: { ...fifty, reason: 'regular' } },
+            },
+          ],
+          overrideId,
+        },
+      });
+      expect(refusedAs(elsewhere)).toEqual([403, 'APPROVAL_NOT_VALID']);
+      // None of those spent it: the approved change still goes through, once.
+      const approved = await discount(order, fifty, 'cashier', overrideId);
+      expect(approved.statusCode, approved.body).toBe(200);
+      // Who approved it is on record with the order and revision it was used for.
+      const used = await db
+        .selectFrom('audit_logs')
+        .selectAll()
+        .where('action', '=', 'MANAGER_OVERRIDE_USED')
+        .where('target_id', '=', order.id)
+        .executeTakeFirstOrThrow();
+      expect(used.actor_employee_id).toBe(staff.manager.employeeId);
+      expect(used.details).toMatchObject({
+        overrideId,
+        permission: 'DISCOUNT_OVER_LIMIT',
+        revision: approved.json<OrderSnapshot>().revision,
+      });
+    });
+
+    it('refuses an approval for another permission, an expired one, or one for an older revision (M6-T10d)', async () => {
+      const refusedAs = (res: { statusCode: number; body: string }) => [
+        res.statusCode,
+        errorOf(res).code,
+      ];
+      // A manager approves "cancel" but names the discount's change: not a discount approval.
+      const order = await draft();
+      const challenge = errorOf(await discount(order, fifty)).details?.['challenge'];
+      const cancelApproval = await post('/v1/auth/override', {
+        pin: PINS.manager,
+        permission: 'ORDER_CANCEL',
+        reason: 'wrong permission',
+        challenge,
+      });
+      expect(cancelApproval.statusCode).toBe(201);
+      const wrong = cancelApproval.json<ManagerOverrideResponse>().overrideId;
+      expect(refusedAs(await discount(order, fifty, 'cashier', wrong))).toEqual([
+        403,
+        'APPROVAL_NOT_VALID',
+      ]);
+
+      // Approved, then the order moved on: the same change at the new revision is new.
+      const overrideId = await approve(await discount(order, fifty));
+      const noted = await post(
+        `/v1/orders/${order.id}/revise`,
+        {
+          expectedRevision: order.revision,
+          events: [{ type: 'FulfillmentSet', fulfillment: { type: 'PICKUP', note: 'call me' } }],
+        },
+        'manager',
+      );
+      expect(noted.statusCode, noted.body).toBe(200);
+      const moved = noted.json<OrderSnapshot>();
+      expect(refusedAs(await discount(moved, fifty, 'cashier', overrideId))).toEqual([
+        403,
+        'APPROVAL_NOT_VALID',
+      ]);
+
+      // Expired: approvals last OVERRIDE_TTL_SECONDS (90 by default).
+      const late = await approve(await discount(moved, fifty));
+      clock.advanceSeconds(91);
+      expect(refusedAs(await discount(moved, fifty, 'cashier', late))).toEqual([
+        403,
+        'APPROVAL_NOT_VALID',
+      ]);
+    });
+
+    it('never lets a permission the cashier holds drop the approval another needs (M6-T10d)', async () => {
+      // A role that may give big discounts but not void sent lines (roles are data).
+      const cashierRole = await db
+        .selectFrom('roles')
+        .select('permissions')
+        .where('id', '=', 'CASHIER')
+        .executeTakeFirstOrThrow();
+      await db
+        .updateTable('roles')
+        .set({
+          permissions: JSON.stringify([...cashierRole.permissions, 'DISCOUNT_OVER_LIMIT']),
+        })
+        .where('id', '=', 'CASHIER')
+        .execute();
+      try {
+        const o = await draft();
+        const submitted = await post(`/v1/orders/${o.id}/submit`, { expectedRevision: o.revision });
+        const sent = await post(`/v1/orders/${o.id}/fulfillment`, {
+          expectedRevision: submitted.json<OrderSnapshot>().revision,
+          action: 'FIRE',
+        });
+        expect(sent.statusCode, sent.body).toBe(200);
+        const mixed = (overrideId?: string) =>
+          post(`/v1/orders/${o.id}/revise`, {
+            expectedRevision: sent.json<OrderSnapshot>().revision,
+            events: [
+              { type: 'LineVoided', lineId: 'a', reason: 'wrong pizza' },
+              {
+                type: 'AdjustmentApplied',
+                adjustment: { kind: 'MANUAL', discount: { ...fifty, reason: 'sorry' } },
+              },
+            ],
+            ...(overrideId === undefined ? {} : { overrideId }),
+          });
+        const refused = await mixed();
+        expect([refused.statusCode, errorOf(refused).code]).toEqual([403, 'PERMISSION_DENIED']);
+        expect(errorOf(refused).details).toMatchObject({ permission: 'ORDER_VOID_SENT' });
+        // A made-up approval id is not an approval.
+        const forged = await mixed('00000000-0000-4000-8000-000000000000');
+        expect([forged.statusCode, errorOf(forged).code]).toEqual([403, 'APPROVAL_NOT_VALID']);
+      } finally {
+        await db
+          .updateTable('roles')
+          .set({ permissions: JSON.stringify(cashierRole.permissions) })
+          .where('id', '=', 'CASHIER')
+          .execute();
+      }
+    });
+
+    it('keeps an approval when the approved write fails (M6-T10d)', async () => {
+      const order = await draft();
+      const change = (overrideId?: string) =>
+        post(`/v1/orders/${order.id}/revise`, {
+          expectedRevision: order.revision,
+          events: [
+            {
+              type: 'AdjustmentApplied',
+              adjustment: { kind: 'MANUAL', discount: { ...fifty, reason: 'regular' } },
+            },
+            { type: 'LineAdded', line: { ...line, lineId: 'b', itemId: 'not_on_menu' } },
+          ],
+          ...(overrideId === undefined ? {} : { overrideId }),
+        });
+      const overrideId = await approve(await change());
+      const failed = await change(overrideId);
+      expect([failed.statusCode, errorOf(failed).code]).toEqual([422, 'ORDER_NOT_PRICEABLE']);
+      const row = await db
+        .selectFrom('manager_overrides')
+        .select('consumed_at')
+        .where('id', '=', overrideId)
+        .executeTakeFirstOrThrow();
+      expect(row.consumed_at).toBeNull();
     });
 
     it('applies the same rule when a discount comes with a new order', async () => {

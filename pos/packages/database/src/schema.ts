@@ -109,6 +109,8 @@ export interface ManagerOverridesTable {
   created_at: Timestamp;
   expires_at: Timestamp;
   consumed_at: Timestamp | null;
+  /** M6-T10d: hash of the change this approval is for (spent only by that change). */
+  challenge: string | null;
 }
 
 // ---- J. Reliability and integrations ----------------------------------------

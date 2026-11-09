@@ -26,9 +26,14 @@ class OrderHub {
       if (options.managerFor !== what || body.overrideId === 'ov-1') return false;
       return what === 'cancel' || (body.events ?? []).some((e) => e.type === 'LineVoided');
     };
+    const CHALLENGE: Record<string, string> = {
+      ORDER_VOID_SENT: 'a'.repeat(64),
+      ORDER_CANCEL: 'b'.repeat(64),
+    };
     const managerRefusal = (permission: string) =>
       envelope(403, 'PERMISSION_DENIED', 'A manager needs to approve this', {
-        details: { permission, overridable: true },
+        // The change the manager approves (M6-T10d): the POS sends it back with the PIN.
+        details: { permission, overridable: true, challenge: CHALLENGE[permission] },
       });
     this.hub
       .on('POST', '/v1/auth/override', (call) => {
@@ -773,6 +778,7 @@ describe('order entry (M3-T07)', () => {
       pin: '9999',
       permission: 'ORDER_VOID_SENT',
       reason: 'remove Regular Bread Sticks',
+      challenge: 'a'.repeat(64),
     });
     const revises = hub.callsTo('POST', REVISE);
     expect(revises).toHaveLength(2);
@@ -810,6 +816,7 @@ describe('order entry (M3-T07)', () => {
     expect(hub.callsTo('POST', '/v1/auth/override')[0]?.body).toMatchObject({
       permission: 'ORDER_CANCEL',
       reason: 'cancel order #5: Duplicate order',
+      challenge: 'b'.repeat(64),
     });
   });
 

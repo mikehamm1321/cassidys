@@ -9,6 +9,8 @@ export interface OverrideSheetProps {
   /** What is being approved, in the cashier's words; recorded as the reason. */
   what: string;
   onApproved: (overrideId: string) => void;
+  /** The change the hub asked approval for (M6-T10d); the approval is good only for it. */
+  challenge?: string | undefined;
   onClose: () => void;
 }
 
@@ -26,7 +28,13 @@ const PERMISSION_LABEL: Partial<Record<Permission, string>> = {
  * answers an override id good for one call. The PIN never leaves the pad
  * except in that one request.
  */
-export function OverrideSheet({ permission, what, onApproved, onClose }: OverrideSheetProps) {
+export function OverrideSheet({
+  permission,
+  what,
+  challenge,
+  onApproved,
+  onClose,
+}: OverrideSheetProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const label = PERMISSION_LABEL[permission] ?? 'do this';
@@ -35,7 +43,7 @@ export function OverrideSheet({ permission, what, onApproved, onClose }: Overrid
     setBusy(true);
     setError(null);
     try {
-      const approval = await managerOverride(pin, permission, what);
+      const approval = await managerOverride(pin, permission, what, challenge);
       onApproved(approval.overrideId);
     } catch (e) {
       setError(
@@ -65,6 +73,13 @@ export function OverrideSheet({ permission, what, onApproved, onClose }: Overrid
       />
     </Sheet>
   );
+}
+
+/** The change a refusal asks a manager to approve (M6-T10d), when it names one. */
+export function approvalChallenge(error: unknown): string | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  const challenge = (error.details as { challenge?: unknown } | undefined)?.challenge;
+  return typeof challenge === 'string' ? challenge : undefined;
 }
 
 /** The permission a hub refusal can be overridden with, when it can. */

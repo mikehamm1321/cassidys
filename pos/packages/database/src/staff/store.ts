@@ -54,6 +54,8 @@ export interface OverrideRow {
   createdAt: Date;
   expiresAt: Date;
   consumedAt: Date | null;
+  /** The change this approval is for (M6-T10d); null when none was named. */
+  challenge: string | null;
 }
 
 export interface AuditEntry {
@@ -416,6 +418,7 @@ export class StaffStore {
         created_at: input.createdAt,
         expires_at: input.expiresAt,
         consumed_at: null,
+        challenge: input.challenge,
       })
       .execute();
   }
@@ -438,20 +441,8 @@ export class StaffStore {
       createdAt: r.created_at,
       expiresAt: r.expires_at,
       consumedAt: r.consumed_at,
+      challenge: r.challenge,
     };
-  }
-
-  /** Atomically consume a live override; false when already used or expired. */
-  async consumeOverride(id: string, permission: Permission, now: Date): Promise<boolean> {
-    const result = await this.db
-      .updateTable('manager_overrides')
-      .set({ consumed_at: now })
-      .where('id', '=', id)
-      .where('permission', '=', permission)
-      .where('consumed_at', 'is', null)
-      .where('expires_at', '>', now)
-      .executeTakeFirst();
-    return Number(result.numUpdatedRows) === 1;
   }
 
   // ---- audit -------------------------------------------------------------------

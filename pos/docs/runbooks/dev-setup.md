@@ -179,7 +179,7 @@ Every order and menu route needs a signed-in employee on a paired device.
 2. Pair the terminal: `POST /v1/devices/register` with `{ "pairingCode": "123456", "name": "Counter 1" }`. Keep the returned `deviceToken`; send it as `X-Device-Token` on every request from that device.
 3. Sign in: `POST /v1/auth/pin` with `{ "pin": "1234" }` and the device header. Send the returned token as `Authorization: Bearer …`. Sessions end after `SESSION_IDLE_SECONDS` (default 120) without a request, or `SESSION_MAX_SECONDS` after login.
 4. Five wrong PINs lock the device for `PIN_LOCKOUT_SECONDS` (default 300); the lock is written to `audit_logs`.
-5. A manager approves a restricted action with `POST /v1/auth/override` (their PIN, the permission, a reason); the approval is audited and valid for `OVERRIDE_TTL_SECONDS`.
+5. A manager approves a restricted action with `POST /v1/auth/override` (their PIN, the permission, a reason); the approval is audited and valid for `OVERRIDE_TTL_SECONDS`. For order changes (void a sent line, a manual discount over the limit, cancel an accepted order) the refusal (`403 PERMISSION_DENIED`) carries `details.challenge`, a hash of the order, revision and exact change; send it with the PIN. The order write then spends the approval inside its own transaction, only for that change and only from the session that asked (`403 APPROVAL_NOT_VALID` otherwise); a write that fails keeps it, and `audit_logs` records `MANAGER_OVERRIDE_USED` with the approver, order and revision (M6-T10d).
 
 Permissions per role live in the `roles` table (defaults in `packages/domain/src/staff/roles.ts`).
 

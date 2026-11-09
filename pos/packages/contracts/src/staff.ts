@@ -142,6 +142,16 @@ export const ManagerOverrideRequestSchema = z.object({
   pin: PinSchema,
   permission: PermissionSchema,
   reason: z.string().min(1).max(200),
+  /**
+   * M6-T10d: the challenge from the refusal (403 PERMISSION_DENIED details.challenge). An
+   * order change spends the approval only when it is that same change, from this session.
+   * An approval without a challenge can never be spent by an order change; any later
+   * approval flow (refunds, no-sale) must bind to its change the same way.
+   */
+  challenge: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 });
 export type ManagerOverrideRequest = z.infer<typeof ManagerOverrideRequestSchema>;
 

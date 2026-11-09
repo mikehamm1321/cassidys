@@ -441,6 +441,8 @@ export class AuthService {
       reason: request.reason,
       createdAt: now,
       expiresAt,
+      // The change it approves (M6-T10d): an order write spends it only for that change.
+      challenge: request.challenge ?? null,
     });
     await store.audit({
       id: idGen.next(),
@@ -451,7 +453,11 @@ export class AuthService {
       targetType: 'employee',
       targetId: by.employee.id,
       reason: request.reason,
-      details: { permission: request.permission, overrideId: id },
+      details: {
+        permission: request.permission,
+        overrideId: id,
+        ...(request.challenge === undefined ? {} : { challenge: request.challenge }),
+      },
       requestId,
     });
     return {
@@ -460,11 +466,6 @@ export class AuthService {
       permission: request.permission,
       expiresAt: expiresAt.toISOString(),
     };
-  }
-
-  /** Spend an override once (later tasks: void sent line, refund…). */
-  consumeOverride(overrideId: string, permission: Permission): Promise<boolean> {
-    return this.deps.store.consumeOverride(overrideId, permission, this.deps.clock.now());
   }
 
   // ---- staff management ------------------------------------------------------------

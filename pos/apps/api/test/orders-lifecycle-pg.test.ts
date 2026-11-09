@@ -247,15 +247,17 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
       events: [voidEvent],
     });
     expect(denied.statusCode).toBe(403);
-    expect(denied.json<ErrorBody>().error.details).toEqual({
-      permission: 'ORDER_VOID_SENT',
-      overridable: true,
-    });
+    // The refusal names the change a manager must approve (M6-T10d).
+    const details = denied.json<ErrorBody>().error.details ?? {};
+    expect(Object.keys(details).sort()).toEqual(['challenge', 'overridable', 'permission']);
+    expect(details).toMatchObject({ permission: 'ORDER_VOID_SENT', overridable: true });
+    expect(details['challenge']).toMatch(/^[0-9a-f]{64}$/);
 
     const approval = await post('/v1/auth/override', {
       pin: PINS.manager,
       permission: 'ORDER_VOID_SENT',
       reason: 'dropped it',
+      challenge: details['challenge'],
     });
     expect(approval.statusCode).toBe(201);
     const { overrideId } = approval.json<ManagerOverrideResponse>();
@@ -287,6 +289,35 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
       .where('id', '=', overrideId)
       .executeTakeFirstOrThrow();
     expect(overrideRow.consumed_at).not.toBeNull();
+  });
+
+  it('spends a cancel approval only on the cancellation the manager approved (M6-T10d)', async () => {
+    const s = await submit(await draft());
+    const cancel = (reason: string, overrideId?: string) =>
+      post(`/v1/orders/${s.id}/cancel`, {
+        expectedRevision: s.revision,
+        reason,
+        ...(overrideId === undefined ? {} : { overrideId }),
+      });
+    const refused = await cancel('customer left');
+    expect(refused.statusCode).toBe(403);
+    const { challenge } = refused.json<ErrorBody>().error.details as { challenge: string };
+    const approval = await post('/v1/auth/override', {
+      pin: PINS.manager,
+      permission: 'ORDER_CANCEL',
+      reason: 'customer left',
+      challenge,
+    });
+    const { overrideId } = approval.json<ManagerOverrideResponse>();
+    // Another reason is another cancellation: refused, and the approval is kept.
+    const other = await cancel('no reason given', overrideId);
+    expect([other.statusCode, other.json<ErrorBody>().error.code]).toEqual([
+      403,
+      'APPROVAL_NOT_VALID',
+    ]);
+    const approved = await cancel('customer left', overrideId);
+    expect(approved.statusCode, approved.body).toBe(200);
+    expect(approved.json<OrderSnapshot>().fulfillmentStatus).toBe('CANCELLED');
   });
 
   it('lets anyone discard a draft but only a manager cancel an accepted order, with a reason', async () => {

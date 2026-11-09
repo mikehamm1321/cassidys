@@ -100,16 +100,18 @@ export interface ManagerApproval {
 
 /**
  * POST /v1/auth/override: a manager's PIN approves one action for the signed-in
- * cashier (BLUEPRINT §14, Q-07). The hub records who approved what and why; the
- * id it answers is good for a single call that names the same permission.
+ * cashier (BLUEPRINT §14, Q-07). The hub records who approved what and why. With the
+ * refusal's challenge (M6-T10d) the approval is good once, for that same change, from
+ * this session.
  */
 export function managerOverride(
   pin: string,
   permission: Permission,
   reason: string,
+  challenge?: string,
 ): Promise<ManagerApproval> {
   return request<ManagerApproval>('POST', '/v1/auth/override', {
-    body: { pin, permission, reason },
+    body: { pin, permission, reason, ...(challenge === undefined ? {} : { challenge }) },
   });
 }
 
