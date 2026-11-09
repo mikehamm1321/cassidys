@@ -49,7 +49,9 @@ directory. Prices in this development run remain placeholders, not owner policy.
 This separate scenario needs READY orders. Its reusable fixture creates a NEW,
 isolated DEV location with placeholder menu, test zone, synthetic staff and KDS-only
 routing, with no printers. It never edits the normal development location's menu.
-Create once, retaining logs/dispatch-bench.json for subsequent runs:
+Create a fresh bench before each run, retaining its logs/dispatch-bench.json while
+that run is active. Operational runs deliberately retain unpaid shift history;
+reusing that location would conflict with its driver's still-open shift:
 
 ```powershell
 pnpm --filter @cassidys/database exec tsx --env-file-if-exists=../../.env seed/dispatch-bench.ts --dev
@@ -72,8 +74,12 @@ manifest against /health before pairing or creating orders. It tests realtime RE
 stop ordering, committed/lost departure recovery, assignment conflicts, delivery
 and return; it writes logs/dispatch-browser-report.json and five screenshots.
 
-Finally cleanup closes synthetic shifts, returns completed runs and cancels unused
-orders through audited commands; delivered unpaid history remains. No cash changes.
+Finally cleanup returns completed runs and cancels unused orders through audited
+commands. It closes eligible shifts and lists unpaid/unsettled shifts as RETAINED
+in report.cleanupShifts. Those shifts remain OPEN with their truthful financial
+history. No cash, refunds or settlement are invented to close an operational test.
+Active runs, denied reads, unexpected close failures and false acknowledgements
+still fail cleanup; only the explicitly reported financial retention is allowed.
 Afterward stop the fixture hub and start the normal hub in a fresh shell with the
 original LOCATION_ID. Do not save the fixture override into .env. This runner's FIRE
 calls are confined to its synthetic KDS-only location; the customer scenario above
@@ -101,6 +107,21 @@ driver failure report with lost-reply/reload recovery; required manager reason a
 readiness; manager retry with lost-reply/reload recovery; another driver departing
 before the old run returns; second failure/cancellation/return; unchanged payments
 and totals, frozen attempt history and resolved-stop contact removal. The final
-cleanup resolves any synthetic failed stop, returns runs and closes shifts through
-audited commands. Output: logs/failed-delivery-browser-report.json plus the existing
+cleanup resolves any synthetic failed stop, returns runs, closes eligible shifts
+and explicitly retains unpaid/unsettled shifts. Output: logs/failed-delivery-browser-report.json plus the existing
 dispatch/driver screenshot names and new failure/retry/cancel images. No cash moves.
+
+## Delivery cash extension (M5-T09b/T10)
+
+Use a fresh bench with the same single-hub setup and POS5173/driver5177, then run
+`pnpm --filter @cassidys/test-e2e smoke:cash`. It verifies actual synthetic cash
+collection, change, bank/hand-in, an internal synthetic card-capture fact (no
+provider), manager tip payout, accepted variance and immutable settlement.
+Capture and payout each lose a committed reply and recover after reload using the
+same saved key/body. Output: logs/cash-browser-report.json and cash-*.png.
+
+Cash mode requires all fixture shifts to close; unpaid/unsettled retention is a
+failure in this mode. Report cleanupShifts verifies closure after the command.
+No real money/provider/hardware or production location is involved. Tests for the
+shared cleanup helper are in test/dispatch-cleanup.test.ts. M5-T10-verification.md
+records the accounting expectations and limits.

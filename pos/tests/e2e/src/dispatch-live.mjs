@@ -11,6 +11,7 @@ import { chromium } from 'playwright-core';
 import { assertLocalDev, allowedBrowserUrl, assertDispatchLocation } from './live-guard.mjs';
 import { driverMobileLive } from './driver-mobile-live.mjs';
 import { cashSettlementLive } from './cash-live.mjs';
+import { cleanupDriverShift } from './dispatch-cleanup.mjs';
 
 const failureMode = process.argv.includes('--failures');
 const cashMode = process.argv.includes('--cash');
@@ -472,18 +473,27 @@ try {
           reason: 'Synthetic dispatch browser cleanup',
         });
     }
-    for (const id of shiftIds) {
-      const shift = await get(`/driver-shifts/${id}`);
-      if (shift.status === 'OPEN')
-        await post('/driver-shifts/commands', {
-          type: 'CLOSE',
-          shiftId: id,
-          expectedVersion: shift.version,
-        });
-    }
+    report.cleanupShifts = [];
+    for (const id of shiftIds)
+      report.cleanupShifts.push(
+        await cleanupDriverShift(
+          id,
+          {
+            getShift: (shiftId) => get(`/driver-shifts/${shiftId}`),
+            getCash: (shiftId) => get(`/cash/shifts/${shiftId}`),
+            closeShift: (shift) =>
+              post('/driver-shifts/commands', {
+                type: 'CLOSE',
+                shiftId: shift.id,
+                expectedVersion: shift.version,
+              }),
+          },
+          !cashMode,
+        ),
+      );
     report.cleanup = cashMode
       ? 'Synthetic cash shift settled and closed, remaining operational shift closed, unused fixture cancelled. All money/events retained; no provider or real funds.'
-      : 'Synthetic runs returned and shifts closed; unassigned fixtures cancelled through events. Delivered unpaid fixtures and all history retained. No cash moved.';
+      : 'Synthetic runs returned; unassigned fixtures cancelled through events. Eligible shifts closed; unpaid/unsettled shifts retained OPEN and listed in cleanupShifts. No cash moved or settlement invented. Create a fresh dispatch bench before the next run; all history retained.';
   } catch (error) {
     report.cleanupError = String(error);
     report.result = 'FAIL';

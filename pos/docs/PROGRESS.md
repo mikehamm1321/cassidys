@@ -6,7 +6,7 @@
 
 ## Current state
 - **Current milestone:** M5 available operational and delivery-cash software complete by self-review; external integrations/import remain gated. M6 specification completion next. See milestones/M5-acceptance.md; M4 physical T05 remains Q-08.
-- **Current task / resume point:** Q-37 approved by owner: "Approved continue". Ship reviewed M6-T01/T02 foundation through the required gate; prior51 payments/type/lint and full gate green, no code changes since review. Then repair the recorded operational browser-cleanup mismatch with settlement guards and prepare concrete T03 sandbox setup. No SDK/account/key activated; no repeated approval for this foundation or Q-36 cash workflow.
+- **Current task / resume point:** M6-T01/T02 approved Q-37 and shipped d247dfd (full gate24/33/boundaries18). Repairing known operational dispatch-live cleanup mismatch: red-first helper now retains unpaid/unsettled synthetic shifts instead of inventing money, explicitly reports retained IDs, still requires cash-mode closure. Scoped E2E13/type/lint green; next fresh-bench operational and cash-mode live verification, then ship tooling correction. T03 sandbox setup next; no SDK/account/key activated.
 - **Last session:** 2026-11-08: cash3769498 and acceptance22b04a5 complete; efficiency review1d01b8f committed, blueprint resumed, provider review docs86a4a82 shipped after full gate. Final prepared code remains on disk at Q-37. Normal loc_main hub restored/listening4000 (session99294, logs/restored-hub.log); POS5173/driver5177 retained. Dev migrations0815 applied. Latest cash fixture closed/cancelled unused work, history retained; earlier failed-selector synthetic fixture retains unfunded shifts/orders/opening drawer. Inventory/stop stale hubs before realtime tests.
 - **Blocked on owner:** Provider/import/hardware and real menu policy inputs remain open. Q-18/Q-35/Q-36 answered; cash-settlement work proceeds. Live operations remain a separate gate.
 - **Verified:** Full gate3769498:24 checks/33 test tasks/boundaries18/18 plus format/secret scan. Contracts46/domain396/database157/API189/POS262/driver24/UI90/payments23/realtime7/E2E5. Real-hub Edge cash collection/payout lost-reply recovery, partial cash/change, hand-in, full tips, explained shortage and settlement passed at1024x768/390x844. See M5-T10-verification.md. No actual card provider, phone, geocoder, printer or shop enabled.
@@ -175,7 +175,7 @@
 
 ### M6 — Payments, cash handling and financial integrity
 - [x] M6-T01 — Payment/provider/refund and accounting lifecycle foundation specs reviewed/approved Q-37; delivery cash implemented, provider configuration remains later work
-- [~] M6-T02 — Provider port + isolated fake approved Q-37, scoped51 tests/type/lint green, review fixes applied; ship now. No SDK/network, app wiring or live activation; saved methods deferred
+- [x] M6-T02 — Provider port + isolated fake approved Q-37; d247dfd full gate, payments51. No SDK/network, app wiring or live activation; saved methods deferred
 - [ ] M6-T03 — `StripeTerminalProvider` (server-driven): PaymentIntent `card_present`, `readers.processPaymentIntent`, cancelAction, status polling, idempotency keys, metadata.orderId
 - [ ] M6-T04 — Webhook path: cloud relay or polling fallback → hub inbox with dedupe
 - [ ] M6-T05 — Payment UI: reader status, waiting state, cancel, approved/declined, retry
@@ -259,6 +259,8 @@
 ## Session log
 
 ### 2026-11-08 — Q-37 approved; provider foundation shipping
+- Cleanup live verification passed: operational/mobile23:58:50UTC explicitly retained unpaid synthetic shift98f50959-7e4a-479b-b5bb-fbf78d09dfc4 and closed the other; cash23:59:56UTC closed both after exact settlement/lost-reply recovery. Fresh isolated locations for each; no provider. E2E13/type/lint green, self-review and screenshots inspected. Report milestones/M5-browser-cleanup-verification.md; fresh-bench requirement and retention semantics documented. Full gate/tooling commit next. Existing .env contains neither STRIPE_RESTRICTED_KEY nor STRIPE_WEBHOOK_SECRET (presence only checked, no values exposed); no Stripe connector available. T03 readiness/runbook next; no account activation authorized by Q-37.
+- Foundation shipped d247dfd through full24/33/18 gate. Maintenance plan: tests/e2e dispatch cleanup is cash-aware without issuing money or bypassing hub guards. Eight red-first tests cover unpaid/unknown-balance retention, unsettled state, strict cash-mode failure, eligible closure and persisted verification, active runs/denied reads/errors;13 package tests green. Fresh synthetic location required per run because unpaid operational histories retain OPEN shifts. Live operational + cash branches next. No app, pricing or financial-store changes.
 - Owner approved the exact reviewed test-only provider foundation and continuation. Recorded Q-37; five code/doc files match the prepared review, with no new dependencies or actual provider activation. Ship through required full gate, then resolve the known dispatch runner cleanup mismatch before relying on that operational regression tool. T03 requires concrete sandbox setup; inspect existing configuration without exposing keys and keep real account/live activation separate.
 
 ### 2026-11-08 — M5 accepted; remaining M6 foundation
