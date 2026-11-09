@@ -140,10 +140,15 @@ export class OrderService {
     );
   }
 
-  /** Create a draft; `by` is a signed-in person or, for integrations, the actor itself. */
+  /**
+   * Create a draft; `by` is a signed-in person or, for integrations, the actor itself.
+   * `customer` attaches a customer the hub matched itself (an AI caller, M7-T06), read and
+   * version-locked like a staff selection; requests never carry one.
+   */
   async create(
     request: CreateOrderRequest,
     by: StaffPrincipal | OrderActor,
+    opts: { customer?: CustomerSelection } = {},
   ): Promise<OrderSnapshot> {
     const actor = 'employee' in by ? actorOf(by) : by;
     const { clock, idGen, locationId } = this.deps;
@@ -164,6 +169,12 @@ export class OrderService {
     const now = clock.now();
     const id = request.id ?? idGen.next();
     const events: OrderEventBody[] = [drafted];
+    const matched = opts.customer ? await this.resolveCustomer(opts.customer) : null;
+    if (matched) {
+      const assigned: OrderEventBody = { type: 'CustomerAssigned', customer: matched };
+      events.push(assigned);
+      state = fold(() => applyOrderEvents(state, [assigned]));
+    }
     let quote: QuoteResult;
     if (state.fulfillment.type === 'DELIVERY') {
       const resolved = await this.resolveDelivery(state, menu, id, 1);
@@ -180,6 +191,7 @@ export class OrderService {
     }
     const snapshot: OrderSnapshot = {
       id,
+      ...(state.customer !== undefined ? { customer: state.customer } : {}),
       ...(state.delivery !== undefined ? { delivery: state.delivery } : {}),
       locationId,
       revision: 1,
@@ -202,6 +214,9 @@ export class OrderService {
       return await this.deps.store.create({
         snapshot,
         events,
+        ...(matched
+          ? { customerGuard: { id: matched.customerId, version: matched.customerVersion } }
+          : {}),
         actor,
         occurredAt: request.occurredAt === undefined ? now : new Date(request.occurredAt),
       });
@@ -212,6 +227,7 @@ export class OrderService {
           details: { orderId: request.id },
         });
       }
+      if (error instanceof OrderCustomerConflictError) throw customerChanged();
       throw error;
     }
   }

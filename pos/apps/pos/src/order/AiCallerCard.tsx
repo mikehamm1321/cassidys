@@ -40,6 +40,30 @@ export function AiCallerCard({ orderId, sent = false }: { orderId: string; sent?
     >
       <strong>AI phone order</strong>
       {who.length > 0 && <span> · {who.join(' · ')}</span>}
+      {view.customerMatch.status === 'ATTACHED' && (
+        <>
+          <br />
+          <span>Customer on file: {view.customerMatch.names[0]} (attached)</span>
+        </>
+      )}
+      {view.customerMatch.status === 'POSSIBLE' && (
+        <>
+          <br />
+          <span>
+            Possible customer on file: {view.customerMatch.names[0]}. Not attached: check the name
+            with the caller, then attach it with Add customer.
+          </span>
+        </>
+      )}
+      {view.customerMatch.status === 'SEVERAL' && (
+        <>
+          <br />
+          <span>
+            Several customers have this phone ({view.customerMatch.names.join(', ')}). Ask which
+            one, then attach it with Add customer.
+          </span>
+        </>
+      )}
       <br />
       <small>
         {sent

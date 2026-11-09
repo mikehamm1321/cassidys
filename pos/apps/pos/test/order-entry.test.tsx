@@ -1083,7 +1083,12 @@ describe('AI phone order caller card (M7-T05)', () => {
   beforeEach(() => {
     hub.on('GET', AI_REQUEST, {
       status: 200,
-      body: { externalOrderId: 'call-1', callerName: 'Dana', callerPhone: '+1 831 555 0100' },
+      body: {
+        externalOrderId: 'call-1',
+        callerName: 'Dana',
+        callerPhone: '+1 831 555 0100',
+        customerMatch: { status: 'NONE', names: [] },
+      },
     });
   });
 

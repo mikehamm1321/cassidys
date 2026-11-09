@@ -251,3 +251,29 @@ call whether the shop takes phone orders now. The AI menu's rules say to ask it.
   hub goes silent is the cloud relay's job (M8-T02, BLUEPRINT §5), after ADR-0008.
 - **Not here:** a staff switch to pause phone orders on a busy night; that is a scope
   question for the owner if wanted.
+
+### Built in M7-T06 (customer matching by caller phone)
+
+When the agent creates an order, the hub looks up the caller's phone (normalized to E.164)
+among this shop's customers and attaches a customer **only** when:
+
+1. exactly one customer has that phone, and
+2. the first name the caller gave (two letters or more) is a whole word of that
+   customer's name ("Dana" fits "Dana Smith"; "Dan" does not).
+
+A phone alone never attaches (another household member may be calling); two customers
+with the same phone never attach. The attach happens in the same write that creates the
+order, version-locked like a staff selection. The hub never creates or edits customer
+records for the agent, and the agent's answers never contain customer data.
+
+Staff see the outcome on the AI caller card (`customerMatch` on
+`GET /v1/orders/:orderId/ai-request`, CUSTOMER_VIEW): "Customer on file: … (attached)",
+"Possible customer on file: … Not attached" (check the name, then use Add customer), or
+"Several customers have this phone". Delivery for AI orders still waits for address
+handling; this match is for pickup history and the customer record.
+
+- **Best-effort:** if the matched record changes or cannot be read while the order is
+  written, the order is placed without a customer (staff then see the possible match).
+- **Limits:** the phone is what the agent reports, not verified caller ID, so the name
+  check matters. Names outside plain Latin letters (after removing accents) never match,
+  which fails safe: nothing is attached and staff decide.

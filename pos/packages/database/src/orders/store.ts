@@ -124,6 +124,7 @@ export class OrderStore {
     if (events[0]?.type !== 'OrderDrafted') throw new Error('A new order starts with OrderDrafted');
     return this.db.transaction().execute(async (trx) => {
       const now = this.clock.now();
+      await this.lockCustomer(trx, write);
       await trx
         .insertInto('orders')
         .values({
@@ -237,25 +238,9 @@ export class OrderStore {
         snapshot: { ...write.snapshot, displayNumber, businessDate: allocate.businessDate },
       };
     }
-    if (write.customerGuard) {
-      // After number allocation, lock location then customer, matching CRM saves.
-      // Scheduled pickups also allocate before locking location for paper enqueue.
-      await trx
-        .selectFrom('locations')
-        .select('id')
-        .where('id', '=', write.snapshot.locationId)
-        .forUpdate()
-        .executeTakeFirstOrThrow();
-      const customer = await trx
-        .selectFrom('customers')
-        .select('version')
-        .where('id', '=', write.customerGuard.id)
-        .where('location_id', '=', write.snapshot.locationId)
-        .forShare()
-        .executeTakeFirst();
-      if (customer?.version !== write.customerGuard.version)
-        throw new OrderCustomerConflictError('Customer changed before the order was saved');
-    }
+    // After number allocation, lock location then customer, matching CRM saves.
+    // Scheduled pickups also allocate before locking location for paper enqueue.
+    await this.lockCustomer(trx, write);
     const last = await trx
       .selectFrom('order_events')
       .select(({ fn }) => fn.max<number | null>('seq').as('seq'))
@@ -269,6 +254,26 @@ export class OrderStore {
       .execute();
     await this.appendRevision(trx, effective, (last?.seq ?? 0) + 1, now, 'order.revised');
     return effective.snapshot;
+  }
+
+  /** The customer the write attached is still at the version it was read at (lock: location, then customer). */
+  private async lockCustomer(trx: Transaction<Database>, write: OrderWrite): Promise<void> {
+    if (write.customerGuard === undefined) return;
+    await trx
+      .selectFrom('locations')
+      .select('id')
+      .where('id', '=', write.snapshot.locationId)
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+    const customer = await trx
+      .selectFrom('customers')
+      .select('version')
+      .where('id', '=', write.customerGuard.id)
+      .where('location_id', '=', write.snapshot.locationId)
+      .forShare()
+      .executeTakeFirst();
+    if (customer?.version !== write.customerGuard.version)
+      throw new OrderCustomerConflictError('Customer changed before the order was saved');
   }
 
   /** Per-location, per-business-day counter under a row lock (BLUEPRINT §10.2 rule 3). */

@@ -23,14 +23,44 @@ describe('AI phone order caller on the ticket (M7-T05)', () => {
     hub
       .on('GET', URL, {
         status: 200,
-        body: { externalOrderId: 'call-1', callerName: 'Dana', callerPhone: '+1 831 555 0100' },
+        body: {
+          externalOrderId: 'call-1',
+          callerName: 'Dana',
+          callerPhone: '+1 831 555 0100',
+          customerMatch: { status: 'NONE', names: [] },
+        },
       })
       .install();
     render(<AiCallerCard orderId={ORDER} />);
     const card = await screen.findByRole('region', { name: 'AI phone order caller' });
     expect(card.textContent).toMatch(/AI phone order · Dana · \+1 831 555 0100/);
     expect(card.textContent).toMatch(/then send it to the kitchen/);
+    expect(card.textContent).not.toMatch(/customer/i);
   });
+
+  it.each([
+    ['ATTACHED', ['Dana Smith'], /Customer on file: Dana Smith \(attached\)/],
+    ['POSSIBLE', ['Robert Jones'], /Possible customer on file: Robert Jones\. Not attached/],
+    ['SEVERAL', ['Pat Lee', 'Sam Lee'], /Several customers have this phone \(Pat Lee, Sam Lee\)/],
+  ] as const)(
+    'tells staff about the customer on file: %s (M7-T06)',
+    async (status, names, text) => {
+      hub
+        .on('GET', URL, {
+          status: 200,
+          body: {
+            externalOrderId: 'call-1',
+            callerName: 'Dana',
+            callerPhone: '+1 831 555 0100',
+            customerMatch: { status, names },
+          },
+        })
+        .install();
+      render(<AiCallerCard orderId={ORDER} />);
+      const card = await screen.findByRole('region', { name: 'AI phone order caller' });
+      expect(card.textContent).toMatch(text);
+    },
+  );
 
   it('shows nothing for an order without an AI request, and warns when the hub fails', async () => {
     hub.on('GET', URL, envelope(404, 'NOT_FOUND', 'AI order not found')).install();

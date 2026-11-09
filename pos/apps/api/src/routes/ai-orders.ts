@@ -11,11 +11,13 @@ import {
   type AiOrderRequestView,
   type AiOrderResponse,
   type AiStoreStatus,
+  type CustomerSelection,
   type Fulfillment,
   type OrderSnapshot,
 } from '@cassidys/contracts';
 import { clarifyForAgent, price, storeMessage, storeStatus } from '@cassidys/pricing';
-import { AiOrderRequestStore } from '@cassidys/database';
+import { AiOrderRequestStore, CustomerStore } from '@cassidys/database';
+import { callerNameMatches, normalizeCustomerPhone } from '@cassidys/domain';
 import { requireIntegration } from '../auth/plugin';
 import { canonicalJson, requestFingerprint } from '../idempotency/hash';
 import { ApiError, parseWith } from '../errors';
@@ -60,6 +62,13 @@ function orderNote(callerName: string | undefined, fulfillment: Fulfillment): st
   return `${prefix}${SEPARATOR}${own}`;
 }
 const SEPARATOR = ' · ';
+/** Errors from attaching a matched customer (M7-T06); the order is placed without one. */
+const CUSTOMER_ERRORS = new Set([
+  'CUSTOMER_VERSION_CONFLICT',
+  'CUSTOMER_NOT_FOUND',
+  'CUSTOMER_CONTACT_NOT_FOUND',
+  'CUSTOMERS_UNAVAILABLE',
+]);
 
 /**
  * Whether a stored order is what this request would have created (cart and fulfillment,
@@ -162,6 +171,40 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
     });
   };
 
+  /**
+   * Customers on file with the caller's phone (M7-T06), and the one to attach: only when
+   * the phone matches exactly one customer here and the name the caller gave is in that
+   * customer's name. A phone alone never attaches (another household member may call);
+   * the hub never creates or edits customer records for the agent.
+   */
+  const callerMatch = async (caller: AiOrderCreateRequest['caller']) => {
+    if (caller.phone === undefined || app.db === undefined) return { matches: [] };
+    let phone: string;
+    try {
+      phone = normalizeCustomerPhone(caller.phone);
+    } catch {
+      return { matches: [] };
+    }
+    const matches = await new CustomerStore(app.db, app.clock, app.idGen).phoneMatches(
+      app.locationId,
+      phone,
+      3,
+    );
+    const only = matches.length === 1 ? matches[0] : undefined;
+    return {
+      matches,
+      ...(only !== undefined && callerNameMatches(caller.name, only.name)
+        ? {
+            attach: {
+              customerId: only.customerId,
+              customerVersion: only.version,
+              phoneId: only.contactId,
+            },
+          }
+        : {}),
+    };
+  };
+
   /** Now, in the shop's time zone (a closed store's answer says when it opens). */
   const when = () => ({ at: app.clock.now().toISOString(), timeZone: app.location.timeZone });
 
@@ -257,8 +300,8 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
           },
           app.clock.now(),
         );
-      try {
-        const snapshot = await orders().create(
+      const place = (customer?: NonNullable<CustomerSelection>) =>
+        orders().create(
           {
             id,
             channel: 'AI_PHONE',
@@ -268,7 +311,20 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
             isFirstOrder: false,
           },
           actor,
+          customer === undefined ? {} : { customer },
         );
+      try {
+        const { attach } = await callerMatch(body.caller).catch(() => ({ attach: undefined }));
+        let snapshot: OrderSnapshot;
+        try {
+          snapshot = await place(attach);
+        } catch (error) {
+          // The attach is best-effort: a customer record that changed or cannot be read
+          // never fails the order, and the agent never hears about customer records.
+          if (!(attach && error instanceof ApiError && CUSTOMER_ERRORS.has(error.code)))
+            throw error;
+          snapshot = await place();
+        }
         await record();
         return await reply.status(201).send(answer(snapshot, body.externalOrderId));
       } catch (error) {
@@ -375,10 +431,23 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
       const { orderId } = parseWith(ParamsSchema, request.params, 'params');
       const saved = await requestStore().byOrderId(app.locationId, orderId);
       if (saved === undefined) throw ApiError.notFound('AI order');
+      const attached = (await orders().get(orderId))?.customer;
+      const { matches } = attached
+        ? { matches: [] }
+        : await callerMatch({
+            ...(saved.callerName === null ? {} : { name: saved.callerName }),
+            ...(saved.callerPhone === null ? {} : { phone: saved.callerPhone }),
+          });
       return {
         externalOrderId: saved.externalOrderId,
         callerName: saved.callerName,
         callerPhone: saved.callerPhone,
+        customerMatch: attached
+          ? { status: 'ATTACHED', names: [attached.name] }
+          : {
+              status: matches.length === 0 ? 'NONE' : matches.length === 1 ? 'POSSIBLE' : 'SEVERAL',
+              names: matches.map((m) => m.name),
+            },
       };
     },
   );

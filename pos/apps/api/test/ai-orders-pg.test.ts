@@ -22,6 +22,7 @@ import {
   testDatabaseBaseUrl,
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
+import { ApiError } from '../src/errors';
 import { loadConfig } from '../src/config';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 
@@ -584,6 +585,7 @@ describe.skipIf(!base)('AI phone order routes (M7-T03b)', () => {
       externalOrderId: 'call-6000',
       callerName: 'Dana',
       callerPhone: '+1 831 555 0100',
+      customerMatch: { status: 'NONE', names: [] },
     });
     // The agent's key cannot read it back, and a counter order has no AI request.
     expect((await view({ 'x-api-key': agentKey })).statusCode).toBe(401);
@@ -673,6 +675,93 @@ describe.skipIf(!base)('AI phone order routes (M7-T03b)', () => {
     } finally {
       await menus.saveDraft(location, placeholderMenuInput(location), { updatedBy: null });
       await menus.publish(location);
+    }
+  });
+
+  it('attaches a customer on file only when the phone and the name both fit (M7-T06)', async () => {
+    let n = 0;
+    const customer = async (name: string, number: string) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/v1/customers',
+        headers: { ...staff.owner.headers, 'idempotency-key': `m7t06-customer-${String(++n)}` },
+        payload: {
+          id: systemIdGen.next(),
+          details: { name, phones: [{ id: systemIdGen.next(), number, primary: true }] },
+        },
+      });
+      expect(res.statusCode, res.body).toBe(201);
+      return res.json<{ customerId: string }>().customerId;
+    };
+    const dana = await customer('Dana Smith', '+18315550111');
+    await customer('Robert Jones', '+18315550122');
+    await customer('Pat Lee', '+18315550133');
+    await customer('Sam Lee', '+18315550133');
+
+    const call = async (id: string, caller: { name?: string; phone?: string }) => {
+      const res = await create({ ...order(id), caller }, id);
+      expect(res.statusCode, res.body).toBe(201);
+      // The agent never hears about customer records.
+      expect(res.body).not.toMatch(/Smith|Jones|Lee/);
+      const created = AiOrderResponseSchema.parse(res.json());
+      const stored = (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/orders/${created.orderId}`,
+          headers: staff.owner.headers,
+        })
+      ).json<OrderSnapshot>();
+      const view = (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/orders/${created.orderId}/ai-request`,
+          headers: staff.owner.headers,
+        })
+      ).json<{ customerMatch: { status: string; names: string[] } }>();
+      return { customerId: stored.customer?.customerId, match: view.customerMatch };
+    };
+
+    // One customer with this phone, and the name fits: attached, with the phone that matched.
+    expect(await call('call-8001', { name: 'Dana', phone: '(831) 555-0111' })).toEqual({
+      customerId: dana,
+      match: { status: 'ATTACHED', names: ['Dana Smith'] },
+    });
+    // Another name on the same kind of match: staff decide.
+    expect(await call('call-8002', { name: 'Mike', phone: '+1 831 555 0122' })).toEqual({
+      customerId: undefined,
+      match: { status: 'POSSIBLE', names: ['Robert Jones'] },
+    });
+    // A phone alone never attaches.
+    expect((await call('call-8003', { phone: '831-555-0111' })).customerId).toBeUndefined();
+    // Two customers share the phone: never guess, even when a name fits.
+    expect(await call('call-8004', { name: 'Pat', phone: '8315550133' })).toEqual({
+      customerId: undefined,
+      match: { status: 'SEVERAL', names: ['Pat Lee', 'Sam Lee'] },
+    });
+    // No customer with this phone.
+    expect((await call('call-8005', { name: 'Dana', phone: '+1 831 555 0199' })).match).toEqual({
+      status: 'NONE',
+      names: [],
+    });
+
+    // Best-effort: the record changed between the match and the write (as a staff edit
+    // would make it). The order is still placed, without a customer, and the agent hears
+    // nothing about customer records.
+    const service = app.orders;
+    if (service === undefined) throw new Error('no order service');
+    const original = service.create.bind(service);
+    service.create = (request, by, opts) =>
+      opts?.customer === undefined
+        ? original(request, by, opts)
+        : Promise.reject(new ApiError(409, 'CUSTOMER_VERSION_CONFLICT', 'Customer changed'));
+    try {
+      // Not attached, so staff see the possible match and can attach it themselves.
+      expect(await call('call-8006', { name: 'Dana', phone: '(831) 555-0111' })).toEqual({
+        customerId: undefined,
+        match: { status: 'POSSIBLE', names: ['Dana Smith'] },
+      });
+    } finally {
+      service.create = original;
     }
   });
 

@@ -237,6 +237,17 @@ export const AiOrderRequestViewSchema = z
     externalOrderId: AiExternalOrderIdSchema,
     callerName: z.string().nullable(),
     callerPhone: z.string().nullable(),
+    /**
+     * M7-T06: the customer on file for the caller's phone. ATTACHED: the hub attached it
+     * (one match, the name fits); POSSIBLE: one match the hub did not attach (check the
+     * name, then attach it); SEVERAL: more than one customer has this phone; NONE.
+     */
+    customerMatch: z
+      .object({
+        status: z.enum(['ATTACHED', 'POSSIBLE', 'SEVERAL', 'NONE']),
+        names: z.array(z.string()).max(3),
+      })
+      .strict(),
   })
   .strict();
 export type AiOrderRequestView = z.infer<typeof AiOrderRequestViewSchema>;

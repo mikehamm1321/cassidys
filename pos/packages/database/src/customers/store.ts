@@ -98,6 +98,30 @@ export class CustomerStore {
       },
     });
   }
+  /**
+   * Customers at this location with exactly this phone (E.164), for matching an AI phone
+   * caller (M7-T06); at most `limit`. The contact id is the phone to attach.
+   */
+  async phoneMatches(
+    locationId: string,
+    phone: string,
+    limit = 3,
+  ): Promise<{ customerId: string; name: string; version: number; contactId: string }[]> {
+    if (!/^\+[1-9]\d{1,14}$/.test(phone)) throw new Error('Invalid customer phone');
+    return this.db
+      .selectFrom('customers as c')
+      .innerJoin('customer_contacts as p', 'p.customer_id', 'c.id')
+      .select(['c.id as customerId', 'c.name as name', 'c.version as version', 'p.id as contactId'])
+      .where('c.location_id', '=', locationId)
+      .where('p.location_id', '=', locationId)
+      .where('p.kind', '=', 'PHONE')
+      .where('p.value', '=', phone)
+      .orderBy('c.name')
+      .orderBy('c.id')
+      .limit(limit)
+      .execute();
+  }
+
   async search(locationId: string, prefix: string): Promise<CustomerSearch> {
     // Defence in depth: caller supplies a normalized prefix, never SQL wildcard syntax.
     if (!/^\+[1-9]\d{2,14}$/.test(prefix)) throw new Error('Invalid customer lookup prefix');
