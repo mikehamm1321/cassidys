@@ -1,3 +1,12 @@
+import type { PaymentOperationCommand, PaymentOperationResult } from '@cassidys/contracts';
+export interface PaymentOperationTransport {
+  execute(
+    command: PaymentOperationCommand,
+    validity: { sentAt: string; leaseUntil: string; retryBefore: string },
+  ): Promise<PaymentOperationResult>;
+  observeIntent(command: PaymentOperationCommand): Promise<PaymentOperationResult>;
+  observeReader(command: PaymentOperationCommand): Promise<PaymentOperationResult>;
+}
 /** Hub-only port. Observations are not permission checks, payment rows or journals. */
 export interface CheckoutRequest {
   readonly key: string;

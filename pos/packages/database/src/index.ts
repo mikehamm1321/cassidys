@@ -30,3 +30,4 @@ export { ProductionRoutingError } from './production/routing';
 export * from './accounting/ledger';
 export * from './accounting/cash';
 export * from './accounting/confirmed-card';
+export * from './accounting/checkout-gateway';

@@ -239,6 +239,35 @@ This is not yet a full checkout gateway or PaymentProvider implementation: the h
 must serialize reader ownership across unknown outcomes, persist replies, reconcile
 captures/cancellation and authorize staff. No public checkout is exposed by this class.
 
+T03a2b4 adds the internal `PaymentCheckoutGateway` and `CheckoutRecoveryStore`.
+Additive0820 stores persistent scoped reader claims, immutable normalized observations
+and cancellation requests. A reader claim has no expiry. Release requires a terminal
+attempt, an idle/reachable reader observation at that terminal attempt version, and
+no unresolved/conflicting reader-cancel operation. Send insertion and release lock
+the same claim row, so an uncommitted cancellation cannot cross into the next checkout.
+An uncertain CANCEL_READER may retry its original key after terminal payment only
+while ownership is still held and the original operation retry window remains valid.
+Terminal intent plus idle reader proof can resolve an unknown PROCESS acknowledgement.
+
+The gateway prepares/claims/sends/completes without holding a transaction during
+network I/O, resolves saved binding and adapter versions, and reconstructs unambiguous
+completed operation receipts before polling. Missing historical adapters report
+CONFIGURATION_REQUIRED rather than switching to the default processor/version.
+Capture evidence is retained before accounting. Capture inbox facts use original
+reservation amounts, revision and actor, plus one canonical first-observed timestamp.
+Recovered operation evidence retains the receipt's original recorded_at and uses
+inbox source OPERATION; real polling uses POLL. Later observations never rewrite
+that canonical fact. Saved capture evidence prevents contradictory cancellation
+from releasing its reservation before accounting/reconciliation.
+
+Start/cancel enforce the supplied current collection authority before replay;
+background recovery uses the already-authorized saved intent. This does not replace
+HTTP staff/location authorization. Decline presentation retry, background scheduling,
+exception UI, production configuration, public routes and payment UI remain separate
+integration work. ConfirmedCardStore still accepts delivery captures only; counter
+checkout eligibility must be explicitly tested/extended before T05 is exposed. No
+actual Stripe payment mutation or browser checkout acceptance is claimed by these tests.
+
 Polling timestamp limit: retrieved PaymentIntent/Charge `created` is object creation,
 not a capture timestamp. Future gateway normalization must persist and reuse the
 first verified hub observation time, documenting its provenance; never substitute

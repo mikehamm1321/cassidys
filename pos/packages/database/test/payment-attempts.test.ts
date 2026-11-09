@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { sql } from 'kysely';
-import type { OrderSnapshot } from '@cassidys/contracts';
+import type { OrderSnapshot, ProviderBinding } from '@cassidys/contracts';
 import { systemIdGen } from '@cassidys/domain';
 import {
   ensureTestDatabase,
@@ -16,6 +16,9 @@ import { PaymentAttemptStore } from '../src/accounting/payment-attempts';
 import { ConfirmedCardStore } from '../src/accounting/confirmed-card';
 import { OutboxQueue } from '../src/outbox/queue';
 import { PaymentOperationStore } from '../src/accounting/payment-operations';
+import { CheckoutRecoveryStore } from '../src/accounting/checkout-recovery';
+import { PaymentCheckoutGateway } from '../src/accounting/checkout-gateway';
+import type { PaymentOperationTransport } from '@cassidys/payments';
 
 const base = testDatabaseBaseUrl();
 describe.skipIf(!base)('durable payment reservations', () => {
@@ -151,6 +154,554 @@ describe.skipIf(!base)('durable payment reservations', () => {
         .where('attempt_id', '=', f.intent.attemptId)
         .execute(),
     ).toHaveLength(1);
+  });
+  it('holds one reader across restarts until verified cancellation and idle evidence release it', async () => {
+    const recovery = new CheckoutRecoveryStore(db, clock, systemIdGen);
+    const one = await fixture(),
+      two = await fixture();
+    // Separate reader identity keeps this ownership fixture independent of later tests.
+    const readerBinding = { ...binding, readerId: systemIdGen.next() };
+    one.intent.binding = readerBinding;
+    two.intent.binding = readerBinding;
+    await attempts.reserve(location, one.intent, one.context);
+    await attempts.reserve(location, two.intent, two.context);
+    const results = await Promise.all([
+      recovery.acquireReader(location, one.intent.attemptId),
+      recovery.acquireReader(location, two.intent.attemptId),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const owned = results[0] ? one : two,
+      queued = results[0] ? two : one;
+    const connected = createDb({ connectionString: url });
+    try {
+      expect(
+        await new CheckoutRecoveryStore(connected, clock, systemIdGen).acquireReader(
+          location,
+          queued.intent.attemptId,
+        ),
+      ).toBe(false);
+    } finally {
+      await connected.destroy();
+    }
+    await attempts.bindReference(
+      location,
+      owned.intent.attemptId,
+      readerBinding,
+      'owned-reader-intent',
+    );
+    const idle = await recovery.observe(location, owned.intent.attemptId, 'reader-idle', {
+      kind: 'READER',
+      reference: 'owned-reader-intent',
+      action: 'IDLE',
+      failure: null,
+    });
+    expect(await recovery.releaseReader(location, owned.intent.attemptId, idle.id)).toBe(false);
+    await attempts.releaseCancelled(location, owned.intent.attemptId, {
+      binding: readerBinding,
+      reference: 'owned-reader-intent',
+      state: 'CANCELLED',
+    });
+    expect(await recovery.releaseReader(location, owned.intent.attemptId, idle.id)).toBe(false);
+    const terminalIdle = await recovery.observe(
+      location,
+      owned.intent.attemptId,
+      'reader-idle-terminal',
+      { kind: 'READER', reference: 'owned-reader-intent', action: 'IDLE', failure: null },
+    );
+    expect(await recovery.releaseReader(location, owned.intent.attemptId, terminalIdle.id)).toBe(
+      true,
+    );
+    expect(await recovery.acquireReader(location, queued.intent.attemptId)).toBe(true);
+    await expect(
+      sql`DELETE FROM checkout_reader_claims WHERE attempt_id=${owned.intent.attemptId}`.execute(
+        db,
+      ),
+    ).rejects.toThrow(/immutable|append.only/i);
+  });
+  it('serializes reader release behind an uncommitted cancellation send', async () => {
+    const f = await fixture();
+    f.intent.binding = { ...binding, readerId: systemIdGen.next() };
+    await attempts.reserve(location, f.intent, f.context);
+    await attempts.bindReference(
+      location,
+      f.intent.attemptId,
+      f.intent.binding,
+      'reader-lock-race',
+    );
+    const recovery = new CheckoutRecoveryStore(db, clock, systemIdGen);
+    await recovery.acquireReader(location, f.intent.attemptId);
+    const operation = await new PaymentOperationStore(db, clock, systemIdGen).prepare(location, {
+      attemptId: f.intent.attemptId,
+      kind: 'CANCEL_READER',
+      key: systemIdGen.next(),
+      adapterVersion: 'fixture-v1',
+    });
+    await attempts.releaseCancelled(location, f.intent.attemptId, {
+      binding: f.intent.binding,
+      reference: 'reader-lock-race',
+      state: 'CANCELLED',
+    });
+    const proof = await recovery.observe(location, f.intent.attemptId, 'terminal-reader-idle', {
+      kind: 'READER',
+      reference: 'reader-lock-race',
+      action: 'IDLE',
+      failure: null,
+    });
+    let inserted: () => void = () => undefined,
+      unblock: () => void = () => undefined;
+    const ready = new Promise<void>((resolve) => {
+      inserted = resolve;
+    });
+    const resume = new Promise<void>((resolve) => {
+      unblock = resolve;
+    });
+    const sending = db.transaction().execute(async (trx) => {
+      await trx
+        .insertInto('payment_operation_sends')
+        .values({
+          id: systemIdGen.next(),
+          operation_id: operation.id,
+          ordinal: 1,
+          sent_at: clock.now(),
+          lease_until: new Date(clock.nowMs() + 60_000),
+          retry_before: new Date(clock.nowMs() + 23 * 60 * 60_000),
+        })
+        .execute();
+      inserted();
+      await resume;
+    });
+    await ready;
+    const appName = `checkout-release-${f.intent.attemptId.slice(0, 8)}`;
+    const releasingDb = createDb({ connectionString: url, max: 1, applicationName: appName });
+    const releaseState = { done: false };
+    const releasing = new CheckoutRecoveryStore(releasingDb, clock, systemIdGen)
+      .releaseReader(location, f.intent.attemptId, proof.id)
+      .then((result) => {
+        releaseState.done = true;
+        return result;
+      });
+    try {
+      let blocked = false;
+      for (let n = 0; n < 100 && !releaseState.done && !blocked; n++) {
+        const activity = await sql<{
+          blocked: boolean;
+        }>`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE application_name=${appName} AND wait_event_type='Lock') AS blocked`.execute(
+          db,
+        );
+        blocked = activity.rows[0]?.blocked ?? false;
+        if (!blocked) await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(releaseState.done).toBe(false);
+      expect(blocked).toBe(true);
+    } finally {
+      unblock();
+      await sending;
+      await releasingDb.destroy();
+    }
+    expect(await releasing).toBe(false);
+  });
+  it('recovers a lost CREATE reply with the same key and books a lost capture reply by polling once', async () => {
+    const f = await fixture();
+    f.intent.binding = { ...binding, readerId: systemIdGen.next() };
+    f.intent.captureMode = 'AUTOMATIC';
+    const time = fakeClock('2026-11-09T00:00:00Z');
+    let created = false,
+      captured = false;
+    const keys: string[] = [];
+    const provider: PaymentOperationTransport = {
+      execute: vi.fn<PaymentOperationTransport['execute']>((command) => {
+        keys.push(command.key);
+        if (command.kind === 'CREATE') {
+          if (!created) {
+            created = true;
+            throw new Error('lost create reply');
+          }
+          return Promise.resolve({
+            kind: 'INTENT',
+            reference: 'gateway-capture',
+            state: 'PENDING',
+            receivedCents: 0,
+          });
+        }
+        if (command.kind === 'PROCESS') {
+          captured = true;
+          throw new Error('lost process/capture reply');
+        }
+        throw new Error('unexpected mutation');
+      }),
+      observeIntent: vi.fn<PaymentOperationTransport['observeIntent']>(() =>
+        Promise.resolve({
+          kind: 'INTENT',
+          reference: 'gateway-capture',
+          state: captured ? 'CAPTURED' : 'PENDING',
+          receivedCents: captured ? f.intent.baseCents : 0,
+        }),
+      ),
+      observeReader: vi.fn<PaymentOperationTransport['observeReader']>(() =>
+        Promise.resolve({
+          kind: 'READER',
+          reference: 'gateway-capture',
+          action: 'IDLE',
+          failure: null,
+        }),
+      ),
+    };
+    const resolver = () => ({ adapterVersion: 'fixture-v1', transport: provider });
+    const gateway = new PaymentCheckoutGateway(db, time, systemIdGen, resolver);
+    expect(await gateway.start(location, f.intent, f.context)).toMatchObject({ state: 'UNKNOWN' });
+    time.advanceSeconds(61);
+    const restarted = new PaymentCheckoutGateway(db, time, systemIdGen, resolver);
+    expect(await restarted.advance(location, f.intent.attemptId)).toMatchObject({
+      state: 'UNKNOWN',
+    });
+    expect(keys[0]).toBe(keys[1]);
+    expect(await restarted.advance(location, f.intent.attemptId)).toMatchObject({
+      state: 'CAPTURED',
+    });
+    expect(await restarted.advance(location, f.intent.attemptId)).toMatchObject({
+      state: 'CAPTURED',
+    });
+    expect(
+      await db
+        .selectFrom('payments')
+        .selectAll()
+        .where('order_id', '=', f.intent.orderId)
+        .execute(),
+    ).toHaveLength(1);
+    const releasedClaim = await db
+      .selectFrom('checkout_reader_claims')
+      .select('release_observation_id')
+      .where('attempt_id', '=', f.intent.attemptId)
+      .executeTakeFirst();
+    expect(typeof releasedClaim?.release_observation_id).toBe('string');
+  });
+  it('honors durable cancellation after restart and never substitutes a changed default binding', async () => {
+    const f = await fixture();
+    f.intent.binding = { ...binding, readerId: systemIdGen.next() };
+    await attempts.reserve(location, f.intent, f.context);
+    await attempts.bindReference(location, f.intent.attemptId, f.intent.binding, 'gateway-cancel');
+    const recovery = new CheckoutRecoveryStore(db, clock, systemIdGen);
+    await recovery.acquireReader(location, f.intent.attemptId);
+    await recovery.requestCancel(location, f.intent.attemptId, f.context);
+    const provider: PaymentOperationTransport = {
+      execute: vi.fn<PaymentOperationTransport['execute']>((command) =>
+        Promise.resolve(
+          command.kind === 'CANCEL_READER'
+            ? { kind: 'READER', reference: 'gateway-cancel', action: 'IDLE', failure: null }
+            : { kind: 'INTENT', reference: 'gateway-cancel', state: 'CANCELLED', receivedCents: 0 },
+        ),
+      ),
+      observeIntent: vi.fn<PaymentOperationTransport['observeIntent']>(() =>
+        Promise.resolve({
+          kind: 'INTENT',
+          reference: 'gateway-cancel',
+          state: 'PENDING',
+          receivedCents: 0,
+        }),
+      ),
+      observeReader: vi.fn<PaymentOperationTransport['observeReader']>(() =>
+        Promise.resolve({
+          kind: 'READER',
+          reference: 'gateway-cancel',
+          action: 'IDLE',
+          failure: null,
+        }),
+      ),
+    };
+    const resolve = vi.fn((saved: ProviderBinding) =>
+      saved.readerId === f.intent.binding.readerId
+        ? { adapterVersion: 'fixture-v1', transport: provider }
+        : null,
+    );
+    const gateway = new PaymentCheckoutGateway(db, clock, systemIdGen, resolve);
+    expect(await gateway.advance(location, f.intent.attemptId)).toMatchObject({
+      state: 'CANCELLED',
+    });
+    expect(resolve).toHaveBeenCalledWith(f.intent.binding, undefined);
+    expect(resolve).toHaveBeenCalledWith(f.intent.binding, 'fixture-v1');
+    expect(vi.mocked(provider).execute.mock.calls).toHaveLength(2);
+    await expect(
+      gateway.start(location, f.intent, { ...f.context, canCollect: false }),
+    ).rejects.toMatchObject({ kind: 'FORBIDDEN' });
+    const missing = new PaymentCheckoutGateway(db, clock, systemIdGen, () => null);
+    const pending = await fixture();
+    await attempts.reserve(location, pending.intent, pending.context);
+    expect(await missing.advance(location, pending.intent.attemptId)).toMatchObject({
+      state: 'CONFIGURATION_REQUIRED',
+    });
+  });
+  it('finishes an uncertain reader cancellation after a racing capture before handing off the reader', async () => {
+    const f = await fixture();
+    f.intent.binding = { ...binding, readerId: systemIdGen.next() };
+    await attempts.reserve(location, f.intent, f.context);
+    await attempts.bindReference(location, f.intent.attemptId, f.intent.binding, 'racing-capture');
+    const time = fakeClock('2026-11-09T00:00:00Z');
+    const recovery = new CheckoutRecoveryStore(db, time, systemIdGen);
+    await recovery.acquireReader(location, f.intent.attemptId);
+    await recovery.requestCancel(location, f.intent.attemptId, f.context);
+    let captured = false;
+    const keys: string[] = [];
+    const provider: PaymentOperationTransport = {
+      execute: vi.fn<PaymentOperationTransport['execute']>((command) => {
+        keys.push(command.key);
+        if (command.kind !== 'CANCEL_READER') throw new Error('Unexpected mutation');
+        if (!captured) {
+          captured = true;
+          throw new Error('Reader cancellation reply lost during capture');
+        }
+        return Promise.resolve({
+          kind: 'READER',
+          reference: 'racing-capture',
+          action: 'IDLE',
+          failure: null,
+        });
+      }),
+      observeIntent: () =>
+        Promise.resolve({
+          kind: 'INTENT',
+          reference: 'racing-capture',
+          state: captured ? 'CAPTURED' : 'PENDING',
+          receivedCents: captured ? f.intent.baseCents : 0,
+        }),
+      observeReader: () =>
+        Promise.resolve({
+          kind: 'READER',
+          reference: 'racing-capture',
+          action: 'IDLE',
+          failure: null,
+        }),
+    };
+    const gateway = new PaymentCheckoutGateway(db, time, systemIdGen, () => ({
+      adapterVersion: 'fixture-v1',
+      transport: provider,
+    }));
+    expect(await gateway.advance(location, f.intent.attemptId)).toMatchObject({ state: 'UNKNOWN' });
+    expect(await gateway.advance(location, f.intent.attemptId)).toMatchObject({
+      state: 'CAPTURED',
+      readerReleased: false,
+    });
+    time.advanceSeconds(61);
+    expect(await gateway.advance(location, f.intent.attemptId)).toMatchObject({
+      state: 'CAPTURED',
+      readerReleased: true,
+    });
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
+  });
+  it.each(['CAPTURE', 'CANCEL_INTENT'] as const)(
+    'recovers a completed %s receipt after a crash before observation without polling again',
+    async (kind) => {
+      const f = await fixture();
+      f.intent.binding = { ...binding, readerId: systemIdGen.next() };
+      await attempts.reserve(location, f.intent, f.context);
+      const reference = `saved-${kind}`;
+      await attempts.bindReference(location, f.intent.attemptId, f.intent.binding, reference);
+      const journal = new PaymentOperationStore(db, clock, systemIdGen);
+      const operation = await journal.prepare(location, {
+        attemptId: f.intent.attemptId,
+        kind,
+        key: systemIdGen.next(),
+        adapterVersion: 'fixture-v1',
+      });
+      const send = await journal.claim(location, operation.id);
+      if (send.state !== 'SEND') throw new Error('Missing send');
+      const state = kind === 'CAPTURE' ? 'CAPTURED' : 'CANCELLED';
+      await journal.complete(location, operation.id, send.sendId, {
+        kind: 'INTENT',
+        reference,
+        state,
+        receivedCents: kind === 'CAPTURE' ? f.intent.baseCents : 0,
+      });
+      // The process stopped after completing the journal, before saving an observation.
+      const provider: PaymentOperationTransport = {
+        execute: vi.fn<PaymentOperationTransport['execute']>(() =>
+          Promise.reject(new Error('must not mutate')),
+        ),
+        observeIntent: vi.fn<PaymentOperationTransport['observeIntent']>(() =>
+          Promise.reject(new Error('provider unavailable')),
+        ),
+        observeReader: () =>
+          Promise.resolve({ kind: 'READER', reference, action: 'IDLE', failure: null }),
+      };
+      const restartTime = fakeClock(clock.now()).advanceMinutes(20);
+      const gateway = new PaymentCheckoutGateway(db, restartTime, systemIdGen, () => ({
+        adapterVersion: 'fixture-v1',
+        transport: provider,
+      }));
+      expect(await gateway.advance(location, f.intent.attemptId)).toMatchObject({ state });
+      expect(vi.mocked(provider).observeIntent.mock.calls).toHaveLength(0);
+      expect(vi.mocked(provider).execute.mock.calls).toHaveLength(0);
+      if (kind === 'CAPTURE') {
+        const payment = await db
+          .selectFrom('payments')
+          .select('captured_at')
+          .where('attempt_id', '=', f.intent.attemptId)
+          .executeTakeFirstOrThrow();
+        expect(payment.captured_at).toEqual(clock.now());
+        const inbox = await db
+          .selectFrom('verified_card_inbox')
+          .select('source')
+          .where('event_ref', '=', `attempt:${f.intent.attemptId}:capture`)
+          .executeTakeFirstOrThrow();
+        expect(inbox.source).toBe('OPERATION');
+      }
+    },
+  );
+  it.each([true, false])(
+    'resolves the saved adapter version after restart (available=%s)',
+    async (available) => {
+      const f = await fixture();
+      f.intent.binding = { ...binding, readerId: systemIdGen.next() };
+      await attempts.reserve(location, f.intent, f.context);
+      const time = fakeClock(clock.now());
+      const journal = new PaymentOperationStore(db, time, systemIdGen);
+      const key = `${f.intent.attemptId}:CREATE:1`;
+      const operation = await journal.prepare(location, {
+        attemptId: f.intent.attemptId,
+        kind: 'CREATE',
+        key,
+        adapterVersion: 'old-v1',
+      });
+      await journal.claim(location, operation.id);
+      time.advanceSeconds(61);
+      const provider: PaymentOperationTransport = {
+        execute: vi.fn<PaymentOperationTransport['execute']>(() =>
+          Promise.resolve({
+            kind: 'INTENT',
+            reference: 'old-adapter-result',
+            state: 'PENDING',
+            receivedCents: 0,
+          }),
+        ),
+        observeIntent: () =>
+          Promise.resolve({
+            kind: 'INTENT',
+            reference: 'old-adapter-result',
+            state: 'CANCELLED',
+            receivedCents: 0,
+          }),
+        observeReader: () =>
+          Promise.resolve({
+            kind: 'READER',
+            reference: 'old-adapter-result',
+            action: 'IDLE',
+            failure: null,
+          }),
+      };
+      const resolver = vi.fn((_binding: ProviderBinding, version?: string) =>
+        version === 'old-v1'
+          ? available
+            ? { adapterVersion: 'old-v1', transport: provider }
+            : null
+          : { adapterVersion: 'new-v2', transport: provider },
+      );
+      const gateway = new PaymentCheckoutGateway(db, time, systemIdGen, resolver);
+      expect(await gateway.advance(location, f.intent.attemptId)).toMatchObject({
+        state: available ? 'CANCELLED' : 'CONFIGURATION_REQUIRED',
+      });
+      expect(resolver).toHaveBeenCalledWith(f.intent.binding, 'old-v1');
+      expect(vi.mocked(provider).execute.mock.calls).toHaveLength(available ? 1 : 0);
+      if (available)
+        expect(vi.mocked(provider).execute.mock.calls[0]?.[0]).toMatchObject({
+          key,
+          adapterVersion: 'old-v1',
+        });
+    },
+  );
+  it('retains one canonical capture observation time despite duplicate and delayed polls', async () => {
+    const f = await fixture();
+    await attempts.reserve(location, f.intent, f.context);
+    await attempts.bindReference(location, f.intent.attemptId, binding, 'observed-capture');
+    const time = fakeClock('2026-11-09T00:00:00Z');
+    const recovery = new CheckoutRecoveryStore(db, time, systemIdGen);
+    const proof = {
+      kind: 'INTENT',
+      reference: 'observed-capture',
+      state: 'CAPTURED',
+      receivedCents: f.intent.baseCents,
+    };
+    const first = await recovery.observe(location, f.intent.attemptId, 'poll-first', proof);
+    time.advanceMinutes(10);
+    expect(await recovery.observe(location, f.intent.attemptId, 'poll-first', proof)).toEqual(
+      first,
+    );
+    await recovery.observe(location, f.intent.attemptId, 'poll-later', proof);
+    await expect(
+      attempts.releaseCancelled(location, f.intent.attemptId, {
+        binding,
+        reference: 'observed-capture',
+        state: 'CANCELLED',
+      }),
+    ).rejects.toThrow(/capture observation/);
+    expect((await recovery.firstCapture(location, f.intent.attemptId))?.id).toBe(first.id);
+    await expect(
+      recovery.observe(location, f.intent.attemptId, 'poll-first', {
+        ...proof,
+        state: 'CANCELLED',
+        receivedCents: 0,
+      }),
+    ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
+    await expect(
+      recovery.observe(location, f.intent.attemptId, 'wrong', { ...proof, reference: 'wrong' }),
+    ).rejects.toMatchObject({ kind: 'RESPONSE_MISMATCH' });
+    const applied = await recovery.applyCapture(location, f.intent.attemptId);
+    expect(applied).toMatchObject({ state: 'APPLIED' });
+    time.advanceMinutes(10);
+    expect(await recovery.applyCapture(location, f.intent.attemptId)).toEqual(applied);
+    expect(
+      await db
+        .selectFrom('payments')
+        .selectAll()
+        .where('order_id', '=', f.intent.orderId)
+        .execute(),
+    ).toHaveLength(1);
+  });
+  it('persists cancellation requests and prevents releasing a reader with an unknown cancel action', async () => {
+    const f = await fixture();
+    f.intent.binding = { ...binding, readerId: systemIdGen.next() };
+    await attempts.reserve(location, f.intent, f.context);
+    const recovery = new CheckoutRecoveryStore(db, clock, systemIdGen);
+    await recovery.acquireReader(location, f.intent.attemptId);
+    await attempts.bindReference(
+      location,
+      f.intent.attemptId,
+      f.intent.binding,
+      'cancel-reader-unknown',
+    );
+    await recovery.requestCancel(location, f.intent.attemptId, f.context);
+    await recovery.requestCancel(location, f.intent.attemptId, f.context);
+    expect(await recovery.cancelRequested(location, f.intent.attemptId)).toBe(true);
+    await expect(
+      recovery.requestCancel(location, f.intent.attemptId, { ...f.context, canCollect: false }),
+    ).rejects.toMatchObject({ kind: 'FORBIDDEN' });
+    const journal = new PaymentOperationStore(db, clock, systemIdGen);
+    const operation = await journal.prepare(location, {
+      attemptId: f.intent.attemptId,
+      kind: 'CANCEL_READER',
+      key: systemIdGen.next(),
+      adapterVersion: 'stripe-v1',
+    });
+    const send = await journal.claim(location, operation.id);
+    if (send.state !== 'SEND') throw new Error('Missing send');
+    await attempts.releaseCancelled(location, f.intent.attemptId, {
+      binding: f.intent.binding,
+      reference: 'cancel-reader-unknown',
+      state: 'CANCELLED',
+    });
+    const idle = await recovery.observe(location, f.intent.attemptId, 'idle-after-unknown', {
+      kind: 'READER',
+      reference: 'cancel-reader-unknown',
+      action: 'IDLE',
+      failure: null,
+    });
+    expect(await recovery.releaseReader(location, f.intent.attemptId, idle.id)).toBe(false);
+    await journal.complete(location, operation.id, send.sendId, {
+      kind: 'READER',
+      reference: 'cancel-reader-unknown',
+      action: 'IDLE',
+      failure: null,
+    });
+    expect(await recovery.releaseReader(location, f.intent.attemptId, idle.id)).toBe(true);
   });
   it('persists exact operation identity and prevents replacement CREATE keys across reconnects', async () => {
     const f = await fixture();

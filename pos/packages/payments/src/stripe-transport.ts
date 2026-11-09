@@ -229,4 +229,25 @@ export class StripeSandboxTransport {
       throw stripeFailure(error);
     }
   }
+  /** Fetch after terminal reconciliation; idle is evidence for the same saved reader. */
+  async observeReader(raw: PaymentOperationCommand): Promise<PaymentOperationResult> {
+    try {
+      const { command, request } = this.saved(raw);
+      if (!command.reference) throw new StripeBoundaryError('INVALID_INPUT');
+      const reader = decodeStripeReader(
+        await this.client.terminal.readers.retrieve(this.binding.readerId),
+        this.context(request, command.reference),
+      );
+      if (reader.other || reader.readerUnavailable)
+        throw new StripeBoundaryError('OUTCOME_UNKNOWN');
+      return {
+        kind: 'READER',
+        reference: command.reference,
+        action: reader.waiting ? 'WAITING' : 'IDLE',
+        failure: reader.declined ? 'DECLINED' : null,
+      };
+    } catch (error) {
+      throw stripeFailure(error);
+    }
+  }
 }

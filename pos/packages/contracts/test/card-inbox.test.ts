@@ -19,6 +19,9 @@ const observation = {
 };
 it('keeps only strict normalized captured facts with an explicit provider identity and local actor', () => {
   expect(VerifiedCardObservationSchema.parse(observation)).toEqual(observation);
+  expect(
+    VerifiedCardObservationSchema.parse({ ...observation, source: 'OPERATION' }),
+  ).toMatchObject({ source: 'OPERATION' });
   for (const bad of [
     { ...observation, source: 'BROWSER' },
     { ...observation, eventRef: '' },

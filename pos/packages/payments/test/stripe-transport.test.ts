@@ -239,6 +239,21 @@ describe('saved Stripe sandbox operations', () => {
     expect(api.terminal.readers.retrieve).not.toHaveBeenCalled();
     expect(api.paymentIntents.capture).not.toHaveBeenCalled();
   });
+  it('requires reachable idle reader evidence and refuses another active payment during cleanup', async () => {
+    const saved = (await import('@cassidys/contracts')).PaymentOperationCommandSchema.parse(
+      command('CAPTURE'),
+    );
+    expect(await transport().observeReader(saved)).toMatchObject({
+      kind: 'READER',
+      reference: 'pi_fixture',
+      action: 'IDLE',
+    });
+    api.terminal.readers.retrieve.mockResolvedValueOnce({ ...reader(), status: 'offline' });
+    await expect(transport().observeReader(saved)).rejects.toThrow('OUTCOME_UNKNOWN');
+    api.terminal.readers.retrieve.mockResolvedValueOnce(reader('pi_other'));
+    await expect(transport().observeReader(saved)).rejects.toThrow('OUTCOME_UNKNOWN');
+    expect(api.paymentIntents.retrieve).not.toHaveBeenCalled();
+  });
   it('never sends capture from a pending intent or process from an authorized intent', async () => {
     await expect(transport().execute(command('CAPTURE'), validity)).rejects.toThrow(
       'OUTCOME_UNKNOWN',

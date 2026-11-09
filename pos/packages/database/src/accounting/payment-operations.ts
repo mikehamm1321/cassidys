@@ -183,7 +183,12 @@ export class PaymentOperationStore {
         .select('state')
         .where('id', '=', op.attempt_id)
         .executeTakeFirstOrThrow();
-      if (attempt.state !== 'RESERVED') return { state: 'RECONCILE' };
+      if (attempt.state !== 'RESERVED') {
+        const retry = await sql<{
+          allowed: boolean;
+        }>`SELECT checkout_terminal_reader_retry(${id}) AS allowed`.execute(trx);
+        if (!retry.rows[0]?.allowed) return { state: 'RECONCILE' };
+      }
       const now = this.clock.now();
       // One-hour operational margin inside Stripe's 24-hour maximum; never extend on retries.
       const retryBefore = last?.retry_before ?? new Date(now.getTime() + 23 * 60 * 60 * 1000);

@@ -8,7 +8,7 @@ import {
 /** INTERNAL: authenticated adapter output, never a browser/webhook request body. */
 export const VerifiedCardObservationSchema = z
   .object({
-    source: z.enum(['WEBHOOK', 'POLL']),
+    source: z.enum(['WEBHOOK', 'POLL', 'OPERATION']),
     eventRef: z.string().trim().min(1).max(255),
     capture: ConfirmedCardCaptureSchema.extend({ providerScope: PaymentProviderScopeSchema }),
     actor: z.object({ employeeId: z.uuid(), deviceId: z.uuid() }).strict(),

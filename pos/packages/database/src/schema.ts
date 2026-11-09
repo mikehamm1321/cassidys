@@ -425,6 +425,33 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  checkout_observations: {
+    id: string;
+    location_id: string;
+    attempt_id: string;
+    attempt_version: number;
+    ordinal: number;
+    observation_key: string;
+    result: JsonColumn;
+    recorded_at: Timestamp;
+  };
+  checkout_reader_claims: {
+    attempt_id: string;
+    location_id: string;
+    provider_name: string;
+    provider_environment: 'TEST' | 'LIVE';
+    provider_account_id: string;
+    reader_id: string;
+    acquired_at: Timestamp;
+    release_observation_id: string | null;
+  };
+  checkout_cancel_requests: {
+    attempt_id: string;
+    location_id: string;
+    request_key: string;
+    actor: JsonColumn;
+    recorded_at: Timestamp;
+  };
   payment_operation_blocks: {
     operation_id: string;
     reason: 'EXPIRED' | 'CLOCK_REGRESSION';
@@ -489,7 +516,7 @@ export interface Database {
     provider_name: string;
     provider_environment: 'TEST' | 'LIVE';
     provider_account_id: string;
-    source: 'WEBHOOK' | 'POLL';
+    source: 'WEBHOOK' | 'POLL' | 'OPERATION';
     event_ref: string;
     observation_hash: string;
     observation: JsonColumn;
