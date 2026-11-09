@@ -26,6 +26,8 @@ try {
   result = spawnSync('npx', ['vitest', 'run', testFile, '-t', pattern], {
     cwd: dir,
     encoding: 'utf8',
+    // A killed mutant can print megabytes of diff; keep the summary line reachable.
+    maxBuffer: 256 * 1024 * 1024,
     shell: process.platform === 'win32',
   });
 } finally {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import { AiMenuSchemaSchema } from '@cassidys/contracts';
 import { fakeClock, placeholderMenu, SequenceIdGen } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
@@ -39,6 +40,62 @@ describe('GET /v1/menu and POST /v1/orders/quote (M2-T15)', () => {
     expect(body.version).toBe(1);
     expect(body.document.status).toBe('placeholder');
     expect(body.document.items.length).toBeGreaterThan(10);
+  });
+
+  it('serves the AI phone menu schema with its own ETag and answers 304 while unchanged (M7-T01)', async () => {
+    const res = await app.inject({ method: 'GET', url: '/v1/integrations/ai/menu-schema' });
+    expect(res.statusCode).toBe(200);
+    const etag = res.headers.etag;
+    expect(etag).toBe(`"ai-menu-v1-${MENU_ID}-${'0'.repeat(64)}"`);
+    const schema = AiMenuSchemaSchema.parse(res.json());
+    expect(schema).toMatchObject({
+      schemaVersion: 'ai-menu/v1',
+      locationId: LOCATION,
+      menuVersionId: MENU_ID,
+      version: 1,
+      menuStatus: 'placeholder',
+    });
+    expect(schema.items.length).toBeGreaterThan(10);
+    // No staff or device token needed: published data only, like /v1/menu.
+    const again = await app.inject({
+      method: 'GET',
+      url: '/v1/integrations/ai/menu-schema',
+      headers: { 'if-none-match': String(etag) },
+    });
+    expect(again.statusCode).toBe(304);
+    expect(again.body).toBe('');
+    // Weak tags and lists (as proxies send them) and * match too; another tag does not.
+    for (const header of [`W/${String(etag)}`, `"other", ${String(etag)}`, '*']) {
+      const res304 = await app.inject({
+        method: 'GET',
+        url: '/v1/integrations/ai/menu-schema',
+        headers: { 'if-none-match': header },
+      });
+      expect(res304.statusCode).toBe(304);
+    }
+    const other = await app.inject({
+      method: 'GET',
+      url: '/v1/integrations/ai/menu-schema',
+      headers: { 'if-none-match': '"ai-menu-v1-old"' },
+    });
+    expect(other.statusCode).toBe(200);
+  });
+
+  it('answers 503 for the AI menu schema before any menu is published', async () => {
+    const empty = buildApp({
+      config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: LOCATION }),
+      clock: fakeClock('2026-11-07T19:00:00.000Z'),
+      idGen: new SequenceIdGen(),
+      menuSource: new MemoryMenuSource(),
+    });
+    await empty.ready();
+    try {
+      const res = await empty.inject({ method: 'GET', url: '/v1/integrations/ai/menu-schema' });
+      expect(res.statusCode).toBe(503);
+      expect(res.json<{ error: { code: string } }>().error.code).toBe('MENU_NOT_PUBLISHED');
+    } finally {
+      await empty.close();
+    }
   });
 
   it('prices a cart with the engine and reports which menu version was used', async () => {

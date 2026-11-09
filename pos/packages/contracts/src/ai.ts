@@ -1,0 +1,110 @@
+import { z } from 'zod';
+import {
+  ItemKindSchema,
+  ModifierActionSchema,
+  PortionSchema,
+  SectionStyleSchema,
+  TierSchema,
+} from './menu';
+
+/**
+ * The menu as the AI phone agent reads it (M7-T01, BLUEPRINT §11.2
+ * `GET /v1/integrations/ai/menu-schema`). Derived from the published menu for the
+ * AI_PHONE channel: names, aliases, sizes, options with their allowed actions and
+ * portions, choice rules and availability. Prices are for reading back to a caller
+ * only; the hub prices every order (ADR-0004), so the agent quotes through the hub.
+ * Cache it with the ETag the response carries.
+ */
+export const AI_MENU_SCHEMA_VERSION = 'ai-menu/v1' as const;
+
+const Id = z.string().min(1);
+
+export const AiMenuOptionSchema = z
+  .object({
+    id: Id,
+    name: z.string().min(1),
+    /** Spoken alternatives (M7-T02 fills these from the admin alias table). */
+    aliases: z.array(z.string().min(1)),
+    available: z.boolean(),
+    /** Size ids of this item the option is offered on; omitted = every size. */
+    sizeIds: z.array(Id).optional(),
+    /** What a caller may ask for with this option on this item. */
+    actions: z.array(ModifierActionSchema),
+    /** Parts of a whole (unsplit) pizza it may go on; ["WHOLE"] when it cannot be split. */
+    portions: z.array(PortionSchema),
+    /** Substitution tier: a swap may be refused for a higher tier (policy). */
+    tier: TierSchema,
+    /** With SUBSTITUTE: the included options it may replace (send one as replacesModifierId). */
+    replacesOptionIds: z.array(Id).optional(),
+    /** Price for each size id, for reading back only. */
+    priceCentsBySize: z.record(Id, z.number().int().min(0)),
+  })
+  .strict();
+
+export const AiMenuChoiceSchema = z
+  .object({
+    id: Id,
+    name: z.string().min(1),
+    /** The caller must end up with at least this many (defaults count when nothing is chosen). */
+    minSelect: z.number().int().min(0),
+    /** Most options that may be added (removals do not count); null = no maximum. */
+    maxSelect: z.number().int().min(1).nullable(),
+    /** Options that come with the item; choosing any option in the group replaces them. */
+    defaultOptionIds: z.array(Id),
+    /** True for toppings: options may go on part of the pizza or inside a split section. */
+    toppings: z.boolean(),
+    options: z.array(AiMenuOptionSchema),
+  })
+  .strict();
+
+export const AiMenuSizeSchema = z
+  .object({
+    id: Id,
+    /** Shared size key: every section of a split pizza must come in the same size key. */
+    sizeKey: Id,
+    name: z.string().min(1),
+    priceCents: z.number().int().min(0),
+    /** False for sizes sold whole only (no halves). */
+    splittable: z.boolean(),
+  })
+  .strict();
+
+export const AiMenuItemSchema = z
+  .object({
+    id: Id,
+    name: z.string().min(1),
+    aliases: z.array(z.string().min(1)),
+    category: z.string().min(1),
+    kind: ItemKindSchema,
+    description: z.string().optional(),
+    /** False = out of stock right now (86'd): tell the caller, do not order it. */
+    available: z.boolean(),
+    sizes: z.array(AiMenuSizeSchema).min(1),
+    choices: z.array(AiMenuChoiceSchema),
+    /** Specialty pizzas: option ids already on it (removing one gives no credit). */
+    includedOptionIds: z.array(Id),
+  })
+  .strict();
+
+export const AiMenuSchemaSchema = z
+  .object({
+    schemaVersion: z.literal(AI_MENU_SCHEMA_VERSION),
+    locationId: Id,
+    /** Pin carts and quotes to this menu version. */
+    menuVersionId: Id,
+    version: z.number().int().min(1),
+    publishedAt: z.iso.datetime({ offset: true }),
+    /** `placeholder` until the owner verified prices (M2-T17): never promise them as final. */
+    menuStatus: z.enum(['placeholder', 'verified']),
+    currency: z.literal('USD'),
+    /** How a pizza may be split and the sections of each style (ADR-0011). */
+    sectionStyles: z.partialRecord(SectionStyleSchema, z.array(PortionSchema)),
+    items: z.array(AiMenuItemSchema),
+    /** Plain rules the agent must follow, in the order given. */
+    rules: z.array(z.string().min(1)),
+  })
+  .strict();
+
+export type AiMenuSchema = z.infer<typeof AiMenuSchemaSchema>;
+export type AiMenuItem = z.infer<typeof AiMenuItemSchema>;
+export type AiMenuOption = z.infer<typeof AiMenuOptionSchema>;

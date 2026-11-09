@@ -1,0 +1,171 @@
+import {
+  AI_MENU_SCHEMA_VERSION,
+  SECTION_PORTIONS,
+  type AiMenuItem,
+  type AiMenuSchema,
+  type MenuDocument,
+  type MenuModifier,
+  type MenuModifierGroup,
+  type ModifierAction,
+  type Portion,
+  type SectionStyle,
+} from '@cassidys/contracts';
+import { tierRank } from './engine/validate';
+
+export interface PublishedMenuMeta {
+  menuVersionId: string;
+  version: number;
+  publishedAt: string;
+}
+
+const CHANNEL = 'AI_PHONE';
+
+/** Plain code-unit order: the same on every machine (localeCompare depends on ICU). */
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The published menu as the AI phone agent reads it (M7-T01). Pure and deterministic.
+ * Actions and portions mirror what the hub's validator accepts (engine/validate.ts):
+ * a single selection the schema offers never makes the hub refuse the line. Items for
+ * other channels and inactive items, categories and options are left out; out-of-stock
+ * ones stay in with `available: false` so the agent can say so.
+ */
+export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenuSchema {
+  const categories = new Map(menu.categories.filter((c) => c.active).map((c) => [c.id, c]));
+  const groups = new Map(menu.modifierGroups.map((g) => [g.id, g]));
+  const modifiers = new Map(menu.modifiers.filter((m) => m.active).map((m) => [m.id, m]));
+  const { policies } = menu;
+
+  const items: AiMenuItem[] = menu.items
+    .filter(
+      (item) =>
+        item.active &&
+        categories.has(item.categoryId) &&
+        (item.channels === undefined || item.channels.includes(CHANNEL)),
+    )
+    .sort(
+      (a, b) =>
+        (categories.get(a.categoryId)?.sortOrder ?? 0) -
+          (categories.get(b.categoryId)?.sortOrder ?? 0) ||
+        a.sortOrder - b.sortOrder ||
+        byText(a.name, b.name) ||
+        byText(a.id, b.id),
+    )
+    .map((item) => {
+      const variants = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
+      const included = (item.recipe?.includedModifierIds ?? []).filter((id) => modifiers.has(id));
+      const choices = item.modifierGroupIds
+        .map((id) => groups.get(id))
+        .filter((g): g is MenuModifierGroup => g !== undefined)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((group) => ({
+          id: group.id,
+          name: group.name,
+          minSelect: group.minSelect,
+          maxSelect: group.maxSelect,
+          defaultOptionIds: group.defaultModifierIds.filter((id) => modifiers.has(id)),
+          toppings: group.portionable,
+          options: group.modifierIds
+            .map((id) => modifiers.get(id))
+            .filter((m): m is MenuModifier => m !== undefined)
+            .map((modifier) => {
+              const sizes = variants.filter(
+                (v) => modifier.sizeKeys === undefined || modifier.sizeKeys.includes(v.sizeKey),
+              );
+              const actions: ModifierAction[] = ['ADD', 'LIGHT', 'ON_SIDE'];
+              if (modifier.allowsExtra) actions.push('EXTRA', 'DOUBLE');
+              // A default may be removed only while the group keeps its minimum without it;
+              // a specialty pizza's included topping may always be removed.
+              const isDefault = group.defaultModifierIds.includes(modifier.id);
+              if (
+                included.includes(modifier.id) ||
+                (isDefault && group.defaultModifierIds.length - 1 >= group.minSelect)
+              )
+                actions.push('REMOVE');
+              // Substitutions swap one of the pizza's included toppings for this one.
+              const replaces =
+                group.portionable && !included.includes(modifier.id)
+                  ? included.filter((id) => {
+                      const old = modifiers.get(id);
+                      return (
+                        old !== undefined &&
+                        (policies.substitutionHigherTier !== 'NOT_ALLOWED' ||
+                          tierRank(modifier.tier) <= tierRank(old.tier))
+                      );
+                    })
+                  : [];
+              if (replaces.length > 0) actions.push('SUBSTITUTE');
+              const portions: Portion[] =
+                group.portionable && modifier.allowsPortions
+                  ? ['WHOLE', ...policies.portionModes.filter((p) => p !== 'WHOLE')]
+                  : ['WHOLE'];
+              return {
+                id: modifier.id,
+                name: modifier.name,
+                aliases: [],
+                available: modifier.available,
+                ...(modifier.sizeKeys === undefined ? {} : { sizeIds: sizes.map((v) => v.id) }),
+                actions,
+                portions,
+                tier: modifier.tier,
+                ...(replaces.length > 0 ? { replacesOptionIds: replaces } : {}),
+                priceCentsBySize: Object.fromEntries(
+                  sizes.map((v) => [
+                    v.id,
+                    modifier.pricesBySize[v.sizeKey] ?? modifier.defaultPriceCents,
+                  ]),
+                ),
+              };
+            }),
+        }));
+      return {
+        id: item.id,
+        name: item.name,
+        aliases: [],
+        category: categories.get(item.categoryId)?.name ?? item.categoryId,
+        kind: item.kind,
+        ...(item.description === undefined ? {} : { description: item.description }),
+        available: item.available,
+        sizes: variants.map((v) => ({
+          id: v.id,
+          sizeKey: v.sizeKey,
+          name: v.name,
+          priceCents: v.priceCents,
+          splittable: item.kind === 'PIZZA' && v.allowsSections,
+        })),
+        choices,
+        includedOptionIds: included,
+      };
+    });
+
+  const styles = policies.sectionStyles;
+  const sectionStyles = Object.fromEntries(
+    styles.map((style) => [style, [...SECTION_PORTIONS[style]]]),
+  ) as Partial<Record<SectionStyle, Portion[]>>;
+
+  const rules = [
+    'The hub prices every order. Prices here are for reading back only; get the total from the hub quote before confirming with the caller.',
+    'Never order an item or option with available false; tell the caller it is out right now.',
+    'The hub refuses orders while the store is closed; tell the caller instead of retrying.',
+    'Each choice needs at least minSelect options; when the caller picks none, the default options count. Choosing any option in a choice replaces its defaults.',
+    'maxSelect limits the options added to one choice; removals do not count.',
+    'REMOVE only the options that list it. SUBSTITUTE swaps an included topping for this option on the whole pizza: send the replaced option as replacesModifierId, one of replacesOptionIds.',
+    `To split a pizza, use one style per pizza (${styles.map((s) => s.toLowerCase()).join(', ')}) and only sizes with splittable true. Every section's pizza must come in the same sizeKey; inside a section, toppings take portion WHOLE, and only choices with toppings true may go in a section.`,
+    'Never ask for or repeat card numbers. Card payments happen on the shop reader or a hosted payment link.',
+  ];
+  if (menu.status === 'placeholder')
+    rules.push('This menu is a placeholder: prices are not final, so do not promise them.');
+
+  return {
+    schemaVersion: AI_MENU_SCHEMA_VERSION,
+    locationId: menu.locationId,
+    menuVersionId: meta.menuVersionId,
+    version: meta.version,
+    publishedAt: meta.publishedAt,
+    menuStatus: menu.status,
+    currency: 'USD',
+    sectionStyles,
+    items,
+    rules,
+  };
+}
