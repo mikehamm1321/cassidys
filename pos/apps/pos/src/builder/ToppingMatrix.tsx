@@ -112,7 +112,7 @@ export function ToppingMatrix({
   );
 }
 
-interface ToppingTileProps {
+export interface ToppingTileProps {
   modifier: MenuModifier;
   sizeKey: string;
   scope: Portion;
@@ -120,9 +120,16 @@ interface ToppingTileProps {
   selection: ToppingSelection | undefined;
   onTap: (modifierId: string) => void;
   onMore: (modifierId: string) => void;
+  /**
+   * The SP-1 grid (POS_LAYOUT.md): no "…" button beside the tile (it would not fit a
+   * seven-column grid at touch size). A long press still opens the choices; in `extra`
+   * mode a tap does ("More for Pepperoni").
+   */
+  compact?: boolean;
+  extra?: boolean;
 }
 
-function ToppingTile({
+export function ToppingTile({
   modifier,
   sizeKey,
   scope,
@@ -130,6 +137,8 @@ function ToppingTile({
   selection,
   onTap,
   onMore,
+  compact = false,
+  extra = false,
 }: ToppingTileProps) {
   const longPress = useLongPress(() => {
     onMore(modifier.id);
@@ -145,22 +154,25 @@ function ToppingTile({
         badge={shown.badge}
         badgeTone={selection?.action === 'REMOVE' ? 'danger' : 'accent'}
         selected={shown.selected}
-        aria-label={shown.spoken}
+        aria-label={extra ? `More for ${modifier.name}` : shown.spoken}
         onPress={() => {
           if (longPress.consume()) return;
-          onTap(modifier.id);
+          if (extra) onMore(modifier.id);
+          else onTap(modifier.id);
         }}
       />
-      <button
-        type="button"
-        className="pb-more ui-target"
-        aria-label={`More for ${modifier.name}`}
-        onClick={() => {
-          onMore(modifier.id);
-        }}
-      >
-        <span aria-hidden="true">…</span>
-      </button>
+      {!compact && (
+        <button
+          type="button"
+          className="pb-more ui-target"
+          aria-label={`More for ${modifier.name}`}
+          onClick={() => {
+            onMore(modifier.id);
+          }}
+        >
+          <span aria-hidden="true">…</span>
+        </button>
+      )}
     </div>
   );
 }

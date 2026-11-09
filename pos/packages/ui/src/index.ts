@@ -26,6 +26,8 @@ export type { ButtonProps, ButtonSize, ButtonVariant } from './button/Button';
 
 export { Tile, TileGrid } from './tile/Tile';
 export type { BadgeTone, TileGridProps, TileProps } from './tile/Tile';
+export { PagedGrid, pageLayout } from './tile/PagedGrid';
+export type { PagedGridProps, PageSlice } from './tile/PagedGrid';
 
 export { PinPad } from './pinpad/PinPad';
 export type { PinPadProps } from './pinpad/PinPad';

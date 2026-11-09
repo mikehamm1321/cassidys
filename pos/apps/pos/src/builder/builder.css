@@ -334,3 +334,157 @@
   width: 26px;
   height: 26px;
 }
+
+/*
+ * SP-1 pizza screen (owner photos, 2026-11-09): sizes, then specialties, then ingredients,
+ * each a fixed grid that pages instead of scrolling, and the action corner at the bottom.
+ * Everything fits at 1024 x 768.
+ */
+.pb-sp1 {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.pb-sp1 .pb-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ui-space-md);
+  min-height: 0;
+  flex: 0 0 auto;
+}
+.pb-sp1 .pb-title {
+  margin: 0;
+  font-size: var(--ui-text-lg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pb-title-qty {
+  color: var(--ui-accent);
+}
+.pb-notice-line {
+  margin: 0;
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text-muted);
+}
+.pb-notice-ok {
+  margin-left: var(--ui-space-sm);
+  min-height: 32px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-sm, 6px);
+  background: var(--ui-surface-raised);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pb-band-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  flex: 0 0 auto;
+}
+.pb-band-grow {
+  flex: 1 1 0;
+}
+.pb-band-title {
+  margin: 0;
+  font-size: var(--ui-text-sm);
+  font-weight: 700;
+  color: var(--ui-accent);
+  line-height: 1.2;
+}
+.pb-band-row {
+  height: 64px;
+  flex: 0 0 64px;
+}
+.pb-band-ingredients {
+  flex: 1 1 0;
+  min-height: 150px;
+}
+.pb-band-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 2px dashed var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+/* Tiles in the SP-1 grids: centred, compact type so names fit seven across. */
+.pb-sp1 .pb-band .ui-tile {
+  min-height: 0;
+  padding: 4px 6px;
+  align-items: center;
+  text-align: center;
+  font-size: 15px;
+  gap: 2px;
+}
+.pb-sp1 .pb-band .ui-tile-label {
+  overflow-wrap: normal;
+  hyphens: auto;
+}
+.pb-sp1 .pb-band .ui-tile-detail {
+  font-size: 12px;
+}
+.pb-sp1 .pb-band .ui-tile-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.pb-sp1 .pb-band .ui-tile-badged .ui-tile-label {
+  padding-right: 0;
+}
+.pb-sp1 .pb-band .ui-tile-badge {
+  font-size: 11px;
+}
+.pb-sp1 .pb-topping,
+.pb-sp1 .pb-topping > .ui-tile {
+  height: 100%;
+  min-height: 0;
+}
+/* The corner: eight buttons in one row, touch-sized, the primary at the end. */
+.pb-sp1 .pb-corner {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 6px;
+  flex: 0 0 auto;
+}
+.pb-sp1 .pb-corner .ui-button {
+  min-width: 0;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.pb-mode-on {
+  background: var(--ui-selected) !important;
+  border-color: var(--ui-selected) !important;
+  color: var(--ui-selected-text) !important;
+}
+.pb-sp1 .pb-note-open {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 72px;
+  z-index: 3;
+  padding: var(--ui-space-sm);
+  background: var(--ui-surface-raised);
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+.pb-sp1 {
+  position: relative;
+}
+/* Sizes in the one SP-1 row: name and price only; the pan is in the name. The size
+   pictures stay on the full-screen builder, where there is room for them. */
+.pb-sp1 .pb-band-sizes .ui-tile-icon {
+  display: none;
+}
+.pb-sp1 .pb-band-sizes .ui-paged-arrow .ui-tile-icon {
+  display: inline-flex;
+}

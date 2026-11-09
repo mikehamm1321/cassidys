@@ -76,7 +76,9 @@ async function signIn(page: Page, c: Cashier): Promise<void> {
 }
 
 async function discard(page: Page): Promise<void> {
-  await ticket(page)
+  // SP-1 layout: the order's buttons sit in the action corner, not under the ticket.
+  await page
+    .getByRole('group', { name: 'Order actions' })
     .getByRole('button', { name: /^Discard/ })
     .click();
   const confirm = page.getByRole('dialog', { name: 'Discard this order?' });
@@ -98,10 +100,30 @@ function size(page: Page, name: string): Locator {
 const tap = (scope: Locator | Page, name: RegExp) =>
   scope.getByRole('button', { name }).first().click();
 
+/** The pizza's own buttons in the action corner: Cancel, Minus, Extra, Split, Note, −, +, Next. */
+const pizzaActions = (page: Page) => builder(page).getByRole('group', { name: 'Pizza actions' });
+
+/** An ingredient, turning the grid's pages (More) until it shows, as a cashier would. */
+async function tapPaged(
+  page: Page,
+  bandName: 'Ingredients' | 'Specialties',
+  name: RegExp,
+): Promise<void> {
+  const band = builder(page).getByRole('region', { name: bandName });
+  const more = new RegExp(`^More ${bandName.toLowerCase()}`);
+  for (let turn = 0; turn < 6; turn += 1) {
+    const button = band.getByRole('button', { name }).first();
+    if ((await button.count()) > 0) return button.click();
+    await band.getByRole('button', { name: more }).click();
+  }
+  throw new Error(`no ${String(name)} on any page of ${bandName}`);
+}
+const tapIngredient = (page: Page, name: RegExp) => tapPaged(page, 'Ingredients', name);
+
 async function done(page: Page): Promise<void> {
-  const button = page.getByRole('button', { name: /^Done/ });
+  const button = pizzaActions(page).getByRole('button', { name: /^Next/ });
   await eventually(async () => {
-    if (!(await button.isEnabled())) throw new Error('Done is not enabled');
+    if (!(await button.isEnabled())) throw new Error('Next is not enabled');
   });
   await button.click();
   await eventually(async () => {
@@ -137,10 +159,12 @@ const pizzaFlow: Scenario = {
     await page.getByRole('button', { name: 'Start a pickup order: Pizza' }).click();
     await size(page, 'Large').click();
     await tap(builder(page).getByRole('region', { name: 'Specialties' }), /^Combination/);
-    await tap(builder(page).getByRole('region', { name: 'Toppings' }), /^Ham\b/);
+    await tap(builder(page).getByRole('region', { name: 'Ingredients' }), /^Ham\b/);
     await expectRows(page, [/^1 × Large Combination .*Ham.*\$37\.39$/]);
     // Two of them: the line shows the line total, and the subtotal agrees.
-    await page.locator('.pb-bar').getByRole('button', { name: 'More', exact: true }).click();
+    await pizzaActions(page)
+      .getByRole('button', { name: /^One more/ })
+      .click();
     await expectRows(page, [/^2 × Large Combination .*Ham.*\$74\.78$/]);
     await done(page);
     await expectRows(page, [/^2 × Large Combination .*Ham.*\$74\.78$/]);
@@ -159,10 +183,14 @@ const halves: Scenario = {
     await signIn(page, c);
     await page.getByRole('button', { name: 'Start a pickup order: Pizza' }).click();
     await size(page, 'Medium').click();
+    // As SP-1: Split, then how to split it.
+    await pizzaActions(page)
+      .getByRole('button', { name: /^Split/ })
+      .click();
     await tap(builder(page), /^Halves$/);
     await tap(builder(page), /^Left half/);
-    await tap(builder(page), /^Hawaiian/);
-    await tap(builder(page).getByRole('region', { name: 'Toppings' }), /^Pepperoni\b/);
+    await tapPaged(page, 'Specialties', /^Hawaiian/);
+    await tap(builder(page).getByRole('region', { name: 'Ingredients' }), /^Pepperoni\b/);
     await tap(builder(page), /^Right half/);
     await tap(builder(page), /^Combination/);
     await expectRows(page, [
@@ -248,7 +276,11 @@ const kitchenWords: Scenario = {
     await page.getByRole('button', { name: 'Start a pickup order: Pizza' }).click();
     await size(page, 'Large').click();
     await tap(builder(page).getByRole('region', { name: 'Specialties' }), /^Combination/);
-    await tap(builder(page).getByRole('region', { name: 'Toppings' }), /^White Onion\b/);
+    await tapIngredient(page, /^White Onion\b/);
+    // As SP-1: Extra mode, then the topping, for light, extra, on the side or a half.
+    await pizzaActions(page)
+      .getByRole('button', { name: /^Extra/ })
+      .click();
     await builder(page).getByRole('button', { name: 'More for Pepperoni' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Extra', exact: true }).click();
     await done(page);
@@ -261,7 +293,7 @@ const kitchenWords: Scenario = {
 
     await page.getByRole('button', { name: 'Start a pickup order: Pizza' }).click();
     await tap(builder(page), /^Large Pan\b/);
-    await tap(builder(page).getByRole('region', { name: 'Toppings' }), /^Pepperoni\b/);
+    await tap(builder(page).getByRole('region', { name: 'Ingredients' }), /^Pepperoni\b/);
     await done(page);
     await expectRows(page, [/^1 × Large .*PAN.*Pepperoni/]);
     await discard(page);
@@ -355,7 +387,10 @@ const monkey: Scenario = {
       );
       const labels = found.map((b) => b.label.replace(/\s+/g, ' ').trim());
       const allowed = labels.flatMap((label, index) =>
-        label.startsWith('Sign out') ? [] : [index],
+        // A delivery order with no address is never priced, so the money check could not run.
+        label.startsWith('Sign out') || /^Delivery|delivery order|to delivery/i.test(label)
+          ? []
+          : [index],
       );
       if (allowed.length === 0) fail('no button to tap: the screen is stuck');
       // A cashier mostly taps the menu: three taps in four build the order, when it can.

@@ -26,6 +26,7 @@ export interface TileProps {
   onPress?: (() => void) | undefined;
   id?: string | undefined;
   'aria-label'?: string | undefined;
+  className?: string | undefined;
 }
 
 /** One cell of the order-screen grid: a real button with a selected state and a corner badge. */
@@ -43,6 +44,7 @@ export function Tile({
   onPress,
   id,
   'aria-label': ariaLabel,
+  className,
 }: TileProps) {
   const style = color === undefined ? undefined : ({ '--ui-tile-color': color } as CSSProperties);
   return (
@@ -58,6 +60,7 @@ export function Tile({
         color !== undefined && 'ui-tile-colored',
         badge !== undefined && 'ui-tile-badged',
         icon !== undefined && 'ui-tile-pictured',
+        className,
       )}
       style={style}
       aria-pressed={selected}

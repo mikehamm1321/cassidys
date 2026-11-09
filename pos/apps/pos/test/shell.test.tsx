@@ -798,13 +798,18 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     expect(groups.queryByRole('button', { name: /Specialty Pizzas/ })).toBeNull();
     const builder = await screen.findByRole('region', { name: 'Pizza builder' });
     expect(within(builder).getByRole('heading', { name: 'Pizza' })).toBeTruthy();
-    expect(within(builder).queryByRole('region', { name: 'Specialties' })).toBeNull();
+    // The bands keep their places from the start (owner photos, 2026-11-09); they fill once
+    // a size is chosen.
+    const specialties = within(builder).getByRole('region', { name: 'Specialties' });
+    expect(within(specialties).queryAllByRole('button')).toHaveLength(0);
+    expect(within(specialties).getByText('Choose a size first.')).toBeTruthy();
     fireEvent.click(sizeTile(builder, /^Large/));
     expect(
       await within(builder).findByRole('heading', { name: /Large Cheese Pizza/ }),
     ).toBeTruthy();
-    expect(within(builder).getByRole('region', { name: 'Specialties' })).toBeTruthy();
-    expect(within(builder).getByRole('region', { name: 'Toppings' })).toBeTruthy();
+    expect(within(specialties).getByRole('button', { name: /Combination/ })).toBeTruthy();
+    const ingredients = within(builder).getByRole('region', { name: 'Ingredients' });
+    expect(within(ingredients).getByRole('button', { name: /Pepperoni/ })).toBeTruthy();
     // The pan version of a size picks size and crust in one tap.
     fireEvent.click(within(builder).getByRole('button', { name: /^Large Pan/ }));
     expect(
@@ -853,14 +858,15 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     });
   });
 
-  it('lets another group take over while no size is chosen, and keeps a started pizza', async () => {
+  it('lets another group take over while no size is chosen, and keeps a pizza the hub would not price', async () => {
     await signIn();
     await press('F6');
     await screen.findByRole('button', { name: /Send to kitchen/ });
     const builder = await screen.findByRole('region', { name: 'Pizza builder' });
     fireEvent.click(sizeTile(builder, /^Large/));
     await within(builder).findByRole('heading', { name: /Large Cheese Pizza/ });
-    // A started pizza is never thrown away by a tab: finish or cancel it first.
+    // A pizza that cannot be added (here the hub refuses to price it) is never thrown away
+    // by a tab: finish or cancel it first.
     fireEvent.click(screen.getByRole('button', { name: /Appetizers/ }));
     expect(await screen.findByText('Finish this pizza first')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Pizza builder' })).toBeTruthy();
@@ -875,6 +881,64 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     });
     expect(screen.getByRole('button', { name: /Bread Sticks/ })).toBeTruthy();
   });
+  it('adds a finished pizza when another group is tapped, as SP-1 does', async () => {
+    // The hub is away: the pizza goes on unpriced, as Next would add it (M3-T13).
+    hub.on('POST', '/v1/orders/quote', { status: 0 });
+    hub.on('POST', `/v1/orders/${ORDER_ID}/revise`, {
+      status: 200,
+      body: draftSnapshot({ type: 'PICKUP' }, 2),
+    });
+    await signIn();
+    await press('F6');
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    const builder = await screen.findByRole('region', { name: 'Pizza builder' });
+    fireEvent.click(sizeTile(builder, /^Large/));
+    await within(builder).findByRole('heading', { name: /Large Cheese Pizza/ });
+    await waitFor(() => {
+      expect(within(builder).getByRole('button', { name: /^Next/ }).hasAttribute('disabled')).toBe(
+        false,
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Appetizers/ }));
+    expect(await screen.findByRole('button', { name: /Bread Sticks/ })).toBeTruthy();
+    await waitFor(() => {
+      expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/revise`)).toHaveLength(1);
+    });
+    const events = (
+      hub.callsTo('POST', `/v1/orders/${ORDER_ID}/revise`)[0]?.body as {
+        events: { type: string; line: { quantity: number } }[];
+      }
+    ).events;
+    expect(events.map((e) => e.type)).toEqual(['LineAdded']);
+    expect(events[0]?.line.quantity).toBe(1);
+    expect(screen.queryByText('Finish this pizza first')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Pizza builder' })).toBeNull();
+  });
+
+  it('keeps the order buttons in the corner beside the work area, not under the ticket', async () => {
+    await signIn();
+    await press('F6');
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    const ticket = screen.getByRole('complementary', { name: 'Ticket' });
+    expect(within(ticket).queryByRole('button', { name: /Send to kitchen/ })).toBeNull();
+    expect(within(ticket).queryByRole('button', { name: 'Discard' })).toBeNull();
+    const corner = screen.getByRole('group', { name: 'Order actions' });
+    expect(
+      within(corner)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual([expect.stringMatching(/^Discard/), expect.stringMatching(/^Send to kitchen/)]);
+    // The pizza's own buttons sit just above, the last of them Next.
+    const pizza = await screen.findByRole('group', { name: 'Pizza actions' });
+    expect(within(pizza).getAllByRole('button').at(-1)?.textContent).toMatch(/^Next/);
+    // Away from the pizza, the next item's quantity takes the corner's left side.
+    expect(screen.queryByRole('group', { name: 'Next item' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Appetizers/ }));
+    const next = await screen.findByRole('group', { name: 'Next item' });
+    fireEvent.click(within(next).getByRole('button', { name: 'One more' }));
+    expect(within(next).getByLabelText('Next item quantity').textContent).toBe('2');
+  });
+
   it('is cancelled by the idle lock and does not reappear over the next order', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     hub.on('POST', '/v1/auth/pin', loginResponse(60));

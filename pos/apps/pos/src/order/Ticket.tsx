@@ -5,6 +5,7 @@ import type { LocalOrder } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
 import { money } from './menuView';
 import type { TicketLineView } from './ticketView';
+import { OrderActions } from './OrderActions';
 
 export interface TicketProps {
   order: LocalOrder;
@@ -34,6 +35,8 @@ export interface TicketProps {
   onCancelOrder: () => void;
   /** Shown under the header (an AI phone order's caller, M7-T05). */
   notice?: ReactNode;
+  /** The SP-1 order screen puts the order's buttons in the action corner instead. */
+  actionsInCorner?: boolean | undefined;
 }
 
 const TYPE_LABEL: Readonly<Record<OrderSnapshot['fulfillment']['type'], string>> = {
@@ -85,6 +88,7 @@ export function Ticket({
   onDone,
   onDiscard,
   onCancelOrder,
+  actionsInCorner = false,
   notice,
 }: TicketProps) {
   const { fulfillment } = order;
@@ -305,60 +309,20 @@ export function Ticket({
           priced when the hub is back.
         </p>
       )}
-      <div className="pos-ticket-actions">
-        {sent ? (
-          <>
-            <Button variant="danger" disabled={busy} onClick={onCancelOrder}>
-              Cancel order
-            </Button>
-            <Button size="lg" shortcut="Esc" loading={busy} onClick={onDone}>
-              Done
-            </Button>
-            {onPayCard && (
-              <Button
-                size="lg"
-                variant="secondary"
-                className="pos-ticket-wide"
-                disabled={busy}
-                onClick={onPayCard}
-              >
-                Pay by card
-              </Button>
-            )}
-          </>
-        ) : (
-          <>
-            <Button variant="danger" shortcut="Esc" disabled={busy} onClick={onDiscard}>
-              Discard
-            </Button>
-            <Button
-              size="lg"
-              shortcut="Ctrl+S"
-              loading={busy && !sendingWithCard}
-              disabled={
-                (busy && sendingWithCard) ||
-                lines.length === 0 ||
-                (quote !== undefined && !quote.ok)
-              }
-              onClick={onSend}
-            >
-              Send to kitchen
-            </Button>
-            {onSendAndPay && (
-              <Button
-                size="lg"
-                variant="secondary"
-                className="pos-ticket-wide"
-                loading={sendingWithCard}
-                disabled={busy || lines.length === 0 || (quote !== undefined && !quote.ok)}
-                onClick={onSendAndPay}
-              >
-                Send &amp; pay by card
-              </Button>
-            )}
-          </>
-        )}
-      </div>
+      {!actionsInCorner && (
+        <OrderActions
+          busy={busy}
+          sent={sent}
+          canSend={lines.length > 0 && (quote === undefined || quote.ok)}
+          sendingWithCard={sendingWithCard}
+          onSend={onSend}
+          onSendAndPay={onSendAndPay}
+          onPayCard={onPayCard}
+          onDone={onDone}
+          onDiscard={onDiscard}
+          onCancelOrder={onCancelOrder}
+        />
+      )}
     </aside>
   );
 }

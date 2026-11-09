@@ -19,6 +19,7 @@ import { OptionsSheet } from './OptionsSheet';
 import { approvalChallenge, OverrideSheet, overridable } from './OverrideSheet';
 import { ReasonSheet } from './ReasonSheet';
 import { Ticket } from './Ticket';
+import { OrderActions } from './OrderActions';
 import { CardPaymentSheet } from './CardPaymentSheet';
 import { AiCallerCard } from './AiCallerCard';
 import { AllergyNotice } from './AllergyNotice';
@@ -55,6 +56,11 @@ export interface OrderEntryScreenProps {
   draftLine?: PizzaPreview | null | undefined;
   /** Closes the open builder without adding anything. */
   onCancelBuilder?: (() => void) | undefined;
+  /**
+   * Adds the pizza being built, as its Next button would, and says whether it could (SP-1:
+   * another tab finishes it).
+   */
+  onFinishBuilder?: (() => boolean) | undefined;
   buildPizza?: BuildPizza | undefined;
   customerAccess?: { employeeId: string; deviceId: string; canEdit: boolean } | undefined;
   callerReview?: CallerReviewRequest | undefined;
@@ -136,6 +142,7 @@ export function OrderEntryScreen({
   builder,
   draftLine,
   onCancelBuilder,
+  onFinishBuilder,
   client,
   buildPizza,
   customerAccess,
@@ -206,8 +213,9 @@ export function OrderEntryScreen({
     [draftLine, view],
   );
   /**
-   * Another menu group. With a pizza in progress (a size chosen) it stays until it is added
-   * or cancelled; an untouched builder simply closes.
+   * Another menu group. A finished pizza goes on the ticket first, as SP-1 does when the
+   * cashier moves on (owner photos, 2026-11-09); one still missing something stays open
+   * until it is added or cancelled; an untouched builder simply closes.
    */
   const chooseCategory = (id: string) => {
     if (id === categoryId) return;
@@ -215,10 +223,15 @@ export function OrderEntryScreen({
     if (sp1 && sheet?.kind === 'options') setSheet(null);
     if (building) {
       if (draft !== undefined) {
+        if (onFinishBuilder?.() === true) {
+          setBuilding(false);
+          setCategoryId(id);
+          return;
+        }
         toast.show({
           kind: 'info',
           title: 'Finish this pizza first',
-          message: 'Done adds it to the ticket; Cancel clears it.',
+          message: 'Next adds it to the ticket; Cancel clears it.',
           id: 'pos-pizza-open',
         });
         return;
@@ -594,7 +607,7 @@ export function OrderEntryScreen({
   });
 
   return (
-    <section className="pos-entry" aria-label="Order entry">
+    <section className={sp1 ? 'pos-entry pos-entry-sp1' : 'pos-entry'} aria-label="Order entry">
       <nav className="pos-categories" aria-label="Categories">
         <TileGrid label="Categories" columns={Math.max(1, view.categories.length)}>
           {view.categories.map((c, i) => (
@@ -624,13 +637,16 @@ export function OrderEntryScreen({
             if (!event.repeat && !button.disabled) button.click();
           }}
         >
-          <p className="pos-muted">
-            Next item quantity:{' '}
-            <output aria-label="Next item quantity" aria-live="polite">
-              {quantity}
-            </output>{' '}
-            · Digits set quantity · Tab to an item, Enter adds · Esc clears
-          </p>
+          {/* SP-1 shows the quantity in the action corner instead. */}
+          {!sp1 && (
+            <p className="pos-muted">
+              Next item quantity:{' '}
+              <output aria-label="Next item quantity" aria-live="polite">
+                {quantity}
+              </output>{' '}
+              · Digits set quantity · Tab to an item, Enter adds · Esc clears
+            </p>
+          )}
           <TileGrid label="Items" minTileWidth={160}>
             {items.map((item) => (
               <Tile
@@ -765,7 +781,69 @@ export function OrderEntryScreen({
         onCancelOrder={() => {
           setSheet({ kind: 'cancel' });
         }}
+        actionsInCorner={sp1}
       />
+      {sp1 && (
+        <div className="pos-corner">
+          {!(builder !== undefined && builder !== null && pizzaTab) && !sent && (
+            <div className="pos-corner-items" role="group" aria-label="Next item">
+              <span className="pos-corner-hint">Qty</span>
+              <Button
+                aria-label="Fewer"
+                disabled={quantity <= 1}
+                onClick={() => {
+                  setQuantity((q) => Math.max(1, q - 1));
+                }}
+              >
+                −
+              </Button>
+              <output className="pos-corner-qty" aria-label="Next item quantity" aria-live="polite">
+                {quantity}
+              </output>
+              <Button
+                aria-label="One more"
+                disabled={quantity >= 99}
+                onClick={() => {
+                  setQuantity((q) => Math.min(99, q + 1));
+                }}
+              >
+                +
+              </Button>
+            </div>
+          )}
+          <OrderActions
+            className="pos-corner-order"
+            busy={busy}
+            sent={sent}
+            canSend={lines.length > 0 && order.snapshot?.quote.ok !== false}
+            sendingWithCard={busy && sendingWithCard}
+            onSend={() => {
+              void send();
+            }}
+            onSendAndPay={
+              canPayByCard && order.queued === 0
+                ? () => {
+                    void send(true);
+                  }
+                : undefined
+            }
+            onPayCard={
+              canPayByCard && payable(order)
+                ? () => {
+                    const revision = order.snapshot?.revision;
+                    if (revision !== undefined) setSheet({ kind: 'card', revision });
+                  }
+                : undefined
+            }
+            onDone={onDone}
+            onDiscard={askDiscard}
+            onCancelOrder={() => {
+              setSheet({ kind: 'cancel' });
+            }}
+            escTaken={building}
+          />
+        </div>
+      )}
 
       {sheet?.kind === 'delivery' && customerAccess && (
         <DeliverySheet

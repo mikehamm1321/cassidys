@@ -115,5 +115,25 @@ sparingly so they never compete with the order.
 - **Done (UX-4, icons):** an authored icon set (one stroke weight, no emoji) on the start screen's menu-group tiles, large and in maroon; the pizza size row draws each size to scale, pan with a thick crust ring. Group tabs on the order screen stay text, as SP-1's. Items and toppings wait for the owner's photos (a repeated category icon would not tell items apart).
 - **UX-4 Pictures (photos, later):** icons on groups, items and toppings; an optional picture per menu
   entry set in the admin (photo upload after that).
-EOF
-echo ok
+- **Done 2026-11-09 (SP-1 pass 2, owner photos of the order flow; LAYOUT and UI only):**
+  - **Bands that page, never scroll.** Sizes (one row, largest first, each size then its pan
+    version), Specialties (one row; split sections lead it on a split pizza) and Ingredients
+    (7 × 3: sauce and cheese choices first, then toppings). When a band has more than fits,
+    its last cell is a More arrow and the next page starts with Back; every button keeps its
+    place (`PagedGrid` in packages/ui). All three bands show from the start, empty until a
+    size is chosen. The size row shows name and price only (no room for the size pictures).
+  - **The action corner, bottom right.** Two rows under the work area, beside the ticket:
+    the pizza's own buttons (Cancel, Minus, Extra, Split, Note, −, +, Next) above, the
+    order's buttons (Discard, Send & pay by card, Send to kitchen; once sent: Cancel order,
+    Pay by card, Done) below. Away from the pizza, the next item's quantity (− n +) sits at
+    the corner's left. None of the order's actions stay under the ticket.
+  - **Modes instead of crowding.** Minus shows only what is on the pizza, one tap each to take
+    it off. Extra makes a topping tap open light / extra / on the side / a half. Split turns
+    the Specialties band into the split choices; sections then lead the band.
+  - **Next, as SP-1.** Done is now Next. Tapping another menu tab adds a finished pizza first,
+    as Next would (the builder's own Next runs); a pizza still missing something stays, with a
+    prompt.
+  - Checked at 1024 × 768 with a print warning showing (the tightest case): everything fits.
+  - Not in this pass (owner feedback first): Coupon, Discount and Repeat in the corner (the POS
+    has no coupon or discount screen yet); groups other than pizza keep the item grid with
+    inline options (the dev menu's groups fit on one page; paging comes if the real menu needs it).

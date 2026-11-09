@@ -123,3 +123,24 @@
   width: 32px;
   height: 32px;
 }
+
+/* A fixed grid that pages instead of scrolling (SP-1 order screen, 2026-11-09). Rows share
+   the height the parent gives the grid; empty cells hold their place. */
+.ui-paged-grid {
+  display: grid;
+  gap: var(--ui-gap);
+  min-height: 0;
+}
+.ui-paged-grid > .ui-tile {
+  min-height: 0;
+}
+.ui-paged-empty {
+  display: block;
+}
+.ui-paged-arrow {
+  align-items: center;
+  text-align: center;
+  background: var(--ui-surface-sunken, #f4f0ee);
+  color: var(--ui-selected, #7b1d27);
+  border-style: dashed;
+}

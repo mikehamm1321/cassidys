@@ -176,6 +176,8 @@ export function Shell({ outbox }: ShellProps) {
   /** The pizza being built, shown on the ticket as it takes shape. */
   const [pizzaPreview, setPizzaPreview] = useState<PizzaPreview | null>(null);
   const builderRef = useRef(builder);
+  /** The open builder's own Next (SP-1: a tab tap finishes the pizza). */
+  const finishBuilderRef = useRef<(() => boolean) | null>(null);
   builderRef.current = builder;
   const closeBuilder = useCallback((line: CartLine | undefined) => {
     builderRef.current?.resolve(line);
@@ -471,6 +473,7 @@ export function Shell({ outbox }: ShellProps) {
           )
         }
         onPreview={setPizzaPreview}
+        finishRef={finishBuilderRef}
         onDone={(line) => {
           closeBuilder(line);
         }}
@@ -688,6 +691,7 @@ export function Shell({ outbox }: ShellProps) {
           onCancelBuilder={() => {
             closeBuilder(undefined);
           }}
+          onFinishBuilder={() => finishBuilderRef.current?.() ?? false}
           buildPizza={buildPizza}
           callerReview={callerReview}
           canPayByCard={
