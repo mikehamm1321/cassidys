@@ -15,6 +15,7 @@ import { OrderStore } from '../src/orders/store';
 import { PaymentAttemptStore } from '../src/accounting/payment-attempts';
 import { ConfirmedCardStore } from '../src/accounting/confirmed-card';
 import { OutboxQueue } from '../src/outbox/queue';
+import { PaymentOperationStore } from '../src/accounting/payment-operations';
 
 const base = testDatabaseBaseUrl();
 describe.skipIf(!base)('durable payment reservations', () => {
@@ -150,6 +151,241 @@ describe.skipIf(!base)('durable payment reservations', () => {
         .where('attempt_id', '=', f.intent.attemptId)
         .execute(),
     ).toHaveLength(1);
+  });
+  it('persists exact operation identity and prevents replacement CREATE keys across reconnects', async () => {
+    const f = await fixture();
+    await attempts.reserve(location, f.intent, f.context);
+    const journal = new PaymentOperationStore(db, clock, systemIdGen);
+    const input = {
+      attemptId: f.intent.attemptId,
+      kind: 'CREATE' as const,
+      key: systemIdGen.next(),
+      adapterVersion: 'stripe-v1',
+    };
+    const [saved, replay] = await Promise.all([
+      journal.prepare(location, input),
+      journal.prepare(location, input),
+    ]);
+    expect(replay).toEqual(saved);
+    expect(saved.command).toMatchObject({
+      intent: f.intent,
+      locationId: location,
+      reference: null,
+      ...input,
+    });
+    await expect(
+      journal.prepare(location, { ...input, adapterVersion: 'stripe-v2' }),
+    ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
+    await expect(
+      journal.prepare(location, { ...input, key: systemIdGen.next() }),
+    ).rejects.toMatchObject({ kind: 'OPERATION_EXISTS' });
+    const connected = createDb({ connectionString: url });
+    try {
+      expect(
+        await new PaymentOperationStore(connected, clock, systemIdGen).prepare(location, input),
+      ).toEqual(saved);
+    } finally {
+      await connected.destroy();
+    }
+    await expect(
+      sql`UPDATE payment_operations SET command='{}'::jsonb WHERE id=${saved.id}`.execute(db),
+    ).rejects.toThrow(/immutable|append.only/i);
+  });
+  it('serializes send claims, retains the original deadline and accepts late replies after expiry', async () => {
+    const f = await fixture();
+    await attempts.reserve(location, f.intent, f.context);
+    const time = fakeClock('2026-11-09T00:00:00Z');
+    const journal = new PaymentOperationStore(db, time, systemIdGen);
+    const op = await journal.prepare(location, {
+      attemptId: f.intent.attemptId,
+      kind: 'CREATE',
+      key: systemIdGen.next(),
+      adapterVersion: 'stripe-v1',
+    });
+    const claims = await Promise.all([
+      journal.claim(location, op.id),
+      journal.claim(location, op.id),
+    ]);
+    expect(claims.map((c) => c.state).sort()).toEqual(['SEND', 'WAIT']);
+    const first = claims.find((c) => c.state === 'SEND');
+    if (first?.state !== 'SEND') throw new Error('Missing send');
+    time.advanceSeconds(61);
+    const retry = await journal.claim(location, op.id);
+    expect(retry).toMatchObject({
+      state: 'SEND',
+      command: op.command,
+      retryBefore: first.retryBefore,
+    });
+    time.advanceMinutes(23 * 60);
+    expect(await journal.claim(location, op.id)).toMatchObject({ state: 'RECONCILE' });
+    time.set('2026-11-09T01:00:00Z');
+    // Observed expiry permanently blocks resending even if the wall clock is corrected.
+    expect(await journal.claim(location, op.id)).toMatchObject({ state: 'RECONCILE' });
+    const restartedDb = createDb({ connectionString: url });
+    try {
+      expect(
+        await new PaymentOperationStore(restartedDb, time, systemIdGen).claim(location, op.id),
+      ).toMatchObject({ state: 'RECONCILE' });
+    } finally {
+      await restartedDb.destroy();
+    }
+    await expect(
+      sql`INSERT INTO payment_operation_sends(id,operation_id,ordinal,sent_at,lease_until,retry_before)
+      VALUES(${systemIdGen.next()},${op.id},3,${time.now()},${new Date(time.nowMs() + 60_000)},${new Date(first.retryBefore)})`.execute(
+        db,
+      ),
+    ).rejects.toThrow(/lease or retry window/);
+    await expect(
+      db.deleteFrom('payment_operation_blocks').where('operation_id', '=', op.id).execute(),
+    ).rejects.toThrow(/immutable|append.only/i);
+    const result = { kind: 'INTENT', reference: 'late-intent', state: 'PENDING', receivedCents: 0 };
+    await journal.complete(location, op.id, first.sendId, result);
+    expect(await journal.claim(location, op.id)).toMatchObject({ state: 'DONE', result });
+    expect(await attempts.get(location, f.intent.attemptId)).toMatchObject({ state: 'RESERVED' });
+    if (retry.state !== 'SEND') throw new Error('Missing retry');
+    await journal.complete(location, op.id, retry.sendId, {
+      ...result,
+      reference: 'contradictory-intent',
+    });
+    expect(await journal.claim(location, op.id)).toMatchObject({ state: 'RECONCILE' });
+    expect(
+      await db
+        .selectFrom('payment_operation_responses')
+        .selectAll()
+        .where('operation_id', '=', op.id)
+        .execute(),
+    ).toHaveLength(2);
+  });
+  it('rejects backward clocks, unmatched response tokens and malformed money facts without losing uncertainty', async () => {
+    const f = await fixture();
+    await attempts.reserve(location, f.intent, f.context);
+    const time = fakeClock('2026-11-09T00:00:00Z');
+    const journal = new PaymentOperationStore(db, time, systemIdGen);
+    const op = await journal.prepare(location, {
+      attemptId: f.intent.attemptId,
+      kind: 'CREATE',
+      key: systemIdGen.next(),
+      adapterVersion: 'stripe-v1',
+    });
+    const first = await journal.claim(location, op.id);
+    if (first.state !== 'SEND') throw new Error('Missing send');
+    time.set('2026-11-08T23:59:00Z');
+    expect(await journal.claim(location, op.id)).toMatchObject({ state: 'RECONCILE' });
+    const result = {
+      kind: 'INTENT',
+      reference: 'result-ref',
+      state: 'CAPTURED',
+      receivedCents: f.intent.baseCents,
+    };
+    await expect(
+      journal.complete(location, op.id, systemIdGen.next(), result),
+    ).rejects.toMatchObject({ kind: 'NOT_FOUND' });
+    await expect(
+      journal.complete(location, op.id, first.sendId, { ...result, receivedCents: 1 }),
+    ).rejects.toMatchObject({ kind: 'RESPONSE_MISMATCH' });
+    await expect(
+      journal.complete(location, op.id, first.sendId, { ...result, rawCard: 'forbidden' }),
+    ).rejects.toThrow();
+    expect(await journal.get(systemIdGen.next(), op.id)).toBeNull();
+    time.set('2026-11-09T00:01:01Z');
+    expect(await journal.claim(location, op.id)).toMatchObject({ state: 'RECONCILE' });
+  });
+  it('keeps each provider operation distinct and reader acknowledgements cannot release reservations', async () => {
+    const f = await fixture();
+    await attempts.reserve(location, f.intent, f.context);
+    const journal = new PaymentOperationStore(db, clock, systemIdGen);
+    const createInput = {
+      attemptId: f.intent.attemptId,
+      kind: 'CREATE',
+      key: systemIdGen.next(),
+      adapterVersion: 'stripe-v1',
+    };
+    const created = await journal.prepare(location, createInput);
+    await expect(
+      journal.prepare(location, { ...createInput, key: systemIdGen.next(), kind: 'PROCESS' }),
+    ).rejects.toMatchObject({ kind: 'ATTEMPT_UNAVAILABLE' });
+    await attempts.bindReference(location, f.intent.attemptId, binding, 'operation-intent');
+    expect(await journal.prepare(location, createInput)).toEqual(created);
+    for (const kind of ['PROCESS', 'CAPTURE', 'CANCEL_READER', 'CANCEL_INTENT']) {
+      const input = { ...createInput, kind, key: systemIdGen.next() };
+      const operation = await journal.prepare(location, input);
+      const send = await journal.claim(location, operation.id);
+      if (send.state !== 'SEND') throw new Error('Missing send');
+      await expect(
+        journal.prepare(location, { ...input, key: systemIdGen.next() }),
+      ).rejects.toMatchObject({ kind: 'OPERATION_EXISTS' });
+      const result = ['PROCESS', 'CANCEL_READER'].includes(kind)
+        ? { kind: 'READER', reference: 'operation-intent', action: 'IDLE', failure: null }
+        : { kind: 'INTENT', reference: 'operation-intent', state: 'CANCELLED', receivedCents: 0 };
+      await expect(
+        journal.complete(location, operation.id, send.sendId, {
+          ...result,
+          reference: 'wrong-intent',
+        }),
+      ).rejects.toMatchObject({ kind: 'RESPONSE_MISMATCH' });
+      await journal.complete(location, operation.id, send.sendId, result);
+      await journal.complete(location, operation.id, send.sendId, result);
+      expect(await journal.claim(location, operation.id)).toMatchObject({ state: 'DONE', result });
+      expect(await attempts.get(location, f.intent.attemptId)).toMatchObject({ state: 'RESERVED' });
+    }
+    await attempts.releaseCancelled(location, f.intent.attemptId, {
+      binding,
+      reference: 'operation-intent',
+      state: 'CANCELLED',
+    });
+    expect(await journal.prepare(location, createInput)).toEqual(created);
+    expect(await journal.claim(location, created.id)).toMatchObject({ state: 'RECONCILE' });
+  });
+  it('enforces immutable scoped keys, append-only receipts and raw send/response guards', async () => {
+    const f = await fixture();
+    await attempts.reserve(location, f.intent, f.context);
+    const journal = new PaymentOperationStore(db, clock, systemIdGen);
+    const input = {
+      attemptId: f.intent.attemptId,
+      kind: 'CREATE',
+      key: systemIdGen.next(),
+      adapterVersion: 'stripe-v1',
+    };
+    const operation = await journal.prepare(location, input);
+    const other = await fixture();
+    await attempts.reserve(location, other.intent, other.context);
+    await expect(
+      journal.prepare(location, { ...input, attemptId: other.intent.attemptId }),
+    ).rejects.toThrow(/duplicate key/);
+    const send = await journal.claim(location, operation.id);
+    if (send.state !== 'SEND') throw new Error('Missing send');
+    await expect(
+      sql`INSERT INTO payment_operation_sends(id,operation_id,ordinal,sent_at,lease_until,retry_before)
+      SELECT ${systemIdGen.next()},operation_id,2,sent_at,lease_until,retry_before FROM payment_operation_sends WHERE id=${send.sendId}`.execute(
+        db,
+      ),
+    ).rejects.toThrow(/lease or retry window/);
+    await expect(
+      sql`INSERT INTO payment_operation_responses(send_id,operation_id,result,recorded_at)
+      VALUES(${send.sendId},${operation.id},'{}'::jsonb,now())`.execute(db),
+    ).rejects.toThrow(/does not match/);
+    const result = {
+      kind: 'INTENT',
+      reference: 'immutable-result',
+      state: 'PENDING',
+      receivedCents: 0,
+    };
+    await journal.complete(location, operation.id, send.sendId, result);
+    await expect(
+      journal.complete(location, operation.id, send.sendId, { ...result, state: 'CANCELLED' }),
+    ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
+    for (const table of [
+      'payment_operations',
+      'payment_operation_sends',
+      'payment_operation_responses',
+    ] as const) {
+      await expect(db.deleteFrom(table).execute()).rejects.toThrow(/immutable|append.only/i);
+    }
+    await expect(
+      sql`UPDATE payment_operation_responses SET result='{}'::jsonb WHERE send_id=${send.sendId}`.execute(
+        db,
+      ),
+    ).rejects.toThrow(/immutable|append.only/i);
   });
   it('caps concurrent partial reservations at the authoritative unpaid amount', async () => {
     const f = await fixture();

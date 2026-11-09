@@ -210,7 +210,30 @@ Both SQL and service require READ COMMITTED. Scoped provider references cannot b
 shared by an unlinked capture and reservation in either write order. Append-only
 events validate each transition, including intermediate states in one transaction.
 These are internal primitives: no browser payment facts or network calls are exposed.
-The durable operation journal and actual adapter remain required before checkout.
+T03a2b2 adds immutable operation commands (original intent plus adapter version,
+kind, key and reference), append-only possible sends and sanitized responses. The
+journal saves a send before I/O and leases it for up to60 seconds. Its retry cutoff
+is fixed23 hours after the first possible send, conservatively inside Stripe's24h
+maximum; retries never extend it. Observed expiry or backward-clock detection saves
+an immutable send-block marker, so restart or a later clock correction cannot reopen
+the retry window. Contradictory receipts also require reconciliation. Late matched responses remain acceptable after
+lease/expiry; they neither rewrite earlier responses nor book money automatically.
+CREATE, CAPTURE and both cancellation operations cannot acquire replacement keys
+on an attempt. A separate PROCESS key requires the previous operation's receipt;
+the gateway must additionally reconcile a proven decline and authorize another
+presentation. Only the gateway can validate external identity, serialize the reader,
+check a send lease immediately before dispatch, and dispatch the pinned adapter
+version with identical parameters. The journal is internal, with no HTTP endpoints.
+No raw Stripe/card payloads are stored. The actual adapter remains required.
+
+Stripe v1 POST retries are limited to24h; an HTTP200 PROCESS response acknowledges
+the reader action, not capture. Reader cancellation has no conditional intent
+parameter and must never target a different attempt's work. Empty PaymentIntent
+search is not proof of failed CREATE because search is eventually consistent.
+Sources: [idempotency](https://docs.stripe.com/api/idempotent_requests),
+[retry limits](https://docs.stripe.com/error-low-level#post-requests),
+[reader cancellation](https://docs.stripe.com/api/terminal/readers/cancel_action),
+[search consistency](https://docs.stripe.com/api/payment_intents/search).
 
 T04a internal prerequisite: `ConfirmedCardStore.recordInTransaction` composes with
 the caller's transaction; `record` retains its transaction-owning wrapper. An inbox

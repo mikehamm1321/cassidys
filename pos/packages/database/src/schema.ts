@@ -425,6 +425,34 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  payment_operation_blocks: {
+    operation_id: string;
+    reason: 'EXPIRED' | 'CLOCK_REGRESSION';
+    recorded_at: Timestamp;
+  };
+  payment_operations: {
+    id: string;
+    location_id: string;
+    attempt_id: string;
+    kind: 'CREATE' | 'PROCESS' | 'CAPTURE' | 'CANCEL_READER' | 'CANCEL_INTENT';
+    operation_key: string;
+    command: JsonColumn;
+    created_at: Timestamp;
+  };
+  payment_operation_sends: {
+    id: string;
+    operation_id: string;
+    ordinal: number;
+    sent_at: Timestamp;
+    lease_until: Timestamp;
+    retry_before: Timestamp;
+  };
+  payment_operation_responses: {
+    send_id: string;
+    operation_id: string;
+    result: JsonColumn;
+    recorded_at: Timestamp;
+  };
   payment_attempts: {
     id: string;
     location_id: string;
