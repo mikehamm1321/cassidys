@@ -8,6 +8,11 @@ export const IDEMPOTENCY_HEADER = 'idempotency-key';
 export const REPLAYED_HEADER = 'idempotent-replayed';
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const DEFAULT_TTL_SECONDS = 24 * 60 * 60;
+/**
+ * An unfinished claim lapses after this long (playbook OF-04): a hub that died mid-request
+ * must not block the retry for a day. No request takes anywhere near two minutes.
+ */
+const IN_FLIGHT_SECONDS = 120;
 
 /** Per-route opt-in: `{ config: { idempotency: {} } }` on the route options. */
 export interface IdempotencyRouteConfig {
@@ -30,6 +35,8 @@ export interface IdempotencyPluginOptions {
 interface Claim {
   scope: string;
   key: string;
+  /** How long the finished answer is kept. */
+  ttlSeconds: number;
 }
 
 const claimKey = Symbol('idempotencyClaim');
@@ -82,7 +89,7 @@ export function installIdempotency(app: FastifyInstance, opts: IdempotencyPlugin
         : (cfg.scope ?? `${request.method} ${request.routeOptions.url ?? request.url}`);
     const requestHash = requestFingerprint(request.method, request.url, request.body);
     const now = clock.now();
-    const expiresAt = new Date(now.getTime() + (cfg.ttlSeconds ?? DEFAULT_TTL_SECONDS) * 1000);
+    const expiresAt = new Date(now.getTime() + IN_FLIGHT_SECONDS * 1000);
 
     let result = await store.claim({ scope, key, requestHash, expiresAt });
     if (result.kind === 'existing' && result.record.expiresAt.getTime() <= now.getTime()) {
@@ -91,7 +98,11 @@ export function installIdempotency(app: FastifyInstance, opts: IdempotencyPlugin
     }
 
     if (result.kind === 'claimed') {
-      (request as WithClaim)[claimKey] = { scope, key };
+      (request as WithClaim)[claimKey] = {
+        scope,
+        key,
+        ttlSeconds: cfg.ttlSeconds ?? DEFAULT_TTL_SECONDS,
+      };
       return;
     }
 
@@ -125,7 +136,14 @@ export function installIdempotency(app: FastifyInstance, opts: IdempotencyPlugin
       await store.release(claim.scope, claim.key);
       return payload;
     }
-    await store.complete(claim.scope, claim.key, reply.statusCode, body);
+    // A finished answer is kept for the full TTL from now.
+    await store.complete(
+      claim.scope,
+      claim.key,
+      reply.statusCode,
+      body,
+      new Date(clock.now().getTime() + claim.ttlSeconds * 1000),
+    );
     return payload;
   });
 

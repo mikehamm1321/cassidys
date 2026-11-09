@@ -13,6 +13,7 @@ interface Harness {
   store: MemoryIdempotencyStore;
   clock: FakeClock;
   calls: { things: number; boom: number; reject: number };
+  hold: { first?: Promise<void> };
 }
 
 async function harness(): Promise<Harness> {
@@ -38,8 +39,17 @@ async function harness(): Promise<Harness> {
     throw ApiError.unprocessable('OUT_OF_ZONE', 'Address is outside every delivery zone');
   });
   app.post('/v1/plain', () => ({ ok: true }));
+  // A run that can be held open, standing in for a hub that died mid-request.
+  const hold: { first?: Promise<void> } = {};
+  let slowRuns = 0;
+  app.post('/v1/slow', { config: { idempotency: {} } }, async (_request, reply) => {
+    slowRuns++;
+    calls.things++;
+    if (slowRuns === 1 && hold.first !== undefined) await hold.first;
+    return reply.status(201).send({ run: slowRuns });
+  });
   await app.ready();
-  return { app, store, clock, calls };
+  return { app, store, clock, calls, hold };
 }
 
 function post(
@@ -143,6 +153,30 @@ describe('idempotency middleware (M1-T09)', () => {
     expect(body.error.code).toBe('IDEMPOTENCY_IN_PROGRESS');
     expect(body.error.retryable).toBe(true);
     expect(h.calls.things).toBe(0);
+  });
+
+  // Playbook OF-04: a hub that died mid-request left its claim behind. A retry must not be
+  // refused for a day: an unfinished claim lapses after two minutes (no request takes that
+  // long), while a finished answer is still replayed for 24 hours.
+  it('lets a retry run once an unfinished claim is two minutes old', async () => {
+    let finish!: () => void;
+    h.hold.first = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const first = post(h.app, '/v1/slow', { qty: 1 }, KEY); // never answers (the hub "died")
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await post(h.app, '/v1/slow', { qty: 1 }, KEY)).statusCode).toBe(409);
+    h.clock.advance(121_000);
+    const retry = await post(h.app, '/v1/slow', { qty: 1 }, KEY);
+    expect(retry.statusCode).toBe(201);
+    expect(h.calls.things).toBe(2);
+    finish();
+    await first;
+    // A finished answer is replayed for hours, not two minutes.
+    h.clock.advance(3 * 60 * 60 * 1000);
+    const later = await post(h.app, '/v1/slow', { qty: 1 }, KEY);
+    expect(later.headers['idempotent-replayed']).toBe('true');
+    expect(h.calls.things).toBe(2);
   });
 
   it('treats an expired key as new', async () => {

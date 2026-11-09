@@ -25,11 +25,18 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     return Promise.resolve({ kind: 'claimed' });
   }
 
-  complete(scope: string, key: string, status: number, body: unknown): Promise<void> {
+  complete(
+    scope: string,
+    key: string,
+    status: number,
+    body: unknown,
+    expiresAt: Date,
+  ): Promise<void> {
     const row = this.rows.get(MemoryIdempotencyStore.id(scope, key));
     if (row !== undefined) {
       row.responseStatus = status;
       row.responseBody = body;
+      row.expiresAt = expiresAt;
     }
     return Promise.resolve();
   }

@@ -50,12 +50,15 @@ describe.skipIf(baseUrl === undefined)('PgIdempotencyStore + middleware against 
     const second = await store.claim({ scope, key: 'k1', requestHash: 'h', expiresAt });
     expect(second).toMatchObject({ kind: 'existing', record: { responseStatus: null } });
 
-    await store.complete(scope, 'k1', 201, { id: 'o1', totalCents: 1999 });
+    // A finished answer is kept longer than the claim (OF-04): completion sets the expiry.
+    const kept = new Date(Date.now() + 24 * 60 * 60_000);
+    await store.complete(scope, 'k1', 201, { id: 'o1', totalCents: 1999 }, kept);
     const third = await store.claim({ scope, key: 'k1', requestHash: 'h', expiresAt });
     expect(third).toMatchObject({
       kind: 'existing',
       record: { responseStatus: 201, responseBody: { id: 'o1', totalCents: 1999 } },
     });
+    expect(third.kind === 'existing' && third.record.expiresAt.getTime()).toBe(kept.getTime());
 
     await store.release(scope, 'k1');
     const fourth = await store.claim({ scope, key: 'k1', requestHash: 'h', expiresAt });

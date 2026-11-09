@@ -49,10 +49,20 @@ export class PgIdempotencyStore implements IdempotencyStore {
     return { kind: 'existing', record };
   }
 
-  async complete(scope: string, key: string, status: number, body: unknown): Promise<void> {
+  async complete(
+    scope: string,
+    key: string,
+    status: number,
+    body: unknown,
+    expiresAt: Date,
+  ): Promise<void> {
     await this.db
       .updateTable('idempotency_keys')
-      .set({ response_status: status, response_body: JSON.stringify(body ?? null) })
+      .set({
+        response_status: status,
+        response_body: JSON.stringify(body ?? null),
+        expires_at: expiresAt,
+      })
       .where('scope', '=', scope)
       .where('key', '=', key)
       .execute();

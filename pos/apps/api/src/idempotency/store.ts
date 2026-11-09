@@ -24,7 +24,13 @@ export interface IdempotencyStore {
     expiresAt: Date;
   }): Promise<ClaimResult>;
   /** Record the response so later retries can replay it. */
-  complete(scope: string, key: string, status: number, body: unknown): Promise<void>;
+  complete(
+    scope: string,
+    key: string,
+    status: number,
+    body: unknown,
+    expiresAt: Date,
+  ): Promise<void>;
   /** Drop a claim whose request failed server-side, so a retry may run again. */
   release(scope: string, key: string): Promise<void>;
   /** Remove expired rows; returns how many were removed. */
