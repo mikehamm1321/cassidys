@@ -113,6 +113,17 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
+## Q-49 — Longer PINs for the owner and managers? (open; M10-T01)
+
+Added 2026-11-09. PINs are 4 digits and one PIN signs a person in. The hub now limits and
+records wrong PINs and warns you when they pile up, but a determined employee guessing
+slowly could still find someone's PIN in a day or two. The owner's and managers' PINs
+matter most (pay rates, refunds, approvals).
+
+**Default now:** 4 digits for everyone.
+**Recommendation:** 6 digits for the owner and managers (100 times harder to guess), 4 for
+everyone else. They type it a few times a shift; it is a small cost.
+
 ## Q-48 — How should hub alerts reach your phone? (answered 2026-11-09: ntfy, plus a heartbeat)
 
 **Answer (owner chat, 2026-11-09):** "Do what you think is best." Chosen: **the ntfy app**

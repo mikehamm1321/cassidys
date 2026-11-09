@@ -106,6 +106,23 @@ describe('hub monitor (M10-T07)', () => {
     ]);
   });
 
+  // Suggested by the local model (reworked): the hub accepts the connection but is frozen.
+  it('treats a hub that accepts but never answers as down, within the time limit', async () => {
+    const frozen = await listen(() => {
+      // never answers
+    });
+    try {
+      const started = Date.now();
+      const result = await hubCheck(frozen.url, { timeoutMs: 300 });
+      expect(result.severity).toBe('critical');
+      expect(result.summary).toMatch(/^The hub does not answer/);
+      expect(Date.now() - started).toBeLessThan(3000);
+    } finally {
+      frozen.server.closeAllConnections();
+      await close(frozen.server);
+    }
+  });
+
   it('says when the hub runs but cannot reach its database', async () => {
     hubDatabase = 'down';
     try {
@@ -190,6 +207,19 @@ describe('hub monitor (M10-T07)', () => {
     expect(diskCheck(['C:\\'], disk(100, 256)).severity).toBe('ok');
     expect(diskCheck(['C:\\'], disk(20, 256)).severity).toBe('warning'); // 7.8%
     expect(diskCheck(['C:\\'], disk(4, 40)).severity).toBe('warning'); // 10% but under 5 GB
+    // Several drives (suggested by the local model): the worst one is reported, by name.
+    const drives = (path: string) =>
+      path === 'C:\\' ? disk(20, 256)() : path === 'D:\\' ? disk(10, 256)() : disk(100, 256)();
+    for (const order of [
+      ['C:\\', 'D:\\', 'E:\\'],
+      ['D:\\', 'C:\\', 'E:\\'],
+      ['E:\\', 'C:\\', 'D:\\'],
+    ]) {
+      const worst = diskCheck(order, drives);
+      expect(worst.severity).toBe('critical');
+      expect(worst.summary).toMatch(/ on D:\\/);
+    }
+    expect(diskCheck(['E:\\', 'C:\\'], drives).summary).toMatch(/ on C:\\/); // warning
     const low = diskCheck(['C:\\'], disk(10, 256));
     expect(low.severity).toBe('critical'); // 3.9%
     expect(low.summary).toMatch(/^Only 10\.0 GB \(4%\) free on C:\\/);

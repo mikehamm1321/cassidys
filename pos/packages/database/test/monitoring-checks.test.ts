@@ -105,4 +105,39 @@ describe.skipIf(!base)('monitoring checks against the hub database', () => {
     clock.advanceMinutes(25 * 60);
     expect((await find('outbox'))?.severity).toBe('ok');
   });
+
+  // M10-T01: slow PIN guessing stays under each terminal's lockout; the owner is told when
+  // wrong PINs (15) or lockouts (3) pile up in an hour across the shop.
+  it('warns when wrong PINs or terminal lockouts pile up in an hour', async () => {
+    const audit = (action: string, minutesAgo: number) =>
+      db
+        .insertInto('audit_logs')
+        .values({
+          id: systemIdGen.next(),
+          location_id: loc,
+          occurred_at: new Date(clock.now().getTime() - minutesAgo * 60_000),
+          actor_employee_id: null,
+          device_id: null,
+          action,
+          target_type: null,
+          target_id: null,
+          reason: null,
+          details: '{}',
+          request_id: null,
+        })
+        .execute();
+    for (let i = 0; i < 20; i++) await audit('PIN_REJECTED', 90); // last shift's typos
+    for (let i = 0; i < 14; i++) await audit('PIN_REJECTED', 10);
+    expect((await find('pins'))?.severity).toBe('ok');
+    await audit('PIN_REJECTED', 1);
+    const guessing = await find('pins');
+    expect(guessing?.severity).toBe('warning');
+    expect(guessing?.summary).toMatch(/^15 wrong PINs and 0 terminal lockouts in the last hour/);
+    clock.advanceMinutes(61);
+    expect((await find('pins'))?.severity).toBe('ok');
+    for (let i = 0; i < 2; i++) await audit('DEVICE_LOCKED', 5);
+    expect((await find('pins'))?.severity).toBe('ok');
+    await audit('DEVICE_LOCKED', 1);
+    expect((await find('pins'))?.severity).toBe('warning');
+  });
 });

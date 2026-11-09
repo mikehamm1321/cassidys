@@ -54,6 +54,34 @@ export async function outboxCheck(db: Db, clock: Clock): Promise<CheckResult> {
   return { id: 'outbox', severity: 'ok', summary: 'Updates are flowing' };
 }
 
+/** Wrong PINs or terminal lockouts in the last hour that look like guessing (M10-T01). */
+export const PIN_GUESS_LIMITS = { wrongPins: 15, lockouts: 3 };
+
+/**
+ * M10-T01: slow PIN guessing can stay under each terminal's lockout, so the owner is told
+ * when wrong PINs or lockouts pile up across the shop (normal days have a few typos).
+ */
+export async function pinGuessCheck(db: Db, clock: Clock): Promise<CheckResult> {
+  const since = new Date(clock.now().getTime() - 60 * 60_000);
+  const rows = await db
+    .selectFrom('audit_logs')
+    .select(['action', (eb) => eb.fn.countAll<string>().as('n')])
+    .where('action', 'in', ['PIN_REJECTED', 'DEVICE_LOCKED'])
+    .where('occurred_at', '>', since)
+    .groupBy('action')
+    .execute();
+  const count = (action: string) => Number(rows.find((r) => r.action === action)?.n ?? 0);
+  const wrong = count('PIN_REJECTED'),
+    locks = count('DEVICE_LOCKED');
+  if (wrong >= PIN_GUESS_LIMITS.wrongPins || locks >= PIN_GUESS_LIMITS.lockouts)
+    return {
+      id: 'pins',
+      severity: 'warning',
+      summary: `${String(wrong)} wrong PINs and ${String(locks)} terminal lockouts in the last hour: someone may be guessing PINs. Check the audit log, and change PINs if needed.`,
+    };
+  return { id: 'pins', severity: 'ok', summary: 'No sign of PIN guessing' };
+}
+
 /** The same alert every terminal shows (printers, kitchen stations, orders not sent). */
 export async function kitchenChecks(
   db: Db,
@@ -84,5 +112,9 @@ export async function databaseChecks(
   idGen: IdGen,
   options: DatabaseCheckOptions = {},
 ): Promise<CheckResult[]> {
-  return [await outboxCheck(db, clock), ...(await kitchenChecks(db, clock, idGen, options))];
+  return [
+    await outboxCheck(db, clock),
+    await pinGuessCheck(db, clock),
+    ...(await kitchenChecks(db, clock, idGen, options)),
+  ];
 }

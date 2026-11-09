@@ -13,6 +13,7 @@ installed by `scripts/backup/install-schedule.ps1`), so it can report the hub it
 | `outbox` | updates for terminals, kitchen screens or timed sends waiting 2 min (10 min) | warning (critical) |
 | `outbox` | an update failed for good in the last 24 hours | warning |
 | `kitchen:<location>` | the alert every terminal shows: no kitchen station on, scheduled orders past their kitchen time, an order accepted but not sent, printer faults, failed or uncertain print jobs | critical (retrying or paper low: warning) |
+| `pins` | 15 wrong PINs or 3 terminal lockouts in an hour across the shop: someone may be guessing PINs (M10-T01) | warning |
 | `disk` | free space under 10% or 5 GB (5% or 2 GB) on the watched drives (risk R-12) | warning (critical) |
 | `backups` | no finished backup, or the newest is over 10 minutes old (on the hub; `MONITOR_BACKUP_DIR` elsewhere) | critical |
 

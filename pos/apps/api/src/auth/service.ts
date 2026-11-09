@@ -28,6 +28,12 @@ import {
 import type { Clock, IdGen } from '@cassidys/domain';
 import { ApiError } from '../errors';
 
+/** Where a PIN was typed, for the audit of wrong PINs. */
+export type PinSource = 'SIGN_IN' | 'TIME_CLOCK' | 'APPROVAL';
+
+/** A terminal's PIN-try count restarts this long after the first try in its window (M10-T01). */
+export const PIN_WINDOW_SECONDS = 15 * 60;
+
 export interface AuthPolicy {
   /** Session ends after this many seconds without a request (shared terminals: short). */
   idleSeconds: number;
@@ -324,61 +330,88 @@ export class AuthService {
    * Who this PIN belongs to, with the same lockouts as sign-in (device and employee
    * failure counts): used by sign-in and by time clock punches (M9-T08b), which identify
    * the employee without starting a session.
-   *
-   * `clearDeviceFailures: false` (the time clock) leaves the terminal's wrong-PIN count as
-   * it is on success: otherwise anyone could guess four PINs, check their own time clock
-   * (which leaves no trace) to reset the count, and guess again.
    */
   async identify(
     device: DeviceRow,
     request: PinLoginRequest,
-    opts: { clearDeviceFailures: boolean } = { clearDeviceFailures: true },
+    source: PinSource = 'SIGN_IN',
   ): Promise<EmployeeRow> {
-    const { store, clock, idGen, locationId, policy } = this.deps;
+    const { store, clock, locationId, policy } = this.deps;
     const now = clock.now();
-    if (isLocked(device.lockedUntil, now))
-      throw lockedError('DEVICE_LOCKED', device.lockedUntil, now);
-
     const candidates = (await store.listEmployees(locationId, { activeOnly: true })).filter(
       (e) => request.employeeId === undefined || e.id === request.employeeId,
     );
-    let matched: EmployeeRow | undefined;
-    for (const employee of candidates) {
-      if (await verifyPin(request.pin, employee.pinHash)) {
-        matched = employee;
-        break;
-      }
-    }
+    const matched = await this.tryPin(device.id, request.pin, candidates, now, {
+      source,
+      employeeId: null,
+    });
     if (matched === undefined) {
-      const deviceState = await store.recordDevicePinFailure(device.id, now, {
-        maxFailures: policy.pinMaxFailures,
-        lockoutSeconds: policy.pinLockoutSeconds,
-      });
-      if (request.employeeId !== undefined && candidates.length === 1) {
+      if (request.employeeId !== undefined && candidates.length === 1)
         await store.recordEmployeePinFailure(request.employeeId, now, {
           maxFailures: policy.pinMaxFailures,
           lockoutSeconds: policy.pinLockoutSeconds,
         });
-      }
-      if (deviceState.lockedUntil !== null) {
-        await store.audit({
-          id: idGen.next(),
-          locationId,
-          action: 'DEVICE_LOCKED',
-          deviceId: device.id,
-          details: { failures: deviceState.attempts, until: deviceState.lockedUntil.toISOString() },
-        });
-        throw lockedError('DEVICE_LOCKED', deviceState.lockedUntil, now);
-      }
       throw new ApiError(401, 'PIN_INVALID', 'Wrong PIN');
     }
     if (isLocked(matched.lockedUntil, now)) {
       throw lockedError('EMPLOYEE_LOCKED', matched.lockedUntil, now);
     }
-
-    if (opts.clearDeviceFailures) await store.clearDevicePinFailures(device.id);
     await store.clearEmployeePinFailures(matched.id, now);
     return matched;
+  }
+
+  /**
+   * M10-T01: every way to try a PIN (sign-in, time clock, manager approval) spends the
+   * terminal's budget: a try is taken before the PIN is checked (so guesses sent at once
+   * count too), a wrong PIN keeps it, a right one gives back only its own try (signing in
+   * with your own PIN buys no more guesses). Five wrong in the window lock the terminal.
+   */
+  private async tryPin(
+    deviceId: string,
+    pin: string,
+    candidates: readonly EmployeeRow[],
+    now: Date,
+    by: { source: PinSource; employeeId: string | null },
+  ): Promise<EmployeeRow | undefined> {
+    const { store, idGen, locationId, policy } = this.deps;
+    const lockout = (until: Date) =>
+      store.audit({
+        id: idGen.next(),
+        locationId,
+        action: 'DEVICE_LOCKED',
+        deviceId,
+        details: { failures: policy.pinMaxFailures, until: until.toISOString() },
+      });
+    const claim = await store.claimDevicePinAttempt(deviceId, now, {
+      maxFailures: policy.pinMaxFailures,
+      lockoutSeconds: policy.pinLockoutSeconds,
+      windowSeconds: PIN_WINDOW_SECONDS,
+    });
+    if (!claim.allowed) {
+      if (claim.lockedNow && claim.lockedUntil !== null) await lockout(claim.lockedUntil);
+      throw lockedError('DEVICE_LOCKED', claim.lockedUntil, now);
+    }
+    for (const employee of candidates)
+      if (await verifyPin(pin, employee.pinHash)) {
+        await store.refundDevicePinAttempt(deviceId, claim.windowStartedAt);
+        return employee;
+      }
+    // Every wrong PIN leaves a trace (never the PIN itself), so slow guessing that stays under
+    // the lockout still shows: the monitor alerts the owner when they pile up (M10-T01).
+    await store.audit({
+      id: idGen.next(),
+      locationId,
+      action: 'PIN_REJECTED',
+      deviceId,
+      ...(by.employeeId === null ? {} : { actorEmployeeId: by.employeeId }),
+      details: { source: by.source, tries: claim.attempts },
+    });
+    if (claim.attempts >= policy.pinMaxFailures) {
+      const until = await store.lockDevicePins(deviceId, now, policy.pinLockoutSeconds);
+      await lockout(until);
+      throw lockedError('DEVICE_LOCKED', until, now);
+    }
+    return undefined;
   }
 
   /** Resolve a bearer token to a live session, sliding the idle window. */
@@ -432,20 +465,28 @@ export class AuthService {
     const { store, clock, idGen, locationId, policy } = this.deps;
     const now = clock.now();
     const employees = await store.listEmployees(locationId, { activeOnly: true });
-    let approver: EmployeeRow | undefined;
-    for (const e of employees) {
-      if (await verifyPin(request.pin, e.pinHash)) {
-        approver = e;
-        break;
-      }
-    }
+    // The approver's PIN is tried against the requesting terminal's budget (M10-T01).
+    const approver = await this.tryPin(by.deviceId, request.pin, employees, now, {
+      source: 'APPROVAL',
+      employeeId: by.employee.id,
+    });
     if (approver === undefined) throw new ApiError(401, 'PIN_INVALID', 'Wrong PIN');
     if (isLocked(approver.lockedUntil, now)) {
       throw lockedError('EMPLOYEE_LOCKED', approver.lockedUntil, now);
     }
     const permissions = await this.permissionsFor(approver.roleId);
     if (!permissions.includes(request.permission)) {
-      throw new ApiError(403, 'OVERRIDE_DENIED', `${approver.displayName} cannot approve this`, {
+      // Who asked and whose PIN it was, for the owner: never in the answer (M10-T01).
+      await store.audit({
+        id: idGen.next(),
+        locationId,
+        action: 'OVERRIDE_DENIED',
+        actorEmployeeId: by.employee.id,
+        deviceId: by.deviceId,
+        details: { permission: request.permission, pinOwnerId: approver.id },
+        ...(requestId === null ? {} : { requestId }),
+      });
+      throw new ApiError(403, 'OVERRIDE_DENIED', 'That PIN cannot approve this', {
         details: { permission: request.permission },
       });
     }

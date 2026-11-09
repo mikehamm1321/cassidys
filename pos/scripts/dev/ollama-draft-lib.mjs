@@ -2,7 +2,9 @@ const MAX_CHARS = 24000;
 export function validateSource(path) {
   if (
     typeof path !== 'string' ||
-    !/^(apps|packages|docs|scripts)\/[a-zA-Z0-9_./-]+\.(ts|tsx|mjs|md)$/.test(path) ||
+    !/^(apps|packages|services|tests|docs|scripts)\/[a-zA-Z0-9_./-]+\.(ts|tsx|mjs|md)$/.test(
+      path,
+    ) ||
     path
       .split('/')
       .some(

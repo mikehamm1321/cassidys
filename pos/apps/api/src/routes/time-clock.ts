@@ -52,8 +52,6 @@ import { ApiError, parseWith } from '../errors';
  * what they do (never a toggle), so a retried request can only be refused with a clear
  * message, never punch twice.
  */
-/** A correct PIN here never resets the terminal's wrong-PIN count (see AuthService.identify). */
-const NO_RESET = { clearDeviceFailures: false } as const;
 
 export const timeClockRoutes: FastifyPluginCallback = (app, _opts, done) => {
   const deps = () => {
@@ -119,7 +117,7 @@ export const timeClockRoutes: FastifyPluginCallback = (app, _opts, done) => {
   app.post('/time-clock/status', { config: { auth: { mode: 'device' } } }, async (request) => {
     const body = parseWith(TimeStatusRequestSchema, request.body, 'body');
     const { auth, store } = deps();
-    const employee = await auth.identify(requireDevice(request), body, NO_RESET);
+    const employee = await auth.identify(requireDevice(request), body, 'TIME_CLOCK');
     return state(employee, await store.openShift(app.locationId, employee.id));
   });
 
@@ -127,7 +125,7 @@ export const timeClockRoutes: FastifyPluginCallback = (app, _opts, done) => {
     const body = parseWith(TimePunchRequestSchema, request.body, 'body');
     const { auth, store } = deps();
     const device = requireDevice(request);
-    const employee = await auth.identify(device, body, NO_RESET);
+    const employee = await auth.identify(device, body, 'TIME_CLOCK');
     const now = app.clock.now();
     try {
       const shift = await store.punch({

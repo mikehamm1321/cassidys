@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import type { DeviceKind, Permission, RoleId } from '@cassidys/contracts';
 import type { Db } from '../db';
 
@@ -256,6 +257,95 @@ export class StaffStore {
       .returning(['failed_pin_attempts'])
       .executeTakeFirstOrThrow();
     return this.applyLock('devices', id, row.failed_pin_attempts, now, policy);
+  }
+
+  /**
+   * M10-T01: take one PIN try from the terminal's budget BEFORE the PIN is checked, in one
+   * atomic update, so guesses sent at once cannot all pass a stale "not locked" read. The
+   * count restarts when the window (from the first try in it) has passed. Over the budget,
+   * the terminal locks and the try is refused unchecked.
+   */
+  async claimDevicePinAttempt(
+    id: string,
+    now: Date,
+    policy: { maxFailures: number; lockoutSeconds: number; windowSeconds: number },
+  ): Promise<{
+    allowed: boolean;
+    attempts: number;
+    lockedUntil: Date | null;
+    lockedNow: boolean;
+    /** The window this try belongs to: its refund applies only there. */
+    windowStartedAt: Date | null;
+  }> {
+    const windowStart = new Date(now.getTime() - policy.windowSeconds * 1000);
+    const row = await this.db
+      .updateTable('devices')
+      .set({
+        failed_pin_attempts: sql<number>`CASE
+          WHEN locked_until > ${now} THEN failed_pin_attempts
+          WHEN pin_window_started_at IS NULL OR pin_window_started_at <= ${windowStart} THEN 1
+          ELSE failed_pin_attempts + 1 END`,
+        pin_window_started_at: sql<Date | null>`CASE
+          WHEN locked_until > ${now} THEN pin_window_started_at
+          WHEN pin_window_started_at IS NULL OR pin_window_started_at <= ${windowStart} THEN ${now}::timestamptz
+          ELSE pin_window_started_at END`,
+      })
+      .where('id', '=', id)
+      .returning(['failed_pin_attempts', 'locked_until', 'pin_window_started_at'])
+      .executeTakeFirstOrThrow();
+    const windowStartedAt = row.pin_window_started_at;
+    if (row.locked_until !== null && row.locked_until > now)
+      return {
+        allowed: false,
+        attempts: row.failed_pin_attempts,
+        lockedUntil: row.locked_until,
+        lockedNow: false,
+        windowStartedAt,
+      };
+    if (row.failed_pin_attempts > policy.maxFailures) {
+      const lockedUntil = await this.lockDevicePins(id, now, policy.lockoutSeconds);
+      return {
+        allowed: false,
+        attempts: row.failed_pin_attempts,
+        lockedUntil,
+        lockedNow: true,
+        windowStartedAt,
+      };
+    }
+    return {
+      allowed: true,
+      attempts: row.failed_pin_attempts,
+      lockedUntil: null,
+      lockedNow: false,
+      windowStartedAt,
+    };
+  }
+
+  /**
+   * A correct PIN gives back only its own try, and only in the window it was taken from
+   * (a refund landing after a new window opened must not erase that window's wrong PINs);
+   * it never wipes earlier wrong ones.
+   */
+  async refundDevicePinAttempt(id: string, windowStartedAt: Date | null): Promise<void> {
+    if (windowStartedAt === null) return;
+    await this.db
+      .updateTable('devices')
+      .set({ failed_pin_attempts: sql<number>`GREATEST(failed_pin_attempts - 1, 0)` })
+      .where('id', '=', id)
+      .where('pin_window_started_at', '=', windowStartedAt)
+      .where('failed_pin_attempts', '>', 0)
+      .execute();
+  }
+
+  /** Lock the terminal's PIN entry; the count and window start again after it. */
+  async lockDevicePins(id: string, now: Date, lockoutSeconds: number): Promise<Date> {
+    const lockedUntil = new Date(now.getTime() + lockoutSeconds * 1000);
+    await this.db
+      .updateTable('devices')
+      .set({ locked_until: lockedUntil, failed_pin_attempts: 0, pin_window_started_at: null })
+      .where('id', '=', id)
+      .execute();
+    return lockedUntil;
   }
 
   async clearDevicePinFailures(id: string): Promise<void> {

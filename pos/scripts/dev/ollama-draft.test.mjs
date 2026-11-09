@@ -44,6 +44,9 @@ test('refuses traversal, private data, generated folders and non-source input', 
   ])
     assert.throws(() => validateSource(path));
   validateSource('docs/specifications/GEOCODING.md');
+  validateSource('services/worker/src/monitor/checks.ts');
+  validateSource('tests/reliability/test/scenarios.test.ts');
+  assert.throws(() => validateSource('services/worker/.env'));
 });
 test('packet contains only selected numbered lines and refuses silent truncation', () => {
   const narrow = { ...card, files: [{ path: 'apps/api/src/a.ts', start: 2, end: 2 }] };

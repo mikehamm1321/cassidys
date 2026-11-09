@@ -46,6 +46,12 @@ export interface DevicesTable {
   /** PIN-only login counts failures per device (M3-T02). */
   failed_pin_attempts: Generated<number>;
   locked_until: Timestamp | null;
+  /** When the current wrong-PIN window began (M10-T01); null = no window open. */
+  pin_window_started_at: ColumnType<
+    Date | null,
+    Date | string | null | undefined,
+    Date | string | null
+  >;
 }
 
 // ---- G. Staff (M3-T02) -------------------------------------------------------------
