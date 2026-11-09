@@ -102,7 +102,7 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
               return {
                 id: modifier.id,
                 name: modifier.name,
-                aliases: [],
+                aliases: [...modifier.aliases],
                 available: modifier.available,
                 ...(modifier.sizeKeys === undefined ? {} : { sizeIds: sizes.map((v) => v.id) }),
                 actions,
@@ -121,7 +121,7 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
       return {
         id: item.id,
         name: item.name,
-        aliases: [],
+        aliases: [...item.aliases],
         category: categories.get(item.categoryId)?.name ?? item.categoryId,
         kind: item.kind,
         ...(item.description === undefined ? {} : { description: item.description }),

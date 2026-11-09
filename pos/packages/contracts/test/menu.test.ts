@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CartSchema,
   MenuDocumentSchema,
+  normalizeSpokenName,
   QuoteRequestSchema,
   type MenuDocumentInput,
 } from '../src/index';
@@ -282,5 +283,83 @@ describe('CartSchema / QuoteRequestSchema', () => {
       context: { at: '2026-11-07T19:00:00-08:00', channel: 'COUNTER', fulfillmentType: 'PICKUP' },
     });
     expect(ok.success).toBe(true);
+  });
+});
+
+describe('spoken-name aliases (M7-T02)', () => {
+  it('normalizes what a caller says the same way for names and aliases', () => {
+    expect(normalizeSpokenName('  Pep-Peróni!! ')).toBe('pep peroni');
+    expect(normalizeSpokenName('2-Liter   Soda')).toBe('2 liter soda');
+    expect(normalizeSpokenName("Hawaiian's")).toBe('hawaiians');
+    expect(normalizeSpokenName('***')).toBe('');
+  });
+
+  it('defaults to no aliases and keeps the ones given, trimmed', () => {
+    const doc = tinyMenu();
+    doc.items[0]!.aliases = ['  cheese pie ', 'plain'];
+    doc.modifiers[0]!.aliases = ['pep', 'roni'];
+    const parsed = MenuDocumentSchema.parse(doc);
+    expect(parsed.items[0]?.aliases).toEqual(['cheese pie', 'plain']);
+    expect(parsed.items[1]?.aliases).toEqual([]);
+    expect(parsed.modifiers[0]?.aliases).toEqual(['pep', 'roni']);
+  });
+
+  it('refuses an alias that would make a spoken name ambiguous', () => {
+    const doc = tinyMenu();
+    // Another item's name, said differently.
+    doc.items[0]!.aliases = ['COMBINATION'];
+    // The same alias on two toppings.
+    doc.modifiers[0]!.aliases = ['the usual'];
+    doc.modifiers[1]!.aliases = ['The Usual!'];
+    // An alias that is just the entry's own name, and one that is empty once normalized.
+    doc.items[2]!.aliases = ['2 liter soda', '!!'];
+    expect(issuesOf(doc)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^items\.0\.aliases\.0: .*"Combination"/),
+        expect.stringMatching(/^modifiers\.1\.aliases\.0: .*"Pepperoni"/),
+        expect.stringMatching(/^items\.2\.aliases\.0: .*own name/),
+        expect.stringMatching(/^items\.2\.aliases\.1: .*letters or digits/),
+      ]),
+    );
+  });
+
+  it('lets items and toppings share a spoken name (the agent knows which it is asking for)', () => {
+    const doc = tinyMenu();
+    doc.items[0]!.aliases = ['pepperoni'];
+    expect(issuesOf(doc)).toEqual([]);
+  });
+
+  it('checks option aliases within each item that offers them', () => {
+    // A second "Pepperoni" option offered only on the soda (like a sandwich's own jalapeño).
+    const doc = tinyMenu();
+    doc.modifierGroups.push({ id: 'soda_extras', name: 'Extras', modifierIds: ['pep_soda'] });
+    doc.modifiers.push({ id: 'pep_soda', name: 'Pepperoni', aliases: ['the usual'] });
+    doc.items[2]!.modifierGroupIds = ['soda_extras'];
+    doc.modifiers[0]!.aliases = ['the usual'];
+    // Two options never offered together may share an alias.
+    expect(issuesOf(doc)).toEqual([]);
+    // Offered together, they may not.
+    doc.items[2]!.modifierGroupIds = ['soda_extras', 'toppings'];
+    expect(issuesOf(doc).join()).toMatch(/aliases\.0: "the usual" already names "Pepperoni"/);
+  });
+
+  it('refuses a repeated alias or a comma, reads "&" as "and", and lets inactive items free a name', () => {
+    expect(normalizeSpokenName('Mac & Cheese')).toBe('mac and cheese');
+    const doc = tinyMenu();
+    doc.items[0]!.aliases = ['plain', 'PLAIN', 'salt, pepper'];
+    const issues = issuesOf(doc);
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^items\.0\.aliases\.1: .*listed twice/),
+        expect.stringMatching(/^items\.0\.aliases\.2: .*comma/),
+      ]),
+    );
+    const freed = tinyMenu();
+    freed.items[1]!.active = false;
+    freed.items[0]!.aliases = ['combination'];
+    expect(issuesOf(freed)).toEqual([]);
+    // An inactive item still gets the per-entry checks.
+    freed.items[1]!.aliases = ['Combination'];
+    expect(issuesOf(freed).join()).toMatch(/items.1.aliases.0: .*own name/);
   });
 });

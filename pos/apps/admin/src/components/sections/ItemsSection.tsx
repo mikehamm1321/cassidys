@@ -15,6 +15,7 @@ import { enumLabel } from '../../model/labels';
 import { dollars } from '../../model/money';
 import {
   AddButton,
+  AliasesField,
   MoneyField,
   MultiPick,
   NumberField,
@@ -149,6 +150,14 @@ export function ItemsSection({ doc, onChange, issues }: SectionProps) {
               value={item.description ?? ''}
               onChange={(v) => {
                 setItem(i, setOpt(item, 'description', v === '' ? undefined : v));
+              }}
+            />
+            <AliasesField
+              label="Other names callers use (comma separated)"
+              hint="The AI phone agent and search match these too; each may name only one item."
+              value={item.aliases}
+              onChange={(aliases) => {
+                setItem(i, { ...item, aliases });
               }}
             />
 
@@ -325,6 +334,7 @@ export function ItemsSection({ doc, onChange, issues }: SectionProps) {
                 id,
                 categoryId: doc.categories[0]?.id ?? '',
                 name: 'New item',
+                aliases: [],
                 kind: 'STANDARD',
                 taxCategoryId: doc.taxCategories[0]?.id ?? '',
                 variants: [

@@ -139,6 +139,49 @@ interface MoneyFieldProps {
   compact?: boolean;
 }
 
+/** "pep, roni" → ["pep", "roni"]: comma-separated, trimmed, empties dropped. */
+export function parseAliases(text: string): string[] {
+  return text
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+}
+
+/**
+ * Other names callers use for an entry (M7-T02), typed as a comma list. The typed text
+ * is kept as the owner types it (a trailing comma stays); the document gets the parsed
+ * list. A change from outside (undo, reload) replaces the text.
+ */
+export function AliasesField(props: {
+  label: string;
+  value: readonly string[];
+  onChange: (aliases: string[]) => void;
+  compact?: boolean;
+  hint?: string;
+}) {
+  const { label, value, onChange, compact = false, hint } = props;
+  const [text, setText] = useState(value.join(', '));
+  const joined = value.join('\n');
+  useEffect(() => {
+    if (parseAliases(text).join('\n') !== joined)
+      setText(joined.split('\n').filter(Boolean).join(', '));
+  }, [joined, text]);
+  return (
+    <TextField
+      label={label}
+      compact={compact}
+      value={text}
+      // A sample in every table row would read as real data; full fields only.
+      {...(compact ? {} : { placeholder: 'pep, roni' })}
+      {...(hint === undefined ? {} : { hint })}
+      onChange={(next) => {
+        setText(next);
+        onChange(parseAliases(next));
+      }}
+    />
+  );
+}
+
 /** Dollars typed as text ("12.50"), stored as integer cents. Never goes through a float. */
 export function MoneyField(props: MoneyFieldProps) {
   const { label, cents, onChange, allowBlank = false, placeholder, hint, compact = false } = props;

@@ -62,6 +62,34 @@ export const ModifierActionSchema = z.enum([
 export type ModifierAction = z.infer<typeof ModifierActionSchema>;
 export const TierSchema = z.enum(['A', 'B', 'C']);
 
+/**
+ * How a spoken name compares (M7-T02): accents dropped, apostrophes removed, case and
+ * punctuation ignored, spaces collapsed. "Pep-Peróni!!" and "pep peroni" are the same.
+ */
+export function normalizeSpokenName(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/['\u2019]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/** Other names callers use for an item or option ("pep", "roni"); M7-T02. */
+export const AliasesSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(40)
+      .refine((s) => !s.includes(','), 'an alias cannot contain a comma'),
+  )
+  .max(20)
+  .default([]);
+
 // ---- building blocks ---------------------------------------------------------
 
 export const TaxCategorySchema = z.object({
@@ -99,6 +127,8 @@ export const ItemSchema = z.object({
   categoryId: MenuIdSchema,
   name: z.string().min(1),
   description: z.string().optional(),
+  /** Other names callers use (AI phone agent, search); unique per menu (M7-T02). */
+  aliases: AliasesSchema,
   kind: ItemKindSchema,
   taxCategoryId: MenuIdSchema,
   variants: z.array(VariantSchema).min(1),
@@ -145,6 +175,8 @@ export const ModifierSchema = z.object({
   tier: TierSchema.default('A'),
   /** Text on kitchen tickets when different from `name` (e.g. "XTRA CHZ"). */
   printLabel: z.string().optional(),
+  /** Other names callers use ("pep", "roni"); unique among options (M7-T02). */
+  aliases: AliasesSchema,
   active: z.boolean().default(true),
   available: z.boolean().default(true),
 });
@@ -464,6 +496,95 @@ export const MenuDocumentSchema = z
       });
       if (g.maxSelect !== null && g.minSelect > g.maxSelect)
         issue(['modifierGroups', i, 'minSelect'], 'minSelect exceeds maxSelect');
+    });
+
+    // Spoken names (M7-T02). An alias must name one entry where it is heard: items
+    // menu-wide, options within each item that offers them (the same topping name on a
+    // pizza and a sandwich is two options and may share an alias). Inactive entries do
+    // not reserve names. Clashes between two plain names are not refused here; the
+    // lookup reports them as ambiguous instead of guessing.
+    const checkAliases = (
+      entries: readonly { index: number; name: string; aliases: readonly string[] }[],
+      collection: 'items' | 'modifiers',
+      reported: Set<string>,
+    ) => {
+      const names = new Map<string, number>();
+      entries.forEach((e) => {
+        const key = normalizeSpokenName(e.name);
+        if (key !== '' && !names.has(key)) names.set(key, e.index);
+      });
+      const aliases = new Map<string, number>();
+      entries.forEach((e) => {
+        const own = normalizeSpokenName(e.name);
+        const mine = new Set<string>();
+        e.aliases.forEach((alias, j) => {
+          const at = `${collection}.${String(e.index)}.${String(j)}`;
+          const report = (message: string) => {
+            if (reported.has(at)) return;
+            reported.add(at);
+            issue([collection, e.index, 'aliases', j], message);
+          };
+          const key = normalizeSpokenName(alias);
+          const other = names.get(key) ?? aliases.get(key);
+          if (key === '') report('an alias needs letters or digits');
+          else if (key === own) report(`"${alias}" is the entry's own name`);
+          else if (mine.has(key)) report(`"${alias}" is listed twice`);
+          else if (other !== undefined && other !== e.index) {
+            const otherName =
+              collection === 'items' ? doc.items[other]?.name : doc.modifiers[other]?.name;
+            report(`"${alias}" already names "${otherName ?? ''}"`);
+          } else {
+            mine.add(key);
+            aliases.set(key, e.index);
+          }
+        });
+      });
+    };
+    const itemReported = new Set<string>();
+    checkAliases(
+      doc.items
+        .map((item, index) => ({
+          index,
+          name: item.name,
+          aliases: item.aliases,
+          active: item.active,
+        }))
+        .filter((e) => e.active),
+      'items',
+      itemReported,
+    );
+    const modifierIndex = new Map(doc.modifiers.map((m, i) => [m.id, i]));
+    const groupById = new Map(doc.modifierGroups.map((g) => [g.id, g]));
+    const optionReported = new Set<string>();
+    doc.items
+      .filter((item) => item.active)
+      .forEach((item) => {
+        const reachable = new Set<number>();
+        item.modifierGroupIds.forEach((g) => {
+          groupById.get(g)?.modifierIds.forEach((m) => {
+            const i = modifierIndex.get(m);
+            if (i !== undefined && doc.modifiers[i]?.active === true) reachable.add(i);
+          });
+        });
+        checkAliases(
+          [...reachable]
+            .sort((a, b) => a - b)
+            .map((index) => ({
+              index,
+              name: doc.modifiers[index]?.name ?? '',
+              aliases: doc.modifiers[index]?.aliases ?? [],
+            })),
+          'modifiers',
+          optionReported,
+        );
+      });
+    // Every entry, offered or not and active or not, gets the per-entry checks (empty,
+    // own name, repeated, comma), so a bad alias never waits for reactivation to show.
+    doc.modifiers.forEach((m, index) => {
+      checkAliases([{ index, name: m.name, aliases: m.aliases }], 'modifiers', optionReported);
+    });
+    doc.items.forEach((item, index) => {
+      checkAliases([{ index, name: item.name, aliases: item.aliases }], 'items', itemReported);
     });
 
     doc.modifiers.forEach((m, i) => {

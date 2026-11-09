@@ -39,4 +39,26 @@ selection, on the Cassidy's menu and on a strict variant with mixed tiers,
 - **Access:** open on the shop network, like `GET /v1/menu`. It holds published menu
   data only. Creating, changing and cancelling orders (M7-T03) need a scoped
   integration API key.
-- **Aliases** are empty until M7-T02 adds the admin alias table.
+- **Aliases** come from the menu (M7-T02, below).
+
+## Aliases (M7-T02)
+
+Other names callers use ("pep", "roni") live on each menu item and option, so they
+are versioned and published with the menu. The owner edits them in the admin menu
+editor, under an item's description and in the toppings table's "Other names" column.
+
+- **Comparison:** names and aliases compare after `normalizeSpokenName` (contracts):
+  accents and apostrophes dropped, "&" read as "and", case and punctuation ignored,
+  spaces collapsed.
+- **Uniqueness:** an alias may name only one item (menu-wide) and, for options, only one
+  option among those an item offers; the same topping name on a pizza and a sandwich is
+  two options and may share an alias. The menu refuses an alias that is empty once
+  normalized, repeats the entry's own name or another of its aliases, contains a comma,
+  or names another entry in scope. Inactive entries do not reserve names.
+- **Lookup:** `lookupSpokenName(menu, text, 'item' | 'option', { channel?, itemId? })`
+  (pricing) tries names, then aliases, then joined words ("breadsticks" for "bread
+  sticks"). It returns the one match, or `ambiguous` with the competing names when a
+  phrase names more than one entry in scope, or none with close suggestions. It never
+  guesses; pass the item being ordered to scope options.
+- **Out of scope here:** number words ("two liter") and plurals belong to the
+  clarification work in M7-T04.

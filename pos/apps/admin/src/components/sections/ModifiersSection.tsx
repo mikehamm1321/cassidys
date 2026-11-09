@@ -3,7 +3,15 @@ import { TierSchema, type MenuModifier } from '@cassidys/contracts';
 import { sizeKeysOf, slugId } from '../../model/document';
 import { matches, removeAt, replaceAt, setOpt } from '../../model/edit';
 import { rowDomId } from '../../model/issues';
-import { AddButton, MoneyField, RowIssues, SearchBox, SelectField, TextField } from '../fields';
+import {
+  AddButton,
+  AliasesField,
+  MoneyField,
+  RowIssues,
+  SearchBox,
+  SelectField,
+  TextField,
+} from '../fields';
 import type { SectionProps } from './types';
 
 const TIER_OPTIONS = [
@@ -67,6 +75,7 @@ export function ModifiersSection({ doc, onChange, issues }: SectionProps) {
             <tr>
               <th>Name</th>
               <th>Ticket label</th>
+              <th title="Other names callers use, comma separated">Other names</th>
               <th>Tier</th>
               <th>Default price</th>
               {columns.map((k) => (
@@ -85,7 +94,7 @@ export function ModifiersSection({ doc, onChange, issues }: SectionProps) {
           </thead>
           <tbody>
             {doc.modifiers.map((m, i) => {
-              if (!matches(query, m.name, m.id, m.printLabel)) return null;
+              if (!matches(query, m.name, m.id, m.printLabel, ...m.aliases)) return null;
               const rowIssues = issues.forRow(`modifiers.${i}`);
               const rowId = rowDomId(`modifiers.${i}`);
               return [
@@ -114,6 +123,16 @@ export function ModifiersSection({ doc, onChange, issues }: SectionProps) {
                       placeholder={m.name.toUpperCase().slice(0, 10)}
                       onChange={(v) => {
                         set(i, setOpt(m, 'printLabel', v === '' ? undefined : v));
+                      }}
+                    />
+                  </td>
+                  <td>
+                    <AliasesField
+                      label={`${m.name} other names`}
+                      compact
+                      value={m.aliases}
+                      onChange={(aliases) => {
+                        set(i, { ...m, aliases });
                       }}
                     />
                   </td>
@@ -237,6 +256,7 @@ export function ModifiersSection({ doc, onChange, issues }: SectionProps) {
               {
                 id,
                 name: 'New topping',
+                aliases: [],
                 pricesBySize: {},
                 defaultPriceCents: 0,
                 allowsPortions: true,
