@@ -162,4 +162,59 @@ describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () =>
       await newer.close();
     }
   });
+
+  // M10-T06 load test: cross-terminal updates waited for the pump's next poll (250 ms), close
+  // to the 300 ms target. A successful change now wakes the pump at once.
+  it('a change made through the hub reaches terminals at once, not at the next poll', async () => {
+    const slow = buildApp({
+      config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'loc_pump' }),
+      db,
+      clock: systemClock,
+      outbox: { pollMs: 10_000 },
+    });
+    slow.post('/v1/probe-change', { config: { public: true } }, async (_request, reply) => {
+      await OutboxQueue.enqueue(db, {
+        id: systemIdGen.next(),
+        locationId,
+        topic: ORDERS,
+        eventType: 'OrderSubmitted',
+        payload: { probe: true },
+      });
+      return reply.status(201).send({ ok: true });
+    });
+    await slow.listen({ host: '127.0.0.1', port: 0 });
+    try {
+      const address = slow.server.address();
+      if (address === null || typeof address === 'string') throw new Error('no port');
+      const received: WsEvent[] = [];
+      const client = new RealtimeClient({
+        url: async () => {
+          const res = await slow.inject({
+            method: 'POST',
+            url: '/v1/auth/ws-ticket',
+            headers: { 'x-device-token': staff.deviceToken },
+          });
+          return `ws://127.0.0.1:${String(address.port)}/v1/ws?ticket=${encodeURIComponent(res.json<{ ticket: string }>().ticket)}`;
+        },
+        reconnect: false,
+      });
+      client.subscribe(ORDERS, (e) => {
+        if ((e.payload as { probe?: boolean }).probe) received.push(e);
+      });
+      client.connect();
+      const started = Date.now();
+      while (client.position(ORDERS) === undefined && Date.now() - started < 3000)
+        await new Promise((r) => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 300)); // the pump is idle, waiting 10 s
+      const sent = Date.now();
+      expect((await slow.inject({ method: 'POST', url: '/v1/probe-change' })).statusCode).toBe(201);
+      while (received.length === 0 && Date.now() - sent < 3000)
+        await new Promise((r) => setTimeout(r, 10));
+      expect(received).toHaveLength(1);
+      expect(Date.now() - sent).toBeLessThan(1000);
+      client.close();
+    } finally {
+      await slow.close();
+    }
+  });
 });

@@ -341,6 +341,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     done();
   });
 
+  // M10-T06: a successful change has committed its outbox events by the time it answers.
+  // Wake the pump now instead of at its next poll (up to 250 ms): terminals and kitchen
+  // screens see the change at once. Only wakes an idle pump; a busy one keeps going.
+  app.addHook('onResponse', (request, reply, done) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD' && reply.statusCode < 400)
+      outboxPump?.poke();
+    done();
+  });
+
   app.addHook('onSend', (request, reply, payload, done) => {
     reply.header(REQUEST_ID_HEADER, request.id);
     // M10-T02: shared terminals' browsers must not keep private answers, guess content

@@ -75,6 +75,36 @@ describe('hardware runtime', () => {
     ).rejects.toMatchObject({ phase: 'before-write', code: 'STATUS_PROFILE_MISMATCH' });
     expect(probes).toBe(0);
   });
+  // M10-T06 load test: a burst of 12 tickets took about 3 s to drain because the loop paused
+  // after every job. It pauses only when there was nothing to print.
+  it('prints queued jobs back to back, pausing only when the queue is empty', async () => {
+    const clock = fakeClock('2026-11-07T19:00:00Z');
+    const controller = new AbortController();
+    const steps: string[] = [];
+    let queued = 3;
+    await runWorkerLoop({
+      signal: controller.signal,
+      clock,
+      runOnce: () => {
+        if (queued === 0) {
+          steps.push('empty');
+          return Promise.resolve(false);
+        }
+        queued -= 1;
+        steps.push('printed');
+        return Promise.resolve(true);
+      },
+      poll: () => Promise.resolve(),
+      onError: () => undefined,
+      pause: () => {
+        steps.push('pause');
+        if (steps.filter((x) => x === 'pause').length === 2) controller.abort();
+        return Promise.resolve();
+      },
+    });
+    expect(steps).toEqual(['printed', 'printed', 'printed', 'empty', 'pause', 'empty', 'pause']);
+  });
+
   it('keeps polling after a worker error and waits for in-flight work on shutdown', async () => {
     const clock = fakeClock('2026-11-07T19:00:00Z');
     const controller = new AbortController();

@@ -71,16 +71,19 @@ export async function runWorkerLoop(options: {
     options.pause ??
     (() => delay(250, undefined, { signal: options.signal }).catch(() => undefined));
   while (!stopped()) {
+    // M10-T06: print queued jobs back to back; pause only when there was nothing to print
+    // (or an error), never between jobs: a burst of tickets drains at printer speed.
+    let printed = false;
     try {
       if (options.clock.nowMs() >= nextPoll) {
         nextPoll = options.clock.nowMs() + 10000;
         await options.poll();
       }
       if (stopped()) break;
-      await options.runOnce();
+      printed = await options.runOnce();
     } catch {
       options.onError();
     }
-    if (!stopped()) await pause();
+    if (!stopped() && !printed) await pause();
   }
 }

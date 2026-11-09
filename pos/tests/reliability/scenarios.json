@@ -225,9 +225,19 @@
     {
       "id": "S16",
       "scenario": "Friday-rush simulation (150 orders in 60 minutes, 3 terminals, a 10-minute internet cut)",
-      "status": "planned",
+      "status": "partial",
       "gate": "M10-T06 load test.",
-      "tests": []
+      "note": "The rush itself runs with `pnpm --filter @cassidys/test-e2e load` (about 16 minutes, not part of this suite): PASS on 2026-11-09, docs/audits/LOAD_TEST_REPORT.md. Listed here: its statistics and the internet-cut proof (nothing on the path from Send to the printed ticket goes outside).",
+      "tests": [
+        {
+          "file": "tests/e2e/test/load-stats.test.ts",
+          "name": "*"
+        },
+        {
+          "file": "apps/api/test/kitchen-printer-fault-pg.test.ts",
+          "name": "*"
+        }
+      ]
     }
   ]
 }
