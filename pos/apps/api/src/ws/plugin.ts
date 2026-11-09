@@ -85,6 +85,8 @@ export const realtimePlugin: FastifyPluginAsync<RealtimePluginOptions> = async (
     '/ws',
     {
       websocket: true,
+      // Open at the HTTP level: the single-use ticket is checked before the upgrade.
+      config: { public: true },
       ...(authenticate === undefined
         ? {}
         : {

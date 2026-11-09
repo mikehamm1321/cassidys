@@ -23,26 +23,26 @@ async function harness(): Promise<Harness> {
   const calls = { things: 0, boom: 0, reject: 0 };
   const app = buildApp({ config, clock, idGen: new SequenceIdGen(), idempotencyStore: store });
 
-  app.post('/v1/things', { config: { idempotency: {} } }, async (request, reply) => {
+  app.post('/v1/things', { config: { public: true, idempotency: {} } }, async (request, reply) => {
     calls.things++;
     return reply.status(201).send({ id: `thing-${calls.things}`, got: request.body });
   });
-  app.post('/v1/other', { config: { idempotency: {} } }, () => {
+  app.post('/v1/other', { config: { public: true, idempotency: {} } }, () => {
     return { route: 'other' };
   });
-  app.post('/v1/boom', { config: { idempotency: {} } }, () => {
+  app.post('/v1/boom', { config: { public: true, idempotency: {} } }, () => {
     calls.boom++;
     throw new Error('database went away');
   });
-  app.post('/v1/reject', { config: { idempotency: {} } }, () => {
+  app.post('/v1/reject', { config: { public: true, idempotency: {} } }, () => {
     calls.reject++;
     throw ApiError.unprocessable('OUT_OF_ZONE', 'Address is outside every delivery zone');
   });
-  app.post('/v1/plain', () => ({ ok: true }));
+  app.post('/v1/plain', { config: { public: true } }, () => ({ ok: true }));
   // A run that can be held open, standing in for a hub that died mid-request.
   const hold: { first?: Promise<void> } = {};
   let slowRuns = 0;
-  app.post('/v1/slow', { config: { idempotency: {} } }, async (_request, reply) => {
+  app.post('/v1/slow', { config: { public: true, idempotency: {} } }, async (_request, reply) => {
     slowRuns++;
     calls.things++;
     if (slowRuns === 1 && hold.first !== undefined) await hold.first;

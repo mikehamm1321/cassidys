@@ -17,7 +17,7 @@ export interface HealthResponse {
 }
 
 export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
-  app.get('/health', async (): Promise<HealthResponse> => {
+  app.get('/health', { config: { public: true } }, async (): Promise<HealthResponse> => {
     const now = app.clock.now();
     let database: HealthResponse['checks'][string] = 'not_configured';
     if (app.db !== undefined) {

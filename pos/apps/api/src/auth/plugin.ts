@@ -21,6 +21,12 @@ export type AuthRouteConfig =
 declare module 'fastify' {
   interface FastifyContextConfig {
     auth?: AuthRouteConfig;
+    /** Open to anyone on the LAN (M10-T02): every route says `auth` or `public: true`. */
+    public?: true;
+  }
+  interface FastifyInstance {
+    /** Every route and what it needs, for the access review (route-access.test.ts). */
+    routeAccess: RouteAccess[];
   }
   interface FastifyRequest {
     staff: StaffPrincipal | undefined;
@@ -41,6 +47,13 @@ function deviceToken(request: FastifyRequest): string | undefined {
   return Array.isArray(raw) ? raw[0] : raw;
 }
 
+export interface RouteAccess {
+  method: string;
+  url: string;
+  /** 'public', 'device', 'integration', 'staff' (any signed-in person) or a permission. */
+  access: string;
+}
+
 /**
  * Authentication hook (BLUEPRINT §11.1; M3-T02). Installed on the root
  * instance before the idempotency hook, so an unauthenticated retry is never
@@ -51,6 +64,34 @@ export function installAuth(
   app: FastifyInstance,
   opts: { service: () => AuthService | undefined },
 ): void {
+  // M10-T02: a route that declares nothing would be open, silently. Refuse to start instead.
+  const routes: RouteAccess[] = [];
+  app.decorate('routeAccess', routes);
+  app.addHook('onRoute', (route) => {
+    const all = [route.method].flat();
+    const cfg = route.config as { auth?: AuthRouteConfig; public?: true } | undefined;
+    // Every method is checked, HEAD included (the automatic HEAD twin of a GET carries the
+    // GET's config, so it passes); only the list of routes leaves HEAD out.
+    if (cfg?.auth === undefined && cfg?.public !== true)
+      throw new Error(
+        `Route ${all.join(',')} ${route.url} declares neither auth nor public: true (M10-T02)`,
+      );
+    const methods = all.filter((m) => m !== 'HEAD');
+    for (const method of methods)
+      routes.push({
+        method,
+        url: route.url,
+        access:
+          cfg.auth === undefined
+            ? 'public'
+            : cfg.auth.mode === 'integration'
+              ? 'integration'
+              : cfg.auth.mode === 'device'
+                ? 'device'
+                : (cfg.auth.permission ?? 'staff'),
+      });
+  });
+
   app.decorateRequest('staff', undefined);
   app.decorateRequest('device', undefined);
   app.decorateRequest('integration', undefined);

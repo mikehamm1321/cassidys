@@ -51,12 +51,12 @@ task that closes it), **Accepted** (a deliberate trade-off, with the reason).
 | T-09 | A device-only WebSocket (no staff signed in) hears order, kitchen and dispatch updates | 2 with a device token | **Accepted**: kitchen screens work without a person signed in; money topics need staff |
 | T-10 | Open read routes: health, menu, the AI menu schema, price quotes | 2 | **Accepted**: no private data; quotes save nothing |
 | T-11 | A customer's name in the AI order's ticket note is shown to staff without customer access | 1 | **Accepted**: a pickup name on a ticket is normal; phone and address stay hidden |
-| T-12 | Customer data in logs | 1, 4 | **In place**: the logger redacts phones, emails, addresses and credentials (`apps/api/src/logging.ts`); **Open (M10-T02)**: redaction is one level deep and database error detail can carry values |
+| T-12 | Customer data in logs | 1, 4 | **Fixed (M10-T02)**: the logger redacts phones, emails, addresses and credentials one and two levels deep, and drops a database error's detail text, which quotes values (`log-redaction.test.ts`) |
 | T-13 | Card data, Stripe keys | all | **In place**: see PCI_SCOPE.md (no card data in our code; restricted test keys on the hub only) |
 | T-14 | AI agent flooding or oversized orders | 3 with a key | **In place**: pace and size limits (R-13, Q-46) |
 | T-15 | Backups read off the disk or the off-site folder | 4 | **In place**: backups folder and key limited to SYSTEM and Administrators; off-site copies sealed with AES-256-GCM (M10-T04). **Open (M10-T03)**: BitLocker on the hub disk (BLUEPRINT §14.3) |
 | T-16 | Order changes replayed or doubled after a crash | all | **In place**: idempotency keys, request keys on revisions (R-10, R-20) |
-| T-17 | No security headers (frames, content type) on hub answers | 2 | **Open (M10-T02)**: low on a private LAN; add with HTTPS |
+| T-17 | No security headers (frames, content type) on hub answers | 2 | **Fixed (M10-T02)**: every answer says nosniff, deny framing, no referrer, and no-store unless the route caches on purpose (`route-access.test.ts`) |
 | T-18 | Restored backups bring back revoked keys, devices and staff | 4 | **In place**: the after-restore step prints the reminder (R-21); removal is by hand |
 | T-19 | A dishonest employee voids, discounts or cancels to pocket cash | 1 | **In place**: manager approvals bound to the exact change, audited (M6-T10); refunds and counter cash wait on H-PAY |
 

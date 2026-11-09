@@ -17,7 +17,7 @@ export function matchesEtag(header: string | string[] | undefined, etag: string)
  * never price from it (ADR-0004).
  */
 export const menuRoutes: FastifyPluginCallback = (app, _opts, done) => {
-  app.get('/menu', async (_request, reply) => {
+  app.get('/menu', { config: { public: true } }, async (_request, reply) => {
     const published = await app.menuSource.latest(app.locationId);
     if (published === undefined) {
       throw new ApiError(
@@ -45,7 +45,7 @@ export const menuRoutes: FastifyPluginCallback = (app, _opts, done) => {
    * agent gets a scoped integration key in M7-T03). The agent caches it by ETag and
    * gets 304 while the menu is unchanged.
    */
-  app.get('/integrations/ai/menu-schema', async (request, reply) => {
+  app.get('/integrations/ai/menu-schema', { config: { public: true } }, async (request, reply) => {
     const published = await app.menuSource.latest(app.locationId);
     if (published === undefined) {
       throw new ApiError(

@@ -16,6 +16,8 @@ On every `git commit` it:
    - AWS access keys `AKIA...`
    - `-----BEGIN ... PRIVATE KEY-----` blocks
    - GitHub tokens `ghp_|gho_|ghu_|ghs_|ghr_` and Slack tokens `xox?-`
+   - Cassidy's integration keys `cpk_`, the owner's private ntfy alert topic and a heartbeat
+     ping link (M10-T02)
    - generic `password|passwd|secret|api_key|token` followed by `:` or `=` and a quoted value of
      8+ characters (case-insensitive)
 5. Prints every hit as `path:line: <rule>  <first 4 chars>****` and exits 1, so the commit does
@@ -23,6 +25,16 @@ On every `git commit` it:
 
 The matched text is masked in the output so the secret does not land in your terminal scrollback
 or a CI log.
+
+## Scanning everything (M10-T02)
+
+- `node scripts/hooks/pre-commit.mjs --all` scans every tracked file (as staged in the index), not just the staged changes.
+- `node scripts/hooks/pre-commit.mjs --history` scans every line ever added in any commit (a
+  secret removed later is still in git history), including files git treats as binary and
+  lines added while resolving a merge. It reads the whole log at once (fine at hundreds of
+  commits).
+
+Both were clean at the M10-T02 security review (1,503 files; full history).
 
 ## Install (once per clone)
 

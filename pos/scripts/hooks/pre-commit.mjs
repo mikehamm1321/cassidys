@@ -21,6 +21,9 @@ const RULES = [
   { name: 'private-key-block', re: /-----BEGIN (RSA |EC |OPENSSH |)PRIVATE KEY-----/g },
   { name: 'github-token', re: /\bgh[pousr]_[0-9A-Za-z]{30,}/g },
   { name: 'slack-token', re: /\bxox[baprs]-[0-9A-Za-z-]{8,}/g },
+  // M10-T02: the owner's private alert topic and heartbeat link (monitoring, Q-48).
+  { name: 'ntfy-topic', re: /ntfy\.sh\/cassidys-[0-9a-f]{32}/g },
+  { name: 'heartbeat-url', re: /\bhc-ping\.com\/[0-9a-fA-F-]{20,}/g },
   {
     name: 'generic-credential',
     re: /(password|passwd|secret|api[_-]?key|token)\s*[:=]\s*['"][^'"]{8,}['"]/gi,
@@ -32,9 +35,50 @@ const git = (args, opts = {}) =>
 
 const mask = (s) => s.slice(0, 4) + '*'.repeat(Math.min(Math.max(s.length - 4, 4), 20));
 
+// M10-T02: `--history` scans every line ever added in any commit (a secret removed later is
+// still in git); `--all` scans every tracked file instead of only the staged ones.
+if (process.argv.includes('--history')) {
+  // --text: files git calls binary too; first-parent diffs: lines added while merging.
+  const log = git(
+    [
+      'log',
+      '--all',
+      '--no-color',
+      '-p',
+      '--text',
+      '--diff-merges=first-parent',
+      '--format=commit %H',
+    ],
+    {
+      maxBuffer: 512 * MAX_BYTES,
+    },
+  )
+    .toString('utf8')
+    .split('\n');
+  const hits = [];
+  let commit = '';
+  for (const line of log) {
+    if (line.startsWith('commit ')) commit = line.slice(7, 15);
+    if (!line.startsWith('+') || line.startsWith('+++') || line.includes(ALLOW_MARKER)) continue;
+    for (const rule of RULES)
+      for (const m of line.matchAll(rule.re)) hits.push(`${commit}: ${rule.name}  ${mask(m[0])}`);
+  }
+  if (hits.length === 0) {
+    console.log('secret-scan: history ok (every added line in every commit)');
+    process.exit(0);
+  }
+  console.error(`secret-scan: ${String(hits.length)} finding(s) in history:`);
+  for (const h of hits) console.error(`  ${h}`);
+  process.exit(1);
+}
+
 let staged;
 try {
-  staged = git(['diff', '--cached', '--name-only', '--diff-filter=ACM', '-z'])
+  staged = git(
+    process.argv.includes('--all')
+      ? ['ls-files', '-z']
+      : ['diff', '--cached', '--name-only', '--diff-filter=ACM', '-z'],
+  )
     .toString('utf8')
     .split('\0')
     .filter(Boolean);

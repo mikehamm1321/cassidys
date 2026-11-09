@@ -105,7 +105,7 @@ describe.skipIf(baseUrl === undefined)('PgIdempotencyStore + middleware against 
       let n = 0;
       app.post(
         '/v1/idempotency-probe',
-        { config: { idempotency: { scope } } },
+        { config: { public: true, idempotency: { scope } } },
         async (_req, reply) => {
           n++;
           return reply.status(201).send({ orderId: `o-${n}` });

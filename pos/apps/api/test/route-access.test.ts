@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { fakeClock, SequenceIdGen } from '@cassidys/testing';
+import { buildApp } from '../src/app';
+import { loadConfig } from '../src/config';
+
+/**
+ * M10-T02 security review: the auth hook leaves a route open when it declares nothing, so a
+ * route that forgets its `auth` would be public without anyone noticing. The hub now refuses
+ * to start with such a route; open routes say `public: true`, and the list of open routes is
+ * pinned here so a new one is a reviewed change.
+ */
+const make = () =>
+  buildApp({
+    config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'loc_test' }),
+    clock: fakeClock('2026-11-09T19:00:00.000Z'),
+    idGen: new SequenceIdGen(),
+  });
+
+describe('route access (M10-T02)', () => {
+  it('opens only the reviewed public routes; everything else needs a credential', async () => {
+    const app = make();
+    await app.ready();
+    const open = app.routeAccess
+      .filter((r) => r.access === 'public')
+      .map((r) => `${r.method} ${r.url}`)
+      .sort();
+    expect(open).toEqual(
+      [
+        'GET /v1/health', // status for terminals and the monitor; no private data
+        'GET /v1/menu', // the published menu
+        'GET /v1/integrations/ai/menu-schema', // the menu as the phone agent reads it
+        'POST /v1/orders/quote', // prices a cart, saves nothing
+        'POST /v1/devices/register', // the pairing code is the credential (rate-limited)
+        'GET /v1/ws', // the WebSocket checks its own single-use ticket
+      ].sort(),
+    );
+    expect(app.routeAccess.length).toBeGreaterThan(80);
+    await app.close();
+  });
+
+  // M10-T02: browsers on shared terminals must not cache private answers, sniff types or
+  // frame the hub; a route that manages its own caching (the menu's ETag) keeps it.
+  it('sends security headers on every answer, and no-store unless a route caches', async () => {
+    const app = make();
+    await app.ready();
+    const health = await app.inject({ method: 'GET', url: '/v1/health' });
+    expect(health.headers).toMatchObject({
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'no-referrer',
+      'cache-control': 'no-store',
+    });
+    const missing = await app.inject({ method: 'GET', url: '/v1/nothing-here' });
+    expect(missing.headers['x-frame-options']).toBe('DENY');
+    expect(missing.headers['cache-control']).toBe('no-store');
+    await app.close();
+  });
+
+  it('refuses to start with a route that declares neither auth nor public', async () => {
+    const app = make();
+    // Refused the moment it is registered, before the hub can serve anything.
+    expect(() => app.get('/v1/forgot-auth', () => ({ secret: true }))).toThrow(
+      /declares neither auth nor public/,
+    );
+    // An explicit HEAD route is checked too.
+    expect(() =>
+      app.route({ method: 'HEAD', url: '/v1/forgot-head', handler: () => undefined }),
+    ).toThrow(/declares neither auth nor public/);
+    await app.close().catch(() => undefined);
+  });
+});

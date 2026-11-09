@@ -14,7 +14,7 @@ import { ApiError, parseWith } from '../errors';
  * 400 VALIDATION_FAILED; an unknown pinned menu version is a 404.
  */
 export const quoteRoutes: FastifyPluginCallback = (app, _opts, done) => {
-  app.post('/orders/quote', async (request) => {
+  app.post('/orders/quote', { config: { public: true } }, async (request) => {
     const body = parseWith(QuoteRequestSchema, request.body, 'body');
     const published =
       body.menuVersionId === undefined

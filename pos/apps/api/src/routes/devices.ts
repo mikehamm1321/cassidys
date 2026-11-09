@@ -24,7 +24,7 @@ export const devicesRoutes: FastifyPluginCallback = (app, _opts, done) => {
   );
 
   /** Open on the LAN: the only credential is the single-use pairing code. */
-  app.post('/devices/register', async (request, reply) => {
+  app.post('/devices/register', { config: { public: true } }, async (request, reply) => {
     const body = parseWith(RegisterDeviceRequestSchema, request.body, 'body');
     const wait = pairingTries.take();
     if (wait !== undefined) {

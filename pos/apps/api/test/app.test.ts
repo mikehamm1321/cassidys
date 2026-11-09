@@ -18,16 +18,16 @@ function testApp(): FastifyInstance {
   // Every request happens one second after startup.
   clock.advance(1000);
   // Test-only routes exercising the error handler.
-  app.get('/boom/api', () => {
+  app.get('/boom/api', { config: { public: true } }, () => {
     throw ApiError.conflict('ORDER_REVISION_CONFLICT', 'Order changed', {
       details: { expectedRevision: 3, actualRevision: 4 },
       path: 'expectedRevision',
     });
   });
-  app.get('/boom/plain', () => {
+  app.get('/boom/plain', { config: { public: true } }, () => {
     throw new Error('database password is hunter2');
   });
-  app.post('/validate', (request) => {
+  app.post('/validate', { config: { public: true } }, (request) => {
     const body = parseWith(z.object({ qty: z.number().int().positive() }), request.body, 'body');
     return { qty: body.qty };
   });

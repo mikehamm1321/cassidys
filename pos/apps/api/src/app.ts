@@ -343,6 +343,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.addHook('onSend', (request, reply, payload, done) => {
     reply.header(REQUEST_ID_HEADER, request.id);
+    // M10-T02: shared terminals' browsers must not keep private answers, guess content
+    // types or show the hub inside another page. A route with its own caching keeps it.
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
+    if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
     done(null, payload);
   });
 
