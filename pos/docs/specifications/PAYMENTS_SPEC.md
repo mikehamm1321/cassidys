@@ -373,6 +373,17 @@ sheet opens only when the hub accepted and fired it and money is still owed. Oth
 the cashier is told why no card payment started. Sent tickets show the hub's payment
 status (paid, partly paid, comped, refunded, partly refunded, disputed).
 
+M6-T10a gives managers a read-only list of card payments that are open or need
+attention: `GET /v1/card-attention` (new permission PAYMENT_REVIEW, manager and owner,
+migration 0823), opened from the header Reader light. It lists attempts with an
+exception (blocked for reconciliation, conflicting receipts or a capture not applied,
+in any state), then attempts background recovery still follows. Reasons: EXCEPTION,
+READER_HELD (finished more than 60 s ago, reader still held), WAITING_LONG (open over 3 minutes),
+OPEN. At most 50, most urgent first; an attempt the hub cannot read is counted and
+logged, never hiding the others. Nothing on this screen changes a payment; resolution
+tools (reconcile, release) come with the rest of M6-T10. Until a manager can mark an
+exception reconciled (T10b), exceptions stay listed, newest first.
+
 Polling timestamp limit: retrieved PaymentIntent/Charge `created` is object creation,
 not a capture timestamp. Future gateway normalization must persist and reuse the
 first verified hub observation time, documenting its provenance; never substitute

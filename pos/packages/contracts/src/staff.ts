@@ -38,6 +38,8 @@ export const PermissionSchema = z.enum([
   'CASH_MANAGE',
   /** Take card payments on a reader (M6-T05; Q-39 default: cashier, manager, owner). */
   'CARD_COLLECT',
+  /** See card payments that need a manager (M6-T10a; read-only). */
+  'PAYMENT_REVIEW',
 ]);
 export type Permission = z.infer<typeof PermissionSchema>;
 export const ALL_PERMISSIONS: readonly Permission[] = PermissionSchema.options;

@@ -749,6 +749,8 @@ describe.skipIf(!base)('declined card presentation retry (M6-T03a2b5a)', () => {
       exception: 'CONFLICTING_RECEIPTS',
       canRetry: false,
     });
+    // The manager list finds it through the same rule, whatever the attempt's state.
+    expect(await conflicted.gateway.exceptional(location)).toContain(conflicted.id);
   });
 
   it('lists attempts needing recovery page by page and reports a blocked operation', async () => {
@@ -771,6 +773,13 @@ describe.skipIf(!base)('declined card presentation retry (M6-T03a2b5a)', () => {
       exception: 'RECONCILE_REQUIRED',
       canRetry: false,
     });
+    expect(await gateway.exceptional(location)).toContain(f.intent.attemptId);
+    // A healthy attempt is never listed as an exception.
+    const healthy = await fixture();
+    const healthySim = simulator('pi_healthy_list', healthy.intent.baseCents);
+    const healthyGateway = gatewayFor(healthySim, time);
+    await healthyGateway.start(location, healthy.intent, healthy.context);
+    expect(await healthyGateway.exceptional(location)).not.toContain(healthy.intent.attemptId);
 
     // Paging by id: walking pages of one visits every pending attempt exactly once,
     // including ones that never record an observation.

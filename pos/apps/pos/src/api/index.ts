@@ -46,10 +46,11 @@ export { fetchHubStatus, fetchLocation, fetchLocationName } from './hub';
 export type { HubLocation } from './hub';
 export {
   cancelCardCheckout,
+  getCardAttention,
   getCardCheckout,
   getCardReader,
   orderCardCheckouts,
   retryCardCheckout,
   startCardCheckout,
 } from './cards';
-export type { CardReaderStatus, CheckoutStatus } from './cards';
+export type { CardAttention, CardReaderStatus, CheckoutStatus } from './cards';

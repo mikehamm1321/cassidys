@@ -42,6 +42,16 @@ async function textShown(text: string | RegExp): Promise<void> {
 }
 
 /** A paired terminal, signed in as the owner, on the order-type screen. */
+/**
+ * Presses a key on the window once React has run pending effects. Screens attach their
+ * key listeners in passive effects; under a loaded full gate a key fired right after an
+ * async render could arrive before the listener exists and be lost.
+ */
+async function press(key: string): Promise<void> {
+  await act(() => Promise.resolve());
+  fireEvent.keyDown(window, { key });
+}
+
 async function signIn(outbox: OutboxStore = memoryOutbox()): Promise<OutboxStore> {
   localStorage.setItem(DEVICE_KEY, DEVICE_TOKEN);
   hub.install();
@@ -79,7 +89,7 @@ it('opens dispatch with F3 only for management with customer access', async () =
     },
   });
   await signIn();
-  fireEvent.keyDown(window, { key: 'F3' });
+  await press('F3');
   await screen.findByRole('heading', { name: 'Dispatch' });
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   await screen.findByRole('heading', { name: 'What kind of order?' });
@@ -91,7 +101,7 @@ it('opens driver shifts with F4 for authorized staff and returns to order entry'
   hub.on('POST', '/v1/auth/pin', () => login);
   hub.on('GET', '/v1/drivers/roster', { status: 200, body: { drivers: [], truncated: false } });
   await signIn();
-  fireEvent.keyDown(window, { key: 'F4' });
+  await press('F4');
   await screen.findByRole('heading', { name: 'Driver shifts' });
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   await screen.findByRole('heading', { name: 'What kind of order?' });
@@ -118,7 +128,9 @@ it('lands a driver without order-create access directly on the driver roster', a
 
 it('shows paper faults in the header and gives managers a direct recovery path', async () => {
   const login = loginResponse();
-  (login.body as { session: { permissions: string[] } }).session.permissions.push('PRINT_MANAGE');
+  const printSession = (login.body as { session: { permissions: string[] } }).session;
+  // A copy: the fixture's permission list is shared between tests.
+  printSession.permissions = [...printSession.permissions, 'PRINT_MANAGE'];
   hub.on('POST', '/v1/auth/pin', () => login);
   hub.on('GET', '/v1/printing/health', () => ({
     status: 200,
@@ -137,6 +149,48 @@ it('shows paper faults in the header and gives managers a direct recovery path',
   fireEvent.click(screen.getByRole('button', { name: /Printer: Down/ }));
   expect(await screen.findByRole('heading', { name: 'Print manager' })).toBeTruthy();
 });
+
+it.each([
+  { review: true, opens: true },
+  { review: false, opens: false },
+])(
+  'opens card payments from the Reader light only for payment review (%o)',
+  async ({ review, opens }) => {
+    const login = loginResponse();
+    const session = (login.body as { session: { permissions: string[] } }).session;
+    // A copy: the fixture's permission list is shared between tests.
+    if (review) session.permissions = [...session.permissions, 'PAYMENT_REVIEW'];
+    hub
+      .on('POST', '/v1/auth/pin', () => login)
+      .on('GET', '/v1/health', {
+        status: 200,
+        body: {
+          status: 'ok',
+          location: { id: 'loc_hub', name: "Cassidy's Pizza · Test St" },
+          cardPayments: true,
+        },
+      })
+      .on('GET', '/v1/card-reader', {
+        status: 200,
+        body: { state: 'BUSY', checkedAt: '2026-11-11T19:00:00.000Z' },
+      })
+      .on('GET', '/v1/card-attention', {
+        status: 200,
+        body: { items: [], truncated: false, unreadable: 0 },
+      });
+    await signIn();
+    await screen.findByText(/Card reader is busy/);
+    // The light is always shown; only reviewers get a button that says where it goes.
+    expect(document.querySelector('[data-light="reader"]')).not.toBeNull();
+    const light = screen.queryByRole('button', { name: /Reader: OK.*press for card payments/ });
+    expect(light !== null).toBe(opens);
+    if (light) {
+      fireEvent.click(light);
+      expect(await screen.findByRole('heading', { name: 'Card payments' })).toBeTruthy();
+      expect(await screen.findByText('No card payments are open or need attention.')).toBeTruthy();
+    }
+  },
+);
 
 describe('pairing', () => {
   it('rejects a bad code, pairs with a good one, then shows the PIN screen', async () => {
@@ -268,17 +322,17 @@ describe('order type', () => {
       envelope(422, 'DELIVERY_ZONE_REQUIRED', 'Choose a delivery zone before pricing'),
     );
     await signIn();
-    fireEvent.keyDown(window, { key: 'F5' });
+    await press('F5');
     await textShown('Choose a delivery zone before pricing');
     expect(hub.callsTo('POST', '/v1/orders')[0]?.body).toMatchObject({
       fulfillment: { type: 'DELIVERY' },
     });
-    fireEvent.keyDown(window, { key: 'F7' });
+    await press('F7');
     expect(await screen.findByRole('dialog', { name: 'Table number' })).toBeTruthy();
   });
   it('F6 creates a PICKUP draft carrying both tokens and an Idempotency-Key', async () => {
     await signIn();
-    fireEvent.keyDown(window, { key: 'F6' });
+    await press('F6');
     await screen.findByRole('button', { name: /Send to kitchen/ });
     expect(screen.getByText('Pickup', { selector: 'strong' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Categories' })).toBeTruthy();
@@ -323,7 +377,7 @@ describe('order type', () => {
 
   it('Future asks for a time and sends scheduledAt with the browser offset', async () => {
     await signIn();
-    fireEvent.keyDown(window, { key: 'F8' });
+    await press('F8');
     const sheet = within(await screen.findByRole('dialog'));
     fireEvent.click(sheet.getByRole('button', { name: 'Start future order' }));
     expect(sheet.getByRole('alert').textContent).toBe('Pick a date and time.');
@@ -363,7 +417,7 @@ describe('order type', () => {
     const header = screen.getByRole('banner');
     expect(header.querySelector('[data-light="hub"]')?.getAttribute('data-state')).toBe('down');
 
-    fireEvent.keyDown(window, { key: 'F6' });
+    await press('F6');
     await screen.findByRole('button', { name: /Send to kitchen/ });
     await textShown(/1 change on this terminal not yet sent/);
     const id = (await outbox.list())[0]?.orderId ?? '';
@@ -448,7 +502,7 @@ describe('order type', () => {
       },
     });
     await signIn();
-    fireEvent.keyDown(window, { key: 'F6' });
+    await press('F6');
     await screen.findByRole('button', { name: /Send to kitchen/ });
     fireEvent.click(screen.getByRole('button', { name: /Appetizers/ }));
     fireEvent.click(screen.getByRole('button', { name: /Bread Sticks/ }));
@@ -507,11 +561,11 @@ describe('open orders board (M3-T14)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Orders/ }));
     await screen.findByRole('heading', { name: 'Open orders' });
     expect(await screen.findByRole('button', { name: /Order #21, Pickup, Ready/ })).toBeTruthy();
-    fireEvent.keyDown(window, { key: 'F9' });
+    await press('F9');
     await screen.findByRole('heading', { name: 'What kind of order?' });
-    fireEvent.keyDown(window, { key: 'F9' });
+    await press('F9');
     await screen.findByRole('heading', { name: 'Open orders' });
-    fireEvent.keyDown(window, { key: 'Escape' });
+    await press('Escape');
     await screen.findByRole('heading', { name: 'What kind of order?' });
   });
 
@@ -546,7 +600,7 @@ describe('open orders board (M3-T14)', () => {
       })
       .on('GET', `/v1/orders/${ORDER_ID}`, { status: 200, body: sentSnapshot });
     await signIn();
-    fireEvent.keyDown(window, { key: 'F9' });
+    await press('F9');
     fireEvent.click(await screen.findByRole('button', { name: /Order #21/ }));
     const sheet = within(await screen.findByRole('dialog'));
     fireEvent.click(await sheet.findByRole('button', { name: 'Edit order' }));
@@ -609,7 +663,7 @@ describe('open orders board (M3-T14)', () => {
       await signIn();
       // The shop's details (and card support) arrive with the health probe.
       await screen.findByText(/Test St/);
-      fireEvent.keyDown(window, { key: 'F9' });
+      await press('F9');
       fireEvent.click(await screen.findByRole('button', { name: /Order #21/ }));
       const sheet = within(await screen.findByRole('dialog'));
       fireEvent.click(await sheet.findByRole('button', { name: 'Edit order' }));
@@ -622,12 +676,9 @@ describe('open orders board (M3-T14)', () => {
 describe('pizza builder over the shell', () => {
   it('receives next-item quantity and Escape closes only the builder', async () => {
     await signIn();
-    fireEvent.keyDown(window, { key: 'F6' });
+    await press('F6');
     await screen.findByRole('button', { name: /Send to kitchen/ });
-    // The ticket can appear before the order screen's key listener is attached
-    // (a passive effect); flush effects before typing, as signIn() does.
-    await act(() => Promise.resolve());
-    fireEvent.keyDown(window, { key: '3' });
+    await press('3');
     expect(screen.getByLabelText('Next item quantity').textContent).toBe('3');
     fireEvent.click(screen.getByRole('button', { name: /Cheese Pizza/ }));
     const builder = await screen.findByRole('region', { name: 'Pizza builder' });
@@ -645,7 +696,7 @@ describe('pizza builder over the shell', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     hub.on('POST', '/v1/auth/pin', loginResponse(60));
     await signIn();
-    fireEvent.keyDown(window, { key: 'F6' });
+    await press('F6');
     await screen.findByRole('button', { name: /Send to kitchen/ });
     fireEvent.click(await screen.findByRole('button', { name: /Cheese Pizza/ }));
     await screen.findByRole('heading', { name: /Large Cheese Pizza/ });
@@ -669,7 +720,7 @@ describe('pizza builder over the shell', () => {
 describe('order placeholder', () => {
   it('Discard cancels the draft with a reason and returns to the order-type screen', async () => {
     await signIn();
-    fireEvent.keyDown(window, { key: 'F6' });
+    await press('F6');
     await screen.findByRole('button', { name: /Send to kitchen/ });
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await screen.findByRole('heading', { name: 'What kind of order?' });

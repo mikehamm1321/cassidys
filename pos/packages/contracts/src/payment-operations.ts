@@ -101,6 +101,46 @@ export const CheckoutStatusSchema = z
 export type CheckoutStatus = z.infer<typeof CheckoutStatusSchema>;
 
 /**
+ * A card payment a manager should look at (M6-T10a). Read-only: the reason says why it
+ * is listed; nothing here changes the payment.
+ * - EXCEPTION: the hub could not confirm it automatically (reconcile in Stripe).
+ * - READER_HELD: finished, but the reader is not released yet (new payments wait).
+ * - WAITING_LONG: still open after CARD_ATTENTION_WAIT_MS.
+ * - OPEN: in progress.
+ */
+export const CardAttentionReasonSchema = z.enum([
+  'EXCEPTION',
+  'READER_HELD',
+  'WAITING_LONG',
+  'OPEN',
+]);
+export const CardAttentionItemSchema = z
+  .object({
+    reason: CardAttentionReasonSchema,
+    status: CheckoutStatusSchema,
+    displayNumber: z.number().int().min(1).nullable(),
+    openedAt: z.iso.datetime({ offset: true }),
+  })
+  .strict();
+export const CardAttentionSchema = z
+  .object({
+    items: z.array(CardAttentionItemSchema),
+    /** More than CARD_ATTENTION_LIMIT attempts qualified; the most urgent are shown. */
+    truncated: z.boolean(),
+    /** Attempts the hub could not read (they need a look in the hub log). */
+    unreadable: z.number().int().min(0),
+  })
+  .strict();
+export type CardAttentionItem = z.infer<typeof CardAttentionItemSchema>;
+export type CardAttention = z.infer<typeof CardAttentionSchema>;
+/** An open card payment older than this is listed as WAITING_LONG. */
+export const CARD_ATTENTION_WAIT_MS = 3 * 60_000;
+/** A finished payment holding the reader is listed only after this long (normal release is quick). */
+export const CARD_READER_HELD_GRACE_MS = 60_000;
+/** The manager list shows at most this many card payments. */
+export const CARD_ATTENTION_LIMIT = 50;
+
+/**
  * POST /v1/card-checkouts (M6-T05a). The terminal names the order, the revision it
  * saw and its own attempt id (UUIDv7, local-first); the hub computes the balance due.
  * No amount or card data comes from the terminal.

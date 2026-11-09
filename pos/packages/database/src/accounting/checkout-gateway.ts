@@ -569,6 +569,64 @@ export class PaymentCheckoutGateway {
       .execute();
     return rows.map((r) => r.id);
   }
+  /**
+   * Attempts with an exception a manager must resolve, whatever their state: an
+   * operation blocked for reconciliation or answered with conflicting receipts (the
+   * same rule as status()). A finished attempt can leave pending() and still be here.
+   */
+  async exceptional(locationId: string, limit = 100): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('payment_operations as o')
+      .select('o.attempt_id')
+      .distinct()
+      .where('o.location_id', '=', locationId)
+      .where((eb) =>
+        eb.or([
+          eb.exists(
+            eb
+              .selectFrom('payment_operation_blocks as b')
+              .select('b.operation_id')
+              .whereRef('b.operation_id', '=', 'o.id'),
+          ),
+          sql<boolean>`(SELECT count(DISTINCT r.result) FROM payment_operation_responses r WHERE r.operation_id = o.id) > 1`,
+        ]),
+      )
+      .orderBy('o.attempt_id', 'desc')
+      .limit(limit)
+      .execute();
+    return rows.map((r) => r.attempt_id);
+  }
+  /** When each attempt opened and its order's display number (manager attention list). */
+  async summaries(
+    locationId: string,
+    ids: readonly string[],
+  ): Promise<Map<string, { openedAt: Date; changedAt: Date; displayNumber: number | null }>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .selectFrom('payment_attempts as a')
+      .innerJoin('orders as o', (j) =>
+        j.onRef('o.id', '=', 'a.order_id').onRef('o.location_id', '=', 'a.location_id'),
+      )
+      .select(['a.id', 'a.created_at', 'a.updated_at', 'o.display_number'])
+      .where('a.location_id', '=', locationId)
+      .where(
+        'a.id',
+        'in',
+        ids.map((id) => attemptId(id)),
+      )
+      .execute();
+    return new Map(
+      rows.map((r) => [
+        r.id,
+        {
+          openedAt: new Date(r.created_at),
+          // Last state change (capture or cancel): when a finished attempt finished.
+          changedAt: new Date(r.updated_at),
+          displayNumber: r.display_number,
+        },
+      ]),
+    );
+  }
   /** Card attempts of one order, oldest first (a reloaded screen finds its open checkout). */
   async forOrder(locationId: string, orderId: string): Promise<string[]> {
     const rows = await this.db

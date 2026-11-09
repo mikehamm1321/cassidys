@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
+  CardAttentionSchema,
   CardReaderStatusSchema,
   type CheckoutStatus,
   type OrderSnapshot,
@@ -434,6 +435,37 @@ describe.skipIf(!base)('card checkout routes (M6-T05a)', () => {
     const cancelled = await post(`/v1/card-checkouts/${attemptId.toUpperCase()}/cancel`, {});
     expect(cancelled.statusCode).toBe(200);
     expect(cancelled.json<CheckoutStatus>().phase).toBe('CANCELLED');
+  });
+
+  it('lists open card payments for managers only, read-only (M6-T10a)', async () => {
+    const orderId = await order(1250);
+    const attemptId = systemIdGen.next();
+    expect(
+      (await post('/v1/card-checkouts', { attemptId, orderId, expectedRevision: 1 })).statusCode,
+    ).toBe(201);
+    const denied = await get('/v1/card-attention');
+    expect(denied.statusCode).toBe(403);
+    const listed = await get('/v1/card-attention', staff.manager.headers);
+    expect(listed.statusCode).toBe(200);
+    const attention = CardAttentionSchema.parse(listed.json());
+    expect(attention.truncated).toBe(false);
+    expect(attention.unreadable).toBe(0);
+    const mine = attention.items.find((i) => i.status.attemptId === attemptId);
+    expect(mine).toMatchObject({
+      reason: 'OPEN',
+      displayNumber: null,
+      openedAt: clock.now().toISOString(),
+      status: { orderId, state: 'RESERVED', baseCents: 1250 },
+    });
+    // Reading the list changes nothing; cancelling the payment clears it from the list.
+    expect((await get(`/v1/card-checkouts/${attemptId}`)).json<CheckoutStatus>().state).toBe(
+      'RESERVED',
+    );
+    await post(`/v1/card-checkouts/${attemptId}/cancel`, {});
+    const after = CardAttentionSchema.parse(
+      (await get('/v1/card-attention', staff.manager.headers)).json(),
+    );
+    expect(after.items.find((i) => i.status.attemptId === attemptId)).toBeUndefined();
   });
 
   it('answers 503 when card payments are off', async () => {

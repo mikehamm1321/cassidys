@@ -4,6 +4,9 @@ import { z, ZodError } from 'zod';
 import {
   CardCheckoutRetryRequestSchema,
   CardCheckoutStartRequestSchema,
+  CARD_ATTENTION_LIMIT,
+  type CardAttention,
+  type CardAttentionItem,
   type CheckoutStatus,
 } from '@cassidys/contracts';
 import {
@@ -12,6 +15,7 @@ import {
   PaymentAttemptStore,
 } from '@cassidys/database';
 import { requireStaff } from '../auth';
+import { attentionReason, mapLimited, sortAttention } from '../payments/attention';
 import { ApiError, parseWith } from '../errors';
 
 /**
@@ -29,6 +33,8 @@ import { ApiError, parseWith } from '../errors';
 const lowerUuid = z.uuid().transform((v) => v.toLowerCase());
 const ParamsSchema = z.object({ id: lowerUuid });
 const OrderParamsSchema = z.object({ orderId: lowerUuid });
+/** Card statuses read in parallel for the manager list (each is about 12 small queries). */
+const ATTENTION_CONCURRENCY = 4;
 
 export const cardRoutes: FastifyPluginCallback = (app, _options, done) => {
   const cards = () => {
@@ -124,6 +130,48 @@ export const cardRoutes: FastifyPluginCallback = (app, _options, done) => {
         return reply.status(201).send(await status(body.attemptId));
       });
     },
+  );
+
+  // Managers: card payments that need attention (M6-T10a). Read-only. Exceptions first
+  // (they can outlive the recovery set), then the attempts background recovery follows.
+  // One unreadable attempt never hides the others: it is counted and logged.
+  app.get('/card-attention', { config: { auth: { permission: 'PAYMENT_REVIEW' } } }, () =>
+    safe(async (): Promise<CardAttention> => {
+      const { gateway } = cards();
+      const limit = CARD_ATTENTION_LIMIT;
+      const exceptional = await gateway.exceptional(app.locationId, limit + 1);
+      const pending = await gateway.pending(app.locationId, limit + 1);
+      const ids = [...new Set([...exceptional, ...pending])];
+      const shown = ids.slice(0, limit);
+      const summaries = await gateway.summaries(app.locationId, shown);
+      const now = app.clock.now();
+      let unreadable = 0;
+      const read = await mapLimited(shown, ATTENTION_CONCURRENCY, async (id) => {
+        try {
+          const summary = summaries.get(id);
+          if (summary === undefined) throw new Error('attempt summary missing');
+          const current = await status(id);
+          const reason = attentionReason(current, summary.openedAt, now, summary.changedAt);
+          if (reason === null) return null;
+          const item: CardAttentionItem = {
+            reason,
+            status: current,
+            displayNumber: summary.displayNumber,
+            openedAt: summary.openedAt.toISOString(),
+          };
+          return item;
+        } catch (err) {
+          unreadable += 1;
+          app.log.warn({ err, attemptId: id }, 'card attention: attempt unreadable');
+          return null;
+        }
+      });
+      return {
+        items: sortAttention(read.filter((i): i is CardAttentionItem => i !== null)),
+        truncated: exceptional.length > limit || pending.length > limit || ids.length > limit,
+        unreadable,
+      };
+    }),
   );
 
   // The header light (M6-T05d): any signed-in staff; cached on the hub.

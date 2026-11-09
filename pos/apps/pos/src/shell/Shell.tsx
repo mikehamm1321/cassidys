@@ -23,6 +23,7 @@ import { OrderTypeScreen } from '../orderType/OrderTypeScreen';
 import { PizzaBuilder } from '../builder';
 import { OrderEntryScreen } from '../order/OrderEntryScreen';
 import { OrdersBoard } from '../board/OrdersBoard';
+import { CardAttention } from '../payments/CardAttention';
 import { PrintManager } from '../printing/PrintManager';
 import { DriverShifts } from '../drivers/DriverShifts';
 import { DispatchBoard } from '../dispatch/DispatchBoard';
@@ -389,7 +390,22 @@ export function Shell({ outbox }: ShellProps) {
           }
         : {}),
     },
-    { id: 'reader', label: 'Reader', state: readerLight.state, detail: readerLight.detail },
+    {
+      id: 'reader',
+      label: 'Reader',
+      state: readerLight.state,
+      detail:
+        session?.permissions.includes('PAYMENT_REVIEW') && location?.cardPayments === true
+          ? `${readerLight.detail}; press for card payments`
+          : readerLight.detail,
+      ...(session?.permissions.includes('PAYMENT_REVIEW') && location?.cardPayments === true
+        ? {
+            onPress: () => {
+              setScreen({ kind: 'cards' });
+            },
+          }
+        : {}),
+    },
   ];
 
   const starting = (
@@ -521,6 +537,17 @@ export function Shell({ outbox }: ShellProps) {
       body = session ? (
         <PrintManager
           employeeId={session.employee.id}
+          onBack={() => {
+            setScreen({ kind: 'orderType' });
+          }}
+        />
+      ) : (
+        starting
+      );
+      break;
+    case 'cards':
+      body = session ? (
+        <CardAttention
           onBack={() => {
             setScreen({ kind: 'orderType' });
           }}

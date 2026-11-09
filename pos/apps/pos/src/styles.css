@@ -608,6 +608,39 @@ code {
 .pos-print-actions h1 {
   margin-right: auto;
 }
+.pos-card-attention {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1100px;
+  margin: auto;
+}
+.pos-card-attention-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pos-card-attention-item {
+  padding: var(--ui-space-md);
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+}
+.pos-card-attention-item h2,
+.pos-card-attention-item p {
+  margin: 0 0 4px;
+}
+.pos-card-attention-exception {
+  border-color: var(--ui-danger);
+  background: var(--ui-danger-soft);
+}
+.pos-card-attention-reader_held,
+.pos-card-attention-waiting_long {
+  border-color: var(--ui-warning);
+  background: var(--ui-warning-soft);
+}
 .pos-print-printers {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

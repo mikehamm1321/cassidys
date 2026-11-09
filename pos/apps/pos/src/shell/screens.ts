@@ -14,6 +14,7 @@ export type Screen =
   | { kind: 'orderType' }
   | { kind: 'board' }
   | { kind: 'printing' }
+  | { kind: 'cards' }
   | { kind: 'drivers' }
   | { kind: 'dispatch' }
   | { kind: 'order'; order: LocalOrder };
@@ -33,6 +34,8 @@ export function screenTitle(screen: Screen): string {
       return 'Open orders';
     case 'printing':
       return 'Print manager';
+    case 'cards':
+      return 'Card payments';
     case 'drivers':
       return 'Driver shifts';
     case 'dispatch':
