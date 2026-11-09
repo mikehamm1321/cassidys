@@ -113,7 +113,9 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
-## Q-49 — Longer PINs for the owner and managers? (open; M10-T01)
+## Q-49 — Longer PINs for the owner and managers? (answered 2026-11-09: 4 digits for now)
+
+**Answer (owner chat, 2026-11-09):** "4 digits for now." Kept: 4-digit PINs for everyone. Slow guessing is limited per terminal and alerted to the owner (M10-T01); revisit if the alert ever fires.
 
 Added 2026-11-09. PINs are 4 digits and one PIN signs a person in. The hub now limits and
 records wrong PINs and warns you when they pile up, but a determined employee guessing
