@@ -39,6 +39,7 @@ export type {
   OrderSummary,
 } from './orders';
 export { getPublishedMenu } from './menu';
+export { timeClockPunch, timeClockStatus } from './time-clock';
 export type { PublishedMenu } from './menu';
 export { openOrdersFeed } from './realtime';
 export type { OrderFeedPayload, OrdersFeedOptions } from './realtime';

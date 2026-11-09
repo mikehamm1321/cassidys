@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { PinPad, Tile, TileGrid, useToast } from '@cassidys/ui';
+import { useCallback, useEffect, useState } from 'react';
+import { Button, PinPad, Tile, TileGrid, useToast } from '@cassidys/ui';
+import { TimeClockPanel } from './TimeClockPanel';
 import {
   describeError,
   employeesForPicker,
@@ -25,6 +26,11 @@ export function LoginScreen({ notice, onSignedIn }: LoginScreenProps) {
   const [employeeId, setEmployeeId] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The time clock (M9-T08d) shares this screen: PIN, see where you stand, punch.
+  const [clock, setClock] = useState(false);
+  const closeClock = useCallback(() => {
+    setClock(false);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,9 +61,22 @@ export function LoginScreen({ notice, onSignedIn }: LoginScreenProps) {
 
   return (
     <section className="pos-screen pos-login" aria-labelledby="pos-login-title">
-      <h1 id="pos-login-title" className="pos-title">
-        Sign in
-      </h1>
+      <div className="pos-login-head">
+        <h1 id="pos-login-title" className="pos-title">
+          {clock ? 'Time clock' : 'Sign in'}
+        </h1>
+        {!clock && (
+          <Button
+            variant="secondary"
+            size="lg"
+            onClick={() => {
+              setClock(true);
+            }}
+          >
+            Time clock
+          </Button>
+        )}
+      </div>
       {notice !== undefined && (
         <p className="pos-banner pos-banner-info" role="status">
           {notice}
@@ -77,16 +96,22 @@ export function LoginScreen({ notice, onSignedIn }: LoginScreenProps) {
           ))}
         </TileGrid>
       )}
-      <PinPad
-        autoFocus
-        keyboardAnywhere
-        error={error}
-        disabled={busy}
-        submitLabel="Sign in"
-        onSubmit={(pin) => {
-          void submit(pin);
-        }}
-      />
+      {clock ? (
+        <TimeClockPanel employeeId={employeeId} onDone={closeClock} />
+      ) : (
+        <>
+          <PinPad
+            autoFocus
+            keyboardAnywhere
+            error={error}
+            disabled={busy}
+            submitLabel="Sign in"
+            onSubmit={(pin) => {
+              void submit(pin);
+            }}
+          />
+        </>
+      )}
     </section>
   );
 }

@@ -197,6 +197,32 @@ const editInPlace: Scenario = {
   },
 };
 
+/** The time clock on the sign-in screen: PIN by keyboard, clock in, take a meal, clock out. */
+const timeClock: Scenario = {
+  name: 'time-clock',
+  async run(page, c) {
+    await page.goto(c.pos);
+    await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+    const punch = async (button: string, toast: RegExp) => {
+      await page.getByRole('button', { name: 'Time clock', exact: true }).click();
+      const panel = page.getByRole('region', { name: 'Clock in or out' });
+      await panel.waitFor();
+      await page.keyboard.type(c.pin, { delay: 30 });
+      await page.keyboard.press('Enter');
+      await panel.getByRole('button', { name: button, exact: true }).click();
+      await page.getByText(toast).first().waitFor();
+      await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+    };
+    await punch('Clock in', /Clocked in, Cashier \(dev\)/);
+    await punch('Start meal break', /Meal break started/);
+    await punch('End break', /Break ended/);
+    await punch('Clock out', /Clocked out, Cashier \(dev\)/);
+    // A punch never signs anyone in.
+    const token = await page.evaluate(() => sessionStorage.getItem('cassidys.pos.staffToken'));
+    if (token !== null) throw new Error('the time clock left a staff session behind');
+  },
+};
+
 /** A drink with a required flavour cannot go on without one; names carry no "Regular". */
 const requiredChoice: Scenario = {
   name: 'required-choice',
@@ -355,5 +381,5 @@ const monkey: Scenario = {
 };
 
 export function scenarios(): Scenario[] {
-  return [pair, pizzaFlow, halves, editInPlace, requiredChoice, kitchenWords, monkey];
+  return [pair, pizzaFlow, halves, editInPlace, requiredChoice, kitchenWords, timeClock, monkey];
 }

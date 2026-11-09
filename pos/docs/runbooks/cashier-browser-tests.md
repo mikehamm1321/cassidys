@@ -43,6 +43,7 @@ no printers, so nothing is charged or printed; the browser may only reach ports 
 | edit-in-place | Adds a pizza, taps it, Edit pizza, changes the size | Only one row while editing; the line changes in place |
 | required-choice | A 2 liter without a flavour, then Root Beer | Add stays off until a flavour; no "Regular" in the name |
 | kitchen-words | Combination, no onion, extra pepperoni | "NO DICED ONION", "XTRA Pepperoni", each word once |
+| time-clock | Opens Time clock, types the PIN, clocks in, takes a meal, ends it, clocks out | Each punch confirmed; back at sign-in; no staff session left |
 | monkey | Seeded random taps, mostly on the menu (like a hurried cashier) | No page errors, never stuck, the ticket always adds up |
 
 The random-tap run prints how many different buttons it reached and how many settled

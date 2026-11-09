@@ -1084,3 +1084,38 @@ code {
   width: 44px;
   height: 44px;
 }
+
+/* ---- Time clock on the sign-in screen (M9-T08d) ---- */
+.pos-login-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-md);
+}
+.pos-timeclock {
+  display: grid;
+  gap: var(--ui-space-md);
+}
+.pos-timeclock-card {
+  display: grid;
+  gap: var(--ui-space-sm);
+  padding: var(--ui-space-lg);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-raised);
+}
+.pos-timeclock-name {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.pos-timeclock-status {
+  margin: 0;
+  font-size: 1.125rem;
+  color: var(--ui-text-muted);
+}
+.pos-timeclock-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--ui-space-sm);
+}

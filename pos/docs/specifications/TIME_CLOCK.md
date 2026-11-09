@@ -11,7 +11,7 @@ confirmed with the owner and the payroll provider.
 | M9-T08b | Shifts and breaks on the hub; punch with a PIN | done |
 | M9-T08c | Manager timesheet, fixes with a reason (audited), payroll CSV (API) | done |
 | M9-T08e | Admin Time clock tab (timesheet, fix and add shifts, download payroll) | next |
-| M9-T08d | POS: clock in/out and breaks from the sign-in screen | next |
+| M9-T08d | POS: clock in/out and breaks from the sign-in screen | done |
 
 ## Rules (defaults)
 
@@ -58,6 +58,18 @@ Follow-ups from that review: a lockout or a deactivated account can stop someone
 out (the manager fix in M9-T08c covers it); sign-in itself still resets the count on a
 correct PIN and has no rate limit, and a burst of parallel guesses can pass the lockout.
 Both predate the time clock and belong to M10-T02.
+
+## On the terminal (M9-T08d)
+
+**Time clock** sits beside the Sign in heading. Type the PIN (keyboard or pad; tap your
+name first if you like) and see where you stand: "Not clocked in", or "Clocked in since
+10:02 AM · 3 h 12 min worked", or the break you are on. Only the punches that make sense
+show: Clock in; or Start meal break, Start rest break, Clock out; or End break, Clock out.
+One tap punches, a toast confirms ("Clocked in, Ana · at 10:02 AM"), and the screen goes
+back to sign-in. No POS session is opened, and the screen returns to sign-in by itself
+after 30 seconds untouched (the PIN is held only meanwhile). While working, no choice is
+highlighted: a meal and clocking out are equally likely, and a highlighted wrong default
+invites a mis-tap.
 
 ## The manager's side (M9-T08c, TIME_MANAGE: managers and the owner)
 

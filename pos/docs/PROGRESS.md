@@ -257,7 +257,7 @@
   - [x] M9-T08b — Shifts and breaks on the hub, punch with a PIN
   - [x] M9-T08c — Manager timesheet, fixes with a reason (audited), payroll CSV (API)
   - [ ] M9-T08e — Admin Time clock tab
-  - [ ] M9-T08d — POS clock in/out and breaks
+  - [x] M9-T08d — POS clock in/out and breaks
 - [ ] M9-T09 — Labor % report and basic schedule view
 - [ ] M9-T10 — Accounting export (QuickBooks or CSV journal per Q-21)
 
@@ -304,6 +304,7 @@
 - M9-T08a: time clock rules (California defaults, Q-25): workday = business day (4 AM), daily OT/DT, weekly OT on regular hours only, seventh day, meal checks over the whole workday with exact times. Independent review found six real defects (a crash on a meal never ended, lunch clock-outs hiding meal violations, rounding hiding short/late meals, total drift, split meals, silent partial weeks); all fixed with tests; 12 of 12 planted bugs caught. Inventory (M9-T01–T06) paused on Q-13 (follow-up logged with a recommendation).
 - M9-T08b: time clock on the hub: shifts and breaks (one open shift and one open break, enforced twice), PIN punches on a paired terminal without a POS session, through sign-in's own lockout checks (AuthService.identify, refactor reviewed as behaviour-identical). Independent security review: a correct PIN at the time clock no longer resets the terminal's wrong-PIN count (the free status check made a trace-free reset); two clock-ins at once answer 409, not 500. For M10-T02: sign-in still resets the count on success, no rate limit, parallel bursts can pass the lockout (all pre-existing). Next: M9-T08c manager view, edits, payroll CSV.
 - M9-T08c: manager timesheet (rules applied, every active employee listed), shift fixes and forgotten shifts with a reason (before/after/who/why in the same transaction), no overlapping shifts, payroll CSV in decimal hours. Found by a test: break punches did not move the shift's revision, so a manager's fix from an older view could silently drop a break; every punch now moves it. 6 of 6 planted bugs caught. Efficiency review 8 written. Next: M9-T08d POS clock in/out, M9-T08e admin tab.
+- M9-T08d: Time clock beside the Sign in heading: PIN (keyboard or pad), where you stand (since when, minutes worked, the break you are on), only the punches that fit, one tap, a toast, back to sign-in; no session; back by itself after 30 s. Found by looking at 1024×768: the first placement (under the pad) was below the fold, moved to the heading row; no highlighted default while working. Dev database migrated (additive 2026110901). Cashier browser suite gains time-clock (8/8). Next: M9-T08e admin Time clock tab.
 - M7-T10: test-call harness. 110 scripted phone calls on the real menu (common orders, toppings, halves/thirds/quarters, sides, mixed, changes mid-call, ambiguous, coupons/delivery/price tricks), each with a hand-written kitchen ticket or the clarification/refusal it must get; 110/110 correct, 0 silent wrong. Nine planted bugs all caught; one weak scenario (equal-priced halves) strengthened. Owner asked for tests that use the screens like a person: browser tap-through tests and a hands-on bug hunt are next.
 
 ### 2026-11-09 — POS layout rework from SP-1 (owner present)
