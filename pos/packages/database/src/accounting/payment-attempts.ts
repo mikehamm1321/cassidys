@@ -258,6 +258,36 @@ export class PaymentAttemptStore {
       return intent;
     });
   }
+  /**
+   * The order's balance due for a new card attempt: saved quote total minus payments and
+   * unresolved reservations, at the current revision. Display/route helper; reserve()
+   * re-checks the same rule under the order lock.
+   */
+  async due(locationId: string, orderId: string): Promise<{ revision: number; dueCents: number }> {
+    const order = await this.db
+      .selectFrom('orders')
+      .select(['id', 'revision', 'total_cents'])
+      .where('id', '=', orderId)
+      .where('location_id', '=', locationId)
+      .executeTakeFirst();
+    if (!order) throw new PaymentAttemptError('NOT_FOUND');
+    if (order.total_cents === null) throw new PaymentAttemptError('ORDER_UNAVAILABLE');
+    const paid = await this.db
+      .selectFrom('payments')
+      .select(sql<string>`COALESCE(sum(amount_cents),0)::text`.as('paid'))
+      .where('order_id', '=', orderId)
+      .executeTakeFirstOrThrow();
+    const reserved = await this.db
+      .selectFrom('payment_attempts')
+      .select(sql<string>`COALESCE(sum(base_cents),0)::text`.as('reserved'))
+      .where('order_id', '=', orderId)
+      .where('state', '=', 'RESERVED')
+      .executeTakeFirstOrThrow();
+    return {
+      revision: order.revision,
+      dueCents: Math.max(0, order.total_cents - Number(paid.paid) - Number(reserved.reserved)),
+    };
+  }
   async get(locationId: string, id: string) {
     const a = await this.db
       .selectFrom('payment_attempts')

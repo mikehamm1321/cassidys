@@ -79,14 +79,14 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
     );
     return { id, shiftId };
   }
-  async function fixture(totalCents = 10000) {
+  async function fixture(totalCents = 10000, type: 'DELIVERY' | 'PICKUP' | 'DINE_IN' = 'DELIVERY') {
     const orderId = systemIdGen.next();
     const snapshot: OrderSnapshot = {
       id: orderId,
       locationId: location,
       revision: 1,
       channel: 'COUNTER',
-      fulfillment: { type: 'DELIVERY' },
+      fulfillment: { type },
       fulfillmentStatus: 'READY',
       paymentStatus: 'UNPAID',
       displayNumber: null,
@@ -141,6 +141,23 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
     };
     return { orderId, fact };
   }
+  it('books counter card captures without a tip and refuses a counter tip until the policy exists (M6-T05)', async () => {
+    for (const type of ['PICKUP', 'DINE_IN'] as const) {
+      const f = await fixture(2189, type);
+      // Q-10 is open: only the delivery driver-tip flow is defined.
+      await expect(cards.record(location, f.fact, { actor })).rejects.toMatchObject({
+        kind: 'ORDER_UNAVAILABLE',
+      });
+      await cards.record(location, { ...f.fact, tipCents: 0 }, { actor });
+      expect(await orders.get(f.orderId)).toMatchObject({ paymentStatus: 'PAID' });
+      const rows = await db
+        .selectFrom('payments')
+        .select(['amount_cents', 'tip_cents'])
+        .where('order_id', '=', f.orderId)
+        .execute();
+      expect(rows).toEqual([{ amount_cents: 2189, tip_cents: 0 }]);
+    }
+  });
   it('isolates identical references across processor, environment, account and legacy namespaces', async () => {
     const ref = systemIdGen.next();
     const identities = [

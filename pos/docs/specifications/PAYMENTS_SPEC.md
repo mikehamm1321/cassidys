@@ -322,6 +322,21 @@ doubling to 60 s; `reset(id)` returns one to the fast path after a staff action.
 Journal leases keep a second hub process from sending twice, but T-03
 (single-instance outbox pump) applies here too before the pilot.
 
+M6-T05a adds the hub's card checkout API (`/v1/card-checkouts`). The terminal sends only
+the order, the revision it saw and its own attempt id (UUIDv7, so a lost reply retried
+with the same id and Idempotency-Key reuses the attempt); the hub computes the balance
+due (saved quote total minus payments and unresolved reservations), reserves it with
+tip 0 and automatic capture on the configured binding, and answers the durable status.
+GET returns status for one attempt or every attempt of an order; retry takes the
+generation the cashier saw; cancel records a staff cancellation. All routes need the new
+CARD_COLLECT permission (Q-39 default: cashier, manager, owner; migration 0822) and the
+current session; each staff action resets that attempt's background backoff. Errors map
+to CARD_* codes; provider and SQL details are never returned. ConfirmedCardStore now
+accepts pickup, dine-in and catering captures only with tip 0 (Q-10 open; delivery keeps
+its driver-tip flow). With CARD_PAYMENTS off every route answers 503 CARD_PAYMENTS_OFF.
+The simulated reader's test card is never reachable from hub routes; demos use a
+sandbox-only dev command.
+
 Polling timestamp limit: retrieved PaymentIntent/Charge `created` is object creation,
 not a capture timestamp. Future gateway normalization must persist and reuse the
 first verified hub observation time, documenting its provenance; never substitute

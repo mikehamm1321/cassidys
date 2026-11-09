@@ -16,7 +16,7 @@
 | Q-07 | Permissions | Discount size that needs a manager PIN? Which actions need a manager? | > 10% or > $5 needs manager; voids after send, refunds, no-sale need manager | M3-T02, M6-T10 | Open | |
 | Q-08 | Hardware | Number of terminals (model/OS), kitchen printers (exact Star model, USB/LAN), cash drawers, network setup, KDS screens? | Assume 3 terminals, 2 kitchen + 1 receipt printer | M0-T05, M4 | Open | |
 | Q-09 | Payments | When the internet is down: cash only, or accept the risk of offline card payments? | Cash only | ADR-0009, M6 | Open | |
-| Q-10 | Tips | On-reader tip prompt at the counter? Delivery tips added later? Tip pooling? Pay tips without deducting card fees? | On-reader tips for card; delivery tip on reader at door or added by driver; no fee deduction | M6-T08 | Open | |
+| Q-10 | Tips | On-reader tip prompt at the counter? Delivery tips added later? Tip pooling? Pay tips without deducting card fees? | On-reader tips for card; delivery tip on reader at door or added by driver; no fee deduction | M6-T08 | Open | Interim 2026-11-08 (Q-39): counter card payments carry no tip until this is answered; delivery keeps the driver-tip flow. |
 | Q-11 | Migration | Can SelbySoft export customers, addresses, order history, gift card balances? In what format? | Assume CSV export available | M0-T06, M5-T11 | Open | |
 | Q-12 | AI phone agent | Current agent stack and repo location; how orders reach SP1 today (XML folder path/format); do phone lines run through Twilio (for caller ID)? | Claude + LiveKit + Twilio; XML drop folder | M5-T06, M7 | Open | |
 | Q-13 | ProfitPlus | What is ProfitPlus technically (spreadsheet, app, database)? How should sales/usage data flow in and out? | CSV export/import | M9-T06 | Open | |
@@ -70,6 +70,22 @@ design, not a confirmed historical fact about who currently supplies the $20.
 Payment implementation still follows the existing H-PAY review process; no live
 keys or real-shop actions authorized by inference. Q-18 business questions are
 answered; do not keep blocking design work on the former vehicle question.
+
+## Q-39 — Who takes card payments, and tips at the counter (open; M6-T05)
+
+Added 2026-11-08 overnight while building counter card checkout. Two decisions:
+
+1. **Who may run a card payment on the reader?** Default now: cashier, manager and
+   owner (new permission `CARD_COLLECT`; cooks and drivers cannot). Change it any
+   time in roles; say if drivers should also take cards at the door later (M5/M8).
+2. **Tips on counter card payments.** Default now: none. Counter card payments
+   (pickup, dine-in, catering) charge exactly the order's balance due and the hub
+   refuses a tip on them, because Q-10 (on-reader tip prompt, pooling, who earns
+   counter tips) is still open. Delivery card tips keep the existing driver-tip
+   flow. When you answer Q-10, counter tips get their own allocation rule first.
+
+Nothing here touches live payments: card checkout runs only against the Stripe TEST
+sandbox approved in Q-38 until H-PAY go-live.
 
 ## Q-36 — Cash foundation review and shared-ledger prerequisite (approved)
 

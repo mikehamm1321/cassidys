@@ -119,9 +119,11 @@ export class ConfirmedCardStore {
       .where('revision', '=', locked.revision)
       .executeTakeFirstOrThrow();
     const order = OrderSnapshotSchema.parse(row.snapshot);
+    // Delivery card captures may carry a driver tip (M5). Counter captures (pickup,
+    // dine-in, catering; M6-T05) carry none until the tip policy is decided (Q-10).
     if (
       !order.quote.ok ||
-      order.fulfillment.type !== 'DELIVERY' ||
+      (order.fulfillment.type !== 'DELIVERY' && fact.tipCents !== 0) ||
       ['DRAFT', 'CANCELLED', 'COMPLETED'].includes(order.fulfillmentStatus) ||
       !['UNPAID', 'PARTIALLY_PAID'].includes(order.paymentStatus)
     )

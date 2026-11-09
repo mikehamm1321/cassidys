@@ -569,6 +569,17 @@ export class PaymentCheckoutGateway {
       .execute();
     return rows.map((r) => r.id);
   }
+  /** Card attempts of one order, oldest first (a reloaded screen finds its open checkout). */
+  async forOrder(locationId: string, orderId: string): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('payment_attempts')
+      .select('id')
+      .where('location_id', '=', locationId)
+      .where('order_id', '=', orderId)
+      .orderBy('id')
+      .execute();
+    return rows.map((r) => r.id);
+  }
   /** What a payment screen shows, from durable facts only; never calls the provider. */
   async status(locationId: string, rawId: string): Promise<CheckoutStatus> {
     const id = attemptId(rawId);

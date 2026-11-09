@@ -87,3 +87,23 @@ export const CheckoutStatusSchema = z
   })
   .strict();
 export type CheckoutStatus = z.infer<typeof CheckoutStatusSchema>;
+
+/**
+ * POST /v1/card-checkouts (M6-T05a). The terminal names the order, the revision it
+ * saw and its own attempt id (UUIDv7, local-first); the hub computes the balance due.
+ * No amount or card data comes from the terminal.
+ */
+export const CardCheckoutStartRequestSchema = z
+  .object({
+    attemptId: uuid,
+    orderId: uuid,
+    expectedRevision: z.number().int().positive(),
+  })
+  .strict();
+export type CardCheckoutStartRequest = z.infer<typeof CardCheckoutStartRequestSchema>;
+
+/** POST /v1/card-checkouts/:id/retry: the presentation generation the cashier saw. */
+export const CardCheckoutRetryRequestSchema = z
+  .object({ generation: z.number().int().positive() })
+  .strict();
+export type CardCheckoutRetryRequest = z.infer<typeof CardCheckoutRetryRequestSchema>;

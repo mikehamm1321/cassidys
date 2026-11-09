@@ -562,7 +562,11 @@ describe('pizza builder over the shell', () => {
     await signIn();
     fireEvent.keyDown(window, { key: 'F6' });
     await screen.findByRole('button', { name: /Send to kitchen/ });
+    // The ticket can appear before the order screen's key listener is attached
+    // (a passive effect); flush effects before typing, as signIn() does.
+    await act(() => Promise.resolve());
     fireEvent.keyDown(window, { key: '3' });
+    expect(screen.getByLabelText('Next item quantity').textContent).toBe('3');
     fireEvent.click(screen.getByRole('button', { name: /Cheese Pizza/ }));
     const builder = await screen.findByRole('region', { name: 'Pizza builder' });
     expect(within(builder).getByLabelText('Quantity', { selector: 'output' }).textContent).toBe(
