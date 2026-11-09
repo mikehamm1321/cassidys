@@ -300,3 +300,36 @@ Commits dc5143a, f07c300, b8eb6f0, 9fc8b3d.
 - Two read-only reviewers (strong model), each with a scoped brief naming the files and
   the questions; both reports came back with failing inputs, which made every fix
   test-first. No code workers: each slice touched the same few files in sequence.
+
+# Review 9 — after M9-T08c/d/e, Q-43a and M9-T06
+
+Commits 0e78dac, b796523, 09d2874, b1d4952.
+
+## What worked (keep)
+
+- **Owner answers turned into code the same hour.** Q-43 item 1 became a per-group menu
+  setting (not a crust special case), so wing style and sandwich sides kept printing and
+  the owner can change it in the editor.
+- **A browser test that a planted bug actually fails.** The cashier kitchen-words check
+  failed on "Regular crust" when the engine bug was planted, so the human-style suite now
+  guards the ticket wording, not only the totals.
+- **Cross-checking an export against a second number.** The ProfitPlus item rows must add
+  up to the sales report's net (in the API test and by hand on the dev data: $155.86).
+- **Drafting the next task's files in the scratchpad while a ship runs** (the ProfitPlus
+  store and API test): nothing half-written sat in the repo's format or lint check.
+
+## Waste observed and corrections
+
+| Observation | Cost | Correction |
+|---|---|---|
+| A mutation batch without `pattern` reported 4 "SURVIVED": the missing field reached the run as the text "undefined", every test was skipped, and "4 skipped" counted as passing | one rerun, and a false alarm about the tests | `mutate.mjs` now refuses a batch with a missing field and reports NO TESTS RAN unless a test passed or failed (checked both ways) |
+| `ship` refused on a lint error in the *next* task's domain test, sitting in the repo (review 8's lesson, again, for lint instead of format) | one gate rerun (about 8 minutes) | Before shipping, run `check-pkg` on every package with uncommitted work in progress, not only the ones being shipped; or keep that work in the scratchpad |
+| Ran a mutation check while a `ship` gate was running: the working tree is shared, so the gate could have tested mutated code | a possible gate rerun (a bad commit is impossible: a mutation can only fail the gate) | Treat the working tree as an exclusive resource while `ship` runs: no mutations, no test edits; draft in the scratchpad |
+| An inline heredoc script wrote one file and then failed on the second, leaving a half-applied doc edit | one idempotency fix | Doc-edit scripts compute every change first and write at the end (all or nothing); Write tool for the script |
+| `pnpm test:cashier` started once without `TEST_DATABASE_URL` | one quick rerun | Export it in the same command as every test run |
+
+## Agent handoffs (per agent-team-ops)
+
+- None this stretch: the crust change and the export were each a few files in sequence,
+  with the browser and the dev hub as exclusive resources. M9-T10 (accounting export)
+  carries money weight, so it gets an independent read-only review before it ships.

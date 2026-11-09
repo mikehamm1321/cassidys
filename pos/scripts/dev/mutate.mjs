@@ -17,6 +17,17 @@ import { dirname, join, resolve } from 'node:path';
 if (process.argv[2] === '--batch') {
   const list = JSON.parse(readFileSync(process.argv[3] ?? '', 'utf8'));
   let failed = 0;
+  // A missing field would reach the single run as the text "undefined" (a pattern that
+  // matches nothing, so every test is skipped): refuse the whole batch up front.
+  const missing = list.flatMap((m, i) =>
+    ['dir', 'file', 'from', 'to', 'test', 'pattern']
+      .filter((k) => typeof m[k] !== 'string' || (k !== 'to' && m[k] === ''))
+      .map((k) => `entry ${String(i + 1)} (${m.label ?? '?'}): ${k}`),
+  );
+  if (missing.length > 0) {
+    console.error(`mutate --batch: missing fields\n${missing.join('\n')}`);
+    process.exit(2);
+  }
   for (const m of list) {
     const r = spawnSync(
       process.execPath,
@@ -71,7 +82,8 @@ if (summary === undefined) {
   console.log(`ERROR: no test summary (bad pattern or crash), not a kill\n${tail}`);
   process.exit(2);
 }
-if (/\b0 passed\b|no tests/i.test(summary) && !/failed/.test(summary)) {
+// "4 skipped (4)" or "0 passed": the pattern matched nothing, so nothing was checked.
+if (!/[1-9]\d* (passed|failed)\b/.test(summary)) {
   console.log(`NO TESTS RAN: ${summary}`);
   process.exit(2);
 }
