@@ -364,3 +364,29 @@ Commits fd093c2, 4f4f77e, 53cd9b6, 1f42026, 17410b6.
 
 - Readers (mid-size model, read-only) for the audit; reviewers (strong model, read-only)
   for money, privacy and state. No code workers: each fix touched shared files in order.
+
+# Review 11 — after R-09, R-06, R-07 and R-08
+
+Commits 18a7de5, 7edd3b1, b3b14d5, b7f8856.
+
+## What worked (keep)
+
+- **Reusing an existing action instead of inventing state.** R-08's acknowledgement is the
+  KDS START event (already audited, versioned, replay-safe), so the fix was one rule on
+  the hub and a label on the screen.
+- **Failing open where failing closed would stop the shop.** The R-09 lease lets the pump
+  run when the lease cannot be read; found because the dev hub reloaded before its
+  migration and every poll failed.
+
+## Waste observed and corrections
+
+| Observation | Cost | Correction |
+|---|---|---|
+| Inline `node -e` with a regex and `\u0000` broke again; a heredoc collapsed `\w` in a JSON file | two retries | JSON and code with backslashes are written with the Write tool, never through the shell |
+| A test helper was called with one argument where it needs two (a 400 that looked like a product bug) | one rerun | Read the helper's signature before reusing it in a new test |
+| Fixtures that bumped a changed ticket broke when the rule changed (7 KDS tests, 1 API test) | one adaptation pass | Expected: a new rule changes fixtures. Adapt them to the rule (acknowledge first), never loosen the rule |
+
+## Agent handoffs (per agent-team-ops)
+
+- None this stretch: each fix was a few files in sequence, checked by tests and planted
+  bugs. Reviews stay for money, privacy and order state.
