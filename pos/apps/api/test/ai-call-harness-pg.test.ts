@@ -101,7 +101,13 @@ describe.skipIf(!base)('AI test-call harness (M7-T10)', () => {
       })
     ).key;
     app = buildApp({
-      config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'ai_calls' }),
+      // 110 separate calls on a frozen clock: pacing is tested in ai-limits-pg (R-13).
+      config: loadConfig({
+        NODE_ENV: 'test',
+        LOCATION_ID: 'ai_calls',
+        AI_ORDER_CREATES_PER_MINUTE: '1000',
+        AI_ORDER_QUOTES_PER_MINUTE: '10000',
+      }),
       db,
       clock,
       outbox: { enabled: false },

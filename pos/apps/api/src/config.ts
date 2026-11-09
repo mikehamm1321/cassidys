@@ -34,6 +34,14 @@ const BaseEnvSchema = z.object({
   ORDER_NUMBERING: z.enum(['DAILY', 'CONTINUOUS']).default('DAILY'),
   /** Q-33 placeholder, minutes before requested time; snapshots retain their queued fire time. */
   SCHEDULE_PREP_LEAD_MINUTES: z.coerce.number().int().min(0).max(360).default(15),
+  /**
+   * AI phone orders (risk R-13; owner policy Q-46): per agent key, how many new orders and
+   * quotes a minute, and the largest order the agent may take (staff take bigger ones).
+   */
+  AI_ORDER_CREATES_PER_MINUTE: z.coerce.number().int().min(1).max(1000).default(20),
+  AI_ORDER_QUOTES_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(120),
+  AI_ORDER_MAX_TOTAL_CENTS: z.coerce.number().int().min(100).max(10_000_000).default(30_000),
+  AI_ORDER_MAX_ITEMS: z.coerce.number().int().min(1).max(200).default(30),
   /** Q-33 development defaults; owner has not confirmed shop preparation policy. */
   PROMISE_PICKUP_MINUTES: z.coerce.number().int().min(0).max(360).default(15),
   PROMISE_DELIVERY_MINUTES: z.coerce.number().int().min(0).max(360).default(30),

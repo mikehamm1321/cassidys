@@ -113,6 +113,18 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
+## Q-46 — Limits on AI phone orders (open; risk R-13)
+
+Added 2026-11-09. So a runaway or misled phone agent cannot flood the shop, the hub now
+limits each agent key. **Defaults now** (settings, easy to change):
+
+- at most **20 new orders and 120 price checks a minute** per agent;
+- an order over **$300 or 30 items** is not taken by the agent: it tells the caller it will
+  pass them to staff (a catering-size order is better taken by a person).
+
+**Recommendation:** keep these unless you take big phone orders often; tell me your largest
+usual phone order and I will set the cap just above it.
+
 ## Q-45 — May managers see labor cost? (answered 2026-11-09: owner only)
 
 **Answer (owner chat, 2026-11-09):** "Owner only." Labor dollars, labor % and pay rates stay

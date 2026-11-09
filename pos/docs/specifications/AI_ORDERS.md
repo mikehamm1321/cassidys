@@ -18,6 +18,13 @@ XML until cutover).
   shows a warning quoting the note to everyone checking the order before it is sent.
   Risk R-07.
 
+- Limits per agent key (risk R-13, owner policy Q-46; settings `AI_ORDER_CREATES_PER_MINUTE`
+  20, `AI_ORDER_QUOTES_PER_MINUTE` 120, `AI_ORDER_MAX_TOTAL_CENTS` 30000,
+  `AI_ORDER_MAX_ITEMS` 30). Over the pace: 429 `AI_RATE_LIMITED` with `Retry-After`; a
+  retry of an order already made is still answered. Over the size (at quote or create):
+  422 `AI_ORDER_TOO_LARGE` ("transfer the caller to staff"); nothing is stored, so a
+  smaller order may follow under the same call id.
+
 ## How the agent reaches the hub
 
 Not decided yet. Either a cloud relay or a LAN-reachable endpoint, decided with

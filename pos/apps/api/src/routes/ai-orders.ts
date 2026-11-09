@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
+import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 import {
   AI_CANCEL_PREFIX,
   AiOrderCancelRequestSchema,
@@ -21,6 +21,7 @@ import { callerNameMatches, normalizeCustomerPhone } from '@cassidys/domain';
 import { requireIntegration } from '../auth/plugin';
 import { canonicalJson, requestFingerprint } from '../idempotency/hash';
 import { ApiError, parseWith } from '../errors';
+import { MinuteLimiter } from '../integration/rate-limit';
 import { IDEMPOTENCY_HEADER } from '../idempotency/plugin';
 import { cartEvents, withLineIds } from '../orders/ai-diff';
 import { z } from 'zod';
@@ -208,6 +209,32 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
   /** Now, in the shop's time zone (a closed store's answer says when it opens). */
   const when = () => ({ at: app.clock.now().toISOString(), timeZone: app.location.timeZone });
 
+  // Risk R-13 (owner policy Q-46): per agent key, a pace and a size the agent may take.
+  const nowMs = () => app.clock.now().getTime();
+  const createLimit = new MinuteLimiter(app.config.AI_ORDER_CREATES_PER_MINUTE, nowMs);
+  const quoteLimit = new MinuteLimiter(app.config.AI_ORDER_QUOTES_PER_MINUTE, nowMs);
+  const paced = (limiter: MinuteLimiter, keyId: string, reply: FastifyReply) => {
+    const taken = limiter.take(keyId);
+    if (taken.ok) return;
+    void reply.header('retry-after', String(taken.retryAfterSeconds));
+    throw new ApiError(
+      429,
+      'AI_RATE_LIMITED',
+      `Too many requests from this agent; try again in ${String(taken.retryAfterSeconds)} seconds`,
+      { retryable: true, details: { retryAfterSeconds: taken.retryAfterSeconds } },
+    );
+  };
+  /** An order bigger than the agent may take is for staff: the caller is transferred. */
+  const withinSize = (cart: { lines: readonly { quantity?: number }[] }, totalCents: number) => {
+    const items = cart.lines.reduce((n, l) => n + (l.quantity ?? 1), 0);
+    if (items > app.config.AI_ORDER_MAX_ITEMS || totalCents > app.config.AI_ORDER_MAX_TOTAL_CENTS)
+      throw ApiError.unprocessable(
+        'AI_ORDER_TOO_LARGE',
+        `This order is larger than the phone agent may take (over ${String(app.config.AI_ORDER_MAX_ITEMS)} items or $${(app.config.AI_ORDER_MAX_TOTAL_CENTS / 100).toFixed(2)}): transfer the caller to staff`,
+        { details: { items, totalCents } },
+      );
+  };
+
   /**
    * Whether the shop takes phone orders now (M7-T08): the agent asks at the start of a
    * call and reads `message` to the caller. Any answer means the hub is up.
@@ -239,7 +266,8 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
     },
   );
 
-  app.post('/integrations/ai-orders/quote', { config: { auth } }, async (request) => {
+  app.post('/integrations/ai-orders/quote', { config: { auth } }, async (request, reply) => {
+    paced(quoteLimit, requireIntegration(request).keyId, reply);
     const body = parseWith(AiOrderQuoteRequestSchema, request.body, 'body');
     pickupOnly(body.fulfillment.type);
     const published = await app.menuSource.latest(app.locationId);
@@ -249,6 +277,7 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
       });
     const ctx = pricingContext(body.fulfillment.type);
     const result = price({ ...body.cart, couponCodes: [] }, published.document, ctx);
+    if (result.ok) withinSize(body.cart, result.totalCents);
     return result.ok
       ? { ...result, menuVersionId: published.id }
       : {
@@ -268,12 +297,13 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
           scope: (request: FastifyRequest) => `ai-orders:${requireIntegration(request).keyId}`,
           // A cart the hub could not price stores nothing: the corrected cart may follow
           // under the same call id (M7-T04).
-          retryableCodes: ['ORDER_NOT_PRICEABLE'],
+          retryableCodes: ['ORDER_NOT_PRICEABLE', 'AI_ORDER_TOO_LARGE', 'AI_RATE_LIMITED'],
         },
       },
     },
     async (request, reply) => {
       const who = requireIntegration(request);
+      paced(createLimit, who.keyId, reply);
       const body = parseWith(AiOrderCreateRequestSchema, request.body, 'body');
       if (request.headers[IDEMPOTENCY_HEADER] !== body.externalOrderId)
         throw new ApiError(
@@ -282,6 +312,15 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
           'Send the externalOrderId as the Idempotency-Key header',
         );
       pickupOnly(body.fulfillment.type);
+      const latest = await app.menuSource.latest(app.locationId);
+      if (latest !== undefined) {
+        const sized = price(
+          { ...body.cart, couponCodes: [] },
+          latest.document,
+          pricingContext(body.fulfillment.type),
+        );
+        if (sized.ok) withinSize(body.cart, sized.totalCents);
+      }
       const note = orderNote(body.caller.name, body.fulfillment);
       const id = aiOrderId(who.keyId, body.externalOrderId);
       const actor = { deviceId: `integration:${who.keyId}`, employeeId: null };

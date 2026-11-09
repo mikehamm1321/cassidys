@@ -75,7 +75,13 @@ describe.skipIf(!base)('AI phone order routes (M7-T03b)', () => {
       })
     ).key;
     app = buildApp({
-      config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'ai_orders' }),
+      // Many orders on a frozen clock: pacing is tested in ai-limits-pg (R-13).
+      config: loadConfig({
+        NODE_ENV: 'test',
+        LOCATION_ID: 'ai_orders',
+        AI_ORDER_CREATES_PER_MINUTE: '1000',
+        AI_ORDER_QUOTES_PER_MINUTE: '10000',
+      }),
       db,
       clock,
       outbox: { enabled: false },

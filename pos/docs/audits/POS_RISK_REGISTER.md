@@ -21,7 +21,7 @@ and are not defects in what is built.
 | R-10 | No kill-at-each-step suite: submit then fire is two calls, a crash between them leaves an accepted, unfired order until the terminal replays | OR-03, OR-04, OF-04 | S2 | Reader report; `tests/reliability` is a stub | M10-T05 fault-injection suite | Open |
 | R-11 | No backup schedule, off-site copy, stale-backup alert or restore drill | HW-09, OF-13, MG-05 | S1 | Reader report; scripts exist as a proof of concept | M10-T04 | Open |
 | R-12 | No disk-full detection or alarm | OF-09 | S2 | Reader report | M10-T07 monitoring | Open |
-| R-13 | No rate limit or dollar cap on AI orders; quantity limits untested | CH-18 | S2 | Reader report | Per-key rate limit and a cap that needs staff review above it | Open |
+| R-13 | No rate limit or dollar cap on AI orders; quantity limits untested | CH-18 | S2 | Reader report | Per-key rate limit and a cap that needs staff review above it | Fixed: per-key pace (20 orders, 120 quotes a minute) and size caps ($300, 30 items) with clear 429/422 answers; defaults await Q-46 (`ai-limits-pg.test.ts`) |
 | R-14 | Out-of-order or repeated payment observations untested at the inbox (no webhook yet) | PM-02, OF-06 | S2 | Reader report | Test the inbox with three copies in reverse order | Open |
 | R-15 | No test proves a consumer ignores a re-delivered outbox event | OF-05 | S3 | Reader report | Re-deliver to print and realtime consumers; assert one effect | Open |
 | R-16 | Departure does not require the driver's bank to have been issued | DL-04 | S3 | Reader report | Require ISSUE_BANK before departure, or a manager override | Open |
