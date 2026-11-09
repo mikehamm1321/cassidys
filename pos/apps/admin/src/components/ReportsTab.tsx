@@ -1,7 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { SalesReport, SalesReportSection } from '@cassidys/contracts';
-import { addDays, businessDate, getSalesCsv, getSalesReport, saveCsv } from '../api/reports';
+import {
+  addDays,
+  businessDate,
+  getProfitPlusCsv,
+  getSalesCsv,
+  getSalesReport,
+  saveCsv,
+} from '../api/reports';
 import { describeError } from '../state/useMenuEditor';
 import { dollars } from '../model/money';
 
@@ -257,7 +264,53 @@ function ReportBody({ r }: { r: SalesReport }) {
           </table>
         )}
       </Section>
+
+      <ProfitPlusDownload r={r} />
     </>
+  );
+}
+
+/** M9-T06 (Q-13): the sales file for ProfitPlus, which keeps the recipes and inventory. */
+function ProfitPlusDownload({ r }: { r: SalesReport }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | undefined>(undefined);
+  return (
+    <section className="reports-section" aria-labelledby="reports-profitplus">
+      <div className="reports-section-head">
+        <h3 id="reports-profitplus">For ProfitPlus</h3>
+        <button
+          type="button"
+          className="btn btn-small"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            setError(undefined);
+            getProfitPlusCsv(r.from, r.to)
+              .then((text) => {
+                saveCsv(text, `profitplus-sales-${r.from}-to-${r.to}.csv`);
+              })
+              .catch((cause: unknown) => {
+                setError(describeError(cause));
+              })
+              .finally(() => {
+                setBusy(false);
+              });
+          }}
+        >
+          {busy ? 'Preparing…' : 'Download for ProfitPlus'}
+        </button>
+      </div>
+      <p className="muted">
+        What sold each day by item and size, with every topping and choice: a half-and-half counts
+        as half of each pizza, and a half topping as 0.5. ProfitPlus applies its recipes to work out
+        what was used.
+      </p>
+      {error !== undefined && (
+        <div className="banner banner-error" role="alert">
+          Could not download: {error}
+        </div>
+      )}
+    </section>
   );
 }
 

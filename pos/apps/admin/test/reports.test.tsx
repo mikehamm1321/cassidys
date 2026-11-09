@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { SalesReport } from '@cassidys/contracts';
 import { addDays, businessDate } from '../src/api/reports';
-import { FakeHub, PRINCIPAL } from './fake-hub';
+import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp } from './render';
 
@@ -164,6 +164,52 @@ describe('sales reports (M9-T07b)', () => {
     const call = hub.calls.find((c) => c.url.startsWith('/v1/reports/sales/product-mix.csv'));
     expect(call?.headers['accept']).toBe('text/csv');
     expect(call?.headers['x-device-token'] ?? call?.headers['authorization']).toBeTruthy();
+  });
+
+  it('downloads the ProfitPlus sales file for the dates shown (M9-T06)', async () => {
+    const saved: string[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:profitplus');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    withReports()
+      .on('GET', '/v1/reports/profitplus.csv', { status: 200, body: 'Date,Type\r\n' })
+      .install();
+    renderApp();
+    const page = await openReports();
+    fireEvent.click(await within(page).findByRole('button', { name: 'Yesterday' }));
+    const yesterday = addDays(businessDate(new Date()), -1);
+    await waitFor(() => {
+      expect(hub.calls.at(-1)?.url).toBe(`/v1/reports/sales?from=${yesterday}&to=${yesterday}`);
+    });
+    const block = await within(page).findByRole('region', { name: 'For ProfitPlus' });
+    fireEvent.click(within(block).getByRole('button', { name: 'Download for ProfitPlus' }));
+    await waitFor(() => {
+      expect(saved).toEqual([`profitplus-sales-${yesterday}-to-${yesterday}.csv`]);
+    });
+    expect(hub.calls.at(-1)?.url).toBe(
+      `/v1/reports/profitplus.csv?from=${yesterday}&to=${yesterday}`,
+    );
+  });
+
+  it('says why the ProfitPlus file could not be made', async () => {
+    withReports()
+      .on(
+        'GET',
+        '/v1/reports/profitplus.csv',
+        envelope(503, 'REPORTS_UNAVAILABLE', 'Reports need the hub database'),
+      )
+      .install();
+    renderApp();
+    const page = await openReports();
+    const block = await within(page).findByRole('region', { name: 'For ProfitPlus' });
+    fireEvent.click(within(block).getByRole('button', { name: 'Download for ProfitPlus' }));
+    expect((await within(block).findByRole('alert')).textContent).toMatch(
+      /Could not download: .*hub database/,
+    );
   });
 
   it('counts the business day to 4 AM', () => {

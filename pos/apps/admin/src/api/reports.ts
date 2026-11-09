@@ -21,6 +21,16 @@ export async function getSalesCsv(
   return body;
 }
 
+/** M9-T06: the ProfitPlus sales file (docs/specifications/PROFITPLUS_EXPORT.md). */
+export async function getProfitPlusCsv(from: string, to: string): Promise<string> {
+  const query = new URLSearchParams({ from, to }).toString();
+  const body = await request<unknown>('GET', `/v1/reports/profitplus.csv?${query}`, {
+    headers: { accept: 'text/csv' },
+  });
+  if (typeof body !== 'string') throw new Error('The hub did not send a CSV file');
+  return body;
+}
+
 /** Hands the CSV to the browser as a download (the hub needs the staff headers, so no plain link). */
 export function saveCsv(text: string, fileName: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));

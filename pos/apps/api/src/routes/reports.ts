@@ -4,10 +4,18 @@ import {
   SalesReportQuerySchema,
   SalesReportSectionSchema,
   type SalesReport,
+  type SalesReportQuery,
   type SalesReportSection,
 } from '@cassidys/contracts';
-import { SalesReportStore } from '@cassidys/database';
-import { csvDollars, csvPercent, toCsv, type CsvCell } from '@cassidys/domain';
+import { ProfitPlusExportStore, SalesReportStore, type Db } from '@cassidys/database';
+import {
+  csvDollars,
+  csvPercent,
+  quantityText,
+  toCsv,
+  type CsvCell,
+  type ProfitPlusRow,
+} from '@cassidys/domain';
 import { ApiError, parseWith } from '../errors';
 
 /** The longest range one report covers (a year, leap day included). */
@@ -19,7 +27,7 @@ const DAY_MS = 86_400_000;
  * and each section as CSV at /v1/reports/sales/<section>.csv?from&to.
  */
 export const reportRoutes: FastifyPluginCallback = (app, _opts, done) => {
-  const load = async (query: unknown): Promise<SalesReport> => {
+  const rangeOf = (query: unknown): { db: Db; range: SalesReportQuery } => {
     const range = parseWith(SalesReportQuerySchema, query, 'query');
     const days = (Date.parse(range.to) - Date.parse(range.from)) / DAY_MS + 1;
     if (days < 1)
@@ -33,11 +41,32 @@ export const reportRoutes: FastifyPluginCallback = (app, _opts, done) => {
       throw new ApiError(503, 'REPORTS_UNAVAILABLE', 'Reports need the hub database', {
         retryable: true,
       });
-    return new SalesReportStore(app.db).report(app.locationId, range, app.clock.now());
+    return { db: app.db, range };
+  };
+  const load = async (query: unknown): Promise<SalesReport> => {
+    const { db, range } = rangeOf(query);
+    return new SalesReportStore(db).report(app.locationId, range, app.clock.now());
   };
 
   app.get('/reports/sales', { config: { auth: { permission: 'REPORTS_VIEW' } } }, (request) =>
     load(request.query),
+  );
+
+  // M9-T06 (Q-13): what sold, for ProfitPlus to work out usage from its recipes.
+  app.get(
+    '/reports/profitplus.csv',
+    { config: { auth: { permission: 'REPORTS_VIEW' } } },
+    async (request, reply) => {
+      const { db, range } = rangeOf(request.query);
+      const rows = await new ProfitPlusExportStore(db).rows(app.locationId, range);
+      return reply
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header(
+          'content-disposition',
+          `attachment; filename="profitplus-sales-${range.from}-to-${range.to}.csv"`,
+        )
+        .send(toCsv(profitPlusCsvRows(rows)));
+    },
   );
 
   const params = z.object({ file: z.string() });
@@ -60,6 +89,24 @@ export const reportRoutes: FastifyPluginCallback = (app, _opts, done) => {
   );
   done();
 };
+
+/** The ProfitPlus export as CSV rows, header first (docs/specifications/PROFITPLUS_EXPORT.md). */
+export function profitPlusCsvRows(rows: readonly ProfitPlusRow[]): CsvCell[][] {
+  return [
+    ['Date', 'Type', 'Code', 'Name', 'Size code', 'Size', 'Action', 'Quantity', 'Net sales'],
+    ...rows.map((r) => [
+      r.date,
+      r.type,
+      r.code,
+      r.name,
+      r.sizeCode,
+      r.size,
+      r.action,
+      quantityText(r.twelfths),
+      r.netCents === null ? '' : csvDollars(r.netCents),
+    ]),
+  ];
+}
 
 /** One section as CSV rows, header first. */
 export function csvRows(section: SalesReportSection, r: SalesReport): CsvCell[][] {

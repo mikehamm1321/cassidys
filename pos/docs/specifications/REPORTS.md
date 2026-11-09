@@ -41,6 +41,11 @@ All money is integer cents in the data and plain dollars in CSV (`102.87`).
   ranges (today, yesterday, last 7 days, this month) or any two dates, an hourly bar
   chart of the open hours, and a Download CSV button on each section.
 
+## For ProfitPlus
+
+The Reports tab also downloads the ProfitPlus sales file (M9-T06): items and toppings by
+day and size, with split pizzas counted as their sections. See `PROFITPLUS_EXPORT.md`.
+
 ## Tested
 
 `apps/api/test/reports-pg.test.ts` makes real orders through the API on Cassidy's menu

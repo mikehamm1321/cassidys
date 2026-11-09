@@ -17,3 +17,4 @@ export * from './customers/geocoding';
 export * from './delivery/zones';
 export * from './reports/csv';
 export * from './labor/rules';
+export * from './reports/profitplus';
