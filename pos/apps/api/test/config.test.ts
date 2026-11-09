@@ -20,6 +20,42 @@ describe('loadConfig', () => {
     expect(c.DATABASE_URL).toBe('postgres://u:p@localhost:5432/cassidys');
   });
 
+  it('keeps card payments off by default and needs every sandbox setting to turn them on', () => {
+    expect(loadConfig({}).CARD_PAYMENTS).toBe('off');
+    expect(loadConfig({}).PAYMENT_RECOVERY_MS).toBe(2000);
+    const sandbox = {
+      CARD_PAYMENTS: 'sandbox',
+      STRIPE_RESTRICTED_KEY: 'rk_test_Synthetic0Key', // secret-scan: allow
+      STRIPE_ACCOUNT_ID: 'acct_Synthetic',
+      STRIPE_TERMINAL_LOCATION_ID: 'tml_Synthetic',
+      STRIPE_READER_ID: 'tmr_Synthetic',
+    };
+    expect(loadConfig(sandbox)).toMatchObject({ CARD_PAYMENTS: 'sandbox' });
+    try {
+      loadConfig({ ...sandbox, STRIPE_READER_ID: undefined });
+      throw new Error('expected a ConfigError');
+    } catch (e) {
+      expect((e as ConfigError).problems).toEqual([
+        'STRIPE_READER_ID: required when CARD_PAYMENTS=sandbox',
+      ]);
+    }
+  });
+
+  it('refuses live or secret Stripe keys without echoing them', () => {
+    // Deliberately fake keys: the config must refuse them without echoing them.
+    const fakes = ['sk_live_Danger0Value', 'rk_live_Danger0Value', 'sk_test_Danger0Value']; // secret-scan: allow
+    for (const key of fakes) {
+      try {
+        loadConfig({ STRIPE_RESTRICTED_KEY: key });
+        throw new Error('expected a ConfigError');
+      } catch (e) {
+        const err = e as ConfigError;
+        expect(err.problems).toEqual(['STRIPE_RESTRICTED_KEY: must be a restricted TEST key']);
+        expect(err.message).not.toContain('Danger0Value');
+      }
+    }
+  });
+
   it('rejects bad values, naming the variable but never echoing the value', () => {
     const attempt = (): unknown =>
       loadConfig({ PORT: '99999', DATABASE_URL: 'mysql://secret-host/db', NODE_ENV: 'staging' });

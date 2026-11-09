@@ -10,7 +10,9 @@ import type { Db } from '../db';
 import type { Database } from '../schema';
 import { VerifiedCardInboxStore } from './card-inbox';
 export class CheckoutRecoveryError extends Error {
-  constructor(readonly kind: 'NOT_FOUND' | 'KEY_REUSED' | 'RESPONSE_MISMATCH' | 'FORBIDDEN') {
+  constructor(
+    readonly kind: 'NOT_FOUND' | 'KEY_REUSED' | 'RESPONSE_MISMATCH' | 'FORBIDDEN' | 'NOT_DECLINED',
+  ) {
     super(kind);
   }
 }
@@ -60,12 +62,28 @@ export class CheckoutRecoveryStore {
       return claim?.release_observation_id === null;
     });
   }
+  /** Highest observation ordinal so far; take it BEFORE a provider read and pass it to observe. */
+  async cursor(locationId: string, id: string): Promise<number> {
+    const row = await this.db
+      .selectFrom('checkout_observations')
+      .select(({ fn }) => fn.max<number | null>('ordinal').as('n'))
+      .where('location_id', '=', locationId)
+      .where('attempt_id', '=', id)
+      .executeTakeFirst();
+    return row?.n ?? 0;
+  }
+  /**
+   * Save one authenticated observation. `observedAfter` is the cursor taken before the
+   * provider read began: evidence about a presentation counts only when its read started
+   * after that presentation's receipt. Operation receipts pass none.
+   */
   async observe(
     locationId: string,
     id: string,
     key: string,
     raw: unknown,
     recordedAt = this.clock.now(),
+    observedAfter: number | null = null,
   ) {
     const result = PaymentOperationResultSchema.parse(raw);
     if (!key.trim() || key.trim() !== key || key.length > 128)
@@ -110,6 +128,7 @@ export class CheckoutRecoveryStore {
           observation_key: key,
           result: JSON.stringify(result),
           recorded_at: recordedAt,
+          observed_after: observedAfter,
         })
         .returningAll()
         .executeTakeFirstOrThrow();

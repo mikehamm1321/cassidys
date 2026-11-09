@@ -93,6 +93,9 @@ importers:
       '@cassidys/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@cassidys/payments':
+        specifier: workspace:*
+        version: link:../../packages/payments
       '@cassidys/pricing':
         specifier: workspace:*
         version: link:../../packages/pricing

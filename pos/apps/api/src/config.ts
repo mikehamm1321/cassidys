@@ -5,7 +5,10 @@ import { z } from 'zod';
  * startup. Secrets (Stripe keys, DB passwords) are read here and nowhere else;
  * they are never logged. See `.env.example` for the list.
  */
-const EnvSchema = z.object({
+/** Restricted Stripe TEST keys only (rk_test_…); live keys are refused here (H-PAY). */
+const STRIPE_TEST_KEY = /^rk(?:cs)?_test_[A-Za-z0-9]+$/;
+
+const BaseEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().min(1).default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -38,6 +41,44 @@ const EnvSchema = z.object({
   PROMISE_CATERING_MINUTES: z.coerce.number().int().min(0).max(360).default(45),
   PROMISE_LOAD_MINUTES_PER_ORDER: z.coerce.number().int().min(0).max(360).default(2),
   PROMISE_MAX_LOAD_MINUTES: z.coerce.number().int().min(0).max(360).default(60),
+  /**
+   * M6 card payments. `off` (default) exposes no card checkout. `sandbox` runs the
+   * Stripe Terminal TEST sandbox approved in Q-38 with the account, location and
+   * simulated reader below. Live card payments are not configurable yet (H-PAY).
+   */
+  CARD_PAYMENTS: z.enum(['off', 'sandbox']).default('off'),
+  /** Read from the ignored .env.stripe-sandbox; never logged or echoed in errors. */
+  STRIPE_RESTRICTED_KEY: z
+    .string()
+    .refine((s) => STRIPE_TEST_KEY.test(s), { message: 'must be a restricted TEST key' })
+    .optional(),
+  STRIPE_ACCOUNT_ID: z
+    .string()
+    .regex(/^acct_[A-Za-z0-9]+$/, 'must be a Stripe account id')
+    .optional(),
+  STRIPE_TERMINAL_LOCATION_ID: z
+    .string()
+    .regex(/^tml_[A-Za-z0-9]+$/, 'must be a Terminal location id')
+    .optional(),
+  STRIPE_READER_ID: z
+    .string()
+    .regex(/^tmr_[A-Za-z0-9]+$/, 'must be a Terminal reader id')
+    .optional(),
+  /** Pause between background checkout recovery passes (M6-T03a2b5b). */
+  PAYMENT_RECOVERY_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
+});
+
+const EnvSchema = BaseEnvSchema.superRefine((env, ctx) => {
+  if (env.CARD_PAYMENTS !== 'sandbox') return;
+  for (const key of [
+    'STRIPE_RESTRICTED_KEY',
+    'STRIPE_ACCOUNT_ID',
+    'STRIPE_TERMINAL_LOCATION_ID',
+    'STRIPE_READER_ID',
+  ] as const) {
+    if (env[key] === undefined)
+      ctx.addIssue({ code: 'custom', path: [key], message: 'required when CARD_PAYMENTS=sandbox' });
+  }
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;

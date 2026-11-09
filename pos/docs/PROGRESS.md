@@ -6,10 +6,10 @@
 
 ## Current state
 - **Current milestone:** M6 payment specifications and provider-neutral foundation complete (T01/T02 d247dfd). M5 available operational/delivery-cash software accepted; external integrations/import remain gated. M4 physical T05 remains Q-08.
-- **Current task / resume point:** Paused at the owner's requested Opus takeover after completing T03a2b4, commit7a1a24f. Resume T03a2b5: integrate the internal gateway with scheduled recovery/status and explicit decline retry, guarded actual sandbox smoke, then T05 routes/UI/browser. Read docs/OPUS_HANDOFF.md for the copyable prompt and exact limits. No real provider payment mutation or public checkout has been tested/exposed yet.
-- **Last session:** 2026-11-08: reservations77e65cf, journal9b95c59, SDK transport6484cd9 and gateway/recovery7a1a24f shipped with independent reviews/full gates. Dev migrations through0820 applied; hub stopped. No visible UI change or external payment mutation. Two scoped helpers provided reviews/research, with no helper code edits/commits. No new build task started after the owner's stop request.
+- **Current task / resume point:** T03a2b5c — run the guarded real-sandbox smoke (`pnpm --filter @cassidys/app-api smoke:card-sandbox -- --confirm-sandbox`; runner and simulator helper drafted, not yet committed or run), record evidence, then M6-T05 routes/UI/browser (counter eligibility, CARD_COLLECT permission, cancel without reader claim). T03a2b5a/b shipped in the commit that records this line (see session log).
+- **Last session:** 2026-11-08 night (Opus 5.5 lead, owner asleep; overnight rules in OPEN_QUESTIONS/session log): T03a2b5a declined-card retry generations + status/pending (additive0821) and T03a2b5b hub config/wiring/recovery scheduler, both independently reviewed twice (no blockers; all findings fixed with tests). Dev migrations through0821 applied. No real provider mutation yet.
 - **Blocked on owner:** No new decision is needed to resume approved Q-38 sandbox-only T03–T05 work. Live operations, spending, destructive imports, hardware and unanswered real policy remain separate gates. Q-18/Q-35/Q-36/Q-37 are answered/implemented.
-- **Verified:** Latest code gate7a1a24f:24 checks/33 test tasks/boundaries18/18 plus formatting/secret scan; database202/contracts53/payments111. Includes two-connection reader release/send race, offline receipt recovery with preserved time, old adapter resolution, same-key restart/capture polling and persistent cancellation. Prior Edge cash evidence832463e remains in M5-browser-cleanup-verification.md. This internal slice needs no new UI screenshot; actual Stripe and checkout browser acceptance remain outstanding.
+- **Verified:** b5a/b5b scoped: database219 (presentation17), api201+ (scheduler6, card wiring2, config5), payments113, contracts53; full gate on ship (see commit). Prior gate7a1a24f:24 checks/33 test tasks/boundaries18/18.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -185,7 +185,10 @@
       - [x] T03a2b2 — Persist exact provider operations/keys before sending, first-send retry window and durable receipts; UNKNOWN keeps reservation and cannot generate a fresh charge —9b95c59 full gate; contracts53/database191
       - [x] T03a2b3 — Execute pinned saved commands through Stripe sandbox transport, independently retain intent/reader evidence —6484cd9 full gate; payments110
       - [x] T03a2b4 — Internal hub gateway: persistent reader ownership, verified observations/capture normalization and restart recovery —7a1a24f; database202/payments111/contracts53/full gate
-      - [ ] T03a2b5 — Integrate scheduled recovery/status, explicit decline presentation retry, guarded real sandbox smoke and eligibility; then T05 endpoints/UI/browser
+      - [~] T03a2b5 — Integrate scheduled recovery/status, explicit decline presentation retry, guarded real sandbox smoke and eligibility; then T05 endpoints/UI/browser
+        - [x] T03a2b5a — Presentation generations: staff retry after a proven decline (same intent, original keys), DB-enforced proof and PROCESS key rule, durable status/pending (additive0821); two independent reviews, 9+5 findings fixed
+        - [x] T03a2b5b — Hub wiring: CARD_PAYMENTS off|sandbox config (TEST keys only), binding-exact resolver, background CheckoutRecoveryScheduler (paging, backoff, single flight)
+        - [ ] T03a2b5c — Guarded real-sandbox smoke (capture + cancel) with evidence
   - [~] T03b — Correct owner-authorized Cassidy sandbox and online simulated reader created; actual adapter acceptance awaits T03a2/T04 and restricted hub credential
 - [ ] M6-T04 — Webhook path: cloud relay or polling fallback → hub inbox with dedupe
   - [x] T04a — Capture accounting composes in caller transaction;246728a, database166/full gate and independent approval

@@ -41,3 +41,49 @@ export const PaymentOperationResultSchema = z.discriminatedUnion('kind', [
     .strict(),
 ]);
 export type PaymentOperationResult = z.infer<typeof PaymentOperationResultSchema>;
+
+/**
+ * Hub checkout status from durable facts only (no network): what a payment screen
+ * shows and which staff actions are possible now. Not payment authority by itself;
+ * money moves only through the inbox/ledger after verified capture evidence.
+ */
+export const CheckoutStatusSchema = z
+  .object({
+    attemptId: uuid,
+    orderId: uuid,
+    state: z.enum(['RESERVED', 'CAPTURED', 'CANCELLED']),
+    phase: z.enum([
+      'CREATING',
+      'PRESENTING',
+      'WAITING',
+      /** The reader finished or was cleared without a decline and no payment shows yet. */
+      'IDLE',
+      'DECLINED',
+      'READER_UNAVAILABLE',
+      'AUTHORIZED',
+      'CANCELLING',
+      'CAPTURED',
+      'CANCELLED',
+    ]),
+    /** PROCESS generations sent to the reader (1 = first presentation). */
+    presentations: z.number().int().nonnegative(),
+    /** Current presentation generation (1 + staff retries); a retry names the one it saw. */
+    generation: z.number().int().positive(),
+    baseCents: z.number().int().positive(),
+    tipCents: z.number().int().nonnegative(),
+    cancelRequested: z.boolean(),
+    readerHeld: z.boolean(),
+    /**
+     * A proven decline on the latest presentation, this attempt still holds its reader,
+     * its adapter is configured, no exception and no cancellation. Pass `generation`
+     * back with the retry so a slow request cannot approve a later, unseen decline.
+     */
+    canRetry: z.boolean(),
+    canCancel: z.boolean(),
+    exception: z
+      .enum(['RECONCILE_REQUIRED', 'CONFLICTING_RECEIPTS', 'CAPTURE_NOT_APPLIED'])
+      .nullable(),
+    lastObservedAt: z.iso.datetime({ offset: true }).nullable(),
+  })
+  .strict();
+export type CheckoutStatus = z.infer<typeof CheckoutStatusSchema>;

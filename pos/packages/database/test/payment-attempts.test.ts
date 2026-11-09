@@ -858,7 +858,9 @@ describe.skipIf(!base)('durable payment reservations', () => {
     await attempts.bindReference(location, f.intent.attemptId, binding, 'operation-intent');
     expect(await journal.prepare(location, createInput)).toEqual(created);
     for (const kind of ['PROCESS', 'CAPTURE', 'CANCEL_READER', 'CANCEL_INTENT']) {
-      const input = { ...createInput, kind, key: systemIdGen.next() };
+      // A presentation must use the current generation's key (0821); other kinds are free-form.
+      const key = kind === 'PROCESS' ? `${f.intent.attemptId}:PROCESS:1` : systemIdGen.next();
+      const input = { ...createInput, kind, key };
       const operation = await journal.prepare(location, input);
       const send = await journal.claim(location, operation.id);
       if (send.state !== 'SEND') throw new Error('Missing send');

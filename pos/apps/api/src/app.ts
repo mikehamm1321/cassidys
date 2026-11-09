@@ -44,6 +44,8 @@ import { scheduledFireHandler } from './orders/scheduled';
 import { menuRoutes } from './routes/menu';
 import { quoteRoutes } from './routes/quote';
 import { RealtimeHub } from './ws/hub';
+import { cardPayments, type CardPayments, type TransportFactory } from './payments/card';
+import { CheckoutRecoveryScheduler } from './payments/recovery';
 import { realtimePlugin, ticketAuthenticator } from './ws/plugin';
 
 export interface AppDeps {
@@ -64,6 +66,8 @@ export interface AppDeps {
   clock?: Clock;
   /** ID source for generated request IDs (UUIDv7 in production). */
   idGen?: IdGen;
+  /** Card payments (CARD_PAYMENTS=sandbox): tests replace the Stripe transport, never the gateway. */
+  payments?: { transport?: TransportFactory; recovery?: { enabled?: boolean } };
 }
 
 const REQUEST_ID_HEADER = 'x-request-id';
@@ -258,9 +262,34 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
   }
 
+  // Card payments (M6): the gateway resolves saved attempts to their original binding;
+  // background recovery advances unresolved attempts on their saved, authorized intent.
+  const cards = cardPayments(config, deps.db, clock, idGen, deps.payments?.transport);
+  app.decorate('cards', cards);
+  const recovery =
+    cards === undefined || deps.payments?.recovery?.enabled === false
+      ? undefined
+      : new CheckoutRecoveryScheduler({
+          target: {
+            pending: (limit, after) => cards.gateway.pending(app.locationId, limit, after),
+            advance: (id) => cards.gateway.advance(app.locationId, id),
+          },
+          intervalMs: config.PAYMENT_RECOVERY_MS,
+          onError: (err, attemptId) => {
+            app.log.error({ err, attemptId }, 'checkout recovery');
+          },
+        });
+  app.decorate('checkoutRecovery', recovery);
+  if (recovery !== undefined) {
+    app.addHook('onClose', async () => {
+      await recovery.stop();
+    });
+  }
+
   // Resolve location and restore pre-T10 schedules before any scheduled job can run.
   app.addHook('onReady', (done) => {
     void outboxPump?.start();
+    void recovery?.start();
     done();
   });
 
@@ -379,5 +408,8 @@ declare module 'fastify' {
     locationId: string;
     /** Time zone and business-day cutoff (Q-14) of the location. */
     location: { name: string; timeZone: string; businessDayCutoff: string };
+    /** Card payments, or undefined when CARD_PAYMENTS is off or there is no database. */
+    cards: CardPayments | undefined;
+    checkoutRecovery: CheckoutRecoveryScheduler | undefined;
   }
 }

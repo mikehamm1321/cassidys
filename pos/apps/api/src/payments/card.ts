@@ -1,0 +1,80 @@
+import type { ProviderBinding } from '@cassidys/contracts';
+import { PaymentCheckoutGateway, type Db } from '@cassidys/database';
+import type { Clock, IdGen } from '@cassidys/domain';
+import {
+  StripeSandboxTransport,
+  STRIPE_OPERATION_VERSION,
+  type PaymentOperationTransport,
+} from '@cassidys/payments';
+import type { AppConfig } from '../config';
+
+/**
+ * Card payments for this hub (M6-T03a2b5b): the configured Stripe Terminal TEST
+ * sandbox binding, a gateway that resolves saved attempts to their ORIGINAL
+ * binding and adapter version, and nothing at all when CARD_PAYMENTS is off.
+ *
+ * The resolver only answers for the exact configured binding and the pinned
+ * operation version. An attempt saved under another account, reader or version
+ * gets no adapter, so the gateway reports CONFIGURATION_REQUIRED instead of
+ * silently switching it to today's default (PAYMENTS_SPEC provider portability).
+ */
+export interface CardPayments {
+  /** The binding new card attempts on this hub are created with. */
+  binding: ProviderBinding;
+  adapterVersion: string;
+  gateway: PaymentCheckoutGateway;
+}
+
+export type TransportFactory = (
+  key: string,
+  binding: ProviderBinding,
+  clock: Clock,
+) => PaymentOperationTransport;
+
+const stripeSandbox: TransportFactory = (key, binding, clock) =>
+  new StripeSandboxTransport(key, binding, clock);
+
+function sameBinding(a: ProviderBinding, b: ProviderBinding): boolean {
+  return (
+    a.provider === b.provider &&
+    a.environment === b.environment &&
+    a.accountId === b.accountId &&
+    a.terminalLocationId === b.terminalLocationId &&
+    a.readerId === b.readerId
+  );
+}
+
+export function cardPayments(
+  config: AppConfig,
+  db: Db | undefined,
+  clock: Clock,
+  ids: IdGen,
+  factory: TransportFactory = stripeSandbox,
+): CardPayments | undefined {
+  if (config.CARD_PAYMENTS !== 'sandbox' || db === undefined) return undefined;
+  const key = config.STRIPE_RESTRICTED_KEY;
+  const { STRIPE_ACCOUNT_ID, STRIPE_TERMINAL_LOCATION_ID, STRIPE_READER_ID } = config;
+  // loadConfig already requires these together; this keeps the types honest.
+  if (
+    key === undefined ||
+    STRIPE_ACCOUNT_ID === undefined ||
+    STRIPE_TERMINAL_LOCATION_ID === undefined ||
+    STRIPE_READER_ID === undefined
+  )
+    return undefined;
+  const binding: ProviderBinding = {
+    provider: 'stripe',
+    environment: 'TEST',
+    accountId: STRIPE_ACCOUNT_ID,
+    terminalLocationId: STRIPE_TERMINAL_LOCATION_ID,
+    readerId: STRIPE_READER_ID,
+  };
+  let transport: PaymentOperationTransport | undefined;
+  const gateway = new PaymentCheckoutGateway(db, clock, ids, (saved, adapterVersion) => {
+    if (!sameBinding(saved, binding)) return null;
+    if (adapterVersion !== undefined && adapterVersion !== STRIPE_OPERATION_VERSION) return null;
+    transport ??= factory(key, binding, clock);
+    return { adapterVersion: STRIPE_OPERATION_VERSION, transport };
+  });
+  return { binding, adapterVersion: STRIPE_OPERATION_VERSION, gateway };
+}

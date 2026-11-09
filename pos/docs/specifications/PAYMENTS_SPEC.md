@@ -268,6 +268,60 @@ integration work. ConfirmedCardStore still accepts delivery captures only; count
 checkout eligibility must be explicitly tested/extended before T05 is exposed. No
 actual Stripe payment mutation or browser checkout acceptance is claimed by these tests.
 
+T03a2b5a (additive0821) adds deliberate presentation after a decline. PROCESS keys
+are per presentation generation, `<attempt>:PROCESS:<n>`; generation 1 is the first
+presentation and each later one needs an append-only `checkout_presentation_requests`
+row (staff actor, request key, the two evidence observations). The database refuses
+any PROCESS operation whose key is not the current generation's, so no presentation
+exists without its request. `retryPresentation(location, attempt, context,
+seenGeneration)` requires current collection authority and the generation the
+cashier saw (`status().generation`): if another terminal already retried, nothing is
+presented, so a slow request cannot approve a later decline nobody saw. It first
+recovers the previous generation's acknowledgement with its ORIGINAL key (within its
+lease and retry window; otherwise UNKNOWN and nothing is requested), then reads the
+intent and reader again. Every gateway read is stamped with `observed_after`, the
+attempt's highest observation ordinal when the read began; only reads that began
+after the acknowledgement count. Proof is intent PENDING plus reader DECLINED with no
+newer non-decline reader reading. The trigger re-checks all of it and refuses with
+distinct codes: CP001 attempt no longer open (not reserved, cancel requested,
+capture/cancel operation, any non-PENDING intent), CP002 previous presentation
+unresolved, CP003 evidence missing or stale (the gateway gathers fresh evidence once
+more), CP004 not the next generation. Without proof nothing is presented and
+`advance` acts on the new evidence (a late approval is booked, a wait reported). A
+request key replays; two terminals racing produce one generation. Attempt ids are
+accepted in any letter case. `advance` treats a decline of the current generation as
+final until staff act and sends the current generation's PROCESS when a saved request
+has not gone out (e.g. after a crash). The same intent and reservation are reused: no
+new CREATE, charge or reservation release. `status` reports phase (CREATING,
+PRESENTING, WAITING, IDLE, DECLINED, READER_UNAVAILABLE, AUTHORIZED, CANCELLING,
+CAPTURED, CANCELLED), presentations, generation, canRetry (also needs the reader
+claim and a configured adapter), canCancel and exceptions (RECONCILE_REQUIRED,
+CONFLICTING_RECEIPTS, CAPTURE_NOT_APPLIED) from durable facts with targeted queries
+and no provider I/O. `pending` lists reserved attempts and finished ones still
+holding a reader, least recently observed first. Independent review found no
+blockers; its nine findings (unseen second decline, missing DB link, error mapping,
+id case, stale reads, starvation/backoff, status wording, doc, tests) are fixed with
+tests. Not yet done: public routes, UI and a real sandbox decline (no documented
+number-free decline selector was verified, and no card numbers belong in our code;
+the simulator-backed tests cover decline).
+
+T03a2b5b wires the hub. `CARD_PAYMENTS=off` (default) exposes nothing. `sandbox`
+requires `STRIPE_RESTRICTED_KEY` (restricted TEST keys only; live or secret keys fail
+config without echoing the value), `STRIPE_ACCOUNT_ID`, `STRIPE_TERMINAL_LOCATION_ID`
+and `STRIPE_READER_ID`; the API's dev/start scripts also read the ignored
+`.env.stripe-sandbox`. New attempts use that binding; the resolver answers only for
+the exact saved binding and pinned operation version, so an attempt saved under
+another account/reader/version reports CONFIGURATION_REQUIRED. The key reaches only
+the transport factory. `CheckoutRecoveryScheduler` runs one pass at a time every
+`PAYMENT_RECOVERY_MS` (default 2 s): `pending` then `advance` per attempt, errors
+reported per attempt. A pass sends only what staff already authorized (the intent's
+CREATE and first presentation, a saved retry's presentation, capture of an
+authorization, a requested cancellation). Attempts waiting on a person (DECLINED,
+EXCEPTION, CONFIGURATION_REQUIRED, READER_BUSY, UNKNOWN) back off per attempt,
+doubling to 60 s; `reset(id)` returns one to the fast path after a staff action.
+Journal leases keep a second hub process from sending twice, but T-03
+(single-instance outbox pump) applies here too before the pilot.
+
 Polling timestamp limit: retrieved PaymentIntent/Charge `created` is object creation,
 not a capture timestamp. Future gateway normalization must persist and reuse the
 first verified hub observation time, documenting its provenance; never substitute

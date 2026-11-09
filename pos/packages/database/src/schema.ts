@@ -434,6 +434,8 @@ export interface Database {
     observation_key: string;
     result: JsonColumn;
     recorded_at: Timestamp;
+    /** Highest observation ordinal when the provider read began (0821); null for receipts. */
+    observed_after: number | null;
   };
   checkout_reader_claims: {
     attempt_id: string;
@@ -450,6 +452,16 @@ export interface Database {
     location_id: string;
     request_key: string;
     actor: JsonColumn;
+    recorded_at: Timestamp;
+  };
+  checkout_presentation_requests: {
+    attempt_id: string;
+    location_id: string;
+    generation: number;
+    request_key: string;
+    actor: JsonColumn;
+    reader_observation_id: string;
+    intent_observation_id: string;
     recorded_at: Timestamp;
   };
   payment_operation_blocks: {

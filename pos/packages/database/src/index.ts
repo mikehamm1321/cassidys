@@ -31,3 +31,5 @@ export * from './accounting/ledger';
 export * from './accounting/cash';
 export * from './accounting/confirmed-card';
 export * from './accounting/checkout-gateway';
+export { PaymentAttemptStore, PaymentAttemptError } from './accounting/payment-attempts';
+export { CheckoutRecoveryError } from './accounting/checkout-recovery';

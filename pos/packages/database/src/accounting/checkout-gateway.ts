@@ -1,11 +1,15 @@
 import {
+  CheckoutStatusSchema,
   PaymentOperationCommandSchema,
   PaymentOperationResultSchema,
+  ReservationContextSchema,
+  type CheckoutStatus,
   type PaymentOperationResult,
   type ProviderBinding,
 } from '@cassidys/contracts';
 import type { Clock, IdGen } from '@cassidys/domain';
 import type { PaymentOperationTransport } from '@cassidys/payments';
+import { sql } from 'kysely';
 import type { Db } from '../db';
 import { PaymentAttemptStore } from './payment-attempts';
 import { PaymentOperationStore } from './payment-operations';
@@ -16,8 +20,56 @@ interface Adapter {
 }
 class ConfigurationRequired extends Error {}
 type Attempt = NonNullable<Awaited<ReturnType<PaymentAttemptStore['get']>>>;
+type OperationKind = 'CREATE' | 'PROCESS' | 'CAPTURE' | 'CANCEL_READER' | 'CANCEL_INTENT';
+/** One gateway step: what the hub knows after acting on durable facts and fresh evidence. */
+export interface CheckoutStep {
+  attemptId: string;
+  state: string;
+  readerReleased?: boolean;
+}
+type Proof =
+  | { kind: 'STEP'; step: CheckoutStep }
+  | { kind: 'EVIDENCE'; reader: string | null; intent: string | null };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Attempt ids arrive from routes in any case; keys and lookups use the canonical lowercase form. */
+function attemptId(raw: string): string {
+  if (!UUID.test(raw)) throw new CheckoutRecoveryError('NOT_FOUND');
+  return raw.toLowerCase();
+}
+/** What a refused presentation-request insert means for the cashier's retry. */
+export type RetryRefusal =
+  /** Same key saved (this request caused the retry) or another terminal won (23505). */
+  | 'DUPLICATE'
+  /** Someone already moved to the next generation (CP004). */
+  | 'NOT_NEXT_GENERATION'
+  /** The previous presentation's receipts disagree: reconcile, never retry (CP002). */
+  | 'UNRESOLVED'
+  /** Attempt no longer open: reserved, uncancelled, nothing captured (CP001). */
+  | 'CLOSED'
+  /** Evidence became stale between our read and the insert (CP003): read again once. */
+  | 'STALE_EVIDENCE'
+  /** Anything else (isolation misconfiguration, outage): not ours to interpret. */
+  | 'RETHROW';
+/** Map a PostgreSQL error from the request insert by its SQLSTATE (trigger codes CP001–CP004). */
+export function retryRefusal(error: unknown): RetryRefusal {
+  const code = (error as { code?: unknown } | null)?.code;
+  switch (code) {
+    case '23505':
+      return 'DUPLICATE';
+    case 'CP004':
+      return 'NOT_NEXT_GENERATION';
+    case 'CP002':
+      return 'UNRESOLVED';
+    case 'CP001':
+      return 'CLOSED';
+    case 'CP003':
+      return 'STALE_EVIDENCE';
+    default:
+      return 'RETHROW';
+  }
+}
 /** Internal workflow, not an HTTP authorization boundary. Background recovery uses
- * original authorized intent; start/cancel callers must supply current authority. */
+ * original authorized intent; start/cancel/retry callers must supply current authority. */
 export class PaymentCheckoutGateway {
   private readonly attempts: PaymentAttemptStore;
   private readonly operations: PaymentOperationStore;
@@ -48,6 +100,61 @@ export class PaymentCheckoutGateway {
     return adapter && (version === undefined || version === adapter.adapterVersion)
       ? adapter
       : null;
+  }
+  /** Operation key for one kind; PROCESS has one key per presentation generation. */
+  private key(id: string, kind: OperationKind, generation = 1) {
+    return `${id}:${kind}:${kind === 'PROCESS' ? generation : 1}`;
+  }
+  /** Current presentation generation: 1 plus every staff-authorized retry request. */
+  private async generation(id: string) {
+    const row = await this.db
+      .selectFrom('checkout_presentation_requests')
+      .select(({ fn }) => fn.max<number | null>('generation').as('g'))
+      .where('attempt_id', '=', id)
+      .executeTakeFirst();
+    return row?.g ?? 1;
+  }
+  /** Whether this generation's PROCESS has a recorded reader acknowledgement. */
+  private async presented(id: string, generation: number) {
+    return Boolean(
+      await this.db
+        .selectFrom('payment_operations as o')
+        .innerJoin('payment_operation_responses as r', 'r.operation_id', 'o.id')
+        .select('o.id')
+        .where('o.attempt_id', '=', id)
+        .where('o.operation_key', '=', this.key(id, 'PROCESS', generation))
+        .executeTakeFirst(),
+    );
+  }
+  /** Read the intent and save it, stamped with the cursor taken before the read began. */
+  private async readIntent(locationId: string, a: Attempt, adapter: Adapter) {
+    const id = a.intent.attemptId;
+    const after = await this.recovery.cursor(locationId, id);
+    const result = await adapter.transport.observeIntent(this.context(locationId, a, adapter));
+    const row = await this.recovery.observe(
+      locationId,
+      id,
+      `poll:${this.ids.next()}`,
+      result,
+      undefined,
+      after,
+    );
+    return { result, row };
+  }
+  /** Read the reader and save it, stamped with the cursor taken before the read began. */
+  private async readReader(locationId: string, a: Attempt, adapter: Adapter) {
+    const id = a.intent.attemptId;
+    const after = await this.recovery.cursor(locationId, id);
+    const result = await adapter.transport.observeReader(this.context(locationId, a, adapter));
+    const row = await this.recovery.observe(
+      locationId,
+      id,
+      `reader:${this.ids.next()}`,
+      result,
+      undefined,
+      after,
+    );
+    return { result, row };
   }
   /** Reconstruct durable facts before network I/O, including crashes between receipt and observation. */
   private async replayReceipts(locationId: string, a: Attempt) {
@@ -98,9 +205,166 @@ export class PaymentCheckoutGateway {
     const saved = await this.attempts.reserve(locationId, intent, context);
     return this.advance(locationId, saved.attemptId);
   }
-  async cancel(locationId: string, id: string, context: unknown) {
+  async cancel(locationId: string, rawId: string, context: unknown) {
+    const id = attemptId(rawId);
     await this.recovery.requestCancel(locationId, id, context);
     return this.advance(locationId, id);
+  }
+  /**
+   * Explicit staff request to present the card again on the SAME intent after a
+   * decline (PAYMENTS_SPEC: "only after reconciliation and explicit staff action").
+   * `seenGeneration` is the generation the cashier was looking at (status().generation):
+   * a slow request cannot approve a later decline nobody saw. Proof is gathered fresh:
+   * the previous presentation must have its acknowledgement (a lost one is recovered with
+   * its original key), and reads that began after it must show the intent still waiting
+   * for a payment method and the reader reporting the decline. The database trigger
+   * re-checks the same proof. Without it nothing is presented; recovery acts on what was
+   * observed instead (a late approval is booked, a wait is reported).
+   */
+  async retryPresentation(
+    locationId: string,
+    rawId: string,
+    rawContext: unknown,
+    seenGeneration: number,
+  ): Promise<CheckoutStep & { retried: boolean }> {
+    const id = attemptId(rawId);
+    const context = ReservationContextSchema.parse(rawContext);
+    if (!context.canCollect) throw new CheckoutRecoveryError('FORBIDDEN');
+    if (!Number.isSafeInteger(seenGeneration) || seenGeneration < 1)
+      throw new CheckoutRecoveryError('NOT_DECLINED');
+    if (await this.requestSaved(locationId, id, context))
+      return { ...(await this.advance(locationId, id)), retried: true };
+    const a = await this.attempts.get(locationId, id);
+    if (!a) throw new CheckoutRecoveryError('NOT_FOUND');
+    if (
+      a.state !== 'RESERVED' ||
+      !a.reference ||
+      (await this.recovery.cancelRequested(locationId, id))
+    )
+      throw new CheckoutRecoveryError('NOT_DECLINED');
+    const adapter = await this.adapterFor(a);
+    if (!adapter) return { attemptId: id, state: 'CONFIGURATION_REQUIRED', retried: false };
+    // Someone already retried what this cashier saw (possibly this same request, sent
+    // twice): report the current state and present nothing more.
+    if ((await this.generation(id)) !== seenGeneration)
+      return {
+        ...(await this.advance(locationId, id)),
+        retried: await this.requestSaved(locationId, id, context),
+      };
+    // A background poll may record a newer reading between our read and the insert;
+    // gather fresh evidence once more before giving up.
+    for (let round = 0; round < 2; round += 1) {
+      const proof = await this.declineProof(locationId, id, adapter, seenGeneration);
+      if (proof.kind === 'STEP') return { ...proof.step, retried: false };
+      if (proof.reader === null || proof.intent === null)
+        return { ...(await this.advance(locationId, id)), retried: false };
+      try {
+        await this.db
+          .insertInto('checkout_presentation_requests')
+          .values({
+            attempt_id: id,
+            location_id: locationId,
+            generation: seenGeneration + 1,
+            request_key: context.key,
+            actor: JSON.stringify(context.actor),
+            reader_observation_id: proof.reader,
+            intent_observation_id: proof.intent,
+            recorded_at: this.clock.now(),
+          })
+          .execute();
+        return { ...(await this.advance(locationId, id)), retried: true };
+      } catch (error) {
+        switch (retryRefusal(error)) {
+          case 'DUPLICATE':
+            return {
+              ...(await this.advance(locationId, id)),
+              retried: await this.requestSaved(locationId, id, context),
+            };
+          case 'NOT_NEXT_GENERATION':
+            return {
+              ...(await this.advance(locationId, id)),
+              retried: await this.requestSaved(locationId, id, context),
+            };
+          case 'UNRESOLVED':
+            return { attemptId: id, state: 'EXCEPTION', retried: false };
+          case 'CLOSED':
+            throw new CheckoutRecoveryError('NOT_DECLINED');
+          case 'STALE_EVIDENCE':
+            continue;
+          case 'RETHROW':
+            throw error;
+        }
+      }
+    }
+    throw new CheckoutRecoveryError('NOT_DECLINED');
+  }
+  /** True when this exact request (key and actor) was already saved for this attempt. */
+  private async requestSaved(
+    locationId: string,
+    id: string,
+    context: { key: string; actor: { employeeId: string; deviceId: string } },
+  ) {
+    const prior = await this.db
+      .selectFrom('checkout_presentation_requests')
+      .select(['attempt_id', 'actor'])
+      .where('location_id', '=', locationId)
+      .where('request_key', '=', context.key)
+      .executeTakeFirst();
+    if (!prior) return false;
+    // jsonb reorders keys, so compare the identities field by field.
+    const saved = prior.actor as { employeeId?: unknown; deviceId?: unknown };
+    if (
+      prior.attempt_id !== id ||
+      saved.employeeId !== context.actor.employeeId ||
+      saved.deviceId !== context.actor.deviceId
+    )
+      throw new CheckoutRecoveryError('KEY_REUSED');
+    return true;
+  }
+  /** Fresh decline evidence for `generation`, or the step to report instead. Never presents. */
+  private async declineProof(
+    locationId: string,
+    id: string,
+    adapter: Adapter,
+    generation: number,
+  ): Promise<Proof> {
+    try {
+      let a = await this.attempts.get(locationId, id);
+      if (!a) throw new CheckoutRecoveryError('NOT_FOUND');
+      if (await this.replayReceipts(locationId, a))
+        return { kind: 'STEP', step: { attemptId: id, state: 'EXCEPTION' } };
+      if (!(await this.recovery.acquireReader(locationId, id)))
+        return { kind: 'STEP', step: { attemptId: id, state: 'READER_BUSY' } };
+      const presentation = await this.db
+        .selectFrom('payment_operations')
+        .select('id')
+        .where('attempt_id', '=', id)
+        .where('operation_key', '=', this.key(id, 'PROCESS', generation))
+        .executeTakeFirst();
+      // Nothing was presented in this generation: there is no decline to retry.
+      if (!presentation) throw new CheckoutRecoveryError('NOT_DECLINED');
+      // Recover a lost acknowledgement with the ORIGINAL key (Stripe replays its reply).
+      if (!(await this.run(locationId, a, adapter, 'PROCESS', generation)))
+        return { kind: 'STEP', step: { attemptId: id, state: 'UNKNOWN' } };
+      a = await this.attempts.get(locationId, id);
+      if (!a) throw new CheckoutRecoveryError('NOT_FOUND');
+      const intent = await this.readIntent(locationId, a, adapter);
+      const reader = await this.readReader(locationId, a, adapter);
+      const declined =
+        intent.result.kind === 'INTENT' &&
+        intent.result.state === 'PENDING' &&
+        reader.result.kind === 'READER' &&
+        reader.result.failure === 'DECLINED';
+      return declined
+        ? { kind: 'EVIDENCE', reader: reader.row.id, intent: intent.row.id }
+        : { kind: 'EVIDENCE', reader: null, intent: null };
+    } catch (error) {
+      if (error instanceof CheckoutRecoveryError) throw error;
+      if (error instanceof ConfigurationRequired)
+        return { kind: 'STEP', step: { attemptId: id, state: 'CONFIGURATION_REQUIRED' } };
+      // No request, release or made-up failure after a transport/DB interruption.
+      return { kind: 'STEP', step: { attemptId: id, state: 'UNKNOWN' } };
+    }
   }
   private context(locationId: string, a: Attempt, adapter: Adapter) {
     return PaymentOperationCommandSchema.parse({
@@ -117,20 +381,22 @@ export class PaymentCheckoutGateway {
     locationId: string,
     a: Attempt,
     adapter: Adapter,
-    kind: 'CREATE' | 'PROCESS' | 'CAPTURE' | 'CANCEL_READER' | 'CANCEL_INTENT',
+    kind: OperationKind,
+    generation = 1,
   ) {
+    const key = this.key(a.intent.attemptId, kind, generation);
     const existing = await this.db
       .selectFrom('payment_operations')
       .select(['id', 'command'])
       .where('attempt_id', '=', a.intent.attemptId)
-      .where('operation_key', '=', `${a.intent.attemptId}:${kind}:1`)
+      .where('operation_key', '=', key)
       .executeTakeFirst();
     const op = existing
       ? { id: existing.id, command: PaymentOperationCommandSchema.parse(existing.command) }
       : await this.operations.prepare(locationId, {
           attemptId: a.intent.attemptId,
           kind,
-          key: `${a.intent.attemptId}:${kind}:1`,
+          key,
           adapterVersion: adapter.adapterVersion,
         });
     const pinned = this.resolve(a.intent.binding, op.command.adapterVersion);
@@ -145,7 +411,11 @@ export class PaymentCheckoutGateway {
     await this.replayReceipts(locationId, a);
     return claim.result;
   }
-  private async finish(locationId: string, id: string, state: 'CAPTURED' | 'CANCELLED') {
+  private async finish(
+    locationId: string,
+    id: string,
+    state: 'CAPTURED' | 'CANCELLED',
+  ): Promise<CheckoutStep> {
     let released = false;
     const a = await this.attempts.get(locationId, id);
     if (!a) throw new CheckoutRecoveryError('NOT_FOUND');
@@ -159,21 +429,19 @@ export class PaymentCheckoutGateway {
           .where('kind', '=', 'CANCEL_READER')
           .executeTakeFirst();
         if (cancel) await this.run(locationId, a, adapter, 'CANCEL_READER');
-        const result = await adapter.transport.observeReader(this.context(locationId, a, adapter));
-        const proof = await this.recovery.observe(
-          locationId,
-          id,
-          `reader:${this.ids.next()}`,
-          result,
-        );
-        released = await this.recovery.releaseReader(locationId, id, proof.id);
+        const proof = await this.readReader(locationId, a, adapter);
+        released = await this.recovery.releaseReader(locationId, id, proof.row.id);
       } catch {
         /* Payment truth survives reader/network failure; durable ownership stays held. */
       }
     }
     return { attemptId: id, state, readerReleased: released };
   }
-  private async terminal(locationId: string, a: Attempt, result: PaymentOperationResult) {
+  private async terminal(
+    locationId: string,
+    a: Attempt,
+    result: PaymentOperationResult,
+  ): Promise<CheckoutStep | null> {
     if (result.kind !== 'INTENT') return null;
     const id = a.intent.attemptId;
     if (result.state === 'CAPTURED') {
@@ -191,7 +459,14 @@ export class PaymentCheckoutGateway {
     }
     return null;
   }
-  async advance(locationId: string, id: string) {
+  /**
+   * One recovery step on the saved, already-authorized intent: replay receipts, book
+   * captured evidence, finish a requested cancellation, create the intent and send the
+   * CURRENT generation's presentation if it was never sent, capture an authorization.
+   * A decline of the current generation is final until staff retry or cancel.
+   */
+  async advance(locationId: string, rawId: string): Promise<CheckoutStep> {
+    const id = attemptId(rawId);
     let a = await this.attempts.get(locationId, id);
     if (!a) throw new CheckoutRecoveryError('NOT_FOUND');
     try {
@@ -228,8 +503,7 @@ export class PaymentCheckoutGateway {
         const terminal = await this.terminal(locationId, a, created);
         if (terminal) return terminal;
       }
-      const observed = await adapter.transport.observeIntent(this.context(locationId, a, adapter));
-      await this.recovery.observe(locationId, id, `poll:${this.ids.next()}`, observed);
+      const observed = (await this.readIntent(locationId, a, adapter)).result;
       const terminal = await this.terminal(locationId, a, observed);
       if (terminal) return terminal;
       if (await this.recovery.cancelRequested(locationId, id)) {
@@ -246,13 +520,16 @@ export class PaymentCheckoutGateway {
           ? ((await this.terminal(locationId, a, captured)) ?? { attemptId: id, state: 'UNKNOWN' })
           : { attemptId: id, state: 'UNKNOWN' };
       }
-      const reader = await adapter.transport.observeReader(this.context(locationId, a, adapter));
-      await this.recovery.observe(locationId, id, `reader:${this.ids.next()}`, reader);
-      if (reader.kind === 'READER' && reader.failure === 'DECLINED')
-        return { attemptId: id, state: 'DECLINED' };
+      const generation = await this.generation(id);
+      const presented = await this.presented(id, generation);
+      const reader = (await this.readReader(locationId, a, adapter)).result;
       if (reader.kind === 'READER' && reader.action === 'WAITING')
         return { attemptId: id, state: 'WAITING' };
-      const processed = await this.run(locationId, a, adapter, 'PROCESS');
+      // A decline of the current generation waits for explicit staff retry or cancel; a
+      // decline left over from the previous generation means the retry is still due.
+      if (presented && reader.kind === 'READER' && reader.failure === 'DECLINED')
+        return { attemptId: id, state: 'DECLINED' };
+      const processed = await this.run(locationId, a, adapter, 'PROCESS', generation);
       return { attemptId: id, state: processed ? 'WAITING' : 'UNKNOWN' };
     } catch (error) {
       // No new key, release, or made-up failure after a transport/DB interruption.
@@ -261,5 +538,172 @@ export class PaymentCheckoutGateway {
         state: error instanceof ConfigurationRequired ? 'CONFIGURATION_REQUIRED' : 'UNKNOWN',
       };
     }
+  }
+  /**
+   * Attempts background recovery should advance: every reserved attempt (its saved,
+   * already-authorized intent continues) and every finished attempt that still holds
+   * its reader. Paged by id after `after` (oldest first): callers walk the whole set
+   * page by page and wrap, so attempts that never record an observation (busy reader,
+   * missing configuration) cannot crowd newer checkouts out of a fixed window.
+   */
+  async pending(locationId: string, limit = 100, after?: string): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('payment_attempts')
+      .select('id')
+      .where('location_id', '=', locationId)
+      .where((eb) =>
+        eb.or([
+          eb('state', '=', 'RESERVED'),
+          eb.exists(
+            eb
+              .selectFrom('checkout_reader_claims as c')
+              .select('c.attempt_id')
+              .whereRef('c.attempt_id', '=', 'payment_attempts.id')
+              .where('c.release_observation_id', 'is', null),
+          ),
+        ]),
+      )
+      .$if(after !== undefined, (q) => q.where('id', '>', attemptId(after ?? '')))
+      .orderBy('id')
+      .limit(limit)
+      .execute();
+    return rows.map((r) => r.id);
+  }
+  /** What a payment screen shows, from durable facts only; never calls the provider. */
+  async status(locationId: string, rawId: string): Promise<CheckoutStatus> {
+    const id = attemptId(rawId);
+    const a = await this.attempts.get(locationId, id);
+    if (!a) throw new CheckoutRecoveryError('NOT_FOUND');
+    const observations = this.db
+      .selectFrom('checkout_observations')
+      .where('location_id', '=', locationId)
+      .where('attempt_id', '=', id);
+    const operations = await this.db
+      .selectFrom('payment_operations as o')
+      .select((eb) => [
+        'o.id',
+        'o.kind',
+        'o.operation_key',
+        eb
+          .selectFrom('payment_operation_sends as s')
+          .select(({ fn }) => fn.countAll<string>().as('n'))
+          .whereRef('s.operation_id', '=', 'o.id')
+          .as('sends'),
+        eb
+          .selectFrom('payment_operation_responses as r')
+          .select(({ fn }) => fn.count<string>('r.result').distinct().as('n'))
+          .whereRef('r.operation_id', '=', 'o.id')
+          .as('distinct_results'),
+        eb
+          .selectFrom('payment_operation_blocks as b')
+          .select('b.operation_id')
+          .whereRef('b.operation_id', '=', 'o.id')
+          .as('blocked'),
+      ])
+      .where('o.location_id', '=', locationId)
+      .where('o.attempt_id', '=', id)
+      .execute();
+    const cancelRequested = await this.recovery.cancelRequested(locationId, id);
+    const claim = await this.db
+      .selectFrom('checkout_reader_claims')
+      .select('release_observation_id')
+      .where('attempt_id', '=', id)
+      .executeTakeFirst();
+    const generation = await this.generation(id);
+    const captured = Boolean(await this.recovery.firstCapture(locationId, id));
+    const latestIntentRow = await observations
+      .select('result')
+      .where(sql<boolean>`result->>'kind'='INTENT'`)
+      .orderBy('ordinal', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    const latestIntent = latestIntentRow
+      ? PaymentOperationResultSchema.parse(latestIntentRow.result)
+      : undefined;
+    const last = await observations
+      .select('recorded_at')
+      .orderBy('ordinal', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    const exception = operations.some((o) => Number(o.distinct_results ?? 0) > 1)
+      ? 'CONFLICTING_RECEIPTS'
+      : operations.some((o) => o.blocked !== null)
+        ? 'RECONCILE_REQUIRED'
+        : captured && a.state === 'RESERVED'
+          ? 'CAPTURE_NOT_APPLIED'
+          : null;
+    let phase: CheckoutStatus['phase'];
+    if (a.state === 'CAPTURED' || captured) phase = 'CAPTURED';
+    else if (a.state === 'CANCELLED') phase = 'CANCELLED';
+    else if (
+      cancelRequested ||
+      (latestIntent?.kind === 'INTENT' && latestIntent.state === 'CANCELLED')
+    )
+      phase = 'CANCELLING';
+    else if (!a.reference) phase = 'CREATING';
+    else if (latestIntent?.kind === 'INTENT' && latestIntent.state === 'AUTHORIZED')
+      phase = 'AUTHORIZED';
+    else {
+      // Only the current presentation's receipt, or reads that began after it, describe it.
+      const current = operations.find(
+        (o) => o.operation_key === this.key(id, 'PROCESS', generation),
+      );
+      const receipt = current
+        ? await observations
+            .select(['ordinal', 'observation_key'])
+            .where('observation_key', '=', `operation:${current.id}`)
+            .executeTakeFirst()
+        : undefined;
+      const evidence = receipt
+        ? await observations
+            .select('result')
+            .where(sql<boolean>`result->>'kind'='READER'`)
+            .where((eb) =>
+              eb.or([
+                eb('observation_key', '=', receipt.observation_key),
+                eb('observed_after', '>=', receipt.ordinal),
+              ]),
+            )
+            .orderBy('ordinal', 'desc')
+            .limit(1)
+            .executeTakeFirst()
+        : undefined;
+      const r = evidence ? PaymentOperationResultSchema.parse(evidence.result) : undefined;
+      phase =
+        r?.kind !== 'READER'
+          ? 'PRESENTING'
+          : r.action === 'WAITING'
+            ? 'WAITING'
+            : r.failure === 'DECLINED'
+              ? 'DECLINED'
+              : r.failure === 'READER_UNAVAILABLE'
+                ? 'READER_UNAVAILABLE'
+                : 'IDLE';
+    }
+    const presentations = operations.filter(
+      (o) => o.kind === 'PROCESS' && Number(o.sends ?? 0) > 0,
+    ).length;
+    const readerHeld = claim?.release_observation_id === null;
+    return CheckoutStatusSchema.parse({
+      attemptId: id,
+      orderId: a.intent.orderId,
+      state: a.state,
+      phase,
+      presentations,
+      generation,
+      baseCents: a.intent.baseCents,
+      tipCents: a.intent.tipCents,
+      cancelRequested,
+      readerHeld,
+      canRetry:
+        phase === 'DECLINED' &&
+        exception === null &&
+        !cancelRequested &&
+        readerHeld &&
+        (await this.adapterFor(a)) !== null,
+      canCancel: a.state === 'RESERVED' && !cancelRequested && !captured,
+      exception,
+      lastObservedAt: last?.recorded_at.toISOString() ?? null,
+    });
   }
 }
