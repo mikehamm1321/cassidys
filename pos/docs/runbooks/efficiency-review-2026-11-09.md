@@ -237,3 +237,36 @@ Quality first; workflow only.
   builder and the shared kit, and needed live looks at the browser. No workers.
 - Reviews: strong model for M6-T10d (auth), Sonnet for M7-T06 (customer data, privacy);
   UI slices self-reviewed against the impeccable craft floor plus screenshots.
+
+# Review 7 — after M7-T10, two bug-hunt rounds and the cashier browser tests
+
+Commits c1875c6, 676aa54, 281aea5, 1e5dffe. Quality and function first; costs are
+observations from the session, not measured token counts.
+
+## What worked (keep)
+
+- **Planted bugs prove a test suite.** The M7-T10 harness passed 110/110 on its first
+  run; nine planted hub bugs then showed it can fail, and one survivor exposed a weak
+  scenario (equal-priced halves), not a hub bug. The cashier suite caught a planted
+  unit-price bug in its scripted flow, while the random-tap run missed it. That gap was
+  only visible because the bug was planted.
+- **Hand testing in a real browser found six real bugs in an hour** that 300+ unit tests
+  missed. Two of the misses had one cause: the **test fakes labelled data unlike the real
+  engine** (kitchen words without NO/XTRA, kitchen names without sizes). Fixing a bug
+  now includes checking whether a fake hid it.
+- **Hand-written expectations, not engine-derived ones**, keep a harness from agreeing
+  with the code it checks.
+
+## Waste observed and corrections
+
+| Observation | Cost | Correction |
+|---|---|---|
+| Scripted edits with backticks, `${…}` or regexes inside `node -e` or heredoc scripts broke three times (escapes eaten, one half-applied edit) | retries and one test run that proved nothing | Use the Edit tool for TypeScript with template literals or regexes; keep split/join scripts for plain text. After any scripted edit, grep for the new text before running tests on it |
+| The browser pane was hidden, so timers were throttled and screenshots lagged; a timing check hung and one "bug" (keyboard PIN) was partly the tool typing without key events | about 15 minutes and one half-false finding | Timing and keyboard behaviour go through the cashier runner (Playwright key events, a real foreground page); the pane is for looking. Use `key`, not `type`, for keyboard input there |
+| The random-tap run first spent most taps in menus away from the order (1 settled check in 300 taps) | a run that proved little | It now reports coverage (distinct buttons, settled checks), fails if it never checks a priced ticket, and weights taps toward building orders |
+
+## Agent handoffs (per agent-team-ops)
+
+- None this stretch: each piece needed the live browser, the dev servers or a single
+  checker the lead was building. The cashier suite is now the checker that would make
+  UI work delegable (a worker can run `pnpm test:cashier`).

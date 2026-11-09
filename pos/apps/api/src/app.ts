@@ -34,6 +34,7 @@ import { cashRoutes } from './routes/cash';
 import { cardRoutes } from './routes/card';
 import { geocodingRoutes } from './routes/geocoding';
 import { orderHistoryRoutes } from './routes/order-history';
+import { reportRoutes } from './routes/reports';
 import { deliveryRoutes } from './routes/delivery';
 import { kitchenRoutes } from './routes/kitchen';
 import { authRoutes } from './routes/auth';
@@ -377,6 +378,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(geocodingRoutes, { prefix: '/v1', provider: deps.geocoder });
   void app.register(deliveryRoutes, { prefix: '/v1', provider: deps.geocoder });
   void app.register(orderHistoryRoutes, { prefix: '/v1' });
+  void app.register(reportRoutes, { prefix: '/v1' });
   void app.register(kitchenRoutes, { prefix: '/v1' });
   void app.register(authRoutes, { prefix: '/v1' });
   void app.register(devicesRoutes, { prefix: '/v1' });
