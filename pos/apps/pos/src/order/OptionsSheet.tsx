@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CartLine, MenuItem, MenuModifierGroup, MenuVariant } from '@cassidys/contracts';
 import { Button, Sheet, Tile, TileGrid } from '@cassidys/ui';
 import { newLineId } from './lineId';
@@ -10,6 +10,11 @@ export interface OptionsSheetProps {
   quantity?: number;
   onAdd: (line: CartLine) => void;
   onClose: () => void;
+  /**
+   * SP-1 (POS_LAYOUT.md): in the work area under the item tiles, beside the ticket,
+   * instead of a sheet over it.
+   */
+  inline?: boolean;
 }
 
 /**
@@ -17,7 +22,19 @@ export interface OptionsSheetProps {
  * flavour, sandwich side). Pizzas go to the pizza builder instead. Defaults
  * start selected; required groups must have a choice before Add enables.
  */
-export function OptionsSheet({ view, item, quantity = 1, onAdd, onClose }: OptionsSheetProps) {
+export function OptionsSheet({
+  view,
+  item,
+  quantity = 1,
+  onAdd,
+  onClose,
+  inline = false,
+}: OptionsSheetProps) {
+  const panelRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // Keep the item row in view (SP-1): focus for the keys without scrolling.
+    if (inline) panelRef.current?.focus({ preventScroll: true });
+  }, [inline, item.id]);
   const variants = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
   const [variant, setVariant] = useState<MenuVariant>(() => {
     const first = variants[0];
@@ -71,24 +88,24 @@ export function OptionsSheet({ view, item, quantity = 1, onAdd, onClose }: Optio
     });
   };
 
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title={item.name}
-      side="right"
-      actions={
-        <>
-          <Button variant="secondary" size="lg" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button size="lg" disabled={missing.length > 0} onClick={add}>
-            Add {money(variant.priceCents)}
-          </Button>
-        </>
-      }
-    >
-      <p>Quantity: {quantity}</p>
+  const actions = (
+    <>
+      <Button variant="secondary" size="lg" onClick={onClose}>
+        Cancel
+      </Button>
+      <Button
+        size="lg"
+        variant={inline ? 'primary' : undefined}
+        disabled={missing.length > 0}
+        onClick={add}
+      >
+        Add {money(variant.priceCents)}
+      </Button>
+    </>
+  );
+  const content = (
+    <>
+      {!inline && <p>Quantity: {quantity}</p>}
       {variants.length > 1 && (
         <section className="pos-option-group">
           <h3>Size</h3>
@@ -147,6 +164,34 @@ export function OptionsSheet({ view, item, quantity = 1, onAdd, onClose }: Optio
           Choose {missing.map((g) => g.name.toLowerCase()).join(' and ')} to add this.
         </p>
       )}
+    </>
+  );
+
+  if (inline)
+    return (
+      <section
+        ref={panelRef}
+        className="pos-options-inline"
+        aria-label={item.name}
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            onClose();
+          } else if (event.key === 'Enter' && event.target === event.currentTarget) {
+            event.preventDefault();
+            if (missing.length === 0) add();
+          }
+        }}
+      >
+        <h2 className="pos-options-title">{item.name}</h2>
+        <div className="pos-options-body">{content}</div>
+        <div className="pos-options-bar">{actions}</div>
+      </section>
+    );
+  return (
+    <Sheet open onClose={onClose} title={item.name} side="right" actions={actions}>
+      {content}
     </Sheet>
   );
 }

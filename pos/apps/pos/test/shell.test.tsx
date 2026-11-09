@@ -787,6 +787,29 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/cancel`)).toHaveLength(0);
   });
 
+  it('shows a sandwich’s options under the sandwiches, beside the ticket, not over it', async () => {
+    await signIn();
+    await press('F6');
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    fireEvent.click(screen.getByRole('button', { name: /Sandwiches/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pastrami Sandwich/ }));
+    const panel = await screen.findByRole('region', { name: 'Pastrami Sandwich' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(panel).getByRole('group', { name: 'Side' })).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Ticket' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /Pastrami Sandwich/ }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    // Another sandwich switches the options, as SP-1's specialty row does.
+    fireEvent.click(screen.getByRole('button', { name: /Ham Sandwich/ }));
+    expect(await screen.findByRole('region', { name: 'Ham Sandwich' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Pastrami Sandwich' })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('region', { name: 'Ham Sandwich' }), { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Ham Sandwich' })).toBeNull();
+    });
+  });
+
   it('lets another group take over while no size is chosen, and keeps a started pizza', async () => {
     await signIn();
     await press('F6');

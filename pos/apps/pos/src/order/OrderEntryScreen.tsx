@@ -208,6 +208,8 @@ export function OrderEntryScreen({
    */
   const chooseCategory = (id: string) => {
     if (id === categoryId) return;
+    // SP-1: the inline options belong to this group's item; another group closes them.
+    if (sp1 && sheet?.kind === 'options') setSheet(null);
     if (building) {
       if (draft !== undefined) {
         toast.show({
@@ -487,8 +489,8 @@ export function OrderEntryScreen({
         ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's');
       if (
         sp1 &&
-        building &&
-        sheet === null &&
+        (building || sheet?.kind === 'options') &&
+        (sheet === null || sheet.kind === 'options') &&
         override === null &&
         !event.repeat &&
         CATEGORY_KEYS.includes(event.key) &&
@@ -587,7 +589,7 @@ export function OrderEntryScreen({
           ))}
         </TileGrid>
       </nav>
-      {builder !== undefined && builder !== null ? (
+      {builder !== undefined && builder !== null && (!sp1 || pizzaTab) ? (
         <div className="pos-items pos-work-builder">{builder}</div>
       ) : (
         <div
@@ -619,6 +621,7 @@ export function OrderEntryScreen({
                     : priceRange(item)
                 }
                 disabled={!item.available || busy || building}
+                selected={sp1 && sheet?.kind === 'options' && sheet.item.id === item.id}
                 badge={item.available ? undefined : '86'}
                 badgeTone="danger"
                 badgeLabel="sold out"
@@ -629,6 +632,22 @@ export function OrderEntryScreen({
             ))}
             {items.length === 0 && <p className="pos-muted">Nothing in this category.</p>}
           </TileGrid>
+          {sp1 && sheet?.kind === 'options' && (
+            <OptionsSheet
+              key={sheet.item.id}
+              inline
+              view={view}
+              item={sheet.item}
+              quantity={sheet.quantity}
+              onAdd={(line) => {
+                setSheet(null);
+                void addLine(line);
+              }}
+              onClose={() => {
+                setSheet(null);
+              }}
+            />
+          )}
         </div>
       )}
       <Ticket
@@ -771,7 +790,7 @@ export function OrderEntryScreen({
           }
         />
       )}
-      {sheet?.kind === 'options' && (
+      {!sp1 && sheet?.kind === 'options' && (
         <OptionsSheet
           view={view}
           item={sheet.item}

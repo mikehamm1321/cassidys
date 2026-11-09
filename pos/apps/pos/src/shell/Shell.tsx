@@ -192,14 +192,18 @@ export function Shell({ outbox }: ShellProps) {
           return;
         }
         builderKey.current += 1;
-        setBuilder({
+        const next = {
           key: builderKey.current,
           orderId: current.order.id,
           item,
           initial,
           quantity,
           resolve,
-        });
+        };
+        // Known at once, so a close right after an open (a tab tapped as the Pizza tab
+        // opens its builder) resolves it instead of leaving it behind.
+        builderRef.current = next;
+        setBuilder(next);
       }),
     [],
   );

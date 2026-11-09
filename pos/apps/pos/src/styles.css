@@ -1040,3 +1040,39 @@ code {
 .pos-entry .pos-ticket-total {
   border-top: 0;
 }
+
+/* ---- Options inline (SP-1, POS_LAYOUT.md): under the item tiles, beside the ticket; the
+   chosen item stays highlighted above, its options below, Cancel and Add always in reach. ---- */
+.pos-options-inline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-sm);
+  margin-top: var(--ui-space-md);
+  padding-top: var(--ui-space-sm);
+  border-top: 2px solid var(--ui-line);
+  outline: none;
+  animation: pb-reveal 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pos-options-inline {
+    animation: none;
+  }
+}
+.pos-options-title {
+  margin: 0;
+  font-size: var(--ui-text-lg);
+  font-weight: 700;
+}
+.pos-options-inline .pos-option-group h3 {
+  color: var(--ui-accent);
+}
+.pos-options-bar {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ui-gap);
+  padding: var(--ui-space-sm) 0;
+  border-top: 2px solid var(--ui-line);
+  background: var(--ui-surface);
+}
