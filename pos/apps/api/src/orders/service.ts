@@ -350,6 +350,43 @@ export class OrderService {
     );
   }
 
+  /**
+   * An integration changes or cancels its own AI draft (M7-T03b2). Never staff powers:
+   * another creator's order is "not found" (checked before the revision, so nothing about
+   * it leaks), a sent order is refused, and only line, note and cancel events pass.
+   */
+  async integrationChange(
+    orderId: string,
+    expectedRevision: number,
+    actor: OrderActor,
+    build: (current: OrderSnapshot) => OrderEventBody[],
+  ): Promise<OrderSnapshot> {
+    const found = await this.get(orderId);
+    if (found?.createdBy.deviceId !== actor.deviceId) throw ApiError.notFound('Order');
+    // Status on the same read as the revision: a submit in between is caught here, and
+    // the store's optimistic check refuses anything that lands after this read.
+    const current = await this.current(orderId, expectedRevision);
+    if (current.fulfillmentStatus === 'CANCELLED')
+      throw ApiError.conflict('AI_ORDER_CANCELLED', 'This order was cancelled');
+    if (current.fulfillmentStatus !== 'DRAFT')
+      throw ApiError.conflict(
+        'AI_ORDER_SENT',
+        'Staff already have this order; the caller must ask the shop to change it',
+      );
+    // Once a person has touched the draft, what they checked is not overwritten.
+    const history = await this.deps.store.events(orderId);
+    if (history.some((e) => e.deviceId !== actor.deviceId))
+      throw ApiError.conflict(
+        'AI_ORDER_IN_REVIEW',
+        'Staff are checking this order; the caller must ask the shop to change it',
+      );
+    const events = build(current);
+    if (events.some((e) => !INTEGRATION_EVENTS.has(e.type)))
+      throw new Error('integration tried an event it may not use');
+    if (events.length === 0) return current;
+    return this.apply(current, events, actor, { expectedRevision, occurredAt: undefined });
+  }
+
   async fulfillment(
     orderId: string,
     request: FulfillmentActionRequest,
@@ -724,6 +761,16 @@ function customerChanged(): ApiError {
     'Customer changed; select the current profile before checking delivery',
   );
 }
+
+/** What an integration may do to its own draft (no discounts, submit, fire or customers). */
+const INTEGRATION_EVENTS: ReadonlySet<OrderEventBody['type']> = new Set([
+  'LineAdded',
+  'LineChanged',
+  'LineVoided',
+  'ComplimentaryChanged',
+  'FulfillmentSet',
+  'OrderCancelled',
+]);
 
 function actorOf(principal: StaffPrincipal): OrderActor {
   return { deviceId: principal.deviceId, employeeId: principal.employee.id };

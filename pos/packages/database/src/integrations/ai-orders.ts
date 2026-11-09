@@ -34,6 +34,16 @@ export class AiOrderRequestStore {
       .execute();
   }
 
+  async byOrderId(locationId: string, orderId: string): Promise<AiOrderRequestRow | undefined> {
+    const row = await this.db
+      .selectFrom('ai_order_requests')
+      .selectAll()
+      .where('location_id', '=', locationId)
+      .where('order_id', '=', orderId)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toRow(row);
+  }
+
   async byExternalId(
     locationId: string,
     keyId: string,
@@ -46,15 +56,24 @@ export class AiOrderRequestStore {
       .where('key_id', '=', keyId)
       .where('external_order_id', '=', externalOrderId)
       .executeTakeFirst();
-    return row === undefined
-      ? undefined
-      : {
-          orderId: row.order_id,
-          keyId: row.key_id,
-          externalOrderId: row.external_order_id,
-          requestHash: row.request_hash,
-          callerName: row.caller_name,
-          callerPhone: row.caller_phone,
-        };
+    return row === undefined ? undefined : toRow(row);
   }
+}
+
+function toRow(row: {
+  order_id: string;
+  key_id: string;
+  external_order_id: string;
+  request_hash: string;
+  caller_name: string | null;
+  caller_phone: string | null;
+}): AiOrderRequestRow {
+  return {
+    orderId: row.order_id,
+    keyId: row.key_id,
+    externalOrderId: row.external_order_id,
+    requestHash: row.request_hash,
+    callerName: row.caller_name,
+    callerPhone: row.caller_phone,
+  };
 }

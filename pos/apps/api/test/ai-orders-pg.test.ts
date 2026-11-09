@@ -5,6 +5,7 @@ import {
   createDb,
   IntegrationKeyStore,
   MenuStore,
+  OrderStore,
   resetAndMigrate,
   type Db,
 } from '@cassidys/database';
@@ -281,6 +282,184 @@ describe.skipIf(!base)('AI phone order routes (M7-T03b)', () => {
     expect(
       await db.selectFrom('orders').select('id').where('id', '=', first.orderId).execute(),
     ).toHaveLength(1);
+  });
+
+  const post = (path: string, body: unknown, idempotencyKey: string, key = agentKey) =>
+    app.inject({
+      method: 'POST',
+      url: path,
+      headers: { 'x-api-key': key, 'idempotency-key': idempotencyKey },
+      payload: body as Record<string, unknown>,
+    });
+
+  it('revises its own waiting order line by line at the revision it saw', async () => {
+    const created = AiOrderResponseSchema.parse(
+      (await create(order('call-5000'), 'call-5000')).json(),
+    );
+    if (!created.quote.ok) throw new Error('quote failed');
+    // The quote names each line, so the agent can change it later.
+    const lineId = created.quote.lines[0]?.lineId;
+    expect(lineId).toBe('ai-1');
+    const revised = await post(
+      `/v1/integrations/ai-orders/${created.orderId}/revise`,
+      {
+        expectedRevision: created.revision,
+        fulfillment: { type: 'PICKUP', note: 'extra crispy' },
+        cart: {
+          lines: [
+            { lineId, itemId: 'breadsticks', variantId: 'regular', quantity: 2 },
+            { itemId: 'breadsticks', variantId: 'regular', quantity: 1 },
+          ],
+        },
+      },
+      'rev-5000-1',
+    );
+    expect(revised.statusCode).toBe(200);
+    const after = AiOrderResponseSchema.parse(revised.json());
+    expect(after).toMatchObject({
+      orderId: created.orderId,
+      externalOrderId: 'call-5000',
+      status: 'WAITING_FOR_STAFF',
+    });
+    expect(after.revision).toBeGreaterThan(created.revision);
+    if (!after.quote.ok) throw new Error('quote failed');
+    expect(after.quote.lines.map((l) => [l.lineId, l.quantity])).toEqual([
+      ['ai-1', 2],
+      ['ai-2', 1],
+    ]);
+    const stored = (
+      await app.inject({
+        method: 'GET',
+        url: `/v1/orders/${created.orderId}`,
+        headers: staff.owner.headers,
+      })
+    ).json<OrderSnapshot>();
+    expect(stored.fulfillment.note).toBe('AI phone order for Dana · extra crispy');
+    // A stale revision is refused; the agent re-reads and tries again.
+    const stale = await post(
+      `/v1/integrations/ai-orders/${created.orderId}/revise`,
+      {
+        expectedRevision: created.revision,
+        fulfillment: { type: 'PICKUP' },
+        cart: order('x').cart,
+      },
+      'rev-5000-2',
+    );
+    expect([stale.statusCode, code(stale)]).toEqual([409, 'ORDER_REVISION_CONFLICT']);
+  });
+
+  it("never touches another key's or a staff order, nor one staff already sent", async () => {
+    const created = AiOrderResponseSchema.parse(
+      (await create(order('call-5100'), 'call-5100')).json(),
+    );
+    const other = await new IntegrationKeyStore(db).create({
+      id: systemIdGen.next(),
+      locationId: location,
+      name: 'Other agent',
+      scope: 'ai-orders',
+      now: clock.now(),
+    });
+    const theirs = await post(
+      `/v1/integrations/ai-orders/${created.orderId}/cancel`,
+      { expectedRevision: created.revision, reason: 'caller hung up' },
+      'cancel-5100-x',
+      other.key,
+    );
+    expect([theirs.statusCode, code(theirs)]).toEqual([404, 'NOT_FOUND']);
+    // Staff send it to the kitchen; the agent can no longer change it.
+    const sent = await app.inject({
+      method: 'POST',
+      url: `/v1/orders/${created.orderId}/submit`,
+      headers: { ...staff.owner.headers, 'idempotency-key': 'staff-submit-5100' },
+      payload: { expectedRevision: created.revision },
+    });
+    expect(sent.statusCode).toBe(200);
+    const late = await post(
+      `/v1/integrations/ai-orders/${created.orderId}/cancel`,
+      { expectedRevision: sent.json<OrderSnapshot>().revision, reason: 'caller hung up' },
+      'cancel-5100',
+    );
+    expect([late.statusCode, code(late)]).toEqual([409, 'AI_ORDER_SENT']);
+    // A refused discount stays refused on revise too.
+    const fresh = AiOrderResponseSchema.parse(
+      (await create(order('call-5101'), 'call-5101')).json(),
+    );
+    const discount = await post(
+      `/v1/integrations/ai-orders/${fresh.orderId}/revise`,
+      {
+        expectedRevision: fresh.revision,
+        fulfillment: { type: 'PICKUP' },
+        cart: { ...order('x').cart, manualDiscount: { kind: 'PERCENT', bps: 10_000, reason: 'x' } },
+      },
+      'rev-5101',
+    );
+    expect([discount.statusCode, code(discount)]).toEqual([400, 'VALIDATION_FAILED']);
+  });
+
+  it('cancels its own waiting order once', async () => {
+    const created = AiOrderResponseSchema.parse(
+      (await create(order('call-5200'), 'call-5200')).json(),
+    );
+    const cancel = (key: string, expectedRevision = created.revision, reason = 'caller hung up') =>
+      post(
+        `/v1/integrations/ai-orders/${created.orderId}/cancel`,
+        { expectedRevision, reason },
+        key,
+      );
+    // The stored reason carries a prefix; a reason that would overflow the event is refused.
+    const tooLong = await cancel('cancel-5200-long', created.revision, 'x'.repeat(200));
+    expect([tooLong.statusCode, code(tooLong)]).toEqual([400, 'VALIDATION_FAILED']);
+    const done = await cancel('cancel-5200', created.revision, 'y'.repeat(184));
+    expect(done.statusCode).toBe(200);
+    const cancelled = AiOrderResponseSchema.parse(done.json());
+    expect(cancelled.status).toBe('CANCELLED');
+    expect(
+      (await cancel('cancel-5200', created.revision, 'y'.repeat(184))).headers[
+        'idempotent-replayed'
+      ],
+    ).toBe('true');
+    const again = await cancel('cancel-5200-b', cancelled.revision);
+    expect([again.statusCode, code(again)]).toEqual([409, 'AI_ORDER_CANCELLED']);
+    // The order's events still read back (a too-long reason would have broken them forever).
+    const events = await new OrderStore(db, clock, systemIdGen).events(created.orderId);
+    expect(events.at(-1)?.event).toMatchObject({ type: 'OrderCancelled' });
+  });
+
+  it('stops changing an order once staff touched it, and a same-cart revise changes nothing', async () => {
+    const created = AiOrderResponseSchema.parse(
+      (await create(order('call-5300'), 'call-5300')).json(),
+    );
+    const revise = (expectedRevision: number, key: string, quantity = 1) =>
+      post(
+        `/v1/integrations/ai-orders/${created.orderId}/revise`,
+        {
+          expectedRevision,
+          fulfillment: { type: 'PICKUP' },
+          cart: {
+            lines: [{ lineId: 'ai-1', itemId: 'breadsticks', variantId: 'regular', quantity }],
+          },
+        },
+        key,
+      );
+    // The call id as a revise key does not collide with the create record.
+    const same = await revise(created.revision, 'call-5300');
+    expect(same.statusCode).toBe(200);
+    expect(AiOrderResponseSchema.parse(same.json()).revision).toBe(created.revision);
+    // A person adds a note at the counter: the draft is now under review.
+    const staffEdit = await app.inject({
+      method: 'POST',
+      url: `/v1/orders/${created.orderId}/revise`,
+      headers: { ...staff.owner.headers, 'idempotency-key': 'staff-note-5300' },
+      payload: {
+        expectedRevision: created.revision,
+        events: [
+          { type: 'FulfillmentSet', fulfillment: { type: 'PICKUP', note: 'checked by phone' } },
+        ],
+      },
+    });
+    expect(staffEdit.statusCode).toBe(200);
+    const blocked = await revise(staffEdit.json<OrderSnapshot>().revision, 'rev-5300', 3);
+    expect([blocked.statusCode, code(blocked)]).toEqual([409, 'AI_ORDER_IN_REVIEW']);
   });
 
   it('needs an ai-orders key', async () => {

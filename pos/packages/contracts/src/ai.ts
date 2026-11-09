@@ -144,9 +144,22 @@ export const AiCartSchema = CartSchema.omit({ manualDiscount: true, couponCodes:
   .extend({ lines: z.array(AiCartLineSchema).min(1).max(200) })
   .strict();
 
+/**
+ * What an agent may say about fulfillment: the type (pickup for now), a time and a note.
+ * Delivery zones and table numbers are staff matters.
+ */
+export const AiFulfillmentSchema = FulfillmentSchema.pick({
+  type: true,
+  scheduledAt: true,
+  note: true,
+}).strict();
+
+/** The prefix the hub puts before an agent's cancel reason (the event allows 200). */
+export const AI_CANCEL_PREFIX = 'AI phone agent: ';
+
 /** POST /v1/integrations/ai-orders/quote: price a cart; nothing is stored. */
 export const AiOrderQuoteRequestSchema = z
-  .object({ fulfillment: FulfillmentSchema, cart: AiCartSchema })
+  .object({ fulfillment: AiFulfillmentSchema, cart: AiCartSchema })
   .strict();
 
 /**
@@ -158,7 +171,7 @@ export const AiOrderCreateRequestSchema = z
   .object({
     externalOrderId: AiExternalOrderIdSchema,
     caller: AiOrderCallerSchema.default({}),
-    fulfillment: FulfillmentSchema,
+    fulfillment: AiFulfillmentSchema,
     cart: AiCartSchema,
   })
   .strict();
@@ -182,3 +195,33 @@ export const AiOrderResponseSchema = z
 export type AiOrderQuoteRequest = z.infer<typeof AiOrderQuoteRequestSchema>;
 export type AiOrderCreateRequest = z.infer<typeof AiOrderCreateRequestSchema>;
 export type AiOrderResponse = z.infer<typeof AiOrderResponseSchema>;
+
+/**
+ * POST /v1/integrations/ai-orders/:orderId/revise: the whole new cart and fulfillment
+ * at the revision the agent last saw. Lines keep their lineId (from the quote lines);
+ * lines without one are new. Only while the order waits for staff.
+ */
+export const AiOrderReviseRequestSchema = z
+  .object({
+    expectedRevision: z.number().int().min(1),
+    fulfillment: AiFulfillmentSchema,
+    cart: AiCartSchema,
+  })
+  .strict();
+
+/** POST /v1/integrations/ai-orders/:orderId/cancel: the caller changed their mind. */
+export const AiOrderCancelRequestSchema = z
+  .object({
+    expectedRevision: z.number().int().min(1),
+    // The stored reason carries AI_CANCEL_PREFIX and must fit the event's 200.
+    reason: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200 - AI_CANCEL_PREFIX.length),
+  })
+  .strict();
+
+export type AiOrderReviseRequest = z.infer<typeof AiOrderReviseRequestSchema>;
+export type AiOrderCancelRequest = z.infer<typeof AiOrderCancelRequestSchema>;
+export type AiCart = z.infer<typeof AiCartSchema>;

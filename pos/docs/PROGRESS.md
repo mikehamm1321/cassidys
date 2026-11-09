@@ -6,7 +6,7 @@
 
 ## Current state
 - **Current milestone:** M6 payment specifications and provider-neutral foundation complete (T01/T02 d247dfd). M5 available operational/delivery-cash software accepted; external integrations/import remain gated. M4 physical T05 remains Q-08.
-- **Current task / resume point:** M7-T03b2 — AI order revise (whole-cart diff into LineAdded/LineChanged/LineVoided at the revision the agent saw) and cancel with a reason; only orders this key created (check createdBy, key ids are not secret) and only while still a draft. Then M6-T10c (manager approval for manual discounts, a gap found in review). T03b1 shipped in the commit recording this line.
+- **Current task / resume point:** M6-T10c — manager approval for manual discounts and adjustments in the staff path (DISCOUNT_OVER_LIMIT per Q-07 default: over 10% or $5), at create, revise (AdjustmentApplied) and submit; tests first. Then M7-T04 (structured clarification errors) or M7-T05 (AI review queue: required before any live AI use). M7-T03 shipped in the commit recording this line.
 - **Last session:** 2026-11-08 night (Opus 5.5 lead, owner asleep; overnight rules in OPEN_QUESTIONS/session log): T03a2b5a declined-card retry generations + status/pending (additive0821) and T03a2b5b hub config/wiring/recovery scheduler, both independently reviewed twice (no blockers; all findings fixed with tests). Dev migrations through0821 applied. No real provider mutation yet.
 - **Blocked on owner:** Q-40 — approve counter cash tender and a minimal counter drawer (M6-T06/T11) before that payment code is built; recommendation recorded. Q-39 card defaults (cashier may take cards; no counter tips) are in effect until answered. Live operations, spending, destructive imports, hardware and real policy remain separate gates. M6-T15: read docs/security/PCI_SCOPE.md at the H-PAY review (its acceptance is "reviewed"). Q-41 (AI orders straight to the kitchen?) has a safe default (always wait for staff) and blocks nothing.
 - **Verified:** dc4989b full gate (24 checks/33 test tasks/boundaries18/18, format, secret scan): database219, api199, payments111 (+2 simulator tests in b5c), contracts53. Real Stripe TEST sandbox smoke 2026-11-09 04:37 UTC: automatic capture, staff cancel and manual capture all PASS with reader released (evidence logs/card-sandbox-smoke-1794199039608.json; runbook table).
@@ -218,9 +218,9 @@
 ### M7 — AI phone ordering integration
 - [x] M7-T01 — Machine-readable menu schema endpoint (names, aliases, sizes, modifiers, portions, constraints, availability): `GET /v1/integrations/ai/menu-schema`, ETag/304; every offered action and portion passes the hub validator (tested on the full fixture); docs/specifications/AI_ORDERS.md
 - [x] M7-T02 — Alias/synonym table ("pep", "pepperoni", "roni") managed in admin: aliases on menu items and options (published with the menu), uniqueness enforced by the menu schema, `lookupSpokenName` with suggestions, admin fields; docs/specifications/AI_ORDERS.md
-- [~] M7-T03 — `/ai-orders/quote`, create, revise, cancel with API-key scope and idempotency on `external_order_id`
+- [x] M7-T03 — `/ai-orders/quote`, create, revise, cancel with API-key scope and idempotency on `external_order_id`
   - [x] T03a — Integration API keys: hashed `integration_keys` (migration 0824), `pnpm hub:key create|list|revoke`, auth mode `integration` with scope via X-Api-Key, `GET /v1/integrations/whoami`, secret scan for cpk_ keys
-  - [~] T03b — AI order routes: T03b1 quote + create shipped (pickup only, no discounts or coupons, caller details in ai_order_requests, migration 0825); T03b2 revise + cancel next
+  - [x] T03b — AI order routes: quote + create (T03b1, 52f3a5e) and revise + cancel (T03b2): whole-cart diff by hub line ids, own drafts only, refused once staff touched the order, separate idempotency per action
 - [ ] M7-T04 — Structured clarification errors with suggestions
 - [ ] M7-T05 — `NEEDS_REVIEW` status + AI review queue UI
 - [ ] M7-T06 — Customer matching by caller phone (only attach on match rules)
@@ -286,6 +286,7 @@
 ## Session log
 
 ### 2026-11-08 night — Opus 5.5 takes over M6 (owner asleep)
+- M7-T03b2: AI revise + cancel. Review blocker fixed: a cancel reason plus the "AI phone agent: " prefix could exceed the event schema and write an unreadable, permanent event (reason now capped at 184). Also: agent changes refused once staff touched the draft (AI_ORDER_IN_REVIEW), status checked on the same read as the revision, separate idempotency namespaces for create, revise and cancel, AI fulfillment limited to type/time/note.
 - M7-T03b1: AI order quote + create. Review blocker fixed: the AI cart inherited the staff manualDiscount field (an agent could have sent 100% off); AI carts now refuse discounts and coupons. Also: caller phone moved out of kitchen notes into ai_order_requests, notes refused rather than cut, late retries compared by request hash (409 when changed), quote uses the shop time zone. The review also exposed an existing staff-path gap (manual discounts never need a manager), logged as M6-T10c.
 - M7-T03a: integration API keys. Keys are cpk_ + 256 random bits, stored as SHA-256 plus a 10-character prefix, bound to one location and scope, revocable, never deleted; one 401 for any unknown, other-location or revoked key. CLI smoke on the dev database with the key masked (created, listed, revoked; the test key is revoked). The pre-commit secret scan also learned rkcs_ Stripe keys (it missed them before).
 - M7-T02: aliases live in the menu document (not a separate table) so they publish and version with the menu. Tests were written before the code (efficiency review rule); mutation checks on the clash rule and the lookup normalization.

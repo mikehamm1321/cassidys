@@ -141,3 +141,23 @@ hours and closed answers (M7-T08), customer matching (M7-T06).
   CANCELLED.
 - **Staff side:** the order is an AI_PHONE draft in the POS board's Drafts tab. A
   visible AI queue or badge is a hard dependency of M7-T05 before any live use.
+
+### Built in M7-T03b2 (revise and cancel)
+
+- **Line ids:** the hub gives every AI line an id (`ai-1`, `ai-2`, …), shown on the
+  quote lines. A revise sends the whole new cart: lines that keep their id are changed
+  only if their content changed, lines without an id are new, and lines left out are
+  removed.
+- **Revise** (`POST /:orderId/revise`) and **cancel** (`POST /:orderId/cancel`) need the
+  revision the agent last saw and work only on the key's own order while it is a draft
+  nobody else has touched: another key's order is `404`; a sent order is `409
+  AI_ORDER_SENT`; a cancelled one `409 AI_ORDER_CANCELLED`; once staff changed anything
+  on it, `409 AI_ORDER_IN_REVIEW` (what a person checked is never overwritten).
+- **Fulfillment from the agent:** type, time and note only (no delivery zone or table).
+- **Cancel reason:** at most 184 characters; the hub stores it as "AI phone agent: …".
+- **Idempotency:** create, revise and cancel each have their own namespace (revise and
+  cancel per order), so one never replays or blocks another.
+
+- **For M7-T05:** the review screen must show the agent's later revisions to a staff
+  member who has the draft open but has not changed it yet ("in review" starts with the
+  first staff change).

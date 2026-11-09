@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import {
+  AI_CANCEL_PREFIX,
+  AiOrderCancelRequestSchema,
   AiOrderCreateRequestSchema,
   AiOrderQuoteRequestSchema,
+  AiOrderReviseRequestSchema,
   PricingContextSchema,
   type AiOrderCreateRequest,
   type AiOrderResponse,
@@ -12,9 +15,11 @@ import {
 import { price } from '@cassidys/pricing';
 import { AiOrderRequestStore } from '@cassidys/database';
 import { requireIntegration } from '../auth/plugin';
-import { requestFingerprint } from '../idempotency/hash';
+import { canonicalJson, requestFingerprint } from '../idempotency/hash';
 import { ApiError, parseWith } from '../errors';
 import { IDEMPOTENCY_HEADER } from '../idempotency/plugin';
+import { cartEvents, withLineIds } from '../orders/ai-diff';
+import { z } from 'zod';
 
 /**
  * AI phone order routes (M7-T03b; design in docs/specifications/AI_ORDERS.md). The agent
@@ -39,9 +44,9 @@ export function aiOrderId(keyId: string, externalOrderId: string): string {
  * agent's own note. The caller's phone stays in ai_order_requests, never on tickets.
  * Too long is refused, never cut (a cut could drop an allergy).
  */
-function orderNote(body: AiOrderCreateRequest): string {
-  const prefix = `AI phone order${body.caller.name === undefined ? '' : ` for ${body.caller.name}`}`;
-  const own = body.fulfillment.note ?? '';
+function orderNote(callerName: string | undefined, fulfillment: Fulfillment): string {
+  const prefix = `AI phone order${callerName === undefined ? '' : ` for ${callerName}`}`;
+  const own = fulfillment.note ?? '';
   if (own === '') return prefix;
   const room = NOTE_MAX - prefix.length - SEPARATOR.length;
   if (own.length > room)
@@ -161,7 +166,7 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
           'Send the externalOrderId as the Idempotency-Key header',
         );
       pickupOnly(body.fulfillment.type);
-      const note = orderNote(body);
+      const note = orderNote(body.caller.name, body.fulfillment);
       const id = aiOrderId(who.keyId, body.externalOrderId);
       const actor = { deviceId: `integration:${who.keyId}`, employeeId: null };
       const requestHash = requestFingerprint('POST', 'ai-orders', body);
@@ -185,7 +190,8 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
             id,
             channel: 'AI_PHONE',
             fulfillment: { ...body.fulfillment, note },
-            cart: { ...body.cart, couponCodes: [] },
+            // Hub line ids, so a later revision can name each line.
+            cart: { ...body.cart, lines: withLineIds(body.cart.lines, new Set()), couponCodes: [] },
             isFirstOrder: false,
           },
           actor,
@@ -217,6 +223,65 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
           );
         return reply.status(200).send(answer(existing, body.externalOrderId));
       }
+    },
+  );
+  const ParamsSchema = z.object({ orderId: z.uuid() });
+  /** The key's own AI request for this order, or "not found" (never another key's). */
+  const mine = async (request: FastifyRequest) => {
+    const who = requireIntegration(request);
+    const { orderId } = parseWith(ParamsSchema, request.params, 'params');
+    const saved = await requestStore().byOrderId(app.locationId, orderId);
+    if (saved?.keyId !== who.keyId) throw ApiError.notFound('Order');
+    return {
+      who,
+      orderId,
+      saved,
+      actor: { deviceId: `integration:${who.keyId}`, employeeId: null },
+    };
+  };
+  /** Own namespace per action and order, so a revise key never collides with a create. */
+  const scopedIdempotency = (action: 'revise' | 'cancel') => ({
+    scope: (request: FastifyRequest) =>
+      `ai-orders:${requireIntegration(request).keyId}:${action}:${String((request.params as { orderId?: unknown }).orderId)}`,
+  });
+
+  app.post(
+    '/integrations/ai-orders/:orderId/revise',
+    { config: { auth, idempotency: scopedIdempotency('revise') } },
+    async (request) => {
+      const { orderId, saved, actor } = await mine(request);
+      const body = parseWith(AiOrderReviseRequestSchema, request.body, 'body');
+      pickupOnly(body.fulfillment.type);
+      const note = orderNote(saved.callerName ?? undefined, body.fulfillment);
+      const snapshot = await orders().integrationChange(
+        orderId,
+        body.expectedRevision,
+        actor,
+        (current) => {
+          const events = cartEvents(current.cart, body.cart);
+          const fulfillment = { ...body.fulfillment, note };
+          if (canonicalJson(fulfillment) !== canonicalJson(current.fulfillment))
+            events.push({ type: 'FulfillmentSet', fulfillment });
+          return events;
+        },
+      );
+      return answer(snapshot, saved.externalOrderId);
+    },
+  );
+
+  app.post(
+    '/integrations/ai-orders/:orderId/cancel',
+    { config: { auth, idempotency: scopedIdempotency('cancel') } },
+    async (request) => {
+      const { orderId, saved, actor } = await mine(request);
+      const body = parseWith(AiOrderCancelRequestSchema, request.body, 'body');
+      const snapshot = await orders().integrationChange(
+        orderId,
+        body.expectedRevision,
+        actor,
+        () => [{ type: 'OrderCancelled', reason: `${AI_CANCEL_PREFIX}${body.reason}` }],
+      );
+      return answer(snapshot, saved.externalOrderId);
     },
   );
   done();
