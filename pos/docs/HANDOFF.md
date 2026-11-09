@@ -4,28 +4,26 @@
 **For:** the next lead engineer (human or model) continuing from the blueprint with
 access to this folder. Everything here is also in the repo; this page is the map.
 
-**Latest continuation:** delivery cash and settlement shipped3769498; M5 available
-software is self-reviewed in milestones/M5-acceptance.md. Shared ledger, collection,
-manager hand-in and captured-tip payout, immutable settlement and recovery passed
-the full gate and real-hub Edge22:59:09UTC. Dev migrations through0817 applied;
-resume M6 hub gateway/reader ownership from the exact current state in PROGRESS.
-M6-T01/T02 foundation approved Q-37 and shipped d247dfd; browser
-cleanup corrected/live-verified832463e. Q-38 approved sandbox-only T03–T05; T03a1
-boundary shipped72520ae (payments93/full gate). Owner authorized Cassidy's sandbox;
-test location and online simulated reader now exist. Runbook stripe-sandbox-setup.md
-records their identities; reuse them. Namespace62e6c4b, capture transaction246728a
-and internal capture inbox e50b63f passed independent reviews/full gates; latest
-database171/contracts50/payments93. Resume T03a2b durable reservations/operation
-receipts, retaining original-provider binding; then actual adapter and checkout.
-The inbox is not yet an authenticated webhook endpoint or polling worker. The restricted
-test SDK credential is saved in ignored .env.stripe-sandbox and verified against
-the known test location/reader; operation write permissions remain untested. Q-18/Q-35/Q-36/Q-37
-are answered. Reservations77e65cf, durable journal9b95c59 and sandbox SDK
-transport6484cd9 now passed independent reviews/full gates; latest database191,
-contracts53/payments110. Dev migrations0818/0819 applied and hub stopped. No actual
-sandbox payment mutation or checkout UI yet. Next gateway composes these pieces;
-research/known limitations are recorded in PAYMENTS_SPEC and PROGRESS.
-Actual provider/shop activation remains gated.
+**Latest continuation:** paused at the owner's requested Opus takeover after
+T03a2b4 gateway/recovery7a1a24f. Read [OPUS_HANDOFF.md](OPUS_HANDOFF.md) for the
+copyable continuation prompt and exact limits. Reservations77e65cf, journal9b95c59,
+SDK transport6484cd9 and internal gateway7a1a24f passed independent reviews/full
+gates. Latest relevant tests: database202/contracts53/payments111;24 check tasks,
+33 test tasks,18/18 boundaries, formatting and secret scan. Dev migrations through
+0820 applied; hub stopped. Next T03a2b5 integrates scheduled recovery/status,
+explicit decline retry, actual guarded sandbox smoke, then T05 routes/UI/browser.
+
+Q-38 already approves isolated TEST sandbox configuration and M6-T03–T05. Reuse
+Cassidy's sandbox/location/simulated reader from runbooks/stripe-sandbox-setup.md.
+The restricted key in ignored .env.stripe-sandbox passed known-resource read checks;
+write permissions and real sandbox checkout remain untested. No provider payment
+mutation or public checkout is claimed. The inbox is not an authenticated webhook
+endpoint, and recovery has no background scheduler yet. Original processor/account/
+environment/reader and adapter versions must survive retries/default changes.
+
+M5 available software is self-reviewed in milestones/M5-acceptance.md; cash shipped
+3769498 and browser cleanup832463e. Q-18/Q-35/Q-36/Q-37 are answered. Live payments,
+shop activation and the remaining human gates still apply. See PROGRESS for state.
 
 ---
 
@@ -46,6 +44,7 @@ Actual provider/shop activation remains gated.
    printing, testing). Load the one the task touches.
 8. `docs/DELEGATION_PLAYBOOK.md` — how helper agents are used (file-scoped cards, lead
    integrates and commits). Field notes in §6a/§6b are hard-won.
+9. `docs/OPUS_HANDOFF.md` — the owner-requested takeover prompt and final M6 checkpoint.
 
 Owner's documents: `docs/discovery/CASSIDYS_MENU_AND_PRICING.md` (the real menu; the
 engine and fixtures are built from it) and `docs/CassidysPOSDebugReview` (an untracked
@@ -143,17 +142,18 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 
 ## 5. Next steps, in order (from PROGRESS "Current task")
 
-1. **Build resumed by owner after skill approval.** Approved adaptations are committed;
-   preserve existing project instructions as authoritative.
-2. **M5 cash software complete; M6 foundation next.** Q-18/Q-35/Q-36 are answered.
-   Cash screens/live shipped3769498; M5 acceptance22b04a5. M6 specifications and
-   provider-neutral port/fake are prepared on disk; follow PROGRESS for review,
-   exact uncommitted paths and the separate provider H-PAY gate. Owner requested
-   efficiency review is documented in runbooks/efficiency-review-2026-11-08.md;
-   resume after it, not a permanent pause. Real phone Q-12, geocoder Q-34, areas
-   Q-06 and export/import M0-T06/H-DATA remain gated. Reuse smoke:cash and existing
-   dispatch/customer runners. Dev migrations through0815 applied; synthetic
-   history retained. Restore loc_main after browser work; inventory stale hubs.
+1. **Paused for Opus takeover at owner request.** Current task completed/committed;
+   the owner can supply the prompt in OPUS_HANDOFF to the next lead. Approved skill
+   adaptations remain authoritative alongside the existing project rules.
+2. **M6 integration next, within Q-38.** Gateway/recovery7a1a24f is internal and tested.
+   Finish scheduled recovery/status and explicit decline retry, guarded actual
+   sandbox acceptance, then T05 checkout routes/UI/browser. Do not redo setup or ask
+   again for sandbox-only approval. Dev migrations through0820 are applied and
+   synthetic history retained. Efficiency review and DELEGATION §6b guide scoped
+   checks/reusable tooling; their historical resume paragraphs do not override this
+   checkpoint. Real phone Q-12, geocoder Q-34, areas Q-06 and export/import M0-T06/
+   H-DATA remain gated. Reuse smoke:cash/dispatch/customer runners, restore loc_main
+   after browser work and inventory stale hubs before realtime checks.
 3. **M4-T05** waits for Q-08 hardware inventory. T06 routing is implemented but no
    addresses or actual routing were seeded (Q-16). Read database/hardware READMEs for
    UNKNOWN outcomes, status opt-in and Windows helper setup. TCP cannot prove
