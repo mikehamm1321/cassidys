@@ -904,13 +904,78 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
       within(ingredients)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Bacon', 'No bacon']);
-    fireEvent.click(within(ingredients).getByRole('button', { name: 'No bacon' }));
+    ).toEqual(['BaconRequired', 'No baconRequired']);
+    fireEvent.click(within(ingredients).getByRole('button', { name: /^No bacon/ }));
     expect(await within(ingredients).findByRole('button', { name: /^Pepperoni/ })).toBeTruthy();
     expect(within(ingredients).queryByText(/Forced choice/)).toBeNull();
     expect(
       within(ingredients)
         .getByRole('button', { name: /^No bacon/ })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+
+  it('asks Pesto Chicken’s bacon on a half too, and keeps the answer with that half’s ingredients', async () => {
+    // Owner, 2026-11-09: "The pesto needs to ask even if it's a half pizza."
+    await signIn();
+    await press('F6');
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    const builder = await screen.findByRole('region', { name: 'Pizza builder' });
+    fireEvent.click(sizeTile(builder, /^Large/));
+    await within(builder).findByRole('heading', { name: /Large Cheese Pizza/ });
+    fireEvent.click(within(builder).getByRole('button', { name: /^Split/ }));
+    fireEvent.click(
+      within(within(builder).getByRole('region', { name: 'Split' })).getByRole('button', {
+        name: /^Halves/,
+      }),
+    );
+    const pickPesto = () => {
+      const specialties = within(builder).getByRole('region', { name: 'Specialties' });
+      while (within(specialties).queryByRole('button', { name: /^Pesto Chicken/ }) === null)
+        fireEvent.click(within(specialties).getByRole('button', { name: /^More specialties/ }));
+      fireEvent.click(within(specialties).getByRole('button', { name: /^Pesto Chicken/ }));
+    };
+    const ingredients = () => within(builder).getByRole('region', { name: 'Ingredients' });
+    const tiles = () =>
+      within(ingredients())
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+    pickPesto();
+    await within(ingredients()).findByText('Forced choice: Bacon, pick one');
+    expect(tiles()).toEqual(['BaconRequired', 'No baconRequired']);
+    fireEvent.click(within(ingredients()).getByRole('button', { name: /^Bacon\s*Required/ }));
+    // Answered: the half's ingredients return, the pesto recipe on, the answer kept in sight.
+    expect(await within(ingredients()).findByText('Ingredients on the left half')).toBeTruthy();
+    expect(
+      within(ingredients())
+        .getByRole('button', { name: /^Bacon\s*Required/ })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      within(ingredients())
+        .getByRole('button', { name: /^No bacon/ })
+        .getAttribute('aria-pressed'),
+    ).toBe('false');
+    expect(within(ingredients()).getAllByRole('button', { name: /^Chicken/ }).length).toBe(1);
+    // The half's own recipe shows as on it, its sauce included.
+    expect(
+      within(ingredients())
+        .getByRole('button', { name: /^Pesto sauce\s*Included/ })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    // The extra-topping Bacon is a tile of its own, told apart from the answer.
+    expect(within(ingredients()).getAllByRole('button', { name: /^Bacon/ }).length).toBe(2);
+    // The other half is asked on its own.
+    fireEvent.click(within(builder).getByRole('button', { name: /^Right half/ }));
+    pickPesto();
+    await within(ingredients()).findByText('Forced choice: Bacon, pick one');
+    fireEvent.click(within(ingredients()).getByRole('button', { name: /^No bacon/ }));
+    expect(await within(ingredients()).findByText('Ingredients on the right half')).toBeTruthy();
+    // Back on the left half, its own answer is still there.
+    fireEvent.click(within(builder).getByRole('button', { name: /^Left half/ }));
+    expect(
+      within(ingredients())
+        .getByRole('button', { name: /^Bacon\s*Required/ })
         .getAttribute('aria-pressed'),
     ).toBe('true');
   });

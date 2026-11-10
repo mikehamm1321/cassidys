@@ -14,6 +14,7 @@ import {
   modifierName,
   offeredInSize,
   recipeOf,
+  sectionOwnGroupsFor,
   toppingGroupsFor,
   variantFor,
   wholeGroupsFor,
@@ -273,9 +274,11 @@ function changeSize(view: MenuView, state: BuilderState, sizeKey: string): Build
       );
       itemId = view.baseItem.id;
     }
+    // A half that became another pizza drops the old pizza's own answers (its bacon).
+    const allowed = allowedModifierIds(view, itemId);
     const toppings = new Map<string, ModifierAction>();
     for (const [id, action] of part.toppings) {
-      if (keepInSize(view, id, sizeKey, notices)) toppings.set(id, action);
+      if (allowed.has(id) && keepInSize(view, id, sizeKey, notices)) toppings.set(id, action);
     }
     parts.set(portion, { itemId, toppings });
   }
@@ -335,9 +338,22 @@ function changeStyle(
 
   if (style === null) {
     const first = firstPart(state);
+    const wholeItemId = first?.itemId ?? view.baseItem.id;
     const wholeToppings = new Map(state.wholeToppings);
+    // The section pizza's own answers (Pesto Chicken's bacon) become its whole-pizza options.
+    // Any older answer (from before the split) goes: only the first section's answers stand.
+    const ownGroups = sectionOwnGroupsFor(view, wholeItemId);
+    const lineGroups = new Set(wholeGroupsFor(view, view.baseItem.id).map((g) => g.id));
+    const options = new Map([...state.options].filter(([groupId]) => lineGroups.has(groupId)));
+    for (const group of ownGroups) {
+      options.set(
+        group.id,
+        [...(first?.toppings.keys() ?? [])].filter((id) => group.modifierIds.includes(id)),
+      );
+    }
     if (first !== undefined) {
       for (const [id, action] of first.toppings) {
+        if (ownGroups.some((g) => g.modifierIds.includes(id))) continue;
         if (!wholeToppings.has(id)) wholeToppings.set(id, { action, portion: 'WHOLE' });
       }
     }
@@ -348,8 +364,9 @@ function changeStyle(
       ...state,
       style: null,
       parts: new Map(),
-      wholeItemId: first?.itemId ?? view.baseItem.id,
+      wholeItemId,
       wholeToppings,
+      options,
       scope: 'WHOLE',
       notices,
     };
@@ -365,6 +382,9 @@ function changeStyle(
     const sectionToppings = new Map<string, ModifierAction>();
     const kept = new Map<string, ToppingSelection>();
     const halves = new Map<Portion, Map<string, ModifierAction>>();
+    // The pizza's own answers (Pesto Chicken's bacon) go with it into every section.
+    for (const id of ownAnswers(view, state.wholeItemId, (g) => state.options.get(g) ?? []))
+      sectionToppings.set(id, 'ADD');
     for (const [id, sel] of state.wholeToppings) {
       if (recipe.has(id)) sectionToppings.set(id, sel.action);
       else if (sel.portion === 'WHOLE') kept.set(id, sel);
@@ -449,9 +469,11 @@ function choosePizza(view: MenuView, state: BuilderState, itemId: string): Build
   }
   const part = state.parts.get(state.scope);
   if (part === undefined) return state;
+  // An answer to the old pizza's own choice (Pesto Chicken's bacon) goes with that pizza.
+  const allowed = allowedModifierIds(view, itemId);
   const toppings = new Map<string, ModifierAction>();
   for (const [id, action] of part.toppings) {
-    if (action === 'ADD' && !recipe.has(id)) toppings.set(id, action);
+    if (action === 'ADD' && !recipe.has(id) && allowed.has(id)) toppings.set(id, action);
   }
   const parts = new Map(state.parts);
   parts.set(state.scope, { itemId, toppings });
@@ -536,7 +558,14 @@ function writeTopping(
 function toggleOption(view: MenuView, state: BuilderState, groupId: string, modifierId: string) {
   const group = view.groupsById.get(groupId);
   if (group?.modifierIds.includes(modifierId) !== true) return state;
-  const current = state.options.get(groupId) ?? [];
+  // On a section, a group of that section's own pizza (Pesto Chicken's bacon) is answered
+  // there; its answer sits with the section's toppings and is sent in that section.
+  const part = state.scope === 'WHOLE' ? undefined : state.parts.get(state.scope);
+  const onSection =
+    part !== undefined && sectionOwnGroupsFor(view, part.itemId).some((g) => g.id === groupId);
+  const current = onSection
+    ? [...part.toppings.keys()].filter((id) => group.modifierIds.includes(id))
+    : (state.options.get(groupId) ?? []);
   let next: readonly string[];
   if (current.includes(modifierId)) {
     if (current.length - 1 < group.minSelect) return state;
@@ -548,9 +577,25 @@ function toggleOption(view: MenuView, state: BuilderState, groupId: string, modi
   } else {
     next = [...current, modifierId];
   }
+  if (onSection) {
+    const toppings = new Map([...part.toppings].filter(([id]) => !group.modifierIds.includes(id)));
+    for (const id of next) toppings.set(id, 'ADD');
+    const parts = new Map(state.parts);
+    parts.set(state.scope, { ...part, toppings });
+    return { ...state, parts, notices: [] };
+  }
   const options = new Map(state.options);
   options.set(groupId, next);
   return { ...state, options, notices: [] };
+}
+
+/** The answers to an item's own groups, as chosen ids (whole-pizza options of that item). */
+function ownAnswers(
+  view: MenuView,
+  itemId: string,
+  chosen: (groupId: string) => readonly string[],
+): string[] {
+  return sectionOwnGroupsFor(view, itemId).flatMap((g) => chosen(g.id));
 }
 
 // ---- output -------------------------------------------------------------------

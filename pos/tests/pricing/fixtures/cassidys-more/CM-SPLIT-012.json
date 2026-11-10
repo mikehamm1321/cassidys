@@ -1,0 +1,65 @@
+{
+  "id": "CM-SPLIT-012",
+  "description": "Medium half Pesto Chicken with bacon / half pepperoni: the bacon answer is taken on its half, the pizza costs the Pesto Chicken half (26.79)",
+  "status": "verified",
+  "verifiedBy": "owner chat 2026-11-09 (the pesto asks even on a half pizza), SP-1 photo (Medium Pesto Chicken 26.79), ADR-0011 (a split pizza costs its dearest section)",
+  "verifiedOn": "2026-11-09",
+  "tags": ["cassidys:split", "section:own-forced-choice", "tax:half-up"],
+  "notes": [
+    "Pesto Chicken's Bacon / No bacon is its own forced choice: on a split pizza it goes in that half",
+    "Left: Medium Pesto Chicken 26.79, bacon free; right: Medium cheese with pepperoni on that half, less",
+    "Tax 9.75%: 2679 × 0.0975 = 261.2025 → 261; total 2940"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-09T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_pesto_chicken",
+              "modifiers": [
+                {
+                  "modifierId": "pc_bacon"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2679,
+    "taxCents": 261,
+    "totalCents": 2940,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2679
+      }
+    ]
+  }
+}

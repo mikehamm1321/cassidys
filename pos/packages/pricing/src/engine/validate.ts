@@ -36,7 +36,12 @@ export interface ResolvedLine {
   variant: MenuVariant;
   /** Explicit whole-item modifier selections grouped by the group they belong to. */
   selectionsByGroup: SelectionsByGroup;
-  sections?: { style: SectionStyle; parts: ResolvedSection[] };
+  sections?: {
+    style: SectionStyle;
+    parts: ResolvedSection[];
+    /** Whole-pizza groups of a split line: the line item's, less specialty-only ones. */
+    sharedGroupIds: ReadonlySet<string>;
+  };
 }
 
 export function tierRank(tier: 'A' | 'B' | 'C'): number {
@@ -95,6 +100,7 @@ export function validateCart(
     // Split pizzas (ADR-0011): every section is a pizza in the line's size.
     let sections: ResolvedLine['sections'];
     let includedForWhole = recipeOf(item);
+    let sharedGroupIds: ReadonlySet<string> | undefined;
     if (line.sections !== undefined) {
       const { style, parts } = line.sections;
       const sectionsPath = `${path}.sections`;
@@ -135,6 +141,7 @@ export function validateCart(
         );
         return;
       }
+      sharedGroupIds = splitLineGroupIds(item, index);
       const resolvedParts: ResolvedSection[] = [];
       parts.forEach((part, k) => {
         const r = resolveSection(
@@ -149,7 +156,7 @@ export function validateCart(
         if (r !== undefined) resolvedParts.push(r);
       });
       if (resolvedParts.length !== parts.length) return;
-      sections = { style, parts: resolvedParts };
+      sections = { style, parts: resolvedParts, sharedGroupIds };
       includedForWhole = new Set(resolvedParts.flatMap((p) => [...recipeOf(p.item)]));
     }
 
@@ -164,6 +171,7 @@ export function validateCart(
         lineId,
         forcePortion: undefined,
         enforceRequired: true,
+        ...(sharedGroupIds === undefined ? {} : { lineGroupIds: sharedGroupIds }),
       },
       index,
       errors,
@@ -215,6 +223,59 @@ function resolveItem(
   return item;
 }
 
+const specialtyOnlyCache = new WeakMap<MenuIndex, ReadonlySet<string>>();
+
+/**
+ * Groups only specialty pizzas carry: on some pizza with a recipe and on no pizza without
+ * one (Pesto Chicken's forced Bacon / No bacon). On a split pizza such a group is never a
+ * whole-pizza choice; it is answered in the section of each pizza that has it (owner,
+ * 2026-11-09: "The pesto needs to ask even if it's a half pizza"). Crust, sauce and topping
+ * groups are on plain pizzas too (a gluten-free pizza's crust group included), so they keep
+ * the line's rules.
+ */
+export function specialtyOnlyGroupIds(index: MenuIndex): ReadonlySet<string> {
+  const cached = specialtyOnlyCache.get(index);
+  if (cached !== undefined) return cached;
+  const result = specialtyOnly([...index.items.values()]);
+  specialtyOnlyCache.set(index, result);
+  return result;
+}
+
+/**
+ * The rule itself, over a menu's items. It fails safe to the old behaviour (every group a
+ * whole-pizza choice) when the menu cannot show which groups are specialty-only: no plain
+ * pizza to compare with, or a group every specialty carries (that is a pizza group the
+ * plain pizza is missing, such as crust, not one specialty's own choice). Mirrored by the
+ * POS builder's `sectionOwnGroupsFor`; change both together.
+ */
+export function specialtyOnly(items: readonly MenuItem[]): ReadonlySet<string> {
+  const pizzas = items.filter((i) => i.kind === 'PIZZA');
+  const hasRecipe = (i: MenuItem) => (i.recipe?.includedModifierIds.length ?? 0) > 0;
+  const plain = pizzas.filter((i) => !hasRecipe(i));
+  const specialties = pizzas.filter(hasRecipe);
+  if (plain.length === 0 || specialties.length < 2) return new Set();
+  const onPlain = new Set(plain.flatMap((i) => i.modifierGroupIds));
+  return new Set(
+    specialties
+      .flatMap((i) => i.modifierGroupIds)
+      .filter(
+        (id) => !onPlain.has(id) && !specialties.every((i) => i.modifierGroupIds.includes(id)),
+      ),
+  );
+}
+
+/** The whole-pizza groups of a split line: the line item's, less the specialty-only ones. */
+export function splitLineGroupIds(lineItem: MenuItem, index: MenuIndex): ReadonlySet<string> {
+  const only = specialtyOnlyGroupIds(index);
+  return new Set(lineItem.modifierGroupIds.filter((id) => !only.has(id)));
+}
+
+/** A section pizza's own groups: its specialty-only groups, answered in that section. */
+export function sectionOwnGroupIds(sectionItem: MenuItem, index: MenuIndex): ReadonlySet<string> {
+  const only = specialtyOnlyGroupIds(index);
+  return new Set(sectionItem.modifierGroupIds.filter((id) => only.has(id)));
+}
+
 function resolveSection(
   part: CartSection,
   lineVariant: MenuVariant,
@@ -254,6 +315,7 @@ function resolveSection(
       lineId,
       forcePortion: part.portion,
       enforceRequired: false,
+      ownGroupIds: sectionOwnGroupIds(item, index),
     },
     index,
     errors,
@@ -274,8 +336,15 @@ interface SelectionScope {
   lineId: string;
   /** Inside a section: every selection is that section; explicit portions are not allowed. */
   forcePortion: Portion | undefined;
-  /** Required-group checks apply to the whole item, not to a section. */
+  /** Required-group checks apply to the whole item, not to a section... */
   enforceRequired: boolean;
+  /**
+   * ...except a section pizza's own groups (`sectionOwnGroupIds`): those are allowed in
+   * the section whatever their portionability, and their required checks apply there.
+   */
+  ownGroupIds?: ReadonlySet<string>;
+  /** On a split line: only these groups are whole-pizza choices (`splitLineGroupIds`). */
+  lineGroupIds?: ReadonlySet<string>;
 }
 
 /** Per-selection and per-group rules for one scope (the whole item or one section). */
@@ -307,6 +376,14 @@ function validateSelections(
         path: `${selPath}.modifierId`,
         lineId,
       });
+      return;
+    }
+    if (scope.lineGroupIds !== undefined && !scope.lineGroupIds.has(group.id)) {
+      errors.add(
+        'MODIFIER_NOT_ALLOWED',
+        `${modifier.name} is not a choice for the whole split pizza; put it in its section`,
+        { path: `${selPath}.modifierId`, lineId },
+      );
       return;
     }
     if (!modifier.active || !modifier.available) {
@@ -348,7 +425,16 @@ function validateSelections(
         );
         return;
       }
-      if (!group.portionable || !modifier.allowsPortions) {
+      const own = scope.ownGroupIds?.has(group.id) === true;
+      // A section's own choice (bacon or no bacon) is answered, not swapped for a topping.
+      if (own && !group.portionable && sel.action === 'SUBSTITUTE') {
+        errors.add('INVALID_ACTION', `${modifier.name} is a choice, not a topping to swap in`, {
+          path: `${selPath}.action`,
+          lineId,
+        });
+        return;
+      }
+      if (!own && (!group.portionable || !modifier.allowsPortions)) {
         errors.add(
           'INVALID_PORTION',
           `${modifier.name} applies to the whole pizza; put it on the line, not a section`,
@@ -451,6 +537,7 @@ function validateSelections(
 
   // Selection rules per group: defaults fill a required group when nothing was chosen.
   for (const group of index.groupsForItem(item)) {
+    if (scope.lineGroupIds !== undefined && !scope.lineGroupIds.has(group.id)) continue;
     const selections = selectionsByGroup.get(group.id) ?? [];
     const adds = selections.filter((s) => s.modifier.action !== 'REMOVE');
     const removed = new Set(
@@ -461,7 +548,8 @@ function validateSelections(
       distinctAdds > 0
         ? distinctAdds
         : group.defaultModifierIds.filter((d) => !removed.has(d)).length;
-    if (scope.enforceRequired && effectiveCount < group.minSelect) {
+    const enforce = scope.enforceRequired || scope.ownGroupIds?.has(group.id) === true;
+    if (enforce && effectiveCount < group.minSelect) {
       errors.add(
         'REQUIRED_GROUP_MISSING',
         `${item.name} needs ${group.minSelect === 1 ? 'a' : group.minSelect} ${group.name.toLowerCase()} choice`,

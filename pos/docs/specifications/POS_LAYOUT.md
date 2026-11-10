@@ -149,5 +149,21 @@ sparingly so they never compete with the order.
     returns to the first page, where the section tiles show it.
   - The ticket's draft row drops a price the hub no longer stands behind (an unanswered forced
     choice) instead of naming the previous pizza.
-  - Known gap: Pesto Chicken as one half of a split pizza is not asked about bacon (the pricing
-    engine takes whole-pizza answers only); the cashier adds bacon to that half as a topping.
+  - ~~Known gap: Pesto Chicken as one half is not asked about bacon~~: closed the same day, below.
+- **Done 2026-11-09 (forced choices on a half; owner: "The pesto needs to ask even if it's a half
+  pizza. Once it is answered, it should stay on there along with all the other ingredients from
+  the specialty the same way SelbySoft currently does it.")**
+  - A specialty's own forced choice (a group the plain pizza does not have: Pesto Chicken's Bacon /
+    No bacon) is asked on its half, alone, as on a whole pizza; each half that is Pesto Chicken
+    asks on its own. The hub enforces it there, prices a paid answer at the half price like a
+    half topping, and prints it for that half ("BACON (left)"). Which groups count: pricing
+    `specialtyOnly`, groups on some specialty and on no plain pizza (never one every specialty
+    carries, and none when the menu has no plain pizza); on a split pizza such a group is never
+    a whole-pizza choice. The POS builder mirrors the rule.
+  - Known, not changed: on a half, the sauce tiles still set the whole pizza's sauce (the half's
+    recipe sauce shows as Included beside them).
+  - Answered, it stays in the grid, marked "Required" so it reads apart from the extra-topping
+    Bacon, and the half shows its whole recipe as Included (pesto sauce, chicken, tomatoes, red
+    onion, garlic). Splitting a whole Pesto Chicken copies its answer to every half; going back
+    to whole keeps the first half's answer; making the half another pizza drops it.
+  - The AI caller is told the same rule and asks for the half's bacon (clarify).

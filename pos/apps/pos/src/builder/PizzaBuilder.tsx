@@ -16,6 +16,7 @@ import {
   type MenuDocument,
   type MenuItem,
   type MenuModifier,
+  type MenuModifierGroup,
   type Portion,
   type PricedLine,
   type QuoteResult,
@@ -34,6 +35,7 @@ import {
   modifiersIn,
   offeredInSize,
   recipeOf,
+  sectionOwnGroupsFor,
   variantFor,
   wholeGroupsFor,
   type MenuView,
@@ -415,12 +417,26 @@ export function PizzaBuilder({
     );
     // A forced choice (SP-1's forced modifier group, e.g. Pesto Chicken's Bacon / No Bacon)
     // comes first and alone: the rest of the ingredients return once it is answered.
-    const wholeGroups = wholeGroupsFor(view, lineItem.id).filter(
-      (group) => group.id !== crust?.group.id,
+    // On a half, that half's pizza asks its own forced choice there (owner, 2026-11-09:
+    // "The pesto needs to ask even if it's a half pizza"); the answer stays in the grid.
+    const sectionPart = split && state.scope !== 'WHOLE' ? state.parts.get(state.scope) : undefined;
+    const sectionGroups =
+      sectionPart === undefined ? [] : sectionOwnGroupsFor(view, sectionPart.itemId);
+    const chosenIn = (group: MenuModifierGroup): readonly string[] =>
+      sectionGroups.includes(group)
+        ? [...(sectionPart?.toppings.keys() ?? [])].filter((id) => group.modifierIds.includes(id))
+        : (state.options.get(group.id) ?? []);
+    const wholeGroups = [
+      ...wholeGroupsFor(view, lineItem.id).filter((group) => group.id !== crust?.group.id),
+      ...sectionGroups,
+    ];
+    const ownForced = new Set(
+      sectionOwnGroupsFor(view, scopeItem)
+        .filter((g) => g.minSelect > 0)
+        .map((g) => g.id),
     );
     const forcedGroup = wholeGroups.find(
-      (group) =>
-        group.minSelect > 0 && (state.options.get(group.id) ?? []).length < group.minSelect,
+      (group) => group.minSelect > 0 && chosenIn(group).length < group.minSelect,
     );
     const wholeOptionTiles =
       mode === 'minus' && forcedGroup === undefined
@@ -428,16 +444,22 @@ export function PizzaBuilder({
         : wholeGroups
             .filter((group) => forcedGroup === undefined || group.id === forcedGroup.id)
             .flatMap((group) => {
-              const chosen = state.options.get(group.id) ?? [];
-              const recipe = state.style === null ? recipeOf(view, lineItem.id) : new Set<string>();
+              const chosen = chosenIn(group);
+              // A half shows its own pizza's recipe as included (Pesto Chicken's pesto sauce);
+              // the whole of a split pizza has none of its own.
+              const recipe =
+                state.style === null || sectionPart !== undefined ? scopeRecipe : new Set<string>();
               return modifiersIn(view, group, state.sizeKey).map((modifier) => {
                 const included = recipe.has(modifier.id);
                 const price = formatAddOn(addOnCents(modifier, state.sizeKey));
+                // A specialty's own forced answer says so: once answered it stays in the
+                // grid beside the toppings, where a topping of the same name (Bacon) sits.
+                const answer = ownForced.has(group.id) ? 'Required' : undefined;
                 return (
                   <Tile
                     key={`option:${modifier.id}`}
                     label={modifier.name}
-                    detail={included ? 'Included' : price === '' ? undefined : price}
+                    detail={included ? 'Included' : price === '' ? answer : price}
                     selected={included || chosen.includes(modifier.id)}
                     onPress={() => {
                       // A recipe option (Italian Delight's creamy sauce) stays as it is.

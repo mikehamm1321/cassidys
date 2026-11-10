@@ -271,6 +271,27 @@ const CASES: Case[] = [
     ask: /2 Liter Soda/,
   },
   {
+    name: 'a choice one half needs (Pesto Chicken on half a pizza asks about bacon)',
+    code: 'REQUIRED_GROUP_MISSING',
+    path: 'lines.0.sections.parts.0',
+    fix: 'add',
+    lines: [
+      {
+        ...pizza('large'),
+        sections: {
+          style: 'HALVES',
+          parts: [
+            { portion: 'LEFT', itemId: 'pizza_pesto_chicken' },
+            { portion: 'RIGHT', itemId: 'pizza_cheese' },
+          ],
+        },
+      },
+    ],
+    options: ['pc_bacon', 'pc_no_bacon'],
+    exact: true,
+    ask: /Pesto Chicken needs a bacon/,
+  },
+  {
     name: 'too many options in one choice',
     code: 'MAX_SELECTIONS_EXCEEDED',
     path: 'lines.0',

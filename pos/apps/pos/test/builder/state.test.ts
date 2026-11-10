@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CartLineSchema } from '@cassidys/contracts';
 import { buildMenuView, initialState, reduce, toCartLine } from '../../src/builder';
+import { sectionOwnGroupsFor } from '../../src/builder/menu-view';
 import { formatCents } from '../../src/builder/format';
 import { item, menu, mod } from './harness';
 
@@ -86,5 +87,123 @@ describe('builder state', () => {
     // Single-select: a new choice replaces the old one.
     state = reduce(wings, state, { type: 'option', groupId: 'crust', modifierId: 'crust_pan' });
     expect(toCartLine(wings, state).modifiers).toEqual([mod('crust_pan')]);
+  });
+});
+
+/**
+ * Owner, 2026-11-09: "The pesto needs to ask even if it's a half pizza." A specialty's own
+ * forced choice is answered on its half and sent in that section (the hub enforces it there).
+ */
+describe('a half pizza’s own forced choice (Pesto Chicken bacon)', () => {
+  const halvesWithPesto = () => {
+    let state = initialState(view, undefined);
+    state = reduce(view, state, { type: 'style', style: 'HALVES' });
+    state = reduce(view, state, { type: 'scope', scope: 'LEFT' });
+    return reduce(view, state, { type: 'pizza', itemId: 'pizza_pesto_chicken' });
+  };
+  const answer = (s: ReturnType<typeof halvesWithPesto>, modifierId: string) =>
+    reduce(view, s, { type: 'option', groupId: 'pesto_chicken_bacon', modifierId });
+  const left = (s: ReturnType<typeof halvesWithPesto>) =>
+    toCartLine(view, s).sections?.parts.find((p) => p.portion === 'LEFT');
+
+  it('names the half’s own groups: the ones the plain pizza does not have', () => {
+    expect(sectionOwnGroupsFor(view, 'pizza_pesto_chicken').map((g) => g.id)).toEqual([
+      'pesto_chicken_bacon',
+    ]);
+    expect(sectionOwnGroupsFor(view, 'pizza_combination')).toEqual([]);
+  });
+
+  it('sends the answer in its half, one answer at a time', () => {
+    let state = halvesWithPesto();
+    expect(left(state)?.modifiers).toEqual([]);
+    state = answer(state, 'pc_bacon');
+    expect(left(state)?.modifiers).toEqual([mod('pc_bacon')]);
+    state = answer(state, 'pc_no_bacon');
+    expect(left(state)?.modifiers).toEqual([mod('pc_no_bacon')]);
+    // A forced answer stays: tapping it again does not leave the half unanswered.
+    state = answer(state, 'pc_no_bacon');
+    expect(left(state)?.modifiers).toEqual([mod('pc_no_bacon')]);
+    expect(toCartLine(view, state).modifiers).toEqual([]);
+    expect(CartLineSchema.safeParse(toCartLine(view, state)).success).toBe(true);
+  });
+
+  it('keeps the answer beside the half’s toppings, and drops it when the half becomes another pizza', () => {
+    let state = answer(halvesWithPesto(), 'pc_bacon');
+    state = reduce(view, state, { type: 'tap', modifierId: 'pineapple' });
+    expect(left(state)?.modifiers).toEqual([mod('pc_bacon'), mod('pineapple')]);
+    state = reduce(view, state, { type: 'pizza', itemId: 'pizza_combination' });
+    expect(left(state)?.modifiers).toEqual([mod('pineapple')]);
+  });
+
+  it('a whole Pesto Chicken split in halves keeps its answer on both halves, and back again', () => {
+    const pesto = buildMenuView(menu, item('pizza_pesto_chicken'));
+    let state = initialState(pesto, undefined);
+    state = reduce(pesto, state, {
+      type: 'option',
+      groupId: 'pesto_chicken_bacon',
+      modifierId: 'pc_bacon',
+    });
+    state = reduce(pesto, state, { type: 'style', style: 'HALVES' });
+    const split = toCartLine(pesto, state);
+    expect(split.modifiers.map((m) => m.modifierId)).not.toContain('pc_bacon');
+    expect(split.sections?.parts.map((p) => p.modifiers)).toEqual([
+      [mod('pc_bacon')],
+      [mod('pc_bacon')],
+    ]);
+    state = reduce(pesto, state, { type: 'style', style: null });
+    const whole = toCartLine(pesto, state);
+    expect(whole.itemId).toBe('pizza_pesto_chicken');
+    expect(whole.modifiers).toEqual([mod('pc_bacon')]);
+  });
+
+  it('never brings back an answer from before the split without asking', () => {
+    // Review finding: whole Pesto with bacon → halves → both halves cheese → whole → Pesto.
+    const pesto = buildMenuView(menu, item('pizza_pesto_chicken'));
+    let state = initialState(pesto, undefined);
+    state = reduce(pesto, state, {
+      type: 'option',
+      groupId: 'pesto_chicken_bacon',
+      modifierId: 'pc_bacon',
+    });
+    state = reduce(pesto, state, { type: 'style', style: 'HALVES' });
+    for (const scope of ['LEFT', 'RIGHT'] as const) {
+      state = reduce(pesto, state, { type: 'scope', scope });
+      state = reduce(pesto, state, { type: 'pizza', itemId: 'pizza_cheese' });
+    }
+    state = reduce(pesto, state, { type: 'style', style: null });
+    state = reduce(pesto, state, { type: 'pizza', itemId: 'pizza_pesto_chicken' });
+    expect(toCartLine(pesto, state).modifiers.map((m) => m.modifierId)).not.toContain('pc_bacon');
+  });
+
+  it('a half that a new size turns into cheese drops its bacon answer', () => {
+    // Every Pesto size is splittable today; a menu without Pesto in Medium shows the rule.
+    const noMedium = {
+      ...menu,
+      items: menu.items.map((i) =>
+        i.id === 'pizza_pesto_chicken'
+          ? { ...i, variants: i.variants.filter((v) => v.sizeKey !== 'medium') }
+          : i,
+      ),
+    };
+    const v = buildMenuView(noMedium, item('pizza_cheese'));
+    let state = initialState(v, undefined);
+    state = reduce(v, state, { type: 'style', style: 'HALVES' });
+    state = reduce(v, state, { type: 'scope', scope: 'LEFT' });
+    state = reduce(v, state, { type: 'pizza', itemId: 'pizza_pesto_chicken' });
+    state = reduce(v, state, {
+      type: 'option',
+      groupId: 'pesto_chicken_bacon',
+      modifierId: 'pc_bacon',
+    });
+    state = reduce(v, state, { type: 'size', sizeKey: 'medium' });
+    const part = toCartLine(v, state).sections?.parts[0];
+    expect(part?.itemId).toBe('pizza_cheese');
+    expect(part?.modifiers).toEqual([]);
+  });
+
+  it('reads the answer back from a saved line', () => {
+    const saved = toCartLine(view, answer(halvesWithPesto(), 'pc_no_bacon'));
+    const again = initialState(view, saved);
+    expect(toCartLine(view, again)).toEqual(saved);
   });
 });

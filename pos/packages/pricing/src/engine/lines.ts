@@ -27,6 +27,7 @@ import {
 } from './portions';
 import { overrideKey, type PriceOverrides } from './rules';
 import {
+  sectionOwnGroupIds,
   tierRank,
   type ResolvedLine,
   type ResolvedSection,
@@ -92,7 +93,8 @@ export function priceLine(
     const frac = FRACTION_SYMBOL[style];
     itemName = parts.map((p) => `${frac} ${p.item.name}`).join(' / ');
     kitchenName = `${variant.name} ${itemName}`;
-    const wholeGroups = index.groupsForItem(item).filter((g) => !g.portionable);
+    const shared = resolved.sections.sharedGroupIds;
+    const wholeGroups = index.groupsForItem(item).filter((g) => !g.portionable && shared.has(g.id));
     const wholeScope = (): void => {
       // Whole-pizza choices (crust, sauce, bake…) come from the line item's
       // non-portionable groups, with defaults.
@@ -112,6 +114,32 @@ export function priceLine(
     };
     const toppingGroupsOf = (it: MenuItem): MenuModifierGroup[] =>
       index.groupsForItem(it).filter((g) => g.portionable);
+    // A section pizza's own groups (Pesto Chicken's Bacon / No bacon on a plain split
+    // pizza, validate.ts sectionOwnGroupIds) are priced in that section at its portion,
+    // with their defaults; its other topping groups are the line's, without defaults.
+    const ownGroupsOf = (part: ResolvedSection): MenuModifierGroup[] => {
+      const own = sectionOwnGroupIds(part.item, index);
+      return index.groupsForItem(part.item).filter((g) => own.has(g.id));
+    };
+    const sharedToppingGroupsOf = (part: ResolvedSection): MenuModifierGroup[] => {
+      const own = sectionOwnGroupIds(part.item, index);
+      return toppingGroupsOf(part.item).filter((g) => !own.has(g.id));
+    };
+    const priceOwnGroups = (part: ResolvedSection, into: LineAccumulator): void => {
+      priceScope(
+        {
+          item: part.item,
+          sizeKey: part.variant.sizeKey,
+          included: recipeOf(part.item),
+          selectionsByGroup: part.selectionsByGroup,
+          forcePortion: part.portion,
+          applyDefaults: true,
+          groups: ownGroupsOf(part),
+        },
+        index,
+        into,
+      );
+    };
 
     if (policies.splitPricing === 'MAX_SECTION') {
       // ADR-0011: each section is priced as a whole pizza of this size plus its
@@ -127,11 +155,12 @@ export function priceLine(
             selectionsByGroup: part.selectionsByGroup,
             forcePortion: part.portion,
             applyDefaults: false,
-            groups: toppingGroupsOf(part.item),
+            groups: sharedToppingGroupsOf(part),
           },
           index,
           a,
         );
+        priceOwnGroups(part, a);
         return a;
       });
       const bases = parts.map((p) => sectionBase(p, overrides));
@@ -170,7 +199,7 @@ export function priceLine(
         acc.kitchen.push(...a.kitchen);
         acc.toppingTwelfths += a.toppingTwelfths;
       });
-      const toppingGroups = toppingGroupsOf(item);
+      const toppingGroups = toppingGroupsOf(item).filter((g) => shared.has(g.id));
       priceScope(
         {
           item,
@@ -192,7 +221,7 @@ export function priceLine(
       acc.components.push(splitBase(parts, frac, variant.name, policies, overrides));
       wholeScope();
       for (const part of parts) {
-        const toppingGroups = toppingGroupsOf(part.item);
+        const toppingGroups = sharedToppingGroupsOf(part);
         const wholeToppings = pick(resolved.selectionsByGroup, toppingGroups);
         const merged: SelectionsByGroup = new Map();
         for (const g of toppingGroups) {
@@ -215,6 +244,7 @@ export function priceLine(
           index,
           acc,
         );
+        priceOwnGroups(part, acc);
       }
     }
   }
@@ -352,27 +382,29 @@ function priceScope(scope: PriceScope, index: MenuIndex, acc: LineAccumulator): 
     const explicit = selections.filter((s) => s.modifier.action !== 'REMOVE');
 
     if (scope.applyDefaults && explicit.length === 0) {
+      // A default in a section (a section pizza's own group) sits on that section only.
+      const portion: Portion = scope.forcePortion ?? 'WHOLE';
       for (const modifierId of group.defaultModifierIds) {
         if (removed.has(modifierId)) continue;
         const modifier = index.modifiers.get(modifierId);
         if (modifier === undefined) continue;
         acc.components.push({
           kind: 'INCLUDED',
-          label: `${modifier.name} (default)`,
-          cents: priceOf(modifier),
+          label: `${modifier.name} (default)${portionSuffix(portion)}`,
+          cents: portionPrice(priceOf(modifier), portion, policies),
           modifierId: modifier.id,
-          portion: 'WHOLE',
+          portion,
           action: 'ADD',
-          ...(modifier.countsAsTopping ? { countedTwelfths: PORTION_TWELFTHS.WHOLE } : {}),
+          ...(modifier.countsAsTopping ? { countedTwelfths: PORTION_TWELFTHS[portion] } : {}),
         });
         if (group.printDefault !== false) {
           acc.kitchen.push({
             label: modifier.printLabel ?? modifier.name,
-            portion: 'WHOLE',
+            portion,
             action: 'ADD',
           });
         }
-        if (modifier.countsAsTopping) acc.toppingTwelfths += PORTION_TWELFTHS.WHOLE;
+        if (modifier.countsAsTopping) acc.toppingTwelfths += PORTION_TWELFTHS[portion];
       }
     }
 

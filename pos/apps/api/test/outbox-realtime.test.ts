@@ -49,8 +49,9 @@ describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () =>
     url = `ws://127.0.0.1:${address.port}/v1/ws`;
     staff = await seedStaff(db, app, locationId);
   });
+  let appClosed = false;
   afterAll(async () => {
-    await app.close();
+    if (!appClosed) await app.close();
     await db.destroy();
   });
 
@@ -166,6 +167,11 @@ describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () =>
   // M10-T06 load test: cross-terminal updates waited for the pump's next poll (250 ms), close
   // to the 300 ms target. A successful change now wakes the pump at once.
   it('a change made through the hub reaches terminals at once, not at the next poll', async () => {
+    // One hub at a time, as in the shop: the first hub here polls every 50 ms and keeps its
+    // pump lease for up to 2 s after a newer hub takes over (R-09), so left running it
+    // could claim the probe first and send it to its own terminals instead.
+    await app.close();
+    appClosed = true;
     const slow = buildApp({
       config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'loc_pump' }),
       db,

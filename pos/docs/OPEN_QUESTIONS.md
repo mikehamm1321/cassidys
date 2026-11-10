@@ -119,8 +119,9 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
 10.00 = 26.79 (the specialty row), with pesto sauce, chicken, tomatoes, red onions and garlic,
 and a forced **Bacon / No Bacon**. Built that way; the other sizes follow the specialty row
 (Personal 10.99, Small 18.79, Large 34.29, Extra Large 41.49): **please confirm those**. Still
-open: items 2 and 3 below. Not yet built: the bacon question when Pesto Chicken is only one
-half of a split pizza (the cashier can add bacon to that half as a topping meanwhile).
+open: items 2 and 3 below. Answered and built 2026-11-09: a Pesto Chicken half asks the bacon
+question on that half, and once answered it stays in the grid with the specialty's ingredients
+("The pesto needs to ask even if it's a half pizza…").
 
 Added 2026-11-09 (your message: pizza sandwiches, and forced modifiers for the Chicken Pesto
 pizza's bacon and the sandwiches' side and cheese).

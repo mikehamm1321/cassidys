@@ -97,6 +97,25 @@ export function wholeGroupsFor(view: MenuView, itemId: string): MenuModifierGrou
 }
 
 /**
+ * A pizza's specialty-only groups: on no pizza without a recipe (Pesto Chicken's forced
+ * Bacon / No bacon). On a split pizza they are answered on that section and sent in it; the
+ * hub enforces them there. The same rule as pricing `specialtyOnly` (change both together),
+ * failing safe to none when there is no plain pizza to compare with or a group is on every
+ * specialty (a pizza group the plain pizza is missing, not one specialty's own choice).
+ */
+export function sectionOwnGroupsFor(view: MenuView, itemId: string): MenuModifierGroup[] {
+  const pizzas = view.menu.items.filter((i) => i.kind === 'PIZZA');
+  const hasRecipe = (i: MenuItem) => (i.recipe?.includedModifierIds.length ?? 0) > 0;
+  const plain = pizzas.filter((i) => !hasRecipe(i));
+  const specialties = pizzas.filter(hasRecipe);
+  if (plain.length === 0 || specialties.length < 2) return [];
+  const onPlain = new Set(plain.flatMap((i) => i.modifierGroupIds));
+  return groupsFor(view, itemId).filter(
+    (g) => !onPlain.has(g.id) && !specialties.every((i) => i.modifierGroupIds.includes(g.id)),
+  );
+}
+
+/**
  * The item's crust choice, when it has one: a whole-pizza, pick-one group named crust
  * with its default first ("Regular crust", then "Pan crust"). The order screen shows
  * each size once per crust ("Large", "Large Pan"), as SP-1 does (POS_LAYOUT.md).
