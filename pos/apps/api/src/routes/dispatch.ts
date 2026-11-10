@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { DispatchCommandSchema } from '@cassidys/contracts';
 import { DispatchError, DispatchStore, DispatchQueries } from '@cassidys/database';
 import { requireStaff } from '../auth';
-import { ApiError, parseWith } from '../errors';
+import { ApiError, parseWith, rethrowClosedBusinessDay } from '../errors';
 
 export const dispatchRoutes: FastifyPluginCallback = (app, _options, done) => {
   const database = () => {
@@ -15,6 +15,7 @@ export const dispatchRoutes: FastifyPluginCallback = (app, _options, done) => {
     try {
       return await work();
     } catch (error) {
+      rethrowClosedBusinessDay(error);
       if (error instanceof ApiError) throw error;
       if (error instanceof DispatchError)
         throw new ApiError(

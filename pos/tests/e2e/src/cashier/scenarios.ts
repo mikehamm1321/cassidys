@@ -1,5 +1,6 @@
 import type { Locator, Page } from 'playwright-core';
 import { dailyCloseCorrection } from './daily-close';
+import { dailyCloseFinal } from './daily-close-final';
 
 /** What a scenario gets: where the POS and hub are, and how to get in. */
 export interface Cashier {
@@ -72,7 +73,16 @@ async function signIn(page: Page, c: Cashier): Promise<void> {
   // A terminal comes back to its open order; a scenario always starts from a new one.
   const start = page.getByRole('heading', { name: 'Start a new order' });
   const send = page.getByRole('button', { name: /Send to kitchen/ });
-  await start.or(send).first().waitFor();
+  const finishEditing = page.getByRole('button', { name: 'Done', exact: true });
+  await start.or(send).or(finishEditing).first().waitFor();
+  // Restoring a submitted/paid ticket offers Done, not Discard. Leave it intact
+  // and start a fresh scenario through the ordinary board navigation.
+  if (await finishEditing.isVisible()) {
+    await finishEditing.click();
+    const newOrder = page.getByRole('button', { name: 'New order', exact: true });
+    await start.or(newOrder).first().waitFor();
+    if (await newOrder.isVisible()) await newOrder.click();
+  }
   if (await send.isVisible()) await discard(page);
   await start.waitFor();
 }
@@ -497,5 +507,6 @@ export function scenarios(): Scenario[] {
     dailyCloseCorrection,
     timeClock,
     monkey,
+    dailyCloseFinal,
   ];
 }

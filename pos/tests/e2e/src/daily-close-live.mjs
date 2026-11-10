@@ -44,10 +44,11 @@ try {
   await page.getByLabel('PIN', { exact: true }).fill('1234');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   const initialResponse = page.waitForResponse(
-    (r) => r.url().endsWith('/v1/reports/daily-close') && r.status() === 200,
+    (r) => r.url().endsWith('/v1/business-days/review') && r.status() === 200,
   );
   await page.getByRole('tab', { name: 'Daily close', exact: true }).click();
-  const payload = await (await initialResponse).json();
+  const review = await (await initialResponse).json();
+  const payload = review.report;
   assert.equal(payload.status, 'PREVIEW');
   const dateBounds = await page.getByLabel('Business date', { exact: true }).boundingBox();
   assert.ok(dateBounds && dateBounds.height >= 56, 'Business date is a 56px touch target');
@@ -56,7 +57,10 @@ try {
     await page.getByLabel('Business date', { exact: true }).inputValue(),
     payload.businessDate,
   );
-  assert.equal(await page.getByRole('button', { name: 'Close day', exact: true }).count(), 0);
+  assert.equal(
+    await page.getByRole('button', { name: 'Close day', exact: true }).count(),
+    review.close === null ? 1 : 0,
+  );
   const money = (cents) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
   for (const [name, key] of [

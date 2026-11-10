@@ -18,7 +18,7 @@ import {
 } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { attentionReason, mapLimited, sortAttention } from '../payments/attention';
-import { ApiError, parseWith } from '../errors';
+import { ApiError, parseWith, rethrowClosedBusinessDay } from '../errors';
 
 /**
  * Card checkout at the counter (M6-T05a). The hub prices and reserves; the terminal
@@ -58,6 +58,7 @@ export const cardRoutes: FastifyPluginCallback = (app, _options, done) => {
     try {
       return await work();
     } catch (error) {
+      rethrowClosedBusinessDay(error);
       if (error instanceof ApiError) throw error;
       // Input the schemas refused is the caller's mistake, never a reason to retry.
       if (error instanceof ZodError)

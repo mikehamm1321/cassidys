@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
-import type { DailyClosePreview } from '@cassidys/contracts';
+import { fireEvent, screen, within, waitFor, render, act } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { DailyCloseTab } from '../src/components/DailyCloseTab';
+import type { DailyClosePreview, BusinessDayReview } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp } from './render';
@@ -58,6 +60,65 @@ const preview = (date = '2026-11-09'): DailyClosePreview => ({
   },
   noSaleCount: 7,
 });
+const review = (date?: string): BusinessDayReview => ({
+  report: preview(date),
+  close: null,
+  reviewToken: 'a'.repeat(64),
+  readiness: {
+    ready: true,
+    openOrders: 0,
+    pendingPayments: 0,
+    pendingRefunds: 0,
+    unsettledDrivers: 0,
+  },
+});
+const reviewUrl = '/v1/business-days/review';
+const closeUrl = '/v1/business-days/close';
+const closed = () => ({
+  id: '00000000-0000-7000-8000-000000000011',
+  locationId: '00000000-0000-7000-8000-000000000012',
+  businessDate: '2026-11-09',
+  closedAt: preview().generatedAt,
+  employeeId: '00000000-0000-7000-8000-000000000013',
+  employeeName: 'Synthetic manager',
+  report: preview(),
+});
+function closeHub() {
+  return hub()
+    .on('GET', '/v1/auth/session', {
+      status: 200,
+      body: { ...PRINCIPAL, permissions: [...PRINCIPAL.permissions, 'REPORTS_VIEW', 'DAY_CLOSE'] },
+    })
+    .on('GET', reviewUrl, { status: 200, body: review() });
+}
+it('does not let an older review response overwrite a successful close', async () => {
+  closeHub().on('POST', closeUrl, { status: 201, body: closed() }).install();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <DailyCloseTab canClose />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
+  let release!: (value: BusinessDayReview) => void;
+  const held = new Promise<BusinessDayReview>((resolve) => {
+    release = resolve;
+  });
+  const fetching = client
+    .query({ queryKey: ['daily-close', 'today'], queryFn: () => held })
+    .catch(() => undefined);
+  fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and close day' }));
+  await waitFor(() => {
+    expect(client.getQueryData<BusinessDayReview>(['daily-close', 'today'])?.close).not.toBeNull();
+  });
+  await act(async () => {
+    release(review());
+    await fetching;
+  });
+  expect(await screen.findByRole('heading', { name: 'Day closed' })).toBeTruthy();
+  client.clear();
+});
 function hub(canRead = true) {
   return new FakeHub()
     .withDraft(smallMenu())
@@ -74,6 +135,48 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
   vi.restoreAllMocks();
 });
+it('never restores financial cache from a late close response after report access is denied', async () => {
+  const server = closeHub();
+  server.install();
+  const original = globalThis.fetch;
+  let release!: (response: Response) => void;
+  const held = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  globalThis.fetch = (input, init) => (input === closeUrl ? held : original(input, init));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <DailyCloseTab canClose />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and close day' }));
+  server.on('GET', reviewUrl, envelope(403, 'FORBIDDEN', 'Access removed'));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ['daily-close', 'today'] });
+    // Release before React's deferred subscriber notification renders the GET denial.
+    release(new Response(JSON.stringify(closed()), { status: 201 }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  await screen.findByText(/Access removed/);
+  expect(client.getQueryData(['daily-close', 'today'])).toBeUndefined();
+  client.clear();
+});
+it('removes financial details when close permission is refused', async () => {
+  closeHub()
+    .on('POST', closeUrl, envelope(403, 'FORBIDDEN', 'Report access removed'))
+    .install();
+  renderApp();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and close day' }));
+  await screen.findByText(/Report access removed/);
+  expect(screen.queryByRole('table', { name: 'Payments recorded' })).toBeNull();
+  expect(screen.queryByLabelText('Confirm daily close')).toBeNull();
+});
 
 it('is hidden from staff without reports permission', async () => {
   hub(false).install();
@@ -82,16 +185,14 @@ it('is hidden from staff without reports permission', async () => {
   expect(screen.queryByRole('tab', { name: 'Daily close' })).toBeNull();
 });
 it('shows hub-chosen business date, separate tenders, test receipts and recorded cash movements as a preview', async () => {
-  const server = hub().on('GET', '/v1/reports/daily-close', { status: 200, body: preview() });
+  const server = hub().on('GET', reviewUrl, { status: 200, body: review() });
   server.install();
   renderApp();
   fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
   const page = await screen.findByRole('region', { name: 'Daily close preview' });
   const paymentTotals = await within(page).findByLabelText('Payment totals');
   expect(within(paymentTotals).getByText('$150.00')).toBeTruthy();
-  expect(server.calls.find((c) => c.url.startsWith('/v1/reports/daily-close'))?.url).toBe(
-    '/v1/reports/daily-close',
-  );
+  expect(server.calls.find((c) => c.url.startsWith(reviewUrl))?.url).toBe(reviewUrl);
   expect(within(page).getByLabelText<HTMLInputElement>('Business date').value).toBe('2026-11-09');
   const table = within(page).getByRole('table', { name: 'Payments recorded' });
   expect(within(table).getByRole('row', { name: /Cash/ }).textContent).toContain('$50.00');
@@ -110,7 +211,7 @@ it('shows hub-chosen business date, separate tenders, test receipts and recorded
 });
 it('offers correction lookup only with both manager payment permissions', async () => {
   const server = hub()
-    .on('GET', '/v1/reports/daily-close', { status: 200, body: preview() })
+    .on('GET', reviewUrl, { status: 200, body: review() })
     .on('GET', '/v1/auth/session', {
       status: 200,
       body: {
@@ -124,10 +225,10 @@ it('offers correction lookup only with both manager payment permissions', async 
   await screen.findByRole('button', { name: 'Review recorded payments' });
 });
 it('requests the chosen date and reports hub failure rather than displaying zero takings', async () => {
-  const server = hub().on('GET', '/v1/reports/daily-close', (call) =>
+  const server = hub().on('GET', reviewUrl, (call) =>
     call.url.includes('date=2026-11-08')
       ? envelope(503, 'UNAVAILABLE', 'Hub unavailable')
-      : { status: 200, body: preview() },
+      : { status: 200, body: review() },
   );
   server.install();
   renderApp();
@@ -136,8 +237,99 @@ it('requests the chosen date and reports hub failure rather than displaying zero
   fireEvent.change(screen.getByLabelText('Business date'), { target: { value: '2026-11-08' } });
   expect((await screen.findByRole('alert')).textContent).toContain('Hub unavailable');
   expect(screen.queryByRole('table', { name: 'Payments recorded' })).toBeNull();
-  server.on('GET', '/v1/reports/daily-close', { status: 200, body: preview('2026-11-08') });
+  server.on('GET', reviewUrl, { status: 200, body: review('2026-11-08') });
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   await screen.findByRole('table', { name: 'Payments recorded' });
   expect(screen.queryByRole('alert')).toBeNull();
+});
+it('shows unfinished work and prevents close until it is resolved', async () => {
+  closeHub()
+    .on('GET', reviewUrl, {
+      status: 200,
+      body: {
+        ...review(),
+        readiness: {
+          ready: false,
+          openOrders: 2,
+          pendingPayments: 1,
+          pendingRefunds: 3,
+          unsettledDrivers: 4,
+        },
+      },
+    })
+    .install();
+  renderApp();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  const button = await screen.findByRole('button', { name: 'Close day' });
+  expect(button).toHaveProperty('disabled', true);
+  expect(screen.getByText('2 unfinished orders')).toBeTruthy();
+  expect(screen.getByText('1 pending payments')).toBeTruthy();
+  expect(screen.getByText('3 pending refunds')).toBeTruthy();
+  expect(screen.getByText('4 unsettled drivers')).toBeTruthy();
+});
+it('confirms the date and locking consequence, sends the reviewed token once, and displays the saved close', async () => {
+  const server = closeHub().on('POST', closeUrl, { status: 201, body: closed() });
+  server.install();
+  renderApp();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
+  expect(screen.getByText(/until the next business day/)).toBeTruthy();
+  expect(screen.getByText(/2026-11-09/)).toBeTruthy();
+  const confirm = screen.getByRole('button', { name: 'Confirm and close day' });
+  expect(confirm).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
+  fireEvent.click(confirm);
+  await screen.findByRole('heading', { name: 'Day closed' });
+  expect(screen.getByText(/Synthetic manager/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Close day' })).toBeNull();
+  const sent = server.calls.filter((call) => call.url === closeUrl);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.body).toEqual({ businessDate: '2026-11-09', reviewToken: 'a'.repeat(64) });
+  expect(sent[0]?.headers['idempotency-key']).toBeTruthy();
+});
+it('keeps the exact close request for an uncertain reply and retries without a new key', async () => {
+  let sends = 0;
+  const server = closeHub().on('POST', closeUrl, () =>
+    ++sends === 1
+      ? envelope(503, 'UNAVAILABLE', 'Reply lost', { retryable: true })
+      : { status: 201, body: closed() },
+  );
+  server.install();
+  renderApp();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and close day' }));
+  const retry = await screen.findByRole('button', { name: 'Retry this close' });
+  expect(screen.getByLabelText('Business date')).toHaveProperty('disabled', true);
+  expect(screen.queryByRole('button', { name: 'Cancel close' })).toBeNull();
+  fireEvent.click(retry);
+  await screen.findByRole('heading', { name: 'Day closed' });
+  const sent = server.calls.filter((call) => call.url === closeUrl);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]?.headers['idempotency-key']).toBe(sent[0]?.headers['idempotency-key']);
+  expect(sent[1]?.body).toEqual(sent[0]?.body);
+});
+it('requires a fresh review after a known stale refusal', async () => {
+  const server = closeHub().on(
+    'POST',
+    closeUrl,
+    envelope(409, 'BUSINESS_DAY_STALE_REVIEW', 'Totals changed'),
+  );
+  server.install();
+  renderApp();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and close day' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Totals changed');
+  expect(screen.queryByRole('button', { name: 'Retry this close' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Review again' }));
+  await waitFor(() => {
+    expect(server.calls.filter((call) => call.url === reviewUrl)).toHaveLength(2);
+  });
+  expect(await screen.findByRole('button', { name: 'Close day' })).toHaveProperty(
+    'disabled',
+    false,
+  );
 });

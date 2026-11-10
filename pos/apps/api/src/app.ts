@@ -35,6 +35,7 @@ import { dispatchRoutes } from './routes/dispatch';
 import { cashRoutes } from './routes/cash';
 import { tenderRoutes } from './routes/tenders';
 import { registerRoutes } from './routes/register';
+import { businessDayRoutes } from './routes/business-days';
 import { cardRoutes } from './routes/card';
 import { cardRefundRoutes } from './routes/card-refunds';
 import { geocodingRoutes } from './routes/geocoding';
@@ -464,6 +465,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   app.setErrorHandler((error: unknown, request, reply) => {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'PBD01')
+      error = ApiError.conflict(
+        'BUSINESS_DAY_CLOSED',
+        'This business day is closed. New orders, payments and No sale must wait until the next business day.',
+      );
     if (error instanceof ApiError) {
       const body: ApiErrorBody = {
         error: {
@@ -537,6 +543,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(deliveryRoutes, { prefix: '/v1', provider: deps.geocoder });
   void app.register(orderHistoryRoutes, { prefix: '/v1' });
   void app.register(reportRoutes, { prefix: '/v1' });
+  void app.register(businessDayRoutes, { prefix: '/v1' });
   void app.register(timeClockRoutes, { prefix: '/v1' });
   void app.register(kitchenRoutes, { prefix: '/v1' });
   void app.register(authRoutes, { prefix: '/v1' });

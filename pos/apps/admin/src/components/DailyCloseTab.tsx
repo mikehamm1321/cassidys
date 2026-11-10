@@ -1,25 +1,73 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DailyClosePreview } from '@cassidys/contracts';
 import { getDailyClose } from '../api/daily-close';
 import { dollars } from '../model/money';
 import { describeError } from '../state/useMenuEditor';
 import { TenderCorrections } from './TenderCorrections';
+import { CloseDayPanel } from './CloseDayPanel';
+import { ApiError } from '../api/menu-admin';
 
-export function DailyCloseTab({ canCorrect = false }: { canCorrect?: boolean }) {
+export function DailyCloseTab({
+  canCorrect = false,
+  canClose = false,
+}: {
+  canCorrect?: boolean;
+  canClose?: boolean;
+}) {
   const [date, setDate] = useState<string>();
+  const [locked, setLocked] = useState(false);
+  const [denied, setDenied] = useState<string>();
+  const mayInstall = useRef(true);
+  const canInstall = () => mayInstall.current;
+  useEffect(() => {
+    mayInstall.current = true;
+    return () => {
+      mayInstall.current = false;
+    };
+  }, []);
+  const client = useQueryClient();
   const report = useQuery({
     queryKey: ['daily-close', date ?? 'today'],
-    queryFn: () => getDailyClose(date),
+    queryFn: async () => {
+      try {
+        return await getDailyClose(date);
+      } catch (error) {
+        // Latch before React's deferred query notification: a concurrent successful
+        // POST must never replace an already observed permission denial.
+        if (error instanceof ApiError && [401, 403].includes(error.status)) {
+          mayInstall.current = false;
+          setDenied(error.message);
+        }
+        throw error;
+      }
+    },
     retry: false,
+    enabled: denied === undefined,
   });
+  const accessError =
+    report.error instanceof ApiError && [401, 403].includes(report.error.status)
+      ? report.error.message
+      : undefined;
+  if (accessError !== undefined || denied !== undefined) mayInstall.current = false;
+  useEffect(() => {
+    if (accessError !== undefined) {
+      setDenied(accessError);
+      client.removeQueries({ queryKey: ['daily-close'] });
+    }
+  }, [accessError, client]);
+  if (denied !== undefined || accessError !== undefined)
+    return <p role="alert">{denied ?? accessError}. Sign in again to check report access.</p>;
   return (
     <section className="reports daily-close" aria-labelledby="daily-close-title">
       <div className="reports-head">
-        <h2 id="daily-close-title">Daily close preview</h2>
+        <h2 id="daily-close-title">
+          {report.data?.close ? 'Daily close report' : 'Daily close preview'}
+        </h2>
         <p className="muted">
-          Review the recorded sales and payments. This day is not locked; staff can still make
-          changes.
+          {report.data?.close
+            ? 'This day is closed. The saved totals cannot change.'
+            : 'Review the recorded sales and payments. This day is not locked; staff can still make changes.'}
         </p>
       </div>
       <div className="reports-range" role="group" aria-label="Business day">
@@ -27,7 +75,8 @@ export function DailyCloseTab({ canCorrect = false }: { canCorrect?: boolean }) 
           Business date
           <input
             type="date"
-            value={date ?? report.data?.businessDate ?? ''}
+            value={date ?? report.data?.report.businessDate ?? ''}
+            disabled={locked}
             onChange={(e) => {
               setDate(e.target.value || undefined);
             }}
@@ -36,6 +85,7 @@ export function DailyCloseTab({ canCorrect = false }: { canCorrect?: boolean }) 
         <button
           type="button"
           className="btn"
+          disabled={locked}
           onClick={() => {
             if (date === undefined) void report.refetch();
             else setDate(undefined);
@@ -46,7 +96,7 @@ export function DailyCloseTab({ canCorrect = false }: { canCorrect?: boolean }) 
         <button
           type="button"
           className="btn"
-          disabled={report.isFetching}
+          disabled={report.isFetching || locked}
           onClick={() => {
             void report.refetch();
           }}
@@ -60,11 +110,38 @@ export function DailyCloseTab({ canCorrect = false }: { canCorrect?: boolean }) 
           Could not load the daily close: {describeError(report.error)}. Try Refresh.
         </div>
       )}
-      {report.data !== undefined && report.error === null && <Preview report={report.data} />}
-      {canCorrect && report.data !== undefined && report.error === null && (
+      {report.data !== undefined && report.error === null && (
+        <Preview report={report.data.report} />
+      )}
+      <CloseDayPanel
+        view={report.data}
+        valid={report.error === null && !report.isFetching}
+        canClose={canClose}
+        onLock={setLocked}
+        onDenied={(message) => {
+          mayInstall.current = false;
+          setDenied(message);
+          client.removeQueries({ queryKey: ['daily-close'] });
+        }}
+        onRefresh={() => {
+          void report.refetch();
+        }}
+        onClosed={async (closed) => {
+          if (!canInstall()) return;
+          await client.cancelQueries({ queryKey: ['daily-close', date ?? 'today'], exact: true });
+          if (!canInstall()) return;
+          const { report: savedReport, ...close } = closed;
+          client.setQueryData(['daily-close', date ?? 'today'], {
+            ...report.data,
+            report: savedReport,
+            close,
+          });
+        }}
+      />
+      {canCorrect && !locked && report.data !== undefined && report.error === null && (
         <TenderCorrections
-          key={report.data.businessDate}
-          businessDate={report.data.businessDate}
+          key={report.data.report.businessDate}
+          businessDate={report.data.report.businessDate}
           onChanged={() => {
             void report.refetch();
           }}

@@ -22,13 +22,20 @@ Orders, net and gross sales, discounts, tax, average ticket, product mix, sales 
 channel, each with a CSV download, plus **Download for ProfitPlus** and **Download sales
 journal**. The journal for a day is ready 15 minutes after that day's cutoff.
 
-## Known gaps (not built yet)
+## Save the daily close (admin → Daily close)
 
-- The **daily close (Z report)** with the day's Cash and Credit totals, and the register count
-  (M6-T11, M6-T12). Cash and Credit are recorded on each order (M6-T06) and are in the sales
-  journal; until the close screen exists, count the register by hand as today and compare the
-  card slips with the card terminal's batch report.
-- A payment recorded as the wrong kind on an order that is already completed cannot be
-  changed yet (an open order: Payment → Undo this payment, then Pay again). Note the amount
-  for the count. Refunds that leave the order sold are not recorded yet.
-- A single end-of-day screen that lists unsent, unpaid and open items.
+1. Choose the business date. Compare **Cash**, **Credit** and **Online** with the cash and slips;
+   Credit is the standalone Echelon terminal's batch total. TEST receipts stay separate.
+2. Correct a completed counter payment's wrong tender with **Review recorded payments**, select
+   the order, enter a reason and record the correct kind. This changes the record, not money.
+3. Resolve the displayed unfinished orders, pending payment/refund operations and unsettled
+   drivers. Future scheduled service and drafts do not block the booking day's close.
+4. Press **Close day**, review the date/consequence and confirm. The saved report names the
+   manager and cannot change. Closing the current day blocks new orders, payments and No sale
+   until the next business-day cutoff; do this only after work is finished.
+5. If the reply is uncertain, use **Retry this close**. After reloading/signing in again, select
+   the same date to check for **Day closed**. Do not change the hub clock to reopen a day.
+
+Counter floats, physical counted-register close and cash-drop policy still await Q-40. Continue
+the shop's existing physical count. Partial/complaint refunds that leave an order sold remain
+M6-T06c. The report is a record of sales and payments, not a processor settlement or cash count.

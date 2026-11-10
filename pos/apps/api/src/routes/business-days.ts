@@ -1,0 +1,77 @@
+import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
+import { CloseBusinessDayRequestSchema, DailyCloseQuerySchema } from '@cassidys/contracts';
+import { BusinessDayError, BusinessDayStore, DailyCloseError } from '@cassidys/database';
+import { requireStaff } from '../auth';
+import { ApiError, parseWith } from '../errors';
+
+export const businessDayRoutes: FastifyPluginCallback = (app, _options, done) => {
+  const store = () => {
+    if (!app.db) throw ApiError.unavailable('Daily close needs the hub database');
+    return new BusinessDayStore(app.db, app.clock, app.idGen);
+  };
+  const safe = async <T>(work: () => Promise<T>) => {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof BusinessDayError)
+        throw new ApiError(
+          error.kind === 'FORBIDDEN'
+            ? 403
+            : error.kind === 'NOT_FOUND'
+              ? 404
+              : error.kind === 'KEY_REUSED'
+                ? 422
+                : 409,
+          `BUSINESS_DAY_${error.kind}`,
+          error.message,
+          { retryable: error.kind === 'BUSY' },
+        );
+      if (error instanceof DailyCloseError)
+        throw new ApiError(
+          error.kind === 'FUTURE_DAY' ? 400 : 404,
+          `DAILY_CLOSE_${error.kind}`,
+          error.message,
+        );
+      throw error;
+    }
+  };
+  app.get(
+    '/business-days/review',
+    { config: { auth: { permission: 'REPORTS_VIEW' } } },
+    (request) => {
+      const query = parseWith(DailyCloseQuerySchema, request.query, 'query');
+      return safe(() => store().review(app.locationId, query.date));
+    },
+  );
+  app.post(
+    '/business-days/close',
+    {
+      config: {
+        auth: { permission: 'DAY_CLOSE' },
+        idempotency: {
+          retryableCodes: ['BUSINESS_DAY_BUSY'],
+          scope: (request: FastifyRequest) => {
+            const staff = requireStaff(request);
+            if (!staff.permissions.includes('REPORTS_VIEW'))
+              throw ApiError.forbidden('Report access is required to close or read a saved close');
+            return `close-day:${app.locationId}:${staff.deviceId}:${staff.employee.id}`;
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const body = parseWith(CloseBusinessDayRequestSchema, request.body, 'body'),
+        staff = requireStaff(request);
+      const result = await safe(() =>
+        store().close(app.locationId, body, {
+          actor: { employeeId: staff.employee.id, deviceId: staff.deviceId },
+          key: `${staff.deviceId}:${staff.employee.id}:${String(request.headers['idempotency-key'])}`,
+          canClose:
+            staff.permissions.includes('DAY_CLOSE') && staff.permissions.includes('REPORTS_VIEW'),
+        }),
+      );
+      return reply.status(201).send(result);
+    },
+  );
+  done();
+};

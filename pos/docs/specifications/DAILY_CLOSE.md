@@ -1,7 +1,6 @@
 # Daily close (M6-T12)
 
-Status: read-only preview (T12a) shipped. Whole-payment counter correction (T12b) is
-implemented and verified. Closing/locking a day remains T12c.
+Status: T12a preview and T12b corrections shipped; T12c final close implemented and verified.
 This document does not change prices, tax, tip policy or payment processors.
 
 ## Scope and decisions
@@ -75,6 +74,58 @@ checks prevent a stale new request from applying the same correction again.
   and then silently accept it into the closed day. Add regression tests before guards.
 - Define readiness and late adjustments explicitly before the locking slice. Do not weaken
   payment/order/ledger triggers or bypass human gates to make a day close.
+
+## T12c: final close and concurrency plan
+
+A manager/owner with `DAY_CLOSE` reviews the hub's totals and exceptions, then explicitly
+closes one current or earlier business date using the returned review token and an
+idempotency key. Refuse changed totals/readiness and future dates. Save the exact report,
+business window/as-of, actor identity, audit and outbox event atomically. A retry returns the
+original saved result; another close cannot overwrite it. Reading a closed day displays its
+saved report. This is a recorded-sales close, not a counted drawer or a processor settlement.
+
+Readiness blocks unfinished submitted work due by that day's end, unresolved payment
+reservations/refunds initiated before that end (including unfinished tests), and unsettled driver funds. Drafts and work
+scheduled for a later service day do not prevent closing the booking day. TEST payment
+activity stays separately reported and cannot become shop takings; an unresolved provider
+operation still needs resolution before its day is locked. Exact query boundaries
+and funded-shift eligibility must be pinned in database fixtures before implementation.
+
+The lock protects the **actual hub-recorded change day**, not an order's original booking
+date. Closing Tuesday must not stop a Friday preorder from firing on Friday. Later edits,
+cancellations and payment corrections on an open day appear as dated adjustments and leave
+Tuesday's saved report intact. Closing the current day prevents further recorded changes for
+that business day until rollover; show that consequence before confirmation.
+
+Implemented transaction protocol: use one transaction-scoped advisory
+gate per location. Writers take a shared gate in deferred constraint guards and check the
+actual recorded day with a fresh READ COMMITTED statement; refuse stale-snapshot isolation.
+Cover order revisions, journals, No sale requests and reservation/refund initiation. Existing
+row locks and money consistency checks remain in force.
+
+The close takes the exclusive gate first, then `KEY SHARE NOWAIT` on every location/staff/
+device parent needed by final inserts. A busy parent rolls back the whole close and releases
+the gate; bounded retries use the same command. After the gate, never wait on an application
+row lock. Sample the close clock only after gate/parents, then read readiness and build the
+report on that same transaction. Insert one final immutable close row (no provisional fact
+or later update). Do not put the advisory wait and closed-row read in one SQL statement.
+
+Independent core and API/UI reviews approved the implementation. Regression tests include writers before/after the gate, busy FK parent rollback, two
+closes, deferred trigger ordering, the T11 printer/payment lock regression, pending-provider
+initiation, exact replay, rollover/DST and later fulfillment/corrections of preorders.
+
+Managers use **Daily close → Close day → Confirm and close day**, after reviewing totals and
+readiness. The screen freezes the reviewed token during confirmation. Unknown replies preserve
+the exact command/key for **Retry this close**; a known refusal requires **Review again**.
+A reload/sign-out discards the local form: read the date again to see whether it closed. The
+unique day record prevents a second close. Cached replay requires current report and close
+permissions. Busy-parent refusals are retryable and are not retained as HTTP final results.
+Older review reads cannot replace a successful close, or restore financial data after denial.
+
+SQL also protects initial/immutable sales dates, complete canonical reports, audit/outbox
+companions and transaction-scoped exclusive ownership. Driver cash settlement clears readiness
+even if the employee has not clocked out. Dates/time zones in fixtures match the hub's startup
+configuration; changing location time-zone configuration requires restarting the hub.
 
 ## Verification plan
 

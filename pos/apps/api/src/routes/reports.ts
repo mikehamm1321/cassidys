@@ -12,7 +12,7 @@ import {
 import {
   JournalDayOpenError,
   DailyCloseError,
-  DailyCloseStore,
+  BusinessDayStore,
   TenderCorrectionListStore,
   JournalExportStore,
   ProfitPlusExportStore,
@@ -71,11 +71,12 @@ export const reportRoutes: FastifyPluginCallback = (app, _opts, done) => {
       const query = parseWith(DailyCloseQuerySchema, request.query, 'query');
       if (!app.db) throw ApiError.unavailable('Daily close needs the hub database');
       try {
-        return await new DailyCloseStore(app.db).preview(
-          app.locationId,
-          query.date,
-          app.clock.now(),
-        );
+        return (
+          await new BusinessDayStore(app.db, app.clock, app.idGen).review(
+            app.locationId,
+            query.date,
+          )
+        ).report;
       } catch (error) {
         if (error instanceof DailyCloseError)
           throw new ApiError(

@@ -464,6 +464,19 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  business_days: {
+    id: string;
+    location_id: string;
+    business_date: string;
+    closed_at: Timestamp;
+    actor_id: string;
+    device_id: string;
+    employee_name: string;
+    command_key: string;
+    command_hash: string;
+    report: JsonColumn;
+    created_txid: Generated<string>;
+  };
   /** M10-T08 (ADR-0013): customers erased on request; no personal data, append-only. */
   privacy_erasures: {
     id: string;

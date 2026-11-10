@@ -576,6 +576,9 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
       .set({ timezone: 'America/Los_Angeles' })
       .where('id', '=', loc)
       .execute();
+    // Location numbering config is loaded at hub startup; keep this in-process fixture
+    // aligned when it changes the database time zone without restarting the hub.
+    app.location = { ...app.location, timeZone: 'America/Los_Angeles' };
     clock.advanceMinutes(
       (new Date('2030-03-10T07:30:00Z').getTime() - clock.now().getTime()) / 60000,
     );
@@ -640,6 +643,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
       .executeTakeFirstOrThrow();
     expect(JSON.stringify(doc.document)).toContain('2030-03-10 03:30');
     await db.updateTable('locations').set({ timezone: 'UTC' }).where('id', '=', loc).execute();
+    app.location = { ...app.location, timeZone: 'UTC' };
   });
   it('surfaces morning routing failures and recovers without losing or duplicating the paper command', async () => {
     const order = await scheduled(120);
@@ -696,6 +700,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
       .set({ timezone: 'America/Los_Angeles' })
       .where('id', '=', loc)
       .execute();
+    app.location = { ...app.location, timeZone: 'America/Los_Angeles' };
     try {
       clock.advanceMinutes(
         (new Date('2030-11-03T07:45:00Z').getTime() - clock.now().getTime()) / 60000,
@@ -730,6 +735,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
       expect(await status(second)).toBe('IN_PRODUCTION');
     } finally {
       await db.updateTable('locations').set({ timezone: 'UTC' }).where('id', '=', loc).execute();
+      app.location = { ...app.location, timeZone: 'UTC' };
     }
   });
 });

@@ -232,6 +232,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
         {tab === 'time-clock' && <TimeClockTab />}
         {tab === 'daily-close' && (
           <DailyCloseTab
+            canClose={principal.permissions.includes('DAY_CLOSE')}
             canCorrect={
               principal.permissions.includes('PAYMENT_RECORD') &&
               principal.permissions.includes('REFUND')

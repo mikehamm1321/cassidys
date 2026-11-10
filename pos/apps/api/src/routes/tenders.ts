@@ -17,7 +17,7 @@ import {
   TenderCorrectionStore,
 } from '@cassidys/database';
 import { requireStaff } from '../auth';
-import { ApiError, parseWith } from '../errors';
+import { ApiError, parseWith, rethrowClosedBusinessDay } from '../errors';
 import { canonicalJson } from '../idempotency/hash';
 
 /**
@@ -41,6 +41,7 @@ export const tenderRoutes: FastifyPluginCallback = (app, _options, done) => {
     try {
       return await work();
     } catch (error) {
+      rethrowClosedBusinessDay(error);
       if (error instanceof ApiError) throw error;
       if (error instanceof ZodError)
         throw new ApiError(400, 'VALIDATION_FAILED', 'The payment request is not valid');
@@ -152,6 +153,7 @@ export const tenderRoutes: FastifyPluginCallback = (app, _options, done) => {
         );
         return await reply.status(201).send(result);
       } catch (error) {
+        rethrowClosedBusinessDay(error);
         if (error instanceof TenderCorrectionError)
           throw new ApiError(
             error.kind === 'FORBIDDEN'

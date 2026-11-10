@@ -46,6 +46,7 @@ no printers, so nothing is charged or printed; the browser may only reach ports 
 | time-clock | Opens Time clock, types the PIN, clocks in, takes a meal, ends it, clocks out | Each punch confirmed; back at sign-in; no staff session left |
 | daily-close-correction | Manager corrects a completed counter receipt Cash→Credit→Cash; first success reply is lost | Same-key retry records once, original receipt/history and paid/completed state preserved, totals move exactly, cashier cannot see Daily close |
 | monkey | Seeded random taps, mostly on the menu (like a hurried cashier) | No page errors, never stuck, the ticket always adds up |
+| daily-close-final | Last scenario: resolves only this runner's synthetic work, confirms close, loses its first success reply, retries and reloads | One immutable saved report, exact request replay, frozen totals, new order refused after close; 1024×768 |
 
 The random-tap run prints how many different buttons it reached and how many settled
 tickets it checked; a run that never reaches a priced ticket fails, so it cannot pass by

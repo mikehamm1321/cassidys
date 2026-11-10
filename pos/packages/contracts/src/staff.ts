@@ -48,6 +48,8 @@ export const PermissionSchema = z.enum([
   'CUSTOMER_PRIVACY',
   /** Record how an order was paid: cash, or a card on the shop's own terminal (M6-T06). */
   'PAYMENT_RECORD',
+  /** Freeze one reviewed business day (M6-T12). */
+  'DAY_CLOSE',
 ]);
 export type Permission = z.infer<typeof PermissionSchema>;
 export const ALL_PERMISSIONS: readonly Permission[] = PermissionSchema.options;

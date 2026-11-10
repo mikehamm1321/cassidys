@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -333,6 +333,30 @@ describe.skipIf(!base)('card refunds over HTTP (M6-T09)', () => {
       ],
       refunds: [{ refundId: body.refundId, state: 'SUCCEEDED' }],
     });
+  });
+  it('preserves a closed-day rollback as a nonretryable conflict', async () => {
+    if (!app.cards) throw new Error('Missing fake gateway');
+    const spy = vi
+      .spyOn(app.cards.refunds, 'request')
+      .mockRejectedValueOnce(Object.assign(new Error('closed'), { code: 'PBD01' }));
+    try {
+      const response = await post(
+        '/v1/card-refunds',
+        {
+          refundId: systemIdGen.next(),
+          paymentId: systemIdGen.next(),
+          amountCents: 100,
+          reason: 'CUSTOMER_COMPLAINT',
+        },
+        staff.manager.headers,
+      );
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({
+        error: { code: 'BUSINESS_DAY_CLOSED', retryable: false },
+      });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('a manager refunds the rest directly; then nothing is left', async () => {

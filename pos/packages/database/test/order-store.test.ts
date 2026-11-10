@@ -555,6 +555,9 @@ describe.skipIf(baseUrl === undefined)('OrderStore against Postgres (M3-T01)', (
     }
   });
   it('takes the shared number counter before location/customer locks for scheduled delivery too', async () => {
+    // The assigned booking day must be the actual hub day, even for future service.
+    const previousTime = clock.now();
+    clock.set('2026-11-09T19:00:00.000Z');
     const customerId = idGen.next();
     await db
       .insertInto('customers')
@@ -632,6 +635,7 @@ describe.skipIf(baseUrl === undefined)('OrderStore against Postgres (M3-T01)', (
       });
     } finally {
       await pending;
+      clock.set(previousTime.toISOString());
     }
   });
 });

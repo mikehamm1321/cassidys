@@ -8,7 +8,7 @@ import {
 } from '@cassidys/contracts';
 import { CardRefundError } from '@cassidys/database';
 import { requireStaff } from '../auth';
-import { ApiError, parseWith } from '../errors';
+import { ApiError, parseWith, rethrowClosedBusinessDay } from '../errors';
 import { canonicalJson } from '../idempotency/hash';
 
 /**
@@ -45,6 +45,7 @@ export const cardRefundRoutes: FastifyPluginCallback = (app, _options, done) => 
     try {
       return await work();
     } catch (error) {
+      rethrowClosedBusinessDay(error);
       if (error instanceof ApiError) throw error;
       if (error instanceof ZodError)
         throw new ApiError(400, 'VALIDATION_FAILED', 'The refund request is not valid');

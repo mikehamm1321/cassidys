@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
   CardAttentionSchema,
@@ -357,6 +357,26 @@ describe.skipIf(!base)('card checkout routes (M6-T05a)', () => {
     expect(again.json<{ error: { code: string } }>().error.code).toMatch(
       /CARD_(NOTHING_DUE|ORDER_UNAVAILABLE)/,
     );
+  });
+  it('preserves a closed-day rollback as a nonretryable conflict', async () => {
+    if (!app.cards) throw new Error('Missing fake gateway');
+    const orderId = await order(2189);
+    const spy = vi
+      .spyOn(app.cards.gateway, 'start')
+      .mockRejectedValueOnce(Object.assign(new Error('closed'), { code: 'PBD01' }));
+    try {
+      const response = await post('/v1/card-checkouts', {
+        attemptId: systemIdGen.next(),
+        orderId,
+        expectedRevision: 1,
+      });
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({
+        error: { code: 'BUSINESS_DAY_CLOSED', retryable: false },
+      });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('cancels a waiting card payment and releases the order balance', async () => {

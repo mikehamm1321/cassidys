@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { OrderSnapshot } from '@cassidys/contracts';
 import { DispatchBoardSchema, DispatchRunDetailSchema } from '@cassidys/contracts';
@@ -12,6 +12,7 @@ import {
   OrderStore,
   DriverShiftStore,
   DispatchQueries,
+  DispatchStore,
   type Db,
 } from '@cassidys/database';
 import { systemIdGen } from '@cassidys/domain';
@@ -75,6 +76,20 @@ describe.skipIf(!base)('dispatch authorization, privacy and command recovery', (
     shiftId,
     expectedShiftVersion: 1,
     stops: ready.map((s) => ({ orderId: s.id, expectedRevision: s.revision })),
+  });
+  it('preserves a closed-day rollback as a nonretryable conflict', async () => {
+    const spy = vi
+      .spyOn(DispatchStore.prototype, 'execute')
+      .mockRejectedValueOnce(Object.assign(new Error('closed'), { code: 'PBD01' }));
+    try {
+      const response = await command(depart());
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({
+        error: { code: 'BUSINESS_DAY_CLOSED', retryable: false },
+      });
+    } finally {
+      spy.mockRestore();
+    }
   });
   const actor = () => ({ deviceId: staff.deviceId, employeeId: staff.owner.employeeId });
   async function seedOrder(

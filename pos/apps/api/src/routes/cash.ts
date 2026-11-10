@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { CashCommandSchema } from '@cassidys/contracts';
 import { CashStore, CashError } from '@cassidys/database';
 import { requireStaff } from '../auth';
-import { ApiError, parseWith } from '../errors';
+import { ApiError, parseWith, rethrowClosedBusinessDay } from '../errors';
 
 export const cashRoutes: FastifyPluginCallback = (app, _options, done) => {
   const store = () => {
@@ -14,6 +14,7 @@ export const cashRoutes: FastifyPluginCallback = (app, _options, done) => {
     try {
       return await work();
     } catch (error) {
+      rethrowClosedBusinessDay(error);
       if (error instanceof ApiError) throw error;
       if (error instanceof CashError)
         throw new ApiError(

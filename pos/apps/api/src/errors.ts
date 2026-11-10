@@ -1,5 +1,14 @@
 import type { ZodType } from 'zod';
 
+/** Preserve a known rollback refusal through routes that sanitize unknown database errors. */
+export function rethrowClosedBusinessDay(error: unknown): void {
+  if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'PBD01')
+    throw ApiError.conflict(
+      'BUSINESS_DAY_CLOSED',
+      'This business day is closed. New orders, payments and No sale must wait until the next business day.',
+    );
+}
+
 /**
  * Error format for every API response (BLUEPRINT §11.1):
  *   { error: { code, message, details?, path?, retryable, requestId } }
