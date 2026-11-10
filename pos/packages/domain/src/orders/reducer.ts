@@ -132,7 +132,9 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
       throw new OrderEventError('ORDER_CLOSED', 'This order has no recorded payment to undo');
     return { ...state, paymentStatus: event.capturedCents === 0 ? 'UNPAID' : 'PARTIALLY_PAID' };
   }
-  if (event.type === 'OrderCardRefunded') {
+  if (event.type === 'OrderTenderRefunded' && state.fulfillmentStatus !== 'COMPLETED')
+    throw new OrderEventError('ORDER_CLOSED', 'Only a completed sale can have a recorded refund');
+  if (event.type === 'OrderCardRefunded' || event.type === 'OrderTenderRefunded') {
     // M6-T09: money already captured goes back, in any fulfillment state (a cancelled or
     // completed order is where most refunds land). Never on an order with a balance open.
     if (

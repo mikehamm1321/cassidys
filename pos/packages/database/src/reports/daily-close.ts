@@ -177,6 +177,23 @@ export class DailyCloseStore {
         driver: false,
       });
     }
+    const recordedRefunds = await trx
+      .selectFrom('tender_refunds as r')
+      .innerJoin('journal_transactions as j', 'j.id', 'r.journal_id')
+      .select(['r.tender', 'r.amount_cents'])
+      .where('r.location_id', '=', locationId)
+      .where('j.business_date', '=', date)
+      .where('j.recorded_at', '<=', asOf)
+      .where('j.recorded_at', '<', end)
+      .execute();
+    for (const r of recordedRefunds)
+      receipts.push({
+        tender: r.tender === 'CASH' ? 'cash' : 'credit',
+        amountCents: -r.amount_cents,
+        returnedCents: r.amount_cents,
+        tipCents: 0,
+        driver: false,
+      });
     const refunds = await trx
       .selectFrom('card_refunds as r')
       .innerJoin('payments as p', 'p.id', 'r.payment_id')

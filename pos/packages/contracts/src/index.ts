@@ -22,6 +22,7 @@ export * from './tender';
 export * from './register';
 export * from './daily-close';
 export * from './tender-correction';
+export * from './tender-refund';
 export * from './business-day';
 export * from './confirmed-card';
 export * from './card-inbox';

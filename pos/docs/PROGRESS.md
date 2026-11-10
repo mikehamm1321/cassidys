@@ -5,7 +5,7 @@
 > Split tasks get sub-IDs on their own line (e.g. `M3-T04a`).
 
 ## Current state
-- **RESUME HERE (2026-11-10):** M6-T12c shipped **ff8dd7a**, full gate green; 20/20 mutations, 12/12 cashier browser scenarios. Sequential blueprint restoration shipped **648d24b** (Q-59); both requested tasks are complete. **Next build: M6-T06c recorded partial/complaint refunds**, then remaining M6 tasks in BLUEPRINT §17. Do not jump straight to M8 while earlier unblocked work remains.
+- **RESUME HERE (2026-11-10):** M6-T06c recorded partial/complaint refunds IN PROGRESS, starting from clean tracked checkpoint aca5107. T06c1 = contracts/domain/database/report foundation; T06c2 = manager-authorized HTTP/POS workflow and browser verification. T12c ff8dd7a and blueprint restoration 648d24b remain shipped. Continue remaining M6 in BLUEPRINT §17 after this task; do not jump to M8.
 - **Payment decision:** Echelon standalone terminals stay; hub records Cash/Credit. Stripe stays off (ADR-0014/Q-56). Online cards need Q-57 provider documents/test capability; hosting/spending Q-58. No card data, live keys, production use or spending authorized by roadmap restoration.
 - **Completed current chain:** M6-T06/T06b, T11 (**40fc468**), T12a (**6e84016**), T12b (**8a87740**), T12c (**ff8dd7a**). Daily close saves immutable totals and locks actual recorded-day changes. Per-staff tip breakdown remains explicit T12d; physical counted-register policy remains Q-40.
 - **Restored sequence:** finish M6; revisit remaining M0–M5/core extensions; M7; M8 foundations/provider dependencies and restored features; M9 planning/reporting gaps; M10 final hardening; M11 shadow/pilot/cutover. Blocked dependencies may be skipped for the next unblocked task; record why. M7-T12 retires XML only after successful cutover.
@@ -311,6 +311,11 @@
 - [-] M12-T06 — Commercial readiness assessment (licensing, support, onboarding) (not planned: one shop, scope review 2026-11-10)
 
 ## Session log
+
+### 2026-11-10 — M6-T06c recorded refunds started
+- T06c1 foundation implemented, not yet committed: 18 database refund regressions, 11/11 planted bugs caught. Independent review found null/projection/command-transaction and late-event companion guards; regression-tested and fixed. Mixed historical reader/recorded orders explicitly refused until M6-T07 combined lifecycle; ordinary completed Cash/Credit and externally paid deliveries work. Journal export and daily-close refund-day totals included; full gate/review before ship. No API/UI or dev migration yet.
+- Plan: append-only partial/full refund of a completed recorded Cash/Credit payment, with amount, reason, actor, exact replay and remaining refundable cents. Preserve the original sale/fulfillment and capture; a refund changes payment status, journal/report and refund history, never kitchen production. Use effective tender after corrections; exclude driver cash and disabled reader/provider refunds. Same-day closed business date refuses new money writes; later refunds appear on their actual journal day.
+- Split implementation into c1 contracts/domain/database/report tests and c2 HTTP/POS manager workflow. No processor calls, no card data, no real money or new business/tax policy. Tests first, transaction/trigger tamper and concurrent/refund bounds tests, independent review, mutation evidence, full gate and browser verification before marking complete. Existing approvals cover local recorded refunds.
 
 ### 2026-11-10 — Sequential blueprint restored (owner Q-59)
 - Shipped **648d24b**, three explicit documentation paths, hook green, no push. Final independent recheck approved the corrected M10-T10 acceptance. This checkpoint records the stopping point; no implementation beyond the owner's two requested tasks started.

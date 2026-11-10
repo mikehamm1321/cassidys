@@ -38,6 +38,7 @@ export const LedgerSourceSchema = z.enum([
   /** M6-T06b: a recorded payment taken back in full (wrong button, not paid, money returned). */
   'TENDER_REVERSED',
   'TENDER_CORRECTED',
+  'TENDER_REFUNDED',
 ]);
 /** Internal hub contract, never accepted as arbitrary postings from a client. */
 export const LedgerPostSchema = z

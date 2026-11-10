@@ -4,6 +4,7 @@ import { MenuIdSchema } from './menu';
 import { QuoteResultSchema, type QuoteOk } from './quote';
 import { CustomerAddressSchema, CustomerFlagSchema, CustomerPhoneSchema } from './customer';
 import { DeliveryResolutionSchema } from './delivery';
+import { OrderTenderRefundedSchema } from './tender-refund';
 import { OrderTenderCorrectedSchema } from './tender-correction';
 
 /**
@@ -341,6 +342,7 @@ export const OrderEventBodySchema = z.discriminatedUnion('type', [
   OrderExternalCardRecordedSchema,
   OrderPaymentReversedSchema,
   OrderTenderCorrectedSchema,
+  OrderTenderRefundedSchema,
   OrderCardRefundedSchema,
   ...OrderEditEventSchema.options,
   ...OrderLifecycleEventSchema.options,

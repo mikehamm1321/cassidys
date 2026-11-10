@@ -128,10 +128,26 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
   totals, refunds, recorded register movement and No sale counts. Completed counter receipts
   can be corrected Cash↔Credit in full with a reason; the original receipt and paid/completed
   state remain intact, with an append-only transfer and history. No drawer kick or processor
-  call. See [DAILY_CLOSE.md](DAILY_CLOSE.md). Final close/day locking remains T12c.
-- **Not built yet:** refunds that leave the order sold (a complaint refund, a part refund:
-  M6-T06c), a starting float and a counted close (only if the owner asks, Q-40),
-  final daily close/day locking (M6-T12c), card tips on recorded payments (Q-10), a printed settlement.
+  call. See [DAILY_CLOSE.md](DAILY_CLOSE.md). Final close/day locking shipped in T12c.
+- **Recorded refund foundation (M6-T06c1):** a manager-authorized internal store records
+  some or all of a completed recorded payment returned to its effective Cash/Credit tender.
+  It preserves the original sale, tax, fulfillment and capture; appends a `tender_refunds`
+  fact, `REFUND_TENDER` command, `TENDER_REFUNDED` balanced journal, `OrderTenderRefunded`
+  revision, audit and outbox in one transaction. Remaining refundable cents are bounded
+  under the order lock. Exact key/content replay returns the original receipt after restart
+  or daily close; a different request with that key is refused. Corrections determine the
+  effective tender; a partially refunded receipt can no longer be reclassified or undone.
+  The database verifies companions, same-transaction identity, unchanged sale and live order
+  projection. The kitchen ignores this money event. Daily close and bookkeeper export count
+  returns on the journal day, preserving closed reports and the original sale/tax (Q-21).
+  No new refund is allowed on a closed current business day; later-day returns are allowed.
+  Driver cash and orders containing legacy reader captures are explicitly refused here:
+  their refund/settlement lifecycles must be handled in the reviewed combined flow when
+  extending split payments (M6-T07). Completed externally paid deliveries are supported;
+  no driver account moves. No card data or provider calls. HTTP/POS, durable client recovery,
+  manager PIN approval and drawer requests are T06c2, not claimed by this foundation.
+- **Not built yet:** the recorded refund operator workflow (M6-T06c2), a starting float and a counted close (only if the owner asks, Q-40),
+  card tips on recorded payments (Q-10), a printed settlement.
 
 ## Source of truth and states
 

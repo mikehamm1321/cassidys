@@ -92,13 +92,14 @@ export class JournalExportStore {
         environment: 'TEST' | 'LIVE' | null;
       }>`
         SELECT j.id AS "transactionId", j.source_type AS source, a.kind, p.delta_cents AS cents,
-               COALESCE(pay.order_id, r.order_id) AS "orderId",
+               COALESCE(pay.order_id, r.order_id, tr.order_id) AS "orderId",
                COALESCE(pay.provider_environment, rp.provider_environment) AS environment
         FROM journal_transactions j
         JOIN journal_postings p ON p.transaction_id = j.id
         JOIN money_accounts a ON a.id = p.account_id
         LEFT JOIN payments pay ON pay.journal_id = j.id
         LEFT JOIN card_refunds r ON r.journal_id = j.id
+        LEFT JOIN tender_refunds tr ON tr.journal_id = j.id
         LEFT JOIN payments rp ON rp.id = r.payment_id
         WHERE j.location_id = ${locationId} AND j.business_date = ${date}::date
         ORDER BY j.id, p.position`.execute(this.db)
@@ -118,7 +119,7 @@ export class JournalExportStore {
         // Clearing is credited when an order is paid: the amount paid is minus the delta.
         // A card refund debits it (M6-T09): what the shop keeps goes down by the refund.
         paidToday.set(p.orderId, (paidToday.get(p.orderId) ?? 0) - p.cents);
-        if (p.source === 'CARD_REFUNDED')
+        if (p.source === 'CARD_REFUNDED' || p.source === 'TENDER_REFUNDED')
           refundedToday.set(p.orderId, (refundedToday.get(p.orderId) ?? 0) + p.cents);
         continue;
       }
@@ -208,6 +209,9 @@ export class JournalExportStore {
           UNION ALL
           SELECT order_id, journal_id, true AS refund FROM card_refunds
             WHERE location_id = ${locationId} AND order_id IN (${sql.join(ids)}) AND journal_id IS NOT NULL
+          UNION ALL
+          SELECT order_id, journal_id, true AS refund FROM tender_refunds
+            WHERE location_id = ${locationId} AND order_id IN (${sql.join(ids)})
         ) src
         JOIN journal_transactions j ON j.id = src.journal_id
         JOIN journal_postings p ON p.transaction_id = j.id
