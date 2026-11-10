@@ -320,6 +320,23 @@ describe('card payment sheet (M6-T05b)', () => {
     renderSheet();
     expect(await screen.findByText(/Do not charge the card again/)).toBeTruthy();
   });
+
+  it('says the reader is busy with another payment and lets the cashier cancel to take cash (M6-T10b)', async () => {
+    const queued = status({ phase: 'READER_BUSY', presentations: 0, readerHeld: false });
+    hub
+      .on('GET', LOOKUP, none)
+      .on('POST', START, { status: 201, body: queued })
+      .on('GET', POLL, ok(queued))
+      .install();
+    renderSheet();
+    expect(
+      await screen.findByText(
+        'The card reader is busy with another payment. This one starts when the reader is free. To take cash instead, cancel the card payment.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel payment' })).toBeTruthy();
+    expect(screen.queryByText(TAKE_CASH)).toBeNull();
+  });
 });
 
 describe('late card status replies (M6-T05b)', () => {

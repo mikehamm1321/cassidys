@@ -141,19 +141,30 @@ export class OutboxWorker {
     await this.current;
   }
 
-  /** Nudge an idle loop to poll now (e.g. right after enqueueing in-process). */
+  /**
+   * Nudge the loop to poll now (e.g. right after enqueueing in-process). A nudge that
+   * arrives while a poll is already running is remembered: that poll may have looked before
+   * the new event was saved, so the loop polls once more instead of sleeping.
+   */
   poke(): void {
+    this.nudged = true;
     this.wake?.();
   }
+  private nudged = false;
 
   /** Read through a method so TypeScript does not narrow `running` across awaits. */
   private stopRequested(): boolean {
     return !this.running;
   }
+  private wasNudged(): boolean {
+    return this.nudged;
+  }
 
   private async loop(): Promise<void> {
     while (!this.stopRequested()) {
       let processed = 0;
+      // Anything saved before this point is seen by the poll that starts now.
+      this.nudged = false;
       try {
         processed = await this.runOnce();
       } catch (error) {
@@ -161,7 +172,7 @@ export class OutboxWorker {
         console.error('[outbox] poll failed:', error);
       }
       if (this.stopRequested()) break;
-      if (processed === 0) {
+      if (processed === 0 && !this.wasNudged()) {
         await new Promise<void>((resolve) => {
           const timer = setTimeout(() => {
             this.wake = undefined;

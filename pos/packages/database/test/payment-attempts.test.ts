@@ -440,10 +440,16 @@ describe.skipIf(!base)('durable payment reservations', () => {
     await recovery.acquireReader(location, f.intent.attemptId);
     await recovery.requestCancel(location, f.intent.attemptId, f.context);
     let captured = false;
-    const keys: string[] = [];
+    const sent: { kind: string; key: string }[] = [];
     const provider: PaymentOperationTransport = {
       execute: vi.fn<PaymentOperationTransport['execute']>((command) => {
-        keys.push(command.key);
+        sent.push({ kind: command.kind, key: command.key });
+        // M6-T10b: after a failed reader cancel the hub asks Stripe to cancel the intent
+        // anyway (the payment never waits on the reader). Stripe refuses: it is captured.
+        if (command.kind === 'CANCEL_INTENT') {
+          if (!captured) throw new Error('Cancelled an intent no card had paid');
+          throw new Error('A captured intent cannot be cancelled');
+        }
         if (command.kind !== 'CANCEL_READER') throw new Error('Unexpected mutation');
         if (!captured) {
           captured = true;
@@ -485,8 +491,14 @@ describe.skipIf(!base)('durable payment reservations', () => {
       state: 'CAPTURED',
       readerReleased: true,
     });
-    expect(keys).toHaveLength(2);
-    expect(keys[0]).toBe(keys[1]);
+    // The reader cancel was sent twice under one key; the refused intent cancel once.
+    const readerCancels = sent.filter((s) => s.kind === 'CANCEL_READER');
+    expect(readerCancels).toHaveLength(2);
+    expect(readerCancels[0]?.key).toBe(readerCancels[1]?.key);
+    expect(sent.filter((s) => s.kind !== 'CANCEL_READER').map((s) => s.kind)).toEqual([
+      'CANCEL_INTENT',
+    ]);
+    expect((await attempts.get(location, f.intent.attemptId))?.state).toBe('CAPTURED');
   });
   it.each(['CAPTURE', 'CANCEL_INTENT'] as const)(
     'recovers a completed %s receipt after a crash before observation without polling again',

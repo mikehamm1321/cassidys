@@ -545,6 +545,15 @@ export interface Database {
     acquired_at: Timestamp;
     release_observation_id: string | null;
   };
+  /** M6-T10b: a manager released this attempt's reader on a fresh idle reading. */
+  checkout_reader_releases: {
+    attempt_id: string;
+    location_id: string;
+    observation_id: string;
+    released_by: string;
+    device_id: string;
+    recorded_at: Timestamp;
+  };
   checkout_cancel_requests: {
     attempt_id: string;
     location_id: string;
@@ -564,7 +573,7 @@ export interface Database {
   };
   payment_operation_blocks: {
     operation_id: string;
-    reason: 'EXPIRED' | 'CLOCK_REGRESSION';
+    reason: 'EXPIRED' | 'CLOCK_REGRESSION' | 'MANAGER_STOPPED';
     recorded_at: Timestamp;
   };
   payment_operations: {

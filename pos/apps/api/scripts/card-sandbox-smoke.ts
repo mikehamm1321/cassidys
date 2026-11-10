@@ -11,7 +11,12 @@
  *      → reservation released → reader released;
  *   C. MANUAL capture: the card authorizes, the hub's own CAPTURE operation books it;
  *   D. (M6-T09) refund A's payment: part, then the rest, each booked once from Stripe's
- *      confirmation; a third refund is refused before Stripe is asked.
+ *      confirmation; a third refund is refused before Stripe is asked;
+ *   E. (M6-T10b) staff cancel while the reader does not answer its own cancel (that one
+ *      request is failed locally, never sent): the intent is cancelled at Stripe at once,
+ *      the reader stays held, a second payment waits and cancels at once, and the hub's
+ *      next reader cancel (after its one-minute lease) clears and releases the reader.
+ *      Records what the reader shows in between.
  *
  * Guards: refuses without --confirm-sandbox; restricted TEST keys only (config and
  * client both refuse live/secret keys); requires TEST_DATABASE_URL and writes only to
@@ -28,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import type { OrderSnapshot, ProviderBinding } from '@cassidys/contracts';
 import { createDb, MenuStore, OrderStore, resetAndMigrate, type Db } from '@cassidys/database';
 import { systemClock, systemIdGen } from '@cassidys/domain';
+import { StripeSandboxTransport, type PaymentOperationTransport } from '@cassidys/payments';
 import { presentSandboxTestCard } from '@cassidys/payments/sandbox';
 import { ensureTestDatabase, placeholderMenuInput } from '@cassidys/testing';
 import { loadConfig } from '../src/config';
@@ -215,6 +221,24 @@ async function main() {
     const menuId = (await menus.publish(locationId)).id;
     const cards = cardPayments(config, db, systemClock, systemIdGen);
     if (cards === undefined) fail('card payments did not configure');
+    // Scenario E: the same hub wiring, but the reader's own cancel can be made to fail
+    // before it is sent (as when the reader is unreachable). Everything else is real.
+    const trouble = { readerCancel: false };
+    let real: StripeSandboxTransport | undefined;
+    const flaky = cardPayments(config, db, systemClock, systemIdGen, (k, b, c) => {
+      const inner = new StripeSandboxTransport(k, b, c);
+      real = inner;
+      const wrapped: PaymentOperationTransport = {
+        execute: (command, validity) =>
+          trouble.readerCancel && command.kind === 'CANCEL_READER'
+            ? Promise.reject(new Error('OUTCOME_UNKNOWN'))
+            : inner.execute(command, validity),
+        observeIntent: (command) => inner.observeIntent(command),
+        observeReader: (command) => inner.observeReader(command),
+      };
+      return wrapped;
+    });
+    if (flaky === undefined) fail('card payments did not configure');
     const binding: ProviderBinding = cards.binding;
     evidence['binding'] = binding;
     evidence['adapterVersion'] = cards.adapterVersion;
@@ -431,7 +455,51 @@ async function main() {
       },
     );
 
-    const passed = captured && cancelled && manual && refunded;
+    const stuck = await scenario(
+      'E cancel while the reader does not answer its cancel',
+      async () => {
+        const { attemptId, first } = await reserve(4567);
+        const waiting = await until(cards, locationId, attemptId, 'WAITING', 20_000);
+        if (waiting.step.state !== 'WAITING')
+          return { passed: false, first: first.state, states: waiting.states };
+        const context = () => ({ key: systemIdGen.next(), actor, canCollect: true });
+        trouble.readerCancel = true;
+        const cancel = await flaky.gateway.cancel(locationId, attemptId, context());
+        const after = await flaky.gateway.status(locationId, attemptId);
+        // What the reader shows once its intent is cancelled and nothing cleared it.
+        const health = await real?.readerHealth().catch(() => null);
+        // A second payment waits for the reader, asks Stripe nothing, and cancels at once.
+        const queued = await reserve(111);
+        const queuedCancel = await cards.gateway.cancel(locationId, queued.attemptId, context());
+        // The reader answers again: the hub's next try (after the lease) releases it.
+        trouble.readerCancel = false;
+        let released = false;
+        const deadline = Date.now() + 100_000;
+        while (!released && Date.now() < deadline) {
+          await sleep(5_000);
+          released = (await cards.gateway.advance(locationId, attemptId)).readerReleased === true;
+        }
+        return {
+          passed:
+            cancel.state === 'CANCELLED' &&
+            after.state === 'CANCELLED' &&
+            after.readerHeld &&
+            after.exception === null &&
+            queued.first.state === 'READER_BUSY' &&
+            queuedCancel.state === 'CANCELLED' &&
+            released,
+          cancel: cancel.state,
+          readerAfterIntentCancel: health ?? null,
+          queued: queued.first.state,
+          queuedCancel: queuedCancel.state,
+          readerReleased: released,
+          operations: await operations(attemptId),
+          queuedOperations: await operations(queued.attemptId),
+        };
+      },
+    );
+
+    const passed = captured && cancelled && manual && refunded && stuck;
     evidence['finishedAt'] = new Date().toISOString();
     evidence['passed'] = passed;
     // Repository-root logs/ (ignored), whatever directory pnpm runs the script from.

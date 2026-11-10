@@ -27,6 +27,7 @@ without a tap.
 - **Pay by card** / **Send & pay by card**: the customer taps the reader. Follow the screen.
   If it says **do not take cash**, don't: ask a manager.
 - **Declined**: another card and **Present again**, or **Cancel payment** and take cash.
+- **Reader busy with another payment**: wait, or **Cancel payment** and take cash.
 - The red **Internet offline: cards unavailable, cash only** banner: cash only.
 
 **The lights at the top**
@@ -72,7 +73,10 @@ without a tap.
 - **Printer problems**: tap the Printer light → Print manager. Uncertain ticket: look at the
   paper, then **It printed**, **Reprint with reason** or **Not needed** (printer-failure.md).
 - **Card problems**: tap the Reader light → **Card payments** lists what needs you
-  (card-payment-exceptions.md).
+  (card-payment-exceptions.md). **Check with Stripe** asks the card company and records the
+  answer; **Cancel payment** cancels one that is stuck; **Release reader** frees a reader that
+  shows no payment but keeps new payments waiting (it may ask you to press again after a
+  time it shows).
 - **Refund a card**: open the order → **Refund card** → the payment, All or Part of it, the
   reason → **Refund**. Your PIN approves a cashier's refund. "Sending" or "processing" finishes
   by itself: do not give cash and do not refund again.

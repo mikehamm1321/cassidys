@@ -143,6 +143,27 @@ export const cardRefundRoutes: FastifyPluginCallback = (app, _options, done) => 
     },
   );
 
+  // M6-T10b, managers: take this refund's next step now instead of waiting for the
+  // background pass (send it under its saved key, read it at Stripe, or record a Stripe
+  // answer the books do not show yet). The same saved command: it cannot refund twice.
+  app.post(
+    '/card-refunds/:id/reconcile',
+    { config: { auth: { permission: 'PAYMENT_REVIEW' }, idempotency } },
+    (request) => {
+      const { id } = parseWith(ParamsSchema, request.params, 'params');
+      return safe(async (): Promise<CardRefundStatus> => {
+        const refunds = cards().refunds;
+        if ((await refunds.status(app.locationId, id)) === null)
+          throw new ApiError(404, 'REFUND_NOT_FOUND', MESSAGES.NOT_FOUND);
+        await refunds.advance(app.locationId, id);
+        app.refundRecovery?.reset(id);
+        const status = await refunds.status(app.locationId, id);
+        if (status === null) throw new ApiError(404, 'REFUND_NOT_FOUND', MESSAGES.NOT_FOUND);
+        return status;
+      });
+    },
+  );
+
   // Managers: refunds still waiting on Stripe, and those that failed in the last day.
   app.get('/card-refund-attention', { config: { auth: { permission: 'PAYMENT_REVIEW' } } }, () =>
     safe(async () => ({ refunds: await cards().refunds.attention(app.locationId) })),

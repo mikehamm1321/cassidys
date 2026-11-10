@@ -35,6 +35,8 @@ export interface CardPaymentSheetProps {
 
 const PHASE_TEXT: Readonly<Record<CheckoutStatus['phase'], string>> = {
   CREATING: 'Starting the card reader…',
+  READER_BUSY:
+    'The card reader is busy with another payment. This one starts when the reader is free. To take cash instead, cancel the card payment.',
   PRESENTING: 'Sending the amount to the card reader…',
   WAITING: 'Ask the customer to tap, insert or swipe their card on the reader.',
   IDLE: 'The reader finished. Checking the payment with the hub…',

@@ -376,13 +376,103 @@ status (paid, partly paid, comped, refunded, partly refunded, disputed).
 M6-T10a gives managers a read-only list of card payments that are open or need
 attention: `GET /v1/card-attention` (new permission PAYMENT_REVIEW, manager and owner,
 migration 0823), opened from the header Reader light. It lists attempts with an
-exception (blocked for reconciliation, conflicting receipts or a capture not applied,
-in any state), then attempts background recovery still follows. Reasons: EXCEPTION,
+exception (blocked for reconciliation, conflicting receipts or a capture not applied;
+since M6-T10b only while the payment is open), then attempts background recovery still follows. Reasons: EXCEPTION,
 READER_HELD (finished more than 60 s ago, reader still held), WAITING_LONG (open over 3 minutes),
 OPEN. At most 50, most urgent first; an attempt the hub cannot read is counted and
-logged, never hiding the others. Nothing on this screen changes a payment; resolution
-tools (reconcile, release) come with the rest of M6-T10. Until a manager can mark an
-exception reconciled (T10b), exceptions stay listed, newest first.
+logged, never hiding the others.
+
+M6-T10b adds the manager's tools for a stuck card payment (PAYMENT_REVIEW; migration
+2026110911). All of them make the hub look and act on what it finds; nothing is ever marked
+paid or cancelled by hand. Two rules sit under them: **the payment never waits on the
+reader**, and **the reader is released only on proof**.
+
+- **A cancel always finishes when nothing was presented.** The reader is claimed only once
+  an intent exists (after CREATE). When staff cancel a payment for which no presentation was
+  ever prepared and which does not hold the reader: with no intent reference the reservation
+  is released at once, with no Stripe call (the internet may be down; an intent Stripe may
+  have made from a lost first request is never presented, because nothing is sent for a
+  cancelled attempt); with a reference the intent is read and cancelled at Stripe without
+  touching the reader, also while another payment holds it. A database trigger allows a
+  cancelled attempt without a reference only on a saved cancel request and with no operation
+  other than CREATE.
+- **A payment behind a busy reader waits and says so.** While another attempt holds the
+  reader, an attempt without an intent asks Stripe for nothing and answers READER_BUSY
+  (status phase `READER_BUSY`: "The card reader is busy with another payment"). It starts by
+  itself when the reader is free, or the cashier cancels it at once.
+- **A cancel never waits on the reader.** The reader's action is cancelled first
+  (CANCEL_READER), then the intent (CANCEL_INTENT). When the reader cancel fails in this
+  pass, or can never be confirmed (stopped, its 23-hour window closed, its answers
+  conflict), the intent is cancelled anyway. Stripe decides that alone and refuses once a
+  card was approved, so nobody is charged for a cancelled payment and the order can take
+  cash at once. A pass that finds another pass sending the reader cancel waits for it. The
+  reader stays held by the cancelled attempt; the background pass sends the reader cancel
+  again every minute (same key) and releases the reader as soon as it is answered idle.
+  Checked in the Stripe TEST sandbox (smoke scenario E): after its intent is cancelled the
+  reader still shows the prompt until its own action is cancelled.
+  One bounded wait: a presentation that was sent and never answered may still reach the
+  reader. Unless the reader already shows the prompt, the cancel waits for that
+  presentation's lease (a minute at most) before it clears the reader, so a late prompt
+  cannot appear after the only reader cancel was spent.
+- **A cancel is never followed by a card prompt.** `advance` asks for the cancel request
+  again after CREATE and after the reader is claimed, and the database refuses to prepare a
+  presentation, or to send one already prepared, once a cancel request exists (all three
+  lock the attempt row).
+- **Conflicting receipts no longer stop a requested cancel.** Stripe refuses to cancel a
+  captured intent and a capture read on the way is booked, so cancelling stays safe.
+- **What counts as an exception.** `exception` is about the payment and only while it is
+  open (RESERVED): a blocked or conflicting operation other than the reader cancel, or a
+  capture not applied. A finished payment is settled and never an exception; trouble with
+  the reader cancel only keeps the reader held (`readerHeld`, list reason READER_HELD after
+  60 s). `GET /v1/card-attention` therefore lists open payments and finished ones that still
+  hold a reader, and nothing stays on it for good.
+- **Check with Stripe** (`POST /v1/card-checkouts/:id/reconcile`): a fresh read of the
+  intent, saved as an observation even when receipts conflict (ordinary recovery stops there
+  before reading), then the ordinary recovery step, which books a capture or releases a
+  cancellation from that saved reading. Answers what Stripe said (or that it did not answer)
+  and the payment as it stands. Audited (CARD_PAYMENT_CHECKED: who, what Stripe said, what
+  the hub did).
+- **Release reader** (`POST /v1/card-checkouts/:id/release-reader`): Stripe is read and the
+  ordinary step runs first (it usually releases the reader by itself). Otherwise, on a fresh
+  reader reading taken now, the claim is released when the payment is final (finished here,
+  or a saved CAPTURED or CANCELLED reading), the reader reads idle, and any unconfirmed
+  reader cancel was stopped and is at least ten minutes past its last send's lease (it
+  cannot still land on the next customer's card). The first call that finds the reader idle
+  stops that cancel for good (block reason MANAGER_STOPPED, reader cancels only; audited
+  CARD_READER_CANCEL_STOPPED) and answers CANCEL_IN_FLIGHT with `retryAt`; without the stop
+  the background pass would send it again every minute and the ten minutes would never
+  pass. The trigger on the claim enforces the same rules and requires a manager release row
+  (`checkout_reader_releases`: who, which reading, when; the reading at most a minute older
+  than the row) for the relaxed cases; the release is audited (CARD_READER_RELEASED, with
+  the request id). Refusals say why: PAYMENT_OPEN, READER_NOT_IDLE, CANCEL_IN_FLIGHT,
+  PROVIDER_UNREACHABLE, CONFIGURATION_REQUIRED.
+- **Nothing is sent to a released reader.** The send trigger refuses a presentation or a
+  reader cancel for an attempt whose claim was released.
+- **Background pace.** A finished payment that still holds its reader is looked at every
+  8 s at most, not every pass (each look reads the reader at Stripe and saves the reading);
+  a manager's action looks at once.
+- **The manager's screen** offers Release reader for a payment that is finished, or that
+  has a capture on file (phase CAPTURED) whatever else is wrong with it; never for an open
+  one.
+- **The adapter and a busy reader.** While the reader shows another payment's action the
+  Stripe adapter refuses CREATE, PROCESS and CANCEL_READER. Cancelling or capturing this
+  payment's own intent does not involve the reader and goes through.
+- **Check a refund now** (`POST /v1/card-refunds/:id/reconcile`): the refund's next step at
+  once, on its saved command and key.
+- A capture Stripe made that the books refuse (CAPTURE_NOT_APPLIED) has no hub-side remedy
+  yet beyond releasing its reader: refund it in the Stripe Dashboard and tell the owner. No
+  path to it is known (reservations hold the balance and the order open).
+- Known limits, to close with M6-T10e and to check on the real reader before go-live
+  (GO_LIVE_CHECKLIST section 5):
+  - The hub has one reader cancel per payment (one idempotency key). When the reader still
+    shows a cancelled payment's prompt and that cancel was already answered, or none exists
+    (the intent was cancelled outside the hub), the hub cannot clear the reader itself: the
+    prompt goes when a card is tapped on it (refused, not charged), someone cancels on the
+    reader, or the reader restarts; the hub then releases it by itself.
+  - Stripe answers a repeated idempotency key with its first result, errors included, for
+    24 hours. A reader cancel Stripe once answered with an error may therefore never succeed
+    on a re-send; the manager's Release reader (stop, then about eleven minutes) is the way
+    out. M6-T10e: a manager's "Clear reader", a fresh reader cancel with a new key.
 
 Polling timestamp limit: retrieved PaymentIntent/Charge `created` is object creation,
 not a capture timestamp. Future gateway normalization must persist and reuse the

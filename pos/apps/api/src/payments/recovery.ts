@@ -10,7 +10,8 @@
  *
  * Attempts that wait on a person (declined, exception, configuration) back off per
  * attempt, doubling up to `maxBackoffMs` (60 s); transient ones (unknown outcome, a busy
- * reader) back off at most `transientMaxMs` (8 s) so a live checkout books quickly once
+ * reader, a finished payment whose reader is not released yet) back off at most
+ * `transientMaxMs` (8 s) so a live checkout books quickly once
  * the network or reader is back. `reset(id)` puts an attempt back on the fast path after
  * a staff action. Pending attempts are walked a page at a time with a cursor that wraps,
  * so attempts that never record an observation cannot crowd newer checkouts out. One pass at a time (single flight). An
@@ -21,7 +22,7 @@
 export interface CheckoutRecoveryTarget {
   /** Up to `limit` attempt ids after `after` (ascending), or from the start without it. */
   pending(limit: number, after?: string): Promise<string[]>;
-  advance(attemptId: string): Promise<{ state: string }>;
+  advance(attemptId: string): Promise<{ state: string; readerReleased?: boolean }>;
 }
 
 export interface CheckoutRecoveryOptions {
@@ -47,6 +48,8 @@ export interface CheckoutRecoveryOptions {
 
 /** States that change only when someone acts (or after reconciliation), not by polling. */
 const QUIET_STATES = new Set(['DECLINED', 'EXCEPTION', 'CONFIGURATION_REQUIRED']);
+/** A payment that is over; only its reader may still be held. */
+const FINISHED_STATES = new Set(['CAPTURED', 'CANCELLED']);
 /** States that usually clear on their own soon (network back, reader released). */
 const TRANSIENT_STATES = new Set(['READER_BUSY', 'UNKNOWN']);
 
@@ -98,9 +101,13 @@ export class CheckoutRecoveryScheduler {
         const step = await this.options.target.advance(id);
         advanced += 1;
         this.options.onAdvanced?.(id, step.state);
+        // A finished payment that still holds its reader (M6-T10b: it may for a long time
+        // when the reader is off) is looked at like a transient outcome, not every pass:
+        // each look reads the reader at Stripe and saves the reading.
+        const held = step.readerReleased === false && FINISHED_STATES.has(step.state);
         const cap = this.quietStates.has(step.state)
           ? this.maxBackoffMs
-          : this.transientStates.has(step.state)
+          : held || this.transientStates.has(step.state)
             ? this.transientMaxMs
             : 0;
         if (cap > 0) {

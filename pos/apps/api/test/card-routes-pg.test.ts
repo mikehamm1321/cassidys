@@ -2,7 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
   CardAttentionSchema,
+  CardCheckResultSchema,
   CardReaderStatusSchema,
+  ReaderReleaseResultSchema,
   type CheckoutStatus,
   type OrderSnapshot,
   type PaymentOperationResult,
@@ -26,7 +28,13 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
-import { loginWithPin, seedStaff, staffHeaders, type StaffFixture } from './helpers/staff';
+import {
+  loginWithPin,
+  refreshLogins,
+  seedStaff,
+  staffHeaders,
+  type StaffFixture,
+} from './helpers/staff';
 
 /**
  * M6-T05a: card checkout over HTTP. The terminal sends only the order, the revision it
@@ -52,6 +60,10 @@ function reader() {
   let action: 'IDLE' | 'WAITING' = 'IDLE';
   let failure: 'DECLINED' | null = null;
   const replies = new Map<string, PaymentOperationResult>();
+  const knobs = {
+    /** The reader's own cancel never gets an answer (the reader dropped offline). */
+    failReaderCancel: false,
+  };
   const intentOf = (ref: string): PaymentOperationResult => {
     const i = intents.get(ref);
     if (!i) throw new Error('unknown intent');
@@ -89,6 +101,7 @@ function reader() {
         failure = null;
         result = readerOf(ref);
       } else if (command.kind === 'CANCEL_READER') {
+        if (knobs.failReaderCancel) return Promise.reject(new Error('reader unreachable'));
         if (current === ref) action = 'IDLE';
         result = { kind: 'READER', reference: ref, action: 'IDLE', failure: null };
       } else if (command.kind === 'CANCEL_INTENT') {
@@ -105,6 +118,11 @@ function reader() {
   };
   return {
     transport,
+    knobs,
+    /** The prompt left the reader by itself (it timed out, or the reader restarted). */
+    clear() {
+      action = 'IDLE';
+    },
     tap(outcome: 'approve' | 'decline') {
       if (current === null || action !== 'WAITING') throw new Error('nothing waiting');
       action = 'IDLE';
@@ -466,6 +484,164 @@ describe.skipIf(!base)('card checkout routes (M6-T05a)', () => {
       (await get('/v1/card-attention', staff.manager.headers)).json(),
     );
     expect(after.items.find((i) => i.status.attemptId === attemptId)).toBeUndefined();
+  });
+
+  it('managers check a payment with Stripe and release a reader; cashiers cannot (M6-T10b)', async () => {
+    const orderId = await order(1875);
+    const attemptId = systemIdGen.next();
+    expect(
+      (await post('/v1/card-checkouts', { attemptId, orderId, expectedRevision: 1 })).statusCode,
+    ).toBe(201);
+    for (const path of ['reconcile', 'release-reader']) {
+      const refused = await post(`/v1/card-checkouts/${attemptId}/${path}`, {});
+      expect(refused.statusCode, path).toBe(403);
+      const missing = await post(
+        `/v1/card-checkouts/${systemIdGen.next()}/${path}`,
+        {},
+        staff.manager.headers,
+      );
+      expect(missing.statusCode, path).toBe(404);
+    }
+    // Waiting for the card: Stripe says pending, nothing changes, the reader stays held.
+    const waiting = await post(
+      `/v1/card-checkouts/${attemptId}/reconcile`,
+      {},
+      staff.manager.headers,
+    );
+    expect(waiting.statusCode).toBe(200);
+    expect(CardCheckResultSchema.parse(waiting.json())).toMatchObject({
+      provider: 'PENDING',
+      status: { phase: 'WAITING', state: 'RESERVED' },
+    });
+    const held = await post(
+      `/v1/card-checkouts/${attemptId}/release-reader`,
+      {},
+      staff.manager.headers,
+    );
+    expect(ReaderReleaseResultSchema.parse(held.json())).toMatchObject({
+      released: false,
+      reason: 'PAYMENT_OPEN',
+      status: { readerHeld: true },
+    });
+    // The customer taps; the manager's check books it without waiting for the next pass.
+    sim.tap('approve');
+    const paid = await post(`/v1/card-checkouts/${attemptId}/reconcile`, {}, staff.manager.headers);
+    expect(CardCheckResultSchema.parse(paid.json())).toMatchObject({
+      provider: 'CAPTURED',
+      status: { phase: 'CAPTURED', state: 'CAPTURED', readerHeld: false },
+    });
+    // Each check is on record: who asked, what Stripe said, what the hub did with it.
+    const checks = await db
+      .selectFrom('audit_logs')
+      .select(['actor_employee_id', 'details', 'request_id'])
+      .where('target_id', '=', attemptId)
+      .where('action', '=', 'CARD_PAYMENT_CHECKED')
+      .orderBy('occurred_at')
+      .execute();
+    expect(checks.map((c) => c.details)).toEqual([
+      { provider: 'PENDING', before: 'RESERVED', result: 'WAITING' },
+      { provider: 'CAPTURED', before: 'RESERVED', result: 'CAPTURED' },
+    ]);
+    expect(checks.every((c) => c.actor_employee_id === staff.manager.employeeId)).toBe(true);
+    expect(checks.every((c) => typeof c.request_id === 'string' && c.request_id !== '')).toBe(true);
+    const row = await db
+      .selectFrom('orders')
+      .select('payment_status')
+      .where('id', '=', orderId)
+      .executeTakeFirstOrThrow();
+    expect(row.payment_status).toBe('PAID');
+    const free = await post(
+      `/v1/card-checkouts/${attemptId}/release-reader`,
+      {},
+      staff.manager.headers,
+    );
+    expect(ReaderReleaseResultSchema.parse(free.json())).toMatchObject({
+      released: true,
+      reason: 'NOT_HELD',
+    });
+  });
+
+  it('a manager frees a reader whose cancel never got an answer: stopped, told when, released, on record (M6-T10b)', async () => {
+    const orderId = await order(990);
+    const attemptId = systemIdGen.next();
+    await post('/v1/card-checkouts', { attemptId, orderId, expectedRevision: 1 });
+    // The cashier cancels, but the reader does not answer its own cancel.
+    sim.knobs.failReaderCancel = true;
+    try {
+      const cancelled = await post(`/v1/card-checkouts/${attemptId}/cancel`, {});
+      // The payment itself is settled at once: nothing charged, no exception, cash is fine.
+      expect(cancelled.json<CheckoutStatus>()).toMatchObject({
+        state: 'CANCELLED',
+        phase: 'CANCELLED',
+        readerHeld: true,
+        exception: null,
+      });
+      // A second card payment waits for the reader and says so.
+      const waitingOrder = await order(410);
+      const waitingId = systemIdGen.next();
+      const queued = await post('/v1/card-checkouts', {
+        attemptId: waitingId,
+        orderId: waitingOrder,
+        expectedRevision: 1,
+      });
+      expect(queued.json<CheckoutStatus>()).toMatchObject({
+        phase: 'READER_BUSY',
+        readerHeld: false,
+        canCancel: true,
+      });
+      const url = `/v1/card-checkouts/${attemptId}/release-reader`;
+      // The reader still shows the dead prompt: nothing is released or stopped.
+      const showing = ReaderReleaseResultSchema.parse(
+        (await post(url, {}, staff.manager.headers)).json(),
+      );
+      expect(showing).toMatchObject({ released: false, reason: 'READER_NOT_IDLE', retryAt: null });
+      // The prompt is gone. The first press stops the cancel and says when to come back.
+      sim.clear();
+      const key = systemIdGen.next();
+      const first = ReaderReleaseResultSchema.parse(
+        (await post(url, {}, staff.manager.headers, key)).json(),
+      );
+      expect(first).toMatchObject({
+        released: false,
+        reason: 'CANCEL_IN_FLIGHT',
+        status: { readerHeld: true, exception: null },
+      });
+      const retryAt = Date.parse(first.retryAt ?? '');
+      expect(retryAt).toBeGreaterThan(clock.now().getTime() + 10 * 60_000 - 1);
+      expect(retryAt).toBeLessThanOrEqual(clock.now().getTime() + 11 * 60_000);
+      clock.advance(retryAt - clock.now().getTime());
+      staff = await refreshLogins(app, staff);
+      const done = ReaderReleaseResultSchema.parse(
+        (await post(url, {}, staff.manager.headers)).json(),
+      );
+      expect(done).toMatchObject({
+        released: true,
+        reason: 'RELEASED',
+        retryAt: null,
+        status: { readerHeld: false, state: 'CANCELLED' },
+      });
+      const audit = await db
+        .selectFrom('audit_logs')
+        .select(['action', 'actor_employee_id', 'request_id'])
+        .where('target_id', '=', attemptId)
+        .orderBy('occurred_at')
+        .execute();
+      expect(audit.map((a) => a.action)).toEqual([
+        'CARD_READER_CANCEL_STOPPED',
+        'CARD_READER_RELEASED',
+      ]);
+      expect(audit.every((a) => a.actor_employee_id === staff.manager.employeeId)).toBe(true);
+      expect(audit.every((a) => typeof a.request_id === 'string' && a.request_id !== '')).toBe(
+        true,
+      );
+      // The waiting payment gets the reader on the next pass.
+      expect(await advance(waitingId)).toMatchObject({ state: 'WAITING' });
+      sim.knobs.failReaderCancel = false;
+      const tidy = await post(`/v1/card-checkouts/${waitingId}/cancel`, {});
+      expect(tidy.json<CheckoutStatus>()).toMatchObject({ state: 'CANCELLED', readerHeld: false });
+    } finally {
+      sim.knobs.failReaderCancel = false;
+    }
   });
 
   it('answers 503 when card payments are off', async () => {

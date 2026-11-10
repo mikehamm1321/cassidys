@@ -66,6 +66,8 @@ export const CheckoutStatusSchema = z
     state: z.enum(['RESERVED', 'CAPTURED', 'CANCELLED']),
     phase: z.enum([
       'CREATING',
+      /** Another payment holds the reader; this one is presented when it is free (M6-T10b). */
+      'READER_BUSY',
       'PRESENTING',
       'WAITING',
       /** The reader finished or was cleared without a decline and no payment shows yet. */
@@ -99,6 +101,43 @@ export const CheckoutStatusSchema = z
   })
   .strict();
 export type CheckoutStatus = z.infer<typeof CheckoutStatusSchema>;
+
+/**
+ * M6-T10b, a manager's "check with Stripe now": what Stripe answered for the payment
+ * (null: it did not answer, or the hub has no intent for it) and the payment as it stands
+ * after the hub acted on that answer. Nothing is ever marked by hand.
+ */
+export const CardCheckResultSchema = z
+  .object({
+    provider: z.enum(['PENDING', 'AUTHORIZED', 'CAPTURED', 'CANCELLED']).nullable(),
+    status: CheckoutStatusSchema,
+  })
+  .strict();
+export type CardCheckResult = z.infer<typeof CardCheckResultSchema>;
+
+/**
+ * M6-T10b, a manager's reader release. Refused unless the payment is final (PAYMENT_OPEN),
+ * the reader reads idle right now (READER_NOT_IDLE), and no reader cancel could still land
+ * (CANCEL_IN_FLIGHT: the hub stopped sending it; ask again at `retryAt`).
+ */
+export const ReaderReleaseResultSchema = z
+  .object({
+    released: z.boolean(),
+    reason: z.enum([
+      'RELEASED',
+      'NOT_HELD',
+      'PAYMENT_OPEN',
+      'READER_NOT_IDLE',
+      'CANCEL_IN_FLIGHT',
+      'PROVIDER_UNREACHABLE',
+      'CONFIGURATION_REQUIRED',
+    ]),
+    /** With CANCEL_IN_FLIGHT: when the release can succeed, if the reader is still idle. */
+    retryAt: z.iso.datetime({ offset: true }).nullable(),
+    status: CheckoutStatusSchema,
+  })
+  .strict();
+export type ReaderReleaseResult = z.infer<typeof ReaderReleaseResultSchema>;
 
 /**
  * A card payment a manager should look at (M6-T10a). Read-only: the reason says why it

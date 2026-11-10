@@ -154,9 +154,13 @@ export class StripeSandboxTransport {
       this.checkLease(validity);
       const reader = await this.resources(request, command.reference);
       // A caller must retain reader ownership across uncertain cancellation; Stripe
-      // cancel_action itself has no intent condition or fencing parameter.
+      // cancel_action itself has no intent condition or fencing parameter. Nothing is
+      // created for, presented on or cancelled at a reader that is busy with another
+      // payment. Cancelling or capturing this intent are the exceptions (M6-T10b): neither
+      // involves the reader, so a payment that waited behind another one can always be
+      // cancelled, and an approved card is never left uncaptured because the reader moved on.
       if (
-        reader.other ||
+        (reader.other && !['CANCEL_INTENT', 'CAPTURE'].includes(command.kind)) ||
         (['CREATE', 'PROCESS'].includes(command.kind) && reader.readerUnavailable)
       )
         throw new StripeBoundaryError('OUTCOME_UNKNOWN');

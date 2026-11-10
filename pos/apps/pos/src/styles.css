@@ -690,6 +690,16 @@ code {
 .pos-card-attention-item p {
   margin: 0 0 4px;
 }
+/* Manager tools on a stuck payment or refund (M6-T10b). */
+.pos-card-attention-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.pos-card-attention-tools .pos-banner {
+  flex: 1 0 100%;
+}
 .pos-card-attention-exception {
   border-color: var(--ui-danger);
   background: var(--ui-danger-soft);
@@ -1154,17 +1164,26 @@ code {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+/* Three buttons with card payments on (Discard, Send & pay by card, Send to kitchen) plus
+   the quantity stepper must fit beside the ticket at 1024 wide: the buttons keep their
+   sizes where there is room and give way evenly where there is not (labels wrap). */
 .pos-corner-order {
   display: flex;
   gap: var(--ui-gap);
   margin-left: auto;
+  min-width: 0;
 }
 .pos-corner-order > .ui-button {
+  flex: 0 1 160px;
   min-width: 128px;
 }
+.pos-corner-order > .ui-button:first-child {
+  flex: 0 2 128px;
+  min-width: 92px;
+}
 .pos-corner-order > .pos-corner-main {
-  min-width: 200px;
-  white-space: nowrap;
+  flex: 0 1 200px;
+  min-width: 150px;
 }
 @media (max-width: 599px) {
   .pos-entry-sp1 > .pos-corner {

@@ -75,6 +75,11 @@ live key). Going live therefore needs, in this order:
       the hub (Stop-ScheduledTask / Start-ScheduledTask "CassidysPOS Hub")
 - [ ] One $1.00 card payment with the owner's own card, then refund it; both seen in the
       Stripe Dashboard and on the POS
+- [ ] On the real reader, in test mode before the switch (PAYMENTS_SPEC, M6-T10b known limits):
+      start a card payment, unplug the reader's network, press Cancel payment (the POS must say
+      cancelled and allow cash), plug it back in and note what the reader shows and how long
+      until a new card payment starts; and cancel a waiting payment's intent in the Stripe
+      Dashboard and note what the reader shows. Record both results in docs/PROGRESS.md
 - [ ] **Going back** if anything is wrong: `CARD_PAYMENTS=off`, restart: the POS takes cash only
       (internet-outage.md, card-payment-exceptions.md)
 

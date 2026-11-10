@@ -16,25 +16,59 @@ card payment might still go through.** When in doubt the screen says "do not tak
 | "Cannot reach the hub. The reader may still be asking for the card, so do not take cash yet. Checking again…" | Wait. Do not take cash. See hub-failure.md if it lasts. |
 | "The hub could not confirm this payment automatically. Do not charge the card again and do not take cash; ask a manager." | Get a manager. |
 | "Card payment cancelled. Nothing was charged." | Take cash or another card. |
+| "The card reader is busy with another payment. This one starts when the reader is free…" | Wait for the other payment, or **Cancel payment** and take cash. |
 | "Internet offline: cards unavailable" (and the red banner) | Take cash; internet-outage.md. |
 
 - Closing the card screen does not stop the payment; opening the order again shows it.
 - Cancelling after the card was approved does nothing: the payment stands.
 - While a payment is open the order's items cannot change ("A payment holds this order's price").
+- **Cancel payment works at once when the card was never asked for**: the internet dropped as
+  the payment started, or another payment was using the reader. Nothing was charged.
+- **Cancel payment does not wait for the reader.** If the reader is off or does not answer, the
+  payment is still cancelled with the card company and the screen says so: take cash. The
+  reader may keep showing the old amount for a while; a card tapped on it then is refused,
+  not charged. New card payments say "busy" until the reader is back (the hub clears it by
+  itself within a minute of it answering). A manager sees it as **Reader not released**.
+- **"Cancelling the card payment…" for up to a minute** happens in one case: the amount was
+  sent to the reader and the reader never answered. The hub waits until that request cannot
+  arrive any more, then cancels. Do not take cash until the screen says cancelled.
 
 ## What a manager does
 
-Press the **Reader** light: **Card payments** lists what needs a person.
+Press the **Reader** light: **Card payments** lists what needs a person. Each payment has
+buttons (M6-T10b). They make the hub look for itself; nothing is marked paid by hand.
 
-- **Needs a manager:** the hub could not learn the outcome (for example the card company did not
-  answer in time). Look the payment up in the card company's dashboard by the time and amount, and
-  tell the customer whether they were charged. Do not take cash if it was charged.
-- **Reader not released:** the reader is still held by an earlier payment; it frees itself when that
-  payment settles.
-- **Waiting a long time:** a payment open more than 3 minutes; ask the cashier what happened.
+- **Needs a manager** is only ever an open payment. A finished payment (paid or cancelled)
+  never needs anything but, sometimes, its reader released.
+- **Check with Stripe:** the hub asks the card company about that payment now and records the
+  answer. The line at the top says what it found: "went through. It is recorded on the order
+  now", "was cancelled. Nothing was charged", "no card has paid this yet", or "Stripe did not
+  answer. Nothing was changed". Use it first on anything marked **Needs a manager**.
+- **Cancel payment:** asks first ("Yes, cancel it"). The hub asks the card company to cancel.
+  If the card had already been approved, the payment stands and is recorded: do not cancel
+  the order's food because of it.
+- **Release reader** (on **Reader not released** only): asks first. Use it when new card
+  payments wait on the reader although it shows no payment. First try the simple thing: make
+  sure the reader is on and online; the hub then usually releases it by itself within a
+  minute. The hub checks the reader before releasing and may refuse:
+  - "This payment is still open": check it with Stripe or cancel it first.
+  - "The reader is busy or not answering": it still shows a payment, or is off. Turn it on.
+    If it keeps showing the amount of a payment that is already cancelled, press cancel on
+    the reader or restart it (the hub cannot always clear it itself), then try again.
+  - "A cancel sent to the reader may still arrive … press Release reader again after
+    3:42 PM": the hub has stopped sending that cancel. Press **Release reader** again after
+    the time shown (about eleven minutes). Until then, take cash or use the other reader.
+- **Waiting a long time:** a payment open more than 3 minutes; ask the cashier what happened,
+  then finish it on the order or cancel it here.
+
+If "Check with Stripe" says the payment went through **but the hub could not record it on the
+order**: the customer was charged. Do not charge again. Refund it in the Stripe Dashboard if
+the order is not to be paid this way, and tell the owner.
 
 The hub keeps checking unsettled payments in the background with the same request, so it
-finishes each one once; it never presents a card again or cancels one by itself.
+finishes each one once; it never presents a card again or cancels one by itself. Each
+**Check with Stripe**, each stopped reader cancel and each **Release reader** is written to
+the audit log with who pressed it.
 
 ## Refunds (M6-T09)
 
@@ -61,7 +95,7 @@ terminals at once. A refund is recorded in the books only once the card company 
 In **Card payments**, a manager also sees refunds still on their way and those that failed today:
 
 - **Refund sending / processing:** the hub is finishing it with the same request; it cannot go
-  through twice. Nothing to do.
+  through twice. Nothing to do; **Check now** makes the hub take its next step at once.
 - **Refund needs a manager:** the hub could not settle it by itself (it could not reach the card
   company for a day). Find it in the Stripe Dashboard (Payments, the order's payment, Refunds)
   before doing anything; never refund it again from the POS while it shows here.
@@ -72,7 +106,8 @@ In **Card payments**, a manager also sees refunds still on their way and those t
 
 ## Known gaps (not built yet)
 
-- Buttons to resolve an exception or release the reader from the POS (M6-T10b).
+- A card payment the card company took but the hub cannot record has no button yet beyond
+  releasing its reader: Stripe Dashboard and the owner (no known way to get there).
 - Refunds of card tips (Q-10/Q-39) and of cash (Q-40); payments taken outside the POS are refunded
   in the Stripe Dashboard.
 - A refund that succeeds and later fails at the card company (rare) is not watched after it

@@ -420,6 +420,19 @@ describe.skipIf(!base)('card refunds over HTTP (M6-T09)', () => {
     const cards = app.cards;
     if (!cards) throw new Error('cards off');
     expect(await cards.refunds.pending(app.locationId, 10)).toEqual([refundId]);
+    // M6-T10b: a manager takes the refund's next step now (the same saved key: Stripe
+    // answers with the refund it already made). Cashiers cannot; unknown refunds are 404.
+    expect(
+      (await post(`/v1/card-refunds/${refundId}/reconcile`, {}, staff.cashier.headers)).statusCode,
+    ).toBe(403);
+    expect(
+      (await post(`/v1/card-refunds/${systemIdGen.next()}/reconcile`, {}, staff.manager.headers))
+        .statusCode,
+    ).toBe(404);
+    const checked = await post(`/v1/card-refunds/${refundId}/reconcile`, {}, staff.manager.headers);
+    expect(checked.statusCode).toBe(200);
+    expect(checked.json<CardRefundStatus>()).toMatchObject({ refundId, state: 'SUCCEEDED' });
+    expect(sim.state.refundCalls).toBeGreaterThanOrEqual(2);
     expect(await cards.refunds.advance(app.locationId, refundId)).toMatchObject({
       state: 'SETTLED',
     });

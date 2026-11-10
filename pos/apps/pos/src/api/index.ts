@@ -57,6 +57,9 @@ export {
   retryCardCheckout,
   startCardCheckout,
   startCardRefund,
+  reconcileCardCheckout,
+  reconcileCardRefund,
+  releaseCardReader,
 } from './cards';
 export type {
   CardAttention,
@@ -66,4 +69,6 @@ export type {
   CheckoutStatus,
   OrderCardRefunds,
   RefundReason,
+  CardCheckResult,
+  ReaderReleaseResult,
 } from './cards';

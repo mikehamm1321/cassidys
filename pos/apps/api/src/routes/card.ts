@@ -7,7 +7,9 @@ import {
   CARD_ATTENTION_LIMIT,
   type CardAttention,
   type CardAttentionItem,
+  type CardCheckResult,
   type CheckoutStatus,
+  type ReaderReleaseResult,
 } from '@cassidys/contracts';
 import {
   CheckoutRecoveryError,
@@ -213,6 +215,55 @@ export const cardRoutes: FastifyPluginCallback = (app, _options, done) => {
         );
         app.checkoutRecovery?.reset(id);
         return { retried: step.retried, status: await status(id) };
+      });
+    },
+  );
+
+  // M6-T10b, managers: ask Stripe about this payment now and act on its answer (book a
+  // capture, release a cancellation), also when the hub's own receipts conflict. Evidence
+  // only: nothing is marked paid or cancelled by hand. Audited (CARD_PAYMENT_CHECKED).
+  app.post(
+    '/card-checkouts/:id/reconcile',
+    { config: { auth: { permission: 'PAYMENT_REVIEW' }, idempotency } },
+    (request) => {
+      const { id } = parseWith(ParamsSchema, request.params, 'params');
+      return safe(async (): Promise<CardCheckResult> => {
+        const staff = requireStaff(request);
+        const step = await cards().gateway.reconcile(app.locationId, id, {
+          employeeId: staff.employee.id,
+          deviceId: staff.deviceId,
+          requestId: request.id,
+        });
+        app.checkoutRecovery?.reset(id);
+        return { provider: step.provider, status: await status(id) };
+      });
+    },
+  );
+
+  // M6-T10b, managers: release a reader this payment still holds. Only on fresh proof (the
+  // payment final, the reader idle now, no reader cancel that could still land). The first
+  // call stops a reader cancel that never got an answer and says when to ask again; both
+  // the stop and the release are audited.
+  app.post(
+    '/card-checkouts/:id/release-reader',
+    { config: { auth: { permission: 'PAYMENT_REVIEW' }, idempotency } },
+    (request) => {
+      const { id } = parseWith(ParamsSchema, request.params, 'params');
+      return safe(async (): Promise<ReaderReleaseResult> => {
+        const staff = requireStaff(request);
+        const outcome = await cards().gateway.releaseReader(
+          app.locationId,
+          id,
+          { employeeId: staff.employee.id, deviceId: staff.deviceId },
+          request.id,
+        );
+        app.checkoutRecovery?.reset(id);
+        return {
+          released: outcome.released,
+          reason: outcome.reason,
+          retryAt: outcome.retryAt ?? null,
+          status: await status(id),
+        };
       });
     },
   );

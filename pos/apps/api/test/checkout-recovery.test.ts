@@ -120,6 +120,33 @@ describe('checkout recovery scheduler (M6-T03a2b5b)', () => {
     expect(advance).toHaveBeenCalledTimes(7);
   });
 
+  it('slows down on a finished payment that still holds its reader, never on a live one (M6-T10b)', async () => {
+    let now = 0;
+    const steps = new Map<string, { state: string; readerReleased?: boolean }>([
+      ['held', { state: 'CANCELLED', readerReleased: false }],
+      ['live', { state: 'WAITING' }],
+    ]);
+    const advance = vi.fn((id: string) => Promise.resolve(steps.get(id) ?? { state: 'UNKNOWN' }));
+    const scheduler = new CheckoutRecoveryScheduler({
+      target: { pending: () => Promise.resolve(['held', 'live']), advance },
+      intervalMs: 1_000,
+      now: () => now,
+    });
+    for (let t = 0; t <= 40_000; t += 1_000) {
+      now = t;
+      await scheduler.runOnce();
+    }
+    const calls = (id: string) => advance.mock.calls.filter(([c]) => c === id).length;
+    // The reader is read at most every 8 s (0, 2, 6, 14, 22, 30, 38 s), not every pass.
+    expect(calls('held')).toBe(7);
+    expect(calls('live')).toBe(41);
+    // A manager acts: looked at again at once.
+    scheduler.reset('held');
+    now += 1_000;
+    await scheduler.runOnce();
+    expect(calls('held')).toBe(8);
+  });
+
   it('runs one pass at a time on its interval, wakes early on poke, and stops cleanly', async () => {
     vi.useFakeTimers();
     let inFlight = 0;

@@ -1,15 +1,19 @@
 import type {
   CardAttention,
+  CardCheckResult,
   CardReaderStatus,
   CardRefundRequest,
   CardRefundStatus,
   CheckoutStatus,
   OrderCardRefunds,
+  ReaderReleaseResult,
 } from '@cassidys/contracts';
 import { request } from './request';
 
 export type {
   CardAttention,
+  CardCheckResult,
+  ReaderReleaseResult,
   CardReaderStatus,
   CardRefundRequest,
   CardRefundStatus,
@@ -99,4 +103,32 @@ export function orderCardRefunds(orderId: string): Promise<OrderCardRefunds> {
 export async function getCardRefundAttention(): Promise<CardRefundStatus[]> {
   return (await request<{ refunds: CardRefundStatus[] }>('GET', '/v1/card-refund-attention'))
     .refunds;
+}
+
+/**
+ * Manager tools for a stuck card payment (M6-T10b; PAYMENT_REVIEW). Each asks the hub to
+ * look at Stripe or the reader now and act on what it finds; nothing is marked by hand.
+ */
+export function reconcileCardCheckout(attemptId: string): Promise<CardCheckResult> {
+  return request<CardCheckResult>(
+    'POST',
+    `/v1/card-checkouts/${encodeURIComponent(attemptId)}/reconcile`,
+    { idempotent: true, body: {} },
+  );
+}
+
+export function releaseCardReader(attemptId: string): Promise<ReaderReleaseResult> {
+  return request<ReaderReleaseResult>(
+    'POST',
+    `/v1/card-checkouts/${encodeURIComponent(attemptId)}/release-reader`,
+    { idempotent: true, body: {} },
+  );
+}
+
+export function reconcileCardRefund(refundId: string): Promise<CardRefundStatus> {
+  return request<CardRefundStatus>(
+    'POST',
+    `/v1/card-refunds/${encodeURIComponent(refundId)}/reconcile`,
+    { idempotent: true, body: {} },
+  );
 }

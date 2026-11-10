@@ -167,7 +167,10 @@ Independent reviews, tests and browser checks continue as before.
 **Progress:** item 1 built 2026-11-10 (M6-T09): card refunds, all or part, with a reason and a
 manager PIN; a refund after a cancel is offered at once. Checked against the real TEST sandbox
 ($5.00 then $7.34 refunded and booked once each). Card tips and cash are not refunded yet (Q-10,
-Q-39, Q-40). Items 2 and 3 next.
+Q-39, Q-40). Item 2 built 2026-11-10 (M6-T10b): a manager can check a stuck card payment
+with Stripe, cancel it, and release a reader a finished payment still holds; a cancel no
+longer waits for a reader that does not answer. Checked against the real TEST sandbox. Item 3
+(split payments) is deferred to after go-live (Q-55).
 
 
 Added 2026-11-10. Card payments work today only as "take the full balance on the reader", in

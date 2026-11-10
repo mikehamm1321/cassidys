@@ -173,6 +173,47 @@ describe('saved Stripe sandbox operations', () => {
     );
     expect(api.terminal.readers.cancelAction).not.toHaveBeenCalled();
   });
+  it('cancels an intent while the reader is busy with another payment, but never touches that reader (M6-T10b)', async () => {
+    // Another payment is on the reader. Cancelling OUR intent does not involve the reader:
+    // a payment that waited behind it can always be cancelled.
+    api.terminal.readers.retrieve.mockResolvedValue(reader('pi_other'));
+    api.paymentIntents.cancel.mockResolvedValue(rawIntent('canceled'));
+    expect(await transport().execute(command('CANCEL_INTENT'), validity)).toMatchObject({
+      kind: 'INTENT',
+      state: 'CANCELLED',
+    });
+    expect(api.paymentIntents.cancel).toHaveBeenCalledWith(
+      'pi_fixture',
+      {},
+      { idempotencyKey: 'original-operation-key' },
+    );
+    // Everything that would create work for, or act on, the busy reader is still refused.
+    for (const kind of ['CREATE', 'PROCESS', 'CANCEL_READER']) {
+      await expect(transport().execute(command(kind), validity)).rejects.toThrow('OUTCOME_UNKNOWN');
+    }
+    expect(api.paymentIntents.create).not.toHaveBeenCalled();
+    expect(api.terminal.readers.processPaymentIntent).not.toHaveBeenCalled();
+    expect(api.terminal.readers.cancelAction).not.toHaveBeenCalled();
+  });
+  it('captures an approved card although the reader has moved on to another payment (M6-T10b)', async () => {
+    // Capturing OUR authorized intent does not involve the reader either: the customer
+    // agreed to this amount, and the order must not stay unpaid behind someone else's tap.
+    api.terminal.readers.retrieve.mockResolvedValue(reader('pi_other'));
+    api.paymentIntents.retrieve.mockResolvedValue(rawIntent('requires_capture'));
+    api.paymentIntents.capture.mockResolvedValue(rawIntent('succeeded'));
+    expect(await transport().execute(command('CAPTURE'), validity)).toMatchObject({
+      kind: 'INTENT',
+      state: 'CAPTURED',
+      receivedCents: 6000,
+    });
+    // Only an authorized intent: never a capture of something not approved.
+    api.paymentIntents.capture.mockClear();
+    api.paymentIntents.retrieve.mockResolvedValue(rawIntent('requires_payment_method'));
+    await expect(transport().execute(command('CAPTURE'), validity)).rejects.toThrow(
+      'OUTCOME_UNKNOWN',
+    );
+    expect(api.paymentIntents.capture).not.toHaveBeenCalled();
+  });
   it('validates capture and cancellation intent replies independently of reader replies', async () => {
     api.paymentIntents.retrieve.mockResolvedValue(rawIntent('requires_capture'));
     api.paymentIntents.capture.mockResolvedValue(rawIntent('succeeded'));

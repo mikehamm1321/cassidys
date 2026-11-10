@@ -348,6 +348,27 @@ export class PaymentAttemptStore {
       );
     });
   }
+  /**
+   * M6-T10b: release a reservation whose payment never reached the reader. No intent
+   * reference is known and no presentation was ever prepared, so no card can have paid
+   * through this attempt (an intent Stripe may have created from a lost first request stays
+   * unpresented for good: nothing is sent for a cancelled attempt). Staff asked to cancel.
+   */
+  async releaseUnpresented(locationId: string, id: string) {
+    return this.db.transaction().execute(async (trx) => {
+      const a = await this.lock(trx, locationId, id);
+      if (a.state === 'CANCELLED' && a.provider_ref === null) return;
+      const presented = await trx
+        .selectFrom('payment_operations')
+        .select('id')
+        .where('attempt_id', '=', id)
+        .where('kind', '=', 'PROCESS')
+        .executeTakeFirst();
+      if (a.state !== 'RESERVED' || a.provider_ref !== null || presented)
+        throw new PaymentAttemptError('CONFLICT');
+      await advanceAttempt(trx, a, 'CANCELLED', null, null, 'CANCELLED', this.clock, this.ids);
+    });
+  }
   /** Trusted authenticated CANCELLED intent observation only; a timeout/reader cancel is not proof. */
   async releaseCancelled(locationId: string, id: string, rawProof: unknown) {
     const proof = CancelledAttemptProofSchema.parse(rawProof);
