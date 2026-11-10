@@ -11,9 +11,9 @@ personal-vehicle mileage reimbursement is not part of the normal workflow.
 An operational driver shift records who is available for delivery and the declared
 starting cash bank in integer cents. It is separate from payroll/time-clock records
 (M9) and does not issue cash, debit a drawer, collect a payment or settle a balance.
-The bank is explicitly entered; no $20 default is activated from the unanswered
-Q-18 placeholder. Actual bank, pay/reimbursement and settlement policy remains Q-18;
-financial reconciliation belongs to T10/M6. All verification uses synthetic staff.
+The bank is explicitly entered; the screen does not pre-fill the $20 that Q-18
+confirmed. Actual bank, pay/reimbursement and settlement policy is answered in Q-18
+and DRIVER_SETTLEMENT.md; financial reconciliation belongs to T10/M6. All verification uses synthetic staff.
 
 ## Invariant and permissions
 

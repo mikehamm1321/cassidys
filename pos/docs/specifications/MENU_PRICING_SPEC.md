@@ -1,7 +1,7 @@
 # Menu & Pricing Specification — TEMPLATE
 
 > **Status: PARTLY REAL.** Since 2026-11-07 the owner's menu and pricing rules (`docs/discovery/CASSIDYS_MENU_AND_PRICING.md`) are the source for §1–§5, §10 and the free-ranch rule; the engine's real menu lives in `packages/testing/src/menu/cassidys-menu.ts` and 37 golden fixtures are verified against the document. Combos, coupons conditions, delivery, hours and the TO CONFIRM items (Q-26…Q-30) are still placeholders.
-> Every price, rate and policy in this document is either a **default** (labeled with the open question it depends on, `Q-xx`) or an **example from the fake template menu** in `docs/discovery/menu-template/`. **Nothing here is Cassidy's real menu or real policy.** Real policy is a human gate (H-MONEY-POLICY) and needs the owner's sign-off.
+> Every price, rate and policy in this document is either a **default** (labeled with the open question it depends on, `Q-xx`) or an **example from the fake template menu** in `docs/discovery/menu-template/`. **Apart from the owner-sourced parts named in the status line above, nothing here is Cassidy's real menu or real policy.** Real policy is a human gate (H-MONEY-POLICY) and needs the owner's sign-off.
 >
 > Source of truth for the engine rules: `docs/BLUEPRINT.md` §9. Source of truth for open decisions: `docs/OPEN_QUESTIONS.md`. Where this document and the blueprint disagree, the blueprint wins; file the disagreement as an issue.
 
@@ -222,7 +222,7 @@ All five examples use the **fake template menu** in `docs/discovery/menu-templat
 | Setting | Placeholder value | Decided by |
 |---|---|---|
 | Half-portion factor | 0.5, round half-up | Q-02 |
-| Half-and-half policy | `HIGHER_HALF` | Q-03 |
+| Half-and-half policy | `HIGHER_HALF` (the real default is now `MAX_SECTION`, ADR-0011; these placeholder examples keep the older policy) | Q-03 |
 | Removal credit / swap rule | none / free same-or-lower tier | Q-04 |
 | Stacking | one order coupon + line deals, no double discount | Q-05 |
 | Delivery fee | zone_1 = 300, not taxed | Q-06 |
@@ -253,7 +253,7 @@ Explanation lines: `Large base $15.99` · `Pepperoni $2.00` · `Mushroom (left h
 | Step | What happens | Cents |
 |---|---|---|
 | 1 Validate | OK | — |
-| 2 Base | `HIGHER_HALF`: left = Combination large 2149; right = custom: build-your-own base 1599 + pepperoni half 100 = 1699. Higher = **2149** | 2149 |
+| 2 Base | `HIGHER_HALF` (placeholder policy; `MAX_SECTION` would give 2149 with no charge for the cheaper half's pepperoni): left = Combination large 2149; right = custom: build-your-own base 1599 + pepperoni half 100 = 1699. Higher = **2149** | 2149 |
 | 3 Modifiers | pepperoni `RIGHT` on the cheaper half: 200 × 0.5 = 100. Cheese `EXTRA` `WHOLE`: +1 portion = 200 | +300 |
 | 4 Extended | (2149 + 300) × 1 | 2449 |
 | 5 Combos | none | — |

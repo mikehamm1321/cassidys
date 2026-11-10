@@ -113,7 +113,26 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
-## Q-55 — How the shop handles money on SP-1 today (open; needed before the shadow shifts)
+## Q-55 — How the shop handles money on SP-1 today (parked by the owner, 2026-11-10)
+
+**Answer (owner chat, 2026-11-10):** "Leave q-55 alone for now, we don't use any of those
+features except the cash drawer has a button 'no sale' which is used for opening the register."
+
+What follows from it:
+
+- **Parked.** No more questions on this until the owner raises it or the shadow shifts (M11)
+  need it.
+- **Split checks are not used on SP-1.** M6-T07 (split payments) is therefore deferred to after
+  go-live (BLUEPRINT §17 scope note, 2026-11-10). Q-54 still allows building it in the sandbox
+  if the owner wants it back.
+- **"Paid out", "Misc charge" and "Gift card" are not used.** No equivalents are planned
+  (gift cards were already deferred, Q-24).
+- **"No sale" is used, to open the register.** The counter cash drawer work (M6-T06/T11, still
+  waiting on Q-40) must have a No Sale button that opens the drawer and is logged with who
+  pressed it. Whether it needs a manager PIN is part of Q-40 (the earlier default said yes; if
+  cashiers press it all day, a logged press without a PIN fits the shop better).
+
+The original question, kept for the record:
 
 Added 2026-11-10. The new POS has to match what the shop does today, and nobody has written
 that down yet: `docs/discovery/CURRENT_WORKFLOWS.md` is still an empty form. The build is not

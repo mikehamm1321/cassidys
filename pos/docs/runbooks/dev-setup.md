@@ -14,8 +14,8 @@ are marked **(macOS/Linux)**. Commands are for PowerShell unless stated; Git Bas
    **(macOS/Linux)** `fnm`, `nvm`, or Homebrew/apt all work; `fnm use` picks up `.node-version`.
 3. **pnpm.** `npm i -g pnpm@10`, then open a **new terminal** and run `pnpm --version` (10.x).
    `package.json` pins the exact version in `packageManager`; pnpm 10 switches to it by itself.
-4. **No Docker or PostgreSQL needed yet.** The hub API starts without a database until M1-T04
-   lands. Section 6 covers Postgres when you need it.
+4. **Docker or PostgreSQL is needed for the hub and the test suites.** The database tests run
+   against PostgreSQL. Section 7 covers installing it.
 
 ## 2. Clone and install
 

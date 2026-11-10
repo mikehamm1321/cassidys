@@ -26,7 +26,7 @@ Caller ID never silently attaches a customer, creates an order or proves identit
 Recent alerts expire five minutes after the occurrence time, preventing old replay
 from appearing as a new call; this is an engineering UI default, not data deletion.
 Future timestamps more than 60 seconds ahead are refused. Records stay durable for
-reconnect and later retention policy (M10). Location scopes apply to inbox, matches,
+reconnect until the M10-T08 retention sweep clears old caller records (periods: Q-52). Location scopes apply to inbox, matches,
 idempotency and realtime. Tests cover duplicates/concurrency, unknown/withheld,
 exact shared-number matching, permissions/isolation, stale events and clean payloads.
 

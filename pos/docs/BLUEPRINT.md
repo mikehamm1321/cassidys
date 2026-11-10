@@ -783,8 +783,10 @@ remaining task: does it help one shop replace SP-1 and take orders, get paid and
   storage (privacy cost, little gain).
 - **Folded in:** M0-T05 hardware inventory into the installer and M11-T01 (the printer file,
   hub-install.md); M0-T06 SP-1 data export into M11-T07.
-- **Kept as the path to go-live:** M6-T07 to T12 (split payments, tips, refunds and voids, the
-  manager exception screen, cash drawers, the daily close), M10-T03/T04/T10, M11.
+- **Kept as the path to go-live:** M6-T08 to T12 (tips, refunds and voids, the manager
+  exception screen, cash drawers with a logged "No sale", the daily close), M10-T03/T04/T10, M11.
+- **Deferred 2026-11-10 (owner, Q-55):** M6-T07 split payments. The shop does not split checks
+  on SP-1, nor use "Paid out", "Misc charge" or gift cards; only "No sale" to open the register.
 
 ---
 
@@ -1089,7 +1091,7 @@ hub already scopes data by location; a second shop would start a new review.
 ---
 
 ## 18. Deferred scope (do not build yet)
-Own online ordering and customer accounts (M8) and the cloud it needs · payout reconciliation report (M6-T13) · pay-by-link texts (M7-T07) · AI call transcript storage (M7-T11) · cloud webhook relay (M6-T04 relay part) · multi-location (M12) · native consumer mobile app · loyalty/points campaigns · automated route optimization (keep human-approved dispatch) · AI labor scheduling · DoorDash/Uber Eats integrations · marketing automation · multi-tenant SaaS billing · catering module beyond basic future orders · kiosk self-ordering · table-side ordering devices.
+Own online ordering and customer accounts (M8) and the cloud it needs · split payments (M6-T07; not used at the shop, Q-55) · payout reconciliation report (M6-T13) · pay-by-link texts (M7-T07) · AI call transcript storage (M7-T11) · cloud webhook relay (M6-T04 relay part) · multi-location (M12) · native consumer mobile app · loyalty/points campaigns · automated route optimization (keep human-approved dispatch) · AI labor scheduling · DoorDash/Uber Eats integrations · marketing automation · multi-tenant SaaS billing · catering module beyond basic future orders · kiosk self-ordering · table-side ordering devices.
 Revisit only after M11 and with an H-SCOPE decision.
 
 ---

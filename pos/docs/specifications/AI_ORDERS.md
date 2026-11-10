@@ -113,7 +113,7 @@ on staff routes.
 - **Routes:** every integration route must name its scope (`any` only for whoami).
 - **Check:** `GET /v1/integrations/whoami` answers the key's name, scope and prefix.
 - **Before exposing the hub beyond the shop network:** add per-IP limits on failed key
-  checks and per-key limits on order creation.
+  checks. Per-key limits on order creation already exist (see "Limits per agent key").
 
 ## AI order routes: design (M7-T03b, before code)
 

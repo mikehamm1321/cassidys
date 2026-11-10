@@ -1,7 +1,7 @@
 # Driver settlement design — Q-18
 
-2026-11-08. Owner answers recorded in OPEN_QUESTIONS.md. Design only; payment,
-drawer and settlement behavior is not yet implemented. Existing H-PAY review applies.
+2026-11-08. Owner answers recorded in OPEN_QUESTIONS.md. Implemented (see the
+implementation checkpoint below); no actual provider is enabled. Existing H-PAY review applies.
 
 ## Chosen workflow
 

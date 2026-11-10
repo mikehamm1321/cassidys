@@ -17,8 +17,8 @@ validated for actual delivery here; M5-T03/T05 handle that. VIP does not authori
 discount and NO_DELIVERY is stored data until enforced by the delivery workflow.
 
 Contracts bound names/labels/notes and reject unknown fields, duplicate entries,
-multiple primaries and malformed canonical phone syntax. The future write service
-must also run domain phone normalization before persisting; structural regexes alone
+multiple primaries and malformed canonical phone syntax. The write service
+also checks each phone against domain phone normalization before persisting; structural regexes alone
 are not numbering-plan validation. Raw phone entry is never used as the lookup key.
 
 `normalizeCustomerPhone` uses pinned `libphonenumber-js` 1.13.15 offline metadata,
@@ -146,6 +146,7 @@ project's Playwright Core runner with installed Edge (T-04). A real lost save re
 reload/retry and offline detach/replay passed. No real customers imported or created;
 only labeled synthetic DEV profiles were added by the browser scenario.
 
-Retention/export/deletion policy remains M10. Real customer import remains
+Export, erasure and the short-lived-record retention sweep are built (M10-T08, ADR-0013);
+retention periods await the owner (Q-52). Real customer import remains
 M5-T11/H-DATA. Marketing consent must be separately designed before any outreach;
 no consent is inferred from ordering, notes or VIP status.

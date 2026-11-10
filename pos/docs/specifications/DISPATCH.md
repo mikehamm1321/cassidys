@@ -52,10 +52,10 @@ Existing single-order concurrency, numbering and scheduled-paper tests still run
   changed content conflicts. Later changes use expected run/order versions.
 - Stop delivery records fulfillment only, retaining price and payment state.
 - Return releases the driver after all stops have been explicitly delivered.
-  Never imply delivery or payment merely because the driver returned. The current
-  blueprint has no failed-delivery transition back to READY; that exception needs
-  an owner decision before adding an arrow to the state machine (Q-35). Until then,
-  an unresolved stop blocks normal return and stays visible for manager attention.
+  Never imply delivery or payment merely because the driver returned. The
+  failed-delivery transition back to READY was approved (Q-35) and built in T08d
+  (see Failed deliveries below). An unresolved stop still blocks normal return and
+  stays visible for manager attention.
 - Active runs prevent shift closure or availability changes. Returning does not
   settle cash, issue reimbursement or change the starting bank.
 - Run control/read access is location scoped; driver self-service is restricted to
