@@ -85,6 +85,19 @@ const BaseEnvSchema = z.object({
    */
   // https only: a mistyped scheme would read as "down" forever and block cards.
   INTERNET_CHECK_URL: z.union([z.literal('off'), z.url({ protocol: /^https$/ })]).optional(),
+  /**
+   * M10-T03: the installed release folder holding `apps/<app>/dist`; the hub then serves the
+   * POS at /pos/, the kitchen at /kds/, the admin at /admin/ and the driver app at /driver/.
+   * Unset (development): the apps run on their own dev servers.
+   */
+  APPS_ROOT: z.string().min(1).optional(),
+  /**
+   * M10-T03 (threat T-06, R-25): HTTPS on the shop network. The hub's certificate as a PFX
+   * file and a file holding its passphrase (both readable by the hub's account only). Unset:
+   * plain HTTP (development, or a staff-only wired network until the certificate is in).
+   */
+  HTTPS_PFX_FILE: z.string().min(1).optional(),
+  HTTPS_PFX_PASSPHRASE_FILE: z.string().min(1).optional(),
   /** M10-T08 retention sweep (Q-52 default 90): caller-ID log and AI caller name and number. */
   PRIVACY_CALLER_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
   /** Pause between background checkout recovery passes (M6-T03a2b5b). */
@@ -92,6 +105,12 @@ const BaseEnvSchema = z.object({
 });
 
 const EnvSchema = BaseEnvSchema.superRefine((env, ctx) => {
+  if ((env.HTTPS_PFX_FILE === undefined) !== (env.HTTPS_PFX_PASSPHRASE_FILE === undefined))
+    ctx.addIssue({
+      code: 'custom',
+      path: ['HTTPS_PFX_FILE'],
+      message: 'set HTTPS_PFX_FILE and HTTPS_PFX_PASSPHRASE_FILE together',
+    });
   if (env.CARD_PAYMENTS !== 'sandbox') return;
   for (const key of [
     'STRIPE_RESTRICTED_KEY',

@@ -56,6 +56,8 @@ import { cardPayments, type CardPayments, type TransportFactory } from './paymen
 import { CheckoutRecoveryScheduler } from './payments/recovery';
 import { realtimePlugin, ticketAuthenticator } from './ws/plugin';
 import { InternetMonitor } from './health/internet';
+import { readFileSync } from 'node:fs';
+import { appRoutes } from './routes/apps';
 
 export interface AppDeps {
   config: AppConfig;
@@ -75,6 +77,8 @@ export interface AppDeps {
   clock?: Clock;
   /** ID source for generated request IDs (UUIDv7 in production). */
   idGen?: IdGen;
+  /** The built apps the hub serves (APPS_ROOT): source maps off on a production hub by default. */
+  apps?: { sourceMaps?: boolean };
   /** Card payments (CARD_PAYMENTS=sandbox): tests replace the Stripe transport, never the gateway. */
   payments?: { transport?: TransportFactory; recovery?: { enabled?: boolean } };
 }
@@ -90,6 +94,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const startedAt = clock.now();
 
   const app = Fastify({
+    ...httpsOptions(config),
     logger: loggerOptions(config),
     requestIdHeader: false,
     genReqId: (req) => {
@@ -412,6 +417,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('x-frame-options', 'DENY');
     reply.header('referrer-policy', 'no-referrer');
+    // M10-T03: once the hub speaks HTTPS, browsers keep to it.
+    if (config.HTTPS_PFX_FILE !== undefined)
+      reply.header('strict-transport-security', 'max-age=31536000');
     if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
     done(null, payload);
   });
@@ -476,6 +484,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   installAuth(app, { service: () => app.auth });
   installIdempotency(app, { store: idempotencyStore, clock });
+  if (config.APPS_ROOT !== undefined)
+    void app.register(appRoutes, {
+      root: config.APPS_ROOT,
+      sourceMaps: deps.apps?.sourceMaps ?? config.NODE_ENV !== 'production',
+    });
   void app.register(healthRoutes, { prefix: '/v1' });
   void app.register(menuRoutes, { prefix: '/v1' });
   void app.register(integrationRoutes, { prefix: '/v1' });
@@ -538,3 +551,26 @@ declare module 'fastify' {
     internet: InternetMonitor;
   }
 }
+
+/**
+ * M10-T03 (threat T-06): HTTPS when the hub has its certificate. The passphrase is read from
+ * its own file, never from the environment or a log. A missing or unreadable file stops the
+ * hub at start (better than silently serving PINs over plain HTTP).
+ */
+function httpsOptions(config: AppConfig): { https?: { pfx: Buffer; passphrase: string } } {
+  if (config.HTTPS_PFX_FILE === undefined || config.HTTPS_PFX_PASSPHRASE_FILE === undefined)
+    return {};
+  return {
+    https: {
+      pfx: readFileSync(config.HTTPS_PFX_FILE),
+      // A file editor's byte-order mark and final line end are not part of the passphrase;
+      // spaces inside it are.
+      passphrase: readFileSync(config.HTTPS_PFX_PASSPHRASE_FILE, 'utf8')
+        .replace(BYTE_ORDER_MARK, '')
+        .replace(/\r?\n$/, ''),
+    },
+  };
+}
+
+/** A byte-order mark at the start of a text file (written by some editors). */
+const BYTE_ORDER_MARK = new RegExp(`^${String.fromCharCode(0xfeff)}`);

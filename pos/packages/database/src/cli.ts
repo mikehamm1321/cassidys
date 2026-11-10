@@ -6,6 +6,13 @@ import { IntegrationKeyStore } from './integrations/keys';
 import { IntegrationScopeSchema } from '@cassidys/contracts';
 import { migrateToLatest, migrationStatus, resetAndMigrate } from './migrate';
 import { afterRestore } from './restore/after-restore';
+import { createFirstOwner, ensureLocation, SetupError } from './staff/setup';
+import {
+  applyHardwareConfig,
+  HardwareConfigError,
+  parseHardwareConfig,
+} from './production/hardware-config';
+import { readSecret, secretLines } from './staff/prompt';
 import {
   parsePrivacyRegister,
   PrivacyStore,
@@ -15,7 +22,7 @@ import {
 import { readFile } from 'node:fs/promises';
 
 /**
- * pnpm db:migrate | db:reset | db:status | hub:pair | privacy:sweep
+ * pnpm db:migrate | db:reset | db:status | hub:pair | privacy:sweep | hub:setup
  * pnpm hub:key create <ai-orders|web-orders> <name…> | hub:key list | hub:key revoke <id>
  * Reads DATABASE_URL (see .env.example). `reset` refuses non-local hosts and production.
  */
@@ -110,6 +117,129 @@ async function main(): Promise<number> {
         ];
         process.stdout.write(`${lines.join('\n')}\n`);
         return 0;
+      }
+      case 'setup': {
+        // M10-T03b: first-time setup of a shop hub (also in production): the location, then the
+        // first owner with the PIN they choose. Never overwrites; refuses a second owner.
+        const sub = process.argv[3];
+        const flag = (name: string) => {
+          const i = process.argv.indexOf(`--${name}`);
+          return i === -1 ? undefined : process.argv[i + 1];
+        };
+        const slug = process.env['LOCATION_ID'] ?? 'loc_main';
+        try {
+          if (sub === 'location') {
+            const result = await ensureLocation(db, {
+              slug,
+              name: flag('name') ?? '',
+              timeZone: flag('timezone') ?? 'America/Los_Angeles',
+              cutoff: flag('cutoff') ?? '04:00',
+              ids: systemIdGen,
+            });
+            process.stdout.write(
+              result.created
+                ? `Created location ${slug}.\n`
+                : `Location ${slug} already exists; left as it is.\n`,
+            );
+            return 0;
+          }
+          if (sub === 'owner') {
+            const location = await db
+              .selectFrom('locations')
+              .select(['id', 'name'])
+              .where('slug', '=', slug)
+              .executeTakeFirst();
+            if (!location) {
+              process.stderr.write(`No location ${slug}: run hub:setup location first.\n`);
+              return 1;
+            }
+            // A PIN typed into a window that is not a console (Git Bash) would show on screen:
+            // only a real console, or a pipe the installer says it is using.
+            if (!process.stdin.isTTY && !process.argv.includes('--pin-stdin')) {
+              process.stderr.write(
+                'Run this in PowerShell or Command Prompt so the PIN is not shown (or pipe it with --pin-stdin).\n',
+              );
+              return 2;
+            }
+            process.stdout.write(`Creating the owner of ${location.name} (${slug}).\n`);
+            const { lines, close } = secretLines();
+            try {
+              const pin = await readSecret('Owner PIN (4 to 6 digits, not shown): ', lines);
+              const again = await readSecret('Same PIN again: ', lines);
+              if (pin !== again) {
+                process.stderr.write('The two PINs differ; nothing was created.\n');
+                return 1;
+              }
+              await createFirstOwner(db, {
+                locationId: location.id,
+                displayName: flag('name') ?? '',
+                pin,
+                now: systemClock.now(),
+                ids: systemIdGen,
+              });
+            } finally {
+              close();
+            }
+            process.stdout.write('Owner created. Sign in on a terminal with that PIN.\n');
+            return 0;
+          }
+          if (sub === 'printers') {
+            // The printers and kitchen stations file (printer-failure.md; no settings screen).
+            const file = flag('file');
+            if (file === undefined) {
+              process.stderr.write('hub:setup printers --file <printers.json>\n');
+              return 2;
+            }
+            const location = await db
+              .selectFrom('locations')
+              .select('id')
+              .where('slug', '=', slug)
+              .executeTakeFirst();
+            if (!location) {
+              process.stderr.write(`No location ${slug}: run hub:setup location first.\n`);
+              return 1;
+            }
+            let raw: unknown;
+            try {
+              raw = JSON.parse(await readFile(file, 'utf8'));
+            } catch {
+              process.stderr.write(`Cannot read ${file} as JSON.\n`);
+              return 1;
+            }
+            const result = await applyHardwareConfig(db, {
+              locationId: location.id,
+              config: parseHardwareConfig(raw),
+              ids: systemIdGen,
+              now: systemClock.now(),
+            });
+            const list = (label: string, names: string[]) =>
+              names.length === 0 ? '' : `${label}: ${names.join(', ')}\n`;
+            process.stdout.write(
+              list('Printers added', result.printersAdded) +
+                list('Printers updated', result.printersUpdated) +
+                list('Stations added', result.stationsAdded) +
+                list('Stations updated', result.stationsUpdated) +
+                list('Left as they are (not in the file)', result.untouched),
+            );
+            return 0;
+          }
+        } catch (error) {
+          if (error instanceof HardwareConfigError) {
+            process.stderr.write(`${error.message}\n`);
+            return 1;
+          }
+          if (error instanceof SetupError) {
+            process.stderr.write(`${error.message}\n`);
+            return 1;
+          }
+          throw error;
+        }
+        process.stderr.write(
+          'hub:setup location --name "<shop name>" [--timezone <zone>] [--cutoff HH:MM]\n' +
+            'hub:setup owner --name "<owner name>"  (asks for the PIN)\n' +
+            'hub:setup printers --file <printers.json>\n',
+        );
+        return 2;
       }
       case 'privacy-sweep': {
         // M10-T08: the hub runs this daily; by hand after changing the retention period.

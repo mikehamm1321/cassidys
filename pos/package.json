@@ -36,6 +36,7 @@
     "db:seed": "pnpm --filter @cassidys/database db:seed",
     "hub:pair": "pnpm --filter @cassidys/database hub:pair",
     "privacy:sweep": "pnpm --filter @cassidys/database privacy:sweep",
+    "hub:setup": "pnpm --filter @cassidys/database hub:setup",
     "hub:key": "pnpm --filter @cassidys/database hub:key",
     "check:pkg": "node scripts/dev/check-pkg.mjs",
     "ship": "node scripts/ship.mjs"

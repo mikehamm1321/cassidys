@@ -2,12 +2,12 @@
   "id": "CM-SAND-006",
   "description": "Pizza Sandwich, chips, three toppings (owner, 2026-11-09): 9.89",
   "status": "verified",
-  "verifiedBy": "owner chat 2026-11-09 (pizza sandwich: up to three toppings) and SP-1 photo (9.89)",
+  "verifiedBy": "owner chat 2026-11-09 (pizza sandwich: up to three toppings, no extra charge) and SP-1 photo (9.89)",
   "verifiedOn": "2026-11-09",
   "tags": ["cassidys:sandwich", "base:variant", "tax:half-up"],
   "notes": [
     "Owner, 2026-11-09: up to three pizza toppings; SP-1 rings it at 9.89",
-    "Toppings included (Q-51 default until the owner says otherwise)",
+    "Toppings included: owner, 2026-11-09, no extra charge, the sandwich price covers up to three (Q-51 item 2)",
     "Tax 9.75%: 989 × 0.0975 = 96.4275 → 96; total 1085"
   ],
   "menu": {

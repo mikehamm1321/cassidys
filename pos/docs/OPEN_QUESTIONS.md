@@ -34,7 +34,7 @@
 | Q-25 | Labor | Number of employees, current time clock/payroll provider, break tracking needs | Basic time clock; payroll export CSV | M9-T08 | Partly answered | 2026-11-09 owner chat, on the California time clock defaults and a manager fixing their own shift (logged under their name): "Yes that is fine." Both stay as built (specifications/TIME_CLOCK.md). Still open for M9-T09: pay rates for labor %. |
 | Q-26 | Menu | Prices for: heart-shaped pizza (Large only), a slice, pan specialty pizzas (likely specialty + pan add-on), fried mushrooms S/L, fries S/L, bottled water, large/to-go soda, coffee, apple juice, milk, sides (ranch, pizza sauce, jalapeños, chips, BBQ sauce, anchovies), extra ranch, salad bar single/all-you-can-eat, merchandise | Item absent from the published menu until priced | M2-T17 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §14 |
 | Q-27 | Menu | Store hours per day (the menu document has none) | Placeholder hours until answered; never shown as real | M2-T17, M3-T06 | Open | |
-| Q-28 | Menu | Sandwich upcharges (cheese choices, extras) and the Pizza Sandwich build | Sandwiches at 9.89 with free options. Pizza Sandwich build answered 2026-11-09 (up to three toppings; forced side and cheese on sandwiches); topping charges and sauce in Q-51 | M2-T17 | Partly answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §7 |
+| Q-28 | Menu | Sandwich upcharges (cheese choices, extras) and the Pizza Sandwich build | Sandwiches at 9.89 with free options. Pizza Sandwich build answered 2026-11-09 (up to three toppings; forced side and cheese on sandwiches); toppings included in the price (owner, 2026-11-09); sauce choice open in Q-51 | M2-T17 | Partly answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §7 |
 | Q-29 | Beer & wine | Tap, bottle and house-wine prices; ID check flow at the counter | Not on the published menu until priced; AI agent never sells alcohol | M2-T17, M3-T07 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §9 |
 | Q-32 | Combos & deals | The menu document lists no combos or deals (family deal, pizza + wings + 2-liter, lunch special). Are there any? Items, sizes, price, days and hours, and whether the counter should offer them automatically when a cart qualifies | No combos published; the combo builder (M3-T09) waits for the first real deal | M3-T09 | Open | 2026-11-07 |
 | Q-31 | Split pricing | A topping added to both halves separately (left pepperoni + right pepperoni) prices as two half toppings (1.55 + 1.55 = 3.10 at Large, same as a whole topping); but a half topping on one half only is a flat half price (1.55) while the other half's specialty covers its own toppings. Confirm this matches how you charge; also whether a topping on 2 of 3 thirds is 2/3 or the flat half price | Flat-half rule as configured (ADR-0011); thirds/quarters portions priced by fraction | M3-T08, H-MONEY-POLICY | Open | 2026-11-07, builder card |
@@ -113,7 +113,12 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
-## Q-52 — How long to keep customer data, and do privacy laws apply? (open)
+## Q-52 — How long to keep customer data, and do privacy laws apply? (answered in part)
+
+**Answer (owner chat, 2026-11-09):** "customer profiles are kept indefinitely, same with
+sales." Items 1 and 3 answered as built: no automatic erasure of profiles, sales records kept
+forever. Item 2 (90 days for caller-ID and AI caller details) stays the default. Still open:
+item 4 (does CCPA apply; ask the accountant or attorney).
 
 Added 2026-11-09 (M10-T08 privacy). The POS can now export everything it holds about a
 customer and erase them on request (docs/security/PRIVACY.md). Built with these defaults;
@@ -134,14 +139,18 @@ each is a setting:
 **Recommendation:** keep the defaults; ask the accountant about items 3 and 4 at the next
 visit.
 
-## Q-51 — Chicken Pesto pizza and its bacon choice; Pizza Sandwich details (open)
+## Q-51 — Chicken Pesto pizza and its bacon choice; Pizza Sandwich details (answered in part)
+
+**Item 2 answered (owner chat, 2026-11-09):** "pizza sandwich toppings don't cost extra it is
+just the price of a sandwich with up to 3 toppings" (as built: 9.89 with up to three toppings
+included). Still open: item 3 (can the cashier change the sauce).
 
 **Answer in part (owner photo, 2026-11-09):** SP-1 rings a Medium **Pesto Chicken** at 16.79 +
 10.00 = 26.79 (the specialty row), with pesto sauce, chicken, tomatoes, red onions and garlic,
 and a forced **Bacon / No Bacon**. Built that way. **Sizes confirmed (owner chat,
 2026-11-09):** "pesto chicken sizes are the same as the other specialty prices" (Personal
 10.99, Small 18.79, Large 34.29, Extra Large 41.49, as built). Item 1 is answered. Still
-open: items 2 and 3 below. Answered and built 2026-11-09: a Pesto Chicken half asks the bacon
+open: item 3 below. Answered and built 2026-11-09: a Pesto Chicken half asks the bacon
 question on that half, and once answered it stays in the grid with the specialty's ingredients
 ("The pesto needs to ask even if it's a half pizza…").
 

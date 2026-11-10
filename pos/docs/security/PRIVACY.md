@@ -9,11 +9,11 @@ records the controls, not legal advice. Design: ADR-0013.
 
 | Data | Where | Linked by | Erase does | Retention default |
 |---|---|---|---|---|
-| Name, private notes | `customers` | id | delete | until erased (Q-52) |
+| Name, private notes | `customers` | id | delete | kept until erased (owner, Q-52) |
 | Phones | `customer_contacts` | customer_id | delete | with the profile |
 | Addresses, delivery instructions | `customer_addresses` | customer_id | delete | with the profile |
 | VIP / no-delivery flags | `customer_preferences` | customer_id | delete | with the profile |
-| Name, phone, address, map position, order note, as used on an order | `order_revisions.snapshot`, `order_events.payload`, `production_events.payload` (append-only), `delivery_run_stops.resolved_snapshot` | order → customer id | redact (ADR-0013) | kept with the order (sales and tax records) |
+| Name, phone, address, map position, order note, as used on an order | `order_revisions.snapshot`, `order_events.payload`, `production_events.payload` (append-only), `delivery_run_stops.resolved_snapshot` | order → customer id | redact (ADR-0013) | kept with the order: sales records are kept indefinitely (owner, Q-52) |
 | Link from an order | `orders.customer_id` | customer id | cleared | — |
 | Stored ticket copies (order note; AI caller first name) | `print_jobs.document` | ticket → order | replaced by a "cleared" stub | — |
 | AI caller name and phone (the phone stored as +1…) | `ai_order_requests` | order, phone | cleared; their AI orders without a customer are redacted too | 90 days, then cleared |

@@ -21,6 +21,11 @@ async function main(): Promise<void> {
       ? undefined
       : createDb({ connectionString: config.DATABASE_URL });
   const app = buildApp(db === undefined ? { config } : { config, db });
+  // M10-T03 (threat T-06): a shop hub without its certificate sends PINs in the clear.
+  if (config.NODE_ENV === 'production' && config.HTTPS_PFX_FILE === undefined)
+    app.log.warn(
+      'HTTPS is off: PINs and sessions cross the network unencrypted. Install the hub certificate (hub-install runbook).',
+    );
   if (db !== undefined) {
     app.addHook('onClose', async () => {
       await db.destroy();

@@ -1,0 +1,233 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { systemIdGen } from '@cassidys/domain';
+import { ensureTestDatabase, testDatabaseBaseUrl } from '@cassidys/testing';
+import { createDb, type Db } from '../src/db';
+import { resetAndMigrate } from '../src/migrate';
+import {
+  applyHardwareConfig,
+  HardwareConfigError,
+  parseHardwareConfig,
+} from '../src/production/hardware-config';
+import { ensureLocation } from '../src/staff/setup';
+
+/** M10-T03b: printers and kitchen stations from the install file (no settings screen yet). */
+const FILE = {
+  printers: [
+    { name: 'Kitchen', profile: 'escpos', transport: 'TCP', host: '192.168.1.50', port: 9100 },
+    { name: 'Counter', profile: 'star-line', transport: 'WINDOWS', queueName: 'Star TSP100' },
+  ],
+  stations: [
+    {
+      name: 'Pizza line',
+      mode: 'BOTH',
+      printer: 'Kitchen',
+      backup: 'Counter',
+      routes: [{ type: 'ALL' }],
+    },
+    { name: 'Salads', mode: 'KDS', routes: [{ type: 'CATEGORY', id: 'salads' }] },
+  ],
+};
+
+describe('parsing the printer file', () => {
+  it('accepts a good file', () => {
+    const config = parseHardwareConfig(FILE);
+    expect(config.printers).toHaveLength(2);
+    expect(config.stations).toHaveLength(2);
+  });
+
+  it('lists every problem at once, by name', () => {
+    let message = '';
+    try {
+      parseHardwareConfig({
+        printers: [
+          { name: 'Kitchen', profile: 'laser', transport: 'TCP' },
+          { name: 'Kitchen', profile: 'escpos', transport: 'WINDOWS', host: '10.0.0.1' },
+          {
+            name: 'Bad host',
+            profile: 'escpos',
+            transport: 'TCP',
+            host: 'http://x/;rm',
+            port: 70000,
+          },
+        ],
+        stations: [
+          { name: 'Line', mode: 'PAPER', routes: [] },
+          {
+            name: 'Odd',
+            mode: 'BOTH',
+            printer: 'Kitchen',
+            backup: 'Kitchen',
+            routes: [{ type: 'ITEM' }],
+          },
+        ],
+      });
+    } catch (error) {
+      expect(error).toBeInstanceOf(HardwareConfigError);
+      message = (error as Error).message;
+    }
+    for (const part of [
+      'Kitchen: profile is one of',
+      'Kitchen: a network printer needs its host',
+      'Kitchen: named twice',
+      'Kitchen: a Windows printer needs its queueName',
+      'Kitchen: a Windows printer has no host',
+      'Bad host: a network printer needs its host',
+      'Bad host: port is 1 to 65535',
+      'Line: a PAPER station needs its printer',
+      'Line: routes lists what goes there',
+      'Odd: the backup must be another printer',
+      'Odd route 1: ITEM needs the menu id',
+    ])
+      expect(message).toContain(part);
+  });
+
+  it('refuses addresses that are not a shop printer, share names, repeats and empty entries', () => {
+    let message = '';
+    try {
+      parseHardwareConfig({
+        printers: [
+          { name: 'Loop', profile: 'escpos', transport: 'TCP', host: '127.0.0.1' },
+          { name: 'Local', profile: 'escpos', transport: 'TCP', host: 'localhost' },
+          { name: 'Link', profile: 'escpos', transport: 'TCP', host: '169.254.1.2' },
+          { name: 'Share', profile: 'escpos', transport: 'WINDOWS', queueName: '\\\\server\\q' },
+          null,
+        ],
+        stations: [
+          { name: 'Twice', mode: 'KDS', routes: [{ type: 'ALL' }, { type: 'ALL' }] },
+          {
+            name: 'Spaces',
+            mode: 'KDS',
+            routes: [
+              { type: 'ITEM', id: 'a' },
+              { type: 'ITEM', id: ' a' },
+            ],
+          },
+        ],
+      });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    for (const part of [
+      'Loop: 127.0.0.1 is not a printer on the shop network',
+      'Local: localhost is not a printer on the shop network',
+      'Link: 169.254.1.2 is not a printer on the shop network',
+      'Share: use the printer',
+      'printer 5: not an entry',
+      'Twice route 2: listed twice',
+      'Spaces route 2: listed twice',
+    ])
+      expect(message).toContain(part);
+  });
+
+  it('refuses something that is not a printer file', () => {
+    expect(() => parseHardwareConfig('printers')).toThrow(HardwareConfigError);
+    expect(() => parseHardwareConfig(null)).toThrow(HardwareConfigError);
+  });
+});
+
+const base = testDatabaseBaseUrl();
+describe.skipIf(!base)('applying the printer file', () => {
+  let db: Db;
+  let locationId: string;
+  const now = new Date('2026-11-10T08:00:00.000Z');
+  beforeAll(async () => {
+    db = createDb({
+      connectionString: await ensureTestDatabase(base ?? '', 'cassidys_test_hardware_config'),
+    });
+    await resetAndMigrate(db);
+    locationId = (
+      await ensureLocation(db, {
+        slug: 'hw_shop',
+        name: 'Hardware shop',
+        timeZone: 'America/Los_Angeles',
+        cutoff: '04:00',
+        ids: systemIdGen,
+      })
+    ).id;
+  });
+  afterAll(async () => {
+    await db.destroy();
+  });
+
+  it('adds printers, stations and routes, and a second run changes only what changed', async () => {
+    const first = await applyHardwareConfig(db, {
+      locationId,
+      config: parseHardwareConfig(FILE),
+      ids: systemIdGen,
+      now,
+    });
+    expect(first).toMatchObject({
+      printersAdded: ['Kitchen', 'Counter'],
+      stationsAdded: ['Pizza line', 'Salads'],
+      untouched: [],
+    });
+    const station = await db
+      .selectFrom('kitchen_stations as s')
+      .innerJoin('printers as p', 'p.id', 's.primary_printer_id')
+      .innerJoin('printers as b', 'b.id', 's.backup_printer_id')
+      .select(['s.mode', 'p.name as primary', 'b.name as backup'])
+      .where('s.name', '=', 'Pizza line')
+      .executeTakeFirstOrThrow();
+    expect(station).toEqual({ mode: 'BOTH', primary: 'Kitchen', backup: 'Counter' });
+
+    // The kitchen printer moved; salads now go to the pizza line too; nothing deleted.
+    const changed = structuredClone(FILE);
+    changed.printers[0] = { ...FILE.printers[0], host: '192.168.1.60' } as never;
+    changed.stations[1] = {
+      name: 'Salads',
+      mode: 'KDS',
+      routes: [{ type: 'CATEGORY', id: 'wraps' }],
+    };
+    const second = await applyHardwareConfig(db, {
+      locationId,
+      config: parseHardwareConfig({ printers: changed.printers, stations: [changed.stations[1]] }),
+      ids: systemIdGen,
+      now,
+    });
+    expect(second).toMatchObject({
+      printersUpdated: ['Kitchen', 'Counter'],
+      stationsUpdated: ['Salads'],
+      untouched: ['station Pizza line'],
+    });
+    const kitchen = await db
+      .selectFrom('printers')
+      .select('host')
+      .where('name', '=', 'Kitchen')
+      .executeTakeFirstOrThrow();
+    expect(kitchen.host).toBe('192.168.1.60');
+    const routes = await db
+      .selectFrom('routing_rules as r')
+      .innerJoin('kitchen_stations as s', 's.id', 'r.station_id')
+      .select(['r.target_id', 'r.enabled'])
+      .where('s.name', '=', 'Salads')
+      .orderBy('r.target_id')
+      .execute();
+    expect(routes).toEqual([
+      { target_id: 'salads', enabled: false },
+      { target_id: 'wraps', enabled: true },
+    ]);
+  });
+
+  it('writes nothing when a station names a printer that does not exist', async () => {
+    const before = await db.selectFrom('kitchen_stations').select('id').execute();
+    await expect(
+      applyHardwareConfig(db, {
+        locationId,
+        config: parseHardwareConfig({
+          printers: [{ name: 'Bar', profile: 'escpos', transport: 'TCP', host: '10.0.0.9' }],
+          stations: [
+            { name: 'Bar line', mode: 'PAPER', printer: 'Nowhere', routes: [{ type: 'ALL' }] },
+          ],
+        }),
+        ids: systemIdGen,
+        now,
+      }),
+    ).rejects.toThrow(/no printer named "Nowhere"/);
+    expect(await db.selectFrom('kitchen_stations').select('id').execute()).toHaveLength(
+      before.length,
+    );
+    expect(
+      await db.selectFrom('printers').select('id').where('name', '=', 'Bar').execute(),
+    ).toHaveLength(0);
+  });
+});

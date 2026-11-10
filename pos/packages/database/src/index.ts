@@ -30,6 +30,8 @@ export * from './customers/geocode-cache';
 export * from './customers/order-history';
 export * from './customers/caller-id';
 export * from './customers/privacy';
+export * from './staff/setup';
+export * from './production/hardware-config';
 export * from './delivery/driver-shifts';
 export * from './delivery/dispatch';
 export * from './delivery/dispatch-queries';

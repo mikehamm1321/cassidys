@@ -1,7 +1,9 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
+// M10-T03: built for the hub, which serves this app at /kds/; the dev server stays at /.
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? '/kds/' : '/',
   plugins: [react()],
   server: {
     port: 5176,
@@ -15,4 +17,4 @@ export default defineConfig({
     setupFiles: ['./test/setup.ts'],
     include: ['test/**/*.test.{ts,tsx}'],
   },
-});
+}));

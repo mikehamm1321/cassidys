@@ -33,8 +33,8 @@ and are not defects in what is built.
 | R-22 | Manager approval had no wrong-PIN limit and its refusal named the PIN's owner: a cashier could find the owner's PIN (which alone signs in) | none (security, BLUEPRINT §14) | S1 | Attack-surface survey for M10-T01, confirmed by the lead | Approval spends the terminal's PIN budget; refusal names no one; refusals audited | Fixed (`pin-guessing-pg.test.ts`) |
 | R-23 | PIN guesses sent at once passed the lockout, and signing in with your own PIN reset the count | none (security, BLUEPRINT §14) | S2 | Survey; known since M9-T08b | A try is taken before the PIN is checked, atomically; a right PIN refunds only its own try in its own window | Fixed (`pin-guessing-pg.test.ts`) |
 | R-24 | A live 6-digit pairing code could be guessed on the open pairing route | none (security, BLUEPRINT §14) | S2 | Survey | Ten tries in ten minutes, counted on arrival | Fixed (`pin-guessing-pg.test.ts`) |
-| R-25 | The hub serves plain HTTP on the LAN: tokens and PINs readable on a shared Wi-Fi | §14.5 | S2 | Survey | HTTPS with a hub certificate (M10-T03); terminals on a staff-only network until then | Open (M10-T03) |
-| R-26 | No production way to create the first owner (dev seed only) | none (security, BLUEPRINT §14) | S2 | Survey | Installer creates the owner with a chosen PIN (M10-T03) | Open (M10-T03) |
+| R-25 | The hub serves plain HTTP on the LAN: tokens and PINs readable on a shared Wi-Fi | §14.5 | S2 | Survey | HTTPS with a hub certificate (M10-T03); terminals on a staff-only network until then | Partly fixed: HTTPS serving built (M10-T03a); certificate creation and terminal trust in the installer (M10-T03c) |
+| R-26 | No production way to create the first owner (dev seed only) | none (security, BLUEPRINT §14) | S2 | Survey | Installer creates the owner with a chosen PIN (M10-T03) | Fixed: `pnpm hub:setup owner` (M10-T03b); was Open (M10-T03) |
 
 ## Gated: waiting on an owner decision or a later milestone
 

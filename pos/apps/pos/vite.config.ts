@@ -6,7 +6,9 @@ import { defineConfig } from 'vitest/config';
  * the hub API through the `/v1` proxy, so no CORS is needed and the hub can
  * serve the built app later.
  */
-export default defineConfig({
+// M10-T03: built for the hub, which serves this app at /pos/; the dev server stays at /.
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? '/pos/' : '/',
   plugins: [react()],
   server: {
     port: 5173,
@@ -25,4 +27,4 @@ export default defineConfig({
     setupFiles: ['./test/setup.ts'],
     include: ['test/**/*.test.{ts,tsx}'],
   },
-});
+}));
