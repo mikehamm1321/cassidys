@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { SalesReportSchema, type OrderSnapshot, type SalesReport } from '@cassidys/contracts';
+import {
+  SalesReportSchema,
+  DailyClosePreviewSchema,
+  type OrderSnapshot,
+  type SalesReport,
+} from '@cassidys/contracts';
 import { createDb, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
 import { systemIdGen } from '@cassidys/domain';
 import {
@@ -217,6 +222,31 @@ describe.skipIf(!base)('sales reports (M9-T07)', () => {
         averageCents: 1348,
       },
     ]);
+  });
+
+  it('daily close preview uses the hub business date and is restricted to managers', async () => {
+    const res = await get('/v1/reports/daily-close');
+    expect(res.statusCode).toBe(200);
+    const r = DailyClosePreviewSchema.parse(res.json());
+    expect(r.businessDate).toBe('2026-11-09');
+    expect(r.status).toBe('PREVIEW');
+    expect(r.periodStart).toBe('2026-11-09T12:00:00.000Z');
+    expect(r.totals.sales).toMatchObject({
+      orders: 3,
+      grossCents: 11635,
+      discountCents: 300,
+      netCents: 11335,
+      averageCents: 3778,
+      voidedOrders: 1,
+    });
+    expect(r.totals.tenders.shopNetCents).toBe(0);
+    expect((await get('/v1/reports/daily-close?date=2026-11-08')).statusCode).toBe(200);
+    expect((await get('/v1/reports/daily-close', 'cashier')).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: '/v1/reports/daily-close' })).statusCode).toBe(
+      401,
+    );
+    for (const query of ['date=2026-02-30', 'date=2026-11-10', 'date=2026-11-09&locationId=other'])
+      expect((await get(`/v1/reports/daily-close?${query}`)).statusCode).toBe(400);
   });
 
   it('exports each section as CSV in dollars', async () => {

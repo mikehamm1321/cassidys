@@ -27,6 +27,9 @@ For one business day, managers/owner (`REPORTS_VIEW`) can read:
 - Gross sales, discounts, net before tax/fees, tax, fees, total, order count and average.
   Drafts do not count. Show cancelled-order counts/amounts separately. Read snapshots as of
   the report window, so later edits cannot silently rewrite a previous day's state.
+- Changes to earlier orders are a separate signed net/tax/fee/total adjustment on the change
+  day, with earlier-order void counts/amounts. They neither disappear nor rewrite the original
+  day's sales. A payment/fulfillment-only revision does not invent a sales adjustment.
 - Customer payment totals by Cash, Credit and Online, including negative undo records.
   Counter and driver cash can be broken out. Payment time/business date controls receipts;
   a payment for an earlier or future order is not silently moved to the order's sales day.

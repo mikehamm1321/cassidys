@@ -3,12 +3,15 @@ import { z } from 'zod';
 import {
   SalesReportQuerySchema,
   SalesReportSectionSchema,
+  DailyCloseQuerySchema,
   type SalesReport,
   type SalesReportQuery,
   type SalesReportSection,
 } from '@cassidys/contracts';
 import {
   JournalDayOpenError,
+  DailyCloseError,
+  DailyCloseStore,
   JournalExportStore,
   ProfitPlusExportStore,
   SalesReportStore,
@@ -36,6 +39,29 @@ const DAY_MS = 86_400_000;
  * and each section as CSV at /v1/reports/sales/<section>.csv?from&to.
  */
 export const reportRoutes: FastifyPluginCallback = (app, _opts, done) => {
+  app.get(
+    '/reports/daily-close',
+    { config: { auth: { permission: 'REPORTS_VIEW' } } },
+    async (request) => {
+      const query = parseWith(DailyCloseQuerySchema, request.query, 'query');
+      if (!app.db) throw ApiError.unavailable('Daily close needs the hub database');
+      try {
+        return await new DailyCloseStore(app.db).preview(
+          app.locationId,
+          query.date,
+          app.clock.now(),
+        );
+      } catch (error) {
+        if (error instanceof DailyCloseError)
+          throw new ApiError(
+            error.kind === 'FUTURE_DAY' ? 400 : 404,
+            `DAILY_CLOSE_${error.kind}`,
+            error.message,
+          );
+        throw error;
+      }
+    },
+  );
   const rangeOf = (query: unknown): { db: Db; range: SalesReportQuery } => {
     const range = parseWith(SalesReportQuerySchema, query, 'query');
     const days = (Date.parse(range.to) - Date.parse(range.from)) / DAY_MS + 1;

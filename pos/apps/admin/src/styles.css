@@ -914,3 +914,6 @@ textarea.input {
 .privacy-reason legend {
   padding: 0 4px;
 }
+.daily-close .reports-date input {
+  min-height: 56px;
+}

@@ -8,11 +8,20 @@ import { ChangesTab } from './ChangesTab';
 import { Editor } from './Editor';
 import { VersionsTab } from './VersionsTab';
 import { ReportsTab } from './ReportsTab';
+import { DailyCloseTab } from './DailyCloseTab';
 import { TimeClockTab } from './TimeClockTab';
 import { PayRatesTab } from './PayRatesTab';
 import { CustomersTab } from './CustomersTab';
 
-type Tab = 'editor' | 'changes' | 'versions' | 'reports' | 'time-clock' | 'pay-rates' | 'customers';
+type Tab =
+  | 'editor'
+  | 'changes'
+  | 'versions'
+  | 'reports'
+  | 'daily-close'
+  | 'time-clock'
+  | 'pay-rates'
+  | 'customers';
 
 const MENU_TABS: { id: Tab; label: string }[] = [
   { id: 'editor', label: 'Editor' },
@@ -25,6 +34,7 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
   return [
     ...MENU_TABS,
     ...(can('REPORTS_VIEW') ? [{ id: 'reports' as const, label: 'Reports' }] : []),
+    ...(can('REPORTS_VIEW') ? [{ id: 'daily-close' as const, label: 'Daily close' }] : []),
     ...(can('TIME_MANAGE') ? [{ id: 'time-clock' as const, label: 'Time clock' }] : []),
     ...(can('PAY_RATES_MANAGE') ? [{ id: 'pay-rates' as const, label: 'Pay rates' }] : []),
     // M10-T08: export or erase a customer (owner and managers).
@@ -220,6 +230,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
           <ReportsTab showLabor={principal.permissions.includes('PAY_RATES_MANAGE')} />
         )}
         {tab === 'time-clock' && <TimeClockTab />}
+        {tab === 'daily-close' && <DailyCloseTab />}
         {tab === 'pay-rates' && <PayRatesTab />}
         {tab === 'customers' && <CustomersTab />}
       </main>

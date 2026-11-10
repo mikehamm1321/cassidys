@@ -220,7 +220,7 @@
 - [x] M6-T11 — Register: logged "No sale", Cash/counter-Credit/cash-return drawer requests, one try within 15 seconds, TCP-only, Print manager setup. Independent review and fake-printer browser check passed (2026-11-10). Float/cash drops/blind count remain Q-40; paid-outs unused.
   - [!] M6-T11b — Windows-queue drawer support: prove timely cancellation on the printers named by Q-08 before allowing kicks through Windows queues. Ordinary Windows tickets remain supported.
 - [~] M6-T12 — Daily close (Z): sales, discounts, voids, refunds, tax, tenders (Cash, Credit, Online; the Credit total is what the card terminals' batch report should show), order counts, average ticket; locks business day
-  - [~] T12a — Read-only daily close preview with business-day windows, payment/refund totals and register cash movements; contract, hub, manager screen, tests.
+  - [x] T12a — Read-only daily close preview: hub business-day windows, Cash/Credit/Online/refunds, TEST isolation, register movements and signed changes to earlier orders; reviewed and checked at 1024×768 (2026-11-10).
   - [ ] T12b — Audited Cash↔Credit corrections on completed orders, preserving paid/completed state and append-only history.
   - [ ] T12c — Immutable idempotent close record, readiness checks and business-day lock with concurrency tests.
 - [-] M6-T13 — Stripe payout reconciliation report (charges − refunds − fees vs payout) (deferred after go-live, scope review 2026-11-10: Stripe dashboard and bookkeeper)
@@ -303,6 +303,14 @@
 - [-] M12-T06 — Commercial readiness assessment (licensing, support, onboarding) (not planned: one shop, scope review 2026-11-10)
 
 ## Session log
+
+### 2026-11-10 — M6-T12a daily close preview: verified, shipping
+- Contracts and pure totals, repeatable-read database preview and REPORTS_VIEW route are built test-first. Focused checks passed: contracts 2, domain 5, database 4 and the new reports route test. Historical snapshots, payment-date allocation, DST, wrong-button undo versus actual refund, TEST separation and location isolation are covered. No provider call or schema change.
+- Admin tests reproduce the missing Daily close tab (2 red, permission-hidden test green); implementing the preview next. Still required: driver-transfer/card-refund database cases, UI checks, mutation checks, independent review, local browser check, full gate and exact-path ship. T12b corrections and T12c close/lock remain unstarted. Design: `docs/specifications/DAILY_CLOSE.md`.
+- **Verification checkpoint:** admin preview implemented; live Edge 1024×768 passed against the dev hub (manager Cash/Credit/Online totals, hub business date, future-date error/recovery, cashier restriction). `tests/e2e/src/daily-close-live.mjs` is reusable, loopback/dev guarded; artifacts `logs/daily-close-preview.png` and `daily-close-live-report.json`. Browser assertion caught a 44px date field; scoped CSS now gives it 56px and the check passed.
+- Independent reviewer found older-order cancellations/repricing disappeared between days. Regression-first fix adds signed **Changes to earlier orders**, preserving the original day. Added a concurrent-write test proving the preview uses one database snapshot, actual driver bank/collection/hand-in and fake-provider refund tests. **19/19 planted bugs caught** (`scripts/dev/mutations/m6-t12a.json`), including tenant/auth scope, TEST isolation, refund classification, historical adjustments and repeatable-read removal. Follow-up review and final checks pending. No schema migration needed; Stripe stayed off.
+- **Final review approved.** Focused package checks: contracts 61, domain 463, database 409, API 517 (+2 gated skips), admin 53; live guard 5. Corrected branded-number lint and test-only typing/empty-callback lint without changing assertions. Full gate runs with this ship. No owner decision needed for the preview. Next T12b keeps completed orders paid while correcting Cash/Credit; T12c locks/saves a close; Q-40 still gates float/blind counts.
+- Full gate exposed an existing payment-sheet keyboard race: Done/change rendered before the passive effect installed its Enter handler (`pay-sheet.test.tsx` cash two-tap assertion failed with zero close calls). The isolated test passed, confirming timing sensitivity. Registering that handler in a layout effect makes it ready before paint; the same assertion is retained. This small payment UI fix is included and will receive cashier/browser verification before ship.
 
 ### 2026-11-10 — M6-T11 shipped; M6-T12 started
 

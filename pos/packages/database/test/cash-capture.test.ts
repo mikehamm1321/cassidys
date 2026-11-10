@@ -19,6 +19,7 @@ import { LedgerStore } from '../src/accounting/ledger';
 import { OutboxQueue } from '../src/outbox/queue';
 import { PaymentAttemptStore } from '../src/accounting/payment-attempts';
 import { VerifiedCardInboxStore } from '../src/accounting/card-inbox';
+import { DailyCloseStore } from '../src/reports/daily-close';
 const base = testDatabaseBaseUrl();
 describe.skipIf(!base)('authoritative driver cash collection', () => {
   let db: Db,
@@ -149,6 +150,60 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
     };
     return { driver, shiftId, orderId, runId, command, context };
   }
+  it('daily close counts a driver collection once and treats bank and hand-in as register transfers', async () => {
+    const f = await fixture();
+    const close = new DailyCloseStore(db);
+    const before = await close.preview(location, '2026-11-08', clock.now());
+    const drawerId = systemIdGen.next();
+    const context = () => ({ actor, key: systemIdGen.next(), canManage: true });
+    await cash.execute(
+      location,
+      { type: 'CREATE_DRAWER', drawerId, name: 'Synthetic close drawer', openingCents: 10000 },
+      context(),
+    );
+    await cash.execute(
+      location,
+      {
+        type: 'ISSUE_BANK',
+        shiftId: f.command.shiftId,
+        expectedVersion: 0,
+        drawerId,
+        amountCents: 2000,
+        reason: 'Synthetic bank',
+      },
+      context(),
+    );
+    await cash.execute(location, { ...f.command, expectedVersion: 1 }, f.context);
+    const collected = await close.preview(location, '2026-11-08', clock.now());
+    expect(collected.totals.tenders.cash.netCents - before.totals.tenders.cash.netCents).toBe(3000);
+    expect(collected.totals.tenders.driverCashCents - before.totals.tenders.driverCashCents).toBe(
+      3000,
+    );
+    expect(collected.totals.tenders.counterCashCents).toBe(before.totals.tenders.counterCashCents);
+    expect(collected.totals.register.movementCents - before.totals.register.movementCents).toBe(
+      8000,
+    );
+    await cash.execute(
+      location,
+      {
+        type: 'HAND_IN',
+        shiftId: f.command.shiftId,
+        expectedVersion: 2,
+        drawerId,
+        amountCents: 5000,
+        reason: 'Synthetic bank and takings returned',
+      },
+      context(),
+    );
+    const after = await close.preview(location, '2026-11-08', clock.now());
+    expect(after.totals.tenders).toEqual(collected.totals.tenders);
+    expect(after.totals.register.movementCents - before.totals.register.movementCents).toBe(13000);
+    expect(after.totals.register.bankIssuedCents - before.totals.register.bankIssuedCents).toBe(
+      2000,
+    );
+    expect(after.totals.register.handedInCents - before.totals.register.handedInCents).toBe(5000);
+  });
+
   it('cannot collect cash already reserved by an unresolved card attempt', async () => {
     const f = await fixture();
     const attempts = new PaymentAttemptStore(db, clock, systemIdGen);

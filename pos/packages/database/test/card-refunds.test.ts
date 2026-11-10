@@ -24,6 +24,7 @@ import { PaymentCheckoutGateway } from '../src/accounting/checkout-gateway';
 import { CardRefundGateway } from '../src/accounting/card-refund-gateway';
 import { CardRefundStore } from '../src/accounting/card-refunds';
 import { JournalExportStore } from '../src/reports/journal';
+import { DailyCloseStore } from '../src/reports/daily-close';
 
 /**
  * M6-T09: card refunds on the hub. A refund is held against its captured payment under that
@@ -381,6 +382,41 @@ describe.skipIf(!base)('card refunds on the hub (M6-T09)', () => {
       gateway.request(location, { ...body, reason: 'WRONG_ORDER' }, authority()),
     ).rejects.toThrow('KEY_REUSED');
     expect(stripe.state.creates).toHaveLength(1);
+  });
+
+  it('daily close counts only successful refunds on their own day and keeps TEST money separate', async () => {
+    const time = fakeClock('2026-11-09T20:00:00Z');
+    const f = await paid(2500, time);
+    const stripe = stripeRefunds();
+    stripe.state.mode = 'pending';
+    time.set('2026-11-10T20:00:00Z');
+    const gateway = refunds(stripe, f.card, time);
+    const close = new DailyCloseStore(db);
+    const before = await close.preview(location, '2026-11-10', time.now());
+    const refund = await gateway.request(location, ask(f.paymentId, 700), authority());
+    expect((await close.preview(location, '2026-11-10', time.now())).totals.tenders).toEqual(
+      before.totals.tenders,
+    );
+    stripe.settle('SUCCEEDED');
+    await gateway.advance(location, refund.refundId);
+    const after = await close.preview(location, '2026-11-10', time.now());
+    expect(
+      after.totals.tenders.testCard.refundedCents - before.totals.tenders.testCard.refundedCents,
+    ).toBe(700);
+    expect(after.totals.tenders.testCard.netCents - before.totals.tenders.testCard.netCents).toBe(
+      -700,
+    );
+    expect(after.totals.tenders.testCard.receivedCents).toBe(
+      before.totals.tenders.testCard.receivedCents,
+    );
+    expect(after.totals.tenders.shopNetCents).toBe(before.totals.tenders.shopNetCents);
+    expect(after.totals.tenders.shopRefundedCents).toBe(before.totals.tenders.shopRefundedCents);
+    const prior = await close.preview(location, '2026-11-09', time.now());
+    expect(prior.totals.tenders.testCard).toMatchObject({
+      receivedCents: 2500,
+      refundedCents: 0,
+      netCents: 2500,
+    });
   });
 
   it('lets only one of two managers refund the same money at once', async () => {

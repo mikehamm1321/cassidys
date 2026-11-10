@@ -36,6 +36,17 @@ export function allowedDriverBrowserUrl(input) {
     !url.password
   );
 }
+/** Back-office checks reach only the local admin and hub. @param {string} input */
+export function allowedAdminBrowserUrl(input) {
+  const url = new URL(input);
+  return (
+    ['http:', 'ws:'].includes(url.protocol) &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+    ['4000', '5174'].includes(url.port) &&
+    !url.username &&
+    !url.password
+  );
+}
 /**
  * @param {string | undefined} slug
  * @param {{synthetic?: boolean, slug?: string, locationId?: string}} manifest

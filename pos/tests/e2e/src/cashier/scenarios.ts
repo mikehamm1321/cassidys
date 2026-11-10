@@ -328,6 +328,36 @@ const kitchenWords: Scenario = {
   },
 };
 
+/** The recorded state must accept Enter immediately; it must never record a second payment. */
+const recordedPayment: Scenario = {
+  name: 'recorded-payment',
+  async run(page, c) {
+    await signIn(page, c);
+    let records = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/v1/tenders')
+        records += 1;
+    });
+    for (const [index, method] of ['cash', 'credit'].entries()) {
+      await page.getByRole('button', { name: 'Start a pickup order: Pizza' }).click();
+      await size(page, 'Large').click();
+      await done(page);
+      await page.getByRole('button', { name: /Send & pay/ }).click();
+      const payment = page.getByRole('dialog', { name: /^Payment/ });
+      await payment
+        .getByRole('button', { name: method === 'cash' ? /^Exact \$/ : /^Credit$/ })
+        .click();
+      await payment
+        .getByText(method === 'cash' ? 'Paid in cash. Recorded.' : 'Paid by credit card. Recorded.')
+        .waitFor();
+      await page.keyboard.press('Enter');
+      await payment.waitFor({ state: 'hidden' });
+      await page.getByRole('heading', { name: 'Start a new order' }).waitFor();
+      expectEqual(records, index + 1, 'one record per payment; Enter only closes');
+    }
+  },
+};
+
 // ---- random taps -------------------------------------------------------------------
 
 /** Small, fast, seeded random numbers (mulberry32), so a failing run can be replayed. */
@@ -461,6 +491,7 @@ export function scenarios(): Scenario[] {
     requiredChoice,
     forcedSandwich,
     kitchenWords,
+    recordedPayment,
     timeClock,
     monkey,
   ];

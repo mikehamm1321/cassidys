@@ -3,6 +3,7 @@ import {
   assertLocalDev,
   allowedBrowserUrl,
   allowedDriverBrowserUrl,
+  allowedAdminBrowserUrl,
   assertDispatchLocation,
 } from '../src/live-guard.mjs';
 
@@ -63,6 +64,20 @@ it('allows the fixed mobile driver origin without widening the POS-only guard or
     'http://user:password@localhost:5177/',
   ])
     expect(allowedDriverBrowserUrl(url)).toBe(false);
+});
+it('allows only local admin and hub origins for a back-office browser check', () => {
+  expect(allowedAdminBrowserUrl('http://localhost:5174/')).toBe(true);
+  expect(allowedAdminBrowserUrl('ws://127.0.0.1:5174/')).toBe(true);
+  expect(allowedAdminBrowserUrl('http://localhost:4000/v1/health')).toBe(true);
+  expect(allowedBrowserUrl('http://localhost:5174/')).toBe(false);
+  for (const url of [
+    'https://example.com/',
+    'http://remote.test:5174/',
+    'http://localhost:5173/',
+    'http://localhost:5175/',
+    'http://user:password@localhost:5174/',
+  ])
+    expect(allowedAdminBrowserUrl(url)).toBe(false);
 });
 it('requires the synthetic dispatch manifest, environment and serving hub to agree', () => {
   const manifest = { synthetic: true, slug: 'dev-dispatch-test', locationId: 'synthetic-location' };

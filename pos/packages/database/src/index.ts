@@ -60,3 +60,4 @@ export * from './monitoring/checks';
 export { sql } from 'kysely';
 export * from './accounting/tender';
 export * from './register/drawer';
+export * from './reports/daily-close';

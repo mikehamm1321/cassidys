@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Numpad, Sheet } from '@cassidys/ui';
 import { ApiError, idempotencyKey, recordTender, type RecordedTenderResult } from '../api';
 import { money } from './menuView';
@@ -76,8 +76,9 @@ export function PaySheet({
       mounted.current = false;
     };
   }, []);
-  // Recorded: Enter is Done, wherever the focus is.
-  useEffect(() => {
+  // Install before the recorded state is painted: a fast Enter must work as soon as
+  // the customer change and Done button are visible, without a passive-effect gap.
+  useLayoutEffect(() => {
     if (result === null) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Enter') return;
