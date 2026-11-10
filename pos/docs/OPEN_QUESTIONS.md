@@ -171,6 +171,8 @@ What follows from it (ADR-0014):
 
 ## Q-55 — How the shop handles money on SP-1 today (parked by the owner, 2026-11-10)
 
+**Current update (Q-59):** the split-check timing deferral below is superseded: M6-T07 is restored before go-live. Explicitly unused gift cards/paid-outs/misc charges remain excluded. M6-T11 and T12a–c have since shipped; Q-40 now gates additional physical count/float policy, not the completed daily-close foundation. The original answer and interpretation below are retained as history.
+
 **Answer (owner chat, 2026-11-10):** "Leave q-55 alone for now, we don't use any of those
 features except the cash drawer has a button 'no sale' which is used for opening the register."
 
@@ -231,7 +233,7 @@ manager PIN; a refund after a cancel is offered at once. Checked against the rea
 Q-39, Q-40). Item 2 built 2026-11-10 (M6-T10b): a manager can check a stuck card payment
 with Stripe, cancel it, and release a reader a finished payment still holds; a cancel no
 longer waits for a reader that does not answer. Checked against the real TEST sandbox. Item 3
-(split payments) is deferred to after go-live (Q-55).
+(split payments) was deferred under Q-55; Q-59 now restores M6-T07 using the current Echelon architecture, without reactivating Stripe.
 
 
 Added 2026-11-10. Card payments work today only as "take the full balance on the reader", in
@@ -434,6 +436,8 @@ independent review showed both.
   one-line permission change either way.
 
 ## Q-44 — Plan staff shifts in the POS? (open; M9-T09 schedule view)
+
+**Current update (Q-59):** advance planning is restored as M9-T09a. The earlier recommendation to postpone it is superseded; scheduling rules/details still need the owner's answer.
 
 Added 2026-11-09. The Blueprint's M9-T09 asks for labor % (built) and "a basic schedule
 view". Planning who works when, ahead of time, is a feature of its own: entering the
@@ -717,6 +721,23 @@ minutes, delivery 30, catering 45, plus 2 minutes per distinct active kitchen
 order, capped at 60 additional minutes. All six values are hub configuration.
 Scheduled orders retain their requested time. These estimate settings are separate
 from the KDS activation lead above; confirm both before shop rollout.
+
+## Q-59 — Restore the sequential blueprint (answered 2026-11-10)
+
+Owner: “finish your last task” and “All the items that were marked ‘later’ or postponed for
+post live production, re instate them so that we have the sequential blueprint again.”
+
+T12c finished/committed first (ff8dd7a). This supersedes timing deferrals in Q-53/Q-55,
+Q-44's parked advance planning and the old BLUEPRINT §17/§18 post-live list. The restored
+work is now scheduled with explicit task IDs, dependencies and acceptance criteria. Completed
+features remain complete; per-staff tip reporting still has an explicit unfinished task.
+
+Interpretation: restore postponements, not explicit removals. Echelon remains the processor,
+Stripe reader operation stays off, inventory remains in ProfitPlus, M12/SaaS and unused gift
+cards/paid-outs/misc charges remain excluded. Reinstated phone links/saved methods require
+provider capability and flow confirmation (Q-57); pricing/loyalty rules, staff scheduling
+details, live payments/shop use, destructive data and spending keep their human gates.
+No fresh approval is needed merely to plan, test or document the reinstated scope.
 
 ## Tooling notes (engineering, not owner questions)
 

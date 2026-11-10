@@ -1,19 +1,15 @@
 # Cassidy's POS — Progress Tracker
 
 > Fable updates this file **every session**. The task list was generated from `BLUEPRINT.md` §17.
-> Status marks: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked (add Q-xx) · `[-]` deferred (add reason)
+> Status marks: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked (add Q-xx) · `[-]` explicitly excluded or folded into another task (add reason). Historical logs retain their original marks; Q-59 restores timing deferrals.
 > Split tasks get sub-IDs on their own line (e.g. `M3-T04a`).
 
 ## Current state
-- **RESUME HERE (2026-11-10, lead: Codex):** **Echelon stays** (ADR-0014, Q-56): standalone terminals; POS records **Cash** or **Credit**; **M8 online ordering before go-live**. Stripe stays off. Shipped: T06 (65c1f86), T06b (f75970f), **M6-T11 (40fc468)**, **T12a preview (6e84016)** and **T12b corrections (8a87740)**. Full gate, independent reviews and 1024×768 browser checks passed; cashier **11/11**. **Current: M6-T12c immutable close/readiness/day locking**, then M8-T03/T06. Design: `docs/specifications/DAILY_CLOSE.md`; pending lock-protocol investigation `.agent-drafts/m6-t12c-lock-plan.md` (review before implementation). **Gated:** Q-08 printers/T11b Windows queue cancellation, Q-40 float/counted close, Q-10 tips, Q-57 online payment documents, Q-58 hosting/spending. No live shop, keys, real payments, spending or destructive data actions authorized here.
-- **Before 2026-11-10 evening (history):** M6-T09 card refunds (10054af) and **M6-T10b** manager tools for a stuck card payment (0db8130) are shipped (TEST sandbox, Q-54; see the 2026-11-10 session entries). **M6-T07 split payments is deferred to after go-live**: the owner says the shop does not split checks on SP-1 (Q-55, parked at the owner's request). Next on the card path: **M6-T10e** "Clear reader" (a manager's fresh reader cancel; can be built and checked in the sandbox, where the simulated reader keeps a cancelled payment's prompt). Everything else there waits: tips wait on Q-10 and Q-39; counter cash, the drawer (with a logged "No sale", which the shop does use) and the daily close wait on Q-40. Carried from the M6-T09 review: a Stripe failure after success and refund totals in the sales reports (with M6-T12). Small test gaps the helpers found are listed in the 2026-11-10 session entry. The older bullets below this one are history: the task checklist and the session log are current. How helpers are used for what is left: DELEGATION_PLAYBOOK §6c.
-- **Current milestone:** M6 card payments done in the Stripe TEST sandbox (M6-T03 to T05, T10a, T10c; T15 drafted). Counter cash (T06) waits for Q-40. M7 AI phone ordering started: menu schema, aliases, integration keys and AI order routes are built hub-side (M7-T01 to T03); AI orders wait for a staff tap (Q-41), and the POS shows them in an AI review queue with the caller (M7-T05); a cart the hub cannot price comes back with questions and checked options for the caller (M7-T04); the agent can ask whether the shop takes phone orders now (M7-T08); a caller matching exactly one customer by phone and name is attached (M7-T06).
-- **SP-1 order screen (owner request 2026-11-09):** passes 1–3, pizza sandwiches and forced modifiers (half-pizza forced choices too) are shipped; the owner reviews and sends more adjustments.
-- **Owner request done 2026-11-09 (between M10-T02 and the rest of M10):** wall tickets for orders taken ahead (see the session log). M10-T06 load test done 2026-11-09; M10-T08 privacy and M10-T09 runbooks done 2026-11-09. The two runbook gaps are closed (the Internet light, the paper check of uncertain print jobs). Scope review 2026-11-10 (owner request): dropped M0-T04/T07/T08 and M12, deferred M8 (Q-53), M6-T13, M7-T07, M7-T11 and the cloud relay; the path to go-live is M6-T07 to T12, M10-T03/T04/T10, M11 (BLUEPRINT §17 note). M10-T03 built (2026-11-10): T03a apps over HTTPS, T03b `pnpm hub:setup`, T03c installer and terminal trust scripts, T03d upgrade and rollback (rehearsed on a copy). Their -Apply path waits for the shop hub (H-PROD). Q-54 asks the owner to approve the rest of the card work in the sandbox; until then the work moves no money (M10-T10 checklist and M11-T05 quick cards drafted; what is left needs the owner or the shop hub). Then on the path to go-live: M6-T09 refunds and voids (done 2026-11-10), M6-T10b manager tools for a stuck card payment, M6-T07 split payments, M6-T08 tips (card work stays in the sandbox, H-PAY), M6-T11/T12 cash drawers and the daily close (wait on Q-40), M10-T10 go-live checklist.
-- **Current task / resume point:** M9 is complete (except what waits on the owner: Q-44 schedule planning, Q-21 bookkeeper details, a ProfitPlus import sample). M10 is under way: the playbook audit is in docs/audits (traceability of all 152 IDs, risk register); risks R-01 to R-10, R-13 to R-15, R-17 and R-20 are fixed and M10-T04 backups are built (schedule to install on the hub). Next M10 work: M10-T06 load test, M10-T08 privacy (retention, export/delete), M10-T09 runbooks; M10-T03 hub installer is the next big piece (HTTPS, first owner, BitLocker, schedules) (run `pnpm test:reliability` after reliability changes), then M10-T01 threat model and M10-T02 security review. Run `pnpm test:cashier` after any order-screen change. Waiting on the owner: Q-52 (retention periods, CCPA), Q-46 (AI order limits), Q-44, Q-21, a ProfitPlus sample, Q-43 items 2 and 3, Q-40, Q-41, Q-42, Q-27, Q-39, Q-07 (now matters for $0 orders), M6-T15 read.
-- **Last session:** 2026-11-08/09 overnight (Opus 5.5 lead, owner asleep). Shipped: card checkout API, POS card sheet, send-and-pay, Reader light, sandbox tap and browser checks (T05a–e); manager card attention list (T10a); manual-discount manager check (T10c); manager approvals bound to the change (T10d); PCI scope note (T15, needs your read); AI menu schema, aliases, integration keys, AI order quote/create/revise/cancel (M7-T01 to T03); AI review queue on the POS (M7-T05); clarifications for the AI agent (M7-T04); store status for the AI agent (M7-T08); manager approvals bound to the change (M6-T10d); caller-phone customer matching (M7-T06). New question Q-42 (pause phone orders switch). Five efficiency reviews (docs/runbooks/efficiency-review-2026-11-09.md). Questions for you: Q-40 (counter cash, H-PAY), Q-41 (AI orders to the kitchen?), Q-42 (pause phone orders switch), Q-27 (real store hours: the AI agent reads them out), Q-39 (card defaults), Q-07 interim discount reading, M6-T15 read.
-- **Blocked on owner:** Q-40 — approve counter cash tender and a minimal counter drawer (M6-T06/T11) before that payment code is built; recommendation recorded. Q-39 card defaults (cashier may take cards; no counter tips) are in effect until answered. Live operations, spending, destructive imports, hardware and real policy remain separate gates. M6-T15: read docs/security/PCI_SCOPE.md at the H-PAY review (its acceptance is "reviewed"). Q-41 (AI orders straight to the kitchen?) has a safe default (always wait for staff) and blocks nothing. Q-07 discount-limit reading (per kind now; stricter reading recommended) logged as an interim note.
-- **Verified:** 4b1ef7f full gate (24 checks, 33 test tasks, boundaries 19/19, format, secret scan): app-api 243, app-pos 300, database 225, pricing 130, contracts 59, payments 115. Real Stripe TEST sandbox: smoke A/B/C, and browser checks of Pay by card, Send & pay, Reader light and the card attention list against the simulated reader.
+- **RESUME HERE (2026-11-10):** M6-T12c shipped **ff8dd7a**, full gate green; 20/20 mutations, 12/12 cashier browser scenarios. Owner next requested sequential blueprint restoration; this documentation pass reinstates deferred tasks (Q-59). **Next build: M6-T06c recorded partial/complaint refunds**, then remaining M6 tasks in BLUEPRINT §17. Do not jump straight to M8 while earlier unblocked work remains.
+- **Payment decision:** Echelon standalone terminals stay; hub records Cash/Credit. Stripe stays off (ADR-0014/Q-56). Online cards need Q-57 provider documents/test capability; hosting/spending Q-58. No card data, live keys, production use or spending authorized by roadmap restoration.
+- **Completed current chain:** M6-T06/T06b, T11 (**40fc468**), T12a (**6e84016**), T12b (**8a87740**), T12c (**ff8dd7a**). Daily close saves immutable totals and locks actual recorded-day changes. Per-staff tip breakdown remains explicit T12d; physical counted-register policy remains Q-40.
+- **Restored sequence:** finish M6; revisit remaining M0–M5/core extensions; M7; M8 foundations/provider dependencies and restored features; M9 planning/reporting gaps; M10 final hardening; M11 shadow/pilot/cutover. Blocked dependencies may be skipped for the next unblocked task; record why. M7-T12 retires XML only after successful cutover.
+- **Gates:** pricing/tax Q-01 and unresolved menu prices, printers Q-08/T11b, external providers/imports, counter float/count Q-40, additional tip policy Q-10, scheduling details Q-44, online capability Q-57, hosting Q-58 and live-shop actions. Explicit owner removals remain excluded; milestone close is self-review, not a sign-off question.
 
 ## Milestone status
 | Milestone | Status | Acceptance report |
@@ -21,16 +17,16 @@
 | M0 | in progress (T01–T03 done; rest needs owner input/hardware) | — |
 | M1 | **done** — signed off by owner 2026-11-07 | [M1-acceptance.md](milestones/M1-acceptance.md) |
 | M2 | **done** by self-review; T18 owner policy pending | [M2-acceptance.md](milestones/M2-acceptance.md) |
-| M3 | **done** by self-review; documented deferrals | [M3-acceptance.md](milestones/M3-acceptance.md) |
+| M3 | core complete; restored T17–T19 planned (Q-59) | [M3-acceptance.md](milestones/M3-acceptance.md) |
 | M4 | software complete by self-review; T05 physical validation blocked Q-08 | [M4-acceptance.md](milestones/M4-acceptance.md) |
-| M5 | Available operational and cash software verified; actual providers/import remain gated | [M5-acceptance.md](milestones/M5-acceptance.md) |
-| M6 | T01/T02 complete; actual sandbox integration Q-38 | — |
-| M7 | not started | — |
-| M8 | not started | — |
-| M9 | not started | — |
-| M10 | not started | — |
-| M11 | not started | — |
-| M12 | not started | — |
+| M5 | operational/cash software verified; restored T13 planned; providers/import gated | [M5-acceptance.md](milestones/M5-acceptance.md) |
+| M6 | in progress: counter tenders/register and T12a–c shipped; restored split/reconciliation work | — |
+| M7 | core integration built; restored links/transcript work and acceptance remain | — |
+| M8 | planned; storefront unblocked locally, provider/hosting gated | — |
+| M9 | reporting/time clock built; restored planning and owner/export inputs remain | — |
+| M10 | hardening implemented; final acceptance extends to restored scope | — |
+| M11 | training drafted; shop deployment/pilot gated | — |
+| M12 | excluded by owner: one shop, not a commercial product | — |
 
 ## Tasks
 
@@ -98,6 +94,9 @@
 - [x] M3-T14 — Open orders board (filters: type, status, time); realtime refresh + 30 s fallback poll; lifecycle steps from the board (checked live with two terminals)
 - [x] M3-T15 — Shortcut audit: digits 1–99, focused Enter, quantity handoff and modal isolation; 139 POS tests and live 1024×768 check. Ctrl+P remains M6.
 - [x] M3-T16 — Demo script `docs/milestones/M3-demo.md`
+- [ ] M3-T17 — Restored (Q-59): Extended catering beyond basic future orders. Acceptance and gates: BLUEPRINT §17/§18.
+- [ ] M3-T18 — Restored (Q-59): Kiosk self-ordering. Acceptance and gates: BLUEPRINT §17/§18.
+- [ ] M3-T19 — Restored (Q-59): Table-side ordering. Acceptance and gates: BLUEPRINT §17/§18.
 
 ### M4 — Kitchen printing, KDS and production
 - [x] M4-T01 — Production schema (group H): stations, routing rules (item/category → station), printers, print_jobs
@@ -176,10 +175,12 @@
   - [x] T10c — Manager/driver screens, live synthetic handoff and cent-balanced shift simulation;3769498
 - [!] M5-T11 — SP1 customer import with dedupe/dry-run — M0-T06 actual export format/sample unavailable; real import H-DATA
 - [x] M5-T12 — Delivery simulation tests:8-hour/three-driver/18-order operational shift — b588c6b; financial settlement waits for T10
+- [ ] M5-T13 — Restored (Q-59): Route optimization suggestions. Acceptance and gates: BLUEPRINT §17/§18.
 
 ### M6 — Payments, cash handling and financial integrity
 - [x] M6-T01 — Payment/provider/refund and accounting lifecycle foundation specs reviewed/approved Q-37; delivery cash implemented, provider configuration remains later work
 - [x] M6-T02 — Provider port + isolated fake approved Q-37; d247dfd full gate, payments51. No SDK/network, app wiring or live activation; saved methods deferred
+  - [!] M6-T02c — Restored hosted saved-method capability/consent design; provider-token-only implementation after Q-57 capability evidence.
 - [x] M6-T03 — StripeTerminalProvider: isolated sandbox setup/integration approved Q-38; adapter accepted against the real sandbox and simulated reader (smoke 36347a8, browser check 547f04d)
   - [x] T03a1 — Pinned sandbox-only SDK client, strict response/identity/cents mapping and sanitized error boundary;72520ae, payments93/full gate
   - [x] T03a2 — Keyed Terminal operations and provider contract integration with durable attempt/receipt requirements; no in-memory production idempotency substitute
@@ -198,7 +199,7 @@
   - [x] T04a — Capture accounting composes in caller transaction;246728a, database166/full gate and independent approval
   - [x] T04b — Durable internal capture inbox e50b63f; database171/contracts50/full gate, independent approval; no webhook endpoint/poller yet
   - [x] T04c — Polling fallback: CheckoutRecoveryScheduler reads each unresolved attempt from Stripe and books verified captures once through the inbox/ledger (T03a2b5b dc4989b; proven by smoke 36347a8)
-  - [-] T04d — Cloud webhook relay to the hub inbox: deferred until ADR-0008/Q-19 picks the cloud (M7); polling covers the hub until then
+  - [!] T04d — Restored provider-neutral cloud webhook relay after M8-T01/T02; Q-57/Q-58 before external activation; durable polling fallback retained.
 - [x] M6-T05 — Payment UI: reader status, waiting state, cancel, approved/declined, retry (T05a 412756c, T05b 9265492, T05c 547f04d, T05d in the commit recording this line)
   - [x] T05a — Hub card-checkout API (/v1/card-checkouts start/status/order list/retry/cancel), hub-computed balance due, CARD_COLLECT permission (migration0822, Q-39), counter captures without tips (Q-10 open); independent review: no blockers, 5 findings fixed with tests
   - [x] T05b — POS card payment sheet, "Pay by card" on the ticket, health `cardPayments`; two independent review rounds (blockers: "take cash" shown while a payment could be live; a refused edit could start a payment) fixed with tests, six mutation checks
@@ -207,9 +208,9 @@
   - [x] T05e — Send & pay by card (only after the kitchen fire succeeded), payment badges on sent tickets, payment-hold queue wording; fresh-reviewer round: no blockers, 4 should-fix fixed
 - [x] M6-T06 — Record how an order was paid: Cash (quick bills, change due) or Credit (the shop's own card terminal, ADR-0014); credit total on driver settlement. Migration 2026111001, `POST /v1/tenders` (PAYMENT_RECORD), POS Pay sheet. Independent review, 33 planted bugs, browser check (2026-11-10). The drawer kick moves to M6-T11.
   - [x] T06b — Undo a recorded payment in full: wrong button (then Pay again the right way), recorded by mistake, or money given back (the refund itself is made on the card terminal or from the register). Manager or a manager's PIN, audit. Migration 2026111002, `POST /v1/tenders/undo`, `GET /v1/orders/:id/tenders`, POS **Payment** sheet. Independent review, 37 planted bugs, browser check (2026-11-10). Left for later: moving an amount between Cash and Credit on a completed order (M6-T12) and refunds that leave the order sold (T06c).
-  - [ ] T06c — Refunds that leave the order sold (a complaint refund, a part refund) on a completed order: recorded only, the money moves on the card terminal or from the register; in the daily close. After M6-T12.
-- [-] M6-T07 — Split tender/split check (by item, even, amount) using allocation utils — deferred to after go-live 2026-11-10: the owner says the shop does not split checks on SP-1 (Q-55). Carried with it: refunds on partly paid orders (M6-T09 review finding 3)
-- [-] M6-T08 — Tips: on-reader tipping is not needed (ADR-0014). What is left, only if the owner wants it (Q-10): record a card tip entered on the shop's terminal so the driver's settlement shows it.
+  - [ ] T06c — Refunds that leave the order sold (a complaint refund, a part refund) on a completed order: recorded only, the money moves on the card terminal or from the register; in the daily close. After the completed M6-T12c daily-close foundation.
+- [ ] M6-T07 — Restored (Q-59): split tender/check by item, even or amount, including partial-paid refunds; recorded Cash/Credit and approved hosted-provider boundaries remain.
+- [!] M6-T08 — On-reader tipping is excluded (ADR-0014). Remaining Echelon tip recording/by-employee reporting needs Q-10 policy confirmation; preserve the already approved driver cash-tip/payout workflow. Resolve this gate within the restored sequence, not a post-live backlog.
 - [x] M6-T09 — Refunds (full/partial) and voids with manager PIN; refund after production — card refunds in the Stripe TEST sandbox (Q-54, 2026-11-10): migration 2026110910 (refunds held against the payment under its lock and by trigger; sends with a 60 s lease in a 23 h window; state only from saved Stripe receipts; deferred journal/order-event check), CardRefundStore/Gateway, `POST /v1/card-refunds` (CARD_COLLECT + REFUND or a manager PIN bound to the refund), background recovery, POS Refund card sheet (also offered right after cancelling a card-paid order), refunds in Card payments, daily journal "Refunds given". Voids: an unpaid sent order is cancelled (existing), an open card payment is cancelled (existing). Real sandbox: $5.00 + $7.34 refunded and booked once each; browser: cashier asks, owner PIN approves, $10.00 refunded. Card tips and cash not refunded yet (Q-10/Q-39, Q-40)
 - [~] M6-T10 — Manager console: overrides, exception queue (conflicting payments, unresolved attempts), audit search
   - [x] T10a — Read-only card attention list (PAYMENT_REVIEW, migration 0823) from the Reader light: exceptions in any state, held readers, long waits, open payments; review: no blockers, 4 should-fix fixed
@@ -223,8 +224,9 @@
   - [x] T12a — Read-only daily close preview: hub business-day windows, Cash/Credit/Online/refunds, TEST isolation, register movements and signed changes to earlier orders; reviewed and checked at 1024×768 (2026-11-10).
   - [x] T12b — Audited Cash↔Credit corrections on completed counter orders, preserving paid/completed state and append-only history; reviewed, 15/15 mutations caught and 1024×768 browser verified.
   - [x] T12c — Immutable idempotent close/readiness/day lock; manager confirmation and exact retry; independent core/API/UI reviews, 25 close regressions, 20/20 mutations and 1024×768 browser verified. Full release gate enforced by ship.
-- [-] M6-T13 — Stripe payout reconciliation report (charges − refunds − fees vs payout) (deferred after go-live, scope review 2026-11-10: Stripe dashboard and bookkeeper)
-- [ ] M6-T14 — Gift card ledger (internal stored value) — **only if Q-24 says needed now**, else defer
+  - [ ] T12d — Per-staff tip breakdown in the frozen report using approved driver records; new counter tip-entry policy remains Q-10. No assumed tips or payouts.
+- [!] M6-T13 — Restored processor settlement reconciliation for Echelon Credit/Online, refunds, fees and deposits; real format/sample needs Q-57/Q-21, synthetic fixtures unblocked.
+- [-] M6-T14 — Explicitly unused/removed by owner (Q-55): gift cards; not a postponed feature restored by Q-59.
 - [~] M6-T15 — PCI scope note + security controls checklist: drafted with code evidence in docs/security/PCI_SCOPE.md (14 controls, go-live steps); acceptance needs the owner's H-PAY read
 
 ### M7 — AI phone ordering integration
@@ -236,11 +238,11 @@
 - [x] M7-T04 — Structured clarification errors with suggestions: `clarifyForAgent` (packages/pricing) answers every pricing error of an AI cart with a question in menu names and up to six options, each checked by the hub validator; quote, create and revise return them; a refused cart can be retried under the same id; error catalog covers every PricingErrorCode; docs/specifications/AI_ORDERS.md
 - [x] M7-T05 — AI review queue UI (no NEEDS_REVIEW status: "waiting for a check" is an AI_PHONE draft): start-screen banner, AI orders tab (hub filters `channel=AI_PHONE`), caller card on the ticket from `GET /v1/orders/:id/ai-request` (CUSTOMER_VIEW); agent revisions reach an open draft through the live order feed; docs/specifications/AI_ORDERS.md
 - [x] M7-T06 — Customer matching by caller phone (only attach on match rules): attach only when exactly one customer here has the phone and the caller's first name is a word of that customer's name; same write, version-locked, best-effort; never creates or edits CRM records; agent never sees customer data; staff see ATTACHED / POSSIBLE / SEVERAL on the AI caller card; docs/specifications/AI_ORDERS.md
-- [-] M7-T07 — Pay-by-link: Stripe-hosted payment link via SMS for phone orders (optional, H-PAY) (deferred after go-live, scope review 2026-11-10)
+- [!] M7-T07 — Restored hosted pay-by-link for phone orders; provider capability and phone/online boundary Q-56/Q-57 before activation; no Stripe reactivation.
 - [x] M7-T08 — Store-offline/closed responses (hub heartbeat, hours): `GET /v1/integrations/ai-orders/status` (OPEN / CLOSED / NOT_READY, closes at, next opening, a sentence for the caller) from the same hours rule pricing uses; a closed quote's clarification says when the shop opens; hub silence → cloud pause stays with M8-T02; pause switch is Q-42; docs/specifications/AI_ORDERS.md
 - [ ] M7-T09 — Agent adapter in the phone-agent repo (tool definitions calling these APIs) — coordinated with that codebase
 - [x] M7-T10 — Test-call harness: ≥100 scripted scenarios (common, complex halves, coupons, changes mid-call, ambiguous, out-of-zone)
-- [-] M7-T11 — Transcript storage with PII redaction + discrepancy dashboard (deferred after go-live, scope review 2026-11-10: privacy cost, little gain)
+- [ ] M7-T11 — Restored transcript storage/redaction and discrepancy dashboard; preserve privacy/retention decisions and provider gates.
 - [ ] M7-T12 — Retire SP1 XML path (after M11 cutover)
 
 ### M8 — Online ordering and customer accounts
@@ -252,6 +254,10 @@
 - [ ] M8-T06 — Pickup/delivery selection, zone check, scheduled orders, store hours
 - [ ] M8-T07 — Order status page + SMS/email confirmations (opt-in rules)
 - [ ] M8-T08 — Online menu availability sync (86 at store → hidden online)
+- [ ] M8-T09 — Restored (Q-59): Native consumer app. Acceptance and gates: BLUEPRINT §17/§18.
+- [ ] M8-T10 — Restored (Q-59): Loyalty/points campaigns. Acceptance and gates: BLUEPRINT §17/§18.
+- [ ] M8-T11 — Restored (Q-59): DoorDash/Uber Eats marketplace integrations. Acceptance and gates: BLUEPRINT §17/§18.
+- [ ] M8-T12 — Restored (Q-59): Marketing automation. Acceptance and gates: BLUEPRINT §17/§18.
 
 ### M9 — Inventory, recipe costing, labor and reporting
 - [-] M9-T01 — Inventory schema (group I), units and conversions (lb, oz, case, each) (Q-13 answered 2026-11-09: inventory stays in ProfitPlus)
@@ -269,8 +275,10 @@
   - [x] M9-T08c — Manager timesheet, fixes with a reason (audited), payroll CSV (API)
   - [x] M9-T08e — Admin Time clock tab
   - [x] M9-T08d — POS clock in/out and breaks
-- [x] M9-T09 — Labor % report and basic schedule view — labor % per business day with owner-only pay rates (docs/specifications/TIME_CLOCK.md); planning shifts ahead waits on Q-44 (scope)
+- [~] M9-T09 — Labor report/historical views shipped; advance planning restored in T09a (Q-59), with policy details Q-44.
+- [ ] M9-T09a — Restored (Q-59): Advance staff shift planning. Acceptance and gates: BLUEPRINT §17/§18.
 - [x] M9-T10 — Accounting export (QuickBooks or CSV journal per Q-21) — daily sales journal CSV in QuickBooks Online import layout, placeholder account names (docs/specifications/ACCOUNTING_EXPORT.md); a sample import waits for the bookkeeper (Q-21)
+- [ ] M9-T11 — Restored (Q-59): AI labor scheduling suggestions. Acceptance and gates: BLUEPRINT §17/§18.
 
 ### M10 — Reliability, security and production hardening
 - [x] M10-T01 — `THREAT_MODEL.md` + fixes — docs/security/THREAT_MODEL.md (19 threats); fixed R-22 to R-24 (PIN and pairing-code guessing) with an alert for slow guessing; open for M10-T03: HTTPS on the LAN (R-25) and the first-owner setup (R-26); Q-49 (longer PINs for owner and managers)
@@ -282,7 +290,7 @@
 - [x] M10-T07 — Monitoring & alerting (hub health, queue depth, print failures, sync lag, disk, backups) → owner phone — T07a built: the hub monitor (`pnpm hub:monitor`, scheduled every minute by the installer script), alert rules, log and ntfy phone channel, test alert (docs/runbooks/monitoring.md); T07b: Q-48 answered (ntfy plus an outside heartbeat), heartbeat ping and private topic generator built; switching them on is a hub-install step (M10-T03: topic in .env, owner subscribes in the ntfy app, owner makes the free heartbeat account); sync lag waits for cloud sync (M8)
 - [x] M10-T08 — Privacy: retention policy, customer data export/delete workflow — docs/security/PRIVACY.md, ADR-0013: admin Customers tab (owner and managers, CUSTOMER_PRIVACY) downloads everything held about a customer and erases them; erasure redacts their name, phone, address, map position and order note inside the append-only order history through one provable trigger exception, deletes the profile, refuses while their orders are open, and is recorded without personal data (database register, audit, and a file copy re-applied after a restore); daily retention sweep (caller-ID and AI callers 90 days, orphan map lookups, expired retry answers). Periods await the owner (Q-52)
 - [x] M10-T09 — Runbooks: hub failure, printer failure, internet outage, payment exceptions, end-of-day issues, restore — docs/runbooks: hub-failure (existing), printer-failure, internet-outage, card-payment-exceptions, end-of-day, disaster-recovery, backup-restore; written from the code's own screen texts (facts gathered by a read-only agent, payment texts checked by the lead). Gaps they name: the Internet light never changes, an uncertain print job cannot be cleared, counter cash and the daily close wait on Q-40
-- [~] M10-T10 — `GO_LIVE_CHECKLIST.md` incl. Stripe go-live checklist, live key switch procedure (H-PAY) — docs/GO_LIVE_CHECKLIST.md drafted 2026-11-10 (owner answers needed, hub, terminals and devices, data checks, live cards incl. the reviewed live-mode change still to build, pilot with a rollback rule, first day); done when the owner has read it
+- [~] M10-T10 — `GO_LIVE_CHECKLIST.md`: standalone Echelon tender reconciliation, approved hosted-online provider checks, hub/devices, data checks, pilot rollback and first day. Existing draft must be aligned with ADR-0014 and restored scope; Stripe remains off. Acceptance is self-review; actual live payments/shop deployment retain H-PAY/H-PROD gates.
 
 ### M11 — Shadow operation and controlled pilot
 - [ ] M11-T01 — Install on shop hub + terminals alongside SP1 (SP1 remains system of record)
@@ -303,6 +311,14 @@
 - [-] M12-T06 — Commercial readiness assessment (licensing, support, onboarding) (not planned: one shop, scope review 2026-11-10)
 
 ## Session log
+
+### 2026-11-10 — Sequential blueprint restored (owner Q-59)
+- Finished T12c first: **ff8dd7a**, full gate 24 type/lint tasks, 33 test tasks, boundaries19/19; format/hook green, 40 explicit files, no push. Daily close verification and review evidence below remain current.
+- Replaced contradictory current scope notes with one dependency-aware sequence. Restored split checks, processor reconciliation, cloud relay, phone links, transcripts, saved-method capability, advance planning, native app, loyalty, route suggestions, AI schedules, marketplaces, marketing, extended catering, kiosk and table-side ordering. Added explicit task IDs/acceptance for formerly unnumbered features; no silent post-live parking.
+- Preserved explicit owner removals, Echelon/ProfitPlus decisions, completed work and all human gates. XML retirement still follows successful cutover for rollback safety. Corrected stale payment/security/screen descriptions and current milestone summary. Logged Q-59; historical logs are unchanged.
+- Documentation verification: 162 unique blueprint task definitions; all 16 restored task IDs have current checklist entries; whitespace and formatting checks pass. Independent read-only review found stale Stripe/loyalty wording, the T06c prerequisite and an M10-T10 sign-off mismatch; all corrected. Documentation-only ship reuses the just-passed full code gate from ff8dd7a.
+- Next engineering task **M6-T06c**, then the restored sequence. T12d makes the remaining per-staff tip report requirement explicit rather than claiming the whole M6-T12 row complete. No owner decision needed for this documentation commit; dependent feature policies/providers remain their existing gates.
+
 
 ### 2026-11-10 — M6-T12c verified, shipping; blueprint restoration next
 - Immutable final reports, DAY_CLOSE authority, exact durable replay, stale-review/readiness refusal, local cutoff/DST, later preorder fulfillment/adjustments, shared deferred write guards and exclusive close protocol implemented. A closed current day refuses new order/payment/No sale operations until rollover. No processor call or physical cash-count policy.
