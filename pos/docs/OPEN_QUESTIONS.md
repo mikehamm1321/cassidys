@@ -113,6 +113,28 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
+## Q-54 — Approve the rest of the card work, in the test sandbox only (open; M6-T07 to T10)
+
+Added 2026-11-10. Card payments work today only as "take the full balance on the reader", in
+the Stripe TEST sandbox you approved (Q-38). Before go-live the POS also needs:
+
+1. **Refunds and voids** (M6-T09): a manager refunds all or part of a card payment, with a
+   reason and their PIN; a sent order that is cancelled before payment is voided. Refunds go
+   back through the same card company that took the payment, never as cash by default.
+2. **The manager's tools for a stuck card payment** (M6-T10b): resolve a payment the hub could
+   not confirm (look it up at the card company, then mark it paid or cancelled), and release a
+   held reader.
+3. **Split payments** (M6-T07): part card, part cash, or two cards on one order.
+4. **Tips on card payments** (M6-T08): waits on your answers to Q-10 and Q-39 (who gets
+   counter tips); built only after those.
+
+All of it stays in the TEST sandbox: no live keys, no real money, no shop rollout (those are the
+go-live checklist, M10-T10, and your separate approval). Each piece gets tests, an independent
+review and the browser checks, as before.
+
+**Recommendation:** approve items 1 to 3 in the sandbox now (refunds first); item 4 after Q-10
+and Q-39. Until you answer, I work on the parts of go-live that move no money.
+
 ## Q-53 — Your own online ordering, after go-live? (open, not urgent)
 
 Added 2026-11-10 (scope review). The plan had an online ordering website with customer
