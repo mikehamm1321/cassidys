@@ -843,11 +843,33 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Pastrami Sandwich/ }));
     const panel = await screen.findByRole('region', { name: 'Pastrami Sandwich' });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(within(panel).getByRole('group', { name: 'Side' })).toBeTruthy();
     expect(screen.getByRole('complementary', { name: 'Ticket' })).toBeTruthy();
     expect(
       screen.getByRole('button', { name: /Pastrami Sandwich/ }).getAttribute('aria-pressed'),
     ).toBe('true');
+    // Owner, 2026-11-09 (as SP-1's forced modifier group): a forced choice comes first and
+    // alone; nothing else shows until it is answered, then the rest of the grid returns.
+    const names = (region: HTMLElement) =>
+      within(region)
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+    const next = within(panel).getByRole('button', { name: /^Next/ });
+    let band = within(panel).getByRole('region', { name: 'Forced choice: Side' });
+    expect(names(band)).toEqual(['Chips', 'Side green salad']);
+    expect(next.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(within(band).getByRole('button', { name: 'Chips' }));
+    band = within(panel).getByRole('region', { name: 'Forced choice: Cheese' });
+    expect(names(band)).toEqual(['American cheese', 'Swiss cheese', 'No cheese']);
+    expect(next.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(within(band).getByRole('button', { name: 'Swiss cheese' }));
+    band = within(panel).getByRole('region', { name: 'Choices' });
+    expect(names(band)).toEqual(
+      expect.arrayContaining(['Chips', 'Swiss cheese', 'Extra cheese', 'Onion', 'Ranch']),
+    );
+    expect(within(band).getByRole('button', { name: 'Chips' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(next.hasAttribute('disabled')).toBe(false);
     // Another sandwich switches the options, as SP-1's specialty row does.
     fireEvent.click(screen.getByRole('button', { name: /Ham Sandwich/ }));
     expect(await screen.findByRole('region', { name: 'Ham Sandwich' })).toBeTruthy();
@@ -856,6 +878,41 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('region', { name: 'Ham Sandwich' })).toBeNull();
     });
+  });
+
+  it('asks a pizza’s forced choice first and alone (Pesto Chicken: Bacon or No bacon)', async () => {
+    await signIn();
+    await press('F6');
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    const builder = await screen.findByRole('region', { name: 'Pizza builder' });
+    fireEvent.click(sizeTile(builder, /^Medium/));
+    await within(builder).findByRole('heading', { name: /Medium Cheese Pizza/ });
+    const specialties = within(builder).getByRole('region', { name: 'Specialties' });
+    while (within(specialties).queryByRole('button', { name: /^Pesto Chicken/ }) === null)
+      fireEvent.click(within(specialties).getByRole('button', { name: /^More specialties/ }));
+    fireEvent.click(within(specialties).getByRole('button', { name: /^Pesto Chicken/ }));
+    await within(builder).findByRole('heading', { name: /Medium Pesto Chicken/ });
+    // The chosen specialty stays in sight: its page does not start over.
+    expect(
+      within(specialties)
+        .getByRole('button', { name: /^Pesto Chicken/ })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    const ingredients = within(builder).getByRole('region', { name: 'Ingredients' });
+    expect(within(ingredients).getByText('Forced choice: Bacon, pick one')).toBeTruthy();
+    expect(
+      within(ingredients)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Bacon', 'No bacon']);
+    fireEvent.click(within(ingredients).getByRole('button', { name: 'No bacon' }));
+    expect(await within(ingredients).findByRole('button', { name: /^Pepperoni/ })).toBeTruthy();
+    expect(within(ingredients).queryByText(/Forced choice/)).toBeNull();
+    expect(
+      within(ingredients)
+        .getByRole('button', { name: /^No bacon/ })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
   });
 
   it('lets another group take over while no size is chosen, and keeps a pizza the hub would not price', async () => {

@@ -338,6 +338,17 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         sizes: ['large'],
         sortOrder: 12,
       }),
+      // Owner, 2026-11-09 (SP-1 photo): Medium Pesto Chicken rings 16.79 + 10.00 = 26.79,
+      // the specialty row; other sizes follow that row (to confirm, Q-51). Bacon or no bacon
+      // is a forced choice.
+      {
+        ...pizza('pizza_pesto_chicken', 'Pesto Chicken', CASSIDYS_SPECIALTY, {
+          description: 'Pesto sauce, chicken, tomatoes, red onions, garlic; with or without bacon',
+          recipe: ['pesto_sauce', 'chicken', 'tomatoes', 'red_onion', 'garlic'],
+          sortOrder: 13,
+        }),
+        modifierGroupIds: [...PIZZA_GROUPS, 'pesto_chicken_bacon'],
+      },
 
       // §4 appetizers
       single('wings_5', 'appetizers', 'Buffalo Wings, 5 pc', 899, {
@@ -515,6 +526,15 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         sortOrder: 3,
       },
       {
+        // Owner, 2026-11-09: SP-1's forced modifier group on the Pesto Chicken.
+        id: 'pesto_chicken_bacon',
+        name: 'Bacon',
+        minSelect: 1,
+        maxSelect: 1,
+        modifierIds: ['pc_bacon', 'pc_no_bacon'],
+        sortOrder: 5,
+      },
+      {
         id: 'pizza_sandwich_cheese',
         name: 'Cheese',
         minSelect: 0,
@@ -572,6 +592,8 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
       choice('thousand_island', 'Thousand Island'),
       choice('italian_dressing', 'Italian'),
       choice('blue_cheese', 'Blue Cheese'),
+      choice('pc_bacon', 'Bacon', { printLabel: 'BACON' }),
+      choice('pc_no_bacon', 'No bacon', { printLabel: 'NO BACON' }),
       choice('side_chips', 'Chips'),
       choice('side_salad', 'Side green salad'),
       // Q-28: sandwich cheese and extras are free until the owner names upcharges.

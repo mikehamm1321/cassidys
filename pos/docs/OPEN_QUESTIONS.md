@@ -115,6 +115,13 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
 
 ## Q-51 — Chicken Pesto pizza and its bacon choice; Pizza Sandwich details (open)
 
+**Answer in part (owner photo, 2026-11-09):** SP-1 rings a Medium **Pesto Chicken** at 16.79 +
+10.00 = 26.79 (the specialty row), with pesto sauce, chicken, tomatoes, red onions and garlic,
+and a forced **Bacon / No Bacon**. Built that way; the other sizes follow the specialty row
+(Personal 10.99, Small 18.79, Large 34.29, Extra Large 41.49): **please confirm those**. Still
+open: items 2 and 3 below. Not yet built: the bacon question when Pesto Chicken is only one
+half of a split pizza (the cashier can add bacon to that half as a topping meanwhile).
+
 Added 2026-11-09 (your message: pizza sandwiches, and forced modifiers for the Chicken Pesto
 pizza's bacon and the sandwiches' side and cheese).
 

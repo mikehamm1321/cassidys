@@ -135,5 +135,19 @@ sparingly so they never compete with the order.
     prompt.
   - Checked at 1024 × 768 with a print warning showing (the tightest case): everything fits.
   - Not in this pass (owner feedback first): Coupon, Discount and Repeat in the corner (the POS
-    has no coupon or discount screen yet); groups other than pizza keep the item grid with
-    inline options (the dev menu's groups fit on one page; paging comes if the real menu needs it).
+    has no coupon or discount screen yet).
+- **Done 2026-11-09 (SP-1 pass 3, owner photos of SANDS and Pesto Chicken):**
+  - **Every other group like the pizza.** The items in a fixed row that pages (4 × 2); the
+    chosen item's choices in one 7 × 3 grid under it, as SP-1's Pizza Sand (chips, side salad,
+    extra, no cheese, the toppings, then More); the item's Cancel, −, +, Next in the corner
+    above the order's buttons. Nothing scrolls.
+  - **Forced choices first and alone** (SP-1's forced modifier group): while a group the
+    cashier must answer is unanswered, its grid shows only that group's choices under a red
+    "Forced choice: Side, pick one" (Pesto Chicken: "Bacon, pick one"); once answered the full
+    grid returns with the answer selected. Next stays off until every forced group is answered.
+  - A whole pizza's specialties keep their page when one is picked; on a split pizza a pick
+    returns to the first page, where the section tiles show it.
+  - The ticket's draft row drops a price the hub no longer stands behind (an unanswered forced
+    choice) instead of naming the previous pizza.
+  - Known gap: Pesto Chicken as one half of a split pizza is not asked about bacon (the pricing
+    engine takes whole-pizza answers only); the cashier adds bacon to that half as a topping.

@@ -1172,3 +1172,38 @@ code {
     flex-wrap: wrap;
   }
 }
+
+/* ---- Other groups as SP-1 (owner photos, 2026-11-09): the items in a fixed row that
+   pages, the chosen item's choices in one grid under it (a forced choice alone first),
+   the item's buttons in the corner. The bands borrow the pizza builder's (.pb-sp1). ---- */
+.pos-entry > .pos-items.pos-items-sp1 {
+  overflow: hidden;
+  padding-right: 0;
+}
+.pos-items-band {
+  flex: 0 0 128px;
+  height: 128px;
+}
+.pos-sp1-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 0;
+  min-height: 0;
+  outline: none;
+}
+.pos-sp1-options-price {
+  color: var(--ui-text-muted);
+  font-weight: 600;
+}
+.pos-sp1-hint {
+  flex: 1 1 0;
+}
+.pb-sp1 .pos-item-corner {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.7fr) minmax(0, 0.7fr) minmax(0, 1.6fr);
+}
+/* A forced choice stands out: it is the one question before anything else. */
+.pos-forced > .pb-band-title {
+  color: var(--ui-danger, #b42318);
+  font-size: var(--ui-text-md);
+}

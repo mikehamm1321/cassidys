@@ -259,11 +259,39 @@ const requiredChoice: Scenario = {
     await page.getByRole('button', { name: 'Start a pickup order: Beverages' }).click();
     await tap(page, /^2 Liter Soda/);
     const panel = page.getByRole('region', { name: '2 Liter Soda' });
-    const add = panel.getByRole('button', { name: /^Add/ });
-    if (await add.isEnabled()) throw new Error('Add was enabled with no flavour chosen');
+    const add = panel.getByRole('button', { name: /^Next/ });
+    if (await add.isEnabled()) throw new Error('Next was enabled with no flavour chosen');
     await tap(panel, /^Root Beer/);
     await add.click();
     await expectRows(page, [/^1 × 2 Liter Soda Root Beer \$4\.99$/]);
+    await discard(page);
+  },
+};
+
+/**
+ * Owner, 2026-11-09: a forced choice comes first and alone (SP-1); the Pizza Sandwich
+ * asks chips or salad, then shows its toppings (up to three).
+ */
+const forcedSandwich: Scenario = {
+  name: 'forced-sandwich',
+  async run(page, c) {
+    await signIn(page, c);
+    await page.getByRole('button', { name: 'Start a pickup order: Sandwiches' }).click();
+    await tap(page, /^Pizza Sandwich/);
+    const panel = page.getByRole('region', { name: 'Pizza Sandwich' });
+    const forced = panel.getByRole('region', { name: 'Forced choice: Side' });
+    await forced.waitFor();
+    const shown = await forced.getByRole('button').allInnerTexts();
+    expectEqual(
+      shown.map((t) => t.replace(/\s+/g, ' ').trim()).join('|'),
+      'Chips|Side green salad',
+      'forced choices',
+    );
+    await tap(forced, /^Chips/);
+    const choices = panel.getByRole('region', { name: 'Choices' });
+    for (const topping of [/^Pepperoni/, /^Ham$/, /^Mushroom/]) await tap(choices, topping);
+    await panel.getByRole('button', { name: /^Next/ }).click();
+    await expectRows(page, [/^1 × Pizza Sandwich .*Chips.*\$9\.89$/]);
     await discard(page);
   },
 };
@@ -425,5 +453,15 @@ const monkey: Scenario = {
 };
 
 export function scenarios(): Scenario[] {
-  return [pair, pizzaFlow, halves, editInPlace, requiredChoice, kitchenWords, timeClock, monkey];
+  return [
+    pair,
+    pizzaFlow,
+    halves,
+    editInPlace,
+    requiredChoice,
+    forcedSandwich,
+    kitchenWords,
+    timeClock,
+    monkey,
+  ];
 }

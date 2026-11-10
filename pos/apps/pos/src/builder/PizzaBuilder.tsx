@@ -141,7 +141,9 @@ export function PizzaBuilder({
   const [mode, setMode] = useState<'normal' | 'minus' | 'extra' | 'split'>('normal');
   const previewRef = useRef(onPreview);
   previewRef.current = onPreview;
-  const pricedLine = priced.ok?.lines[0];
+  // The ticket shows the pizza as built; a price from before a refusal (a forced choice
+  // not answered yet) would name the old pizza, so it shows unpriced until it is fixed.
+  const pricedLine = priced.errors.length > 0 ? undefined : priced.ok?.lines[0];
   // With the hub away the pizza goes on the ticket unpriced and is priced on replay (M3-T13).
   const deferredDelivery = allowIncompleteDelivery && priced.deliveryIncomplete;
   const canDone =
@@ -411,11 +413,20 @@ export function PizzaBuilder({
         }}
       />
     );
+    // A forced choice (SP-1's forced modifier group, e.g. Pesto Chicken's Bacon / No Bacon)
+    // comes first and alone: the rest of the ingredients return once it is answered.
+    const wholeGroups = wholeGroupsFor(view, lineItem.id).filter(
+      (group) => group.id !== crust?.group.id,
+    );
+    const forcedGroup = wholeGroups.find(
+      (group) =>
+        group.minSelect > 0 && (state.options.get(group.id) ?? []).length < group.minSelect,
+    );
     const wholeOptionTiles =
-      mode === 'minus'
+      mode === 'minus' && forcedGroup === undefined
         ? []
-        : wholeGroupsFor(view, lineItem.id)
-            .filter((group) => group.id !== crust?.group.id)
+        : wholeGroups
+            .filter((group) => forcedGroup === undefined || group.id === forcedGroup.id)
             .flatMap((group) => {
               const chosen = state.options.get(group.id) ?? [];
               const recipe = state.style === null ? recipeOf(view, lineItem.id) : new Set<string>();
@@ -437,22 +448,33 @@ export function PizzaBuilder({
                 );
               });
             });
-    const ingredientCells = [
-      ...wholeOptionTiles,
-      ...(mode === 'minus' ? toppings.filter((m) => onPizza(m.id)) : toppings).map(toppingTile),
-    ];
+    const ingredientCells =
+      forcedGroup !== undefined
+        ? wholeOptionTiles
+        : [
+            ...wholeOptionTiles,
+            ...(mode === 'minus' ? toppings.filter((m) => onPizza(m.id)) : toppings).map(
+              toppingTile,
+            ),
+          ];
     const ingredientsTitle =
-      mode === 'minus'
-        ? 'On this pizza: tap one to take it off'
-        : mode === 'extra'
-          ? 'Tap a topping for light, extra, on the side or a half'
-          : state.style !== null && state.scope !== 'WHOLE'
-            ? `Ingredients on the ${portionLabel(state.scope).toLowerCase()}`
-            : 'Ingredients';
+      forcedGroup !== undefined
+        ? `Forced choice: ${forcedGroup.name}, pick ${forcedGroup.maxSelect === 1 ? 'one' : String(forcedGroup.minSelect)}`
+        : mode === 'minus'
+          ? 'On this pizza: tap one to take it off'
+          : mode === 'extra'
+            ? 'Tap a topping for light, extra, on the side or a half'
+            : state.style !== null && state.scope !== 'WHOLE'
+              ? `Ingredients on the ${portionLabel(state.scope).toLowerCase()}`
+              : 'Ingredients';
     const toggleMode = (next: 'minus' | 'extra' | 'split') => {
       setMode((current) => (current === next ? 'normal' : next));
     };
-    const pageKey = `${state.sizeKey}|${state.style ?? ''}|${state.scope}|${scopeItem}|${mode}`;
+    // A whole pizza's specialties stay on their page when one is picked (it stays in sight,
+    // as on SP-1). On a split pizza a pick goes back to the first page, where the section
+    // tiles show it and the next section is one tap away. A new size or mode starts over.
+    const specialtyPageKey = `${state.sizeKey}|${state.style ?? ''}|${state.scope}|${mode}|${state.style === null ? '' : scopeItem}`;
+    const pageKey = `${state.sizeKey}|${state.style ?? ''}|${state.scope}|${scopeItem}|${mode}|${forcedGroup?.id ?? ''}`;
 
     return (
       <div
@@ -503,7 +525,7 @@ export function PizzaBuilder({
             <PagedGrid
               label={mode === 'split' ? 'Split' : 'Specialties'}
               columns={7}
-              resetKey={pageKey}
+              resetKey={specialtyPageKey}
               className="pb-band pb-band-row"
             >
               {specialtyCells}
@@ -512,7 +534,10 @@ export function PizzaBuilder({
             <p className="pb-band-empty pb-band-row">Choose a size first.</p>
           )}
         </section>
-        <section className="pb-band-wrap pb-band-grow" aria-label="Ingredients">
+        <section
+          className={`pb-band-wrap pb-band-grow${forcedGroup === undefined ? '' : ' pos-forced'}`}
+          aria-label="Ingredients"
+        >
           <h3 className="pb-band-title">{ingredientsTitle}</h3>
           {sizeChosen ? (
             <PagedGrid

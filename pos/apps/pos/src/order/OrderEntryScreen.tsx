@@ -7,7 +7,7 @@ import type {
   Permission,
 } from '@cassidys/contracts';
 import { OrderEventError } from '@cassidys/domain';
-import { Button, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
+import { Button, PagedGrid, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
 import { ApiError, describeError } from '../api';
 import { staffToken } from '../api/session';
 import type { LocalOrder } from '../outbox/types';
@@ -16,6 +16,7 @@ import type { OrderClient } from '../sync/orderClient';
 import { LineSheet } from './LineSheet';
 import { NoteSheet } from './NoteSheet';
 import { OptionsSheet } from './OptionsSheet';
+import { ItemOptionsPanel } from './ItemOptionsPanel';
 import { approvalChallenge, OverrideSheet, overridable } from './OverrideSheet';
 import { ReasonSheet } from './ReasonSheet';
 import { Ticket } from './Ticket';
@@ -627,7 +628,7 @@ export function OrderEntryScreen({
         <div className="pos-items pos-work-builder">{builder}</div>
       ) : (
         <div
-          className="pos-items"
+          className={sp1 ? 'pos-items pos-items-sp1 pb-sp1' : 'pos-items'}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey) return;
             const target = event.target;
@@ -647,43 +648,80 @@ export function OrderEntryScreen({
               · Digits set quantity · Tab to an item, Enter adds · Esc clears
             </p>
           )}
-          <TileGrid label="Items" minTileWidth={160}>
-            {items.map((item) => (
-              <Tile
-                key={item.id}
-                label={item.name}
-                detail={
-                  item.kind === 'PIZZA'
-                    ? `from ${priceRange(item).split(' – ')[0] ?? ''}`
-                    : priceRange(item)
-                }
-                disabled={!item.available || busy || building}
-                selected={sp1 && sheet?.kind === 'options' && sheet.item.id === item.id}
-                badge={item.available ? undefined : '86'}
-                badgeTone="danger"
-                badgeLabel="sold out"
-                onPress={() => {
-                  void tapItem(item);
-                }}
-              />
-            ))}
-            {items.length === 0 && <p className="pos-muted">Nothing in this category.</p>}
-          </TileGrid>
-          {sp1 && sheet?.kind === 'options' && (
-            <OptionsSheet
-              key={sheet.item.id}
-              inline
-              view={view}
-              item={sheet.item}
-              quantity={sheet.quantity}
-              onAdd={(line) => {
-                setSheet(null);
-                void addLine(line);
-              }}
-              onClose={() => {
-                setSheet(null);
-              }}
-            />
+          {sp1 ? (
+            <>
+              {/* SP-1 (owner photos, 2026-11-09): the items in a fixed row that pages, the
+                  chosen item's choices in one grid under it, its buttons in the corner. */}
+              <PagedGrid
+                label="Items"
+                columns={4}
+                rows={2}
+                resetKey={categoryId}
+                className="pb-band pos-items-band"
+              >
+                {items.map((item) => (
+                  <Tile
+                    key={item.id}
+                    label={item.name}
+                    detail={
+                      item.kind === 'PIZZA'
+                        ? `from ${priceRange(item).split(' – ')[0] ?? ''}`
+                        : priceRange(item)
+                    }
+                    disabled={!item.available || busy || building}
+                    selected={sheet?.kind === 'options' && sheet.item.id === item.id}
+                    badge={item.available ? undefined : '86'}
+                    badgeTone="danger"
+                    badgeLabel="sold out"
+                    onPress={() => {
+                      void tapItem(item);
+                    }}
+                  />
+                ))}
+              </PagedGrid>
+              {items.length === 0 && <p className="pos-muted">Nothing in this category.</p>}
+              {sheet?.kind === 'options' ? (
+                <ItemOptionsPanel
+                  key={sheet.item.id}
+                  view={view}
+                  item={sheet.item}
+                  quantity={sheet.quantity}
+                  onAdd={(line) => {
+                    setSheet(null);
+                    void addLine(line);
+                  }}
+                  onClose={() => {
+                    setSheet(null);
+                  }}
+                />
+              ) : (
+                <p className="pb-band-empty pb-band-ingredients pos-sp1-hint">
+                  Tap an item. Its choices show here.
+                </p>
+              )}
+            </>
+          ) : (
+            <TileGrid label="Items" minTileWidth={160}>
+              {items.map((item) => (
+                <Tile
+                  key={item.id}
+                  label={item.name}
+                  detail={
+                    item.kind === 'PIZZA'
+                      ? `from ${priceRange(item).split(' – ')[0] ?? ''}`
+                      : priceRange(item)
+                  }
+                  disabled={!item.available || busy || building}
+                  badge={item.available ? undefined : '86'}
+                  badgeTone="danger"
+                  badgeLabel="sold out"
+                  onPress={() => {
+                    void tapItem(item);
+                  }}
+                />
+              ))}
+              {items.length === 0 && <p className="pos-muted">Nothing in this category.</p>}
+            </TileGrid>
           )}
         </div>
       )}
@@ -785,32 +823,38 @@ export function OrderEntryScreen({
       />
       {sp1 && (
         <div className="pos-corner">
-          {!(builder !== undefined && builder !== null && pizzaTab) && !sent && (
-            <div className="pos-corner-items" role="group" aria-label="Next item">
-              <span className="pos-corner-hint">Qty</span>
-              <Button
-                aria-label="Fewer"
-                disabled={quantity <= 1}
-                onClick={() => {
-                  setQuantity((q) => Math.max(1, q - 1));
-                }}
-              >
-                −
-              </Button>
-              <output className="pos-corner-qty" aria-label="Next item quantity" aria-live="polite">
-                {quantity}
-              </output>
-              <Button
-                aria-label="One more"
-                disabled={quantity >= 99}
-                onClick={() => {
-                  setQuantity((q) => Math.min(99, q + 1));
-                }}
-              >
-                +
-              </Button>
-            </div>
-          )}
+          {!(builder !== undefined && builder !== null && pizzaTab) &&
+            !sent &&
+            sheet?.kind !== 'options' && (
+              <div className="pos-corner-items" role="group" aria-label="Next item">
+                <span className="pos-corner-hint">Qty</span>
+                <Button
+                  aria-label="Fewer"
+                  disabled={quantity <= 1}
+                  onClick={() => {
+                    setQuantity((q) => Math.max(1, q - 1));
+                  }}
+                >
+                  −
+                </Button>
+                <output
+                  className="pos-corner-qty"
+                  aria-label="Next item quantity"
+                  aria-live="polite"
+                >
+                  {quantity}
+                </output>
+                <Button
+                  aria-label="One more"
+                  disabled={quantity >= 99}
+                  onClick={() => {
+                    setQuantity((q) => Math.min(99, q + 1));
+                  }}
+                >
+                  +
+                </Button>
+              </div>
+            )}
           <OrderActions
             className="pos-corner-order"
             busy={busy}
@@ -840,7 +884,7 @@ export function OrderEntryScreen({
             onCancelOrder={() => {
               setSheet({ kind: 'cancel' });
             }}
-            escTaken={building}
+            escTaken={building || sheet?.kind === 'options'}
           />
         </div>
       )}

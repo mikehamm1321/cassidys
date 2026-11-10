@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CartLine, MenuItem, MenuModifierGroup, MenuVariant } from '@cassidys/contracts';
+import { useEffect, useRef } from 'react';
+import type { CartLine, MenuItem } from '@cassidys/contracts';
 import { Button, Sheet, Tile, TileGrid } from '@cassidys/ui';
-import { newLineId } from './lineId';
 import { money, type MenuView } from './menuView';
+import { useItemOptions } from './useItemOptions';
 
 export interface OptionsSheetProps {
   view: MenuView;
@@ -35,57 +35,10 @@ export function OptionsSheet({
     // Keep the item row in view (SP-1): focus for the keys without scrolling.
     if (inline) panelRef.current?.focus({ preventScroll: true });
   }, [inline, item.id]);
-  const variants = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
-  const [variant, setVariant] = useState<MenuVariant>(() => {
-    const first = variants[0];
-    if (first === undefined) throw new Error(`${item.name} has no sizes`);
-    return first;
-  });
-  const groups = useMemo(() => view.groups(item), [view, item]);
-  const [chosen, setChosen] = useState<Record<string, string[]>>(() =>
-    Object.fromEntries(groups.map((g) => [g.id, [...g.defaultModifierIds]])),
-  );
-
-  const toggle = (group: MenuModifierGroup, modifierId: string) => {
-    setChosen((prev) => {
-      const current = prev[group.id] ?? [];
-      const single = group.maxSelect === 1;
-      if (current.includes(modifierId)) {
-        return { ...prev, [group.id]: current.filter((id) => id !== modifierId) };
-      }
-      if (single) return { ...prev, [group.id]: [modifierId] };
-      if (group.maxSelect !== null && current.length >= group.maxSelect) return prev;
-      return { ...prev, [group.id]: [...current, modifierId] };
-    });
-  };
-
-  const missing = groups.filter((g) => (chosen[g.id]?.length ?? 0) < g.minSelect);
+  const { variants, variant, setVariant, groups, chosen, toggle, missing, choicesOf, line } =
+    useItemOptions(view, item);
   const add = () => {
-    const modifiers = groups.flatMap((g) =>
-      (chosen[g.id] ?? [])
-        // Defaults the hub applies on its own are not sent, so the ticket stays tidy.
-        .filter(
-          (id) =>
-            !(
-              g.defaultModifierIds.includes(id) &&
-              (chosen[g.id]?.length ?? 0) === g.defaultModifierIds.length &&
-              g.defaultModifierIds.every((d) => chosen[g.id]?.includes(d))
-            ),
-        )
-        .map((modifierId) => ({
-          modifierId,
-          action: 'ADD' as const,
-          portion: 'WHOLE' as const,
-          quantity: 1,
-        })),
-    );
-    onAdd({
-      lineId: newLineId(),
-      itemId: item.id,
-      variantId: variant.id,
-      quantity,
-      modifiers,
-    });
+    onAdd(line(quantity));
   };
 
   const actions = (
@@ -134,28 +87,24 @@ export function OptionsSheet({
             )}
           </h3>
           <TileGrid label={group.name}>
-            {group.modifierIds
-              .map((id) => view.modifier(id))
-              .filter((m): m is NonNullable<typeof m> => m?.active === true)
-              .filter((m) => m.sizeKeys === undefined || m.sizeKeys.includes(variant.sizeKey))
-              .map((m) => {
-                const cents = view.modifierPrice(m, variant.sizeKey);
-                return (
-                  <Tile
-                    key={m.id}
-                    label={m.name}
-                    detail={cents > 0 ? `+${money(cents)}` : undefined}
-                    selected={chosen[group.id]?.includes(m.id) ?? false}
-                    disabled={!m.available}
-                    badge={m.available ? undefined : '86'}
-                    badgeTone="danger"
-                    badgeLabel="sold out"
-                    onPress={() => {
-                      toggle(group, m.id);
-                    }}
-                  />
-                );
-              })}
+            {choicesOf(group).map((m) => {
+              const cents = view.modifierPrice(m, variant.sizeKey);
+              return (
+                <Tile
+                  key={m.id}
+                  label={m.name}
+                  detail={cents > 0 ? `+${money(cents)}` : undefined}
+                  selected={chosen[group.id]?.includes(m.id) ?? false}
+                  disabled={!m.available}
+                  badge={m.available ? undefined : '86'}
+                  badgeTone="danger"
+                  badgeLabel="sold out"
+                  onPress={() => {
+                    toggle(group, m.id);
+                  }}
+                />
+              );
+            })}
           </TileGrid>
         </section>
       ))}
