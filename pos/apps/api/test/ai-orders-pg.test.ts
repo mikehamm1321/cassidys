@@ -150,7 +150,7 @@ describe.skipIf(!base)('AI phone order routes (M7-T03b)', () => {
       key_id: agentKeyId,
       external_order_id: 'call-1001',
       caller_name: 'Dana',
-      caller_phone: '+1 831 555 0100',
+      caller_phone: '+18315550100', // stored in the customer form (M10-T08)
     });
     // Nothing reached the kitchen: no production ticket for a waiting AI order.
     expect(
@@ -590,7 +590,7 @@ describe.skipIf(!base)('AI phone order routes (M7-T03b)', () => {
     expect(owner.json()).toEqual({
       externalOrderId: 'call-6000',
       callerName: 'Dana',
-      callerPhone: '+1 831 555 0100',
+      callerPhone: '+18315550100',
       customerMatch: { status: 'NONE', names: [] },
     });
     // The agent's key cannot read it back, and a counter order has no AI request.

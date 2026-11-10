@@ -8,6 +8,7 @@ import {
   OutboxQueue,
   OutboxWorker,
   IntegrationKeyStore,
+  privacySweep,
   StaffStore,
   type Db,
 } from '@cassidys/database';
@@ -326,6 +327,36 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (recovery !== undefined) {
     app.addHook('onClose', async () => {
       await recovery.stop();
+    });
+  }
+
+  // M10-T08 retention sweep (docs/security/PRIVACY.md): a minute after start, then daily.
+  // Idempotent, so two hub processes sweeping is harmless. Off in tests (they call it).
+  let sweepTimer: NodeJS.Timeout | undefined;
+  const sweepDb = deps.db;
+  if (sweepDb !== undefined && config.NODE_ENV !== 'test') {
+    const sweep = () => {
+      privacySweep(sweepDb, {
+        now: clock.now(),
+        callerRetentionDays: config.PRIVACY_CALLER_RETENTION_DAYS,
+      })
+        .then((result) => {
+          app.log.info({ result }, 'privacy retention sweep');
+        })
+        .catch((error: unknown) => {
+          app.log.error({ err: error }, 'privacy retention sweep failed');
+        });
+    };
+    app.addHook('onReady', (done) => {
+      sweepTimer = setTimeout(function again() {
+        sweep();
+        sweepTimer = setTimeout(again, 86_400_000).unref();
+      }, 60_000).unref();
+      done();
+    });
+    app.addHook('onClose', (_instance, done) => {
+      if (sweepTimer !== undefined) clearTimeout(sweepTimer);
+      done();
     });
   }
 

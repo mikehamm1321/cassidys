@@ -15,7 +15,7 @@ import { OutboxQueue } from '../outbox/queue';
 
 export class CustomerStoreError extends Error {
   constructor(
-    readonly kind: 'NOT_FOUND' | 'CONFLICT' | 'KEY_REUSED',
+    readonly kind: 'NOT_FOUND' | 'CONFLICT' | 'KEY_REUSED' | 'ERASED',
     message: string,
   ) {
     super(message);
@@ -34,7 +34,8 @@ export class CustomerStore {
       .setIsolationLevel('repeatable read')
       .execute((trx) => this.read(trx, locationId, id));
   }
-  private async read(db: Db, locationId: string, id: string): Promise<Customer | undefined> {
+  /** The customer inside the caller's transaction (also used by the privacy export). */
+  async read(db: Db, locationId: string, id: string): Promise<Customer | undefined> {
     const row = await db
       .selectFrom('customers')
       .selectAll()
@@ -227,6 +228,14 @@ export class CustomerStore {
           );
         return CustomerSavedSchema.parse(prior.details['result']);
       }
+      // An erased customer stays erased: a late save from a terminal cannot bring them back.
+      const erased = await trx
+        .selectFrom('privacy_erasures')
+        .select('id')
+        .where('location_id', '=', input.locationId)
+        .where('customer_id', '=', input.id)
+        .executeTakeFirst();
+      if (erased) throw new CustomerStoreError('ERASED', 'This customer was erased');
       const current = await trx
         .selectFrom('customers')
         .select('version')

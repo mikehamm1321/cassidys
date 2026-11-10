@@ -339,7 +339,7 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         sortOrder: 12,
       }),
       // Owner, 2026-11-09 (SP-1 photo): Medium Pesto Chicken rings 16.79 + 10.00 = 26.79,
-      // the specialty row; other sizes follow that row (to confirm, Q-51). Bacon or no bacon
+      // the specialty row; every size is the specialty row (owner, 2026-11-09). Bacon or no bacon
       // is a forced choice.
       {
         ...pizza('pizza_pesto_chicken', 'Pesto Chicken', CASSIDYS_SPECIALTY, {

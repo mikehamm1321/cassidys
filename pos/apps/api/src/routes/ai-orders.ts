@@ -336,7 +336,9 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
             externalOrderId: body.externalOrderId,
             requestHash,
             callerName: body.caller.name ?? null,
-            callerPhone: body.caller.phone ?? null,
+            // M10-T08: stored in the customer form (+1…), so an erasure or export of the
+            // customer with this number finds it; a number that does not parse stays as given.
+            callerPhone: canonicalPhone(body.caller.phone),
           },
           app.clock.now(),
         );
@@ -495,3 +497,12 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
   );
   done();
 };
+
+function canonicalPhone(raw: string | undefined): string | null {
+  if (raw === undefined || raw === '') return null;
+  try {
+    return normalizeCustomerPhone(raw);
+  } catch {
+    return raw;
+  }
+}

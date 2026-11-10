@@ -32,6 +32,12 @@ const SENSITIVE_KEYS = [
   'email',
   'address',
   'street',
+  // M10-T08: a whole customer or caller object, private notes and delivery instructions.
+  'customer',
+  'caller',
+  'note',
+  'notes',
+  'instructions',
 ];
 
 export const REDACT_PATHS: readonly string[] = [

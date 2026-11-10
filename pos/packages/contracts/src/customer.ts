@@ -97,3 +97,62 @@ export const CustomerSchema = z
   })
   .strict();
 export type Customer = z.infer<typeof CustomerSchema>;
+
+/** M10-T08 erasure (ADR-0013). A code, never free text: a typed reason could hold the name. */
+export const CustomerErasureReasonSchema = z.enum(['CUSTOMER_REQUEST', 'OWNER_DECISION']);
+export type CustomerErasureReason = z.infer<typeof CustomerErasureReasonSchema>;
+export const CustomerEraseRequestSchema = z
+  .object({ reason: CustomerErasureReasonSchema })
+  .strict();
+export const CustomerErasureSchema = z
+  .object({
+    customerId: z.uuid(),
+    ordersRedacted: z.number().int().nonnegative(),
+    erasedAt: z.iso.datetime(),
+    alreadyErased: z.boolean(),
+  })
+  .strict();
+export type CustomerErasure = z.infer<typeof CustomerErasureSchema>;
+
+/** M10-T08 export: everything the hub holds about one customer. */
+export const CustomerExportSchema = z
+  .object({
+    exportedAt: z.iso.datetime(),
+    customer: CustomerSchema,
+    orders: z.array(
+      z
+        .object({
+          orderId: z.uuid(),
+          displayNumber: z.number().int().nullable(),
+          businessDate: z.string().nullable(),
+          type: z.string(),
+          status: z.string(),
+          paymentStatus: z.string(),
+          totalCents: z.number().int().nullable(),
+          createdAt: z.iso.datetime(),
+          recorded: z
+            .object({
+              customer: z.unknown(),
+              deliveryLocation: z.unknown(),
+              note: z.string().nullable(),
+            })
+            .strict(),
+        })
+        .strict(),
+    ),
+    aiCalls: z.array(
+      z
+        .object({
+          orderId: z.uuid(),
+          callerName: z.string().nullable(),
+          callerPhone: z.string().nullable(),
+          at: z.iso.datetime(),
+        })
+        .strict(),
+    ),
+    callerId: z.array(
+      z.object({ at: z.iso.datetime(), line: z.string(), caller: z.unknown() }).strict(),
+    ),
+  })
+  .strict();
+export type CustomerExport = z.infer<typeof CustomerExportSchema>;

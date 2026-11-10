@@ -902,3 +902,15 @@ textarea.input {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+
+/* M10-T08 customer privacy: the erase reason, two plain choices. */
+.privacy-reason {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 12px;
+  display: flex;
+  gap: 16px;
+}
+.privacy-reason legend {
+  padding: 0 4px;
+}

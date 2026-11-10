@@ -100,7 +100,11 @@ step** on the restored database before anyone takes orders:
 - scheduled orders due to go to the kitchen may have gone already: their send is held, and
   the terminals' "past its kitchen time and not sent" alert lists them; send them from the
   order board if the kitchen has no ticket;
-- the restored hub lease is cleared, and each location gets a `DATABASE_RESTORED` audit entry.
+- the restored hub lease is cleared, and each location gets a `DATABASE_RESTORED` audit entry;
+- customers erased after the backup came back with it: every recorded erasure is applied again,
+  from the database's register and from the register file outside it (`PRIVACY_REGISTER_FILE`,
+  set by the hub installer next to the backups; M10-T08, ADR-0013). Set the variable when you
+  run the step by hand, or only the database's register is used.
 
 The backup time comes from the dump's name (`<db>_<UTC start>Z.dump`); for a renamed file pass
 `--backup-time <ISO ending in Z or an offset>`. Both are checked before anything is wiped. To

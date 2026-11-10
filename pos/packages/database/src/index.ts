@@ -29,6 +29,7 @@ export * from './customers/store';
 export * from './customers/geocode-cache';
 export * from './customers/order-history';
 export * from './customers/caller-id';
+export * from './customers/privacy';
 export * from './delivery/driver-shifts';
 export * from './delivery/dispatch';
 export * from './delivery/dispatch-queries';
@@ -46,3 +47,5 @@ export * from './reports/profitplus';
 export * from './reports/journal';
 export * from './restore/after-restore';
 export * from './monitoring/checks';
+/** Raw SQL for callers that hold a Db (tests and scripts); kysely stays this package's dependency. */
+export { sql } from 'kysely';

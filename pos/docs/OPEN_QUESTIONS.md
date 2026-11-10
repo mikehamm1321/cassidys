@@ -113,12 +113,34 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
+## Q-52 — How long to keep customer data, and do privacy laws apply? (open)
+
+Added 2026-11-09 (M10-T08 privacy). The POS can now export everything it holds about a
+customer and erase them on request (docs/security/PRIVACY.md). Built with these defaults;
+each is a setting:
+
+1. **Customer profiles** (name, phones, addresses, notes): kept until a manager or you erase
+   them. Should profiles with no order for a long time be erased automatically (for example
+   after 3 years)? Default: **no automatic erasure** (it deletes data, so it is your call).
+2. **Caller-ID log and the AI phone caller's name and number:** cleared after **90 days**.
+3. **Past orders** keep the customer's name and address as they were on the order, until the
+   customer is erased; sales, tax and payment records are never deleted. How long must sales
+   records be kept? Default: **forever** on the hub (the accountant usually says at least 4
+   to 7 years).
+4. **Do California privacy rules (CCPA) apply to the shop?** They usually start at a revenue
+   or customer-count threshold. Ask your accountant or attorney; either way the export and
+   erase buttons are there.
+
+**Recommendation:** keep the defaults; ask the accountant about items 3 and 4 at the next
+visit.
+
 ## Q-51 — Chicken Pesto pizza and its bacon choice; Pizza Sandwich details (open)
 
 **Answer in part (owner photo, 2026-11-09):** SP-1 rings a Medium **Pesto Chicken** at 16.79 +
 10.00 = 26.79 (the specialty row), with pesto sauce, chicken, tomatoes, red onions and garlic,
-and a forced **Bacon / No Bacon**. Built that way; the other sizes follow the specialty row
-(Personal 10.99, Small 18.79, Large 34.29, Extra Large 41.49): **please confirm those**. Still
+and a forced **Bacon / No Bacon**. Built that way. **Sizes confirmed (owner chat,
+2026-11-09):** "pesto chicken sizes are the same as the other specialty prices" (Personal
+10.99, Small 18.79, Large 34.29, Extra Large 41.49, as built). Item 1 is answered. Still
 open: items 2 and 3 below. Answered and built 2026-11-09: a Pesto Chicken half asks the bacon
 question on that half, and once answered it stays in the grid with the specialty's ingredients
 ("The pesto needs to ask even if it's a half pizza…").

@@ -44,6 +44,8 @@ export const PermissionSchema = z.enum([
   'TIME_MANAGE',
   /** See and set hourly pay rates (M9-T09); the owner only, by default. */
   'PAY_RATES_MANAGE',
+  /** Export a customer's data and erase a customer (M10-T08; owner and managers). */
+  'CUSTOMER_PRIVACY',
 ]);
 export type Permission = z.infer<typeof PermissionSchema>;
 export const ALL_PERMISSIONS: readonly Permission[] = PermissionSchema.options;

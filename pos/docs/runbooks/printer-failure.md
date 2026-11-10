@@ -1,0 +1,41 @@
+# Runbook: a kitchen or receipt printer fails (M10-T09)
+
+For the shift manager. The kitchen screens (KDS) get every ticket whatever happens to the paper,
+so the kitchen can keep cooking from the screen while a printer is fixed.
+
+## What staff see
+
+- The **Printer** light in the header turns red (down) or amber (needs attention), with a banner
+  under the header. The banner says what is wrong:
+  - "Kitchen: Out of paper", "Cover open", "Offline", "Queue paused", "Printer error";
+  - "Kitchen: Paper low", or "N print jobs retrying; check printer and paper" (amber);
+  - "N failed, N uncertain print jobs; ask a manager to check paper before retrying" (red);
+  - "N orders were accepted but not sent to the kitchen: check the order board and send them".
+- "Printer status unavailable; check the hub connection": the terminal cannot reach the hub
+  (see hub-failure.md), not a printer fault.
+
+## What to do
+
+1. **Paper, cover, power, cable.** Fix the printer itself. Jobs that had not started printing
+   are retried by the hub on their own (up to 5 tries, a minute apart at most); the light turns
+   green when they go through.
+2. **Open the Print manager** (managers and the owner): press the Printer light, or Print manager
+   (F10) on the order-type screen. Every action asks for a reason.
+   - **Test print** checks the printer.
+   - **Retry job** for a failed or waiting job.
+   - **Use backup** sends a waiting job to the backup printer, when one is set.
+   - **Reprint with reason** for a job that was sent or is uncertain. The copy prints
+     "** REPRINT **" and the reason, so the kitchen knows it is not a new order.
+3. **Uncertain jobs** ("Delivery may have succeeded"): the printer took part of the ticket and then
+   stopped answering. **Look at the paper first**: if the ticket is on the rail, do nothing; if
+   not, Reprint with reason. The hub never reprints these by itself, so nothing is cooked twice.
+4. **Orders not sent to the kitchen:** open the order board and press **Fire to kitchen** on each.
+5. Still down after five minutes: cook from the KDS, and keep taking orders; nothing is lost.
+
+## Known gaps (not built yet)
+
+- An uncertain job cannot be marked "checked": the red alert stays until it is reprinted.
+- Printers and kitchen stations are set up by the installer (M10-T03); there is no settings screen.
+- "Out of paper" is only reported by printers that tell the PC (the Windows queue, or network
+  printers set up for it); others show "Status unavailable".
+- Customer receipts and the cash drawer are not wired yet (M6).

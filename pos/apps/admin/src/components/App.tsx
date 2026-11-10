@@ -10,8 +10,9 @@ import { VersionsTab } from './VersionsTab';
 import { ReportsTab } from './ReportsTab';
 import { TimeClockTab } from './TimeClockTab';
 import { PayRatesTab } from './PayRatesTab';
+import { CustomersTab } from './CustomersTab';
 
-type Tab = 'editor' | 'changes' | 'versions' | 'reports' | 'time-clock' | 'pay-rates';
+type Tab = 'editor' | 'changes' | 'versions' | 'reports' | 'time-clock' | 'pay-rates' | 'customers';
 
 const MENU_TABS: { id: Tab; label: string }[] = [
   { id: 'editor', label: 'Editor' },
@@ -26,6 +27,10 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
     ...(can('REPORTS_VIEW') ? [{ id: 'reports' as const, label: 'Reports' }] : []),
     ...(can('TIME_MANAGE') ? [{ id: 'time-clock' as const, label: 'Time clock' }] : []),
     ...(can('PAY_RATES_MANAGE') ? [{ id: 'pay-rates' as const, label: 'Pay rates' }] : []),
+    // M10-T08: export or erase a customer (owner and managers).
+    ...(can('CUSTOMER_PRIVACY') && can('CUSTOMER_VIEW')
+      ? [{ id: 'customers' as const, label: 'Customers' }]
+      : []),
   ];
 }
 
@@ -216,6 +221,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
         )}
         {tab === 'time-clock' && <TimeClockTab />}
         {tab === 'pay-rates' && <PayRatesTab />}
+        {tab === 'customers' && <CustomersTab />}
       </main>
     </div>
   );

@@ -72,6 +72,14 @@ const BaseEnvSchema = z.object({
     .string()
     .regex(/^tmr_[A-Za-z0-9]+$/, 'must be a Terminal reader id')
     .optional(),
+  /**
+   * M10-T08 (ADR-0013): a copy of the erasure register outside the database, one JSON line
+   * per erasure (ids and time only), so a restore from before an erasure can re-apply it.
+   * The hub installer sets it next to the backups; unset, only the database keeps the register.
+   */
+  PRIVACY_REGISTER_FILE: z.string().min(1).optional(),
+  /** M10-T08 retention sweep (Q-52 default 90): caller-ID log and AI caller name and number. */
+  PRIVACY_CALLER_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
   /** Pause between background checkout recovery passes (M6-T03a2b5b). */
   PAYMENT_RECOVERY_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
 });

@@ -6,9 +6,16 @@ import { IntegrationKeyStore } from './integrations/keys';
 import { IntegrationScopeSchema } from '@cassidys/contracts';
 import { migrateToLatest, migrationStatus, resetAndMigrate } from './migrate';
 import { afterRestore } from './restore/after-restore';
+import {
+  parsePrivacyRegister,
+  PrivacyStore,
+  privacySweep,
+  type RegisterEntry,
+} from './customers/privacy';
+import { readFile } from 'node:fs/promises';
 
 /**
- * pnpm db:migrate | db:reset | db:status | hub:pair
+ * pnpm db:migrate | db:reset | db:status | hub:pair | privacy:sweep
  * pnpm hub:key create <ai-orders|web-orders> <name…> | hub:key list | hub:key revoke <id>
  * Reads DATABASE_URL (see .env.example). `reset` refuses non-local hosts and production.
  */
@@ -71,8 +78,27 @@ async function main(): Promise<number> {
           idGen: systemIdGen,
           ...(gap === undefined ? {} : { gap: Number(gap) }),
         });
+        // M10-T08 (ADR-0013): erasures made after the backup come back with it: apply every
+        // recorded one again, from the database and from the register file outside it.
+        const registerFile = process.env['PRIVACY_REGISTER_FILE'];
+        const register = registerFile
+          ? parsePrivacyRegister(
+              await readFile(registerFile, 'utf8').catch((error: unknown) => {
+                if ((error as { code?: string }).code === 'ENOENT') return '';
+                throw error;
+              }),
+            )
+          : { byLocation: new Map<string, RegisterEntry[]>(), skipped: 0 };
+        const privacy = new PrivacyStore(db, systemClock, systemIdGen);
+        let erasures = 0;
+        for (const location of result.locations)
+          erasures += await privacy.reapply(
+            location.locationId,
+            register.byLocation.get(location.locationId) ?? [],
+          );
         const lines = [
           `after-restore (backup from ${new Date(taken).toISOString()}):`,
+          `- ${String(erasures)} recorded erasure(s) applied again${registerFile ? '' : ' (no PRIVACY_REGISTER_FILE: database register only)'}${register.skipped > 0 ? `; ${String(register.skipped)} unreadable register line(s)` : ''}`,
           `- order numbers moved on by ${String(result.gap)} at ${String(result.locations.length)} location(s)`,
           `- ${String(result.sessionsEnded)} sign-in(s) ended; unused approvals and pairing codes lapsed`,
           `- ${String(result.printJobsToCheck)} print job(s) marked to check before reprinting`,
@@ -83,6 +109,22 @@ async function main(): Promise<number> {
           '- orders taken since the backup: re-enter them from their printed tickets.',
         ];
         process.stdout.write(`${lines.join('\n')}\n`);
+        return 0;
+      }
+      case 'privacy-sweep': {
+        // M10-T08: the hub runs this daily; by hand after changing the retention period.
+        const days = Number(process.env['PRIVACY_CALLER_RETENTION_DAYS'] ?? '90');
+        const result = await privacySweep(db, {
+          now: systemClock.now(),
+          callerRetentionDays: days,
+        });
+        process.stdout.write(
+          `privacy sweep (caller records older than ${String(days)} days): ` +
+            `${String(result.callerIdDeleted)} caller-ID entries deleted, ` +
+            `${String(result.aiCallersCleared)} AI callers cleared, ` +
+            `${String(result.geocodesDeleted)} stale map lookups and ` +
+            `${String(result.retryAnswersDeleted)} expired retry answers deleted\n`,
+        );
         return 0;
       }
       case 'pair': {

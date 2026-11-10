@@ -435,6 +435,17 @@ export interface CustomerPreferencesTable {
 }
 
 export interface Database {
+  /** M10-T08 (ADR-0013): customers erased on request; no personal data, append-only. */
+  privacy_erasures: {
+    id: string;
+    location_id: string;
+    customer_id: string;
+    reason: 'CUSTOMER_REQUEST' | 'OWNER_DECISION';
+    orders_redacted: number;
+    device_id: string;
+    employee_id: string;
+    erased_at: Timestamp;
+  };
   /** R-09: one hub process at a time runs a hub-wide job; the newest takes over. */
   hub_leases: {
     name: string;

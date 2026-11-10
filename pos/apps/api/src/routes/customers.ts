@@ -1,7 +1,18 @@
+import { appendFile, readFile } from 'node:fs/promises';
 import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { CustomerInputSchema, CustomerWriteDetailsSchema } from '@cassidys/contracts';
-import { CustomerStore, CustomerStoreError } from '@cassidys/database';
+import {
+  CustomerEraseRequestSchema,
+  CustomerInputSchema,
+  CustomerWriteDetailsSchema,
+} from '@cassidys/contracts';
+import {
+  CustomerStore,
+  CustomerStoreError,
+  PrivacyError,
+  PrivacyStore,
+  privacyRegisterLine,
+} from '@cassidys/database';
 import { customerPhonePrefix, normalizeCustomerPhone } from '@cassidys/domain';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
@@ -73,6 +84,97 @@ export const customerRoutes: FastifyPluginCallback = (app, _opts, done) => {
         if (!customer) throw new ApiError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found');
         return customer;
       });
+    },
+  );
+  // M10-T08 privacy (ADR-0013, docs/security/PRIVACY.md): the owner or a manager exports a
+  // customer's data or erases the customer. The export is logged (who, when; not the data).
+  const privacy = () => {
+    if (!app.db)
+      throw new ApiError(503, 'CUSTOMERS_UNAVAILABLE', 'Customer records need the hub database');
+    return new PrivacyStore(app.db, app.clock, app.idGen);
+  };
+  app.get(
+    '/customers/:id/privacy-export',
+    { config: { auth: { permission: 'CUSTOMER_PRIVACY' } } },
+    async (request, reply) => {
+      const { id } = parseWith(z.object({ id: z.uuid() }), request.params, 'params');
+      const principal = requireStaff(request);
+      return safe(async () => {
+        const data = await privacy().export(app.locationId, id);
+        if (!data) throw new ApiError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found');
+        await app.db
+          ?.insertInto('audit_logs')
+          .values({
+            id: app.idGen.next(),
+            location_id: app.locationId,
+            occurred_at: app.clock.now(),
+            actor_employee_id: principal.employee.id,
+            device_id: principal.deviceId,
+            action: 'CUSTOMER_EXPORT',
+            target_type: 'customer',
+            target_id: id,
+            reason: null,
+            request_id: null,
+            details: JSON.stringify({ orders: data.orders.length }),
+          })
+          .execute();
+        return reply
+          .header('content-disposition', `attachment; filename="customer-${id}.json"`)
+          .send(data);
+      });
+    },
+  );
+  app.post(
+    '/customers/:id/erase',
+    { config: { auth: { permission: 'CUSTOMER_PRIVACY' }, idempotency: { scope } } },
+    async (request) => {
+      const { id } = parseWith(z.object({ id: z.uuid() }), request.params, 'params');
+      const body = parseWith(CustomerEraseRequestSchema, request.body, 'body');
+      const principal = requireStaff(request);
+      try {
+        const result = await privacy().erase({
+          locationId: app.locationId,
+          customerId: id,
+          reason: body.reason,
+          actor: { deviceId: principal.deviceId, employeeId: principal.employee.id },
+        });
+        const file = app.config.PRIVACY_REGISTER_FILE;
+        if (file !== undefined) {
+          // The erasure is committed; a failed copy is logged loudly, never undone, and is
+          // written when the request is repeated (a repeat finds it missing from the file).
+          const copied = await readFile(file, 'utf8').then(
+            (text) => text.includes(`"customerId":"${id}"`),
+            () => false,
+          );
+          if (!copied)
+            await appendFile(
+              file,
+              privacyRegisterLine(app.locationId, {
+                customerId: id,
+                reason: body.reason,
+                erasedAt: result.erasedAt,
+              }),
+              'utf8',
+            ).catch((error: unknown) => {
+              request.log.error(
+                { err: error },
+                'could not copy the erasure to the privacy register file; it is in the database',
+              );
+            });
+        }
+        return result;
+      } catch (error) {
+        if (error instanceof PrivacyError) {
+          if (error.kind === 'NOT_FOUND')
+            throw new ApiError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found');
+          throw new ApiError(409, `CUSTOMER_${error.kind}`, error.message, {
+            details: { openOrders: error.openOrders },
+          });
+        }
+        return safe(() => {
+          throw error;
+        });
+      }
     },
   );
   for (const method of ['POST', 'PATCH'] as const)
