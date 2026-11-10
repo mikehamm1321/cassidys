@@ -27,14 +27,16 @@ so the kitchen can keep cooking from the screen while a printer is fixed.
    - **Reprint with reason** for a job that was sent or is uncertain. The copy prints
      "** REPRINT **" and the reason, so the kitchen knows it is not a new order.
 3. **Uncertain jobs** ("Delivery may have succeeded"): the printer took part of the ticket and then
-   stopped answering. **Look at the paper first**: if the ticket is on the rail, do nothing; if
-   not, Reprint with reason. The hub never reprints these by itself, so nothing is cooked twice.
+   stopped answering. **Look at the paper first**: if the ticket is on the rail, press **It
+   printed**; if it is not, **Reprint with reason**; if the order no longer needs it (cancelled,
+   served, written by hand), **Not needed**. The hub never reprints these by itself, so nothing
+   is cooked twice. Once checked, the job stops keeping the light red.
+   A **failed** job never reached the printer: **Retry job**, or **Not needed**.
 4. **Orders not sent to the kitchen:** open the order board and press **Fire to kitchen** on each.
 5. Still down after five minutes: cook from the KDS, and keep taking orders; nothing is lost.
 
 ## Known gaps (not built yet)
 
-- An uncertain job cannot be marked "checked": the red alert stays until it is reprinted.
 - Printers and kitchen stations are set up by the installer (M10-T03); there is no settings screen.
 - "Out of paper" is only reported by printers that tell the PC (the Windows queue, or network
   printers set up for it); others show "Status unavailable".

@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
 export const PrintActionSchema = z.object({ reason: z.string().trim().min(1).max(200) }).strict();
+/** A manager's paper check of an uncertain or failed job (M10-T09 runbook gap). */
+export const PrintCheckOutcomeSchema = z.enum(['PRINTED', 'NOT_NEEDED']);
+export type PrintCheckOutcome = z.infer<typeof PrintCheckOutcomeSchema>;
+export const PrintCheckSchema = z
+  .object({ reason: z.string().trim().min(1).max(200), outcome: PrintCheckOutcomeSchema })
+  .strict();
 export const PrintJobStatusSchema = z.enum(['QUEUED', 'SENDING', 'SENT', 'FAILED', 'UNKNOWN']);
 export const PrinterHealthSchema = z.enum([
   'READY',
@@ -62,6 +68,14 @@ export const PrintManagerSchema = z.object({
       createdAt: z.string(),
       reprintOf: z.uuid().nullable(),
       backupPrinterId: z.uuid().nullable(),
+      /** Set once a manager checked the paper (or reprinted it); the alert stops counting it. */
+      checked: z
+        .object({
+          outcome: z.enum(['PRINTED', 'NOT_NEEDED', 'REPRINTED']),
+          at: z.string(),
+        })
+        .nullable()
+        .default(null),
     }),
   ),
 });

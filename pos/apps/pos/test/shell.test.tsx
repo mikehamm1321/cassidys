@@ -772,6 +772,108 @@ describe('open orders board (M3-T14)', () => {
       expect(screen.queryByRole('button', { name: 'Pay by card' }) !== null).toBe(shown);
     },
   );
+
+  it('with the internet down: the light and banner say cards are unavailable, and no card payment starts (ADR-0009)', async () => {
+    const login = loginResponse();
+    const session = (login.body as { session: { permissions: string[] } }).session;
+    session.permissions = [...session.permissions, 'CARD_COLLECT'];
+    hub
+      .on('POST', '/v1/auth/pin', () => login)
+      .on('GET', '/v1/health', {
+        status: 200,
+        body: {
+          status: 'ok',
+          location: { id: 'loc_hub', name: "Cassidy's Pizza · Test St" },
+          cardPayments: true,
+          internet: 'down',
+        },
+      })
+      .on('GET', '/v1/orders', {
+        status: 200,
+        body: {
+          orders: [
+            {
+              id: ORDER_ID,
+              revision: 3,
+              channel: 'COUNTER',
+              fulfillmentStatus: 'IN_PRODUCTION',
+              paymentStatus: 'UNPAID',
+              displayNumber: 21,
+              businessDate: '2026-11-07',
+              createdAt: '2026-11-07T18:00:00.000Z',
+              updatedAt: '2026-11-07T18:05:00.000Z',
+              fulfillmentType: 'PICKUP',
+              scheduledAt: null,
+              totalCents: 0,
+              lineCount: 0,
+            },
+          ],
+        },
+      })
+      .on('GET', `/v1/orders/${ORDER_ID}`, {
+        status: 200,
+        body: {
+          ...draftSnapshot({ type: 'PICKUP' }, 3),
+          fulfillmentStatus: 'IN_PRODUCTION',
+          displayNumber: 21,
+        },
+      });
+    await signIn();
+    expect(await screen.findByText('Internet offline: cards unavailable, cash only.')).toBeTruthy();
+    expect(screen.getByText(/Offline: cards unavailable, cash only/)).toBeTruthy();
+    await press('F9');
+    fireEvent.click(await screen.findByRole('button', { name: /Order #21/ }));
+    const sheet = within(await screen.findByRole('dialog'));
+    fireEvent.click(await sheet.findByRole('button', { name: 'Edit order' }));
+    await screen.findByRole('button', { name: /Done/ });
+    // Send & pay is not offered; Pay by card opens the sheet only to follow an open payment.
+    expect(screen.queryByRole('button', { name: /Send & pay/ })).toBeNull();
+    let open: unknown[] = [];
+    hub.on('GET', `/v1/orders/${ORDER_ID}/card-checkouts`, () => ({
+      status: 200,
+      body: { checkouts: open },
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pay by card' }));
+    expect(
+      await screen.findByText(
+        'Internet offline: cards unavailable. No card payment is open on this order: take cash.',
+      ),
+    ).toBeTruthy();
+    expect(hub.callsTo('POST', '/v1/card-checkouts')).toHaveLength(0);
+    const cardSheet = within(screen.getByRole('dialog', { name: 'Card payment' }));
+    fireEvent.click(firstOf(cardSheet.getAllByRole('button', { name: /Close/ })));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Card payment' })).toBeNull();
+    });
+    // Review finding: a payment already open (the sheet was closed while it ran) must be
+    // followed, never answered with "take cash".
+    open = [
+      {
+        attemptId: '00000000-0000-7000-8000-0000000000a7',
+        orderId: ORDER_ID,
+        state: 'RESERVED',
+        phase: 'WAITING',
+        presentations: 1,
+        generation: 1,
+        baseCents: 2189,
+        tipCents: 0,
+        cancelRequested: false,
+        readerHeld: true,
+        canRetry: false,
+        canCancel: true,
+        exception: null,
+        lastObservedAt: '2026-11-07T18:06:00.000Z',
+      },
+    ];
+    hub.on('GET', '/v1/card-checkouts/00000000-0000-7000-8000-0000000000a7', {
+      status: 200,
+      body: open[0],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay by card' }));
+    expect(await screen.findByText(/Ask the customer to tap/)).toBeTruthy();
+    expect(screen.queryByText(/take cash/)).toBeNull();
+    expect(hub.callsTo('POST', '/v1/card-checkouts')).toHaveLength(0);
+  });
 });
 
 /** The first of several matches (getAllBy already threw if there were none). */

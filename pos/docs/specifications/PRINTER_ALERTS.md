@@ -25,10 +25,17 @@ icon as well as color, with a persistent banner for faults/warnings. Managers ca
 open the print manager from the header and see each printer's last observation.
 
 The system never automatically retries UNKNOWN output. Staff must inspect paper
-before a reasoned reprint. The original uncertain record remains visible even after
-creating a copy; a complete reconciliation/acknowledgement workflow is not yet built
-and belongs to operational hardening before shop deployment. SENT proves transport
-acceptance only. No real printer status compatibility is claimed until M4-T05/Q-08.
+before a reasoned reprint. SENT proves transport acceptance only.
+
+**The paper check (2026-11-09, a gap found writing the M10-T09 runbooks).** A manager
+records what the paper showed for a FAILED or UNKNOWN job (`POST /v1/printing/jobs/:id/check`,
+PRINT_MANAGE, reason and idempotency key): **It printed** (UNKNOWN only: a failed job never
+reached the printer) or **Not needed** (cancelled, served, written by hand). A reprint of an
+UNKNOWN job checks the original as REPRINTED. The job keeps its status (what the hub knows
+about the printer) and its record; the alert stops counting checked jobs, so a checked
+uncertain job no longer keeps the light red. A checked job cannot be retried (reprint
+instead), and a job can be checked once; works while the printer is disabled (nothing
+prints). Migration 2026110909 (additive). No real printer status compatibility is claimed until M4-T05/Q-08.
 
 ## Orders that cannot reach the kitchen (risk R-17)
 

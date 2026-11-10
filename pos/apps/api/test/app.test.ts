@@ -55,6 +55,8 @@ describe('hub api skeleton', () => {
       locationId: 'loc_test',
       checks: { database: 'not_configured' },
       cardPayments: false,
+      // Tests never ask the internet (BLUEPRINT §5.2 check off).
+      internet: 'off',
     });
     expect(body['time']).toBe('2026-11-07T19:00:01.000Z');
     expect(body['uptimeSeconds']).toBe(1);

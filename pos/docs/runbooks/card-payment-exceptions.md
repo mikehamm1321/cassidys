@@ -16,6 +16,7 @@ card payment might still go through.** When in doubt the screen says "do not tak
 | "Cannot reach the hub. The reader may still be asking for the card, so do not take cash yet. Checking again…" | Wait. Do not take cash. See hub-failure.md if it lasts. |
 | "The hub could not confirm this payment automatically. Do not charge the card again and do not take cash; ask a manager." | Get a manager. |
 | "Card payment cancelled. Nothing was charged." | Take cash or another card. |
+| "Internet offline: cards unavailable" (and the red banner) | Take cash; internet-outage.md. |
 
 - Closing the card screen does not stop the payment; opening the order again shows it.
 - Cancelling after the card was approved does nothing: the payment stands.

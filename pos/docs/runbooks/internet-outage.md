@@ -12,8 +12,10 @@ clock, reports, and the hub's 5-minute local backups.
 ## Stops
 
 - **Card payments.** The reader and the card company are reached over the internet; nothing is
-  queued to charge later. The Reader light may say "Card reader status unavailable"; the card
-  screen may stay on "Starting the card reader…". **Take cash**, and tell the counter.
+  queued to charge later. The **Internet** light turns red and every screen shows **"Internet
+  offline: cards unavailable, cash only."** Pay by card then explains instead of starting the
+  reader, and Send & pay by card is hidden. **Take cash.** The hub checks the internet every 30
+  seconds; the light turns green, and cards work, a moment after it is back.
 - **Alerts to the owner's phone** wait until the internet is back. The outside heartbeat service
   will tell the owner the hub is down: that is the internet, not the hub.
 - **The off-site backup copy** (once installed, Q-19) catches up later; local backups continue.
@@ -21,7 +23,7 @@ clock, reports, and the hub's 5-minute local backups.
 ## What to do
 
 1. Check the router and the internet provider's modem; restart them if needed.
-2. Cash only until cards work again: the Reader light turning green tells you.
+2. Cash only until the Internet light is green again.
 3. A card payment that was in progress when the internet dropped: **do not charge again and do not
    take cash**; the card screen says "do not take cash" until the hub knows the outcome. The hub
    checks again every few seconds with the same request, so the payment completes or cancels
@@ -30,8 +32,6 @@ clock, reports, and the hub's 5-minute local backups.
 
 ## Known gaps (not built yet)
 
-- **The Internet light never changes** (it shows unknown) and there is no "cards unavailable"
-  banner yet; staff learn it from the card screen. Planned next (BLUEPRINT §5.2, ADR-0009).
 - **Cash at the counter is not recorded** in the POS yet (M6, Q-40): cash orders stay unpaid in the
   system; keep the paper ticket.
 - AI phone orders, caller ID and map lookups do not depend on this yet: they are not connected to

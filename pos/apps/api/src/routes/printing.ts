@@ -1,6 +1,6 @@
 import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
-import { PrintActionSchema } from '@cassidys/contracts';
+import { PrintActionSchema, PrintCheckSchema } from '@cassidys/contracts';
 import {
   PrintJobStore,
   PrintManagementError,
@@ -81,5 +81,40 @@ export const printingRoutes: FastifyPluginCallback = (app, _opts, done) => {
       },
     );
   }
+  // A manager's paper check of an uncertain or failed job (M10-T09 runbook gap).
+  app.post(
+    '/printing/jobs/:id/check',
+    { config: { auth: { permission: 'PRINT_MANAGE' }, idempotency: {} } },
+    async (request) => {
+      const { id } = parseWith(z.object({ id: z.uuid() }), request.params, 'params');
+      const parsed = PrintCheckSchema.safeParse(request.body);
+      if (!parsed.success)
+        throw ApiError.unprocessable(
+          'PRINT_CHECK_INVALID',
+          'Say what the paper showed (printed or not needed) and give a reason',
+        );
+      const principal = requireStaff(request);
+      const actor = { deviceId: principal.deviceId, employeeId: principal.employee.id };
+      try {
+        return await new PrintManagerStore(database(), app.clock, app.idGen).act({
+          locationId: app.locationId,
+          targetId: id,
+          key: `${actor.deviceId}:${String(request.headers['idempotency-key'])}`,
+          reason: parsed.data.reason,
+          actor,
+          action: 'CHECK',
+          outcome: parsed.data.outcome,
+        });
+      } catch (error) {
+        if (error instanceof PrintManagementError)
+          throw new ApiError(
+            error.kind === 'NOT_FOUND' ? 404 : error.kind === 'KEY_REUSED' ? 422 : 409,
+            `PRINT_${error.kind}`,
+            error.message,
+          );
+        throw error;
+      }
+    },
+  );
   done();
 };

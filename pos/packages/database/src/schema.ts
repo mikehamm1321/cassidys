@@ -393,6 +393,10 @@ export interface PrintJobsTable {
   requested_by_device_id: string | null;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
+  /** A manager's paper check of a FAILED or UNKNOWN job (2026110909). */
+  checked_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  checked_outcome: Generated<'PRINTED' | 'NOT_NEEDED' | 'REPRINTED' | null>;
+  checked_by_employee_id: Generated<string | null>;
 }
 
 export interface CustomersTable {

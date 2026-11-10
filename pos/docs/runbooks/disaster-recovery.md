@@ -31,7 +31,8 @@ kitchen"). Write the kitchen tickets by hand if nothing prints. Card payments st
   charging anyone again.
 - **Keys, devices and staff removed since the backup** are active again: remove them again. A
   terminal paired after the backup needs pairing again (`pnpm hub:pair`).
-- **Printer:** flagged uncertain jobs: look at the paper before reprinting (printer-failure.md).
+- **Printer:** flagged uncertain jobs: look at the paper, then It printed, Reprint with reason or
+  Not needed (printer-failure.md).
 
 ## 4. After
 

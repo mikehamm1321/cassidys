@@ -55,6 +55,7 @@ import { RealtimeHub } from './ws/hub';
 import { cardPayments, type CardPayments, type TransportFactory } from './payments/card';
 import { CheckoutRecoveryScheduler } from './payments/recovery';
 import { realtimePlugin, ticketAuthenticator } from './ws/plugin';
+import { InternetMonitor } from './health/internet';
 
 export interface AppDeps {
   config: AppConfig;
@@ -330,6 +331,29 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
   }
 
+  // BLUEPRINT §5.2 / ADR-0009: is the internet up? (cards, phone alerts, off-site backups).
+  const internetUrl =
+    config.INTERNET_CHECK_URL === 'off'
+      ? undefined
+      : (config.INTERNET_CHECK_URL ??
+        (config.NODE_ENV === 'test' ? undefined : 'https://api.stripe.com/'));
+  const internet = new InternetMonitor({
+    url: internetUrl,
+    onChange: (state) => {
+      if (state === 'down') app.log.warn('internet is down: card payments are unavailable');
+      else app.log.info({ state }, 'internet check');
+    },
+  });
+  app.decorate('internet', internet);
+  app.addHook('onReady', (done) => {
+    internet.start();
+    done();
+  });
+  app.addHook('onClose', (_instance, done) => {
+    internet.stop();
+    done();
+  });
+
   // M10-T08 retention sweep (docs/security/PRIVACY.md): a minute after start, then daily.
   // Idempotent, so two hub processes sweeping is harmless. Off in tests (they call it).
   let sweepTimer: NodeJS.Timeout | undefined;
@@ -510,5 +534,7 @@ declare module 'fastify' {
     /** Card payments, or undefined when CARD_PAYMENTS is off or there is no database. */
     cards: CardPayments | undefined;
     checkoutRecovery: CheckoutRecoveryScheduler | undefined;
+    /** Whether the shop's internet answers (BLUEPRINT §5.2). */
+    internet: InternetMonitor;
   }
 }

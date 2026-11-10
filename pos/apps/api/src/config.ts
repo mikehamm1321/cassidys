@@ -78,6 +78,13 @@ const BaseEnvSchema = z.object({
    * The hub installer sets it next to the backups; unset, only the database keeps the register.
    */
   PRIVACY_REGISTER_FILE: z.string().min(1).optional(),
+  /**
+   * The internet check (BLUEPRINT §5.2, ADR-0009): an outside address the hub asks every 30 s
+   * (any answer = up). `off` switches it off. Unset: the card company's API address, except in
+   * tests (off).
+   */
+  // https only: a mistyped scheme would read as "down" forever and block cards.
+  INTERNET_CHECK_URL: z.union([z.literal('off'), z.url({ protocol: /^https$/ })]).optional(),
   /** M10-T08 retention sweep (Q-52 default 90): caller-ID log and AI caller name and number. */
   PRIVACY_CALLER_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
   /** Pause between background checkout recovery passes (M6-T03a2b5b). */

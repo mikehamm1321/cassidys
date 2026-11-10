@@ -242,6 +242,118 @@ describe.skipIf(!base)('print manager against PostgreSQL', () => {
     expect((await post(`/v1/printing/jobs/${systemIdGen.next()}/retry`)).statusCode).toBe(404);
     expect((await post(`/v1/printing/jobs/${id}/reroute`)).statusCode).toBe(409);
   });
+  // Runbook gap (M10-T09): an uncertain job kept the alert red forever. A manager now records
+  // that they checked the paper; the job keeps its status, the alert stops counting it.
+  const check = (id: string, outcome: string, reason = 'Ticket was on the rail', key?: string) =>
+    app.inject({
+      method: 'POST',
+      url: `/v1/printing/jobs/${id}/check`,
+      payload: { reason, outcome },
+      headers: { ...staff.manager.headers, 'idempotency-key': key ?? `check-${++counter}` },
+    });
+  const attention = async () =>
+    (
+      await app.inject({
+        method: 'GET',
+        url: '/v1/printing/health',
+        headers: staff.cashier.headers,
+      })
+    ).json<{ attention: number }>().attention;
+  it('a manager marks an uncertain job checked: the alert stops counting it, the record stays', async () => {
+    const id = (await testPrint()).json<{ jobId: string }>().jobId;
+    await db.updateTable('print_jobs').set({ status: 'UNKNOWN' }).where('id', '=', id).execute();
+    const before = await attention();
+    const cashier = await app.inject({
+      method: 'POST',
+      url: `/v1/printing/jobs/${id}/check`,
+      payload: { reason: 'x', outcome: 'PRINTED' },
+      headers: { ...staff.cashier.headers, 'idempotency-key': 'cashier-check' },
+    });
+    expect(cashier.statusCode).toBe(403);
+    const response = await check(id, 'PRINTED', 'Ticket was on the rail', 'check-printed');
+    expect(response.statusCode).toBe(200);
+    expect(await attention()).toBe(before - 1);
+    const row = await db
+      .selectFrom('print_jobs')
+      .selectAll()
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect(row).toMatchObject({ status: 'UNKNOWN', checked_outcome: 'PRINTED' });
+    expect(row.checked_at).not.toBeNull();
+    const snapshot = (
+      await app.inject({ method: 'GET', url: '/v1/printing', headers: staff.manager.headers })
+    ).json<PrintManagerSnapshot>();
+    expect(snapshot.jobs.find((j) => j.id === id)?.checked?.outcome).toBe('PRINTED');
+    expect(
+      await db
+        .selectFrom('audit_logs')
+        .select('reason')
+        .where('target_id', '=', id)
+        .where('action', '=', 'PRINT_CHECK')
+        .execute(),
+    ).toEqual([{ reason: 'Ticket was on the rail' }]);
+    // The same request again answers the same; a new one is refused (already checked).
+    await db.deleteFrom('idempotency_keys').execute();
+    expect((await check(id, 'PRINTED', 'Ticket was on the rail', 'check-printed')).statusCode).toBe(
+      200,
+    );
+    expect((await check(id, 'NOT_NEEDED')).statusCode).toBe(409);
+  });
+  it('a failed job can be marked not needed, never printed; sent or waiting jobs cannot be checked', async () => {
+    const failed = (await testPrint()).json<{ jobId: string }>().jobId;
+    await db.updateTable('print_jobs').set({ status: 'FAILED' }).where('id', '=', failed).execute();
+    expect((await check(failed, 'PRINTED')).statusCode).toBe(409);
+    expect((await check(failed, 'NOT_NEEDED', 'Wrote the ticket by hand')).statusCode).toBe(200);
+    for (const status of ['QUEUED', 'SENDING', 'SENT'] as const) {
+      const id = (await testPrint()).json<{ jobId: string }>().jobId;
+      await db.updateTable('print_jobs').set({ status }).where('id', '=', id).execute();
+      expect((await check(id, 'NOT_NEEDED')).statusCode).toBe(409);
+    }
+    expect((await check(failed, 'MAYBE')).statusCode).toBe(422);
+    // Marked not needed by mistake: a retry still sends it, and undoes the check.
+    expect(
+      (await post(`/v1/printing/jobs/${failed}/retry`, 'Kitchen needs it after all')).statusCode,
+    ).toBe(200);
+    expect(
+      await db
+        .selectFrom('print_jobs')
+        .select(['status', 'checked_outcome', 'checked_at'])
+        .where('id', '=', failed)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'QUEUED', checked_outcome: null, checked_at: null });
+  });
+  it('lists jobs that still need someone before checked ones', async () => {
+    const snapshot = (
+      await app.inject({ method: 'GET', url: '/v1/printing', headers: staff.manager.headers })
+    ).json<PrintManagerSnapshot>();
+    const firstChecked = snapshot.jobs.findIndex((j) => j.checked !== null);
+    expect(firstChecked).toBeGreaterThan(-1);
+    expect(snapshot.jobs.slice(firstChecked).every((j) => j.checked !== null)).toBe(true);
+  });
+  it('a reprint of an uncertain job marks the original checked', async () => {
+    const id = (await testPrint()).json<{ jobId: string }>().jobId;
+    await db.updateTable('print_jobs').set({ status: 'UNKNOWN' }).where('id', '=', id).execute();
+    const before = await attention();
+    expect((await post(`/v1/printing/jobs/${id}/reprint`, 'Not on the rail')).statusCode).toBe(200);
+    const row = await db
+      .selectFrom('print_jobs')
+      .select(['status', 'checked_outcome'])
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ status: 'UNKNOWN', checked_outcome: 'REPRINTED' });
+    // The copy is new queued work (counted as queued), the uncertain original no longer is.
+    expect(await attention()).toBe(before - 1);
+  });
+  it('checking works while the printer is disabled (nothing is sent)', async () => {
+    const id = (await testPrint()).json<{ jobId: string }>().jobId;
+    await db.updateTable('print_jobs').set({ status: 'UNKNOWN' }).where('id', '=', id).execute();
+    await db.updateTable('printers').set({ enabled: false }).where('id', '=', printerId).execute();
+    try {
+      expect((await check(id, 'NOT_NEEDED', 'Order was cancelled')).statusCode).toBe(200);
+    } finally {
+      await db.updateTable('printers').set({ enabled: true }).where('id', '=', printerId).execute();
+    }
+  });
   it('holds test prints and retries when the printer is disabled', async () => {
     const id = (await testPrint()).json<{ jobId: string }>().jobId;
     await db.updateTable('printers').set({ enabled: false }).where('id', '=', printerId).execute();

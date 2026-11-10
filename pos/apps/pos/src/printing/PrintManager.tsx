@@ -10,6 +10,13 @@ const labels = {
   retry: 'retry',
   reprint: 'reprint',
   reroute: 'backup routing',
+  printed: 'it printed',
+  'not-needed': 'not needed',
+};
+const CHECKED: Record<'PRINTED' | 'NOT_NEEDED' | 'REPRINTED', string> = {
+  PRINTED: 'Checked: it printed',
+  NOT_NEEDED: 'Checked: not needed',
+  REPRINTED: 'Checked: reprinted',
 };
 interface Draft extends PrintAction {
   attempted: boolean;
@@ -20,7 +27,9 @@ function restore(key: string): Draft | null {
     if (typeof raw !== 'object' || raw === null) return null;
     const value = raw as Partial<PrintAction>;
     if (
-      !['test', 'retry', 'reprint', 'reroute'].includes(value.action ?? '') ||
+      !['test', 'retry', 'reprint', 'reroute', 'printed', 'not-needed'].includes(
+        value.action ?? '',
+      ) ||
       typeof value.targetId !== 'string' ||
       typeof value.key !== 'string' ||
       typeof value.reason !== 'string'
@@ -213,10 +222,40 @@ export function PrintManager({ employeeId, onBack }: { employeeId: string; onBac
                 {job.reprintOf ? ` · Copy of ${job.reprintOf}` : ''}
               </p>
               {job.lastError && <p>{job.lastError}</p>}
-              {job.status === 'UNKNOWN' && (
-                <p>Check the paper before requesting another copy. Delivery may have succeeded.</p>
+              {job.checked !== null ? (
+                <p>
+                  {CHECKED[job.checked.outcome]} · {new Date(job.checked.at).toLocaleString()}
+                </p>
+              ) : (
+                job.status === 'UNKNOWN' && (
+                  <p>
+                    Check the paper before requesting another copy. Delivery may have succeeded.
+                  </p>
+                )
               )}
               <div className="pos-print-actions">
+                {/* The paper check (M10-T09): clears the alert, keeps the record. */}
+                {job.status === 'UNKNOWN' && job.checked === null && (
+                  <Button
+                    disabled={disabled}
+                    onClick={() => {
+                      open('printed', job.id);
+                    }}
+                  >
+                    It printed
+                  </Button>
+                )}
+                {(job.status === 'UNKNOWN' || job.status === 'FAILED') && job.checked === null && (
+                  <Button
+                    variant="secondary"
+                    disabled={disabled}
+                    onClick={() => {
+                      open('not-needed', job.id);
+                    }}
+                  >
+                    Not needed
+                  </Button>
+                )}
                 {(job.status === 'FAILED' || job.status === 'QUEUED') && (
                   <Button
                     disabled={disabled || !printer?.enabled}
@@ -286,6 +325,15 @@ export function PrintManager({ employeeId, onBack }: { employeeId: string; onBac
         )}
         {draft?.action === 'reprint' && (
           <p>This makes an additional copy marked REPRINT. Check existing paper first.</p>
+        )}
+        {draft?.action === 'printed' && (
+          <p>The ticket is on the rail: nothing prints, and the printer alert stops counting it.</p>
+        )}
+        {draft?.action === 'not-needed' && (
+          <p>
+            Nothing prints (the order was cancelled, served, or written by hand), and the printer
+            alert stops counting it.
+          </p>
         )}
         {draft?.attempted && (
           <p>

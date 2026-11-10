@@ -13,7 +13,9 @@ interface ActionInput {
   key: string;
   reason: string;
   actor: OrderActor;
-  action: 'TEST' | 'RETRY' | 'REPRINT';
+  action: 'TEST' | 'RETRY' | 'REPRINT' | 'CHECK';
+  /** CHECK only: what the manager found on the paper. */
+  outcome?: 'PRINTED' | 'NOT_NEEDED';
 }
 
 /** No device I/O. Job state and manager audit commit together. */
@@ -40,9 +42,14 @@ export class PrintManagerStore {
         'j.last_error',
         'j.created_at',
         'j.reprint_of',
+        'j.checked_at',
+        'j.checked_outcome',
         's.backup_printer_id',
       ])
       .where('j.location_id', '=', locationId)
+      // Jobs that still need someone first; checked ones after, so they never push an
+      // unchecked job out of the 200 shown.
+      .orderBy(sql`CASE WHEN j.checked_at IS NULL THEN 0 ELSE 1 END`)
       .orderBy(
         sql`CASE j.status WHEN 'UNKNOWN' THEN 0 WHEN 'FAILED' THEN 1 WHEN 'SENDING' THEN 2 WHEN 'QUEUED' THEN 3 ELSE 4 END`,
       )
@@ -61,6 +68,10 @@ export class PrintManagerStore {
         createdAt: j.created_at.toISOString(),
         reprintOf: j.reprint_of,
         backupPrinterId: j.backup_printer_id,
+        checked:
+          j.checked_at === null || j.checked_outcome === null
+            ? null
+            : { outcome: j.checked_outcome, at: j.checked_at.toISOString() },
       })),
     };
   }
@@ -112,7 +123,8 @@ export class PrintManagerStore {
         if (
           prior.reason !== input.reason ||
           prior.actor_employee_id !== input.actor.employeeId ||
-          prior.device_id !== input.actor.deviceId
+          prior.device_id !== input.actor.deviceId ||
+          (prior.details as { outcome?: string }).outcome !== input.outcome
         )
           throw new PrintManagementError(
             'KEY_REUSED',
@@ -120,12 +132,41 @@ export class PrintManagerStore {
           );
         return { jobId: (prior.details as { jobId: string }).jobId };
       }
-      if (!printer.enabled) throw new PrintManagementError('CONFLICT', 'Printer is disabled');
+      // A paper check sends nothing, so it works while the printer is disabled.
+      if (!printer.enabled && input.action !== 'CHECK')
+        throw new PrintManagementError('CONFLICT', 'Printer is disabled');
       if (job && job.printer_id !== printer.id)
         throw new PrintManagementError('CONFLICT', 'Job moved; refresh its status');
       const now = this.clock.now();
       let jobId: string;
-      if (input.action === 'RETRY' && job) {
+      if (input.action === 'CHECK' && job) {
+        if (input.outcome === undefined)
+          throw new PrintManagementError('CONFLICT', 'Say what the paper showed');
+        if (job.status !== 'FAILED' && job.status !== 'UNKNOWN')
+          throw new PrintManagementError(
+            'CONFLICT',
+            'Only failed or uncertain jobs need a paper check',
+          );
+        // A failed job never reached the printer: it cannot have printed.
+        if (input.outcome === 'PRINTED' && job.status !== 'UNKNOWN')
+          throw new PrintManagementError(
+            'CONFLICT',
+            'A failed job never reached the printer; retry it, or mark it not needed',
+          );
+        if (job.checked_at !== null)
+          throw new PrintManagementError('CONFLICT', 'This job was already checked');
+        await trx
+          .updateTable('print_jobs')
+          .set({
+            checked_at: now,
+            checked_outcome: input.outcome,
+            checked_by_employee_id: input.actor.employeeId,
+            updated_at: now,
+          })
+          .where('id', '=', job.id)
+          .execute();
+        jobId = job.id;
+      } else if (input.action === 'RETRY' && job) {
         if (job.status !== 'FAILED' && job.status !== 'QUEUED')
           throw new PrintManagementError(
             'CONFLICT',
@@ -135,7 +176,17 @@ export class PrintManagerStore {
         validateDocument(job.document as TicketDocument);
         await trx
           .updateTable('print_jobs')
-          .set({ status: 'QUEUED', available_at: now, updated_at: now, last_error: null })
+          // A failed job marked not needed by mistake can still go out: retrying it undoes
+          // the check (review finding: otherwise nothing could print that ticket again).
+          .set({
+            status: 'QUEUED',
+            available_at: now,
+            updated_at: now,
+            last_error: null,
+            checked_at: null,
+            checked_outcome: null,
+            checked_by_employee_id: null,
+          })
           .where('id', '=', job.id)
           .execute();
         jobId = job.id;
@@ -160,6 +211,18 @@ export class PrintManagerStore {
               'CONFLICT',
               'Printer width changed; reconcile the original layout first',
             );
+          // Reprinting an uncertain job is the manager's answer to it: the original is checked.
+          if (job.status === 'UNKNOWN' && job.checked_at === null)
+            await trx
+              .updateTable('print_jobs')
+              .set({
+                checked_at: now,
+                checked_outcome: 'REPRINTED',
+                checked_by_employee_id: input.actor.employeeId,
+                updated_at: now,
+              })
+              .where('id', '=', job.id)
+              .execute();
           appendText(doc, '** REPRINT **', { bold: true, invert: true });
           appendText(doc, `REASON: ${input.reason}`);
           doc.lines.push(...original.lines);
@@ -204,7 +267,10 @@ export class PrintManagerStore {
           target_type: input.action === 'TEST' ? 'printer' : 'print_job',
           target_id: input.targetId,
           reason: input.reason,
-          details: JSON.stringify({ jobId }),
+          details: JSON.stringify({
+            jobId,
+            ...(input.outcome === undefined ? {} : { outcome: input.outcome }),
+          }),
           request_id: input.key,
         })
         .execute();

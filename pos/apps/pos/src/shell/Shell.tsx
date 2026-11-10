@@ -70,7 +70,9 @@ export function Shell({ outbox }: ShellProps) {
   const [location, setLocation] = useState<HubLocation | undefined>(undefined);
   const [menu, setMenu] = useState<MenuDocument | undefined>(undefined);
   const [menuError, setMenuError] = useState<string | undefined>(undefined);
-  const { state: hub, probes } = useHubStatus();
+  const { state: hub, internet, probes } = useHubStatus();
+  // ADR-0009: with the internet down, cards cannot be authorized: cash only.
+  const cardsOffline = internet === 'down' && location?.cardPayments === true;
   const printerHealth = usePrinterHealth(session !== null);
   const readerLight = useReaderHealth(session !== null, location?.cardPayments === true);
   const screenRef = useRef(screen);
@@ -412,8 +414,20 @@ export function Shell({ outbox }: ShellProps) {
 
   const lights: StatusLightProps[] = [
     { id: 'hub', label: 'Hub', state: hub },
-    // Internet and reader stay unknown until their subsystems are implemented.
-    { id: 'internet', label: 'Internet', state: 'unknown' },
+    // BLUEPRINT §5.2: the hub checks the internet; unknown while it has no answer yet.
+    {
+      id: 'internet',
+      label: 'Internet',
+      state: internet,
+      ...(internet === 'down'
+        ? {
+            detail:
+              location?.cardPayments === true
+                ? 'Offline: cards unavailable, cash only'
+                : 'Offline: ordering and the kitchen keep working',
+          }
+        : {}),
+    },
     {
       id: 'printer',
       label: 'Printer',
@@ -698,6 +712,7 @@ export function Shell({ outbox }: ShellProps) {
             location?.cardPayments === true &&
             session?.permissions.includes('CARD_COLLECT') === true
           }
+          cardsOffline={cardsOffline}
           onCallerReviewed={() => {
             setCallerReview(undefined);
           }}
@@ -757,6 +772,11 @@ export function Shell({ outbox }: ShellProps) {
           </Button>
         )}
       </StatusHeader>
+      {session && cardsOffline && (
+        <div className="pos-printer-alert" role="alert">
+          Internet offline: cards unavailable, cash only.
+        </div>
+      )}
       {session && ['down', 'degraded'].includes(printerHealth.state) && (
         <div className="pos-printer-alert" role="alert">
           {printerHealth.message}

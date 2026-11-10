@@ -209,18 +209,23 @@ describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () =>
       });
       client.connect();
       const started = Date.now();
-      while (client.position(ORDERS) === undefined && Date.now() - started < 3000)
+      // Under a full parallel test run the subscription can take seconds: wait for it, and
+      // fail plainly if it never comes (an event before it would be missed, not late).
+      while (client.position(ORDERS) === undefined && Date.now() - started < 10_000)
         await new Promise((r) => setTimeout(r, 10));
+      expect(client.position(ORDERS)).toBeDefined();
       await new Promise((r) => setTimeout(r, 300)); // the pump is idle, waiting 10 s
       const sent = Date.now();
       expect((await slow.inject({ method: 'POST', url: '/v1/probe-change' })).statusCode).toBe(201);
-      while (received.length === 0 && Date.now() - sent < 3000)
+      while (received.length === 0 && Date.now() - sent < 8000)
         await new Promise((r) => setTimeout(r, 10));
       expect(received).toHaveLength(1);
-      expect(Date.now() - sent).toBeLessThan(1000);
+      // The pump's poll is 10 s here: well under it proves the change woke it at once (with
+      // room for a loaded test machine; alone it arrives in milliseconds).
+      expect(Date.now() - sent).toBeLessThan(5000);
       client.close();
     } finally {
       await slow.close();
     }
-  });
+  }, 30_000);
 });

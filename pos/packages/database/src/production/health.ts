@@ -124,6 +124,8 @@ export class PrinterHealthStore {
       .select(['status', 'attempts', 'printer_id'])
       .where('location_id', '=', locationId)
       .where('status', 'in', ['QUEUED', 'SENDING', 'FAILED', 'UNKNOWN'])
+      // A job a manager has checked (printed, not needed, reprinted) no longer needs anyone.
+      .where('checked_at', 'is', null)
       .execute();
     const failed = jobs.filter((j) => j.status === 'FAILED').length,
       uncertain = jobs.filter((j) => j.status === 'UNKNOWN').length;

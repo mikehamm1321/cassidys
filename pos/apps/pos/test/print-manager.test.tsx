@@ -25,6 +25,7 @@ const data: PrintManagerSnapshot = {
     createdAt: '2026-11-07T18:00:00Z',
     reprintOf: null,
     backupPrinterId: 'backup',
+    checked: null,
   })),
 };
 beforeEach(() => {
@@ -64,6 +65,47 @@ describe('print manager', () => {
         name: 'Use backup',
       }),
     ).toBeTruthy();
+  });
+  it('lets a manager record the paper check of an uncertain or failed job (M10-T09)', async () => {
+    mount();
+    await screen.findByText('Kitchen');
+    const unknown = within(screen.getByRole('article', { name: 'Print job job-0' }));
+    const failed = within(screen.getByRole('article', { name: 'Print job job-1' }));
+    expect(unknown.getByRole('button', { name: 'It printed' })).toBeTruthy();
+    expect(unknown.getByRole('button', { name: 'Not needed' })).toBeTruthy();
+    // A failed job never reached the printer: it cannot have printed.
+    expect(failed.queryByRole('button', { name: 'It printed' })).toBeNull();
+    expect(failed.getByRole('button', { name: 'Not needed' })).toBeTruthy();
+    for (const other of ['job-2', 'job-3', 'job-4'])
+      expect(
+        within(screen.getByRole('article', { name: `Print job ${other}` })).queryByRole('button', {
+          name: 'Not needed',
+        }),
+      ).toBeNull();
+    fireEvent.click(unknown.getByRole('button', { name: 'It printed' }));
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Ticket on the rail' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm it printed' }));
+    await waitFor(() => {
+      expect(printAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'printed',
+          targetId: 'job-0',
+          reason: 'Ticket on the rail',
+        }),
+      );
+    });
+  });
+  it('shows a checked job as checked, with no further check', async () => {
+    const checked = structuredClone(data);
+    const job = checked.jobs[0];
+    if (!job) throw new Error('Missing test job');
+    job.checked = { outcome: 'PRINTED', at: '2026-11-07T18:05:00Z' };
+    vi.mocked(getPrintManager).mockResolvedValue(checked);
+    mount();
+    const card = within(await screen.findByRole('article', { name: 'Print job job-0' }));
+    expect(card.getByText(/Checked: it printed/)).toBeTruthy();
+    expect(card.queryByRole('button', { name: 'It printed' })).toBeNull();
+    expect(card.queryByText(/Check the paper/)).toBeNull();
   });
   it('requires a reason and sends a named test print action', async () => {
     mount();

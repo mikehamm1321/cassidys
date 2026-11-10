@@ -68,6 +68,11 @@ export interface OrderEntryScreenProps {
   onCallerReviewed?: (() => void) | undefined;
   /** The hub takes card payments and this cashier may collect them (CARD_COLLECT). */
   canPayByCard?: boolean | undefined;
+  /**
+   * The internet is down (ADR-0009): no new card payment starts; a payment already open can
+   * still be followed (the price-hold path below).
+   */
+  cardsOffline?: boolean | undefined;
   /** Every accepted or queued change (and every reload after a conflict) arrives here. */
   onOrderChanged: (order: LocalOrder) => void;
   /** The order was sent: to the kitchen, or into the queue when the hub is away. */
@@ -87,7 +92,14 @@ type SheetState =
   | { kind: 'customer'; initialCustomerId?: string | undefined; initialPhone?: string | undefined }
   | { kind: 'history' }
   | { kind: 'delivery' }
-  | { kind: 'card'; revision: number; resumeOnly?: boolean; leaveOnClose?: boolean }
+  | {
+      kind: 'card';
+      revision: number;
+      resumeOnly?: boolean;
+      leaveOnClose?: boolean;
+      /** The internet is down: follow an open payment, never start one (ADR-0009). */
+      offline?: boolean;
+    }
   | null;
 
 /**
@@ -150,6 +162,7 @@ export function OrderEntryScreen({
   callerReview,
   onCallerReviewed,
   canPayByCard = false,
+  cardsOffline = false,
   onOrderChanged,
   onSent,
   onDone,
@@ -499,6 +512,17 @@ export function OrderEntryScreen({
     }
   };
 
+  /**
+   * Pay by card. With the internet down (ADR-0009) the card sheet still opens, to follow a
+   * payment that is already open (closing the sheet never stops one), but it never starts a
+   * new one: it says cards are unavailable only when no payment is open.
+   */
+  const startCard = () => {
+    const revision = order.snapshot?.revision;
+    if (revision !== undefined)
+      setSheet({ kind: 'card', revision, ...(cardsOffline ? { offline: true } : {}) });
+  };
+
   const askDiscard = () => {
     if (sent) setSheet({ kind: 'cancel' });
     else if (lines.length === 0) void cancel('discarded');
@@ -767,7 +791,7 @@ export function OrderEntryScreen({
         }}
         sendingWithCard={busy && sendingWithCard}
         onSendAndPay={
-          canPayByCard && order.queued === 0
+          canPayByCard && !cardsOffline && order.queued === 0
             ? () => {
                 void send(true);
               }
@@ -809,8 +833,7 @@ export function OrderEntryScreen({
         onPayCard={
           canPayByCard && payable(order)
             ? () => {
-                const revision = order.snapshot?.revision;
-                if (revision !== undefined) setSheet({ kind: 'card', revision });
+                startCard();
               }
             : undefined
         }
@@ -865,7 +888,7 @@ export function OrderEntryScreen({
               void send();
             }}
             onSendAndPay={
-              canPayByCard && order.queued === 0
+              canPayByCard && !cardsOffline && order.queued === 0
                 ? () => {
                     void send(true);
                   }
@@ -874,8 +897,7 @@ export function OrderEntryScreen({
             onPayCard={
               canPayByCard && payable(order)
                 ? () => {
-                    const revision = order.snapshot?.revision;
-                    if (revision !== undefined) setSheet({ kind: 'card', revision });
+                    startCard();
                   }
                 : undefined
             }
@@ -1070,11 +1092,13 @@ export function OrderEntryScreen({
           revision={sheet.revision}
           dismissOnBackdrop={false}
           noStart={
-            sheet.resumeOnly === true
-              ? 'No card payment is open on this order. A payment already taken holds its price; ask a manager to change the order.'
-              : order.queued > 0
-                ? 'This order has changes still waiting for the hub. Wait until they are sent, then try the card again.'
-                : undefined
+            sheet.offline === true
+              ? 'Internet offline: cards unavailable. No card payment is open on this order: take cash.'
+              : sheet.resumeOnly === true
+                ? 'No card payment is open on this order. A payment already taken holds its price; ask a manager to change the order.'
+                : order.queued > 0
+                  ? 'This order has changes still waiting for the hub. Wait until they are sent, then try the card again.'
+                  : undefined
           }
           onPaid={() => {
             void client.reload(order).then(onOrderChanged, () => undefined);

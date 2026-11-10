@@ -6,13 +6,27 @@ import { ApiError, request } from './request';
  * header's hub light and the shop's name for the header.
  */
 
-/** ok → `ok`; any non-2xx → `degraded`; no answer at all → `down`. */
-export async function fetchHubStatus(): Promise<StatusState> {
+export interface HubProbe {
+  /** ok → `ok`; any non-2xx → `degraded`; no answer at all → `down`. */
+  hub: StatusState;
+  /**
+   * The shop's internet as the hub sees it (BLUEPRINT §5.2): up → `ok`, down → `down`;
+   * unknown, not checked, an older hub, or no hub answer → `unknown`.
+   */
+  internet: StatusState;
+}
+
+export async function fetchHubStatus(): Promise<HubProbe> {
   try {
-    await request<{ status: string }>('GET', '/v1/health');
-    return 'ok';
+    const res = await request<{ status: string; internet?: string }>('GET', '/v1/health');
+    const internet =
+      res.internet === 'up' ? 'ok' : res.internet === 'down' ? 'down' : ('unknown' as const);
+    return { hub: 'ok', internet };
   } catch (error) {
-    return error instanceof ApiError && error.status === 0 ? 'down' : 'degraded';
+    return {
+      hub: error instanceof ApiError && error.status === 0 ? 'down' : 'degraded',
+      internet: 'unknown',
+    };
   }
 }
 
