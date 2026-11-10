@@ -26,6 +26,7 @@ export type JournalAccount =
   | 'CASH'
   | 'CARD_CLEARING'
   | 'CARD_CLEARING_TEST'
+  | 'CARD_TERMINAL'
   | 'UNPAID_ORDERS'
   | 'DISCOUNTS'
   | 'REFUNDS'
@@ -43,6 +44,7 @@ export const DEFAULT_JOURNAL_ACCOUNTS: Readonly<Record<JournalAccount, string>> 
   CASH: 'Cash on hand',
   CARD_CLEARING: 'Card payments clearing (Stripe)',
   CARD_CLEARING_TEST: 'Card payments clearing (Stripe TEST - not real money)',
+  CARD_TERMINAL: 'Card payments (shop card terminal)',
   UNPAID_ORDERS: 'Unpaid orders',
   DISCOUNTS: 'Discounts given',
   REFUNDS: 'Refunds given',
@@ -92,7 +94,9 @@ export type MoneySource =
   | 'CARD_TIP_PAID'
   | 'CASH_VARIANCE'
   | 'REVERSAL'
-  | 'CARD_REFUNDED';
+  | 'CARD_REFUNDED'
+  | 'COUNTER_CASH_RECORDED'
+  | 'EXTERNAL_CARD_RECORDED';
 
 /** One internal-ledger posting of the day, mapped (positive = debit). Order amounts are not here. */
 export interface MoneyPosting {
@@ -245,6 +249,7 @@ const ORDER: readonly JournalAccount[] = [
   'CASH',
   'CARD_CLEARING',
   'CARD_CLEARING_TEST',
+  'CARD_TERMINAL',
   'UNPAID_ORDERS',
   'DISCOUNTS',
   'REFUNDS',
@@ -269,6 +274,8 @@ const SOURCE_WORDS: Readonly<Record<MoneySource, string>> = {
   CASH_VARIANCE: 'count difference',
   REVERSAL: 'reversal',
   CARD_REFUNDED: 'card refund',
+  COUNTER_CASH_RECORDED: 'counter cash payment',
+  EXTERNAL_CARD_RECORDED: 'card terminal payment',
 };
 
 function plural(n: number, word: string): string {

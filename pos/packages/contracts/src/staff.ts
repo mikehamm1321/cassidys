@@ -46,6 +46,8 @@ export const PermissionSchema = z.enum([
   'PAY_RATES_MANAGE',
   /** Export a customer's data and erase a customer (M10-T08; owner and managers). */
   'CUSTOMER_PRIVACY',
+  /** Record how an order was paid: cash, or a card on the shop's own terminal (M6-T06). */
+  'PAYMENT_RECORD',
 ]);
 export type Permission = z.infer<typeof PermissionSchema>;
 export const ALL_PERMISSIONS: readonly Permission[] = PermissionSchema.options;

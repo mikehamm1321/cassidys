@@ -169,6 +169,9 @@ export class CashStore {
             sql<string>`(SELECT COALESCE(sum(p.amount_cents),0)::text FROM payments p WHERE p.location_id=o.location_id AND p.order_id=o.id)`.as(
               'captured',
             ),
+            sql<string>`(SELECT COALESCE(sum(p.amount_cents),0)::text FROM payments p WHERE p.location_id=o.location_id AND p.order_id=o.id AND p.tender_type='CARD_EXTERNAL')`.as(
+              'credit',
+            ),
           ])
           .where('o.location_id', '=', locationId)
           .where((eb) =>
@@ -199,6 +202,7 @@ export class CashStore {
             orderId: order.id,
             displayNumber: order.displayNumber,
             revision: order.revision,
+            creditCents: cents(Number(row.credit)),
             fulfillmentStatus: order.fulfillmentStatus,
             paymentStatus: order.paymentStatus,
             totalCents,
@@ -213,7 +217,8 @@ export class CashStore {
               ['UNPAID', 'PARTIALLY_PAID'].includes(order.paymentStatus),
           };
         });
-        return DriverCashViewSchema.parse({ cash, activeRun, orders });
+        const creditCents = orders.reduce((sum, o) => add(sum, o.creditCents), ZERO);
+        return DriverCashViewSchema.parse({ cash, activeRun, creditCents, orders });
       });
   }
   async drawers(locationId: string) {

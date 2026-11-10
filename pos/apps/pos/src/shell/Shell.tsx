@@ -442,22 +442,27 @@ export function Shell({ outbox }: ShellProps) {
           }
         : {}),
     },
-    {
-      id: 'reader',
-      label: 'Reader',
-      state: readerLight.state,
-      detail:
-        session?.permissions.includes('PAYMENT_REVIEW') && location?.cardPayments === true
-          ? `${readerLight.detail}; press for card payments`
-          : readerLight.detail,
-      ...(session?.permissions.includes('PAYMENT_REVIEW') && location?.cardPayments === true
-        ? {
-            onPress: () => {
-              setScreen({ kind: 'cards' });
-            },
-          }
-        : {}),
-    },
+    // Only a hub that drives its own card reader has a Reader light. The shop charges cards
+    // on its own card terminals (ADR-0014): no light, nothing to watch.
+    ...(location?.cardPayments === true
+      ? [
+          {
+            id: 'reader',
+            label: 'Reader',
+            state: readerLight.state,
+            detail: session?.permissions.includes('PAYMENT_REVIEW')
+              ? `${readerLight.detail}; press for card payments`
+              : readerLight.detail,
+            ...(session?.permissions.includes('PAYMENT_REVIEW')
+              ? {
+                  onPress: () => {
+                    setScreen({ kind: 'cards' });
+                  },
+                }
+              : {}),
+          },
+        ]
+      : []),
   ];
 
   const starting = (
@@ -712,6 +717,7 @@ export function Shell({ outbox }: ShellProps) {
             location?.cardPayments === true &&
             session?.permissions.includes('CARD_COLLECT') === true
           }
+          canRecordPayment={session?.permissions.includes('PAYMENT_RECORD') === true}
           cardsOffline={cardsOffline}
           onCallerReviewed={() => {
             setCallerReview(undefined);

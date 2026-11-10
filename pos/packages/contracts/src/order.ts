@@ -277,6 +277,23 @@ export const OrderCardCapturedSchema = z
     'Capture must fit the confirmed order total',
   );
 /**
+ * M6-T06 (ADR-0014): staff recorded that a card was charged for this order on the shop's own
+ * card terminal. The hub writes it with the payment's journal; the POS charged nothing.
+ */
+export const OrderExternalCardRecordedSchema = z
+  .object({
+    type: z.literal('OrderExternalCardRecorded'),
+    paymentId: z.uuid(),
+    amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    capturedCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    totalCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  })
+  .strict()
+  .refine(
+    (e) => e.amountCents <= e.capturedCents && e.capturedCents <= e.totalCents,
+    'Payment must fit the confirmed order total',
+  );
+/**
  * M6-T09: Stripe confirmed a card refund. The hub writes it with the refund's journal; the
  * order's sale and earlier payments stay as they were.
  */
@@ -303,6 +320,7 @@ export const OrderEventBodySchema = z.discriminatedUnion('type', [
   DeliveryZoneResolvedSchema,
   OrderCashCapturedSchema,
   OrderCardCapturedSchema,
+  OrderExternalCardRecordedSchema,
   OrderCardRefundedSchema,
   ...OrderEditEventSchema.options,
   ...OrderLifecycleEventSchema.options,

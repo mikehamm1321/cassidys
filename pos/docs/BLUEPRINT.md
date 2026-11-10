@@ -74,7 +74,7 @@ You will build this system across many sessions. You will not remember earlier s
 Replace SelbySoft SP1 at Cassidy's Pizza with an owned, pizza-specific POS. It must be **faster for staff, impossible to knock offline with an internet outage, exact with money**, and the single hub for every order channel: counter, phone, the AI phone agent, the website, and later marketplaces.
 
 ### 1.2 Why (business drivers)
-- Escape recurring SaaS/legacy fees and processor lock-in (Stripe now; adapter allows switching later).
+- Escape recurring SaaS/legacy fees and processor lock-in (the owner keeps Echelon and its own card terminals, ADR-0014; the payment adapter allows switching later).
 - Make the existing Claude phone agent submit structured orders to an API we own, instead of writing XML into SelbySoft folders.
 - Connect sales to ProfitPlus inventory/recipe data automatically.
 - Be ready for a second Cassidy's location without re-architecture.
@@ -106,7 +106,7 @@ See [§18](#18-deferred-scope-do-not-build-yet). In short: no native consumer ap
 | An **AI phone agent** exists (Claude + LiveKit + Twilio), currently handing orders to SelbySoft via XML files | ChatGPT research | Medium — *(confirm Q-12)* |
 | **ProfitPlus** is the owner's inventory/recipe system | ChatGPT research | Medium — *(confirm Q-13)* |
 | Location may be **Watsonville, CA** (appears only in an illustrative payload) | ChatGPT example | **Low** — *(confirm Q-01)* |
-| Card processor: **Stripe Terminal** (decided) | Owner, 2026-11-06 | High |
+| Card processor: **Echelon Payments** on the shop's standalone terminals; the POS records Cash or Credit; online orders pay through Echelon (decided, ADR-0014; replaces the Stripe Terminal choice of 2026-11-06) | Owner, 2026-11-10 | High |
 | Architecture: **local-first** with a shop hub (decided) | Project decision | High |
 
 **Unknowns that block real (non-placeholder) data:** menu and prices, pricing policies, hardware details, tax rate, SelbySoft data export. All are tracked in `docs/OPEN_QUESTIONS.md`. **Placeholders let work continue; they never ship to production.**
@@ -155,7 +155,7 @@ These outrank feature requests. Violating one is a blocking defect.
 2. **One pricing engine.** Every channel (POS, AI, web, admin preview) prices through `packages/pricing`. Clients MUST NOT compute authoritative totals.
 3. **Integer cents.** All money is integer cents (`bigint`/`integer` in DB, `number` safe-integer in TS, validated). No floats, ever.
 4. **Separate state machines.** Fulfillment state, payment state and production state are independent and enforced server-side.
-5. **No card data.** Card numbers/CVV/PIN never enter our software. Cards touch only Stripe readers or Stripe-hosted pages.
+5. **No card data.** Card numbers/CVV/PIN never enter our software. In the shop, cards touch only the shop's Echelon terminals (ADR-0014); online, only the processor's hosted page or fields.
 6. **Durable side effects.** Printing, syncing, webhooks and notifications go through durable queues with idempotency. Nothing is fire-and-forget.
 7. **Append-only history.** Orders are revised, never silently overwritten. Financial records are never hard-deleted. Corrections are compensating entries.
 8. **Snapshot at sale.** Finalized order lines store names, prices, tax treatment and recipe version as they were at sale time.
@@ -251,7 +251,8 @@ These outrank feature requests. Violating one is a blocking defect.
 |---|---|---|
 | ADR-0001 | Local-first hub architecture, cloud as control plane | Accepted |
 | ADR-0002 | PostgreSQL on hub (replaces SQLite mention in `local-first-pos` skill) | Accepted |
-| ADR-0003 | Stripe Terminal server-driven integration behind `PaymentProvider` adapter | Accepted |
+| ADR-0003 | Stripe Terminal server-driven integration behind `PaymentProvider` adapter | Accepted; superseded for the shop by ADR-0014 (kept in code, switched off) |
+| ADR-0014 | In-person cards on the shop's Echelon terminals; the POS records Cash or Credit; online payments through Echelon | Accepted |
 | ADR-0004 | Single authoritative pricing engine package, pure functions | Accepted |
 | ADR-0005 | Event-sourced order revisions + relational read model | Accepted |
 | ADR-0006 | Printer profile abstraction (ESC/POS + Star modes) | Accepted, models TBD (Q-08) |
@@ -788,6 +789,21 @@ remaining task: does it help one shop replace SP-1 and take orders, get paid and
 - **Deferred 2026-11-10 (owner, Q-55):** M6-T07 split payments. The shop does not split checks
   on SP-1, nor use "Paid out", "Misc charge" or gift cards; only "No sale" to open the register.
 
+**Payment decision (2026-11-10, owner, Q-56, ADR-0014).** This replaces what the notes above say
+about cards and online ordering:
+- **The owner keeps Echelon Payments.** In the shop, cards are charged on the shop's standalone
+  Echelon terminals, as today. The POS records **Cash** or **Credit** on the order (two buttons,
+  as on SP-1) and never charges a card. Driver settlement shows cash owed and the credit total.
+- **The Stripe reader integration (M6-T03 to T05, T09, T10a/b) stays in the code, switched off.**
+  No more Stripe work: M6-T08 on-reader tips and M6-T10e are closed as not needed. The live card
+  switch (H-PAY) leaves the path to go-live.
+- **Online ordering (M8) is back on the path to go-live** (it was deferred above). Its payment
+  step uses Echelon's online gateway on a hosted page or fields (M8-T05; documents awaited,
+  Q-57); its hosting is Q-58 (H-SPEND).
+- **Path to go-live now:** M6-T06 Cash/Credit at the counter and on deliveries, M6-T11 register
+  (drawer kick, logged "No sale"), M6-T12 daily close with Cash and Credit totals, M8 online
+  ordering, M10-T03/T04/T10, M11.
+
 ---
 
 ### M0 — Discovery kit and reference capture
@@ -955,13 +971,13 @@ authorize live Stripe/shop operations or unrelated payment-provider work.
 | M6-T03 | `StripeTerminalProvider` (server-driven): PaymentIntent `card_present`, `readers.processPaymentIntent`, cancelAction, status polling, idempotency keys, metadata.orderId | Contract suite passes against Stripe sandbox + simulated reader |
 | M6-T04 | Webhook path: cloud relay or polling fallback → hub inbox with dedupe | Duplicate webhook test; lost-response recovery test |
 | M6-T05 | Payment UI: reader status, waiting state, cancel, approved/declined, retry | E2E with simulated reader |
-| M6-T06 | Cash tender: quick bills, change due, drawer kick, rounding none | Tests |
+| M6-T06 | Record how an order was paid: **Cash** (quick bills, change due, drawer kick, no rounding) or **Credit** (charged on the shop's Echelon terminal, ADR-0014); delivery orders carry the same choice and driver settlement totals both | Tests |
 | M6-T07 | Split tender/split check (by item, even, amount) using allocation utils | Property test: splits sum exactly |
-| M6-T08 | Tips: on-reader tipping config; delivery/after-the-fact tips via manual capture or adjustment per ADR; tips by employee | Tests; ADR written |
+| M6-T08 | Tips: ~~on-reader tipping config~~ (not needed, ADR-0014); a card tip entered on the Echelon terminal recorded on the order for the driver's settlement, if the owner wants it (Q-10); tips by employee | Tests |
 | M6-T09 | Refunds (full/partial) and voids with manager PIN; refund after production | Tests + audit entries |
 | M6-T10 | Manager console: overrides, exception queue (conflicting payments, unresolved attempts), audit search | E2E |
-| M6-T11 | Drawers & shifts: open with float, cash drops, paid-outs, blind count by denomination, variance | Simulated shift reconciles |
-| M6-T12 | Daily close (Z): sales, discounts, voids, refunds, tax, tips by staff, tenders, order counts, average ticket; locks business day | Report equals sum of orders/payments (test) |
+| M6-T11 | Register: drawer kick on a cash payment, logged "No sale" (Q-55). Float, cash drops and a blind count per drawer only if the owner asks (Q-40); paid-outs not used (Q-55) | Tests |
+| M6-T12 | Daily close (Z): sales, discounts, voids, refunds, tax, tips by staff, tenders (**Cash, Credit, Online**: the Credit total is what the Echelon batch report should show), order counts, average ticket; locks business day | Report equals sum of orders/payments (test) |
 | M6-T13 | Stripe payout reconciliation report (charges − refunds − fees vs payout) | Sandbox reconciliation test |
 | M6-T14 | Gift card ledger (internal stored value) — **only if Q-24 says needed now**, else defer | Ledger balances; liability report |
 | M6-T15 | PCI scope note + security controls checklist | Reviewed (H-PAY) |
@@ -994,9 +1010,10 @@ authorize live Stripe/shop operations or unrelated payment-provider work.
 ---
 
 ### M8 — Online ordering and customer accounts
-**Deferred until after go-live (scope review 2026-11-10; Q-53).** Not needed to replace SP-1.
+**On the path to go-live (owner, 2026-11-10, Q-56).** The shop has no online ordering today; cassidyspizza.com is a site without it.
 **Objective:** Customers order directly from Cassidy's site.
-**Prerequisites:** ADR-0008 cloud, M6 (hosted checkout), M5. Q-19, Q-22.
+**Prerequisites:** ADR-0008 cloud (Q-58 hosting and budget, H-SPEND), M5. Echelon online payment documents (Q-57) for T05.
+**Order of work:** T03 and T06 first (storefront, pricing by the hub's engine, pickup/delivery, hours), then T01/T02/T08 (the hosted service and its sync with the hub) on this PC, T05 when Echelon's documents arrive, T04 accounts and T07 messages last. Guest checkout with "pay at pickup / pay the driver" must work without T05.
 
 | ID | Task | Done when |
 |---|---|---|
@@ -1004,7 +1021,7 @@ authorize live Stripe/shop operations or unrelated payment-provider work.
 | M8-T02 | Hub ↔ cloud sync service (outbox up, online orders down), heartbeat, auto-pause online ordering on hub silence | Fault test: hub offline → ordering paused within 60 s |
 | M8-T03 | Storefront (mobile-first): menu, pizza builder (shared components), cart, quote via engine | E2E |
 | M8-T04 | Guest checkout + customer accounts (managed identity), saved addresses, order history, reorder | E2E |
-| M8-T05 | Stripe-hosted checkout / Payment Element (per stripe-best-practices), webhooks, saved payment methods via Stripe | Sandbox E2E; exactly-once order creation |
+| M8-T05 | Online card payment through **Echelon's gateway** on its hosted page or fields (no card data on our systems), behind `PaymentProvider`; payment confirmation exactly once; refunds as Echelon allows (Q-57) | Gateway test account E2E; exactly-once order creation |
 | M8-T06 | Pickup/delivery selection, zone check, scheduled orders, store hours | Tests |
 | M8-T07 | Order status page + SMS/email confirmations (opt-in rules) | Tests |
 | M8-T08 | Online menu availability sync (86 at store → hidden online) | Test |
@@ -1048,7 +1065,7 @@ authorize live Stripe/shop operations or unrelated payment-provider work.
 | M10-T07 | Monitoring & alerting (hub health, queue depth, print failures, sync lag, disk, backups) → owner phone | Alert test fires |
 | M10-T08 | Privacy: retention policy, customer data export/delete workflow | Tests |
 | M10-T09 | Runbooks: hub failure, printer failure, internet outage, payment exceptions, end-of-day issues, restore | `OPERATIONS_RUNBOOK.md`, `DISASTER_RECOVERY.md` |
-| M10-T10 | `GO_LIVE_CHECKLIST.md` incl. Stripe go-live checklist, live key switch procedure (H-PAY) | Owner reviewed |
+| M10-T10 | `GO_LIVE_CHECKLIST.md` incl. the online payment go-live steps for Echelon's gateway (H-PAY) | Owner reviewed |
 
 **Exit:** Survives simulated outages, failures and restarts with zero unexplained lost or duplicated committed transactions.
 
@@ -1091,7 +1108,7 @@ hub already scopes data by location; a second shop would start a new review.
 ---
 
 ## 18. Deferred scope (do not build yet)
-Own online ordering and customer accounts (M8) and the cloud it needs · split payments (M6-T07; not used at the shop, Q-55) · payout reconciliation report (M6-T13) · pay-by-link texts (M7-T07) · AI call transcript storage (M7-T11) · cloud webhook relay (M6-T04 relay part) · multi-location (M12) · native consumer mobile app · loyalty/points campaigns · automated route optimization (keep human-approved dispatch) · AI labor scheduling · DoorDash/Uber Eats integrations · marketing automation · multi-tenant SaaS billing · catering module beyond basic future orders · kiosk self-ordering · table-side ordering devices.
+Hub-driven card readers (Stripe Terminal, built and switched off, ADR-0014) and anything that needs them (on-reader tips, M6-T10e) · split payments (M6-T07; not used at the shop, Q-55) · payout reconciliation report (M6-T13) · pay-by-link texts (M7-T07) · AI call transcript storage (M7-T11) · cloud webhook relay (M6-T04 relay part) · multi-location (M12) · native consumer mobile app · loyalty/points campaigns · automated route optimization (keep human-approved dispatch) · AI labor scheduling · DoorDash/Uber Eats integrations · marketing automation · multi-tenant SaaS billing · catering module beyond basic future orders · kiosk self-ordering · table-side ordering devices.
 Revisit only after M11 and with an H-SCOPE decision.
 
 ---

@@ -5,6 +5,64 @@ ACCOUNTING_LEDGER_SPEC.md and DRIVER_SETTLEMENT.md. Delivery cash and settlement
 are implemented through3769498. The M6 provider/refund sections below are design
 requirements, not implemented checkout or authorization to activate a provider.
 
+## Recorded payments: Cash and Credit (M6-T06, ADR-0014; built)
+
+2026-11-10. **This is how the shop is paid.** The owner keeps his processor (Echelon) and its
+standalone card terminals; the POS charges no card in the shop. Staff record how an order was
+paid, as on SP-1: **Cash** or **Credit**. The Stripe reader sections below describe an
+integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
+
+- **What a record is.** An employee's statement that the money was taken: cash into the
+  register, or a card charged on the shop's card terminal (at the counter, or keyed in for a
+  phone order). No processor is called, no card data is seen, no internet is needed.
+- **`POST /v1/tenders`** (permission `PAYMENT_RECORD`: cashier, manager, owner; idempotent):
+  `{ orderId, expectedRevision, tender: CASH | CREDIT, amountCents, tenderedCents? }`. The
+  terminal sends the amount it showed; the hub records it only when that is exactly what is
+  still due at that revision. Answer: `{ paymentId, orderRevision, tender, amountCents,
+  changeCents }`. Refusals: `TENDER_CONFLICT` (the order changed), `TENDER_AMOUNT_MISMATCH`,
+  `TENDER_ORDER_UNAVAILABLE` (draft, cancelled, completed, already paid),
+  `TENDER_DRIVER_COLLECTS`, `TENDER_CARD_PAYMENT_OPEN`, `TENDER_KEY_REUSED`.
+- **Always the whole balance.** The shop does not split checks (Q-55): one record pays the
+  order in full, and the order becomes PAID. No part payments, no overpayment, no tips yet
+  (Q-10).
+- **Cash for a delivery is the driver's.** It is collected on the driver's shift
+  (`CAPTURE_CASH`, unchanged) and never recorded at the counter. A delivery can be recorded as
+  Credit by the counter at any time after it is sent.
+- **Written once, checked by the database.** One transaction writes the money command
+  (`RECORD_TENDER`, who and which terminal), a two-line journal (`REGISTER_CASH` or
+  `EXTERNAL_CARD` plus, `ORDER_CLEARING` minus; sources `COUNTER_CASH_RECORDED`,
+  `EXTERNAL_CARD_RECORDED`), the payment row (`CASH` without a driver shift, or
+  `CARD_EXTERNAL`), the order event (`OrderCashCaptured`, `OrderExternalCardRecorded`) and the
+  new revision. The trigger `validate_recorded_tender` refuses a payment row of these kinds
+  that lacks any of them, that is not the whole balance, that pays a draft, cancelled or
+  completed order, or that is counter cash on a delivery (migration 2026111001); an open card
+  attempt of the hub's own reader is refused by the reservation trigger of 2026110818. The same press again (same key)
+  answers with the saved record; the key with other content is refused.
+- **The kitchen is not told.** A payment event changes neither food nor fulfillment and is
+  never routed or printed.
+- **POS.** A sent order that still owes money has **Pay**; a new order has **Send & pay**
+  (sends to the kitchen first). The sheet shows the amount due, the cash amounts a customer is
+  likely to hand over (one tap records and shows the change), **Other amount**, and **Credit**
+  (with the reminder to charge the card terminal first). After a press no other choice can be pressed until the hub
+  answers; a lost reply, a busy hub or an ended session is asked again with the same key (only
+  a `TENDER_*` or validation refusal means "nothing recorded"). The cashier can always close
+  the sheet and look at the order: if it still shows Pay, nothing was recorded. A hub that
+  drives no card reader shows no Reader light. Recording needs the hub: with the hub
+  away or changes still queued, the cashier takes the money and records it when the order has
+  reached the hub.
+- **Driver settlement.** The driver's cash view carries `creditCents`: this shift's deliveries
+  paid by Credit, shown beside the cash ("not owed"). A Credit delivery is PAID, so it never
+  blocks settlement.
+- **Books.** The sales journal maps `REGISTER_CASH` to Cash on hand and `EXTERNAL_CARD` to
+  "Card payments (shop card terminal)". The day's Credit total is what the Echelon terminals'
+  batch report should show; the POS cannot verify it at the sale (ADR-0014).
+- **Upgrades:** once a payment has been recorded, the previous release cannot read that
+  order's payment event or export that day's journal. Fix forward; do not roll the hub back
+  past this release.
+- **Not built yet:** correcting a record (pressed Cash for a card, or the reverse), refunds of
+  recorded payments, the drawer kick and "No sale" (M6-T11), the daily close with Cash and
+  Credit totals (M6-T12), card tips on recorded payments (Q-10), a printed settlement.
+
 ## Source of truth and states
 
 Fulfillment and payment remain independent. Failed delivery cancellation does not

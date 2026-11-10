@@ -43,6 +43,21 @@ function kitchenOrder(snapshot: OrderSnapshot, lineIds: ReadonlySet<string>): Ki
 /** The wall ticket is taken down because the order moved or started, not cancelled. */
 export const ADVANCE_MOVED_REASON = 'Advance order moved or started';
 
+const MONEY_EVENTS: ReadonlySet<string> = new Set([
+  'OrderCashCaptured',
+  'OrderCardCaptured',
+  'OrderExternalCardRecorded',
+  'OrderCardRefunded',
+]);
+
+/**
+ * True when a write only moves money (a payment recorded or captured, a card refund): it
+ * changes neither food nor fulfillment, so it is never routed to the kitchen or printed.
+ */
+export function movesOnlyMoney(events: readonly { type: string }[]): boolean {
+  return events.length > 0 && events.every((e) => MONEY_EVENTS.has(e.type));
+}
+
 export async function routeProduction(
   trx: Transaction<Database>,
   write: OrderWrite,
@@ -56,16 +71,7 @@ export async function routeProduction(
   // Money moving (a capture, or a card refund Stripe already made, M6-T09) changes neither
   // food nor fulfillment. Route configuration may have changed since firing; it must not
   // block the booking or make another ticket.
-  if (
-    write.events.length > 0 &&
-    write.events.every(
-      (e) =>
-        e.type === 'OrderCashCaptured' ||
-        e.type === 'OrderCardCaptured' ||
-        e.type === 'OrderCardRefunded',
-    )
-  )
-    return;
+  if (movesOnlyMoney(write.events)) return;
   // A manager has explicitly confirmed this retry's food is ready. Route changes
   // since its first departure must neither reject that decision nor make new food.
   if (write.events.length === 1 && write.events[0]?.type === 'OrderDeliveryRetryAuthorized') return;

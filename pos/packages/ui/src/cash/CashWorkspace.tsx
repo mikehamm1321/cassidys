@@ -346,6 +346,9 @@ export function CashWorkspace({
             <p>Cash to hand in: {cashText(cash.projection.cashBalanceCents)}</p>
             <p>Card tips still owed: {cashText(cash.projection.cardTipsOwedCents)}</p>
             <p>Cash tips declared and kept: {cashText(cash.projection.declaredCashTipsCents)}</p>
+            <p>
+              Credit card orders (paid on the card terminal, not owed): {cashText(view.creditCents)}
+            </p>
           </div>
           {pending &&
             'shiftId' in pending.command &&
@@ -419,7 +422,8 @@ export function CashWorkspace({
                 {order.displayNumber ? `#${order.displayNumber}` : order.orderId.slice(0, 8)}
               </strong>
               <span>
-                {order.paymentStatus.replaceAll('_', ' ')} · Due{' '}
+                {order.paymentStatus.replaceAll('_', ' ')}
+                {order.creditCents > 0 ? ' by credit card' : ''} · Due{' '}
                 {order.dueCents === null ? 'unavailable' : cashText(order.dueCents)}
               </span>
               {editable && order.collectible && (

@@ -1,7 +1,7 @@
 # Go-live checklist (M10-T10)
 
 From "built and tested" to "the shop runs on it". Every box is ticked by a person, with the
-date. Going live is a set of human gates: the shop (H-PROD), live card payments (H-PAY) and
+date. Going live is a set of human gates: the shop (H-PROD), online card payments (H-PAY) and
 spending (H-SPEND) are the owner's decisions; nothing here happens by itself.
 Run it top to bottom; the pilot (section 6) starts only when sections 1 to 5 are done.
 
@@ -15,12 +15,13 @@ Without these the POS runs on placeholders that must never reach a customer.
       specialties, sandwich sauce, beer and wine)
 - [ ] **Q-08** the hardware list (terminals, printers with exact models, cash drawers, readers)
       and **Q-16** which kitchen station gets what (the printer file, hub-install.md)
-- [ ] **Q-40** counter cash and the cash drawer; **Q-54** refunds, voids, split payments and the
-      stuck-payment tools (sandbox); **Q-10 / Q-39** tips
+- [ ] **Q-40** whether the register gets a starting float and a counted close; **Q-10** tips
+- [ ] **Q-57** Echelon's online payment documents and test account; **Q-58** where the online
+      ordering site runs, its address and its monthly cost
 - [ ] **Q-19** where the nightly off-site backup goes (and its budget)
 - [ ] **Q-11** what SelbySoft can export (customers and addresses to bring over)
-- [ ] **Q-23** who reviews payment changes before live cards
-- Can wait until after go-live: Q-53 own online ordering, Q-44 shift planning, Q-24 gift cards.
+- [ ] **Q-23** who reviews payment changes before online card payments go live
+- Can wait until after go-live: Q-44 shift planning, Q-24 gift cards.
 
 ## 2. The hub (docs/runbooks/hub-install.md)
 
@@ -42,7 +43,8 @@ Without these the POS runs on placeholders that must never reach a customer.
 - [ ] Kitchen screens at `https://<hub>/kds/`; driver phones at `/driver/` (root installed)
 - [ ] Each printer: a test print from the Print manager; a real order prints on the right
       station; pull the network cable once and see the alert and the recovery
-- [ ] Card readers registered (sandbox now; live in section 5)
+- [ ] The Echelon terminals stay where they are, on their own network connection (the POS
+      does not talk to them)
 
 ## 4. The data
 
@@ -56,32 +58,32 @@ Without these the POS runs on placeholders that must never reach a customer.
       on ten known customers
 - [ ] Privacy: `PRIVACY_REGISTER_FILE` set; a test customer exported and erased (PRIVACY.md)
 
-## 5. Live card payments (H-PAY: the owner's decision, separately)
+## 5. Payments (ADR-0014: Echelon stays)
 
-Today the hub accepts only TEST keys (`CARD_PAYMENTS` is `off` or `sandbox`; config refuses any
-live key). Going live therefore needs, in this order:
+**In the shop the POS charges no cards.** Cards go on the shop's own Echelon terminals, as
+today; the POS records Cash or Credit. Nothing to switch on. (The Stripe reader integration is
+in the code and stays off: `CARD_PAYMENTS=off`, the default.)
 
-- [ ] The Stripe account activated by the owner (business details, bank account)
-- [ ] Stripe's PCI self-assessment completed in the Dashboard with the accountant
-      (docs/security/PCI_SCOPE.md, "Before live card payments")
-- [ ] **A reviewed code change** that adds a live mode (`CARD_PAYMENTS=live` accepting
-      `rk_live_` restricted keys only), reviewed by the person named in Q-23, merged, installed
-      with `upgrade.ps1`. Not built yet on purpose.
-- [ ] A live restricted key with only: PaymentIntents write, Refunds write, Terminal Readers
-      write, Terminal Locations read; stored only on the hub, in a file readable by SYSTEM and
-      Administrators (never in chat, email or the repository)
-- [ ] The live Terminal location and readers registered; the readers on the shop network
-- [ ] **The switch**: set `CARD_PAYMENTS=live` and the live ids in the hub's settings, restart
-      the hub (Stop-ScheduledTask / Start-ScheduledTask "CassidysPOS Hub")
-- [ ] One $1.00 card payment with the owner's own card, then refund it; both seen in the
-      Stripe Dashboard and on the POS
-- [ ] On the real reader, in test mode before the switch (PAYMENTS_SPEC, M6-T10b known limits):
-      start a card payment, unplug the reader's network, press Cancel payment (the POS must say
-      cancelled and allow cash), plug it back in and note what the reader shows and how long
-      until a new card payment starts; and cancel a waiting payment's intent in the Stripe
-      Dashboard and note what the reader shows. Record both results in docs/PROGRESS.md
-- [ ] **Going back** if anything is wrong: `CARD_PAYMENTS=off`, restart: the POS takes cash only
-      (internet-outage.md, card-payment-exceptions.md)
+- [ ] `CARD_PAYMENTS` is `off` on the hub (the header shows no Reader light)
+- [ ] Every cashier has rung one test order as **Cash** and one as **Credit**, and a manager has
+      seen both totals on the daily close
+- [ ] One closing where the **Credit** total on the POS was compared with the Echelon terminals'
+      batch report, and any difference explained
+- [ ] A driver settlement printed with cash owed and the credit card total
+
+**Online orders** (M8) are the one place the system takes a card, through Echelon's gateway on
+its own payment page (H-PAY: the owner's decision, separately). In this order:
+
+- [ ] The hosting and the address approved and paid for by the owner (Q-58, H-SPEND)
+- [ ] Echelon's online gateway account for the shop, with its test mode used for every check
+      before the switch (Q-57)
+- [ ] Echelon's PCI self-assessment for an online merchant done with the accountant
+- [ ] The live gateway credentials stored only on the hosted service, never in chat, email or
+      the repository; changes to payment code reviewed by the person named in Q-23
+- [ ] One $1.00 online order with the owner's own card, then refunded; both seen in Echelon's
+      portal and on the POS
+- [ ] **Going back** if anything is wrong: online ordering paused from the admin; the site says
+      "call us" and the shop takes phone orders
 
 ## 6. Pilot and cutover (M11)
 

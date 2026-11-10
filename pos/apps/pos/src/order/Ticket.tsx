@@ -30,6 +30,8 @@ export interface TicketProps {
   sendingWithCard?: boolean | undefined;
   /** Take a card payment on the reader; absent when the order cannot be paid by card now. */
   onPayCard?: (() => void) | undefined;
+  /** The pay buttons record Cash or Credit (ADR-0014) instead of driving a card reader. */
+  recordsPayments?: boolean | undefined;
   /** Refund a card payment (M6-T09); absent unless the order was paid and cards are on. */
   onRefundCard?: (() => void) | undefined;
   onDone: () => void;
@@ -87,6 +89,7 @@ export function Ticket({
   onSendAndPay,
   sendingWithCard = false,
   onPayCard,
+  recordsPayments = false,
   onRefundCard,
   onDone,
   onDiscard,
@@ -321,6 +324,7 @@ export function Ticket({
           onSend={onSend}
           onSendAndPay={onSendAndPay}
           onPayCard={onPayCard}
+          recordsPayments={recordsPayments}
           onRefundCard={onRefundCard}
           onDone={onDone}
           onDiscard={onDiscard}

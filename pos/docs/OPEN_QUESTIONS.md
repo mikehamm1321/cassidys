@@ -25,10 +25,10 @@
 | Q-16 | Kitchen | Kitchen stations (make line, oven, cut/expo, wings/fryer, salads) and which items print where? Paper, KDS, or both? | One make-line printer + one expo/receipt printer | M4-T01, M4-T06 | Open | |
 | Q-17 | Fees & surcharges | Any service fee, card surcharge, or cash discount program? (California fee-display rules apply) | None | M2-T11 | Open | |
 | Q-18 | Drivers | Bank, vehicle reimbursement, tips and cash settlement | $20 bank; cash tips retained; manager-recorded card-tip cash payout and counted cash/receipt handoff. Company trucks, fuel and insurance; no personal-vehicle mileage in normal settlement. | Implemented M5-T09b/T10 through3769498; Q-36 approval | Answered | 2026-11-08 owner chat and vehicle follow-up; specifications/DRIVER_SETTLEMENT.md |
-| Q-19 | Cloud | Hosting preference and monthly budget for cloud services (online ordering, backups, reports)? | Decide in ADR-0008 before M7 | ADR-0008, M7, M8 | Open | |
+| Q-19 | Cloud | Hosting preference and monthly budget for cloud services (online ordering, backups, reports)? | Decide in ADR-0008 before M7 | ADR-0008, M7, M8 | Open | 2026-11-10: now needed before go-live (online ordering, Q-56); asked again plainly as Q-58. |
 | Q-20 | Volume | Typical and peak orders per hour (Friday), split by delivery/pickup/dine-in; average ticket | 60 orders/hour peak; 60% delivery | §15.3 targets, M10-T06 | Open | |
 | Q-21 | Accounting | Accounting system (QuickBooks Online? accountant's preferred export)? | CSV journal export | M9-T10 | Open (default built) | 2026-11-09: the default is built: Reports → For your bookkeeper downloads one balanced journal entry per day in QuickBooks Online's import layout, with placeholder account names (specifications/ACCOUNTING_EXPORT.md). Still needed from your bookkeeper: which system, the account names to use, and one test import. 2026-11-10 (M6-T09): a card refund on an order that was not cancelled posts to "Refunds given" (like a late discount); on a cancelled order it clears the customer credit. Sales tax is not reduced by a refund: ask the bookkeeper whether it should be. |
-| Q-22 | Online ordering | Website domain and current online-ordering provider (if any)? | New subdomain e.g. order.<domain> | M8 | Open | |
+| Q-22 | Online ordering | Website domain and current online-ordering provider (if any)? | New subdomain e.g. order.<domain> | M8 | Answered | 2026-11-10, owner chat (Q-56): cassidyspizza.com, a site with no ordering; no provider today. |
 | Q-23 | Review | Who reviews payment/security code before it goes live (owner, hired reviewer)? | Owner + Claude code review | H-PAY gate | Open | |
 | Q-24 | Gift cards | Do you sell gift cards today? Balances to carry over? | Defer gift cards to after go-live | M6-T14 | Open | |
 | Q-25 | Labor | Number of employees, current time clock/payroll provider, break tracking needs | Basic time clock; payroll export CSV | M9-T08 | Partly answered | 2026-11-09 owner chat, on the California time clock defaults and a manager fixing their own shift (logged under their name): "Yes that is fine." Both stay as built (specifications/TIME_CLOCK.md). Still open for M9-T09: pay rates for labor %. |
@@ -113,6 +113,62 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
+## Q-58 — Where the online ordering site runs, and what it may cost per month (open; H-SPEND)
+
+Added 2026-11-10. Online ordering is now part of the build before go-live (Q-56). A site that
+customers reach from their phones cannot run on the shop's hub: it needs a small hosted
+service (the "cloud" of ADR-0008 and Q-19). Three decisions are yours:
+
+1. **Budget.** A small host with a managed database costs about $15 to $40 a month at this
+   size. Is that acceptable? (Nothing is bought until you say so.)
+2. **Address.** Recommendation: `order.cassidyspizza.com`, with an "Order online" button on the
+   site you have now. Who can change the settings of the cassidyspizza.com domain (who is it
+   registered with)?
+3. **Accounts.** The host and the domain account must be in the business's name. I can prepare
+   the steps; you or a person you name creates the accounts (I never create accounts).
+
+**Until answered:** the storefront and its service are built and tested on this PC only. No
+money is spent and nothing is put on the internet.
+
+## Q-57 — Echelon's documentation for online payments (waiting for the salesman's email)
+
+Added 2026-11-10. Online orders will be paid through Echelon (Q-56). To build that I need what
+the salesman is sending: which gateway Echelon uses for online payments, whether it has a
+hosted payment page (so card numbers never touch our site), a test account, and the developer
+documentation. **When it arrives:** drop the files into `docs/` (or forward what he says) and
+tell me. **Until then:** the storefront is built up to the payment step with a test payment
+stand-in; "pay at pickup / pay the driver" works without Echelon.
+
+Also worth asking him: does a refund of an online payment have to be made in Echelon's portal,
+or can software request it?
+
+## Q-56 — Echelon stays; the POS records Cash or Credit; online ordering before go-live (answered 2026-11-10)
+
+**Answer (owner chat, 2026-11-10):** the owner keeps Echelon payment processing.
+
+- **In person:** cards are charged on the shop's standalone Echelon terminals, "not handled by
+  POS". Phone orders for delivery paid by card are keyed into the Echelon terminal too.
+- **How SP-1 does it today:** "2 buttons when they go to process the order: cash or credit. For
+  the cashiers up front, they just hit cash for both types of payment and put the credit card
+  receipt in the register after charging them using the Echelon terminal. For the delivery
+  orders, they select cash or credit and it shows up on their printout when they go to settle
+  their deliveries: the total cash they owe and the total credit cards."
+- **Online:** no online orders today; cassidyspizza.com is a site with no ordering. "Online
+  ordering should be part of the milestones, not after go live." Payments are to be set up
+  "only for online orders", when the build gets there.
+
+What follows from it (ADR-0014):
+
+- The POS gets **Cash** and **Credit** when an order is paid. Neither charges anything; both
+  record who took the payment. Built as M6-T06.
+- Driver settlement shows cash owed and the credit card total (M5 follow-up, with M6-T06).
+- The Stripe reader work stays in the code, switched off. No more Stripe work: M6-T08 on-reader
+  tips and M6-T10e are closed as not needed. Stripe go-live steps leave the go-live checklist.
+- M8 online ordering is back on the path to go-live; its payment step waits for Q-57 and its
+  hosting for Q-58.
+- This answers Q-22 (domain cassidyspizza.com, no provider), Q-53 (yes, before go-live) and the
+  card half of Q-39. It answers Q-40 in part: see there.
+
 ## Q-55 — How the shop handles money on SP-1 today (parked by the owner, 2026-11-10)
 
 **Answer (owner chat, 2026-11-10):** "Leave q-55 alone for now, we don't use any of those
@@ -156,7 +212,12 @@ A few sentences each is enough (or photos of the SP-1 screens and an end-of-day 
 more than once", which covers two cards on one order. The part-cash half at the counter waits
 for Q-40 (counter cash) either way. The daily close keeps waiting on Q-40.
 
-## Q-54 — Approve the rest of the card work, in the test sandbox only (approved 2026-11-10)
+## Q-54 — Approve the rest of the card work, in the test sandbox only (approved 2026-11-10; finished by Q-56)
+
+**Finished 2026-11-10 (Q-56):** the owner keeps Echelon and its standalone terminals, so the
+Stripe reader work stops here. What was built (refunds, the stuck-payment tools) stays in the
+code, switched off with `CARD_PAYMENTS=off`.
+
 
 **Answer (owner chat, 2026-11-10):** "Approve Q-54". Items 1 to 3 (refunds and voids, the
 stuck-payment tools, split payments) are approved for building and committing in the Stripe
@@ -193,7 +254,13 @@ review and the browser checks, as before.
 **Recommendation:** approve items 1 to 3 in the sandbox now (refunds first); item 4 after Q-10
 and Q-39. Until you answer, I work on the parts of go-live that move no money.
 
-## Q-53 — Your own online ordering, after go-live? (open, not urgent)
+## Q-53 — Your own online ordering, after go-live? (answered 2026-11-10: build it before go-live)
+
+**Answer (owner chat, 2026-11-10):** the shop takes no online orders today; cassidyspizza.com
+has no ordering. "Online ordering should be part of the milestones, not after go live." M8 is
+back on the path to go-live (Q-56); hosting is Q-58, payments Q-57.
+
+The original question, kept for the record:
 
 Added 2026-11-10 (scope review). The plan had an online ordering website with customer
 accounts and its own cloud service (M8). It is not needed to replace SP-1, so it now waits until
@@ -435,7 +502,19 @@ person before the kitchen sees it.
 first weeks of live use, then decide with real call data. No answer is needed to keep
 building; the default is the safe one.
 
-## Q-40 — Approve counter cash tender and counter cash drawers (open; M6-T06, M6-T11)
+## Q-40 — Approve counter cash tender and counter cash drawers (answered in part 2026-11-10; M6-T06, M6-T11)
+
+**Answer in part (owner chat, 2026-11-10, Q-56):** the counter works as on SP-1: the cashier
+presses **Cash** or **Credit** when the order is paid; cards are charged on the Echelon
+terminal and the slip goes into the register. Built as M6-T06 on that description. From
+Q-55: "No sale" opens the register and is used all day, so it is a logged press without a
+manager PIN (a setting). **Still open, with safe defaults:** a starting float and a counted
+close per drawer (item 2 below). Default now: no drawer sessions; the daily close (M6-T12)
+shows the day's Cash and Credit totals and the cash expected in the register, and the count
+accepts card slips with the cash. Say if you want a float and a blind count per shift.
+
+The original question, kept for the record:
+
 
 Added 2026-11-09 overnight. Card checkout (M6-T05) is finished in the Stripe TEST
 sandbox. The next blueprint task, M6-T06 counter cash tender, is new payment code. Q-36
@@ -468,7 +547,16 @@ hardware purchase. Paid-outs, cash drops and the daily close stay in later tasks
 **Recommendation:** approve M6-T06 together with the minimal counter drawer above.
 Synthetic data only; the usual independent review, tests and browser check apply.
 
-## Q-39 — Who takes card payments, and tips at the counter (open; M6-T05)
+## Q-39 — Who takes card payments, and tips at the counter (closed 2026-11-10 by Q-56)
+
+**Closed (Q-56):** the POS takes no card payments in the shop; cards go on the Echelon
+terminals. Anyone who may take a payment may record Cash or Credit (permission
+`PAYMENT_RECORD`: cashier, manager, owner; drivers record their own deliveries). Tips on a
+card are entered on the Echelon terminal; whether the POS should also record them for the
+driver's settlement stays with Q-10.
+
+The original question, kept for the record:
+
 
 Added 2026-11-08 overnight while building counter card checkout. Two decisions:
 

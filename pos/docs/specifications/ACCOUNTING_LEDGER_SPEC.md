@@ -133,6 +133,8 @@ sales/tax general ledger.
 | OPENING_EQUITY | Counter-entry for one-time physical drawer opening balance |
 | ORDER_CLEARING | Counter-entry for captured base order amounts |
 | PROCESSOR_CLEARING | Confirmed captured card base plus tip awaiting settlement |
+| REGISTER_CASH | Cash taken at the counter and recorded by staff (M6-T06); one account per location until drawers have sessions (Q-40) |
+| EXTERNAL_CARD | Cards charged on the shop's own card terminal and recorded by staff (M6-T06, ADR-0014); owed by the shop's processor |
 | TIPS_HELD | Captured delivery tips not yet attributed to successful delivery |
 | DRIVER_TIPS_PAYABLE | Earned captured tips still owed to a driver |
 | CASH_VARIANCE | Explicit manager-accepted shortage/overage at settlement |

@@ -176,6 +176,54 @@ code {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+/* Cash / Credit sheet (M6-T06): the amount, then large choices a thumb cannot miss. */
+.pos-pay-amount {
+  margin: 0 0 var(--ui-space-sm);
+  font-size: 2.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pos-pay-group h3 {
+  margin: var(--ui-space-sm) 0 var(--ui-space-xs);
+  font-size: var(--ui-text-md);
+}
+.pos-pay-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--ui-gap);
+}
+.pos-pay-buttons > .ui-button {
+  min-height: 72px;
+  font-variant-numeric: tabular-nums;
+}
+/* One wide Credit button: as easy to hit as the row of cash amounts above it. */
+.pos-pay-credit {
+  grid-template-columns: 1fr;
+}
+.pos-pay-hint {
+  margin: var(--ui-space-xs) 0 0;
+  color: var(--ui-text-muted);
+}
+.pos-pay-result {
+  margin-top: var(--ui-space-md);
+  font-size: 1.25rem;
+}
+.pos-pay-change {
+  margin: 0 0 var(--ui-space-xs);
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+.pos-pay-change strong {
+  display: block;
+  font-size: 3.5rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-success);
+}
+.pos-pay-other {
+  display: grid;
+  gap: var(--ui-space-sm);
+  justify-items: start;
+}
 .pos-card-amount small {
   font-size: 1rem;
   font-weight: 500;

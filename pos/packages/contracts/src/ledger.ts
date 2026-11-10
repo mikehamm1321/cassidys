@@ -11,6 +11,10 @@ export const MoneyAccountSchema = z.discriminatedUnion('kind', [
       'CASH_VARIANCE',
       'OPENING_EQUITY',
       'TIPS_HELD',
+      /** M6-T06: cash taken at the counter, in the register. */
+      'REGISTER_CASH',
+      /** M6-T06 (ADR-0014): cards charged on the shop's own card terminal, owed by its processor. */
+      'EXTERNAL_CARD',
     ] as const
   ).map((kind) => z.object({ kind: z.literal(kind) }).strict()),
 ]);
@@ -27,6 +31,10 @@ export const LedgerSourceSchema = z.enum([
   'REVERSAL',
   /** M6-T09: a Stripe-confirmed card refund (its own source, never a reversal). */
   'CARD_REFUNDED',
+  /** M6-T06: staff recorded cash taken at the counter. */
+  'COUNTER_CASH_RECORDED',
+  /** M6-T06 (ADR-0014): staff recorded a card charged on the shop's own terminal. */
+  'EXTERNAL_CARD_RECORDED',
 ]);
 /** Internal hub contract, never accepted as arbitrary postings from a client. */
 export const LedgerPostSchema = z

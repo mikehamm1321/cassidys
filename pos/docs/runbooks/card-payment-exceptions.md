@@ -1,5 +1,10 @@
 # Runbook: card payment problems (M10-T09)
 
+**Not used at the shop (ADR-0014, 2026-11-10).** The shop charges cards on its own Echelon
+card terminals and the POS only records Cash or Credit (quick-cards.md). This runbook describes
+the POS's own card-reader integration, which is built and switched off. It applies only if the
+owner ever turns it on.
+
 **Card payments run in the card company's test mode only.** Taking live cards is a human gate
 (H-PAY): it needs the owner's approval and the go-live checklist (M10-T10). Everything below is
 how the POS behaves, checked in test mode.

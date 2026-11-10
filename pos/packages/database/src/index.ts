@@ -58,3 +58,4 @@ export * from './restore/after-restore';
 export * from './monitoring/checks';
 /** Raw SQL for callers that hold a Db (tests and scripts); kysely stays this package's dependency. */
 export { sql } from 'kysely';
+export * from './accounting/tender';

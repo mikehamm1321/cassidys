@@ -14,6 +14,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleId, readonly Permission[]>> =
     'CUSTOMER_VIEW',
     'CUSTOMER_EDIT',
     'CARD_COLLECT',
+    'PAYMENT_RECORD',
   ],
   COOK: ['MENU_VIEW', 'KITCHEN_BUMP'],
   DRIVER: ['MENU_VIEW', 'DELIVERY_DISPATCH', 'CASH_COLLECT'],

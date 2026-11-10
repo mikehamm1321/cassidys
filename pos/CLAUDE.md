@@ -19,7 +19,7 @@ Custom, local-first point-of-sale system for Cassidy's Pizza, replacing SelbySof
 
 ## Non-negotiables (full list: BLUEPRINT §4 and §16.4)
 - Integer cents only. One pricing engine (`packages/pricing`); clients never compute authoritative totals.
-- No card data in our software; Stripe readers or Stripe-hosted pages only. Stripe keys live only on the hub.
+- No card data in our software. In the shop, cards are charged on the shop's own Echelon terminals and the POS only records Cash or Credit (ADR-0014); online, cards go through the processor's hosted page or fields only. Payment keys live only on the server that needs them, never in a client.
 - Hub (PostgreSQL) is authoritative; internet loss must not stop ordering, printing or the kitchen.
 - Separate fulfillment and payment state machines, enforced server-side.
 - Printing, syncing and webhooks go through durable, idempotent queues.
@@ -28,7 +28,7 @@ Custom, local-first point-of-sale system for Cassidy's Pizza, replacing SelbySof
 
 ## Project skills (`.claude/skills/`)
 - `pizza-pos-domain`: menu, modifiers, half toppings, order/payment states, pricing, tax, staff, end of day
-- `pci-terminal-isolation`: card data stays on the reader; Stripe Terminal server-driven flow, tips, refunds
+- `pci-terminal-isolation`: card data stays off our systems; the Stripe Terminal flow it describes is switched off at the shop (ADR-0014), its money-math and refund rules still apply
 - `stripe-best-practices`: Stripe's official skill (github.com/stripe/ai), unmodified
 - `local-first-pos`: hub architecture, offline behavior, sync, IDs, conflicts
 - `escpos-printer`: ticket layout and printer profiles (ESC/POS and Star), print queue, cash drawer
@@ -45,4 +45,4 @@ instructions remain authoritative. No upstream engine, hook or alternate tracker
 is installed. These additions do not change human gates or milestone self-review.
 
 ## Decisions so far
-Stripe Terminal (server-driven) behind a `PaymentProvider` adapter · PostgreSQL on a Windows mini-PC hub · TypeScript monorepo (pnpm, Fastify, React PWA) · printer profile abstraction (Star TSP100 models TBD) · cloud provider TBD (ADR-0008, before M7).
+Echelon stays: in-person cards on the shop's standalone terminals, the POS records Cash or Credit, online orders pay through Echelon (ADR-0014, 2026-11-10; the Stripe Terminal integration is built and switched off) · online ordering (M8) before go-live · PostgreSQL on a Windows mini-PC hub · TypeScript monorepo (pnpm, Fastify, React PWA) · printer profile abstraction (Star TSP100 models TBD) · cloud provider TBD (ADR-0008, before M7).

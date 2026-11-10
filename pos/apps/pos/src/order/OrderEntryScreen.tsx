@@ -24,6 +24,7 @@ import { RefundSheet } from './RefundSheet';
 import { Ticket } from './Ticket';
 import { OrderActions } from './OrderActions';
 import { CardPaymentSheet } from './CardPaymentSheet';
+import { PaySheet } from './PaySheet';
 import { AiCallerCard } from './AiCallerCard';
 import { AllergyNotice } from './AllergyNotice';
 import { DeliverySheet } from './DeliverySheet';
@@ -71,6 +72,11 @@ export interface OrderEntryScreenProps {
   /** The hub takes card payments and this cashier may collect them (CARD_COLLECT). */
   canPayByCard?: boolean | undefined;
   /**
+   * This cashier may record how an order was paid: Cash, or Credit charged on the shop's own
+   * card terminal (PAYMENT_RECORD; ADR-0014). Used when the hub itself takes no cards.
+   */
+  canRecordPayment?: boolean | undefined;
+  /**
    * The internet is down (ADR-0009): no new card payment starts; a payment already open can
    * still be followed (the price-hold path below).
    */
@@ -102,6 +108,7 @@ type SheetState =
       /** The internet is down: follow an open payment, never start one (ADR-0009). */
       offline?: boolean;
     }
+  | { kind: 'pay'; revision: number; leaveOnClose?: boolean }
   | {
       kind: 'refund';
       reason?: RefundReason;
@@ -184,6 +191,7 @@ export function OrderEntryScreen({
   callerReview,
   onCallerReviewed,
   canPayByCard = false,
+  canRecordPayment = false,
   cardsOffline = false,
   onOrderChanged,
   onSent,
@@ -191,6 +199,9 @@ export function OrderEntryScreen({
   onDiscarded,
 }: OrderEntryScreenProps) {
   const toast = useToast();
+  // With the hub's own card reader on, "Pay by card" keeps that flow; otherwise the pay
+  // buttons record Cash or Credit (the shop's setup, ADR-0014).
+  const recordsPayments = canRecordPayment && !canPayByCard;
   const view = useMemo(() => menuView(menu, { onePizzaGroup: sp1 }), [menu, sp1]);
   const lines = useMemo(() => ticketLines(order, view), [order, view]);
   const [categoryId, setCategoryId] = useState<string | undefined>(
@@ -479,19 +490,25 @@ export function OrderEntryScreen({
         // the order (the hub keeps following the payment; reopening resumes it).
         setBusy(false);
         onOrderChanged(result.order);
-        setSheet({ kind: 'card', revision, leaveOnClose: true });
+        setSheet({ kind: recordsPayments ? 'pay' : 'card', revision, leaveOnClose: true });
         return;
       }
       if (andPay && here) {
         const status = result.order.snapshot?.paymentStatus;
         toast.show({
           kind: 'warning',
-          title: 'Card payment not started',
-          message: result.queued
-            ? 'Take cash, or open the order and pay by card once its changes reach the hub.'
-            : status === 'PAID' || status === 'COMPED'
-              ? 'Nothing is left to pay on this order.'
-              : 'Open the order from Orders (F9) to take the card payment.',
+          title: recordsPayments ? 'Payment not recorded yet' : 'Card payment not started',
+          message: recordsPayments
+            ? result.queued
+              ? 'Take the payment. Record it from Orders (F9) once the order has reached the hub.'
+              : status === 'PAID' || status === 'COMPED'
+                ? 'Nothing is left to pay on this order.'
+                : 'Open the order from Orders (F9) to record the payment.'
+            : result.queued
+              ? 'Take cash, or open the order and pay by card once its changes reach the hub.'
+              : status === 'PAID' || status === 'COMPED'
+                ? 'Nothing is left to pay on this order.'
+                : 'Open the order from Orders (F9) to take the card payment.',
         });
       }
       onSent(result.order, result.queued);
@@ -547,8 +564,9 @@ export function OrderEntryScreen({
    */
   const startCard = () => {
     const revision = order.snapshot?.revision;
-    if (revision !== undefined)
-      setSheet({ kind: 'card', revision, ...(cardsOffline ? { offline: true } : {}) });
+    if (revision === undefined) return;
+    if (recordsPayments) setSheet({ kind: 'pay', revision });
+    else setSheet({ kind: 'card', revision, ...(cardsOffline ? { offline: true } : {}) });
   };
 
   const askDiscard = () => {
@@ -818,8 +836,9 @@ export function OrderEntryScreen({
           void send();
         }}
         sendingWithCard={busy && sendingWithCard}
+        recordsPayments={recordsPayments}
         onSendAndPay={
-          canPayByCard && !cardsOffline && order.queued === 0
+          (recordsPayments || (canPayByCard && !cardsOffline)) && order.queued === 0
             ? () => {
                 void send(true);
               }
@@ -859,7 +878,7 @@ export function OrderEntryScreen({
             : undefined
         }
         onPayCard={
-          canPayByCard && payable(order)
+          (canPayByCard || recordsPayments) && payable(order)
             ? () => {
                 startCard();
               }
@@ -922,15 +941,16 @@ export function OrderEntryScreen({
             onSend={() => {
               void send();
             }}
+            recordsPayments={recordsPayments}
             onSendAndPay={
-              canPayByCard && !cardsOffline && order.queued === 0
+              (recordsPayments || (canPayByCard && !cardsOffline)) && order.queued === 0
                 ? () => {
                     void send(true);
                   }
                 : undefined
             }
             onPayCard={
-              canPayByCard && payable(order)
+              (canPayByCard || recordsPayments) && payable(order)
                 ? () => {
                     startCard();
                   }
@@ -1153,6 +1173,35 @@ export function OrderEntryScreen({
               return;
             }
             // The payment may have finished while the sheet was closing: show the hub's order.
+            void client.reload(order).then(onOrderChanged, () => undefined);
+          }}
+        />
+      )}
+      {sheet?.kind === 'pay' && (
+        <PaySheet
+          key={order.id}
+          orderId={order.id}
+          revision={sheet.revision}
+          displayNumber={order.snapshot?.displayNumber ?? null}
+          dueCents={order.snapshot?.quote.ok === true ? order.snapshot.quote.totalCents : 0}
+          delivery={order.snapshot?.fulfillment.type === 'DELIVERY'}
+          blocked={
+            order.queued > 0
+              ? 'This order has changes still waiting for the hub. Take the payment, and record it here once they are sent.'
+              : order.snapshot?.paymentStatus === 'PARTIALLY_PAID'
+                ? 'Part of this order is already paid. Ask a manager to finish it.'
+                : undefined
+          }
+          onPaid={() => {
+            void client.reload(order).then(onOrderChanged, () => undefined);
+          }}
+          onClose={() => {
+            setSheet(null);
+            if (sheet.leaveOnClose === true) {
+              // Sent and (maybe) paid: back to the next order, like a plain send.
+              onSent(order, false);
+              return;
+            }
             void client.reload(order).then(onOrderChanged, () => undefined);
           }}
         />

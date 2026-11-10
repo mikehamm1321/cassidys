@@ -194,6 +194,21 @@ it.each([
   },
 );
 
+it('shows no Reader light when the hub drives no card reader, as at the shop (ADR-0014)', async () => {
+  hub.on('GET', '/v1/health', {
+    status: 200,
+    body: {
+      status: 'ok',
+      location: { id: 'loc_hub', name: "Cassidy's Pizza · Test St" },
+      cardPayments: false,
+    },
+  });
+  await signIn();
+  expect(document.querySelector('[data-light="hub"]')).not.toBeNull();
+  expect(document.querySelector('[data-light="reader"]')).toBeNull();
+  expect(hub.callsTo('GET', '/v1/card-reader')).toHaveLength(0);
+});
+
 it('tells staff when AI phone orders wait for a check and opens them (M7-T05)', async () => {
   const aiDraft = {
     id: '019a4b2c-0000-7000-8000-0000000000a1',

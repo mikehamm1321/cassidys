@@ -715,7 +715,7 @@ export interface Database {
     shift_id: string | null;
     command_id: string;
     journal_id: string;
-    tender_type: 'CASH' | 'CARD_PRESENT';
+    tender_type: 'CASH' | 'CARD_PRESENT' | 'CARD_EXTERNAL';
     state: 'CAPTURED';
     amount_cents: number;
     tendered_cents: number | null;

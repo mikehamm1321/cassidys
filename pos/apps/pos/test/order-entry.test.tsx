@@ -1098,6 +1098,141 @@ describe('pay by card from the ticket (M6-T05b)', () => {
   });
 });
 
+describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
+  const recorded = (tender: 'CASH' | 'CREDIT', changeCents = 0) => ({
+    status: 201,
+    body: {
+      paymentId: '019a4b2c-0000-7000-8000-0000000000cc',
+      orderId: ORDER_ID,
+      orderRevision: 5,
+      tender,
+      amountCents: 932,
+      changeCents,
+    },
+  });
+
+  it('a sent order with money owed gets Pay; cash is recorded and the paid order comes back', async () => {
+    sentOrder();
+    orders.install();
+    hub.on('POST', '/v1/tenders', () => {
+      orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
+      return recorded('CASH', 68);
+    });
+    const view = renderEntry({ canRecordPayment: true });
+    expect(screen.queryByRole('button', { name: 'Pay by card' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pay' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Payment · order #5' });
+    fireEvent.click(within(sheet).getByRole('button', { name: '$10.00' }));
+    expect(await within(sheet).findByText('$0.68')).toBeTruthy();
+    expect(hub.callsTo('POST', '/v1/tenders')[0]?.body).toEqual({
+      orderId: ORDER_ID,
+      expectedRevision: 4,
+      tender: 'CASH',
+      amountCents: 932,
+      tenderedCents: 1000,
+    });
+    await waitFor(() => {
+      expect(view.onOrderChanged).toHaveBeenCalled();
+    });
+    fireEvent.click(within(sheet).getByRole('button', { name: /Done/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Pay' })).toBeNull();
+    });
+  });
+
+  it('is offered only with the permission, on a sent order that still owes money', () => {
+    orders.install();
+    const draft = renderEntry({ canRecordPayment: true });
+    expect(screen.queryByRole('button', { name: 'Pay' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send & pay' })).toBeTruthy();
+    draft.unmount();
+
+    sentOrder();
+    const notAllowed = renderEntry();
+    expect(screen.queryByRole('button', { name: 'Pay' })).toBeNull();
+    notAllowed.unmount();
+
+    const allowed = renderEntry({ canRecordPayment: true });
+    expect(screen.getByRole('button', { name: 'Pay' })).toBeTruthy();
+    for (const change of [
+      { fulfillmentStatus: 'COMPLETED' },
+      { fulfillmentStatus: 'CANCELLED' },
+      { paymentStatus: 'PAID' },
+    ] as const) {
+      act(() => {
+        allowed.onOrderChanged(localFromSnapshot({ ...orders.snapshot, ...change }));
+      });
+      expect(screen.queryByRole('button', { name: 'Pay' })).toBeNull();
+    }
+  });
+
+  it('with the hub`s own card reader on, the card flow keeps its buttons', () => {
+    sentOrder();
+    orders.install();
+    renderEntry({ canRecordPayment: true, canPayByCard: true });
+    expect(screen.getByRole('button', { name: 'Pay by card' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pay' })).toBeNull();
+  });
+
+  it('Send & pay sends to the kitchen first, then records Credit, then moves on', async () => {
+    orders.install();
+    let revisionAtPay = 0;
+    hub.on('POST', '/v1/tenders', () => {
+      revisionAtPay = orders.snapshot.revision;
+      orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
+      return recorded('CREDIT');
+    });
+    const { onSent } = renderEntry({ canRecordPayment: true });
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    await screen.findByText('Bread Sticks');
+    fireEvent.click(screen.getByRole('button', { name: 'Send & pay' }));
+    const sheet = await screen.findByRole('dialog', { name: /^Payment/ });
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/fulfillment`)).toHaveLength(1);
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Credit' }));
+    expect(await within(sheet).findByText('Paid by credit card. Recorded.')).toBeTruthy();
+    expect(hub.callsTo('POST', '/v1/tenders')[0]?.body).toMatchObject({
+      tender: 'CREDIT',
+      expectedRevision: revisionAtPay,
+    });
+    expect(onSent).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole('button', { name: /Done/ }));
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('when the hub queues the order, nothing is recorded and the cashier is told to record it later', async () => {
+    orders.install();
+    const { onSent } = renderEntry({ canRecordPayment: true });
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    await screen.findByText('Bread Sticks');
+    hub.on('POST', `/v1/orders/${ORDER_ID}/submit`, DOWN);
+    fireEvent.click(screen.getByRole('button', { name: 'Send & pay' }));
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByText('Payment not recorded yet')).toBeTruthy();
+    expect(
+      screen.getByText(/Record it from Orders \(F9\) once the order has reached the hub/),
+    ).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: /^Payment/ })).toBeNull();
+    expect(hub.callsTo('POST', '/v1/tenders')).toHaveLength(0);
+  });
+
+  it('a delivery order offers Credit only', async () => {
+    sentOrder();
+    orders.snapshot = { ...orders.snapshot, fulfillment: { type: 'DELIVERY' } };
+    orders.install();
+    renderEntry({ canRecordPayment: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Pay' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Payment · order #5' });
+    expect(within(sheet).queryByRole('button', { name: /Exact/ })).toBeNull();
+    expect(within(sheet).getByRole('button', { name: 'Credit' })).toBeTruthy();
+  });
+});
+
 describe('refund a card from the ticket (M6-T09)', () => {
   const refunds = {
     orderId: ORDER_ID,

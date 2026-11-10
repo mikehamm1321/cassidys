@@ -95,7 +95,11 @@ export function initialOrderState(event: OrderEventBody): OrderState {
 
 /** Apply one event. Returns a new state; never mutates the input. */
 export function applyOrderEvent(state: OrderState, event: OrderEventBody): OrderState {
-  if (event.type === 'OrderCashCaptured' || event.type === 'OrderCardCaptured') {
+  if (
+    event.type === 'OrderCashCaptured' ||
+    event.type === 'OrderCardCaptured' ||
+    event.type === 'OrderExternalCardRecorded'
+  ) {
     if (
       ['DRAFT', 'CANCELLED', 'COMPLETED'].includes(state.fulfillmentStatus) ||
       !['UNPAID', 'PARTIALLY_PAID'].includes(state.paymentStatus)

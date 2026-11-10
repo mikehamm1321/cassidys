@@ -34,11 +34,13 @@ beforeEach(() => {
       },
     },
     activeRun: false,
+    creditCents: 0,
     orders: [
       {
         orderId,
         displayNumber: 42,
         revision: 3,
+        creditCents: 0,
         fulfillmentStatus: 'DELIVERED',
         paymentStatus: 'UNPAID',
         totalCents: 1000,

@@ -10,6 +10,11 @@ export interface OrderActionsProps {
   onSend: () => void;
   onSendAndPay?: (() => void) | undefined;
   onPayCard?: (() => void) | undefined;
+  /**
+   * The shop's own card terminal takes the cards (ADR-0014): the pay buttons open the Cash /
+   * Credit sheet and say "Pay", not "Pay by card".
+   */
+  recordsPayments?: boolean | undefined;
   /** Give card money back (M6-T09); absent unless the order was paid and cards are on. */
   onRefundCard?: (() => void) | undefined;
   onDone: () => void;
@@ -33,6 +38,7 @@ export function OrderActions({
   onSend,
   onSendAndPay,
   onPayCard,
+  recordsPayments = false,
   onRefundCard,
   onDone,
   onDiscard,
@@ -56,7 +62,7 @@ export function OrderActions({
               disabled={busy}
               onClick={onPayCard}
             >
-              Pay by card
+              {recordsPayments ? 'Pay' : 'Pay by card'}
             </Button>
           )}
           {onRefundCard && (
@@ -94,7 +100,7 @@ export function OrderActions({
               disabled={busy || !canSend}
               onClick={onSendAndPay}
             >
-              Send &amp; pay by card
+              {recordsPayments ? 'Send & pay' : 'Send & pay by card'}
             </Button>
           )}
           <Button

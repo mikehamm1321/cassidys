@@ -13,8 +13,8 @@ midnight counts for the evening it belongs to.
    the active delivery run before final settlement"), and clocks out after settling.
 3. **Time clock:** anyone still clocked in shows in the admin **Time clock** tab ("still clocked
    in"). Clock them out, or fix the shift with a reason.
-4. **Printer and card lights** green, or the problems written down for the morning
-   (printer-failure.md, card-payment-exceptions.md).
+4. **Printer light** green, or the problem written down for the morning (printer-failure.md).
+5. **Card terminal:** run its batch report as today; keep it with the card slips.
 
 ## Reports (admin → Reports, managers and the owner)
 
@@ -24,8 +24,9 @@ journal**. The journal for a day is ready 15 minutes after that day's cutoff.
 
 ## Known gaps (not built yet)
 
-- **Counter cash and the drawer** (opening float, cash sales, blind count, over/short) and the
-  **daily close (Z report)** that locks the day: M6-T06, M6-T11, M6-T12, waiting on Q-40. Count
-  the counter drawer by hand as today.
-- Matching card payouts to the bank (M6-T13).
+- The **daily close (Z report)** with the day's Cash and Credit totals, and the register count
+  (M6-T11, M6-T12). Cash and Credit are recorded on each order (M6-T06) and are in the sales
+  journal; until the close screen exists, count the register by hand as today and compare the
+  card slips with the card terminal's batch report.
+- Correcting a payment recorded as the wrong kind, and recording a refund.
 - A single end-of-day screen that lists unsent, unpaid and open items.

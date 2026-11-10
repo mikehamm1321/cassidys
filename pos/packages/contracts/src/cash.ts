@@ -152,11 +152,18 @@ export type DriverCash = z.infer<typeof DriverCashSchema>;
 export const DriverCashViewSchema = z.object({
   cash: DriverCashSchema,
   activeRun: z.boolean(),
+  /**
+   * M6-T06 (ADR-0014): this shift's deliveries paid by card on the shop's own terminal. The
+   * driver does not owe this; it is shown beside the cash so the settlement adds up.
+   */
+  creditCents: amount.default(0),
   orders: z.array(
     z.object({
       orderId: uuid,
       displayNumber: z.number().int().positive().nullable(),
       revision: version.min(1),
+      /** Part of this order paid by card on the shop's own terminal (M6-T06). */
+      creditCents: amount.default(0),
       fulfillmentStatus: FulfillmentStatusSchema,
       paymentStatus: PaymentStatusSchema,
       totalCents: amount.nullable(),

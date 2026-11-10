@@ -23,17 +23,22 @@ without a tap.
 6. Other tabs (Appetizers, Salads, Sandwiches, Beverages): tap the item, answer its choices, Next.
 7. **Send to kitchen** (Ctrl+S) when the order is complete.
 
-**Pay**
-- **Pay by card** / **Send & pay by card**: the customer taps the reader. Follow the screen.
-  If it says **do not take cash**, don't: ask a manager.
-- **Declined**: another card and **Present again**, or **Cancel payment** and take cash.
-- **Reader busy with another payment**: wait, or **Cancel payment** and take cash.
-- The red **Internet offline: cards unavailable, cash only** banner: cash only.
+**Pay** (the POS never charges a card: cards go on the card terminal, as always)
+- Paying now: **Send & pay** (Ctrl+S sends without paying). Paying at pickup: open the order
+  from **Orders** (F9) and tap **Pay**.
+- **Cash**: tap what the customer handed you (**Exact**, **$40.00**, or **Other amount**). The
+  screen shows the **change due**. Then **Done** (Enter).
+- **Credit**: charge the amount on the card terminal first, then tap **Credit**.
+  Put the slip in the register.
+- **Delivery orders** show **Credit** only: cash is collected by the driver. A card given over
+  the phone is keyed into the card terminal, then **Credit**.
+- "Cannot reach the hub … Try again": tap **Try again**. It cannot record twice.
 
 **The lights at the top**
-- **Hub** red: orders are kept on this terminal and sent when it is back. Keep going.
+- **Hub** red: orders are kept on this terminal and sent when it is back. Keep going. Take
+  payments as usual and record them (**Pay**) when the Hub light is green again.
 - **Printer** red or amber: tell a manager. The kitchen still sees orders on its screen.
-- **Internet** red: cash only. **Reader**: the card reader's state.
+- **Internet** red: the POS keeps working.
 
 **Find an order**: **Orders** (F9): open orders; tap one to open, edit or reprint.
 
@@ -72,15 +77,10 @@ without a tap.
   approves that one change only.
 - **Printer problems**: tap the Printer light → Print manager. Uncertain ticket: look at the
   paper, then **It printed**, **Reprint with reason** or **Not needed** (printer-failure.md).
-- **Card problems**: tap the Reader light → **Card payments** lists what needs you
-  (card-payment-exceptions.md). **Check with Stripe** asks the card company and records the
-  answer; **Cancel payment** cancels one that is stuck; **Release reader** frees a reader that
-  shows no payment but keeps new payments waiting (it may ask you to press again after a
-  time it shows).
-- **Refund a card**: open the order → **Refund card** → the payment, All or Part of it, the
-  reason → **Refund**. Your PIN approves a cashier's refund. "Sending" or "processing" finishes
-  by itself: do not give cash and do not refund again.
-- **Drivers**: POS → Drivers: starting bank, cash hand-in, card tips, settlement.
+- **Card problems** are on the card terminal, not the POS: the POS only records Cash or
+  Credit. A refund to a card is made on the card terminal.
+- **Drivers**: POS → Drivers: starting bank, cash hand-in, settlement. The screen shows the
+  cash the driver owes and, beside it, the **credit card orders** (not owed).
 - **Admin** (`https://<hub>/admin/`): menu (86 an item, prices), Reports, Time clock,
   Customers (download or erase a customer's data on request).
 - **Closing**: end-of-day.md. **Hub down / restore**: hub-failure.md, disaster-recovery.md.

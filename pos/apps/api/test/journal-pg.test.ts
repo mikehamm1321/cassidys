@@ -263,6 +263,38 @@ describe.skipIf(!base)('daily sales journal (M9-T10)', () => {
     }
   });
 
+  it('puts cash taken at the counter and cards charged on the shop terminal on their own lines (M6-T06)', async () => {
+    // Wednesday 2026-11-11, 6:30 PM: two sales, one recorded as cash, one as credit.
+    clock.set('2026-11-12T02:30:00Z');
+    staff = await refreshLogins(app, staff);
+    const cashSale = await order([sticks]);
+    const creditSale = await order([{ ...combo, quantity: 1 }]);
+    const record = async (o: OrderSnapshot, tender: 'CASH' | 'CREDIT') => {
+      const res = await post('/v1/tenders', {
+        orderId: o.id,
+        expectedRevision: o.revision,
+        tender,
+        amountCents: quote(o).totalCents,
+        ...(tender === 'CASH' ? { tenderedCents: 2000 } : {}),
+      });
+      expect(res.statusCode).toBe(201);
+    };
+    await record(cashSale, 'CASH');
+    await record(creditSale, 'CREDIT');
+    clock.set('2026-11-12T13:00:00Z'); // Thursday 5:00 AM: Wednesday is finished
+    staff = await refreshLogins(app, staff);
+    const entry = 'POS-20261111,11/11/2026';
+    const [qs, qc] = [quote(cashSale), quote(creditSale)];
+    const wednesday = (await get('/v1/reports/journal.csv?from=2026-11-11&to=2026-11-11')).body;
+    expect(wednesday.trim().split('\r\n').slice(1)).toEqual([
+      // Only the sale, never the change handed back.
+      `${entry},Cash on hand,${dollars(qs.totalCents)},,2026-11-11: 1 counter cash payment`,
+      `${entry},Card payments (shop card terminal),${dollars(qc.totalCents)},,2026-11-11: 1 card terminal payment`,
+      `${entry},Sales - Prepared food,,${dollars(849 + large)},2026-11-11: 2 orders`,
+      `${entry},Sales tax payable,,${dollars(qs.taxCents + qc.taxCents)},2026-11-11: 2 orders`,
+    ]);
+  });
+
   it('is for managers, with the same range rules as the sales reports', async () => {
     expect(
       (await get('/v1/reports/journal.csv?from=2026-11-09&to=2026-11-09', 'cashier')).statusCode,

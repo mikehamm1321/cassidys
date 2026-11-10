@@ -33,6 +33,7 @@ import { callerIdRoutes } from './routes/caller-id';
 import { driverShiftRoutes } from './routes/driver-shifts';
 import { dispatchRoutes } from './routes/dispatch';
 import { cashRoutes } from './routes/cash';
+import { tenderRoutes } from './routes/tenders';
 import { cardRoutes } from './routes/card';
 import { cardRefundRoutes } from './routes/card-refunds';
 import { geocodingRoutes } from './routes/geocoding';
@@ -526,6 +527,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(driverShiftRoutes, { prefix: '/v1' });
   void app.register(dispatchRoutes, { prefix: '/v1' });
   void app.register(cashRoutes, { prefix: '/v1' });
+  void app.register(tenderRoutes, { prefix: '/v1' });
   void app.register(cardRoutes, { prefix: '/v1' });
   void app.register(cardRefundRoutes, { prefix: '/v1' });
   void app.register(callerIdRoutes, { prefix: '/v1', simulator: config.NODE_ENV !== 'production' });
