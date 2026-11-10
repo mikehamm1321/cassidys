@@ -28,6 +28,7 @@ export type JournalAccount =
   | 'CARD_CLEARING_TEST'
   | 'UNPAID_ORDERS'
   | 'DISCOUNTS'
+  | 'REFUNDS'
   | 'CASH_OVER_SHORT'
   | 'SALES'
   | 'DELIVERY_FEES'
@@ -44,6 +45,7 @@ export const DEFAULT_JOURNAL_ACCOUNTS: Readonly<Record<JournalAccount, string>> 
   CARD_CLEARING_TEST: 'Card payments clearing (Stripe TEST - not real money)',
   UNPAID_ORDERS: 'Unpaid orders',
   DISCOUNTS: 'Discounts given',
+  REFUNDS: 'Refunds given',
   CASH_OVER_SHORT: 'Cash over and short',
   SALES: 'Sales',
   DELIVERY_FEES: 'Delivery fee income',
@@ -64,8 +66,13 @@ export interface OrderMoneyState {
   /** Sent and not cancelled. */
   counted: boolean;
   quote: JournalQuote | null;
-  /** Order amount paid so far (tips excluded). */
+  /** Order amount the shop keeps so far: paid minus refunded (tips excluded). */
   paidCents: number;
+  /**
+   * M6-T09: order amount given back by card refund so far (already out of paidCents). While
+   * the order counts it is a refund given (like a late discount), so nothing becomes owed.
+   */
+  refundedCents?: number;
 }
 
 export interface OrderChange {
@@ -84,13 +91,20 @@ export type MoneySource =
   | 'CARD_TIP_EARNED'
   | 'CARD_TIP_PAID'
   | 'CASH_VARIANCE'
-  | 'REVERSAL';
+  | 'REVERSAL'
+  | 'CARD_REFUNDED';
 
 /** One internal-ledger posting of the day, mapped (positive = debit). Order amounts are not here. */
 export interface MoneyPosting {
   account: Exclude<
     JournalAccount,
-    'SALES' | 'DISCOUNTS' | 'DELIVERY_FEES' | 'SERVICE_FEES' | 'SALES_TAX' | 'UNPAID_ORDERS'
+    | 'SALES'
+    | 'DISCOUNTS'
+    | 'REFUNDS'
+    | 'DELIVERY_FEES'
+    | 'SERVICE_FEES'
+    | 'SALES_TAX'
+    | 'UNPAID_ORDERS'
   >;
   cents: number;
   source: MoneySource;
@@ -217,7 +231,10 @@ function state(orderId: string, s: OrderMoneyState): Map<Key, Cents> {
       put(f.kind === 'DELIVERY' ? 'DELIVERY_FEES' : 'SERVICE_FEES', neg(cents(f.cents)));
     put('DISCOUNTS', cents(q.discountCents));
     put('SALES_TAX', neg(cents(q.taxCents)));
-    owed = add(owed, cents(q.totalCents));
+    // Sales tax stays as charged: whether a refund lowers it is the bookkeeper's call (Q-21).
+    const refunded = cents(s.refundedCents ?? 0);
+    put('REFUNDS', refunded);
+    owed = add(owed, subtract(cents(q.totalCents), refunded));
   }
   if (owed > 0) put('UNPAID_ORDERS', owed);
   if (owed < 0) put('CUSTOMER_CREDITS', owed);
@@ -230,6 +247,7 @@ const ORDER: readonly JournalAccount[] = [
   'CARD_CLEARING_TEST',
   'UNPAID_ORDERS',
   'DISCOUNTS',
+  'REFUNDS',
   'CASH_OVER_SHORT',
   'SALES',
   'DELIVERY_FEES',
@@ -250,6 +268,7 @@ const SOURCE_WORDS: Readonly<Record<MoneySource, string>> = {
   CARD_TIP_PAID: 'tip payout',
   CASH_VARIANCE: 'count difference',
   REVERSAL: 'reversal',
+  CARD_REFUNDED: 'card refund',
 };
 
 function plural(n: number, word: string): string {

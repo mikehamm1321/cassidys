@@ -40,7 +40,7 @@ and are not defects in what is built.
 
 | # | Risk | IDs | Waits on |
 |---|---|---|---|
-| G-01 | Refunds, split tender and void-with-payment are not built; a manager can cancel a paid order (the money shows as a customer credit in the journal) | PM-04, PM-09, PM-17, PM-19, OR-10 | M6-T07, M6-T09 (H-PAY) |
+| G-01 | Split tender is not built. Card refunds are (M6-T09, 2026-11-10, TEST sandbox): cancelling a card-paid order offers its refund at once. Still open: tax-aware refund allocation (PM-09, the bookkeeper's call, Q-21), refunds on partly paid orders, cash refunds (Q-40) | PM-04, PM-09 | M6-T07 (Q-54 approved, sandbox), Q-21, Q-40 |
 | G-02 | Counter cash, drawer kick and register close are not built | HW-04, PM-03, PM-18 | Q-40 |
 | G-03 | Tips at the counter and tip adjustments | PM-11 | Q-10, Q-39 |
 | G-04 | Real printers, reader and network not tested on hardware | HW-01, HW-02, HW-03, HW-05, KT-09, KT-14 | Q-08, M11 pilot |

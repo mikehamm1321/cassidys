@@ -142,6 +142,66 @@ describe('daily sales journal (M9-T10)', () => {
     ]);
   });
 
+  // M6-T09: a card refund. paidCents is what the shop keeps (paid minus refunded).
+  const refunded = (amount: number): MoneyPosting[] => [
+    {
+      account: 'CARD_CLEARING',
+      cents: -amount,
+      source: 'CARD_REFUNDED',
+      transactionId: `t${String(++tx)}`,
+    },
+  ];
+  it('posts a refund on an order that still counts as a refund given, owing nothing', () => {
+    const qx = quote([line(1000)], 80);
+    const kept = (paid: number, refundedCents: number): OrderMoneyState => ({
+      ...sold(qx, paid),
+      refundedCents,
+    });
+    // A $5 refund on a $10.80 order paid by card: the sale stands, nothing becomes unpaid.
+    expect(rows([change('X', sold(qx, 1080), kept(580, 500))], refunded(500))).toEqual([
+      ['CARD_CLEARING', '', 0, 500],
+      ['REFUNDS', '', 500, 0],
+    ]);
+    // The rest the next day: still nothing owed.
+    expect(rows([change('X', kept(580, 500), kept(0, 1080))], refunded(580))).toEqual([
+      ['CARD_CLEARING', '', 0, 580],
+      ['REFUNDS', '', 580, 0],
+    ]);
+    const entry = dailyJournal(
+      '2026-11-09',
+      [change('X', sold(qx, 1080), kept(0, 1080))],
+      [...refunded(1080)],
+    );
+    expect(entry?.lines.find((l) => l.account === 'CARD_CLEARING')?.memo).toBe('1 card refund');
+  });
+
+  it('settles a cancelled order’s credit when its card is refunded', () => {
+    const qx = quote([line(1000)], 80);
+    const gone = (paid: number, refundedCents: number): OrderMoneyState => ({
+      ...cancelled(paid),
+      refundedCents,
+    });
+    expect(rows([change('X', cancelled(1080), gone(0, 1080))], refunded(1080))).toEqual([
+      ['CARD_CLEARING', '', 0, 1080],
+      ['CUSTOMER_CREDITS', '', 1080, 0],
+    ]);
+    // Refunded first, cancelled later: the sale and its refund both reverse, nothing left.
+    const kept = { ...sold(qx, 0), refundedCents: 1080 };
+    expect(rows([change('X', kept, gone(0, 1080))])).toEqual([
+      ['REFUNDS', '', 0, 1080],
+      ['SALES', 'food', 1000, 0],
+      ['SALES_TAX', '', 80, 0],
+    ]);
+    // Partly refunded, then cancelled: what was kept becomes a credit.
+    const part = { ...sold(qx, 780), refundedCents: 300 };
+    expect(rows([change('X', part, gone(780, 300))])).toEqual([
+      ['REFUNDS', '', 0, 300],
+      ['SALES', 'food', 1000, 0],
+      ['SALES_TAX', '', 80, 0],
+      ['CUSTOMER_CREDITS', '', 0, 780],
+    ]);
+  });
+
   it('posts an edit after payment as the difference, owed until paid', () => {
     const paid = quote([line(1000)], 80);
     const more = quote([line(1000), line(500)], 120);

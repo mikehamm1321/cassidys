@@ -535,6 +535,48 @@ describe.skipIf(!base)('atomic production routing', () => {
     expect(await tickets(s.id)).toEqual(beforeTickets);
     expect(await jobs(s.id)).toEqual(beforeJobs);
   });
+  it('books a card refund without touching the kitchen, whatever the routing is now (M6-T09)', async () => {
+    const refund = (s: OrderSnapshot) =>
+      change(
+        s,
+        [
+          {
+            type: 'OrderCardRefunded',
+            refundId: systemIdGen.next(),
+            paymentId: systemIdGen.next(),
+            amountCents: 100,
+            refundedCents: 100,
+            capturedCents: 100,
+          },
+        ],
+        { paymentStatus: 'REFUNDED' },
+      );
+    // Routing switched off since the order fired: the refund must still be recorded.
+    const off = await fire();
+    const ticketsBefore = await tickets(off.id),
+      jobsBefore = await jobs(off.id);
+    await db
+      .updateTable('routing_rules')
+      .set({ enabled: false })
+      .where('location_id', '=', loc)
+      .execute();
+    expect((await refund(off)).paymentStatus).toBe('REFUNDED');
+    expect(await tickets(off.id)).toEqual(ticketsBefore);
+    expect(await jobs(off.id)).toEqual(jobsBefore);
+    // Routing moved to another station: no "remove" and "remake" tickets for a refund.
+    await db.updateTable('routing_rules').set({ enabled: true }).execute();
+    const moved = await fire();
+    const movedTickets = await tickets(moved.id),
+      movedJobs = await jobs(moved.id);
+    await db
+      .updateTable('routing_rules')
+      .set({ enabled: false })
+      .where('station_id', '=', make)
+      .execute();
+    await refund(moved);
+    expect(await tickets(moved.id)).toEqual(movedTickets);
+    expect(await jobs(moved.id)).toEqual(movedJobs);
+  });
   it('does not print scheduled food again when the paper worker runs after retry authorization', async () => {
     let s = await draft();
     s = await change(s, [{ type: 'OrderSubmitted' }], {

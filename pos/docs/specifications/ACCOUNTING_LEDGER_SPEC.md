@@ -142,7 +142,10 @@ references, never a second pricing engine or current menu repricing. Processor
 fees and payouts need separate sourced entries; fees do not reduce driver tips.
 Pending/unknown provider operations are durable workflow reservations, not money
 postings. Confirmed refunds use compensating source-linked journals and allocation
-caps; they never delete or relabel captured history. Preserve actual provider
+caps; they never delete or relabel captured history. Built for card refunds (M6-T09):
+source `CARD_REFUNDED`, one journal per Stripe-confirmed refund (PROCESSOR_CLEARING
+−amount, ORDER_CLEARING +amount), capped by trigger at the payment's captured base
+(PAYMENTS_SPEC "Refund and void behavior"). Preserve actual provider
 effective time and ingestion time for late observations and close exceptions.
 
 Future daily drawer shifts count the existing asset; do not post OPENING_EQUITY

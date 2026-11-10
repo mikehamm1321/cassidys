@@ -39,6 +39,10 @@ export interface CheckoutRecoveryOptions {
   onError?: (error: unknown, attemptId: string | null) => void;
   /** Each attempt's state after a pass, for logs and tests. */
   onAdvanced?: (attemptId: string, state: string) => void;
+  /** Step states that wait on a person or a slow provider (default: checkout's). */
+  quietStates?: ReadonlySet<string>;
+  /** Step states that usually clear on their own soon (default: checkout's). */
+  transientStates?: ReadonlySet<string>;
 }
 
 /** States that change only when someone acts (or after reconciliation), not by polling. */
@@ -52,6 +56,8 @@ export class CheckoutRecoveryScheduler {
   private readonly transientMaxMs: number;
   private readonly pageSize: number;
   private readonly now: () => number;
+  private readonly quietStates: ReadonlySet<string>;
+  private readonly transientStates: ReadonlySet<string>;
   private cursor: string | undefined;
   private readonly quiet = new Map<string, { dueAt: number; delayMs: number }>();
   private running = false;
@@ -65,6 +71,8 @@ export class CheckoutRecoveryScheduler {
     this.transientMaxMs = options.transientMaxMs ?? 8_000;
     this.pageSize = options.pageSize ?? 100;
     this.now = options.now ?? Date.now;
+    this.quietStates = options.quietStates ?? QUIET_STATES;
+    this.transientStates = options.transientStates ?? TRANSIENT_STATES;
   }
 
   /** One pass over the next page of pending attempts that are due. Returns how many were advanced. */
@@ -90,9 +98,9 @@ export class CheckoutRecoveryScheduler {
         const step = await this.options.target.advance(id);
         advanced += 1;
         this.options.onAdvanced?.(id, step.state);
-        const cap = QUIET_STATES.has(step.state)
+        const cap = this.quietStates.has(step.state)
           ? this.maxBackoffMs
-          : TRANSIENT_STATES.has(step.state)
+          : this.transientStates.has(step.state)
             ? this.transientMaxMs
             : 0;
         if (cap > 0) {

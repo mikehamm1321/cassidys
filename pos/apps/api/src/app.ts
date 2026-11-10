@@ -34,6 +34,7 @@ import { driverShiftRoutes } from './routes/driver-shifts';
 import { dispatchRoutes } from './routes/dispatch';
 import { cashRoutes } from './routes/cash';
 import { cardRoutes } from './routes/card';
+import { cardRefundRoutes } from './routes/card-refunds';
 import { geocodingRoutes } from './routes/geocoding';
 import { orderHistoryRoutes } from './routes/order-history';
 import { reportRoutes } from './routes/reports';
@@ -335,6 +336,29 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       await recovery.stop();
     });
   }
+  // M6-T09: card refunds still open finish on their saved command and key. Stripe-pending
+  // refunds are polled on the slow path; a lost reply or an outage retries soon.
+  const refundRecovery =
+    cards === undefined || deps.payments?.recovery?.enabled === false
+      ? undefined
+      : new CheckoutRecoveryScheduler({
+          target: {
+            pending: (limit, after) => cards.refunds.pending(app.locationId, limit, after),
+            advance: (id) => cards.refunds.advance(app.locationId, id),
+          },
+          intervalMs: config.PAYMENT_RECOVERY_MS,
+          quietStates: new Set(['PENDING', 'CONFIGURATION_REQUIRED', 'EXCEPTION']),
+          transientStates: new Set(['UNKNOWN', 'WAITING']),
+          onError: (err, refundId) => {
+            app.log.error({ err, refundId }, 'card refund recovery');
+          },
+        });
+  app.decorate('refundRecovery', refundRecovery);
+  if (refundRecovery !== undefined) {
+    app.addHook('onClose', async () => {
+      await refundRecovery.stop();
+    });
+  }
 
   // BLUEPRINT §5.2 / ADR-0009: is the internet up? (cards, phone alerts, off-site backups).
   const internetUrl =
@@ -398,6 +422,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         })
         .then(() => outboxPump.start());
     void recovery?.start();
+    void refundRecovery?.start();
     done();
   });
 
@@ -502,6 +527,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(dispatchRoutes, { prefix: '/v1' });
   void app.register(cashRoutes, { prefix: '/v1' });
   void app.register(cardRoutes, { prefix: '/v1' });
+  void app.register(cardRefundRoutes, { prefix: '/v1' });
   void app.register(callerIdRoutes, { prefix: '/v1', simulator: config.NODE_ENV !== 'production' });
   void app.register(geocodingRoutes, { prefix: '/v1', provider: deps.geocoder });
   void app.register(deliveryRoutes, { prefix: '/v1', provider: deps.geocoder });
@@ -547,6 +573,8 @@ declare module 'fastify' {
     /** Card payments, or undefined when CARD_PAYMENTS is off or there is no database. */
     cards: CardPayments | undefined;
     checkoutRecovery: CheckoutRecoveryScheduler | undefined;
+    /** M6-T09: background completion of card refunds (same scheduler, its own set). */
+    refundRecovery: CheckoutRecoveryScheduler | undefined;
     /** Whether the shop's internet answers (BLUEPRINT §5.2). */
     internet: InternetMonitor;
   }

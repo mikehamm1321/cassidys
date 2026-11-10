@@ -1,5 +1,5 @@
 import { CashSettlementSchema, type CashCommand, type CashMovement } from '@cassidys/contracts';
-import { add, cents, subtract, ZERO } from '@cassidys/domain';
+import { add, cents, SETTLED_PAYMENT_STATUSES, subtract, ZERO } from '@cassidys/domain';
 import { projectDriverSettlement, type DriverSettlementEntry } from '@cassidys/payments';
 import type { Transaction } from 'kysely';
 import type { Database } from '../schema';
@@ -21,7 +21,8 @@ export async function hasUnpaidDeliveredOrders(
     .where('r.shift_id', '=', shiftId)
     .where('s.delivered_at', 'is not', null)
     .where('o.total_cents', '>', 0)
-    .where('o.payment_status', 'not in', ['PAID', 'COMPED'])
+    // Settled, as for completing an order: refunded orders were paid (M6-T09).
+    .where('o.payment_status', 'not in', [...SETTLED_PAYMENT_STATUSES])
     .executeTakeFirst());
 }
 

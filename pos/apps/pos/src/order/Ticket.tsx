@@ -30,6 +30,8 @@ export interface TicketProps {
   sendingWithCard?: boolean | undefined;
   /** Take a card payment on the reader; absent when the order cannot be paid by card now. */
   onPayCard?: (() => void) | undefined;
+  /** Refund a card payment (M6-T09); absent unless the order was paid and cards are on. */
+  onRefundCard?: (() => void) | undefined;
   onDone: () => void;
   onDiscard: () => void;
   onCancelOrder: () => void;
@@ -85,6 +87,7 @@ export function Ticket({
   onSendAndPay,
   sendingWithCard = false,
   onPayCard,
+  onRefundCard,
   onDone,
   onDiscard,
   onCancelOrder,
@@ -318,6 +321,7 @@ export function Ticket({
           onSend={onSend}
           onSendAndPay={onSendAndPay}
           onPayCard={onPayCard}
+          onRefundCard={onRefundCard}
           onDone={onDone}
           onDiscard={onDiscard}
           onCancelOrder={onCancelOrder}

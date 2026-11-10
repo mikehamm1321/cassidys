@@ -1,7 +1,22 @@
-import type { CardAttention, CardReaderStatus, CheckoutStatus } from '@cassidys/contracts';
+import type {
+  CardAttention,
+  CardReaderStatus,
+  CardRefundRequest,
+  CardRefundStatus,
+  CheckoutStatus,
+  OrderCardRefunds,
+} from '@cassidys/contracts';
 import { request } from './request';
 
-export type { CardAttention, CardReaderStatus, CheckoutStatus } from '@cassidys/contracts';
+export type {
+  CardAttention,
+  CardReaderStatus,
+  CardRefundRequest,
+  CardRefundStatus,
+  CheckoutStatus,
+  OrderCardRefunds,
+  RefundReason,
+} from '@cassidys/contracts';
 
 /**
  * Card checkout on the hub (M6-T05). The terminal names the order, the revision it saw
@@ -60,4 +75,28 @@ export function getCardReader(signal?: AbortSignal): Promise<CardReaderStatus> {
 /** Card payments that need a manager (M6-T10a; PAYMENT_REVIEW). Read-only. */
 export function getCardAttention(): Promise<CardAttention> {
   return request<CardAttention>('GET', '/v1/card-attention');
+}
+
+/**
+ * Card refunds (M6-T09). The terminal names the payment, the amount and why; the hub refunds
+ * through Stripe and books it once Stripe confirms. Each call is a new request key: a retry
+ * with a manager approval is a different request (the same refund id, the approval added).
+ */
+export function startCardRefund(body: CardRefundRequest): Promise<CardRefundStatus> {
+  return request<CardRefundStatus>('POST', '/v1/card-refunds', { idempotent: true, body });
+}
+
+export function getCardRefund(refundId: string): Promise<CardRefundStatus> {
+  return request<CardRefundStatus>('GET', `/v1/card-refunds/${encodeURIComponent(refundId)}`);
+}
+
+/** The order's card payments, what is left to refund on each, and its refunds. */
+export function orderCardRefunds(orderId: string): Promise<OrderCardRefunds> {
+  return request<OrderCardRefunds>('GET', `/v1/orders/${encodeURIComponent(orderId)}/card-refunds`);
+}
+
+/** Refunds still waiting on Stripe, and those that failed today (PAYMENT_REVIEW). */
+export async function getCardRefundAttention(): Promise<CardRefundStatus[]> {
+  return (await request<{ refunds: CardRefundStatus[] }>('GET', '/v1/card-refund-attention'))
+    .refunds;
 }

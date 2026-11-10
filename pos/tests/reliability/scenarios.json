@@ -156,9 +156,22 @@
     {
       "id": "S11",
       "scenario": "Refund after production started",
-      "status": "gated",
-      "gate": "Refunds are not built (G-01, H-PAY: M6-T07, M6-T09).",
-      "tests": []
+      "status": "covered",
+      "note": "Card refunds in the Stripe TEST sandbox (M6-T09). Cash refunds wait on Q-40.",
+      "tests": [
+        {
+          "file": "packages/database/test/production-routing.test.ts",
+          "name": "books a card refund without touching the kitchen, whatever the routing is now (M6-T09)"
+        },
+        {
+          "file": "packages/database/test/card-refunds.test.ts",
+          "name": "refunds part, then the rest: money written once each, nothing beyond the capture"
+        },
+        {
+          "file": "packages/database/test/card-refunds.test.ts",
+          "name": "survives a lost reply: the amount stays held, the same key finds the same refund"
+        }
+      ]
     },
     {
       "id": "S12",

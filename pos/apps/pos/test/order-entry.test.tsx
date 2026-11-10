@@ -1098,6 +1098,108 @@ describe('pay by card from the ticket (M6-T05b)', () => {
   });
 });
 
+describe('refund a card from the ticket (M6-T09)', () => {
+  const refunds = {
+    orderId: ORDER_ID,
+    payments: [
+      {
+        paymentId: '019a4b2c-0000-7000-8000-0000000000cc',
+        amountCents: 932,
+        tipCents: 0,
+        capturedAt: '2026-11-07T19:00:00.000Z',
+        refundedCents: 0,
+        heldCents: 0,
+        refundableCents: 932,
+        refundable: true,
+      },
+    ],
+    refunds: [],
+  };
+
+  it('offers Refund card on a paid order only, with card payments on', () => {
+    sentOrder();
+    orders.install();
+    const unpaid = renderEntry({ canPayByCard: true });
+    expect(screen.queryByRole('button', { name: 'Refund card' })).toBeNull();
+    unpaid.unmount();
+    orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
+    const off = renderEntry();
+    expect(screen.queryByRole('button', { name: 'Refund card' })).toBeNull();
+    off.unmount();
+    renderEntry({ canPayByCard: true });
+    expect(screen.getByRole('button', { name: 'Refund card' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pay by card' })).toBeNull();
+  });
+
+  it('opens the refund sheet from the ticket and reloads the order once refunded', async () => {
+    sentOrder();
+    orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
+    orders.install();
+    hub
+      .on('GET', `/v1/orders/${ORDER_ID}/card-refunds`, { status: 200, body: refunds })
+      .on('POST', '/v1/card-refunds', (call) => {
+        const body = call.body as { refundId: string; amountCents: number; reason: string };
+        orders.snapshot = { ...orders.snapshot, paymentStatus: 'REFUNDED' };
+        return {
+          status: 201,
+          body: {
+            refundId: body.refundId,
+            orderId: ORDER_ID,
+            displayNumber: 5,
+            paymentId: refunds.payments[0]?.paymentId,
+            amountCents: body.amountCents,
+            reason: body.reason,
+            note: null,
+            state: 'SUCCEEDED',
+            failure: null,
+            needsReview: false,
+            moneyReturned: true,
+            requestedBy: { employeeId: '019a4b2c-0000-7000-8000-0000000000d1', name: 'Owner' },
+            approvedBy: { employeeId: '019a4b2c-0000-7000-8000-0000000000d1', name: 'Owner' },
+            requestedAt: '2026-11-07T19:05:00.000Z',
+            resolvedAt: '2026-11-07T19:05:01.000Z',
+          },
+        };
+      });
+    const view = renderEntry({ canPayByCard: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Refund card' }));
+    const sheet = await screen.findByRole('dialog', { name: /Refund card · order #5/ });
+    await within(sheet).findByText(/\$9\.32 left/);
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Customer complaint' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Refund $9.32' }));
+    expect(await within(sheet).findByText('Refunded $9.32 to the card.')).toBeTruthy();
+    await waitFor(() => {
+      expect(view.onOrderChanged).toHaveBeenCalled();
+    });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Refund card' })).toBeNull();
+    });
+  });
+
+  it('after cancelling a card-paid order, offers its refund; closing it leaves the order', async () => {
+    sentOrder();
+    orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
+    orders.install();
+    hub.on('GET', `/v1/orders/${ORDER_ID}/card-refunds`, { status: 200, body: refunds });
+    const { onDiscarded } = renderEntry({ canPayByCard: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel order' }));
+    const reasons = await screen.findByRole('dialog', { name: /Cancel order #5/ });
+    fireEvent.click(within(reasons).getByRole('button', { name: 'Duplicate order' }));
+    fireEvent.click(within(reasons).getByRole('button', { name: 'Cancel order' }));
+    const sheet = await screen.findByRole('dialog', { name: /Refund card · order #5/ });
+    await within(sheet).findByText(/\$9\.32 left/);
+    expect(
+      within(sheet).getByRole('radio', { name: 'Order cancelled' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(onDiscarded).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Not now' }));
+    await waitFor(() => {
+      expect(onDiscarded).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
 describe('AI phone order caller card (M7-T05)', () => {
   const AI_REQUEST = `/v1/orders/${ORDER_ID}/ai-request`;
   const access = { employeeId: 'owner', deviceId: 'terminal', canEdit: true };

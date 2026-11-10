@@ -1,9 +1,10 @@
 import type { CardReaderStatus, ProviderBinding } from '@cassidys/contracts';
-import { PaymentCheckoutGateway, type Db } from '@cassidys/database';
+import { CardRefundGateway, PaymentCheckoutGateway, type Db } from '@cassidys/database';
 import type { Clock, IdGen } from '@cassidys/domain';
 import {
   StripeSandboxTransport,
   STRIPE_OPERATION_VERSION,
+  STRIPE_REFUND_VERSION,
   type PaymentOperationTransport,
 } from '@cassidys/payments';
 import type { AppConfig } from '../config';
@@ -23,6 +24,8 @@ export interface CardPayments {
   binding: ProviderBinding;
   adapterVersion: string;
   gateway: PaymentCheckoutGateway;
+  /** M6-T09: refunds of payments captured on this hub's own Stripe account. */
+  refunds: CardRefundGateway;
   /**
    * The configured reader for the header light, asked at most once per
    * READER_STATUS_TTL_MS however many terminals poll (failures too: UNKNOWN).
@@ -84,6 +87,18 @@ export function cardPayments(
     if (adapterVersion !== undefined && adapterVersion !== STRIPE_OPERATION_VERSION) return null;
     return { adapterVersion: STRIPE_OPERATION_VERSION, transport: shared() };
   });
+  // A refund needs only the payment's account: the reader or Terminal location it was taken
+  // on may have changed since. Another account, or another refund version, is not ours.
+  const refunds = new CardRefundGateway(db, clock, ids, (saved, adapterVersion) => {
+    if (
+      saved.provider !== binding.provider ||
+      saved.environment !== binding.environment ||
+      saved.accountId !== binding.accountId
+    )
+      return null;
+    if (adapterVersion !== undefined && adapterVersion !== STRIPE_REFUND_VERSION) return null;
+    return { adapterVersion: STRIPE_REFUND_VERSION, transport: shared() };
+  });
   let cached: { at: number; status: CardReaderStatus } | undefined;
   let inFlight: Promise<CardReaderStatus> | undefined;
   const readerStatus = (): Promise<CardReaderStatus> => {
@@ -117,5 +132,5 @@ export function cardPayments(
     });
     return inFlight;
   };
-  return { binding, adapterVersion: STRIPE_OPERATION_VERSION, gateway, readerStatus };
+  return { binding, adapterVersion: STRIPE_OPERATION_VERSION, gateway, refunds, readerStatus };
 }

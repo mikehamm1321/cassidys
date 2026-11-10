@@ -4,7 +4,7 @@ import type { Fulfillment, FulfillmentStatus, PaymentStatus } from '@cassidys/co
  * Fulfillment state machine (BLUEPRINT §8.3), as a table (M3-T03).
  *
  *   DRAFT ─submit─► ACCEPTED ─fire─► IN_PRODUCTION ─bump─► READY ─► PICKED_UP / SERVED / OUT_FOR_DELIVERY ─► DELIVERED ─► COMPLETED
- *   cancel from DRAFT…READY; COMPLETED needs payment PAID or COMPED (§8.3).
+ *   cancel from DRAFT…READY; COMPLETED needs payment settled: PAID, COMPED or refunded (§8.3).
  *
  * Payment is a separate machine (§8.4) derived from payments; this table only
  * reads it. Scheduled orders stay ACCEPTED until the worker fires them (M4-T10).
@@ -64,8 +64,17 @@ export const EDITABLE_STATUSES: readonly FulfillmentStatus[] = [
 /** Statuses in which the kitchen already has the order: voiding a line needs ORDER_VOID_SENT (Q-07). */
 export const SENT_STATUSES: readonly FulfillmentStatus[] = ['IN_PRODUCTION', 'READY'];
 
-/** Payment states that let an order complete (§8.3; HOUSE_ACCOUNT handling comes with M6). */
-export const SETTLED_PAYMENT_STATUSES: readonly PaymentStatus[] = ['PAID', 'COMPED'];
+/**
+ * Payment states that let an order complete (§8.3; HOUSE_ACCOUNT handling comes with M6).
+ * A refunded order was paid and a manager gave money back (M6-T09): nothing is owed, so it
+ * can close like any paid order.
+ */
+export const SETTLED_PAYMENT_STATUSES: readonly PaymentStatus[] = [
+  'PAID',
+  'COMPED',
+  'PARTIALLY_REFUNDED',
+  'REFUNDED',
+];
 
 export type LifecycleRefusal = 'ILLEGAL_TRANSITION' | 'WRONG_FULFILLMENT_TYPE' | 'PAYMENT_REQUIRED';
 

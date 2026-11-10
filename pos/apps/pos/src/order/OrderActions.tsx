@@ -10,6 +10,8 @@ export interface OrderActionsProps {
   onSend: () => void;
   onSendAndPay?: (() => void) | undefined;
   onPayCard?: (() => void) | undefined;
+  /** Give card money back (M6-T09); absent unless the order was paid and cards are on. */
+  onRefundCard?: (() => void) | undefined;
   onDone: () => void;
   onDiscard: () => void;
   onCancelOrder: () => void;
@@ -31,6 +33,7 @@ export function OrderActions({
   onSend,
   onSendAndPay,
   onPayCard,
+  onRefundCard,
   onDone,
   onDiscard,
   onCancelOrder,
@@ -54,6 +57,17 @@ export function OrderActions({
               onClick={onPayCard}
             >
               Pay by card
+            </Button>
+          )}
+          {onRefundCard && (
+            <Button
+              size="lg"
+              variant="secondary"
+              className="pos-ticket-wide"
+              disabled={busy}
+              onClick={onRefundCard}
+            >
+              Refund card
             </Button>
           )}
           <Button

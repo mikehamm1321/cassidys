@@ -105,12 +105,7 @@ describe('fulfillment state machine (M3-T03, BLUEPRINT §8.3)', () => {
       ok: false,
       code: 'WRONG_FULFILLMENT_TYPE',
     });
-    for (const paymentStatus of [
-      'UNPAID',
-      'PARTIALLY_PAID',
-      'REFUNDED',
-      'DISPUTED',
-    ] as PaymentStatus[]) {
+    for (const paymentStatus of ['UNPAID', 'PARTIALLY_PAID', 'DISPUTED'] as PaymentStatus[]) {
       expect(
         nextStatus('OrderCompleted', 'PICKED_UP', { fulfillmentType: 'PICKUP', paymentStatus }),
       ).toMatchObject({
@@ -118,15 +113,14 @@ describe('fulfillment state machine (M3-T03, BLUEPRINT §8.3)', () => {
         code: 'PAYMENT_REQUIRED',
       });
     }
-    expect(
-      nextStatus('OrderCompleted', 'PICKED_UP', {
-        fulfillmentType: 'PICKUP',
-        paymentStatus: 'COMPED',
-      }),
-    ).toEqual({
-      ok: true,
-      to: 'COMPLETED',
-    });
+    // M6-T09: paid and then refunded by a manager is settled too (nothing is owed).
+    for (const paymentStatus of ['COMPED', 'PARTIALLY_REFUNDED', 'REFUNDED'] as PaymentStatus[])
+      expect(
+        nextStatus('OrderCompleted', 'PICKED_UP', { fulfillmentType: 'PICKUP', paymentStatus }),
+      ).toEqual({
+        ok: true,
+        to: 'COMPLETED',
+      });
     // Terminal states accept nothing.
     for (const from of ['COMPLETED', 'CANCELLED'] as const) {
       for (const event of EVENTS) {

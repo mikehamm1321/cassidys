@@ -90,16 +90,20 @@ export class JournalExportStore {
         environment: 'TEST' | 'LIVE' | null;
       }>`
         SELECT j.id AS "transactionId", j.source_type AS source, a.kind, p.delta_cents AS cents,
-               pay.order_id AS "orderId", pay.provider_environment AS environment
+               COALESCE(pay.order_id, r.order_id) AS "orderId",
+               COALESCE(pay.provider_environment, rp.provider_environment) AS environment
         FROM journal_transactions j
         JOIN journal_postings p ON p.transaction_id = j.id
         JOIN money_accounts a ON a.id = p.account_id
         LEFT JOIN payments pay ON pay.journal_id = j.id
+        LEFT JOIN card_refunds r ON r.journal_id = j.id
+        LEFT JOIN payments rp ON rp.id = r.payment_id
         WHERE j.location_id = ${locationId} AND j.business_date = ${date}::date
         ORDER BY j.id, p.position`.execute(this.db)
     ).rows;
     const money: MoneyPosting[] = [];
     const paidToday = new Map<string, number>();
+    const refundedToday = new Map<string, number>();
     for (const p of postings) {
       const account = LEDGER_ACCOUNT[p.kind];
       if (account === undefined)
@@ -110,7 +114,10 @@ export class JournalExportStore {
             `Ledger entry ${p.transactionId} moves order money but belongs to no payment`,
           );
         // Clearing is credited when an order is paid: the amount paid is minus the delta.
+        // A card refund debits it (M6-T09): what the shop keeps goes down by the refund.
         paidToday.set(p.orderId, (paidToday.get(p.orderId) ?? 0) - p.cents);
+        if (p.source === 'CARD_REFUNDED')
+          refundedToday.set(p.orderId, (refundedToday.get(p.orderId) ?? 0) + p.cents);
         continue;
       }
       money.push({
@@ -139,12 +146,17 @@ export class JournalExportStore {
       this.paidBefore(locationId, ids, date),
     ]);
     const orders: OrderChange[] = ids.map((id) => {
-      const paid = paidBefore.get(id) ?? 0;
+      const paid = paidBefore.paid.get(id) ?? 0;
       const today = paidToday.get(id) ?? 0;
+      const refunded = paidBefore.refunded.get(id) ?? 0;
       return {
         id,
-        before: { ...(before.get(id) ?? NOTHING), paidCents: paid },
-        after: { ...(after.get(id) ?? NOTHING), paidCents: paid + today },
+        before: { ...(before.get(id) ?? NOTHING), paidCents: paid, refundedCents: refunded },
+        after: {
+          ...(after.get(id) ?? NOTHING),
+          paidCents: paid + today,
+          refundedCents: refunded + (refundedToday.get(id) ?? 0),
+        },
       };
     });
     return dailyJournal(date, orders, money);
@@ -174,25 +186,37 @@ export class JournalExportStore {
     );
   }
 
-  /** Order amounts paid on business dates before `date`, from the ledger. */
+  /**
+   * Order amounts kept (paid minus card refunds) and refunded, on business dates before
+   * `date`, from the ledger.
+   */
   private async paidBefore(
     locationId: string,
     ids: readonly string[],
     date: string,
-  ): Promise<Map<string, number>> {
-    if (ids.length === 0) return new Map();
+  ): Promise<{ paid: Map<string, number>; refunded: Map<string, number> }> {
+    if (ids.length === 0) return { paid: new Map(), refunded: new Map() };
     const rows = (
-      await sql<{ id: string; paid: string }>`
-        SELECT pay.order_id AS id, -sum(p.delta_cents) AS paid
-        FROM payments pay
-        JOIN journal_transactions j ON j.id = pay.journal_id
+      await sql<{ id: string; paid: string; refunded: string }>`
+        SELECT src.order_id AS id, -sum(p.delta_cents) AS paid,
+               COALESCE(sum(p.delta_cents) FILTER (WHERE src.refund), 0) AS refunded
+        FROM (
+          SELECT order_id, journal_id, false AS refund FROM payments
+            WHERE location_id = ${locationId} AND order_id IN (${sql.join(ids)})
+          UNION ALL
+          SELECT order_id, journal_id, true AS refund FROM card_refunds
+            WHERE location_id = ${locationId} AND order_id IN (${sql.join(ids)}) AND journal_id IS NOT NULL
+        ) src
+        JOIN journal_transactions j ON j.id = src.journal_id
         JOIN journal_postings p ON p.transaction_id = j.id
         JOIN money_accounts a ON a.id = p.account_id AND a.kind = 'ORDER_CLEARING'
-        WHERE pay.location_id = ${locationId} AND pay.order_id IN (${sql.join(ids)})
-          AND j.business_date < ${date}::date
-        GROUP BY pay.order_id`.execute(this.db)
+        WHERE j.business_date < ${date}::date
+        GROUP BY src.order_id`.execute(this.db)
     ).rows;
-    return new Map(rows.map((r) => [r.id, Number(r.paid)]));
+    return {
+      paid: new Map(rows.map((r) => [r.id, Number(r.paid)])),
+      refunded: new Map(rows.map((r) => [r.id, Number(r.refunded)])),
+    };
   }
 
   /** Each tax category's name on the newest menu that has it (stable across days). */

@@ -68,7 +68,8 @@ then modifiers, each by name.
 
 ## Not covered yet
 
-- Refunds (M6-T09, H-PAY): a refunded order still counts here, as in the sales reports.
+- Refunds (M6-T09): a refunded order still counts here, as in the sales reports (the food
+  was made); the money side is in the daily journal.
 - Comps and staff meals have no separate row; they appear as sold items (a fully comped
   order with $0 net). Food thrown out for other reasons (dropped, burnt) is not recorded
   in the POS: ProfitPlus counts it.

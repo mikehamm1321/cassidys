@@ -106,6 +106,20 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
       paymentStatus: event.capturedCents === event.totalCents ? 'PAID' : 'PARTIALLY_PAID',
     };
   }
+  if (event.type === 'OrderCardRefunded') {
+    // M6-T09: money already captured goes back, in any fulfillment state (a cancelled or
+    // completed order is where most refunds land). Never on an order with a balance open.
+    if (
+      state.fulfillmentStatus === 'DRAFT' ||
+      !['PAID', 'PARTIALLY_REFUNDED'].includes(state.paymentStatus)
+    )
+      throw new OrderEventError('ORDER_CLOSED', 'This order has no captured payment to refund');
+    return {
+      ...state,
+      paymentStatus:
+        event.refundedCents === event.capturedCents ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
+    };
+  }
   if (event.type === 'OrderDrafted') {
     throw new OrderEventError('ALREADY_DRAFTED', 'This order has already been drafted');
   }

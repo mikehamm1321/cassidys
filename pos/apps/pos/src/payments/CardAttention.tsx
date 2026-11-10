@@ -5,7 +5,13 @@ import {
   CARD_ATTENTION_WAIT_MS,
   type CardAttentionItem,
 } from '@cassidys/contracts';
-import { describeError, getCardAttention, type CardAttention as Attention } from '../api';
+import {
+  describeError,
+  getCardAttention,
+  getCardRefundAttention,
+  type CardAttention as Attention,
+  type CardRefundStatus,
+} from '../api';
 import { money } from '../order/menuView';
 
 const WAIT_MINUTES = Math.round(CARD_ATTENTION_WAIT_MS / 60_000);
@@ -60,12 +66,49 @@ const PHASE: Readonly<Record<CardAttentionItem['status']['phase'], string>> = {
 const time = (iso: string) =>
   new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
+/** A card refund still open or failed today (M6-T09), in a manager's words. */
+function refundText(refund: CardRefundStatus): { title: string; help: string } {
+  if (refund.moneyReturned && refund.state !== 'SUCCEEDED')
+    return {
+      title: 'Refund made, not recorded',
+      help: 'Stripe already returned this money to the card, but the hub could not record it. Never refund it again. Tell the owner: the books still need it (the hub log has the reason).',
+    };
+  if (refund.needsReview && refund.state !== 'FAILED')
+    return {
+      title: 'Refund needs a manager',
+      help: 'The hub could not settle this refund by itself. Do not refund it again and do not give cash: find it in the Stripe Dashboard (Payments, the order’s payment, Refunds).',
+    };
+  switch (refund.state) {
+    case 'REQUESTED':
+      return {
+        title: 'Refund sending',
+        help: 'The hub is sending this refund to Stripe and keeps retrying with the same request; it cannot be sent twice.',
+      };
+    case 'PENDING':
+      return {
+        title: 'Refund processing',
+        help: 'Stripe has the refund and has not finished it. The hub checks it until it does.',
+      };
+    default:
+      return {
+        title: 'Refund failed',
+        help:
+          refund.failure === 'REFUSED'
+            ? 'Stripe refused it (already refunded, disputed or more than is left). Nothing was refunded; check the payment in the Stripe Dashboard.'
+            : refund.failure === 'NOT_CREATED'
+              ? 'It never reached Stripe. Nothing was refunded; it can be asked for again on the order.'
+              : 'Stripe reported it failed. Nothing was refunded; check the payment in the Stripe Dashboard.',
+      };
+  }
+}
+
 /**
  * Card payments open or needing a manager (M6-T10a). Read-only: it explains each
  * listed payment and where to act; it never changes a payment. Refreshes every 10 s.
  */
 export function CardAttention({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<Attention | null>(null);
+  const [refunds, setRefunds] = useState<CardRefundStatus[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [manual, setManual] = useState(false);
   const pending = useRef(false);
@@ -76,7 +119,13 @@ export function CardAttention({ onBack }: { onBack: () => void }) {
     // Only a refresh the manager asked for shows a spinner (no flicker every 10 s).
     if (byHand) setManual(true);
     try {
-      setData(await getCardAttention());
+      // Refunds are their own read: one failing never hides the card payments.
+      const [payments, open] = await Promise.all([
+        getCardAttention(),
+        getCardRefundAttention().catch(() => null),
+      ]);
+      setData(payments);
+      if (open !== null) setRefunds(open);
       setError(null);
     } catch (cause) {
       setError(describeError(cause));
@@ -127,10 +176,40 @@ export function CardAttention({ onBack }: { onBack: () => void }) {
             : `${String(data.unreadable)} card payments could not be read; the hub log has the details.`}
         </p>
       )}
-      {data !== null && data.items.length === 0 && (
+      {data !== null && data.items.length === 0 && refunds.length === 0 && (
         <p className="pos-muted" role="status">
-          No card payments are open or need attention.
+          No card payments or refunds are open or need attention.
         </p>
+      )}
+      {refunds.length > 0 && (
+        <ul className="pos-card-attention-list" aria-label="Card refunds open or failed today">
+          {refunds.map((refund) => {
+            const text = refundText(refund);
+            return (
+              <li
+                key={refund.refundId}
+                className={`pos-card-attention-item pos-card-attention-${
+                  refund.needsReview || refund.state === 'FAILED' ? 'exception' : 'waiting_long'
+                }`}
+              >
+                <h2>
+                  {text.title} ·{' '}
+                  {refund.displayNumber === null
+                    ? 'the order'
+                    : `order #${String(refund.displayNumber)}`}{' '}
+                  · {money(refund.amountCents)}
+                </h2>
+                <p>
+                  Asked {time(refund.requestedAt)} by {refund.requestedBy.name}
+                  {refund.approvedBy.employeeId !== refund.requestedBy.employeeId
+                    ? `, approved by ${refund.approvedBy.name}`
+                    : ''}
+                </p>
+                <p>{text.help}</p>
+              </li>
+            );
+          })}
+        </ul>
       )}
       {data !== null && data.items.length > 0 && (
         <ul

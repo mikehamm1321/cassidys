@@ -5,6 +5,7 @@ import type {
   MenuItem,
   OrderEditEvent,
   Permission,
+  RefundReason,
 } from '@cassidys/contracts';
 import { OrderEventError } from '@cassidys/domain';
 import { Button, PagedGrid, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
@@ -19,6 +20,7 @@ import { OptionsSheet } from './OptionsSheet';
 import { ItemOptionsPanel } from './ItemOptionsPanel';
 import { approvalChallenge, OverrideSheet, overridable } from './OverrideSheet';
 import { ReasonSheet } from './ReasonSheet';
+import { RefundSheet } from './RefundSheet';
 import { Ticket } from './Ticket';
 import { OrderActions } from './OrderActions';
 import { CardPaymentSheet } from './CardPaymentSheet';
@@ -100,6 +102,12 @@ type SheetState =
       /** The internet is down: follow an open payment, never start one (ADR-0009). */
       offline?: boolean;
     }
+  | {
+      kind: 'refund';
+      reason?: RefundReason;
+      /** Opened right after cancelling a card-paid order: closing it leaves the order. */
+      afterCancel?: boolean;
+    }
   | null;
 
 /**
@@ -117,6 +125,20 @@ function payable(order: LocalOrder): boolean {
     snapshot.fulfillmentStatus !== 'COMPLETED' &&
     snapshot.fulfillmentStatus !== 'CANCELLED' &&
     (snapshot.paymentStatus === 'UNPAID' || snapshot.paymentStatus === 'PARTIALLY_PAID')
+  );
+}
+
+/**
+ * A card refund (M6-T09) is offered on an order the hub has as paid (whatever its
+ * fulfillment: cancelled and completed orders are where most refunds land). The refund
+ * sheet itself shows whether a card payment is there and how much is left.
+ */
+function refundable(order: LocalOrder): boolean {
+  const snapshot = order.snapshot;
+  return (
+    snapshot !== undefined &&
+    snapshot.fulfillmentStatus !== 'DRAFT' &&
+    (snapshot.paymentStatus === 'PAID' || snapshot.paymentStatus === 'PARTIALLY_REFUNDED')
   );
 }
 
@@ -489,6 +511,12 @@ export function OrderEntryScreen({
     setBusy(true);
     try {
       await client.discard(order, reason, overrideId);
+      // Cancelled with money taken: offer the card refund before leaving the order.
+      if (sent && canPayByCard && refundable(order)) {
+        setBusy(false);
+        setSheet({ kind: 'refund', reason: 'ORDER_CANCELLED', afterCancel: true });
+        return;
+      }
       onDiscarded();
     } catch (error) {
       setBusy(false);
@@ -837,6 +865,13 @@ export function OrderEntryScreen({
               }
             : undefined
         }
+        onRefundCard={
+          canPayByCard && refundable(order)
+            ? () => {
+                setSheet({ kind: 'refund' });
+              }
+            : undefined
+        }
         onDone={onDone}
         onDiscard={askDiscard}
         onCancelOrder={() => {
@@ -898,6 +933,13 @@ export function OrderEntryScreen({
               canPayByCard && payable(order)
                 ? () => {
                     startCard();
+                  }
+                : undefined
+            }
+            onRefundCard={
+              canPayByCard && refundable(order)
+                ? () => {
+                    setSheet({ kind: 'refund' });
                   }
                 : undefined
             }
@@ -1111,6 +1153,25 @@ export function OrderEntryScreen({
               return;
             }
             // The payment may have finished while the sheet was closing: show the hub's order.
+            void client.reload(order).then(onOrderChanged, () => undefined);
+          }}
+        />
+      )}
+      {sheet?.kind === 'refund' && (
+        <RefundSheet
+          orderId={order.id}
+          displayNumber={order.snapshot?.displayNumber ?? null}
+          initialReason={sheet.reason}
+          onRefunded={() => {
+            if (sheet.afterCancel !== true)
+              void client.reload(order).then(onOrderChanged, () => undefined);
+          }}
+          onClose={() => {
+            setSheet(null);
+            if (sheet.afterCancel === true) {
+              onDiscarded();
+              return;
+            }
             void client.reload(order).then(onOrderChanged, () => undefined);
           }}
         />

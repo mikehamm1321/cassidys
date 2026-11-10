@@ -36,9 +36,45 @@ Press the **Reader** light: **Card payments** lists what needs a person.
 The hub keeps checking unsettled payments in the background with the same request, so it
 finishes each one once; it never presents a card again or cancels one by itself.
 
+## Refunds (M6-T09)
+
+Open the order (Orders, F9) and press **Refund card**; after cancelling a card-paid order the
+refund screen opens by itself. Pick the card payment, **All** or **Part of it**, and the reason
+(Other needs a note). A cashier needs a manager's PIN, which approves that one refund only. The
+money goes back to the same card (the customer sees it in a few days); the card reader is not
+needed. Card tips are not refunded here yet; cash refunds come with the cash drawer (Q-40).
+
+| The refund screen says | Do |
+|---|---|
+| "Refunded $X to the card." | Done. The ticket says refunded or partly refunded. |
+| "Sending the … refund to the card company." / "The card company is processing …" | Nothing: the hub finishes it by itself. **Do not give cash and do not refund again.** |
+| "The card company refused this refund. Nothing was refunded." | A manager looks the payment up in the Stripe Dashboard (already refunded there, or disputed). |
+| "The refund never reached the card company … you can try again." | Try again. |
+| "The hub could not settle this refund by itself …" | Get a manager. |
+| "Cannot reach the hub. This refund may have gone through … Checking…" | Wait: the screen finds out by itself. **Do not give cash and do not refund again.** Closing the screen is safe; reopening the order shows the refund if it was made. |
+| "The hub has no record of this refund, so nothing was refunded." | **Try again** sends the same refund; it cannot go through twice. |
+| "The card company returned $X to the card, but the hub has not recorded it yet." | The customer has the money. Do not refund again; tell a manager. |
+
+The amount being refunded is held: nobody can refund the same money twice, even from two
+terminals at once. A refund is recorded in the books only once the card company confirms it.
+
+In **Card payments**, a manager also sees refunds still on their way and those that failed today:
+
+- **Refund sending / processing:** the hub is finishing it with the same request; it cannot go
+  through twice. Nothing to do.
+- **Refund needs a manager:** the hub could not settle it by itself (it could not reach the card
+  company for a day). Find it in the Stripe Dashboard (Payments, the order's payment, Refunds)
+  before doing anything; never refund it again from the POS while it shows here.
+- **Refund made, not recorded:** the card company returned the money, but the hub could not
+  write it into the books. The customer is fine. Never refund it again; tell the owner (the
+  hub keeps trying, and its log has the reason).
+- **Refund failed:** nothing was refunded; the text says why.
+
 ## Known gaps (not built yet)
 
 - Buttons to resolve an exception or release the reader from the POS (M6-T10b).
-- **Refunds and voids** (M6-T09): do them at the card company's dashboard for now, and note them
-  for the books (reports do not subtract them yet).
+- Refunds of card tips (Q-10/Q-39) and of cash (Q-40); payments taken outside the POS are refunded
+  in the Stripe Dashboard.
+- A refund that succeeds and later fails at the card company (rare) is not watched after it
+  succeeds: the daily reconciliation (M6-T12) is where it will show.
 - Disputes show as a "disputed" label only. Split payments and tips on cards (M6-T07, M6-T08).

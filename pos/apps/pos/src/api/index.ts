@@ -50,8 +50,20 @@ export {
   getCardAttention,
   getCardCheckout,
   getCardReader,
+  getCardRefund,
+  getCardRefundAttention,
   orderCardCheckouts,
+  orderCardRefunds,
   retryCardCheckout,
   startCardCheckout,
+  startCardRefund,
 } from './cards';
-export type { CardAttention, CardReaderStatus, CheckoutStatus } from './cards';
+export type {
+  CardAttention,
+  CardReaderStatus,
+  CardRefundRequest,
+  CardRefundStatus,
+  CheckoutStatus,
+  OrderCardRefunds,
+  RefundReason,
+} from './cards';

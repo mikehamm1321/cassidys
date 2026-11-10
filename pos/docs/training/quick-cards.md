@@ -73,6 +73,9 @@ without a tap.
   paper, then **It printed**, **Reprint with reason** or **Not needed** (printer-failure.md).
 - **Card problems**: tap the Reader light → **Card payments** lists what needs you
   (card-payment-exceptions.md).
+- **Refund a card**: open the order → **Refund card** → the payment, All or Part of it, the
+  reason → **Refund**. Your PIN approves a cashier's refund. "Sending" or "processing" finishes
+  by itself: do not give cash and do not refund again.
 - **Drivers**: POS → Drivers: starting bank, cash hand-in, card tips, settlement.
 - **Admin** (`https://<hub>/admin/`): menu (86 an item, prices), Reports, Time clock,
   Customers (download or erase a customer's data on request).

@@ -265,7 +265,8 @@ export function MyRun({ session }: { session: Session }) {
                     <>
                       <p>{order.customer?.name ?? 'Delivery customer'}</p>
                       <p>
-                        {money(order.totalCents)} · {order.paymentStatus.toLowerCase()}
+                        {money(order.totalCents)} ·{' '}
+                        {order.paymentStatus.toLowerCase().replaceAll('_', ' ')}
                       </p>
                       {order.promisedAt && (
                         <p>Promised {new Date(order.promisedAt).toLocaleString()}</p>

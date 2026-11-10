@@ -4,6 +4,8 @@ import {
   type PaymentOperationCommand,
   type PaymentOperationResult,
   type ProviderBinding,
+  type RefundCommand,
+  type RefundResult,
 } from '@cassidys/contracts';
 import type { Clock } from '@cassidys/domain';
 import {
@@ -18,6 +20,14 @@ import {
   type StripeCheckoutContext,
 } from './stripe-boundary';
 import type { CheckoutRequest, ReaderHealth } from './provider';
+import {
+  decodeStripeRefund,
+  isOwnRefund,
+  originalCheckout,
+  refusedRefund,
+  savedRefund,
+  stripeRefundParams,
+} from './stripe-refunds';
 export const STRIPE_OPERATION_VERSION = 'stripe-terminal/2026-10-28.endive/v1';
 interface Validity {
   sentAt: string;
@@ -258,6 +268,73 @@ export class StripeSandboxTransport {
         action: reader.waiting ? 'WAITING' : 'IDLE',
         failure: reader.declined ? 'DECLINED' : null,
       };
+    } catch (error) {
+      throw stripeFailure(error);
+    }
+  }
+  /** The original checkout's PaymentIntent, decoded as strictly as at capture time. */
+  private refundContext(command: RefundCommand): StripeCheckoutContext {
+    return {
+      request: originalCheckout(command),
+      reference: command.paymentRef,
+      accountId: this.binding.accountId,
+      terminalLocationId: command.intent.binding.terminalLocationId,
+    };
+  }
+  /**
+   * M6-T09: refund this hub's own captured PaymentIntent. The PaymentIntent is read first
+   * and must decode as the original checkout, captured; only then, inside the lease, one
+   * refund under the saved idempotency key. The reader is not involved: Stripe returns the
+   * money to the card. Any reply that does not prove an outcome throws.
+   */
+  async refund(raw: unknown, validity: Validity): Promise<RefundResult> {
+    try {
+      const command = savedRefund(raw, this.binding.accountId);
+      this.checkLease(validity);
+      const intent = decodeStripeIntent(
+        await this.client.paymentIntents.retrieve(command.paymentRef),
+        this.refundContext(command),
+      );
+      if (intent.state !== 'CAPTURED') throw new StripeBoundaryError('OUTCOME_UNKNOWN');
+      this.checkLease(validity);
+      let created: unknown;
+      try {
+        created = await this.client.refunds.create(stripeRefundParams(command), {
+          idempotencyKey: command.key,
+        });
+      } catch (error) {
+        const refused = refusedRefund(error, command);
+        if (refused !== null) return refused;
+        throw error;
+      }
+      return decodeStripeRefund(created, command);
+    } catch (error) {
+      throw stripeFailure(error);
+    }
+  }
+  /**
+   * Read-only: the refund by its Stripe id, or (no receipt yet) a search of the payment's
+   * refunds for this refund's id. ABSENT only when the whole list was read.
+   */
+  async observeRefund(raw: unknown, reference: string | null): Promise<RefundResult> {
+    try {
+      const command = savedRefund(raw, this.binding.accountId);
+      if (reference !== null) {
+        if (!/^re_[A-Za-z0-9]+$/.test(reference)) throw new StripeBoundaryError('INVALID_INPUT');
+        const found = decodeStripeRefund(await this.client.refunds.retrieve(reference), command);
+        if (found.kind !== 'REFUND' || found.reference !== reference)
+          throw new StripeBoundaryError('RESPONSE_MISMATCH');
+        return found;
+      }
+      const page = await this.client.refunds.list({
+        payment_intent: command.paymentRef,
+        limit: 100,
+      });
+      const own = page.data.filter((refund) => isOwnRefund(refund, command));
+      if (own.length > 1) throw new StripeBoundaryError('RESPONSE_MISMATCH');
+      if (own[0] !== undefined) return decodeStripeRefund(own[0], command);
+      if (page.has_more) throw new StripeBoundaryError('OUTCOME_UNKNOWN');
+      return { kind: 'ABSENT', paymentRef: command.paymentRef };
     } catch (error) {
       throw stripeFailure(error);
     }

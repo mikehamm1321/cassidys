@@ -199,6 +199,35 @@ Mostly **L** + owner (live operations). W: training material drafts (`docs/train
   at a milestone close, or when a new kind of waste appears; a lesson that repeats goes into
   the list above or into a tool, not only into a review.
 
+## 6c. Parallel map for what is left (lead handover review, 2026-11-10)
+
+After the scope review (BLUEPRINT §17) the path to go-live is short and mostly payment
+code, so it stays mostly serial. Quality and function come first: a helper is used where
+its result is independent and cheap to check, never to save tokens on money code.
+
+| Work | Who | Why |
+|---|---|---|
+| M6-T10b stuck-payment tools, M6-T07 split payments, later T08 tips, T06/T11 counter cash and drawers | **L**, test first | Contracts, migrations, ledger and Stripe in one change; the sandbox reader and the dev hub are exclusive |
+| Review of every payment, auth or order-state diff | **R**, strong model, a fresh reviewer per task with a one-page brief (files, spec, the questions) | Found blockers on every money slice so far (M6-T09: kitchen routing on refund revisions, a second refund after a lost reply). Its report is input: the lead reproduces each finding with a failing test and decides (owner rule, 2026-11-09) |
+| Reading in bulk: digests of specs, session log, audits; drift audits (document against code); test-gap audits | **Readers** (read-only, mid-size model), in parallel, each told what to report and a word limit | Three readers digested the whole docs folder (1.1 MB) in under three minutes each while the lead read the governing documents itself. The lead confirms any claim in the code before acting on it |
+| Fixing stale statements in `docs/specifications/**` and `docs/audits/**` (not BLUEPRINT, PROGRESS, OPEN_QUESTIONS, ADRs) | **W** (mid-size model) in a worktree the lead creates, one card per folder | File-scoped, checkable (every change cites the code or test that proves it), independent of the payment work |
+| M6-T12 daily close: the report renderer and CSV once the lead has written the ledger queries and the contract | **W** after the contract is committed | File-scoped under `apps/admin/src/**`; checked against hand-computed totals |
+| M11 training material beyond the quick cards | **W**, then the lead checks every button name against the screens | Wording from established behaviour |
+| Local Ollama model (`scripts/dev/ollama-draft.mjs`) | Optional: test-gap ideas for small non-money modules, first drafts of operator wording | Two measured trials: about half its suggestions were usable and checking took as long as doing the work. Owner rule: never for security or payments, which is most of what is left. It costs no tokens only if its answer is cheap to check |
+
+Standing habits confirmed by this handover (they cost real time when skipped):
+- Plant bugs with `node scripts/dev/mutate.mjs --batch <list.json>` (it restores files and tells
+  "killed" from "did not run"); do not write a one-off script for it.
+- Apply a new migration to the dev database only after the review, just before shipping. If
+  an unshipped migration was applied early and then changed, bring the dev database in line
+  from a freshly migrated test database and compare function and constraint definitions.
+- Before coding a payment screen, list what staff could do wrong in each failure state (lost
+  reply, hub away, refusal, reopen, second terminal) and write those tests first. The M6-T09
+  review found the lost-reply case because it was not on such a list.
+- When an event type is added, search for every place that lists its siblings (reducers,
+  routing exemptions, reports, triggers): the refund event was missing from the kitchen
+  routing exemption that captures already had.
+
 ## 7. Running helpers on one Windows machine
 
 The owner also authorized evaluating installed local Ollama/gpt-oss for bounded

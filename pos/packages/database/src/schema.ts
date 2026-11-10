@@ -590,6 +590,52 @@ export interface Database {
     result: JsonColumn;
     recorded_at: Timestamp;
   };
+  /** M6-T09: card refunds, reserved against their payment, resolved from Stripe receipts. */
+  card_refunds: {
+    id: string;
+    location_id: string;
+    order_id: string;
+    payment_id: string;
+    amount_cents: number;
+    reason: 'CUSTOMER_COMPLAINT' | 'WRONG_ORDER' | 'ORDER_CANCELLED' | 'CHARGED_TWICE' | 'OTHER';
+    note: string | null;
+    request_key: string;
+    request_hash: string;
+    command: JsonColumn;
+    requested_by: string;
+    approved_by: string;
+    override_id: string | null;
+    device_id: string;
+    state: 'REQUESTED' | 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED';
+    failure: 'PROVIDER_FAILED' | 'REFUSED' | 'NOT_CREATED' | null;
+    provider_refund_id: string | null;
+    journal_id: string | null;
+    order_revision: number | null;
+    created_at: Timestamp;
+    updated_at: Timestamp;
+    resolved_at: Timestamp | null;
+  };
+  card_refund_sends: {
+    id: string;
+    refund_id: string;
+    ordinal: number;
+    sent_at: Timestamp;
+    lease_until: Timestamp;
+    retry_before: Timestamp;
+  };
+  card_refund_observations: {
+    id: string;
+    refund_id: string;
+    source: 'SEND' | 'POLL';
+    send_id: string | null;
+    result: JsonColumn;
+    recorded_at: Timestamp;
+  };
+  card_refund_blocks: {
+    refund_id: string;
+    reason: 'EXPIRED' | 'CLOCK_REGRESSION';
+    recorded_at: Timestamp;
+  };
   payment_attempts: {
     id: string;
     location_id: string;

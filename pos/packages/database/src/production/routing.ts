@@ -53,11 +53,17 @@ export async function routeProduction(
   requireStation = false,
 ): Promise<void> {
   const s = write.snapshot;
-  // Capturing money changes neither food nor fulfillment. Route configuration may
-  // have changed since firing; it must not block payment or make another ticket.
+  // Money moving (a capture, or a card refund Stripe already made, M6-T09) changes neither
+  // food nor fulfillment. Route configuration may have changed since firing; it must not
+  // block the booking or make another ticket.
   if (
     write.events.length > 0 &&
-    write.events.every((e) => e.type === 'OrderCashCaptured' || e.type === 'OrderCardCaptured')
+    write.events.every(
+      (e) =>
+        e.type === 'OrderCashCaptured' ||
+        e.type === 'OrderCardCaptured' ||
+        e.type === 'OrderCardRefunded',
+    )
   )
     return;
   // A manager has explicitly confirmed this retry's food is ready. Route changes

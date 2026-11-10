@@ -526,7 +526,8 @@ code {
   font: inherit;
   cursor: pointer;
 }
-.pos-chip[aria-pressed='true'] {
+.pos-chip[aria-pressed='true'],
+.pos-chip[aria-checked='true'] {
   background: var(--ui-ink, #1b1b1b);
   color: var(--ui-surface, #fff);
   border-color: var(--ui-ink, #1b1b1b);
@@ -1206,4 +1207,50 @@ code {
 .pos-forced > .pb-band-title {
   color: var(--ui-danger, #b42318);
   font-size: var(--ui-text-md);
+}
+
+/* ---- card refund sheet (M6-T09) ---- */
+.pos-refund-group {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+}
+.pos-refund-group legend {
+  margin: 0 0 8px;
+  padding: 0;
+  font-weight: 700;
+}
+.pos-chip:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.pos-refund-payment {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+.pos-refund-payment {
+  padding: 8px 16px;
+  border-radius: 12px;
+}
+.pos-refund-payment span {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+.pos-refund-success {
+  color: var(--ui-success);
+}
+.pos-refund-warning {
+  color: var(--ui-text);
+}
+.pos-refund-error {
+  color: var(--ui-danger);
+}
+.pos-refund-hint {
+  margin: 0;
+  color: var(--ui-text-muted);
 }

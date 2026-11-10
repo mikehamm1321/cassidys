@@ -276,6 +276,26 @@ export const OrderCardCapturedSchema = z
     (e) => e.amountCents <= e.capturedCents && e.capturedCents <= e.totalCents,
     'Capture must fit the confirmed order total',
   );
+/**
+ * M6-T09: Stripe confirmed a card refund. The hub writes it with the refund's journal; the
+ * order's sale and earlier payments stay as they were.
+ */
+export const OrderCardRefundedSchema = z
+  .object({
+    type: z.literal('OrderCardRefunded'),
+    refundId: z.uuid(),
+    paymentId: z.uuid(),
+    amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    /** Every confirmed refund on the order, this one included. */
+    refundedCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    /** Every captured payment on the order. */
+    capturedCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  })
+  .strict()
+  .refine(
+    (e) => e.amountCents <= e.refundedCents && e.refundedCents <= e.capturedCents,
+    'Refunds must fit what was captured',
+  );
 export const OrderEventBodySchema = z.discriminatedUnion('type', [
   OrderDraftedSchema,
   PromiseEstimatedSchema,
@@ -283,6 +303,7 @@ export const OrderEventBodySchema = z.discriminatedUnion('type', [
   DeliveryZoneResolvedSchema,
   OrderCashCapturedSchema,
   OrderCardCapturedSchema,
+  OrderCardRefundedSchema,
   ...OrderEditEventSchema.options,
   ...OrderLifecycleEventSchema.options,
 ]);

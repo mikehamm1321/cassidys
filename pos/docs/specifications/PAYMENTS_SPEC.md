@@ -457,24 +457,77 @@ refunds and settlements with journal sources; differences remain visible until
 explicitly resolved. Payout matching uses provider balance transactions and fees,
 not an assumed percentage or the date of the order.
 
-## Refund and void behavior (planned T09)
+## Refund and void behavior (M6-T09, built in the TEST sandbox)
 
-An unpaid void changes the order, not the provider. An uncaptured authorization
-requires confirmed cancellation; a captured payment requires a refund. Manager
-authority, a reason, source payment and exact base/tip allocation are required.
-Reserve pending refund allocations under source locks so concurrent managers cannot
-refund more than captured. A request acknowledgement is not money returned:
-PENDING/UNKNOWN remains reserved; only confirmed FAILED/CANCELLED releases it and
-SUCCEEDED posts refund/order/journal facts once. Partial refunds preserve the
-original capture and remaining balance. Full refund means all eligible captured
-cents, not the order's latest edited price. Refunds may remain pending and multiple
-partial refunds cannot exceed the original charge; see [Stripe refunds](https://docs.stripe.com/refunds).
+An unpaid void changes the order, not the provider (order cancel). An uncaptured
+authorization requires confirmed cancellation (the checkout's CANCEL_INTENT). A captured
+payment requires a refund. Manager authority, a reason, source payment and exact base/tip
+allocation are required. Reserve pending refund allocations under source locks so
+concurrent managers cannot refund more than captured. A request acknowledgement is not
+money returned: PENDING/UNKNOWN remains reserved; only confirmed FAILED/CANCELLED releases
+it and SUCCEEDED posts refund/order/journal facts once. Partial refunds preserve the
+original capture and remaining balance. Full refund means all eligible captured cents,
+not the order's latest edited price. See [Stripe refunds](https://docs.stripe.com/refunds).
+
+How it is built (migration 2026110910, `CardRefundStore` / `CardRefundGateway`,
+`POST /v1/card-refunds`):
+
+- **Request.** The terminal sends its own refund id, the payment, the order amount and a
+  reason (CUSTOMER_COMPLAINT, WRONG_ORDER, ORDER_CANCELLED, CHARGED_TWICE, OTHER with a
+  note). Starting one needs CARD_COLLECT and REFUND: a manager's session, or a manager PIN
+  approval whose challenge names this refund id, payment, amount, reason and note, spent
+  in the refund's own transaction (MANAGER_OVERRIDE_USED audit) from the session that
+  asked. Only this hub's own Stripe TEST captures (taken through its checkout, with their
+  saved attempt) on its configured account are refundable; anything else is refused.
+- **Reservation.** Under the order, location and payment locks, refunds not FAILED or
+  CANCELLED may not exceed the payment's captured base; a database trigger enforces the
+  same sum. The order must be PAID or PARTIALLY_REFUNDED.
+- **Stripe call.** One saved command per refund (`refund:<id>` idempotency key, the original
+  checkout intent). Each send is claimed with a 60 s lease inside a 23-hour window from the
+  first send (Stripe keeps keys 24 hours); the database refuses a send outside them. The
+  adapter first reads the PaymentIntent and decodes it as the original checkout, captured;
+  only then `refunds.create` with the refund id in metadata. The reader is not involved.
+- **Receipts.** Every reply or read is saved before it changes anything; the state only
+  moves forward from a saved receipt (trigger). An outright Stripe refusal (HTTP 400, not an
+  idempotency conflict) is definitive: FAILED/REFUSED. Timeouts, 5xx, 409 and 429 prove
+  nothing: the refund stays REQUESTED, held, and is sent again under the same key. After the
+  window closes the hub stops sending and, ten minutes after both the last lease and the
+  moment the window closed (so a hub clock that jumped forward cannot search while a create
+  is still landing), reads the payment's whole refund list (`refunds.list` by
+  PaymentIntent, never the eventually consistent Search API) for its id: found is booked;
+  absent is FAILED/NOT_CREATED (released); a list longer than one page proves nothing. A
+  refund that was never sent within 23 hours of being asked for (the hub was off, cards were
+  switched off) expires the same way: it is never sent late. A read that repeats the last
+  receipt is not stored again.
+- **Lost answers at the terminal.** The terminal chooses the refund id. When the hub does
+  not answer a refund request (no reply, 5xx), the POS locks the sheet to that refund and
+  asks for it by id: found is shown as it stands; a 404 offers the same refund again (same
+  id, so the hub makes it at most once: a request repeating a saved refund's id and content
+  returns that refund). Editing the amount is not possible until the hub has answered.
+- **Money.** A Stripe success writes, in one transaction: journal `CARD_REFUNDED`
+  (PROCESSOR_CLEARING −amount, ORDER_CLEARING +amount), the `OrderCardRefunded` event and
+  revision (PARTIALLY_REFUNDED or REFUNDED; fulfillment untouched), the refund row and the
+  outbox. A deferred trigger checks them together at commit. The revision skips kitchen
+  routing, like a capture: routing changed since the order fired can neither block the
+  booking nor print tickets. If the booking still cannot be written the receipt stays saved
+  and the status says `moneyReturned` with the refund not SUCCEEDED ("refund made, not
+  recorded"): never refunded again, retried by recovery, shown to managers.
+- **Background.** A recovery loop finishes open refunds on their saved command (pending at
+  Stripe: polled with backoff up to 60 s). A refund that succeeded and later fails at Stripe
+  is not polled again: that is a reconciliation exception for T12, never an automatic reversal.
+- **Order rules.** A refunded order may complete (paid, then money given back by a manager)
+  and counts as settled for driver settlement. The daily journal shows a refund on an order
+  that still counts as "Refunds given" (owing nothing); on a cancelled order it clears its
+  customer credit. Sales tax is not reduced automatically (the bookkeeper's call, Q-21).
+
+Not refunded here yet: card tips (Q-10/Q-39; the sheet says so), cash (Q-40, cash drawer),
+payments taken outside the hub's checkout (Stripe Dashboard).
 
 Already-paid driver tips cannot be silently clawed back or deducted from wages.
 Any tip-refund accounting conflict requires an explicit exception/disposition; do
 not rewrite settled shifts. Counter tip pooling/after-the-fact tip adjustment Q-10
 remains open; delivery captured-tip cash payout Q-18 is settled. No default new tip
-policy or refund endpoint is activated by this document.
+policy is activated by this document.
 
 ## Provider integration readiness
 

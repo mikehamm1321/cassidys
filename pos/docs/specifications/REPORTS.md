@@ -14,8 +14,9 @@ away, when it was busy and where orders came from. For managers and the owner
 - **Net:** gross minus discounts, **before tax and fees**. Shares, hourly figures and the
   average ticket use net.
 - **Tax, fees and total** are in the totals for reconciling with the daily close.
-- Refunds are not built yet (M6-T09, H-PAY). When they are, refunded orders will show
-  separately here; until then a refund made at the reader is not subtracted.
+- Card refunds exist (M6-T09) and are in the bookkeeper's daily journal ("Refunds given").
+  The sales reports here do not subtract them yet: a refunded order still counts at its
+  full amount. Refund totals come to these reports with the daily close (M6-T12).
 
 All money is integer cents in the data and plain dollars in CSV (`102.87`).
 

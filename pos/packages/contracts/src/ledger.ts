@@ -25,6 +25,8 @@ export const LedgerSourceSchema = z.enum([
   'CARD_TIP_PAID',
   'CASH_VARIANCE',
   'REVERSAL',
+  /** M6-T09: a Stripe-confirmed card refund (its own source, never a reversal). */
+  'CARD_REFUNDED',
 ]);
 /** Internal hub contract, never accepted as arbitrary postings from a client. */
 export const LedgerPostSchema = z

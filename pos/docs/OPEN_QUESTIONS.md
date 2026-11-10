@@ -27,7 +27,7 @@
 | Q-18 | Drivers | Bank, vehicle reimbursement, tips and cash settlement | $20 bank; cash tips retained; manager-recorded card-tip cash payout and counted cash/receipt handoff. Company trucks, fuel and insurance; no personal-vehicle mileage in normal settlement. | Implemented M5-T09b/T10 through3769498; Q-36 approval | Answered | 2026-11-08 owner chat and vehicle follow-up; specifications/DRIVER_SETTLEMENT.md |
 | Q-19 | Cloud | Hosting preference and monthly budget for cloud services (online ordering, backups, reports)? | Decide in ADR-0008 before M7 | ADR-0008, M7, M8 | Open | |
 | Q-20 | Volume | Typical and peak orders per hour (Friday), split by delivery/pickup/dine-in; average ticket | 60 orders/hour peak; 60% delivery | §15.3 targets, M10-T06 | Open | |
-| Q-21 | Accounting | Accounting system (QuickBooks Online? accountant's preferred export)? | CSV journal export | M9-T10 | Open (default built) | 2026-11-09: the default is built: Reports → For your bookkeeper downloads one balanced journal entry per day in QuickBooks Online's import layout, with placeholder account names (specifications/ACCOUNTING_EXPORT.md). Still needed from your bookkeeper: which system, the account names to use, and one test import. |
+| Q-21 | Accounting | Accounting system (QuickBooks Online? accountant's preferred export)? | CSV journal export | M9-T10 | Open (default built) | 2026-11-09: the default is built: Reports → For your bookkeeper downloads one balanced journal entry per day in QuickBooks Online's import layout, with placeholder account names (specifications/ACCOUNTING_EXPORT.md). Still needed from your bookkeeper: which system, the account names to use, and one test import. 2026-11-10 (M6-T09): a card refund on an order that was not cancelled posts to "Refunds given" (like a late discount); on a cancelled order it clears the customer credit. Sales tax is not reduced by a refund: ask the bookkeeper whether it should be. |
 | Q-22 | Online ordering | Website domain and current online-ordering provider (if any)? | New subdomain e.g. order.<domain> | M8 | Open | |
 | Q-23 | Review | Who reviews payment/security code before it goes live (owner, hired reviewer)? | Owner + Claude code review | H-PAY gate | Open | |
 | Q-24 | Gift cards | Do you sell gift cards today? Balances to carry over? | Defer gift cards to after go-live | M6-T14 | Open | |
@@ -113,7 +113,43 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
-## Q-54 — Approve the rest of the card work, in the test sandbox only (open; M6-T07 to T10)
+## Q-55 — How the shop handles money on SP-1 today (open; needed before the shadow shifts)
+
+Added 2026-11-10. The new POS has to match what the shop does today, and nobody has written
+that down yet: `docs/discovery/CURRENT_WORKFLOWS.md` is still an empty form. The build is not
+blocked today, but the pilot is: the go-live checklist compares the day's totals with "SP-1's
+way of counting", and split payments and the daily close should work the way your staff expect.
+
+A few sentences each is enough (or photos of the SP-1 screens and an end-of-day printout):
+
+1. **Splitting a check.** When two people pay for one order, what do you do on SP-1 today:
+   split by amount, by item, or evenly? How often does it happen?
+2. **Refunds and voids.** When a paid order goes wrong, do you refund to the card, give cash
+   from the drawer, or give a credit? Who is allowed to?
+3. **The cash drawer.** How much is in it at opening? Who counts it, and when? What happens
+   when it is over or short?
+4. **End of day.** Which report do you print, and which numbers on it do you actually use
+   (for the deposit, the bookkeeper, tips)?
+5. **The buttons "Paid out", "Misc charge" and "Gift card"** on SP-1's start screen: which of
+   them do you use, and for what?
+
+**Until answered:** split payments (M6-T07) are built as "pay part of the balance by card,
+more than once", which covers two cards on one order. The part-cash half at the counter waits
+for Q-40 (counter cash) either way. The daily close keeps waiting on Q-40.
+
+## Q-54 — Approve the rest of the card work, in the test sandbox only (approved 2026-11-10)
+
+**Answer (owner chat, 2026-11-10):** "Approve Q-54". Items 1 to 3 (refunds and voids, the
+stuck-payment tools, split payments) are approved for building and committing in the Stripe
+TEST sandbox, without asking again for each piece; item 4 (tips) waits for Q-10 and Q-39. Not
+included: live keys, real money, the shop rollout (go-live checklist, separate approval).
+Independent reviews, tests and browser checks continue as before.
+
+**Progress:** item 1 built 2026-11-10 (M6-T09): card refunds, all or part, with a reason and a
+manager PIN; a refund after a cancel is offered at once. Checked against the real TEST sandbox
+($5.00 then $7.34 refunded and booked once each). Card tips and cash are not refunded yet (Q-10,
+Q-39, Q-40). Items 2 and 3 next.
+
 
 Added 2026-11-10. Card payments work today only as "take the full balance on the reader", in
 the Stripe TEST sandbox you approved (Q-38). Before go-live the POS also needs:

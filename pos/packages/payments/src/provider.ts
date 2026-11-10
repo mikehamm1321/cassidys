@@ -1,4 +1,9 @@
-import type { PaymentOperationCommand, PaymentOperationResult } from '@cassidys/contracts';
+import type {
+  PaymentOperationCommand,
+  PaymentOperationResult,
+  RefundCommand,
+  RefundResult,
+} from '@cassidys/contracts';
 /**
  * Read-only reader availability for the terminals' header light (M6-T05d). Not payment
  * state: a busy reader may be busy with any action, and nothing here moves money.
@@ -16,6 +21,16 @@ export interface PaymentOperationTransport {
   ): Promise<PaymentOperationResult>;
   observeIntent(command: PaymentOperationCommand): Promise<PaymentOperationResult>;
   observeReader(command: PaymentOperationCommand): Promise<PaymentOperationResult>;
+  /**
+   * M6-T09, optional: refund this hub's captured PaymentIntent once, under the command's
+   * saved key, inside the claimed lease. Throws when the outcome is not proven.
+   */
+  refund?(
+    command: RefundCommand,
+    validity: { sentAt: string; leaseUntil: string; retryBefore: string },
+  ): Promise<RefundResult>;
+  /** Read-only: the refund by its provider id, or a search of the payment's refunds by ours. */
+  observeRefund?(command: RefundCommand, reference: string | null): Promise<RefundResult>;
 }
 /** Hub-only port. Observations are not permission checks, payment rows or journals. */
 export interface CheckoutRequest {

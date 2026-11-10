@@ -97,11 +97,70 @@ describe('card payments that need a manager (M6-T10a)', () => {
       })
       .install();
     const first = render(<CardAttention onBack={vi.fn()} />);
-    expect(await screen.findByText('No card payments are open or need attention.')).toBeTruthy();
+    expect(
+      await screen.findByText('No card payments or refunds are open or need attention.'),
+    ).toBeTruthy();
     first.unmount();
 
     hub.on('GET', '/v1/card-attention', DOWN).install();
     render(<CardAttention onBack={vi.fn()} />);
     expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
+  it('lists card refunds still open or failed today (M6-T09), never saying to give cash', async () => {
+    const refund = (over: Record<string, unknown>) => ({
+      refundId: '019a4b2c-0000-7000-8000-0000000000e1',
+      orderId: '019a4b2c-0000-7000-8000-0000000000a1',
+      displayNumber: 14,
+      paymentId: '019a4b2c-0000-7000-8000-0000000000c1',
+      amountCents: 1599,
+      reason: 'WRONG_ORDER',
+      note: null,
+      state: 'REQUESTED',
+      failure: null,
+      needsReview: false,
+      moneyReturned: false,
+      requestedBy: { employeeId: '019a4b2c-0000-7000-8000-0000000000d1', name: 'Sam' },
+      approvedBy: { employeeId: '019a4b2c-0000-7000-8000-0000000000d2', name: 'Riley' },
+      requestedAt: '2026-11-11T19:00:00.000Z',
+      resolvedAt: null,
+      ...over,
+    });
+    hub
+      .on('GET', '/v1/card-attention', {
+        status: 200,
+        body: { items: [], truncated: false, unreadable: 0 },
+      })
+      .on('GET', '/v1/card-refund-attention', {
+        status: 200,
+        body: {
+          refunds: [
+            refund({ needsReview: true }),
+            refund({
+              refundId: '019a4b2c-0000-7000-8000-0000000000e2',
+              state: 'FAILED',
+              failure: 'REFUSED',
+              resolvedAt: '2026-11-11T19:01:00.000Z',
+            }),
+            refund({
+              refundId: '019a4b2c-0000-7000-8000-0000000000e3',
+              state: 'PENDING',
+              needsReview: true,
+              moneyReturned: true,
+            }),
+          ],
+        },
+      })
+      .install();
+    render(<CardAttention onBack={vi.fn()} />);
+    const list = await screen.findByRole('list', { name: 'Card refunds open or failed today' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows[0]?.textContent).toMatch(/Refund needs a manager · order #14 · \$15\.99/);
+    expect(rows[0]?.textContent).toMatch(/by Sam, approved by Riley/);
+    expect(rows[0]?.textContent).toMatch(/Do not refund it again and do not give cash/);
+    expect(rows[1]?.textContent).toMatch(/Refund failed.*Stripe refused it/);
+    // Stripe returned the money but the books could not record it: say exactly that.
+    expect(rows[2]?.textContent).toMatch(/Refund made, not recorded.*Never refund it again/);
+    expect(screen.queryByText(/No card payments or refunds/)).toBeNull();
   });
 });

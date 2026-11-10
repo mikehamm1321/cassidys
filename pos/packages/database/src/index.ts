@@ -40,6 +40,13 @@ export * from './accounting/ledger';
 export * from './accounting/cash';
 export * from './accounting/confirmed-card';
 export * from './accounting/checkout-gateway';
+export {
+  CardRefundStore,
+  CardRefundError,
+  type RefundAuthority,
+  type RefundClaim,
+} from './accounting/card-refunds';
+export { CardRefundGateway, type RefundStep } from './accounting/card-refund-gateway';
 export { PaymentAttemptStore, PaymentAttemptError } from './accounting/payment-attempts';
 export { CheckoutRecoveryError } from './accounting/checkout-recovery';
 export * from './reports/sales';

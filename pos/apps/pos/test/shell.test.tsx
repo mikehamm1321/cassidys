@@ -187,7 +187,9 @@ it.each([
     if (light) {
       fireEvent.click(light);
       expect(await screen.findByRole('heading', { name: 'Card payments' })).toBeTruthy();
-      expect(await screen.findByText('No card payments are open or need attention.')).toBeTruthy();
+      expect(
+        await screen.findByText('No card payments or refunds are open or need attention.'),
+      ).toBeTruthy();
     }
   },
 );

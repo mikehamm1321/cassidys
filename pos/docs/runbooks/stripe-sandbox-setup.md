@@ -18,6 +18,7 @@ STRIPE_ACCOUNT_ID=acct_1UZgcoRoci4wCXcW STRIPE_TERMINAL_LOCATION_ID=tml_Gu3bYg5T
 | A automatic capture, simulator default card | WAITING → CAPTURED, one payment row | CREATE, PROCESS | 3.5 s | yes |
 | B staff cancel while waiting | WAITING → CANCELLED, reservation released | CREATE, PROCESS, CANCEL_READER, CANCEL_INTENT | 3.7 s | yes |
 | C manual capture by the hub | WAITING → CAPTURED, one payment row | CREATE, PROCESS, CAPTURE | 4.2 s | yes |
+| D (M6-T09, 2026-11-10) refund A's $12.34: $5.00 then $7.34 | each SUCCEEDED on Stripe's first answer, booked once; order REFUNDED; a third refund refused before Stripe | refunds.create ×2 (after a PaymentIntent read each) | 2.2 s | not needed |
 
 This proves the restricted TEST key's write permissions for PaymentIntent create,
 capture and cancel, reader process/cancel and the simulator's
@@ -31,9 +32,11 @@ DATABASE_URL database),
 sends no card data (the simulator's documented default card) and writes evidence
 without the key to the root `logs/card-sandbox-smoke-<ms>.json`. The account,
 location and reader ids are not secret; the key stays in `.env.stripe-sandbox`.
-Not covered by the real sandbox: a decline (no number-free decline selector was
-verified and our code holds no card numbers; simulator-backed tests cover it),
-refunds (T09) and webhooks (T04).
+Scenario D proves the key's Refunds write permission and the real Refund object's shape
+through the hub's refund gateway. Not covered by the real sandbox: a decline (no
+number-free decline selector was verified and our code holds no card numbers;
+simulator-backed tests cover it), a refund Stripe leaves pending or refuses (fake-backed
+tests cover them) and webhooks (T04).
 
 ## POS browser check with the simulated reader (M6-T05c)
 

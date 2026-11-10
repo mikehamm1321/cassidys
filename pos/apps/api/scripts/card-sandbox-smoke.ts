@@ -9,7 +9,9 @@
  *      through the inbox/ledger → reader released with fresh idle evidence;
  *   B. reserve → CREATE → PROCESS → staff cancel → reader action and intent cancelled
  *      → reservation released → reader released;
- *   C. MANUAL capture: the card authorizes, the hub's own CAPTURE operation books it.
+ *   C. MANUAL capture: the card authorizes, the hub's own CAPTURE operation books it;
+ *   D. (M6-T09) refund A's payment: part, then the rest, each booked once from Stripe's
+ *      confirmation; a third refund is refused before Stripe is asked.
  *
  * Guards: refuses without --confirm-sandbox; restricted TEST keys only (config and
  * client both refuse live/secret keys); requires TEST_DATABASE_URL and writes only to
@@ -182,6 +184,32 @@ async function main() {
         settings: '{}',
       })
       .execute();
+    // Refunds are audited against a real employee and terminal (synthetic, this DB only).
+    await db
+      .insertInto('devices')
+      .values({
+        id: actor.deviceId,
+        location_id: locationId,
+        kind: 'TERMINAL',
+        name: 'Smoke terminal',
+        token_hash: 'smoke',
+      })
+      .execute();
+    await db
+      .insertInto('employees')
+      .values({
+        id: actor.employeeId,
+        location_id: locationId,
+        display_name: 'Smoke manager',
+        role_id: 'MANAGER',
+        pin_hash: 'smoke',
+        active: true,
+        failed_pin_attempts: 0,
+        locked_until: null,
+        created_at: new Date(),
+        updated_at: new Date(),
+      })
+      .execute();
     const menus = new MenuStore(db, systemClock, systemIdGen);
     await menus.saveDraft(locationId, placeholderMenuInput(locationId), { updatedBy: null });
     const menuId = (await menus.publish(locationId)).id;
@@ -223,8 +251,10 @@ async function main() {
           .execute()
       ).map((o) => `${o.kind}:${o.operation_key.split(':').at(-1) ?? ''}`);
 
+    let capturedOrder: string | null = null;
     const captured = await scenario('A capture with simulated default card', async () => {
       const { attemptId, orderId, first } = await reserve(1234);
+      capturedOrder = orderId;
       const waiting = await until(cards, locationId, attemptId, 'WAITING', 20_000);
       if (waiting.step.state !== 'WAITING')
         return { passed: false, first: first.state, states: waiting.states };
@@ -329,7 +359,79 @@ async function main() {
       };
     });
 
-    const passed = captured && cancelled && manual;
+    const refunded = await scenario(
+      'D refund the captured payment: part, then the rest',
+      async () => {
+        const orderId = capturedOrder;
+        if (orderId === null) return { passed: false, error: 'scenario A captured nothing' };
+        const payment = await db
+          .selectFrom('payments')
+          .select('id')
+          .where('order_id', '=', orderId)
+          .executeTakeFirst();
+        if (payment === undefined) return { passed: false, error: 'scenario A booked no payment' };
+        const ask = async (amountCents: number) => {
+          const refundId = systemIdGen.next();
+          let current = await cards.refunds.request(
+            locationId,
+            { refundId, paymentId: payment.id, amountCents, reason: 'CUSTOMER_COMPLAINT' },
+            { actor, key: systemIdGen.next() },
+          );
+          const states = [current.state];
+          // Stripe may answer pending first: finish it the way background recovery does.
+          for (let i = 0; i < 20 && ['REQUESTED', 'PENDING'].includes(current.state); i += 1) {
+            await sleep(1_500);
+            await cards.refunds.advance(locationId, refundId);
+            current = (await cards.refunds.status(locationId, refundId)) ?? current;
+            if (states.at(-1) !== current.state) states.push(current.state);
+          }
+          return { state: current.state, failure: current.failure, states };
+        };
+        const part = await ask(500);
+        const rest = await ask(734);
+        const more = await cards.refunds
+          .request(
+            locationId,
+            {
+              refundId: systemIdGen.next(),
+              paymentId: payment.id,
+              amountCents: 1,
+              reason: 'CUSTOMER_COMPLAINT',
+            },
+            { actor, key: systemIdGen.next() },
+          )
+          .then(
+            (s) => `accepted:${s.state}`,
+            (e: unknown) => (e instanceof Error ? e.message : 'error'),
+          );
+        const order = await db
+          .selectFrom('orders')
+          .select('payment_status')
+          .where('id', '=', orderId)
+          .executeTakeFirstOrThrow();
+        const rows = await db
+          .selectFrom('card_refunds')
+          .select(['state', 'provider_refund_id'])
+          .where('order_id', '=', orderId)
+          .execute();
+        return {
+          passed:
+            part.state === 'SUCCEEDED' &&
+            rest.state === 'SUCCEEDED' &&
+            order.payment_status === 'REFUNDED' &&
+            more === 'ORDER_UNAVAILABLE' &&
+            rows.length === 2 &&
+            rows.every((r) => r.provider_refund_id?.startsWith('re_') === true),
+          part,
+          rest,
+          thirdRefund: more,
+          paymentStatus: order.payment_status,
+          refunds: rows.map((r) => r.state),
+        };
+      },
+    );
+
+    const passed = captured && cancelled && manual && refunded;
     evidence['finishedAt'] = new Date().toISOString();
     evidence['passed'] = passed;
     // Repository-root logs/ (ignored), whatever directory pnpm runs the script from.

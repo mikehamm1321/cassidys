@@ -56,6 +56,7 @@ date (a scheduled order) counts as a sale on the day it is sent.
 | Card payments clearing (Stripe TEST - not real money) | Debit | Sandbox card charges, which are never real money |
 | Unpaid orders | Debit | What sent orders still owe |
 | Discounts given | Debit | Coupons, deals and manual discounts |
+| Refunds given | Debit | Card refunds on orders that still count (not cancelled), on the day Stripe confirms them (M6-T09). Sales tax is not reduced (Q-21) |
 | Cash over and short | Either | Manager-accepted differences when a driver's cash is counted |
 | Sales - *tax category* (Prepared food, Beverage…) | Credit | Line totals before discounts |
 | Delivery fee income / Service fee income | Credit | Fees charged |
@@ -77,8 +78,11 @@ names come from the current menu.
 
 ## Not covered yet
 
-- **Refunds** (M6-T09, H-PAY): none exist yet. A refund made directly at the reader is not
-  in the file. The customer credit stays until the bookkeeper records the refund.
+- **Refunds** made in the POS (M6-T09) are in the file: card clearing is credited on the day
+  Stripe confirms the refund; on an order that still counts the amount is "Refunds given",
+  on a cancelled order it clears the customer credit. A refund made outside the POS (in the
+  Stripe Dashboard) is not in the file: the customer credit stays until the bookkeeper
+  records it. Cash refunds wait for counter cash (Q-40).
 - **Stripe fees and payouts:** the hub does not see them yet. The bookkeeper books them
   from Stripe's payout report against the card clearing account.
 - **Counter cash** (Q-40) is not built. Only driver cash from deliveries shows as cash.

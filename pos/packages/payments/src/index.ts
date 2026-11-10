@@ -5,3 +5,4 @@ export * from './driver-settlement';
 export * from './provider';
 export * from './fake-provider';
 export { StripeSandboxTransport, STRIPE_OPERATION_VERSION } from './stripe-transport';
+export { STRIPE_REFUND_VERSION } from './stripe-refunds';
