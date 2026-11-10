@@ -771,6 +771,21 @@ When blocked by a gate or unknown: log it in `OPEN_QUESTIONS.md`, mark the task 
 
 Each task row: **ID · Task · Done when (acceptance)**. Owner inputs and prerequisites are listed per milestone.
 
+**Scope review (2026-11-10, owner request: keep only what helps run the shop).** The test for every
+remaining task: does it help one shop replace SP-1 and take orders, get paid and close the day?
+- **Dropped:** M0-T04 menu CSV importer (the menu is entered and edited in the admin), M0-T07
+  ticket photo set (the owner's SP-1 photos cover it), M0-T08 requirements document (duplicates
+  this blueprint and docs/audits/POS_TEST_TRACEABILITY.md), M12 entirely (one shop; not a
+  product for sale), the videos in M11-T05.
+- **Deferred to after go-live (§18):** M8 own online ordering and the cloud it needs (Q-19,
+  Q-53), M6-T04 cloud webhook relay (polling works), M6-T13 payout reconciliation (the Stripe
+  dashboard and the bookkeeper cover it), M7-T07 pay-by-link texts, M7-T11 AI call transcript
+  storage (privacy cost, little gain).
+- **Folded in:** M0-T05 hardware inventory into the installer and M11-T01 (the printer file,
+  hub-install.md); M0-T06 SP-1 data export into M11-T07.
+- **Kept as the path to go-live:** M6-T07 to T12 (split payments, tips, refunds and voids, the
+  manager exception screen, cash drawers, the daily close), M10-T03/T04/T10, M11.
+
 ---
 
 ### M0 — Discovery kit and reference capture
@@ -977,6 +992,7 @@ authorize live Stripe/shop operations or unrelated payment-provider work.
 ---
 
 ### M8 — Online ordering and customer accounts
+**Deferred until after go-live (scope review 2026-11-10; Q-53).** Not needed to replace SP-1.
 **Objective:** Customers order directly from Cassidy's site.
 **Prerequisites:** ADR-0008 cloud, M6 (hosted checkout), M5. Q-19, Q-22.
 
@@ -1045,7 +1061,7 @@ authorize live Stripe/shop operations or unrelated payment-provider work.
 | M11-T02 | Replay sanitized historical orders; compare totals/tax with SP1 | Differences explained or fixed |
 | M11-T03 | Speed benchmark: same orders on SP1 vs new POS (median seconds, taps) | New POS ≤ SP1 median |
 | M11-T04 | Shadow shifts (double entry on slow shifts), defect triage | Defect backlog with severities |
-| M11-T05 | Training materials: quick cards, short videos, manager guide | Staff trained |
+| M11-T05 | Training materials: quick cards and the manager guide (docs/runbooks); no videos (scope review 2026-11-10) | Staff trained |
 | M11-T06 | Limited pilot (e.g., weekday lunch, pickup only) with live payments (H-PAY) | Reconciled shifts |
 | M11-T07 | Cutover plan + rollback plan; SP1 data freeze/import | Owner approved |
 | M11-T08 | Full cutover; daily reconciliation reports for 4 weeks | Success criteria §1.4 met |
@@ -1055,6 +1071,8 @@ authorize live Stripe/shop operations or unrelated payment-provider work.
 ---
 
 ### M12 — Multi-location and commercial readiness
+**Not planned (scope review 2026-11-10).** Cassidy's is one shop and the POS is not for sale. The
+hub already scopes data by location; a second shop would start a new review.
 **Objective:** Second location and optional productization.
 
 | ID | Task | Done when |
@@ -1071,7 +1089,7 @@ authorize live Stripe/shop operations or unrelated payment-provider work.
 ---
 
 ## 18. Deferred scope (do not build yet)
-Native consumer mobile app · loyalty/points campaigns · automated route optimization (keep human-approved dispatch) · AI labor scheduling · DoorDash/Uber Eats integrations · marketing automation · multi-tenant SaaS billing · catering module beyond basic future orders · kiosk self-ordering · table-side ordering devices.
+Own online ordering and customer accounts (M8) and the cloud it needs · payout reconciliation report (M6-T13) · pay-by-link texts (M7-T07) · AI call transcript storage (M7-T11) · cloud webhook relay (M6-T04 relay part) · multi-location (M12) · native consumer mobile app · loyalty/points campaigns · automated route optimization (keep human-approved dispatch) · AI labor scheduling · DoorDash/Uber Eats integrations · marketing automation · multi-tenant SaaS billing · catering module beyond basic future orders · kiosk self-ordering · table-side ordering devices.
 Revisit only after M11 and with an H-SCOPE decision.
 
 ---

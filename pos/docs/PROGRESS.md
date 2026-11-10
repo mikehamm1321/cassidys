@@ -7,7 +7,7 @@
 ## Current state
 - **Current milestone:** M6 card payments done in the Stripe TEST sandbox (M6-T03 to T05, T10a, T10c; T15 drafted). Counter cash (T06) waits for Q-40. M7 AI phone ordering started: menu schema, aliases, integration keys and AI order routes are built hub-side (M7-T01 to T03); AI orders wait for a staff tap (Q-41), and the POS shows them in an AI review queue with the caller (M7-T05); a cart the hub cannot price comes back with questions and checked options for the caller (M7-T04); the agent can ask whether the shop takes phone orders now (M7-T08); a caller matching exactly one customer by phone and name is attached (M7-T06).
 - **SP-1 order screen (owner request 2026-11-09):** passes 1–3, pizza sandwiches and forced modifiers (half-pizza forced choices too) are shipped; the owner reviews and sends more adjustments.
-- **Owner request done 2026-11-09 (between M10-T02 and the rest of M10):** wall tickets for orders taken ahead (see the session log). M10-T06 load test done 2026-11-09; M10-T08 privacy and M10-T09 runbooks done 2026-11-09. The two runbook gaps are closed (the Internet light, the paper check of uncertain print jobs). M10-T03 hub installer in progress (2026-11-10): T03a (hub serves the apps, HTTPS) and T03b (`pnpm hub:setup` location, owner, printers) done; next T03c installer script (dry run; never run on this PC), then T03d upgrade and rollback.
+- **Owner request done 2026-11-09 (between M10-T02 and the rest of M10):** wall tickets for orders taken ahead (see the session log). M10-T06 load test done 2026-11-09; M10-T08 privacy and M10-T09 runbooks done 2026-11-09. The two runbook gaps are closed (the Internet light, the paper check of uncertain print jobs). Scope review 2026-11-10 (owner request): dropped M0-T04/T07/T08 and M12, deferred M8 (Q-53), M6-T13, M7-T07, M7-T11 and the cloud relay; the path to go-live is M6-T07 to T12, M10-T03/T04/T10, M11 (BLUEPRINT §17 note). M10-T03 hub installer in progress (2026-11-10): T03a (hub serves the apps, HTTPS) and T03b (`pnpm hub:setup` location, owner, printers) done; next T03c installer script (dry run; never run on this PC), then T03d upgrade and rollback.
 - **Current task / resume point:** M9 is complete (except what waits on the owner: Q-44 schedule planning, Q-21 bookkeeper details, a ProfitPlus import sample). M10 is under way: the playbook audit is in docs/audits (traceability of all 152 IDs, risk register); risks R-01 to R-10, R-13 to R-15, R-17 and R-20 are fixed and M10-T04 backups are built (schedule to install on the hub). Next M10 work: M10-T06 load test, M10-T08 privacy (retention, export/delete), M10-T09 runbooks; M10-T03 hub installer is the next big piece (HTTPS, first owner, BitLocker, schedules) (run `pnpm test:reliability` after reliability changes), then M10-T01 threat model and M10-T02 security review. Run `pnpm test:cashier` after any order-screen change. Waiting on the owner: Q-52 (retention periods, CCPA), Q-46 (AI order limits), Q-44, Q-21, a ProfitPlus sample, Q-43 items 2 and 3, Q-40, Q-41, Q-42, Q-27, Q-39, Q-07 (now matters for $0 orders), M6-T15 read.
 - **Last session:** 2026-11-08/09 overnight (Opus 5.5 lead, owner asleep). Shipped: card checkout API, POS card sheet, send-and-pay, Reader light, sandbox tap and browser checks (T05a–e); manager card attention list (T10a); manual-discount manager check (T10c); manager approvals bound to the change (T10d); PCI scope note (T15, needs your read); AI menu schema, aliases, integration keys, AI order quote/create/revise/cancel (M7-T01 to T03); AI review queue on the POS (M7-T05); clarifications for the AI agent (M7-T04); store status for the AI agent (M7-T08); manager approvals bound to the change (M6-T10d); caller-phone customer matching (M7-T06). New question Q-42 (pause phone orders switch). Five efficiency reviews (docs/runbooks/efficiency-review-2026-11-09.md). Questions for you: Q-40 (counter cash, H-PAY), Q-41 (AI orders to the kitchen?), Q-42 (pause phone orders switch), Q-27 (real store hours: the AI agent reads them out), Q-39 (card defaults), Q-07 interim discount reading, M6-T15 read.
 - **Blocked on owner:** Q-40 — approve counter cash tender and a minimal counter drawer (M6-T06/T11) before that payment code is built; recommendation recorded. Q-39 card defaults (cashier may take cards; no counter tips) are in effect until answered. Live operations, spending, destructive imports, hardware and real policy remain separate gates. M6-T15: read docs/security/PCI_SCOPE.md at the H-PAY review (its acceptance is "reviewed"). Q-41 (AI orders straight to the kitchen?) has a safe default (always wait for staff) and blocks nothing. Q-07 discount-limit reading (per kind now; stricter reading recommended) logged as an interim note.
@@ -36,11 +36,11 @@
 - [x] M0-T01 — Write `docs/discovery/OWNER_QUESTIONNAIRE.md` from `OPEN_QUESTIONS.md`, in plain language, grouped by topic
 - [x] M0-T02 — `docs/discovery/CURRENT_WORKFLOWS.md` template: one section per workflow (counter pickup, phone delivery, returning customer, dine-in, future order, coupon, void, refund, driver run, shift close, end of day) with steps, taps, screenshots
 - [x] M0-T03 — `docs/specifications/MENU_PRICING_SPEC.md` template + **menu spreadsheet template** (CSV: categories, items, sizes, prices, modifier groups, topping prices by size, specialty recipes, combos, coupons)
-- [ ] M0-T04 — Menu CSV → fixture importer in `packages/database/seed` with validation report
-- [ ] M0-T05 — `docs/discovery/HARDWARE_INVENTORY.md`: terminals (model/OS), printers (exact model, interface, emulation, IP), cash drawers, network diagram, readers, phone system
-- [ ] M0-T06 — `docs/discovery/DATA_MIGRATION_PLAN.md`: what SP1 can export (customers, addresses, order history, gift balances), formats, sample files
-- [ ] M0-T07 — Capture 30+ real ticket examples (photos of SP1 kitchen tickets and receipts) into `docs/discovery/tickets/`
-- [ ] M0-T08 — `docs/discovery/POS_REQUIREMENTS.md`: consolidated requirements with IDs (`R-xxx`) mapped to tasks
+- [-] M0-T04 — Menu CSV → fixture importer in `packages/database/seed` with validation report (dropped, scope review 2026-11-10: the menu is entered in the admin)
+- [-] M0-T05 — `docs/discovery/HARDWARE_INVENTORY.md`: terminals (model/OS), printers (exact model, interface, emulation, IP), cash drawers, network diagram, readers, phone system (folded into the installer printer file and M11-T01, scope review 2026-11-10)
+- [-] M0-T06 — `docs/discovery/DATA_MIGRATION_PLAN.md`: what SP1 can export (customers, addresses, order history, gift balances), formats, sample files (folded into M11-T07 cutover, scope review 2026-11-10)
+- [-] M0-T07 — Capture 30+ real ticket examples (photos of SP1 kitchen tickets and receipts) into `docs/discovery/tickets/` (dropped, scope review 2026-11-10: the owner's SP-1 photos cover it)
+- [-] M0-T08 — `docs/discovery/POS_REQUIREMENTS.md`: consolidated requirements with IDs (`R-xxx`) mapped to tasks (dropped, scope review 2026-11-10: duplicates BLUEPRINT and the traceability audit)
 
 ### M1 — Repository, platform and foundations
 - [x] M1-T01 — Init git (with `.gitignore` incl. `.agent-drafts/`, `.env*`), pnpm workspace, Turborepo, TS strict base config, Prettier, ESLint
@@ -214,7 +214,7 @@
   - [ ] T10b — Resolution tools for card exceptions (reconcile against Stripe, release a held reader) — payment actions, H-PAY scope check first
 - [ ] M6-T11 — Drawers & shifts: open with float, cash drops, paid-outs, blind count by denomination, variance
 - [ ] M6-T12 — Daily close (Z): sales, discounts, voids, refunds, tax, tips by staff, tenders, order counts, average ticket; locks business day
-- [ ] M6-T13 — Stripe payout reconciliation report (charges − refunds − fees vs payout)
+- [-] M6-T13 — Stripe payout reconciliation report (charges − refunds − fees vs payout) (deferred after go-live, scope review 2026-11-10: Stripe dashboard and bookkeeper)
 - [ ] M6-T14 — Gift card ledger (internal stored value) — **only if Q-24 says needed now**, else defer
 - [~] M6-T15 — PCI scope note + security controls checklist: drafted with code evidence in docs/security/PCI_SCOPE.md (14 controls, go-live steps); acceptance needs the owner's H-PAY read
 
@@ -227,22 +227,22 @@
 - [x] M7-T04 — Structured clarification errors with suggestions: `clarifyForAgent` (packages/pricing) answers every pricing error of an AI cart with a question in menu names and up to six options, each checked by the hub validator; quote, create and revise return them; a refused cart can be retried under the same id; error catalog covers every PricingErrorCode; docs/specifications/AI_ORDERS.md
 - [x] M7-T05 — AI review queue UI (no NEEDS_REVIEW status: "waiting for a check" is an AI_PHONE draft): start-screen banner, AI orders tab (hub filters `channel=AI_PHONE`), caller card on the ticket from `GET /v1/orders/:id/ai-request` (CUSTOMER_VIEW); agent revisions reach an open draft through the live order feed; docs/specifications/AI_ORDERS.md
 - [x] M7-T06 — Customer matching by caller phone (only attach on match rules): attach only when exactly one customer here has the phone and the caller's first name is a word of that customer's name; same write, version-locked, best-effort; never creates or edits CRM records; agent never sees customer data; staff see ATTACHED / POSSIBLE / SEVERAL on the AI caller card; docs/specifications/AI_ORDERS.md
-- [ ] M7-T07 — Pay-by-link: Stripe-hosted payment link via SMS for phone orders (optional, H-PAY)
+- [-] M7-T07 — Pay-by-link: Stripe-hosted payment link via SMS for phone orders (optional, H-PAY) (deferred after go-live, scope review 2026-11-10)
 - [x] M7-T08 — Store-offline/closed responses (hub heartbeat, hours): `GET /v1/integrations/ai-orders/status` (OPEN / CLOSED / NOT_READY, closes at, next opening, a sentence for the caller) from the same hours rule pricing uses; a closed quote's clarification says when the shop opens; hub silence → cloud pause stays with M8-T02; pause switch is Q-42; docs/specifications/AI_ORDERS.md
 - [ ] M7-T09 — Agent adapter in the phone-agent repo (tool definitions calling these APIs) — coordinated with that codebase
 - [x] M7-T10 — Test-call harness: ≥100 scripted scenarios (common, complex halves, coupons, changes mid-call, ambiguous, out-of-zone)
-- [ ] M7-T11 — Transcript storage with PII redaction + discrepancy dashboard
+- [-] M7-T11 — Transcript storage with PII redaction + discrepancy dashboard (deferred after go-live, scope review 2026-11-10: privacy cost, little gain)
 - [ ] M7-T12 — Retire SP1 XML path (after M11 cutover)
 
 ### M8 — Online ordering and customer accounts
-- [ ] M8-T01 — Cloud API + DB baseline (infra/cloud), menu publish from hub → cloud
-- [ ] M8-T02 — Hub ↔ cloud sync service (outbox up, online orders down), heartbeat, auto-pause online ordering on hub silence
-- [ ] M8-T03 — Storefront (mobile-first): menu, pizza builder (shared components), cart, quote via engine
-- [ ] M8-T04 — Guest checkout + customer accounts (managed identity), saved addresses, order history, reorder
-- [ ] M8-T05 — Stripe-hosted checkout / Payment Element (per stripe-best-practices), webhooks, saved payment methods via Stripe
-- [ ] M8-T06 — Pickup/delivery selection, zone check, scheduled orders, store hours
-- [ ] M8-T07 — Order status page + SMS/email confirmations (opt-in rules)
-- [ ] M8-T08 — Online menu availability sync (86 at store → hidden online)
+- [-] M8-T01 — Cloud API + DB baseline (infra/cloud), menu publish from hub → cloud (deferred: M8 waits until after go-live, Q-53)
+- [-] M8-T02 — Hub ↔ cloud sync service (outbox up, online orders down), heartbeat, auto-pause online ordering on hub silence (deferred: M8 waits until after go-live, Q-53)
+- [-] M8-T03 — Storefront (mobile-first): menu, pizza builder (shared components), cart, quote via engine (deferred: M8 waits until after go-live, Q-53)
+- [-] M8-T04 — Guest checkout + customer accounts (managed identity), saved addresses, order history, reorder (deferred: M8 waits until after go-live, Q-53)
+- [-] M8-T05 — Stripe-hosted checkout / Payment Element (per stripe-best-practices), webhooks, saved payment methods via Stripe (deferred: M8 waits until after go-live, Q-53)
+- [-] M8-T06 — Pickup/delivery selection, zone check, scheduled orders, store hours (deferred: M8 waits until after go-live, Q-53)
+- [-] M8-T07 — Order status page + SMS/email confirmations (opt-in rules) (deferred: M8 waits until after go-live, Q-53)
+- [-] M8-T08 — Online menu availability sync (86 at store → hidden online) (deferred: M8 waits until after go-live, Q-53)
 
 ### M9 — Inventory, recipe costing, labor and reporting
 - [-] M9-T01 — Inventory schema (group I), units and conversions (lb, oz, case, each) (Q-13 answered 2026-11-09: inventory stays in ProfitPlus)
@@ -280,18 +280,18 @@
 - [ ] M11-T02 — Replay sanitized historical orders; compare totals/tax with SP1
 - [ ] M11-T03 — Speed benchmark: same orders on SP1 vs new POS (median seconds, taps)
 - [ ] M11-T04 — Shadow shifts (double entry on slow shifts), defect triage
-- [ ] M11-T05 — Training materials: quick cards, short videos, manager guide
+- [ ] M11-T05 — Training materials: quick cards and the manager guide (docs/runbooks); no videos (scope review 2026-11-10)
 - [ ] M11-T06 — Limited pilot (e.g., weekday lunch, pickup only) with live payments (H-PAY)
 - [ ] M11-T07 — Cutover plan + rollback plan; SP1 data freeze/import
 - [ ] M11-T08 — Full cutover; daily reconciliation reports for 4 weeks
 
 ### M12 — Multi-location and commercial readiness
-- [ ] M12-T01 — Location provisioning (hub image, Stripe location/readers, config)
-- [ ] M12-T02 — Central menu templates + per-location price overrides
-- [ ] M12-T03 — Cross-location reporting and permissions
-- [ ] M12-T04 — Tenant/location isolation tests (data and payments)
-- [ ] M12-T05 — Remote update orchestration with staged rollout and rollback
-- [ ] M12-T06 — Commercial readiness assessment (licensing, support, onboarding)
+- [-] M12-T01 — Location provisioning (hub image, Stripe location/readers, config) (not planned: one shop, scope review 2026-11-10)
+- [-] M12-T02 — Central menu templates + per-location price overrides (not planned: one shop, scope review 2026-11-10)
+- [-] M12-T03 — Cross-location reporting and permissions (not planned: one shop, scope review 2026-11-10)
+- [-] M12-T04 — Tenant/location isolation tests (data and payments) (not planned: one shop, scope review 2026-11-10)
+- [-] M12-T05 — Remote update orchestration with staged rollout and rollback (not planned: one shop, scope review 2026-11-10)
+- [-] M12-T06 — Commercial readiness assessment (licensing, support, onboarding) (not planned: one shop, scope review 2026-11-10)
 
 ## Session log
 

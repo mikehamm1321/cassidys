@@ -113,6 +113,13 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
+## Q-53 — Your own online ordering, after go-live? (open, not urgent)
+
+Added 2026-11-10 (scope review). The plan had an online ordering website with customer
+accounts and its own cloud service (M8). It is not needed to replace SP-1, so it now waits until
+the new POS runs the shop. Do you take online orders today (which service), and would you want
+your own site later? Default: **not built**; revisit after go-live, with Q-19 (cloud budget).
+
 ## Q-52 — How long to keep customer data, and do privacy laws apply? (answered in part)
 
 **Answer (owner chat, 2026-11-09):** "customer profiles are kept indefinitely, same with
