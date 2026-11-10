@@ -733,6 +733,20 @@ export interface Database {
     settled_at: Timestamp;
     created_txid: Generated<string>;
   };
+  tender_corrections: {
+    id: string;
+    location_id: string;
+    order_id: string;
+    payment_id: string;
+    command_id: string;
+    journal_id: string;
+    order_revision: number;
+    from_tender: 'CASH' | 'CREDIT';
+    to_tender: 'CASH' | 'CREDIT';
+    amount_cents: number;
+    recorded_at: Timestamp;
+    created_txid: Generated<string>;
+  };
   payments: {
     id: string;
     location_id: string;

@@ -1,7 +1,7 @@
 # Daily close (M6-T12)
 
-Status: implementation started with the read-only preview (T12a). Closing/locking a day
-and correcting a completed order's Cash/Credit record are separate following slices.
+Status: read-only preview (T12a) shipped. Whole-payment counter correction (T12b) is
+implemented and verified. Closing/locking a day remains T12c.
 This document does not change prices, tax, tip policy or payment processors.
 
 ## Scope and decisions
@@ -46,6 +46,26 @@ staff work. Its hub response includes the exact window/as-of time. A final close
 the report and the staff identity in one transaction and return that saved result on retries.
 
 ## T12b/T12c follow-up
+
+T12b uses **whole-payment counter corrections**: the hub gets the amount from the original
+payment, never from a new amount entered by staff. Append a correction fact and equal
+REGISTER_CASH/EXTERNAL_CARD journal transfer; keep the original payment, order balance and
+completed state intact. Order records show original/effective tender and the correction
+history. Historical daily reports retain original receipts and add signed transfers on the
+correction's journal date. Do not both reclassify a historical receipt and count its transfer.
+
+The manager's daily-close page offers dated, paginated recorded-payment lookup and a
+correction form. Completed food orders remain read-only; no need to enable the ordinary order
+editor or its undo action. Manager permissions, reason, revision and idempotency key are required.
+The correction chain uses order revisions, not timestamp order. Delivery/driver money remains
+outside this counter slice; it must never silently change a settled driver's account.
+
+The form requires a reason and shows the original tender, current tender and correction
+history. If the response is lost or still processing, it preserves the exact request/key
+and offers confirmation by retry, even if refreshed history already reflects the correction.
+Known refusals require reloading the receipt. A tab reload/sign-out discards the local form;
+reopen the payment history to inspect the saved result. The hub's revision and effective-tender
+checks prevent a stale new request from applying the same correction again.
 
 - Corrections require a manager/owner, a reason, an idempotency key and append-only journal,
   payment history and order events. They never kick the drawer or call a processor. Completed

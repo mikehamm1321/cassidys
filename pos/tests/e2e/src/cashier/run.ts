@@ -8,7 +8,7 @@
  *   pnpm --filter @cassidys/test-e2e cashier -- --seed 7 --taps 400 --only monkey
  *
  * It never touches the dev database, the dev hub (4000) or the dev POS (5173): it starts
- * its own hub on 4100 and POS on 5190, with no Stripe keys and no printers, and stops
+ * its own hub on 4100, POS on 5190 and admin on 5194, with no Stripe keys or printers, and stops
  * them when done. Report and screenshots: logs/cashier-report.json, logs/cashier-*.png.
  * See docs/runbooks/cashier-browser-tests.md.
  */
@@ -26,8 +26,10 @@ const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const LOGS = join(ROOT, 'logs');
 const HUB_PORT = 4100;
 const POS_PORT = 5190;
+const ADMIN_PORT = 5194;
 const HUB = `http://127.0.0.1:${String(HUB_PORT)}`;
 const POS = `http://127.0.0.1:${String(POS_PORT)}`;
+const ADMIN = `http://127.0.0.1:${String(ADMIN_PORT)}`;
 const DB_NAME = 'cassidys_e2e_cashier';
 const LOCATION = 'loc_e2e';
 
@@ -116,13 +118,13 @@ async function prepareDatabase(): Promise<{ url: string; pairingCode: string }> 
   return { url, pairingCode: code };
 }
 
-/** Browser requests stay on our hub and POS. */
+/** Browser requests stay on our isolated hub, POS and admin. */
 function allowed(input: string): boolean {
   const url = new URL(input);
   return (
     ['http:', 'ws:'].includes(url.protocol) &&
     ['127.0.0.1', 'localhost'].includes(url.hostname) &&
-    [String(HUB_PORT), String(POS_PORT)].includes(url.port)
+    [String(HUB_PORT), String(POS_PORT), String(ADMIN_PORT)].includes(url.port)
   );
 }
 
@@ -160,6 +162,13 @@ async function main(): Promise<number> {
   );
   await waitFor(`${HUB}/v1/health`, 'The hub', hub);
   await waitFor(POS, 'The POS', pos);
+  const admin = start(
+    'admin',
+    [vite, '--port', String(ADMIN_PORT), '--strictPort', '--host', '127.0.0.1'],
+    join(ROOT, 'apps', 'admin'),
+    cleanEnv({ CASSIDYS_HUB_URL: HUB }),
+  );
+  await waitFor(ADMIN, 'The admin', admin);
 
   let browser: Browser | undefined;
   const results: { name: string; ok: boolean; ms: number; error?: string; screenshot?: string }[] =
@@ -173,7 +182,15 @@ async function main(): Promise<number> {
     await context.route('**/*', (route) =>
       allowed(route.request().url()) ? route.continue() : route.abort(),
     );
-    const cashier: Cashier = { pos: POS, hub: HUB, pairingCode, pin: '2345', seed, taps };
+    const cashier: Cashier = {
+      pos: POS,
+      hub: HUB,
+      admin: ADMIN,
+      pairingCode,
+      pin: '2345',
+      seed,
+      taps,
+    };
     for (const scenario of scenarios()) {
       if (only !== undefined && !scenario.name.includes(only) && scenario.name !== 'pair') continue;
       const page: Page = await context.newPage();

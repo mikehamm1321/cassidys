@@ -97,7 +97,8 @@ export type MoneySource =
   | 'CARD_REFUNDED'
   | 'COUNTER_CASH_RECORDED'
   | 'EXTERNAL_CARD_RECORDED'
-  | 'TENDER_REVERSED';
+  | 'TENDER_REVERSED'
+  | 'TENDER_CORRECTED';
 
 /** One internal-ledger posting of the day, mapped (positive = debit). Order amounts are not here. */
 export interface MoneyPosting {
@@ -278,6 +279,7 @@ const SOURCE_WORDS: Readonly<Record<MoneySource, string>> = {
   COUNTER_CASH_RECORDED: 'counter cash payment',
   EXTERNAL_CARD_RECORDED: 'card terminal payment',
   TENDER_REVERSED: 'undone payment',
+  TENDER_CORRECTED: 'tender correction',
 };
 
 function plural(n: number, word: string): string {

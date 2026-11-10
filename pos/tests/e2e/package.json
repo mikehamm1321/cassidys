@@ -24,6 +24,7 @@
     "load": "node --import tsx src/load/run.ts"
   },
   "devDependencies": {
+    "@cassidys/contracts": "workspace:*",
     "@cassidys/database": "workspace:*",
     "@cassidys/testing": "workspace:*",
     "playwright-core": "1.65.0",

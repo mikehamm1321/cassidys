@@ -124,11 +124,14 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
     register stays shut the cashier presses again or uses the key.
     In Print manager, **Set as this terminal's cash drawer** assigns the printer;
     **Remove this terminal's cash drawer** clears it.
-- **Not built yet:** moving an amount between Cash and Credit on a completed order (with the
-  daily close, M6-T12), refunds that leave the order sold (a complaint refund, a part refund:
-  M6-T06c), a starting float and a counted close (only if the owner asks, Q-40), the count of
-  "No sale" presses on the daily close (M6-T12), the daily close with Cash and Credit totals
-  (M6-T12), card tips on recorded payments (Q-10), a printed settlement.
+- **Daily close preview/corrections (M6-T12a/b):** managers compare Cash, Credit and Online
+  totals, refunds, recorded register movement and No sale counts. Completed counter receipts
+  can be corrected Cash↔Credit in full with a reason; the original receipt and paid/completed
+  state remain intact, with an append-only transfer and history. No drawer kick or processor
+  call. See [DAILY_CLOSE.md](DAILY_CLOSE.md). Final close/day locking remains T12c.
+- **Not built yet:** refunds that leave the order sold (a complaint refund, a part refund:
+  M6-T06c), a starting float and a counted close (only if the owner asks, Q-40),
+  final daily close/day locking (M6-T12c), card tips on recorded payments (Q-10), a printed settlement.
 
 ## Source of truth and states
 

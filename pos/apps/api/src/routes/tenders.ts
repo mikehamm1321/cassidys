@@ -4,12 +4,18 @@ import { z, ZodError } from 'zod';
 import {
   RecordTenderRequestSchema,
   UndoTenderRequestSchema,
+  CorrectTenderRequestSchema,
   type OrderTenders,
   type RecordedTenderResult,
   type UndoTenderRequest,
   type UndoneTenderResult,
 } from '@cassidys/contracts';
-import { TenderError, TenderStore } from '@cassidys/database';
+import {
+  TenderError,
+  TenderStore,
+  TenderCorrectionError,
+  TenderCorrectionStore,
+} from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
 import { canonicalJson } from '../idempotency/hash';
@@ -123,6 +129,45 @@ export const tenderRoutes: FastifyPluginCallback = (app, _options, done) => {
         void reply.status(201);
         return undone;
       });
+    },
+  );
+
+  app.post(
+    '/tenders/correct',
+    { config: { auth: { permission: 'REFUND' }, idempotency } },
+    async (request, reply) => {
+      const body = parseWith(CorrectTenderRequestSchema, request.body, 'body');
+      const staff = requireStaff(request),
+        base = identity(request);
+      if (!app.db) throw ApiError.unavailable('Correcting a record needs the hub database');
+      try {
+        const result = await new TenderCorrectionStore(app.db, app.clock, app.idGen).correct(
+          app.locationId,
+          body,
+          {
+            actor: base.actor,
+            key: base.key,
+            canCorrect: base.canRecord && staff.permissions.includes('REFUND'),
+          },
+        );
+        return await reply.status(201).send(result);
+      } catch (error) {
+        if (error instanceof TenderCorrectionError)
+          throw new ApiError(
+            error.kind === 'FORBIDDEN'
+              ? 403
+              : error.kind === 'NOT_FOUND'
+                ? 404
+                : error.kind === 'KEY_REUSED'
+                  ? 422
+                  : 409,
+            `TENDER_CORRECTION_${error.kind}`,
+            error.message,
+          );
+        throw ApiError.unavailable(
+          'The hub could not confirm this correction. Retry the same request or refresh the payment record.',
+        );
+      }
     },
   );
 

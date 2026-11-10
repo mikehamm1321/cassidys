@@ -95,6 +95,18 @@ export function initialOrderState(event: OrderEventBody): OrderState {
 
 /** Apply one event. Returns a new state; never mutates the input. */
 export function applyOrderEvent(state: OrderState, event: OrderEventBody): OrderState {
+  if (event.type === 'OrderTenderCorrected') {
+    if (
+      state.fulfillmentStatus !== 'COMPLETED' ||
+      state.paymentStatus !== 'PAID' ||
+      state.fulfillment.type === 'DELIVERY'
+    )
+      throw new OrderEventError(
+        'ORDER_CLOSED',
+        'Only a completed, paid counter order can have its tender corrected',
+      );
+    return { ...state };
+  }
   if (
     event.type === 'OrderCashCaptured' ||
     event.type === 'OrderCardCaptured' ||

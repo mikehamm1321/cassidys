@@ -230,7 +230,14 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
           <ReportsTab showLabor={principal.permissions.includes('PAY_RATES_MANAGE')} />
         )}
         {tab === 'time-clock' && <TimeClockTab />}
-        {tab === 'daily-close' && <DailyCloseTab />}
+        {tab === 'daily-close' && (
+          <DailyCloseTab
+            canCorrect={
+              principal.permissions.includes('PAYMENT_RECORD') &&
+              principal.permissions.includes('REFUND')
+            }
+          />
+        )}
         {tab === 'pay-rates' && <PayRatesTab />}
         {tab === 'customers' && <CustomersTab />}
       </main>

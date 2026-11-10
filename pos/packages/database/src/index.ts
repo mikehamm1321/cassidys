@@ -59,5 +59,7 @@ export * from './monitoring/checks';
 /** Raw SQL for callers that hold a Db (tests and scripts); kysely stays this package's dependency. */
 export { sql } from 'kysely';
 export * from './accounting/tender';
+export * from './accounting/tender-correction';
+export * from './accounting/tender-correction-list';
 export * from './register/drawer';
 export * from './reports/daily-close';

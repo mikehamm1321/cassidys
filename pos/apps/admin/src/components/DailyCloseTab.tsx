@@ -4,8 +4,9 @@ import type { DailyClosePreview } from '@cassidys/contracts';
 import { getDailyClose } from '../api/daily-close';
 import { dollars } from '../model/money';
 import { describeError } from '../state/useMenuEditor';
+import { TenderCorrections } from './TenderCorrections';
 
-export function DailyCloseTab() {
+export function DailyCloseTab({ canCorrect = false }: { canCorrect?: boolean }) {
   const [date, setDate] = useState<string>();
   const report = useQuery({
     queryKey: ['daily-close', date ?? 'today'],
@@ -60,6 +61,15 @@ export function DailyCloseTab() {
         </div>
       )}
       {report.data !== undefined && report.error === null && <Preview report={report.data} />}
+      {canCorrect && report.data !== undefined && report.error === null && (
+        <TenderCorrections
+          key={report.data.businessDate}
+          businessDate={report.data.businessDate}
+          onChanged={() => {
+            void report.refetch();
+          }}
+        />
+      )}
     </section>
   );
 }

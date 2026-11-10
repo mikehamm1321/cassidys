@@ -185,6 +185,9 @@ describe.skipIf(baseUrl === undefined)('outbox -> realtime pump (M1-T10)', () =>
         topic: ORDERS,
         eventType: 'OrderSubmitted',
         payload: { probe: true },
+        // Test the wake-up with work already due on the worker's injected clock.
+        // PostgreSQL's microsecond default can fall just after its millisecond Date.
+        availableAt: slow.clock.now(),
       });
       return reply.status(201).send({ ok: true });
     });

@@ -4,6 +4,7 @@ import {
   SalesReportQuerySchema,
   SalesReportSectionSchema,
   DailyCloseQuerySchema,
+  TenderCorrectionListQuerySchema,
   type SalesReport,
   type SalesReportQuery,
   type SalesReportSection,
@@ -12,6 +13,7 @@ import {
   JournalDayOpenError,
   DailyCloseError,
   DailyCloseStore,
+  TenderCorrectionListStore,
   JournalExportStore,
   ProfitPlusExportStore,
   SalesReportStore,
@@ -39,6 +41,29 @@ const DAY_MS = 86_400_000;
  * and each section as CSV at /v1/reports/sales/<section>.csv?from&to.
  */
 export const reportRoutes: FastifyPluginCallback = (app, _opts, done) => {
+  app.get(
+    '/reports/daily-close/tenders',
+    { config: { auth: { permission: 'REPORTS_VIEW' } } },
+    async (request) => {
+      const query = parseWith(TenderCorrectionListQuerySchema, request.query, 'query');
+      if (!app.db) throw ApiError.unavailable('Payment records need the hub database');
+      try {
+        return await new TenderCorrectionListStore(app.db).list(
+          app.locationId,
+          query,
+          app.clock.now(),
+        );
+      } catch (error) {
+        if (error instanceof DailyCloseError)
+          throw new ApiError(
+            error.kind === 'FUTURE_DAY' ? 400 : 404,
+            `DAILY_CLOSE_${error.kind}`,
+            error.message,
+          );
+        throw error;
+      }
+    },
+  );
   app.get(
     '/reports/daily-close',
     { config: { auth: { permission: 'REPORTS_VIEW' } } },

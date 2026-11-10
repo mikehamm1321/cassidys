@@ -106,6 +106,22 @@ it('shows hub-chosen business date, separate tenders, test receipts and recorded
   expect(within(page).getByText('-$10.90')).toBeTruthy();
   expect(within(page).getByText(/day is not locked/)).toBeTruthy();
   expect(within(page).queryByRole('button', { name: 'Close day' })).toBeNull();
+  expect(within(page).queryByRole('button', { name: 'Review recorded payments' })).toBeNull();
+});
+it('offers correction lookup only with both manager payment permissions', async () => {
+  const server = hub()
+    .on('GET', '/v1/reports/daily-close', { status: 200, body: preview() })
+    .on('GET', '/v1/auth/session', {
+      status: 200,
+      body: {
+        ...PRINCIPAL,
+        permissions: [...PRINCIPAL.permissions, 'REPORTS_VIEW', 'PAYMENT_RECORD', 'REFUND'],
+      },
+    });
+  server.install();
+  renderApp();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  await screen.findByRole('button', { name: 'Review recorded payments' });
 });
 it('requests the chosen date and reports hub failure rather than displaying zero takings', async () => {
   const server = hub().on('GET', '/v1/reports/daily-close', (call) =>

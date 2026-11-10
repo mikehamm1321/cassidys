@@ -4,6 +4,8 @@ import {
   OrderTendersSchema,
   RecordedTenderResultSchema,
   UndoneTenderResultSchema,
+  CorrectedTenderResultSchema,
+  TenderCorrectionPageSchema,
   type OrderSnapshot,
 } from '@cassidys/contracts';
 import {
@@ -180,6 +182,86 @@ describe.skipIf(!base)('recording how an order was paid (M6-T06)', () => {
     const late = await post({ ...body, expectedRevision: 2 });
     expect(late.statusCode).toBe(409);
     expect(late.json<{ error: { code: string } }>().error.code).toBe('TENDER_ORDER_UNAVAILABLE');
+  });
+
+  it('only managers correct completed counter receipts; lookup is dated and retries replay exactly', async () => {
+    const orderId = await order(2189);
+    const recorded = RecordedTenderResultSchema.parse(
+      (
+        await post({
+          orderId,
+          expectedRevision: 1,
+          tender: 'CASH',
+          amountCents: 2189,
+          tenderedCents: 2500,
+        })
+      ).json(),
+    );
+    const orders = new OrderStore(db, clock, systemIdGen),
+      paid = await orders.get(orderId);
+    if (!paid) throw new Error('Missing fixture');
+    await orders.revise(orderId, 2, {
+      snapshot: { ...paid, revision: 3, fulfillmentStatus: 'COMPLETED' },
+      actor: { employeeId: staff.manager.employeeId, deviceId: staff.deviceId },
+      occurredAt: clock.now(),
+      events: [{ type: 'OrderCompleted' }],
+    });
+    const body = {
+      orderId,
+      paymentId: recorded.paymentId,
+      expectedRevision: 3,
+      tender: 'CREDIT',
+      reason: 'Synthetic cash button error',
+    };
+    const key = systemIdGen.next();
+    const correct = (headers = staff.manager.headers, payload: object = body, useKey = key) =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/tenders/correct',
+        headers: { ...headers, 'idempotency-key': useKey },
+        payload,
+      });
+    expect((await correct(staff.cashier.headers)).statusCode).toBe(403);
+    expect((await correct(cook)).statusCode).toBe(403);
+    expect(
+      (await app.inject({ method: 'POST', url: '/v1/tenders/correct', payload: body })).statusCode,
+    ).toBe(401);
+    const res = await correct();
+    expect(res.statusCode).toBe(201);
+    expect(CorrectedTenderResultSchema.parse(res.json())).toMatchObject({
+      from: 'CASH',
+      to: 'CREDIT',
+      amountCents: 2189,
+      orderRevision: 4,
+    });
+    expect((await correct()).json<unknown>()).toEqual(res.json<unknown>());
+    expect((await correct(staff.manager.headers, { ...body, tender: 'CASH' })).statusCode).toBe(
+      422,
+    );
+    expect(
+      (await correct(staff.manager.headers, { ...body, reason: '' }, systemIdGen.next()))
+        .statusCode,
+    ).toBe(400);
+    expect((await correct(staff.manager.headers, body, systemIdGen.next())).statusCode).toBe(409);
+    expect(await paymentStatus(orderId)).toBe('PAID');
+    const list = (query = '', headers = staff.manager.headers) =>
+      app.inject({ method: 'GET', url: `/v1/reports/daily-close/tenders${query}`, headers });
+    const page = await list('?date=2026-11-10');
+    expect(page.statusCode).toBe(200);
+    expect(
+      TenderCorrectionPageSchema.parse(page.json()).payments.find(
+        (p) => p.paymentId === recorded.paymentId,
+      ),
+    ).toMatchObject({ tender: 'CREDIT', originalTender: 'CASH', orderRevision: 4 });
+    expect((await list('', staff.cashier.headers)).statusCode).toBe(403);
+    for (const query of [
+      '?date=2026-02-30',
+      '?after=bad',
+      '?limit=100000',
+      '?locationId=other',
+      '?date=2026-11-11',
+    ])
+      expect((await list(query)).statusCode).toBe(400);
   });
 
   it('records credit with who pressed it; cooks and strangers cannot', async () => {

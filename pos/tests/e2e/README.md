@@ -8,8 +8,14 @@ See `docs/BLUEPRINT.md` §7 for this module's role and dependency rules.
 
 `pnpm test:cashier` from the workspace root (with `TEST_DATABASE_URL` set) uses the POS the
 way a cashier does, in installed Edge at 1024×768, against its own throwaway database, hub
-(port 4100) and POS (port 5190): no dev data, no Stripe keys, no printers. Scripted flows
+(port 4100), POS (port 5190) and admin (port 5194): no dev data, no Stripe keys, no printers. Scripted flows
 plus a seeded random-tap run. Details: `docs/runbooks/cashier-browser-tests.md`.
+
+The daily-close-correction scenario completes a synthetic paid counter order, corrects Cash
+to Credit with a deliberately lost successful reply, confirms by the same key, checks totals
+and immutable history, then corrects back to Cash. It verifies 56px controls, 1024×768 layout
+and cashier permission isolation. Run just this flow with `pnpm --filter @cassidys/test-e2e
+cashier -- --only daily-close-correction`; the fixture remains confined to the throwaway database.
 
 ## Customer and repeat-order live check (M5-T02/T04)
 

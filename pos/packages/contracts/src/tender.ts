@@ -104,6 +104,22 @@ export const OrderTendersSchema = z
           paymentId: uuid,
           /** DRIVER_CASH: collected on a driver's shift. CARD_READER: the hub's own reader. */
           tender: z.enum(['CASH', 'CREDIT', 'DRIVER_CASH', 'CARD_READER']),
+          originalTender: z.enum(['CASH', 'CREDIT', 'DRIVER_CASH', 'CARD_READER']).optional(),
+          corrections: z
+            .array(
+              z
+                .object({
+                  correctionId: uuid,
+                  from: RecordedTenderSchema,
+                  to: RecordedTenderSchema,
+                  amountCents: cents,
+                  reason: z.string(),
+                  correctedAt: z.iso.datetime({ offset: true }),
+                  correctedBy: z.string().nullable(),
+                })
+                .strict(),
+            )
+            .default([]),
           amountCents: cents,
           recordedAt: z.iso.datetime({ offset: true }),
           recordedBy: z.string().nullable(),
@@ -112,7 +128,8 @@ export const OrderTendersSchema = z
           /** A payment recorded at the counter that can still be undone. */
           canUndo: z.boolean(),
         })
-        .strict(),
+        .strict()
+        .transform((p) => ({ ...p, originalTender: p.originalTender ?? p.tender })),
     ),
   })
   .strict();

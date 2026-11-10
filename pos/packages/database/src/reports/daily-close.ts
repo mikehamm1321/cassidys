@@ -141,6 +141,33 @@ export class DailyCloseStore {
           returnedCents:
             p.amount_cents < 0 && p.undoReason === 'MONEY_RETURNED' ? -p.amount_cents : 0,
         }));
+        // Transfers reclassify the whole receipt on the day staff corrected it. Never
+        // rewrite the original day's receipt and never label a correction as money returned.
+        const corrections = await trx
+          .selectFrom('tender_corrections as c')
+          .innerJoin('journal_transactions as j', 'j.id', 'c.journal_id')
+          .select(['c.from_tender', 'c.to_tender', 'c.amount_cents'])
+          .where('c.location_id', '=', locationId)
+          .where('j.business_date', '=', date)
+          .where('j.recorded_at', '<=', asOf)
+          .where('j.recorded_at', '<', end)
+          .execute();
+        for (const c of corrections) {
+          receipts.push({
+            tender: c.from_tender === 'CASH' ? 'cash' : 'credit',
+            amountCents: -c.amount_cents,
+            tipCents: 0,
+            returnedCents: 0,
+            driver: false,
+          });
+          receipts.push({
+            tender: c.to_tender === 'CASH' ? 'cash' : 'credit',
+            amountCents: c.amount_cents,
+            tipCents: 0,
+            returnedCents: 0,
+            driver: false,
+          });
+        }
         const refunds = await trx
           .selectFrom('card_refunds as r')
           .innerJoin('payments as p', 'p.id', 'r.payment_id')

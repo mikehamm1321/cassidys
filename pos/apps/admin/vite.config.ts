@@ -14,7 +14,10 @@ export default defineConfig(({ command }) => ({
   server: {
     port: 5174,
     proxy: {
-      '/v1': { target: 'http://127.0.0.1:4000', changeOrigin: false },
+      '/v1': {
+        target: process.env['CASSIDYS_HUB_URL'] ?? 'http://127.0.0.1:4000',
+        changeOrigin: false,
+      },
     },
   },
   build: { outDir: 'dist', sourcemap: true },

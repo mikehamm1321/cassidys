@@ -439,6 +439,9 @@ importers:
 
   tests/e2e:
     devDependencies:
+      '@cassidys/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@cassidys/database':
         specifier: workspace:*
         version: link:../../packages/database

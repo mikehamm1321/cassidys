@@ -4,6 +4,7 @@ import { MenuIdSchema } from './menu';
 import { QuoteResultSchema, type QuoteOk } from './quote';
 import { CustomerAddressSchema, CustomerFlagSchema, CustomerPhoneSchema } from './customer';
 import { DeliveryResolutionSchema } from './delivery';
+import { OrderTenderCorrectedSchema } from './tender-correction';
 
 /**
  * Orders (BLUEPRINT §8, ADR-0005). An order is an append-only stream of
@@ -339,6 +340,7 @@ export const OrderEventBodySchema = z.discriminatedUnion('type', [
   OrderCardCapturedSchema,
   OrderExternalCardRecordedSchema,
   OrderPaymentReversedSchema,
+  OrderTenderCorrectedSchema,
   OrderCardRefundedSchema,
   ...OrderEditEventSchema.options,
   ...OrderLifecycleEventSchema.options,

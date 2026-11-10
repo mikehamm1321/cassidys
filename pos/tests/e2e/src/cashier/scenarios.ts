@@ -1,9 +1,11 @@
 import type { Locator, Page } from 'playwright-core';
+import { dailyCloseCorrection } from './daily-close';
 
 /** What a scenario gets: where the POS and hub are, and how to get in. */
 export interface Cashier {
   pos: string;
   hub: string;
+  admin: string;
   pairingCode: string;
   pin: string;
   /** Random-tap run: seed and number of taps. */
@@ -492,6 +494,7 @@ export function scenarios(): Scenario[] {
     forcedSandwich,
     kitchenWords,
     recordedPayment,
+    dailyCloseCorrection,
     timeClock,
     monkey,
   ];

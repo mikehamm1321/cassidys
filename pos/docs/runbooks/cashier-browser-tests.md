@@ -28,10 +28,10 @@ and a full-page screenshot `logs/cashier-<scenario>.png` for anything that faile
 
 Nothing of yours. Each run resets its own database `cassidys_e2e_cashier` (local hosts
 only), seeds Cassidy's menu, the dev staff and a pairing code, and starts its own hub on
-port 4100 and POS on port 5190. The dev hub (4000), dev POS (5173) and dev database are
+port 4100, POS on port 5190 and admin on port 5194. The dev hub (4000), dev POS (5173) and dev database are
 left alone and may keep running. The started processes get no Stripe keys and there are
-no printers, so nothing is charged or printed; the browser may only reach ports 4100 and
-5190. Both processes are stopped at the end.
+no printers, so nothing is charged or printed; the browser may only reach ports 4100,
+5190 and 5194. All three processes are stopped at the end.
 
 ## Scenarios
 
@@ -44,6 +44,7 @@ no printers, so nothing is charged or printed; the browser may only reach ports 
 | required-choice | A 2 liter without a flavour, then Root Beer | Add stays off until a flavour; no "Regular" in the name |
 | kitchen-words | Combination, no onion, extra pepperoni | "NO DICED ONION", "XTRA Pepperoni", each word once |
 | time-clock | Opens Time clock, types the PIN, clocks in, takes a meal, ends it, clocks out | Each punch confirmed; back at sign-in; no staff session left |
+| daily-close-correction | Manager corrects a completed counter receipt Cash→Credit→Cash; first success reply is lost | Same-key retry records once, original receipt/history and paid/completed state preserved, totals move exactly, cashier cannot see Daily close |
 | monkey | Seeded random taps, mostly on the menu (like a hurried cashier) | No page errors, never stuck, the ticket always adds up |
 
 The random-tap run prints how many different buttons it reached and how many settled

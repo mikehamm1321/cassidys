@@ -633,25 +633,55 @@ export class TenderStore {
     const open =
       !['DRAFT', 'COMPLETED'].includes(order.fulfillment_status) &&
       ['PAID', 'PARTIALLY_PAID'].includes(order.payment_status);
+    const corrections = await this.db
+      .selectFrom('tender_corrections as t')
+      .innerJoin('money_commands as c', 'c.id', 't.command_id')
+      .leftJoin('employees as e', 'e.id', 'c.actor_id')
+      .select([
+        't.id',
+        't.payment_id',
+        't.from_tender',
+        't.to_tender',
+        't.amount_cents',
+        't.recorded_at',
+        'e.display_name',
+        sql<string>`c.request->>'reason'`.as('reason'),
+      ])
+      .where('t.location_id', '=', locationId)
+      .where('t.order_id', '=', orderId)
+      .orderBy('t.order_revision')
+      .execute();
     return OrderTendersSchema.parse({
       payments: rows.map((r) => {
         const counter =
           r.shift_id === null && (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL');
+        const history = corrections.filter((c) => c.payment_id === r.id);
+        const originalTender =
+          r.tender_type === 'CARD_PRESENT'
+            ? 'CARD_READER'
+            : r.tender_type === 'CARD_EXTERNAL'
+              ? 'CREDIT'
+              : r.shift_id === null
+                ? 'CASH'
+                : 'DRIVER_CASH';
         return {
           paymentId: r.id,
-          tender:
-            r.tender_type === 'CARD_PRESENT'
-              ? 'CARD_READER'
-              : r.tender_type === 'CARD_EXTERNAL'
-                ? 'CREDIT'
-                : r.shift_id === null
-                  ? 'CASH'
-                  : 'DRIVER_CASH',
+          tender: history.at(-1)?.to_tender ?? originalTender,
+          originalTender,
+          corrections: history.map((c) => ({
+            correctionId: c.id,
+            from: c.from_tender,
+            to: c.to_tender,
+            amountCents: c.amount_cents,
+            reason: c.reason,
+            correctedAt: new Date(c.recorded_at).toISOString(),
+            correctedBy: c.display_name,
+          })),
           amountCents: r.amount_cents,
           recordedAt: new Date(r.captured_at).toISOString(),
           recordedBy: r.display_name,
           undone: r.undone,
-          canUndo: counter && !r.undone && open,
+          canUndo: counter && !r.undone && open && history.length === 0,
         };
       }),
     });

@@ -21,6 +21,7 @@ export * from './cash';
 export * from './tender';
 export * from './register';
 export * from './daily-close';
+export * from './tender-correction';
 export * from './confirmed-card';
 export * from './card-inbox';
 export * from './payment-attempts';
