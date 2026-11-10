@@ -40,4 +40,19 @@ so the kitchen can keep cooking from the screen while a printer is fixed.
 - Printers and kitchen stations are set up by the installer (M10-T03); there is no settings screen.
 - "Out of paper" is only reported by printers that tell the PC (the Windows queue, or network
   printers set up for it); others show "Status unavailable".
-- Customer receipts and the cash drawer are not wired yet (M6).
+- Customer receipts are not printed yet.
+
+## The register does not open
+
+The cash drawer opens through its printer (the cable from the drawer goes into that printer).
+
+1. Use the key. Money and orders are not affected: the payment is recorded either way.
+2. Look at the **Printer** light and that printer: power, cable, paper, cover. The POS asks
+   once, within a few seconds; it never opens the drawer later by itself.
+3. No **No sale** button on the start screen: this terminal has no drawer set, or its printer
+   is turned off. A manager sets it at that terminal: **Print manager** (F10), then
+   **Set as this terminal's cash drawer** on the right network (TCP) printer. Windows print
+   queues cannot open a drawer yet: they could deliver an opening late. To clear the setting,
+   press **Remove this terminal's cash drawer**.
+4. Still shut with a healthy printer: check the drawer cable at the printer, then call support
+   with the time of the press (every request is in the register log with what happened).

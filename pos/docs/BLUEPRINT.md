@@ -542,7 +542,7 @@ ChatGPT's 73-table logical model is the **target**. Implement only what each mil
 - Readers need internet. Put them on the payment SSID/VLAN.
 
 ### 12.3 Cash drawers
-- Kicked through the receipt printer's drawer port (`ESC p` or Star equivalent per profile). Kick only on cash tender or logged "No Sale".
+- Kicked through the receipt printer's drawer port (`ESC p` or Star equivalent per profile). Kick only for a payment recorded at that register (cash; a card slip too, as on SP-1, unless switched off) or a logged "No Sale". Each terminal names the printer its drawer hangs on; a request is sent within seconds or never (M6-T11, PAYMENTS_SPEC "The register").
 
 ### 12.4 Caller ID *(confirm Q-12)*
 - Option A: phone lines already route through Twilio (AI agent) → Twilio webhook → cloud → hub `caller-id` event.

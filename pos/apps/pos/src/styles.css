@@ -686,6 +686,14 @@ code {
 }
 .pos-order-type-more {
   margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-gap);
+}
+/* M6-T11: which printer this terminal's cash drawer hangs on (Print manager). */
+.pos-print-drawer {
+  margin: 0;
+  font-weight: 600;
 }
 
 /* Sent orders, notes and approvals (M3-T10/T11). */

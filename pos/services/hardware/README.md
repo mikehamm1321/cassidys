@@ -26,7 +26,33 @@ resend after restart; it does not claim that uncertain physical output is knowab
 
 Queue rows survive process restart. `onAttention` is an integration hook; the POS
 header and print manager expose persisted device health and job alerts (T08/T12).
-No drawer commands or payment paths are implemented here.
+No payment paths are implemented here.
+
+## Cash drawer (M6-T11)
+
+`DrawerKicker` runs in the same loop as the spooler, before it: one request from the register
+log (`drawer_opens`) at a time, sent as its own tiny job (`encodeDrawerKick`: `ESC p` for
+`escpos`, BEL for the Star profiles), never inside a ticket. One try per request: SENT (the
+printer took the bytes), FAILED (refused before anything was written) or UNKNOWN (the
+connection broke on the way, or a worker died holding it). Nothing is retried and nothing is
+sent after the request's 15 seconds: a drawer must not open later with nobody at it. The Star
+command still needs a bench check on the shop's exact model (Q-08). The development bench
+counts received kicks in `logs/printer-bench-drawer.txt`.
+
+Drawers are TCP-only. Windows queues can deliver a stored kick late; configuration and the
+worker refuse them (`PRINTER_UNSUPPORTED`). M6-T11b waits on Q-08 to prove timely cancellation
+on the shop's printer models. `runHardwareTurn` always runs the ticket spooler after the
+drawer step, even when that step fails, so a drawer error cannot hold kitchen tickets.
+The absolute opening deadline is checked after the health probe and immediately before the
+TCP socket writes; connecting cannot extend it. The bench counts complete drawer commands
+even if TCP splits their bytes, and resets its counter when started.
+
+With the bench and dev hub/POS running, repeat the 1024×768 UI check from the repo root:
+`pnpm --filter @cassidys/test-e2e exec node --env-file-if-exists=../../.env src/register-live.mjs --dev`
+with `NODE_ENV=development` and `CARD_PAYMENTS=off`. It pairs a fresh dev terminal, assigns
+the bench printer in Print manager, presses No sale twice, checks the counter, then clears
+that terminal's drawer setting. Evidence is saved in `logs/register-live-report.json` and
+`logs/register-*.png`. No Stripe environment file or physical printer is used.
 
 ## Running the worker (M4-T04b)
 

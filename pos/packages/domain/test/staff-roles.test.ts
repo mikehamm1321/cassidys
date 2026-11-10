@@ -12,16 +12,13 @@ describe('role defaults (M3-T02)', () => {
   });
 
   it('keeps money-sensitive actions away from cashiers and staff management with the owner', () => {
-    for (const p of [
-      'REFUND',
-      'NO_SALE',
-      'ORDER_VOID_SENT',
-      'DISCOUNT_OVER_LIMIT',
-      'MENU_PUBLISH',
-    ] as const) {
+    for (const p of ['REFUND', 'ORDER_VOID_SENT', 'DISCOUNT_OVER_LIMIT', 'MENU_PUBLISH'] as const) {
       expect(hasPermission(ROLE_PERMISSIONS.CASHIER, p)).toBe(false);
       expect(hasPermission(ROLE_PERMISSIONS.MANAGER, p)).toBe(true);
     }
+    // "No sale" opens the register and is pressed all day at the counter (Q-55, M6-T11):
+    // cashiers may, with every press logged; cooks and drivers need a manager's PIN.
+    expect(rolesGranting('NO_SALE')).toEqual(['CASHIER', 'MANAGER', 'OWNER']);
     expect(rolesGranting('STAFF_MANAGE')).toEqual(['OWNER']);
     expect(rolesGranting('REFUND')).toEqual(['MANAGER', 'OWNER']);
     expect(ROLE_PERMISSIONS.OWNER).toEqual(ALL_PERMISSIONS);

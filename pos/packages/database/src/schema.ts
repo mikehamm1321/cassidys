@@ -52,6 +52,8 @@ export interface DevicesTable {
     Date | string | null | undefined,
     Date | string | null
   >;
+  /** M6-T11: the printer this terminal's cash drawer is plugged into; null: no drawer here. */
+  drawer_printer_id: Generated<string | null>;
 }
 
 // ---- G. Staff (M3-T02) -------------------------------------------------------------
@@ -397,6 +399,29 @@ export interface PrintJobsTable {
   checked_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   checked_outcome: Generated<'PRINTED' | 'NOT_NEEDED' | 'REPRINTED' | null>;
   checked_by_employee_id: Generated<string | null>;
+}
+
+/** M6-T11: the register log and the hardware service's queue of drawer openings. */
+export interface DrawerOpensTable {
+  id: string;
+  location_id: string;
+  printer_id: string;
+  reason: 'NO_SALE' | 'CASH_PAYMENT' | 'CREDIT_PAYMENT' | 'CASH_RETURNED';
+  payment_id: string | null;
+  employee_id: string;
+  device_id: string;
+  approved_by_employee_id: string | null;
+  note: string | null;
+  request_key: string;
+  requested_at: Timestamp;
+  /** Sent before this or never: a drawer does not open late. */
+  expires_at: Timestamp;
+  status: Generated<'QUEUED' | 'SENDING' | 'SENT' | 'EXPIRED' | 'FAILED' | 'UNKNOWN'>;
+  attempts: Generated<number>;
+  locked_by: Generated<string | null>;
+  locked_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  last_error: Generated<string | null>;
+  sent_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 }
 
 export interface CustomersTable {
@@ -908,6 +933,7 @@ export interface Database {
   production_items: ProductionItemsTable;
   production_events: ProductionEventsTable;
   print_jobs: PrintJobsTable;
+  drawer_opens: DrawerOpensTable;
   order_counters: OrderCountersTable;
   roles: RolesTable;
   employees: EmployeesTable;

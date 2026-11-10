@@ -14,7 +14,7 @@
 | Q-05 | Coupons | Can coupons be combined? With combo deals? List current coupons and specials | One order-level coupon + automatic line deals; no double discount on a line | M2-T09 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §12: discounts in use: $3 off an XL, $2 off a Large, $1 off a Medium, 15% business, 20% employee, 15% school, 10% other, manual %, gift certificate redemption; each needs an owner/manager approval rule. Still open: per-pizza vs per-order for the $ offs, and stacking. |
 | Q-06 | Delivery | Delivery fee(s), zones, minimum order, and is the delivery fee taxed? | Flat $3.00 placeholder, $15 minimum, fee not taxed | M2-T11, M5-T05 | Open (confirmed unknown) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §2: delivery fee, area and minimum are TO CONFIRM; the phone agent does not take delivery today. |
 | Q-07 | Permissions | Discount size that needs a manager PIN? Which actions need a manager? | > 10% or > $5 needs manager; voids after send, refunds, no-sale need manager | M3-T02, M6-T10 | Open | |
-| Q-08 | Hardware | Number of terminals (model/OS), kitchen printers (exact Star model, USB/LAN), cash drawers, network setup, KDS screens? | Assume 3 terminals, 2 kitchen + 1 receipt printer | M0-T05, M4 | Open | |
+| Q-08 | Hardware | Number of terminals (model/OS), kitchen printers (exact Star model, USB/LAN), cash drawers (how many, and what each is plugged into: a printer's drawer port, or the PC), network setup, KDS screens? | Assume 3 terminals, 2 kitchen + 1 receipt printer | M0-T05, M4 | Open | |
 | Q-09 | Payments | When the internet is down: cash only, or accept the risk of offline card payments? | Cash only | ADR-0009, M6 | Open | |
 | Q-10 | Tips | On-reader tip prompt at the counter? Delivery tips added later? Tip pooling? Pay tips without deducting card fees? | On-reader tips for card; delivery tip on reader at door or added by driver; no fee deduction | M6-T08 | Open | Interim 2026-11-08 (Q-39): counter card payments carry no tip until this is answered; delivery keeps the driver-tip flow. |
 | Q-11 | Migration | Can SelbySoft export customers, addresses, order history, gift card balances? In what format? | Assume CSV export available | M0-T06, M5-T11 | Open | |
@@ -512,6 +512,16 @@ manager PIN (a setting). **Still open, with safe defaults:** a starting float an
 close per drawer (item 2 below). Default now: no drawer sessions; the daily close (M6-T12)
 shows the day's Cash and Credit totals and the cash expected in the register, and the count
 accepts card slips with the cash. Say if you want a float and a blind count per shift.
+
+**Built on that (M6-T11, 2026-11-10), each changeable; say if the shop does it differently:**
+- **Cashiers open the register with "No sale" without a manager's PIN.** Every press is logged
+  with the name and the time, and the daily close will show the count. Cooks and drivers need
+  a cashier's or manager's PIN. If you would rather have a PIN for cashiers too, say so (one line to change).
+- **The register also opens when a card payment is recorded at the counter** (Credit), so the
+  slip can go in, as today. It does not open for a delivery marked Credit. Can be switched off
+  (`DRAWER_OPENS_ON_CREDIT=off`).
+- **Only the terminal at the register opens it.** A manager says at that terminal which
+  printer the drawer is plugged into. The phone-order terminals show no "No sale".
 
 The original question, kept for the record:
 

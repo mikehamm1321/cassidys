@@ -160,3 +160,20 @@ export function encodeTicket(
   }
   return Uint8Array.from(out);
 }
+
+/**
+ * M6-T11: open the cash drawer plugged into this printer's drawer port. Its own tiny job,
+ * never part of a ticket: the hub sends it only for a logged reason, within seconds.
+ *
+ * - `escpos`: ESC p m t1 t2 (Epson "generate pulse"): pin 2, 50 ms on, 500 ms off.
+ * - Star profiles: BEL, "external device 1 drive instruction", with the printer's own
+ *   pulse width. Star's support note gives the same single character (Ctrl+G) for the
+ *   TSP100, TSP100ECO, TSP100III and TSP650II alike. To be confirmed on the shop's exact
+ *   model at the hardware bench (Q-08) before go-live.
+ */
+export function encodeDrawerKick(profile: PrinterProfile): Uint8Array {
+  if (profile === 'escpos') return Uint8Array.from([27, 112, 0, 25, 250]);
+  // The profile comes from a database row: an unknown one is refused, never guessed.
+  if (['star-line', 'starprnt', 'star-graphic'].includes(profile)) return Uint8Array.from([7]);
+  throw new Error('Unknown printer profile');
+}

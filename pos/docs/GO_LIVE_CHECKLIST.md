@@ -45,6 +45,10 @@ Without these the POS runs on placeholders that must never reach a customer.
       station; pull the network cable once and see the alert and the recovery
 - [ ] The Echelon terminals stay where they are, on their own network connection (the POS
       does not talk to them)
+- [ ] The cash drawer: on the bench, the drawer opens from the shop's exact printer model (the
+      Star command is confirmed on that model, Q-08); at the register's terminal a manager set
+      **Cash drawer is on this printer**; **No sale** opens it; a Cash payment opens it; a
+      terminal that is not at the register shows no **No sale** button
 
 ## 4. The data
 

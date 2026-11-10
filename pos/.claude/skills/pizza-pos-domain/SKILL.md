@@ -76,14 +76,17 @@ Fulfillment and payment are **separate state machines**, enforced server-side
 - Staff sign in with a 4–6 digit PIN. Roles: `CASHIER`, `DRIVER`, `MANAGER`,
   `OWNER`.
 - Manager PIN required for: voiding a sent item, refunds, discounts over the
-  limit, "No Sale" drawer opens, price overrides, and editing a closed order.
+  limit, price overrides, and editing a closed order.
+- "No sale" is available directly to cashiers, managers and the owner (Q-55,
+  M6-T11); cooks and drivers need a cashier's or manager's PIN for one opening.
 - Every sensitive action is logged with staff ID, time and reason.
 
 ## Cash and end of day
 
-- Shift start: count the starting cash. Shift end: count the drawer; the
-  system shows expected vs counted and records the difference.
+- Starting floats and counted register closes still need the owner's Q-40 answer.
+  Driver bank/settlement counts follow the separately approved DRIVER_SETTLEMENT spec.
 - End-of-day (Z) report: gross sales, discounts, voids, refunds, tax
   collected, tips by staff, sales by category, cash vs card, order counts by
-  type, and average ticket. The report must reconcile to the Stripe payout
-  for card sales.
+  type, and average ticket. Under ADR-0014 the Credit total is compared with
+  the standalone Echelon terminal batch; Cash and Online stay separate.
+  Stripe's reader integration is switched off; it is not the shop's close workflow.

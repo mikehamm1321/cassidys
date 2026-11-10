@@ -28,6 +28,7 @@ const base = testDatabaseBaseUrl();
 
 describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
   let db: Db, menuId: string, orders: OrderStore, tenders: TenderStore, ledger: LedgerStore;
+  let databaseUrl: string;
   const location = systemIdGen.next();
   const cashier = systemIdGen.next(),
     manager = systemIdGen.next(),
@@ -45,6 +46,7 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
 
   beforeAll(async () => {
     const url = await ensureTestDatabase(base ?? '', 'cassidys_test_tender_undo');
+    databaseUrl = url;
     db = createDb({ connectionString: url });
     await resetAndMigrate(db);
     await sql`INSERT INTO locations(id,slug,name,timezone,business_day_cutoff,currency,settings) VALUES(${location},${location},'Synthetic','UTC','04:00','USD','{}')`.execute(
@@ -789,5 +791,224 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
         .execute(),
     ).rejects.toThrow();
     expect(await status(f.orderId)).toBe('PAID');
+  });
+
+  it('accepts scoped keys through 512 characters for recording and undo, rejecting longer keys', async () => {
+    const orderId = await order(1500);
+    const request = {
+      orderId,
+      expectedRevision: 1,
+      tender: 'CASH',
+      amountCents: 1500,
+      tenderedCents: 1500,
+    };
+    await expect(tenders.record(location, request, record('k'.repeat(513)))).rejects.toMatchObject({
+      kind: 'KEY_REUSED',
+    });
+    const payment = await tenders.record(location, request, record('k'.repeat(512)));
+    expect(await tenders.record(location, request, record('k'.repeat(512)))).toEqual(payment);
+    const undo = undoRequest({ orderId, paymentId: payment.paymentId });
+    await expect(tenders.undo(location, undo, asManager('u'.repeat(513)))).rejects.toMatchObject({
+      kind: 'KEY_REUSED',
+    });
+    const reversed = await tenders.undo(location, undo, asManager('u'.repeat(512)));
+    expect(await tenders.undo(location, undo, asManager('u'.repeat(512)))).toEqual(reversed);
+  });
+
+  it('the register opens for money at the counter, once per payment, only at a terminal with a drawer (M6-T11)', async () => {
+    const opens = () =>
+      db
+        .selectFrom('drawer_opens')
+        .select(['reason', 'payment_id', 'employee_id', 'device_id', 'status', 'printer_id'])
+        .where('location_id', '=', location)
+        .execute();
+    // Every payment above was recorded at a terminal without a drawer: nothing was asked for.
+    expect(await opens()).toEqual([]);
+    const printer = systemIdGen.next();
+    await db
+      .insertInto('printers')
+      .values({
+        id: printer,
+        location_id: location,
+        name: 'Receipt',
+        profile: 'escpos',
+        transport: 'TCP',
+        host: '192.0.2.10',
+        port: 9100,
+        enabled: true,
+      })
+      .execute();
+    await db
+      .updateTable('devices')
+      .set({ drawer_printer_id: printer })
+      .where('id', '=', deviceId)
+      .execute();
+
+    // Cash: one opening, tied to the payment, by the cashier at this terminal.
+    const orderId = await order(1500);
+    const key = systemIdGen.next();
+    const cashRequest = {
+      orderId,
+      expectedRevision: 1,
+      tender: 'CASH',
+      amountCents: 1500,
+      tenderedCents: 2000,
+    };
+    const cash = await tenders.record(location, cashRequest, record(key));
+    expect(await opens()).toEqual([
+      {
+        reason: 'CASH_PAYMENT',
+        payment_id: cash.paymentId,
+        employee_id: cashier,
+        device_id: deviceId,
+        status: 'QUEUED',
+        printer_id: printer,
+      },
+    ]);
+    // The same press again (a lost reply) does not open it a second time.
+    await tenders.record(location, cashRequest, record(key));
+    expect(await opens()).toHaveLength(1);
+
+    // Credit at the counter: the slip goes into the register.
+    const credit = await paid('CREDIT');
+    expect((await opens()).find((o) => o.payment_id === credit.paymentId)?.reason).toBe(
+      'CREDIT_PAYMENT',
+    );
+    // ...unless the shop turned that off; and never for a delivery (the slip is the driver's).
+    const quiet = await order(900);
+    await tenders.record(
+      location,
+      { orderId: quiet, expectedRevision: 1, tender: 'CREDIT', amountCents: 900 },
+      { ...record(), drawerOnCredit: false },
+    );
+    await paid('CREDIT', 2189, 'DELIVERY');
+    expect(await opens()).toHaveLength(2);
+
+    // Cash handed back comes out of the register; a wrong button moves no cash.
+    const back = await tenders.undo(
+      location,
+      { paymentId: cash.paymentId, orderId, expectedRevision: 2, reason: 'MONEY_RETURNED' },
+      asManager(),
+    );
+    expect((await opens()).find((o) => o.payment_id === back.reversalId)).toMatchObject({
+      reason: 'CASH_RETURNED',
+      employee_id: manager,
+    });
+    // A card refund is keyed on the card terminal: no cash leaves the register.
+    await tenders.undo(location, undoRequest(credit, { reason: 'MONEY_RETURNED' }), asManager());
+    const wrong = await paid('CASH');
+    await tenders.undo(location, undoRequest(wrong), asManager());
+    // Three so far, plus the cash payment just taken (and then undone as a wrong button).
+    expect((await opens()).map((o) => o.reason).sort()).toEqual([
+      'CASH_PAYMENT',
+      'CASH_PAYMENT',
+      'CASH_RETURNED',
+      'CREDIT_PAYMENT',
+    ]);
+
+    // A printer that is turned off: the payment is recorded all the same, nothing is asked for.
+    await db.updateTable('printers').set({ enabled: false }).where('id', '=', printer).execute();
+    const closed = await paid('CASH');
+    expect(await status(closed.orderId)).toBe('PAID');
+    expect(await opens()).toHaveLength(4);
+  });
+
+  it('a printer audit and a payment with a drawer both finish without a lock cycle', async () => {
+    const printer = systemIdGen.next();
+    await db
+      .insertInto('printers')
+      .values({
+        id: printer,
+        location_id: location,
+        name: 'Lock regression',
+        profile: 'escpos',
+        transport: 'TCP',
+        host: '192.0.2.11',
+        port: 9100,
+        enabled: true,
+      })
+      .execute();
+    await db
+      .updateTable('devices')
+      .set({ drawer_printer_id: printer })
+      .where('id', '=', deviceId)
+      .execute();
+    const orderId = await order(1500);
+    const applicationName = `drawer-lock-${systemIdGen.next()}`;
+    const paymentDb = createDb({ connectionString: databaseUrl, applicationName, max: 1 });
+    const paymentStore = new TenderStore(paymentDb, clock, systemIdGen);
+    let payment: ReturnType<TenderStore['record']> | undefined;
+    const auditId = systemIdGen.next();
+    try {
+      await db.transaction().execute(async (trx) => {
+        // Bound a regression's failure; neither failed lock participant can hang the suite.
+        await sql`SET LOCAL statement_timeout = '5s'`.execute(trx);
+        await trx
+          .selectFrom('printers')
+          .select('id')
+          .where('id', '=', printer)
+          .forUpdate()
+          .executeTakeFirstOrThrow();
+        payment = paymentStore.record(
+          location,
+          {
+            orderId,
+            expectedRevision: 1,
+            tender: 'CASH',
+            amountCents: 1500,
+            tenderedCents: 1500,
+          },
+          record(),
+        );
+        // Attach a handler immediately, but still assert the original promise below.
+        void payment.catch(() => undefined);
+        await expect
+          .poll(
+            async () => {
+              const result = await sql<{ waiting: boolean }>`SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity WHERE application_name = ${applicationName}
+            AND wait_event_type = 'Lock'
+          ) AS waiting`.execute(db);
+              return result.rows[0]?.waiting;
+            },
+            { timeout: 3000 },
+          )
+          .toBe(true);
+        // This needs a shared location lock. A payment taking the location before the
+        // printer would now deadlock; the hold must precede the location FOR UPDATE.
+        await trx
+          .insertInto('audit_logs')
+          .values({
+            id: auditId,
+            location_id: location,
+            actor_employee_id: manager,
+            device_id: deviceId,
+            action: 'REGISTER_LOCK_REGRESSION',
+            target_type: 'printer',
+            target_id: printer,
+            details: '{}',
+            occurred_at: clock.now(),
+            reason: null,
+            request_id: null,
+          })
+          .execute();
+      });
+      const recorded = await payment;
+      expect(recorded?.paymentId).toBeTruthy();
+      expect(await status(orderId)).toBe('PAID');
+      expect(
+        await db.selectFrom('audit_logs').select('id').where('id', '=', auditId).executeTakeFirst(),
+      ).toEqual({ id: auditId });
+      expect(
+        await db
+          .selectFrom('drawer_opens')
+          .select('payment_id')
+          .where('payment_id', '=', recorded!.paymentId)
+          .execute(),
+      ).toHaveLength(1);
+    } finally {
+      await payment?.catch(() => undefined);
+      await paymentDb.destroy();
+    }
   });
 });

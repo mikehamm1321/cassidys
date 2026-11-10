@@ -4,6 +4,7 @@ import { PRINTER_HEALTH_LABELS } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
 import { ApiError, describeError, idempotencyKey } from '../api';
 import { getPrintManager, printAction, type PrintAction } from '../api/printing';
+import { getRegister, setRegisterDrawer, type RegisterState } from '../api/register';
 
 const labels = {
   test: 'test print',
@@ -51,6 +52,39 @@ export function PrintManager({ employeeId, onBack }: { employeeId: string; onBac
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
+  // M6-T11: which printer this terminal's cash drawer hangs on (unknown until the hub says).
+  const [register, setRegister] = useState<RegisterState | null>(null);
+  const [drawerError, setDrawerError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    getRegister()
+      .then((state) => {
+        if (!cancelled) setRegister(state);
+      })
+      .catch(() => {
+        // Without an answer the drawer buttons stay hidden; printing is not affected.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const setDrawer = async (printerId: string | null, name: string) => {
+    setBusy(true);
+    setDrawerError('');
+    try {
+      setRegister(await setRegisterDrawer(printerId));
+      setNotice(
+        printerId === null
+          ? 'This terminal no longer opens a cash drawer.'
+          : `Set: this terminal's cash drawer opens through ${name}. Press No sale on the start screen to try it.`,
+      );
+    } catch (cause) {
+      setNotice('');
+      setDrawerError(`The cash drawer setting was not changed. ${describeError(cause)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
@@ -156,6 +190,11 @@ export function PrintManager({ employeeId, onBack }: { employeeId: string; onBac
           {error}
         </p>
       )}
+      {drawerError && (
+        <p role="alert" className="pos-banner pos-banner-error">
+          {drawerError}
+        </p>
+      )}
       {notice && (
         <p role="status" className="pos-banner pos-banner-info">
           {notice}
@@ -191,6 +230,33 @@ export function PrintManager({ employeeId, onBack }: { employeeId: string; onBac
             >
               Test print
             </Button>
+            {register !== null &&
+              (register.drawer?.printerId === printer.id ? (
+                <>
+                  <p className="pos-print-drawer">
+                    This terminal&apos;s cash drawer opens through this printer.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    disabled={disabled}
+                    onClick={() => {
+                      void setDrawer(null, printer.name);
+                    }}
+                  >
+                    Remove this terminal&apos;s cash drawer
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="secondary"
+                  disabled={disabled}
+                  onClick={() => {
+                    void setDrawer(printer.id, printer.name);
+                  }}
+                >
+                  Set as this terminal&apos;s cash drawer
+                </Button>
+              ))}
           </article>
         ))}
       </div>

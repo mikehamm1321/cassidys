@@ -4,7 +4,9 @@ import type { PrintManagerSnapshot } from '@cassidys/contracts';
 import { PrintManager } from '../src/printing/PrintManager';
 import { getPrintManager, printAction } from '../src/api/printing';
 import { ApiError } from '../src/api';
+import { getRegister, setRegisterDrawer } from '../src/api/register';
 vi.mock('../src/api/printing', () => ({ getPrintManager: vi.fn(), printAction: vi.fn() }));
+vi.mock('../src/api/register', () => ({ getRegister: vi.fn(), setRegisterDrawer: vi.fn() }));
 const data: PrintManagerSnapshot = {
   printers: [
     {
@@ -32,6 +34,7 @@ beforeEach(() => {
   sessionStorage.clear();
   vi.mocked(getPrintManager).mockResolvedValue(structuredClone(data));
   vi.mocked(printAction).mockResolvedValue({ jobId: 'result' });
+  vi.mocked(getRegister).mockResolvedValue({ drawer: null });
 });
 afterEach(() => {
   vi.clearAllMocks();
@@ -188,5 +191,54 @@ describe('print manager', () => {
     await screen.findByText('Printer is disabled');
     expect(sessionStorage.getItem('cassidys.pos.printAction.manager')).toBeNull();
     expect(screen.getByRole('button', { name: 'Test print' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  describe('the cash drawer of this terminal (M6-T11)', () => {
+    const onKitchen = {
+      drawer: { printerId: 'printer', printerName: 'Kitchen', usable: true },
+    };
+    it('a manager says which printer the drawer hangs on, and can take it off again', async () => {
+      vi.mocked(setRegisterDrawer).mockResolvedValueOnce(onKitchen);
+      mount();
+      fireEvent.click(
+        await screen.findByRole('button', { name: "Set as this terminal's cash drawer" }),
+      );
+      expect(await screen.findByText(/cash drawer opens through this printer/)).toBeTruthy();
+      expect(vi.mocked(setRegisterDrawer)).toHaveBeenCalledWith('printer');
+      expect(screen.getByRole('status').textContent).toMatch(/opens through Kitchen.*No sale/);
+      vi.mocked(setRegisterDrawer).mockResolvedValueOnce({ drawer: null });
+      fireEvent.click(screen.getByRole('button', { name: "Remove this terminal's cash drawer" }));
+      await screen.findByRole('button', { name: "Set as this terminal's cash drawer" });
+      expect(vi.mocked(setRegisterDrawer)).toHaveBeenLastCalledWith(null);
+    });
+    it('shows where the drawer already is', async () => {
+      vi.mocked(getRegister).mockResolvedValue(onKitchen);
+      mount();
+      expect(await screen.findByText(/cash drawer opens through this printer/)).toBeTruthy();
+      expect(
+        screen.queryByRole('button', { name: "Set as this terminal's cash drawer" }),
+      ).toBeNull();
+    });
+    it('says so when the setting could not be changed, and printing still works', async () => {
+      vi.mocked(setRegisterDrawer).mockRejectedValueOnce(
+        new ApiError(403, 'PERMISSION_DENIED', 'Not allowed'),
+      );
+      mount();
+      fireEvent.click(
+        await screen.findByRole('button', { name: "Set as this terminal's cash drawer" }),
+      );
+      expect((await screen.findByRole('alert')).textContent).toMatch(
+        /cash drawer setting was not changed/,
+      );
+      expect(screen.getByRole('button', { name: 'Test print' }).hasAttribute('disabled')).toBe(
+        false,
+      );
+    });
+    it('without an answer about the register, shows no drawer buttons', async () => {
+      vi.mocked(getRegister).mockRejectedValue(new TypeError('Failed to fetch'));
+      mount();
+      await screen.findByRole('button', { name: 'Test print' });
+      expect(screen.queryByRole('button', { name: /cash drawer/i })).toBeNull();
+    });
   });
 });

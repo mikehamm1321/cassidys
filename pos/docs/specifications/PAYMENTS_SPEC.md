@@ -85,10 +85,50 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
   `GET /v1/orders/:id/tenders` lists what was recorded, by whom, and what can be undone.
   POS: a paid order has **Payment** (the record); **Undo this payment** asks what happened,
   then "Yes, undo it"; a cashier gets the manager PIN sheet.
+- **The register (M6-T11, built).** The cash drawer hangs on a printer's drawer port. Each
+  terminal that stands at a register names that printer (`devices.drawer_printer_id`): a
+  manager sets it at that terminal in the Print manager (`PUT /v1/register/drawer`,
+  PRINT_MANAGE, audited `REGISTER_DRAWER_SET`); a terminal without one opens nothing and shows
+  no "No sale". `GET /v1/register` answers this terminal's drawer.
+  - **When it opens:** a Cash payment recorded at that terminal; a Credit payment at the
+    counter (the slip goes into the register, as on SP-1; `DRAWER_OPENS_ON_CREDIT=off` turns
+    that off; never for a delivery, whose slip travels with the driver); a cash payment undone
+    as "money given back"; and **No sale**. The payment is recorded whether or not the drawer
+    can open, and a repeated press (same key) never opens it twice.
+  - **No sale:** `POST /v1/register/no-sale` `{ note?, overrideId? }`, one key per press.
+    Needs NO_SALE (cashiers, managers, the owner: the shop presses it all day, Q-55) or a
+    cashier's or manager's PIN for one opening from that terminal and session (cooks, drivers). Writes the
+    request and an audit row `NO_SALE` (who, and who approved). Refused with
+    `REGISTER_NO_DRAWER`, nothing logged, when the terminal has no drawer or its printer is
+    turned off.
+  - **The log and the queue:** `drawer_opens` (migration 2026111003): one row per request
+    with who, which terminal, why (`NO_SALE`, `CASH_PAYMENT`, `CREDIT_PAYMENT`,
+    `CASH_RETURNED`), the payment it belongs to, and what happened: `SENT` (the printer took
+    the command; the hub cannot see the drawer), `FAILED` (refused before anything was sent),
+    `UNKNOWN` (the connection broke on the way), `EXPIRED`. A request is good for 15 seconds
+    and gets one try: it is never sent again and never sent late, so a drawer cannot open
+    after the printer comes back with nobody standing at it. The database refuses any change
+    to who, where and why, any second run of a finished request, and any delete.
+  - **Sending:** the hardware service's loop takes the drawer before the next ticket and
+    sends it as its own job, never inside a ticket: `ESC p` for `escpos`, BEL for the Star
+    profiles (to be confirmed on the shop's exact printer, Q-08).
+    Only TCP printers can open drawers: Windows queues can retain a kick and deliver it
+    late. Setting one is refused with `REGISTER_PRINTER_UNSUPPORTED` (409); the worker
+    also refuses it. T11b will address timely queue cancellation after Q-08 names the models.
+    A drawer error is logged separately and does not stop the ticket spooler.
+    The opening deadline travels through the health probe and TCP connection and is checked
+    immediately before bytes are written. A claimed request that expires before writing is
+    `FAILED / NOT_SENT_IN_TIME`, never retried. A lost hub reply asks staff to check the
+    drawer rather than claiming it stayed shut.
+  - POS: **No sale** on the start screen (one tap; the toast says "The register should open now"). If the
+    register stays shut the cashier presses again or uses the key.
+    In Print manager, **Set as this terminal's cash drawer** assigns the printer;
+    **Remove this terminal's cash drawer** clears it.
 - **Not built yet:** moving an amount between Cash and Credit on a completed order (with the
   daily close, M6-T12), refunds that leave the order sold (a complaint refund, a part refund:
-  M6-T06c), the drawer kick and "No sale" (M6-T11), the daily close with Cash and
-  Credit totals (M6-T12), card tips on recorded payments (Q-10), a printed settlement.
+  M6-T06c), a starting float and a counted close (only if the owner asks, Q-40), the count of
+  "No sale" presses on the daily close (M6-T12), the daily close with Cash and Credit totals
+  (M6-T12), card tips on recorded payments (Q-10), a printed settlement.
 
 ## Source of truth and states
 

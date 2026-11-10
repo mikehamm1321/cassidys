@@ -84,8 +84,12 @@ Kitchen tickets show no prices. Changes to a sent order print as a
 | Cash drawer kick (pin 2) | `1B 70 00 19 FA` |
 
 Start every job with Initialize. End every job with a feed of 3–4 lines and a
-cut. Only send the drawer kick for cash tenders or a manager "No Sale" (which
-must be logged with user and time).
+cut. The drawer kick is its own job (`encodeDrawerKick`), never part of a ticket:
+only for a payment recorded at that register or a "No Sale", each logged with
+user and time in `drawer_opens`, sent within seconds or never (M6-T11).
+Drawer kicks are TCP-only: Windows queues can retain a kick and open a drawer late.
+Keep that guard in configuration and in the worker until M6-T11b proves timely queue
+cancellation on the printer models named in Q-08. Drawer failures must not stop tickets.
 
 ## Testing
 

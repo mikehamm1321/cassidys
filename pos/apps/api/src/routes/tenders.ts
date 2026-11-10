@@ -63,6 +63,7 @@ export const tenderRoutes: FastifyPluginCallback = (app, _options, done) => {
       actor: { employeeId: staff.employee.id, deviceId: staff.deviceId },
       key: `${staff.deviceId}:${staff.employee.id}:${String(request.headers['idempotency-key'])}`,
       canRecord: staff.permissions.includes('PAYMENT_RECORD'),
+      drawerOnCredit: app.config.DRAWER_OPENS_ON_CREDIT === 'on',
     };
   };
 

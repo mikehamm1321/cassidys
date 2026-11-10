@@ -36,6 +36,14 @@ without a tap.
 - **Pressed the wrong one?** Open the order, tap **Payment**, **Undo this payment**, say what
   happened, **Yes, undo it** (a manager's PIN is asked). Then **Pay** again the right way.
 
+**The register**
+- It opens by itself when you record **Cash** or **Credit** at the register's terminal.
+- **No sale** (on the start screen) opens it without a payment: making change, a till check.
+  Every press is logged with your name. Cooks and drivers need a cashier's or manager's PIN.
+- It did not open? Press **No sale** once more, or use the key. The POS never opens it later
+  by itself. Tell a manager if the **Printer** light is red: the register opens through its
+  printer.
+
 **The lights at the top**
 - **Hub** red: orders are kept on this terminal and sent when it is back. Keep going. Take
   payments as usual and record them (**Pay**) when the Hub light is green again.

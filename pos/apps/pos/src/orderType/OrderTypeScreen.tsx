@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { MenuDocument } from '@cassidys/contracts';
 import { Button, Tile, TileGrid, useToast } from '@cassidys/ui';
 import { menuView } from '../order/menuView';
@@ -39,6 +39,8 @@ export interface OrderTypeScreenProps {
   onOpenPrinting?: (() => void) | undefined;
   onOpenDrivers?: (() => void) | undefined;
   onOpenDispatch?: (() => void) | undefined;
+  /** The register's "No sale" button, on terminals that have a cash drawer (M6-T11). */
+  register?: ReactNode;
 }
 
 /**
@@ -57,6 +59,7 @@ export function OrderTypeScreen({
   onOpenPrinting,
   onOpenDrivers,
   onOpenDispatch,
+  register,
 }: OrderTypeScreenProps) {
   const toast = useToast();
   const [sheet, setSheet] = useState<'table' | 'schedule' | null>(null);
@@ -191,11 +194,14 @@ export function OrderTypeScreen({
           />
         ))}
       </TileGrid>
-      {onOpenBoard !== undefined && (
+      {(onOpenBoard !== undefined || register != null) && (
         <p className="pos-order-type-more">
-          <Button variant="secondary" shortcut="F9" onClick={onOpenBoard}>
-            Open orders
-          </Button>
+          {onOpenBoard !== undefined && (
+            <Button variant="secondary" shortcut="F9" onClick={onOpenBoard}>
+              Open orders
+            </Button>
+          )}
+          {register}
         </p>
       )}
       {onOpenPrinting && (

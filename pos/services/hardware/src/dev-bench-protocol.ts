@@ -1,4 +1,17 @@
 export type BenchMode = 'ready' | 'paper-out' | 'paper-low' | 'cover-open' | 'offline' | 'stop';
+/** Keep at most five bytes: TCP can split a command anywhere, and tickets can be large. */
+export class BenchDrawerCommand {
+  private bytes: number[] = [];
+  private length = 0;
+  receive(chunk: readonly number[]): void {
+    this.length += chunk.length;
+    if (this.length <= 5) this.bytes.push(...chunk);
+  }
+  isKick(): boolean {
+    return this.length === 5 && this.bytes.join(',') === '27,112,0,25,250';
+  }
+}
+
 export function benchStatusReply(mode: BenchMode, command: readonly number[]): number | undefined {
   if (
     command.length !== 3 ||

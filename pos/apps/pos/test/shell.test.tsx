@@ -209,6 +209,57 @@ it('shows no Reader light when the hub drives no card reader, as at the shop (AD
   expect(hub.callsTo('GET', '/v1/card-reader')).toHaveLength(0);
 });
 
+it('shows no No sale button when the hub names no cash drawer for this terminal (M6-T11)', async () => {
+  hub.on('GET', '/v1/register', { status: 200, body: { drawer: null } });
+  await signIn();
+  await waitFor(() => {
+    expect(hub.callsTo('GET', '/v1/register').length).toBeGreaterThan(0);
+  });
+  expect(screen.queryByRole('button', { name: 'No sale' })).toBeNull();
+});
+
+it('No sale on the start screen opens the register and starts no order (M6-T11)', async () => {
+  const printerId = '0190a000-0000-7000-8000-00000000f001';
+  hub
+    .on('GET', '/v1/register', {
+      status: 200,
+      body: { drawer: { printerId, printerName: 'Receipt', usable: true } },
+    })
+    .on('POST', '/v1/register/no-sale', {
+      status: 201,
+      body: {
+        drawerOpenId: '0190a000-0000-7000-8000-00000000f002',
+        requestedAt: '2026-11-10T20:00:00.000Z',
+        printerName: 'Receipt',
+      },
+    });
+  await signIn();
+  fireEvent.click(await screen.findByRole('button', { name: 'No sale' }));
+  await textShown('No sale logged');
+  expect(hub.callsTo('POST', '/v1/register/no-sale')).toHaveLength(1);
+  // It started no order: the start screen is still there.
+  expect(screen.getByRole('heading', { name: 'Start a new order' })).toBeTruthy();
+  expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(0);
+});
+
+it('hides No sale while the register`s printer is turned off (M6-T11)', async () => {
+  hub.on('GET', '/v1/register', {
+    status: 200,
+    body: {
+      drawer: {
+        printerId: '0190a000-0000-7000-8000-00000000f001',
+        printerName: 'Receipt',
+        usable: false,
+      },
+    },
+  });
+  await signIn();
+  await waitFor(() => {
+    expect(hub.callsTo('GET', '/v1/register').length).toBeGreaterThan(0);
+  });
+  expect(screen.queryByRole('button', { name: 'No sale' })).toBeNull();
+});
+
 it('tells staff when AI phone orders wait for a check and opens them (M7-T05)', async () => {
   const aiDraft = {
     id: '019a4b2c-0000-7000-8000-0000000000a1',

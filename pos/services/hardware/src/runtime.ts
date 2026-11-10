@@ -1,10 +1,26 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Clock } from '@cassidys/domain';
 import type { ClaimedPrintJob } from '@cassidys/database';
-import { sendTcp, DeliveryError, type PrintSender } from './transport';
+import { sendTcp, DeliveryError, checkSendDeadline, type PrintSender } from './transport';
 import { createWindowsSender, queryWindowsStatus } from './windows';
 import { queryEscposStatus, type PrinterHealth } from './status';
 type Printer = ClaimedPrintJob['printer'];
+/** A drawer fault must not stop kitchen tickets; neither queue starves the other. */
+export async function runHardwareTurn(options: {
+  drawer: () => Promise<boolean>;
+  tickets: () => Promise<boolean>;
+  onDrawerError: (error: unknown) => void;
+}): Promise<boolean> {
+  let drawerWorked = false;
+  try {
+    drawerWorked = await options.drawer();
+  } catch (error) {
+    options.onDrawerError(error);
+  }
+  const ticketWorked = await options.tickets();
+  return drawerWorked || ticketWorked;
+}
+
 export function hardwareConfig(env: Record<string, string | undefined>) {
   const databaseUrl = env['DATABASE_URL'],
     location = env['LOCATION_ID'];
@@ -39,7 +55,8 @@ export function createHardwareSender(options: {
 }): PrintSender {
   const probe = options.probe ?? createHealthProbe(options.escposStatusIds);
   const windows = options.windows ?? createWindowsSender();
-  return async (printer, bytes, jobId) => {
+  return async (printer, bytes, jobId, deadline) => {
+    checkSendDeadline(deadline);
     if (
       options.escposStatusIds.has(printer.id) &&
       (printer.profile !== 'escpos' || printer.transport !== 'TCP')
@@ -50,10 +67,12 @@ export function createHardwareSender(options: {
       if (!['READY', 'QUEUE_READY', 'PAPER_LOW'].includes(state))
         throw new DeliveryError('before-write', `PRINTER_${state}`);
     }
+    checkSendDeadline(deadline);
     await (printer.transport === 'WINDOWS' ? windows : (options.tcp ?? sendTcp))(
       printer,
       bytes,
       jobId,
+      deadline,
     );
   };
 }

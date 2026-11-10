@@ -53,8 +53,16 @@ Command references consulted 2026-11-07 (only this documented subset is implemen
 Byte snapshots and explicit expected sequences cover every profile. These manual
 versions support software development; exact printer/firmware compatibility and
 paper/cutter behavior still require Q-08 inventory and M4-T05 bench checks. Never
-infer that any TSP100 model accepts the text profiles. No drawer or permanent printer
-settings are emitted.
+infer that any TSP100 model accepts the text profiles. No ticket carries a drawer command
+and no permanent printer settings are emitted.
+
+## Cash drawer (M6-T11)
+
+`encodeDrawerKick(profile)` is the whole job that opens a drawer on the printer's drawer
+port: `1B 70 00 19 FA` (ESC p, pin 2, 50 ms on, 500 ms off) for `escpos`; `07` (BEL, "external
+device 1 drive instruction") for the Star profiles. Star's support note "How to Open a Cash
+Drawer from the Windows Command Prompt" gives that same single character (Ctrl+G) for the
+TSP100, TSP100ECO, TSP100III and TSP650II. Not yet tried on a physical printer (Q-08).
 
 ## Customer receipts (M4-T07)
 

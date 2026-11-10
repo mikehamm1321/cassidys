@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { hardwareConfig, createHardwareSender, runWorkerLoop } from '../src/runtime';
+import {
+  hardwareConfig,
+  createHardwareSender,
+  runWorkerLoop,
+  runHardwareTurn,
+} from '../src/runtime';
 import { fakeClock } from '@cassidys/testing';
 import type { ClaimedPrintJob } from '@cassidys/database';
 const printer = {
@@ -10,6 +15,74 @@ const printer = {
   port: 9100,
 } as ClaimedPrintJob['printer'];
 describe('hardware runtime', () => {
+  it('a drawer deadline is checked again after the health probe', async () => {
+    const clock = fakeClock('2026-11-10T20:00:00Z');
+    let sends = 0;
+    const send = createHardwareSender({
+      escposStatusIds: new Set(['p1']),
+      probe: () => {
+        clock.advance(1000);
+        return Promise.resolve('READY');
+      },
+      tcp: () => {
+        sends++;
+        return Promise.resolve();
+      },
+    });
+    await expect(
+      send(printer, new Uint8Array([1]), 'drawer', {
+        atMs: clock.nowMs() + 1000,
+        nowMs: () => clock.nowMs(),
+      }),
+    ).rejects.toMatchObject({ phase: 'before-write', code: 'NOT_SENT_IN_TIME' });
+    expect(sends).toBe(0);
+  });
+  it.each([false, true, 'error'] as const)(
+    'always runs tickets after the drawer step (%s)',
+    async (drawerResult) => {
+      const steps: string[] = [];
+      const result = await runHardwareTurn({
+        drawer: () => {
+          steps.push('drawer');
+          return drawerResult === 'error'
+            ? Promise.reject(new Error('drawer db failed'))
+            : Promise.resolve(drawerResult);
+        },
+        tickets: () => {
+          steps.push('ticket');
+          return Promise.resolve(true);
+        },
+        onDrawerError: () => {
+          steps.push('drawer-error');
+        },
+      });
+      expect(steps).toEqual(
+        drawerResult === 'error' ? ['drawer', 'drawer-error', 'ticket'] : ['drawer', 'ticket'],
+      );
+      expect(result).toBe(true);
+    },
+  );
+  it.each([false, true])(
+    'reports drawer work even when no ticket is waiting (%s)',
+    async (worked) => {
+      expect(
+        await runHardwareTurn({
+          drawer: () => Promise.resolve(worked),
+          tickets: () => Promise.resolve(false),
+          onDrawerError: () => undefined,
+        }),
+      ).toBe(worked);
+    },
+  );
+  it('still reports a ticket spooler error to the worker loop', async () => {
+    await expect(
+      runHardwareTurn({
+        drawer: () => Promise.resolve(false),
+        tickets: () => Promise.reject(new Error('ticket db failed')),
+        onDrawerError: () => undefined,
+      }),
+    ).rejects.toThrow('ticket db failed');
+  });
   it('requires a database and location and validates opt-in status IDs', () => {
     expect(() => hardwareConfig({})).toThrow();
     expect(() =>

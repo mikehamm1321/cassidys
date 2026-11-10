@@ -40,6 +40,8 @@ import { useIdleTimeout } from './useIdleTimeout';
 import { usePrinterHealth } from './usePrinterHealth';
 import { useReaderHealth } from './useReaderHealth';
 import { useAiOrdersWaiting } from './useAiOrdersWaiting';
+import { NoSaleButton } from '../register/NoSaleButton';
+import { useRegisterDrawer } from '../register/useRegisterDrawer';
 
 /** Shown in the header until the hub names the location. */
 const DEFAULT_LOCATION_NAME = "Cassidy's Pizza";
@@ -75,6 +77,9 @@ export function Shell({ outbox }: ShellProps) {
   const cardsOffline = internet === 'down' && location?.cardPayments === true;
   const printerHealth = usePrinterHealth(session !== null);
   const readerLight = useReaderHealth(session !== null, location?.cardPayments === true);
+  // M6-T11: "No sale" shows on terminals that have a cash drawer; asked again after the
+  // Print manager, where a manager sets it.
+  const registerDrawer = useRegisterDrawer(session?.sessionId, screen.kind === 'printing');
   const screenRef = useRef(screen);
   screenRef.current = screen;
   // Bumped on every realtime order event; the open orders board refetches on it (M3-T14).
@@ -563,6 +568,11 @@ export function Shell({ outbox }: ShellProps) {
               onOpenBoard={() => {
                 setScreen({ kind: 'board' });
               }}
+              register={
+                registerDrawer.ready ? (
+                  <NoSaleButton onUnavailable={registerDrawer.refresh} />
+                ) : undefined
+              }
               onOpenPrinting={
                 session?.permissions.includes('PRINT_MANAGE')
                   ? () => {

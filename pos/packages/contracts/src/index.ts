@@ -19,6 +19,7 @@ export * from './dispatch';
 export * from './ledger';
 export * from './cash';
 export * from './tender';
+export * from './register';
 export * from './confirmed-card';
 export * from './card-inbox';
 export * from './payment-attempts';

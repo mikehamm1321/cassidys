@@ -1,12 +1,19 @@
 /** Reusable local-only paper/status fault bench. See README; never imports shop configuration. */
 import { createServer } from 'node:net';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { assertDevDatabase, createDb, PrinterHealthStore, PrintJobStore } from '@cassidys/database';
+import {
+  assertDevDatabase,
+  createDb,
+  PrinterHealthStore,
+  PrintJobStore,
+  RegisterStore,
+} from '@cassidys/database';
 import { systemClock, systemIdGen } from '@cassidys/domain';
 import { PrintSpooler } from './spooler';
-import { createHardwareSender, createHealthProbe, runWorkerLoop } from './runtime';
+import { DrawerKicker } from './drawer';
+import { createHardwareSender, createHealthProbe, runWorkerLoop, runHardwareTurn } from './runtime';
 import { DeliveryError } from './transport';
-import { benchStatusReply, type BenchMode } from './dev-bench-protocol';
+import { benchStatusReply, BenchDrawerCommand, type BenchMode } from './dev-bench-protocol';
 
 const databaseUrl = process.env['DATABASE_URL'];
 if (!databaseUrl) throw new Error('DATABASE_URL required');
@@ -22,6 +29,8 @@ const manifest = new URL('printer-bench.json', logs);
 const controller = new AbortController();
 let printerId: string | undefined;
 let received = 0;
+// M6-T11: how many times the loopback printer was told to open its cash drawer (ESC p).
+let drawerKicks = 0;
 const mode = (): BenchMode => {
   const value = readFileSync(modeFile, 'utf8').trim();
   if (!['ready', 'paper-out', 'paper-low', 'cover-open', 'offline', 'stop'].includes(value))
@@ -29,13 +38,21 @@ const mode = (): BenchMode => {
   return value as BenchMode;
 };
 const server = createServer((socket) => {
+  const command = new BenchDrawerCommand();
   let buffer = Buffer.alloc(0),
     kind: 'unknown' | 'status' | 'print' = 'unknown';
   socket.on('error', () => undefined);
+  socket.on('end', () => {
+    if (kind === 'print' && command.isKick()) {
+      drawerKicks += 1;
+      writeFileSync(new URL('printer-bench-drawer.txt', logs), String(drawerKicks));
+    }
+  });
   socket.on('data', (bytes: Buffer) => {
     buffer = Buffer.concat([buffer, bytes]);
     if (kind === 'unknown') kind = buffer[0] === 16 ? 'status' : 'print';
     if (kind === 'print') {
+      command.receive([...buffer]);
       received += buffer.length;
       buffer = Buffer.alloc(0);
       writeFileSync(new URL('printer-bench-bytes.txt', logs), String(received));
@@ -101,6 +118,7 @@ try {
     })
     .execute();
   writeFileSync(modeFile, 'ready');
+  writeFileSync(new URL('printer-bench-drawer.txt', logs), '0');
   writeFileSync(manifest, JSON.stringify({ printerId: id, port: address.port }));
   const printer = await db
     .selectFrom('printers')
@@ -120,6 +138,17 @@ try {
       if (target.id !== id || target.host !== '127.0.0.1' || target.port !== address.port)
         throw new DeliveryError('before-write', 'BENCH_REFUSES_OTHER_TARGET');
       await send(target, bytes, jobId);
+    },
+  });
+  const drawer = new DrawerKicker({
+    store: new RegisterStore(db, systemClock, systemIdGen),
+    clock: systemClock,
+    locationId: location.id,
+    workerId: `bench-${id}`,
+    send: async (target, bytes, openId, deadline) => {
+      if (target.id !== id || target.host !== '127.0.0.1' || target.port !== address.port)
+        throw new DeliveryError('before-write', 'BENCH_REFUSES_OTHER_TARGET');
+      await send(target, bytes, openId, deadline);
     },
   });
   console.info(
@@ -143,7 +172,13 @@ try {
         controller.abort();
         return false;
       }
-      return worker.runOnce();
+      return runHardwareTurn({
+        drawer: () => drawer.runOnce(),
+        tickets: () => worker.runOnce(),
+        onDrawerError: () => {
+          console.error('Bench drawer step failed; tickets will still run');
+        },
+      });
     },
   });
 } finally {

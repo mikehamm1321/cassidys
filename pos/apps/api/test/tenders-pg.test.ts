@@ -403,4 +403,45 @@ describe.skipIf(!base)('recording how an order was paid (M6-T06)', () => {
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ tender: 'CREDIT', amountCents: 1200, recordedBy: 'Cashier' });
   });
+
+  it('a payment recorded at the register`s terminal asks for its drawer to open (M6-T11)', async () => {
+    const opens = () =>
+      db
+        .selectFrom('drawer_opens')
+        .select(['reason', 'payment_id', 'employee_id', 'device_id'])
+        .where('location_id', '=', location)
+        .orderBy('reason')
+        .execute();
+    // Every payment above came from a terminal without a drawer.
+    expect(await opens()).toEqual([]);
+    const printer = systemIdGen.next();
+    await db
+      .insertInto('printers')
+      .values({
+        id: printer,
+        location_id: location,
+        name: 'Receipt',
+        profile: 'escpos',
+        transport: 'TCP',
+        host: '192.0.2.10',
+        port: 9100,
+        enabled: true,
+      })
+      .execute();
+    const set = await app.inject({
+      method: 'PUT',
+      url: '/v1/register/drawer',
+      headers: staff.manager.headers,
+      payload: { printerId: printer },
+    });
+    expect(set.statusCode).toBe(200);
+    const cash = await paidOrder(1500);
+    // By default the card slip goes into the register too.
+    const credit = await paidOrder(900, 'CREDIT');
+    const who = { employee_id: staff.cashier.employeeId, device_id: staff.deviceId };
+    expect(await opens()).toEqual([
+      { reason: 'CASH_PAYMENT', payment_id: cash.paymentId, ...who },
+      { reason: 'CREDIT_PAYMENT', payment_id: credit.paymentId, ...who },
+    ]);
+  });
 });

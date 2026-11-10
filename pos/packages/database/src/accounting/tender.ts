@@ -18,6 +18,7 @@ import type { Db } from '../db';
 import type { Database } from '../schema';
 import { OrderStore } from '../orders/store';
 import { OutboxQueue } from '../outbox/queue';
+import { RegisterStore, type HeldDrawer } from '../register/drawer';
 import { LedgerStore } from './ledger';
 import { reservedBase } from './payment-attempts';
 
@@ -63,6 +64,11 @@ export interface TenderContext {
   /** One key per press, from the terminal; a repeat answers with the saved result. */
   key: string;
   canRecord: boolean;
+  /**
+   * M6-T11: whether a Credit payment at the counter opens this terminal's drawer (the card
+   * slip goes into the register, as on SP-1). Default yes. Cash always opens it.
+   */
+  drawerOnCredit?: boolean;
 }
 
 /**
@@ -88,7 +94,7 @@ export class TenderStore {
   ): Promise<RecordedTenderResult> {
     if (!context.canRecord) throw new TenderError('FORBIDDEN');
     const request = RecordTenderRequestSchema.parse(raw);
-    if (!context.key.trim() || context.key.length > 128) throw new TenderError('KEY_REUSED');
+    if (!context.key.trim() || context.key.length > 512) throw new TenderError('KEY_REUSED');
     return this.db
       .transaction()
       .execute((trx) => this.recordInTransaction(trx, locationId, request, context));
@@ -112,6 +118,12 @@ export class TenderStore {
       .forUpdate()
       .executeTakeFirst();
     if (!locked) throw new TenderError('NOT_FOUND');
+    // M6-T11: the register's drawer, found (and its rows held) before the location is
+    // locked: see RegisterStore.hold for why the order matters.
+    const drawer: HeldDrawer | null =
+      request.tender === 'CASH' || context.drawerOnCredit !== false
+        ? await RegisterStore.hold(trx, locationId, actor)
+        : null;
     await trx
       .selectFrom('locations')
       .select('id')
@@ -204,6 +216,19 @@ export class TenderStore {
         captured_at: now,
       })
       .execute();
+    // M6-T11: the register opens for the money: cash always; a card slip at the counter by
+    // default. Not for a delivery marked Credit (its slip travels with the driver), and
+    // never from a terminal without a drawer. The payment is recorded either way.
+    if (cash || (order.fulfillment.type !== 'DELIVERY' && context.drawerOnCredit !== false))
+      await RegisterStore.requestOpen(trx, this.ids, {
+        locationId,
+        drawer,
+        actor,
+        reason: cash ? 'CASH_PAYMENT' : 'CREDIT_PAYMENT',
+        paymentId,
+        key: `payment:${paymentId}`,
+        now,
+      });
     const event: OrderEventBody = {
       type: cash ? 'OrderCashCaptured' : 'OrderExternalCardRecorded',
       paymentId,
@@ -292,7 +317,7 @@ export class TenderStore {
     if (!context.canRecord) throw new TenderError('FORBIDDEN');
     if (!context.canRefund && context.approval === undefined) throw new TenderError('FORBIDDEN');
     const { overrideId: _spent, ...request } = UndoTenderRequestSchema.parse(raw);
-    if (!context.key.trim() || context.key.length > 128) throw new TenderError('KEY_REUSED');
+    if (!context.key.trim() || context.key.length > 512) throw new TenderError('KEY_REUSED');
     const actor = context.actor;
     const key = `tender-undo:${createHash('sha256').update(context.key).digest('hex')}`;
     const hash = createHash('sha256').update(JSON.stringify({ request, actor })).digest('hex');
@@ -305,6 +330,12 @@ export class TenderStore {
         .forUpdate()
         .executeTakeFirst();
       if (!locked) throw new TenderError('NOT_FOUND');
+      // M6-T11: cash handed back comes out of the register; its drawer is found before the
+      // location is locked (RegisterStore.hold).
+      const drawer: HeldDrawer | null =
+        request.reason === 'MONEY_RETURNED'
+          ? await RegisterStore.hold(trx, locationId, actor)
+          : null;
       await trx
         .selectFrom('locations')
         .select('id')
@@ -464,6 +495,17 @@ export class TenderStore {
           captured_at: now,
         })
         .execute();
+      // M6-T11: cash handed back comes out of the register.
+      if (cash && request.reason === 'MONEY_RETURNED')
+        await RegisterStore.requestOpen(trx, this.ids, {
+          locationId,
+          drawer,
+          actor,
+          reason: 'CASH_RETURNED',
+          paymentId: reversalId,
+          key: `payment:${reversalId}`,
+          now,
+        });
       const event: OrderEventBody = {
         type: 'OrderPaymentReversed',
         paymentId: payment.id,

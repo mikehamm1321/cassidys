@@ -55,6 +55,11 @@ const BaseEnvSchema = z.object({
    * simulated reader below. Live card payments are not configurable yet (H-PAY).
    */
   CARD_PAYMENTS: z.enum(['off', 'sandbox']).default('off'),
+  /**
+   * M6-T11: a Credit payment recorded at the counter also opens the register (the card slip
+   * goes into the drawer, as on SP-1). `off`: only cash opens it. Changeable (Q-40).
+   */
+  DRAWER_OPENS_ON_CREDIT: z.enum(['on', 'off']).default('on'),
   /** Read from the ignored .env.stripe-sandbox; never logged or echoed in errors. */
   STRIPE_RESTRICTED_KEY: z
     .string()
