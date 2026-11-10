@@ -299,7 +299,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         .executeTakeFirst();
       if (row === undefined) {
         throw new Error(
-          `no location with slug "${config.LOCATION_ID}" in the database; run pnpm db:seed`,
+          `no location with slug "${config.LOCATION_ID}" in the database; run pnpm hub:setup location (pnpm db:seed on a development PC)`,
         );
       }
       app.locationId = row.id;

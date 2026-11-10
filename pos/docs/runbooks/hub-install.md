@@ -65,8 +65,95 @@ pnpm hub:setup printers --file printers.json
   and network-share queue names (`\\server\queue`) are refused: use the printer's own address
   or its local Windows queue.
 
-## Not built yet (M10-T03c, M10-T03d)
+## The installer (`scripts\hub\install.ps1`)
 
-- The installer script: prerequisites, `.env`, the certificate and its root on the terminals,
-  start at boot and restart on failure, the backup and monitor schedules, BitLocker check.
-- Upgrade and rollback.
+Install Node.js 22.9 LTS or newer, pnpm (`corepack enable`) and PostgreSQL (as a Windows
+service) first, create the database and its user, put `DATABASE_URL` and `LOCATION_ID` in `.env`,
+and make the shop network **Private** in Windows (a Public network keeps terminals out). Then,
+in PowerShell as an administrator, in the release folder:
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\hub\install.ps1           # check and plan only
+powershell -ExecutionPolicy Bypass -File scripts\hub\install.ps1 -Apply    # install
+```
+
+Without `-Apply` it changes nothing: it checks Node.js, pnpm, PostgreSQL, the two `.env` keys,
+BitLocker and the network type, and lists what it would do. With `-Apply` it stops on the first
+problem, then:
+
+- folders `C:\CassidysHub\cert` and `\logs` (SYSTEM and Administrators only); the release folder
+  read-only for other users and `.env` for SYSTEM and Administrators only (the hub runs that
+  code as SYSTEM);
+- the hub certificate (once, 825 days) for the hub's names and addresses plus `localhost`: a root
+  signs it and the root's private key is then deleted, so it can sign nothing else; the root's
+  **fingerprint** is printed (write it down); Node checks it can load the certificate;
+- the hub's settings in `.env` (also `HUB_URL` for the monitor) and `NODE_EXTRA_CA_CERTS` so the
+  hub's own programs trust it;
+- `pnpm install --frozen-lockfile`, `pnpm build`, the printer helper, `pnpm db:migrate`;
+- no sleep or hibernation on mains power;
+- tasks **CassidysPOS Hub** and **CassidysPOS Printing** at boot, as SYSTEM, each through
+  `scripts\hub\run-service.ps1`, which starts the program again 10 s after any stop (the
+  database still starting, the shop not set up yet, a crash) and keeps its log in
+  `C:\CassidysHub\logs` (20 MB, then one older file);
+- the firewall rule for the hub's port, from the local subnet only;
+- the backup and monitor schedule (`scripts\backup\install-schedule.ps1`);
+- starts both tasks. Then run the setup commands above and **restart the PC once**.
+
+Options: `-DataDir`, `-Port` (443), `-HubNames` (names and addresses for the certificate,
+comma-separated; default the PC name and its addresses).
+
+**Renewing the certificate** (before its 825 days end): delete `C:\CassidysHub\cert\hub.pfx`,
+run the installer with `-Apply` again, and install the new root on every terminal (the old root
+cannot sign a new certificate, by design).
+
+### Each terminal (once)
+
+Copy `C:\CassidysHub\cert\cassidys-hub-root.cer` to the terminal (USB stick) and, in
+PowerShell as an administrator:
+
+```
+powershell -ExecutionPolicy Bypass -File trust-hub.ps1 -CertFile E:\cassidys-hub-root.cer -Thumbprint <fingerprint the installer printed> -Apply
+```
+
+It installs only with the fingerprint, and refuses a file that holds anything but the hub's root
+(one certificate) or whose fingerprint differs. Then open
+`https://<hub>/pos/` and pair the terminal (`pnpm hub:pair` on the hub gives the code).
+
+### Not verified yet
+
+The `-Apply` path has never run: it changes Windows settings, so it runs first on the shop hub
+(or a spare PC), with the owner's go-ahead (H-PROD). Check there: the certificate loads (the
+hub starts and `https://<hub>/v1/health` answers), the tasks restart the hub after
+`Stop-Process`, and a terminal opens the POS without a certificate warning.
+
+## Upgrade and rollback (`scripts\hub\upgrade.ps1`, `rollback.ps1`)
+
+The release folder is a git checkout; a release is a tag or commit. Outside busy hours (the
+terminals keep taking orders and send them when the hub is back), in PowerShell as an
+administrator:
+
+```
+git fetch --tags
+powershell -ExecutionPolicy Bypass -File scripts\hub\upgrade.ps1 -To v1.2.0            # plan only
+powershell -ExecutionPolicy Bypass -File scripts\hub\upgrade.ps1 -To v1.2.0 -Apply     # upgrade
+powershell -ExecutionPolicy Bypass -File scripts\hub\rollback.ps1 -Apply                # back to the previous release
+```
+
+- **Upgrade**: refuses a release folder with local changes; takes a database backup first (its
+  file named in `C:\CassidysHub\releases.log`); stops the hub and the print service for real
+  (the port must be free, so the health check later can only be the new release) and pauses the
+  monitor and backup schedules; switches the code, installs, builds and migrates; starts them;
+  and waits up to 90 s for the hub's health check. If any of that fails it puts the previous
+  release back; either way the services and schedules start again.
+- **Rollback**: switches the code back (to the release the last *completed* upgrade came from,
+  or `-To`), without touching the database; the services always start again. That is safe because migrations only add (a test refuses a
+  migration that drops, renames, retypes or newly requires anything, unless it carries the
+  owner's destructive-data approval), so the previous code runs on the newer database and
+  nothing taken since the upgrade is lost. Restoring a backup is a separate, destructive step
+  (backup-restore.md).
+
+**Rehearsed (2026-11-10)** on a copy of the repository and a scratch database (`-NoServices`):
+release 178227e upgraded to f30a4a0 (backup taken, build, one migration applied, data kept),
+rolled back (data and the newer migration kept), and the older release's hub answered healthy
+on the upgraded database. Not rehearsed: stopping and starting the Windows tasks and the health
+wait (they run with the installer on the hub).
