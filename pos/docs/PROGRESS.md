@@ -5,7 +5,7 @@
 > Split tasks get sub-IDs on their own line (e.g. `M3-T04a`).
 
 ## Current state
-- **RESUME HERE (2026-11-10):** M6-T12c shipped **ff8dd7a**, full gate green; 20/20 mutations, 12/12 cashier browser scenarios. Owner next requested sequential blueprint restoration; this documentation pass reinstates deferred tasks (Q-59). **Next build: M6-T06c recorded partial/complaint refunds**, then remaining M6 tasks in BLUEPRINT §17. Do not jump straight to M8 while earlier unblocked work remains.
+- **RESUME HERE (2026-11-10):** M6-T12c shipped **ff8dd7a**, full gate green; 20/20 mutations, 12/12 cashier browser scenarios. Sequential blueprint restoration shipped **648d24b** (Q-59); both requested tasks are complete. **Next build: M6-T06c recorded partial/complaint refunds**, then remaining M6 tasks in BLUEPRINT §17. Do not jump straight to M8 while earlier unblocked work remains.
 - **Payment decision:** Echelon standalone terminals stay; hub records Cash/Credit. Stripe stays off (ADR-0014/Q-56). Online cards need Q-57 provider documents/test capability; hosting/spending Q-58. No card data, live keys, production use or spending authorized by roadmap restoration.
 - **Completed current chain:** M6-T06/T06b, T11 (**40fc468**), T12a (**6e84016**), T12b (**8a87740**), T12c (**ff8dd7a**). Daily close saves immutable totals and locks actual recorded-day changes. Per-staff tip breakdown remains explicit T12d; physical counted-register policy remains Q-40.
 - **Restored sequence:** finish M6; revisit remaining M0–M5/core extensions; M7; M8 foundations/provider dependencies and restored features; M9 planning/reporting gaps; M10 final hardening; M11 shadow/pilot/cutover. Blocked dependencies may be skipped for the next unblocked task; record why. M7-T12 retires XML only after successful cutover.
@@ -313,6 +313,7 @@
 ## Session log
 
 ### 2026-11-10 — Sequential blueprint restored (owner Q-59)
+- Shipped **648d24b**, three explicit documentation paths, hook green, no push. Final independent recheck approved the corrected M10-T10 acceptance. This checkpoint records the stopping point; no implementation beyond the owner's two requested tasks started.
 - Finished T12c first: **ff8dd7a**, full gate 24 type/lint tasks, 33 test tasks, boundaries19/19; format/hook green, 40 explicit files, no push. Daily close verification and review evidence below remain current.
 - Replaced contradictory current scope notes with one dependency-aware sequence. Restored split checks, processor reconciliation, cloud relay, phone links, transcripts, saved-method capability, advance planning, native app, loyalty, route suggestions, AI schedules, marketplaces, marketing, extended catering, kiosk and table-side ordering. Added explicit task IDs/acceptance for formerly unnumbered features; no silent post-live parking.
 - Preserved explicit owner removals, Echelon/ProfitPlus decisions, completed work and all human gates. XML retirement still follows successful cutover for rollback safety. Corrected stale payment/security/screen descriptions and current milestone summary. Logged Q-59; historical logs are unchanged.
