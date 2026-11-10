@@ -1233,6 +1233,94 @@ describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
   });
 });
 
+describe('the payment record from the ticket (M6-T06b)', () => {
+  const recorded = {
+    status: 200,
+    body: {
+      payments: [
+        {
+          paymentId: '019a4b2c-0000-7000-8000-0000000000cc',
+          tender: 'CASH',
+          amountCents: 932,
+          recordedAt: '2026-11-11T19:12:00.000Z',
+          recordedBy: 'Sam',
+          undone: false,
+          canUndo: true,
+        },
+      ],
+    },
+  };
+
+  it('a paid order gets Payment instead of Pay; undoing brings Pay back', async () => {
+    sentOrder();
+    orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
+    orders.install();
+    hub.on('GET', `/v1/orders/${ORDER_ID}/tenders`, recorded).on('POST', '/v1/tenders/undo', () => {
+      orders.snapshot = {
+        ...orders.snapshot,
+        revision: orders.snapshot.revision + 1,
+        paymentStatus: 'UNPAID',
+      };
+      return {
+        status: 201,
+        body: {
+          reversalId: '019a4b2c-0000-7000-8000-0000000000dd',
+          paymentId: '019a4b2c-0000-7000-8000-0000000000cc',
+          orderId: ORDER_ID,
+          orderRevision: orders.snapshot.revision,
+          tender: 'CASH',
+          amountCents: 932,
+        },
+      };
+    });
+    renderEntry({ canRecordPayment: true });
+    expect(screen.queryByRole('button', { name: 'Pay' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Payment' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Payment record · order #5' });
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'Undo this payment' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Wrong button' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Yes, undo it' }));
+    expect(await within(sheet).findByText(/^Undone: \$9\.32 cash\./)).toBeTruthy();
+    expect(hub.callsTo('POST', '/v1/tenders/undo')[0]?.body).toMatchObject({
+      orderId: ORDER_ID,
+      expectedRevision: 4,
+      reason: 'WRONG_BUTTON',
+    });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    // The order owes again: Pay is back, Payment is gone.
+    expect(await screen.findByRole('button', { name: 'Pay' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Payment' })).toBeNull();
+  });
+
+  it('is offered only with the permission, on a paid order that is not completed', () => {
+    sentOrder();
+    orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
+    orders.install();
+    const notAllowed = renderEntry();
+    expect(screen.queryByRole('button', { name: 'Payment' })).toBeNull();
+    notAllowed.unmount();
+    const allowed = renderEntry({ canRecordPayment: true });
+    expect(screen.getByRole('button', { name: 'Payment' })).toBeTruthy();
+    for (const change of [
+      { fulfillmentStatus: 'COMPLETED' },
+      { paymentStatus: 'UNPAID' },
+      { paymentStatus: 'REFUNDED' },
+    ] as const) {
+      act(() => {
+        allowed.onOrderChanged(localFromSnapshot({ ...orders.snapshot, ...change }));
+      });
+      expect(screen.queryByRole('button', { name: 'Payment' })).toBeNull();
+    }
+    // A cancelled order that was paid still shows it: that is where money is given back.
+    act(() => {
+      allowed.onOrderChanged(
+        localFromSnapshot({ ...orders.snapshot, fulfillmentStatus: 'CANCELLED' }),
+      );
+    });
+    expect(screen.getByRole('button', { name: 'Payment' })).toBeTruthy();
+  });
+});
+
 describe('refund a card from the ticket (M6-T09)', () => {
   const refunds = {
     orderId: ORDER_ID,

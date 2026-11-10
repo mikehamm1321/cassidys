@@ -32,7 +32,9 @@ without a tap.
   Put the slip in the register.
 - **Delivery orders** show **Credit** only: cash is collected by the driver. A card given over
   the phone is keyed into the card terminal, then **Credit**.
-- "Cannot reach the hub … Try again": tap **Try again**. It cannot record twice.
+- "The hub did not answer … Try again": tap **Try again**. It cannot record twice.
+- **Pressed the wrong one?** Open the order, tap **Payment**, **Undo this payment**, say what
+  happened, **Yes, undo it** (a manager's PIN is asked). Then **Pay** again the right way.
 
 **The lights at the top**
 - **Hub** red: orders are kept on this terminal and sent when it is back. Keep going. Take
@@ -79,6 +81,10 @@ without a tap.
   paper, then **It printed**, **Reprint with reason** or **Not needed** (printer-failure.md).
 - **Card problems** are on the card terminal, not the POS: the POS only records Cash or
   Credit. A refund to a card is made on the card terminal.
+- **Undo a payment** (order → **Payment** → **Undo this payment**): for the wrong button, a
+  payment recorded by mistake, or money given back after a cancel. Your PIN approves a
+  cashier's undo. It moves no money: it makes the POS say what happened. Not possible once
+  the order is completed.
 - **Drivers**: POS → Drivers: starting bank, cash hand-in, settlement. The screen shows the
   cash the driver owes and, beside it, the **credit card orders** (not owed).
 - **Admin** (`https://<hub>/admin/`): menu (86 an item, prices), Reports, Time clock,

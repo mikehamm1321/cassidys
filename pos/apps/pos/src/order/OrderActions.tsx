@@ -15,6 +15,8 @@ export interface OrderActionsProps {
    * Credit sheet and say "Pay", not "Pay by card".
    */
   recordsPayments?: boolean | undefined;
+  /** See what was recorded as paid and undo it (M6-T06b); absent unless the order is paid. */
+  onPaymentRecord?: (() => void) | undefined;
   /** Give card money back (M6-T09); absent unless the order was paid and cards are on. */
   onRefundCard?: (() => void) | undefined;
   onDone: () => void;
@@ -39,6 +41,7 @@ export function OrderActions({
   onSendAndPay,
   onPayCard,
   recordsPayments = false,
+  onPaymentRecord,
   onRefundCard,
   onDone,
   onDiscard,
@@ -63,6 +66,17 @@ export function OrderActions({
               onClick={onPayCard}
             >
               {recordsPayments ? 'Pay' : 'Pay by card'}
+            </Button>
+          )}
+          {onPaymentRecord && (
+            <Button
+              size="lg"
+              variant="secondary"
+              className="pos-ticket-wide"
+              disabled={busy}
+              onClick={onPaymentRecord}
+            >
+              Payment
             </Button>
           )}
           {onRefundCard && (

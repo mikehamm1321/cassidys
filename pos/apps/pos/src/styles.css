@@ -196,6 +196,42 @@ code {
   min-height: 72px;
   font-variant-numeric: tabular-nums;
 }
+/* Payment record (M6-T06b): what was recorded, and the undo. */
+.pos-payrec-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ui-space-sm);
+}
+.pos-payrec-list > li {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  padding: var(--ui-space-sm);
+}
+.pos-payrec-line {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.pos-payrec-who {
+  margin: 2px 0 var(--ui-space-xs);
+  color: var(--ui-text-muted);
+}
+.pos-payrec-undone .pos-payrec-line strong {
+  text-decoration: line-through;
+  color: var(--ui-text-muted);
+}
+.pos-payrec-reasons,
+.pos-payrec-confirm {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--ui-gap);
+  margin-top: var(--ui-space-sm);
+}
+.pos-payrec-reasons > .ui-button,
+.pos-payrec-confirm > .ui-button {
+  min-height: 64px;
+}
 /* One wide Credit button: as easy to hit as the row of cash amounts above it. */
 .pos-pay-credit {
   grid-template-columns: 1fr;
@@ -203,6 +239,9 @@ code {
 .pos-pay-hint {
   margin: var(--ui-space-xs) 0 0;
   color: var(--ui-text-muted);
+}
+.pos-payrec-help {
+  min-height: 3lh;
 }
 .pos-pay-result {
   margin-top: var(--ui-space-md);

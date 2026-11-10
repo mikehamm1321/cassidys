@@ -28,5 +28,7 @@ journal**. The journal for a day is ready 15 minutes after that day's cutoff.
   (M6-T11, M6-T12). Cash and Credit are recorded on each order (M6-T06) and are in the sales
   journal; until the close screen exists, count the register by hand as today and compare the
   card slips with the card terminal's batch report.
-- Correcting a payment recorded as the wrong kind, and recording a refund.
+- A payment recorded as the wrong kind on an order that is already completed cannot be
+  changed yet (an open order: Payment → Undo this payment, then Pay again). Note the amount
+  for the count. Refunds that leave the order sold are not recorded yet.
 - A single end-of-day screen that lists unsent, unpaid and open items.

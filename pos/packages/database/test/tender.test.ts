@@ -569,6 +569,7 @@ describe.skipIf(!base)(
       expect(movesOnlyMoney([{ type: 'OrderExternalCardRecorded', ...paid }])).toBe(true);
       expect(movesOnlyMoney([{ type: 'OrderCardCaptured', ...paid }])).toBe(true);
       expect(movesOnlyMoney([{ type: 'OrderCardRefunded' }])).toBe(true);
+      expect(movesOnlyMoney([{ type: 'OrderPaymentReversed' }])).toBe(true);
       expect(movesOnlyMoney([{ type: 'OrderExternalCardRecorded' }, { type: 'OrderFired' }])).toBe(
         false,
       );

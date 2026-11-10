@@ -215,12 +215,14 @@ export class OrderStore {
         );
     }
     if (nextTotal !== current.total_cents) {
-      const payment = await trx
+      // What is still paid: an undone payment and its reversal add up to nothing (M6-T06b),
+      // so an order whose payments were all taken back can change like any unpaid order.
+      const paid = await trx
         .selectFrom('payments')
-        .select('id')
+        .select(sql<string>`COALESCE(sum(amount_cents),0)::text`.as('cents'))
         .where('order_id', '=', orderId)
-        .executeTakeFirst();
-      if (payment)
+        .executeTakeFirstOrThrow();
+      if (Number(paid.cents) !== 0)
         throw new OrderPaymentConflictError(
           'An order with a captured payment needs a payment adjustment before changing its total',
         );

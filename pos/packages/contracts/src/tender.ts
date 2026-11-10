@@ -52,3 +52,68 @@ export const RecordedTenderResultSchema = z
   })
   .strict();
 export type RecordedTenderResult = z.infer<typeof RecordedTenderResultSchema>;
+
+/**
+ * M6-T06b: why a recorded payment is undone. Undoing never moves money by itself: it takes
+ * the record back, so the books say what happened at the counter.
+ * - WRONG_BUTTON: recorded as the wrong kind (Cash for a card, or the reverse); record it
+ *   again the right way afterwards.
+ * - NOT_PAID: recorded by mistake; the customer has not paid.
+ * - MONEY_RETURNED: the money was given back (cash from the register, or a refund keyed on
+ *   the shop's card terminal), usually after the order was cancelled.
+ */
+export const TenderUndoReasonSchema = z.enum(['WRONG_BUTTON', 'NOT_PAID', 'MONEY_RETURNED']);
+export type TenderUndoReason = z.infer<typeof TenderUndoReasonSchema>;
+
+/**
+ * Undo one recorded payment in full (PAYMENT_RECORD plus REFUND, or a manager's approval of
+ * exactly this undo). The order owes the amount again; a cancelled order simply stops
+ * holding the customer's money. Not for a completed order.
+ */
+export const UndoTenderRequestSchema = z
+  .object({
+    paymentId: uuid,
+    orderId: uuid,
+    expectedRevision: z.number().int().positive(),
+    reason: TenderUndoReasonSchema,
+    note: z.string().trim().min(1).max(200).optional(),
+    /** A manager approval for exactly this undo, from the PIN sheet. */
+    overrideId: uuid.optional(),
+  })
+  .strict();
+export type UndoTenderRequest = z.infer<typeof UndoTenderRequestSchema>;
+
+export const UndoneTenderResultSchema = z
+  .object({
+    reversalId: uuid,
+    paymentId: uuid,
+    orderId: uuid,
+    orderRevision: z.number().int().positive(),
+    tender: RecordedTenderSchema,
+    amountCents: cents,
+  })
+  .strict();
+export type UndoneTenderResult = z.infer<typeof UndoneTenderResultSchema>;
+
+/** The payments recorded on one order, oldest first, for the payment sheet. */
+export const OrderTendersSchema = z
+  .object({
+    payments: z.array(
+      z
+        .object({
+          paymentId: uuid,
+          /** DRIVER_CASH: collected on a driver's shift. CARD_READER: the hub's own reader. */
+          tender: z.enum(['CASH', 'CREDIT', 'DRIVER_CASH', 'CARD_READER']),
+          amountCents: cents,
+          recordedAt: z.iso.datetime({ offset: true }),
+          recordedBy: z.string().nullable(),
+          /** Taken back by an undo. */
+          undone: z.boolean(),
+          /** A payment recorded at the counter that can still be undone. */
+          canUndo: z.boolean(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type OrderTenders = z.infer<typeof OrderTendersSchema>;

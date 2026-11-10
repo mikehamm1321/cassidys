@@ -47,6 +47,7 @@ const MONEY_EVENTS: ReadonlySet<string> = new Set([
   'OrderCashCaptured',
   'OrderCardCaptured',
   'OrderExternalCardRecorded',
+  'OrderPaymentReversed',
   'OrderCardRefunded',
 ]);
 

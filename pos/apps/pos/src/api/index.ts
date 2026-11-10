@@ -72,5 +72,5 @@ export type {
   CardCheckResult,
   ReaderReleaseResult,
 } from './cards';
-export { recordTender } from './tenders';
+export { getOrderTenders, recordTender, undoTender } from './tenders';
 export type { RecordTenderRequest, RecordedTenderResult } from './tenders';

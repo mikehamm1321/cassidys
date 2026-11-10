@@ -110,6 +110,16 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
       paymentStatus: event.capturedCents === event.totalCents ? 'PAID' : 'PARTIALLY_PAID',
     };
   }
+  if (event.type === 'OrderPaymentReversed') {
+    // M6-T06b: a recorded payment is taken back; the order owes it again. Never on a
+    // completed order (it could not be paid again), nor on one that was refunded.
+    if (
+      ['DRAFT', 'COMPLETED'].includes(state.fulfillmentStatus) ||
+      !['PAID', 'PARTIALLY_PAID'].includes(state.paymentStatus)
+    )
+      throw new OrderEventError('ORDER_CLOSED', 'This order has no recorded payment to undo');
+    return { ...state, paymentStatus: event.capturedCents === 0 ? 'UNPAID' : 'PARTIALLY_PAID' };
+  }
   if (event.type === 'OrderCardRefunded') {
     // M6-T09: money already captured goes back, in any fulfillment state (a cancelled or
     // completed order is where most refunds land). Never on an order with a balance open.

@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { RecordedTenderResultSchema, type OrderSnapshot } from '@cassidys/contracts';
+import {
+  OrderTendersSchema,
+  RecordedTenderResultSchema,
+  UndoneTenderResultSchema,
+  type OrderSnapshot,
+} from '@cassidys/contracts';
 import {
   createDb,
   hashPin,
@@ -19,7 +24,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
-import { loginWithPin, seedStaff, staffHeaders, type StaffFixture } from './helpers/staff';
+import { loginWithPin, PINS, seedStaff, staffHeaders, type StaffFixture } from './helpers/staff';
 
 /**
  * M6-T06 (ADR-0014): recording Cash or Credit over HTTP. Card payments are off on this hub,
@@ -226,5 +231,176 @@ describe.skipIf(!base)('recording how an order was paid (M6-T06)', () => {
     ).toBe('409 TENDER_DRIVER_COLLECTS');
     expect(await paymentStatus(orderId)).toBe('UNPAID');
     expect(await paymentStatus(delivery)).toBe('UNPAID');
+  });
+
+  const undo = (body: object, headers = staff.manager.headers, key: string = systemIdGen.next()) =>
+    app.inject({
+      method: 'POST',
+      url: '/v1/tenders/undo',
+      payload: body,
+      headers: { ...headers, 'idempotency-key': key },
+    });
+  const tendersOf = async (orderId: string, headers = staff.cashier.headers) => {
+    const res = await app.inject({ method: 'GET', url: `/v1/orders/${orderId}/tenders`, headers });
+    expect(res.statusCode).toBe(200);
+    return OrderTendersSchema.parse(res.json()).payments;
+  };
+  async function paidOrder(totalCents: number, tender: 'CASH' | 'CREDIT' = 'CASH') {
+    const orderId = await order(totalCents);
+    const res = await post({
+      orderId,
+      expectedRevision: 1,
+      tender,
+      amountCents: totalCents,
+      ...(tender === 'CASH' ? { tenderedCents: totalCents } : {}),
+    });
+    expect(res.statusCode).toBe(201);
+    return { orderId, paymentId: RecordedTenderResultSchema.parse(res.json()).paymentId };
+  }
+
+  it('a manager undoes a payment pressed by mistake; the order can be paid again (M6-T06b)', async () => {
+    const f = await paidOrder(2189);
+    expect(await tendersOf(f.orderId)).toMatchObject([
+      { paymentId: f.paymentId, tender: 'CASH', amountCents: 2189, undone: false, canUndo: true },
+    ]);
+    const key = systemIdGen.next();
+    const body = {
+      paymentId: f.paymentId,
+      orderId: f.orderId,
+      expectedRevision: 2,
+      reason: 'WRONG_BUTTON',
+    };
+    const res = await undo(body, staff.manager.headers, key);
+    expect(res.statusCode).toBe(201);
+    expect(UndoneTenderResultSchema.parse(res.json())).toMatchObject({
+      paymentId: f.paymentId,
+      orderRevision: 3,
+      tender: 'CASH',
+      amountCents: 2189,
+    });
+    expect(await paymentStatus(f.orderId)).toBe('UNPAID');
+    // The same press again changes nothing.
+    expect((await undo(body, staff.manager.headers, key)).json()).toEqual(res.json());
+    expect(await tendersOf(f.orderId)).toMatchObject([{ undone: true, canUndo: false }]);
+    // Recorded again as credit.
+    const again = await post({
+      orderId: f.orderId,
+      expectedRevision: 3,
+      tender: 'CREDIT',
+      amountCents: 2189,
+    });
+    expect(again.statusCode).toBe(201);
+    expect((await tendersOf(f.orderId)).map((p) => [p.tender, p.undone, p.canUndo])).toEqual([
+      ['CASH', true, false],
+      ['CREDIT', false, true],
+    ]);
+    // A second undo of the first payment, and refusals with their own codes.
+    const twice = await undo({ ...body, expectedRevision: 4 });
+    expect(twice.statusCode).toBe(409);
+    expect(twice.json<{ error: { code: string } }>().error.code).toBe('TENDER_ALREADY_UNDONE');
+    expect((await undo({ ...body, reason: 'BORED' })).statusCode).toBe(400);
+    expect((await undo(body, cook)).statusCode).toBe(403);
+  });
+
+  it('a cashier needs a manager PIN for exactly this undo; the approval is spent with it', async () => {
+    const f = await paidOrder(4250, 'CREDIT');
+    const body = {
+      paymentId: f.paymentId,
+      orderId: f.orderId,
+      expectedRevision: 2,
+      reason: 'NOT_PAID',
+    };
+    const asked = await undo(body, staff.cashier.headers);
+    expect(asked.statusCode).toBe(403);
+    const refusal = asked.json<{
+      error: {
+        code: string;
+        details: { permission: string; overridable: boolean; challenge: string };
+      };
+    }>().error;
+    expect(refusal).toMatchObject({
+      code: 'PERMISSION_DENIED',
+      details: { permission: 'REFUND', overridable: true },
+    });
+    expect(await paymentStatus(f.orderId)).toBe('PAID');
+    const approve = async (challenge: string) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/override',
+        headers: staff.cashier.headers,
+        payload: { pin: PINS.manager, permission: 'REFUND', reason: 'Wrong order', challenge },
+      });
+      expect(res.statusCode).toBe(201);
+      return res.json<{ overrideId: string }>().overrideId;
+    };
+    // An approval given for another reason is not this undo's.
+    const other = await undo({ ...body, reason: 'WRONG_BUTTON' }, staff.cashier.headers);
+    const otherId = await approve(
+      other.json<{ error: { details: { challenge: string } } }>().error.details.challenge,
+    );
+    const wrong = await undo({ ...body, overrideId: otherId }, staff.cashier.headers);
+    expect(wrong.statusCode).toBe(403);
+    expect(wrong.json<{ error: { code: string } }>().error.code).toBe('TENDER_APPROVAL_SPENT');
+    expect(await paymentStatus(f.orderId)).toBe('PAID');
+    // Nor is an approval given for another payment.
+    const elsewhere = await paidOrder(4250, 'CREDIT');
+    const asked2 = await undo(
+      { ...body, paymentId: elsewhere.paymentId, orderId: elsewhere.orderId },
+      staff.cashier.headers,
+    );
+    const elsewhereId = await approve(
+      asked2.json<{ error: { details: { challenge: string } } }>().error.details.challenge,
+    );
+    const misuse = await undo({ ...body, overrideId: elsewhereId }, staff.cashier.headers);
+    expect(misuse.statusCode).toBe(403);
+    expect(await paymentStatus(f.orderId)).toBe('PAID');
+    const overrideId = await approve(refusal.details.challenge);
+    const done = await undo({ ...body, overrideId }, staff.cashier.headers);
+    expect(done.statusCode).toBe(201);
+    expect(await paymentStatus(f.orderId)).toBe('UNPAID');
+    const audit = await db
+      .selectFrom('audit_logs')
+      .select(['action', 'actor_employee_id'])
+      .where('target_id', '=', f.paymentId)
+      .orderBy('action')
+      .execute();
+    expect(audit).toEqual([
+      { action: 'MANAGER_OVERRIDE_USED', actor_employee_id: staff.manager.employeeId },
+      { action: 'TENDER_UNDONE', actor_employee_id: staff.cashier.employeeId },
+    ]);
+    // Spent: the same approval undoes nothing else.
+    const g = await paidOrder(4250, 'CREDIT');
+    const reuse = await undo(
+      {
+        paymentId: g.paymentId,
+        orderId: g.orderId,
+        expectedRevision: 2,
+        reason: 'NOT_PAID',
+        overrideId,
+      },
+      staff.cashier.headers,
+    );
+    expect(reuse.statusCode).toBe(403);
+    expect(await paymentStatus(g.orderId)).toBe('PAID');
+  });
+
+  it('lists an order`s payments only for staff who may record them', async () => {
+    const f = await paidOrder(1200, 'CREDIT');
+    expect(
+      (await app.inject({ method: 'GET', url: `/v1/orders/${f.orderId}/tenders`, headers: cook }))
+        .statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/orders/${systemIdGen.next()}/tenders`,
+          headers: staff.cashier.headers,
+        })
+      ).statusCode,
+    ).toBe(404);
+    const list = await tendersOf(f.orderId);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ tender: 'CREDIT', amountCents: 1200, recordedBy: 'Cashier' });
   });
 });

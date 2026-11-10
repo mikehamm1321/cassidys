@@ -1,4 +1,10 @@
-import type { RecordTenderRequest, RecordedTenderResult } from '@cassidys/contracts';
+import type {
+  OrderTenders,
+  RecordTenderRequest,
+  RecordedTenderResult,
+  UndoTenderRequest,
+  UndoneTenderResult,
+} from '@cassidys/contracts';
 import { request } from './request';
 
 export type { RecordTenderRequest, RecordedTenderResult } from '@cassidys/contracts';
@@ -13,6 +19,22 @@ export function recordTender(
   key: string,
 ): Promise<RecordedTenderResult> {
   return request<RecordedTenderResult>('POST', '/v1/tenders', {
+    body,
+    headers: { 'idempotency-key': key },
+  });
+}
+
+/** What was recorded as paid on one order (M6-T06b). */
+export function getOrderTenders(orderId: string): Promise<OrderTenders> {
+  return request<OrderTenders>('GET', `/v1/orders/${encodeURIComponent(orderId)}/tenders`);
+}
+
+/**
+ * Undo one recorded payment in full (M6-T06b). `key` identifies one press: asking again with
+ * the same key and body returns the saved result, never a second undo.
+ */
+export function undoTender(body: UndoTenderRequest, key: string): Promise<UndoneTenderResult> {
+  return request<UndoneTenderResult>('POST', '/v1/tenders/undo', {
     body,
     headers: { 'idempotency-key': key },
   });

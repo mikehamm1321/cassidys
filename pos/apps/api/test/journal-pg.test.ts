@@ -106,6 +106,7 @@ describe.skipIf(!base)('daily sales journal (M9-T10)', () => {
   const quote = (o: OrderSnapshot) => o.quote as QuoteOk;
   let a: OrderSnapshot, b: OrderSnapshot, c: OrderSnapshot, d: OrderSnapshot;
   let monday = '';
+  let cashSale: OrderSnapshot;
 
   beforeAll(async () => {
     db = createDb({
@@ -267,7 +268,7 @@ describe.skipIf(!base)('daily sales journal (M9-T10)', () => {
     // Wednesday 2026-11-11, 6:30 PM: two sales, one recorded as cash, one as credit.
     clock.set('2026-11-12T02:30:00Z');
     staff = await refreshLogins(app, staff);
-    const cashSale = await order([sticks]);
+    cashSale = await order([sticks]);
     const creditSale = await order([{ ...combo, quantity: 1 }]);
     const record = async (o: OrderSnapshot, tender: 'CASH' | 'CREDIT') => {
       const res = await post('/v1/tenders', {
@@ -292,6 +293,37 @@ describe.skipIf(!base)('daily sales journal (M9-T10)', () => {
       `${entry},Card payments (shop card terminal),${dollars(qc.totalCents)},,2026-11-11: 1 card terminal payment`,
       `${entry},Sales - Prepared food,,${dollars(849 + large)},2026-11-11: 2 orders`,
       `${entry},Sales tax payable,,${dollars(qs.taxCents + qc.taxCents)},2026-11-11: 2 orders`,
+    ]);
+  });
+
+  it('an undo on a later day takes the cash out that day and shows the order owed again (M6-T06b)', async () => {
+    // Thursday 2026-11-12, 6:30 PM: Wednesday's cash sale was recorded by mistake.
+    clock.set('2026-11-13T02:30:00Z');
+    staff = await refreshLogins(app, staff);
+    const wednesday = (await get('/v1/reports/journal.csv?from=2026-11-11&to=2026-11-11')).body;
+    const now = (await get(`/v1/orders/${cashSale.id}`)).json<OrderSnapshot>();
+    const recorded = (await get(`/v1/orders/${cashSale.id}/tenders`)).json<{
+      payments: { paymentId: string }[];
+    }>();
+    const undone = await post('/v1/tenders/undo', {
+      paymentId: recorded.payments[0]?.paymentId,
+      orderId: cashSale.id,
+      expectedRevision: now.revision,
+      reason: 'NOT_PAID',
+    });
+    expect(undone.statusCode).toBe(201);
+    // Wednesday, already imported, is exactly what it was.
+    expect((await get('/v1/reports/journal.csv?from=2026-11-11&to=2026-11-11')).body).toBe(
+      wednesday,
+    );
+    clock.set('2026-11-13T13:00:00Z'); // Friday 5:00 AM: Thursday is finished
+    staff = await refreshLogins(app, staff);
+    const entry = 'POS-20261112,11/12/2026';
+    const total = dollars(quote(cashSale).totalCents);
+    const thursday = (await get('/v1/reports/journal.csv?from=2026-11-12&to=2026-11-12')).body;
+    expect(thursday.trim().split('\r\n').slice(1)).toEqual([
+      `${entry},Cash on hand,,${total},2026-11-12: 1 undone payment`,
+      `${entry},Unpaid orders,${total},,2026-11-12: More owed on sent orders (1 order)`,
     ]);
   });
 

@@ -25,6 +25,7 @@ import { Ticket } from './Ticket';
 import { OrderActions } from './OrderActions';
 import { CardPaymentSheet } from './CardPaymentSheet';
 import { PaySheet } from './PaySheet';
+import { PaymentRecordSheet } from './PaymentRecordSheet';
 import { AiCallerCard } from './AiCallerCard';
 import { AllergyNotice } from './AllergyNotice';
 import { DeliverySheet } from './DeliverySheet';
@@ -109,6 +110,7 @@ type SheetState =
       offline?: boolean;
     }
   | { kind: 'pay'; revision: number; leaveOnClose?: boolean }
+  | { kind: 'payment-record'; revision: number }
   | {
       kind: 'refund';
       reason?: RefundReason;
@@ -132,6 +134,20 @@ function payable(order: LocalOrder): boolean {
     snapshot.fulfillmentStatus !== 'COMPLETED' &&
     snapshot.fulfillmentStatus !== 'CANCELLED' &&
     (snapshot.paymentStatus === 'UNPAID' || snapshot.paymentStatus === 'PARTIALLY_PAID')
+  );
+}
+
+/**
+ * The payment record (M6-T06b) is offered on a sent order the hub has as paid or partly
+ * paid and that is not completed: that is where a recorded payment can still be undone.
+ */
+function hasPaymentRecord(order: LocalOrder): boolean {
+  const snapshot = order.snapshot;
+  return (
+    snapshot !== undefined &&
+    snapshot.fulfillmentStatus !== 'DRAFT' &&
+    snapshot.fulfillmentStatus !== 'COMPLETED' &&
+    (snapshot.paymentStatus === 'PAID' || snapshot.paymentStatus === 'PARTIALLY_PAID')
   );
 }
 
@@ -884,6 +900,14 @@ export function OrderEntryScreen({
               }
             : undefined
         }
+        onPaymentRecord={
+          recordsPayments && order.queued === 0 && hasPaymentRecord(order)
+            ? () => {
+                const revision = order.snapshot?.revision;
+                if (revision !== undefined) setSheet({ kind: 'payment-record', revision });
+              }
+            : undefined
+        }
         onRefundCard={
           canPayByCard && refundable(order)
             ? () => {
@@ -953,6 +977,14 @@ export function OrderEntryScreen({
               (canPayByCard || recordsPayments) && payable(order)
                 ? () => {
                     startCard();
+                  }
+                : undefined
+            }
+            onPaymentRecord={
+              recordsPayments && order.queued === 0 && hasPaymentRecord(order)
+                ? () => {
+                    const revision = order.snapshot?.revision;
+                    if (revision !== undefined) setSheet({ kind: 'payment-record', revision });
                   }
                 : undefined
             }
@@ -1202,6 +1234,21 @@ export function OrderEntryScreen({
               onSent(order, false);
               return;
             }
+            void client.reload(order).then(onOrderChanged, () => undefined);
+          }}
+        />
+      )}
+      {sheet?.kind === 'payment-record' && (
+        <PaymentRecordSheet
+          key={order.id}
+          orderId={order.id}
+          revision={order.snapshot?.revision ?? sheet.revision}
+          displayNumber={order.snapshot?.displayNumber ?? null}
+          onChanged={() => {
+            void client.reload(order).then(onOrderChanged, () => undefined);
+          }}
+          onClose={() => {
+            setSheet(null);
             void client.reload(order).then(onOrderChanged, () => undefined);
           }}
         />

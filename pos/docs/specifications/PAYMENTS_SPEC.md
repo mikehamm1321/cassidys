@@ -59,8 +59,35 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
 - **Upgrades:** once a payment has been recorded, the previous release cannot read that
   order's payment event or export that day's journal. Fix forward; do not roll the hub back
   past this release.
-- **Not built yet:** correcting a record (pressed Cash for a card, or the reverse), refunds of
-  recorded payments, the drawer kick and "No sale" (M6-T11), the daily close with Cash and
+- **Undo (M6-T06b, built).** A payment recorded at the counter can be taken back in full:
+  the wrong button, recorded by mistake, or the money was given back (usually after a cancel).
+  `POST /v1/tenders/undo` `{ paymentId, orderId, expectedRevision, reason: WRONG_BUTTON |
+  NOT_PAID | MONEY_RETURNED, note?, overrideId? }` needs PAYMENT_RECORD and REFUND, or a
+  manager's PIN approving exactly this undo (the challenge names the payment, order, reason
+  and note; spent in the same transaction). Payments stay append-only: the undo is its own
+  payment row of the same kind with the amount negative, pointing at the payment it takes
+  back (`reverses_payment_id`, once per payment), written with its command
+  (`REVERSE_TENDER`), a two-line journal (`TENDER_REVERSED`: the register or card-terminal
+  account minus, `ORDER_CLEARING` plus), the order event `OrderPaymentReversed`, the new
+  revision and an audit row (`TENDER_UNDONE`: who, who approved, why); the trigger
+  `validate_tender_reversal` checks the set at commit (migration 2026111002). Every sum of an
+  order's payments therefore already means "still paid". After an undo the order owes the
+  amount again (UNPAID) and can be paid the right way; a cancelled order simply stops holding
+  the customer's money. Not on a completed order (it could not be paid again), not for driver
+  cash (it is in the driver's settlement), not for a card the hub's own reader took, and not
+  on a delivery whose driver has already settled (`TENDER_DRIVER_SETTLED`: nobody could
+  collect it any more; a cancelled delivery may). An order's total is held only while its
+  net paid amount is not zero, so an order whose payments were all undone can be changed
+  like any unpaid order. The trigger also checks a cash reversal's tendered and change
+  amounts, the revision's quote total and the audit row. The migration's `down` keeps
+  `reverses_payment_id`, its foreign key and its unique index (they say what each negative
+  row took back) and only refuses new reversals.
+  `GET /v1/orders/:id/tenders` lists what was recorded, by whom, and what can be undone.
+  POS: a paid order has **Payment** (the record); **Undo this payment** asks what happened,
+  then "Yes, undo it"; a cashier gets the manager PIN sheet.
+- **Not built yet:** moving an amount between Cash and Credit on a completed order (with the
+  daily close, M6-T12), refunds that leave the order sold (a complaint refund, a part refund:
+  M6-T06c), the drawer kick and "No sale" (M6-T11), the daily close with Cash and
   Credit totals (M6-T12), card tips on recorded payments (Q-10), a printed settlement.
 
 ## Source of truth and states

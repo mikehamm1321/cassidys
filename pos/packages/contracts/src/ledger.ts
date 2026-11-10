@@ -35,6 +35,8 @@ export const LedgerSourceSchema = z.enum([
   'COUNTER_CASH_RECORDED',
   /** M6-T06 (ADR-0014): staff recorded a card charged on the shop's own terminal. */
   'EXTERNAL_CARD_RECORDED',
+  /** M6-T06b: a recorded payment taken back in full (wrong button, not paid, money returned). */
+  'TENDER_REVERSED',
 ]);
 /** Internal hub contract, never accepted as arbitrary postings from a client. */
 export const LedgerPostSchema = z

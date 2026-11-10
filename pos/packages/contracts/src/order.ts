@@ -294,6 +294,23 @@ export const OrderExternalCardRecordedSchema = z
     'Payment must fit the confirmed order total',
   );
 /**
+ * M6-T06b: a payment staff recorded was undone in full (wrong button, recorded by mistake, or
+ * the money was given back). The order owes that amount again.
+ */
+export const OrderPaymentReversedSchema = z
+  .object({
+    type: z.literal('OrderPaymentReversed'),
+    /** The recorded payment that was undone. */
+    paymentId: z.uuid(),
+    reversalId: z.uuid(),
+    amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    /** What is still paid on the order after the undo. */
+    capturedCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    totalCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  })
+  .strict()
+  .refine((e) => e.capturedCents < e.totalCents, 'An undo leaves a balance due');
+/**
  * M6-T09: Stripe confirmed a card refund. The hub writes it with the refund's journal; the
  * order's sale and earlier payments stay as they were.
  */
@@ -321,6 +338,7 @@ export const OrderEventBodySchema = z.discriminatedUnion('type', [
   OrderCashCapturedSchema,
   OrderCardCapturedSchema,
   OrderExternalCardRecordedSchema,
+  OrderPaymentReversedSchema,
   OrderCardRefundedSchema,
   ...OrderEditEventSchema.options,
   ...OrderLifecycleEventSchema.options,

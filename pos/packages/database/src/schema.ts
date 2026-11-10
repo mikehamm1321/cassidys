@@ -726,6 +726,8 @@ export interface Database {
     provider_name: Generated<string | null>;
     provider_environment: Generated<'TEST' | 'LIVE' | null>;
     attempt_id: Generated<string | null>;
+    /** M6-T06b: this row takes back that recorded payment (amount negative). */
+    reverses_payment_id: Generated<string | null>;
     order_revision: number;
     captured_at: Timestamp;
     created_txid: Generated<string>;

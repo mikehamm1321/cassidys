@@ -1,11 +1,16 @@
 import { createHash } from 'node:crypto';
 import {
   OrderSnapshotSchema,
+  OrderTendersSchema,
   RecordTenderRequestSchema,
   RecordedTenderResultSchema,
+  UndoTenderRequestSchema,
+  UndoneTenderResultSchema,
   type LedgerPost,
   type OrderEventBody,
+  type OrderTenders,
   type RecordedTenderResult,
+  type UndoneTenderResult,
 } from '@cassidys/contracts';
 import { applyOrderEvent, cents, subtract, ZERO, type Clock, type IdGen } from '@cassidys/domain';
 import { sql, type Transaction } from 'kysely';
@@ -26,7 +31,11 @@ export class TenderError extends Error {
       | 'ORDER_UNAVAILABLE'
       | 'AMOUNT_MISMATCH'
       | 'DRIVER_COLLECTS'
-      | 'CARD_PAYMENT_OPEN',
+      | 'CARD_PAYMENT_OPEN'
+      | 'NOT_UNDOABLE'
+      | 'DRIVER_SETTLED'
+      | 'ALREADY_UNDONE'
+      | 'APPROVAL_SPENT',
   ) {
     super(
       {
@@ -38,6 +47,12 @@ export class TenderError extends Error {
         AMOUNT_MISMATCH: 'The amount is not what is still due on this order; reload it',
         DRIVER_COLLECTS: 'Cash for a delivery is collected by the driver, not at the counter',
         CARD_PAYMENT_OPEN: 'A card payment is open on this order; finish or cancel it first',
+        NOT_UNDOABLE:
+          'Only a payment recorded at the counter can be undone here, and not on a completed order',
+        DRIVER_SETTLED:
+          "This delivery's driver has already settled; a payment on it can no longer be undone",
+        ALREADY_UNDONE: 'This payment was already undone',
+        APPROVAL_SPENT: 'The manager approval was used or has expired; ask again',
       }[kind],
     );
   }
@@ -255,5 +270,348 @@ export class TenderStore {
       availableAt: now,
     });
     return result;
+  }
+
+  /**
+   * M6-T06b: take back one recorded payment in full: the wrong button, recorded by mistake,
+   * or the money was given back. The caller checked the authority: REFUND held by the
+   * session, or a manager's approval bound to exactly this undo, which is spent here.
+   * Written like the payment itself: a reversal row (the same kind, amount negative), a
+   * two-line journal, the order event and revision, the command and an audit row, in one
+   * transaction the database checks at commit. Never driver cash, never a card the hub's own
+   * reader took, never on a completed order.
+   */
+  async undo(
+    locationId: string,
+    raw: unknown,
+    context: TenderContext & {
+      canRefund: boolean;
+      approval?: { overrideId: string; sessionId: string; challenge: string };
+    },
+  ): Promise<UndoneTenderResult> {
+    if (!context.canRecord) throw new TenderError('FORBIDDEN');
+    if (!context.canRefund && context.approval === undefined) throw new TenderError('FORBIDDEN');
+    const { overrideId: _spent, ...request } = UndoTenderRequestSchema.parse(raw);
+    if (!context.key.trim() || context.key.length > 128) throw new TenderError('KEY_REUSED');
+    const actor = context.actor;
+    const key = `tender-undo:${createHash('sha256').update(context.key).digest('hex')}`;
+    const hash = createHash('sha256').update(JSON.stringify({ request, actor })).digest('hex');
+    return this.db.transaction().execute(async (trx) => {
+      const locked = await trx
+        .selectFrom('orders')
+        .select('revision')
+        .where('location_id', '=', locationId)
+        .where('id', '=', request.orderId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!locked) throw new TenderError('NOT_FOUND');
+      await trx
+        .selectFrom('locations')
+        .select('id')
+        .where('id', '=', locationId)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      const prior = await trx
+        .selectFrom('money_commands')
+        .select(['command_hash', 'result'])
+        .where('location_id', '=', locationId)
+        .where('command_key', '=', key)
+        .executeTakeFirst();
+      if (prior) {
+        if (prior.command_hash !== hash) throw new TenderError('KEY_REUSED');
+        return UndoneTenderResultSchema.parse(prior.result);
+      }
+      const payment = await trx
+        .selectFrom('payments')
+        .selectAll()
+        .where('location_id', '=', locationId)
+        .where('id', '=', request.paymentId)
+        .where('order_id', '=', request.orderId)
+        .executeTakeFirst();
+      if (!payment) throw new TenderError('NOT_FOUND');
+      if (
+        await trx
+          .selectFrom('payments')
+          .select('id')
+          .where('reverses_payment_id', '=', payment.id)
+          .executeTakeFirst()
+      )
+        throw new TenderError('ALREADY_UNDONE');
+      if (locked.revision !== request.expectedRevision) throw new TenderError('CONFLICT');
+      const row = await trx
+        .selectFrom('order_revisions')
+        .select('snapshot')
+        .where('order_id', '=', request.orderId)
+        .where('revision', '=', locked.revision)
+        .executeTakeFirstOrThrow();
+      const order = OrderSnapshotSchema.parse(row.snapshot);
+      const counter =
+        payment.reverses_payment_id === null &&
+        payment.shift_id === null &&
+        (payment.tender_type === 'CASH' || payment.tender_type === 'CARD_EXTERNAL');
+      if (
+        !counter ||
+        !order.quote.ok ||
+        ['DRAFT', 'COMPLETED'].includes(order.fulfillmentStatus) ||
+        !['PAID', 'PARTIALLY_PAID'].includes(order.paymentStatus)
+      )
+        throw new TenderError('NOT_UNDOABLE');
+      // A delivery that owes money again is the driver's to collect. Once that driver has
+      // settled, nobody could record the cash any more and the order could never be
+      // completed: the undo is refused (a cancelled order needs no payment, so it may).
+      if (
+        order.fulfillment.type === 'DELIVERY' &&
+        order.fulfillmentStatus !== 'CANCELLED' &&
+        (await trx
+          .selectFrom('delivery_run_stops as s')
+          .innerJoin('delivery_runs as r', 'r.id', 's.run_id')
+          .innerJoin('driver_cash_states as d', 'd.shift_id', 'r.shift_id')
+          .select('s.order_id')
+          .where('s.location_id', '=', locationId)
+          .where('s.order_id', '=', order.id)
+          .where('s.failed_at', 'is', null)
+          .where('s.resolved_at', 'is', null)
+          .where('d.settled_at', 'is not', null)
+          .executeTakeFirst())
+      )
+        throw new TenderError('DRIVER_SETTLED');
+      const now = this.clock.now();
+      let approvedBy = actor.employeeId;
+      if (!context.canRefund) {
+        const a = context.approval;
+        const used =
+          a === undefined
+            ? undefined
+            : await trx
+                .updateTable('manager_overrides')
+                .set({ consumed_at: now })
+                .where('id', '=', a.overrideId)
+                .where('location_id', '=', locationId)
+                .where('permission', '=', 'REFUND')
+                .where('requested_by_session_id', '=', a.sessionId)
+                .where('challenge', '=', a.challenge)
+                .where('consumed_at', 'is', null)
+                .where('expires_at', '>', now)
+                .returning('approved_by_employee_id')
+                .executeTakeFirst();
+        if (used === undefined) throw new TenderError('APPROVAL_SPENT');
+        approvedBy = used.approved_by_employee_id;
+        await trx
+          .insertInto('audit_logs')
+          .values({
+            id: this.ids.next(),
+            location_id: locationId,
+            actor_employee_id: approvedBy,
+            device_id: actor.deviceId,
+            action: 'MANAGER_OVERRIDE_USED',
+            target_type: 'payment',
+            target_id: payment.id,
+            reason: null,
+            details: JSON.stringify({ overrideId: a?.overrideId ?? null, permission: 'REFUND' }),
+            request_id: null,
+          })
+          .execute();
+      }
+      const sum = await trx
+        .selectFrom('payments')
+        .select(sql<string>`COALESCE(sum(amount_cents),0)::text`.as('amount'))
+        .where('order_id', '=', order.id)
+        .executeTakeFirstOrThrow();
+      const cash = payment.tender_type === 'CASH';
+      const total = cents(order.quote.totalCents),
+        amount = cents(payment.amount_cents),
+        captured = subtract(cents(Number(sum.amount)), amount),
+        minus = subtract(ZERO, amount);
+      const commandId = this.ids.next(),
+        reversalId = this.ids.next(),
+        orderRevision = order.revision + 1;
+      const journal = await new LedgerStore(this.db, this.clock, this.ids).postInTransaction(
+        trx,
+        locationId,
+        {
+          sourceType: 'TENDER_REVERSED',
+          sourceId: reversalId,
+          reason: `Recorded payment undone: ${request.reason}`,
+          postings: [
+            { account: { kind: cash ? 'REGISTER_CASH' : 'EXTERNAL_CARD' }, deltaCents: minus },
+            { account: { kind: 'ORDER_CLEARING' }, deltaCents: amount },
+          ],
+        },
+        { actor, key },
+      );
+      await trx
+        .insertInto('payments')
+        .values({
+          id: reversalId,
+          location_id: locationId,
+          order_id: order.id,
+          shift_id: null,
+          command_id: commandId,
+          journal_id: journal.transactionId,
+          tender_type: payment.tender_type,
+          state: 'CAPTURED',
+          amount_cents: minus,
+          tip_cents: 0,
+          tendered_cents: cash ? minus : null,
+          change_cents: cash ? 0 : null,
+          provider_account_id: null,
+          provider_ref: null,
+          provider_name: null,
+          provider_environment: null,
+          attempt_id: null,
+          reverses_payment_id: payment.id,
+          order_revision: orderRevision,
+          captured_at: now,
+        })
+        .execute();
+      const event: OrderEventBody = {
+        type: 'OrderPaymentReversed',
+        paymentId: payment.id,
+        reversalId,
+        amountCents: amount,
+        capturedCents: captured,
+        totalCents: total,
+      };
+      const state = applyOrderEvent(
+        {
+          channel: order.channel,
+          cart: order.cart,
+          fulfillment: order.fulfillment,
+          fulfillmentStatus: order.fulfillmentStatus,
+          paymentStatus: order.paymentStatus,
+        },
+        event,
+      );
+      await new OrderStore(this.db, this.clock, this.ids).reviseInTransaction(
+        trx,
+        order.id,
+        order.revision,
+        {
+          snapshot: {
+            ...order,
+            revision: orderRevision,
+            paymentStatus: state.paymentStatus,
+            updatedAt: now.toISOString(),
+          },
+          events: [event],
+          actor,
+          occurredAt: now,
+        },
+      );
+      const result: UndoneTenderResult = {
+        reversalId,
+        paymentId: payment.id,
+        orderId: order.id,
+        orderRevision,
+        tender: cash ? 'CASH' : 'CREDIT',
+        amountCents: amount,
+      };
+      await trx
+        .insertInto('money_commands')
+        .values({
+          id: commandId,
+          location_id: locationId,
+          shift_id: null,
+          command_key: key,
+          command_hash: hash,
+          type: 'REVERSE_TENDER',
+          request: JSON.stringify({ type: 'REVERSE_TENDER', ...request }),
+          result: JSON.stringify(result),
+          actor_id: actor.employeeId,
+          device_id: actor.deviceId,
+          recorded_at: now,
+        })
+        .execute();
+      // Who undid it, who approved it and why: a payment taken back is always on record.
+      await trx
+        .insertInto('audit_logs')
+        .values({
+          id: this.ids.next(),
+          location_id: locationId,
+          actor_employee_id: actor.employeeId,
+          device_id: actor.deviceId,
+          action: 'TENDER_UNDONE',
+          target_type: 'payment',
+          target_id: payment.id,
+          reason: request.note ?? request.reason,
+          details: JSON.stringify({
+            orderId: order.id,
+            reversalId,
+            tender: result.tender,
+            amountCents: amount,
+            reason: request.reason,
+            approvedBy,
+            overrideId: context.canRefund ? null : (context.approval?.overrideId ?? null),
+          }),
+          request_id: null,
+        })
+        .execute();
+      await OutboxQueue.enqueue(trx, {
+        id: this.ids.next(),
+        locationId,
+        topic: `money.${locationId}`,
+        eventType: 'tender.undone',
+        payload: { commandId, paymentId: payment.id, reversalId, orderId: order.id, orderRevision },
+        availableAt: now,
+      });
+      return result;
+    });
+  }
+
+  /** The payments on one order, oldest first, for the payment sheet. Reversal rows are folded in. */
+  async forOrder(locationId: string, orderId: string): Promise<OrderTenders | null> {
+    const order = await this.db
+      .selectFrom('orders')
+      .select(['fulfillment_status', 'payment_status'])
+      .where('location_id', '=', locationId)
+      .where('id', '=', orderId)
+      .executeTakeFirst();
+    if (!order) return null;
+    const rows = await this.db
+      .selectFrom('payments as p')
+      .innerJoin('money_commands as c', 'c.id', 'p.command_id')
+      .leftJoin('employees as e', 'e.id', 'c.actor_id')
+      .select([
+        'p.id',
+        'p.tender_type',
+        'p.shift_id',
+        'p.amount_cents',
+        'p.captured_at',
+        'e.display_name',
+        sql<boolean>`EXISTS(SELECT 1 FROM payments r WHERE r.reverses_payment_id=p.id)`.as(
+          'undone',
+        ),
+      ])
+      .where('p.location_id', '=', locationId)
+      .where('p.order_id', '=', orderId)
+      .where('p.reverses_payment_id', 'is', null)
+      .orderBy('p.captured_at')
+      .orderBy('p.id')
+      .execute();
+    const open =
+      !['DRAFT', 'COMPLETED'].includes(order.fulfillment_status) &&
+      ['PAID', 'PARTIALLY_PAID'].includes(order.payment_status);
+    return OrderTendersSchema.parse({
+      payments: rows.map((r) => {
+        const counter =
+          r.shift_id === null && (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL');
+        return {
+          paymentId: r.id,
+          tender:
+            r.tender_type === 'CARD_PRESENT'
+              ? 'CARD_READER'
+              : r.tender_type === 'CARD_EXTERNAL'
+                ? 'CREDIT'
+                : r.shift_id === null
+                  ? 'CASH'
+                  : 'DRIVER_CASH',
+          amountCents: r.amount_cents,
+          recordedAt: new Date(r.captured_at).toISOString(),
+          recordedBy: r.display_name,
+          undone: r.undone,
+          canUndo: counter && !r.undone && open,
+        };
+      }),
+    });
   }
 }
