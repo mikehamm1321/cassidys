@@ -60,4 +60,43 @@ describe('internet monitor (BLUEPRINT §5.2, ADR-0009)', () => {
     });
     expect(await monitor.check()).toBe('down');
   });
+
+  it('checks on a timer; a stop ends the loop even mid-check, and stop then start leaves one loop', async () => {
+    // Each check hangs until the test answers it.
+    const answers: (() => void)[] = [];
+    const impl = (() =>
+      new Promise<Response>((resolve) => {
+        answers.push(() => {
+          resolve(new Response(null, { status: 200 }));
+        });
+      })) as typeof fetch;
+    const monitor = new InternetMonitor({
+      url: 'https://example.test/',
+      fetchImpl: impl,
+      intervalMs: 5,
+    });
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 40));
+    monitor.start();
+    monitor.start(); // a second start is ignored
+    await wait();
+    expect(answers).toHaveLength(1);
+    // Stopped with the first check still in flight, then started again: one new loop.
+    monitor.stop();
+    monitor.start();
+    await wait();
+    expect(answers).toHaveLength(2);
+    // The stopped run's check answers late: it must not start checking again.
+    answers[0]?.();
+    await wait();
+    expect(answers).toHaveLength(2);
+    // The live run goes on to its next check after the interval.
+    answers[1]?.();
+    await wait();
+    expect(answers).toHaveLength(3);
+    expect(monitor.state).toBe('up');
+    monitor.stop();
+    answers[2]?.();
+    await wait();
+    expect(answers).toHaveLength(3);
+  });
 });

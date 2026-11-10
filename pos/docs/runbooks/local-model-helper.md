@@ -93,6 +93,17 @@ covered and expected the wrong result. Review took about as long as writing the 
 Worth it for test-gap ideas on small, freshly written modules; not for anything where a
 wrong suggestion is costly to spot. The allowlist now includes `services/` and `tests/`.
 
+Third trial, 2026-11-10 (the hub's Internet monitor and its tests, 159 lines): 19.4 seconds,
+588 generated tokens. Of three suggested tests, one was right and worth having (nothing tested
+the timer loop: a stop while a check is in flight, then a start, must leave one loop; that
+guard came from an earlier review and had no test; added, three planted bugs killed), one
+misread the code (it expected "status 0" to count as an answer; the code says the opposite),
+and one repeated an existing test. Reviewing the answer and writing the one test took about as
+long as finding the gap by reading the 96 lines would have. Same verdict as before: one usable
+idea in three on small non-money modules; never worth it where a wrong suggestion is costly.
+Nothing on the remaining path to go-live (payments, cash, close) qualifies, by the owner's
+rule and by these results.
+
 Check each claim against the cited source, reproduce any alleged bug with a failing
 test, then implement and verify through the usual build loop. Record accepted versus
 rejected suggestions and rough review time in PROGRESS. Keep durable conclusions in
