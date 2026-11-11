@@ -90,12 +90,12 @@ describe.skipIf(!base)('receipt print jobs', () => {
     await db.destroy();
   });
 
-  async function order(totalCents: number) {
+  async function order(totalCents: number, at = location) {
     const id = systemIdGen.next();
     const now = clock.now().toISOString();
     const snapshot: OrderSnapshot = {
       id,
-      locationId: location,
+      locationId: at,
       revision: 1,
       channel: 'COUNTER',
       fulfillment: { type: 'PICKUP', note: 'Extra napkins' },
@@ -252,5 +252,59 @@ describe.skipIf(!base)('receipt print jobs', () => {
     await expect(press(orderId, 'off')).rejects.toBeInstanceOf(ReceiptPrintError);
     await db.updateTable('printers').set({ enabled: true }).where('id', '=', printerId).execute();
     await expect(press(systemIdGen.next(), 'none')).rejects.toMatchObject({ kind: 'NOT_FOUND' });
+  });
+
+  it('prints on the printer this terminal`s drawer hangs on, never another of the shop`s', async () => {
+    const backId = systemIdGen.next();
+    await db
+      .insertInto('printers')
+      .values({
+        id: backId,
+        location_id: location,
+        name: 'Back counter',
+        profile: 'escpos',
+        transport: 'TCP',
+        host: '127.0.0.2',
+        queue_name: null,
+        columns: 42,
+        enabled: true,
+      })
+      .execute();
+    const drawerOn = (id: string) =>
+      db
+        .updateTable('devices')
+        .set({ drawer_printer_id: id })
+        .where('id', '=', actor.deviceId)
+        .execute();
+    try {
+      // Either printer may be the first row the database hands back: each is asked for once.
+      await drawerOn(backId);
+      const back = await press(await order(800), 'drawer-back');
+      expect(back.printerName).toBe('Back counter');
+      expect(await job(back.jobId)).toMatchObject({ printer_id: backId });
+      await drawerOn(printerId);
+      const front = await press(await order(800), 'drawer-front');
+      expect(front.printerName).toBe('Counter');
+      expect(await job(front.jobId)).toMatchObject({ printer_id: printerId });
+    } finally {
+      await drawerOn(printerId);
+      await db.deleteFrom('print_jobs').where('printer_id', '=', backId).execute();
+      await db.deleteFrom('printers').where('id', '=', backId).execute();
+    }
+  });
+
+  it('another shop`s order is not found here and prints nothing', async () => {
+    const other = systemIdGen.next();
+    await sql`INSERT INTO locations(id,slug,name,timezone,business_day_cutoff,currency,settings) VALUES(${other},${other},'Elsewhere Pizza','America/Los_Angeles','04:00','USD','{}')`.execute(
+      db,
+    );
+    const theirs = await order(1500, other);
+    await expect(press(theirs, 'theirs')).rejects.toMatchObject({ kind: 'NOT_FOUND' });
+    const jobs = await db
+      .selectFrom('print_jobs')
+      .select('id')
+      .where('job_key', 'like', `receipt/${theirs}/%`)
+      .execute();
+    expect(jobs).toHaveLength(0);
   });
 });

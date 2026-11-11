@@ -91,6 +91,7 @@ import { staffingSuggestionRoutes } from './routes/staffing-suggestions';
 import { storeSettingsRoutes } from './routes/store-settings';
 import { tipsReportRoutes } from './routes/tips-report';
 import { itemAvailabilityRoutes } from './routes/item-availability';
+import { auditRoutes } from './routes/audit';
 
 export interface AppDeps {
   config: AppConfig;
@@ -725,6 +726,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(storeSettingsRoutes, { prefix: '/v1', messageProvider });
   void app.register(tipsReportRoutes, { prefix: '/v1' });
   void app.register(itemAvailabilityRoutes, { prefix: '/v1' });
+  void app.register(auditRoutes, { prefix: '/v1' });
   const authService = app.auth;
   void app.register(realtimePlugin, {
     prefix: '/v1',

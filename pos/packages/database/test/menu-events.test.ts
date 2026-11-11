@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { sql } from 'kysely';
 import { MENU_CHANGED_EVENT, MenuChangedPayloadSchema } from '@cassidys/contracts';
 import { systemIdGen, type IdGen, type Uuid } from '@cassidys/domain';
 import {
@@ -91,6 +92,20 @@ describe.skipIf(baseUrl === undefined)('menu realtime events (M8-T08c)', () => {
       menuVersionId: published.id,
       version: 1,
     });
+  });
+
+  it('a publish writes its event in the same transaction as its version', async () => {
+    const published = await new MenuStore(db, clock, systemIdGen).publish(locationId);
+    // xmin is the id of the transaction that wrote the row: one id means one commit, so no
+    // terminal can hear of a version that is not there yet (or never will be).
+    const version = await sql<{ xid: string }>`
+      select xmin::text as xid from menu_versions where id = ${published.id}
+    `.execute(db);
+    const event = await sql<{ xid: string }>`
+      select xmin::text as xid from outbox_events where location_id = ${locationId}
+    `.execute(db);
+    expect(event.rows).toHaveLength(1);
+    expect(event.rows[0]?.xid).toBe(version.rows[0]?.xid);
   });
 
   it('a publish that fails leaves neither a version nor an event', async () => {

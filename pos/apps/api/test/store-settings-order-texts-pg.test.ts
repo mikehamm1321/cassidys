@@ -290,6 +290,49 @@ describe.skipIf(!base)('shop settings: order texts (admin Settings tab)', () => 
     expect(beats.map((b) => b.texts)).toEqual([false, true, false]);
   });
 
+  it('the owner-only check reads the row under its lock: a manager`s "on" waits for an "off" being saved', async () => {
+    await setStored(ON);
+    // The owner's "off" is written but not yet committed: it holds the row lock.
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const owner = db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable('locations')
+        .set({ settings: sql`settings || ${JSON.stringify({ customerMessages: OFF })}::jsonb` })
+        .where('id', '=', location)
+        .execute();
+      locked();
+      await released;
+    });
+    await isLocked;
+    const progress = { answered: false };
+    const manager = put(ON, staff.manager.headers).finally(() => {
+      progress.answered = true;
+    });
+    // Wait until the manager's save waits on the row (or, read without the lock, has answered).
+    for (let i = 0; i < 300 && !progress.answered; i += 1) {
+      const waiting = await sql<{ n: string }>`
+        select count(*)::text as n from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'
+      `.execute(db);
+      if (Number(waiting.rows[0]?.n) > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    release();
+    await owner;
+    const res = await manager;
+    // Read under the lock, the manager sees texts off and may not switch them back on.
+    expect(res.statusCode, res.body).toBe(403);
+    expect(await stored()).toEqual(OFF);
+    expect(await audits()).toHaveLength(0);
+  });
+
   it('a hub with no provider says so', async () => {
     const plain = buildApp({
       config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'store_settings_order_texts' }),

@@ -18,6 +18,7 @@ import { AiReviewTab } from './AiReviewTab';
 import { LoyaltyTab } from './LoyaltyTab';
 import { StoreSettingsTab } from './StoreSettingsTab';
 import { StaffTab } from './StaffTab';
+import { ActivityTab } from './ActivityTab';
 
 type Tab =
   | 'editor'
@@ -33,7 +34,8 @@ type Tab =
   | 'ai-calls'
   | 'loyalty'
   | 'settings'
-  | 'staff';
+  | 'staff'
+  | 'activity';
 
 const MENU_TABS: { id: Tab; label: string }[] = [
   { id: 'editor', label: 'Editor' },
@@ -64,6 +66,8 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
       ? [{ id: 'settings' as const, label: 'Settings' }]
       : []),
     ...(can('STAFF_MANAGE') ? [{ id: 'staff' as const, label: 'Staff' }] : []),
+    // M6-T10: the audit log, read-only (the hub keeps staff entries for the owner).
+    ...(can('CUSTOMER_PRIVACY') ? [{ id: 'activity' as const, label: 'Activity' }] : []),
   ];
 }
 
@@ -274,6 +278,9 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
         {tab === 'loyalty' && <LoyaltyTab />}
         {tab === 'settings' && <StoreSettingsTab />}
         {tab === 'staff' && <StaffTab selfId={principal.employee.id} />}
+        {tab === 'activity' && (
+          <ActivityTab canSeeStaff={principal.permissions.includes('STAFF_MANAGE')} />
+        )}
       </main>
     </div>
   );

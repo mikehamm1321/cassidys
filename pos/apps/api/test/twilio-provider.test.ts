@@ -155,6 +155,8 @@ describe("Twilio's answers, as the sender's results (Q-65)", () => {
     [500, 20500, 'TWILIO_UNAVAILABLE'],
     [503, 20503, 'TWILIO_UNAVAILABLE'],
     [400, 20429, 'TWILIO_RATE_LIMITED'],
+    // Twilio answered that it timed out reading the request: nothing was created.
+    [408, 20408, 'TWILIO_TIMEOUT'],
   ])('retryable: HTTP %i (code %i) is %s', async (status, code, expected) => {
     const { result } = await sendWith(twilioError(status, code));
     expect(result).toEqual({ ok: false, code: expected, retryable: true });

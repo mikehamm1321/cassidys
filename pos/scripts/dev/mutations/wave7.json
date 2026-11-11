@@ -1,0 +1,218 @@
+[
+  {
+    "label": "X1 anyone signed in may print a receipt (the right was copied from the menu route)",
+    "dir": "apps/api",
+    "file": "src/routes/printing.ts",
+    "from": "'/orders/:id/receipt',\n    { config: { auth: { permission: 'PAYMENT_RECORD' }",
+    "to": "'/orders/:id/receipt',\n    { config: { auth: { permission: 'MENU_VIEW' }",
+    "test": "test/receipt-print-pg.test.ts",
+    "pattern": "needs the right to take payment"
+  },
+  {
+    "label": "X2 a cancelled order prints a receipt",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/production/receipt-print.ts",
+    "from": "        if (order.fulfillmentStatus === 'CANCELLED')\n          throw new ReceiptPrintError(\n            'NOT_PRINTABLE',\n            'This order was cancelled, so there is no receipt to print.',\n          );\n",
+    "to": "",
+    "test": "test/receipt-print-pg.test.ts",
+    "pattern": "refuses a draft and a cancelled order"
+  },
+  {
+    "label": "X3 the same press is not looked up first: a repeat builds a second job",
+    "dir": "packages/database",
+    "file": "src/production/receipt-print.ts",
+    "from": "        if (existing) return { jobId: existing.id, printerName: existing.name };\n",
+    "to": "",
+    "test": "test/receipt-print.test.ts",
+    "pattern": "the same key answers with its job"
+  },
+  {
+    "label": "X4 a customer copy is not linked to the first receipt",
+    "dir": "packages/database",
+    "file": "src/production/receipt-print.ts",
+    "from": "            ...(previous ? { reprintOf: previous.id, reprintReason: RECEIPT_COPY_REASON } : {}),\n",
+    "to": "",
+    "test": "test/receipt-print.test.ts",
+    "pattern": "a copy carries the REPRINT banner"
+  },
+  {
+    "label": "X5 the receipt leaves the payments out",
+    "dir": "packages/database",
+    "file": "src/production/receipt-print.ts",
+    "from": "          ...(payments ? { payments } : {}),\n",
+    "to": "",
+    "test": "test/receipt-print.test.ts",
+    "pattern": "a split-paid order"
+  },
+  {
+    "label": "X6 the receipt goes to any printer of the shop, not this terminal's drawer printer",
+    "dir": "packages/database",
+    "file": "src/production/receipt-print.ts",
+    "from": "            join\n              .onRef('p.id', '=', 'd.drawer_printer_id')\n              .onRef('p.location_id', '=', 'd.location_id'),",
+    "to": "            join.onRef('p.location_id', '=', 'd.location_id'),",
+    "test": "test/receipt-print.test.ts",
+    "pattern": "drawer hangs on"
+  },
+  {
+    "label": "X7 another shop's order prints here",
+    "dir": "packages/database",
+    "file": "src/production/receipt-print.ts",
+    "from": "        if (order?.locationId !== input.locationId)",
+    "to": "        if (!order)",
+    "test": "test/receipt-print.test.ts",
+    "pattern": "another shop"
+  },
+  {
+    "label": "A1 auto-print fires on a part payment",
+    "dir": "apps/api",
+    "file": "src/routes/tenders.ts",
+    "from": "app.config.RECEIPT_AUTO_PRINT === 'on' && saved.remainingCents === 0 && app.db",
+    "to": "app.config.RECEIPT_AUTO_PRINT === 'on' && app.db",
+    "test": "test/receipt-print-pg.test.ts",
+    "pattern": "auto-print"
+  },
+  {
+    "label": "A2 auto-print fires with the setting off",
+    "dir": "apps/api",
+    "file": "src/routes/tenders.ts",
+    "from": "app.config.RECEIPT_AUTO_PRINT === 'on' && saved.remainingCents === 0 && app.db",
+    "to": "saved.remainingCents === 0 && app.db",
+    "test": "test/receipt-print-pg.test.ts",
+    "pattern": "auto-print"
+  },
+  {
+    "label": "A3 a failed auto-print fails the recorded payment",
+    "dir": "apps/api",
+    "file": "src/routes/tenders.ts",
+    "from": "          } catch (error) {\n            // No receipt printer",
+    "to": "          } catch (error) {\n            throw error;\n            // No receipt printer",
+    "test": "test/receipt-print-pg.test.ts",
+    "pattern": "auto-print"
+  },
+  {
+    "label": "O1 a manager (privacy right) may switch texts on",
+    "dir": "apps/api",
+    "file": "src/routes/store-settings.ts",
+    "from": "{ mayEnable: staff.permissions.includes(ORDER_TEXTS_ON_RIGHT) },",
+    "to": "{ mayEnable: staff.permissions.includes(SECTION_RIGHTS.orderTexts) },",
+    "test": "test/store-settings-order-texts-pg.test.ts",
+    "pattern": "cannot switch texts on"
+  },
+  {
+    "label": "O2 the owner-only check reads the row without its lock",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/store-settings.ts",
+    "from": "        .where('id', '=', locationId)\n        .forUpdate()\n",
+    "to": "        .where('id', '=', locationId)\n",
+    "test": "test/store-settings-order-texts-pg.test.ts",
+    "pattern": "under its lock"
+  },
+  {
+    "label": "O3 saving texts overwrites every other setting",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/store-settings.ts",
+    "from": "        settings: sql`settings || ${JSON.stringify({ [CUSTOMER_MESSAGES_SETTINGS_KEY]: value })}::jsonb`,",
+    "to": "        settings: JSON.stringify({ [CUSTOMER_MESSAGES_SETTINGS_KEY]: value }),",
+    "test": "test/store-settings-order-texts-pg.test.ts",
+    "pattern": "every other key stays"
+  },
+  {
+    "label": "O4 switching texts writes no audit row",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/store-settings.ts",
+    "from": "      await trx\n        .insertInto('audit_logs')",
+    "to": "      if (action !== 'ORDER_TEXTS_SETTINGS_CHANGED') await trx\n        .insertInto('audit_logs')",
+    "test": "test/store-settings-order-texts-pg.test.ts",
+    "pattern": "audit log"
+  },
+  {
+    "label": "T1 the key secret travels in the form body",
+    "dir": "apps/api",
+    "file": "src/messages/twilio-provider.ts",
+    "from": "    form.set('Body', message.body);\n",
+    "to": "    form.set('Body', message.body);\n    form.set('Authorization', this.authorization);\n",
+    "test": "test/twilio-provider.test.ts",
+    "pattern": "posts the form"
+  },
+  {
+    "label": "T2 a redirect is followed (with the Authorization header)",
+    "dir": "apps/api",
+    "file": "src/messages/twilio-provider.ts",
+    "from": "        redirect: 'error',",
+    "to": "        redirect: 'follow',",
+    "test": "test/twilio-provider.test.ts",
+    "pattern": "posts the form|redirect"
+  },
+  {
+    "label": "T3 Twilio's own error text is kept as the code",
+    "dir": "apps/api",
+    "file": "src/messages/twilio-provider.ts",
+    "from": "    return { ok: false, code: `TWILIO_HTTP_${String(status)}`, retryable: false };",
+    "to": "    return { ok: false, code: typeof (json as { message?: unknown } | null)?.message === 'string' ? String((json as { message: string }).message) : `TWILIO_HTTP_${String(status)}`, retryable: false };",
+    "test": "test/twilio-provider.test.ts",
+    "pattern": "usable code|plain short code|never throws"
+  },
+  {
+    "label": "T4 an HTTP 408 from Twilio is made final (never retried)",
+    "dir": "apps/api",
+    "file": "src/messages/twilio-provider.ts",
+    "from": "if (status === 408) return { ok: false, code: 'TWILIO_TIMEOUT', retryable: true };",
+    "to": "if (status === 408) return { ok: false, code: 'TWILIO_TIMEOUT', retryable: false };",
+    "test": "test/twilio-provider.test.ts",
+    "pattern": "retryable"
+  },
+  {
+    "label": "T5 a number that can never be texted is retried",
+    "dir": "apps/api",
+    "file": "src/messages/twilio-provider.ts",
+    "from": "if (named !== undefined) return { ok: false, code: named, retryable: false };",
+    "to": "if (named !== undefined) return { ok: false, code: named, retryable: true };",
+    "test": "test/twilio-provider.test.ts",
+    "pattern": "refused for good"
+  },
+  {
+    "label": "M1 the publish event is written outside the publish transaction",
+    "dir": "packages/database",
+    "file": "src/menu/store.ts",
+    "from": "      await enqueueMenuChanged(trx, this.idGen, locationId, { menuVersionId: id, version });",
+    "to": "      await enqueueMenuChanged(this.db, this.idGen, locationId, { menuVersionId: id, version });",
+    "test": "test/menu-events.test.ts",
+    "pattern": "same transaction"
+  },
+  {
+    "label": "M2 a live menu refresh drops the open order",
+    "dir": "apps/pos",
+    "file": "src/shell/Shell.tsx",
+    "from": "        setMenu(published.document);\n        void storeRef.current?.saveMenu(published.document);\n      },\n      () => undefined,",
+    "to": "        setMenu(published.document);\n        void storeRef.current?.saveMenu(published.document);\n        setScreen({ kind: 'orderType' });\n      },\n      () => undefined,",
+    "test": "test/menu-feed.test.tsx",
+    "pattern": "the shell on a menu change"
+  },
+  {
+    "label": "S1 a payment without the split flag may be more than the balance (overpaying)",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "request.dueCents === undefined ? amount !== due",
+    "to": "request.dueCents === undefined ? amount < due",
+    "test": "test/tender.test.ts",
+    "pattern": "takes only the whole balance"
+  },
+  {
+    "label": "S2 what is left is the total less this part, not the balance less it",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "      remainingCents = subtract(due, amount);",
+    "to": "      remainingCents = subtract(total, amount);",
+    "test": "test/tender-split.test.ts",
+    "pattern": "part cash, part credit|payment sheet"
+  },
+  {
+    "label": "S3 a paid order takes another payment",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "      !['UNPAID', 'PARTIALLY_PAID'].includes(order.paymentStatus)\n    )\n      throw new TenderError('ORDER_UNAVAILABLE');",
+    "to": "      !['UNPAID', 'PARTIALLY_PAID', 'PAID'].includes(order.paymentStatus)\n    )\n      throw new TenderError('ORDER_UNAVAILABLE');",
+    "test": "test/tender-split.test.ts",
+    "pattern": "part"
+  }
+]
