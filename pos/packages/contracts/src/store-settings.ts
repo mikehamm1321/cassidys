@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { RouteSuggestionSettingsSchema } from './route-suggestion';
+import { StaffingSettingsSchema } from './staffing-suggestion';
 
 /**
  * Shop settings managers can change from the admin Settings tab. Each feature keeps its own
  * key inside `locations.settings`; a save changes only that key and leaves every other key
- * exactly as it was. Route suggestions come first; further sections (staffing, loyalty) get
- * their own key, route and section later.
+ * exactly as it was. Each section has its own right, key, route and screen section:
+ * route suggestions (DELIVERY_RUN_MANAGE) and staffing suggestions (TIME_MANAGE).
  */
 
 const route = RouteSuggestionSettingsSchema.shape;
@@ -27,15 +28,35 @@ export const RouteSuggestionSettingsInputSchema = z
   .strict();
 export type RouteSuggestionSettingsInput = z.infer<typeof RouteSuggestionSettingsInputSchema>;
 
+const staffing = StaffingSettingsSchema.shape;
+
+/**
+ * PUT /v1/store-settings/staffing (Idempotency-Key): the whole staffing suggestion setting.
+ * Every number is required for the same reason as above; the hub checks it again with
+ * `StaffingSettingsSchema`, the check the Schedule tab reads it with.
+ */
+export const StaffingSettingsInputSchema = z
+  .object({
+    ordersPerPersonHour: staffing.ordersPerPersonHour.unwrap(),
+    minimumStaff: staffing.minimumStaff.unwrap(),
+    weeksOfHistory: staffing.weeksOfHistory.unwrap(),
+  })
+  .strict();
+export type StaffingSettingsInput = z.infer<typeof StaffingSettingsInputSchema>;
+
 /**
  * Where a shown setting came from: SAVED (someone saved it), DEFAULT (never saved: the
- * defaults apply), UNREADABLE (what is stored does not pass the check, so the dispatch board
- * shows no suggestions until it is saved again; the defaults are shown).
+ * defaults apply), UNREADABLE (what is stored does not pass the check, so the feature uses
+ * its fallback until it is saved again: the dispatch board shows no route suggestions, the
+ * Schedule tab uses the default staffing numbers; the defaults are shown).
  */
 export const StoreSettingSourceSchema = z.enum(['SAVED', 'DEFAULT', 'UNREADABLE']);
 export type StoreSettingSource = z.infer<typeof StoreSettingSourceSchema>;
 
-/** GET /v1/store-settings, and the answer to every save. */
+/**
+ * GET /v1/store-settings, and the answer to every save. Each section is there only for
+ * someone who has its right, so a person with one of the two rights sees one section.
+ */
 export const StoreSettingsSchema = z
   .object({
     routeSuggestions: z
@@ -43,7 +64,18 @@ export const StoreSettingsSchema = z
         source: StoreSettingSourceSchema,
         value: RouteSuggestionSettingsSchema,
       })
-      .strict(),
+      .strict()
+      .optional(),
+    staffing: z
+      .object({
+        source: StoreSettingSourceSchema,
+        value: StaffingSettingsSchema,
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type StoreSettings = z.infer<typeof StoreSettingsSchema>;
+/** One section of the settings, as shown. */
+export type RouteSuggestionsSetting = NonNullable<StoreSettings['routeSuggestions']>;
+export type StaffingSetting = NonNullable<StoreSettings['staffing']>;

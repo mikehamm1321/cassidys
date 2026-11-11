@@ -177,3 +177,21 @@ built.
 - **Pause website orders** is on the POS start screen and under **Orders** → **Web orders**.
 - **Print manager** and the cash drawer setting are on the POS start screen (F10).
 - Adding staff and their PINs has no screen yet; the developer does it until one exists.
+
+## Staff (owner only)
+
+What it is for: who can sign in, and as what.
+
+- **Add a person**: name, role, and a PIN typed twice. They can sign in at once.
+- **New PIN** when someone forgets theirs; **Change role** when their job changes.
+- **Deactivate…** someone who leaves: they can no longer sign in; their orders and hours are kept. **Reactivate…** brings them back with a new PIN.
+
+Cannot be done: deactivate yourself, change your own role, or leave the shop without an active owner. Only an owner can add an owner or change an owner's PIN.
+
+## Settings
+
+What it is for: the shop's own numbers, each section saved on its own.
+
+- **Delivery route suggestions**: the shop's position, how many stops, how far apart, how long to wait.
+- **Staffing suggestions**: orders one person handles in an hour, fewest people while open, weeks of history.
+- **Elsewhere** says where the other settings live (Loyalty, AI calls, the POS order board for website orders).

@@ -1,7 +1,13 @@
-import { sql } from 'kysely';
+import { sql, type RawBuilder } from 'kysely';
 import {
+  DEFAULT_STAFFING_SETTINGS,
   RouteSuggestionSettingsSchema,
+  STAFFING_SETTINGS_KEY,
+  StaffingSettingsSchema,
   type RouteSuggestionSettings,
+  type RouteSuggestionsSetting,
+  type StaffingSetting,
+  type StaffingSettings,
   type StoreSettings,
 } from '@cassidys/contracts';
 import type { Db } from './db';
@@ -17,21 +23,40 @@ export interface StoreSettingsActor {
   requestId: string | null;
 }
 
-/** The settings as the admin shows them, read from a location's `settings` object. */
-export function storeSettingsFrom(settings: Record<string, unknown>): StoreSettings {
+/** The route suggestion section, read the way the dispatch board reads it. */
+function routeSuggestionsFrom(settings: Record<string, unknown>): RouteSuggestionsSetting {
   const stored = settings[ROUTE_SUGGESTIONS_KEY];
   if (stored === undefined)
-    return {
-      routeSuggestions: { source: 'DEFAULT', value: RouteSuggestionSettingsSchema.parse({}) },
-    };
+    return { source: 'DEFAULT', value: RouteSuggestionSettingsSchema.parse({}) };
   const parsed = RouteSuggestionSettingsSchema.safeParse(stored);
   // The dispatch board reads the same key the same way, so an unreadable value shows there
   // as "not configured"; the screen offers the defaults and a save repairs it.
   return parsed.success
-    ? { routeSuggestions: { source: 'SAVED', value: parsed.data } }
-    : {
-        routeSuggestions: { source: 'UNREADABLE', value: RouteSuggestionSettingsSchema.parse({}) },
-      };
+    ? { source: 'SAVED', value: parsed.data }
+    : { source: 'UNREADABLE', value: RouteSuggestionSettingsSchema.parse({}) };
+}
+
+/**
+ * The staffing section, read the way the Schedule tab reads it (`staffingSettingsFrom`):
+ * nothing (or null) stored is the defaults, a partly filled object is completed with the
+ * defaults, anything else the Schedule tab cannot read falls back to the defaults there.
+ */
+function staffingFrom(settings: Record<string, unknown>): StaffingSetting {
+  const stored = settings[STAFFING_SETTINGS_KEY];
+  if (stored === undefined || stored === null)
+    return { source: 'DEFAULT', value: { ...DEFAULT_STAFFING_SETTINGS } };
+  const parsed = StaffingSettingsSchema.safeParse(stored);
+  return parsed.success
+    ? { source: 'SAVED', value: parsed.data }
+    : { source: 'UNREADABLE', value: { ...DEFAULT_STAFFING_SETTINGS } };
+}
+
+/**
+ * Every section as the admin shows it, read from a location's `settings` object. The hub
+ * leaves out the sections the person asking has no right to.
+ */
+export function storeSettingsFrom(settings: Record<string, unknown>): Required<StoreSettings> {
+  return { routeSuggestions: routeSuggestionsFrom(settings), staffing: staffingFrom(settings) };
 }
 
 /**
@@ -43,7 +68,7 @@ export function storeSettingsFrom(settings: Record<string, unknown>): StoreSetti
 export class StoreSettingsStore {
   constructor(private readonly db: Db) {}
 
-  async read(locationId: string): Promise<StoreSettings> {
+  async read(locationId: string): Promise<Required<StoreSettings>> {
     const row = await this.db
       .selectFrom('locations')
       .select('settings')
@@ -58,8 +83,58 @@ export class StoreSettingsStore {
     next: RouteSuggestionSettings,
     actor: StoreSettingsActor,
     now: Date,
-  ): Promise<StoreSettings> {
+  ): Promise<Required<StoreSettings>> {
     const value = RouteSuggestionSettingsSchema.parse(next);
+    return this.replaceKey(
+      locationId,
+      ROUTE_SUGGESTIONS_KEY,
+      value,
+      'ROUTE_SUGGESTION_SETTINGS_CHANGED',
+      actor,
+      now,
+      {
+        settings: sql`settings || ${JSON.stringify({ [ROUTE_SUGGESTIONS_KEY]: value })}::jsonb`,
+      },
+    );
+  }
+
+  /** Replace the staffing suggestion setting (M9-T11); audited like route suggestions. */
+  async saveStaffing(
+    locationId: string,
+    next: StaffingSettings,
+    actor: StoreSettingsActor,
+    now: Date,
+  ): Promise<Required<StoreSettings>> {
+    const value = StaffingSettingsSchema.parse(next);
+    return this.replaceKey(
+      locationId,
+      STAFFING_SETTINGS_KEY,
+      value,
+      'STAFFING_SETTINGS_CHANGED',
+      actor,
+      now,
+      {
+        settings: sql`settings || ${JSON.stringify({ [STAFFING_SETTINGS_KEY]: value })}::jsonb`,
+      },
+    );
+  }
+
+  /**
+   * Write one key (the merge in `set`, which touches only `key`) under the row lock, and
+   * put the change on the audit log with before and after. Saving what is already saved
+   * changes nothing and is not logged again.
+   */
+  private async replaceKey(
+    locationId: string,
+    key: string,
+    value: unknown,
+    action: string,
+    actor: StoreSettingsActor,
+    now: Date,
+    // A string too, so a plain JSON value type-checks (the G2 mutation in wave2.json swaps
+    // the merge for one and must still compile, so its test can catch it).
+    set: { settings: RawBuilder<string> | string },
+  ): Promise<Required<StoreSettings>> {
     return this.db.transaction().execute(async (trx) => {
       const row = await trx
         .selectFrom('locations')
@@ -67,16 +142,12 @@ export class StoreSettingsStore {
         .where('id', '=', locationId)
         .forUpdate()
         .executeTakeFirstOrThrow();
-      const before: unknown = row.settings[ROUTE_SUGGESTIONS_KEY] ?? null;
-      // Saving what is already saved changes nothing and is not logged again.
+      const before: unknown = row.settings[key] ?? null;
       if (before !== null && canonical(before) === canonical(value))
         return storeSettingsFrom(row.settings);
       const updated = await trx
         .updateTable('locations')
-        .set({
-          settings: sql`settings || ${JSON.stringify({ [ROUTE_SUGGESTIONS_KEY]: value })}::jsonb`,
-          updated_at: now,
-        })
+        .set({ settings: set.settings, updated_at: now })
         .where('id', '=', locationId)
         .returning('settings')
         .executeTakeFirstOrThrow();
@@ -88,7 +159,7 @@ export class StoreSettingsStore {
           occurred_at: now,
           actor_employee_id: actor.employeeId,
           device_id: actor.deviceId,
-          action: 'ROUTE_SUGGESTION_SETTINGS_CHANGED',
+          action,
           target_type: 'location',
           target_id: locationId,
           reason: null,

@@ -537,6 +537,7 @@ export class AuthService {
 
   async createEmployee(by: StaffPrincipal, request: CreateEmployeeRequest): Promise<Employee> {
     const { store, clock, idGen, locationId } = this.deps;
+    this.assertOwnerFor(by, request.roleId);
     await this.assertPinUnused(request.pin);
     const now = clock.now();
     const id = idGen.next();
@@ -566,6 +567,8 @@ export class AuthService {
   async setPin(by: StaffPrincipal, employeeId: string, pin: string): Promise<void> {
     const { store, clock, idGen, locationId } = this.deps;
     const employee = await this.employeeOf(employeeId);
+    // Setting someone's PIN is signing in as them: an owner's only by an owner.
+    this.assertOwnerFor(by, employee.roleId);
     await this.assertPinUnused(pin, employee.id);
     const now = clock.now();
     await store.setEmployeePin(employee.id, await hashPin(pin), now);
@@ -587,6 +590,8 @@ export class AuthService {
     if (employee.id === by.employee.id) {
       throw ApiError.conflict('CANNOT_DEACTIVATE_SELF', 'Ask another owner to deactivate you');
     }
+    this.assertOwnerFor(by, employee.roleId);
+    await this.assertNotLastOwner(employee);
     const now = clock.now();
     await store.setEmployeeActive(employee.id, false, now);
     await store.revokeEmployeeSessions(employee.id, now, 'deactivated');
@@ -601,7 +606,83 @@ export class AuthService {
     });
   }
 
+  /** Change someone's role; their next request already has the new role's permissions. */
+  async setRole(by: StaffPrincipal, employeeId: string, roleId: RoleId): Promise<Employee> {
+    const { store, clock, idGen, locationId } = this.deps;
+    const employee = await this.employeeOf(employeeId);
+    if (employee.id === by.employee.id) {
+      // You could lock yourself out of this screen; another owner does it.
+      throw ApiError.conflict('CANNOT_CHANGE_OWN_ROLE', 'Ask another owner to change your role');
+    }
+    this.assertOwnerFor(by, employee.roleId);
+    this.assertOwnerFor(by, roleId);
+    if (employee.roleId === roleId) return toEmployee(employee);
+    if (roleId !== 'OWNER') await this.assertNotLastOwner(employee);
+    await store.setEmployeeRole(employee.id, roleId, clock.now());
+    await store.audit({
+      id: idGen.next(),
+      locationId,
+      action: 'STAFF_ROLE_CHANGED',
+      actorEmployeeId: by.employee.id,
+      deviceId: by.deviceId,
+      targetType: 'employee',
+      targetId: employee.id,
+      details: { from: employee.roleId, to: roleId },
+    });
+    return toEmployee(await this.employeeOf(employee.id));
+  }
+
+  /**
+   * Bring a deactivated person back. Their old PIN may belong to someone else by now (PINs
+   * are only unique among active staff, and hashes cannot be compared), so they get a new one.
+   */
+  async reactivate(by: StaffPrincipal, employeeId: string, pin: string): Promise<void> {
+    const { store, clock, idGen, locationId } = this.deps;
+    const employee = await this.employeeOf(employeeId);
+    if (employee.active) {
+      throw ApiError.conflict('EMPLOYEE_ACTIVE', 'This person is already active');
+    }
+    this.assertOwnerFor(by, employee.roleId);
+    await this.assertPinUnused(pin, employee.id);
+    const now = clock.now();
+    await store.setEmployeePin(employee.id, await hashPin(pin), now);
+    await store.setEmployeeActive(employee.id, true, now);
+    await store.audit({
+      id: idGen.next(),
+      locationId,
+      action: 'STAFF_REACTIVATED',
+      actorEmployeeId: by.employee.id,
+      deviceId: by.deviceId,
+      targetType: 'employee',
+      targetId: employee.id,
+    });
+  }
+
   // ---- helpers -------------------------------------------------------------------
+
+  /**
+   * The shop always keeps one active owner: only owners manage staff by default, but the
+   * owner may give STAFF_MANAGE to another role, so this is not left to permissions alone.
+   */
+  /**
+   * Owners are made and changed by owners only. The staff right can be given to another
+   * role; without this, whoever holds it could make themselves an owner, or set the owner's
+   * PIN and sign in as them.
+   */
+  private assertOwnerFor(by: StaffPrincipal, roleId: RoleId): void {
+    if (roleId === 'OWNER' && by.employee.roleId !== 'OWNER')
+      throw new ApiError(403, 'OWNER_ONLY', 'Only an owner can add or change an owner');
+  }
+
+  private async assertNotLastOwner(employee: EmployeeRow): Promise<void> {
+    if (!employee.active || employee.roleId !== 'OWNER') return;
+    const owners = (
+      await this.deps.store.listEmployees(this.deps.locationId, { activeOnly: true })
+    ).filter((e) => e.roleId === 'OWNER');
+    if (owners.length <= 1) {
+      throw ApiError.conflict('LAST_OWNER', 'The shop needs at least one active owner');
+    }
+  }
 
   async permissionsFor(roleId: RoleId): Promise<Permission[]> {
     // Revoked customer access must also block previously cached HTTP responses.

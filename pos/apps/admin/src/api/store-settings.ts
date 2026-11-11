@@ -1,13 +1,33 @@
 import {
   StoreSettingsSchema,
   type RouteSuggestionSettingsInput,
+  type StaffingSettingsInput,
   type StoreSettings,
 } from '@cassidys/contracts';
 import { request } from './menu-admin';
 
-/** Shop settings for the Settings tab (managers who run deliveries). */
+/** The query the Settings tab and each of its sections share. */
+export const STORE_SETTINGS_QUERY_KEY = ['store-settings'] as const;
+
+/**
+ * Shop settings for the Settings tab: the hub sends only the sections this person has the
+ * right to (route suggestions: delivery runs; staffing: the schedule).
+ */
 export async function getStoreSettings(): Promise<StoreSettings> {
   return StoreSettingsSchema.parse(await request<unknown>('GET', '/v1/store-settings'));
+}
+
+/** `key` is made once per Save press, so a resend of that press is one change on the hub. */
+export async function saveStaffing(
+  settings: StaffingSettingsInput,
+  key: string,
+): Promise<StoreSettings> {
+  return StoreSettingsSchema.parse(
+    await request<unknown>('PUT', '/v1/store-settings/staffing', {
+      body: JSON.stringify(settings),
+      headers: { 'idempotency-key': key },
+    }),
+  );
 }
 
 /** `key` is made once per Save press, so a resend of that press is one change on the hub. */

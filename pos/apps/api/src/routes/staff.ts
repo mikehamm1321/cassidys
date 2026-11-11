@@ -1,10 +1,16 @@
 import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
-import { CreateEmployeeRequestSchema, SetPinRequestSchema } from '@cassidys/contracts';
+import {
+  CreateEmployeeRequestSchema,
+  RoleIdSchema,
+  SetPinRequestSchema,
+} from '@cassidys/contracts';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
 
 const ParamsSchema = z.object({ id: z.uuid() });
+/** Local to this route (the Staff tab, w9); only the role may be sent. */
+const SetRoleBodySchema = z.object({ roleId: RoleIdSchema }).strict();
 
 /** Employee management (owner only by default; M3-T02). */
 export const staffRoutes: FastifyPluginCallback = (app, _opts, done) => {
@@ -36,6 +42,20 @@ export const staffRoutes: FastifyPluginCallback = (app, _opts, done) => {
   app.post('/staff/:id/deactivate', manage, async (request, reply) => {
     const { id } = parseWith(ParamsSchema, request.params, 'params');
     await service().deactivate(requireStaff(request), id);
+    return reply.status(204).send();
+  });
+
+  app.post('/staff/:id/role', manage, async (request) => {
+    const { id } = parseWith(ParamsSchema, request.params, 'params');
+    const body = parseWith(SetRoleBodySchema, request.body, 'body');
+    return service().setRole(requireStaff(request), id, body.roleId);
+  });
+
+  // A returning person always gets a new PIN (see AuthService.reactivate).
+  app.post('/staff/:id/reactivate', manage, async (request, reply) => {
+    const { id } = parseWith(ParamsSchema, request.params, 'params');
+    const body = parseWith(SetPinRequestSchema, request.body, 'body');
+    await service().reactivate(requireStaff(request), id, body.pin);
     return reply.status(204).send();
   });
 

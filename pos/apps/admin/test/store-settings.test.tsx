@@ -135,7 +135,7 @@ describe('Settings tab: delivery route suggestions', () => {
       body: {
         routeSuggestions: {
           source: 'SAVED',
-          value: call.body as StoreSettings['routeSuggestions']['value'],
+          value: call.body as NonNullable<StoreSettings['routeSuggestions']>['value'],
         },
       } satisfies StoreSettings,
     }));

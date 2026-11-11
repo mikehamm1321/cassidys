@@ -141,6 +141,11 @@ describe.skipIf(!base)('shop settings: route suggestions (admin Settings tab)', 
         source: 'DEFAULT',
         value: { enabled: true, maxStops: 3, maxSpreadMeters: 2_000, maxWaitMinutes: 6 },
       },
+      // A manager also plans the schedule, so the staffing section comes with it.
+      staffing: {
+        source: 'DEFAULT',
+        value: { ordersPerPersonHour: 8, minimumStaff: 2, weeksOfHistory: 6 },
+      },
     });
   });
 
@@ -151,8 +156,8 @@ describe.skipIf(!base)('shop settings: route suggestions (admin Settings tab)', 
       .where('id', '=', location)
       .execute();
     const body = StoreSettingsSchema.parse((await get()).json());
-    expect(body.routeSuggestions.source).toBe('UNREADABLE');
-    expect(body.routeSuggestions.value.maxStops).toBe(3);
+    expect(body.routeSuggestions?.source).toBe('UNREADABLE');
+    expect(body.routeSuggestions?.value.maxStops).toBe(3);
   });
 
   it.each([

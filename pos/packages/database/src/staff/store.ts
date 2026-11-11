@@ -139,6 +139,14 @@ export class StaffStore {
       .execute();
   }
 
+  async setEmployeeRole(id: string, roleId: RoleId, now: Date): Promise<void> {
+    await this.db
+      .updateTable('employees')
+      .set({ role_id: roleId, updated_at: now })
+      .where('id', '=', id)
+      .execute();
+  }
+
   async setEmployeeActive(id: string, active: boolean, now: Date): Promise<void> {
     await this.db
       .updateTable('employees')

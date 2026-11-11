@@ -17,6 +17,7 @@ import { SettlementTab } from './SettlementTab';
 import { AiReviewTab } from './AiReviewTab';
 import { LoyaltyTab } from './LoyaltyTab';
 import { StoreSettingsTab } from './StoreSettingsTab';
+import { StaffTab } from './StaffTab';
 
 type Tab =
   | 'editor'
@@ -31,7 +32,8 @@ type Tab =
   | 'settlement'
   | 'ai-calls'
   | 'loyalty'
-  | 'settings';
+  | 'settings'
+  | 'staff';
 
 const MENU_TABS: { id: Tab; label: string }[] = [
   { id: 'editor', label: 'Editor' },
@@ -58,7 +60,10 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
     ...(can('CUSTOMER_VIEW') && can('REPORTS_VIEW')
       ? [{ id: 'loyalty' as const, label: 'Loyalty' }]
       : []),
-    ...(can('DELIVERY_RUN_MANAGE') ? [{ id: 'settings' as const, label: 'Settings' }] : []),
+    ...(can('DELIVERY_RUN_MANAGE') || can('TIME_MANAGE')
+      ? [{ id: 'settings' as const, label: 'Settings' }]
+      : []),
+    ...(can('STAFF_MANAGE') ? [{ id: 'staff' as const, label: 'Staff' }] : []),
   ];
 }
 
@@ -268,6 +273,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
         )}
         {tab === 'loyalty' && <LoyaltyTab />}
         {tab === 'settings' && <StoreSettingsTab />}
+        {tab === 'staff' && <StaffTab selfId={principal.employee.id} />}
       </main>
     </div>
   );
