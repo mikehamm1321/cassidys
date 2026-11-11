@@ -311,6 +311,11 @@
 
 ## Session log
 
+### 2026-11-10 night (3) — wave 3 started
+- **Owner:** continue. Asked why a staff and PIN screen is needed: the hub's routes exist (list, add, set PIN, deactivate; STAFF_MANAGE) but no screen calls them, and `hub:setup` only creates the owner.
+- **Wave 3 (cards in `docs/delegation/cards/`):** w9 Staff tab in the back office (go-live need), w10 Settings sections (staffing; where the other settings live), w11 stale runbooks and catering off the screens (the data model keeps the type), w12 a marker and sound on every POS screen when a web or AI order arrives. No seams needed: each worker owns its own files; only w9 edits the admin `App.tsx`.
+- **Lead meanwhile:** M8-T06b ordering ahead on the website.
+
 ### 2026-11-10 night (2) — wave 2 started; catering and table-side removed
 - **Owner (2026-11-10):** start the next wave; no catering function and no table service, so M3-T17 and M3-T19 are removed (Q-62); the lead keeps building its own line while workers run.
 - **Wave 2 (cards in `docs/delegation/cards/`):** w5 M8-T10a loyalty points ledger (earn, adjust, see; redemption stays with the lead until the owner gives rules), w6 M9-T11 staffing suggestions in the Schedule tab, w7 a Settings tab (route suggestions) and My shifts on the POS, w8 go-live checklist, PCI scope note, quick cards and manager guide brought in line with the code (documents only). **Change from wave 1:** the lead placed empty seams first (stub files already exported, registered and mounted), so workers do not edit shared files and merges should not conflict; migration 2026111014 reserved for w5.
