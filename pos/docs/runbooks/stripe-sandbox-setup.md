@@ -1,5 +1,8 @@
 # M6-T03: isolated Stripe sandbox readiness
 
+> **Not in use:** card payments through the POS are switched off (ADR-0014). Kept for the
+> record.
+
 Prepared2026-11-08 after approved provider foundation d247dfd. This is a concrete
 setup/integration plan, not evidence of a passing Stripe integration. Q-38 now
 approves sandbox setup and T03–T05 implementation. No secret values

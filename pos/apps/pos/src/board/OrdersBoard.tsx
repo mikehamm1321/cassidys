@@ -55,7 +55,8 @@ const TYPE_FILTERS: readonly { id: TypeFilter; label: string }[] = [
   { id: 'DELIVERY', label: 'Delivery' },
   { id: 'PICKUP', label: 'Pickup' },
   { id: 'DINE_IN', label: 'Dine-in' },
-  { id: 'CATERING', label: 'Catering' },
+  // No Catering chip: the owner has no catering (Q-62). The type stays in the data model, so an
+  // older catering order still shows under "All types" with its type in words (TYPE_LABEL).
 ];
 const TIME_FILTERS: readonly { id: TimeFilter; label: string }[] = [
   { id: 'ALL', label: 'Any time' },

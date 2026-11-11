@@ -1,7 +1,8 @@
 # Try Cassidy's POS on this PC
 
-How to start what is built so far and click through it. Everything runs locally; card
-payments use the Stripe TEST sandbox only.
+How to start what is built so far and click through it. Everything runs locally. Cards are
+charged on the shop's own Echelon terminals, so the POS only records **Cash** or **Credit**
+(ADR-0014); there is no card reader to try.
 
 ## 1. Start the database and the hub
 
@@ -28,16 +29,19 @@ code. Dev sign-in PINs: owner `1234`, cashier `2345`.
 
 ## 3. Things to try
 
-- **Take an order:** pick Pickup or Delivery, add items (sizes, toppings, halves), add a
-  customer, Send to kitchen. Watch it arrive on the kitchen display.
-- **Open orders board (F9):** filter by status, open an order, change it, cancel it (a
-  manager PIN is asked when needed).
+- **Take an order:** pick **Pickup** or **Delivery**, add items (sizes, toppings, halves), add a
+  customer, **Send to kitchen**. Watch it arrive on the kitchen display.
+- **Record a payment:** on an order press **Pay** (or **Send & pay**), then under Cash press
+  **Exact** (the amount) or **Other amount**, or under Credit card press **Credit** for a card
+  charged on the shop's terminal.
+- **Open orders board (F9):** press **Open orders**, filter by status, type and time, open an
+  order, change it, cancel it (a manager PIN is asked when needed).
 - **Manager approvals:** as the cashier, give a discount over 10% or void a sent line;
   the owner's PIN approves that one change.
-- **Card payments (Stripe TEST sandbox):** start the hub with the sandbox settings from
-  docs/runbooks/stripe-sandbox-setup.md, choose Card on an order, then run
-  `pnpm --filter @cassidys/app-api sandbox:tap -- --confirm-sandbox` to tap the
-  simulated reader.
+- **Drivers (F4):** press **Driver shifts** to clock a driver in, then at the end **Cash
+  collection and settlement** to settle (docs/runbooks/end-of-day.md).
+- **Close the day:** in the admin, **Card settlement** and **Daily close**
+  (docs/runbooks/end-of-day.md).
 - **AI phone orders:** create a test key with `pnpm hub:key create ai-orders "Test agent"` (it prints the key once; keep it private), then send a quote
   or an order to `/v1/integrations/ai-orders` (docs/specifications/AI_ORDERS.md). The POS
   start screen shows "1 AI phone order is waiting for a check"; open it with Open AI orders, check it with the

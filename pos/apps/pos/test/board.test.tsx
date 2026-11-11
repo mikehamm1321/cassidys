@@ -345,6 +345,31 @@ describe('open orders board (M3-T14)', () => {
     });
   });
 
+  it('offers no Catering filter (Q-62), yet an older catering order still shows and opens with its type in words', async () => {
+    const catering = summary({ id: 'o-cater', displayNumber: 21, fulfillmentType: 'CATERING' });
+    installList(hub, [...ORDERS, catering]);
+    hub.on('GET', `/v1/orders/${catering.id}`, { status: 200, body: snapshotFor(catering) });
+    hub.install();
+    renderBoard();
+    await waitFor(() => {
+      expect(rows()).toHaveLength(4);
+    });
+    const types = within(screen.getByRole('group', { name: 'Type' }));
+    expect(types.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'All types',
+      'Delivery',
+      'Pickup',
+      'Dine-in',
+    ]);
+    expect(types.queryByRole('button', { name: /Catering/ })).toBeNull();
+    expect(chip('Type', 'All types').getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Order #21, Catering, Accepted, $9.87' }));
+    const sheet = within(await screen.findByRole('dialog'));
+    await sheet.findByText(/Bread Sticks/);
+    expect(screen.getByText('Order #21 · Catering')).toBeTruthy();
+  });
+
   it('opens an order: lines, totals, and only the next step; the step posts with the expected revision', async () => {
     installList(hub);
     const ready = READY;

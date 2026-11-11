@@ -1,5 +1,8 @@
 # Runbook: card payment problems (M10-T09)
 
+> **Not in use:** card payments through the POS are switched off (ADR-0014). Kept for the
+> record.
+
 **Not used at the shop (ADR-0014, 2026-11-10).** The shop charges cards on its own Echelon
 card terminals and the POS only records Cash or Credit (quick-cards.md). This runbook describes
 the POS's own card-reader integration, which is built and switched off. It applies only if the

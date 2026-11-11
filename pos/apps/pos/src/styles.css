@@ -1474,3 +1474,40 @@ code {
   flex-basis: 100%;
   color: var(--ui-text-muted);
 }
+
+/* w12: the header marker for web and AI phone orders waiting, on every signed-in screen. */
+.pos-arrivals {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-xs);
+}
+.pos-arrival.ui-button {
+  min-height: 56px;
+  min-width: 72px;
+  border: 2px solid var(--ui-info);
+  background: var(--ui-info-soft);
+  color: var(--ui-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pos-arrival-pulse {
+  animation: pos-arrival-pulse 1s ease-in-out 4;
+}
+@keyframes pos-arrival-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 6px var(--ui-info);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pos-arrival-pulse {
+    animation: none;
+  }
+}
+.pos-arrival-sound {
+  display: flex;
+  justify-content: flex-end;
+}

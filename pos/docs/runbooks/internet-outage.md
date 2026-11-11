@@ -1,7 +1,8 @@
 # Runbook: the internet is down (the shop's network and the hub are up) (M10-T09)
 
 The POS is built to run the shop without the internet (BLUEPRINT §5): the hub, terminals,
-printers, kitchen screens and drivers all talk over the shop's own network.
+printers, kitchen screens and drivers all talk over the shop's own network. Checked against the
+code on 2026-11-10.
 
 ## Keeps working
 
@@ -9,13 +10,24 @@ Taking and changing orders, prices and totals, sending to the kitchen, printing,
 screens, the order board, dispatch and the driver app, delivery zones by postal code, the time
 clock, reports, and the hub's 5-minute local backups.
 
+**Recording payments keeps working.** Cards are charged on the shop's own Echelon terminals, not
+through the POS; the POS only records **Cash** or **Credit** (ADR-0014), and that needs no
+internet. The **Internet** light turns red and reads "Offline: ordering and the kitchen keep
+working". The hub checks the internet every 30 seconds; the light turns green a moment after it
+is back.
+
 ## Stops
 
-- **Card payments.** The reader and the card company are reached over the internet; nothing is
-  queued to charge later. The **Internet** light turns red and every screen shows **"Internet
-  offline: cards unavailable, cash only."** Pay by card then explains instead of starting the
-  reader, and Send & pay by card is hidden. **Take cash.** The hub checks the internet every 30
-  seconds; the light turns green, and cards work, a moment after it is back.
+- **The Echelon card terminals**, if they use the shop's internet. Follow the terminal's own
+  instructions, or take cash. Press **Credit** on the POS only for a card the terminal really
+  charged.
+- **Website orders.** The hub checks in with the website every 5 seconds. When the website has
+  not heard from the hub for about a minute, it stops taking orders and tells customers "We
+  cannot reach the shop right now, so we are not taking online orders. Please call." with the
+  shop's phone number. A customer whose order was sent but not yet taken by the shop sees "We
+  cannot reach the shop right now. Still trying." If the shop does not take it within 5 minutes,
+  it is dropped and the customer sees "The shop did not pick up this order. Nothing was
+  ordered." Nothing reaches the kitchen twice. Expect phone calls instead.
 - **Alerts to the owner's phone** wait until the internet is back. The outside heartbeat service
   will tell the owner the hub is down: that is the internet, not the hub.
 - **The off-site backup copy** (once installed, Q-19) catches up later; local backups continue.
@@ -23,16 +35,17 @@ clock, reports, and the hub's 5-minute local backups.
 ## What to do
 
 1. Check the router and the internet provider's modem; restart them if needed.
-2. Cash only until the Internet light is green again.
-3. A card payment that was in progress when the internet dropped: **do not charge again and do not
-   take cash**; the card screen says "do not take cash" until the hub knows the outcome. The hub
-   checks again every few seconds with the same request, so the payment completes or cancels
-   once by itself when the internet returns. A manager sees it in **Card payments** (the Reader
-   light) if it needs attention (card-payment-exceptions.md).
+2. Keep taking orders as usual. Take phone orders for customers who could not order online.
+3. When the light is green again the website opens for orders by itself, unless someone paused
+   it (**Resume website orders** under **Open orders** → **Web orders**). Check **Web orders** on
+   the order board for orders that came in.
 
-## Known gaps (not built yet)
+## When the hub itself is down
 
-- **Cash at the counter is not recorded** in the POS yet (M6, Q-40): cash orders stay unpaid in the
-  system; keep the paper ticket.
+The terminals cannot take orders without the hub (hub-failure.md). The website treats it the same
+as an internet outage: within about a minute it stops taking orders and asks customers to call.
+
+## Known gaps
+
 - AI phone orders, caller ID and map lookups do not depend on this yet: they are not connected to
   outside services. When they are, their outage behaviour goes here.

@@ -32,7 +32,16 @@ import type { SectionProps } from './types';
 
 const TYPE_OPTIONS = enumOptions(CouponTypeSchema.options, enumLabel);
 const CHANNEL_OPTIONS = enumOptions(ChannelSchema.options, enumLabel);
-const FULFILLMENT_OPTIONS = enumOptions(FulfillmentTypeSchema.options, enumLabel);
+// Catering is not offered (Q-62). The type stays valid in the menu, so a coupon saved with it
+// still shows it, pressed, until someone takes it off (`fulfillmentOptions`).
+const FULFILLMENT_OPTIONS = enumOptions(
+  FulfillmentTypeSchema.options.filter((t) => t !== 'CATERING'),
+  enumLabel,
+);
+const fulfillmentOptions = (selected: readonly string[]) =>
+  selected.includes('CATERING')
+    ? [...FULFILLMENT_OPTIONS, { value: 'CATERING', label: enumLabel('CATERING') }]
+    : FULFILLMENT_OPTIONS;
 const DAY_OPTIONS = enumOptions(DayOfWeekSchema.options, (d) => d);
 
 type Selector = MenuCoupon['appliesTo'];
@@ -304,7 +313,7 @@ export function CouponsSection({ doc, onChange, issues }: SectionProps) {
             />
             <MultiPick
               label="Order types (none = all)"
-              options={FULFILLMENT_OPTIONS}
+              options={fulfillmentOptions(coupon.fulfillmentTypes ?? [])}
               selected={coupon.fulfillmentTypes ?? []}
               onChange={(ids) => {
                 set(

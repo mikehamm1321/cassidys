@@ -39,7 +39,8 @@ import { useHubStatus } from './useHubStatus';
 import { useIdleTimeout } from './useIdleTimeout';
 import { usePrinterHealth } from './usePrinterHealth';
 import { useReaderHealth } from './useReaderHealth';
-import { useAiOrdersWaiting, useDraftOrdersWaiting } from './useAiOrdersWaiting';
+import { useDraftOrdersWatch } from './useAiOrdersWaiting';
+import { ArrivalMarkers, ArrivalSoundSwitch } from './arrivals';
 import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 import { NoSaleButton } from '../register/NoSaleButton';
 import { useRegisterDrawer } from '../register/useRegisterDrawer';
@@ -86,17 +87,17 @@ export function Shell({ outbox }: ShellProps) {
   screenRef.current = screen;
   // Bumped on every realtime order event; the open orders board refetches on it (M3-T14).
   const [boardVersion, setBoardVersion] = useState(0);
-  const aiWaiting = useAiOrdersWaiting(
-    session !== null && screen.kind === 'orderType',
-    boardVersion,
-  );
+  // Asked on every signed-in screen: the header marker (w12) shows them everywhere.
+  const aiWatch = useDraftOrdersWatch('AI_PHONE', session !== null, boardVersion);
+  const aiWaiting = aiWatch.count;
 
   // M8-T02b: orders from the shop's website wait for a person, like AI phone orders.
-  const webWaiting = useDraftOrdersWaiting(
+  const webWatch = useDraftOrdersWatch(
     'WEB',
-    session !== null && screen.kind === 'orderType' && location?.onlineOrdering === true,
+    session !== null && location?.onlineOrdering === true,
     boardVersion,
   );
+  const webWaiting = webWatch.count;
 
   // The terminal outbox: IndexedDB on a terminal; unit tests hand in a memory store.
   const [store, setStore] = useState<OutboxStore | undefined>(
@@ -597,6 +598,7 @@ export function Shell({ outbox }: ShellProps) {
                 canChange={session?.permissions.includes('ORDER_EDIT') === true}
               />
             )}
+            <ArrivalSoundSwitch />
             <OrderTypeScreen
               client={client}
               menu={menu}
@@ -817,6 +819,17 @@ export function Shell({ outbox }: ShellProps) {
         title={screenTitle(screen)}
         lights={lights}
       >
+        {session !== null && !['login', 'checking', 'pairing'].includes(screen.kind) && (
+          <ArrivalMarkers
+            web={location?.onlineOrdering === true ? webWatch : undefined}
+            ai={aiWatch}
+            openOrderId={screen.kind === 'order' ? screen.order.id : undefined}
+            canOpen={screen.kind !== 'order'}
+            onOpen={(channel) => {
+              setScreen({ kind: 'board', filter: channel === 'WEB' ? 'WEB' : 'AI' });
+            }}
+          />
+        )}
         {session !== null && screen.kind !== 'board' && screen.kind !== 'login' && (
           <Button
             variant="ghost"
