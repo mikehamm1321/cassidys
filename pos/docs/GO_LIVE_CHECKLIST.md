@@ -3,7 +3,9 @@
 From "built and tested" to "the shop runs on it". Every box is ticked by a person, with the
 date. Checked against the code on 2026-11-11 (after wave 4: Staff tab with rename and the
 last-owner lock, Settings, loyalty, staffing suggestions, My shifts, website delivery and
-orders for later, the order marker and sound, tips by employee, order texts built but off).
+orders for later, the order marker and sound, tips by employee, order texts with their
+switch in Settings, off), and again after the Receipt button, split payments, the Activity tab
+and the installable website.
 The one-tap "Sold out" line (the **86** button) was checked against the merged code the same
 day. The self-ordering kiosk is postponed (Q-66) and is not on this list.
 
@@ -92,8 +94,9 @@ Without these the POS runs on placeholders that must never reach a customer.
       switch it to "Out of stock (86'd today)"), publish, and bring it back. *waits for section 1*
 - [ ] **Sold out with one tap**: signed in as a manager or the owner, press **86** on the POS
       order screen, press **Sold out** beside one item and confirm with **Mark sold out**; its
-      tile is greyed with an "86" badge on that terminal, another terminal refuses it by name
-      at **Send**, and the website stops offering it shortly after. Then **86** again and
+      tile is greyed with an "86" badge on that terminal and, without a reload, on the other
+      terminals too; another terminal refuses it by name at **Send**, and the website stops
+      offering it shortly after, also without a reload. Then **86** again and
       **Back in stock**. A cashier has no **86** button (Q-64). *waits for section 1*
 - [ ] Twenty real orders from SP-1 tickets entered on the new POS: same totals, same tax,
       kitchen tickets the cooks read without asking. The owner signs off. *needs the shop*
@@ -113,6 +116,9 @@ Without these the POS runs on placeholders that must never reach a customer.
 - [ ] Loyalty points stay off (**Earn points** unticked in the **Loyalty** tab) until the owner
       decides what points are worth and what they buy. Points cannot be spent yet.
       *waits for Q-63*
+- [ ] Activity tab (back office, owner and managers): search the log by date, action and
+      person, open one entry; a manager does not see staff, PIN or role entries, the owner
+      does. *ready*
 - [ ] Customers from SelbySoft brought in, checked on ten known customers. Importing real
       customer data is the owner's step. *waits for Q-11; import M5-T11 not built yet*
 - [ ] Privacy: `PRIVACY_REGISTER_FILE` set on the hub; a test customer found, downloaded and
@@ -129,6 +135,16 @@ the default. Nothing to switch on.)
 - [ ] `CARD_PAYMENTS` is `off` on the hub: the header shows lights for Hub, Internet and
       Printer, and no Reader light. *ready*
 - [ ] Every cashier has rung one test order as **Cash** and one as **Credit**. *ready*
+- [ ] A split payment taken once: an order paid part **Cash**, part **Credit** (payment
+      screen → **Split**). Until the rest is paid, the order board (**Orders**) shows **Partly
+      paid** beside it; after the last part it does not. *ready*
+- [ ] The **Receipt** button pressed once on the payment record sheet and once on an order's
+      sheet in **Orders**: the customer receipt prints on the printer this terminal's cash
+      drawer is set to. A second press prints a copy marked REPRINT. *ready; needs the shop*
+- [ ] Receipt auto-print decided: the hub setting `RECEIPT_AUTO_PRINT` is off by default (the
+      cashier presses **Receipt**). Set it to `on` in the hub's `.env` and restart the hub, and
+      the receipt prints by itself when a payment settles the order. The owner picks one and
+      writes down which. *ready*
 - [ ] A wrong button fixed once: order → **Payment** → **Undo this payment** → **Wrong
       button** → **Yes, undo it**, then **Pay** the right way. *ready*
 - [ ] A refund recorded once on a completed order: **Orders** → **Done** → the order →
@@ -188,16 +204,22 @@ possible or a later time. Card payment online is not built (M8-T05, waits for Q-
       (**Add customer**) before **Send to kitchen**; a total above the website's quote shows
       "The website quoted … The total is now …: call the customer before sending."
       *waits for Q-06 (no delivery area on the menu yet); needs the live site*
+- [ ] The ordering website installed on a phone's home screen once (the browser's add to home
+      screen choice); it opens like an app. *ready on this PC; needs the live site*
 - [ ] Hub silent: stop the hub; within about a minute the website says "We cannot reach the
       shop right now, so we are not taking online orders." Start it again and the website
       takes orders. *ready*
-- [ ] **Order texts** ("Text me when the shop answers"): the Twilio connection is built and
-      off (Q-65). Follow `docs/runbooks/order-texts-setup.md`: the owner opens the Twilio
-      account, registers the shop for US business texting (days to weeks; start first), buys
-      a number, puts the `TWILIO_*` settings on the hub's own `.env` (never in the repository
-      or a chat) and switches order texts on. Then one test text to the owner's own phone.
-      Customers' numbers go to Twilio: `docs/security/PRIVACY.md` says what. The switch on
-      **Settings** is not built yet. *waits for the owner's Twilio account and registration*
+- [ ] **Order texts** ("Text me when the shop accepts or cancels my order"): the Twilio
+      connection and the **Order texts** switch in the back office **Settings** tab are built.
+      The switch is off, and only the owner can switch it on. Follow
+      `docs/runbooks/order-texts-setup.md`: the owner opens the Twilio account, registers the
+      shop for US business texting (days to weeks; start first), buys a number, puts the
+      `TWILIO_*` settings on the hub's own `.env` (never in the repository or a chat) and
+      switches order texts on in **Settings**. Then one test text to the owner's own phone.
+      The rule: a text goes only when a person at the shop accepts (sends) or cancels a web
+      order, never for an automatic refusal, and at most 3 texts go to one number in 24
+      hours. Customers' numbers go to Twilio: `docs/security/PRIVACY.md` says what.
+      *waits for the owner's Twilio account and registration*
 - [ ] **Card payment online** (only if the owner wants it): Echelon's hosted payment page in
       test mode first; Echelon's PCI self-assessment with the accountant; live credentials
       stored only on the hosted service, never in chat, email or the repository; payment code
@@ -237,6 +259,8 @@ They never go to the kitchen by themselves: staff check and send each one.
 - [ ] Training: the quick cards (docs/training/quick-cards.md) read by every employee, the
       manager guide (docs/runbooks/manager-guide.md) and the runbooks by every shift lead.
       *ready*
+- [ ] The cutover plan (docs/runbooks/cutover-plan.md) read by the owner and every shift lead:
+      its stages, the cutover day and the way back. *ready*
 - [ ] Pilot window agreed (for example weekday lunch, pickup only); SP-1 stays ready to take
       over within minutes. *needs the shop*
 - [ ] **Rollback rule** written down before the pilot: go back to SP-1 when orders cannot be

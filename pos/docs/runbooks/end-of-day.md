@@ -12,6 +12,11 @@ records how each order was paid: **Cash** or **Credit** (ADR-0014). Checked agai
 1. **Order board** (**Open orders**, F9, on the POS start screen): nothing should be left
    waiting. Send anything accepted but not sent to the kitchen, finish or cancel drafts, and check
    orders still marked unpaid.
+   An order that shows **Partly paid** has had some of its payments recorded but not all. Open
+   it and tap **Pay** to take the rest. The **Daily close** does not list Partly paid orders
+   and counts only the payments recorded, so the missing part is not in its totals. Settle
+   them at the board before you close.
+   A customer who still wants a paper receipt: **Receipt** on the order's sheet in **Orders**.
 2. **Drivers** (**Driver shifts**, F4, on the POS start screen): for each driver press
    **Manage** (their name), then **Cash collection and settlement**. There, **Receive cash
    hand-in**, **Pay card tips** (only when card tips are still owed), then **Review settlement**

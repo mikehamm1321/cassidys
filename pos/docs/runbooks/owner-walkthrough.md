@@ -1,6 +1,6 @@
 # Owner walkthrough: try everything by hand on the dev PC
 
-Ten short scripts and one more for the sold-out button (9a), about an hour in all. Do them in order: later scripts use what earlier ones
+Ten short scripts and four more (9a sold out, 9b split payment, 9c Receipt, 9d Activity), about an hour and a quarter in all. Do them in order: later scripts use what earlier ones
 made. Each step says what to press (in **bold**, as on screen) and what you should see. If you
 see something else, write down the script and step number and what you saw.
 
@@ -201,6 +201,45 @@ You need an owner or manager sign-in: a cashier does not have this button (Q-64)
 
 ---
 
+## 9b. Pay one order in two parts, and Partly paid (5 minutes)
+
+1. On the POS, press **Pickup**, add a pizza, **Next**, then **Send & pay**. The **Payment**
+   sheet opens.
+2. Press **Split**, then **2 ways**. You see **Part 1 of 2** and the amount for this part.
+3. Under **Cash**, press **Exact**. Then press **Next payment**. The sheet shows **Still due**
+   with the rest.
+4. Press **Close**. Press **Orders** (F9) and find the order: it says **Partly paid** beside
+   it. Tap it: the sheet says **Partly paid** too.
+5. Tap **Pay**. The screen shows only what is left. Under **Credit card**, press **Credit**.
+   You see that the order is paid in full. Back on **Orders**, **Partly paid** is gone.
+
+## 9c. The Receipt button (3 minutes)
+
+At the shop, press it with the printer on. On this PC there may be no printer: then the
+screen tells you so, which is also worth seeing.
+
+1. Press **Orders** (F9) and tap the order from script 9b. In its sheet, press **Receipt**.
+   You see "Receipt sent to the printer." and the printer's name, or "No receipt printed" and
+   the reason. It uses the printer this terminal's cash drawer is set to (**Print manager**,
+   **Set as this terminal's cash drawer**).
+2. Press **Receipt** a second time. The copy that comes out is marked REPRINT.
+3. Open the order's **Payment** sheet: the **Receipt** button is there too.
+4. Ask yourself: do you want the receipt to print by itself when an order is paid in full?
+   It is off. Turning it on is the hub setting `RECEIPT_AUTO_PRINT` (set to `on`, then restart
+   the hub). Tell me your choice.
+
+## 9d. Activity: who did what (3 minutes)
+
+1. In the back office, signed in as the owner, open **Activity**. You see the newest actions
+   first.
+2. Pick today's date in **From** and **To**, then press **Search**. You should see the refund
+   from script 2 and the 86 and 86 back from script 9a.
+3. Press **Details** on a row: you see what was recorded. Press **Close** to hide it.
+4. Open **What** and look for the staff changes (from script 7). Only you see them: sign in
+   as a manager and they are not listed.
+
+---
+
 ## 10. Close the day and enter a card batch (8 minutes)
 
 Do this last. Closing today stops new orders, payments and **No sale** on this PC until the
@@ -229,10 +268,13 @@ Not on this PC: a real Echelon batch report and a bank deposit (Q-63), and print
 ## What is built but switched off
 
 **Order texts: built, off, provider chosen (Twilio), waiting for your account.** On the
-website a customer can tick "Text me when the shop answers" and get one text about that
-order ("order #41 is in", or "sorry, we could not take your order"). The box does not show on
-the website today, because nothing is connected. This is what is left, and only you can do
-it (Q-65):
+website a customer can tick "Text me when the shop accepts or cancels my order" and get one
+text about that order ("order #41 is in", or "sorry, we could not take your order"). A text
+goes only when a person at the shop accepts (sends) or cancels the order, never when the
+hub refuses one by itself, and at most 3 texts go to one number in 24 hours. The switch is
+built: the **Order texts** section in the back office **Settings** tab, and only you, the
+owner, can switch it on. It is off. The box does not show on the website until it is on and
+the text account is connected. This is what is left, and only you can do it (Q-65):
 
 1. Create a Twilio account in the shop's name and add a payment method. Cost: a local number
    is about a dollar a month and each text is under a cent, plus the one-time and monthly
@@ -246,9 +288,9 @@ it (Q-65):
 What it means for customers: their phone numbers go to Twilio. Only a customer who ticks the
 box gets a text, only about their order, never marketing. The text holds the order number, the
 amount and the shop's name and phone, no name or address. Numbers and texts are deleted after
-30 days (docs/security/PRIVACY.md, "Order texts"). After you do the steps, we still build the
-Twilio connection and a switch on the **Settings** tab (owner only). Nothing is sent before
-that.
+30 days (docs/security/PRIVACY.md, "Order texts"). The steps are in
+docs/runbooks/order-texts-setup.md. Nothing is sent until you have done them and pressed
+**Switch texts on**.
 
 **Also switched off:** loyalty points (script 9), website delivery (script 5), call
 transcripts, and the Stripe card reader code (the POS never charges cards).

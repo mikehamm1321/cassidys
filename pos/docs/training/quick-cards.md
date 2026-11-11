@@ -73,6 +73,17 @@ without a tap.
 **Find an order**: **Orders** (F9). Pick **Open**, **Ready**, **Done** and so on at the top; tap
 an order to open, edit or reprint it.
 
+**Partly paid**: an order that has some payments but not all of its total shows **Partly
+paid** beside it on **Orders**, and in its sheet. It stays that way until the rest is paid:
+open it and tap **Pay**. The screen shows only what is left.
+
+**Receipt**: for a customer who wants a paper receipt, tap **Receipt** on the payment sheet
+(after recording a payment) or on the order's sheet in **Orders**. It prints on the printer
+this terminal's register drawer is set to. Tap **Receipt** a second time and a copy prints,
+marked REPRINT. If the screen says the hub did not answer, tap **Receipt** again: it prints
+once. Some shops have the receipt print by itself when the order is paid in full: ask a
+manager which way yours works.
+
 ---
 
 ## Cashier: a new order is waiting (Web and AI marker)
@@ -207,9 +218,9 @@ tells a manager.
 
 1. On the POS order screen, press **86**. The sheet "Sold out (86)" lists every item.
 2. Press **Sold out** beside the item, read the question that names it, then press
-   **Mark sold out**. Its tile is greyed with an "86" badge on this terminal. Other
-   terminals refuse it by name at **Send** and show the badge after their next sign-in. The
-   website stops offering it shortly after.
+   **Mark sold out**. Its tile is greyed with an "86" badge on this terminal. The
+   other terminals show the badge too, by themselves: nobody reloads or signs in again. They
+   also refuse it by name at **Send**. The website stops offering it shortly after.
 3. To bring it back: **86**, then **Back in stock** beside the item.
 
 If the POS says it could not do it (offline, or the hub said no), nothing changed: try again

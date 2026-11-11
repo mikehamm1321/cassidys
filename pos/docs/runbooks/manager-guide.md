@@ -31,9 +31,10 @@ button. It opens the sheet "Sold out (86)" with every item of the menu; press **
 beside the item. The POS asks once, for example "Mark Combination sold out? It stops being
 offered here, on the phone line and on the website." Press **Mark sold out**. Nothing else
 from a half-finished menu edit is published. On that terminal the item's tile is greyed with
-an "86" badge and cannot be added to an order. The other terminals do not redraw on their
-own yet: they refuse the item by name at **Send** and show the badge after their next
-sign-in. The website stops offering it shortly after, while the shop's internet is up. To
+an "86" badge and cannot be added to an order. The other terminals update by themselves, with no
+reload: they show the badge and refuse the item by name at **Send**. Menu changes you
+publish reach every terminal the same way, and open website pages too. The website stops
+offering it shortly after, while the shop's internet is up. To
 bring it back: **86** again, then **Back in stock** beside the item (no question is asked).
 Each change is on the audit log with your name and the time. Cashiers have no **86**
 button: they tell a manager (Q-64). It does not work offline and is not saved for later:
@@ -215,7 +216,13 @@ or the owner.
    **Longest wait for a partner (minutes)**.
 2. **Staffing suggestions** (used by "How busy is it usually?" in Schedule): **Orders one
    person handles in an hour**, **Fewest people while open**, **Weeks of history**.
-3. **Elsewhere** lists the settings kept on other screens: Loyalty (the Loyalty tab), call
+3. **Order texts**: a text to a web customer when a person at the shop accepts (sends) or
+   cancels their order, only if they ticked "Text me when the shop accepts or cancels my
+   order" on the website. It shows "Order texts are on." or "Order texts are off.". Only the
+   owner can press **Switch texts on**; a manager can press **Switch texts off**. It is off
+   until the owner has set up the text account (docs/runbooks/order-texts-setup.md). No text
+   goes for an automatic refusal, and at most 3 go to one number in 24 hours.
+4. **Elsewhere** lists the settings kept on other screens: Loyalty (the Loyalty tab), call
    transcripts (the AI calls tab), website orders and website delivery (the POS order
    board's Web orders list).
 
@@ -245,6 +252,22 @@ on the audit log.
 leave the shop without an active owner (the hub says "The shop needs at least one active
 owner"). Only an owner can add an owner or change an owner's PIN, role or status.
 
+## Activity
+
+**What it is for:** who did what, and when. It is the shop's log: refunds, voids, menu
+changes, settings and more, newest first. Managers and the owner see this tab.
+
+1. Pick **From** and **To** (business dates), and if you like **What** (a kind of action),
+   **Who** (a person) and **About** (the order or other item).
+2. Press **Search**. The list shows 50 at a time.
+3. Press **Details** on a row to see what was recorded for that entry, such as the old and
+   new values.
+
+Staff, PIN and role entries are shown to the owner only. A manager does not see them, and
+the **What** list leaves them out.
+
+**Cannot be undone:** nothing. The tab only reads the log; it changes nothing.
+
 ---
 
 ## Not in the back office
@@ -252,9 +275,9 @@ owner"). Only an owner can add an owner or change an owner's PIN, role or status
 - **Pause website orders** and **Take website delivery** are on the POS, under **Orders** →
   **Web orders**. While the website is paused, the start screen says so and offers **Resume
   website orders**. Only a manager can switch website delivery on or off.
-- **Order texts** ("Text me when the shop answers" on the website) are built but off. There
-  is no switch for them in the back office yet. Nothing is sent until the owner has set up
-  the text provider (Twilio, Q-65) and a switch is added to **Settings**.
+- **Order texts** ("Text me when the shop accepts or cancels my order" on the website) have
+  their own section in **Settings**: see "Order texts" there. They are off until the owner
+  switches them on.
 - **Print manager** and the cash drawer setting are on the POS start screen (F10).
 - **New order sound** (on or off, per terminal) is on the POS start screen.
 - **My shifts** is in the POS header: each person sees their own published shifts.
