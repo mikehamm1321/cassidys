@@ -64,9 +64,11 @@ the hub (`CustomerMessages.enqueue`), whatever the website sent:
   nothing is ever sent about anything but that order (no marketing, no reminders).
 - **Only while the shop has texts switched on** (`locations.settings.customerMessages.enabled`,
   off by default) **and a provider is configured.** A production hub has no provider
-  (`messageProviderFor`), so today nothing is queued or sent anywhere. Choosing one sends
-  customers' numbers to another company and costs money: an owner decision (H-SPEND, and a
-  line in this document naming the provider) before that function changes.
+  (`messageProviderFor`), so today nothing is queued or sent anywhere. The owner chose
+  Twilio (Q-65, 2026-11-11); it is not connected and its provider is not built. Connecting
+  it sends customers' numbers to that company and costs money (H-SPEND): the owner opens
+  the account and registers the shop, and this document gets a line naming Twilio and its
+  retention before that function changes.
 - **Only to a US number in +1 form** (the form is checked, not whether it is a mobile; a
   landline simply does not receive it), one text per order and kind, dropped if it could
   not be sent within 15 minutes.

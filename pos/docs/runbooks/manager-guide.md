@@ -2,7 +2,7 @@
 
 The back office runs in a browser at `https://<hub>/admin/`. Pair the computer once (**Pair**,
 with a pairing code from `pnpm hub:pair`), then **Sign in** with your PIN. Checked against the
-code on 2026-11-10, after waves 2 and 3.
+code on 2026-11-11, after wave 5 (the "Sold out with one tap" paragraph included).
 
 You see only the tabs your role allows. Managers see every tab except **Pay rates** (and the
 labor dollars in Reports) and **Staff**, which are the owner's. Cashiers see only the menu
@@ -25,6 +25,20 @@ cards: docs/training/quick-cards.md.
    publish. Switch it back the same way.
 3. Change a price, then go to **Changes** to publish it. A red number beside a section is a
    problem to fix before publishing.
+
+**Sold out with one tap.** On the POS order screen, a manager or the owner has an **86**
+button. It opens the sheet "Sold out (86)" with every item of the menu; press **Sold out**
+beside the item. The POS asks once, for example "Mark Combination sold out? It stops being
+offered here, on the phone line and on the website." Press **Mark sold out**. Nothing else
+from a half-finished menu edit is published. On that terminal the item's tile is greyed with
+an "86" badge and cannot be added to an order. The other terminals do not redraw on their
+own yet: they refuse the item by name at **Send** and show the badge after their next
+sign-in. The website stops offering it shortly after, while the shop's internet is up. To
+bring it back: **86** again, then **Back in stock** beside the item (no question is asked).
+Each change is on the audit log with your name and the time. Cashiers have no **86**
+button: they tell a manager (Q-64). It does not work offline and is not saved for later:
+try again when the Hub light is green. The editor's switch above does the same thing but
+needs **Publish**.
 
 **Cannot be undone:** nothing here reaches the POS until it is published.
 
@@ -70,7 +84,12 @@ back, change it again and publish a new version.
    the Echelon terminals' batch report.
 2. A completed counter payment recorded as the wrong kind: **Review recorded payments**, pick
    it, give a reason, record the right kind. This changes the record, not money.
-3. Finish what "Before closing" lists, press **Close day**, tick "I reviewed the totals and
+3. **Tips by employee** (below the totals) shows, per person, the cash tips a driver
+   declared, the card tips, the card tips paid out and the card tips still owed. **Download
+   CSV** saves the same table. It shows only tips the POS recorded: tips added on the shop's
+   card terminal are not in it. "Card tips not yet given to a driver" is tip money for orders
+   not yet marked delivered.
+4. Finish what "Before closing" lists, press **Close day**, tick "I reviewed the totals and
    unfinished work.", then **Confirm and close day**. If the answer is lost, **Retry this
    close**.
 
@@ -216,13 +235,15 @@ on the audit log.
    working and they are signed out everywhere.
 3. **Change role** when their job changes, then **Save role**. It applies from their next
    tap.
-4. **Deactivate…** someone who leaves, then **Deactivate** (their name) to confirm, or
+4. **Rename** fixes a name (a spelling, a new surname): type it, then **Save name**. Their
+   PIN and role stay as they are.
+5. **Deactivate…** someone who leaves, then **Deactivate** (their name) to confirm, or
    **Keep** (their name). They are signed out and their PIN stops working; their orders and
    hours are kept. Under "Deactivated", **Reactivate…** brings them back with a new PIN.
 
 **Cannot be done:** deactivate yourself or change your own role (another owner does it), or
-leave the shop without an active owner. Only an owner can add an owner or change an owner's
-PIN, role or status. **Rename** fixes someone's name; their PIN and role stay as they are.
+leave the shop without an active owner (the hub says "The shop needs at least one active
+owner"). Only an owner can add an owner or change an owner's PIN, role or status.
 
 ---
 
@@ -231,6 +252,9 @@ PIN, role or status. **Rename** fixes someone's name; their PIN and role stay as
 - **Pause website orders** and **Take website delivery** are on the POS, under **Orders** →
   **Web orders**. While the website is paused, the start screen says so and offers **Resume
   website orders**. Only a manager can switch website delivery on or off.
+- **Order texts** ("Text me when the shop answers" on the website) are built but off. There
+  is no switch for them in the back office yet. Nothing is sent until the owner has set up
+  the text provider (Twilio, Q-65) and a switch is added to **Settings**.
 - **Print manager** and the cash drawer setting are on the POS start screen (F10).
 - **New order sound** (on or off, per terminal) is on the POS start screen.
 - **My shifts** is in the POS header: each person sees their own published shifts.

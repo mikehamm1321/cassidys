@@ -1,10 +1,10 @@
 # Owner walkthrough: try everything by hand on the dev PC
 
-Ten short scripts, about an hour in all. Do them in order: later scripts use what earlier ones
+Ten short scripts and one more for the sold-out button (9a), about an hour in all. Do them in order: later scripts use what earlier ones
 made. Each step says what to press (in **bold**, as on screen) and what you should see. If you
 see something else, write down the script and step number and what you saw.
 
-Checked against the code on 2026-11-10. Cards are never charged by the POS: at the shop they
+Checked against the code on 2026-11-11, after wave 5. Cards are never charged by the POS: at the shop they
 go on the Echelon terminals, and here you only press **Credit** as if one had been charged.
 
 ---
@@ -148,8 +148,16 @@ order**, take the order, **Send to kitchen**. Later orders are under **Orders** 
 4. As this cashier, open **Orders**, **Done**, the order from script 2, then **Payment**:
    instead of **Record a refund** you see "A manager signs in to record a refund."
 
+5. Back in **Staff**, press **Rename** beside "Test Cashier". Change the name a little, press
+   **Save name**. You see "Test Cashier is now called …" and the new name in the list. Their
+   PIN and role stay the same.
+6. Look at your own row: there is no **Deactivate…** or **Change role** for yourself. Another
+   owner does that. The hub also refuses to leave the shop without an active owner ("The
+   shop needs at least one active owner"). You cannot see that message with one owner, so
+   there is nothing to try here.
+
 Keep this person for script 8. Afterwards, in **Staff**: **Deactivate…** beside them, then
-**Deactivate Test Cashier**. They move to "Deactivated" and can no longer sign in.
+**Deactivate** and their name. They move to "Deactivated" and can no longer sign in.
 
 ---
 
@@ -177,6 +185,22 @@ Keep this person for script 8. Afterwards, in **Staff**: **Deactivate…** besid
 
 ---
 
+## 9a. Mark an item sold out with one tap (3 minutes)
+
+You need an owner or manager sign-in: a cashier does not have this button (Q-64).
+
+1. On the POS, signed in as the owner, press **Pickup** and open the order screen.
+2. Press **86**. The sheet "Sold out (86)" lists every item. Press **Sold out** beside one
+   item. The POS asks, for example, "Mark Combination sold out? It stops being offered here,
+   on the phone line and on the website." Press **Mark sold out**, then **Close**.
+3. The item's tile is greyed with an "86" badge, and tapping it adds nothing. Reload the
+   website window a little later: the item is no longer offered.
+4. Press **86** again and **Back in stock** beside the item (no question this time). The
+   item is normal again, here and on the website.
+5. Sign in as the cashier: there is no **86** button.
+
+---
+
 ## 10. Close the day and enter a card batch (8 minutes)
 
 Do this last. Closing today stops new orders, payments and **No sale** on this PC until the
@@ -189,7 +213,9 @@ next business day starts at 4 AM.
 3. Press **Save batches**. You see **Matched**, or **Differences** with each one listed.
 4. Open **Daily close**. Press **Today at the shop**. Under "Payments recorded" compare
    **Cash**, **Credit** and **Online** with what you did; the refund from script 2 shows under
-   "Money returned".
+   "Money returned". Below, **Tips by employee** shows "No tips recorded for" the date, since
+   no driver declared a tip here. It lists only tips the POS recorded, not tips added on the
+   card terminal.
 5. Finish anything "Before closing" lists (for example the open orders from scripts 4 and 6:
    mark them done or cancel them on the POS).
 6. Press **Close day**, tick "I reviewed the totals and unfinished work.", then **Confirm and
@@ -197,3 +223,60 @@ next business day starts at 4 AM.
 
 Not on this PC: a real Echelon batch report and a bank deposit (Q-63), and printed tickets
 (no printer here; the kitchen screen shows every order).
+
+---
+
+## What is built but switched off
+
+**Order texts: built, off, provider chosen (Twilio), waiting for your account.** On the
+website a customer can tick "Text me when the shop answers" and get one text about that
+order ("order #41 is in", or "sorry, we could not take your order"). The box does not show on
+the website today, because nothing is connected. This is what is left, and only you can do
+it (Q-65):
+
+1. Create a Twilio account in the shop's name and add a payment method. Cost: a local number
+   is about a dollar a month and each text is under a cent, plus the one-time and monthly
+   fees for business texting registration.
+2. Register the shop with the phone carriers for business texting (order notices to customers
+   who asked). Without it carriers block the texts. It takes days to a few weeks, so start
+   first.
+3. Buy one local number. Put the account id, an API key and the number on the hub in its own
+   secrets file. Never in the repository, an email or a chat.
+
+What it means for customers: their phone numbers go to Twilio. Only a customer who ticks the
+box gets a text, only about their order, never marketing. The text holds the order number, the
+amount and the shop's name and phone, no name or address. Numbers and texts are deleted after
+30 days (docs/security/PRIVACY.md, "Order texts"). After you do the steps, we still build the
+Twilio connection and a switch on the **Settings** tab (owner only). Nothing is sent before
+that.
+
+**Also switched off:** loyalty points (script 9), website delivery (script 5), call
+transcripts, and the Stripe card reader code (the POS never charges cards).
+
+**Postponed:** the self-ordering kiosk (Q-66). It is not part of go-live and not being built.
+
+---
+
+## Questions still waiting for you
+
+Open ones only, by number. Each has a default that is in use, so none stops the building.
+Details are in docs/OPEN_QUESTIONS.md.
+
+- **Before go-live:** Q-27 store hours; Q-06 delivery fee, area and minimum; Q-17 any service
+  fee; Q-26, Q-28, Q-29 and Q-51 last menu prices and builds; Q-08 hardware list and Q-16
+  kitchen stations; Q-40 register float and counted close; Q-10 tips; Q-07 which actions need
+  a manager PIN; Q-19 and Q-58 where the off-site backup and the website run, and the monthly
+  cost; Q-11 what SelbySoft can export; Q-57 Echelon's online payment documents (only for card
+  payment online); Q-23 who reviews payment code.
+- **Can wait until after go-live:** Q-41, Q-42 and Q-46 limits on AI phone orders; Q-44 and
+  Q-43 (parts 2 and 3) small schedule, ticket and screen choices; Q-61 which coupon codes work
+  online; Q-63 the loyalty rules, call transcripts, schedule defaults and what a real Echelon
+  batch report looks like; Q-33 kitchen timing; Q-34 address lookup provider; Q-12 the phone
+  agent's setup; Q-09 card payments when the internet is down; Q-20 busy-hour numbers; Q-21
+  the bookkeeper's system and account names; Q-30, Q-31, Q-32 menu details; Q-05 coupon
+  stacking; Q-04 substitutions; Q-13 a sample ProfitPlus file; Q-14 and Q-15 when the business
+  day ends and whether order numbers reset daily (4 AM and daily are in use); Q-01 tax
+  exemptions and rounding (ask the accountant); Q-25 pay rates; Q-52 how long to keep
+  customer data.
+- **Your steps for order texts:** the three above (Q-65).
+- **Parked by you:** Q-55 how the shop handles money on SP-1 today.

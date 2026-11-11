@@ -205,7 +205,9 @@ Not built: a one-tap "sold out" button on the POS. Today it is the menu editor's
 
 ## A text when the shop answers (M8-T07b)
 
-Off until the owner chooses a provider; built and tested against a fake one. Privacy rules:
+Off until the provider is connected (Q-65: Twilio, chosen 2026-11-11; the account, the carrier
+registration and the hub's secrets are the owner's steps, and the Twilio provider is not
+built yet); built and tested against a fake one. Privacy rules:
 `docs/security/PRIVACY.md`, "Order texts".
 
 - **The hub says whether it can text** with every heartbeat (`texts`): the shop's switch

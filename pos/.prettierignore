@@ -9,3 +9,5 @@ coverage/
 .agents/skills/impeccable/
 .claude/skills/impeccable/
 .github/skills/impeccable/
+# Local cache of the impeccable hook (not in git): not ours to format.
+.impeccable/

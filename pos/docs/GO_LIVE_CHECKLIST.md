@@ -1,9 +1,11 @@
 # Go-live checklist (M10-T10)
 
 From "built and tested" to "the shop runs on it". Every box is ticked by a person, with the
-date. Checked against the code on 2026-11-10 (after waves 2 and 3: Staff tab, Settings,
-loyalty, staffing suggestions, My shifts, website delivery and orders for later, the order
-marker and sound).
+date. Checked against the code on 2026-11-11 (after wave 4: Staff tab with rename and the
+last-owner lock, Settings, loyalty, staffing suggestions, My shifts, website delivery and
+orders for later, the order marker and sound, tips by employee, order texts built but off).
+The one-tap "Sold out" line (the **86** button) was checked against the merged code the same
+day. The self-ordering kiosk is postponed (Q-66) and is not on this list.
 
 Each step is marked:
 
@@ -88,12 +90,19 @@ Without these the POS runs on placeholders that must never reach a customer.
 - [ ] The menu: every price checked by the owner against the printed menu in the back office
       (**Editor**, **Changes**, then **Publish version N**). 86 an item (in **Items & sizes**,
       switch it to "Out of stock (86'd today)"), publish, and bring it back. *waits for section 1*
+- [ ] **Sold out with one tap**: signed in as a manager or the owner, press **86** on the POS
+      order screen, press **Sold out** beside one item and confirm with **Mark sold out**; its
+      tile is greyed with an "86" badge on that terminal, another terminal refuses it by name
+      at **Send**, and the website stops offering it shortly after. Then **86** again and
+      **Back in stock**. A cashier has no **86** button (Q-64). *waits for section 1*
 - [ ] Twenty real orders from SP-1 tickets entered on the new POS: same totals, same tax,
       kitchen tickets the cooks read without asking. The owner signs off. *needs the shop*
 - [ ] Staff: every employee with their own PIN and role (Cashier, Cook, Driver, Manager,
       Owner). The owner adds them in the back office **Staff** tab: **Add a person**, name,
       role, the PIN typed twice, **Add person**. Each one signs in once on a POS with their
-      PIN. Someone who has left: **Deactivate…**. Only an owner sees this tab. *ready*
+      PIN. A wrong name: **Rename**, **Save name**. Someone who has left: **Deactivate…**. The
+      last active owner cannot be deactivated or given another role. Only an owner sees this
+      tab. *ready*
 - [ ] Settings tab, **Staffing suggestions**: the shop's own numbers (orders one person
       handles in an hour, fewest people while open), then **Save**. The defaults work until
       then. *ready*
@@ -133,7 +142,8 @@ the default. Nothing to switch on.)
 ## 7. Closing the day and the card terminals' batch
 
 - [ ] One full close in the back office **Daily close** tab: pick the business date, compare
-      **Cash**, **Credit** and **Online**, finish what "Before closing" lists, press **Close
+      **Cash**, **Credit** and **Online**, look at **Tips by employee** (only tips the POS
+      recorded; tips added on the card terminal are not in it), finish what "Before closing" lists, press **Close
       day**, tick "I reviewed the totals and unfinished work.", then **Confirm and close day**.
       A closed day cannot be reopened. *ready*
 - [ ] One evening's batch report from each Echelon terminal typed into the **Card
@@ -181,6 +191,14 @@ possible or a later time. Card payment online is not built (M8-T05, waits for Q-
 - [ ] Hub silent: stop the hub; within about a minute the website says "We cannot reach the
       shop right now, so we are not taking online orders." Start it again and the website
       takes orders. *ready*
+- [ ] **Order texts** ("Text me when the shop answers"): built and off. The provider is
+      Twilio (Q-65). Nothing is sent until the owner has created the Twilio account in the
+      shop's name with a payment method, registered the shop for US business texting (takes
+      days to a few weeks; start first), bought one local number and placed the account id,
+      an API key and the number on the hub in its own secrets file (never in the repository
+      or a chat); and the lead has built the Twilio connection and the switch on **Settings**.
+      Then one test text to the owner's own phone. Customers' numbers go to Twilio, so
+      PRIVACY.md must name it first. *waits for the owner's Twilio account and registration*
 - [ ] **Card payment online** (only if the owner wants it): Echelon's hosted payment page in
       test mode first; Echelon's PCI self-assessment with the accountant; live credentials
       stored only on the hosted service, never in chat, email or the repository; payment code

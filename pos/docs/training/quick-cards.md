@@ -2,7 +2,7 @@
 
 One card per job, to print and keep by the screen. The runbooks (docs/runbooks) cover what to do
 when something goes wrong; these cover a normal shift. Button names are as they appear on
-screen (checked against the code 2026-11-10, after waves 2 and 3).
+screen (checked against the code 2026-11-11, after wave 5).
 
 ---
 
@@ -181,7 +181,24 @@ Too busy for web orders?
   starting bank, **Start driver shift**; **Cash collection and settlement** for the hand-in and settlement. The screen shows the
   cash the driver owes and, beside it, the **Credit card orders** (not owed).
 - **Back office** (`https://<hub>/admin/`): see the manager guide (docs/runbooks/manager-guide.md).
+  **Daily close** also shows **Tips by employee**, with **Download CSV**.
 - **Closing**: end-of-day.md. **Hub down / restore**: hub-failure.md, disaster-recovery.md.
+
+## Manager: an item is sold out
+
+Only managers and the owner have the **86** button. A cashier who sees the last tray go
+tells a manager.
+
+1. On the POS order screen, press **86**. The sheet "Sold out (86)" lists every item.
+2. Press **Sold out** beside the item, read the question that names it, then press
+   **Mark sold out**. Its tile is greyed with an "86" badge on this terminal. Other
+   terminals refuse it by name at **Send** and show the badge after their next sign-in. The
+   website stops offering it shortly after.
+3. To bring it back: **86**, then **Back in stock** beside the item.
+
+If the POS says it could not do it (offline, or the hub said no), nothing changed: try again
+when the Hub light is green. It is not saved for later. Every tap is logged with your name.
+Nothing else in a half-finished menu edit is published by this.
 
 ## Manager: recording a refund
 

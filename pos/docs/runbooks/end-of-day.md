@@ -5,7 +5,7 @@ midnight counts for the evening it belongs to.
 
 Cards are charged on the shop's own Echelon card terminals, not through the POS. The POS only
 records how each order was paid: **Cash** or **Credit** (ADR-0014). Checked against the code on
-2026-11-10.
+2026-11-11.
 
 ## Before staff leave
 
@@ -50,6 +50,9 @@ the POS.
 1. Choose the business date (or **Today at the shop**). Compare **Cash**, **Credit** and
    **Online** under "Payments recorded" with the cash and slips; Credit should match the Echelon
    terminals' batch totals. TEST receipts stay separate.
+   **Tips by employee** sits below the totals: cash tips each driver declared, card tips, card
+   tips paid out and card tips still owed, with **Download CSV**. It lists only tips the POS
+   recorded, not tips added on the card terminal.
 2. Correct a completed counter payment's wrong tender with **Review recorded payments**, select
    the order, enter a reason and record the correct kind. This changes the record, not money.
 3. Resolve what "Before closing" lists: unfinished orders, pending payment/refund operations and
