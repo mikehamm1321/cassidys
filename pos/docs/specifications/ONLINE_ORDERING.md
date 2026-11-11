@@ -122,9 +122,16 @@ service it is served from (`/v1/...`, same address); it holds no key and compute
   a note. The price on the button is the service's quote for exactly that choice.
 - **Cart:** lines in the menu's own words, totals from the quote, a coupon code, name and
   phone, a note. Pickup only for now.
-- **Placing:** one press keeps one key, so a second press or a retry after a lost reply is
-  the same order. If the price changed since the quote the customer sees the new total and
-  presses again.
+- **Placing:** one press is one key. The press (key, order, name and number) is kept on the
+  phone before it is sent and until the shop answers. If the reply is lost, the order and
+  the details lock and the only button is **Send again**, which sends the very same press;
+  this holds through a reload. Only the shop's own answer ends a press: an order, or a
+  refusal in its own words (4xx, or its own 503). A timeout (15 s), an error from something
+  in between, or silence does not. A press older than 30 minutes is dropped. If the price
+  changed, the shop is asked again and the customer sees the new total before pressing.
+- **Never a price from before:** a price is shown only when it is the shop's answer for
+  exactly the choice on screen.
+- **What the phone kept is checked** when the page opens; anything unreadable is dropped.
 - **After:** the page shows the order waiting, then accepted with its number and what to
   pay at pickup, or not accepted with the shop's phone number. The cart and the open order
   are remembered on the phone only.
@@ -132,7 +139,9 @@ service it is served from (`/v1/...`, same address); it holds no key and compute
 The ordering service serves the built pages itself (`apps/ordering/dist`, read into memory
 at start; `STOREFRONT_DIR` to point elsewhere). Pages carry a content security policy that
 allows only the site's own files and its own service and forbids framing; every answer
-carries `nosniff` and `no-referrer`. A request can never name a file on disk.
+carries `nosniff` and `no-referrer`; every `/v1` answer is `no-store` (an order's status is
+shown to whoever holds its token in a header, so no cache in between may keep it). A request
+can never name a file on disk.
 
 ## Running it on this PC
 

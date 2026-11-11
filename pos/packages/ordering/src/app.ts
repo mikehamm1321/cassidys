@@ -192,9 +192,15 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     });
   });
   // Answers never get their type guessed, and say nothing of where the visitor came from.
-  app.addHook('onSend', (_request, reply, payload, done) => {
+  // What the service says (an order's status is shown to whoever holds its token, in a
+  // header) is never kept by a cache in between.
+  app.addHook('onSend', (request, reply, payload, done) => {
     void reply.header('x-content-type-options', 'nosniff');
     void reply.header('referrer-policy', 'no-referrer');
+    if (reply.getHeader('cache-control') === undefined) {
+      const path = request.url.split('?')[0] ?? '';
+      if (path === '/v1' || path.startsWith('/v1/')) void reply.header('cache-control', 'no-store');
+    }
     done(null, payload);
   });
   // Anything that is not an API route: the storefront's own files for a browser (the page
@@ -206,7 +212,11 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     if (options.site !== undefined && page && path !== '/v1' && !path.startsWith('/v1/')) {
       const file =
         options.site.get(path) ??
-        (/\.[a-z0-9]+$/i.test(path) ? undefined : options.site.get('/index.html'));
+        // A missing file is missing, and so is anything under /assets/ (those answers are
+        // kept by browsers for a year); any other address is the page.
+        (/\.[a-z0-9]+$/i.test(path) || path.startsWith('/assets/')
+          ? undefined
+          : options.site.get('/index.html'));
       if (file !== undefined) {
         void reply
           .status(200)

@@ -8,6 +8,7 @@ import {
   placeOrder,
   ServiceError,
   type Cart,
+  type Checkout,
   type StoreInfo,
 } from './api';
 import {
@@ -41,6 +42,7 @@ import {
  */
 const CART_KEY = 'cassidys.order.cart';
 const ORDER_KEY = 'cassidys.order.placed';
+const PRESS_KEY = 'cassidys.order.press';
 
 interface Placed {
   orderId: string;
@@ -51,6 +53,19 @@ interface SavedCart {
   couponCodes: string[];
 }
 
+/**
+ * A press of Place order the shop has not answered yet. Kept on the phone (with the name and
+ * number typed, until the shop answers) so that a reload or a second try sends the very
+ * same order under the very same key: it can never become two.
+ */
+interface Pending {
+  key: string;
+  checkout: Checkout;
+  at: number;
+}
+/** After this long the shop has long since closed whatever the press became. */
+const PENDING_FOR_MS = 30 * 60_000;
+
 function load(key: string): unknown {
   try {
     const raw = localStorage.getItem(key);
@@ -58,6 +73,50 @@ function load(key: string): unknown {
   } catch {
     return null;
   }
+}
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
+/** What the phone kept is read as carefully as anything else from outside: or it is dropped. */
+function asSavedCart(v: unknown): SavedCart | null {
+  if (!isObject(v) || !Array.isArray(v['lines']) || !Array.isArray(v['couponCodes'])) return null;
+  const linesOk = v['lines'].every(
+    (l: unknown) =>
+      isObject(l) &&
+      isText(l['lineId']) &&
+      isText(l['itemId']) &&
+      isText(l['variantId']) &&
+      typeof l['quantity'] === 'number' &&
+      Number.isInteger(l['quantity']) &&
+      l['quantity'] > 0 &&
+      Array.isArray(l['modifiers']),
+  );
+  if (!linesOk || !v['couponCodes'].every(isText)) return null;
+  return { lines: v['lines'] as CartLine[], couponCodes: v['couponCodes'] };
+}
+function asPlaced(v: unknown): Placed | null {
+  if (!isObject(v) || !isText(v['orderId']) || !isText(v['statusToken'])) return null;
+  return { orderId: v['orderId'], statusToken: v['statusToken'] };
+}
+function asPending(v: unknown, now: number): Pending | null {
+  if (!isObject(v) || !isText(v['key']) || typeof v['at'] !== 'number') return null;
+  if (now - v['at'] > PENDING_FOR_MS || now < v['at']) return null;
+  const c = v['checkout'];
+  if (!isObject(c) || !isText(c['name']) || !isText(c['phone']) || typeof c['note'] !== 'string')
+    return null;
+  const cart = asSavedCart(c['cart']);
+  if (cart === null || cart.lines.length === 0 || !Number.isInteger(c['expectedTotalCents']))
+    return null;
+  return {
+    key: v['key'],
+    at: v['at'],
+    checkout: {
+      cart: { ...cart, declinedComplimentary: [] },
+      name: c['name'],
+      phone: c['phone'],
+      note: c['note'],
+      expectedTotalCents: c['expectedTotalCents'] as number,
+    },
+  };
 }
 function save(key: string, value: unknown): void {
   try {
@@ -72,6 +131,9 @@ const newId = (): string =>
     ? crypto.randomUUID()
     : `${String(Date.now())}-${String(Math.random()).slice(2)}-${String(Math.random()).slice(2)}`;
 
+const UNSURE_WORDS =
+  'We could not reach the shop, so your order may not have gone through. Press Send again: it will not be ordered twice.';
+
 const CLOSED_WORDS: Record<Exclude<StoreInfo['reason'], 'OK'>, string> = {
   NO_MENU: 'Online ordering is not open yet.',
   HUB_SILENT: 'We cannot reach the shop right now, so we are not taking online orders.',
@@ -83,10 +145,13 @@ export function App() {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedCart>(
-    () => (load(CART_KEY) as SavedCart | null) ?? { lines: [], couponCodes: [] },
+    () => asSavedCart(load(CART_KEY)) ?? { lines: [], couponCodes: [] },
   );
-  const [placed, setPlaced] = useState<Placed | null>(() => load(ORDER_KEY) as Placed | null);
-  const [view, setView] = useState<'menu' | 'cart'>('menu');
+  const [placed, setPlaced] = useState<Placed | null>(() => asPlaced(load(ORDER_KEY)));
+  // A press still waiting for its answer comes first: the customer lands on it.
+  const [view, setView] = useState<'menu' | 'cart'>(() =>
+    asPending(load(PRESS_KEY), Date.now()) !== null ? 'cart' : 'menu',
+  );
   const [choosing, setChoosing] = useState<MenuItem | null>(null);
 
   const refreshStore = useCallback(async () => {
@@ -273,28 +338,30 @@ function MenuView({ menu, onPick }: { menu: Menu; onPick: (item: MenuItem) => vo
 }
 
 /** A debounced quote of whatever cart it is given; null while nothing is known yet. */
-function useQuote(cart: Cart | null): { quote: QuoteResult | null; error: string | null } {
-  const [quote, setQuote] = useState<QuoteResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const key = cart === null ? '' : JSON.stringify(cart);
+function useQuote(
+  cart: Cart | null,
+  /** Raise it to ask the shop again for the same cart (its prices changed). */
+  again = 0,
+): { quote: QuoteResult | null; error: string | null } {
+  const empty = cart === null || cart.lines.length === 0;
+  const key = empty ? '' : `${String(again)}:${JSON.stringify(cart)}`;
+  const [answer, setAnswer] = useState<{
+    key: string;
+    quote: QuoteResult | null;
+    error: string | null;
+  }>({ key: '', quote: null, error: null });
   useEffect(() => {
-    if (cart === null || cart.lines.length === 0) {
-      setQuote(null);
-      setError(null);
-      return;
-    }
+    if (cart === null || key === '') return;
     let stale = false;
     const timer = setTimeout(() => {
       getQuote(cart).then(
-        (q) => {
-          if (stale) return;
-          setQuote(q);
-          setError(null);
+        (quote) => {
+          if (!stale) setAnswer({ key, quote, error: null });
         },
         (e: unknown) => {
           if (stale) return;
-          setQuote(null);
-          setError(e instanceof ServiceError ? e.message : 'Something went wrong.');
+          const error = e instanceof ServiceError ? e.message : 'Something went wrong.';
+          setAnswer({ key, quote: null, error });
         },
       );
     }, 200);
@@ -304,7 +371,10 @@ function useQuote(cart: Cart | null): { quote: QuoteResult | null; error: string
     };
     // Runs when the cart's content (`key`) changes, not its identity.
   }, [key]);
-  return { quote, error };
+  // Only ever the shop's answer for exactly this cart: never the price of the one before.
+  return key !== '' && answer.key === key
+    ? { quote: answer.quote, error: answer.error }
+    : { quote: null, error: null };
 }
 
 function ItemSheet({
@@ -556,52 +626,74 @@ function CartView({
   onChange: (next: SavedCart) => void;
   onPlaced: (placed: Placed) => void;
 }) {
-  const { quote, error } = useQuote(cart);
-  const [name, setName] = useState('');
-  const [phoneText, setPhoneText] = useState('');
-  const [note, setNote] = useState('');
+  const [again, setAgain] = useState(0);
+  // One press of Place order, kept (on the phone too) until the shop has answered it. While
+  // it waits, the order and the details cannot be changed: the only thing to do is send the
+  // very same press again, which the shop takes as the same order.
+  const [pending, setPending] = useState<Pending | null>(() =>
+    asPending(load(PRESS_KEY), Date.now()),
+  );
+  const shown = pending !== null ? pending.checkout.cart : cart;
+  const { quote, error } = useQuote(shown, again);
+  const [name, setName] = useState(pending?.checkout.name ?? '');
+  const [phoneText, setPhoneText] = useState(pending?.checkout.phone ?? '');
+  const [note, setNote] = useState(pending?.checkout.note ?? '');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  // One press of Place order, kept until the shop has answered it: a retry is the same order.
-  const press = useRef<{ key: string; body: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(pending !== null ? UNSURE_WORDS : null);
   const e164 = toE164(phoneText);
   const ok = quote?.ok === true ? quote : null;
   const cartErrors = quote?.ok === false ? quote.errors : [];
-  const set = (lines: CartLine[], couponCodes = cart.couponCodes) => {
-    press.current = null;
-    onChange({ lines, couponCodes });
+  const set = (lines: CartLine[], couponCodes = shown.couponCodes) => {
+    if (pending === null) onChange({ lines, couponCodes });
+  };
+  const keep = (next: Pending | null) => {
+    save(PRESS_KEY, next);
+    setPending(next);
   };
 
   const submit = async () => {
-    if (ok === null || e164 === null || name.trim() === '' || busy) return;
-    const checkout = { cart, name, phone: e164, note, expectedTotalCents: ok.totalCents };
-    const body = JSON.stringify(checkout);
-    if (press.current?.body !== body) press.current = { key: newId(), body };
+    if (busy) return;
+    let press = pending;
+    if (press === null) {
+      if (ok === null || e164 === null || name.trim() === '') return;
+      press = {
+        key: newId(),
+        at: Date.now(),
+        checkout: { cart, name, phone: e164, note, expectedTotalCents: ok.totalCents },
+      };
+      // Kept before it is sent: a reload while it is on its way still knows the press.
+      keep(press);
+    }
     setBusy(true);
     setProblem(null);
     try {
-      const placed = await placeOrder(checkout, press.current.key);
+      const placed = await placeOrder(press.checkout, press.key);
+      keep(null);
       onPlaced({ orderId: placed.orderId, statusToken: placed.statusToken });
     } catch (e) {
       const known = e instanceof ServiceError ? e : null;
-      if (known?.code === 'PRICE_CHANGED') {
-        press.current = null;
-        setProblem('A price changed. Please look at the new total, then place the order again.');
-        onChange({ lines: [...cart.lines], couponCodes: cart.couponCodes });
-      } else if (known !== null && known.status >= 400 && known.status < 500) {
-        press.current = null;
-        setProblem(known.message);
-      } else
-        setProblem(
-          `${known?.message ?? 'We could not reach the shop.'} Your order may not have gone through. Press Place order again: it will not be ordered twice.`,
-        );
+      // An answer in the shop's own words is an answer: it looks for this press before it
+      // refuses anything. Silence, or an error from something in between, is not.
+      const refused =
+        known !== null &&
+        known.status >= 400 &&
+        (known.status < 500 || (known.status === 503 && known.code !== 'UNKNOWN'));
+      if (refused) {
+        // The shop said no on purpose: this press made no order. The next one is a new press.
+        keep(null);
+        if (known.code === 'PRICE_CHANGED') {
+          setProblem('A price changed. Please look at the new total, then place the order again.');
+          setAgain((n) => n + 1);
+        } else setProblem(known.message);
+      } else setProblem(UNSURE_WORDS);
     } finally {
       setBusy(false);
     }
   };
+  const locked = pending !== null;
 
-  if (cart.lines.length === 0)
+  if (shown.lines.length === 0)
     return (
       <main>
         <p className="shop-muted">Your order is empty.</p>
@@ -612,11 +704,13 @@ function CartView({
     );
   return (
     <main>
-      <p className="shop-backrow">
-        <button type="button" className="shop-btn" onClick={onBack}>
-          Add more
-        </button>
-      </p>
+      {!locked && (
+        <p className="shop-backrow">
+          <button type="button" className="shop-btn" onClick={onBack}>
+            Add more
+          </button>
+        </p>
+      )}
       <h2>Your order</h2>
       {error !== null && (
         <p className="shop-banner shop-banner-warn" role="alert">
@@ -631,7 +725,7 @@ function CartView({
         </ul>
       )}
       <ul className="shop-lines">
-        {cart.lines.map((line) => {
+        {shown.lines.map((line) => {
           const priced = ok?.lines.find((l) => l.lineId === line.lineId);
           const wrong = cartErrors.some((e) => e.lineId === line.lineId);
           return (
@@ -646,15 +740,17 @@ function CartView({
                 <p className="shop-muted">{describeChoices(menu, line)}</p>
               )}
               {line.note !== undefined && <p className="shop-muted">“{line.note}”</p>}
-              <button
-                type="button"
-                className="shop-link"
-                onClick={() => {
-                  set(cart.lines.filter((l) => l.lineId !== line.lineId));
-                }}
-              >
-                Remove
-              </button>
+              {!locked && (
+                <button
+                  type="button"
+                  className="shop-link"
+                  onClick={() => {
+                    set(shown.lines.filter((l) => l.lineId !== line.lineId));
+                  }}
+                >
+                  Remove
+                </button>
+              )}
             </li>
           );
         })}
@@ -695,11 +791,12 @@ function CartView({
 
       <form
         className="shop-coupon"
+        hidden={locked}
         onSubmit={(e) => {
           e.preventDefault();
           const next = code.trim().toUpperCase();
-          if (next !== '' && !cart.couponCodes.includes(next))
-            set(cart.lines, [...cart.couponCodes, next].slice(0, 3));
+          if (next !== '' && !shown.couponCodes.includes(next))
+            set(shown.lines, [...shown.couponCodes, next].slice(0, 3));
           setCode('');
         }}
       >
@@ -718,15 +815,15 @@ function CartView({
         <button type="submit" className="shop-btn">
           Apply
         </button>
-        {cart.couponCodes.map((c) => (
+        {shown.couponCodes.map((c) => (
           <button
             key={c}
             type="button"
             className="shop-link"
             onClick={() => {
               set(
-                cart.lines,
-                cart.couponCodes.filter((x) => x !== c),
+                shown.lines,
+                shown.couponCodes.filter((x) => x !== c),
               );
             }}
           >
@@ -750,6 +847,7 @@ function CartView({
             autoComplete="name"
             required
             maxLength={80}
+            disabled={locked}
             value={name}
             onChange={(e) => {
               setName(e.target.value);
@@ -763,6 +861,7 @@ function CartView({
             autoComplete="tel"
             required
             inputMode="tel"
+            disabled={locked}
             value={phoneText}
             aria-invalid={phoneText !== '' && e164 === null}
             onChange={(e) => {
@@ -778,6 +877,7 @@ function CartView({
           <input
             type="text"
             maxLength={300}
+            disabled={locked}
             value={note}
             onChange={(e) => {
               setNote(e.target.value);
@@ -792,15 +892,19 @@ function CartView({
         <button
           type="submit"
           className="shop-btn shop-btn-main"
-          disabled={!open || ok === null || e164 === null || name.trim() === '' || busy}
+          disabled={
+            busy || (!locked && (!open || ok === null || e164 === null || name.trim() === ''))
+          }
         >
           {busy
             ? 'Sending…'
-            : !open
-              ? 'Not taking orders now'
-              : ok === null
-                ? 'Place order'
-                : `Place order · ${money(ok.totalCents)} at pickup`}
+            : locked
+              ? 'Send again'
+              : !open
+                ? 'Not taking orders now'
+                : ok === null
+                  ? 'Place order'
+                  : `Place order · ${money(ok.totalCents)} at pickup`}
         </button>
         <p className="shop-muted">
           The shop confirms each order. You will see it here within a few minutes
@@ -822,6 +926,7 @@ function StatusView({
 }) {
   const [status, setStatus] = useState<OnlineOrderStatusView | null>(null);
   const [gone, setGone] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
   const done =
     gone ||
     status?.status === 'ACCEPTED' ||
@@ -833,11 +938,18 @@ function StatusView({
     const check = () => {
       getOrder(placed.orderId, placed.statusToken).then(
         (s) => {
-          if (!stopped) setStatus(s);
+          if (stopped) return;
+          setStatus(s);
+          setUnreachable(false);
         },
         (e: unknown) => {
-          // The shop forgets an order a day after it is closed: nothing more to show.
-          if (!stopped && e instanceof ServiceError && e.status === 404) setGone(true);
+          if (stopped) return;
+          // The shop forgets an order a day after it is closed, and an order it cannot even
+          // read was never one: nothing more to show. Anything else: say so, keep trying.
+          const refused =
+            e instanceof ServiceError && e.status >= 400 && e.status < 500 && e.status !== 429;
+          if (refused) setGone(true);
+          else setUnreachable(true);
         },
       );
     };
@@ -888,6 +1000,11 @@ function StatusView({
             {money(status.totalCents)}, paid at pickup.
           </p>
         </>
+      )}
+      {unreachable && !done && (
+        <p className="shop-banner shop-banner-warn" role="alert">
+          We cannot reach the shop right now. Still trying. {call}
+        </p>
       )}
       {done && (
         <button type="button" className="shop-btn shop-btn-main" onClick={onNew}>

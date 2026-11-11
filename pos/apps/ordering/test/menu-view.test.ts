@@ -151,6 +151,31 @@ describe('the storefront menu (M8-T03b)', () => {
     expect(lineTitle(MENU, { ...line, itemId: 'gone' })).toBe('Item');
   });
 
+  it('leaving a default off says so, or the shop would put it back', () => {
+    const optional: Group = { ...group('crust'), minSelect: 0 };
+    const menu = {
+      ...MENU,
+      modifierGroups: MENU.modifierGroups.map((g) => (g.id === 'crust' ? optional : g)),
+    };
+    let s = initialSelection(menu, combo);
+    s = toggle(s, optional, 'regular_crust');
+    expect(s.picks['crust']).toEqual([]);
+    expect(toCartLine(menu, combo, s, 'l').modifiers).toEqual([
+      { modifierId: 'regular_crust', action: 'REMOVE', portion: 'WHOLE', quantity: 1 },
+    ]);
+  });
+
+  it('a default the first size does not offer takes no place in the choice', () => {
+    const menu = {
+      ...MENU,
+      modifierGroups: MENU.modifierGroups.map((g) =>
+        g.id === 'toppings' ? { ...g, defaultModifierIds: ['strawberry'] } : g,
+      ),
+    };
+    // Strawberries are for the large only; the first size is the personal.
+    expect(initialSelection(menu, combo).picks['toppings']).toEqual([]);
+  });
+
   it('reads a US phone number however it is typed, and nothing else', () => {
     expect(toE164('(503) 555-0142')).toBe('+15035550142');
     expect(toE164('503.555.0142')).toBe('+15035550142');

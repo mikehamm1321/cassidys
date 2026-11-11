@@ -24,6 +24,8 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
   let orderAnswers: (() => Response)[];
   let status: Record<string, unknown>;
   let quoteFails: string | null;
+  let dearer: number;
+  let statusAnswer: (() => Response) | null;
   const json = (body: unknown, code = 200) =>
     new Response(JSON.stringify(body), {
       status: code,
@@ -52,7 +54,7 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
       discountCents: 0,
       feeCents: 0,
       taxCents: 100,
-      totalCents: subtotal + 100,
+      totalCents: subtotal + 100 + dearer,
     };
   };
 
@@ -60,6 +62,8 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     localStorage.clear();
     calls = [];
     quoteFails = null;
+    dearer = 0;
+    statusAnswer = null;
     store = {
       name: "Cassidy's Pizza",
       phone: '555-0100',
@@ -114,7 +118,14 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
             return Promise.reject(error instanceof Error ? error : new Error('failed'));
           }
         }
-        if (input.startsWith('/v1/orders/')) return Promise.resolve(json(status));
+        if (input.startsWith('/v1/orders/')) {
+          if (statusAnswer === null) return Promise.resolve(json(status));
+          try {
+            return Promise.resolve(statusAnswer());
+          } catch (error) {
+            return Promise.reject(error instanceof Error ? error : new Error('failed'));
+          }
+        }
         return Promise.resolve(refusal(404, 'NOT_FOUND', 'Not found'));
       }),
     );
@@ -244,37 +255,165 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     expect(place.disabled).toBe(false);
   });
 
+  const lost = () => {
+    throw new TypeError('Failed to fetch');
+  };
+
   it('after a lost reply the same press is sent again, never a second order', async () => {
-    orderAnswers = [
-      () => {
-        throw new TypeError('Failed to fetch');
-      },
-    ];
+    orderAnswers = [lost];
     render(<App />);
     await addCombo();
     await checkout();
     fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/will not be ordered twice/);
-    fireEvent.click(screen.getByRole('button', { name: /^Place order · / }));
+    // Until the shop answers, the order and the details stay exactly as they were sent.
+    expect(screen.getByLabelText<HTMLInputElement>('Name for the order').disabled).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>(/Mobile number/).disabled).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>(/Note for the shop/).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Add more' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Send again' }));
     await screen.findByRole('heading', { name: 'Order #41 accepted' });
     const [first, second] = orderCalls();
     expect(second?.key).toBe(first?.key);
     expect(second?.body).toEqual(first?.body);
+    expect(localStorage.getItem('cassidys.order.press')).toBeNull();
   });
 
-  it('a changed price is shown before anything is ordered', async () => {
-    orderAnswers = [() => refusal(409, 'PRICE_CHANGED', 'The total changed', { totalCents: 3300 })];
+  it('a reload after a lost reply still sends the same press, not a new order', async () => {
+    orderAnswers = [lost];
+    const before = render(<App />);
+    await addCombo();
+    await checkout();
+    fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
+    await screen.findByRole('button', { name: 'Send again' });
+    before.unmount();
+    // The page opens on the waiting press: the same details, locked, one thing to do.
+    render(<App />);
+    const again = await screen.findByRole('button', { name: 'Send again' });
+    expect(screen.getByLabelText<HTMLInputElement>('Name for the order').value).toBe('Pat');
+    expect(screen.getByRole('alert').textContent).toMatch(/will not be ordered twice/);
+    fireEvent.click(again);
+    await screen.findByRole('heading', { name: 'Order #41 accepted' });
+    const [first, second] = orderCalls();
+    expect(orderCalls()).toHaveLength(2);
+    expect(second?.key).toBe(first?.key);
+    expect(second?.body).toEqual(first?.body);
+  });
+
+  it('an error from something in between is not an answer; the shop`s own refusal is', async () => {
+    orderAnswers = [
+      () => json({}, 502),
+      () => refusal(503, 'STORE_PAUSED', 'The shop is not taking online orders right now.'),
+    ];
     render(<App />);
     await addCombo();
     await checkout();
     fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send again' }));
+    // The shop said no in its own words: nothing was ordered, the customer may change things.
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not taking online orders/);
+    expect(screen.getByLabelText<HTMLInputElement>('Name for the order').disabled).toBe(false);
+    expect(orderCalls()[1]?.key).toBe(orderCalls()[0]?.key);
+    expect(localStorage.getItem('cassidys.order.press')).toBeNull();
+  });
+
+  it('a press kept too long, or one that cannot be read, is dropped', async () => {
+    const press = (at: number) =>
+      JSON.stringify({
+        key: 'k',
+        at,
+        checkout: {
+          cart: {
+            lines: [
+              { lineId: 'a', itemId: 'combo', variantId: 'large', quantity: 1, modifiers: [] },
+            ],
+            couponCodes: [],
+          },
+          name: 'Pat',
+          phone: '+15035550142',
+          note: '',
+          expectedTotalCents: 3100,
+        },
+      });
+    for (const kept of [press(Date.now() - 31 * 60_000), '{"key":"k"}', 'x']) {
+      localStorage.setItem('cassidys.order.press', kept);
+      const page = render(<App />);
+      expect(await screen.findByRole('heading', { name: 'Pizza' })).toBeTruthy();
+      page.unmount();
+    }
+    localStorage.setItem('cassidys.order.press', press(Date.now() - 60_000));
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Send again' })).toBeTruthy();
+  });
+
+  it('a changed price is asked for again and shown before anything is ordered', async () => {
+    orderAnswers = [
+      () => {
+        dearer = 200;
+        return refusal(409, 'PRICE_CHANGED', 'The total changed', { totalCents: 3300 });
+      },
+    ];
+    render(<App />);
+    await addCombo();
+    await checkout();
+    fireEvent.click(await screen.findByRole('button', { name: 'Place order · $31.00 at pickup' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(
       /price changed.*place the order again/i,
     );
-    // Still on the order page, nothing placed; the next press is a new one.
-    fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
+    // Still on the order page, nothing placed; the shop is asked again and its new total is
+    // the one shown and the one the next press agrees to.
+    fireEvent.click(await screen.findByRole('button', { name: 'Place order · $33.00 at pickup' }));
     await screen.findByRole('heading', { name: 'Order #41 accepted' });
     expect(orderCalls()[1]?.key).not.toBe(orderCalls()[0]?.key);
+    expect(orderCalls()[1]?.body).toMatchObject({ expectedTotalCents: 3300 });
+  });
+
+  it('never shows the price of the choice before: the button waits for the shop', async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /Combination/ }));
+    await within(sheet()).findByRole('button', { name: 'Add to order · $10.00' });
+    fireEvent.click(within(sheet()).getByRole('radio', { name: /Large/ }));
+    expect(within(sheet()).queryByRole('button', { name: /\$10\.00/ })).toBeNull();
+    expect(
+      await within(sheet()).findByRole('button', { name: 'Add to order · $30.00' }),
+    ).toBeTruthy();
+  });
+
+  it('what the phone kept is checked: a broken cart or order is dropped, not a blank page', async () => {
+    for (const kept of ['{}', '"x"', '{"lines":[{"lineId":"a"}],"couponCodes":[]}', 'nonsense']) {
+      localStorage.setItem('cassidys.order.cart', kept);
+      localStorage.setItem('cassidys.order.placed', kept);
+      const page = render(<App />);
+      expect(await screen.findByRole('heading', { name: 'Pizza' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /View order/ })).toBeNull();
+      page.unmount();
+    }
+    expect(calls.some((c) => c.path.startsWith('/v1/orders/'))).toBe(false);
+  });
+
+  it('an order the shop cannot find or read is over; a shop out of reach is said so', async () => {
+    localStorage.setItem(
+      'cassidys.order.placed',
+      JSON.stringify({ orderId: 'not-an-order', statusToken: 't' }),
+    );
+    statusAnswer = () => refusal(400, 'INVALID', 'Bad request');
+    const bad = render(<App />);
+    expect(await screen.findByText('This order is no longer on file.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new order' }));
+    expect(localStorage.getItem('cassidys.order.placed')).toBeNull();
+    bad.unmount();
+
+    localStorage.setItem(
+      'cassidys.order.placed',
+      JSON.stringify({ orderId: ORDER, statusToken: 't' }),
+    );
+    statusAnswer = lost;
+    render(<App />);
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /cannot reach the shop right now\. Still trying\. Please call 555-0100\./,
+    );
+    expect(screen.queryByRole('button', { name: 'Start a new order' })).toBeNull();
   });
 
   it('tells the customer plainly when the shop refused or never answered', async () => {

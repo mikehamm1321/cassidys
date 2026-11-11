@@ -201,11 +201,20 @@ describe('the ordering service: menu, store state and quotes (M8-T01, M8-T03)', 
     expect(script.headers['cache-control']).toMatch(/immutable/);
     expect(script.headers['content-security-policy']).toBeUndefined();
     // A file that is not there is not there; the API is never the page; nothing is written.
-    for (const url of ['/assets/missing.js', '/../../etc/passwd.txt', '/v1/nothing', '/v1'])
+    for (const url of [
+      '/assets/missing.js',
+      '/assets/missing',
+      '/../../etc/passwd.txt',
+      '/v1/nothing',
+      '/v1',
+    ])
       expect((await get(url)).statusCode, url).toBe(404);
     expect((await get('/', 'POST')).statusCode).toBe(404);
     const api = await get('/v1/store');
     expect(api.headers['x-content-type-options']).toBe('nosniff');
+    // What the service says is never kept by a cache in between; the page's files may be.
+    expect(api.headers['cache-control']).toBe('no-store');
+    expect((await get('/v1/nothing')).headers['cache-control']).toBe('no-store');
     expect(api.json<{ reason: string }>().reason).toBe('NO_MENU');
     await shop.close();
     // Without a storefront the address answers plainly, as before.

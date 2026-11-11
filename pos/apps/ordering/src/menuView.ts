@@ -99,11 +99,13 @@ export function includedOf(menu: Menu, item: MenuItem): Modifier[] {
 export function initialSelection(menu: Menu, item: MenuItem): Selection {
   const variant = firstVariant(item);
   const picks: Selection['picks'] = {};
-  for (const group of groupsOf(menu, item))
-    picks[group.id] = group.defaultModifierIds.map((modifierId) => ({
-      modifierId,
-      portion: 'WHOLE',
-    }));
+  for (const group of groupsOf(menu, item)) {
+    // Only defaults this size offers: one that is not shown must not fill a place.
+    const offered = new Set(optionsFor(menu, item, variant, group).map((m) => m.id));
+    picks[group.id] = group.defaultModifierIds
+      .filter((modifierId) => offered.has(modifierId))
+      .map((modifierId) => ({ modifierId, portion: 'WHOLE' }));
+  }
   return { itemId: item.id, variantId: variant.id, quantity: 1, picks, removed: [], note: '' };
 }
 
@@ -191,6 +193,10 @@ export function toCartLine(
       picks.length === group.defaultModifierIds.length &&
       picks.every((p) => p.portion === 'WHOLE' && group.defaultModifierIds.includes(p.modifierId));
     if (onlyDefaults) continue;
+    // Nothing picked where the group has a default: say so, or the default comes back.
+    if (picks.length === 0)
+      for (const modifierId of group.defaultModifierIds)
+        modifiers.push({ modifierId, action: 'REMOVE', portion: 'WHOLE', quantity: 1 });
     for (const p of picks)
       modifiers.push({ modifierId: p.modifierId, action: 'ADD', portion: p.portion, quantity: 1 });
   }

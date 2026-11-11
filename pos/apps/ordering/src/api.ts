@@ -37,6 +37,8 @@ export class ServiceError extends Error {
   }
 }
 
+const TIMEOUT_MS = 15_000;
+
 async function call<T>(
   method: string,
   path: string,
@@ -44,9 +46,15 @@ async function call<T>(
   headers?: Record<string, string>,
 ): Promise<T> {
   let res: Response;
+  // A request that hangs is a request that failed: the customer gets the button back.
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => {
+    giveUp.abort();
+  }, TIMEOUT_MS);
   try {
     res = await fetch(path, {
       method,
+      signal: giveUp.signal,
       headers: {
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         ...headers,
@@ -55,6 +63,8 @@ async function call<T>(
     });
   } catch {
     throw new ServiceError(0, 'OFFLINE', 'We could not reach the shop. Check your connection.');
+  } finally {
+    clearTimeout(timer);
   }
   const data = (await res.json().catch(() => ({}))) as {
     error?: { code?: string; message?: string; details?: unknown };
