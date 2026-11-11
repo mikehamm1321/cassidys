@@ -1,45 +1,61 @@
-# PCI scope note and security controls checklist (M6-T15)
+# PCI scope note and security controls (M6-T15)
 
-Drafted 2026-11-09 overnight from the code as shipped through M6-T05e (7892e35). This
-is an engineering note for the owner and the H-PAY review, not legal or compliance
-advice. Stripe decides the shop's self-assessment type (SAQ) in the Stripe Dashboard;
-the owner completes it each year.
+Rewritten 2026-11-10 from the code as it is after ADR-0014 (Echelon stays) and ADR-0015
+(online ordering). This is evidence for the owner, the accountant and Echelon. It is not legal
+advice and it does not claim that the shop is PCI compliant. Echelon, as the shop's processor,
+decides which self-assessment the shop fills in; the owner completes it.
 
-## Scope in one paragraph
+## Why no card data touches the POS
 
-Card data never enters Cassidy's POS. Customers tap, insert or swipe only on the
-Stripe Terminal reader, which talks to Stripe over the internet. The hub tells Stripe
-what to charge and reads back the result. Terminals (POS, KDS, admin, driver) never
-talk to Stripe and never hold a key. The hub stores only Stripe's reference for each
-payment and the amounts. So the POS software should stay outside the card-data
-environment. What remains in scope for the shop: the readers themselves, the payment
-network they sit on, the Stripe account and its keys, and staff procedures.
+At the counter and on the phone, cards are charged on the shop's own Echelon terminals. Those
+terminals stand alone: they are not wired to the POS, and the POS does not talk to them.
+After the terminal has charged the card, the cashier presses **Credit** on the POS. The POS
+then stores only that the order was paid by credit card, the amount, who pressed it and
+when. For cash it stores the amount and the cash handed over. No card number, expiry date,
+security code, card brand or last four digits is asked for, sent or stored.
 
-## Controls checklist
+The online ordering website takes no card payment today. A customer chooses pay at pickup
+(or, once delivery is built, pay the driver), and the shop records Cash or Credit as for any
+order.
 
-| # | Control | Evidence in the code | Status |
+So the POS software, the hub, the back office and the ordering website should stay outside
+the card-data environment. What stays in scope for the shop: the Echelon terminals, the
+network they sit on, the Echelon account, and how staff handle cards.
+
+## Controls and where the code proves them
+
+| # | Control | Evidence | Status |
 |---|---|---|---|
-| 1 | No field anywhere accepts a card number, expiry or security code | Search of all apps and packages finds no such input; card sheet shows only the hub's amount and status (`apps/pos/src/order/CardPaymentSheet.tsx`) | In place |
-| 2 | Only the reader handles cards; phone orders pay on the reader at pickup or door | Hub drives the reader server-side (`packages/payments/src/stripe-transport.ts`); no manual-entry flow exists | In place |
-| 3 | Stripe keys live only on the hub, never in terminal code, the repository or logs | Keys come from hub environment (`apps/api/src/config.ts`); no Stripe import in any terminal app; boundary lint and 19 boundary probes block it; pre-commit secret scan (`scripts/hooks/pre-commit.mjs`) | In place |
-| 4 | Restricted keys only, test keys only until go-live | Config refuses anything but `rk_test_`/`rkcs_test_` keys; the Stripe client refuses secret and live keys | In place (sandbox) |
-| 5 | Key permissions are the minimum needed | Owner selected PaymentIntents write, Refunds write, Terminal Readers write, Terminal Locations read (`docs/runbooks/stripe-sandbox-setup.md`); refunds are not built yet | Review at go-live |
-| 6 | Store only what is needed from Stripe | Payments keep the PaymentIntent id, account and amounts (`payments.provider_ref`); no card brand, last 4 or other card detail is stored | In place |
-| 7 | Logs never carry secrets or card fields | Hub logger redacts authorization, device tokens, cookies, PINs, tokens, secrets, API keys and any `card`, `pan`, `cvv`, `cvc` field (`apps/api/src/logging.ts`); Stripe errors are mapped to short codes before logging or answering | In place |
-| 8 | A payment is marked paid only from Stripe's confirmed result, never from a screen | Captures are booked once through the verified inbox and ledger; the POS shows "Paid." only when the hub reports the capture booked | In place |
-| 9 | No double charge after timeouts, crashes or retries | Every operation is saved with its idempotency key before it is sent; retries reuse the original key; uncertain results stay pending for reconciliation (`packages/database/src/accounting/payment-operations.ts`) | In place |
-| 10 | Who may take a card payment is limited | `CARD_COLLECT` permission (cashier, manager, owner by default; Q-39) on every card route | In place |
-| 11 | Payment code changes are reviewed before merge | Independent review on every payment slice, recorded in PROGRESS; owner review gate H-PAY | In place (process) |
-| 12 | Readers on a separate payment network | Not software; recommended payment SSID/VLAN with internet access only (BLUEPRINT §12.2) | Owner, at install |
-| 13 | Hub not reachable from the internet | Hub listens on the shop network only; outbound-only sync (BLUEPRINT §14.5) | Verify at install (M10) |
-| 14 | Reader tamper checks and staff training | Not software: inspect readers for tampering, keep them in sight, never key a card number anywhere | Owner procedure |
+| 1 | A recorded payment is a tender type and an amount, nothing about the card | `RecordTenderRequestSchema` is strict (unknown fields refused): order, amount, tender `CASH` or `CREDIT`, cash handed over (`packages/contracts/src/tender.ts:14`, `:23-31`) | In place |
+| 2 | The pay screen has no card fields | Cash buttons and one **Credit** button only (`apps/pos/src/order/PaySheet.tsx:248-301`) | In place |
+| 3 | Refunds of a card payment are made on the Echelon terminal; the POS only records them | "Money given back: ... a refund keyed on the card terminal" (`apps/pos/src/order/PaymentRecordSheet.tsx:42-45`); **Record a refund** takes an amount and a reason (`apps/pos/src/order/RecordRefund.tsx:11`, `:146`) | In place |
+| 4 | The card settlement tab refuses anything that looks like a card number | Every text field refuses 13 to 19 digits in a row, also with spaces or dashes (`packages/contracts/src/settlement.ts:22-45`); the file import checks every line and every field first (`packages/domain/src/reports/settlement-source.ts:85-86`); tests with spaced, dashed, masked and extra-column card numbers and card column names (`packages/domain/test/settlement-source.test.ts:66-90`). The screen says "Totals only: never type a card number" (`apps/admin/src/components/SettlementTab.tsx:129-131`) | In place |
+| 5 | AI call transcripts are cleaned before they are stored | The hub redacts every line before saving (`apps/api/src/routes/ai-transcripts.ts:87`, `packages/domain/src/ai/redaction.ts:1257`); the store sees only redacted lines (`packages/database/src/integrations/ai-transcripts.ts:30`); tests in `packages/domain/test/ai-redaction.test.ts`. Off by default; only the owner can switch it on (`apps/api/src/routes/ai-transcripts.ts:133-139`) | In place |
+| 6 | The ordering website has no payment fields | The order request's payment is only `AT_PICKUP` or `TO_DRIVER` (`packages/contracts/src/online-order.ts:65`, strict schema `:99-106`); checkout asks for name, mobile number and a note (`apps/ordering/src/App.tsx:842-876`); its pages are served with `form-action 'self'` (`packages/ordering/src/app.ts:80`) | In place |
+| 7 | The ordering website keeps little customer data, briefly | Customer details are forgotten 24 hours after an order closes (`packages/ordering/src/app.ts:166`) | In place |
+| 8 | The hub is never reachable from the internet for online orders | The hub calls out to the ordering service; nothing calls in (ADR-0015). The address must be https (localhost only for tests) (`apps/api/src/config.ts:127-133`); redirects are never followed, so the hub key cannot be sent elsewhere (`apps/api/src/online/client.ts:27-28`) | In place; confirm the shop router has no port forwarding at install |
+| 9 | Logs never carry secrets or card fields | The hub logger redacts passwords, PINs, tokens, secrets, API keys, `card`, `pan`, `cvv`, `cvc`, phones, names, emails and addresses (`apps/api/src/logging.ts:11-35`, `:60`) | In place |
+| 10 | Secrets do not reach the repository | Pre-commit secret scan on staged changes (`scripts/hooks/pre-commit.mjs:2`) | In place |
+| 11 | The old Stripe reader code is switched off | `CARD_PAYMENTS` is `off` by default (`apps/api/src/config.ts:57`); with it off the POS shows no Reader light and offers **Pay**, not **Pay by card** (`apps/pos/src/shell/Shell.tsx:458-461`, `apps/pos/src/order/OrderActions.tsx:68`). Even when switched on it accepts only Stripe test keys (`apps/api/src/config.ts:9`, `:64-66`) | Off |
+| 12 | Who may record a payment or a refund is limited | Recording needs `PAYMENT_RECORD`, refunds need `REFUND` (`apps/api/src/routes/tenders.ts:82`, `:141`, `:186`); cashiers have no `REFUND` by default (`packages/domain/src/staff/roles.ts:10-20`) | In place |
+| 13 | The Echelon terminals sit on their own connection | Not software: keep them on their own network or the processor's line, as today | Owner, at install |
+| 14 | Staff never key a card number into anything but the terminal | Not software: training (quick cards) and terminal tamper checks | Owner procedure |
 
-## Before live card payments (H-PAY go-live)
+A Credit record is the employee's word that the card was charged (ADR-0014). The check on it
+is the nightly comparison in the **Card settlement** tab between the POS's Credit total and
+each terminal's batch report. That is a money control, not a card-data control.
 
-1. Create live restricted keys with the permissions in item 5 only, one per location;
-   store them on the hub only.
-2. Complete Stripe's self-assessment in the Dashboard with the accountant.
-3. Put the readers on the payment network and confirm the hub is not exposed.
-4. Defence in depth (recommended, small): also redact the config key name
-   (`STRIPE_RESTRICTED_KEY`) in the hub logger, in case a future change logs config.
-5. Re-run this checklist against the code at go-live and record the commit.
+## What changes when online card payment arrives (M8-T05, not built)
+
+Online card payment through Echelon waits for Echelon's documents (Q-57). The plan
+(ADR-0014, ADR-0015) is Echelon's hosted payment page or hosted fields, so the card number is
+typed into Echelon's page and never into ours. When it is built:
+
+1. The website stays without card fields; the customer is sent to, or shown, Echelon's page.
+2. The Echelon keys live only on the hosted ordering service (Replit Secrets), never on the
+   hub, a terminal, in chat, email or the repository.
+3. The website's content security policy is widened only for Echelon's own address.
+4. The shop's self-assessment changes to one for an online merchant using a hosted page; the
+   owner fills it in with the accountant and Echelon.
+5. Payment code is reviewed by the person named in Q-23 before it goes live (H-PAY).
+6. This note is checked again against the code and the commit is recorded here.

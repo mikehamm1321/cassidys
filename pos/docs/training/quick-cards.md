@@ -1,18 +1,20 @@
 # Quick cards (M11-T05)
 
 One card per job, to print and keep by the screen. The runbooks (docs/runbooks) cover what to do
-when something goes wrong; these cover a normal shift.
+when something goes wrong; these cover a normal shift. Button names are as they appear on
+screen (checked against the code 2026-11-10).
 
 ---
 
 ## Cashier
 
-**Sign in:** tap your name (or nothing), type your PIN. The POS signs you out after 2 minutes
+**Sign in:** tap your name (or nobody), type your PIN. The POS signs you out after 2 minutes
 without a tap.
 
 **Take an order**
-1. The order starts as **Pickup**. Tap **Delivery** on the ticket to change it (it asks for the
-   customer and address).
+1. On the start screen pick **Delivery** (F5), **Pickup** (F6), **Dine-in** (F7, asks for a
+   table) or **Future** (F8, asks for a time). A pickup order can change to delivery with
+   **Delivery** on the ticket (it asks for the customer and address).
 2. **Pizza** (F1): tap the size (each size, then its Pan version). Then a specialty if any, then
    toppings. A topping tapped again moves to the left half, the right half, then off.
 3. **Split**: Halves, Thirds or Quarters, then pick each section and its pizza. A **forced
@@ -24,28 +26,18 @@ without a tap.
 7. **Send to kitchen** (Ctrl+S) when the order is complete.
 
 **Pay** (the POS never charges a card: cards go on the card terminal, as always)
-- Paying now: **Send & pay** (Ctrl+S sends without paying). Paying at pickup: open the order
-  from **Orders** (F9) and tap **Pay**.
-- **Cash**: tap what the customer handed you (**Exact**, **$40.00**, or **Other amount**). The
-  screen shows the **change due**. Then **Done** (Enter).
-- **Credit**: charge the amount on the card terminal first, then tap **Credit**.
-  Put the slip in the register.
+- Paying now: **Send & pay**. Paying at pickup: open the order from **Orders** (F9) and tap
+  **Pay**.
+- **Cash**: tap what the customer handed you: **Exact**, a bill amount, or **Other amount**.
+  The screen shows the **Change due**. Then **Done** (Enter).
+- **Credit**: charge the amount on the card terminal first, then tap **Credit**. Put the slip
+  in the register.
 - **Delivery orders** show **Credit** only: cash is collected by the driver. A card given over
   the phone is keyed into the card terminal, then **Credit**.
-- "The hub did not answer … Try again": tap **Try again**. It cannot record twice.
-- **Pressed the wrong one?** Open the order, tap **Payment**, **Undo this payment**, say what
-  happened, **Yes, undo it** (a manager's PIN is asked). Then **Pay** again the right way.
-
-**Web orders** (orders from the shop's website)
-- The start screen says "1 web order is waiting to be accepted". Tap **Open web orders**, tap
-  the order, **Open draft**. Look it over like any order.
-- **Send to kitchen** accepts it: the website tells the customer, with the order number.
-  **Discard** refuses it: the website tells them to call the shop.
-- It is **not paid**: the customer pays at pickup. Use **Pay** then, as always.
-- Nobody answers within 10 minutes: the POS hands the order back and the website tells the
-  customer to call. So look at web orders soon.
-- Too busy for web orders? **Orders** → **Web orders** → **Pause website orders**. The website
-  then tells customers to call. **Resume** when you are ready.
+- "The hub did not answer …": tap **Try again**. It cannot record twice.
+- **Pressed the wrong one?** Open the order, tap **Payment**, **Undo this payment**, press
+  **Wrong button**, then **Yes, undo it** (a manager's PIN may be asked). Then **Pay** again
+  the right way.
 
 **The register**
 - It opens by itself when you record **Cash** or **Credit** at the register's terminal.
@@ -59,9 +51,49 @@ without a tap.
 - **Hub** red: orders are kept on this terminal and sent when it is back. Keep going. Take
   payments as usual and record them (**Pay**) when the Hub light is green again.
 - **Printer** red or amber: tell a manager. The kitchen still sees orders on its screen.
-- **Internet** red: the POS keeps working.
+- **Internet** red: the POS and the kitchen keep working. The website stops taking orders
+  until it is back.
 
-**Find an order**: **Orders** (F9): open orders; tap one to open, edit or reprint.
+**Find an order**: **Orders** (F9). Pick **Open**, **Ready**, **Done** and so on at the top; tap
+an order to open, edit or reprint it.
+
+---
+
+## Cashier: taking a web order
+
+Orders from the shop's website. They are **not paid**: the customer pays at pickup.
+
+1. The start screen says "1 web order is waiting to be accepted". Tap **Open web orders**.
+2. Tap the order, then **Open draft**. Look it over like any order.
+3. **Send to kitchen** accepts it: the website shows the customer their order number.
+   **Discard** refuses it: the website tells them to call the shop.
+4. When they come in: **Pay**, as always.
+
+Nobody opens it within 10 minutes? The POS hands it back and the website tells the customer
+to call. So look at web orders soon.
+
+## Cashier: AI phone orders
+
+The phone agent takes orders by itself, but nothing reaches the kitchen without you.
+
+1. The start screen says "1 AI phone order is waiting for a check". Tap **Open AI orders**.
+2. Tap the order, **Open draft**, check it against what the caller wanted.
+3. **Send to kitchen**, or **Discard** it.
+
+## Cashier: pausing website orders
+
+Too busy for web orders?
+
+- On the start screen, or **Orders** (F9) → **Web orders**: tap **Pause website orders**. The
+  POS shows "Website orders are PAUSED". The website tells customers to call.
+- Ready again: **Resume website orders**.
+- If the POS says "The hub cannot reach the ordering website right now", the website is already
+  telling customers to call. Tell a manager.
+
+## Cashier: My schedule (coming)
+
+Your planned shifts will show on the POS once a manager publishes the week. This screen is not
+built yet; ask a manager for the schedule until then.
 
 ---
 
@@ -83,12 +115,13 @@ without a tap.
 ## Driver
 
 - Sign in on the driver phone with your PIN. **My run** shows your deliveries in order, each with
-  **Navigate in Google Maps**. The manager sends the run out from the POS dispatch board.
+  **Navigate in Google Maps**. The manager sends the run out from **Dispatch** on the POS.
 - At each door: **Mark #N delivered**, then confirm.
 - Can't deliver (no answer, wrong address): **Report problem with #N**, give the reason, confirm.
   The manager decides: **Retry authorized by manager** or **Cancelled by manager**.
 - Back at the shop: **Return to shop**, then confirm. Cash goes to the manager at the end of the
-  shift (**Ask a manager to record cash collection**).
+  shift (**Ask a manager to record cash collection.**).
+- Card orders were paid on the card terminal: you do not owe that money.
 
 ---
 
@@ -96,21 +129,49 @@ without a tap.
 
 - **Approvals**: when the POS asks for a manager, type your PIN on the cashier's screen. It
   approves that one change only.
-- **Printer problems**: tap the Printer light → Print manager. Uncertain ticket: look at the
+- **Printer problems**: tap the Printer light → **Print manager**. Uncertain ticket: look at the
   paper, then **It printed**, **Reprint with reason** or **Not needed** (printer-failure.md).
 - **Card problems** are on the card terminal, not the POS: the POS only records Cash or
-  Credit. A refund to a card is made on the card terminal.
-- **Undo a payment** (order → **Payment** → **Undo this payment**): for the wrong button, a
-  payment recorded by mistake, or money given back after a cancel. Your PIN approves a
-  cashier's undo. It moves no money: it makes the POS say what happened. Not possible once
-  the order is completed.
-- **Refund after the order is done** (a complaint, a wrong item): give the cash from the
-  register, or refund the card on the card terminal, then record it: **Orders** (F9) →
-  **Done** → the order → **Payment** → **Record a refund**. Type the amount (or **All of
-  it**), press what happened, **Record refund**. The sale stays sold; the daily close shows
-  the refund. Only a manager's sign-in shows the button.
-- **Drivers**: POS → Drivers: starting bank, cash hand-in, settlement. The screen shows the
-  cash the driver owes and, beside it, the **credit card orders** (not owed).
-- **Admin** (`https://<hub>/admin/`): menu (86 an item, prices), Reports, Time clock,
-  Customers (download or erase a customer's data on request).
+  Credit.
+- **Undo a payment** (order → **Payment** → **Undo this payment**): for the wrong button
+  (**Wrong button**), a payment recorded by mistake (**Not paid yet**), or money given back after
+  a cancel (**Money given back**). Your PIN approves a cashier's undo. It moves no money: it makes
+  the POS say what happened.
+- **Drivers**: start screen → **Driver shifts** (F4): **Clock in** (driver's name), type the
+  starting bank, **Start driver shift**; **Cash collection and settlement** for the hand-in and settlement. The screen shows the
+  cash the driver owes and, beside it, the **Credit card orders** (not owed).
+- **Back office** (`https://<hub>/admin/`): see the manager guide (docs/runbooks/manager-guide.md).
 - **Closing**: end-of-day.md. **Hub down / restore**: hub-failure.md, disaster-recovery.md.
+
+## Manager: recording a refund
+
+For a complaint or a wrong item after the order is done. The money moves first, the POS only
+records it.
+
+1. Give the cash from the register, or refund the card on the card terminal.
+2. **Orders** (F9) → **Done** → the order → **Payment** → **Record a refund**.
+3. Type the amount (or **All of it**), press what happened (Wrong or missing item, Quality,
+   Late, Other), then **Record refund**.
+
+The sale stays sold; the daily close shows the refund. Only a manager's sign-in shows the
+button.
+
+## Manager: suggested delivery runs
+
+1. Start screen → **Dispatch** (F3).
+2. Above the ready orders the POS may show "Suggested: #12 → #15 (…)". Tap **Use**: it only
+   selects those orders. Nothing is sent yet.
+3. Pick the driver, check the stops, **Review departure**, then **Confirm departure**.
+
+Suggestions need addresses with a map position; until the shop has address lookup, few or none
+show. You can always pick orders yourself.
+
+## Manager: back office tabs at a glance
+
+- **Schedule**: plan next week (**+** in a day, **Can't work…** for times off), then **Publish
+  week**. Staff see only published weeks.
+- **Card settlement**: each night, **Open** (the date) on the day's row and type each terminal's batch totals
+  (**Add a terminal batch**, **Save batches**). Totals only: never type a card number. Every
+  difference with the POS's Credit is listed.
+- **AI calls**: what the phone agent took and what staff changed before sending. **Details**
+  shows the call. Transcripts are kept only if the owner switches them on.

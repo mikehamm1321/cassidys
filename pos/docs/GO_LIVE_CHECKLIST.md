@@ -1,111 +1,205 @@
 # Go-live checklist (M10-T10)
 
 From "built and tested" to "the shop runs on it". Every box is ticked by a person, with the
-date. Going live is a set of human gates: the shop (H-PROD), online card payments (H-PAY) and
-spending (H-SPEND) are the owner's decisions; nothing here happens by itself.
-Run it top to bottom; the pilot (section 6) starts only when sections 1 to 5 are done.
+date. Checked against the code on 2026-11-10.
 
-## 1. Owner answers that go-live needs (docs/OPEN_QUESTIONS.md)
+Each step is marked:
+
+- **ready**: the software for it is built; a person only has to do it and tick it.
+- **needs the shop**: it can only be done at the shop, on the shop's own PCs and hardware.
+- **waits for Q-xx**: an owner answer in docs/OPEN_QUESTIONS.md is needed first.
+- **not built yet**: the software is missing; the task named is where it gets built.
+
+**Only the owner** does these, nothing here does them by itself: live keys and real money,
+the install at the shop, spending (hosting, a domain, a backup service), importing real
+customer data, and deleting real customer data.
+
+Run it top to bottom. The pilot (section 9) starts only when sections 1 to 8 are done.
+
+## 1. Owner answers that go-live needs
 
 Without these the POS runs on placeholders that must never reach a customer.
 
-- [ ] **Q-27** store hours (orders for later, the AI phone agent and closing use them)
-- [ ] **Q-06** delivery fees, zones and minimum; **Q-17** any service fee or surcharge
+- [ ] **Q-27** store hours (orders for later, the AI phone agent and the website use them).
+      *waits for Q-27*
+- [ ] **Q-06** delivery fees, zones and minimum; **Q-17** any service fee or surcharge.
+      *waits for Q-06, Q-17*
 - [ ] **Q-26, Q-28, Q-29, Q-51** the last menu prices and builds (heart pizza, slice, pan
-      specialties, sandwich sauce, beer and wine)
-- [ ] **Q-08** the hardware list (terminals, printers with exact models, cash drawers, readers)
-      and **Q-16** which kitchen station gets what (the printer file, hub-install.md)
-- [ ] **Q-40** whether the register gets a starting float and a counted close; **Q-10** tips
-- [ ] **Q-57** Echelon's online payment documents and test account; **Q-58** where the online
-      ordering site runs, its address and its monthly cost
-- [ ] **Q-19** where the nightly off-site backup goes (and its budget)
-- [ ] **Q-11** what SelbySoft can export (customers and addresses to bring over)
-- [ ] **Q-23** who reviews payment changes before online card payments go live
-- Can wait until after go-live: Q-44 shift planning, Q-24 gift cards.
+      specialties, sandwich extras, beer and wine). *waits for these*
+- [ ] **Q-08** the hardware list (terminals, printers with exact models, cash drawers) and
+      **Q-16** which kitchen station gets what. *waits for Q-08, Q-16*
+- [ ] **Q-40** whether the register gets a starting float and a counted close; **Q-10** tips.
+      Until then the daily close shows the cash recorded, not a count. *waits for Q-40, Q-10*
+- [ ] **Q-07** which actions need a manager's PIN (the defaults are in use). *waits for Q-07*
+- [ ] **Q-19** where the nightly off-site backup goes, and its budget. *waits for Q-19*
+- [ ] **Q-11** what SelbySoft can export (customers and addresses). *waits for Q-11*
+- [ ] **Q-57** Echelon's online payment documents and test account (only needed for card
+      payment online; pay at pickup works without it). *waits for Q-57*
+- [ ] **Q-23** who reviews payment code before online card payment goes live. *waits for Q-23*
+- Can wait until after go-live: Q-44 schedule details (defaults in use), Q-61 online coupon
+  codes, Q-63 loyalty rules (loyalty is off).
 
 ## 2. The hub (docs/runbooks/hub-install.md)
 
-- [ ] Hub PC set up: Windows updated, BitLocker on, the shop network set to Private
-- [ ] Node.js 22.9+, pnpm, PostgreSQL (Windows service), the database and its user, `.env`
-- [ ] `scripts\hub\install.ps1` dry run clean, then `-Apply`; the root fingerprint written down
-- [ ] `pnpm hub:setup location`, `owner` (the owner types their PIN), `printers --file`
-- [ ] PC restarted once: `https://localhost/v1/health` answers; tasks CassidysPOS Hub and
-      Printing running; the monitor's test alert reaches the owner's phone
-      (`pnpm hub:monitor -- --test-alert`, monitoring.md)
-- [ ] Backups: `pnpm db:backup-status` fresh an hour later; one restore drill passed
-      (`pnpm db:restore-drill`); the off-site copy once Q-19 is answered
-- [ ] Spare plan: where the spare PC is and that the disaster-recovery runbook was read
+- [ ] Hub PC set up: Windows updated, BitLocker on, the shop network set to Private.
+      *needs the shop*
+- [ ] Node.js 22.9+, pnpm, PostgreSQL (Windows service), the database and its user, `.env`.
+      *needs the shop*
+- [ ] `scripts\hub\install.ps1` dry run clean, then `-Apply`; the root fingerprint written
+      down. *needs the shop*
+- [ ] `pnpm hub:setup location`, `pnpm hub:setup owner` (the owner types their own PIN),
+      `pnpm hub:setup printers --file <printers.json>`. *needs the shop; printers wait for Q-08*
+- [ ] PC restarted once: `https://localhost/v1/health` answers; the tasks **CassidysPOS Hub**
+      and **CassidysPOS Printing** are running; `pnpm hub:monitor -- --test-alert` reaches the
+      owner's phone (monitoring.md). *needs the shop*
+- [ ] Spare plan: where the spare PC is, and the disaster-recovery runbook read. *needs the shop*
 
-## 3. Terminals, kitchen screens, printers, readers
+## 3. Backups and the restore drill (docs/runbooks/backup-restore.md)
+
+- [ ] `pnpm db:backup-status` shows a fresh backup an hour after the install. *needs the shop*
+- [ ] One restore drill passed: `pnpm db:restore-drill`, with the time it took written down.
+      *needs the shop*
+- [ ] The off-site copy (`pnpm db:offsite`) to the place the owner chose. *waits for Q-19*
+- [ ] The ordering website's own database is backed up by its host, or the owner accepts that
+      it is rebuilt from the hub (it holds only the menu and orders not yet taken, ADR-0015).
+      *waits for Q-58*
+
+## 4. Terminals, kitchen screens, printers and the register
 
 - [ ] Each Windows terminal: `trust-hub.ps1 -Thumbprint <fingerprint> -Apply`, then
-      `https://<hub>/pos/` opens with no certificate warning, then paired (`pnpm hub:pair`)
-- [ ] Kitchen screens at `https://<hub>/kds/`; driver phones at `/driver/` (root installed)
-- [ ] Each printer: a test print from the Print manager; a real order prints on the right
-      station; pull the network cable once and see the alert and the recovery
-- [ ] The Echelon terminals stay where they are, on their own network connection (the POS
-      does not talk to them)
-- [ ] The cash drawer: on the bench, the drawer opens from the shop's exact printer model (the
-      Star command is confirmed on that model, Q-08); at the register's terminal a manager set
-      **Cash drawer is on this printer**; **No sale** opens it; a Cash payment opens it; a
-      terminal that is not at the register shows no **No sale** button
+      `https://<hub>/pos/` opens with no certificate warning, then paired (`pnpm hub:pair`).
+      *needs the shop*
+- [ ] Kitchen screens at `https://<hub>/kds/`; driver phones at `https://<hub>/driver/`;
+      the back office at `https://<hub>/admin/`. *needs the shop*
+- [ ] Each printer: a test print from the **Print manager**; a real order prints on the right
+      station; pull the network cable once and see the alert and the recovery.
+      *waits for Q-08, needs the shop*
+- [ ] The register: on the shop's exact printer model the drawer opens (Q-08). At the
+      register's terminal a manager opens **Print manager** and presses **Set as this
+      terminal's cash drawer** on that printer. Then **No sale** on the start screen opens it,
+      and recording **Cash** or **Credit** opens it. A terminal with no drawer set shows no
+      **No sale** button. *waits for Q-08, needs the shop*
 
-## 4. The data
+## 5. People and data
 
-- [ ] The menu: every price checked by the owner against the printed menu (golden fixtures
-      say which are owner-verified); 86 a few items and bring them back
+- [ ] The menu: every price checked by the owner against the printed menu in the back office
+      (**Editor**, **Changes**, then **Publish version N**). 86 an item (in **Items & sizes**,
+      switch it to "Out of stock (86'd today)"), publish, and bring it back. *waits for section 1*
 - [ ] Twenty real orders from SP-1 tickets entered on the new POS: same totals, same tax,
-      kitchen tickets the cooks read without asking (the owner signs off)
-- [ ] Staff: every employee added in the app with their own PIN and role; managers' rights
-      checked (Q-07)
-- [ ] Customers: SelbySoft's export brought in if Q-11 allows (phones and addresses), checked
-      on ten known customers
-- [ ] Privacy: `PRIVACY_REGISTER_FILE` set; a test customer exported and erased (PRIVACY.md)
+      kitchen tickets the cooks read without asking. The owner signs off. *needs the shop*
+- [ ] Staff: every employee with their own PIN and role (Cashier, Cook, Driver, Manager,
+      Owner). *not built yet*: there is no back-office screen to add staff; the hub has the
+      route (`POST /v1/staff`). Until a screen exists, adding staff needs the developer.
+- [ ] Customers from SelbySoft brought in, checked on ten known customers. Importing real
+      customer data is the owner's step. *waits for Q-11; import M5-T11 not built yet*
+- [ ] Privacy: `PRIVACY_REGISTER_FILE` set on the hub; a test customer found, downloaded and
+      erased in the back office **Customers** tab (PRIVACY.md). Erasing a real customer is
+      the owner's or a manager's decision, on request only. *ready*
 
-## 5. Payments (ADR-0014: Echelon stays)
+## 6. Money at the counter and on the road (ADR-0014: Echelon stays)
 
-**In the shop the POS charges no cards.** Cards go on the shop's own Echelon terminals, as
-today; the POS records Cash or Credit. Nothing to switch on. (The Stripe reader integration is
-in the code and stays off: `CARD_PAYMENTS=off`, the default.)
+**The POS charges no cards.** Cards are charged on the shop's own Echelon terminals, as
+today. The POS records how an order was paid: **Cash** or **Credit**. It never sees a card
+number. (The old Stripe reader code is in the program and switched off: `CARD_PAYMENTS=off`,
+the default. Nothing to switch on.)
 
-- [ ] `CARD_PAYMENTS` is `off` on the hub (the header shows no Reader light)
-- [ ] Every cashier has rung one test order as **Cash** and one as **Credit**, and a manager has
-      seen both totals on the daily close
-- [ ] One closing where the **Credit** total on the POS was compared with the Echelon terminals'
-      batch report, and any difference explained
-- [ ] A driver settlement printed with cash owed and the credit card total
+- [ ] `CARD_PAYMENTS` is `off` on the hub: the header shows lights for Hub, Internet and
+      Printer, and no Reader light. *ready*
+- [ ] Every cashier has rung one test order as **Cash** and one as **Credit**. *ready*
+- [ ] A wrong button fixed once: order → **Payment** → **Undo this payment** → **Wrong
+      button** → **Yes, undo it**, then **Pay** the right way. *ready*
+- [ ] A refund recorded once on a completed order: **Orders** → **Done** → the order →
+      **Payment** → **Record a refund**. The money itself goes back from the register or on
+      the Echelon terminal. *ready*
+- [ ] A driver shift run once: **Driver shifts** → **Clock in** with a starting bank →
+      **Dispatch** → a run → **Cash collection and settlement**: the screen shows the cash to
+      hand in and, apart from it, the credit card orders the driver does not owe. *ready*
+      (There is no printed settlement slip yet; the totals are on screen.)
 
-**Online orders** (M8) are the one place the system takes a card, through Echelon's gateway on
-its own payment page (H-PAY: the owner's decision, separately). In this order:
+## 7. Closing the day and the card terminals' batch
 
-- [ ] The hosting and the address approved and paid for by the owner (Q-58, H-SPEND)
-- [ ] Echelon's online gateway account for the shop, with its test mode used for every check
-      before the switch (Q-57)
-- [ ] Echelon's PCI self-assessment for an online merchant done with the accountant
-- [ ] The live gateway credentials stored only on the hosted service, never in chat, email or
-      the repository; changes to payment code reviewed by the person named in Q-23
-- [ ] One $1.00 online order with the owner's own card, then refunded; both seen in Echelon's
-      portal and on the POS
-- [ ] **Going back** if anything is wrong: online ordering paused from the admin; the site says
-      "call us" and the shop takes phone orders
+- [ ] One full close in the back office **Daily close** tab: pick the business date, compare
+      **Cash**, **Credit** and **Online**, finish what "Before closing" lists, press **Close
+      day**, tick "I reviewed the totals and unfinished work.", then **Confirm and close day**.
+      A closed day cannot be reopened. *ready*
+- [ ] One evening's batch report from each Echelon terminal typed into the **Card
+      settlement** tab (**Open** (the date), **Save batches**), and every difference it lists
+      explained. Typing the totals works now. Importing the real Echelon file waits for a sample
+      report (*waits for Q-63*); the file import accepts only the test format today.
+- [ ] The bank deposit and the fees added once they are known (fees are never guessed).
+      *waits for Q-63*
 
-## 6. Pilot and cutover (M11)
+## 8. Orders that do not come from the counter
 
-- [ ] Shadow shifts: slow shifts entered on both SP-1 and the new POS; daily totals compared
-- [ ] Speed: the same ten orders on SP-1 and the new POS, timed (owner's priority)
-- [ ] Training: the quick cards and the runbooks read by every shift lead
+**Web orders (ADR-0015).** A hosted ordering service is the only part on the internet. The hub
+calls out to it; nothing calls in. Today customers can order for **pickup and pay at
+pickup**. Delivery online is being built (M8-T06). Card payment online is not built (M8-T05,
+waits for Q-57).
+
+- [ ] The ordering service and the website deployed on the owner's Replit account (always-on),
+      with the hub key and status secret as Replit Secrets
+      (docs/runbooks/online-ordering-deploy.md). This is the owner's spending.
+      *waits for Q-58*
+- [ ] On the hub: `ONLINE_ORDERING_URL` (https) and `ONLINE_ORDERING_KEY` set together, hub
+      restarted. *waits for Q-58*
+- [ ] A test order placed on the website shows on the POS start screen as "1 web order is
+      waiting to be accepted"; **Open web orders**, open it, **Send to kitchen**; the website
+      then shows it accepted with its number. *ready on this PC; needs the live site*
+- [ ] A web order nobody answers: after 10 minutes untouched (20 at most) the hub hands it
+      back and the website tells the customer to call. Seen once in the pilot. *ready*
+- [ ] **Pause website orders** (start screen, or **Orders** → **Web orders**) and **Resume
+      website orders** tried once. *ready*
+- [ ] Hub silent: stop the hub; within about a minute the website says "We cannot reach the
+      shop right now, so we are not taking online orders." Start it again and the website
+      takes orders. *ready*
+- [ ] **Card payment online** (only if the owner wants it): Echelon's hosted payment page in
+      test mode first; Echelon's PCI self-assessment with the accountant; live credentials
+      stored only on the hosted service, never in chat, email or the repository; payment code
+      reviewed by the person named in Q-23; one $1.00 order with the owner's own card, then
+      refunded. *not built yet (M8-T05); waits for Q-57, Q-23*
+
+**AI phone orders.** The phone agent lives in its own project and sends orders to the hub.
+They never go to the kitchen by themselves: staff check and send each one.
+
+- [ ] An integration key made for the agent with `pnpm hub:key create`, stored only where the
+      agent runs. *needs the shop; waits for Q-12*
+- [ ] A test call: the POS shows "1 AI phone order is waiting for a check"; **Open AI orders**,
+      open it, check it, **Send to kitchen**. *waits for Q-12*
+- [ ] The owner decides whether call transcripts are kept. They are off by default; only the
+      owner can switch them on (back office **AI calls** tab), and callers must be told first.
+      *waits for Q-63*
+- [ ] Q-41 (never without a staff tap, the default), Q-42 (pause phone orders), Q-46 (limits).
+      *waits for Q-41, Q-42, Q-46*
+
+**Shift planning.** The back office **Schedule** tab plans the week and publishes it.
+
+- [ ] Next week's shifts entered and **Publish week** pressed. *ready*
+- [ ] Staff see their own shifts on the POS. *not built yet (POS My shifts, wave 2)*
+
+## 9. Pilot and cutover (M11)
+
+- [ ] Shadow shifts: slow shifts entered on both SP-1 and the new POS; daily totals compared.
+      *needs the shop*
+- [ ] Speed: the same ten orders on SP-1 and the new POS, timed (the owner's priority).
+      *needs the shop*
+- [ ] Training: the quick cards (docs/training/quick-cards.md) read by every employee, the
+      manager guide (docs/runbooks/manager-guide.md) and the runbooks by every shift lead.
+      *ready*
 - [ ] Pilot window agreed (for example weekday lunch, pickup only); SP-1 stays ready to take
-      over within minutes (its terminal on, staff know how)
+      over within minutes. *needs the shop*
 - [ ] **Rollback rule** written down before the pilot: go back to SP-1 when orders cannot be
-      taken or printed for 5 minutes, totals disagree, or a payment problem has no runbook answer
-- [ ] Cutover date; SP-1 data frozen and exported; daily reconciliation for four weeks
+      taken or printed for 5 minutes, or totals disagree. Going back for web orders: **Pause
+      website orders**; the website tells customers to call. *ready*
+- [ ] Cutover date; SP-1 data frozen and exported; daily comparison for four weeks.
+      *needs the shop*
 
-## 7. The first day
+## 10. The first day
 
-- [ ] Before opening: health light green on every terminal, a test print on every station,
-      the Internet light green, backups fresh
-- [ ] Someone who knows the runbooks on site the whole first shift
-- [ ] After closing: end-of-day.md; totals compared with SP-1's way of counting; problems noted
-      for the next morning
+- [ ] Before opening: Hub light green on every terminal, a test print on every station, the
+      Internet light green, `pnpm db:backup-status` fresh, the website taking orders (or
+      paused on purpose). *needs the shop*
+- [ ] Someone who knows the runbooks on site the whole first shift. *needs the shop*
+- [ ] After closing: end-of-day.md, the **Daily close**, the terminals' batch typed into
+      **Card settlement**; problems noted for the next morning. *needs the shop*
 
-Owner review: ____________________ (date) — M10-T10 is done when the owner has read this list.
+Owner review: ____________________ (date). M10-T10 is done when the owner has read this list.
