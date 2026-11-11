@@ -175,7 +175,7 @@ Daily loop:
 
 Every order and menu route needs a signed-in employee on a paired device.
 
-1. `pnpm db:seed` creates dev staff on the dev database only (owner PIN `1234`, cashier PIN `2345`; set `SEED_OWNER_PIN` to choose another) and prints a six-digit pairing code valid for 10 minutes. `pnpm hub:pair` prints a fresh one any time.
+1. `pnpm db:seed` creates dev staff on the dev database only (owner PIN `1234`, cashier PIN `2345`, manager PIN `3456`, which an older dev database also gets on its next seed; set `SEED_OWNER_PIN` to choose another) and prints a six-digit pairing code valid for 10 minutes. `pnpm hub:pair` prints a fresh one any time.
 2. Pair the terminal: `POST /v1/devices/register` with `{ "pairingCode": "123456", "name": "Counter 1" }`. Keep the returned `deviceToken`; send it as `X-Device-Token` on every request from that device.
 3. Sign in: `POST /v1/auth/pin` with `{ "pin": "1234" }` and the device header. Send the returned token as `Authorization: Bearer …`. Sessions end after `SESSION_IDLE_SECONDS` (default 120) without a request, or `SESSION_MAX_SECONDS` after login.
 4. Five wrong PINs lock the device for `PIN_LOCKOUT_SECONDS` (default 300); the lock is written to `audit_logs`.

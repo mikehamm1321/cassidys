@@ -253,7 +253,8 @@ async function main(): Promise<number> {
             `${String(result.callerIdDeleted)} caller-ID entries deleted, ` +
             `${String(result.aiCallersCleared)} AI callers cleared, ` +
             `${String(result.geocodesDeleted)} stale map lookups and ` +
-            `${String(result.retryAnswersDeleted)} expired retry answers deleted\n`,
+            `${String(result.retryAnswersDeleted)} expired retry answers deleted, ` +
+            `${String(result.planningNotesCleared)} old shift-plan notes cleared\n`,
         );
         return 0;
       }

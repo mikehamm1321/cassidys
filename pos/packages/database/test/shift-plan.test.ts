@@ -125,8 +125,18 @@ describe.skipIf(!base)('shift plan store (M9-T09a)', () => {
     // Someone inactive with a shift this week is listed, so the shift shows.
     expect(week.employees.map((e) => e.displayName)).toContain('Cal');
     expect(await store.edits(location, 'AVAILABILITY', ben)).toEqual([
-      expect.objectContaining({ action: 'SET', editedBy: manager, before: [], after: set }),
+      // The log is kept for good, so it records that there was a note, never its words
+      // (a deliberate change, 2026-11-11: this used to expect the note text).
+      expect.objectContaining({
+        action: 'SET',
+        editedBy: manager,
+        before: [],
+        after: set.map((u) => ({ ...u, note: '[note]' })),
+      }),
     ]);
+    expect(JSON.stringify(await store.edits(location, 'AVAILABILITY', ben))).not.toContain(
+      'School',
+    );
     await store.deleteShift({
       locationId: location,
       shiftId: cal.id,

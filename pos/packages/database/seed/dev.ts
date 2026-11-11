@@ -66,11 +66,14 @@ async function main(): Promise<number> {
     // Dev staff (PINs are placeholders for the dev database only) and a pairing code.
     const staff = new StaffStore(db);
     const now = systemClock.now();
-    if ((await staff.listEmployees(location.id)).length === 0) {
+    const existing = await staff.listEmployees(location.id);
+    const manager = ['Manager (dev)', 'MANAGER', '3456'] as const;
+    if (existing.length === 0) {
       const ownerPin = process.env['SEED_OWNER_PIN'] ?? '1234';
       for (const [displayName, roleId, pin] of [
         ['Owner (dev)', 'OWNER', ownerPin],
         ['Cashier (dev)', 'CASHIER', '2345'],
+        manager,
       ] as const) {
         await staff.createEmployee({
           id: systemIdGen.next(),
@@ -81,7 +84,20 @@ async function main(): Promise<number> {
           now,
         });
       }
-      process.stdout.write(`created dev staff: owner PIN ${ownerPin}, cashier PIN 2345\n`);
+      process.stdout.write(
+        `created dev staff: owner PIN ${ownerPin}, cashier PIN 2345, manager PIN 3456\n`,
+      );
+    } else if (!existing.some((e) => e.displayName === manager[0])) {
+      // A dev database seeded before the manager was added gets it on the next seed, once.
+      await staff.createEmployee({
+        id: systemIdGen.next(),
+        locationId: location.id,
+        displayName: manager[0],
+        roleId: manager[1],
+        pinHash: await hashPin(manager[2]),
+        now,
+      });
+      process.stdout.write('created dev manager: PIN 3456\n');
     }
     const code = newPairingCode();
     const expiresAt = new Date(now.getTime() + 10 * 60_000);

@@ -581,10 +581,32 @@ export class ShiftPlanStore {
         subject_id: entry.subjectId,
         action: entry.action,
         edited_by: entry.editedBy,
-        before: JSON.stringify(entry.before),
-        after: JSON.stringify(entry.after),
+        before: JSON.stringify(withoutNoteText(entry.before)),
+        after: JSON.stringify(withoutNoteText(entry.after)),
         created_at: entry.now,
       })
       .execute();
   }
+}
+
+/** Stands in the change log where a note was: that there was one, never what it said. */
+export const NOTE_WITHHELD = '[note]';
+
+/**
+ * The change log is append-only and kept for good, and a note is free text (a time-off note
+ * may give a health reason) that the retention sweep clears from the plan itself. So the log
+ * records that a note was there, not its words.
+ */
+function withoutNoteText(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNoteText);
+  if (value === null || typeof value !== 'object') return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, inner] of Object.entries(value))
+    out[key] =
+      key === 'note'
+        ? typeof inner === 'string' && inner !== ''
+          ? NOTE_WITHHELD
+          : null
+        : withoutNoteText(inner);
+  return out;
 }

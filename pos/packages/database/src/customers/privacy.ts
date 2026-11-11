@@ -702,6 +702,38 @@ export interface PrivacySweepResult {
   retryAnswersDeleted: number;
   /** M8-T07: order-text queue rows older than `messageRetentionDays`. */
   customerMessagesDeleted: number;
+  /** Shift-plan and time-off notes cleared `planningNoteRetentionDays` after they ended. */
+  planningNotesCleared: number;
+}
+
+/** Staff planning notes are kept this long after the shift or time off ended. */
+export const PLANNING_NOTE_RETENTION_DAYS = 90;
+
+/**
+ * Clears the free-text note of planned shifts and dated time off that ended before `before`.
+ * A time-off note may hold a health reason; the rows stay as the schedule's history. Ends are
+ * the shop's local wall clock: a shift whose end is at or before its start ends the next day,
+ * all-day time off ends at the next midnight. Weekly unavailability never ends, so it keeps
+ * its note. (The plan's change log, `shift_plan_edits`, is append-only and not touched here.)
+ */
+async function sweepPlanningNotes(db: Db, before: Date): Promise<number> {
+  const shifts = await sql`
+    UPDATE planned_shifts s SET note = NULL
+    FROM locations l
+    WHERE l.id = s.location_id AND s.note IS NOT NULL
+      AND ((s.work_date + s.end_time::time)
+        + CASE WHEN s.end_time <= s.start_time THEN interval '1 day' ELSE interval '0' END)
+        AT TIME ZONE l.timezone < ${before}`.execute(db);
+  const off = await sql`
+    UPDATE employee_unavailability u SET note = NULL
+    FROM locations l
+    WHERE l.id = u.location_id AND u.note IS NOT NULL AND u.on_date IS NOT NULL
+      AND (CASE
+        WHEN u.end_time IS NULL THEN u.on_date + interval '1 day'
+        WHEN u.end_time <= u.start_time THEN u.on_date + u.end_time::time + interval '1 day'
+        ELSE u.on_date + u.end_time::time
+      END) AT TIME ZONE l.timezone < ${before}`.execute(db);
+  return Number(shifts.numAffectedRows ?? 0n) + Number(off.numAffectedRows ?? 0n);
 }
 
 const inTransaction = <T>(db: Db, run: (trx: Db) => Promise<T>): Promise<T> =>
@@ -774,18 +806,27 @@ async function sweepCallers(trx: Db, before: Date): Promise<number> {
  * records only: the caller-ID log and, after `callerRetentionDays`, the AI or web caller's
  * name, number and address together with what they typed into a closed order (`sweepCallers`),
  * stale map lookups for addresses no customer has any more, safe-retry answers once expired,
- * order-text queue rows after `messageRetentionDays` (30). Never an order's lines, money or
- * status, nor a payment. Safe to run often and from two hubs at once.
+ * order-text queue rows after `messageRetentionDays` (30), and staff shift-plan and time-off
+ * notes after `planningNoteRetentionDays` (90, `sweepPlanningNotes`). Never an order's lines,
+ * money or status, nor a payment. Safe to run often and from two hubs at once.
  */
 export async function privacySweep(
   db: Db,
-  options: { now: Date; callerRetentionDays: number; messageRetentionDays?: number },
+  options: {
+    now: Date;
+    callerRetentionDays: number;
+    messageRetentionDays?: number;
+    planningNoteRetentionDays?: number;
+  },
 ): Promise<PrivacySweepResult> {
   const days = options.callerRetentionDays;
   if (!Number.isInteger(days) || days < 1) throw new Error('callerRetentionDays must be ≥ 1');
   const messageDays = options.messageRetentionDays ?? CUSTOMER_MESSAGE_RETENTION_DAYS;
   if (!Number.isInteger(messageDays) || messageDays < 1)
     throw new Error('messageRetentionDays must be ≥ 1');
+  const planningDays = options.planningNoteRetentionDays ?? PLANNING_NOTE_RETENTION_DAYS;
+  if (!Number.isInteger(planningDays) || planningDays < 1)
+    throw new Error('planningNoteRetentionDays must be ≥ 1');
   const before = new Date(options.now.getTime() - days * 86_400_000);
   const calls = await db
     .deleteFrom('incoming_calls')
@@ -828,5 +869,9 @@ export async function privacySweep(
     geocodesDeleted,
     retryAnswersDeleted: Number(retries.numDeletedRows),
     customerMessagesDeleted: await sweepCustomerMessages(db, options.now, messageDays),
+    planningNotesCleared: await sweepPlanningNotes(
+      db,
+      new Date(options.now.getTime() - planningDays * 86_400_000),
+    ),
   };
 }

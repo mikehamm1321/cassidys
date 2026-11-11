@@ -132,7 +132,7 @@ and settlement now work through3769498; actual card-provider work remains M6, AI
 | Database | `pnpm db:migrate` (run after every pull that adds a migration; the hub warns at boot but never applies), `pnpm db:seed` (dev staff + real menu + a pairing code), `pnpm db:status`, `pnpm db:reset` (dev only) |
 | Pairing code on demand | `pnpm hub:pair` |
 | Dev servers | `.claude/launch.json`: `api` (4000), `pos` (5173), `admin` (5174), `ui-gallery` (5175). Or `pnpm --filter @cassidys/app-api dev`, `pnpm --filter @cassidys/app-pos dev` |
-| Dev PINs (dev database only) | owner 1234, cashier 2345 — placeholders, never production |
+| Dev PINs (dev database only) | owner 1234, cashier 2345, manager 3456 — placeholders, never production |
 | Edit scripts | long multi-file edits as `.mjs` files run with node (shell heredocs with backticks break in Git Bash); run prettier before exact-string edits |
 
 Live-check gotchas: the staff session locks after 120 s idle (act in batches); the dev

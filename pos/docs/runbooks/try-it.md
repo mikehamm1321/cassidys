@@ -25,7 +25,7 @@ Check it: open http://localhost:4000/v1/health (expect `"status":"ok"`).
 | Driver | `pnpm --filter @cassidys/app-driver dev` | http://localhost:5177 |
 
 The first time, the POS asks to be paired: run `pnpm hub:pair` and type the six-digit
-code. Dev sign-in PINs: owner `1234`, cashier `2345`.
+code. Dev sign-in PINs: owner `1234`, cashier `2345`, manager `3456`.
 
 ## 3. Things to try
 

@@ -487,10 +487,36 @@ function ItemSheet({
   const refusal = quote?.ok === false ? (quote.errors[0]?.message ?? null) : error;
   const included = includedOf(menu, item);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  // Focus goes to Close once, when the sheet opens (not again on every redraw).
   useEffect(() => {
     closeRef.current?.focus();
+  }, []);
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      // Tab stays inside the sheet: the menu behind it is not reachable while it is open.
+      const sheet = sheetRef.current;
+      if (sheet === null) return;
+      const stops = Array.from(
+        sheet.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href]'),
+      ).filter((el) => !el.hasAttribute('disabled'));
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      if (first === undefined || last === undefined) return;
+      const at = document.activeElement;
+      const inside = at instanceof HTMLElement && sheet.contains(at);
+      if (event.shiftKey && (!inside || at === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || at === last)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -500,7 +526,13 @@ function ItemSheet({
 
   return (
     <div className="shop-sheet-back">
-      <div className="shop-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div
+        ref={sheetRef}
+        className="shop-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sheet-title"
+      >
         <header className="shop-sheet-top">
           <h2 id="sheet-title">{item.name}</h2>
           <button ref={closeRef} type="button" className="shop-btn" onClick={onClose}>

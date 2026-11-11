@@ -151,3 +151,13 @@ order"; any other note on such an order goes), every item note goes, and stored 
 are cleared. An order still open (in progress, unpaid or disputed, as erasure counts it) is
 left with its caller's details until a later run finds it closed: clearing the details first
 would leave the typed text where neither erasure nor the sweep could find it again.
+
+Staff planning notes (staff data, not customer data, so not part of customer export or
+erasure): the free-text note on a planned shift (`planned_shifts.note`) and on a time-off
+entry (`employee_unavailability.note`, which may hold a health reason) is cleared 90 days
+after the shift or the time off ended, in the shop's local time (`planningNoteRetentionDays`).
+The rows stay as the schedule's history; weekly unavailability never ends, so it keeps its
+note. The plan's change log (`shift_plan_edits`, append-only) still holds a copy of each note
+in its before and after records; the sweep does not touch it.
+
+**Shift plan change log.** `shift_plan_edits` is append-only and kept for good. It records who changed which shift or time off and when, and that a note was there (`[note]`), never the note's words.

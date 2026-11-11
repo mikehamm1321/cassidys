@@ -204,6 +204,25 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     });
   });
 
+  it('Tab stays inside an open item sheet, both ways round', async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /Bottled Soda/ }));
+    const close = within(sheet()).getByRole('button', { name: 'Close' });
+    expect(document.activeElement).toBe(close);
+    // Back from the first stop goes to the last one in the sheet, not to the menu behind.
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    const back = document.activeElement;
+    expect(back).not.toBe(close);
+    expect(back instanceof HTMLElement && sheet().contains(back)).toBe(true);
+    // And forward from the last stop returns to the first.
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    // Focus that got out (a click behind) is brought back in.
+    screen.getByRole<HTMLButtonElement>('button', { name: /Combination/ }).focus();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(sheet().contains(document.activeElement)).toBe(true);
+  });
+
   it('choosing another item behind an open sheet starts that item fresh', async () => {
     render(<App />);
     // A keyboard reaches the menu behind the sheet: the pizza's size must not follow.
