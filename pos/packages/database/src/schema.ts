@@ -1042,4 +1042,22 @@ export interface Database {
     after: JsonColumn;
     created_at: Timestamp;
   };
+  /** M6-T13: processor batch totals entered per business day; append-only revisions. */
+  card_settlements: {
+    id: string;
+    location_id: string;
+    business_date: string;
+    revision: number;
+    source: 'MANUAL' | 'synthetic-batch-v1';
+    file_digest: string | null;
+    batches: JsonColumn;
+    reason: string | null;
+    employee_id: string;
+    device_id: string;
+    employee_name: string;
+    entered_at: Timestamp;
+    command_key: string;
+    command_hash: string;
+    created_txid: Generated<string>;
+  };
 }

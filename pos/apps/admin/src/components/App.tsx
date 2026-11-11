@@ -13,6 +13,7 @@ import { TimeClockTab } from './TimeClockTab';
 import { PayRatesTab } from './PayRatesTab';
 import { CustomersTab } from './CustomersTab';
 import { ShiftPlanTab } from './ShiftPlanTab';
+import { SettlementTab } from './SettlementTab';
 
 type Tab =
   | 'editor'
@@ -23,7 +24,8 @@ type Tab =
   | 'time-clock'
   | 'pay-rates'
   | 'customers'
-  | 'schedule';
+  | 'schedule'
+  | 'settlement';
 
 const MENU_TABS: { id: Tab; label: string }[] = [
   { id: 'editor', label: 'Editor' },
@@ -44,6 +46,7 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
       ? [{ id: 'customers' as const, label: 'Customers' }]
       : []),
     ...(can('TIME_MANAGE') ? [{ id: 'schedule' as const, label: 'Schedule' }] : []),
+    ...(can('REPORTS_VIEW') ? [{ id: 'settlement' as const, label: 'Card settlement' }] : []),
   ];
 }
 
@@ -245,6 +248,9 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
         {tab === 'pay-rates' && <PayRatesTab />}
         {tab === 'customers' && <CustomersTab />}
         {tab === 'schedule' && <ShiftPlanTab />}
+        {tab === 'settlement' && (
+          <SettlementTab canEnter={principal.permissions.includes('DAY_CLOSE')} />
+        )}
       </main>
     </div>
   );

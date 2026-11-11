@@ -24,3 +24,4 @@ export * from './reports/daily-close';
 export * from './monitoring/alerts';
 export * from './delivery/route-suggest';
 export * from './labor/shift-plan';
+export * from './reports/settlement';

@@ -69,6 +69,7 @@ import { readFileSync } from 'node:fs';
 import { appRoutes } from './routes/apps';
 import { routeSuggestionRoutes } from './routes/route-suggestions';
 import { shiftPlanRoutes } from './routes/shift-plan';
+import { settlementRoutes } from './routes/settlements';
 
 export interface AppDeps {
   config: AppConfig;
@@ -615,6 +616,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(staffRoutes, { prefix: '/v1' });
   void app.register(routeSuggestionRoutes, { prefix: '/v1' });
   void app.register(shiftPlanRoutes, { prefix: '/v1' });
+  void app.register(settlementRoutes, { prefix: '/v1' });
   const authService = app.auth;
   void app.register(realtimePlugin, {
     prefix: '/v1',
