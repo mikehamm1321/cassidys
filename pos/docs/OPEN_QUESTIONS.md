@@ -864,3 +864,10 @@ What the lead builds next (Opus tier: personal data), all before anything is sen
 - `docs/security/PRIVACY.md`: Twilio named as a company that receives customers' numbers,
   with its retention;
 - the switch on the Settings tab (`customerMessages.enabled`), owner only.
+
+## Q-66 — The self-ordering kiosk (answered 2026-11-11: postponed)
+
+**Owner: "we don't need the self ordering kiosk, at least not for now, skip that."** M3-T18
+is postponed: no decision record, no build, not part of go-live. It is not removed for good
+(unlike gift cards or catering): if the owner asks for it later it starts with its decision
+record (a new kind of device and order channel that customers, not staff, hold).
