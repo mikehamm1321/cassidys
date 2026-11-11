@@ -223,5 +223,32 @@
     "to": "        action: 'MENU_PUBLISHED',",
     "test": "test/menu-availability.test.ts",
     "pattern": "audits each change"
+  },
+  {
+    "label": "P1 a cashier sees the 86 button",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "          {canSetSoldOut && (",
+    "to": "          {(",
+    "test": "test/sold-out.test.tsx",
+    "pattern": "shows the 86 action only to staff who may use it"
+  },
+  {
+    "label": "P2 the menu is fetched again after a tap that changed nothing",
+    "dir": "apps/pos",
+    "file": "src/order/SoldOutSheet.tsx",
+    "from": "if (res.changed) onChanged?.();",
+    "to": "onChanged?.();",
+    "test": "test/sold-out.test.tsx",
+    "pattern": "onChanged"
+  },
+  {
+    "label": "P3 the sheet keeps its own answer after the menu reloads",
+    "dir": "apps/pos",
+    "file": "src/order/SoldOutSheet.tsx",
+    "from": "const current = answers.menu === menu ? answers.byItem : {};",
+    "to": "const current = answers.byItem;",
+    "test": "test/sold-out.test.tsx",
+    "pattern": "menu"
   }
 ]

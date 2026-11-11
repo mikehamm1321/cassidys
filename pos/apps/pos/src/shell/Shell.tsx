@@ -315,6 +315,19 @@ export function Shell({ outbox }: ShellProps) {
     if (sessionId !== undefined) loadMenu();
   }, [sessionId, loadMenu]);
 
+  // After an item is marked sold out or back: fetch the menu again and swap it in only on
+  // success. On failure the current menu and screen stay (loadMenu would fall back to an
+  // older saved menu and show an error, which is wrong mid-order).
+  const refreshMenu = useCallback(() => {
+    getPublishedMenu().then(
+      (published) => {
+        setMenu(published.document);
+        void storeRef.current?.saveMenu(published.document);
+      },
+      () => undefined,
+    );
+  }, []);
+
   // Replay the outbox (M3-T13) whenever the hub answers a probe and something waits.
   useEffect(() => {
     if (drain === undefined || store === undefined || sessionId === undefined) return;
@@ -782,6 +795,8 @@ export function Shell({ outbox }: ShellProps) {
           }
           canRecordPayment={session?.permissions.includes('PAYMENT_RECORD') === true}
           canRefundPayment={session?.permissions.includes('REFUND') === true}
+          canSetSoldOut={session?.permissions.includes('MENU_PUBLISH') === true}
+          onMenuChanged={refreshMenu}
           cardsOffline={cardsOffline}
           onCallerReviewed={() => {
             setCallerReview(undefined);

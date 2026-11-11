@@ -20,6 +20,7 @@ import { OptionsSheet } from './OptionsSheet';
 import { ItemOptionsPanel } from './ItemOptionsPanel';
 import { approvalChallenge, OverrideSheet, overridable } from './OverrideSheet';
 import { ReasonSheet } from './ReasonSheet';
+import { SoldOutSheet } from './SoldOutSheet';
 import { RefundSheet } from './RefundSheet';
 import { Ticket } from './Ticket';
 import { OrderActions } from './OrderActions';
@@ -77,6 +78,10 @@ export interface OrderEntryScreenProps {
    * card terminal (PAYMENT_RECORD; ADR-0014). Used when the hub itself takes no cards.
    */
   canRecordPayment?: boolean | undefined;
+  /** The signed-in employee holds MENU_PUBLISH: may mark items sold out (M8-T08b, Q-64). */
+  canSetSoldOut?: boolean | undefined;
+  /** An item was marked sold out or back: fetch the menu again. */
+  onMenuChanged?: (() => void) | undefined;
   /** The signed-in employee holds REFUND: may record a refund on a completed order. */
   canRefundPayment?: boolean | undefined;
   /**
@@ -100,6 +105,7 @@ type SheetState =
   | { kind: 'confirm-discard' }
   | { kind: 'cancel' }
   | { kind: 'note' }
+  | { kind: 'sold-out' }
   | { kind: 'customer'; initialCustomerId?: string | undefined; initialPhone?: string | undefined }
   | { kind: 'history' }
   | { kind: 'delivery' }
@@ -210,6 +216,8 @@ export function OrderEntryScreen({
   canPayByCard = false,
   canRecordPayment = false,
   canRefundPayment = false,
+  canSetSoldOut = false,
+  onMenuChanged,
   cardsOffline = false,
   onOrderChanged,
   onSent,
@@ -968,6 +976,16 @@ export function OrderEntryScreen({
                 </Button>
               </div>
             )}
+          {canSetSoldOut && (
+            <Button
+              aria-label="Sold out items (86)"
+              onClick={() => {
+                setSheet({ kind: 'sold-out' });
+              }}
+            >
+              86
+            </Button>
+          )}
           <OrderActions
             className="pos-corner-order"
             busy={busy}
@@ -1282,6 +1300,15 @@ export function OrderEntryScreen({
               return;
             }
             void client.reload(order).then(onOrderChanged, () => undefined);
+          }}
+        />
+      )}
+      {sheet?.kind === 'sold-out' && (
+        <SoldOutSheet
+          menu={menu}
+          onChanged={onMenuChanged}
+          onClose={() => {
+            setSheet(null);
           }}
         />
       )}

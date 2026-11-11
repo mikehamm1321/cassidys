@@ -1511,3 +1511,36 @@ code {
   display: flex;
   justify-content: flex-end;
 }
+
+/* Sold out sheet (M8-T08b): name left, button right; the sheet body scrolls the list. */
+.pos-soldout-list {
+  list-style: none;
+  margin: 0 0 var(--ui-space-md);
+  padding: 0;
+  display: grid;
+  gap: var(--ui-space-sm);
+}
+.pos-soldout-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-md);
+  min-height: 56px;
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+}
+.pos-soldout-row strong {
+  margin-left: var(--ui-space-sm);
+  padding: 2px var(--ui-space-sm);
+  border: 2px solid currentColor;
+  border-radius: var(--ui-radius);
+  text-transform: uppercase;
+}
+.pos-sheet-note {
+  margin: 0 0 var(--ui-space-md);
+  padding: var(--ui-space-sm);
+  border: 2px solid currentColor;
+  border-radius: var(--ui-radius);
+  font-weight: 600;
+}
