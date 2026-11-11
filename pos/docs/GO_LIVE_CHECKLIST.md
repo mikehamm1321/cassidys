@@ -191,14 +191,13 @@ possible or a later time. Card payment online is not built (M8-T05, waits for Q-
 - [ ] Hub silent: stop the hub; within about a minute the website says "We cannot reach the
       shop right now, so we are not taking online orders." Start it again and the website
       takes orders. *ready*
-- [ ] **Order texts** ("Text me when the shop answers"): built and off. The provider is
-      Twilio (Q-65). Nothing is sent until the owner has created the Twilio account in the
-      shop's name with a payment method, registered the shop for US business texting (takes
-      days to a few weeks; start first), bought one local number and placed the account id,
-      an API key and the number on the hub in its own secrets file (never in the repository
-      or a chat); and the lead has built the Twilio connection and the switch on **Settings**.
-      Then one test text to the owner's own phone. Customers' numbers go to Twilio, so
-      PRIVACY.md must name it first. *waits for the owner's Twilio account and registration*
+- [ ] **Order texts** ("Text me when the shop answers"): the Twilio connection is built and
+      off (Q-65). Follow `docs/runbooks/order-texts-setup.md`: the owner opens the Twilio
+      account, registers the shop for US business texting (days to weeks; start first), buys
+      a number, puts the `TWILIO_*` settings on the hub's own `.env` (never in the repository
+      or a chat) and switches order texts on. Then one test text to the owner's own phone.
+      Customers' numbers go to Twilio: `docs/security/PRIVACY.md` says what. The switch on
+      **Settings** is not built yet. *waits for the owner's Twilio account and registration*
 - [ ] **Card payment online** (only if the owner wants it): Echelon's hosted payment page in
       test mode first; Echelon's PCI self-assessment with the accountant; live credentials
       stored only on the hosted service, never in chat, email or the repository; payment code

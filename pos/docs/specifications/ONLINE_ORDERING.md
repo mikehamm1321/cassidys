@@ -205,9 +205,10 @@ Not built: a one-tap "sold out" button on the POS. Today it is the menu editor's
 
 ## A text when the shop answers (M8-T07b)
 
-Off until the provider is connected (Q-65: Twilio, chosen 2026-11-11; the account, the carrier
-registration and the hub's secrets are the owner's steps, and the Twilio provider is not
-built yet); built and tested against a fake one. Privacy rules:
+Off until the owner finishes the owner's steps. The Twilio provider is built (Q-65, chosen 2026-11-11;
+`apps/api/src/messages/twilio-provider.ts`). The Twilio account, the carrier registration, the
+secrets on the hub and the shop's switch are the owner's steps
+(`docs/runbooks/order-texts-setup.md`). Tested against a stub and a fake provider. Privacy rules:
 `docs/security/PRIVACY.md`, "Order texts".
 
 - **The hub says whether it can text** with every heartbeat (`texts`): the shop's switch
@@ -230,11 +231,14 @@ built yet); built and tested against a fake one. Privacy rules:
   lost on the way back, the hub gives the answer again on the next pass and queues the text
   then; if the hub stops between the answer and the queue, that one text is not sent.
 - **One hub process sends** (lease `customer-messages`, the newest hub wins, as for the pump);
-  a lease it cannot read means it waits. Each text is sent at least once with its row id as
-  the provider's idempotency key, and expires unsent after 15 minutes.
-- **Providers:** `CUSTOMER_MESSAGES_PROVIDER=none` (default) or `fake` (sends nothing anywhere;
-  refused on a production hub). A production hub has no provider in code
-  (`apps/api/src/messages/provider.ts`).
+  a lease it cannot read means it waits. A send is tried again only when the provider
+  plainly says it was busy; a send with no answer is not repeated. The row id goes along as
+  the provider's idempotency key, and a text expires unsent after 15 minutes.
+- **Providers:** `CUSTOMER_MESSAGES_PROVIDER=none` (default), `fake` (sends nothing anywhere;
+  refused on a production hub) or `twilio` (needs `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`,
+  `TWILIO_API_KEY_SECRET` and exactly one of `TWILIO_FROM` and `TWILIO_MESSAGING_SERVICE_SID`;
+  the hub refuses to start without them). A production hub has Twilio or nothing
+  (`apps/api/src/messages/provider.ts`). A send Twilio does not answer is not tried again.
 - **Putting it out:** the ordering service first (it accepts a heartbeat without `texts`), then
   the hub. A hub that cannot text never sends the field, so a hub ahead of its service still
   works; only switching texts on needs both. **Going back** to a hub from before order texts:
@@ -262,6 +266,7 @@ the same key in `ONLINE_ORDERING_KEY`.
 
 ## Left for the next slices
 
-A real provider for order texts (the owner's choice; everything else is wired, M8-T07b), a
-switch for texts on the Settings tab, accounts, card payment (Q-57), the hub pre-filling the customer and address
+A switch for texts on the Settings tab (the provider exists; until the switch is there the
+setting `customerMessages.enabled` is changed by whoever looks after the hub; the Twilio
+account and registration are the owner's steps), accounts, card payment (Q-57), the hub pre-filling the customer and address
 on a web delivery, a one-tap sold-out button on the POS.

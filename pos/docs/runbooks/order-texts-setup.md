@@ -79,7 +79,7 @@ customers to call; set it if it is not there yet.
 Having Twilio set up sends nothing by itself. The shop's own switch must also be on:
 **Settings → Order texts** in the back office, owner only. (That switch is still being
 added; until it is, ask the person who looks after the hub.) Turn it off any time to stop new
-texts (a text already queued in the last minute may still go out; to stop everything at
+texts (a text already queued may still go out within the next 15 minutes; to stop everything at
 once, use `CUSTOMER_MESSAGES_PROVIDER=none` as in step 5).
 
 ## 7. A test order
@@ -99,7 +99,8 @@ If no text arrives, the hub log shows a short code for that message, never the n
 | `TWILIO_SENDER_UNREGISTERED` | Registration (step 2) is not finished | Wait for approval |
 | `TWILIO_UNSUBSCRIBED` | That customer replied STOP | Nothing; it is their choice |
 | `TWILIO_INVALID_NUMBER`, `TWILIO_NOT_MOBILE` | The number cannot get texts | Nothing |
-| `TWILIO_RATE_LIMITED`, `TWILIO_UNAVAILABLE`, `TWILIO_TIMEOUT`, `TWILIO_NETWORK` | Twilio busy or the internet is down | Nothing; the hub tries again |
+| `TWILIO_RATE_LIMITED`, `TWILIO_UNAVAILABLE`, `TWILIO_TIMEOUT` | Twilio answered that it is busy | Nothing; the hub tries again for up to 15 minutes |
+| `TWILIO_TIMEOUT_OUTCOME_UNKNOWN`, `TWILIO_NETWORK_OUTCOME_UNKNOWN` | No answer came back, so nobody knows whether the text went | Nothing; it is not sent again, so the customer never gets it twice. Their order page still shows the answer |
 
 ## Privacy
 

@@ -63,12 +63,13 @@ the hub (`CustomerMessages.enqueue`), whatever the website sent:
   shown only while the shop can send a text. No tick, no row. There is no list to opt in to and
   nothing is ever sent about anything but that order (no marketing, no reminders).
 - **Only while the shop has texts switched on** (`locations.settings.customerMessages.enabled`,
-  off by default) **and a provider is configured.** A production hub has no provider
-  (`messageProviderFor`), so today nothing is queued or sent anywhere. The owner chose
-  Twilio (Q-65, 2026-11-11); it is not connected and its provider is not built. Connecting
-  it sends customers' numbers to that company and costs money (H-SPEND): the owner opens
-  the account and registers the shop, and this document gets a line naming Twilio and its
-  retention before that function changes.
+  off by default) **and a provider is configured.** The owner chose Twilio (Q-65,
+  2026-11-11) and the hub's Twilio provider is built (`apps/api/src/messages/twilio-provider.ts`).
+  But nothing is sent until the owner has done all of this: opened a Twilio account, registered
+  the shop for US business texting, put the Twilio settings in the hub's own `.env`
+  (`CUSTOMER_MESSAGES_PROVIDER=twilio` and the `TWILIO_*` lines), and switched order texts on
+  for the shop. A production hub with no provider setting has none, so it queues and sends
+  nothing. The steps are in `docs/runbooks/order-texts-setup.md`. Texts cost money (H-SPEND).
 - **Only to a US number in +1 form** (the form is checked, not whether it is a mobile; a
   landline simply does not receive it), one text per order and kind, dropped if it could
   not be sent within 15 minutes.
@@ -79,6 +80,44 @@ the hub (`CustomerMessages.enqueue`), whatever the website sent:
   order closed) and only while the hub says it can text; otherwise it drops the tick.
 - The website keeps the tick on the phone only inside a press the shop has not answered yet,
   with the name and number already kept there, and removes it with them.
+
+### What Twilio receives, what the hub keeps
+
+Twilio is a company outside the shop. Once texts are on, it receives, for each text:
+
+- the customer's phone number, and
+- the text itself: plain words, no links, at most 160 characters. It holds the shop's name,
+  the order's number, the amount and what to pay and where (at pickup or to the driver), a
+  time for an order for later, and the shop's phone number in the "could not take your
+  order" text. Never a name, an address or what was ordered
+  (`packages/domain/src/messages/index.ts`).
+
+The hub also sends Twilio the queue row's id, as a repeat guard. Twilio's answer is read only
+for its message id and a numeric error code. Its error text is thrown away, because it can
+quote the number. The key secret and the number are never logged.
+
+Twilio's own retention of message content is governed by the owner's Twilio account settings.
+The hub does not control it and cannot erase anything there. The owner should check those
+settings in the Twilio console. This document gives no number of days for Twilio.
+
+What the hub keeps (table above, `customer_messages`):
+
+- The row holds the number, the text, its status and Twilio's message id or a short error code.
+- **30 days after it was queued** the retention sweep deletes the row, whatever became of it
+  (`CUSTOMER_MESSAGE_RETENTION_DAYS`).
+- **Erasing a customer** clears the number and the text of every row to their numbers or on
+  their orders. One not sent yet is never sent (marked failed, code `ERASED`). The row stays,
+  without personal data, so the order is not texted twice. Erased texts do not come back from
+  Twilio's side either way: see above.
+- The customer's data export lists their texts, with number and text.
+
+**A send with no answer is not sent again.** If Twilio does not answer (a timeout, or the
+connection drops), nobody knows whether it took the text, so the hub does not try again and
+records `TWILIO_TIMEOUT_OUTCOME_UNKNOWN` or `TWILIO_NETWORK_OUTCOME_UNKNOWN`. The customer may
+get no text; their order page still shows the answer. Texts Twilio plainly refused for a
+busy moment (rate limit, server error) are tried again, up to the 15 minutes. One exception:
+if the hub itself stops in the middle of a send, the unfinished row is picked up again after
+two minutes while it is still inside its 15 minutes.
 
 ## Retention sweep
 
