@@ -198,7 +198,15 @@ function ReportBody({ r }: { r: SalesReport }) {
                 <td className="num">{dollars(p.grossCents)}</td>
                 <td className="num">{p.discountCents === 0 ? '—' : dollars(p.discountCents)}</td>
                 <td className="num">{dollars(p.netCents)}</td>
-                <td className="num">{percent(p.shareBps)}</td>
+                <td className="num reports-share">
+                  {/* The share as a bar behind the figure: the table reads as a ranking. */}
+                  <span
+                    className="reports-share-bar"
+                    aria-hidden="true"
+                    style={{ width: `${String(Math.min(100, p.shareBps / 100))}%` }}
+                  />
+                  <span className="reports-share-value">{percent(p.shareBps)}</span>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -540,7 +548,7 @@ function HourlyChart({ r }: { r: SalesReport }) {
           <div
             key={h.hour}
             className="reports-bar"
-            title={`${hourLabel(h.hour)}: ${String(h.orders)} orders, ${dollars(h.netCents)}`}
+            data-tip={`${hourLabel(h.hour)} · ${String(h.orders)} ${h.orders === 1 ? 'order' : 'orders'} · ${dollars(h.netCents)}`}
           >
             <span
               className="reports-bar-fill"

@@ -88,6 +88,35 @@ describe('sales reports (M9-T07b)', () => {
     expect(screen.queryByRole('tab', { name: 'Reports' })).toBeNull();
   });
 
+  it('the back office opens on the numbers for someone who may read them, else on the menu', async () => {
+    withReports().install();
+    renderApp();
+    // No click: Reports is the first view, chosen in the side menu under its group.
+    expect(await screen.findByRole('region', { name: 'Sales reports' })).toBeTruthy();
+    const reports = screen.getByRole('tab', { name: 'Reports' });
+    expect(reports.getAttribute('aria-selected')).toBe('true');
+    const menu = screen.getByRole('tablist', { name: 'Back office views' });
+    expect(menu.getAttribute('aria-orientation')).toBe('vertical');
+    expect(within(menu).getByText('Sales')).toBeTruthy();
+    expect(within(menu).getByText('Menu')).toBeTruthy();
+    // The menu draft's Save is not offered on a report while nothing is unsaved.
+    expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Editor' }));
+    expect(await screen.findByRole('button', { name: 'Save draft' })).toBeTruthy();
+  });
+
+  it('share and hour figures carry their bar and their hover text', async () => {
+    withReports().install();
+    renderApp();
+    const page = await openReports();
+    const mix = await within(page).findByRole('region', { name: 'Product mix' });
+    const share = within(mix).getByRole('cell', { name: '88.1%' });
+    expect(share.querySelector<HTMLElement>('.reports-share-bar')?.style.width).toBe('88.11%');
+    const hours = within(page).getByRole('region', { name: 'Sales by hour' });
+    const tips = [...hours.querySelectorAll('[data-tip]')].map((e) => e.getAttribute('data-tip'));
+    expect(tips).toEqual(['6 PM · 2 orders · $79.06', '7 PM · 1 order · $34.29']);
+  });
+
   it("opens on today's business date with the totals and every section", async () => {
     withReports().install();
     renderApp();

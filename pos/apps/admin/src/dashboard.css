@@ -1,0 +1,525 @@
+/*
+ * The back office as a reporting dashboard (owner, 2026-11-11): a dark side menu grouped by
+ * area, a slim top bar, the numbers first. One calm neutral page, white panels, the shop's
+ * maroon only for what is chosen and the one main button, numbers in tabular figures.
+ * Loaded after styles.css: it re-tunes the tokens and the shared pieces (panels, tables,
+ * buttons, fields) so every view changes together; each view's own layout stays in styles.css.
+ */
+:root {
+  --bg: #f2f1ef;
+  --panel: #ffffff;
+  --ink: #1f1a1a;
+  --muted: #625a58;
+  --line: #e0dbd7;
+  --line-soft: #efebe8;
+  --accent: #7b1d27;
+  --accent-soft: #f6e8e9;
+  --accent-ink: #ffffff;
+  --side: #2b1114;
+  --side-ink: #eadfdc;
+  --side-muted: #b8a39f;
+  --side-line: #44262a;
+  --gold: #d8be72;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(31, 26, 26, 0.06), 0 2px 8px rgba(31, 26, 26, 0.04);
+  font-family:
+    'Segoe UI Variable Text',
+    'Segoe UI',
+    system-ui,
+    -apple-system,
+    Roboto,
+    sans-serif;
+  font-size: 16px;
+}
+::selection {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+/* ---- The shell: side menu, top bar, page ---- */
+.app.shell {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  min-height: 100vh;
+}
+.shell-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--side);
+  color: var(--side-ink);
+}
+.side-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 18px 16px;
+  border-bottom: 1px solid var(--side-line);
+}
+.side-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--gold);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+.side-brand h1 {
+  font-size: 1rem;
+  line-height: 1.25;
+  color: #ffffff;
+}
+.side-brand h1 span {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--side-muted);
+}
+.tabs.side-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: block;
+  padding: 8px 10px 16px;
+  background: transparent;
+  border-bottom: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--side-line) transparent;
+}
+.side-group-title {
+  margin: 14px 8px 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--side-muted);
+}
+.side-nav .tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--side-ink);
+  font-size: 0.9688rem;
+  text-align: left;
+  margin: 0;
+}
+.side-nav .tab:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.side-nav .tab-active,
+.side-nav .tab-active:hover {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+.side-nav .tab:focus-visible,
+.side-signout:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: -2px;
+}
+.nav-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  opacity: 0.85;
+}
+.tab-active .nav-icon {
+  opacity: 1;
+}
+.side-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--side-line);
+}
+.side-foot .who {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9063rem;
+  color: #ffffff;
+}
+.side-signout.btn {
+  background: transparent;
+  border-color: var(--side-line);
+  color: var(--side-ink);
+}
+.side-signout.btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.shell .topbar {
+  min-height: 60px;
+  padding: 8px 28px;
+  box-shadow: 0 1px 0 var(--line);
+  border-bottom: 0;
+}
+.shell .topbar-title {
+  min-width: 0;
+}
+.shell .banner {
+  padding: 12px 28px;
+}
+.shell .main {
+  padding: 24px 28px 72px;
+}
+.shell .main > * {
+  max-width: 1280px;
+}
+
+/* ---- Headings: each view names itself once, plainly ---- */
+.main h2 {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin: 0 0 4px;
+}
+.main h3 {
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+.help,
+.muted {
+  line-height: 1.5;
+}
+
+/* ---- Panels ---- */
+.section,
+.reports-section,
+.reports-figure,
+.row-card,
+.signin-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.reports-section {
+  padding: 18px 20px 20px;
+}
+.reports-section-head {
+  margin-bottom: 14px;
+}
+.reports-empty {
+  border-radius: 12px;
+  padding: 40px 24px;
+}
+
+/* ---- The headline figures: label over a large figure; the one that matters (net sales)
+   carries the shop's colour. ---- */
+.reports {
+  max-width: 1280px;
+  gap: 18px;
+}
+.reports-totals {
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 14px;
+}
+.reports-figure {
+  padding: 16px 18px 18px;
+}
+.reports-figure dt {
+  font-size: 0.8438rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.reports-figure dd {
+  margin-top: 8px;
+  font-size: 1.875rem;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.reports-figure-strong {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 -4px 0 var(--gold),
+    var(--shadow);
+}
+.reports-figure-strong dt {
+  color: #f1d9dc;
+}
+.reports-figure-strong dd {
+  color: #ffffff;
+}
+
+/* ---- The date range: quick ranges as one segmented control, then the two dates ---- */
+.reports-range {
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.reports-range > .btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--bg);
+  border-color: transparent;
+  font-weight: 600;
+}
+.reports-range > .btn:hover {
+  border-color: var(--line);
+}
+.reports-range > .btn.btn-selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.reports-date:first-of-type {
+  margin-left: auto;
+}
+
+/* ---- Tables: quiet header, ruled rows, figures lined up ---- */
+.grid-table th {
+  padding: 10px 10px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background: #faf8f7;
+  border-bottom: 1px solid var(--line);
+}
+.grid-table thead th:first-child {
+  border-radius: 8px 0 0 0;
+}
+.grid-table thead th:last-child {
+  border-radius: 0 8px 0 0;
+}
+.grid-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.grid-table tbody tr:hover td {
+  background: #fbf9f8;
+}
+.grid-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.grid-table tfoot th,
+.grid-table tfoot td {
+  padding: 10px;
+  border-top: 2px solid var(--line);
+  border-bottom: 0;
+  background: #faf8f7;
+  font-weight: 650;
+  color: var(--ink);
+  font-size: inherit;
+}
+.grid-table .num {
+  font-variant-numeric: tabular-nums;
+}
+/* A share drawn as a bar behind its figure: the product mix reads as a ranking. */
+.reports-share {
+  position: relative;
+  min-width: 120px;
+}
+.reports-share-bar {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  right: 4px;
+  border-radius: 4px 0 0 4px;
+  background: var(--accent-soft);
+}
+.reports-share-value {
+  position: relative;
+  padding-right: 6px;
+}
+
+/* ---- Sales by hour: one series in one hue; thin bars with a 2 px gap, rounded at the
+   data end, on faint quarter lines; the hour, orders and sales on hover or focus. ---- */
+.reports-bars {
+  height: 200px;
+  gap: 2px;
+  margin: 4px 0 20px;
+  padding: 8px 4px 24px;
+  border-bottom: 1px solid var(--line);
+  background-image: linear-gradient(to bottom, var(--line-soft) 1px, transparent 1px);
+  background-size: 100% 25%;
+  background-origin: content-box;
+  background-clip: content-box;
+}
+.reports-bar {
+  min-width: 14px;
+  max-width: 56px;
+  margin: 0 auto;
+}
+.reports-bar-fill {
+  width: 62%;
+  margin: 0 auto;
+  border-radius: 4px 4px 0 0;
+}
+.reports-bar:hover .reports-bar-fill {
+  filter: none;
+  background: #561219;
+}
+.reports-bar::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #ffffff;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+}
+.reports-bar:hover::after {
+  opacity: 1;
+}
+.reports-bar-label {
+  bottom: -22px;
+  font-size: 0.75rem;
+}
+
+/* ---- Buttons and fields: one vocabulary across every view ---- */
+.btn {
+  border-color: #cfc8c3;
+  border-radius: 8px;
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out;
+}
+.btn:hover:not(:disabled) {
+  border-color: #a89f9a;
+  background: #faf8f7;
+}
+.btn-primary,
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.btn-primary:hover:not(:disabled) {
+  background: #651720;
+}
+.btn:disabled {
+  opacity: 1;
+  background: #eeebe8;
+  border-color: var(--line);
+  color: #8d8481;
+}
+.btn-small {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 0.9063rem;
+}
+.input,
+.reports-date input {
+  border-color: #cfc8c3;
+  border-radius: 8px;
+}
+.input:hover,
+.reports-date input:hover {
+  border-color: #a89f9a;
+}
+.section-link {
+  border-radius: 8px;
+  box-shadow: none;
+}
+.section-link-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.banner {
+  border-radius: 0;
+}
+.main .banner {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.loading {
+  border-radius: 12px;
+}
+
+/* ---- Sign-in: the same brand mark, on the page colour ---- */
+.signin-card {
+  padding: 28px;
+}
+
+/* Narrow windows: the side menu becomes a strip across the top that scrolls sideways. */
+@media (max-width: 860px) {
+  .app.shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side {
+    position: static;
+    height: auto;
+  }
+  .tabs.side-nav {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 6px 10px;
+  }
+  .side-group {
+    display: flex;
+    gap: 4px;
+  }
+  .side-group-title {
+    display: none;
+  }
+  .side-nav .tab {
+    width: auto;
+    white-space: nowrap;
+  }
+  .shell .main,
+  .shell .topbar {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+}
+
+/* Where you are, in the top bar: the area in grey, the view in ink. */
+.crumbs {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+.crumbs strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.shell .topbar .source {
+  font-size: 0.8125rem;
+}
