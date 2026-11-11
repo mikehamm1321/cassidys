@@ -154,6 +154,8 @@ const LOST_TO_STAFF = new Set([
 export class OnlineIntake {
   /** When this process first saw each open order, on the hub's own clock. */
   private readonly firstSeen = new Map<string, number>();
+  /** When the ordering service last answered a heartbeat (for the staff's status line). */
+  lastReachedAt: Date | undefined;
 
   constructor(private readonly options: OnlineIntakeOptions) {}
 
@@ -172,6 +174,7 @@ export class OnlineIntake {
       // Online delivery needs the address checked against the zone: not built yet.
       const beat = await o.client.heartbeat({ accepting: await o.accepting(), delivery: false });
       pass.reached = true;
+      this.lastReachedAt = o.clock.now();
       try {
         // Compared with what the service says it has: one that lost its menu gets it again.
         const menu = await o.latestMenu();

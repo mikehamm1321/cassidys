@@ -15,6 +15,7 @@ import { localFromSnapshot } from '../sync';
 import { EDITABLE_STATUSES } from '@cassidys/domain';
 import { STATUS_LABEL, TYPE_LABEL, boardActions } from './actions';
 import { PaymentRecordSheet } from '../order/PaymentRecordSheet';
+import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 
 /** What the payment state of a finished order reads as on the board's order sheet. */
 const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
@@ -23,7 +24,8 @@ const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
   REFUNDED: 'Refunded',
 };
 
-export type StatusFilter = 'AI' | 'OPEN' | 'DRAFTS' | 'READY' | 'DONE' | 'CANCELLED' | 'ALL';
+export type StatusFilter =
+  'AI' | 'WEB' | 'OPEN' | 'DRAFTS' | 'READY' | 'DONE' | 'CANCELLED' | 'ALL';
 type TypeFilter = 'ALL' | FulfillmentType;
 type TimeFilter = 'ALL' | 'NOW' | 'LATER';
 
@@ -35,6 +37,8 @@ const STATUS_FILTERS: readonly {
   channel?: OrderSummary['channel'];
 }[] = [
   { id: 'AI', label: 'AI orders', statuses: ['DRAFT'], channel: 'AI_PHONE' },
+  // Orders from the shop's website wait here until a person sends them (M8-T02b).
+  { id: 'WEB', label: 'Web orders', statuses: ['DRAFT'], channel: 'WEB' },
   {
     id: 'OPEN',
     label: 'Open',
@@ -102,6 +106,10 @@ export interface OrdersBoardProps {
   canSeePayments?: boolean | undefined;
   /** REFUND: may record money given back on a completed order (M6-T06c2). */
   canRefund?: boolean | undefined;
+  /** The hub takes orders from the shop's website: show the Web orders tab and its switch. */
+  onlineOrdering?: boolean | undefined;
+  /** ORDER_EDIT: may pause and resume the website. */
+  canPauseOnline?: boolean | undefined;
 }
 
 /**
@@ -119,6 +127,8 @@ export function OrdersBoard({
   onBack,
   canSeePayments = false,
   canRefund = false,
+  onlineOrdering = false,
+  canPauseOnline = false,
 }: OrdersBoardProps) {
   const toast = useToast();
   /** The completed order whose payment record is open (in place of its order sheet). */
@@ -261,10 +271,24 @@ export function OrdersBoard({
         </Button>
       </header>
       <div className="pos-board-filters">
-        {chips('Status', STATUS_FILTERS, statusFilter, setStatusFilter)}
+        {chips(
+          'Status',
+          STATUS_FILTERS.filter((f) => f.id !== 'WEB' || onlineOrdering),
+          statusFilter,
+          setStatusFilter,
+        )}
         {chips('Type', TYPE_FILTERS, typeFilter, setTypeFilter)}
         {chips('Time', TIME_FILTERS, timeFilter, setTimeFilter)}
       </div>
+      {onlineOrdering && statusFilter === 'WEB' && (
+        <>
+          <OnlineOrderingSwitch canChange={canPauseOnline} />
+          <p className="pos-muted">
+            Each web order waits here until someone opens it and sends it to the kitchen. The
+            customer is told &quot;accepted&quot; only then. Not paid yet: they pay at pickup.
+          </p>
+        </>
+      )}
       {error !== undefined && (
         <p className="pos-banner pos-banner-warning" role="alert">
           Could not load orders from the hub: {error}{' '}
@@ -292,7 +316,7 @@ export function OrdersBoard({
             <button
               type="button"
               className="pos-board-row ui-target"
-              aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
+              aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
               onClick={() => {
                 void open(o);
               }}
@@ -301,6 +325,7 @@ export function OrdersBoard({
               <span className="pos-board-type">
                 {TYPE_LABEL[o.fulfillmentType]}
                 {o.channel === 'AI_PHONE' && <small className="pos-board-ai"> · AI phone</small>}
+                {o.channel === 'WEB' && <small className="pos-board-ai"> · Web</small>}
               </span>
               <span className={`pos-board-status pos-status-${o.fulfillmentStatus.toLowerCase()}`}>
                 {STATUS_LABEL[o.fulfillmentStatus]}

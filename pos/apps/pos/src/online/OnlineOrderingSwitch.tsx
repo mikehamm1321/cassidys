@@ -1,0 +1,97 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Button } from '@cassidys/ui';
+import { describeError, request } from '../api';
+
+export interface OnlineOrderingState {
+  configured: boolean;
+  paused: boolean;
+  lastReachedAt: string | null;
+}
+
+export const getOnlineOrdering = (): Promise<OnlineOrderingState> =>
+  request<OnlineOrderingState>('GET', '/v1/online-ordering');
+export const setOnlineOrderingPaused = (paused: boolean): Promise<OnlineOrderingState> =>
+  request<OnlineOrderingState>('PUT', '/v1/online-ordering', { body: { paused } });
+
+/** The hub talks to the ordering site every few seconds: longer than this is "out of touch". */
+const OUT_OF_TOUCH_MS = 60_000;
+const POLL_MS = 15_000;
+
+/**
+ * M8-T02b: whether the shop's website is taking orders, with a Pause for a rush or an oven
+ * down. Pausing takes effect on the website within seconds and stays until someone resumes
+ * (also after the hub restarts). Shown only on a hub that takes online orders.
+ */
+export function OnlineOrderingSwitch({
+  canChange,
+  compact = false,
+}: {
+  /** ORDER_EDIT: whoever takes orders may pause and resume. */
+  canChange: boolean;
+  /** On the start screen: say something only when the website is not taking orders. */
+  compact?: boolean;
+}) {
+  const [state, setState] = useState<OnlineOrderingState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setState(await getOnlineOrdering());
+    } catch {
+      // Keep what was known: the hub may be away for a moment.
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => {
+      void load();
+    }, POLL_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [load]);
+
+  if (!state?.configured) return null;
+  const reached =
+    state.lastReachedAt !== null && Date.now() - Date.parse(state.lastReachedAt) <= OUT_OF_TOUCH_MS;
+  if (compact && !state.paused && reached) return null;
+
+  const change = async (paused: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setState(await setOnlineOrderingPaused(paused));
+    } catch (cause) {
+      setError(`The website setting was not changed. ${describeError(cause)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <p
+      className={`pos-banner ${state.paused || !reached ? 'pos-banner-warning' : 'pos-banner-info'} pos-online-switch`}
+      role="status"
+    >
+      <span>
+        {state.paused
+          ? 'Website orders are PAUSED. The website tells customers to call.'
+          : reached
+            ? 'The website is taking orders.'
+            : 'The hub cannot reach the ordering website right now. Customers are told to call.'}
+      </span>{' '}
+      {canChange && (
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => {
+            void change(!state.paused);
+          }}
+        >
+          {state.paused ? 'Resume website orders' : 'Pause website orders'}
+        </Button>
+      )}
+      {error !== null && <span role="alert"> {error}</span>}
+    </p>
+  );
+}

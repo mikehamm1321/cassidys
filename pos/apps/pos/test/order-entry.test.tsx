@@ -1464,6 +1464,16 @@ describe('AI phone order caller card (M7-T05)', () => {
     expect(card.textContent).toMatch(/then send it to the kitchen/);
   });
 
+  it('shows the customer on a web order, in its own words (M8-T02b)', async () => {
+    orders.snapshot = { ...orders.snapshot, channel: 'WEB' };
+    orders.install();
+    renderEntry({ customerAccess: access });
+    const card = await screen.findByRole('region', { name: 'Web order customer' });
+    expect(card.textContent).toMatch(/Web order · NOT PAID/);
+    expect(card.textContent).toMatch(/Send it to the kitchen to accept it/);
+    expect(screen.queryByRole('region', { name: 'AI phone order caller' })).toBeNull();
+  });
+
   it('says it was sent once the AI phone order left the draft', async () => {
     orders.snapshot = { ...orders.snapshot, channel: 'AI_PHONE', fulfillmentStatus: 'ACCEPTED' };
     orders.install();

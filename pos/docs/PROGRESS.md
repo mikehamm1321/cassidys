@@ -312,6 +312,14 @@
 
 ## Session log
 
+### 2026-11-10 late (4) — M8-T02b web orders on the POS; the site is on Replit
+
+- **Owner:** "the website is going to be cassidyspizza.com which is live already hosted on replit" (Q-58 answered in part; ADR-0008 accepted: Replit). And: use best judgement on owner questions, keep building without stopping.
+- **Built:** the POS shows web orders: a waiting alert on the start screen, a **Web orders** tab on the board, the customer card on the draft (name and phone to staff with customer access, never printed), and a pause switch (`GET/PUT /v1/online-ordering`, kept with the location, audited). `apps/cloud-api` has a runnable entry point (in memory for now) and two dev launch entries (`ordering`, `api-online`).
+- **Verified:** hub 569, POS 435 tests; 6 of 6 planted bugs caught (two survived first: a cook could pause the website and the order screen's web card were untested; both now pinned). **Browser, real hub and real service on this PC at 1024×768:** a guest order placed on the service showed "1 web order is waiting to be accepted", opened from Web orders as a draft with the customer card, was sent to the kitchen as order #3, and the customer's status read ACCEPTED, number 3, $10.95.
+- **Seen once:** `no-sale.test.tsx` "manager PIN" test failed in one full POS run and passed alone and in the next two full runs (timing under load); watch it.
+- **Next:** the service's PostgreSQL store (so a restart keeps open orders), a deploy note for Replit, then the storefront in `apps/ordering`.
+
 ### 2026-11-10 late (3) — M8-T02a the hub takes online orders
 
 - **Built:** `apps/api/src/online` (intake, HTTP client, loop), switched on by `ONLINE_ORDERING_URL` + `ONLINE_ORDERING_KEY`. Each pass: heartbeat (not accepting when paused or the day is closed), menu when the service does not hold the current one, then every listed order: claim, create a WEB draft for staff with the online order's id, answer when a person sent or cancelled it. The ordering service core moved to `packages/ordering` (apps are leaves: the hub's contract test needs it), `apps/cloud-api` is its runnable shell.

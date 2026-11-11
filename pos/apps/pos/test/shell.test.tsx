@@ -300,6 +300,59 @@ it('tells staff when AI phone orders wait for a check and opens them (M7-T05)', 
   expect(await screen.findByRole('button', { name: /AI phone order, Pickup/ })).toBeTruthy();
 });
 
+it('tells staff when web orders wait to be accepted, only on a hub with a website (M8-T02b)', async () => {
+  const webDraft = {
+    id: '019a4b2c-0000-7000-8000-0000000000b1',
+    revision: 1,
+    channel: 'WEB',
+    fulfillmentStatus: 'DRAFT',
+    paymentStatus: 'UNPAID',
+    displayNumber: null,
+    businessDate: null,
+    createdAt: '2026-11-07T18:00:00.000Z',
+    updatedAt: '2026-11-07T18:00:00.000Z',
+    fulfillmentType: 'PICKUP',
+    scheduledAt: null,
+    totalCents: 849,
+    lineCount: 1,
+  };
+  hub
+    .on('GET', '/v1/orders', { status: 200, body: { orders: [webDraft] } })
+    .on('GET', '/v1/health', {
+      status: 200,
+      body: {
+        status: 'ok',
+        location: { id: 'loc_hub', name: "Cassidy's Pizza · Test St" },
+        cardPayments: false,
+        onlineOrdering: true,
+      },
+    })
+    .on('GET', '/v1/online-ordering', {
+      status: 200,
+      body: { configured: true, paused: true, lastReachedAt: new Date().toISOString() },
+    });
+  await signIn();
+  expect(await screen.findByText('1 web order is waiting to be accepted.')).toBeTruthy();
+  // A paused website is said on the start screen, where it can be resumed.
+  expect(await screen.findByText(/Website orders are PAUSED/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Open web orders' }));
+  const status = within(await screen.findByRole('group', { name: 'Status' }));
+  expect(status.getByRole('button', { name: 'Web orders' }).getAttribute('aria-pressed')).toBe(
+    'true',
+  );
+  expect(await screen.findByRole('button', { name: /Web order, Pickup/ })).toBeTruthy();
+});
+
+it('a hub without a website never asks for web orders', async () => {
+  hub.on('GET', '/v1/orders', { status: 200, body: { orders: [] } });
+  await signIn();
+  await waitFor(() => {
+    expect(hub.calls.some((c) => c.url.startsWith('/v1/orders?'))).toBe(true);
+  });
+  expect(hub.calls.some((c) => c.url.includes('channel=WEB'))).toBe(false);
+  expect(hub.callsTo('GET', '/v1/online-ordering')).toHaveLength(0);
+});
+
 describe('pairing', () => {
   it('rejects a bad code, pairs with a good one, then shows the PIN screen', async () => {
     hub

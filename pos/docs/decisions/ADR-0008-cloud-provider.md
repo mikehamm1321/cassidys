@@ -1,6 +1,6 @@
 # ADR-0008: Cloud provider for the control plane
 
-- **Status:** Proposed (decide before M7)
+- **Status:** Accepted 2026-11-10: **Replit** (owner: cassidyspizza.com is already hosted there, Q-58). One always-on Node deployment with Replit PostgreSQL runs the ordering service and storefront (ADR-0015); secrets in Replit Secrets; no provider-specific code. Off-site backups (Q-19) are a separate choice.
 - **Date:** 2026-11-06
 - **Related tasks:** M7, M8-T01, M8-T02, M10-T04; owner question Q-19
 

@@ -89,8 +89,31 @@ Switched on by `ONLINE_ORDERING_URL` (https, or http for this PC only) and
    - Deadlines run on the hub's clock from when the hub first had the order.
 4. A restart resumes from the service's list of claimed orders; a lost answer is given again.
 
-Not handled yet: the POS does not show web drafts in their own list (they are under
-Drafts), there is no on-screen pause switch, and delivery.
+## On the POS (M8-T02b)
+
+Only on a hub that takes online orders (`onlineOrdering` in `GET /v1/health`):
+
+- **Start screen:** "N web orders are waiting to be accepted" with **Open web orders**; and a
+  warning line when the website is paused or the hub has lost touch with it.
+- **Orders → Web orders:** the drafts that wait for a person, the website's state, and
+  **Pause website orders** / **Resume website orders**.
+- **The order itself** opens like any draft. A card shows "Web order · NOT PAID", the
+  customer's name and phone (staff with customer access only; never printed) and what the
+  buttons mean: **Send to kitchen** accepts it (the website tells the customer), **Discard**
+  cancels it (the website tells them to call). It is paid at pickup with **Pay**.
+- **The switch:** `GET /v1/online-ordering` (`configured`, `paused`, `lastReachedAt`) for any
+  signed-in employee; `PUT { paused }` for whoever takes orders (ORDER_EDIT), on the audit
+  log (`ONLINE_ORDERING_PAUSED` / `_RESUMED`). It is kept with the location, so it survives a
+  hub restart, and reaches the website with the next heartbeat.
+
+Not handled yet: delivery; a sound when a web order arrives; the alert only shows on the
+start screen (as for AI phone orders).
+
+## Running it on this PC
+
+`pnpm --filter @cassidys/app-cloud-api start` with `ORDERING_HUB_KEY` set runs the service on
+port 4100 (in memory); the hub joins it with `ONLINE_ORDERING_URL=http://localhost:4100` and
+the same key in `ONLINE_ORDERING_KEY`.
 
 ## What the place it runs must provide (Q-58)
 

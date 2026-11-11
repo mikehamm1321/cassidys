@@ -816,7 +816,7 @@ export function OrderEntryScreen({
       <Ticket
         order={order}
         notice={
-          order.snapshot?.channel === 'AI_PHONE' ? (
+          order.snapshot?.channel === 'AI_PHONE' || order.snapshot?.channel === 'WEB' ? (
             <>
               {/* R-07: an allergy on the call is flagged for everyone checking the order. */}
               <AllergyNotice
@@ -825,7 +825,14 @@ export function OrderEntryScreen({
                   ...order.snapshot.cart.lines.map((l) => l.note),
                 ]}
               />
-              {customerAccess && <AiCallerCard key={order.id} orderId={order.id} sent={sent} />}
+              {customerAccess && (
+                <AiCallerCard
+                  key={order.id}
+                  orderId={order.id}
+                  sent={sent}
+                  source={order.snapshot.channel === 'WEB' ? 'WEB' : 'AI_PHONE'}
+                />
+              )}
             </>
           ) : undefined
         }

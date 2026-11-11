@@ -113,7 +113,28 @@ places to keep recipes and counts, and two food-cost numbers that disagree.
   program, a website, a spreadsheet). Build POS inventory later only if ProfitPlus
   cannot take sales in.
 
-## Q-58 — Where the online ordering site runs, and what it may cost per month (open; H-SPEND)
+## Q-58 — Where the online ordering site runs, and what it may cost per month (answered in part 2026-11-10)
+
+**Answer (owner chat, 2026-11-10):** "the website is going to be cassidyspizza.com which is live
+already hosted on replit."
+
+What follows (lead's reading, ADR-0008 updated to match):
+- **Host: Replit**, where the site already is. The ordering service (`apps/cloud-api`, Node
+  and PostgreSQL) and the storefront are built to run there: one Node process that serves the
+  API and the built storefront, a `DATABASE_URL` from Replit's PostgreSQL, and the hub key and
+  status secret as Replit Secrets. Nothing Replit-specific goes into the code.
+- **Address:** ordering lives on the shop's own name, either `cassidyspizza.com/order` (if the
+  ordering app becomes or sits behind the existing site) or `order.cassidyspizza.com` (a second
+  Replit deployment). Decided when the existing site's project is seen; both work unchanged.
+- **Still the owner's:** the deployment itself (his Replit account), an always-on deployment
+  type (a sleeping app would make the shop look closed and delay orders; Replit bills for
+  that), and adding the secrets. Step-by-step notes come with the runnable service.
+- **Needed from the owner when convenient, not blocking:** what the current site is built
+  with (a Replit project link or its files), so the "Order online" button and the page style
+  match it.
+
+The original question, kept for the record:
+
 
 Added 2026-11-10. Online ordering is now part of the build before go-live (Q-56). A site that
 customers reach from their phones cannot run on the shop's hub: it needs a small hosted

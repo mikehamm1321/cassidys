@@ -37,6 +37,7 @@ import { dispatchRoutes } from './routes/dispatch';
 import { cashRoutes } from './routes/cash';
 import { tenderRoutes } from './routes/tenders';
 import { registerRoutes } from './routes/register';
+import { onlineOrderingPaused, onlineOrderingRoutes } from './routes/online-ordering';
 import { OnlineIntake, type OrderingClient } from './online/intake';
 import { httpOrderingClient, intakeOrders, IntakeLoop } from './online/client';
 import { businessDayRoutes } from './routes/business-days';
@@ -398,6 +399,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       // Paused by the shop, or today is closed: the storefront then takes nothing.
       accepting: async () =>
         config.ONLINE_ORDERING === 'on' &&
+        !(await onlineOrderingPaused(db, app.locationId)) &&
         !(await businessDayClosed(db, app.locationId, clock.now())),
       onError: (err, orderId) => {
         // The error's own text only: never a request, a header or a customer.
@@ -595,6 +597,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(cashRoutes, { prefix: '/v1' });
   void app.register(tenderRoutes, { prefix: '/v1' });
   void app.register(registerRoutes, { prefix: '/v1' });
+  void app.register(onlineOrderingRoutes, { prefix: '/v1' });
   void app.register(cardRoutes, { prefix: '/v1' });
   void app.register(cardRefundRoutes, { prefix: '/v1' });
   void app.register(callerIdRoutes, { prefix: '/v1', simulator: config.NODE_ENV !== 'production' });

@@ -12,6 +12,18 @@ const POLL_MS = 15_000;
  * check keeps the last count rather than hiding waiting orders.
  */
 export function useAiOrdersWaiting(active: boolean, refreshKey = 0): number {
+  return useDraftOrdersWaiting('AI_PHONE', active, refreshKey);
+}
+
+/**
+ * The same for any channel whose orders arrive as drafts for a person: AI phone orders, and
+ * orders from the shop's website (WEB, M8-T02b).
+ */
+export function useDraftOrdersWaiting(
+  channel: 'AI_PHONE' | 'WEB',
+  active: boolean,
+  refreshKey = 0,
+): number {
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (!active) return;
@@ -21,8 +33,8 @@ export function useAiOrdersWaiting(active: boolean, refreshKey = 0): number {
       if (pending) return;
       pending = true;
       try {
-        const drafts = await listOrders({ statuses: ['DRAFT'], channel: 'AI_PHONE', limit: 500 });
-        if (!cancelled) setCount(drafts.filter((o) => o.channel === 'AI_PHONE').length);
+        const drafts = await listOrders({ statuses: ['DRAFT'], channel, limit: 500 });
+        if (!cancelled) setCount(drafts.filter((o) => o.channel === channel).length);
       } catch {
         // Keep the last count: the hub may be away for a moment.
       } finally {
@@ -37,6 +49,6 @@ export function useAiOrdersWaiting(active: boolean, refreshKey = 0): number {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [active, refreshKey]);
+  }, [active, refreshKey, channel]);
   return count;
 }

@@ -133,9 +133,16 @@ importers:
 
   apps/cloud-api:
     dependencies:
+      '@cassidys/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@cassidys/ordering':
         specifier: workspace:*
         version: link:../../packages/ordering
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
 
   apps/driver:
     dependencies:

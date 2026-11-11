@@ -39,7 +39,8 @@ import { useHubStatus } from './useHubStatus';
 import { useIdleTimeout } from './useIdleTimeout';
 import { usePrinterHealth } from './usePrinterHealth';
 import { useReaderHealth } from './useReaderHealth';
-import { useAiOrdersWaiting } from './useAiOrdersWaiting';
+import { useAiOrdersWaiting, useDraftOrdersWaiting } from './useAiOrdersWaiting';
+import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 import { NoSaleButton } from '../register/NoSaleButton';
 import { useRegisterDrawer } from '../register/useRegisterDrawer';
 
@@ -86,6 +87,13 @@ export function Shell({ outbox }: ShellProps) {
   const [boardVersion, setBoardVersion] = useState(0);
   const aiWaiting = useAiOrdersWaiting(
     session !== null && screen.kind === 'orderType',
+    boardVersion,
+  );
+
+  // M8-T02b: orders from the shop's website wait for a person, like AI phone orders.
+  const webWaiting = useDraftOrdersWaiting(
+    'WEB',
+    session !== null && screen.kind === 'orderType' && location?.onlineOrdering === true,
     boardVersion,
   );
 
@@ -557,6 +565,27 @@ export function Shell({ outbox }: ShellProps) {
                 </Button>
               </p>
             )}
+            {webWaiting > 0 && (
+              <p className="pos-banner pos-banner-info pos-ai-waiting" role="status">
+                {webWaiting === 1
+                  ? '1 web order is waiting to be accepted.'
+                  : `${String(webWaiting)} web orders are waiting to be accepted.`}{' '}
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setScreen({ kind: 'board', filter: 'WEB' });
+                  }}
+                >
+                  Open web orders
+                </Button>
+              </p>
+            )}
+            {location?.onlineOrdering === true && (
+              <OnlineOrderingSwitch
+                compact
+                canChange={session?.permissions.includes('ORDER_EDIT') === true}
+              />
+            )}
             <OrderTypeScreen
               client={client}
               menu={menu}
@@ -685,6 +714,8 @@ export function Shell({ outbox }: ShellProps) {
             session?.permissions.includes('PAYMENT_RECORD') === true
           }
           canRefund={session?.permissions.includes('REFUND') === true}
+          onlineOrdering={location?.onlineOrdering === true}
+          canPauseOnline={session?.permissions.includes('ORDER_EDIT') === true}
           onOpenOrder={(order, filter) => {
             showOrder(order, { kind: 'board', filter });
           }}

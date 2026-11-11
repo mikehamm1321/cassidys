@@ -6,7 +6,17 @@ import { ApiError, request } from '../api';
  * Who called, for the person checking an AI phone order before sending it (M7-T05). The
  * phone is private (never printed); the hub shows it only to staff with customer access.
  */
-export function AiCallerCard({ orderId, sent = false }: { orderId: string; sent?: boolean }) {
+export function AiCallerCard({
+  orderId,
+  sent = false,
+  source = 'AI_PHONE',
+}: {
+  orderId: string;
+  sent?: boolean;
+  /** WEB: an order from the shop's website (M8-T02b); the same card, its own words. */
+  source?: 'AI_PHONE' | 'WEB';
+}) {
+  const web = source === 'WEB';
   const [view, setView] = useState<AiOrderRequestView | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -28,7 +38,9 @@ export function AiCallerCard({ orderId, sent = false }: { orderId: string; sent?
   if (failed)
     return (
       <p className="pos-banner pos-banner-warning" role="status">
-        AI phone order: caller details unavailable. Check the order with the caller before sending.
+        {web
+          ? 'Web order: customer details unavailable right now.'
+          : 'AI phone order: caller details unavailable. Check the order with the caller before sending.'}
       </p>
     );
   if (view === null) return null;
@@ -36,9 +48,9 @@ export function AiCallerCard({ orderId, sent = false }: { orderId: string; sent?
   return (
     <section
       className="pos-banner pos-banner-info pos-ai-caller"
-      aria-label="AI phone order caller"
+      aria-label={web ? 'Web order customer' : 'AI phone order caller'}
     >
-      <strong>AI phone order</strong>
+      <strong>{web ? 'Web order · NOT PAID' : 'AI phone order'}</strong>
       {who.length > 0 && <span> · {who.join(' · ')}</span>}
       {view.customerMatch.status === 'ATTACHED' && (
         <>
@@ -66,9 +78,13 @@ export function AiCallerCard({ orderId, sent = false }: { orderId: string; sent?
       )}
       <br />
       <small>
-        {sent
-          ? 'Sent to the kitchen after a staff check.'
-          : 'Check the items and time with the caller, then send it to the kitchen.'}
+        {web
+          ? sent
+            ? 'Sent to the kitchen; the website told the customer it was accepted. They pay at pickup.'
+            : 'Send it to the kitchen to accept it (the website then tells the customer), or cancel it (the website tells them to call). They pay at pickup.'
+          : sent
+            ? 'Sent to the kitchen after a staff check.'
+            : 'Check the items and time with the caller, then send it to the kitchen.'}
       </small>
     </section>
   );

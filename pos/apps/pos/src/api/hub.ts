@@ -34,6 +34,7 @@ interface HealthResponse {
   status: string;
   location?: { id: string; name: string };
   cardPayments?: boolean;
+  onlineOrdering?: boolean;
 }
 
 export interface HubLocation {
@@ -41,6 +42,8 @@ export interface HubLocation {
   name: string;
   /** The hub has card-present payments configured (an older hub without the flag: no). */
   cardPayments: boolean;
+  /** The hub takes orders from the shop's website (an older hub without the flag: no). */
+  onlineOrdering: boolean;
 }
 
 /** The shop (id for realtime topics, name for headers) from the hub's health probe. */
@@ -53,6 +56,7 @@ export async function fetchLocation(): Promise<HubLocation | undefined> {
       id: res.location.id,
       name: name === '' ? res.location.id : name,
       cardPayments: res.cardPayments === true,
+      onlineOrdering: res.onlineOrdering === true,
     };
   } catch {
     return undefined;

@@ -6,7 +6,14 @@ import {
   type OnlineOrderResult,
   type OrderSnapshot,
 } from '@cassidys/contracts';
-import { createDb, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
+import {
+  createDb,
+  hashPin,
+  MenuStore,
+  resetAndMigrate,
+  StaffStore,
+  type Db,
+} from '@cassidys/database';
 import { systemIdGen } from '@cassidys/domain';
 import {
   ensureTestDatabase,
@@ -17,7 +24,13 @@ import {
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import type { OrderingClient } from '../src/online/intake';
-import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
+import {
+  loginWithPin,
+  refreshLogins,
+  seedStaff,
+  staffHeaders,
+  type StaffFixture,
+} from './helpers/staff';
 
 /**
  * M8-T02 on the real hub: an online order becomes a WEB draft priced by the hub, a person
@@ -279,5 +292,84 @@ describe.skipIf(!base)('online orders reach the hub (M8-T02)', () => {
     expect(results[order.id]).toMatchObject({ outcome: 'REFUSED' });
     const kept = await app.orders?.get(order.id);
     if (kept !== undefined) expect(kept.fulfillmentStatus).toBe('CANCELLED');
+  });
+
+  it('staff pause and resume the website from a terminal; the next heartbeat says so (M8-T02b)', async () => {
+    staff = await refreshLogins(app, staff);
+    const get = async (headers = staff.cashier.headers) =>
+      (await app.inject({ method: 'GET', url: '/v1/online-ordering', headers })).json<{
+        configured: boolean;
+        paused: boolean;
+        lastReachedAt: string | null;
+      }>();
+    const put = (paused: unknown, headers = staff.cashier.headers) =>
+      app.inject({ method: 'PUT', url: '/v1/online-ordering', headers, payload: { paused } });
+    await pass();
+    expect(await get()).toMatchObject({ configured: true, paused: false });
+    expect((await get()).lastReachedAt).toBe(clock.nowIso());
+    expect(beats.at(-1)?.accepting).toBe(true);
+    expect((await app.inject({ method: 'GET', url: '/v1/online-ordering' })).statusCode).toBe(401);
+    expect(
+      (await app.inject({ method: 'PUT', url: '/v1/online-ordering', payload: { paused: true } }))
+        .statusCode,
+    ).toBe(401);
+    expect((await put('yes')).statusCode).toBe(400);
+    // A cook does not take orders, so does not switch the website either.
+    const cookId = systemIdGen.next();
+    await new StaffStore(db).createEmployee({
+      id: cookId,
+      locationId: location,
+      displayName: 'Cook',
+      roleId: 'COOK',
+      pinHash: await hashPin('4444'),
+      now: clock.now(),
+    });
+    const cook = staffHeaders(
+      (await loginWithPin(app, staff.deviceToken, '4444', cookId)).token,
+      staff.deviceToken,
+    );
+    expect((await put(true, cook)).statusCode).toBe(403);
+    expect((await get(cook)).paused).toBe(false);
+
+    const paused = await put(true);
+    expect(paused.statusCode).toBe(200);
+    expect(paused.json<{ paused: boolean }>().paused).toBe(true);
+    await put(true); // saying it twice is one change
+    await pass();
+    expect(beats.at(-1)?.accepting).toBe(false);
+    // It is the shop's own switch: a restarted hub is still paused.
+    const again = buildApp({
+      config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'online_api' }),
+      db,
+      clock,
+      outbox: { enabled: false },
+      online: { client, loop: false },
+    });
+    await again.ready();
+    await again.onlineIntake?.runOnce();
+    expect(beats.at(-1)?.accepting).toBe(false);
+    await again.close();
+
+    expect((await put(false, staff.manager.headers)).json<{ paused: boolean }>().paused).toBe(
+      false,
+    );
+    await pass();
+    expect(beats.at(-1)?.accepting).toBe(true);
+    const audit = await db
+      .selectFrom('audit_logs')
+      .select(['action', 'actor_employee_id'])
+      .where('location_id', '=', location)
+      .where('action', 'like', 'ONLINE_ORDERING_%')
+      .orderBy('occurred_at')
+      .orderBy('action')
+      .execute();
+    expect(audit).toEqual([
+      { action: 'ONLINE_ORDERING_PAUSED', actor_employee_id: staff.cashier.employeeId },
+      { action: 'ONLINE_ORDERING_RESUMED', actor_employee_id: staff.manager.employeeId },
+    ]);
+    const health = (await app.inject({ method: 'GET', url: '/v1/health' })).json<{
+      onlineOrdering: boolean;
+    }>();
+    expect(health.onlineOrdering).toBe(true);
   });
 });

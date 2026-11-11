@@ -14,6 +14,8 @@ export interface HealthResponse {
   checks: Record<string, 'ok' | 'degraded' | 'down' | 'not_configured'>;
   /** Card-present payments are configured on this hub (terminals show "Pay by card"). */
   cardPayments: boolean;
+  /** This hub takes orders from the shop's website (terminals show the Web orders list). */
+  onlineOrdering: boolean;
   /** Whether the shop's internet answers (BLUEPRINT §5.2): cards need it. `off`: not checked. */
   internet: 'up' | 'down' | 'unknown' | 'off';
 }
@@ -41,6 +43,7 @@ export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
       uptimeSeconds: Math.max(0, Math.floor((now.getTime() - app.startedAt.getTime()) / 1000)),
       checks: { database },
       cardPayments: app.cards !== undefined,
+      onlineOrdering: app.onlineIntake !== undefined,
       internet: app.internet.state,
     };
   });

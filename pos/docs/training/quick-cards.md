@@ -36,6 +36,17 @@ without a tap.
 - **Pressed the wrong one?** Open the order, tap **Payment**, **Undo this payment**, say what
   happened, **Yes, undo it** (a manager's PIN is asked). Then **Pay** again the right way.
 
+**Web orders** (orders from the shop's website)
+- The start screen says "1 web order is waiting to be accepted". Tap **Open web orders**, tap
+  the order, **Open draft**. Look it over like any order.
+- **Send to kitchen** accepts it: the website tells the customer, with the order number.
+  **Discard** refuses it: the website tells them to call the shop.
+- It is **not paid**: the customer pays at pickup. Use **Pay** then, as always.
+- Nobody answers within 10 minutes: the POS hands the order back and the website tells the
+  customer to call. So look at web orders soon.
+- Too busy for web orders? **Orders** → **Web orders** → **Pause website orders**. The website
+  then tells customers to call. **Resume** when you are ready.
+
 **The register**
 - It opens by itself when you record **Cash** or **Credit** at the register's terminal.
 - **No sale** (on the start screen) opens it without a payment: making change, a till check.
