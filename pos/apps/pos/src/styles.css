@@ -1413,3 +1413,64 @@ code {
   align-items: center;
   margin: 0;
 }
+
+/* M9-T09a: My shifts, the signed-in person's published shifts (read-only). */
+.pos-screen.pos-my-shifts {
+  max-width: 760px;
+}
+.pos-my-shifts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-md);
+}
+.pos-my-shifts-problem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ui-space-md);
+  padding: var(--ui-space-md);
+  border: 2px solid var(--ui-danger);
+  border-radius: var(--ui-radius-md);
+}
+.pos-my-shifts-problem p {
+  margin: 0;
+}
+.pos-my-shifts-week h2 {
+  margin: 0 0 var(--ui-space-sm);
+  font-size: var(--ui-text-lg);
+}
+.pos-my-shifts-days,
+.pos-my-shifts-list {
+  display: grid;
+  gap: var(--ui-space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pos-my-shifts-day h3 {
+  margin: var(--ui-space-sm) 0 4px;
+  font-size: var(--ui-text-md);
+}
+.pos-my-shifts-shift {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--ui-space-md);
+  min-height: 56px;
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-raised);
+}
+.pos-my-shifts-times {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pos-my-shifts-role {
+  color: var(--ui-text);
+}
+.pos-my-shifts-note {
+  flex-basis: 100%;
+  color: var(--ui-text-muted);
+}

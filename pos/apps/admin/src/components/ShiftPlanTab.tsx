@@ -20,6 +20,7 @@ import {
   setUnavailable,
 } from '../api/shift-plan';
 import { describeError } from '../state/useMenuEditor';
+import { StaffingSuggestions } from './StaffingSuggestions';
 
 type Person = ShiftPlanWeek['employees'][number];
 type Editing =
@@ -140,6 +141,7 @@ export function ShiftPlanTab({ now = () => new Date() }: { now?: () => Date }) {
               </tbody>
             </table>
           </div>
+          <StaffingSuggestions weekStart={from} />
           {editing?.kind === 'unavailable' && (
             <UnavailableEditor
               key={editing.person.id}

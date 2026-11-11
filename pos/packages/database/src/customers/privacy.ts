@@ -5,6 +5,7 @@ import type { CustomerExport } from '@cassidys/contracts';
 import type { Db } from '../db';
 import { OutboxQueue } from '../outbox/queue';
 import { CustomerStore } from './store';
+import { eraseLoyaltyFor, loyaltyExportFor } from './loyalty';
 
 /**
  * M10-T08 customer privacy (ADR-0013, docs/security/PRIVACY.md): export everything the hub
@@ -356,6 +357,7 @@ export class PrivacyStore {
             line: c.line_label,
             caller: c.caller,
           })),
+          loyalty: await loyaltyExportFor(trx, locationId, customerId),
         };
       });
   }
@@ -528,6 +530,8 @@ export class PrivacyStore {
         .where('location_id', '=', locationId)
         .where('address_hash', 'in', hashes)
         .execute();
+    // M8-T10a: the loyalty consent log and points ledger (they reference the customer).
+    await eraseLoyaltyFor(trx, locationId, customerId);
     for (const table of [
       'customer_preferences',
       'customer_addresses',

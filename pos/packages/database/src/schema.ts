@@ -1074,4 +1074,36 @@ export interface Database {
     stored_at: Timestamp;
     delete_after: Timestamp;
   };
+  /** M8-T10a: each recorded loyalty yes (JOIN) or no (LEAVE); append-only. */
+  loyalty_memberships: {
+    id: string;
+    location_id: string;
+    customer_id: string;
+    action: 'JOIN' | 'LEAVE';
+    employee_id: string;
+    device_id: string;
+    recorded_at: Timestamp;
+    seq: Generated<number>;
+  };
+  /** M8-T10a: the loyalty points ledger (EARN, REVERSE, ADJUST); append-only. */
+  loyalty_entries: {
+    id: string;
+    location_id: string;
+    customer_id: string;
+    kind: 'EARN' | 'REVERSE' | 'ADJUST';
+    points: number;
+    order_id: string | null;
+    refund_id: string | null;
+    reason: string | null;
+    employee_id: string | null;
+    device_id: string | null;
+    base_cents: number | null;
+    points_per_dollar: number | null;
+    refund_cents: number | null;
+    order_total_cents: number | null;
+    clamped_points: Generated<number>;
+    request_key: string | null;
+    created_at: Timestamp;
+    seq: Generated<number>;
+  };
 }

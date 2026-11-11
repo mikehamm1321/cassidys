@@ -43,6 +43,7 @@ import { useAiOrdersWaiting, useDraftOrdersWaiting } from './useAiOrdersWaiting'
 import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 import { NoSaleButton } from '../register/NoSaleButton';
 import { useRegisterDrawer } from '../register/useRegisterDrawer';
+import { MyShifts } from '../shifts/MyShifts';
 
 /** Shown in the header until the hub names the location. */
 const DEFAULT_LOCATION_NAME = "Cassidy's Pizza";
@@ -400,6 +401,16 @@ export function Shell({ outbox }: ShellProps) {
   }, [toLogin]);
   useIdleTimeout(session?.idleTimeoutSeconds, lock);
 
+  // My shifts opens from the header beside Sign out (the signed-in person's own things) on
+  // every screen but an open order, and Back returns to the screen it was opened from.
+  const shiftsBackRef = useRef<Screen>({ kind: 'orderType' });
+  const canOpenMyShifts =
+    session !== null &&
+    ['orderType', 'board', 'drivers', 'dispatch', 'printing', 'cards'].includes(screen.kind);
+  const closeMyShifts = useCallback(() => {
+    setScreen(shiftsBackRef.current);
+  }, []);
+
   const signOut = async () => {
     await logout().catch(() => undefined);
     toLogin();
@@ -680,6 +691,9 @@ export function Shell({ outbox }: ShellProps) {
           starting
         );
       break;
+    case 'myShifts':
+      body = session ? <MyShifts key={session.sessionId} onBack={closeMyShifts} /> : starting;
+      break;
     case 'printing':
       body = session ? (
         <PrintManager
@@ -812,6 +826,17 @@ export function Shell({ outbox }: ShellProps) {
             }}
           >
             Orders
+          </Button>
+        )}
+        {canOpenMyShifts && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              shiftsBackRef.current = screen;
+              setScreen({ kind: 'myShifts' });
+            }}
+          >
+            My shifts
           </Button>
         )}
         {session !== null && (

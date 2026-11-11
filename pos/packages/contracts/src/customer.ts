@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LoyaltyExportSchema } from './loyalty';
 
 const text = (max: number) =>
   z
@@ -153,6 +154,8 @@ export const CustomerExportSchema = z
     callerId: z.array(
       z.object({ at: z.iso.datetime(), line: z.string(), caller: z.unknown() }).strict(),
     ),
+    /** M8-T10a: loyalty consent log, balance and ledger (the hub always sends it). */
+    loyalty: LoyaltyExportSchema.optional(),
   })
   .strict();
 export type CustomerExport = z.infer<typeof CustomerExportSchema>;

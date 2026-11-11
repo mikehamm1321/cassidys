@@ -58,7 +58,7 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
     ...(can('CUSTOMER_VIEW') && can('REPORTS_VIEW')
       ? [{ id: 'loyalty' as const, label: 'Loyalty' }]
       : []),
-    ...(can('TIME_MANAGE') ? [{ id: 'settings' as const, label: 'Settings' }] : []),
+    ...(can('DELIVERY_RUN_MANAGE') ? [{ id: 'settings' as const, label: 'Settings' }] : []),
   ];
 }
 

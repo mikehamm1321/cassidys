@@ -18,6 +18,8 @@ export type Screen =
   | { kind: 'cards' }
   | { kind: 'drivers' }
   | { kind: 'dispatch' }
+  /** The signed-in person's own published shifts; Back returns to where it was opened. */
+  | { kind: 'myShifts' }
   | { kind: 'order'; order: LocalOrder };
 
 /** Where leaving an order goes back to. */
@@ -44,6 +46,8 @@ export function screenTitle(screen: Screen): string {
       return 'Driver shifts';
     case 'dispatch':
       return 'Dispatch';
+    case 'myShifts':
+      return 'My shifts';
     case 'order': {
       const { snapshot, queued } = screen.order;
       const status =
