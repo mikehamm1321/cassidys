@@ -76,6 +76,8 @@ describe('the hub takes online orders (M8-T02)', () => {
   let resultFails: boolean;
   /** How the scripted order book answers a cancel: the hub's real refusals, by code. */
   let cancelRefuses: string | undefined;
+  /** Drafts the intake itself cancelled (its hand-back), as against a person at the shop. */
+  let cancelledByIntake: Set<string>;
   /** Order texts (M8-T07b): whether the hub has them, what it queued, and a queue that fails. */
   let textsOn: boolean | Error;
   let texted: { orderId: string; optIn: boolean; phone: string; content: CustomerMessageContent }[];
@@ -166,8 +168,14 @@ describe('the hub takes online orders (M8-T02)', () => {
         return Promise.reject(ApiError.conflict('AI_ORDER_IN_REVIEW', 'x'));
       const next = { ...current, fulfillmentStatus: 'CANCELLED' } as OrderSnapshot;
       book.set(id, next);
+      cancelledByIntake.add(id);
       return Promise.resolve(next);
     },
+    // Cancelled on the book by `staff`, not by the intake's own hand-back.
+    cancelledByPerson: (id) =>
+      Promise.resolve(
+        book.get(id)?.fulfillmentStatus === 'CANCELLED' && !cancelledByIntake.has(id),
+      ),
   };
   const intake = () =>
     new OnlineIntake({
@@ -218,6 +226,7 @@ describe('the hub takes online orders (M8-T02)', () => {
     errors = [];
     resultFails = false;
     cancelRefuses = undefined;
+    cancelledByIntake = new Set();
     textsOn = false;
     texted = [];
     textFails = undefined;
@@ -802,36 +811,201 @@ describe('the hub takes online orders (M8-T02)', () => {
       ]);
     });
 
-    it('an order the shop cancelled, could not make or did not confirm is texted as not taken', async () => {
+    it('a draft a person at the shop cancelled is texted as not taken, once', async () => {
       waiting = [asked()];
       const hub = intake();
       await hub.runOnce();
       staff({ fulfillmentStatus: 'CANCELLED' });
       await hub.runOnce();
-      expect(texted.map((t) => t.content)).toEqual([{ kind: 'NOT_TAKEN' }]);
-
-      // Refused before any hub order exists.
-      texted = [];
-      book = new Map();
-      createFails = ApiError.unprocessable('ITEM_UNAVAILABLE', 'x');
-      waiting = [{ ...asked(), id: OTHER }];
-      await intake().runOnce();
+      expect(reason()).toMatch(/cancelled this order/);
       expect(texted).toEqual([
-        { orderId: OTHER, optIn: true, phone: '+15035550100', content: { kind: 'NOT_TAKEN' } },
+        { orderId: ID, optIn: true, phone: '+15035550100', content: { kind: 'NOT_TAKEN' } },
       ]);
-
-      // Handed back after ten minutes.
-      texted = [];
-      book = new Map();
-      createFails = undefined;
-      waiting = [asked()];
-      const again = intake();
-      await again.runOnce();
-      clock.advance(10 * 60_000 + 1);
-      await again.runOnce();
-      expect(reason()).toMatch(/did not confirm/);
-      expect(texted.map((t) => t.content)).toEqual([{ kind: 'NOT_TAKEN' }]);
     });
+
+    /**
+     * Only a person at the shop makes the hub text: an anonymous visitor who types someone
+     * else's number gets no text out of any refusal the hub decides by itself.
+     */
+    const deliveryMenu = {
+      ...MENU,
+      document: { delivery: { zones: [{ id: 'z', active: true }] } },
+    } as unknown as PublishedMenu;
+    const deliveryAsked = () =>
+      asked({
+        fulfillment: { type: 'DELIVERY' },
+        address: {
+          line1: '42 Oak Street',
+          line2: '',
+          city: 'Portland',
+          region: 'OR',
+          postalCode: '97214',
+          instructions: '',
+        },
+        payment: 'TO_DRIVER',
+      });
+    const automatic: [string, RegExp, () => Promise<void>][] = [
+      [
+        'delivery switched off',
+        /not taking delivery/,
+        async () => {
+          waiting = [deliveryAsked()];
+          await intake().runOnce();
+        },
+      ],
+      [
+        'a delivery cart the shop cannot make',
+        /not available/,
+        async () => {
+          menu = deliveryMenu;
+          deliveryOn = true;
+          pickupTotal = null;
+          waiting = [deliveryAsked()];
+          await intake().runOnce();
+        },
+      ],
+      [
+        'a delivery already dearer than agreed',
+        /price changed/,
+        async () => {
+          menu = deliveryMenu;
+          deliveryOn = true;
+          pickupTotal = 5000;
+          waiting = [deliveryAsked()];
+          await intake().runOnce();
+        },
+      ],
+      [
+        'a delivery the hub could not price for twenty minutes',
+        /could not take/,
+        async () => {
+          menu = deliveryMenu;
+          deliveryOn = true;
+          pickupFails = new Error('connection terminated');
+          waiting = [deliveryAsked()];
+          const hub = intake();
+          await hub.runOnce();
+          clock.advance(20 * 60_000 + 1);
+          await hub.runOnce();
+        },
+      ],
+      [
+        'a closed business day',
+        /closed for the day/,
+        async () => {
+          createFails = Object.assign(new Error('closed'), { code: 'PBD01' });
+          waiting = [asked()];
+          await intake().runOnce();
+        },
+      ],
+      [
+        'a time that has passed',
+        /time you chose/,
+        async () => {
+          createFails = ApiError.unprocessable('SCHEDULE_IN_PAST', 'x');
+          waiting = [asked()];
+          await intake().runOnce();
+        },
+      ],
+      [
+        'an item the hub refuses',
+        /not available/,
+        async () => {
+          createFails = ApiError.unprocessable('ITEM_UNAVAILABLE', 'x');
+          waiting = [asked()];
+          await intake().runOnce();
+        },
+      ],
+      [
+        'a database busy for twenty minutes',
+        /could not take/,
+        async () => {
+          createFails = new Error('connection terminated');
+          waiting = [asked()];
+          const hub = intake();
+          await hub.runOnce();
+          clock.advance(20 * 60_000 + 1);
+          await hub.runOnce();
+        },
+      ],
+      [
+        'a draft the hub could not price',
+        /not available/,
+        async () => {
+          hubPriced = false;
+          waiting = [asked()];
+          await intake().runOnce();
+        },
+      ],
+      [
+        'a price that went up',
+        /price changed/,
+        async () => {
+          hubTotal = 1057;
+          waiting = [asked()];
+          await intake().runOnce();
+        },
+      ],
+      [
+        'nobody confirmed it in ten minutes',
+        /did not confirm/,
+        async () => {
+          waiting = [asked()];
+          const hub = intake();
+          await hub.runOnce();
+          clock.advance(10 * 60_000 + 1);
+          await hub.runOnce();
+        },
+      ],
+      [
+        'staff touched it but never sent it in twenty minutes',
+        /did not confirm/,
+        async () => {
+          waiting = [asked()];
+          const hub = intake();
+          await hub.runOnce();
+          staff({});
+          clock.advance(20 * 60_000 + 1);
+          await hub.runOnce();
+        },
+      ],
+      [
+        'the day closed under a draft nobody confirmed',
+        /did not confirm/,
+        async () => {
+          waiting = [asked()];
+          const hub = intake();
+          await hub.runOnce();
+          clock.advance(10 * 60_000 + 1);
+          cancelRefuses = 'PBD01';
+          await hub.runOnce();
+        },
+      ],
+      [
+        'its own hand-back, answered on a later pass',
+        /cancelled this order/,
+        async () => {
+          waiting = [asked()];
+          const hub = intake();
+          await hub.runOnce();
+          clock.advance(10 * 60_000 + 1);
+          resultFails = true;
+          await hub.runOnce();
+          // The draft is cancelled by the intake; the next pass finds it CANCELLED.
+          resultFails = false;
+          await hub.runOnce();
+        },
+      ],
+    ];
+    it.each(automatic)(
+      'no text for a refusal nobody at the shop caused: %s',
+      async (_, said, run) => {
+        await run();
+        expect(results[ID]).toMatchObject({ outcome: 'REFUSED' });
+        expect(reason()).toMatch(said);
+        expect(texted).toEqual([]);
+      },
+    );
 
     it('no text before the service has the answer: one it did not get is texted when it does', async () => {
       waiting = [asked()];

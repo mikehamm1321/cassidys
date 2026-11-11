@@ -135,20 +135,73 @@ describe.skipIf(!base)('customer message queue (M8-T07)', () => {
       lockTimeoutMs: 60_000,
     });
     expect(none.map((c) => c.id)).not.toContain(id);
+    // Stale: never claimed again (at most once), and the sender that lost it changes nothing.
     clock.advanceSeconds(61);
-    const second = (
+    const later = await store.claimDue({
+      workerId: 'b',
+      now: clock.now(),
+      batchSize: 50,
+      lockTimeoutMs: 60_000,
+    });
+    expect(later.map((c) => c.id)).not.toContain(id);
+    if (!first) throw new Error('claim missing');
+    expect(await store.markSent(first, { now: clock.now(), providerMessageId: 'x1' })).toBe(false);
+    expect(
+      await store.markFailed(first, {
+        now: clock.now(),
+        code: 'LATE',
+        retryable: true,
+        retryDelayMs: 5_000,
+      }),
+    ).toBe('LOST');
+    expect(await store.get(id)).toMatchObject({
+      status: 'FAILED',
+      errorCode: 'OUTCOME_UNKNOWN',
+      providerMessageId: null,
+    });
+  });
+
+  it('a row left SENDING past the lock timeout is FAILED as OUTCOME_UNKNOWN, never sent again', async () => {
+    const store = new CustomerMessageStore(db);
+    const id = systemIdGen.next();
+    clock.advanceMinutes(1);
+    await CustomerMessageStore.insert(db, row({ id, now: clock.now() }));
+    const claim = (
       await store.claimDue({
-        workerId: 'b',
+        workerId: 'a',
         now: clock.now(),
         batchSize: 50,
         lockTimeoutMs: 60_000,
       })
     ).find((c) => c.id === id);
-    expect(second?.attempts).toBe(2);
-    if (!first || !second) throw new Error('claims missing');
-    expect(await store.markSent(first, { now: clock.now(), providerMessageId: 'x1' })).toBe(false);
-    expect(await store.markSent(second, { now: clock.now(), providerMessageId: 'x2' })).toBe(true);
-    expect((await store.get(id))?.providerMessageId).toBe('x2');
+    expect(claim?.attempts).toBe(1);
+    // Still within the lock: untouched.
+    clock.advanceSeconds(60);
+    await store.claimDue({ workerId: 'b', now: clock.now(), batchSize: 50, lockTimeoutMs: 60_000 });
+    expect((await store.get(id))?.status).toBe('SENDING');
+    // Past it: whether the text went out is unknown, so it is dropped, and stays dropped.
+    clock.advanceSeconds(1);
+    const after = await store.claimDue({
+      workerId: 'b',
+      now: clock.now(),
+      batchSize: 50,
+      lockTimeoutMs: 60_000,
+    });
+    expect(after.map((c) => c.id)).not.toContain(id);
+    expect(await store.get(id)).toMatchObject({
+      status: 'FAILED',
+      errorCode: 'OUTCOME_UNKNOWN',
+      attempts: 1,
+    });
+    clock.advanceMinutes(5);
+    const again = await store.claimDue({
+      workerId: 'c',
+      now: clock.now(),
+      batchSize: 50,
+      lockTimeoutMs: 60_000,
+    });
+    expect(again.map((c) => c.id)).not.toContain(id);
+    expect((await store.get(id))?.status).toBe('FAILED');
   });
 
   it('expires a row nobody sent within 15 minutes', async () => {
@@ -192,7 +245,8 @@ describe.skipIf(!base)('customer message queue (M8-T07)', () => {
     // The provider took it: the sender's mark still counts.
     expect(await store.markSent(claim, { now: clock.now(), providerMessageId: 'p1' })).toBe(true);
 
-    // The same, but the sender died holding it: once its claim is stale the row expires.
+    // The same, but the sender died holding it: once its claim is stale nobody knows whether
+    // the text went out, so the sweep drops it as OUTCOME_UNKNOWN (never sent again).
     const dead = systemIdGen.next();
     await CustomerMessageStore.insert(db, row({ id: dead, now: clock.now() }));
     clock.advanceMinutes(14);
@@ -202,8 +256,10 @@ describe.skipIf(!base)('customer message queue (M8-T07)', () => {
     await store.expireDue(clock.now(), 60_000);
     expect((await store.get(dead))?.status).toBe('SENDING');
     clock.advanceSeconds(41);
+    expect(await store.failStale(clock.now(), 60_000)).toBeGreaterThanOrEqual(1);
+    expect(await store.get(dead)).toMatchObject({ status: 'FAILED', errorCode: 'OUTCOME_UNKNOWN' });
     await store.expireDue(clock.now(), 60_000);
-    expect((await store.get(dead))?.status).toBe('EXPIRED');
+    expect((await store.get(dead))?.status).toBe('FAILED');
   });
 
   it('export lists, erasure clears, the sweep deletes after 30 days', async () => {

@@ -9,7 +9,8 @@ type Behaviour =
 
 /**
  * M8-T07 a provider for tests and development: sends nothing anywhere. Records every call,
- * delivers each idempotency key at most once (as a real provider that dedupes would), and
+ * delivers each idempotency key at most once (so a test can see a repeat; the sender never
+ * relies on it), and
  * can be told to fail, throw, time out (never answer) or answer slowly.
  */
 export class FakeMessageProvider implements MessageProvider {

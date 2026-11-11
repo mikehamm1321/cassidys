@@ -253,9 +253,13 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     expect(screen.queryByRole('button', { name: /View order/ })).toBeNull();
   });
 
-  describe('a text when the shop answers (M8-T07b)', () => {
+  describe('a text when the shop accepts the order (M8-T07b)', () => {
+    // A text goes out only for what a person at the shop decided, never for an automatic
+    // refusal, so the box promises no more than that.
     const box = () =>
-      screen.queryByRole<HTMLInputElement>('checkbox', { name: /Text me when the shop answers/ });
+      screen.queryByRole<HTMLInputElement>('checkbox', {
+        name: /^Text me when the shop accepts or cancels my order$/,
+      });
 
     it('is not offered, and nothing about texts is sent, while the shop cannot text', async () => {
       render(<App />);
@@ -275,6 +279,8 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
       expect(box()?.checked).toBe(false);
       // Says what they are agreeing to: one text, about this order, to that number.
       expect(screen.getByText(/about this order only/i)).toBeTruthy();
+      expect(screen.getByText(/when the shop accepts your order/i)).toBeTruthy();
+      expect(screen.queryByText(/when the shop answers/i)).toBeNull();
       fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
       await screen.findByRole('heading', { name: 'Order #41 accepted' });
       expect(orderCalls()[0]?.body).not.toHaveProperty('textOptIn');

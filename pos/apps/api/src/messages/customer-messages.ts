@@ -1,4 +1,6 @@
 import {
+  CUSTOMER_MESSAGE_PHONE_DAILY_LIMIT,
+  CUSTOMER_MESSAGE_PHONE_WINDOW_MS,
   EnqueueCustomerMessageSchema,
   type EnqueueCustomerMessage,
   type EnqueueCustomerMessageResult,
@@ -22,9 +24,10 @@ import {
  *
  * Writes a queue row only when every rule holds: the customer opted in for this order, the
  * shop switched messages on (`locations.settings.customerMessages.enabled`, off by default),
- * a provider is configured, and the number is a US number in E.164. Otherwise it writes
- * nothing and answers why. Repeating the call (or two at once) leaves one row per order and
- * kind. It never logs: the input holds a phone number.
+ * a provider is configured, the number is a US number in E.164, and that number has had
+ * fewer than 3 texts from this shop in the last 24 hours (anyone can type any number on the
+ * website). Otherwise it writes nothing and answers why. Repeating the call (or two at once)
+ * leaves one row per order and kind. It never logs: the input holds a phone number.
  */
 export class CustomerMessages {
   constructor(
@@ -52,15 +55,20 @@ export class CustomerMessages {
     if (!(await readCustomerMessageSettings(executor, request.locationId)).enabled)
       return { outcome: 'SKIPPED', reason: 'SWITCHED_OFF' };
     if (!isUsE164(request.phone)) return { outcome: 'SKIPPED', reason: 'PHONE_NOT_US_E164' };
-    const row = await CustomerMessageStore.insert(executor, {
-      id: this.deps.ids.next(),
-      locationId: request.locationId,
-      orderId: request.orderId,
-      kind: request.content.kind,
-      phone: request.phone,
-      body: renderCustomerMessage(request.shop, request.content),
-      now: this.deps.clock.now(),
-    });
+    const row = await CustomerMessageStore.insertWithinLimit(
+      executor,
+      {
+        id: this.deps.ids.next(),
+        locationId: request.locationId,
+        orderId: request.orderId,
+        kind: request.content.kind,
+        phone: request.phone,
+        body: renderCustomerMessage(request.shop, request.content),
+        now: this.deps.clock.now(),
+      },
+      { limit: CUSTOMER_MESSAGE_PHONE_DAILY_LIMIT, windowMs: CUSTOMER_MESSAGE_PHONE_WINDOW_MS },
+    );
+    if (row === null) return { outcome: 'SKIPPED', reason: 'PHONE_DAILY_LIMIT' };
     return row.created
       ? { outcome: 'QUEUED', id: row.id }
       : { outcome: 'ALREADY_QUEUED', id: row.id };

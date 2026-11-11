@@ -82,6 +82,11 @@ export interface IntakeOrders {
     reason: string,
     evenIfTouched: boolean,
   ): Promise<OrderSnapshot>;
+  /**
+   * Whether a person at the shop (a staff member, not the intake's own hand-back or any
+   * other automatic process) cancelled this order. Only such a cancel is texted.
+   */
+  cancelledByPerson(id: string): Promise<boolean>;
 }
 
 export interface OnlineIntakeOptions {
@@ -279,7 +284,8 @@ export class OnlineIntake {
   }
 
   /**
-   * M8-T07b: queue the text for an answer the service has taken. Whether one is really
+   * M8-T07b: queue the text for an answer the service has taken (only one a person at the
+   * shop caused: see `answer`). Whether one is really
    * queued (opt-in, the shop's switch, a provider, a US number) is `enqueue`'s decision.
    * Nothing here can fail the intake: the customer's page already shows the answer.
    */
@@ -305,15 +311,15 @@ export class OnlineIntake {
     if (order.status === 'RECEIVED' && (await o.client.claim(order.id)) === 'GONE') return;
     /**
      * Tell the service, then (M8-T07b) queue the text that says the same. `text`: what to
-     * text; a refusal is texted as "not taken" unless the order is not ours to speak for
-     * (`null`). Only after the service took the answer, so a text never says what the
-     * customer's page does not; `GONE` means the page already shows something else.
+     * text, or `null` for none. Only an outcome a person at the shop caused is ever texted
+     * (sent to the kitchen, or cancelled by staff): anyone can type any number on the
+     * website, so a refusal the hub decides by itself must never make the shop text it.
+     * Only after the service took the answer, so a text never says what the customer's
+     * page does not; `GONE` means the page already shows something else.
      */
     const answer = async (
       result: OnlineOrderResult,
-      text: CustomerMessageContent | null = result.outcome === 'REFUSED'
-        ? { kind: 'NOT_TAKEN' }
-        : null,
+      text: CustomerMessageContent | null = null,
     ): Promise<void> => {
       const taken = await o.client.result(order.id, result);
       if (result.outcome === 'ACCEPTED') pass.accepted += 1;
@@ -433,7 +439,14 @@ export class OnlineIntake {
     }
 
     if (hub.fulfillmentStatus === 'CANCELLED') {
-      await answer({ outcome: 'REFUSED', reason: REFUSED.CANCELLED });
+      // Texted only when a person cancelled it, never for the intake's own hand-back whose
+      // answer the service missed (found CANCELLED here on a later pass).
+      // Unreadable: no text, but the customer is still answered.
+      const byPerson = await o.orders.cancelledByPerson(hub.id).catch(() => false);
+      await answer(
+        { outcome: 'REFUSED', reason: REFUSED.CANCELLED },
+        byPerson ? { kind: 'NOT_TAKEN' } : null,
+      );
       return;
     }
     if (hub.fulfillmentStatus !== 'DRAFT') {

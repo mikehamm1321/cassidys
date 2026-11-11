@@ -45,6 +45,15 @@ const FINAL_CODES: Readonly<Record<number, string>> = {
   20003: 'TWILIO_AUTH_FAILED', // the API key or its secret is wrong or revoked
 };
 
+/** The request's one deadline passed. */
+const TIMED_OUT = Symbol('timed out');
+/** No full answer by the deadline: nobody knows whether the text went, so never again. */
+const OUTCOME_UNKNOWN_TIMEOUT: MessageSendResult = {
+  ok: false,
+  code: 'TWILIO_TIMEOUT_OUTCOME_UNKNOWN',
+  retryable: false,
+};
+
 export interface TwilioProviderConfig {
   accountSid: string;
   apiKeySid: string;
@@ -57,7 +66,10 @@ export interface TwilioProviderConfig {
 export interface TwilioProviderOptions {
   /** Injected so tests use a stub and nothing reaches Twilio. Defaults to the global fetch. */
   fetch?: typeof fetch;
-  /** Give up on one request after this long. Below the sender's own 20 s timeout on purpose. */
+  /**
+   * Give up on the whole request (sending, the answer's headers and its body) after this
+   * long. Default 15 s: below the sender's own 20 s give-up on purpose.
+   */
   timeoutMs?: number;
 }
 
@@ -111,49 +123,59 @@ export class TwilioMessageProvider implements MessageProvider {
     form.set(this.sender[0], this.sender[1]);
     form.set('Body', message.body);
 
+    // One deadline for the whole request, the answer's body included: it aborts the request
+    // and settles on its own, so a server (or a stub) that ignores the abort cannot hold the
+    // send past it. Below the sender's own give-up on purpose.
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      controller.abort();
-    }, this.timeoutMs);
-    let response: Response;
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<typeof TIMED_OUT>((resolve) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        resolve(TIMED_OUT);
+      }, this.timeoutMs);
+    });
     try {
-      response = await this.fetch(this.url, {
-        method: 'POST',
-        headers: {
-          Authorization: this.authorization,
-          'Content-Type': 'application/x-www-form-urlencoded',
-          Accept: 'application/json',
-          // ASSUMPTION (Twilio API) A6: Twilio drops a repeated create that carries the same
-          // `I-Twilio-Idempotency-Token` header. NOT CONFIRMED: Twilio documents this header
-          // on the webhooks it sends; whether its Messages API honours it on requests must be
-          // checked. If it does not, a send retried after a timeout can text a customer twice.
-          'I-Twilio-Idempotency-Token': message.idempotencyKey,
-        },
-        body: form.toString(),
-        // A redirect would carry the Authorization header somewhere we did not choose.
-        redirect: 'error',
-        signal: controller.signal,
-      });
-    } catch {
-      // The error's text is not kept: it can quote the request. A redirect refused by fetch
-      // lands here too (a TypeError, indistinguishable from a dropped connection).
-      // Lead's decision (2026-11-11): at most once. With no answer nobody knows whether
-      // Twilio took the text, and its Messages API has no confirmed duplicate guard (A6), so
-      // sending again could text the customer twice. A text that may be missing is the
-      // smaller harm: the customer's order page still shows the answer.
-      return controller.signal.aborted
-        ? { ok: false, code: 'TWILIO_TIMEOUT_OUTCOME_UNKNOWN', retryable: false }
-        : { ok: false, code: 'TWILIO_NETWORK_OUTCOME_UNKNOWN', retryable: false };
+      let response: Response;
+      try {
+        const request = this.fetch(this.url, {
+          method: 'POST',
+          // No duplicate-guard header: Twilio documents none for creating a message, so a
+          // text is sent at most once instead (an unanswered send is never repeated).
+          headers: {
+            Authorization: this.authorization,
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Accept: 'application/json',
+          },
+          body: form.toString(),
+          // A redirect would carry the Authorization header somewhere we did not choose.
+          redirect: 'error',
+          signal: controller.signal,
+        });
+        // Settled after the deadline wins (the abort): not an unhandled rejection.
+        request.catch(() => undefined);
+        const first = await Promise.race([request, deadline]);
+        if (first === TIMED_OUT) return OUTCOME_UNKNOWN_TIMEOUT;
+        response = first;
+      } catch {
+        // The error's text is not kept: it can quote the request. A redirect refused by
+        // fetch lands here too (a TypeError, indistinguishable from a dropped connection).
+        // Lead's decision (2026-11-11): at most once. With no answer nobody knows whether
+        // Twilio took the text, and sending again could text the customer twice. A text
+        // that may be missing is the smaller harm: the order page still shows the answer.
+        return controller.signal.aborted
+          ? OUTCOME_UNKNOWN_TIMEOUT
+          : { ok: false, code: 'TWILIO_NETWORK_OUTCOME_UNKNOWN', retryable: false };
+      }
+      return await this.answer(response, deadline);
     } finally {
       clearTimeout(timer);
     }
-    return this.answer(response, controller);
   }
 
   /** Map Twilio's answer to the sender's result. Reads only `sid` and the numeric `code`. */
   private async answer(
     response: Response,
-    controller: AbortController,
+    deadline: Promise<typeof TIMED_OUT>,
   ): Promise<MessageSendResult> {
     const status = response.status;
     // A redirect that reached us anyway (a stub, or a fetch without redirect: 'error' support).
@@ -163,7 +185,10 @@ export class TwilioMessageProvider implements MessageProvider {
     if (status >= 500) return { ok: false, code: 'TWILIO_UNAVAILABLE', retryable: true };
     if (status === 408) return { ok: false, code: 'TWILIO_TIMEOUT', retryable: true };
 
-    const json = await this.readJson(response, controller);
+    const json = await this.readJson(response, deadline);
+    // The deadline passed while the answer was still arriving: whether Twilio took the
+    // text cannot be read from half an answer, so it is given up, never sent again.
+    if (json === TIMED_OUT) return OUTCOME_UNKNOWN_TIMEOUT;
     if (status >= 200 && status < 300) {
       // ASSUMPTION (Twilio API) A7: a created message answers 201 with JSON holding `sid`.
       const sid = json?.sid;
@@ -192,21 +217,19 @@ export class TwilioMessageProvider implements MessageProvider {
     return { ok: false, code: `TWILIO_HTTP_${String(status)}`, retryable: false };
   }
 
-  /** The answer's JSON object, or null. Bounded by the same timeout as the request. */
+  /** The answer's JSON object, or null; `TIMED_OUT` when the request's one deadline passed. */
   private async readJson(
     response: Response,
-    controller: AbortController,
-  ): Promise<{ sid?: unknown; code?: unknown } | null> {
-    const timer = setTimeout(() => {
-      controller.abort();
-    }, this.timeoutMs);
+    deadline: Promise<typeof TIMED_OUT>,
+  ): Promise<{ sid?: unknown; code?: unknown } | null | typeof TIMED_OUT> {
+    const read: Promise<unknown> = response.json();
+    read.catch(() => undefined);
     try {
-      const parsed: unknown = await response.json();
+      const parsed = await Promise.race([read, deadline]);
+      if (parsed === TIMED_OUT) return TIMED_OUT;
       return typeof parsed === 'object' && parsed !== null ? parsed : null;
     } catch {
       return null;
-    } finally {
-      clearTimeout(timer);
     }
   }
 }

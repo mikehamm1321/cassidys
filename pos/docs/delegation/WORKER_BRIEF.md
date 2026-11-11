@@ -72,6 +72,9 @@ or a new dependency, say so in your report and work around it.
 - If the spec is unclear, take the most conservative reading, build it as a setting with a
   default where that is cheap, and list the assumption in your report. Do not stop to ask.
 
+- The commit hook scans for secrets. A deliberately fake key, token or secret in a test goes on
+  one line ending with `// secret-scan: allow` and a word on why it is fake.
+
 ## Stop rule
 
 Three failed attempts at the same problem: stop, and report what you tried and what you

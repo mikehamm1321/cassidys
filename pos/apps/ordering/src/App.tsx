@@ -1206,10 +1206,11 @@ function CartView({
                   setTextMe(e.target.checked);
                 }}
               />
-              Text me when the shop answers
+              Text me when the shop accepts or cancels my order
             </label>
             <p className="shop-muted">
-              One text to the number above, about this order only. Message and data rates may apply.
+              One text to the number above when the shop accepts your order, about this order only.
+              Message and data rates may apply.
             </p>
           </div>
         )}

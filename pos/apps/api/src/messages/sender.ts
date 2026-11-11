@@ -26,9 +26,9 @@ export interface CustomerMessageSenderOptions {
   workerId: string;
   log: MessageLog;
   batchSize?: number;
-  /** A claim older than this is a crashed sender's: the row is sent again, same key. */
+  /** A claim older than this is a crashed sender's: the row is FAILED as OUTCOME_UNKNOWN. */
   lockTimeoutMs?: number;
-  /** A send that has not answered by then counts as a retryable TIMEOUT. */
+  /** A send that has not answered by then is given up for good (OUTCOME_UNKNOWN). */
   sendTimeoutMs?: number;
   /** Idle poll interval. */
   pollMs?: number;
@@ -47,12 +47,14 @@ export interface SenderPass {
 }
 
 /**
- * M8-T07 the order-text sender. Claims due rows (`FOR UPDATE SKIP LOCKED`), sends each with
- * its row id as the idempotency key, and marks the result on the claim. At least once: a
- * crash between the send and the mark leaves the row SENDING until the lock times out, then
- * it goes out again with the same key and the provider drops the repeat. Two hubs running
- * this never hold one row at once, so they never send it twice. Off until someone starts it
- * with a real provider.
+ * M8-T07 the order-text sender. Claims due rows (`FOR UPDATE SKIP LOCKED`), sends each (the
+ * row id is passed as `idempotencyKey`; no provider is relied on to drop a repeat), and
+ * marks the result on the claim. At most once (lead's decision, 2026-11-11): a crash between
+ * the send and the mark leaves the row SENDING until the lock times out, then it becomes
+ * FAILED as OUTCOME_UNKNOWN and is never sent again; so does a send with no answer within
+ * `sendTimeoutMs`. Only a provider's clear "not taken, try again" (e.g. 429, 5xx) is retried.
+ * Two hubs running this never hold one row at once. Off until someone starts it with a real
+ * provider.
  */
 export class CustomerMessageSender {
   private readonly batchSize: number;
@@ -77,6 +79,8 @@ export class CustomerMessageSender {
   async runOnce(): Promise<SenderPass> {
     const pass: SenderPass = { claimed: 0, sent: 0, retried: 0, failed: 0, expired: 0, lost: 0 };
     if (this.o.gate !== undefined && !(await this.o.gate())) return pass;
+    // A crashed sender's rows: dropped as OUTCOME_UNKNOWN, never sent again.
+    pass.failed += await this.o.store.failStale(this.o.clock.now(), this.lockTimeoutMs);
     pass.expired += await this.o.store.expireDue(this.o.clock.now(), this.lockTimeoutMs);
     const claims = await this.o.store.claimDue({
       workerId: this.o.workerId,
@@ -86,7 +90,7 @@ export class CustomerMessageSender {
     });
     pass.claimed = claims.length;
     for (const claim of claims) await this.process(claim, pass);
-    if (pass.claimed > 0 || pass.expired > 0)
+    if (pass.claimed > 0 || pass.expired > 0 || pass.failed > 0)
       this.o.log.info({ ...pass }, 'customer messages pass');
     return pass;
   }
@@ -121,12 +125,13 @@ export class CustomerMessageSender {
     );
   }
 
-  /** The provider's answer, a TIMEOUT, or PROVIDER_ERROR for anything it threw. */
+  /** The provider's answer, OUTCOME_UNKNOWN when it gave none in time, or PROVIDER_ERROR for anything it threw. */
   private async send(claim: ClaimedCustomerMessage): Promise<MessageSendResult> {
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<MessageSendResult>((resolve) => {
       timer = setTimeout(() => {
-        resolve({ ok: false, code: 'TIMEOUT', retryable: true });
+        // Final: the provider may have taken the text, so it is never sent again.
+        resolve({ ok: false, code: 'OUTCOME_UNKNOWN', retryable: false });
       }, this.sendTimeoutMs);
     });
     try {

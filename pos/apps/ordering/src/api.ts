@@ -115,7 +115,7 @@ export interface Checkout {
   delivery?: { zoneId: string; address: DeliveryAddress };
   /** Wanted at this time (ISO); absent: as soon as possible. */
   scheduledAt?: string;
-  /** M8-T07b: the customer ticked "Text me when the shop answers". Absent: they did not. */
+  /** M8-T07b: the customer ticked "Text me when the shop accepts or cancels my order". Absent: they did not. */
   textOptIn?: true;
 }
 /** `key` identifies one press of Place order: sending it again never orders twice. */

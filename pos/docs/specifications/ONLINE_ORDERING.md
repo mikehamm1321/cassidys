@@ -203,7 +203,7 @@ for an item already in a cart, the price check refuses it with the shop's own wo
 Not built: a one-tap "sold out" button on the POS. Today it is the menu editor's
 "Out of stock (86'd today)" switch followed by Publish.
 
-## A text when the shop answers (M8-T07b)
+## A text when the shop accepts the order (M8-T07b)
 
 Off until the owner finishes the owner's steps. The Twilio provider is built (Q-65, chosen 2026-11-11;
 `apps/api/src/messages/twilio-provider.ts`). The Twilio account, the carrier registration, the
@@ -214,31 +214,43 @@ secrets on the hub and the shop's switch are the owner's steps
 - **The hub says whether it can text** with every heartbeat (`texts`): the shop's switch
   `locations.settings.customerMessages.enabled` is on, a provider is configured, and the
   shop's name fits in a text. A switch it cannot read means no. `GET /v1/store` passes it on
-  (only while the shop takes orders), and the page shows "Text me when the shop answers"
-  under the phone number only then. The box starts empty.
+  (only while the shop takes orders), and the page shows "Text me when the shop accepts my
+  order" under the phone number only then. The box starts empty.
 - **The tick travels with the order** as `textOptIn: true` (absent when not ticked) and is
   part of the kept press: locked, and sent again unchanged. The service drops a tick the
   shop cannot honour (a page open since before texts were switched off, or an older hub,
   which would refuse an order with a field it does not know).
-- **The hub queues one text after its answer**, once the service has taken that answer:
-  "order #41 is in" for a pickup, a delivery or an order for later (with the time the hub
-  holds, in the shop's zone, and what to pay), or "sorry, we could not take your order"
-  with the shop's number for every refusal. The words come from the hub's order, not from
-  what was asked. Nothing is texted for an order id that belongs to someone else at the hub,
-  nor when the service no longer wanted the answer (the page then shows something else).
+- **A text only for what a person at the shop decided.** Anyone can type any number on the
+  website, so the hub queues a text only for an outcome a person caused, once the service
+  has taken that answer: "order #41 is in" when staff sent the order to the kitchen (a
+  pickup, a delivery or an order for later, with the time the hub holds, in the shop's zone,
+  and what to pay), or "sorry, we could not take your order" with the shop's number when a
+  staff member cancelled it (the order's cancel event carries an employee; the intake's own
+  hand-back carries none). Nothing is texted for a refusal the hub decides by itself (not
+  confirmed in time, a price that changed, not available, delivery off, closed, a time that
+  passed), for an order that never became a hub draft, for an order id that belongs to
+  someone else at the hub, or when the service no longer wanted the answer. The words come
+  from the hub's order, not from what was asked.
+- **At most 3 texts a day to one number** (per location, any 24 hours, every queued row
+  counts): a fourth is skipped as `PHONE_DAILY_LIMIT`. The count and the insert run under a
+  per-number advisory lock in one transaction, so enqueues at once cannot pass the limit.
 - **A text can never cost an order.** Queueing happens after the answer and its failure is
   logged in the hub's own words (no number) and nothing else. If the reply to the answer is
   lost on the way back, the hub gives the answer again on the next pass and queues the text
-  then; if the hub stops between the answer and the queue, that one text is not sent.
-- **One hub process sends** (lease `customer-messages`, the newest hub wins, as for the pump);
-  a lease it cannot read means it waits. A send is tried again only when the provider
-  plainly says it was busy; a send with no answer is not repeated. The row id goes along as
-  the provider's idempotency key, and a text expires unsent after 15 minutes.
+  then; if the hub stops between the answer and the queue, that one text is lost (never
+  queued); the order page still shows the answer.
+- **Never sent twice.** **One hub process sends** (lease `customer-messages`, the newest hub
+  wins, as for the pump); a lease it cannot read means it waits. A send is tried again only
+  when the provider plainly says it was busy. A send with no full answer (Twilio's 15-second
+  deadline for the whole request, the sender's own 20-second give-up, or a hub that stopped
+  mid-send, whose row is found still sending two minutes later) is marked failed with an
+  unknown-outcome code and dropped. A text expires unsent after 15 minutes.
 - **Providers:** `CUSTOMER_MESSAGES_PROVIDER=none` (default), `fake` (sends nothing anywhere;
   refused on a production hub) or `twilio` (needs `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`,
   `TWILIO_API_KEY_SECRET` and exactly one of `TWILIO_FROM` and `TWILIO_MESSAGING_SERVICE_SID`;
   the hub refuses to start without them). A production hub has Twilio or nothing
-  (`apps/api/src/messages/provider.ts`). A send Twilio does not answer is not tried again.
+  (`apps/api/src/messages/provider.ts`). A send Twilio does not fully answer is not tried
+  again.
 - **Putting it out:** the ordering service first (it accepts a heartbeat without `texts`), then
   the hub. A hub that cannot text never sends the field, so a hub ahead of its service still
   works; only switching texts on needs both. **Going back** to a hub from before order texts:

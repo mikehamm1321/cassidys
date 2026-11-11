@@ -18,7 +18,7 @@ import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { FakeMessageProvider } from '../src/messages';
 import type { OrderingClient } from '../src/online/intake';
-import { seedStaff, type StaffFixture } from './helpers/staff';
+import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
  * M8-T07b on the real hub: a customer who ticked "Text me when the shop answers" gets one
@@ -160,6 +160,8 @@ describe.skipIf(!base)('order texts in the online flow (M8-T07b)', () => {
     results = {};
     beats = [];
     await switchTexts(true);
+    // Every order here is for one number, which may have only 3 texts a day.
+    await db.deleteFrom('customer_messages').execute();
   });
   afterAll(async () => {
     await app.close();
@@ -223,9 +225,40 @@ describe.skipIf(!base)('order texts in the online flow (M8-T07b)', () => {
     expect(await queued(order.id)).toEqual([]);
   });
 
-  it('an order the hub cannot make is texted as not taken, with the number to call', async () => {
+  it('an order the hub refuses by itself is never texted: nobody at the shop decided it', async () => {
     const order = webOrder(true, 'no_such_item');
     waiting = [order];
+    expect(await pass()).toMatchObject({ refused: 1 });
+    expect(await queued(order.id)).toEqual([]);
+    // Nor a draft the hub hands back because nobody confirmed it.
+    const unconfirmed = webOrder(true);
+    waiting = [unconfirmed];
+    await pass();
+    clock.advance(10 * 60_000 + 1_000);
+    expect(await pass()).toMatchObject({ refused: 1 });
+    expect(await queued(unconfirmed.id)).toEqual([]);
+    clock.set('2026-11-10T22:00:00Z');
+  });
+
+  it('a draft a cashier cancelled is texted as not taken, with the number to call', async () => {
+    staff = await refreshLogins(app, staff);
+    const order = webOrder(true);
+    waiting = [order];
+    await pass();
+    const draft = (
+      await app.inject({
+        method: 'GET',
+        url: `/v1/orders/${order.id}`,
+        headers: staff.cashier.headers,
+      })
+    ).json<OrderSnapshot>();
+    const cancelled = await app.inject({
+      method: 'POST',
+      url: `/v1/orders/${order.id}/cancel`,
+      headers: { ...staff.cashier.headers, 'idempotency-key': systemIdGen.next() },
+      payload: { expectedRevision: draft.revision, reason: 'Out of dough' },
+    });
+    expect(cancelled.statusCode).toBe(200);
     expect(await pass()).toMatchObject({ refused: 1 });
     expect(await queued(order.id)).toEqual([
       {

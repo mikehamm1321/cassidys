@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { OnlineOrderResult } from '@cassidys/contracts';
 import type { AiOrderRequestStore } from '@cassidys/database';
 import type { Clock } from '@cassidys/domain';
-import type { IntakeOrders, OrderingClient } from './intake';
+import { ONLINE_ACTOR, type IntakeOrders, type OrderingClient } from './intake';
 import type { OrderService } from '../orders/service';
 
 /**
@@ -108,6 +108,16 @@ export function intakeOrders(
         {},
         { evenIfTouched },
       ),
+    // A person is a staff member: the intake and every automatic process cancel with no
+    // employee on the event.
+    cancelledByPerson: async (id) => {
+      const cancel = (await service.events(id)).findLast((e) => e.event.type === 'OrderCancelled');
+      return (
+        cancel !== undefined &&
+        cancel.employeeId !== null &&
+        cancel.deviceId !== ONLINE_ACTOR.deviceId
+      );
+    },
   };
 }
 

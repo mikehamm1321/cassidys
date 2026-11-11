@@ -7,6 +7,7 @@ import {
   type FulfillmentActionRequest,
   type MenuDocument,
   type OrderActor,
+  type OrderEvent,
   type OrderEventBody,
   type OrderSnapshot,
   type OrderSummary,
@@ -539,6 +540,11 @@ export class OrderService {
   async get(orderId: string): Promise<OrderSnapshot | undefined> {
     const snapshot = await this.deps.store.get(orderId);
     return snapshot?.locationId === this.deps.locationId ? snapshot : undefined;
+  }
+
+  /** The order's events, oldest first (who did what); none for another location's order. */
+  async events(orderId: string): Promise<OrderEvent[]> {
+    return (await this.get(orderId)) === undefined ? [] : this.deps.store.events(orderId);
   }
 
   list(options: ListOrdersOptions): Promise<OrderSummary[]> {

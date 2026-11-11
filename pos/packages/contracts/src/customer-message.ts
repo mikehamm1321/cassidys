@@ -19,6 +19,13 @@ export const DEFAULT_CUSTOMER_MESSAGE_SETTINGS: CustomerMessageSettings = { enab
 
 /** A message not sent within this long of being queued is dropped: a late "it's in" is worse. */
 export const CUSTOMER_MESSAGE_EXPIRY_MS = 15 * 60_000;
+/**
+ * At most this many texts to one number per location in any `CUSTOMER_MESSAGE_PHONE_WINDOW_MS`
+ * (a sliding window): anyone can type any number on the website, so the shop's texts can
+ * never become a way to pester someone.
+ */
+export const CUSTOMER_MESSAGE_PHONE_DAILY_LIMIT = 3;
+export const CUSTOMER_MESSAGE_PHONE_WINDOW_MS = 24 * 60 * 60_000;
 /** One SMS segment of plain GSM characters. */
 export const CUSTOMER_MESSAGE_MAX_LENGTH = 160;
 /** The retention sweep deletes queue rows (they hold a phone number) after this many days. */
@@ -114,6 +121,8 @@ export const CustomerMessageSkipReasonSchema = z.enum([
   'SWITCHED_OFF',
   'NO_PROVIDER',
   'PHONE_NOT_US_E164',
+  /** This number already had `CUSTOMER_MESSAGE_PHONE_DAILY_LIMIT` texts in the last 24 hours. */
+  'PHONE_DAILY_LIMIT',
 ]);
 export type CustomerMessageSkipReason = z.infer<typeof CustomerMessageSkipReasonSchema>;
 

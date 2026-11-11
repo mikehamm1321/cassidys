@@ -95,9 +95,10 @@ export function customerMessageBackoffMs(attempt: number): number {
 }
 
 /**
- * The boundary a real SMS provider plugs into. `idempotencyKey` is the queue row's id: the
- * same row always goes out with the same key, so a send repeated after a crash or a timeout
- * is the provider's to drop (choose a provider that dedupes on it).
+ * The boundary a real SMS provider plugs into. `idempotencyKey` is the queue row's id. No
+ * provider is relied on to drop a repeat: the sender never sends a row twice (a send with
+ * no answer, or one a crash interrupted, is dropped as OUTCOME_UNKNOWN), so a provider may
+ * ignore the key. `retryable` must be true only when the provider plainly did not take it.
  */
 export interface MessageProvider {
   send(message: { to: string; body: string; idempotencyKey: string }): Promise<MessageSendResult>;

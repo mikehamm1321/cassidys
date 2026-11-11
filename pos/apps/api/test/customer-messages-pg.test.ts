@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EnqueueCustomerMessage } from '@cassidys/contracts';
 import { createDb, CustomerMessageStore, resetAndMigrate, sql, type Db } from '@cassidys/database';
 import { systemIdGen, type MessageProvider, type MessageSendResult } from '@cassidys/domain';
@@ -9,11 +9,13 @@ import {
   FakeMessageProvider,
   type MessageLog,
 } from '../src/messages/index';
+import { TwilioMessageProvider } from '../src/messages/twilio-provider';
 
 /**
  * M8-T07 order texts: the enqueue rules (consent, off by default, no provider, US numbers),
- * one row per order and kind under concurrency, and the sender on a fake clock: success,
- * backoff, expiry, a crash between send and mark, two senders at once, timeouts. Every log
+ * one row per order and kind under concurrency, at most 3 texts a day to one number, and the
+ * sender on a fake clock: success, backoff, expiry, a crash between send and mark (never sent
+ * twice), two senders at once, timeouts (given up for good). Every log
  * line is captured: none may hold the phone number or the text.
  */
 const base = testDatabaseBaseUrl();
@@ -152,6 +154,59 @@ describe.skipIf(!base)('customer messages: queue and sender (M8-T07)', () => {
       expect(await rowsFor(request.orderId)).toHaveLength(2);
     });
 
+    it('at most 3 texts to one number in any 24 hours: the fourth is skipped, the window slides', async () => {
+      // Texts at 0 h, 1 h and 2 h.
+      for (let i = 0; i < 3; i++) {
+        expect((await messages().enqueue(input())).outcome).toBe('QUEUED');
+        clock.advanceMinutes(60);
+      }
+      // 3 h after the first: a fourth order to the same number is not texted.
+      const fourth = input();
+      expect(await messages().enqueue(fourth)).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'PHONE_DAILY_LIMIT',
+      });
+      expect(await rowsFor(fourth.orderId)).toEqual([]);
+      // Another number, or another kind for an order already texted, is its own matter.
+      expect((await messages().enqueue(input({ phone: '+18315550148' }))).outcome).toBe('QUEUED');
+      // Sliding: 24 h after the first text one slot is free again, and only one.
+      clock.advance(21 * 60 * 60_000 - 1);
+      expect((await messages().enqueue(input())).outcome).toBe('SKIPPED');
+      clock.advance(1);
+      expect((await messages().enqueue(input())).outcome).toBe('QUEUED');
+      expect(await messages().enqueue(input())).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'PHONE_DAILY_LIMIT',
+      });
+      // Every row counts, sent or not: a failed or expired text still reached for the number.
+      await db.updateTable('customer_messages').set({ status: 'EXPIRED' }).execute();
+      expect((await messages().enqueue(input())).outcome).toBe('SKIPPED');
+    });
+
+    it('a repeat for an order already texted is ALREADY_QUEUED even at the limit', async () => {
+      const first = input();
+      expect((await messages().enqueue(first)).outcome).toBe('QUEUED');
+      await messages().enqueue(input());
+      await messages().enqueue(input());
+      expect((await messages().enqueue(first)).outcome).toBe('ALREADY_QUEUED');
+    });
+
+    it('five enqueues at once to one number leave exactly 3 rows', async () => {
+      const requests = Array.from({ length: 5 }, () => input());
+      const results = await Promise.all(requests.map((r) => messages().enqueue(r)));
+      expect(results.filter((r) => r.outcome === 'QUEUED')).toHaveLength(3);
+      expect(results.filter((r) => r.outcome === 'SKIPPED')).toEqual([
+        { outcome: 'SKIPPED', reason: 'PHONE_DAILY_LIMIT' },
+        { outcome: 'SKIPPED', reason: 'PHONE_DAILY_LIMIT' },
+      ]);
+      const rows = await db
+        .selectFrom('customer_messages')
+        .select('id')
+        .where('phone', '=', PHONE)
+        .execute();
+      expect(rows).toHaveLength(3);
+    });
+
     it('can join the caller’s transaction: a rolled-back write leaves no message', async () => {
       const request = input();
       await expect(
@@ -247,7 +302,7 @@ describe.skipIf(!base)('customer messages: queue and sender (M8-T07)', () => {
       expect(clock.nowMs() - queuedAt).toBeLessThan(15 * 60_000);
     });
 
-    it('a crash between send and mark sends again with the same key, delivered once', async () => {
+    it('a crash between send and mark is never sent again: FAILED as OUTCOME_UNKNOWN', async () => {
       const provider = new FakeMessageProvider();
       const id = await queue(provider);
       // The crashed process: claimed, sent, died before marking.
@@ -263,14 +318,18 @@ describe.skipIf(!base)('customer messages: queue and sender (M8-T07)', () => {
       // Before the claim times out nobody touches it.
       clock.advance(119_000);
       expect((await sender(provider).runOnce()).claimed).toBe(0);
+      expect((await stored(id))?.status).toBe('SENDING');
+      // After it, nobody knows whether the text went: it is dropped, never sent twice.
       clock.advance(1_001);
-      expect((await sender(provider).runOnce()).sent).toBe(1);
-      expect(provider.calls.map((c) => c.idempotencyKey)).toEqual([id, id]);
-      expect(provider.delivered.size).toBe(1);
+      expect((await sender(provider).runOnce()).claimed).toBe(0);
+      clock.advanceMinutes(5);
+      expect((await sender(provider).runOnce()).claimed).toBe(0);
+      expect(provider.calls).toHaveLength(1);
       expect(await stored(id)).toMatchObject({
-        status: 'SENT',
-        attempts: 2,
-        providerMessageId: 'fake-1',
+        status: 'FAILED',
+        attempts: 1,
+        errorCode: 'OUTCOME_UNKNOWN',
+        providerMessageId: null,
       });
       // The crashed process coming back late changes nothing.
       expect(await store.markSent(claim, { now: clock.now(), providerMessageId: 'late' })).toBe(
@@ -288,7 +347,8 @@ describe.skipIf(!base)('customer messages: queue and sender (M8-T07)', () => {
         },
       };
       const ids: string[] = [];
-      for (let i = 0; i < 8; i++) ids.push(await queue(slow));
+      // Eight customers (one number may have only 3 texts a day).
+      for (let i = 0; i < 8; i++) ids.push(await queue(slow, { phone: `+1831555016${String(i)}` }));
       const a = sender(slow, 'hub-a', { batchSize: 2 }),
         b = sender(slow, 'hub-b', { batchSize: 2 });
       // Small batches, so both senders keep claiming while the other is sending.
@@ -298,15 +358,50 @@ describe.skipIf(!base)('customer messages: queue and sender (M8-T07)', () => {
       for (const id of ids) expect((await stored(id))?.status).toBe('SENT');
     });
 
-    it('a send that never answers times out and is tried again with the same key', async () => {
+    it('a send that never answers is given up for good: OUTCOME_UNKNOWN, never tried again', async () => {
       const provider = new FakeMessageProvider().hangNext();
       const id = await queue(provider);
       const s = sender(provider, 'hub-a', { sendTimeoutMs: 30, lockTimeoutMs: 1_000 });
-      expect((await s.runOnce()).retried).toBe(1);
-      expect(await stored(id)).toMatchObject({ status: 'QUEUED', errorCode: 'TIMEOUT' });
+      expect((await s.runOnce()).failed).toBe(1);
+      expect(await stored(id)).toMatchObject({ status: 'FAILED', errorCode: 'OUTCOME_UNKNOWN' });
       clock.advance(5_000);
-      expect((await s.runOnce()).sent).toBe(1);
-      expect(provider.calls.map((c) => c.idempotencyKey)).toEqual([id, id]);
+      expect((await s.runOnce()).claimed).toBe(0);
+      expect(provider.calls).toHaveLength(1);
+    });
+
+    it('Twilio answering 201 and then stalling the body: one try, given up at its deadline', async () => {
+      let fetches = 0;
+      const stalled = vi.fn(() => {
+        fetches += 1;
+        // Headers arrive at once; the body never finishes (nor ends on the abort).
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"sid":'));
+          },
+        });
+        return Promise.resolve(
+          new Response(body, { status: 201, headers: { 'Content-Type': 'application/json' } }),
+        );
+      }) as unknown as typeof globalThis.fetch;
+      const twilio = new TwilioMessageProvider(
+        {
+          accountSid: `AC${'1'.repeat(32)}`,
+          apiKeySid: `SK${'2'.repeat(32)}`,
+          apiKeySecret: 'SyntheticTwilioKeySecret0000abcd', // secret-scan: allow
+          from: '+18315550100',
+        },
+        { fetch: stalled, timeoutMs: 30 },
+      );
+      const id = await queue(twilio);
+      const s = sender(twilio, 'hub-a', { sendTimeoutMs: 2_000, lockTimeoutMs: 5_000 });
+      expect((await s.runOnce()).failed).toBe(1);
+      expect(await stored(id)).toMatchObject({
+        status: 'FAILED',
+        errorCode: 'TWILIO_TIMEOUT_OUTCOME_UNKNOWN',
+      });
+      clock.advanceMinutes(10);
+      expect((await s.runOnce()).claimed).toBe(0);
+      expect(fetches).toBe(1);
     });
 
     it('a provider that throws text holding the number stores and logs only a code', async () => {

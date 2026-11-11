@@ -87,6 +87,8 @@ describe('ordering service and hub intake agree (M8-T02)', () => {
       book.set(id, next);
       return Promise.resolve(next);
     },
+    // Only the intake cancels here.
+    cancelledByPerson: () => Promise.resolve(false),
   };
   const intake = (key?: string, errors: unknown[] = []) =>
     new OnlineIntake({

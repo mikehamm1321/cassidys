@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { sql, type Updateable } from 'kysely';
 import {
   CUSTOMER_MESSAGE_EXPIRY_MS,
@@ -14,10 +15,13 @@ import type { Database } from '../schema';
 
 /**
  * M8-T07 the order-text queue (`customer_messages`). Shaped like the outbox: rows are claimed
- * with `FOR UPDATE SKIP LOCKED` and a lock that a crashed sender's claim outlives only for
- * `lockTimeoutMs`; every mark is fenced on the claim (holder and attempt), so a sender that
- * lost its claim changes nothing.
+ * with `FOR UPDATE SKIP LOCKED`; every mark is fenced on the claim (holder and attempt), so a
+ * sender that lost its claim changes nothing. Unlike the outbox a text is sent at most once:
+ * a claim older than `lockTimeoutMs` is never claimed again but FAILED as `OUTCOME_UNKNOWN`.
  */
+
+/** A try whose outcome nobody knows (the sender crashed or gave up): never sent again. */
+const OUTCOME_UNKNOWN = 'OUTCOME_UNKNOWN';
 
 /** The switch in `locations.settings.customerMessages`; missing or unreadable is off. */
 export async function readCustomerMessageSettings(
@@ -123,6 +127,45 @@ export class CustomerMessageStore {
     return { id: existing.id, created: false };
   }
 
+  /**
+   * `insert`, but never more than `limit` rows to one number at one location queued within
+   * the last `windowMs` (sliding; every row counts, sent or not). Null: over the limit,
+   * nothing written. A repeat for this order and kind answers its existing row first.
+   * Count and insert run under a per-number advisory lock in one transaction (the caller's,
+   * when it passes one), so enqueues at once can never pass the limit together.
+   */
+  static async insertWithinLimit(
+    executor: Executor,
+    input: NewCustomerMessage,
+    rule: { limit: number; windowMs: number },
+  ): Promise<{ id: string; created: boolean } | null> {
+    const run = async (trx: Executor) => {
+      // The number is hashed first: the lock key never carries it, even into a lock-wait log.
+      const key = createHash('sha256')
+        .update(`customer-messages:${input.locationId}:${input.phone}`)
+        .digest('hex');
+      await sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`.execute(trx);
+      const existing = await trx
+        .selectFrom('customer_messages')
+        .select('id')
+        .where('order_id', '=', input.orderId)
+        .where('kind', '=', input.kind)
+        .executeTakeFirst();
+      if (existing !== undefined) return { id: existing.id, created: false };
+      const since = new Date(input.now.getTime() - rule.windowMs);
+      const recent = await trx
+        .selectFrom('customer_messages')
+        .select(sql<number>`count(*)::int`.as('n'))
+        .where('location_id', '=', input.locationId)
+        .where('phone', '=', input.phone)
+        .where('queued_at', '>', since)
+        .executeTakeFirstOrThrow();
+      if (recent.n >= rule.limit) return null;
+      return CustomerMessageStore.insert(trx, input);
+    };
+    return executor.isTransaction ? run(executor) : executor.transaction().execute(run);
+  }
+
   async get(id: string): Promise<CustomerMessageRow | undefined> {
     const r = await this.db
       .selectFrom('customer_messages')
@@ -149,9 +192,33 @@ export class CustomerMessageStore {
   }
 
   /**
-   * Claim up to `batchSize` rows due now: queued and due, or held by a sender whose claim is
-   * older than `lockTimeoutMs` (it crashed; the same row id goes out again as the same key).
-   * Never a row past its expiry.
+   * Rows a sender has held longer than `lockTimeoutMs` (it crashed, or hung, between the
+   * send and the mark) become FAILED with `OUTCOME_UNKNOWN`. At most once (lead's decision,
+   * 2026-11-11): nobody knows whether the provider took the text, and the provider has no
+   * confirmed guard against a repeat, so it is never sent again. Returns how many.
+   */
+  async failStale(now: Date, lockTimeoutMs: number, executor: Executor = this.db): Promise<number> {
+    const staleBefore = new Date(now.getTime() - lockTimeoutMs);
+    const r = await executor
+      .updateTable('customer_messages')
+      .set({
+        status: 'FAILED',
+        error_code: OUTCOME_UNKNOWN,
+        next_try_at: now,
+        locked_by: null,
+        locked_at: null,
+        updated_at: now,
+      })
+      .where('status', '=', 'SENDING')
+      .where('locked_at', '<', staleBefore)
+      .executeTakeFirst();
+    return Number(r.numUpdatedRows);
+  }
+
+  /**
+   * Claim up to `batchSize` rows queued and due now; never a row past its expiry, and never
+   * a row already tried whose outcome is unknown (`failStale` runs first, in the same
+   * transaction, so a crashed sender's row is dropped rather than sent again).
    */
   async claimDue(options: {
     workerId: string;
@@ -160,18 +227,14 @@ export class CustomerMessageStore {
     lockTimeoutMs: number;
   }): Promise<ClaimedCustomerMessage[]> {
     const { workerId, now, batchSize, lockTimeoutMs } = options;
-    const staleBefore = new Date(now.getTime() - lockTimeoutMs);
     return this.db.transaction().execute(async (trx) => {
+      await this.failStale(now, lockTimeoutMs, trx);
       const due = await trx
         .selectFrom('customer_messages')
         .select('id')
         .where('expires_at', '>', now)
-        .where((eb) =>
-          eb.or([
-            eb.and([eb('status', '=', 'QUEUED'), eb('next_try_at', '<=', now)]),
-            eb.and([eb('status', '=', 'SENDING'), eb('locked_at', '<', staleBefore)]),
-          ]),
-        )
+        .where('status', '=', 'QUEUED')
+        .where('next_try_at', '<=', now)
         .orderBy('next_try_at')
         .orderBy('id')
         .limit(batchSize)
@@ -263,21 +326,17 @@ export class CustomerMessageStore {
   }
 
   /**
-   * Rows past their 15 minutes that nobody is sending (queued, or held by a crashed sender)
-   * become EXPIRED. Returns how many.
+   * Queued rows past their 15 minutes become EXPIRED. Returns how many. A row a crashed
+   * sender left SENDING is not expired: it was tried, so it is FAILED by `failStale`, which
+   * runs first here, whatever its expiry.
    */
   async expireDue(now: Date, lockTimeoutMs: number): Promise<number> {
-    const staleBefore = new Date(now.getTime() - lockTimeoutMs);
+    await this.failStale(now, lockTimeoutMs);
     const r = await this.db
       .updateTable('customer_messages')
       .set({ status: 'EXPIRED', locked_by: null, locked_at: null, updated_at: now })
       .where('expires_at', '<=', now)
-      .where((eb) =>
-        eb.or([
-          eb('status', '=', 'QUEUED'),
-          eb.and([eb('status', '=', 'SENDING'), eb('locked_at', '<', staleBefore)]),
-        ]),
-      )
+      .where('status', '=', 'QUEUED')
       .executeTakeFirst();
     return Number(r.numUpdatedRows);
   }

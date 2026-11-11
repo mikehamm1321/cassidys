@@ -1,8 +1,8 @@
 # Order texts
 
-When a customer orders on the website and ticks "Text me when the shop answers", the hub
-sends one short text: the order was taken (with its number and amount), or it could not be
-taken. The texts go through Twilio (owner's choice, Q-65). Until every step below is done,
+When a customer orders on the website and ticks "Text me when the shop accepts or cancels my order",
+the hub sends one short text once a person at the shop has decided: the order was taken
+(with its number and amount), or staff cancelled it. At most 3 texts a day go to one number. The texts go through Twilio (owner's choice, Q-65). Until every step below is done,
 nothing is sent to anyone.
 
 **Steps marked OWNER ONLY** involve the shop's money, its legal details or its secrets. Only
@@ -29,7 +29,7 @@ approval takes from a few days to a few weeks.
    web order, only to customers who tick a box asking for it, saying the order was accepted
    or could not be taken." Sample message:
    `Cassidy's Pizza: order #12 is in. Pay $18.42 at pickup.`
-   Opt-in: "The customer ticks 'Text me when the shop answers' on the order page."
+   Opt-in: "The customer ticks 'Text me when the shop accepts or cancels my order' on the order page."
    Opt-out: "Reply STOP." Twilio answers STOP and HELP itself.
 4. Wait for both to be approved. Twilio emails you.
 
@@ -84,7 +84,7 @@ once, use `CUSTOMER_MESSAGES_PROVIDER=none` as in step 5).
 
 ## 7. A test order
 
-1. On your own phone, place a web order and tick "Text me when the shop answers".
+1. On your own phone, place a web order and tick "Text me when the shop accepts or cancels my order".
 2. Accept it on the POS.
 3. Within a minute your phone gets the text. Reply STOP: Twilio confirms you are
    unsubscribed. Place another order with the same number: no text arrives (the hub records
@@ -100,7 +100,13 @@ If no text arrives, the hub log shows a short code for that message, never the n
 | `TWILIO_UNSUBSCRIBED` | That customer replied STOP | Nothing; it is their choice |
 | `TWILIO_INVALID_NUMBER`, `TWILIO_NOT_MOBILE` | The number cannot get texts | Nothing |
 | `TWILIO_RATE_LIMITED`, `TWILIO_UNAVAILABLE`, `TWILIO_TIMEOUT` | Twilio answered that it is busy | Nothing; the hub tries again for up to 15 minutes |
-| `TWILIO_TIMEOUT_OUTCOME_UNKNOWN`, `TWILIO_NETWORK_OUTCOME_UNKNOWN` | No answer came back, so nobody knows whether the text went | Nothing; it is not sent again, so the customer never gets it twice. Their order page still shows the answer |
+| `TWILIO_TIMEOUT_OUTCOME_UNKNOWN`, `TWILIO_NETWORK_OUTCOME_UNKNOWN` | No full answer came back within 15 seconds (or it stopped halfway), so nobody knows whether the text went | Nothing; it is not sent again, so the customer never gets it twice. Their order page still shows the answer |
+| `OUTCOME_UNKNOWN` | The hub gave up on a send after 20 seconds, or the hub stopped in the middle of a send (found two minutes later) | Nothing; it is not sent again, for the same reason. If it keeps happening, check the hub's internet connection |
+| `PHONE_DAILY_LIMIT` | That number already had 3 texts from the shop in the last 24 hours | Nothing; no text is queued (no row is written), so the shop cannot be used to pester a number |
+
+No text at all is also expected when the order was refused by the hub on its own (not
+confirmed in time, a price changed, not available, delivery off, closed): only an order a
+person at the shop accepted or cancelled is texted.
 
 ## Privacy
 

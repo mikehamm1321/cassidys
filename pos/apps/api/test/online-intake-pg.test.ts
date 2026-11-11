@@ -7,6 +7,7 @@ import {
   type OrderSnapshot,
 } from '@cassidys/contracts';
 import {
+  AiOrderRequestStore,
   createDb,
   hashPin,
   MenuStore,
@@ -25,6 +26,7 @@ import {
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import type { OrderingClient } from '../src/online/intake';
+import { intakeOrders } from '../src/online/client';
 import {
   loginWithPin,
   refreshLogins,
@@ -242,6 +244,36 @@ describe.skipIf(!base)('online orders reach the hub (M8-T02)', () => {
     // Read from the order book itself: the cashier's session has timed out by now.
     expect((await app.orders?.get(order.id))?.fulfillmentStatus).toBe('CANCELLED');
     expect(results[order.id]).toMatchObject({ outcome: 'REFUSED' });
+    clock.set('2026-11-10T22:00:00Z');
+  });
+
+  it('tells a cancel by a person at the shop from the intake`s own hand-back (only the first is texted)', async () => {
+    if (app.orders === undefined) throw new Error('orders not configured');
+    const book = intakeOrders(app.orders, new AiOrderRequestStore(db), () => location, clock);
+    staff = await refreshLogins(app, staff);
+    // A person cancels the draft at a terminal.
+    const byStaff = webOrder(1);
+    waiting = [byStaff];
+    await pass();
+    const draft = await hubOrder(byStaff.id);
+    const cancelled = await app.inject({
+      method: 'POST',
+      url: `/v1/orders/${byStaff.id}/cancel`,
+      headers: { ...staff.cashier.headers, 'idempotency-key': systemIdGen.next() },
+      payload: { expectedRevision: draft.revision, reason: 'Customer called to cancel' },
+    });
+    expect(cancelled.statusCode).toBe(200);
+    expect(await book.cancelledByPerson(byStaff.id)).toBe(true);
+    // The intake hands back a draft nobody confirmed.
+    const handedBack = webOrder(1);
+    waiting = [handedBack];
+    await pass();
+    clock.advance(10 * 60_000 + 1_000);
+    await pass();
+    expect((await app.orders.get(handedBack.id))?.fulfillmentStatus).toBe('CANCELLED');
+    expect(await book.cancelledByPerson(handedBack.id)).toBe(false);
+    // Never cancelled, or not an order here.
+    expect(await book.cancelledByPerson(systemIdGen.next())).toBe(false);
     clock.set('2026-11-10T22:00:00Z');
   });
 

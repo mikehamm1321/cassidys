@@ -56,8 +56,9 @@ recorded erasures.
 
 ## Order texts (M8-T07, M8-T07b)
 
-A web customer may tick "Text me when the shop answers" for one order. Rules, all enforced on
-the hub (`CustomerMessages.enqueue`), whatever the website sent:
+A web customer may tick "Text me when the shop accepts or cancels my order" for one order. Rules, all
+enforced on the hub (the online intake and `CustomerMessages.enqueue`), whatever the website
+sent:
 
 - **Only by the customer's own tick, for that order.** The box is never ticked for them and is
   shown only while the shop can send a text. No tick, no row. There is no list to opt in to and
@@ -70,11 +71,20 @@ the hub (`CustomerMessages.enqueue`), whatever the website sent:
   (`CUSTOMER_MESSAGES_PROVIDER=twilio` and the `TWILIO_*` lines), and switched order texts on
   for the shop. A production hub with no provider setting has none, so it queues and sends
   nothing. The steps are in `docs/runbooks/order-texts-setup.md`. Texts cost money (H-SPEND).
+- **Only for what a person at the shop decided.** Anyone can type any number on the website,
+  so a text goes out only after a person at the shop accepted the order (sent it to the
+  kitchen) or cancelled it. Nothing is texted for a refusal the hub makes by itself (not
+  confirmed in time, a price that changed, an item not available, delivery off, the shop
+  closed) or for an order that never reached the shop's screen.
+- **At most 3 texts a day to one number:** in any 24 hours, per shop, counting every text
+  queued to that number, sent or not. A fourth is not queued (`PHONE_DAILY_LIMIT`).
 - **Only to a US number in +1 form** (the form is checked, not whether it is a mobile; a
   landline simply does not receive it), one text per order and kind, dropped if it could
   not be sent within 15 minutes.
 - **After the answer.** The text is queued only once the ordering service has taken the shop's
-  answer, so it never says what the customer's page does not.
+  answer, so it never says what the customer's page does not. If the hub stops between
+  giving the website its answer and queueing the text, that text is lost (never queued); the
+  order page still shows the answer.
 - The number is never logged: the intake and the sender log ids, kinds, counts and error codes.
 - The ordering service keeps the tick with the order (deleted with it, 24 hours after the
   order closed) and only while the hub says it can text; otherwise it drops the tick.
@@ -92,8 +102,8 @@ Twilio is a company outside the shop. Once texts are on, it receives, for each t
   order" text. Never a name, an address or what was ordered
   (`packages/domain/src/messages/index.ts`).
 
-The hub also sends Twilio the queue row's id, as a repeat guard. Twilio's answer is read only
-for its message id and a numeric error code. Its error text is thrown away, because it can
+Nothing else is sent: no customer name, no order id, no repeat-guard key. Twilio's answer is
+read only for its message id and a numeric error code. Its error text is thrown away, because it can
 quote the number. The key secret and the number are never logged.
 
 Twilio's own retention of message content is governed by the owner's Twilio account settings.
@@ -111,13 +121,14 @@ What the hub keeps (table above, `customer_messages`):
   Twilio's side either way: see above.
 - The customer's data export lists their texts, with number and text.
 
-**A send with no answer is not sent again.** If Twilio does not answer (a timeout, or the
-connection drops), nobody knows whether it took the text, so the hub does not try again and
-records `TWILIO_TIMEOUT_OUTCOME_UNKNOWN` or `TWILIO_NETWORK_OUTCOME_UNKNOWN`. The customer may
-get no text; their order page still shows the answer. Texts Twilio plainly refused for a
-busy moment (rate limit, server error) are tried again, up to the 15 minutes. One exception:
-if the hub itself stops in the middle of a send, the unfinished row is picked up again after
-two minutes while it is still inside its 15 minutes.
+**A text is never sent twice.** If Twilio does not give a full answer within 15 seconds (a
+timeout, a dropped connection, or an answer that stops halfway), nobody knows whether it
+took the text, so the hub does not try again and records `TWILIO_TIMEOUT_OUTCOME_UNKNOWN` or
+`TWILIO_NETWORK_OUTCOME_UNKNOWN`. The same holds when the hub's own 20-second limit on a send
+runs out, and when the hub stops in the middle of a send: the unfinished row is marked failed
+with `OUTCOME_UNKNOWN` two minutes later and is never sent. The customer may get no text;
+their order page still shows the answer. Only texts Twilio plainly refused for a busy moment
+(rate limit, server error) are tried again, up to the 15 minutes.
 
 ## Retention sweep
 

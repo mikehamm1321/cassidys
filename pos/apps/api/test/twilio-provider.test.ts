@@ -108,7 +108,9 @@ describe('the request Twilio receives (Q-65)', () => {
       `Basic ${Buffer.from(`${KEY}:${SECRET}`).toString('base64')}`,
     );
     expect(headers.get('content-type')).toBe('application/x-www-form-urlencoded');
-    expect(headers.get('i-twilio-idempotency-token')).toBe(KEY_ID);
+    // No unverified duplicate-guard header: a text is sent at most once instead.
+    expect(headers.get('i-twilio-idempotency-token')).toBeNull();
+    expect([...headers.keys()].sort()).toEqual(['accept', 'authorization', 'content-type']);
     const form = new URLSearchParams(bodyOf(init));
     expect([...form.keys()].sort()).toEqual(['Body', 'From', 'To']);
     expect(form.get('To')).toBe(TO);
@@ -132,13 +134,12 @@ describe('the request Twilio receives (Q-65)', () => {
     expect(form.has('From')).toBe(false);
   });
 
-  it('the same row goes out with the same key every time', async () => {
-    const { fetch, calls } = stub(() => json(201, { sid: MESSAGE_SID }));
-    const provider = new TwilioMessageProvider(CONFIG, { fetch });
-    await provider.send({ to: TO, body: BODY, idempotencyKey: KEY_ID });
-    await provider.send({ to: TO, body: BODY, idempotencyKey: KEY_ID });
-    const keys = calls.map((c) => new Headers(c.init.headers).get('i-twilio-idempotency-token'));
-    expect(keys).toEqual([KEY_ID, KEY_ID]);
+  it('the row id is not sent to Twilio in any form', async () => {
+    const { calls } = await sendWith(json(201, { sid: MESSAGE_SID }));
+    const [{ url, init }] = calls as [Call];
+    expect(url).not.toContain(KEY_ID);
+    expect(bodyOf(init)).not.toContain(KEY_ID);
+    for (const [, value] of new Headers(init.headers)) expect(value).not.toContain(KEY_ID);
   });
 });
 
@@ -246,6 +247,66 @@ describe("Twilio's answers, as the sender's results (Q-65)", () => {
       retryable: false,
     });
     expect(signal?.aborted).toBe(true);
+  });
+
+  it('one deadline covers the whole request: 201 headers and a body that stalls end at it', async () => {
+    vi.useFakeTimers();
+    try {
+      let signal: AbortSignal | null | undefined;
+      // The headers come after 20 ms; the body starts, then never finishes and ignores the abort.
+      const fetch = vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((resolve) => {
+            signal = init?.signal;
+            setTimeout(() => {
+              const body = new ReadableStream<Uint8Array>({
+                start(controller) {
+                  controller.enqueue(new TextEncoder().encode('{"sid":"SM'));
+                },
+              });
+              resolve(new Response(body, { status: 201 }));
+            }, 20);
+          }),
+      ) as unknown as typeof globalThis.fetch;
+      const provider = new TwilioMessageProvider(CONFIG, { fetch, timeoutMs: 30 });
+      let result: unknown;
+      void provider.send({ to: TO, body: BODY, idempotencyKey: KEY_ID }).then((r) => {
+        result = r;
+      });
+      await vi.advanceTimersByTimeAsync(29);
+      expect(result).toBeUndefined();
+      // 30 ms from the start, not 30 ms from the headers.
+      await vi.advanceTimersByTimeAsync(1);
+      expect(result).toEqual({
+        ok: false,
+        code: 'TWILIO_TIMEOUT_OUTCOME_UNKNOWN',
+        retryable: false,
+      });
+      expect(signal?.aborted).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the whole request is given 15 s by default, inside the sender`s 20 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = vi.fn(
+        () => new Promise<Response>(() => undefined),
+      ) as unknown as typeof globalThis.fetch;
+      const provider = new TwilioMessageProvider(CONFIG, { fetch });
+      let result: unknown;
+      void provider.send({ to: TO, body: BODY, idempotencyKey: KEY_ID }).then((r) => {
+        result = r;
+      });
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(result).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(result).toMatchObject({ code: 'TWILIO_TIMEOUT_OUTCOME_UNKNOWN', retryable: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('never throws and never writes to the console, whatever comes back', async () => {
