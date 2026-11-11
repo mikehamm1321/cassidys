@@ -73,4 +73,8 @@ export * from './reports/staffing-history';
 export * from './store-settings';
 export * from './messages/index';
 export * from './reports/tips';
+export * from './reports/trend';
+export * from './reports/operations';
+export * from './reports/service';
+export * from './reports/customers';
 export * from './audit/search';

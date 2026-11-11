@@ -1,0 +1,233 @@
+/* The Reports chart kit (charts.tsx): one maroon for the chosen dates, a neutral grey for
+   the dates before, thin marks rounded at the data end, faint lines, figures on hover. */
+.rc-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.rc-note {
+  margin: -6px 0 14px;
+  max-width: 75ch;
+}
+
+/* ---- Comparison chips ---- */
+.rc-delta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rc-delta-good {
+  background: #e3f1e5;
+  color: #1d6b2a;
+}
+.rc-delta-bad {
+  background: #fbe6e8;
+  color: #a01525;
+}
+.rc-delta-flat {
+  background: #eeebe8;
+  color: #625a58;
+}
+.rc-stat-foot {
+  margin-top: 8px !important;
+  font-size: 0.8125rem !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  color: #625a58;
+}
+.reports-figure-strong .rc-stat-foot {
+  color: #f1d9dc;
+}
+
+/* ---- Columns ---- */
+.rc-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 0.8125rem;
+  color: #625a58;
+}
+.rc-key {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-left: 10px;
+}
+.rc-key:first-child {
+  margin-left: 0;
+}
+.rc-key-now {
+  background: #7b1d27;
+}
+.rc-key-before {
+  background: #cfc7c2;
+}
+.rc-columns {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  margin: 4px 0 6px;
+  padding: 8px 4px 26px;
+  border-bottom: 1px solid #e0dbd7;
+  background-image: linear-gradient(to bottom, #efebe8 1px, transparent 1px);
+  background-size: 100% 25%;
+  background-origin: content-box;
+  background-clip: content-box;
+}
+.rc-column {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 6px;
+  max-width: 64px;
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+}
+.rc-column-now,
+.rc-column-before {
+  display: block;
+  flex: 0 1 46%;
+  min-height: 1px;
+  border-radius: 4px 4px 0 0;
+}
+.rc-column-now {
+  background: #7b1d27;
+}
+.rc-column-before {
+  background: #cfc7c2;
+}
+.rc-column:hover .rc-column-now {
+  background: #561219;
+}
+.rc-column-label {
+  position: absolute;
+  bottom: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+  color: #625a58;
+  white-space: nowrap;
+}
+.rc-column::after,
+.rc-heat td[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #1f1a1a;
+  color: #ffffff;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+}
+.rc-column:hover::after,
+.rc-heat td[data-tip]:hover::after {
+  opacity: 1;
+}
+
+/* ---- Rankings ---- */
+.rc-rank {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.rc-rank-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) minmax(60px, 1fr) minmax(90px, auto);
+  align-items: center;
+  gap: 12px;
+  padding: 7px 4px;
+  border-bottom: 1px solid #efebe8;
+}
+.rc-rank-row:last-child {
+  border-bottom: 0;
+}
+.rc-rank-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-rank-track {
+  display: block;
+  height: 14px;
+  border-radius: 4px;
+  background: #f4f1ee;
+}
+.rc-rank-bar {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: #7b1d27;
+}
+.rc-rank-text {
+  text-align: right;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rc-rank-text small {
+  font-weight: 400;
+  font-size: 0.8125rem;
+  color: #625a58;
+}
+
+/* ---- Busy times ---- */
+.rc-heat {
+  border-collapse: separate;
+  border-spacing: 2px;
+  width: 100%;
+  table-layout: fixed;
+}
+.rc-heat th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #625a58;
+  white-space: nowrap;
+}
+.rc-heat tbody th {
+  width: 44px;
+  text-align: left;
+}
+.rc-heat td {
+  position: relative;
+  height: 28px;
+  border-radius: 4px;
+  background: #f4f1ee;
+}
+.rc-heat thead td {
+  background: transparent;
+}
+
+/* Two panels side by side where there is room. */
+.rc-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 18px;
+}
+.rc-pair > .reports-section {
+  min-width: 0;
+}

@@ -90,6 +90,10 @@ import { loyaltyRoutes } from './routes/loyalty';
 import { staffingSuggestionRoutes } from './routes/staffing-suggestions';
 import { storeSettingsRoutes } from './routes/store-settings';
 import { tipsReportRoutes } from './routes/tips-report';
+import { reportTrendRoutes } from './routes/report-trend';
+import { reportOperationsRoutes } from './routes/report-operations';
+import { reportServiceRoutes } from './routes/report-service';
+import { reportCustomersRoutes } from './routes/report-customers';
 import { itemAvailabilityRoutes } from './routes/item-availability';
 import { auditRoutes } from './routes/audit';
 
@@ -725,6 +729,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(staffingSuggestionRoutes, { prefix: '/v1' });
   void app.register(storeSettingsRoutes, { prefix: '/v1', messageProvider });
   void app.register(tipsReportRoutes, { prefix: '/v1' });
+  void app.register(reportTrendRoutes, { prefix: '/v1' });
+  void app.register(reportOperationsRoutes, { prefix: '/v1' });
+  void app.register(reportServiceRoutes, { prefix: '/v1' });
+  void app.register(reportCustomersRoutes, { prefix: '/v1' });
   void app.register(itemAvailabilityRoutes, { prefix: '/v1' });
   void app.register(auditRoutes, { prefix: '/v1' });
   const authService = app.auth;

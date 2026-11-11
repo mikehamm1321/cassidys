@@ -313,7 +313,10 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
           )}
           {tab === 'versions' && <VersionsTab />}
           {tab === 'reports' && (
-            <ReportsTab showLabor={principal.permissions.includes('PAY_RATES_MANAGE')} />
+            <ReportsTab
+              showLabor={principal.permissions.includes('PAY_RATES_MANAGE')}
+              showCustomers={principal.permissions.includes('CUSTOMER_VIEW')}
+            />
           )}
           {tab === 'time-clock' && <TimeClockTab />}
           {tab === 'daily-close' && (

@@ -1,3 +1,7 @@
+import { TrendSection } from './reports/TrendSection';
+import { OperationsSection } from './reports/OperationsSection';
+import { ServiceSection } from './reports/ServiceSection';
+import { CustomerInsightsSection } from './reports/CustomerInsightsSection';
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { SalesReport, SalesReportSection } from '@cassidys/contracts';
@@ -50,10 +54,13 @@ const hourLabel = (h: number) => {
 export function ReportsTab({
   now = () => new Date(),
   showLabor = false,
+  showCustomers = false,
 }: {
   now?: () => Date;
   /** Labor dollars are the owner's (PAY_RATES_MANAGE, Q-45). */
   showLabor?: boolean;
+  /** Customer names in a report need the right to see customers (CUSTOMER_VIEW). */
+  showCustomers?: boolean;
 }) {
   const today = businessDate(now());
   const [from, setFrom] = useState(today);
@@ -140,7 +147,13 @@ export function ReportsTab({
           </button>
         </div>
       )}
+      {/* Wave 10: each of these asks the hub for its own report and shows nothing while
+          its numbers are empty or the person may not see them. */}
+      {valid && <TrendSection from={from} to={to} />}
       {valid && report.data !== undefined && <ReportBody r={report.data} />}
+      {valid && <OperationsSection from={from} to={to} />}
+      {valid && <ServiceSection from={from} to={to} />}
+      {valid && showCustomers && <CustomerInsightsSection from={from} to={to} />}
       {valid && showLabor && <LaborSection from={from} to={to} />}
     </section>
   );
