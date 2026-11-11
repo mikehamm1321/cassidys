@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type {
   CreateOrderRequest,
+  CustomerMessageContent,
   OnlineOrderForHub,
   OnlineOrderResult,
   OrderSnapshot,
@@ -75,6 +76,12 @@ describe('the hub takes online orders (M8-T02)', () => {
   let resultFails: boolean;
   /** How the scripted order book answers a cancel: the hub's real refusals, by code. */
   let cancelRefuses: string | undefined;
+  /** Order texts (M8-T07b): whether the hub has them, what it queued, and a queue that fails. */
+  let textsOn: boolean | Error;
+  let texted: { orderId: string; optIn: boolean; phone: string; content: CustomerMessageContent }[];
+  let textFails: Error | undefined;
+  let resultGone: boolean;
+  let beats: { accepting: boolean; delivery: boolean; texts: boolean }[];
 
   const orderRow = (id: string) =>
     waiting.find((w): w is OnlineOrderForHub => (w as { id?: string }).id === id);
@@ -82,6 +89,7 @@ describe('the hub takes online orders (M8-T02)', () => {
     heartbeat: (body) => {
       if (serviceDown) return Promise.reject(new Error('ECONNREFUSED'));
       calls.push(`heartbeat:${String(body.accepting)}:${String(body.delivery)}`);
+      beats.push(body);
       return Promise.resolve({ menuVersionId: serviceMenu });
     },
     pushMenu: (pushed) => {
@@ -101,6 +109,7 @@ describe('the hub takes online orders (M8-T02)', () => {
     result: (id, result) => {
       if (resultFails) return Promise.reject(new Error('ECONNRESET'));
       calls.push(`result:${result.outcome}`);
+      if (resultGone) return Promise.resolve('GONE');
       results[id] = result;
       waiting = waiting.filter((w) => (w as { id?: string }).id !== id);
       return Promise.resolve('OK');
@@ -116,6 +125,8 @@ describe('the hub takes online orders (M8-T02)', () => {
         id: request.id,
         revision: 1,
         channel: request.channel,
+        fulfillment: request.fulfillment,
+        paymentStatus: 'UNPAID',
         fulfillmentStatus: 'DRAFT',
         displayNumber: null,
         createdBy: actor,
@@ -168,6 +179,15 @@ describe('the hub takes online orders (M8-T02)', () => {
       accepting: () => accepting,
       delivery: () => Promise.resolve(deliveryOn),
       onError: (error) => errors.push(error),
+      texts: {
+        available: () =>
+          textsOn instanceof Error ? Promise.reject(textsOn) : Promise.resolve(textsOn),
+        enqueue: (message) => {
+          if (textFails !== undefined) return Promise.reject(textFails);
+          texted.push(message);
+          return Promise.resolve({ outcome: 'QUEUED' });
+        },
+      },
     });
   /** A person at the shop changes the draft: the order moves on by one revision. */
   const staff = (change: Partial<OrderSnapshot>, id = ID) => {
@@ -198,6 +218,11 @@ describe('the hub takes online orders (M8-T02)', () => {
     errors = [];
     resultFails = false;
     cancelRefuses = undefined;
+    textsOn = false;
+    texted = [];
+    textFails = undefined;
+    resultGone = false;
+    beats = [];
   });
 
   it('says it is here and sends the menu whenever the service does not hold the current one', async () => {
@@ -658,6 +683,217 @@ describe('the hub takes online orders (M8-T02)', () => {
       webOrder({ id: `019a4b2c-0000-7000-8000-0000000001${String(i).padStart(2, '0')}` }),
     );
     expect((await intake().runOnce()).created).toBe(25);
+  });
+
+  describe('order texts (M8-T07b)', () => {
+    const asked = (over: Partial<OnlineOrderForHub['request']> = {}): OnlineOrderForHub => {
+      const order = webOrder();
+      order.request = { ...order.request, textOptIn: true, ...over };
+      return order;
+    };
+    /** Placed, drafted, then sent by a person at the shop. */
+    const sentByStaff = async (order: OnlineOrderForHub, change: Partial<OrderSnapshot> = {}) => {
+      waiting = [order];
+      const hub = intake();
+      await hub.runOnce();
+      staff({ fulfillmentStatus: 'ACCEPTED', displayNumber: 41, ...change }, order.id);
+      await hub.runOnce();
+    };
+
+    it('every heartbeat says whether the shop can text; a setting it cannot read means no', async () => {
+      const hub = intake();
+      await hub.runOnce();
+      textsOn = true;
+      await hub.runOnce();
+      textsOn = new Error('database away');
+      // Not being able to read the setting never stops the pass.
+      expect(await hub.runOnce()).toMatchObject({ reached: true });
+      expect(beats.map((b) => b.texts)).toEqual([false, true, false]);
+    });
+
+    it('a hub built without texts says no and queues nothing', async () => {
+      waiting = [asked()];
+      const hub = new OnlineIntake({
+        client,
+        orders,
+        latestMenu: () => Promise.resolve(menu),
+        clock,
+        store: { name: "Cassidy's Pizza", phone: '555-0100', timeZone: 'America/Los_Angeles' },
+        accepting: () => accepting,
+      });
+      await hub.runOnce();
+      staff({ fulfillmentStatus: 'ACCEPTED', displayNumber: 41 });
+      expect(await hub.runOnce()).toMatchObject({ accepted: 1 });
+      expect(beats.map((b) => b.texts)).toEqual([false, false]);
+    });
+
+    it('a pickup a person sent is texted as in, with the number and the hub`s total', async () => {
+      hubTotal = 940;
+      await sentByStaff(asked());
+      expect(texted).toEqual([
+        {
+          orderId: ID,
+          optIn: true,
+          phone: '+15035550100',
+          content: { kind: 'ACCEPTED_PICKUP', displayNumber: 41, totalCents: 940, paid: false },
+        },
+      ]);
+      expect(results[ID]).toMatchObject({ outcome: 'ACCEPTED', totalCents: 940 });
+    });
+
+    it('nothing is queued while the order still waits for a person', async () => {
+      waiting = [asked()];
+      const hub = intake();
+      await hub.runOnce();
+      await hub.runOnce();
+      expect(texted).toEqual([]);
+    });
+
+    it('a customer who did not ask is passed on as not opted in', async () => {
+      await sentByStaff(webOrder());
+      expect(texted.map((t) => t.optIn)).toEqual([false]);
+      texted = [];
+      book = new Map();
+      await sentByStaff(asked({ textOptIn: false }));
+      expect(texted.map((t) => t.optIn)).toEqual([false]);
+    });
+
+    it('a delivery is texted as a delivery, and an order already paid says so', async () => {
+      menu = {
+        ...MENU,
+        document: { delivery: { zones: [{ id: 'z', active: true }] } },
+      } as unknown as PublishedMenu;
+      deliveryOn = true;
+      const order = asked({
+        fulfillment: { type: 'DELIVERY' },
+        address: {
+          line1: '42 Oak Street',
+          line2: '',
+          city: 'Portland',
+          region: 'OR',
+          postalCode: '97214',
+          instructions: '',
+        },
+        payment: 'TO_DRIVER',
+      });
+      await sentByStaff(order, { paymentStatus: 'PAID' });
+      expect(texted.map((t) => t.content)).toEqual([
+        { kind: 'ACCEPTED_DELIVERY', displayNumber: 41, totalCents: 957, paid: true },
+      ]);
+    });
+
+    it('an order for later is texted with its time in the shop`s zone, as the hub holds it', async () => {
+      const wanted = '2026-11-11T02:30:00.000Z';
+      const moved = '2026-11-11T03:00:00.000Z';
+      await sentByStaff(asked({ fulfillment: { type: 'PICKUP', scheduledAt: wanted } }), {
+        // Staff moved the time before sending: the text says the shop's time, not the asked one.
+        fulfillment: { type: 'PICKUP', scheduledAt: moved },
+      });
+      expect(texted.map((t) => t.content)).toEqual([
+        {
+          kind: 'ACCEPTED_LATER',
+          displayNumber: 41,
+          totalCents: 957,
+          paid: false,
+          fulfillment: 'PICKUP',
+          readyAt: moved,
+          timeZone: 'America/Los_Angeles',
+        },
+      ]);
+    });
+
+    it('an order the shop cancelled, could not make or did not confirm is texted as not taken', async () => {
+      waiting = [asked()];
+      const hub = intake();
+      await hub.runOnce();
+      staff({ fulfillmentStatus: 'CANCELLED' });
+      await hub.runOnce();
+      expect(texted.map((t) => t.content)).toEqual([{ kind: 'NOT_TAKEN' }]);
+
+      // Refused before any hub order exists.
+      texted = [];
+      book = new Map();
+      createFails = ApiError.unprocessable('ITEM_UNAVAILABLE', 'x');
+      waiting = [{ ...asked(), id: OTHER }];
+      await intake().runOnce();
+      expect(texted).toEqual([
+        { orderId: OTHER, optIn: true, phone: '+15035550100', content: { kind: 'NOT_TAKEN' } },
+      ]);
+
+      // Handed back after ten minutes.
+      texted = [];
+      book = new Map();
+      createFails = undefined;
+      waiting = [asked()];
+      const again = intake();
+      await again.runOnce();
+      clock.advance(10 * 60_000 + 1);
+      await again.runOnce();
+      expect(reason()).toMatch(/did not confirm/);
+      expect(texted.map((t) => t.content)).toEqual([{ kind: 'NOT_TAKEN' }]);
+    });
+
+    it('no text before the service has the answer: one it did not get is texted when it does', async () => {
+      waiting = [asked()];
+      const hub = intake();
+      await hub.runOnce();
+      staff({ fulfillmentStatus: 'ACCEPTED', displayNumber: 41 });
+      resultFails = true;
+      await hub.runOnce();
+      expect(texted).toEqual([]);
+      resultFails = false;
+      await hub.runOnce();
+      expect(texted).toHaveLength(1);
+    });
+
+    it('an answer the service no longer wants is not texted: the page shows something else', async () => {
+      waiting = [asked()];
+      const hub = intake();
+      await hub.runOnce();
+      staff({ fulfillmentStatus: 'ACCEPTED', displayNumber: 41 });
+      resultGone = true;
+      await hub.runOnce();
+      expect(texted).toEqual([]);
+    });
+
+    it('an order id that belongs to someone else at the hub is never texted about', async () => {
+      waiting = [asked()];
+      book.set(ID, {
+        id: ID,
+        revision: 3,
+        fulfillmentStatus: 'ACCEPTED',
+        displayNumber: 12,
+        createdBy: { deviceId: 'terminal-1', employeeId: 'someone' },
+        quote: { ok: true, totalCents: 5000 },
+      } as unknown as OrderSnapshot);
+      await intake().runOnce();
+      expect(results[ID]).toMatchObject({ outcome: 'REFUSED' });
+      // The id the hub says is taken but cannot show.
+      book = new Map();
+      createFails = ApiError.conflict('ORDER_EXISTS', 'x');
+      waiting = [{ ...asked(), id: OTHER }];
+      await intake().runOnce();
+      expect(results[OTHER]).toMatchObject({ outcome: 'REFUSED' });
+      expect(texted).toEqual([]);
+    });
+
+    it('a text that cannot be queued never fails the intake, and its error is not passed on', async () => {
+      textFails = Object.assign(new Error('Key (phone)=(+15035550100) already exists'), {
+        code: '23505',
+      });
+      waiting = [asked(), { ...asked(), id: OTHER }];
+      const hub = intake();
+      await hub.runOnce();
+      staff({ fulfillmentStatus: 'ACCEPTED', displayNumber: 41 });
+      staff({ fulfillmentStatus: 'ACCEPTED', displayNumber: 42 }, OTHER);
+      errors = [];
+      expect(await hub.runOnce()).toMatchObject({ accepted: 2 });
+      expect(Object.keys(results)).toHaveLength(2);
+      // Said once per order, in our own words: the queue's error can hold the number.
+      expect(errors).toHaveLength(2);
+      expect(errors.map((e) => String(e)).join(' ')).not.toContain('5035550100');
+      expect(String(errors[0])).toMatch(/order text could not be queued/);
+    });
   });
 
   it('the note staff read says it is unpaid, the quoted total and for whom; a customer cannot fake a field', () => {

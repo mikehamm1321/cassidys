@@ -115,6 +115,12 @@ const BaseEnvSchema = z.object({
   /** `paused`: the hub keeps in touch but tells the service the shop takes no online orders. */
   ONLINE_ORDERING: z.enum(['on', 'paused']).default('on'),
   ONLINE_ORDERING_POLL_MS: z.coerce.number().int().min(1_000).max(60_000).default(5_000),
+  /**
+   * M8-T07b order texts. `none` (the default): the hub queues and sends nothing. `fake`: the
+   * development provider that sends nothing anywhere, for trying the flow; refused on a
+   * production hub. A real provider is an owner decision and is not an option here yet.
+   */
+  CUSTOMER_MESSAGES_PROVIDER: z.enum(['none', 'fake']).default('none'),
   /** The shop's phone number as customers should see it on the ordering site. */
   STORE_PHONE: z.string().trim().min(1).max(32).optional(),
   /** Pause between background checkout recovery passes (M6-T03a2b5b). */
@@ -144,6 +150,12 @@ const EnvSchema = BaseEnvSchema.superRefine((env, ctx) => {
       code: 'custom',
       path: ['HTTPS_PFX_FILE'],
       message: 'set HTTPS_PFX_FILE and HTTPS_PFX_PASSPHRASE_FILE together',
+    });
+  if (env.NODE_ENV === 'production' && env.CUSTOMER_MESSAGES_PROVIDER !== 'none')
+    ctx.addIssue({
+      code: 'custom',
+      path: ['CUSTOMER_MESSAGES_PROVIDER'],
+      message: 'no provider for order texts is approved for a production hub',
     });
   if (env.CARD_PAYMENTS !== 'sandbox') return;
   for (const key of [

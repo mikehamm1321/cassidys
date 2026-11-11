@@ -1,6 +1,7 @@
 import {
   OnlineOrderForHubSchema,
   type CreateOrderRequest,
+  type CustomerMessageContent,
   type OnlineOrderForHub,
   type OnlineOrderRequest,
   type OnlineOrderResult,
@@ -30,6 +31,8 @@ export interface OrderingClient {
   heartbeat(body: {
     accepting: boolean;
     delivery: boolean;
+    /** M8-T07b: the shop can text a customer about their order right now. */
+    texts: boolean;
   }): Promise<{ menuVersionId: string | null }>;
   pushMenu(menu: {
     versionId: string;
@@ -96,6 +99,21 @@ export interface OnlineIntakeOptions {
   onError?: (error: unknown, orderId: string | null) => void;
   /** Whether the shop takes delivery orders from the website right now. Default: never. */
   delivery?: () => Promise<boolean>;
+  /** M8-T07b order texts. Absent: the hub says it cannot text and queues nothing. */
+  texts?: IntakeTexts;
+}
+
+/** Order texts, as the intake uses them (`CustomerMessages`, with the shop filled in). */
+export interface IntakeTexts {
+  /** Switched on by the shop and a provider configured: what the website's checkbox follows. */
+  available: () => Promise<boolean>;
+  /** Queues one text if every rule holds (`CustomerMessages.enqueue`); it may refuse or throw. */
+  enqueue: (message: {
+    orderId: string;
+    optIn: boolean;
+    phone: string;
+    content: CustomerMessageContent;
+  }) => Promise<unknown>;
 }
 
 export interface IntakePass {
@@ -192,6 +210,7 @@ export class OnlineIntake {
       const beat = await o.client.heartbeat({
         accepting: await o.accepting(),
         delivery: await this.delivers(),
+        texts: await this.canText(),
       });
       pass.reached = true;
       this.lastReachedAt = o.clock.now();
@@ -250,14 +269,56 @@ export class OnlineIntake {
     return menu?.document.delivery.zones.some((zone) => zone.active) === true;
   }
 
+  /** A switch that cannot be read means no texts; it never stops the pass. */
+  private async canText(): Promise<boolean> {
+    try {
+      return (await this.options.texts?.available()) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * M8-T07b: queue the text for an answer the service has taken. Whether one is really
+   * queued (opt-in, the shop's switch, a provider, a US number) is `enqueue`'s decision.
+   * Nothing here can fail the intake: the customer's page already shows the answer.
+   */
+  private async text(order: OnlineOrderForHub, content: CustomerMessageContent): Promise<void> {
+    const texts = this.options.texts;
+    if (texts === undefined) return;
+    try {
+      await texts.enqueue({
+        orderId: order.id,
+        optIn: order.request.textOptIn === true,
+        phone: order.request.customer.phone,
+        content,
+      });
+    } catch {
+      // Our own words only: the queue's error may hold the number (a database's detail line).
+      this.options.onError?.(new Error('an order text could not be queued'), order.id);
+    }
+  }
+
   private async advance(order: OnlineOrderForHub, pass: IntakePass): Promise<void> {
     const o = this.options;
     // Claim first: an order the service already let expire is never created here.
     if (order.status === 'RECEIVED' && (await o.client.claim(order.id)) === 'GONE') return;
-    const answer = async (result: OnlineOrderResult): Promise<void> => {
-      await o.client.result(order.id, result);
+    /**
+     * Tell the service, then (M8-T07b) queue the text that says the same. `text`: what to
+     * text; a refusal is texted as "not taken" unless the order is not ours to speak for
+     * (`null`). Only after the service took the answer, so a text never says what the
+     * customer's page does not; `GONE` means the page already shows something else.
+     */
+    const answer = async (
+      result: OnlineOrderResult,
+      text: CustomerMessageContent | null = result.outcome === 'REFUSED'
+        ? { kind: 'NOT_TAKEN' }
+        : null,
+    ): Promise<void> => {
+      const taken = await o.client.result(order.id, result);
       if (result.outcome === 'ACCEPTED') pass.accepted += 1;
       else pass.refused += 1;
+      if (taken === 'OK' && text !== null) await this.text(order, text);
     };
     const wantsDelivery = order.request.fulfillment.type === 'DELIVERY';
     const contact = {
@@ -278,7 +339,8 @@ export class OnlineIntake {
     // The id is the customer's order id: an order with it that this intake did not write
     // is not ours to report on.
     if (hub !== undefined && hub.createdBy.deviceId !== ONLINE_ACTOR.deviceId) {
-      await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN });
+      // No text either: a queue row under this id would sit beside someone else's order.
+      await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN }, null);
       return;
     }
     if (hub === undefined) {
@@ -349,7 +411,7 @@ export class OnlineIntake {
         if (codeOf(error) === 'ORDER_EXISTS') {
           hub = await o.orders.get(order.id);
           if (hub?.createdBy.deviceId !== ONLINE_ACTOR.deviceId) {
-            await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN });
+            await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN }, null);
             return;
           }
         } else if (codeOf(error) === 'SCHEDULE_IN_PAST') {
@@ -376,12 +438,28 @@ export class OnlineIntake {
     }
     if (hub.fulfillmentStatus !== 'DRAFT') {
       // A person sent it: the kitchen is making it, and the customer pays what the hub priced.
-      await answer({
-        outcome: 'ACCEPTED',
-        hubOrderId: hub.id,
+      const totalCents = hub.quote.ok ? hub.quote.totalCents : order.quotedTotalCents;
+      // The text says what the hub holds now (staff may have changed how or when), never
+      // what was asked for.
+      const said = {
         displayNumber: hub.displayNumber,
-        totalCents: hub.quote.ok ? hub.quote.totalCents : order.quotedTotalCents,
-      });
+        totalCents,
+        paid: hub.paymentStatus === 'PAID',
+      };
+      const delivery = hub.fulfillment.type === 'DELIVERY';
+      const readyAt = hub.fulfillment.scheduledAt;
+      await answer(
+        { outcome: 'ACCEPTED', hubOrderId: hub.id, displayNumber: hub.displayNumber, totalCents },
+        readyAt === undefined
+          ? { kind: delivery ? 'ACCEPTED_DELIVERY' : 'ACCEPTED_PICKUP', ...said }
+          : {
+              kind: 'ACCEPTED_LATER',
+              ...said,
+              fulfillment: delivery ? 'DELIVERY' : 'PICKUP',
+              readyAt,
+              timeZone: o.store.timeZone,
+            },
+      );
       return;
     }
 

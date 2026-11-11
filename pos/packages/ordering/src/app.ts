@@ -12,6 +12,7 @@ import {
   type MenuDocument,
   type OnlineOrderForHub,
   type OnlineOrderPlaced,
+  type OnlineOrderRequest,
   type OnlineOrderResult,
   type OnlineOrderStatusView,
   type QuoteResult,
@@ -108,7 +109,12 @@ const MenuPushSchema = z
   .strict();
 
 const HeartbeatSchema = z
-  .object({ accepting: z.boolean(), delivery: z.boolean().default(false) })
+  .object({
+    accepting: z.boolean(),
+    delivery: z.boolean().default(false),
+    /** M8-T07b: absent from a hub that predates order texts, which cannot send them. */
+    texts: z.boolean().default(false),
+  })
   .strict();
 
 /** What a customer may say about a quote: the cart and how they want it. Nothing else. */
@@ -260,17 +266,24 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     menu: StoredMenu | undefined;
     reason: StoreReason;
     delivery: boolean;
+    /** The hub can text a customer about their order (only ever true while it takes orders). */
+    texts: boolean;
   }> => {
     const menu = await store.menu();
-    if (menu === undefined) return { menu, reason: 'NO_MENU', delivery: false };
+    if (menu === undefined) return { menu, reason: 'NO_MENU', delivery: false, texts: false };
     const beat = await store.heartbeat();
     if (beat === undefined || clock.nowMs() - beat.at.getTime() > silentAfter)
-      return { menu, reason: 'HUB_SILENT', delivery: false };
-    return { menu, reason: beat.accepting ? 'OK' : 'PAUSED', delivery: beat.delivery };
+      return { menu, reason: 'HUB_SILENT', delivery: false, texts: false };
+    return {
+      menu,
+      reason: beat.accepting ? 'OK' : 'PAUSED',
+      delivery: beat.delivery,
+      texts: beat.accepting && beat.texts,
+    };
   };
   /** The menu, when the shop takes orders now; otherwise the refusal the customer reads. */
-  const open = async (): Promise<{ menu: StoredMenu; delivery: boolean }> => {
-    const { menu, reason, delivery } = await state();
+  const open = async (): Promise<{ menu: StoredMenu; delivery: boolean; texts: boolean }> => {
+    const { menu, reason, delivery, texts } = await state();
     if (menu === undefined || reason !== 'OK')
       throw new OrderingError(
         503,
@@ -278,7 +291,7 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
         PAUSED_MESSAGE[reason === 'OK' ? 'NO_MENU' : reason],
         true,
       );
-    return { menu, delivery };
+    return { menu, delivery, texts };
   };
 
   /** Requests per address in the last minute, per kind; swept as it grows. */
@@ -340,6 +353,7 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       at: clock.now(),
       accepting: body.accepting,
       delivery: body.delivery,
+      texts: body.texts,
     });
     // The hub's regular call is also the service's clock tick: old customer data goes.
     await store.purgeClosedBefore(new Date(clock.nowMs() - keepClosed));
@@ -350,13 +364,15 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   // ---- The customer's side ---------------------------------------------------------
 
   app.get('/v1/store', async () => {
-    const { menu, reason, delivery } = await state();
+    const { menu, reason, delivery, texts } = await state();
     return {
       name: menu?.storeName ?? null,
       phone: menu?.phone ?? null,
       accepting: reason === 'OK',
       reason,
       delivery: reason === 'OK' && delivery,
+      // M8-T07b: the page shows its "Text me" box only while the shop can send one.
+      texts,
       // M8-T08: which menu the shop has now, so an open page reloads it when the shop
       // publishes a change (an item sold out, a new price) instead of showing the old one.
       menuVersionId: menu?.versionId ?? null,
@@ -418,7 +434,7 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     if (prior !== undefined) return answer(prior);
     // Refused before any pricing work: an address over its limit costs the service nothing.
     if (!allow('order', request.ip, options.ordersPerMinute ?? 6)) throw tooMany('orders');
-    const { menu, delivery } = await open();
+    const { menu, delivery, texts } = await open();
     if (body.fulfillment.type === 'DELIVERY' && !delivery)
       throw new OrderingError(
         409,
@@ -478,6 +494,11 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
         'The shop has a lot of online orders waiting. Please try again in a few minutes, or call.',
         true,
       );
+    // M8-T07b: a yes to a text the shop cannot send (a page open since before texts were
+    // switched off, or an older hub) is not kept. The press keeps its own hash either way.
+    const { textOptIn, ...rest } = body;
+    const kept: OnlineOrderRequest =
+      texts && textOptIn !== undefined ? { ...rest, textOptIn } : rest;
     // Two copies of one press arriving together: the store keeps one, both get it.
     const saved = await store.createOrder({
       id: ids.next(),
@@ -488,7 +509,7 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       status: 'RECEIVED',
       menuVersionId: menu.versionId,
       quotedTotalCents: quote.totalCents,
-      request: body,
+      request: kept,
       result: null,
     });
     return answer(saved.order);

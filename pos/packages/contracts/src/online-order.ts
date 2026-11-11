@@ -105,6 +105,13 @@ export const OnlineOrderRequestSchema = z
     customer: OnlineCustomerSchema,
     address: OnlineAddressSchema.optional(),
     payment: OnlinePaymentChoiceSchema,
+    /**
+     * M8-T07b: the customer ticked "Text me when the shop answers" for this order. Absent
+     * (never `false` by default) when they did not, so a hub that predates the field still
+     * reads the order. The service keeps it only while the hub says it can text; the hub
+     * checks its own switch again before anything is queued.
+     */
+    textOptIn: z.boolean().optional(),
     /** The total the customer saw. A different price now is told to them, never charged silently. */
     expectedTotalCents: cents,
   })

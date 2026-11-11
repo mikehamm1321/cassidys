@@ -17,6 +17,7 @@ records the controls, not legal advice. Design: ADR-0013.
 | Link from an order | `orders.customer_id` | customer id | cleared | — |
 | Stored ticket copies (order note; AI caller first name) | `print_jobs.document` | ticket → order | replaced by a "cleared" stub | — |
 | AI caller name and phone (the phone stored as +1…) | `ai_order_requests` | order, phone | cleared; their AI orders without a customer are redacted too | 90 days, then cleared |
+| Order texts: the number a web customer gave and the text itself (the order's number, the amount, the shop's name and phone; never a name, an address or what was ordered) | `customer_messages` | phone, order | number and text cleared; one not sent yet is never sent | 30 days, then deleted |
 | Caller-ID log | `incoming_calls.caller` | phone | deleted (matching phones) | 90 days |
 | Map lookups for an address | `geocode_cache` | hash of the address | deleted (the profile's addresses) | stale lookups deleted once no customer has the address (a stale one is the offline fallback) |
 | Answers kept for safe retries | `idempotency_keys.response_body` | order | the ones naming the customer deleted | deleted after expiry (24 h) |
@@ -52,6 +53,30 @@ deleted; matching caller-ID and AI-call details and their map lookups go; stored
 copies are cleared; the erasure is recorded without personal data (`privacy_erasures`, the
 audit log, and a copy outside the database). After a restore the hub re-applies the
 recorded erasures.
+
+## Order texts (M8-T07, M8-T07b)
+
+A web customer may tick "Text me when the shop answers" for one order. Rules, all enforced on
+the hub (`CustomerMessages.enqueue`), whatever the website sent:
+
+- **Only by the customer's own tick, for that order.** The box is never ticked for them and is
+  shown only while the shop can send a text. No tick, no row. There is no list to opt in to and
+  nothing is ever sent about anything but that order (no marketing, no reminders).
+- **Only while the shop has texts switched on** (`locations.settings.customerMessages.enabled`,
+  off by default) **and a provider is configured.** A production hub has no provider
+  (`messageProviderFor`), so today nothing is queued or sent anywhere. Choosing one sends
+  customers' numbers to another company and costs money: an owner decision (H-SPEND, and a
+  line in this document naming the provider) before that function changes.
+- **Only to a US number in +1 form** (the form is checked, not whether it is a mobile; a
+  landline simply does not receive it), one text per order and kind, dropped if it could
+  not be sent within 15 minutes.
+- **After the answer.** The text is queued only once the ordering service has taken the shop's
+  answer, so it never says what the customer's page does not.
+- The number is never logged: the intake and the sender log ids, kinds, counts and error codes.
+- The ordering service keeps the tick with the order (deleted with it, 24 hours after the
+  order closed) and only while the hub says it can text; otherwise it drops the tick.
+- The website keeps the tick on the phone only inside a press the shop has not answered yet,
+  with the name and number already kept there, and removes it with them.
 
 ## Retention sweep
 

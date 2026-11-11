@@ -30,6 +30,9 @@ export async function migrateOrdering(pool: pg.Pool): Promise<void> {
       accepting boolean NOT NULL,
       delivery boolean NOT NULL
     );
+    -- M8-T07b: whether the hub can text a customer about their order. A database made before
+    -- it gains the column; no word from the hub yet means it cannot.
+    ALTER TABLE ordering_heartbeat ADD COLUMN IF NOT EXISTS texts boolean NOT NULL DEFAULT false;
     CREATE TABLE IF NOT EXISTS ordering_orders (
       id uuid PRIMARY KEY,
       key_hash text NOT NULL UNIQUE,
@@ -48,7 +51,7 @@ export async function migrateOrdering(pool: pg.Pool): Promise<void> {
       ON ordering_orders (status, received_at) WHERE status IN ('RECEIVED','CLAIMED');
     CREATE INDEX IF NOT EXISTS ordering_orders_closed
       ON ordering_orders (closed_at) WHERE closed_at IS NOT NULL;
-    INSERT INTO ordering_schema (version) VALUES (1) ON CONFLICT DO NOTHING;
+    INSERT INTO ordering_schema (version) VALUES (1), (2) ON CONFLICT DO NOTHING;
   `);
 }
 
@@ -136,21 +139,25 @@ export function pgOrderingStore(pool: pg.Pool): OrderingStore {
       return saved.rowCount === 1;
     },
     heartbeat: async () => {
-      const found = await pool.query<{ at: Date; accepting: boolean; delivery: boolean }>(
-        'SELECT at, accepting, delivery FROM ordering_heartbeat',
-      );
+      const found = await pool.query<{
+        at: Date;
+        accepting: boolean;
+        delivery: boolean;
+        texts: boolean;
+      }>('SELECT at, accepting, delivery, texts FROM ordering_heartbeat');
       const row = found.rows[0];
       return row === undefined
         ? undefined
-        : { at: row.at, accepting: row.accepting, delivery: row.delivery };
+        : { at: row.at, accepting: row.accepting, delivery: row.delivery, texts: row.texts };
     },
     saveHeartbeat: async (beat) => {
       await pool.query(
-        `INSERT INTO ordering_heartbeat (at, accepting, delivery) VALUES ($1, $2, $3)
+        `INSERT INTO ordering_heartbeat (at, accepting, delivery, texts) VALUES ($1, $2, $3, $4)
          ON CONFLICT (only_row) DO UPDATE SET
-           at = EXCLUDED.at, accepting = EXCLUDED.accepting, delivery = EXCLUDED.delivery
+           at = EXCLUDED.at, accepting = EXCLUDED.accepting, delivery = EXCLUDED.delivery,
+           texts = EXCLUDED.texts
          WHERE EXCLUDED.at >= ordering_heartbeat.at`,
-        [beat.at, beat.accepting, beat.delivery],
+        [beat.at, beat.accepting, beat.delivery, beat.texts],
       );
     },
     createOrder: async (order) => {

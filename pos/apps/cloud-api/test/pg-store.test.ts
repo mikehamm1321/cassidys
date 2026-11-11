@@ -110,13 +110,45 @@ describe.skipIf(!base)('ordering service PostgreSQL store (M8-T01b)', () => {
     expect((await s.menu())?.version).toBe(3);
 
     const now = clock.now();
-    await s.saveHeartbeat({ at: now, accepting: true, delivery: true });
+    await s.saveHeartbeat({ at: now, accepting: true, delivery: true, texts: true });
     await s.saveHeartbeat({
       at: new Date(now.getTime() - 1000),
       accepting: false,
       delivery: false,
+      texts: false,
     });
-    expect(await s.heartbeat()).toEqual({ at: now, accepting: true, delivery: true });
+    expect(await s.heartbeat()).toEqual({ at: now, accepting: true, delivery: true, texts: true });
+    // M8-T07b: whether the shop can text is kept with the rest, and a newer word replaces it.
+    const later = new Date(now.getTime() + 1000);
+    await s.saveHeartbeat({ at: later, accepting: true, delivery: true, texts: false });
+    expect(await s.heartbeat()).toEqual({
+      at: later,
+      accepting: true,
+      delivery: true,
+      texts: false,
+    });
+  });
+
+  it('a database made before order texts gains the column: the shop cannot text until its hub says so (M8-T07b)', async () => {
+    await pool.query('DROP TABLE ordering_heartbeat');
+    await pool.query(`
+      CREATE TABLE ordering_heartbeat (
+        only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
+        at timestamptz NOT NULL,
+        accepting boolean NOT NULL,
+        delivery boolean NOT NULL
+      )`);
+    const now = clock.now();
+    await pool.query(
+      'INSERT INTO ordering_heartbeat (at, accepting, delivery) VALUES ($1, true, true)',
+      [now],
+    );
+    await migrateOrdering(pool);
+    const s = store();
+    expect(await s.heartbeat()).toEqual({ at: now, accepting: true, delivery: true, texts: false });
+    const later = new Date(now.getTime() + 1000);
+    await s.saveHeartbeat({ at: later, accepting: true, delivery: true, texts: true });
+    expect((await s.heartbeat())?.texts).toBe(true);
   });
 
   it('stores an order as it was given, once per key, also when two copies arrive together', async () => {

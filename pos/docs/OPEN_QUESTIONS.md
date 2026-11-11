@@ -828,3 +828,19 @@ names them. Basic future orders (order ahead) are not affected.
 - **Card terminals in an outage:** do the Echelon terminals use the shop's internet or their
   own line? Default now: the runbook says to follow the terminal's instructions or take cash.
 - **Loyalty (M8-T10):** how many points per dollar, and what points buy. Default now: off.
+
+## Q-64 — Who may mark an item sold out with one tap on the POS? (open; default in effect)
+
+The one-tap "Sold out" button (wave 5, cards w17 and w18) publishes a menu version in which
+only that item's "out of stock" flag changed. **Default built:** anyone who may edit orders
+(`ORDER_EDIT`: cashiers, managers, owners), the same right that pauses the website, because
+the person who notices the last tray is gone is at the counter. Every tap is on the audit
+log with who and when, and one tap brings the item back. **Alternative:** managers and owners
+only (`MENU_PUBLISH`). Tell the lead if you want the stricter rule; it is one line.
+
+## Q-65 — A provider for order texts (open; nothing is sent until answered)
+
+Order texts ("Text me when the shop answers" on the website) are built and switched off. To
+switch them on the shop needs a text-message provider: a monthly or per-text cost (H-SPEND),
+and customers' phone numbers go to that company (a line in `docs/security/PRIVACY.md`).
+Until you choose one, the box is never shown and no number leaves the hub.

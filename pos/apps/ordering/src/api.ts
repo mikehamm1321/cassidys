@@ -17,6 +17,8 @@ export interface StoreInfo {
   accepting: boolean;
   reason: 'OK' | 'NO_MENU' | 'HUB_SILENT' | 'PAUSED';
   delivery: boolean;
+  /** M8-T07b: the shop can text a customer about their order right now. Absent: it cannot. */
+  texts?: boolean;
   /** The menu the shop has now; a different one than the page holds means: read it again. */
   menuVersionId?: string | null;
 }
@@ -113,6 +115,8 @@ export interface Checkout {
   delivery?: { zoneId: string; address: DeliveryAddress };
   /** Wanted at this time (ISO); absent: as soon as possible. */
   scheduledAt?: string;
+  /** M8-T07b: the customer ticked "Text me when the shop answers". Absent: they did not. */
+  textOptIn?: true;
 }
 /** `key` identifies one press of Place order: sending it again never orders twice. */
 export const placeOrder = (checkout: Checkout, key: string): Promise<OnlineOrderPlaced> => {
@@ -131,6 +135,7 @@ export const placeOrder = (checkout: Checkout, key: string): Promise<OnlineOrder
       customer: { name: checkout.name.trim(), phone: checkout.phone },
       ...(checkout.delivery === undefined ? {} : { address: checkout.delivery.address }),
       payment: checkout.delivery === undefined ? 'AT_PICKUP' : 'TO_DRIVER',
+      ...(checkout.textOptIn === true ? { textOptIn: true } : {}),
       expectedTotalCents: checkout.expectedTotalCents,
     },
     { 'idempotency-key': key },

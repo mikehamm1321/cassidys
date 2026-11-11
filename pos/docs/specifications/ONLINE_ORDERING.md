@@ -18,11 +18,11 @@ the PostgreSQL store, a runnable service, the storefront, card payment.
 | Route | Who | What |
 |---|---|---|
 | `PUT /v1/hub/menu` | hub | published menu, shop name, phone, time zone; an older version is refused (409) |
-| `POST /v1/hub/heartbeat` | hub | `{ accepting, delivery }`; answers the menu version the service holds; also forgets orders closed more than 24 hours ago |
+| `POST /v1/hub/heartbeat` | hub | `{ accepting, delivery, texts }` (`delivery` and `texts` default to false); answers the menu version the service holds; also forgets orders closed more than 24 hours ago |
 | `GET /v1/hub/orders` | hub | orders to take (`RECEIVED`) then orders it holds (`CLAIMED`), each oldest first, 50 of each |
 | `POST /v1/hub/orders/:id/claim` | hub | "I am taking this one"; refused when expired or answered |
 | `POST /v1/hub/orders/:id/result` | hub | `ACCEPTED` (hub order id, number, the hub's total) or `REFUSED` (a reason the customer reads) |
-| `GET /v1/store` | customer | name, phone, `accepting`, why not (`NO_MENU`, `HUB_SILENT`, `PAUSED`), `delivery` |
+| `GET /v1/store` | customer | name, phone, `accepting`, why not (`NO_MENU`, `HUB_SILENT`, `PAUSED`), `delivery`, `texts`, `menuVersionId` |
 | `GET /v1/menu` | customer | the menu without coupon codes, policies and notes |
 | `POST /v1/quote` | customer | `{ cart, fulfillmentType, deliveryZoneId? }` priced as a WEB order, now, in the shop's zone |
 | `POST /v1/orders` | customer | places a guest order (header `idempotency-key`) |
@@ -203,6 +203,47 @@ for an item already in a cart, the price check refuses it with the shop's own wo
 Not built: a one-tap "sold out" button on the POS. Today it is the menu editor's
 "Out of stock (86'd today)" switch followed by Publish.
 
+## A text when the shop answers (M8-T07b)
+
+Off until the owner chooses a provider; built and tested against a fake one. Privacy rules:
+`docs/security/PRIVACY.md`, "Order texts".
+
+- **The hub says whether it can text** with every heartbeat (`texts`): the shop's switch
+  `locations.settings.customerMessages.enabled` is on, a provider is configured, and the
+  shop's name fits in a text. A switch it cannot read means no. `GET /v1/store` passes it on
+  (only while the shop takes orders), and the page shows "Text me when the shop answers"
+  under the phone number only then. The box starts empty.
+- **The tick travels with the order** as `textOptIn: true` (absent when not ticked) and is
+  part of the kept press: locked, and sent again unchanged. The service drops a tick the
+  shop cannot honour (a page open since before texts were switched off, or an older hub,
+  which would refuse an order with a field it does not know).
+- **The hub queues one text after its answer**, once the service has taken that answer:
+  "order #41 is in" for a pickup, a delivery or an order for later (with the time the hub
+  holds, in the shop's zone, and what to pay), or "sorry, we could not take your order"
+  with the shop's number for every refusal. The words come from the hub's order, not from
+  what was asked. Nothing is texted for an order id that belongs to someone else at the hub,
+  nor when the service no longer wanted the answer (the page then shows something else).
+- **A text can never cost an order.** Queueing happens after the answer and its failure is
+  logged in the hub's own words (no number) and nothing else. If the reply to the answer is
+  lost on the way back, the hub gives the answer again on the next pass and queues the text
+  then; if the hub stops between the answer and the queue, that one text is not sent.
+- **One hub process sends** (lease `customer-messages`, the newest hub wins, as for the pump);
+  a lease it cannot read means it waits. Each text is sent at least once with its row id as
+  the provider's idempotency key, and expires unsent after 15 minutes.
+- **Providers:** `CUSTOMER_MESSAGES_PROVIDER=none` (default) or `fake` (sends nothing anywhere;
+  refused on a production hub). A production hub has no provider in code
+  (`apps/api/src/messages/provider.ts`).
+- **Putting it out:** the ordering service first (it accepts a heartbeat without `texts`), then
+  the hub. A hub that cannot text never sends the field, so a hub ahead of its service still
+  works; only switching texts on needs both. **Going back** to a hub from before order texts:
+  switch texts off first and let open orders finish, because that hub refuses an order that
+  carries a tick (it would expire after five minutes and the customer would be told to call).
+  The hosted store gains its `texts` column by itself at start (`migrateOrdering`).
+
+To try it on this PC: start the hub with `CUSTOMER_MESSAGES_PROVIDER=fake`, switch
+`customerMessages.enabled` on for the location, and the box appears on the storefront within
+a heartbeat.
+
 ## Running it on this PC
 
 `pnpm --filter @cassidys/app-cloud-api start` with `ORDERING_HUB_KEY` set runs the service on
@@ -219,6 +260,6 @@ the same key in `ONLINE_ORDERING_KEY`.
 
 ## Left for the next slices
 
-Messages to the customer (the module is built against a fake provider; a real one is the
-owner's choice), accounts, card payment (Q-57), the hub pre-filling the customer and address
+A real provider for order texts (the owner's choice; everything else is wired, M8-T07b), a
+switch for texts on the Settings tab, accounts, card payment (Q-57), the hub pre-filling the customer and address
 on a web delivery, a one-tap sold-out button on the POS.

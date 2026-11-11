@@ -47,7 +47,10 @@ export function httpOrderingClient(
   };
   return {
     heartbeat: async (body) => {
-      const res = await ok('POST', '/v1/hub/heartbeat', body);
+      // `texts` is said only when true (M8-T07b): a service from before order texts refuses
+      // a field it does not know, and a hub that cannot text has no reason to risk that.
+      const { texts, ...rest } = body;
+      const res = await ok('POST', '/v1/hub/heartbeat', texts ? { ...rest, texts } : rest);
       const said = (await res.json()) as { menuVersionId?: unknown };
       return { menuVersionId: typeof said.menuVersionId === 'string' ? said.menuVersionId : null };
     },

@@ -176,7 +176,7 @@ describe.skipIf(!base)('online orders reach the hub (M8-T02)', () => {
 
   it('pushes the published menu with the shop`s name and phone, and says it is open', async () => {
     await pass();
-    expect(beats.at(-1)).toEqual({ accepting: true, delivery: false });
+    expect(beats.at(-1)).toEqual({ accepting: true, delivery: false, texts: false });
     expect(pushed).toHaveLength(1);
     expect(pushed[0]).toMatchObject({ storeName: "Cassidy's Pizza", phone: '555-0100' });
   });

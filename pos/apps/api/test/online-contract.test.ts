@@ -68,6 +68,8 @@ describe('ordering service and hub intake agree (M8-T02)', () => {
       const snapshot = {
         id: request.id,
         revision: 1,
+        fulfillment: request.fulfillment,
+        paymentStatus: 'UNPAID',
         fulfillmentStatus: 'DRAFT',
         displayNumber: null,
         createdBy: actor,
@@ -218,12 +220,29 @@ describe('ordering service and hub intake agree (M8-T02)', () => {
       },
     });
     const failure = await client
-      .heartbeat({ accepting: true, delivery: false })
+      .heartbeat({ accepting: true, delivery: false, texts: false })
       .catch((e: unknown) => e);
     expect(asked?.redirect).toBe('error');
     expect(String(failure)).toMatch(/500/);
     expect(String(failure)).not.toContain('secret body');
     expect(String(failure)).not.toContain(HUB_KEY);
+  });
+
+  it('says it can text only when it can: a service from before order texts still takes its heartbeat (M8-T07b)', async () => {
+    const sent: unknown[] = [];
+    const client = httpOrderingClient('https://order.example.test', HUB_KEY, {
+      fetch: (_input, init) => {
+        sent.push(typeof init?.body === 'string' ? JSON.parse(init.body) : null);
+        return Promise.resolve(Response.json({ menuVersionId: null }));
+      },
+    });
+    await client.heartbeat({ accepting: true, delivery: false, texts: false });
+    await client.heartbeat({ accepting: true, delivery: true, texts: true });
+    // An older service refuses a field it does not know, and the shop would look closed.
+    expect(sent).toEqual([
+      { accepting: true, delivery: false },
+      { accepting: true, delivery: true, texts: true },
+    ]);
   });
 
   it('an order the hub was too late for is never created at the shop', async () => {

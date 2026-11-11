@@ -24,6 +24,8 @@ export interface StoredHeartbeat {
   accepting: boolean;
   /** The hub can take online delivery orders (it checks the address itself). */
   delivery: boolean;
+  /** The hub can text a customer about their order (M8-T07b). */
+  texts: boolean;
 }
 
 /** One online order as the service keeps it. The customer data is the least one order needs. */

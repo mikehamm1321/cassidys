@@ -170,6 +170,42 @@ describe.skipIf(!base)('customer message queue (M8-T07)', () => {
     expect(late.map((c) => c.id)).not.toContain(id);
   });
 
+  it('a row a sender holds right now is not expired under it; one a crashed sender left is', async () => {
+    const store = new CustomerMessageStore(db);
+    const id = systemIdGen.next();
+    await CustomerMessageStore.insert(db, row({ id, now: clock.now() }));
+    // Claimed in the last seconds before its time is up: the send is on its way.
+    clock.advanceMinutes(14);
+    clock.advanceSeconds(50);
+    const claim = (
+      await store.claimDue({
+        workerId: 'a',
+        now: clock.now(),
+        batchSize: 50,
+        lockTimeoutMs: 60_000,
+      })
+    ).find((c) => c.id === id);
+    if (!claim) throw new Error('claim missing');
+    clock.advanceSeconds(20);
+    await store.expireDue(clock.now(), 60_000);
+    expect((await store.get(id))?.status).toBe('SENDING');
+    // The provider took it: the sender's mark still counts.
+    expect(await store.markSent(claim, { now: clock.now(), providerMessageId: 'p1' })).toBe(true);
+
+    // The same, but the sender died holding it: once its claim is stale the row expires.
+    const dead = systemIdGen.next();
+    await CustomerMessageStore.insert(db, row({ id: dead, now: clock.now() }));
+    clock.advanceMinutes(14);
+    clock.advanceSeconds(50);
+    await store.claimDue({ workerId: 'a', now: clock.now(), batchSize: 50, lockTimeoutMs: 60_000 });
+    clock.advanceSeconds(20);
+    await store.expireDue(clock.now(), 60_000);
+    expect((await store.get(dead))?.status).toBe('SENDING');
+    clock.advanceSeconds(41);
+    await store.expireDue(clock.now(), 60_000);
+    expect((await store.get(dead))?.status).toBe('EXPIRED');
+  });
+
   it('export lists, erasure clears, the sweep deletes after 30 days', async () => {
     const customerId = systemIdGen.next();
     const phone = '+18315550188';

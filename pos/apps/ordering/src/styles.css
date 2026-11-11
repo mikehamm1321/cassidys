@@ -363,6 +363,24 @@ legend small {
   border-radius: var(--radius);
   font: inherit;
 }
+.shop-text-me {
+  margin-top: 14px;
+}
+.shop-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  font-weight: 600;
+}
+.shop-check input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.shop-text-me .shop-muted {
+  margin: 0;
+}
 .shop-field input[aria-invalid='true'] {
   border-color: var(--warn-line);
 }

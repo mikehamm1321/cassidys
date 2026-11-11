@@ -253,6 +253,133 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     expect(screen.queryByRole('button', { name: /View order/ })).toBeNull();
   });
 
+  describe('a text when the shop answers (M8-T07b)', () => {
+    const box = () =>
+      screen.queryByRole<HTMLInputElement>('checkbox', { name: /Text me when the shop answers/ });
+
+    it('is not offered, and nothing about texts is sent, while the shop cannot text', async () => {
+      render(<App />);
+      await addCombo();
+      await checkout();
+      expect(box()).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
+      await screen.findByRole('heading', { name: 'Order #41 accepted' });
+      expect(orderCalls()[0]?.body).not.toHaveProperty('textOptIn');
+    });
+
+    it('is the customer`s own choice: off until ticked, and only a tick is sent', async () => {
+      store = { ...store, texts: true };
+      const first = render(<App />);
+      await addCombo();
+      await checkout();
+      expect(box()?.checked).toBe(false);
+      // Says what they are agreeing to: one text, about this order, to that number.
+      expect(screen.getByText(/about this order only/i)).toBeTruthy();
+      fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
+      await screen.findByRole('heading', { name: 'Order #41 accepted' });
+      expect(orderCalls()[0]?.body).not.toHaveProperty('textOptIn');
+      first.unmount();
+
+      localStorage.clear();
+      calls = [];
+      render(<App />);
+      await addCombo();
+      await checkout();
+      const tick = box();
+      if (tick === null) throw new Error('no checkbox');
+      fireEvent.click(tick);
+      expect(tick.checked).toBe(true);
+      fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
+      await screen.findByRole('heading', { name: 'Order #41 accepted' });
+      expect(orderCalls()[0]?.body).toMatchObject({
+        textOptIn: true,
+        customer: { phone: '+15035550142' },
+      });
+    });
+
+    it('a tick made before the shop stops offering texts is not sent', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        store = { ...store, texts: true };
+        render(<App />);
+        await addCombo();
+        await checkout();
+        const tick = box();
+        if (tick === null) throw new Error('no checkbox');
+        fireEvent.click(tick);
+        // The shop switches texts off; the page asks how the shop is every 30 seconds.
+        store = { ...store, texts: false };
+        await vi.advanceTimersByTimeAsync(30_000);
+        await waitFor(() => {
+          expect(box()).toBeNull();
+        });
+        fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
+        await screen.findByRole('heading', { name: 'Order #41 accepted' });
+        expect(orderCalls()[0]?.body).not.toHaveProperty('textOptIn');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('the choice is part of the press: locked, and sent again unchanged after a reload', async () => {
+      store = { ...store, texts: true };
+      orderAnswers = [lost];
+      const before = render(<App />);
+      await addCombo();
+      await checkout();
+      const tick = box();
+      if (tick === null) throw new Error('no checkbox');
+      fireEvent.click(tick);
+      fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
+      await screen.findByRole('button', { name: 'Send again' });
+      expect(box()?.disabled).toBe(true);
+      before.unmount();
+      // The shop has switched texts off since: the kept press still says what was sent.
+      store = { ...store, texts: false };
+      render(<App />);
+      const again = await screen.findByRole('button', { name: 'Send again' });
+      expect(box()?.checked).toBe(true);
+      expect(box()?.disabled).toBe(true);
+      fireEvent.click(again);
+      await screen.findByRole('heading', { name: 'Order #41 accepted' });
+      const [first, second] = orderCalls();
+      expect(first?.body).toMatchObject({ textOptIn: true });
+      expect(second?.key).toBe(first?.key);
+      expect(second?.body).toEqual(first?.body);
+    });
+
+    it('a kept press whose choice cannot be read is dropped, never sent as a yes or a no', async () => {
+      const press = (textOptIn: unknown) =>
+        JSON.stringify({
+          key: 'k',
+          at: Date.now() - 60_000,
+          checkout: {
+            cart: {
+              lines: [
+                { lineId: 'a', itemId: 'combo', variantId: 'large', quantity: 1, modifiers: [] },
+              ],
+              couponCodes: [],
+            },
+            name: 'Pat',
+            phone: '+15035550142',
+            note: '',
+            expectedTotalCents: 3100,
+            textOptIn,
+          },
+        });
+      for (const odd of ['yes', 1, false, null]) {
+        localStorage.setItem('cassidys.order.press', press(odd));
+        const page = render(<App />);
+        expect(await screen.findByRole('heading', { name: 'Pizza' })).toBeTruthy();
+        expect(localStorage.getItem('cassidys.order.press')).toBeNull();
+        page.unmount();
+      }
+      localStorage.setItem('cassidys.order.press', press(true));
+      render(<App />);
+      expect(await screen.findByRole('button', { name: 'Send again' })).toBeTruthy();
+    });
+  });
+
   it('cannot be placed without a name and a real phone number', async () => {
     render(<App />);
     await addCombo();

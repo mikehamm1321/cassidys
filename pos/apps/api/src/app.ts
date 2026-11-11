@@ -1,4 +1,4 @@
-import { TopicSchema, TOPIC_PREFIXES } from '@cassidys/contracts';
+import { CustomerMessageShopSchema, TopicSchema, TOPIC_PREFIXES } from '@cassidys/contracts';
 import {
   MenuStore,
   CustomerStore,
@@ -12,9 +12,18 @@ import {
   StaffStore,
   AiOrderRequestStore,
   businessDayClosed,
+  CustomerMessageStore,
+  readCustomerMessageSettings,
   type Db,
 } from '@cassidys/database';
-import { systemClock, systemIdGen, type Clock, type IdGen, type Geocoder } from '@cassidys/domain';
+import {
+  systemClock,
+  systemIdGen,
+  type Clock,
+  type IdGen,
+  type Geocoder,
+  type MessageProvider,
+} from '@cassidys/domain';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { AppConfig } from './config';
 import { ApiError, type ApiErrorBody } from './errors';
@@ -42,7 +51,9 @@ import {
   onlineOrderingPaused,
   onlineOrderingRoutes,
 } from './routes/online-ordering';
-import { OnlineIntake, type OrderingClient } from './online/intake';
+import { OnlineIntake, type IntakeTexts, type OrderingClient } from './online/intake';
+import { CustomerMessages, CustomerMessageSender } from './messages';
+import { messageProviderFor } from './messages/provider';
 import { httpOrderingClient, intakeOrders, IntakeLoop } from './online/client';
 import { businessDayRoutes } from './routes/business-days';
 import { cardRoutes } from './routes/card';
@@ -104,6 +115,11 @@ export interface AppDeps {
   payments?: { transport?: TransportFactory; recovery?: { enabled?: boolean } };
   /** Online ordering (M8-T02): tests hand in the ordering service and run passes by hand. */
   online?: { client?: OrderingClient; loop?: boolean };
+  /**
+   * Order texts (M8-T07b): tests hand in a provider and run the sender by hand. Ignored on a
+   * production hub, which has no provider until the owner chooses one.
+   */
+  messages?: { provider?: MessageProvider | null; loop?: boolean };
 }
 
 const REQUEST_ID_HEADER = 'x-request-id';
@@ -382,6 +398,80 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
   }
 
+  // M8-T07b order texts: queued by the online intake after its answer, sent by one hub
+  // process at a time. With no provider (every production hub today) none of this exists:
+  // nothing is queued, nothing is sent, and the website is told the shop cannot text.
+  const messageProvider =
+    deps.db === undefined ? null : messageProviderFor(config, deps.messages?.provider);
+  const orderTexts =
+    deps.db === undefined || messageProvider === null
+      ? undefined
+      : orderTextsFor(deps.db, messageProvider);
+  function orderTextsFor(
+    db: Db,
+    provider: MessageProvider,
+  ): { texts: IntakeTexts; sender: CustomerMessageSender; lease: HubLease } {
+    const queue = new CustomerMessages({ db, clock, ids: idGen, provider });
+    /** Who a text says it is from; null when the shop's name cannot go in one. */
+    const shop = () => {
+      const phone = CustomerMessageShopSchema.shape.phone.safeParse(config.STORE_PHONE ?? null);
+      const from = CustomerMessageShopSchema.safeParse({
+        name: app.location.name,
+        phone: phone.success ? phone.data : null,
+      });
+      return from.success ? from.data : null;
+    };
+    const lease = new HubLease(db, 'customer-messages', pumpId, clock);
+    let checkedAt = Number.NEGATIVE_INFINITY;
+    let holds = false;
+    const sender = new CustomerMessageSender({
+      store: new CustomerMessageStore(db),
+      provider,
+      clock,
+      workerId: pumpId,
+      log: app.log,
+      // Unlike screen updates, a lease that cannot be read means wait: a text that goes a
+      // little later (or expires) is no loss, two hubs sending is not worth the chance.
+      gate: async () => {
+        const t = clock.nowMs();
+        if (t - checkedAt >= 2_000) {
+          checkedAt = t;
+          holds = await lease.holds().catch(() => false);
+        }
+        return holds;
+      },
+    });
+    return {
+      lease,
+      sender,
+      texts: {
+        available: async () =>
+          shop() !== null && (await readCustomerMessageSettings(db, app.locationId)).enabled,
+        enqueue: async (message) => {
+          const from = shop();
+          if (from === null) return undefined;
+          return queue.enqueue({ locationId: app.locationId, shop: from, ...message });
+        },
+      },
+    };
+  }
+  app.decorate('customerMessageSender', orderTexts?.sender);
+  if (orderTexts !== undefined) {
+    app.addHook('onReady', async () => {
+      // A starting hub takes the lease over, as it does for the pump (R-09).
+      await orderTexts.lease.takeOver().catch((error: unknown) => {
+        app.log.error(
+          { error: error instanceof Error ? error.name : 'unknown' },
+          'could not take the order texts lease',
+        );
+      });
+      if (deps.messages?.loop !== false) void orderTexts.sender.start();
+    });
+    app.addHook('onClose', async () => {
+      await orderTexts.sender.stop();
+    });
+  }
+
   // M8-T02 (ADR-0015): the hub calls out to the ordering service; nothing calls in.
   const onlineClient =
     deps.online?.client ??
@@ -409,6 +499,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         },
       },
       delivery: () => onlineDeliveryOn(db, app.locationId),
+      ...(orderTexts === undefined ? {} : { texts: orderTexts.texts }),
       // Paused by the shop, or today is closed: the storefront then takes nothing.
       accepting: async () =>
         config.ONLINE_ORDERING === 'on' &&
@@ -660,6 +751,8 @@ declare module 'fastify' {
     orders: OrderService | undefined;
     /** M8-T02: the hub's side of online ordering; undefined when not configured. */
     onlineIntake: OnlineIntake | undefined;
+    /** M8-T07b: the order-text sender, or undefined when this hub has no provider. */
+    customerMessageSender: CustomerMessageSender | undefined;
     auth: AuthService | undefined;
     idGen: IdGen;
     /** Location row id (slug until resolved on startup when there is no database). */

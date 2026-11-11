@@ -491,4 +491,50 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
     });
     await placed(pickup(), systemIdGen.next(), '198.51.100.9');
   });
+
+  describe('order texts (M8-T07b)', () => {
+    const beat = (payload: object) =>
+      app.inject({ method: 'POST', url: '/v1/hub/heartbeat', headers: hub, payload });
+    const texts = async () =>
+      (await app.inject({ method: 'GET', url: '/v1/store' })).json<{ texts: boolean }>().texts;
+
+    it('the website offers texts only while the hub says it can send them', async () => {
+      // A hub that never mentions texts (an older one) cannot send them.
+      expect(await texts()).toBe(false);
+      expect((await beat({ accepting: true, texts: true })).statusCode).toBe(200);
+      expect(await texts()).toBe(true);
+      // Not while the shop takes no orders, and not once the hub has gone silent.
+      await beat({ accepting: false, texts: true });
+      expect(await texts()).toBe(false);
+      await beat({ accepting: true, texts: true });
+      clock.advance(61_000);
+      expect(await texts()).toBe(false);
+      await beat({ accepting: true, texts: false });
+      expect(await texts()).toBe(false);
+      expect((await beat({ accepting: true, texts: 'yes' })).statusCode).toBe(400);
+    });
+
+    it('the customer`s yes travels to the hub with the order; no answer travels as nothing', async () => {
+      await beat({ accepting: true, texts: true });
+      await placed(pickup({ textOptIn: true }));
+      await placed(pickup());
+      await placed(pickup({ textOptIn: false }));
+      expect((await pending()).map((o) => o.request.textOptIn)).toEqual([true, undefined, false]);
+      // Only a yes or a no: anything else is not an order.
+      expect((await place(pickup({ textOptIn: 'yes' }))).statusCode).toBe(400);
+    });
+
+    it('a yes the shop cannot honour is not kept: the hub never sees it', async () => {
+      // An open page from before the shop switched texts off (or an older hub).
+      const key = systemIdGen.next();
+      const first = await placed(pickup({ textOptIn: true }), key);
+      const [order] = await pending();
+      expect(order?.request).not.toHaveProperty('textOptIn');
+      // The same press again is still the same order, whatever the shop says by then.
+      await beat({ accepting: true, texts: true });
+      expect((await placed(pickup({ textOptIn: true }), key)).orderId).toBe(first.orderId);
+      expect(await pending()).toHaveLength(1);
+      expect((await pending())[0]?.request).not.toHaveProperty('textOptIn');
+    });
+  });
 });

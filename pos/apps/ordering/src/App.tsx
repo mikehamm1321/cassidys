@@ -141,6 +141,8 @@ function asPending(v: unknown, now: number): Pending | null {
   }
   // The same for a chosen time: unreadable means the press is dropped, not sent for "now".
   if (c['scheduledAt'] !== undefined && !isText(c['scheduledAt'])) return null;
+  // And for the text: only a yes is ever kept, so anything else is not something we wrote.
+  if (c['textOptIn'] !== undefined && c['textOptIn'] !== true) return null;
   return {
     key: v['key'],
     at: v['at'],
@@ -152,6 +154,7 @@ function asPending(v: unknown, now: number): Pending | null {
       expectedTotalCents: c['expectedTotalCents'] as number,
       ...(delivery === undefined ? {} : { delivery }),
       ...(isText(c['scheduledAt']) ? { scheduledAt: c['scheduledAt'] } : {}),
+      ...(c['textOptIn'] === true ? { textOptIn: true as const } : {}),
     },
   };
 }
@@ -306,6 +309,7 @@ export function App() {
           cart={cart}
           open={open}
           delivers={store?.delivery === true}
+          texts={store?.texts === true}
           timeZone={timeZone}
           phone={phone}
           onBack={() => {
@@ -685,6 +689,7 @@ function CartView({
   cart,
   open,
   delivers,
+  texts,
   timeZone,
   phone,
   onBack,
@@ -697,6 +702,8 @@ function CartView({
   open: boolean;
   /** The shop takes delivery orders from the website right now. */
   delivers: boolean;
+  /** M8-T07b: the shop can text the customer its answer right now. */
+  texts: boolean;
   /** The shop's time zone; null until known: then only "as soon as possible" is offered. */
   timeZone: string | null;
   phone: string | null;
@@ -772,6 +779,8 @@ function CartView({
   const [name, setName] = useState(pending?.checkout.name ?? '');
   const [phoneText, setPhoneText] = useState(pending?.checkout.phone ?? '');
   const [note, setNote] = useState(pending?.checkout.note ?? '');
+  // Never ticked for them: a text is sent only to someone who asked for it, for this order.
+  const [textMe, setTextMe] = useState(pending?.checkout.textOptIn === true);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(pending !== null ? UNSURE_WORDS : null);
@@ -803,6 +812,7 @@ function CartView({
           expectedTotalCents: ok.totalCents,
           ...(deliver && zoneId !== undefined ? { delivery: { zoneId, address } } : {}),
           ...(scheduledAt === undefined ? {} : { scheduledAt }),
+          ...(texts && textMe ? { textOptIn: true as const } : {}),
         },
       };
       // Kept before it is sent: a reload while it is on its way still knows the press.
@@ -1183,6 +1193,25 @@ function CartView({
         </label>
         {phoneText !== '' && e164 === null && (
           <p className="shop-muted">Enter a 10-digit US phone number.</p>
+        )}
+        {/* Offered only while the shop can send one; a kept press shows what it was sent with. */}
+        {(texts || (locked && textMe)) && (
+          <div className="shop-text-me">
+            <label className="shop-check">
+              <input
+                type="checkbox"
+                disabled={locked}
+                checked={textMe}
+                onChange={(e) => {
+                  setTextMe(e.target.checked);
+                }}
+              />
+              Text me when the shop answers
+            </label>
+            <p className="shop-muted">
+              One text to the number above, about this order only. Message and data rates may apply.
+            </p>
+          </div>
         )}
         <label className="shop-field">
           Note for the shop (optional)

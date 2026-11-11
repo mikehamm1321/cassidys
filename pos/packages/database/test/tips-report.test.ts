@@ -350,6 +350,67 @@ describe.skipIf(!base)('tips by employee from recorded driver tips (M6-T12d)', (
     await expect(s.tips('2026-11-12')).rejects.toMatchObject({ kind: 'FUTURE_DAY' });
   });
 
+  it('refuses when the close counts a tip payout journal that has no payout allocations', async () => {
+    // The database allows a CARD_TIP_PAID journal on a drawer without a CARD_TIP_PAID cash
+    // movement (the payout trigger only fires on driver_cash_movements). The close counts it
+    // as card tips paid; the report's allocations do not. The report must refuse, not agree
+    // with itself.
+    const s = await shop();
+    const d = await s.driver('Ana');
+    await s.deliver(d, await s.cardDelivery(1000, 250));
+    await s.pay(d, 100);
+    expect((await s.tips('2026-11-10')).totals.cardTipsPaidCents).toBe(100);
+    const account = (kind: 'DRAWER_CASH' | 'OPENING_EQUITY') =>
+      db
+        .selectFrom('money_accounts')
+        .select('id')
+        .where('location_id', '=', s.location)
+        .where('kind', '=', kind)
+        .executeTakeFirstOrThrow();
+    const drawer = await account('DRAWER_CASH'),
+      equity = await account('OPENING_EQUITY');
+    const journalId = systemIdGen.next();
+    await db.transaction().execute(async (trx) => {
+      await trx
+        .insertInto('journal_transactions')
+        .values({
+          id: journalId,
+          location_id: s.location,
+          command_key: `orphan-payout:${journalId}`,
+          command_hash: 'a'.repeat(64),
+          source_type: 'CARD_TIP_PAID',
+          source_id: systemIdGen.next(),
+          reason: 'Synthetic payout journal without allocations',
+          business_date: '2026-11-10',
+          recorded_at: s.clock.now(),
+          actor_id: systemIdGen.next(),
+          device_id: 'synthetic',
+        })
+        .execute();
+      await trx
+        .insertInto('journal_postings')
+        .values([
+          {
+            transaction_id: journalId,
+            location_id: s.location,
+            position: 1,
+            account_id: drawer.id,
+            delta_cents: -40,
+          },
+          {
+            transaction_id: journalId,
+            location_id: s.location,
+            position: 2,
+            account_id: equity.id,
+            delta_cents: 40,
+          },
+        ])
+        .execute();
+    });
+    expect((await s.close('2026-11-10')).totals.register.cardTipsPaidCents).toBe(140);
+    await expect(s.tips('2026-11-10')).rejects.toMatchObject({ kind: 'CARD_TIPS_PAID' });
+  });
+
   it('shows nothing for a day without tips and keeps other shops out', async () => {
     const s = await shop(),
       other = await shop();
