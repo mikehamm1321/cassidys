@@ -18,6 +18,8 @@ export const onlineOrderingRoutes: FastifyPluginCallback = (app, _options, done)
   const state = async () => {
     const paused = await onlineOrderingPaused(db(), app.locationId);
     return {
+      /** Delivery orders are taken from the website (off until a manager switches it on). */
+      delivery: await onlineDeliveryOn(db(), app.locationId),
       /** The hub is set up to take online orders at all. */
       configured: app.onlineIntake !== undefined,
       paused,
@@ -33,8 +35,30 @@ export const onlineOrderingRoutes: FastifyPluginCallback = (app, _options, done)
     '/online-ordering',
     { config: { auth: { permission: 'ORDER_EDIT' } } },
     async (request) => {
-      const body = parseWith(z.object({ paused: z.boolean() }).strict(), request.body, 'body');
+      const body = parseWith(
+        z
+          .object({ paused: z.boolean().optional(), delivery: z.boolean().optional() })
+          .strict()
+          .refine((b) => (b.paused === undefined) !== (b.delivery === undefined), {
+            message: 'Send either paused or delivery',
+          }),
+        request.body,
+        'body',
+      );
       const staff = requireStaff(request);
+      // Whether drivers take website orders is a manager's call, like running deliveries.
+      if (body.delivery !== undefined && !staff.permissions.includes('DELIVERY_RUN_MANAGE'))
+        throw ApiError.forbidden('Only a manager can switch online delivery on or off');
+      const key = body.delivery !== undefined ? 'onlineDelivery' : 'onlineOrderingPaused';
+      const value = body.delivery ?? body.paused ?? false;
+      const action =
+        body.delivery !== undefined
+          ? value
+            ? 'ONLINE_DELIVERY_ON'
+            : 'ONLINE_DELIVERY_OFF'
+          : value
+            ? 'ONLINE_ORDERING_PAUSED'
+            : 'ONLINE_ORDERING_RESUMED';
       const database = db();
       await database.transaction().execute(async (trx) => {
         const row = await trx
@@ -43,11 +67,11 @@ export const onlineOrderingRoutes: FastifyPluginCallback = (app, _options, done)
           .where('id', '=', app.locationId)
           .forUpdate()
           .executeTakeFirstOrThrow();
-        if ((row.settings['onlineOrderingPaused'] === true) === body.paused) return;
+        if ((row.settings[key] === true) === value) return;
         await trx
           .updateTable('locations')
           .set({
-            settings: sql`settings || ${JSON.stringify({ onlineOrderingPaused: body.paused })}::jsonb`,
+            settings: sql`settings || ${JSON.stringify({ [key]: value })}::jsonb`,
             updated_at: app.clock.now(),
           })
           .where('id', '=', app.locationId)
@@ -60,7 +84,7 @@ export const onlineOrderingRoutes: FastifyPluginCallback = (app, _options, done)
             occurred_at: app.clock.now(),
             actor_employee_id: staff.employee.id,
             device_id: staff.deviceId,
-            action: body.paused ? 'ONLINE_ORDERING_PAUSED' : 'ONLINE_ORDERING_RESUMED',
+            action,
             target_type: 'location',
             target_id: app.locationId,
             reason: null,
@@ -83,4 +107,14 @@ export async function onlineOrderingPaused(db: Db, locationId: string): Promise<
     .where('id', '=', locationId)
     .executeTakeFirst();
   return row?.settings['onlineOrderingPaused'] === true;
+}
+
+/** Whether the shop takes delivery orders from its website: off until a manager says so. */
+export async function onlineDeliveryOn(db: Db, locationId: string): Promise<boolean> {
+  const row = await db
+    .selectFrom('locations')
+    .select('settings')
+    .where('id', '=', locationId)
+    .executeTakeFirst();
+  return row?.settings['onlineDelivery'] === true;
 }

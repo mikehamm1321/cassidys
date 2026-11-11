@@ -64,6 +64,9 @@ describe('the hub takes online orders (M8-T02)', () => {
   let serviceMenu: string | null;
   let menuFails: boolean;
   let createFails: Error | undefined;
+  let deliveryOn: boolean;
+  let pickupTotal: number | null;
+  let pickupFails: Error | undefined;
   let hubTotal: number;
   let hubPriced: boolean;
   let accepting: boolean;
@@ -122,6 +125,14 @@ describe('the hub takes online orders (M8-T02)', () => {
       book.set(snapshot.id, snapshot);
       return Promise.resolve(snapshot);
     },
+    pickupPrice: () =>
+      pickupFails !== undefined
+        ? Promise.reject(pickupFails)
+        : Promise.resolve(
+            (pickupTotal === null
+              ? { ok: false, errors: [] }
+              : { ok: true, totalCents: pickupTotal }) as never,
+          ),
     rememberContact: (orderId, contact) => {
       contacts[orderId] = contact;
       return Promise.resolve();
@@ -155,6 +166,7 @@ describe('the hub takes online orders (M8-T02)', () => {
       clock,
       store: { name: "Cassidy's Pizza", phone: '555-0100', timeZone: 'America/Los_Angeles' },
       accepting: () => accepting,
+      delivery: () => Promise.resolve(deliveryOn),
       onError: (error) => errors.push(error),
     });
   /** A person at the shop changes the draft: the order moves on by one revision. */
@@ -176,6 +188,9 @@ describe('the hub takes online orders (M8-T02)', () => {
     serviceMenu = null;
     menuFails = false;
     createFails = undefined;
+    deliveryOn = false;
+    pickupTotal = 900;
+    pickupFails = undefined;
     hubTotal = 957;
     hubPriced = true;
     accepting = true;
@@ -246,8 +261,116 @@ describe('the hub takes online orders (M8-T02)', () => {
     expect(book.get(ID)?.createdBy).toEqual(ONLINE_ACTOR);
     expect(results).toEqual({});
     // Who ordered is kept beside the order, not in its note.
-    expect(contacts[ID]).toEqual({ name: 'Pat Example', phone: '+15035550100' });
+    expect(contacts[ID]).toEqual({
+      name: 'Pat Example',
+      phone: '+15035550100',
+      quotedTotalCents: 957,
+    });
     expect(created[0]?.fulfillment.note).not.toContain('5035550100');
+  });
+
+  describe('a delivery ordered on the website (M8-T06a)', () => {
+    const address = {
+      line1: '42 Oak Street',
+      line2: '',
+      city: 'Portland',
+      region: 'OR',
+      postalCode: '97214',
+      instructions: '',
+    };
+    const delivery = (): OnlineOrderForHub => {
+      const order = webOrder();
+      order.request = {
+        ...order.request,
+        fulfillment: { type: 'DELIVERY' },
+        address,
+        payment: 'TO_DRIVER',
+      };
+      return order;
+    };
+    const withZones = (active: boolean) =>
+      ({
+        ...MENU,
+        document: { delivery: { zones: [{ id: 'z', active }] } },
+      }) as unknown as PublishedMenu;
+
+    it('is offered only when the shop switched it on and the menu has an area to price it', async () => {
+      menu = withZones(true);
+      await intake().runOnce();
+      deliveryOn = true;
+      await intake().runOnce();
+      menu = withZones(false);
+      await intake().runOnce();
+      expect(calls.filter((c) => c.startsWith('heartbeat'))).toEqual([
+        'heartbeat:true:false',
+        'heartbeat:true:true',
+        'heartbeat:true:false',
+      ]);
+    });
+
+    it('switched off since the customer ordered: handed back, nothing created', async () => {
+      menu = withZones(true);
+      waiting = [delivery()];
+      await intake().runOnce();
+      expect(created).toEqual([]);
+      expect(reason()).toMatch(/not taking delivery orders online/);
+    });
+
+    it('a cart the shop cannot make, or one already dearer than agreed, never becomes a draft', async () => {
+      menu = withZones(true);
+      deliveryOn = true;
+      pickupTotal = null;
+      waiting = [delivery()];
+      await intake().runOnce();
+      expect(created).toEqual([]);
+      expect(reason()).toMatch(/not available right now/);
+
+      results = {};
+      pickupTotal = 958;
+      waiting = [delivery()];
+      await intake().runOnce();
+      expect(created).toEqual([]);
+      expect(reason()).toMatch(/A price changed/);
+    });
+
+    it('waits as a DELIVERY draft with the address beside it, and is not handed back for having no price yet', async () => {
+      menu = withZones(true);
+      deliveryOn = true;
+      hubPriced = false;
+      waiting = [delivery()];
+      await intake().runOnce();
+      expect(created[0]?.fulfillment).toEqual({
+        type: 'DELIVERY',
+        note: 'WEB ORDER · DELIVERY · NOT PAID: pays the driver · quoted $9.57 · for Pat Example',
+      });
+      expect(contacts[ID]).toEqual({
+        name: 'Pat Example',
+        phone: '+15035550100',
+        quotedTotalCents: 957,
+        address,
+      });
+      expect(JSON.stringify(created[0])).not.toContain('Oak Street');
+      const draft = book.get(ID);
+      if (draft)
+        book.set(ID, {
+          ...draft,
+          quote: { ok: false, errors: [{ code: 'DELIVERY_UNRESOLVED', message: 'x' }] },
+        } as unknown as OrderSnapshot);
+      await intake().runOnce();
+      expect(results).toEqual({});
+      expect(calls.filter((c) => c.startsWith('cancel'))).toEqual([]);
+      // Nobody came: the usual deadline still hands it back.
+      clock.advance(10 * 60_000 + 1_000);
+      await intake().runOnce();
+      expect(reason()).toMatch(/did not confirm this order in time/);
+    });
+
+    it('a pickup is not checked this way: its own draft is', async () => {
+      pickupTotal = null;
+      waiting = [webOrder()];
+      await intake().runOnce();
+      expect(created).toHaveLength(1);
+    });
   });
 
   it('an order the service let expire is never created here', async () => {

@@ -54,6 +54,30 @@ describe('the website switch (M8-T02b)', () => {
     expect(hub.callsTo('PUT', STATE)[1]?.body).toEqual({ paused: false });
   });
 
+  it('a manager switches website delivery on and off; an older hub shows no such line (M8-T06a)', async () => {
+    let delivery = false;
+    hub
+      .on('GET', STATE, () => state({ delivery }))
+      .on('PUT', STATE, (call) => {
+        delivery = (call.body as { delivery: boolean }).delivery;
+        return state({ delivery });
+      })
+      .install();
+    const page = render(<OnlineOrderingSwitch canChange />);
+    expect(await screen.findByText(/Delivery orders from the website: off/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Take website delivery' }));
+    expect(await screen.findByText('Delivery orders from the website: ON.')).toBeTruthy();
+    expect(hub.callsTo('PUT', STATE)[0]?.body).toEqual({ delivery: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Stop website delivery' }));
+    expect(await screen.findByText(/Delivery orders from the website: off/)).toBeTruthy();
+    page.unmount();
+    hub = new FakeHub();
+    hub.on('GET', STATE, state()).install();
+    render(<OnlineOrderingSwitch canChange />);
+    expect(await screen.findByText('The website is taking orders.')).toBeTruthy();
+    expect(screen.queryByText(/Delivery orders from the website/)).toBeNull();
+  });
+
   it('staff who cannot change it see the state without a button', async () => {
     hub.on('GET', STATE, state({ paused: true })).install();
     render(<OnlineOrderingSwitch canChange={false} />);

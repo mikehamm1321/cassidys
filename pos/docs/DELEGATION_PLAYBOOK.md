@@ -255,6 +255,8 @@ Rules for a wave (they replace §2's "lead only" for the files named here, nothi
   browser; plants bugs; ships through the full check. **One merge between full checks.**
   A result that is not good enough goes back to the same worker with the findings
   (SendMessage), not to a new one.
+- **Seams first (from wave 2):** before making the worktrees the lead commits empty stub files for each worker (contract, domain, store, routes, tab) already exported, registered and mounted. Workers fill them and never edit index files, `app.ts` or the admin `App.tsx`; wave 1's six-file append conflicts did not come back.
+- **One PostgreSQL for everyone has limits:** each worktree's suffix multiplies the test databases. The container needs `shm_size: 1gb` (set in `infra/local/docker-compose.yml`), and when a wave is merged the lead drops its databases (names ending in `_w<n>`) and removes its worktrees. A worker that sees `could not resize shared memory segment` stops and reports; it does not retry.
 - Cards are in `docs/delegation/cards/`; a finished card is deleted in the commit that ships
   its result. Outcomes (accepted first time, after feedback, rejected) go in the session log.
 

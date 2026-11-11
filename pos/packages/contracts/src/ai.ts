@@ -237,6 +237,21 @@ export const AiOrderRequestViewSchema = z
     externalOrderId: AiExternalOrderIdSchema,
     callerName: z.string().nullable(),
     callerPhone: z.string().nullable(),
+    /** M8-T06a: the address typed on the website for a delivery; staff attach it themselves. */
+    deliveryAddress: z
+      .object({
+        line1: z.string(),
+        line2: z.string(),
+        city: z.string(),
+        region: z.string(),
+        postalCode: z.string(),
+        instructions: z.string(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
+    /** M8-T06a: the total the website quoted the customer; absent when not a web order. */
+    quotedTotalCents: z.number().int().nonnegative().optional(),
     /**
      * M7-T06: the customer on file for the caller's phone. ATTACHED: the hub attached it
      * (one match, the name fits); POSSIBLE: one match the hub did not attach (check the

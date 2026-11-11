@@ -78,6 +78,7 @@ export function intakeOrders(
   return {
     get: (id) => service.get(id),
     create: (request, actor) => service.create(request, actor),
+    pickupPrice: (cart) => service.pickupPrice(cart, 'WEB'),
     // The same table AI callers are kept in, without an integration key: the privacy
     // tools find a web customer exactly as they find a caller.
     rememberContact: (orderId, contact) =>
@@ -90,6 +91,8 @@ export function intakeOrders(
           requestHash: createHash('sha256').update(`web:${orderId}`).digest('hex'),
           callerName: contact.name,
           callerPhone: contact.phone,
+          callerAddress: contact.address ?? null,
+          quotedTotalCents: contact.quotedTotalCents ?? null,
         },
         clock.now(),
       ),

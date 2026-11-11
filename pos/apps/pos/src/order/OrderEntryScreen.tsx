@@ -831,6 +831,9 @@ export function OrderEntryScreen({
                   orderId={order.id}
                   sent={sent}
                   source={order.snapshot.channel === 'WEB' ? 'WEB' : 'AI_PHONE'}
+                  {...(order.snapshot.quote.ok
+                    ? { totalCents: order.snapshot.quote.totalCents }
+                    : {})}
                 />
               )}
             </>

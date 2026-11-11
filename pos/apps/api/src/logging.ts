@@ -32,6 +32,12 @@ const SENSITIVE_KEYS = [
   'email',
   'address',
   'street',
+  'deliveryAddress',
+  'callerAddress',
+  'caller_address',
+  'line1',
+  'line2',
+  'postalCode',
   // M10-T08: a whole customer or caller object, private notes and delivery instructions.
   'customer',
   'caller',

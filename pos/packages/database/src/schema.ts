@@ -548,6 +548,10 @@ export interface Database {
     request_hash: string;
     caller_name: string | null;
     caller_phone: string | null;
+    /** M8-T06a: the delivery address typed on the website; cleared with name and phone. */
+    caller_address: JsonColumn | null;
+    /** M8-T06a: the total the website quoted the customer (web orders only). */
+    quoted_total_cents: number | null;
     created_at: Timestamp;
   };
   /** M7-T03a: integration API keys (hash and prefix only). */

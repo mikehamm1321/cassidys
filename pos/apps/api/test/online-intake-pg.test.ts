@@ -10,6 +10,7 @@ import {
   createDb,
   hashPin,
   MenuStore,
+  privacySweep,
   resetAndMigrate,
   StaffStore,
   type Db,
@@ -371,5 +372,120 @@ describe.skipIf(!base)('online orders reach the hub (M8-T02)', () => {
       onlineOrdering: boolean;
     }>();
     expect(health.onlineOrdering).toBe(true);
+  });
+  it('a web delivery waits as a DELIVERY draft nobody can send until staff attach the customer and address (M8-T06a)', async () => {
+    staff = await refreshLogins(app, staff);
+    const address = {
+      line1: '42 Oak Street',
+      line2: 'Apt 3',
+      city: 'Portland',
+      region: 'OR',
+      postalCode: '97214',
+      instructions: 'Side door',
+    };
+    const delivery = (): OnlineOrderForHub => {
+      const order = webOrder(1);
+      order.request = {
+        ...order.request,
+        fulfillment: { type: 'DELIVERY' },
+        address,
+        payment: 'TO_DRIVER',
+        customer: { name: 'Dana Driver', phone: '+15035550177' },
+      };
+      return order;
+    };
+    const put = (body: object, headers = staff.manager.headers) =>
+      app.inject({ method: 'PUT', url: '/v1/online-ordering', headers, payload: body });
+
+    // Off until a manager switches it on: the website is told, and an order that slipped
+    // through is handed back without creating anything.
+    await pass();
+    expect(beats.at(-1)?.delivery).toBe(false);
+    const early = delivery();
+    waiting = [early];
+    expect(await pass()).toMatchObject({ created: 0, refused: 1 });
+    expect(results[early.id]).toMatchObject({ outcome: 'REFUSED' });
+    expect((await hubOrder(early.id)).id).toBeUndefined();
+
+    expect((await put({ delivery: true }, staff.cashier.headers)).statusCode).toBe(403);
+    expect((await put({ delivery: true, paused: false })).statusCode).toBe(400);
+    const on = await put({ delivery: true });
+    expect(on.json()).toMatchObject({ delivery: true, paused: false });
+    await pass();
+    expect(beats.at(-1)).toMatchObject({ accepting: true, delivery: true });
+
+    const order = delivery();
+    waiting = [order];
+    expect(await pass()).toMatchObject({ created: 1, accepted: 0, refused: 0 });
+    const draft = await hubOrder(order.id);
+    expect(draft).toMatchObject({ channel: 'WEB', fulfillmentStatus: 'DRAFT' });
+    expect(draft.fulfillment.type).toBe('DELIVERY');
+    expect(draft.fulfillment.note).toBe(
+      'WEB ORDER · DELIVERY · NOT PAID: pays the driver · quoted $10000.00 · for Dana Driver',
+    );
+    // No delivery area yet, so no price: expected, and not a reason to hand it back.
+    expect(draft.quote.ok).toBe(false);
+    expect(await pass()).toMatchObject({ created: 0, refused: 0 });
+    expect(results[order.id]).toBeUndefined();
+    // The address is not in the order; it is with the contact, where erasure looks.
+    const text = JSON.stringify(draft);
+    for (const secret of ['Oak Street', '97214', 'Side door', '5035550177'])
+      expect(text).not.toContain(secret);
+    const view = await app.inject({
+      method: 'GET',
+      url: `/v1/orders/${order.id}/ai-request`,
+      headers: staff.cashier.headers,
+    });
+    expect(view.json()).toMatchObject({ callerName: 'Dana Driver', deliveryAddress: address });
+    // It cannot go to the kitchen as it is: not as a delivery to nowhere, not as a pickup.
+    const sent = await app.inject({
+      method: 'POST',
+      url: `/v1/orders/${order.id}/submit`,
+      headers: { ...staff.cashier.headers, 'idempotency-key': systemIdGen.next() },
+      payload: { expectedRevision: draft.revision },
+    });
+    expect(sent.statusCode).toBeGreaterThanOrEqual(400);
+    expect((await hubOrder(order.id)).fulfillmentStatus).toBe('DRAFT');
+    // Nor can anyone turn it into a pickup: the website told the customer "pay the driver".
+    const switched = await app.inject({
+      method: 'POST',
+      url: `/v1/orders/${order.id}/revise`,
+      headers: { ...staff.cashier.headers, 'idempotency-key': systemIdGen.next() },
+      payload: {
+        expectedRevision: draft.revision,
+        events: [{ type: 'FulfillmentSet', fulfillment: { ...draft.fulfillment, type: 'PICKUP' } }],
+      },
+    });
+    expect(switched.statusCode).toBe(422);
+    expect(switched.json<{ error: { code: string } }>().error.code).toBe('WEB_ORDER_TYPE_FIXED');
+    expect((await hubOrder(order.id)).fulfillment.type).toBe('DELIVERY');
+    expect(view.json()).toMatchObject({ quotedTotalCents: 1_000_000 });
+
+    // The retention sweep and erasure clear the address with the name and phone.
+    await privacySweep(db, {
+      now: new Date(clock.nowMs() + 400 * 86_400_000),
+      callerRetentionDays: 90,
+    });
+    const kept = await db
+      .selectFrom('ai_order_requests')
+      .select(['caller_name', 'caller_phone', 'caller_address'])
+      .where('order_id', '=', order.id)
+      .executeTakeFirstOrThrow();
+    expect(kept).toEqual({ caller_name: null, caller_phone: null, caller_address: null });
+
+    // Nobody confirmed it: handed back like any web order, and switched off again it stops.
+    clock.advance(10 * 60_000 + 1_000);
+    expect(await pass()).toMatchObject({ refused: 1 });
+    staff = await refreshLogins(app, staff);
+    expect((await hubOrder(order.id)).fulfillmentStatus).toBe('CANCELLED');
+    expect((await put({ delivery: false })).json()).toMatchObject({ delivery: false });
+    const audit = await db
+      .selectFrom('audit_logs')
+      .select('action')
+      .where('location_id', '=', location)
+      .where('action', 'like', 'ONLINE_DELIVERY_%')
+      .orderBy('occurred_at')
+      .execute();
+    expect(audit.map((a) => a.action)).toEqual(['ONLINE_DELIVERY_ON', 'ONLINE_DELIVERY_OFF']);
   });
 });

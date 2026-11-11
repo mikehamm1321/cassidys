@@ -2,7 +2,9 @@ import {
   OnlineOrderForHubSchema,
   type CreateOrderRequest,
   type OnlineOrderForHub,
+  type OnlineOrderRequest,
   type OnlineOrderResult,
+  type QuoteResult,
   type OrderActor,
   type OrderSnapshot,
   type PublishedMenu,
@@ -48,12 +50,23 @@ export interface OrderingClient {
 export interface IntakeOrders {
   get(id: string): Promise<OrderSnapshot | undefined>;
   create(request: CreateOrderRequest, actor: OrderActor): Promise<OrderSnapshot>;
+  /** The cart's price today as a pickup, creating nothing. Not ok: it cannot be made. */
+  pickupPrice(cart: CreateOrderRequest['cart']): Promise<QuoteResult>;
   /**
    * Keeps who ordered (name, phone) beside the order, where the customer export, erasure
    * and retention already look (M10-T08): never in the order's note or events. Once per
    * order; saying it again changes nothing.
    */
-  rememberContact(orderId: string, contact: { name: string; phone: string }): Promise<void>;
+  rememberContact(
+    orderId: string,
+    contact: {
+      name: string;
+      phone: string;
+      address?: OnlineOrderRequest['address'];
+      /** What the website quoted, so staff see when the shop's total has moved away from it. */
+      quotedTotalCents?: number;
+    },
+  ): Promise<void>;
   /**
    * Cancels the intake's own draft at that revision. Refused (an error with a `code`) when
    * it is no longer a draft, moved on, or, unless `evenIfTouched`, when a person at the
@@ -81,6 +94,8 @@ export interface OnlineIntakeOptions {
   /** Every claimed order is answered by then, whatever state its draft is in. Default 20 min. */
   answerWithinMs?: number;
   onError?: (error: unknown, orderId: string | null) => void;
+  /** Whether the shop takes delivery orders from the website right now. Default: never. */
+  delivery?: () => Promise<boolean>;
 }
 
 export interface IntakePass {
@@ -104,7 +119,7 @@ const REFUSED = {
   NOT_TAKEN: `The shop could not take this order. ${CALL_US}`,
   NOT_CONFIRMED: `The shop did not confirm this order in time. ${CALL_US}`,
   CANCELLED: `The shop cancelled this order. ${CALL_US}`,
-  DELIVERY: `Online delivery orders are not available yet. ${CALL_US}`,
+  DELIVERY: `The shop is not taking delivery orders online right now. ${CALL_US}`,
   PRICE: 'A price changed while you were ordering. Please check the menu and order again.',
   CLOSED: `The shop has closed for the day. ${CALL_US}`,
 } as const;
@@ -131,7 +146,8 @@ export function webOrderNote(order: OnlineOrderForHub): string {
   const { customer, payment, fulfillment } = order.request;
   const pay = payment === 'AT_PICKUP' ? 'NOT PAID: pays at pickup' : 'NOT PAID: pays the driver';
   const own = plain(fulfillment.note ?? '', 300);
-  return `WEB ORDER · ${pay} · quoted ${dollars(order.quotedTotalCents)} · for ${plain(customer.name, 60)}${own === '' ? '' : ` · note: ${own}`}`;
+  const kind = fulfillment.type === 'DELIVERY' ? 'WEB ORDER · DELIVERY' : 'WEB ORDER';
+  return `${kind} · ${pay} · quoted ${dollars(order.quotedTotalCents)} · for ${plain(customer.name, 60)}${own === '' ? '' : ` · note: ${own}`}`;
 }
 
 const statusOf = (error: unknown): number | undefined =>
@@ -171,8 +187,11 @@ export class OnlineIntake {
     };
     let rows: unknown[];
     try {
-      // Online delivery needs the address checked against the zone: not built yet.
-      const beat = await o.client.heartbeat({ accepting: await o.accepting(), delivery: false });
+      // Delivery is offered online only while the shop has switched it on.
+      const beat = await o.client.heartbeat({
+        accepting: await o.accepting(),
+        delivery: await this.delivers(),
+      });
       pass.reached = true;
       this.lastReachedAt = o.clock.now();
       try {
@@ -223,6 +242,13 @@ export class OnlineIntake {
     return pass;
   }
 
+  /** Switched on by the shop, and the menu has a delivery area to price it with. */
+  private async delivers(): Promise<boolean> {
+    if ((await this.options.delivery?.()) !== true) return false;
+    const menu = await this.options.latestMenu();
+    return menu?.document.delivery.zones.some((zone) => zone.active) === true;
+  }
+
   private async advance(order: OnlineOrderForHub, pass: IntakePass): Promise<void> {
     const o = this.options;
     // Claim first: an order the service already let expire is never created here.
@@ -232,9 +258,15 @@ export class OnlineIntake {
       if (result.outcome === 'ACCEPTED') pass.accepted += 1;
       else pass.refused += 1;
     };
+    const wantsDelivery = order.request.fulfillment.type === 'DELIVERY';
     const contact = {
       name: plain(order.request.customer.name, 60),
       phone: order.request.customer.phone,
+      quotedTotalCents: order.quotedTotalCents,
+      // The typed address goes with the contact (erasable), never into the order itself.
+      ...(wantsDelivery && order.request.address !== undefined
+        ? { address: order.request.address }
+        : {}),
     };
     // Deadlines run on the hub's clock from when the hub first had the order, never on a
     // time the service wrote.
@@ -249,16 +281,46 @@ export class OnlineIntake {
       return;
     }
     if (hub === undefined) {
-      if (order.request.fulfillment.type !== 'PICKUP') {
+      // Switched off since the customer ordered: nobody is there to drive it.
+      if (wantsDelivery && !(await this.delivers())) {
         await answer({ outcome: 'REFUSED', reason: REFUSED.DELIVERY });
         return;
+      }
+      // A delivery has no price on the hub until a person attaches the address, so what a
+      // pickup is checked for on its draft is checked here first: a cart the shop cannot
+      // make, or one that already costs more than the customer agreed to before any fee.
+      if (wantsDelivery) {
+        let asPickup: QuoteResult;
+        try {
+          asPickup = await o.orders.pickupPrice({
+            ...order.request.cart,
+            lines: withLineIds(order.request.cart.lines, new Set()),
+          });
+        } catch (error) {
+          if (overdue) {
+            await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN });
+            return;
+          }
+          throw error;
+        }
+        if (!asPickup.ok) {
+          await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_AVAILABLE });
+          return;
+        }
+        if (asPickup.totalCents > order.quotedTotalCents) {
+          await answer({ outcome: 'REFUSED', reason: REFUSED.PRICE });
+          return;
+        }
       }
       try {
         hub = await o.orders.create(
           {
             id: order.id,
             channel: 'WEB',
-            fulfillment: { type: 'PICKUP', note: webOrderNote(order) },
+            // A delivery is drafted as one, with nobody attached: the hub will not let it be
+            // sent until a person attaches the customer and an address inside a delivery
+            // area, so it can never go out as a pickup by mistake.
+            fulfillment: { type: wantsDelivery ? 'DELIVERY' : 'PICKUP', note: webOrderNote(order) },
             cart: {
               ...order.request.cart,
               lines: withLineIds(order.request.cart.lines, new Set()),
@@ -337,7 +399,13 @@ export class OnlineIntake {
     const untouched = hub.revision === 1;
     // The hub keeps a cart it cannot price as a draft for staff (ADR-0012). A customer
     // should not wait on one.
-    if (!hub.quote.ok && untouched) {
+    // A web delivery waits for a person to attach the customer and the address: until
+    // then the hub has no delivery area and therefore no price. That is expected.
+    const awaitingAddress =
+      wantsDelivery &&
+      !hub.quote.ok &&
+      hub.quote.errors.every((e) => e.code === 'DELIVERY_UNRESOLVED');
+    if (!hub.quote.ok && untouched && !awaitingAddress) {
       await handBack('could not be priced', REFUSED.NOT_AVAILABLE, false);
       return;
     }

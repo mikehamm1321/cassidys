@@ -486,6 +486,10 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
         externalOrderId: saved.externalOrderId,
         callerName: saved.callerName,
         callerPhone: saved.callerPhone,
+        ...(saved.callerAddress ? { deliveryAddress: saved.callerAddress } : {}),
+        ...(typeof saved.quotedTotalCents === 'number'
+          ? { quotedTotalCents: saved.quotedTotalCents }
+          : {}),
         customerMatch: attached
           ? { status: 'ATTACHED', names: [attached.name] }
           : {

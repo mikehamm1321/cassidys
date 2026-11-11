@@ -9,6 +9,7 @@ import {
   ServiceError,
   type Cart,
   type Checkout,
+  type DeliveryAddress,
   type StoreInfo,
 } from './api';
 import {
@@ -106,6 +107,36 @@ function asPending(v: unknown, now: number): Pending | null {
   const cart = asSavedCart(c['cart']);
   if (cart === null || cart.lines.length === 0 || !Number.isInteger(c['expectedTotalCents']))
     return null;
+  // A delivery that cannot be read whole is dropped with its press: never sent as a pickup.
+  let delivery: Checkout['delivery'];
+  if (c['delivery'] !== undefined) {
+    const d = c['delivery'];
+    const a = isObject(d) ? d['address'] : null;
+    if (!isObject(d) || !isText(d['zoneId']) || !isObject(a)) return null;
+    const field = (key: keyof DeliveryAddress): string | null =>
+      typeof a[key] === 'string' ? a[key] : null;
+    const [line1, line2, city, region, postalCode, instructions] = [
+      field('line1'),
+      field('line2'),
+      field('city'),
+      field('region'),
+      field('postalCode'),
+      field('instructions'),
+    ];
+    if (
+      line1 === null ||
+      line2 === null ||
+      city === null ||
+      region === null ||
+      postalCode === null ||
+      instructions === null
+    )
+      return null;
+    delivery = {
+      zoneId: d['zoneId'],
+      address: { line1, line2, city, region, postalCode, instructions },
+    };
+  }
   return {
     key: v['key'],
     at: v['at'],
@@ -115,6 +146,7 @@ function asPending(v: unknown, now: number): Pending | null {
       phone: c['phone'],
       note: c['note'],
       expectedTotalCents: c['expectedTotalCents'] as number,
+      ...(delivery === undefined ? {} : { delivery }),
     },
   };
 }
@@ -182,6 +214,17 @@ export function App() {
       () => undefined,
     );
   }, [hasMenu, menu]);
+  // A kept press that is too old or cannot be read is removed, with the name, number and
+  // address in it: nothing personal stays on the phone for a press that will never be sent.
+  useEffect(() => {
+    let kept: string | null = null;
+    try {
+      kept = localStorage.getItem(PRESS_KEY);
+    } catch {
+      // No storage: nothing was kept.
+    }
+    if (kept !== null && asPending(load(PRESS_KEY), Date.now()) === null) save(PRESS_KEY, null);
+  }, []);
   useEffect(() => {
     save(CART_KEY, saved);
   }, [saved]);
@@ -202,7 +245,11 @@ export function App() {
       <header className="shop-top">
         <div>
           <p className="shop-name">{store?.name ?? "Cassidy's Pizza"}</p>
-          <p className="shop-sub">Order online · pick up at the shop · pay at pickup</p>
+          <p className="shop-sub">
+            {store?.delivery === true
+              ? 'Order online · pickup or delivery · pay when you get it'
+              : 'Order online · pick up at the shop · pay at pickup'}
+          </p>
         </div>
         {phone !== null && (
           <a className="shop-call" href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
@@ -237,6 +284,7 @@ export function App() {
           menu={menu}
           cart={cart}
           open={open}
+          delivers={store?.delivery === true}
           phone={phone}
           onBack={() => {
             setView('menu');
@@ -342,9 +390,11 @@ function useQuote(
   cart: Cart | null,
   /** Raise it to ask the shop again for the same cart (its prices changed). */
   again = 0,
+  /** Delivery to this area; absent: pickup. */
+  zoneId?: string,
 ): { quote: QuoteResult | null; error: string | null } {
   const empty = cart === null || cart.lines.length === 0;
-  const key = empty ? '' : `${String(again)}:${JSON.stringify(cart)}`;
+  const key = empty ? '' : `${String(again)}:${zoneId ?? ''}:${JSON.stringify(cart)}`;
   const [answer, setAnswer] = useState<{
     key: string;
     quote: QuoteResult | null;
@@ -354,7 +404,7 @@ function useQuote(
     if (cart === null || key === '') return;
     let stale = false;
     const timer = setTimeout(() => {
-      getQuote(cart).then(
+      getQuote(cart, zoneId).then(
         (quote) => {
           if (!stale) setAnswer({ key, quote, error: null });
         },
@@ -612,6 +662,7 @@ function CartView({
   menu,
   cart,
   open,
+  delivers,
   phone,
   onBack,
   onChange,
@@ -621,6 +672,8 @@ function CartView({
   menu: Menu | null;
   cart: Cart;
   open: boolean;
+  /** The shop takes delivery orders from the website right now. */
+  delivers: boolean;
   phone: string | null;
   onBack: () => void;
   onChange: (next: SavedCart) => void;
@@ -634,7 +687,41 @@ function CartView({
     asPending(load(PRESS_KEY), Date.now()),
   );
   const shown = pending !== null ? pending.checkout.cart : cart;
-  const { quote, error } = useQuote(shown, again);
+  // Pickup or delivery. A delivery needs the area (it sets the fee) and the address; the
+  // shop checks the address itself before it accepts the order.
+  const zones = useMemo(() => (menu?.delivery.zones ?? []).filter((z) => z.active), [menu]);
+  const sent = pending?.checkout.delivery;
+  const [how, setHow] = useState<'PICKUP' | 'DELIVERY'>(sent !== undefined ? 'DELIVERY' : 'PICKUP');
+  const [zonePick, setZonePick] = useState(sent?.zoneId ?? '');
+  const [street, setStreet] = useState(sent?.address.line1 ?? '');
+  const [unit, setUnit] = useState(sent?.address.line2 ?? '');
+  const [city, setCity] = useState(sent?.address.city ?? '');
+  const [region, setRegion] = useState(sent?.address.region ?? '');
+  const [zip, setZip] = useState(sent?.address.postalCode ?? '');
+  const [directions, setDirections] = useState(sent?.address.instructions ?? '');
+  const deliver =
+    pending !== null ? sent !== undefined : how === 'DELIVERY' && delivers && zones.length > 0;
+  const onlyZone = zones.length === 1 ? zones[0]?.id : undefined;
+  const zoneId = !deliver
+    ? undefined
+    : pending !== null
+      ? sent?.zoneId
+      : (onlyZone ?? (zones.some((z) => z.id === zonePick) ? zonePick : undefined));
+  const address: DeliveryAddress = {
+    line1: street.trim(),
+    line2: unit.trim(),
+    city: city.trim(),
+    region: region.trim(),
+    postalCode: zip.trim(),
+    instructions: directions.trim(),
+  };
+  const addressOk =
+    address.line1 !== '' &&
+    address.city !== '' &&
+    address.region !== '' &&
+    address.postalCode !== '';
+  // No price until the area is known: a delivery is never shown at the pickup price.
+  const { quote, error } = useQuote(deliver && zoneId === undefined ? null : shown, again, zoneId);
   const [name, setName] = useState(pending?.checkout.name ?? '');
   const [phoneText, setPhoneText] = useState(pending?.checkout.phone ?? '');
   const [note, setNote] = useState(pending?.checkout.note ?? '');
@@ -657,10 +744,18 @@ function CartView({
     let press = pending;
     if (press === null) {
       if (ok === null || e164 === null || name.trim() === '') return;
+      if (deliver && (zoneId === undefined || !addressOk)) return;
       press = {
         key: newId(),
         at: Date.now(),
-        checkout: { cart, name, phone: e164, note, expectedTotalCents: ok.totalCents },
+        checkout: {
+          cart,
+          name,
+          phone: e164,
+          note,
+          expectedTotalCents: ok.totalCents,
+          ...(deliver && zoneId !== undefined ? { delivery: { zoneId, address } } : {}),
+        },
       };
       // Kept before it is sent: a reload while it is on its way still knows the press.
       keep(press);
@@ -783,7 +878,7 @@ function CartView({
             <dd>{money(ok.taxCents)}</dd>
           </div>
           <div className="shop-total">
-            <dt>Total, paid at pickup</dt>
+            <dt>{deliver ? 'Total, paid to the driver' : 'Total, paid at pickup'}</dt>
             <dd>{money(ok.totalCents)}</dd>
           </div>
         </dl>
@@ -839,7 +934,150 @@ function CartView({
           void submit();
         }}
       >
-        <h2>Pickup details</h2>
+        {(delivers || deliver) && zones.length > 0 && (
+          <fieldset className="shop-how" disabled={locked}>
+            <legend>How do you want it?</legend>
+            <label>
+              <input
+                type="radio"
+                name="how"
+                checked={!deliver}
+                onChange={() => {
+                  setHow('PICKUP');
+                }}
+              />{' '}
+              Pickup at the shop
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="how"
+                checked={deliver}
+                onChange={() => {
+                  setHow('DELIVERY');
+                }}
+              />{' '}
+              Delivery
+            </label>
+          </fieldset>
+        )}
+        {how === 'DELIVERY' && !deliver && pending === null && (
+          <p className="shop-muted" role="status">
+            Delivery is not available online right now. Order for pickup, or call the shop.
+          </p>
+        )}
+        {deliver && (
+          <>
+            <h2>Delivery address</h2>
+            {zones.length > 1 && (
+              <label className="shop-field">
+                Your delivery area
+                <select
+                  value={zoneId ?? ''}
+                  disabled={locked}
+                  required
+                  onChange={(e) => {
+                    setZonePick(e.target.value);
+                  }}
+                >
+                  <option value="">Choose your area</option>
+                  {zones.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.name} · delivery {money(z.feeCents)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="shop-field">
+              Street address
+              <input
+                type="text"
+                autoComplete="address-line1"
+                required
+                maxLength={200}
+                disabled={locked}
+                value={street}
+                onChange={(e) => {
+                  setStreet(e.target.value);
+                }}
+              />
+            </label>
+            <label className="shop-field">
+              Apartment or unit (optional)
+              <input
+                type="text"
+                autoComplete="address-line2"
+                maxLength={200}
+                disabled={locked}
+                value={unit}
+                onChange={(e) => {
+                  setUnit(e.target.value);
+                }}
+              />
+            </label>
+            <label className="shop-field">
+              City
+              <input
+                type="text"
+                autoComplete="address-level2"
+                required
+                maxLength={100}
+                disabled={locked}
+                value={city}
+                onChange={(e) => {
+                  setCity(e.target.value);
+                }}
+              />
+            </label>
+            <label className="shop-field">
+              State
+              <input
+                type="text"
+                autoComplete="address-level1"
+                required
+                maxLength={100}
+                disabled={locked}
+                value={region}
+                onChange={(e) => {
+                  setRegion(e.target.value);
+                }}
+              />
+            </label>
+            <label className="shop-field">
+              ZIP code
+              <input
+                type="text"
+                autoComplete="postal-code"
+                inputMode="numeric"
+                required
+                maxLength={20}
+                disabled={locked}
+                value={zip}
+                onChange={(e) => {
+                  setZip(e.target.value);
+                }}
+              />
+            </label>
+            <label className="shop-field">
+              Directions for the driver (optional)
+              <input
+                type="text"
+                maxLength={500}
+                disabled={locked}
+                value={directions}
+                onChange={(e) => {
+                  setDirections(e.target.value);
+                }}
+              />
+            </label>
+            <p className="shop-muted">
+              The shop checks your address before it accepts the order, and calls you if the
+              delivery fee is different from the one shown here.
+            </p>
+          </>
+        )}
+        <h2>{deliver ? 'Your details' : 'Pickup details'}</h2>
         <label className="shop-field">
           Name for the order
           <input
@@ -893,7 +1131,13 @@ function CartView({
           type="submit"
           className="shop-btn shop-btn-main"
           disabled={
-            busy || (!locked && (!open || ok === null || e164 === null || name.trim() === ''))
+            busy ||
+            (!locked &&
+              (!open ||
+                ok === null ||
+                e164 === null ||
+                name.trim() === '' ||
+                (deliver && (zoneId === undefined || !addressOk))))
           }
         >
           {busy
@@ -904,7 +1148,7 @@ function CartView({
                 ? 'Not taking orders now'
                 : ok === null
                   ? 'Place order'
-                  : `Place order · ${money(ok.totalCents)} at pickup`}
+                  : `Place order · ${money(ok.totalCents)} ${deliver ? 'to the driver' : 'at pickup'}`}
         </button>
         <p className="shop-muted">
           The shop confirms each order. You will see it here within a few minutes
@@ -974,8 +1218,9 @@ function StatusView({
             Order {status.displayNumber !== null ? `#${String(status.displayNumber)} ` : ''}accepted
           </h2>
           <p>
-            The shop is making it. Pay <strong>{money(status.totalCents)}</strong> when you pick it
-            up.
+            The shop is making it. Pay {status.fulfillmentType === 'DELIVERY' ? 'the driver ' : ''}
+            <strong>{money(status.totalCents)}</strong>
+            {status.fulfillmentType === 'DELIVERY' ? '.' : ' when you pick it up.'}
           </p>
         </>
       ) : status.status === 'REFUSED' ? (
@@ -997,7 +1242,8 @@ function StatusView({
           </h2>
           <p>
             Waiting for the shop to confirm it. Keep this page open; it updates by itself. Total{' '}
-            {money(status.totalCents)}, paid at pickup.
+            {money(status.totalCents)}, paid{' '}
+            {status.fulfillmentType === 'DELIVERY' ? 'to the driver' : 'at pickup'}.
           </p>
         </>
       )}

@@ -108,6 +108,9 @@ const LIFECYCLE_REFUSALS = new Set([
  * number at submit, and hand the store a complete revision. Staff identity
  * comes from the session; restricted steps accept a manager override.
  */
+/** The "device" the hub writes website orders as (apps/api/src/online/intake.ts). */
+const WEB_ORDER_DEVICE = 'integration:online-ordering';
+
 export class OrderService {
   constructor(private readonly deps: OrderServiceDeps) {}
 
@@ -653,6 +656,18 @@ export class OrderService {
       (state.fulfillment.type !== current.fulfillment.type ||
         state.fulfillment.scheduledAt !== current.fulfillment.scheduledAt);
     if (submitting) await this.refuseNewlyUnavailable(state.cart, current.menuVersionId);
+    // The website tells the customer what they chose (pay at pickup, or pay the driver). An
+    // order that came from it keeps that choice: changing it would have the kitchen make one
+    // thing while the customer waits for the other.
+    if (
+      current.channel === 'WEB' &&
+      current.createdBy.deviceId === WEB_ORDER_DEVICE &&
+      state.fulfillment.type !== current.fulfillment.type
+    )
+      throw ApiError.unprocessable(
+        'WEB_ORDER_TYPE_FIXED',
+        'The customer chose this on the website. To change pickup or delivery, cancel this order (the website tells them to call) and take it by phone.',
+      );
     // Risk R-05: a time that has already passed is a typo or a stale screen, never an order.
     const scheduledAt = state.fulfillment.scheduledAt;
     if (
@@ -960,6 +975,27 @@ export class OrderService {
       {
         retryable: true,
       },
+    );
+  }
+
+  /**
+   * What a cart costs today as a pickup on a channel, without creating anything: for an
+   * integration to check a price before it drafts an order that cannot be priced yet (a web
+   * delivery waits for its address). Not ok: the cart cannot be made as it is.
+   */
+  async pickupPrice(cart: Cart, channel: OrderSnapshot['channel']): Promise<QuoteResult> {
+    const menu = await this.menuFor(undefined);
+    return price(
+      cart,
+      menu.document,
+      PricingContextSchema.parse({
+        locationId: this.deps.locationId,
+        at: this.deps.clock.now().toISOString(),
+        channel,
+        fulfillmentType: 'PICKUP',
+        timeZone: this.deps.location.timeZone,
+        isFirstOrder: false,
+      }),
     );
   }
 

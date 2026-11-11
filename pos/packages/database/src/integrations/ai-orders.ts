@@ -8,6 +8,20 @@ export interface AiOrderRequestRow {
   requestHash: string;
   callerName: string | null;
   callerPhone: string | null;
+  /** A web delivery's typed address (M8-T06a); absent or null: none. */
+  callerAddress?: WebOrderAddress | null;
+  /** What the website quoted the customer (web orders); absent or null: not known. */
+  quotedTotalCents?: number | null;
+}
+
+/** The address a customer typed on the website, as staff read it. */
+export interface WebOrderAddress {
+  line1: string;
+  line2: string;
+  city: string;
+  region: string;
+  postalCode: string;
+  instructions: string;
 }
 
 /**
@@ -29,6 +43,11 @@ export class AiOrderRequestStore {
         request_hash: row.requestHash,
         caller_name: row.callerName,
         caller_phone: row.callerPhone,
+        caller_address:
+          row.callerAddress === undefined || row.callerAddress === null
+            ? null
+            : JSON.stringify(row.callerAddress),
+        quoted_total_cents: row.quotedTotalCents ?? null,
         created_at: now,
       })
       .onConflict((oc) => oc.doNothing())
@@ -68,6 +87,8 @@ function toRow(row: {
   request_hash: string;
   caller_name: string | null;
   caller_phone: string | null;
+  caller_address: unknown;
+  quoted_total_cents: number | null;
 }): AiOrderRequestRow {
   return {
     orderId: row.order_id,
@@ -76,5 +97,23 @@ function toRow(row: {
     requestHash: row.request_hash,
     callerName: row.caller_name,
     callerPhone: row.caller_phone,
+    callerAddress: asAddress(row.caller_address),
+    quotedTotalCents: row.quoted_total_cents,
+  };
+}
+
+/** Read back defensively: only the six text fields, or nothing. */
+function asAddress(value: unknown): WebOrderAddress | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  const text = (key: string): string => (typeof v[key] === 'string' ? v[key] : '');
+  if (text('line1') === '') return null;
+  return {
+    line1: text('line1'),
+    line2: text('line2'),
+    city: text('city'),
+    region: text('region'),
+    postalCode: text('postalCode'),
+    instructions: text('instructions'),
   };
 }

@@ -38,6 +38,52 @@ describe('AI phone order caller on the ticket (M7-T05)', () => {
     expect(card.textContent).not.toMatch(/customer/i);
   });
 
+  it('a web delivery shows the typed address and what to do before sending (M8-T06a)', async () => {
+    hub
+      .on('GET', URL, {
+        status: 200,
+        body: {
+          externalOrderId: ORDER,
+          callerName: 'Dana',
+          callerPhone: '+15035550177',
+          quotedTotalCents: 4104,
+          deliveryAddress: {
+            line1: '42 Oak Street',
+            line2: 'Apt 3',
+            city: 'Portland',
+            region: 'OR',
+            postalCode: '97214',
+            instructions: 'Side door',
+          },
+          customerMatch: { status: 'NONE', names: [] },
+        },
+      })
+      .install();
+    const waiting = render(<AiCallerCard orderId={ORDER} source="WEB" />);
+    const card = await screen.findByRole('region', { name: 'Web order customer' });
+    expect(card.textContent).toMatch(/Web order · DELIVERY · NOT PAID · Dana/);
+    expect(card.textContent).toMatch(
+      /Deliver to: 42 Oak Street, Apt 3, Portland, OR 97214 \(Side door\)/,
+    );
+    expect(card.textContent).toMatch(/Before sending: Add customer, choose or add this address/);
+    expect(card.textContent).toMatch(/They pay the driver\./);
+    // The website quoted less than the shop's total now: a person calls before sending.
+    expect(card.textContent).not.toMatch(/The website quoted/);
+    waiting.unmount();
+    const dearer = render(<AiCallerCard orderId={ORDER} source="WEB" totalCents={4304} />);
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The website quoted $41.04. The total is now $43.04: call the customer before sending.',
+    );
+    dearer.unmount();
+    const same = render(<AiCallerCard orderId={ORDER} source="WEB" totalCents={4104} />);
+    await screen.findByRole('region', { name: 'Web order customer' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    same.unmount();
+    render(<AiCallerCard orderId={ORDER} source="WEB" sent />);
+    const after = await screen.findByRole('region', { name: 'Web order customer' });
+    expect(after.textContent).not.toMatch(/Before sending/);
+  });
+
   it.each([
     ['ATTACHED', ['Dana Smith'], /Customer on file: Dana Smith \(attached\)/],
     ['POSSIBLE', ['Robert Jones'], /Possible customer on file: Robert Jones\. Not attached/],

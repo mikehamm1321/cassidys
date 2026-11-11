@@ -6,12 +6,16 @@ export interface OnlineOrderingState {
   configured: boolean;
   paused: boolean;
   lastReachedAt: string | null;
+  /** Delivery orders are taken from the website (M8-T06a). Older hubs do not say. */
+  delivery?: boolean;
 }
 
 export const getOnlineOrdering = (): Promise<OnlineOrderingState> =>
   request<OnlineOrderingState>('GET', '/v1/online-ordering');
 export const setOnlineOrderingPaused = (paused: boolean): Promise<OnlineOrderingState> =>
   request<OnlineOrderingState>('PUT', '/v1/online-ordering', { body: { paused } });
+export const setOnlineDelivery = (delivery: boolean): Promise<OnlineOrderingState> =>
+  request<OnlineOrderingState>('PUT', '/v1/online-ordering', { body: { delivery } });
 
 /** The hub talks to the ordering site every few seconds: longer than this is "out of touch". */
 const OUT_OF_TOUCH_MS = 60_000;
@@ -56,11 +60,15 @@ export function OnlineOrderingSwitch({
     state.lastReachedAt !== null && Date.now() - Date.parse(state.lastReachedAt) <= OUT_OF_TOUCH_MS;
   if (compact && !state.paused && reached) return null;
 
-  const change = async (paused: boolean) => {
+  const change = async (paused: boolean | null, delivery?: boolean) => {
     setBusy(true);
     setError(null);
     try {
-      setState(await setOnlineOrderingPaused(paused));
+      setState(
+        paused === null
+          ? await setOnlineDelivery(delivery === true)
+          : await setOnlineOrderingPaused(paused),
+      );
     } catch (cause) {
       setError(`The website setting was not changed. ${describeError(cause)}`);
     } finally {
@@ -90,6 +98,27 @@ export function OnlineOrderingSwitch({
         >
           {state.paused ? 'Resume website orders' : 'Pause website orders'}
         </Button>
+      )}
+      {!compact && state.delivery !== undefined && (
+        <>
+          <br />
+          <span>
+            {state.delivery
+              ? 'Delivery orders from the website: ON.'
+              : 'Delivery orders from the website: off (pickup only).'}
+          </span>{' '}
+          {canChange && (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                void change(null, state.delivery !== true);
+              }}
+            >
+              {state.delivery ? 'Stop website delivery' : 'Take website delivery'}
+            </Button>
+          )}
+        </>
       )}
       {error !== null && <span role="alert"> {error}</span>}
     </p>

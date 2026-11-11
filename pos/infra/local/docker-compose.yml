@@ -6,6 +6,10 @@ services:
   postgres:
     image: postgres:17
     container_name: cassidys-postgres
+    # Docker's default 64 MB of shared memory runs out when several checkouts run their
+    # test suites at once (hundreds of test databases): the server then refuses every
+    # connection until it is restarted.
+    shm_size: 1gb
     environment:
       POSTGRES_USER: cassidys
       POSTGRES_PASSWORD: cassidys

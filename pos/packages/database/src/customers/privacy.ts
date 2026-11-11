@@ -291,7 +291,7 @@ export class PrivacyStore {
               ).rows;
         const aiCalls = await trx
           .selectFrom('ai_order_requests')
-          .select(['order_id', 'caller_name', 'caller_phone', 'created_at'])
+          .select(['order_id', 'caller_name', 'caller_phone', 'caller_address', 'created_at'])
           .where('location_id', '=', locationId)
           .where((eb) =>
             eb.or([
@@ -348,6 +348,7 @@ export class PrivacyStore {
             orderId: a.order_id,
             callerName: a.caller_name,
             callerPhone: a.caller_phone,
+            callerAddress: a.caller_address ?? null,
             at: a.created_at.toISOString(),
           })),
           callerId: calls.map((c) => ({
@@ -453,7 +454,7 @@ export class PrivacyStore {
           AND j.document IS DISTINCT FROM ${CLEARED_TICKET}::jsonb`.execute(trx);
       await trx
         .updateTable('ai_order_requests')
-        .set({ caller_name: null, caller_phone: null })
+        .set({ caller_name: null, caller_phone: null, caller_address: null })
         .where('location_id', '=', locationId)
         .where('order_id', 'in', exclusive)
         .execute();
@@ -512,7 +513,7 @@ export class PrivacyStore {
     if (phones.length > 0) {
       await trx
         .updateTable('ai_order_requests')
-        .set({ caller_name: null, caller_phone: null })
+        .set({ caller_name: null, caller_phone: null, caller_address: null })
         .where('location_id', '=', locationId)
         .where('caller_phone', 'in', phones)
         .execute();
@@ -655,9 +656,15 @@ export async function privacySweep(
     .executeTakeFirst();
   const ai = await db
     .updateTable('ai_order_requests')
-    .set({ caller_name: null, caller_phone: null })
+    .set({ caller_name: null, caller_phone: null, caller_address: null })
     .where('created_at', '<', before)
-    .where((eb) => eb.or([eb('caller_name', 'is not', null), eb('caller_phone', 'is not', null)]))
+    .where((eb) =>
+      eb.or([
+        eb('caller_name', 'is not', null),
+        eb('caller_phone', 'is not', null),
+        eb('caller_address', 'is not', null),
+      ]),
+    )
     .executeTakeFirst();
   // A stale lookup is still the hub's last-known position for an address while the map service
   // is away (geocoding.ts), so only lookups for addresses no customer has any more go.

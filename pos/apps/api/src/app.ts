@@ -37,7 +37,11 @@ import { dispatchRoutes } from './routes/dispatch';
 import { cashRoutes } from './routes/cash';
 import { tenderRoutes } from './routes/tenders';
 import { registerRoutes } from './routes/register';
-import { onlineOrderingPaused, onlineOrderingRoutes } from './routes/online-ordering';
+import {
+  onlineDeliveryOn,
+  onlineOrderingPaused,
+  onlineOrderingRoutes,
+} from './routes/online-ordering';
 import { OnlineIntake, type OrderingClient } from './online/intake';
 import { httpOrderingClient, intakeOrders, IntakeLoop } from './online/client';
 import { businessDayRoutes } from './routes/business-days';
@@ -403,6 +407,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           return app.location.timeZone;
         },
       },
+      delivery: () => onlineDeliveryOn(db, app.locationId),
       // Paused by the shop, or today is closed: the storefront then takes nothing.
       accepting: async () =>
         config.ONLINE_ORDERING === 'on' &&

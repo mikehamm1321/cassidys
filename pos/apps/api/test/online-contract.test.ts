@@ -61,6 +61,7 @@ describe('ordering service and hub intake agree (M8-T02)', () => {
     });
   const orders: IntakeOrders = {
     get: (id) => Promise.resolve(book.get(id)),
+    pickupPrice: () => Promise.resolve({ ok: true, totalCents: 0 } as never),
     create: (request, actor) => {
       if (book.has(request.id ?? '')) return Promise.reject(ApiError.conflict('ORDER_EXISTS', 'x'));
       created.push(request);

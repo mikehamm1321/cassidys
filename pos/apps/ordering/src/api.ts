@@ -82,8 +82,24 @@ async function call<T>(
 export const getStore = (): Promise<StoreInfo> => call('GET', '/v1/store');
 export const getMenu = (): Promise<{ versionId: string; document: Menu }> =>
   call('GET', '/v1/menu');
-export const getQuote = (cart: Cart): Promise<QuoteResult> =>
-  call('POST', '/v1/quote', { cart, fulfillmentType: 'PICKUP' });
+/** Priced for pickup, or for delivery to the area the customer chose. */
+export const getQuote = (cart: Cart, zoneId?: string): Promise<QuoteResult> =>
+  call(
+    'POST',
+    '/v1/quote',
+    zoneId === undefined
+      ? { cart, fulfillmentType: 'PICKUP' }
+      : { cart, fulfillmentType: 'DELIVERY', deliveryZoneId: zoneId },
+  );
+
+export interface DeliveryAddress {
+  line1: string;
+  line2: string;
+  city: string;
+  region: string;
+  postalCode: string;
+  instructions: string;
+}
 
 export interface Checkout {
   cart: Cart;
@@ -91,6 +107,8 @@ export interface Checkout {
   phone: string;
   note: string;
   expectedTotalCents: number;
+  /** A delivery: the area chosen and where to. Absent: pickup. */
+  delivery?: { zoneId: string; address: DeliveryAddress };
 }
 /** `key` identifies one press of Place order: sending it again never orders twice. */
 export const placeOrder = (checkout: Checkout, key: string): Promise<OnlineOrderPlaced> => {
@@ -100,9 +118,14 @@ export const placeOrder = (checkout: Checkout, key: string): Promise<OnlineOrder
     '/v1/orders',
     {
       cart: checkout.cart,
-      fulfillment: { type: 'PICKUP', ...(note === '' ? {} : { note: note.slice(0, 500) }) },
+      fulfillment: {
+        type: checkout.delivery === undefined ? 'PICKUP' : 'DELIVERY',
+        ...(checkout.delivery === undefined ? {} : { deliveryZoneId: checkout.delivery.zoneId }),
+        ...(note === '' ? {} : { note: note.slice(0, 500) }),
+      },
       customer: { name: checkout.name.trim(), phone: checkout.phone },
-      payment: 'AT_PICKUP',
+      ...(checkout.delivery === undefined ? {} : { address: checkout.delivery.address }),
+      payment: checkout.delivery === undefined ? 'AT_PICKUP' : 'TO_DRIVER',
       expectedTotalCents: checkout.expectedTotalCents,
     },
     { 'idempotency-key': key },

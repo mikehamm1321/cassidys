@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { CartLine } from '@cassidys/contracts';
 import { App } from '../src/App';
 import { MENU } from './fixtures';
@@ -25,6 +25,7 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
   let status: Record<string, unknown>;
   let quoteFails: string | null;
   let dearer: number;
+  let menu: typeof MENU;
   let statusAnswer: (() => Response) | null;
   const json = (body: unknown, code = 200) =>
     new Response(JSON.stringify(body), {
@@ -63,6 +64,7 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     calls = [];
     quoteFails = null;
     dearer = 0;
+    menu = MENU;
     statusAnswer = null;
     store = {
       name: "Cassidy's Pizza",
@@ -93,7 +95,7 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
           key: headers.get('idempotency-key'),
         });
         if (input === '/v1/store') return Promise.resolve(json(store));
-        if (input === '/v1/menu') return Promise.resolve(json({ versionId: 'v', document: MENU }));
+        if (input === '/v1/menu') return Promise.resolve(json({ versionId: 'v', document: menu }));
         if (input === '/v1/quote') {
           if (quoteFails !== null)
             return Promise.resolve(
@@ -102,8 +104,12 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
                 errors: [{ code: 'ITEM_UNAVAILABLE', message: quoteFails, suggestions: [] }],
               }),
             );
+          // A delivery adds its area's fee, as the shop's engine would.
+          const asked = body as { cart: { lines: CartLine[] }; deliveryZoneId?: string };
+          const fee = menu.delivery.zones.find((z) => z.id === asked.deliveryZoneId)?.feeCents ?? 0;
+          const answer = priced(asked.cart.lines);
           return Promise.resolve(
-            json(priced((body as { cart: { lines: CartLine[] } }).cart.lines)),
+            json({ ...answer, feeCents: fee, totalCents: answer.totalCents + fee }),
           );
         }
         if (input === '/v1/orders') {
@@ -340,6 +346,8 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
       localStorage.setItem('cassidys.order.press', kept);
       const page = render(<App />);
       expect(await screen.findByRole('heading', { name: 'Pizza' })).toBeTruthy();
+      // And it is gone from the phone, with the name and number in it.
+      expect(localStorage.getItem('cassidys.order.press')).toBeNull();
       page.unmount();
     }
     localStorage.setItem('cassidys.order.press', press(Date.now() - 60_000));
@@ -414,6 +422,167 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
       /cannot reach the shop right now\. Still trying\. Please call 555-0100\./,
     );
     expect(screen.queryByRole('button', { name: 'Start a new order' })).toBeNull();
+  });
+
+  const ZONES = [
+    { id: 'near', name: 'Near the shop', feeCents: 300, minimumSubtotalCents: 0, active: true },
+    { id: 'far', name: 'Across the river', feeCents: 500, minimumSubtotalCents: 0, active: true },
+    { id: 'old', name: 'Old area', feeCents: 100, minimumSubtotalCents: 0, active: false },
+  ];
+  const delivering = () => {
+    store = { ...store, delivery: true };
+    menu = { ...MENU, delivery: { ...MENU.delivery, zones: ZONES } };
+  };
+  const typeAddress = () => {
+    const set = (label: RegExp | string, value: string) => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    };
+    set('Street address', ' 42 Oak Street ');
+    set(/Apartment or unit/, 'Apt 3');
+    set('City', 'Portland');
+    set('State', 'OR');
+    set('ZIP code', '97214');
+    set(/Directions for the driver/, 'Side door');
+  };
+
+  it('offers delivery only while the shop takes it online', async () => {
+    render(<App />);
+    await addCombo();
+    await checkout();
+    expect(await screen.findByRole('button', { name: /^Place order · / })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Delivery' })).toBeNull();
+    expect(screen.queryByLabelText('Street address')).toBeNull();
+    expect(screen.getByText(/pick up at the shop · pay at pickup/)).toBeTruthy();
+  });
+
+  it('a delivery: area, address, the fee in the total, paid to the driver (M8-T06)', async () => {
+    delivering();
+    status = { ...status, fulfillmentType: 'DELIVERY', totalCents: 3600 };
+    render(<App />);
+    expect(await screen.findByText(/pickup or delivery · pay when you get it/)).toBeTruthy();
+    await addCombo();
+    await checkout();
+    await screen.findByRole('button', { name: 'Place order · $31.00 at pickup' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Delivery' }));
+    // No price until the area is known: never the pickup price on a delivery.
+    const place = screen.getByRole<HTMLButtonElement>('button', { name: 'Place order' });
+    expect(place.disabled).toBe(true);
+    expect(screen.queryByText(/Total, paid/)).toBeNull();
+    // Only areas the shop serves now are offered, each with its fee.
+    const area = screen.getByLabelText<HTMLSelectElement>('Your delivery area');
+    expect([...area.options].map((o) => o.textContent)).toEqual([
+      'Choose your area',
+      'Near the shop · delivery $3.00',
+      'Across the river · delivery $5.00',
+    ]);
+    fireEvent.change(area, { target: { value: 'far' } });
+    const withFee = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Place order · $36.00 to the driver',
+    });
+    expect(screen.getByText('Total, paid to the driver').nextElementSibling?.textContent).toBe(
+      '$36.00',
+    );
+    // Not without an address.
+    expect(withFee.disabled).toBe(true);
+    typeAddress();
+    expect(withFee.disabled).toBe(false);
+    fireEvent.click(withFee);
+    await screen.findByRole('heading', { name: 'Order #41 accepted' });
+    expect(screen.getByText(/Pay the driver/).textContent).toMatch(/Pay the driver \$36\.00\./);
+    expect(orderCalls()[0]?.body).toMatchObject({
+      fulfillment: { type: 'DELIVERY', deliveryZoneId: 'far' },
+      address: {
+        line1: '42 Oak Street',
+        line2: 'Apt 3',
+        city: 'Portland',
+        region: 'OR',
+        postalCode: '97214',
+        instructions: 'Side door',
+      },
+      payment: 'TO_DRIVER',
+      expectedTotalCents: 3600,
+    });
+    const quotes = calls.filter((c) => c.path === '/v1/quote').map((c) => c.body);
+    expect(quotes.at(-1)).toMatchObject({ fulfillmentType: 'DELIVERY', deliveryZoneId: 'far' });
+  });
+
+  it('back to pickup drops the fee and sends no address', async () => {
+    delivering();
+    render(<App />);
+    await addCombo();
+    await checkout();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Delivery' }));
+    fireEvent.change(screen.getByLabelText('Your delivery area'), { target: { value: 'near' } });
+    await screen.findByRole('button', { name: 'Place order · $34.00 to the driver' });
+    typeAddress();
+    fireEvent.click(screen.getByRole('radio', { name: 'Pickup at the shop' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Place order · $31.00 at pickup' }));
+    await screen.findByRole('heading', { name: 'Order #41 accepted' });
+    const body = orderCalls()[0]?.body as Record<string, unknown>;
+    expect(body['fulfillment']).toEqual({ type: 'PICKUP' });
+    expect(body['payment']).toBe('AT_PICKUP');
+    expect('address' in body).toBe(false);
+  });
+
+  it('a delivery whose reply was lost is sent again whole after a reload, never as a pickup', async () => {
+    delivering();
+    orderAnswers = [lost];
+    const before = render(<App />);
+    await addCombo();
+    await checkout();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Delivery' }));
+    fireEvent.change(screen.getByLabelText('Your delivery area'), { target: { value: 'near' } });
+    typeAddress();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Place order · $34.00 to the driver' }),
+    );
+    await screen.findByRole('button', { name: 'Send again' });
+    before.unmount();
+    // The shop stopped delivering meanwhile: the press that is out there is still a delivery.
+    store = { ...store, delivery: false };
+    render(<App />);
+    const again = await screen.findByRole('button', { name: 'Send again' });
+    expect(screen.getByLabelText<HTMLInputElement>('Street address').value).toBe('42 Oak Street');
+    expect(screen.getByLabelText<HTMLInputElement>('Street address').disabled).toBe(true);
+    // The choice itself is locked with the rest (the whole group is disabled).
+    expect(
+      (await screen.findByRole<HTMLFieldSetElement>('group', { name: 'How do you want it?' }))
+        .disabled,
+    ).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Delivery' }).checked).toBe(true);
+    fireEvent.click(again);
+    await screen.findByRole('heading', { name: 'Order #41 accepted' });
+    const [first, second] = orderCalls();
+    expect(second?.key).toBe(first?.key);
+    expect(second?.body).toEqual(first?.body);
+    expect(second?.body).toMatchObject({ fulfillment: { type: 'DELIVERY' }, payment: 'TO_DRIVER' });
+
+    // A kept delivery press that cannot be read whole is dropped, not sent as a pickup.
+    localStorage.setItem(
+      'cassidys.order.press',
+      JSON.stringify({
+        key: 'k',
+        at: Date.now(),
+        checkout: {
+          cart: {
+            lines: [
+              { lineId: 'a', itemId: 'combo', variantId: 'large', quantity: 1, modifiers: [] },
+            ],
+            couponCodes: [],
+          },
+          name: 'Pat',
+          phone: '+15035550142',
+          note: '',
+          expectedTotalCents: 3400,
+          delivery: { zoneId: 'near', address: { line1: '42 Oak Street' } },
+        },
+      }),
+    );
+    cleanup();
+    localStorage.removeItem('cassidys.order.placed');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Pizza' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
   });
 
   it('tells the customer plainly when the shop refused or never answered', async () => {

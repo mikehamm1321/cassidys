@@ -143,6 +143,37 @@ carries `nosniff` and `no-referrer`; every `/v1` answer is `no-store` (an order'
 shown to whoever holds its token in a header, so no cache in between may keep it). A request
 can never name a file on disk.
 
+## Delivery ordered on the website (M8-T06a)
+
+Off until a manager switches it on (**Take website delivery**, on the Web orders view of
+the order board; audited). It is offered only while it is on **and** the published menu has
+an active delivery area: the hub says so with every heartbeat.
+
+- **On the website:** Pickup or Delivery. For a delivery the customer chooses their area
+  when there is more than one (it sets the fee), types the address, and sees the total with
+  the fee. They pay the driver. No price is shown for a delivery until the area is known.
+- **An anonymous visitor never writes to the shop's customer records.** The hub drafts the
+  order as a DELIVERY with nobody attached. Such a draft cannot be sent: the hub refuses
+  until a person attaches the customer and a saved address, and it then checks the delivery
+  area and prices the fee itself, as for any delivery.
+- **The typed address is personal data.** It is kept with the order's contact
+  (`ai_order_requests.caller_address`), never in the order's note, events or tickets, so
+  erasing a customer and the retention sweep take it. Staff see it on the web order card.
+- **Before a draft is made** the hub checks what a pickup already checks on its draft: a
+  cart it cannot make is handed back at once, and so is one that already costs more than
+  the customer agreed to before any fee.
+- **The customer's choice stays.** Nobody can turn a web delivery into a pickup or the
+  reverse (`WEB_ORDER_TYPE_FIXED`): cancel it (the website tells the customer to call) and
+  take it by phone.
+- **A different total:** when the shop's total is above what the website quoted (another
+  area's fee), the card says so in words ("quoted $X, now $Y: call the customer before
+  sending"). The customer's page then shows what the shop charged. This is a warning to a
+  person, not a block: decided by the lead, the owner can ask for a block.
+- **Deadlines** are the same as for a pickup: handed back at 10 minutes if nobody touched
+  it, at 20 at the latest.
+
+Not handled yet: the hub filling in the customer and address for staff; ordering ahead.
+
 ## Running it on this PC
 
 `pnpm --filter @cassidys/app-cloud-api start` with `ORDERING_HUB_KEY` set runs the service on
