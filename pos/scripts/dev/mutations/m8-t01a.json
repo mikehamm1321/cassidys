@@ -1,7 +1,7 @@
 [
   {
     "label": "O1 any non-empty key is the hub",
-    "dir": "apps/cloud-api",
+    "dir": "packages/ordering",
     "file": "src/app.ts",
     "from": "if (presented === '' || !timingSafeEqual(hash, keyHash))",
     "to": "if (presented === '')",
@@ -10,7 +10,7 @@
   },
   {
     "label": "O2 a silent hub still takes orders",
-    "dir": "apps/cloud-api",
+    "dir": "packages/ordering",
     "file": "src/app.ts",
     "from": "clock.nowMs() - beat.at.getTime() > silentAfter)",
     "to": "clock.nowMs() - beat.at.getTime() > silentAfter * 100)",
@@ -19,7 +19,7 @@
   },
   {
     "label": "O3 an older menu replaces a newer one",
-    "dir": "apps/cloud-api",
+    "dir": "packages/ordering",
     "file": "src/store.ts",
     "from": "if (menu !== undefined && next.version < menu.version) return Promise.resolve(false);",
     "to": "",
@@ -28,7 +28,7 @@
   },
   {
     "label": "O4 the customer can add their own pricing context",
-    "dir": "apps/cloud-api",
+    "dir": "packages/ordering",
     "file": "src/app.ts",
     "from": "    deliveryZoneId: MenuIdSchema.optional(),\n  })\n  .strict();",
     "to": "    deliveryZoneId: MenuIdSchema.optional(),\n  });",
@@ -37,7 +37,7 @@
   },
   {
     "label": "O5 a paused shop still takes orders",
-    "dir": "apps/cloud-api",
+    "dir": "packages/ordering",
     "file": "src/app.ts",
     "from": "reason: beat.accepting ? 'OK' : 'PAUSED'",
     "to": "reason: 'OK'",
@@ -46,7 +46,7 @@
   },
   {
     "label": "O6 a menu alone opens the shop",
-    "dir": "apps/cloud-api",
+    "dir": "packages/ordering",
     "file": "src/app.ts",
     "from": "if (beat === undefined || clock.nowMs()",
     "to": "if (clock.nowMs()",

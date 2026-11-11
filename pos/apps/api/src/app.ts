@@ -10,6 +10,8 @@ import {
   IntegrationKeyStore,
   privacySweep,
   StaffStore,
+  AiOrderRequestStore,
+  businessDayClosed,
   type Db,
 } from '@cassidys/database';
 import { systemClock, systemIdGen, type Clock, type IdGen, type Geocoder } from '@cassidys/domain';
@@ -35,6 +37,8 @@ import { dispatchRoutes } from './routes/dispatch';
 import { cashRoutes } from './routes/cash';
 import { tenderRoutes } from './routes/tenders';
 import { registerRoutes } from './routes/register';
+import { OnlineIntake, type OrderingClient } from './online/intake';
+import { httpOrderingClient, intakeOrders, IntakeLoop } from './online/client';
 import { businessDayRoutes } from './routes/business-days';
 import { cardRoutes } from './routes/card';
 import { cardRefundRoutes } from './routes/card-refunds';
@@ -85,6 +89,8 @@ export interface AppDeps {
   apps?: { sourceMaps?: boolean };
   /** Card payments (CARD_PAYMENTS=sandbox): tests replace the Stripe transport, never the gateway. */
   payments?: { transport?: TransportFactory; recovery?: { enabled?: boolean } };
+  /** Online ordering (M8-T02): tests hand in the ordering service and run passes by hand. */
+  online?: { client?: OrderingClient; loop?: boolean };
 }
 
 const REQUEST_ID_HEADER = 'x-request-id';
@@ -363,6 +369,58 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
   }
 
+  // M8-T02 (ADR-0015): the hub calls out to the ordering service; nothing calls in.
+  const onlineClient =
+    deps.online?.client ??
+    (config.ONLINE_ORDERING_URL !== undefined && config.ONLINE_ORDERING_KEY !== undefined
+      ? httpOrderingClient(config.ONLINE_ORDERING_URL, config.ONLINE_ORDERING_KEY)
+      : undefined);
+  const orderService = app.orders;
+  const onlineIntake =
+    onlineClient === undefined || orderService === undefined || deps.db === undefined
+      ? undefined
+      : onlineIntakeFor(onlineClient, orderService, deps.db);
+  function onlineIntakeFor(client: OrderingClient, orders: OrderService, db: Db): OnlineIntake {
+    return new OnlineIntake({
+      client,
+      orders: intakeOrders(orders, new AiOrderRequestStore(db), () => app.locationId, clock),
+      latestMenu: () => menuSource.latest(app.locationId),
+      clock,
+      store: {
+        get name() {
+          return app.location.name;
+        },
+        phone: config.STORE_PHONE ?? null,
+        get timeZone() {
+          return app.location.timeZone;
+        },
+      },
+      // Paused by the shop, or today is closed: the storefront then takes nothing.
+      accepting: async () =>
+        config.ONLINE_ORDERING === 'on' &&
+        !(await businessDayClosed(db, app.locationId, clock.now())),
+      onError: (err, orderId) => {
+        // The error's own text only: never a request, a header or a customer.
+        app.log.warn({ err, orderId }, 'online order intake');
+      },
+    });
+  }
+  app.decorate('onlineIntake', onlineIntake);
+  const onlineLoop =
+    onlineIntake === undefined || deps.online?.loop === false
+      ? undefined
+      : new IntakeLoop(
+          () => onlineIntake.runOnce(),
+          config.ONLINE_ORDERING_POLL_MS,
+          (err) => {
+            app.log.error({ err }, 'online order intake pass');
+          },
+        );
+  if (onlineLoop !== undefined)
+    app.addHook('onClose', async () => {
+      await onlineLoop.stop();
+    });
+
   // BLUEPRINT §5.2 / ADR-0009: is the internet up? (cards, phone alerts, off-site backups).
   const internetUrl =
     config.INTERNET_CHECK_URL === 'off'
@@ -426,6 +484,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         .then(() => outboxPump.start());
     void recovery?.start();
     void refundRecovery?.start();
+    onlineLoop?.start();
     done();
   });
 
@@ -575,6 +634,8 @@ declare module 'fastify' {
     menuSource: MenuSource;
     menuStore: MenuStore | undefined;
     orders: OrderService | undefined;
+    /** M8-T02: the hub's side of online ordering; undefined when not configured. */
+    onlineIntake: OnlineIntake | undefined;
     auth: AuthService | undefined;
     idGen: IdGen;
     /** Location row id (slug until resolved on startup when there is no database). */

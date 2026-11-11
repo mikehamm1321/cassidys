@@ -542,7 +542,8 @@ export interface Database {
   ai_order_requests: {
     order_id: string;
     location_id: string;
-    key_id: string;
+    /** The integration key that sent it; null for an order from the shop's website (M8-T02). */
+    key_id: string | null;
     external_order_id: string;
     request_hash: string;
     caller_name: string | null;

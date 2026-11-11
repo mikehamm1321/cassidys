@@ -285,7 +285,8 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     });
     // The hub's regular call is also the service's clock tick: old customer data goes.
     await store.purgeClosedBefore(new Date(clock.nowMs() - keepClosed));
-    return { receivedAt: clock.nowIso() };
+    // What menu this service holds: a hub that sees another (or none) sends its own again.
+    return { receivedAt: clock.nowIso(), menuVersionId: (await store.menu())?.versionId ?? null };
   });
 
   // ---- The customer's side ---------------------------------------------------------

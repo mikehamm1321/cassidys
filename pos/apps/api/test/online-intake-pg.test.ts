@@ -1,0 +1,283 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import {
+  MenuDocumentSchema,
+  type OnlineOrderForHub,
+  type OnlineOrderResult,
+  type OrderSnapshot,
+} from '@cassidys/contracts';
+import { createDb, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
+import { systemIdGen } from '@cassidys/domain';
+import {
+  ensureTestDatabase,
+  fakeClock,
+  placeholderMenuInput,
+  testDatabaseBaseUrl,
+} from '@cassidys/testing';
+import { buildApp } from '../src/app';
+import { loadConfig } from '../src/config';
+import type { OrderingClient } from '../src/online/intake';
+import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
+
+/**
+ * M8-T02 on the real hub: an online order becomes a WEB draft priced by the hub, a person
+ * sends it, and only then is the customer told "accepted" with the hub's number and total.
+ */
+const base = testDatabaseBaseUrl();
+
+describe.skipIf(!base)('online orders reach the hub (M8-T02)', () => {
+  let db: Db, app: FastifyInstance, staff: StaffFixture;
+  // A Tuesday afternoon in the shop's zone: the placeholder shop is open.
+  const clock = fakeClock('2026-11-10T22:00:00Z');
+  const location = systemIdGen.next();
+  const document = MenuDocumentSchema.parse(placeholderMenuInput(location));
+  const item = document.items.find((i) => i.modifierGroupIds.length === 0);
+  let waiting: OnlineOrderForHub[] = [];
+  let results: Record<string, OnlineOrderResult> = {};
+  let pushed: { versionId: string; storeName: string; phone: string | null }[] = [];
+  let beats: { accepting: boolean; delivery: boolean }[] = [];
+  const client: OrderingClient = {
+    heartbeat: (body) => {
+      beats.push(body);
+      return Promise.resolve({ menuVersionId: pushed.at(-1)?.versionId ?? null });
+    },
+    pushMenu: (menu) => {
+      pushed.push({ versionId: menu.versionId, storeName: menu.storeName, phone: menu.phone });
+      return Promise.resolve();
+    },
+    orders: () => Promise.resolve(waiting),
+    claim: (id) => {
+      const order = waiting.find((w) => w.id === id);
+      if (order) order.status = 'CLAIMED';
+      return Promise.resolve(order ? 'CLAIMED' : 'GONE');
+    },
+    result: (id, result) => {
+      results[id] = result;
+      waiting = waiting.filter((w) => w.id !== id);
+      return Promise.resolve('OK');
+    },
+  };
+  const webOrder = (quantity = 2): OnlineOrderForHub => ({
+    id: systemIdGen.next(),
+    receivedAt: clock.nowIso(),
+    status: 'RECEIVED',
+    menuVersionId: systemIdGen.next(),
+    // Whatever the hub prices it at is within what the customer agreed to.
+    quotedTotalCents: 1_000_000,
+    request: {
+      cart: {
+        lines: [
+          {
+            itemId: item?.id ?? '',
+            variantId: item?.variants[0]?.id ?? '',
+            quantity,
+            modifiers: [],
+          },
+        ],
+        couponCodes: [],
+        declinedComplimentary: [],
+      },
+      fulfillment: { type: 'PICKUP' },
+      customer: { name: 'Pat Example', phone: '+15035550100' },
+      payment: 'AT_PICKUP',
+      expectedTotalCents: 1,
+    },
+  });
+  const pass = () => {
+    if (app.onlineIntake === undefined) throw new Error('intake not configured');
+    return app.onlineIntake.runOnce();
+  };
+  const hubOrder = async (id: string) =>
+    (
+      await app.inject({ method: 'GET', url: `/v1/orders/${id}`, headers: staff.cashier.headers })
+    ).json<OrderSnapshot>();
+
+  beforeAll(async () => {
+    db = createDb({
+      connectionString: await ensureTestDatabase(base ?? '', 'cassidys_test_api_online'),
+    });
+    await resetAndMigrate(db);
+    await db
+      .insertInto('locations')
+      .values({
+        id: location,
+        slug: 'online_api',
+        name: "Cassidy's Pizza",
+        timezone: 'America/Los_Angeles',
+        business_day_cutoff: '04:00',
+        currency: 'USD',
+        settings: '{}',
+      })
+      .execute();
+    const menus = new MenuStore(db, clock, systemIdGen);
+    await menus.saveDraft(location, placeholderMenuInput(location), { updatedBy: null });
+    await menus.publish(location);
+    app = buildApp({
+      config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'online_api', STORE_PHONE: '555-0100' }),
+      db,
+      clock,
+      outbox: { enabled: false },
+      online: { client, loop: false },
+    });
+    await app.ready();
+    staff = await seedStaff(db, app, location, clock.now());
+  });
+  beforeEach(() => {
+    waiting = [];
+    results = {};
+    pushed = [];
+    beats = [];
+  });
+  afterAll(async () => {
+    await app.close();
+    await db.destroy();
+  });
+
+  it('is off unless the hub is told where the ordering service is', async () => {
+    const plain = buildApp({
+      config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'online_api' }),
+      db,
+      clock,
+      outbox: { enabled: false },
+    });
+    await plain.ready();
+    expect(plain.onlineIntake).toBeUndefined();
+    await plain.close();
+    expect(() =>
+      loadConfig({
+        NODE_ENV: 'test',
+        LOCATION_ID: 'online_api',
+        ONLINE_ORDERING_URL: 'https://order.example.test',
+      }),
+    ).toThrow(/ONLINE_ORDERING/);
+    expect(() =>
+      loadConfig({
+        NODE_ENV: 'test',
+        LOCATION_ID: 'online_api',
+        ONLINE_ORDERING_URL: 'https://order.example.test',
+        ONLINE_ORDERING_KEY: 'too-short',
+      }),
+    ).toThrow();
+  });
+
+  it('pushes the published menu with the shop`s name and phone, and says it is open', async () => {
+    await pass();
+    expect(beats.at(-1)).toEqual({ accepting: true, delivery: false });
+    expect(pushed).toHaveLength(1);
+    expect(pushed[0]).toMatchObject({ storeName: "Cassidy's Pizza", phone: '555-0100' });
+  });
+
+  it('an online order waits as a WEB draft the hub priced; sent by staff, the customer is told', async () => {
+    const order = webOrder();
+    waiting = [order];
+    expect(await pass()).toMatchObject({ created: 1, accepted: 0 });
+    const draft = await hubOrder(order.id);
+    expect(draft).toMatchObject({
+      id: order.id,
+      channel: 'WEB',
+      fulfillmentStatus: 'DRAFT',
+      paymentStatus: 'UNPAID',
+      createdBy: { deviceId: 'integration:online-ordering', employeeId: null },
+    });
+    expect(draft.fulfillment.note).toBe(
+      'WEB ORDER · NOT PAID: pays at pickup · quoted $10000.00 · for Pat Example',
+    );
+    // The phone is not in the order; it is where the privacy tools look, without a key.
+    expect(JSON.stringify(draft)).not.toContain('5035550100');
+    const contact = await db
+      .selectFrom('ai_order_requests')
+      .select(['key_id', 'caller_name', 'caller_phone'])
+      .where('order_id', '=', order.id)
+      .executeTakeFirstOrThrow();
+    expect(contact).toEqual({
+      key_id: null,
+      caller_name: 'Pat Example',
+      caller_phone: '+15035550100',
+    });
+    expect(draft.quote.ok).toBe(true);
+    const unit = item?.variants[0]?.priceCents ?? 0;
+    if (draft.quote.ok) expect(draft.quote.subtotalCents).toBe(unit * 2);
+    // A second pass while it waits: still one order, still no answer.
+    expect(await pass()).toMatchObject({ created: 0, accepted: 0, refused: 0 });
+    expect(results).toEqual({});
+
+    const sent = await app.inject({
+      method: 'POST',
+      url: `/v1/orders/${order.id}/submit`,
+      headers: { ...staff.cashier.headers, 'idempotency-key': systemIdGen.next() },
+      payload: { expectedRevision: draft.revision },
+    });
+    expect(sent.statusCode).toBe(200);
+    const submitted = sent.json<OrderSnapshot>();
+    expect(await pass()).toMatchObject({ accepted: 1 });
+    expect(results[order.id]).toEqual({
+      outcome: 'ACCEPTED',
+      hubOrderId: order.id,
+      displayNumber: submitted.displayNumber,
+      totalCents: submitted.quote.ok ? submitted.quote.totalCents : -1,
+    });
+    expect(submitted.displayNumber).not.toBeNull();
+  });
+
+  it('an order nobody confirmed in ten minutes is cancelled on the hub, then handed back', async () => {
+    const order = webOrder(1);
+    waiting = [order];
+    await pass();
+    clock.advance(10 * 60_000 + 1_000);
+    expect(await pass()).toMatchObject({ refused: 1 });
+    // Read from the order book itself: the cashier's session has timed out by now.
+    expect((await app.orders?.get(order.id))?.fulfillmentStatus).toBe('CANCELLED');
+    expect(results[order.id]).toMatchObject({ outcome: 'REFUSED' });
+    clock.set('2026-11-10T22:00:00Z');
+  });
+
+  it('a draft staff changed and then left is still handed back, at twenty minutes', async () => {
+    const order = webOrder(1);
+    waiting = [order];
+    await pass();
+    staff = await refreshLogins(app, staff);
+    const draft = await hubOrder(order.id);
+    const noted = await app.inject({
+      method: 'POST',
+      url: `/v1/orders/${order.id}/revise`,
+      headers: { ...staff.cashier.headers, 'idempotency-key': systemIdGen.next() },
+      payload: {
+        expectedRevision: draft.revision,
+        events: [
+          { type: 'FulfillmentSet', fulfillment: { ...draft.fulfillment, note: 'checked' } },
+        ],
+      },
+    });
+    expect(noted.statusCode).toBe(200);
+    clock.advance(10 * 60_000 + 1_000);
+    expect(await pass()).toMatchObject({ refused: 0 });
+    expect((await app.orders?.get(order.id))?.fulfillmentStatus).toBe('DRAFT');
+    clock.advance(10 * 60_000);
+    expect(await pass()).toMatchObject({ refused: 1 });
+    expect((await app.orders?.get(order.id))?.fulfillmentStatus).toBe('CANCELLED');
+    clock.set('2026-11-10T22:00:00Z');
+  });
+
+  it('a web customer is found and erased like any caller (M10-T08)', async () => {
+    const rows = await db
+      .selectFrom('ai_order_requests')
+      .select('order_id')
+      .where('location_id', '=', location)
+      .where('caller_phone', '=', '+15035550100')
+      .execute();
+    expect(rows.length).toBeGreaterThan(0);
+  });
+
+  it('refuses a cart the hub cannot make, without creating an order', async () => {
+    const order = webOrder();
+    const line = order.request.cart.lines[0];
+    if (line) line.itemId = 'no_such_item';
+    waiting = [order];
+    await pass();
+    // Refused now, not after ten minutes; and if the hub kept the cart as a draft for staff
+    // (ADR-0012) that draft is cancelled, never left to be sent.
+    expect(results[order.id]).toMatchObject({ outcome: 'REFUSED' });
+    const kept = await app.orders?.get(order.id);
+    if (kept !== undefined) expect(kept.fulfillmentStatus).toBe('CANCELLED');
+  });
+});

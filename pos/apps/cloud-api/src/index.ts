@@ -1,4 +1,3 @@
-/** Hosted online ordering service (M8, ADR-0015): the only part of the system on the internet. */
+/** Hosted online ordering service (M8, ADR-0015): the runnable around @cassidys/ordering. */
 export const PACKAGE_NAME = '@cassidys/app-cloud-api' as const;
-export * from './app';
-export * from './store';
+export { buildOrderingApp, memoryOrderingStore } from '@cassidys/ordering';

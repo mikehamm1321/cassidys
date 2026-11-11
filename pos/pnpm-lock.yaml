@@ -112,6 +112,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@cassidys/ordering':
+        specifier: workspace:*
+        version: link:../../packages/ordering
       '@cassidys/realtime':
         specifier: workspace:*
         version: link:../../packages/realtime
@@ -130,25 +133,9 @@ importers:
 
   apps/cloud-api:
     dependencies:
-      '@cassidys/contracts':
+      '@cassidys/ordering':
         specifier: workspace:*
-        version: link:../../packages/contracts
-      '@cassidys/domain':
-        specifier: workspace:*
-        version: link:../../packages/domain
-      '@cassidys/pricing':
-        specifier: workspace:*
-        version: link:../../packages/pricing
-      fastify:
-        specifier: ^5.12.8
-        version: 5.12.8
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@cassidys/testing':
-        specifier: workspace:*
-        version: link:../../packages/testing
+        version: link:../../packages/ordering
 
   apps/driver:
     dependencies:
@@ -329,6 +316,28 @@ importers:
         version: 4.10.2
 
   packages/integrations: {}
+
+  packages/ordering:
+    dependencies:
+      '@cassidys/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@cassidys/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@cassidys/pricing':
+        specifier: workspace:*
+        version: link:../pricing
+      fastify:
+        specifier: ^5.12.8
+        version: 5.12.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@cassidys/testing':
+        specifier: workspace:*
+        version: link:../testing
 
   packages/payments:
     dependencies:

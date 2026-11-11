@@ -2,7 +2,8 @@ import type { Db } from '../db';
 
 export interface AiOrderRequestRow {
   orderId: string;
-  keyId: string;
+  /** Null: not an integration's order but one from the shop's website (M8-T02). */
+  keyId: string | null;
   externalOrderId: string;
   requestHash: string;
   callerName: string | null;
@@ -62,7 +63,7 @@ export class AiOrderRequestStore {
 
 function toRow(row: {
   order_id: string;
-  key_id: string;
+  key_id: string | null;
   external_order_id: string;
   request_hash: string;
   caller_name: string | null;

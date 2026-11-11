@@ -247,7 +247,7 @@
 
 ### M8 — Online ordering and customer accounts
 - [~] M8-T01 — (T01a built 2026-11-10: the ordering service takes the hub's menu and heartbeat, in-memory store, ADR-0015. Left: T01b PostgreSQL store and its migrations, T01c the hub's menu push in services/sync; hosting waits for Q-58) Cloud API + DB baseline (infra/cloud), menu publish from hub → cloud (back on the path to go-live 2026-11-10, Q-56; hosting needs Q-58)
-- [ ] M8-T02 — Hub ↔ cloud sync service (outbox up, online orders down), heartbeat, auto-pause online ordering on hub silence
+- [~] M8-T02 — (T02a built 2026-11-10: the hub's intake in apps/api/src/online: heartbeat, menu, claim, WEB draft for staff, answer; docs/specifications/ONLINE_ORDERING.md. Left: POS list/alert/pause for web orders, delivery, 86 sync as its own check) Hub ↔ cloud sync service (outbox up, online orders down), heartbeat, auto-pause online ordering on hub silence
 - [~] M8-T03 — (T03a built 2026-11-10: `GET /v1/store`, `GET /v1/menu`, `POST /v1/quote` on the ordering service, priced by the hub's engine as a WEB order. Left: T03b the storefront app in apps/ordering: menu, builder, cart) Storefront (mobile-first): menu, pizza builder (shared components), cart, quote via engine (first M8 task: buildable on this PC)
 - [~] M8-T04 — (T04a built 2026-11-10: guest orders on the ordering service, the hub hand-off routes, limits and 24-hour forgetting; docs/specifications/ONLINE_ORDERING.md. Left: the hub intake, the storefront checkout, accounts) Guest checkout first (pay at pickup / pay the driver works without T05); customer accounts, saved addresses, order history and reorder after
 - [!] M8-T05 — Online card payment through Echelon's gateway on its hosted page or fields, behind PaymentProvider; exactly-once confirmation (waits for Q-57, Echelon's documents and test account)
@@ -311,6 +311,14 @@
 - [-] M12-T06 — Commercial readiness assessment (licensing, support, onboarding) (not planned: one shop, scope review 2026-11-10)
 
 ## Session log
+
+### 2026-11-10 late (3) — M8-T02a the hub takes online orders
+
+- **Built:** `apps/api/src/online` (intake, HTTP client, loop), switched on by `ONLINE_ORDERING_URL` + `ONLINE_ORDERING_KEY`. Each pass: heartbeat (not accepting when paused or the day is closed), menu when the service does not hold the current one, then every listed order: claim, create a WEB draft for staff with the online order's id, answer when a person sent or cancelled it. The ordering service core moved to `packages/ordering` (apps are leaves: the hub's contract test needs it), `apps/cloud-api` is its runnable shell.
+- **Independent review (strong model, read-only): one blocker and its other findings confirmed and fixed test-first.** Blocker: a draft staff had changed but never sent could never be cancelled (the hub's "touched" rule), so the customer waited forever and such orders would pile up; now every claimed order is answered within 20 minutes (untouched drafts at 10), and only the expected "a person got there first" refusals are swallowed. Also: a closed day is answered at once and stops the storefront; deadlines use the hub's clock; a higher hub price than the customer agreed to hands the order back; the staff note cannot be spoofed and carries the quoted total; **the phone is no longer in the order**: name and phone sit in `ai_order_requests` (migration 2026111007 lets `key_id` be empty) where export, erasure and retention already work; one unreadable row or a failed menu push no longer stops the rest; the menu is sent again after the service loses it; https only; redirects never followed. A per-pass cap I had added starved later orders and was removed.
+- **Verified:** hub 568 tests (unit, real-database, and the hub's client and intake against the real ordering service in one process), ordering 28, database 475; 16 of 16 planted bugs caught.
+- **Owner question logged:** Q-61 coupon codes online.
+- **Next:** POS: a Web orders list with an alert and a pause switch (like AI orders), with the customer shown to staff; then the PostgreSQL store and a runnable service; then the storefront.
 
 ### 2026-11-10 late (2) — M8-T04a guest orders on the ordering service
 

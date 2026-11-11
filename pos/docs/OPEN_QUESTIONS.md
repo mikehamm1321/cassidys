@@ -772,3 +772,18 @@ the full POS built." He also asked whether the blueprint is still needed.
 - **Reading used for the owner's earlier removals** (gift cards, paid-outs, misc charges,
   inventory staying in ProfitPlus, multi-location M12, training videos): still removed, since
   he took each out by name. Say the word and any of them comes back.
+
+## Q-61 — Which coupon codes may customers use online? (open; default in effect)
+
+Customers can type a coupon code when they order on the website, and the same pricing
+engine checks it. A coupon that names no channel works everywhere, online too. So a code you
+only meant for staff or for the phone would also work online unless you say otherwise.
+
+- **Default now:** every active coupon without a channel works online, as it does at the
+  counter. The website never shows the list of codes.
+- **Recommendation:** when the real coupons are entered, mark each one for the channels it is
+  for (the menu admin has the field). If you would rather have no coupons online at all,
+  say so: it is one switch.
+- **Also worth knowing:** someone could try to guess codes on the website. Guesses are limited
+  to 60 a minute per address; say if codes should be longer or online coupons off.
+

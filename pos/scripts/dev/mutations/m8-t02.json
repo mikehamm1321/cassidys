@@ -1,0 +1,146 @@
+[
+  {
+    "label": "I1 creates without claiming first",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "if (order.status === 'RECEIVED' && (await o.client.claim(order.id)) === 'GONE') return;",
+    "to": "",
+    "test": "test/online-intake.test.ts",
+    "pattern": "let expire is never created"
+  },
+  {
+    "label": "I2 reports on a hub order someone else wrote",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "if (hub !== undefined && hub.createdBy.deviceId !== ONLINE_ACTOR.deviceId) {",
+    "to": "if (false) {",
+    "test": "test/online-intake.test.ts",
+    "pattern": "belongs to someone else"
+  },
+  {
+    "label": "I3 says accepted while the draft still waits",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "    if (hub.fulfillmentStatus !== 'DRAFT') {",
+    "to": "    if (hub.fulfillmentStatus !== 'CANCELLED') {",
+    "test": "test/online-intake.test.ts",
+    "pattern": "claims, then creates"
+  },
+  {
+    "label": "I4 a higher price is sprung on the customer",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "hub.quote.totalCents > order.quotedTotalCents",
+    "to": "false",
+    "test": "test/online-intake.test.ts",
+    "pattern": "higher price"
+  },
+  {
+    "label": "I5 an unpriceable draft waits ten minutes",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "if (!hub.quote.ok && untouched) {",
+    "to": "if (false) {",
+    "test": "test/online-intake.test.ts",
+    "pattern": "could not price"
+  },
+  {
+    "label": "I6 the first deadline takes a draft from staff working on it",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "      await handBack('not confirmed in time', REFUSED.NOT_CONFIRMED, false);",
+    "to": "      await handBack('not confirmed in time', REFUSED.NOT_CONFIRMED, true);",
+    "test": "test/online-intake.test.ts",
+    "pattern": "changed but never sent"
+  },
+  {
+    "label": "I7 a touched draft is never answered",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "    if (overdue || draftAge > (o.answerWithinMs ?? 20 * 60_000))\n      await handBack('not confirmed in time', REFUSED.NOT_CONFIRMED, true);\n    else if",
+    "to": "    if",
+    "test": "test/online-intake.test.ts",
+    "pattern": "changed but never sent"
+  },
+  {
+    "label": "I8 every failed cancel is swallowed",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "if (LOST_TO_STAFF.has(codeOf(error) ?? '')) return;",
+    "to": "return;",
+    "test": "test/online-intake.test.ts",
+    "pattern": "not swallowed"
+  },
+  {
+    "label": "I9 a closed day is retried instead of answered",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "        if (dayClosed(error)) {",
+    "to": "        if (false) {",
+    "test": "test/online-intake.test.ts",
+    "pattern": "closed business day"
+  },
+  {
+    "label": "I10 the menu is not sent again after the service lost it",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "menu.id !== beat.menuVersionId",
+    "to": "menu.id !== this.lastMenu && (this.lastMenu = menu.id) !== ''",
+    "test": "test/online-intake.test.ts",
+    "pattern": "says it is here"
+  },
+  {
+    "label": "I11 deadlines read the service's clock",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "const draftAge = o.clock.nowMs() - Date.parse(hub.createdAt);",
+    "to": "const draftAge = o.clock.nowMs() - Date.parse(order.receivedAt);",
+    "test": "test/online-intake.test.ts",
+    "pattern": "hub`s clock"
+  },
+  {
+    "label": "I12 an id the hub cannot show is retried forever",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "          if (hub?.createdBy.deviceId !== ONLINE_ACTOR.deviceId) {",
+    "to": "          if (false) {",
+    "test": "test/online-intake.test.ts",
+    "pattern": "cannot show"
+  },
+  {
+    "label": "I13 the phone number goes on the ticket",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "· for ${plain(customer.name, 60)}",
+    "to": "· for ${plain(customer.name, 60)} ${customer.phone}",
+    "test": "test/online-intake.test.ts",
+    "pattern": "claims, then creates"
+  },
+  {
+    "label": "I14 the customer's words can pose as a field",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "·]+/g, ' ')",
+    "to": "]+/g, ' ')",
+    "test": "test/online-intake.test.ts",
+    "pattern": "cannot fake a field"
+  },
+  {
+    "label": "I15 a redirect is followed with the key",
+    "dir": "apps/api",
+    "file": "src/online/client.ts",
+    "from": "      redirect: 'error',\n",
+    "to": "",
+    "test": "test/online-contract.test.ts",
+    "pattern": "never follows a redirect"
+  },
+  {
+    "label": "I16 a draft staff touched is cancelled by the soft deadline on the real hub",
+    "dir": "apps/api",
+    "file": "src/orders/service.ts",
+    "from": "const history = opts.evenIfTouched === true ? [] : await this.deps.store.events(orderId);",
+    "to": "const history: { deviceId: string }[] = [];",
+    "test": "test/online-intake-pg.test.ts",
+    "pattern": "changed and then left"
+  }
+]

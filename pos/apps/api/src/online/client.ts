@@ -1,0 +1,139 @@
+import { createHash } from 'node:crypto';
+import type { OnlineOrderResult } from '@cassidys/contracts';
+import type { AiOrderRequestStore } from '@cassidys/database';
+import type { Clock } from '@cassidys/domain';
+import type { IntakeOrders, OrderingClient } from './intake';
+import type { OrderService } from '../orders/service';
+
+/**
+ * The ordering service over HTTPS (ADR-0015). The hub only ever calls out. The key goes in
+ * the Authorization header and nowhere else: never in a URL, a log line or an error.
+ */
+export function httpOrderingClient(
+  baseUrl: string,
+  key: string,
+  options: { fetch?: typeof fetch; timeoutMs?: number } = {},
+): OrderingClient {
+  const call = options.fetch ?? fetch;
+  const root = baseUrl.replace(/\/+$/, '');
+  const send = async (method: string, path: string, body?: unknown): Promise<Response> =>
+    call(`${root}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${key}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      // Never follow a redirect: it would hand the key to wherever it points.
+      redirect: 'error',
+      signal: AbortSignal.timeout(options.timeoutMs ?? 5_000),
+    });
+  /** Only the status ever leaves here: the answer's body may say things a log should not hold. */
+  const ok = async (method: string, path: string, body?: unknown): Promise<Response> => {
+    const res = await send(method, path, body);
+    if (!res.ok) throw new Error(`ordering service answered ${String(res.status)} to ${path}`);
+    return res;
+  };
+  /** 409 and 404 mean the service no longer wants this order from the hub. */
+  const settle = async <T extends string>(
+    path: string,
+    body: unknown,
+    done: T,
+  ): Promise<T | 'GONE'> => {
+    const res = await send('POST', path, body);
+    if (res.status === 409 || res.status === 404) return 'GONE';
+    if (!res.ok) throw new Error(`ordering service answered ${String(res.status)} to ${path}`);
+    return done;
+  };
+  return {
+    heartbeat: async (body) => {
+      const res = await ok('POST', '/v1/hub/heartbeat', body);
+      const said = (await res.json()) as { menuVersionId?: unknown };
+      return { menuVersionId: typeof said.menuVersionId === 'string' ? said.menuVersionId : null };
+    },
+    pushMenu: async (menu) => {
+      const res = await send('PUT', '/v1/hub/menu', menu);
+      // 409: the service already has a newer menu than this one; nothing to do.
+      if (!res.ok && res.status !== 409)
+        throw new Error(`ordering service answered ${String(res.status)} to /v1/hub/menu`);
+    },
+    orders: async () => {
+      const res = await ok('GET', '/v1/hub/orders');
+      const body = (await res.json()) as { orders?: unknown };
+      return Array.isArray(body.orders) ? (body.orders as unknown[]) : [];
+    },
+    claim: (id) => settle(`/v1/hub/orders/${id}/claim`, {}, 'CLAIMED'),
+    result: (id, result: OnlineOrderResult) => settle(`/v1/hub/orders/${id}/result`, result, 'OK'),
+  };
+}
+
+/** The hub's order service, as the intake uses it: create, read, and take back its own draft. */
+export function intakeOrders(
+  service: OrderService,
+  contacts: AiOrderRequestStore,
+  /** Read when used: the hub learns its location's id as it starts. */
+  locationId: () => string,
+  clock: Clock,
+): IntakeOrders {
+  return {
+    get: (id) => service.get(id),
+    create: (request, actor) => service.create(request, actor),
+    // The same table AI callers are kept in, without an integration key: the privacy
+    // tools find a web customer exactly as they find a caller.
+    rememberContact: (orderId, contact) =>
+      contacts.record(
+        locationId(),
+        {
+          orderId,
+          keyId: null,
+          externalOrderId: orderId,
+          requestHash: createHash('sha256').update(`web:${orderId}`).digest('hex'),
+          callerName: contact.name,
+          callerPhone: contact.phone,
+        },
+        clock.now(),
+      ),
+    cancelDraft: (id, expectedRevision, actor, reason, evenIfTouched) =>
+      service.integrationChange(
+        id,
+        expectedRevision,
+        actor,
+        () => [{ type: 'OrderCancelled', reason }],
+        {},
+        { evenIfTouched },
+      ),
+  };
+}
+
+/** Runs the intake every few seconds, one pass at a time, until stopped. */
+export class IntakeLoop {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private running = false;
+  private pass: Promise<unknown> | undefined;
+
+  constructor(
+    private readonly runOnce: () => Promise<unknown>,
+    private readonly intervalMs: number,
+    private readonly onError: (error: unknown) => void,
+  ) {}
+
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    const tick = () => {
+      if (!this.running) return;
+      this.pass = this.runOnce()
+        .catch(this.onError)
+        .finally(() => {
+          if (this.running) this.timer = setTimeout(tick, this.intervalMs);
+        });
+    };
+    tick();
+  }
+
+  async stop(): Promise<void> {
+    this.running = false;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    await this.pass;
+  }
+}

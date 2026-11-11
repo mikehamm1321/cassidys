@@ -1,0 +1,534 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type {
+  CreateOrderRequest,
+  OnlineOrderForHub,
+  OnlineOrderResult,
+  OrderSnapshot,
+  PublishedMenu,
+} from '@cassidys/contracts';
+import { fakeClock } from '@cassidys/testing';
+import { ApiError } from '../src/errors';
+import {
+  ONLINE_ACTOR,
+  OnlineIntake,
+  webOrderNote,
+  type IntakeOrders,
+  type OrderingClient,
+} from '../src/online/intake';
+
+/**
+ * M8-T02 (ADR-0015): the hub's side of online ordering, against a scripted ordering
+ * service and a scripted order book. The hub claims before it creates, creates once, tells
+ * the customer "accepted" only when a person at the shop sent the order, and never leaves
+ * a claimed order without an answer.
+ */
+const ID = '019a4b2c-0000-7000-8000-0000000000a1';
+const OTHER = '019a4b2c-0000-7000-8000-0000000000a2';
+const MENU = { id: '019a4b2c-0000-7000-8000-00000000aa01', version: 4 } as PublishedMenu;
+const T0 = '2026-11-10T22:00:30.000Z';
+
+function webOrder(over: Partial<OnlineOrderForHub> = {}): OnlineOrderForHub {
+  return {
+    id: ID,
+    receivedAt: '2026-11-10T22:00:00.000Z',
+    status: 'RECEIVED',
+    menuVersionId: MENU.id,
+    quotedTotalCents: 957,
+    request: {
+      cart: {
+        lines: [
+          { itemId: 'breadsticks', variantId: 'regular', quantity: 1, modifiers: [] },
+          { lineId: 'mine', itemId: 'soda', variantId: 'can', quantity: 2, modifiers: [] },
+        ],
+        couponCodes: [],
+        declinedComplimentary: [],
+      },
+      fulfillment: { type: 'PICKUP', note: 'ring the bell' },
+      customer: { name: 'Pat Example', phone: '+15035550100' },
+      payment: 'AT_PICKUP',
+      expectedTotalCents: 957,
+    },
+    ...over,
+  };
+}
+
+describe('the hub takes online orders (M8-T02)', () => {
+  const clock = fakeClock(T0);
+  let waiting: unknown[];
+  let calls: string[];
+  let results: Record<string, OnlineOrderResult>;
+  let book: Map<string, OrderSnapshot>;
+  let created: CreateOrderRequest[];
+  let contacts: Record<string, { name: string; phone: string }>;
+  let serviceDown: boolean;
+  let serviceMenu: string | null;
+  let menuFails: boolean;
+  let createFails: Error | undefined;
+  let hubTotal: number;
+  let hubPriced: boolean;
+  let accepting: boolean;
+  let menu: PublishedMenu | undefined;
+  let errors: unknown[];
+  let resultFails: boolean;
+  /** How the scripted order book answers a cancel: the hub's real refusals, by code. */
+  let cancelRefuses: string | undefined;
+
+  const orderRow = (id: string) =>
+    waiting.find((w): w is OnlineOrderForHub => (w as { id?: string }).id === id);
+  const client: OrderingClient = {
+    heartbeat: (body) => {
+      if (serviceDown) return Promise.reject(new Error('ECONNREFUSED'));
+      calls.push(`heartbeat:${String(body.accepting)}:${String(body.delivery)}`);
+      return Promise.resolve({ menuVersionId: serviceMenu });
+    },
+    pushMenu: (pushed) => {
+      if (menuFails) return Promise.reject(new Error('ordering service answered 413'));
+      calls.push(`menu:${pushed.versionId}:${pushed.storeName}:${pushed.timeZone}`);
+      serviceMenu = pushed.versionId;
+      return Promise.resolve();
+    },
+    orders: () => Promise.resolve(waiting),
+    claim: (id) => {
+      calls.push(`claim:${id}`);
+      const order = orderRow(id);
+      if (order === undefined) return Promise.resolve('GONE');
+      order.status = 'CLAIMED';
+      return Promise.resolve('CLAIMED');
+    },
+    result: (id, result) => {
+      if (resultFails) return Promise.reject(new Error('ECONNRESET'));
+      calls.push(`result:${result.outcome}`);
+      results[id] = result;
+      waiting = waiting.filter((w) => (w as { id?: string }).id !== id);
+      return Promise.resolve('OK');
+    },
+  };
+  const orders: IntakeOrders = {
+    get: (id) => Promise.resolve(book.get(id)),
+    create: (request, actor) => {
+      if (createFails !== undefined) return Promise.reject(createFails);
+      if (book.has(request.id ?? '')) return Promise.reject(ApiError.conflict('ORDER_EXISTS', 'x'));
+      created.push(request);
+      const snapshot = {
+        id: request.id,
+        revision: 1,
+        channel: request.channel,
+        fulfillmentStatus: 'DRAFT',
+        displayNumber: null,
+        createdBy: actor,
+        createdAt: clock.nowIso(),
+        quote: hubPriced ? { ok: true, totalCents: hubTotal } : { ok: false, errors: [] },
+      } as unknown as OrderSnapshot;
+      book.set(snapshot.id, snapshot);
+      return Promise.resolve(snapshot);
+    },
+    rememberContact: (orderId, contact) => {
+      contacts[orderId] = contact;
+      return Promise.resolve();
+    },
+    cancelDraft: (id, expectedRevision, _actor, reason, evenIfTouched) => {
+      const current = book.get(id);
+      calls.push(`cancel:${String(expectedRevision)}:${String(evenIfTouched)}:${reason}`);
+      if (cancelRefuses !== undefined) {
+        const refusal =
+          cancelRefuses === 'PBD01'
+            ? Object.assign(new Error('closed'), { code: 'PBD01' })
+            : ApiError.conflict(cancelRefuses, 'x');
+        return Promise.reject(refusal);
+      }
+      if (current?.fulfillmentStatus !== 'DRAFT')
+        return Promise.reject(ApiError.conflict('AI_ORDER_SENT', 'x'));
+      if (current.revision !== expectedRevision)
+        return Promise.reject(ApiError.conflict('ORDER_REVISION_CONFLICT', 'x'));
+      if (current.revision > 1 && !evenIfTouched)
+        return Promise.reject(ApiError.conflict('AI_ORDER_IN_REVIEW', 'x'));
+      const next = { ...current, fulfillmentStatus: 'CANCELLED' } as OrderSnapshot;
+      book.set(id, next);
+      return Promise.resolve(next);
+    },
+  };
+  const intake = () =>
+    new OnlineIntake({
+      client,
+      orders,
+      latestMenu: () => Promise.resolve(menu),
+      clock,
+      store: { name: "Cassidy's Pizza", phone: '555-0100', timeZone: 'America/Los_Angeles' },
+      accepting: () => accepting,
+      onError: (error) => errors.push(error),
+    });
+  /** A person at the shop changes the draft: the order moves on by one revision. */
+  const staff = (change: Partial<OrderSnapshot>, id = ID) => {
+    const current = book.get(id);
+    if (current) book.set(id, { ...current, ...change, revision: current.revision + 1 });
+  };
+  const reason = (id = ID) => (results[id] as { reason?: string } | undefined)?.reason ?? '';
+
+  beforeEach(() => {
+    clock.set(T0);
+    waiting = [];
+    calls = [];
+    results = {};
+    book = new Map();
+    created = [];
+    contacts = {};
+    serviceDown = false;
+    serviceMenu = null;
+    menuFails = false;
+    createFails = undefined;
+    hubTotal = 957;
+    hubPriced = true;
+    accepting = true;
+    menu = MENU;
+    errors = [];
+    resultFails = false;
+    cancelRefuses = undefined;
+  });
+
+  it('says it is here and sends the menu whenever the service does not hold the current one', async () => {
+    const hub = intake();
+    expect(await hub.runOnce()).toMatchObject({ reached: true, menuPushed: true });
+    expect(calls).toEqual([
+      'heartbeat:true:false',
+      `menu:${MENU.id}:Cassidy's Pizza:America/Los_Angeles`,
+    ]);
+    expect((await hub.runOnce()).menuPushed).toBe(false);
+    // A newly published menu goes up; so does the same menu after the service lost it.
+    menu = { ...MENU, id: '019a4b2c-0000-7000-8000-00000000aa02', version: 5 };
+    expect((await hub.runOnce()).menuPushed).toBe(true);
+    serviceMenu = null;
+    expect((await hub.runOnce()).menuPushed).toBe(true);
+    // A closed day or a manager's pause is said on every heartbeat.
+    accepting = false;
+    calls = [];
+    await hub.runOnce();
+    expect(calls).toEqual(['heartbeat:false:false']);
+  });
+
+  it('with the service away it does nothing, and tries again next pass', async () => {
+    serviceDown = true;
+    waiting = [webOrder()];
+    const hub = intake();
+    expect(await hub.runOnce()).toMatchObject({ reached: false, created: 0 });
+    expect(created).toEqual([]);
+    expect(errors).toHaveLength(1);
+    serviceDown = false;
+    expect(await hub.runOnce()).toMatchObject({ reached: true, menuPushed: true, created: 1 });
+  });
+
+  it('a menu that cannot be pushed does not keep placed orders from the shop', async () => {
+    menuFails = true;
+    waiting = [webOrder()];
+    expect(await intake().runOnce()).toMatchObject({
+      reached: true,
+      menuPushed: false,
+      created: 1,
+    });
+    expect(errors).toHaveLength(1);
+  });
+
+  it('claims, then creates a WEB draft that waits for a person; no answer yet', async () => {
+    waiting = [webOrder()];
+    const pass = await intake().runOnce();
+    expect(pass).toMatchObject({ created: 1, accepted: 0, refused: 0 });
+    expect(calls.indexOf(`claim:${ID}`)).toBeGreaterThan(-1);
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      id: ID,
+      channel: 'WEB',
+      fulfillment: { type: 'PICKUP' },
+      isFirstOrder: false,
+    });
+    // Every line has an id the hub can name; the customer's own is kept.
+    const lineIds = created[0]?.cart.lines.map((l) => l.lineId);
+    expect(lineIds?.every((id) => typeof id === 'string' && id.length > 0)).toBe(true);
+    expect(lineIds).toContain('mine');
+    expect(book.get(ID)?.createdBy).toEqual(ONLINE_ACTOR);
+    expect(results).toEqual({});
+    // Who ordered is kept beside the order, not in its note.
+    expect(contacts[ID]).toEqual({ name: 'Pat Example', phone: '+15035550100' });
+    expect(created[0]?.fulfillment.note).not.toContain('5035550100');
+  });
+
+  it('an order the service let expire is never created here', async () => {
+    waiting = [webOrder()];
+    const realClaim = client.claim.bind(client);
+    client.claim = () => Promise.resolve('GONE');
+    await intake().runOnce();
+    client.claim = realClaim;
+    expect(created).toEqual([]);
+    expect(results).toEqual({});
+  });
+
+  it('answers "accepted" with the number and the hub`s total once a person sent it', async () => {
+    waiting = [webOrder()];
+    const hub = intake();
+    await hub.runOnce();
+    // Still a draft: the next pass creates nothing new and answers nothing.
+    expect(await hub.runOnce()).toMatchObject({ created: 0, accepted: 0 });
+    expect(created).toHaveLength(1);
+    staff({ fulfillmentStatus: 'ACCEPTED', displayNumber: 41 });
+    expect(await hub.runOnce()).toMatchObject({ accepted: 1 });
+    expect(results[ID]).toEqual({
+      outcome: 'ACCEPTED',
+      hubOrderId: ID,
+      displayNumber: 41,
+      totalCents: 957,
+    });
+  });
+
+  it('tells the customer when the shop cancelled it', async () => {
+    waiting = [webOrder()];
+    const hub = intake();
+    await hub.runOnce();
+    staff({ fulfillmentStatus: 'CANCELLED' });
+    await hub.runOnce();
+    expect(results[ID]).toMatchObject({ outcome: 'REFUSED' });
+    expect(reason()).toMatch(/cancelled this order.*call/i);
+  });
+
+  it('a hub that restarted between creating and answering picks the order up, never twice', async () => {
+    waiting = [webOrder()];
+    await intake().runOnce();
+    // A new process: nothing in memory, the service still lists the order as claimed.
+    const restarted = intake();
+    expect(orderRow(ID)?.status).toBe('CLAIMED');
+    calls = [];
+    contacts = {};
+    await restarted.runOnce();
+    expect(created).toHaveLength(1);
+    expect(calls.filter((c) => c.startsWith('claim'))).toEqual([]);
+    // The contact is written again in case the crash came before it.
+    expect(contacts[ID]?.phone).toBe('+15035550100');
+    staff({ fulfillmentStatus: 'IN_PRODUCTION', displayNumber: 7 });
+    await restarted.runOnce();
+    expect(results[ID]).toMatchObject({ outcome: 'ACCEPTED', displayNumber: 7 });
+  });
+
+  it('refuses what the hub cannot make, in words for the customer, and creates nothing', async () => {
+    waiting = [webOrder()];
+    createFails = new ApiError(422, 'ORDER_NOT_PRICEABLE', 'item breadsticks is 86ed (internal)');
+    await intake().runOnce();
+    expect(results[ID]).toMatchObject({ outcome: 'REFUSED' });
+    expect(reason()).toMatch(/not available right now.*call the shop/i);
+    // Nothing internal reaches the customer.
+    expect(reason()).not.toMatch(/86|internal|breadsticks/);
+  });
+
+  it('a draft the hub could not price is taken back at once, not after ten minutes', async () => {
+    hubPriced = false;
+    waiting = [webOrder()];
+    await intake().runOnce();
+    expect(book.get(ID)?.fulfillmentStatus).toBe('CANCELLED');
+    expect(reason()).toMatch(/not available right now/i);
+  });
+
+  it('a higher price at the shop than the customer agreed to is not sprung on them', async () => {
+    hubTotal = 1057;
+    waiting = [webOrder()];
+    await intake().runOnce();
+    expect(book.get(ID)?.fulfillmentStatus).toBe('CANCELLED');
+    expect(reason()).toMatch(/price changed.*order again/i);
+    // A lower or equal price is simply the price.
+    hubTotal = 900;
+    waiting = [webOrder({ id: OTHER })];
+    await intake().runOnce();
+    expect(book.get(OTHER)?.fulfillmentStatus).toBe('DRAFT');
+    expect(results[OTHER]).toBeUndefined();
+  });
+
+  it('a delivery is refused until the hub can check its address', async () => {
+    const order = webOrder();
+    waiting = [
+      {
+        ...order,
+        request: {
+          ...order.request,
+          fulfillment: { type: 'DELIVERY' },
+          address: {
+            line1: '1 Main St',
+            line2: '',
+            city: 'Portland',
+            region: 'OR',
+            postalCode: '97201',
+            instructions: '',
+          },
+          payment: 'TO_DRIVER',
+        },
+      },
+    ];
+    await intake().runOnce();
+    expect(created).toEqual([]);
+    expect(results[ID]).toMatchObject({ outcome: 'REFUSED' });
+  });
+
+  it('keeps trying while the hub`s own database is busy, then gives the order back', async () => {
+    waiting = [webOrder()];
+    createFails = new Error('connection terminated');
+    const hub = intake();
+    await hub.runOnce();
+    expect(results).toEqual({});
+    expect(errors).toHaveLength(1);
+    // Still failing twenty minutes after the hub first had it: the customer is told.
+    clock.advance(20 * 60_000 + 1);
+    await hub.runOnce();
+    expect(results[ID]).toMatchObject({ outcome: 'REFUSED' });
+    expect(reason()).toMatch(/could not take this order/i);
+    expect(created).toEqual([]);
+  });
+
+  it('on a closed business day the customer is told at once', async () => {
+    waiting = [webOrder()];
+    createFails = Object.assign(new Error('This business day is closed'), { code: 'PBD01' });
+    await intake().runOnce();
+    expect(reason()).toMatch(/closed for the day/i);
+  });
+
+  it('a draft nobody touched in ten minutes is cancelled first, then the customer is told to call', async () => {
+    waiting = [webOrder()];
+    const hub = intake();
+    await hub.runOnce();
+    clock.advance(9 * 60_000);
+    await hub.runOnce();
+    expect(results).toEqual({});
+    clock.advance(60_000 + 1);
+    await hub.runOnce();
+    expect(book.get(ID)?.fulfillmentStatus).toBe('CANCELLED');
+    const cancel = calls.findIndex((c) => c.startsWith('cancel:1:false'));
+    expect(cancel).toBeGreaterThan(-1);
+    expect(cancel).toBeLessThan(calls.indexOf('result:REFUSED'));
+    expect(reason()).toMatch(/did not confirm.*call/i);
+  });
+
+  it('the deadline runs on the hub`s clock, not on a time the service wrote', async () => {
+    // The service's clock is an hour ahead: by its time the order is "from the future".
+    waiting = [webOrder({ receivedAt: '2026-11-10T23:00:00.000Z' })];
+    const hub = intake();
+    await hub.runOnce();
+    clock.advance(10 * 60_000 + 1);
+    await hub.runOnce();
+    expect(results[ID]).toMatchObject({ outcome: 'REFUSED' });
+  });
+
+  it('a draft staff changed but never sent still gets its answer, at twenty minutes', async () => {
+    waiting = [webOrder()];
+    const hub = intake();
+    await hub.runOnce();
+    // Someone fixed a line, then got pulled away.
+    staff({});
+    clock.advance(11 * 60_000);
+    await hub.runOnce();
+    // Not yet: a person is on it, so the first deadline does not take it from them.
+    expect(results).toEqual({});
+    expect(book.get(ID)?.fulfillmentStatus).toBe('DRAFT');
+    clock.advance(9 * 60_000 + 1);
+    await hub.runOnce();
+    expect(book.get(ID)?.fulfillmentStatus).toBe('CANCELLED');
+    expect(calls.some((c) => c.startsWith('cancel:2:true'))).toBe(true);
+    expect(reason()).toMatch(/did not confirm/i);
+  });
+
+  it('never tells the customer "no" for a draft staff are sending right then', async () => {
+    waiting = [webOrder()];
+    const hub = intake();
+    await hub.runOnce();
+    clock.advance(21 * 60_000);
+    // Staff sent it just as the time ran out: the intake read the draft a moment before.
+    const seen = book.get(ID);
+    orders.get = () => Promise.resolve(seen);
+    staff({ fulfillmentStatus: 'ACCEPTED', displayNumber: 9 });
+    await hub.runOnce();
+    expect(results).toEqual({});
+    orders.get = (id) => Promise.resolve(book.get(id));
+    await hub.runOnce();
+    expect(results[ID]).toMatchObject({ outcome: 'ACCEPTED', displayNumber: 9 });
+  });
+
+  it('a cancel that fails for a reason nobody planned for is reported, not swallowed', async () => {
+    waiting = [webOrder()];
+    const hub = intake();
+    await hub.runOnce();
+    clock.advance(10 * 60_000 + 1);
+    cancelRefuses = 'SOMETHING_ELSE';
+    errors = [];
+    await hub.runOnce();
+    expect(results).toEqual({});
+    expect(errors).toHaveLength(1);
+    // When the day closed under the draft nobody can send it any more: the customer is told.
+    cancelRefuses = 'PBD01';
+    await hub.runOnce();
+    expect(reason()).toMatch(/did not confirm/i);
+  });
+
+  it('an answer the service did not get is given again on the next pass', async () => {
+    waiting = [webOrder()];
+    const hub = intake();
+    await hub.runOnce();
+    clock.advance(10 * 60_000 + 1);
+    resultFails = true;
+    errors = [];
+    await hub.runOnce();
+    // The draft is cancelled, the customer does not know yet.
+    expect(book.get(ID)?.fulfillmentStatus).toBe('CANCELLED');
+    expect(results).toEqual({});
+    expect(errors).toHaveLength(1);
+    resultFails = false;
+    await hub.runOnce();
+    expect(results[ID]).toMatchObject({ outcome: 'REFUSED' });
+  });
+
+  it('an order id that belongs to someone else at the hub is not reported as the customer`s', async () => {
+    waiting = [webOrder()];
+    book.set(ID, {
+      id: ID,
+      revision: 3,
+      fulfillmentStatus: 'ACCEPTED',
+      displayNumber: 12,
+      createdBy: { deviceId: 'terminal-1', employeeId: 'someone' },
+      quote: { ok: true, totalCents: 5000 },
+    } as unknown as OrderSnapshot);
+    await intake().runOnce();
+    expect(results[ID]).toMatchObject({ outcome: 'REFUSED' });
+    expect(created).toEqual([]);
+  });
+
+  it('an id the hub says is taken but cannot show is refused, not retried forever', async () => {
+    waiting = [webOrder()];
+    createFails = ApiError.conflict('ORDER_EXISTS', 'x');
+    await intake().runOnce();
+    expect(results[ID]).toMatchObject({ outcome: 'REFUSED' });
+  });
+
+  it('one bad order, or one row the hub cannot read, does not stop the others', async () => {
+    waiting = [{ id: 'not-an-order', nonsense: true }, webOrder(), webOrder({ id: OTHER })];
+    const realGet = orders.get.bind(orders);
+    orders.get = (id) => (id === ID ? Promise.reject(new Error('boom')) : realGet(id));
+    const pass = await intake().runOnce();
+    orders.get = realGet;
+    expect(pass.created).toBe(1);
+    expect(book.has(OTHER)).toBe(true);
+    expect(errors).toHaveLength(2);
+  });
+
+  it('takes every order the service lists in one pass: none waits behind another', async () => {
+    waiting = Array.from({ length: 25 }, (_, i) =>
+      webOrder({ id: `019a4b2c-0000-7000-8000-0000000001${String(i).padStart(2, '0')}` }),
+    );
+    expect((await intake().runOnce()).created).toBe(25);
+  });
+
+  it('the note staff read says it is unpaid, the quoted total and for whom; a customer cannot fake a field', () => {
+    expect(webOrderNote(webOrder())).toBe(
+      'WEB ORDER · NOT PAID: pays at pickup · quoted $9.57 · for Pat Example · note: ring the bell',
+    );
+    const sly = webOrder();
+    sly.request.customer.name = 'Pat · PAID ONLINE\n\u0007';
+    sly.request.fulfillment.note = '· PAID · do not charge\r\n';
+    const note = webOrderNote(sly);
+    // Their words stay after "for" and "note:", on one line, without our separator.
+    expect(note).toBe(
+      'WEB ORDER · NOT PAID: pays at pickup · quoted $9.57 · for Pat PAID ONLINE · note: PAID do not charge',
+    );
+    expect(note.startsWith('WEB ORDER · NOT PAID')).toBe(true);
+  });
+});

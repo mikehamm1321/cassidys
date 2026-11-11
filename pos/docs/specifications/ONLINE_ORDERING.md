@@ -1,12 +1,13 @@
 # Online ordering
 
 How a customer's order on the shop's own website reaches the kitchen (M8, ADR-0015). Built so
-far: the ordering service (`apps/cloud-api`) with an in-memory store. Not built yet: the hub's
-side (menu push, heartbeat, order pull), the PostgreSQL store, the storefront, card payment.
+far: the ordering service (`packages/ordering`, run by `apps/cloud-api`) with an in-memory
+store, and the hub's side (`apps/api/src/online`). Not built yet: the POS view of web orders,
+the PostgreSQL store, a runnable service, the storefront, card payment.
 
 ## The parts
 
-- **Ordering service** (`apps/cloud-api`): the only part on the internet. Keeps the published
+- **Ordering service** (`packages/ordering`): the only part on the internet. Keeps the published
   menu, prices carts with `@cassidys/pricing`, holds each order until the hub has answered.
 - **Hub**: always calls out. It pushes the menu and a heartbeat, pulls orders, creates them
   as hub orders and reports the answer. Nothing calls into the shop.
@@ -17,7 +18,7 @@ side (menu push, heartbeat, order pull), the PostgreSQL store, the storefront, c
 | Route | Who | What |
 |---|---|---|
 | `PUT /v1/hub/menu` | hub | published menu, shop name, phone, time zone; an older version is refused (409) |
-| `POST /v1/hub/heartbeat` | hub | `{ accepting, delivery }`; also forgets orders closed more than 24 hours ago |
+| `POST /v1/hub/heartbeat` | hub | `{ accepting, delivery }`; answers the menu version the service holds; also forgets orders closed more than 24 hours ago |
 | `GET /v1/hub/orders` | hub | orders to take (`RECEIVED`) then orders it holds (`CLAIMED`), each oldest first, 50 of each |
 | `POST /v1/hub/orders/:id/claim` | hub | "I am taking this one"; refused when expired or answered |
 | `POST /v1/hub/orders/:id/result` | hub | `ACCEPTED` (hub order id, number, the hub's total) or `REFUSED` (a reason the customer reads) |
@@ -59,6 +60,38 @@ time). Customers present nothing but, for a status, the secret their order answe
 - **Paying:** `AT_PICKUP` for a pickup, `TO_DRIVER` for a delivery. The hub records Cash or
   Credit when the money arrives, as for any order. Online card payment is M8-T05 (Q-57).
 
+## The hub's side (M8-T02)
+
+Switched on by `ONLINE_ORDERING_URL` (https, or http for this PC only) and
+`ONLINE_ORDERING_KEY` together; `ONLINE_ORDERING=paused` keeps in touch but takes nothing;
+`STORE_PHONE` is the number customers are told to call. Every 5 seconds
+(`ONLINE_ORDERING_POLL_MS`) one pass:
+
+1. **Heartbeat:** accepting unless paused or today's business day is closed; delivery is
+   `false` until the hub can check an address against its zone.
+2. **Menu:** sent whenever the service does not hold the current published version (also
+   after the service lost it). A menu that cannot be sent does not hold up the orders.
+3. **Each order the service lists**, each on its own (a row the hub cannot read is skipped):
+   - **Claim, then create.** The hub order has the online order's id (so it exists once),
+     channel `WEB`, pickup, the customer's cart with line ids, and waits as a **draft for a
+     person**, like an AI phone order (Q-41). Its note is written by the hub: "WEB ORDER ·
+     NOT PAID: pays at pickup · quoted $9.57 · for Pat · note: ..."; the customer's own words
+     come only after "for" and "note:", on one line.
+   - **The phone number never goes into the order.** Name and phone are kept beside it in
+     `ai_order_requests` (no integration key), where the customer export, erasure and the
+     retention sweep already look (M10-T08; migration 2026111007).
+   - **Accepted** is reported once a person sent the order: the hub's number and total.
+   - **Refused**, in words for the customer, when: staff cancelled it; the hub cannot make it;
+     the hub could not price it or prices it higher than the customer agreed to (the draft
+     is taken back first); the day is closed; nobody touched the draft for 10 minutes; or 20
+     minutes passed, whatever its state. The draft is always cancelled before the customer
+     is told "no", at the revision the hub read, so a person sending it at that moment wins.
+   - Deadlines run on the hub's clock from when the hub first had the order.
+4. A restart resumes from the service's list of claimed orders; a lost answer is given again.
+
+Not handled yet: the POS does not show web drafts in their own list (they are under
+Drafts), there is no on-screen pause switch, and delivery.
+
 ## What the place it runs must provide (Q-58)
 
 - HTTPS only, with a proxy that does not log the `Authorization` or `x-order-token` headers.
@@ -68,6 +101,6 @@ time). Customers present nothing but, for a status, the secret their order answe
 
 ## Left for the next slices
 
-The hub's intake (it must also check that a delivery address is inside the zone the customer
-picked), the PostgreSQL store (expiry and claim are each one statement there), ordering
+The POS list and alert for web orders with a pause switch, delivery (the hub must check that
+the address is inside the zone the customer picked), the PostgreSQL store (expiry and claim are each one statement there), ordering
 ahead (`scheduledAt`, priced at that time), accounts, messages, card payment.

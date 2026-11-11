@@ -2,7 +2,7 @@
   "name": "@cassidys/app-cloud-api",
   "version": "0.0.1",
   "private": true,
-  "description": "Hosted online ordering service: menu, quotes and orders for the storefront (M8, ADR-0015)",
+  "description": "Hosted online ordering service: the runnable around @cassidys/ordering (M8, ADR-0015)",
   "type": "module",
   "exports": {
     ".": {
@@ -17,13 +17,6 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@cassidys/contracts": "workspace:*",
-    "@cassidys/domain": "workspace:*",
-    "@cassidys/pricing": "workspace:*",
-    "fastify": "^5.12.8",
-    "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@cassidys/testing": "workspace:*"
+    "@cassidys/ordering": "workspace:*"
   }
 }

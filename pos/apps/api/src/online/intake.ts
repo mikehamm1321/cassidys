@@ -1,0 +1,355 @@
+import {
+  OnlineOrderForHubSchema,
+  type CreateOrderRequest,
+  type OnlineOrderForHub,
+  type OnlineOrderResult,
+  type OrderActor,
+  type OrderSnapshot,
+  type PublishedMenu,
+} from '@cassidys/contracts';
+import type { Clock } from '@cassidys/domain';
+import { withLineIds } from '../orders/ai-diff';
+
+/**
+ * M8-T02 (ADR-0015, docs/specifications/ONLINE_ORDERING.md): the hub's side of online
+ * ordering. The hub always calls out: it tells the ordering service it is here, pushes the
+ * published menu, takes each new online order, creates it as a hub order exactly once and
+ * reports the answer. Nothing calls into the shop.
+ *
+ * An online order arrives as a WEB draft that waits for a person, as an AI phone order does
+ * (Q-41): staff look at it and send it to the kitchen, or cancel it. The customer is told
+ * "accepted" only once a person sent it, and is never left without an answer: every order
+ * the hub claimed is answered within `answerWithinMs`.
+ */
+
+/** The ordering service, as the hub uses it. `GONE`: it no longer wants this from the hub. */
+export interface OrderingClient {
+  /** Answers the menu version the service holds (null: none), so a lost menu is sent again. */
+  heartbeat(body: {
+    accepting: boolean;
+    delivery: boolean;
+  }): Promise<{ menuVersionId: string | null }>;
+  pushMenu(menu: {
+    versionId: string;
+    version: number;
+    publishedAt: string;
+    storeName: string;
+    phone: string | null;
+    timeZone: string;
+    document: PublishedMenu['document'];
+  }): Promise<void>;
+  /** Rows as the service sent them: each is checked on its own before it is used. */
+  orders(): Promise<unknown[]>;
+  claim(id: string): Promise<'CLAIMED' | 'GONE'>;
+  result(id: string, result: OnlineOrderResult): Promise<'OK' | 'GONE'>;
+}
+
+/** What the intake needs of the hub's orders. */
+export interface IntakeOrders {
+  get(id: string): Promise<OrderSnapshot | undefined>;
+  create(request: CreateOrderRequest, actor: OrderActor): Promise<OrderSnapshot>;
+  /**
+   * Keeps who ordered (name, phone) beside the order, where the customer export, erasure
+   * and retention already look (M10-T08): never in the order's note or events. Once per
+   * order; saying it again changes nothing.
+   */
+  rememberContact(orderId: string, contact: { name: string; phone: string }): Promise<void>;
+  /**
+   * Cancels the intake's own draft at that revision. Refused (an error with a `code`) when
+   * it is no longer a draft, moved on, or, unless `evenIfTouched`, when a person at the
+   * shop has changed it.
+   */
+  cancelDraft(
+    id: string,
+    expectedRevision: number,
+    actor: OrderActor,
+    reason: string,
+    evenIfTouched: boolean,
+  ): Promise<OrderSnapshot>;
+}
+
+export interface OnlineIntakeOptions {
+  client: OrderingClient;
+  orders: IntakeOrders;
+  latestMenu: () => Promise<PublishedMenu | undefined>;
+  clock: Clock;
+  store: { name: string; phone: string | null; timeZone: string };
+  /** Whether the shop takes online orders right now (a closed day, a manager's pause). */
+  accepting: () => boolean | Promise<boolean>;
+  /** A draft nobody at the shop has touched after this long is handed back. Default 10 min. */
+  confirmWithinMs?: number;
+  /** Every claimed order is answered by then, whatever state its draft is in. Default 20 min. */
+  answerWithinMs?: number;
+  onError?: (error: unknown, orderId: string | null) => void;
+}
+
+export interface IntakePass {
+  reached: boolean;
+  menuPushed: boolean;
+  created: number;
+  accepted: number;
+  refused: number;
+}
+
+/** The hub writes online orders as this "device": never a person, never an integration key. */
+export const ONLINE_ACTOR: OrderActor = {
+  deviceId: 'integration:online-ordering',
+  employeeId: null,
+};
+export const WEB_CANCEL_PREFIX = 'Online ordering: ';
+
+const CALL_US = 'Please call the shop.';
+const REFUSED = {
+  NOT_AVAILABLE: `Something in this order is not available right now. ${CALL_US}`,
+  NOT_TAKEN: `The shop could not take this order. ${CALL_US}`,
+  NOT_CONFIRMED: `The shop did not confirm this order in time. ${CALL_US}`,
+  CANCELLED: `The shop cancelled this order. ${CALL_US}`,
+  DELIVERY: `Online delivery orders are not available yet. ${CALL_US}`,
+  PRICE: 'A price changed while you were ordering. Please check the menu and order again.',
+  CLOSED: `The shop has closed for the day. ${CALL_US}`,
+} as const;
+
+/** Customer-typed text for a note: one line, no control characters, none of our separators. */
+const plain = (text: string, max: number): string =>
+  text
+    // eslint-disable-next-line no-control-regex -- strip control characters typed or pasted by a customer
+    .replace(/[\u0000-\u001f\u007f·]+/g, ' ')
+    .replace(/ +/g, ' ')
+    .trim()
+    .slice(0, max);
+
+const dollars = (cents: number): string =>
+  `$${String(Math.trunc(cents / 100))}.${String(cents % 100).padStart(2, '0')}`;
+
+/**
+ * What staff read on the board and the ticket: that it is a web order, that it is not paid
+ * and how it will be, the total the customer agreed to, and for whom. The phone number is
+ * not here (it never goes on a ticket); it is kept beside the order (`rememberContact`).
+ * The words before the name are ours, so a customer cannot type their way into looking paid.
+ */
+export function webOrderNote(order: OnlineOrderForHub): string {
+  const { customer, payment, fulfillment } = order.request;
+  const pay = payment === 'AT_PICKUP' ? 'NOT PAID: pays at pickup' : 'NOT PAID: pays the driver';
+  const own = plain(fulfillment.note ?? '', 300);
+  return `WEB ORDER · ${pay} · quoted ${dollars(order.quotedTotalCents)} · for ${plain(customer.name, 60)}${own === '' ? '' : ` · note: ${own}`}`;
+}
+
+const statusOf = (error: unknown): number | undefined =>
+  typeof error === 'object' && error !== null && 'statusCode' in error
+    ? Number(error.statusCode)
+    : undefined;
+const codeOf = (error: unknown): string | undefined =>
+  typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : undefined;
+/** The database's refusal of any write on a closed business day. */
+const dayClosed = (error: unknown): boolean =>
+  codeOf(error) === 'PBD01' || codeOf(error) === 'BUSINESS_DAY_CLOSED';
+/** A cancel that lost to a person: they sent it, cancelled it, changed it or are in it. */
+const LOST_TO_STAFF = new Set([
+  'ORDER_REVISION_CONFLICT',
+  'AI_ORDER_SENT',
+  'AI_ORDER_CANCELLED',
+  'AI_ORDER_IN_REVIEW',
+]);
+
+export class OnlineIntake {
+  /** When this process first saw each open order, on the hub's own clock. */
+  private readonly firstSeen = new Map<string, number>();
+
+  constructor(private readonly options: OnlineIntakeOptions) {}
+
+  /** One pass: heartbeat, menu, then every order the service still wants from the hub. */
+  async runOnce(): Promise<IntakePass> {
+    const o = this.options;
+    const pass: IntakePass = {
+      reached: false,
+      menuPushed: false,
+      created: 0,
+      accepted: 0,
+      refused: 0,
+    };
+    let rows: unknown[];
+    try {
+      // Online delivery needs the address checked against the zone: not built yet.
+      const beat = await o.client.heartbeat({ accepting: await o.accepting(), delivery: false });
+      pass.reached = true;
+      try {
+        // Compared with what the service says it has: one that lost its menu gets it again.
+        const menu = await o.latestMenu();
+        if (menu !== undefined && menu.id !== beat.menuVersionId) {
+          await o.client.pushMenu({
+            versionId: menu.id,
+            version: menu.version,
+            publishedAt: menu.publishedAt,
+            storeName: o.store.name,
+            phone: o.store.phone,
+            timeZone: o.store.timeZone,
+            document: menu.document,
+          });
+          pass.menuPushed = true;
+        }
+      } catch (error) {
+        // A menu that could not be pushed must not keep orders already placed from the shop.
+        o.onError?.(error, null);
+      }
+      rows = await o.client.orders();
+    } catch (error) {
+      // The service is away: nothing to do until the next pass.
+      o.onError?.(error, null);
+      return pass;
+    }
+    const seen = new Set<string>();
+    // Every row the service lists (it caps the list itself): none waits behind another.
+    for (const row of rows) {
+      // Each row on its own: one the hub cannot read never hides the others.
+      const parsed = OnlineOrderForHubSchema.safeParse(row);
+      if (!parsed.success) {
+        o.onError?.(new Error('an online order the hub could not read was skipped'), null);
+        continue;
+      }
+      const order = parsed.data;
+      seen.add(order.id);
+      if (!this.firstSeen.has(order.id)) this.firstSeen.set(order.id, o.clock.nowMs());
+      try {
+        await this.advance(order, pass);
+      } catch (error) {
+        o.onError?.(error, order.id);
+      }
+    }
+    // Orders the service no longer lists are finished: forget when they were first seen.
+    for (const id of this.firstSeen.keys()) if (!seen.has(id)) this.firstSeen.delete(id);
+    return pass;
+  }
+
+  private async advance(order: OnlineOrderForHub, pass: IntakePass): Promise<void> {
+    const o = this.options;
+    // Claim first: an order the service already let expire is never created here.
+    if (order.status === 'RECEIVED' && (await o.client.claim(order.id)) === 'GONE') return;
+    const answer = async (result: OnlineOrderResult): Promise<void> => {
+      await o.client.result(order.id, result);
+      if (result.outcome === 'ACCEPTED') pass.accepted += 1;
+      else pass.refused += 1;
+    };
+    const contact = {
+      name: plain(order.request.customer.name, 60),
+      phone: order.request.customer.phone,
+    };
+    // Deadlines run on the hub's clock from when the hub first had the order, never on a
+    // time the service wrote.
+    const waited = o.clock.nowMs() - (this.firstSeen.get(order.id) ?? o.clock.nowMs());
+    const overdue = waited > (o.answerWithinMs ?? 20 * 60_000);
+
+    let hub = await o.orders.get(order.id);
+    // The id is the customer's order id: an order with it that this intake did not write
+    // is not ours to report on.
+    if (hub !== undefined && hub.createdBy.deviceId !== ONLINE_ACTOR.deviceId) {
+      await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN });
+      return;
+    }
+    if (hub === undefined) {
+      if (order.request.fulfillment.type !== 'PICKUP') {
+        await answer({ outcome: 'REFUSED', reason: REFUSED.DELIVERY });
+        return;
+      }
+      try {
+        hub = await o.orders.create(
+          {
+            id: order.id,
+            channel: 'WEB',
+            fulfillment: { type: 'PICKUP', note: webOrderNote(order) },
+            cart: {
+              ...order.request.cart,
+              lines: withLineIds(order.request.cart.lines, new Set()),
+            },
+            isFirstOrder: false,
+          },
+          ONLINE_ACTOR,
+        );
+        pass.created += 1;
+      } catch (error) {
+        if (dayClosed(error)) {
+          await answer({ outcome: 'REFUSED', reason: REFUSED.CLOSED });
+          return;
+        }
+        const status = statusOf(error);
+        // The id is taken by an order this hub cannot show us (another shop's, or one a
+        // crashed pass wrote): read once more; still nothing means it will never be ours.
+        if (codeOf(error) === 'ORDER_EXISTS') {
+          hub = await o.orders.get(order.id);
+          if (hub?.createdBy.deviceId !== ONLINE_ACTOR.deviceId) {
+            await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN });
+            return;
+          }
+        } else if (status !== undefined && status >= 400 && status < 500) {
+          // The hub looked at the order and said no (an item gone): final.
+          await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_AVAILABLE });
+          return;
+        } else {
+          // Anything else may pass (the database was busy): try again, but not forever.
+          if (overdue) {
+            await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN });
+            return;
+          }
+          throw error;
+        }
+      }
+    }
+
+    if (hub.fulfillmentStatus === 'CANCELLED') {
+      await answer({ outcome: 'REFUSED', reason: REFUSED.CANCELLED });
+      return;
+    }
+    if (hub.fulfillmentStatus !== 'DRAFT') {
+      // A person sent it: the kitchen is making it, and the customer pays what the hub priced.
+      await answer({
+        outcome: 'ACCEPTED',
+        hubOrderId: hub.id,
+        displayNumber: hub.displayNumber,
+        totalCents: hub.quote.ok ? hub.quote.totalCents : order.quotedTotalCents,
+      });
+      return;
+    }
+
+    // A draft of ours. Keep who ordered on record (a crash may have come before this).
+    await o.orders.rememberContact(hub.id, contact);
+
+    /** Take the draft back, then tell the customer. A person's decision always wins. */
+    const handBack = async (why: string, reason: string, evenIfTouched: boolean): Promise<void> => {
+      try {
+        await o.orders.cancelDraft(
+          hub.id,
+          hub.revision,
+          ONLINE_ACTOR,
+          `${WEB_CANCEL_PREFIX}${why}`,
+          evenIfTouched,
+        );
+      } catch (error) {
+        // Sent, cancelled or being worked on by a person right now: the next pass sees which.
+        if (LOST_TO_STAFF.has(codeOf(error) ?? '')) return;
+        // The day closed under it: nobody can send it any more, so the customer is told.
+        if (!dayClosed(error)) throw error;
+      }
+      await answer({ outcome: 'REFUSED', reason });
+    };
+
+    const untouched = hub.revision === 1;
+    // The hub keeps a cart it cannot price as a draft for staff (ADR-0012). A customer
+    // should not wait on one.
+    if (!hub.quote.ok && untouched) {
+      await handBack('could not be priced', REFUSED.NOT_AVAILABLE, false);
+      return;
+    }
+    // The customer agreed to a total. If the shop's own price is higher (the menu changed
+    // in between), they are asked to order again rather than told a bigger number later.
+    if (hub.quote.ok && untouched && hub.quote.totalCents > order.quotedTotalCents) {
+      await handBack('price changed since the customer ordered', REFUSED.PRICE, false);
+      return;
+    }
+    // Still waiting for a person. After a while the customer is better off calling. The
+    // draft is cancelled first, so it can never be sent after they were told "no".
+    const draftAge = o.clock.nowMs() - Date.parse(hub.createdAt);
+    if (overdue || draftAge > (o.answerWithinMs ?? 20 * 60_000))
+      await handBack('not confirmed in time', REFUSED.NOT_CONFIRMED, true);
+    else if (draftAge > (o.confirmWithinMs ?? 10 * 60_000))
+      await handBack('not confirmed in time', REFUSED.NOT_CONFIRMED, false);
+  }
+}

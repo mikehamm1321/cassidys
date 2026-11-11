@@ -458,11 +458,17 @@ export class OrderService {
     actor: OrderActor,
     build: (current: OrderSnapshot) => OrderEventBody[],
     ctx: OrderCommandContext = {},
+    /**
+     * `evenIfTouched`: the creator takes its own draft back although a person changed it
+     * (the online intake's last deadline, M8-T02). Still only a draft, still only at the
+     * revision it read: a person sending it at that moment wins.
+     */
+    opts: { evenIfTouched?: boolean } = {},
   ): Promise<OrderSnapshot> {
     const found = await this.get(orderId);
     if (found?.createdBy.deviceId !== actor.deviceId) throw ApiError.notFound('Order');
     return this.once(orderId, ctx, () =>
-      this.integrationChangeNow(orderId, expectedRevision, actor, build, ctx),
+      this.integrationChangeNow(orderId, expectedRevision, actor, build, ctx, opts),
     );
   }
 
@@ -472,6 +478,7 @@ export class OrderService {
     actor: OrderActor,
     build: (current: OrderSnapshot) => OrderEventBody[],
     ctx: OrderCommandContext,
+    opts: { evenIfTouched?: boolean },
   ): Promise<OrderSnapshot> {
     // Status on the same read as the revision: a submit in between is caught here, and
     // the store's optimistic check refuses anything that lands after this read.
@@ -484,7 +491,7 @@ export class OrderService {
         'Staff already have this order; the caller must ask the shop to change it',
       );
     // Once a person has touched the draft, what they checked is not overwritten.
-    const history = await this.deps.store.events(orderId);
+    const history = opts.evenIfTouched === true ? [] : await this.deps.store.events(orderId);
     if (history.some((e) => e.deviceId !== actor.deviceId))
       throw ApiError.conflict(
         'AI_ORDER_IN_REVIEW',

@@ -105,11 +105,40 @@ const BaseEnvSchema = z.object({
   HTTPS_PFX_PASSPHRASE_FILE: z.string().min(1).optional(),
   /** M10-T08 retention sweep (Q-52 default 90): caller-ID log and AI caller name and number. */
   PRIVACY_CALLER_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
+  /**
+   * M8-T02 (ADR-0015): the hosted ordering service this hub calls out to. Both set: the hub
+   * sends its heartbeat and menu there and takes online orders. Unset (the default): no
+   * online ordering. The key is the shared secret of the two (32 characters or more).
+   */
+  ONLINE_ORDERING_URL: z.url().optional(),
+  ONLINE_ORDERING_KEY: z.string().min(32).optional(),
+  /** `paused`: the hub keeps in touch but tells the service the shop takes no online orders. */
+  ONLINE_ORDERING: z.enum(['on', 'paused']).default('on'),
+  ONLINE_ORDERING_POLL_MS: z.coerce.number().int().min(1_000).max(60_000).default(5_000),
+  /** The shop's phone number as customers should see it on the ordering site. */
+  STORE_PHONE: z.string().trim().min(1).max(32).optional(),
   /** Pause between background checkout recovery passes (M6-T03a2b5b). */
   PAYMENT_RECOVERY_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
 });
 
 const EnvSchema = BaseEnvSchema.superRefine((env, ctx) => {
+  // The key travels to this address on every call: only over HTTPS, or to this PC itself.
+  if (
+    env.ONLINE_ORDERING_URL !== undefined &&
+    !/^https:\/\//i.test(env.ONLINE_ORDERING_URL) &&
+    !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(env.ONLINE_ORDERING_URL)
+  )
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ONLINE_ORDERING_URL'],
+      message: 'must be https:// (http:// only for localhost)',
+    });
+  if ((env.ONLINE_ORDERING_URL === undefined) !== (env.ONLINE_ORDERING_KEY === undefined))
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ONLINE_ORDERING_URL'],
+      message: 'set ONLINE_ORDERING_URL and ONLINE_ORDERING_KEY together',
+    });
   if ((env.HTTPS_PFX_FILE === undefined) !== (env.HTTPS_PFX_PASSPHRASE_FILE === undefined))
     ctx.addIssue({
       code: 'custom',

@@ -290,3 +290,18 @@ export class BusinessDayStore {
     throw new BusinessDayError('BUSY');
   }
 }
+
+/**
+ * Whether the business day `at` falls on is already closed for this location: the same
+ * question the database asks before any order or money write (assert_business_day_open).
+ */
+export async function businessDayClosed(db: Db, locationId: string, at: Date): Promise<boolean> {
+  const found = await sql<{ closed: boolean }>`
+    SELECT EXISTS(
+      SELECT 1 FROM business_days b JOIN locations l ON l.id = b.location_id
+      WHERE l.id = ${locationId}
+        AND b.business_date = ((${at}::timestamptz AT TIME ZONE l.timezone) - l.business_day_cutoff::text::interval)::date
+    ) AS closed
+  `.execute(db);
+  return found.rows[0]?.closed === true;
+}
