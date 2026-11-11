@@ -1,30 +1,63 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z, type ZodType } from 'zod';
 import {
-  CartSchema,
+  asCart,
   MenuDocumentSchema,
   MenuIdSchema,
+  OnlineOrderRequestSchema,
+  OnlineOrderResultSchema,
   PricingContextSchema,
+  StorefrontCartSchema,
+  type MenuDocument,
+  type OnlineOrderForHub,
+  type OnlineOrderPlaced,
+  type OnlineOrderResult,
+  type OnlineOrderStatusView,
   type QuoteResult,
+  type StorefrontCart,
 } from '@cassidys/contracts';
-import type { Clock } from '@cassidys/domain';
+import { systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
 import { price } from '@cassidys/pricing';
-import type { OrderingStore, StoredMenu } from './store';
+import type { OrderingStore, StoredMenu, StoredOrder } from './store';
 
 /**
- * The hosted ordering service (ADR-0015, M8-T01/T03). It is the only part of the system on
- * the internet. The hub calls it (menu, heartbeat, and later the order pull); it never calls
- * the hub. Customers read the menu and get totals from `@cassidys/pricing`, the same engine
- * the hub runs, so an online total is the counter total.
+ * The hosted ordering service (ADR-0015, M8). It is the only part of the system on the
+ * internet. The hub calls it (menu, heartbeat, the order hand-off); it never calls the hub.
+ * Customers read the menu, get totals from `@cassidys/pricing` (the engine the hub runs)
+ * and place guest orders that are paid at pickup or to the driver. No card data.
+ *
+ * It must sit behind TLS, and behind a proxy that does not log `Authorization` or
+ * `x-order-token`: the hub key is all it takes to act as the shop.
  */
 export interface OrderingAppOptions {
   store: OrderingStore;
   clock: Clock;
   /** The secret the hub presents (Bearer). At least 32 characters; never logged. */
   hubKey: string;
+  /**
+   * Secret behind the customers' status links. Default: derived from the hub key, which
+   * means changing the hub key ends every open status link; set it to keep them.
+   */
+  statusSecret?: string;
+  ids?: IdGen;
   /** With no heartbeat for this long the shop is treated as unreachable. Default 60 s. */
   hubSilentAfterMs?: number;
+  /** An order the hub has not taken after this long is dead. Default 5 minutes. */
+  takeWithinMs?: number;
+  /** New orders one address may place in a minute (default 6), and quotes (default 60). */
+  ordersPerMinute?: number;
+  quotesPerMinute?: number;
+  /** The most orders that may wait for the shop at once; beyond it customers are asked to call. */
+  maxWaiting?: number;
+  /** Closed orders (answered, expired) are forgotten after this long. Default 24 hours. */
+  keepClosedMs?: number;
+  /**
+   * How to find the customer's address behind a proxy (Fastify `trustProxy`). Off by
+   * default. Set it to the proxy's own address or network ("10.0.0.0/8"), never to `true`
+   * on an open port, or anyone can choose their own address and step around the limits.
+   */
+  trustProxy?: boolean | string;
   logger?: boolean;
 }
 
@@ -36,6 +69,7 @@ class OrderingError extends Error {
     readonly code: string,
     message: string,
     readonly retryable = false,
+    readonly details?: unknown,
   ) {
     super(message);
   }
@@ -53,16 +87,20 @@ const MenuPushSchema = z
   })
   .strict();
 
-const HeartbeatSchema = z.object({ accepting: z.boolean() }).strict();
+const HeartbeatSchema = z
+  .object({ accepting: z.boolean(), delivery: z.boolean().default(false) })
+  .strict();
 
 /** What a customer may say about a quote: the cart and how they want it. Nothing else. */
 const StorefrontQuoteSchema = z
   .object({
-    cart: CartSchema,
-    fulfillmentType: PricingContextSchema.shape.fulfillmentType,
+    cart: StorefrontCartSchema,
+    fulfillmentType: z.enum(['PICKUP', 'DELIVERY']),
     deliveryZoneId: MenuIdSchema.optional(),
   })
   .strict();
+
+const IdParams = z.object({ id: z.uuid() });
 
 const PAUSED_MESSAGE: Record<Exclude<StoreReason, 'OK'>, string> = {
   NO_MENU: 'Online ordering is not set up yet. Please call the shop.',
@@ -71,30 +109,76 @@ const PAUSED_MESSAGE: Record<Exclude<StoreReason, 'OK'>, string> = {
   PAUSED: 'The shop is not taking online orders right now. Please call.',
 };
 
+const STATUS_CODES: Record<number, [string, string]> = {
+  400: ['VALIDATION_FAILED', 'The request is not valid'],
+  404: ['NOT_FOUND', 'Not found'],
+  413: ['BODY_TOO_LARGE', 'The request is too large'],
+  415: ['UNSUPPORTED_MEDIA_TYPE', 'Send JSON'],
+};
+
+/**
+ * What customers may read of the menu: everything needed to show and build an order, and
+ * nothing staff-only. Coupon codes stay with the shop (a customer types the one they have;
+ * the engine checks it), and so do the shop's internal policies and notes.
+ */
+export type StorefrontMenu = Omit<MenuDocument, 'coupons' | 'policies' | 'notes'>;
+export function storefrontMenu(document: MenuDocument): StorefrontMenu {
+  const { coupons: _codes, policies: _policies, notes: _notes, ...shown } = document;
+  return shown;
+}
+
+/** One address for limits: an IPv6 customer is their /64, whatever they put after it. */
+export function addressKey(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const head = ip.split('%')[0] ?? ip;
+  const [left = '', right = ''] = head.split('::');
+  const first = left === '' ? [] : left.split(':');
+  const last = right === '' ? [] : right.split(':');
+  const groups = head.includes('::')
+    ? [...first, ...Array<string>(Math.max(0, 8 - first.length - last.length)).fill('0'), ...last]
+    : first;
+  return groups.slice(0, 4).join(':');
+}
+
 export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   if (options.hubKey.length < 32) throw new Error('The hub key must be at least 32 characters');
   const { store, clock } = options;
+  const ids = options.ids ?? systemIdGen;
   const silentAfter = options.hubSilentAfterMs ?? 60_000;
+  const takeWithin = options.takeWithinMs ?? 5 * 60_000;
+  const maxWaiting = options.maxWaiting ?? 40;
+  const keepClosed = options.keepClosedMs ?? 24 * 60 * 60_000;
   const keyHash = createHash('sha256').update(options.hubKey).digest();
-  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 2 * 1024 * 1024 });
+  const app: FastifyInstance = Fastify({
+    logger: options.logger ?? false,
+    bodyLimit: 2 * 1024 * 1024,
+    trustProxy: options.trustProxy ?? false,
+  });
 
   app.setErrorHandler((error, request, reply) => {
     const known = error instanceof OrderingError;
     const status = known ? error.status : ((error as { statusCode?: number }).statusCode ?? 500);
     if (!known && status >= 500) request.log.error({ err: error }, 'ordering service error');
+    const [code, message] = known
+      ? [error.code, error.message]
+      : (STATUS_CODES[status] ??
+        (status < 500
+          ? ['REQUEST_REFUSED', 'The request was refused']
+          : ['INTERNAL', 'Something went wrong. Please try again.']));
     void reply.status(status).send({
       error: {
-        code: known ? error.code : status === 400 ? 'VALIDATION_FAILED' : 'INTERNAL',
-        message: known
-          ? error.message
-          : status === 400
-            ? 'The request is not valid'
-            : status < 500
-              ? 'Not found'
-              : 'Something went wrong. Please try again.',
+        code,
+        message,
         retryable: known ? error.retryable : status >= 500,
+        ...(known && error.details !== undefined ? { details: error.details } : {}),
         requestId: request.id,
       },
+    });
+  });
+  // The same plain answer for anything that is not a route: nothing of the request echoed.
+  app.setNotFoundHandler((request, reply) => {
+    void reply.status(404).send({
+      error: { code: 'NOT_FOUND', message: 'Not found', retryable: false, requestId: request.id },
     });
   });
 
@@ -114,13 +198,71 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       throw new OrderingError(401, 'UNAUTHENTICATED', 'Not allowed');
   };
 
-  const state = async (): Promise<{ menu: StoredMenu | undefined; reason: StoreReason }> => {
+  const state = async (): Promise<{
+    menu: StoredMenu | undefined;
+    reason: StoreReason;
+    delivery: boolean;
+  }> => {
     const menu = await store.menu();
-    if (menu === undefined) return { menu, reason: 'NO_MENU' };
+    if (menu === undefined) return { menu, reason: 'NO_MENU', delivery: false };
     const beat = await store.heartbeat();
     if (beat === undefined || clock.nowMs() - beat.at.getTime() > silentAfter)
-      return { menu, reason: 'HUB_SILENT' };
-    return { menu, reason: beat.accepting ? 'OK' : 'PAUSED' };
+      return { menu, reason: 'HUB_SILENT', delivery: false };
+    return { menu, reason: beat.accepting ? 'OK' : 'PAUSED', delivery: beat.delivery };
+  };
+  /** The menu, when the shop takes orders now; otherwise the refusal the customer reads. */
+  const open = async (): Promise<{ menu: StoredMenu; delivery: boolean }> => {
+    const { menu, reason, delivery } = await state();
+    if (menu === undefined || reason !== 'OK')
+      throw new OrderingError(
+        503,
+        reason === 'NO_MENU' ? 'MENU_NOT_PUBLISHED' : 'ORDERING_PAUSED',
+        PAUSED_MESSAGE[reason === 'OK' ? 'NO_MENU' : reason],
+        true,
+      );
+    return { menu, delivery };
+  };
+
+  /** Requests per address in the last minute, per kind; swept as it grows. */
+  const windows = new Map<string, number[]>();
+  let sweptAt = 0;
+  const allow = (kind: 'order' | 'quote', ip: string, limit: number): boolean => {
+    const now = clock.nowMs(),
+      since = now - 60_000;
+    if (windows.size > 2_000 && now - sweptAt > 10_000) {
+      sweptAt = now;
+      for (const [k, v] of windows) if (v.every((t) => t <= since)) windows.delete(k);
+    }
+    const key = `${kind}:${addressKey(ip)}`;
+    const times = (windows.get(key) ?? []).filter((t) => t > since);
+    const ok = times.length < limit;
+    windows.set(key, ok ? [...times, now] : times);
+    return ok;
+  };
+  const tooMany = (what: string) =>
+    new OrderingError(
+      429,
+      'TOO_MANY_REQUESTS',
+      `Too many ${what} from here in a minute. Please wait a moment or call the shop.`,
+      true,
+    );
+
+  const quoteFor = (
+    cart: StorefrontCart,
+    menu: StoredMenu,
+    fulfillmentType: 'PICKUP' | 'DELIVERY',
+    deliveryZoneId: string | undefined,
+  ): QuoteResult => {
+    // The channel, the time and the shop are ours to say, never the customer's.
+    const context = PricingContextSchema.parse({
+      locationId: menu.document.locationId,
+      at: clock.nowIso(),
+      channel: 'WEB',
+      fulfillmentType,
+      timeZone: menu.timeZone,
+      ...(deliveryZoneId === undefined ? {} : { deliveryZoneId }),
+    });
+    return price(asCart(cart), menu.document, context);
   };
 
   // ---- The hub's side --------------------------------------------------------------
@@ -136,19 +278,26 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   app.post('/v1/hub/heartbeat', async (request) => {
     requireHub(request);
     const body = parse(HeartbeatSchema, request.body);
-    await store.saveHeartbeat({ at: clock.now(), accepting: body.accepting });
+    await store.saveHeartbeat({
+      at: clock.now(),
+      accepting: body.accepting,
+      delivery: body.delivery,
+    });
+    // The hub's regular call is also the service's clock tick: old customer data goes.
+    await store.purgeClosedBefore(new Date(clock.nowMs() - keepClosed));
     return { receivedAt: clock.nowIso() };
   });
 
   // ---- The customer's side ---------------------------------------------------------
 
   app.get('/v1/store', async () => {
-    const { menu, reason } = await state();
+    const { menu, reason, delivery } = await state();
     return {
       name: menu?.storeName ?? null,
       phone: menu?.phone ?? null,
       accepting: reason === 'OK',
       reason,
+      delivery: reason === 'OK' && delivery,
     };
   });
 
@@ -160,31 +309,177 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       versionId: menu.versionId,
       publishedAt: menu.publishedAt,
       timeZone: menu.timeZone,
-      document: menu.document,
+      document: storefrontMenu(menu.document),
     };
   });
 
   app.post('/v1/quote', async (request): Promise<QuoteResult & { menuVersionId?: string }> => {
+    if (!allow('quote', request.ip, options.quotesPerMinute ?? 60)) throw tooMany('requests');
     const body = parse(StorefrontQuoteSchema, request.body);
-    const { menu, reason } = await state();
-    if (menu === undefined || reason !== 'OK')
+    const { menu } = await open();
+    const result = quoteFor(body.cart, menu, body.fulfillmentType, body.deliveryZoneId);
+    return result.ok ? { ...result, menuVersionId: menu.versionId } : result;
+  });
+
+  // ---- Orders (M8-T04a) --------------------------------------------------------------
+
+  const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+  const statusSecret =
+    options.statusSecret === undefined
+      ? createHmac('sha256', options.hubKey).update('order-status-token').digest()
+      : Buffer.from(options.statusSecret);
+  // Derived, not stored: a repeat of the same press gets the same secret back.
+  const tokenFor = (orderId: string) =>
+    createHmac('sha256', statusSecret).update(orderId).digest('base64url');
+  const cutoff = () => new Date(clock.nowMs() - takeWithin);
+
+  app.post('/v1/orders', async (request, reply): Promise<OnlineOrderPlaced> => {
+    const key = request.headers['idempotency-key'];
+    if (typeof key !== 'string' || key.length < 16 || key.length > 128)
+      throw new OrderingError(400, 'VALIDATION_FAILED', 'An idempotency key is required');
+    const body = parse(OnlineOrderRequestSchema, request.body);
+    const keyHashHex = sha(key),
+      bodyHash = sha(JSON.stringify(body));
+    const answer = (order: StoredOrder): OnlineOrderPlaced => {
+      if (order.bodyHash !== bodyHash)
+        throw new OrderingError(
+          422,
+          'IDEMPOTENCY_KEY_REUSED',
+          'This request key was already used for a different order',
+        );
+      void reply.status(201);
+      return { orderId: order.id, statusToken: tokenFor(order.id), status: order.status };
+    };
+    // A repeat of a stored press is answered as it was, whatever the shop's state is now,
+    // and does not count against the address.
+    const prior = await store.orderByKey(keyHashHex);
+    if (prior !== undefined) return answer(prior);
+    // Refused before any pricing work: an address over its limit costs the service nothing.
+    if (!allow('order', request.ip, options.ordersPerMinute ?? 6)) throw tooMany('orders');
+    const { menu, delivery } = await open();
+    if (body.fulfillment.type === 'DELIVERY' && !delivery)
+      throw new OrderingError(
+        409,
+        'DELIVERY_UNAVAILABLE',
+        'Online delivery orders are not available right now. Order for pickup, or call the shop.',
+      );
+    if (body.cart.lines.length === 0)
+      throw new OrderingError(422, 'CART_EMPTY', 'There is nothing in this order');
+    const quote = quoteFor(body.cart, menu, body.fulfillment.type, body.fulfillment.deliveryZoneId);
+    if (!quote.ok)
+      throw new OrderingError(
+        422,
+        'CART_NOT_PRICEABLE',
+        'This order cannot be placed as it is',
+        false,
+        {
+          errors: quote.errors,
+        },
+      );
+    if (quote.totalCents !== body.expectedTotalCents)
+      throw new OrderingError(
+        409,
+        'PRICE_CHANGED',
+        'The total changed since you last saw it. Please check the new total.',
+        false,
+        { totalCents: quote.totalCents },
+      );
+    // The shop can only look at so many at once; past that a phone call is faster for everyone.
+    if ((await store.waiting(cutoff())) >= maxWaiting)
       throw new OrderingError(
         503,
-        reason === 'NO_MENU' ? 'MENU_NOT_PUBLISHED' : 'ORDERING_PAUSED',
-        PAUSED_MESSAGE[reason === 'OK' ? 'NO_MENU' : reason],
+        'SHOP_BUSY',
+        'The shop has a lot of online orders waiting. Please try again in a few minutes, or call.',
         true,
       );
-    // The channel, the time and the shop are ours to say, never the customer's.
-    const context = PricingContextSchema.parse({
-      locationId: menu.document.locationId,
-      at: clock.nowIso(),
-      channel: 'WEB',
-      fulfillmentType: body.fulfillmentType,
-      timeZone: menu.timeZone,
-      ...(body.deliveryZoneId === undefined ? {} : { deliveryZoneId: body.deliveryZoneId }),
+    // Two copies of one press arriving together: the store keeps one, both get it.
+    const saved = await store.createOrder({
+      id: ids.next(),
+      keyHash: keyHashHex,
+      bodyHash,
+      receivedAt: clock.now(),
+      closedAt: null,
+      status: 'RECEIVED',
+      menuVersionId: menu.versionId,
+      quotedTotalCents: quote.totalCents,
+      request: body,
+      result: null,
     });
-    const result = price(body.cart, menu.document, context);
-    return result.ok ? { ...result, menuVersionId: menu.versionId } : result;
+    return answer(saved.order);
+  });
+
+  app.get('/v1/orders/:id', async (request): Promise<OnlineOrderStatusView> => {
+    const id = parse(IdParams, request.params).id.toLowerCase();
+    const presented = request.headers['x-order-token'];
+    const expected = Buffer.from(tokenFor(id));
+    const given = Buffer.from(typeof presented === 'string' ? presented : '');
+    // The secret is checked first, the same way for an id that exists and one that does not.
+    const mine = given.length === expected.length && timingSafeEqual(given, expected);
+    const order = mine ? await store.order(id, cutoff(), clock.now()) : undefined;
+    if (order === undefined) throw new OrderingError(404, 'ORDER_NOT_FOUND', 'Order not found');
+    const accepted = order.result?.outcome === 'ACCEPTED' ? order.result : null;
+    return {
+      orderId: order.id,
+      status: order.status,
+      fulfillmentType: order.request.fulfillment.type,
+      totalCents: accepted?.totalCents ?? order.quotedTotalCents,
+      displayNumber: accepted?.displayNumber ?? null,
+      refusedReason: order.result?.outcome === 'REFUSED' ? order.result.reason : null,
+    };
+  });
+
+  // The hub's side of an order: list what waits, say "I am taking this one", then answer.
+  // The hub claims BEFORE it creates its own order: an order that expired is never made.
+  app.get('/v1/hub/orders', async (request): Promise<{ orders: OnlineOrderForHub[] }> => {
+    requireHub(request);
+    const { received, claimed } = await store.openOrders(cutoff(), clock.now(), 50);
+    return {
+      orders: [...received, ...claimed].map((o) => ({
+        id: o.id,
+        receivedAt: o.receivedAt.toISOString(),
+        status: o.status === 'CLAIMED' ? 'CLAIMED' : 'RECEIVED',
+        menuVersionId: o.menuVersionId,
+        quotedTotalCents: o.quotedTotalCents,
+        request: o.request,
+      })),
+    };
+  });
+
+  const found = (order: StoredOrder | undefined): StoredOrder => {
+    if (order === undefined) throw new OrderingError(404, 'ORDER_NOT_FOUND', 'Order not found');
+    return order;
+  };
+  const sameResult = (a: OnlineOrderResult | null, b: OnlineOrderResult): boolean =>
+    a !== null &&
+    (a.outcome === 'ACCEPTED' && b.outcome === 'ACCEPTED'
+      ? a.hubOrderId === b.hubOrderId &&
+        a.displayNumber === b.displayNumber &&
+        a.totalCents === b.totalCents
+      : a.outcome === 'REFUSED' && b.outcome === 'REFUSED' && a.reason === b.reason);
+
+  app.post('/v1/hub/orders/:id/claim', async (request) => {
+    requireHub(request);
+    const id = parse(IdParams, request.params).id.toLowerCase();
+    const order = found(await store.claimOrder(id, cutoff(), clock.now()));
+    if (order.status === 'EXPIRED')
+      throw new OrderingError(409, 'ORDER_EXPIRED', 'This order was not taken in time');
+    if (order.status !== 'CLAIMED')
+      throw new OrderingError(409, 'ORDER_SETTLED', 'This order was already answered');
+    return { id: order.id, status: order.status };
+  });
+
+  app.post('/v1/hub/orders/:id/result', async (request) => {
+    requireHub(request);
+    const id = parse(IdParams, request.params).id.toLowerCase();
+    const body = parse(OnlineOrderResultSchema, request.body);
+    const before = found(await store.order(id, cutoff(), clock.now()));
+    if (before.status === 'RECEIVED' || before.status === 'EXPIRED')
+      throw new OrderingError(409, 'ORDER_NOT_CLAIMED', 'Claim the order before answering it');
+    const order = found(await store.settleOrder(before.id, body, clock.now()));
+    // The same answer again is fine (a lost reply); a different one never replaces it.
+    if (!sameResult(order.result, body))
+      throw new OrderingError(409, 'ORDER_SETTLED', 'This order was already answered');
+    return { id: order.id, status: order.status };
   });
 
   return app;

@@ -20,6 +20,7 @@ export * from './ledger';
 export * from './cash';
 export * from './tender';
 export * from './register';
+export * from './online-order';
 export * from './daily-close';
 export * from './tender-correction';
 export * from './tender-refund';

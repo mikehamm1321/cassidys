@@ -1,0 +1,227 @@
+[
+  {
+    "label": "G1 a reused key with another body is merged",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "      if (order.bodyHash !== bodyHash)\n",
+    "to": "      if (false)\n",
+    "test": "test/online-orders.test.ts",
+    "pattern": "same press again"
+  },
+  {
+    "label": "G2 a changed price is accepted silently",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "if (quote.totalCents !== body.expectedTotalCents)",
+    "to": "if (false)",
+    "test": "test/online-orders.test.ts",
+    "pattern": "not a whole, honest order"
+  },
+  {
+    "label": "G3 an order is taken while the shop is silent",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "    if (menu === undefined || reason !== 'OK')\n      throw new OrderingError(\n        503,",
+    "to": "    if (menu === undefined)\n      throw new OrderingError(\n        503,",
+    "test": "test/online-orders.test.ts",
+    "pattern": "paused or silent"
+  },
+  {
+    "label": "G4 an empty order is taken",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "if (body.cart.lines.length === 0)",
+    "to": "if (false)",
+    "test": "test/online-orders.test.ts",
+    "pattern": "not a whole, honest order"
+  },
+  {
+    "label": "G5 any token reads any order",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "const mine = given.length === expected.length && timingSafeEqual(given, expected);",
+    "to": "const mine = true;",
+    "test": "test/online-orders.test.ts",
+    "pattern": "own secret"
+  },
+  {
+    "label": "G6 the status token is the same for every order",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "createHmac('sha256', statusSecret).update(orderId).digest('base64url');",
+    "to": "createHmac('sha256', statusSecret).update('x').digest('base64url');",
+    "test": "test/online-orders.test.ts",
+    "pattern": "own secret"
+  },
+  {
+    "label": "G7 anyone lists the orders",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "  app.get('/v1/hub/orders', async (request): Promise<{ orders: OnlineOrderForHub[] }> => {\n    requireHub(request);",
+    "to": "  app.get('/v1/hub/orders', async (request): Promise<{ orders: OnlineOrderForHub[] }> => {\n    void request;",
+    "test": "test/online-orders.test.ts",
+    "pattern": "only the hub"
+  },
+  {
+    "label": "G8 an answer without a claim is taken",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "if (before.status === 'RECEIVED' || before.status === 'EXPIRED')",
+    "to": "if (false)",
+    "test": "test/online-orders.test.ts",
+    "pattern": "claims, creates and accepts"
+  },
+  {
+    "label": "G9 a different answer replaces the first",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "if (!sameResult(order.result, body))",
+    "to": "if (false)",
+    "test": "test/online-orders.test.ts",
+    "pattern": "claims, creates and accepts"
+  },
+  {
+    "label": "G10 an expired order is still claimed",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "    if (order.status === 'EXPIRED')\n      throw new OrderingError(409, 'ORDER_EXPIRED', 'This order was not taken in time');\n",
+    "to": "",
+    "test": "test/online-orders.test.ts",
+    "pattern": "five minutes"
+  },
+  {
+    "label": "G11 orders never expire",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "const cutoff = () => new Date(clock.nowMs() - takeWithin);",
+    "to": "const cutoff = () => new Date(0);",
+    "test": "test/online-orders.test.ts",
+    "pattern": "five minutes"
+  },
+  {
+    "label": "G12 a claimed order expires too",
+    "dir": "apps/cloud-api",
+    "file": "src/store.ts",
+    "from": "if (o.status === 'RECEIVED' && o.receivedAt.getTime() <= cutoff.getTime())",
+    "to": "if (o.closedAt === null && o.receivedAt.getTime() <= cutoff.getTime())",
+    "test": "test/online-orders.test.ts",
+    "pattern": "five minutes"
+  },
+  {
+    "label": "G13 no limit per address",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "const ok = times.length < limit;",
+    "to": "const ok = true;",
+    "test": "test/online-orders.test.ts",
+    "pattern": "flood"
+  },
+  {
+    "label": "G14 a settled order can be claimed again as open",
+    "dir": "apps/cloud-api",
+    "file": "src/store.ts",
+    "from": "if (o?.status === 'RECEIVED') orders.set(id, { ...o, status: 'CLAIMED' });",
+    "to": "if (o !== undefined) orders.set(id, { ...o, status: 'CLAIMED' });",
+    "test": "test/online-orders.test.ts",
+    "pattern": "claims, creates and accepts"
+  },
+  {
+    "label": "G15 the shop's total is not shown",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "totalCents: accepted?.totalCents ?? order.quotedTotalCents,",
+    "to": "totalCents: order.quotedTotalCents,",
+    "test": "test/online-orders.test.ts",
+    "pattern": "claims, creates and accepts"
+  },
+  {
+    "label": "G16 a customer's staff discount is quietly dropped, not refused",
+    "dir": "apps/cloud-api",
+    "file": "../../packages/contracts/src/online-order.ts",
+    "from": "    declinedComplimentary: z.array(MenuIdSchema).max(20).default([]),\n  })\n  .strict();",
+    "to": "    declinedComplimentary: z.array(MenuIdSchema).max(20).default([]),\n  });",
+    "test": "test/online-orders.test.ts",
+    "pattern": "cannot discount their own order"
+  },
+  {
+    "label": "G17 orders the hub holds come first and crowd out new ones",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "orders: [...received, ...claimed].map(",
+    "to": "orders: [...claimed, ...received].slice(0, 50).map(",
+    "test": "test/online-orders.test.ts",
+    "pattern": "never hide new ones"
+  },
+  {
+    "label": "G18 no cap on waiting orders",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": ">= maxWaiting)",
+    "to": ">= maxWaiting * 100)",
+    "test": "test/online-orders.test.ts",
+    "pattern": "too many orders already wait"
+  },
+  {
+    "label": "G19 customer data is never forgotten",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "    await store.purgeClosedBefore(new Date(clock.nowMs() - keepClosed));\n",
+    "to": "",
+    "test": "test/online-orders.test.ts",
+    "pattern": "forgets a customer"
+  },
+  {
+    "label": "G20 open orders are forgotten too",
+    "dir": "apps/cloud-api",
+    "file": "src/store.ts",
+    "from": "if (o.closedAt !== null && o.closedAt.getTime() <= before.getTime()) {",
+    "to": "if ((o.closedAt ?? o.receivedAt).getTime() <= before.getTime()) {",
+    "test": "test/online-orders.test.ts",
+    "pattern": "forgets a customer"
+  },
+  {
+    "label": "G21 a delivery is taken though the hub cannot take it",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "if (body.fulfillment.type === 'DELIVERY' && !delivery)",
+    "to": "if (false)",
+    "test": "test/online-orders.test.ts",
+    "pattern": "carries its address"
+  },
+  {
+    "label": "G22 coupon codes are served to customers",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "const { coupons: _codes, policies: _policies, notes: _notes, ...shown } = document;",
+    "to": "const { policies: _policies, notes: _notes, ...shown } = document;",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "with a menu and a fresh heartbeat"
+  },
+  {
+    "label": "G23 an IPv6 customer rotates addresses past the limit",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "  return groups.slice(0, 4).join(':');",
+    "to": "  return ip;",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "quotes are limited"
+  },
+  {
+    "label": "G24 a repeat uses up the address's orders",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "    const prior = await store.orderByKey(keyHashHex);\n    if (prior !== undefined) return answer(prior);\n",
+    "to": "",
+    "test": "test/online-orders.test.ts",
+    "pattern": "does not use up"
+  },
+  {
+    "label": "G25 an unknown route echoes the request",
+    "dir": "apps/cloud-api",
+    "file": "src/app.ts",
+    "from": "  app.setNotFoundHandler((request, reply) => {\n    void reply.status(404).send({\n      error: { code: 'NOT_FOUND', message: 'Not found', retryable: false, requestId: request.id },\n    });\n  });\n",
+    "to": "",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "echoing nothing"
+  }
+]

@@ -1,4 +1,9 @@
-import type { MenuDocument } from '@cassidys/contracts';
+import type {
+  MenuDocument,
+  OnlineOrderRequest,
+  OnlineOrderResult,
+  OnlineOrderStatus,
+} from '@cassidys/contracts';
 
 /** The menu the hub last published, with what the storefront needs to show and price it. */
 export interface StoredMenu {
@@ -17,12 +22,31 @@ export interface StoredMenu {
 export interface StoredHeartbeat {
   at: Date;
   accepting: boolean;
+  /** The hub can take online delivery orders (it checks the address itself). */
+  delivery: boolean;
+}
+
+/** One online order as the service keeps it. The customer data is the least one order needs. */
+export interface StoredOrder {
+  id: string;
+  /** sha256 of the customer's idempotency key, and of the request it came with. */
+  keyHash: string;
+  bodyHash: string;
+  receivedAt: Date;
+  /** When it stopped being open (answered or expired): what retention counts from. */
+  closedAt: Date | null;
+  status: OnlineOrderStatus;
+  menuVersionId: string;
+  quotedTotalCents: number;
+  request: OnlineOrderRequest;
+  result: OnlineOrderResult | null;
 }
 
 /**
  * What the ordering service keeps (ADR-0015). Small on purpose: everything here can be
- * rebuilt from the hub. A PostgreSQL store replaces the in-memory one when the service is
- * hosted (M8-T01, Q-58).
+ * rebuilt from the hub, or is short-lived. A PostgreSQL store replaces the in-memory one
+ * when the service is hosted (M8-T01b, Q-58); each method below is one statement there,
+ * which is why expiry and claiming are single calls with their cutoff.
  */
 export interface OrderingStore {
   menu(): Promise<StoredMenu | undefined>;
@@ -30,11 +54,46 @@ export interface OrderingStore {
   saveMenu(menu: StoredMenu): Promise<boolean>;
   heartbeat(): Promise<StoredHeartbeat | undefined>;
   saveHeartbeat(beat: StoredHeartbeat): Promise<void>;
+
+  /** Stores a new order, or answers the one already stored under this key (`created` false). */
+  createOrder(order: StoredOrder): Promise<{ order: StoredOrder; created: boolean }>;
+  /** The order as it is at `now`: a RECEIVED order past `cutoff` is EXPIRED first. */
+  order(id: string, cutoff: Date, now: Date): Promise<StoredOrder | undefined>;
+  orderByKey(keyHash: string): Promise<StoredOrder | undefined>;
+  /** How many orders wait for the shop (RECEIVED and not past `cutoff`). */
+  waiting(cutoff: Date): Promise<number>;
+  /**
+   * What the hub still has to do, each oldest first and capped on its own, so orders the
+   * hub holds can never crowd out new ones: `received` to take, `claimed` to answer.
+   */
+  openOrders(
+    cutoff: Date,
+    now: Date,
+    limit: number,
+  ): Promise<{ received: StoredOrder[]; claimed: StoredOrder[] }>;
+  /**
+   * RECEIVED and received after `cutoff` becomes CLAIMED, in one step; a RECEIVED order at
+   * or past `cutoff` becomes EXPIRED instead. Answers the order as it then is.
+   */
+  claimOrder(id: string, cutoff: Date, now: Date): Promise<StoredOrder | undefined>;
+  /** Records the hub's answer on a CLAIMED order; answers the order as it then is. */
+  settleOrder(id: string, result: OnlineOrderResult, now: Date): Promise<StoredOrder | undefined>;
+  /** Forgets orders closed at or before `before` (customer data is not kept). Returns how many. */
+  purgeClosedBefore(before: Date): Promise<number>;
 }
 
 export function memoryOrderingStore(): OrderingStore {
   let menu: StoredMenu | undefined;
   let beat: StoredHeartbeat | undefined;
+  const orders = new Map<string, StoredOrder>();
+  const byKey = new Map<string, string>();
+  const expire = (cutoff: Date, now: Date): void => {
+    for (const [id, o] of orders)
+      if (o.status === 'RECEIVED' && o.receivedAt.getTime() <= cutoff.getTime())
+        orders.set(id, { ...o, status: 'EXPIRED', closedAt: now });
+  };
+  const oldestFirst = (a: StoredOrder, b: StoredOrder) =>
+    a.receivedAt.getTime() - b.receivedAt.getTime();
   return {
     menu: () => Promise.resolve(menu),
     saveMenu: (next) => {
@@ -47,6 +106,55 @@ export function memoryOrderingStore(): OrderingStore {
       // A late, older heartbeat never overwrites a newer one.
       if (beat === undefined || next.at.getTime() >= beat.at.getTime()) beat = next;
       return Promise.resolve();
+    },
+    createOrder: (order) => {
+      const existing = orders.get(byKey.get(order.keyHash) ?? '');
+      if (existing !== undefined) return Promise.resolve({ order: existing, created: false });
+      orders.set(order.id, order);
+      byKey.set(order.keyHash, order.id);
+      return Promise.resolve({ order, created: true });
+    },
+    order: (id, cutoff, now) => {
+      expire(cutoff, now);
+      return Promise.resolve(orders.get(id));
+    },
+    orderByKey: (keyHash) => Promise.resolve(orders.get(byKey.get(keyHash) ?? '')),
+    waiting: (cutoff) =>
+      Promise.resolve(
+        [...orders.values()].filter(
+          (o) => o.status === 'RECEIVED' && o.receivedAt.getTime() > cutoff.getTime(),
+        ).length,
+      ),
+    openOrders: (cutoff, now, limit) => {
+      expire(cutoff, now);
+      const of = (status: StoredOrder['status']) =>
+        [...orders.values()]
+          .filter((o) => o.status === status)
+          .sort(oldestFirst)
+          .slice(0, limit);
+      return Promise.resolve({ received: of('RECEIVED'), claimed: of('CLAIMED') });
+    },
+    claimOrder: (id, cutoff, now) => {
+      expire(cutoff, now);
+      const o = orders.get(id);
+      if (o?.status === 'RECEIVED') orders.set(id, { ...o, status: 'CLAIMED' });
+      return Promise.resolve(orders.get(id));
+    },
+    settleOrder: (id, result, now) => {
+      const o = orders.get(id);
+      if (o?.status === 'CLAIMED')
+        orders.set(id, { ...o, status: result.outcome, result, closedAt: now });
+      return Promise.resolve(orders.get(id));
+    },
+    purgeClosedBefore: (before) => {
+      let gone = 0;
+      for (const [id, o] of orders)
+        if (o.closedAt !== null && o.closedAt.getTime() <= before.getTime()) {
+          orders.delete(id);
+          byKey.delete(o.keyHash);
+          gone += 1;
+        }
+      return Promise.resolve(gone);
     },
   };
 }

@@ -249,7 +249,7 @@
 - [~] M8-T01 — (T01a built 2026-11-10: the ordering service takes the hub's menu and heartbeat, in-memory store, ADR-0015. Left: T01b PostgreSQL store and its migrations, T01c the hub's menu push in services/sync; hosting waits for Q-58) Cloud API + DB baseline (infra/cloud), menu publish from hub → cloud (back on the path to go-live 2026-11-10, Q-56; hosting needs Q-58)
 - [ ] M8-T02 — Hub ↔ cloud sync service (outbox up, online orders down), heartbeat, auto-pause online ordering on hub silence
 - [~] M8-T03 — (T03a built 2026-11-10: `GET /v1/store`, `GET /v1/menu`, `POST /v1/quote` on the ordering service, priced by the hub's engine as a WEB order. Left: T03b the storefront app in apps/ordering: menu, builder, cart) Storefront (mobile-first): menu, pizza builder (shared components), cart, quote via engine (first M8 task: buildable on this PC)
-- [ ] M8-T04 — Guest checkout first (pay at pickup / pay the driver works without T05); customer accounts, saved addresses, order history and reorder after
+- [~] M8-T04 — (T04a built 2026-11-10: guest orders on the ordering service, the hub hand-off routes, limits and 24-hour forgetting; docs/specifications/ONLINE_ORDERING.md. Left: the hub intake, the storefront checkout, accounts) Guest checkout first (pay at pickup / pay the driver works without T05); customer accounts, saved addresses, order history and reorder after
 - [!] M8-T05 — Online card payment through Echelon's gateway on its hosted page or fields, behind PaymentProvider; exactly-once confirmation (waits for Q-57, Echelon's documents and test account)
 - [ ] M8-T06 — Pickup/delivery selection, zone check, scheduled orders, store hours
 - [ ] M8-T07 — Order status page + SMS/email confirmations (opt-in rules)
@@ -311,6 +311,13 @@
 - [-] M12-T06 — Commercial readiness assessment (licensing, support, onboarding) (not planned: one shop, scope review 2026-11-10)
 
 ## Session log
+
+### 2026-11-10 late (2) — M8-T04a guest orders on the ordering service
+
+- **Built:** `POST /v1/orders` (guest, pay at pickup or to the driver, one key per press, the customer's expected total checked against the service's own price), `GET /v1/orders/:id` (status with the order's own secret), and the hub's hand-off: list, claim, answer. An order not claimed in five minutes is dead for good. Contract in packages/contracts/src/online-order.ts; rules in docs/specifications/ONLINE_ORDERING.md.
+- **Independent review (strong model, read-only): two blockers, both confirmed and fixed test-first.** (1) A customer could send the staff-only manual discount and get any price down to $0: the storefront now has its own bounded cart without staff fields (refused, not ignored). (2) Orders the hub held but never answered could fill its 50-row list and hide new orders until they expired: orders to take and orders held are now listed and capped separately. Also fixed from it: limits now count an IPv6 /64 as one address, are checked before pricing, and cover quotes; a cap on orders waiting for the shop; customer data forgotten 24 hours after an order closes; expiry and claim are one store call (so the PostgreSQL store cannot claim an expired order); answers compared field by field; `scheduledAt` removed until ordering ahead is built; the menu served without coupon codes and policies; plain errors for unknown routes, wrong media type and oversized bodies; the status secret checked before the order is looked up; delivery orders only while the hub says it takes them.
+- **Verified:** ordering service 28 tests; 25 of 25 planted bugs caught (two survived first and were closed with stricter assertions).
+- **Next:** the hub intake in apps/api (heartbeat, menu push, claim, create as a WEB order waiting for staff like AI orders, answer when staff send or cancel it), then a PostgreSQL store, then the storefront.
 
 ### 2026-11-10 late — Fable back as lead: blueprint review (Q-60), M6-T06c2 refund workflow
 

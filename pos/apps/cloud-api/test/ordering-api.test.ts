@@ -37,6 +37,7 @@ describe('the ordering service: menu, store state and quotes (M8-T01, M8-T03)', 
       phone: string | null;
       accepting: boolean;
       reason: string;
+      delivery: boolean;
     }>();
   const item = document.items.find((i) => i.variants.length > 0 && i.modifierGroupIds.length === 0);
   const cart = () => ({
@@ -71,6 +72,7 @@ describe('the ordering service: menu, store state and quotes (M8-T01, M8-T03)', 
       phone: null,
       accepting: false,
       reason: 'NO_MENU',
+      delivery: false,
     });
     expect((await app.inject({ method: 'GET', url: '/v1/menu' })).statusCode).toBe(503);
     expect((await quote()).statusCode).toBe(503);
@@ -101,12 +103,85 @@ describe('the ordering service: menu, store state and quotes (M8-T01, M8-T03)', 
       phone: '555-0100',
       accepting: true,
       reason: 'OK',
+      delivery: false,
     });
+    // The hub says when it can also take online deliveries.
+    await beat({ accepting: true, delivery: true });
+    expect((await storeState()).delivery).toBe(true);
     const menu = await app.inject({ method: 'GET', url: '/v1/menu' });
     expect(menu.statusCode).toBe(200);
-    const body = menu.json<{ versionId: string; document: MenuDocument }>();
+    const body = menu.json<{ versionId: string; document: Record<string, unknown> }>();
     expect(body.versionId).toBe(VERSION);
-    expect(body.document.items.length).toBe(document.items.length);
+    expect((body.document['items'] as unknown[]).length).toBe(document.items.length);
+    // Customers get what they need to order, never the shop's coupon codes or policies.
+    expect(document.coupons.length).toBeGreaterThan(0);
+    expect(Object.keys(body.document)).not.toContain('coupons');
+    expect(Object.keys(body.document)).not.toContain('policies');
+    expect(JSON.stringify(body.document)).not.toContain(document.coupons[0]?.code ?? '~');
+  });
+
+  it('a customer cannot give themselves a staff discount, or send an oversized cart', async () => {
+    await pushMenu();
+    await beat();
+    const discounted = await quote({
+      cart: { ...cart(), manualDiscount: { kind: 'PERCENT', bps: 10_000, reason: 'x' } },
+      fulfillmentType: 'PICKUP',
+    });
+    expect(discounted.statusCode).toBe(400);
+    const line = cart().lines[0];
+    const huge = await quote({
+      cart: { ...cart(), lines: Array.from({ length: 41 }, () => line) },
+      fulfillmentType: 'PICKUP',
+    });
+    expect(huge.statusCode).toBe(400);
+    expect(
+      (
+        await quote({
+          cart: { ...cart(), lines: [{ ...line, quantity: 21 }] },
+          fulfillmentType: 'PICKUP',
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
+
+  it('answers plainly to what is not a request it knows, echoing nothing', async () => {
+    const lost = await app.inject({ method: 'GET', url: '/v1/<script>alert(1)</script>' });
+    expect(lost.statusCode).toBe(404);
+    expect(lost.body).not.toContain('script');
+    expect(lost.json<{ error: { code: string } }>().error.code).toBe('NOT_FOUND');
+    const text = await app.inject({
+      method: 'POST',
+      url: '/v1/quote',
+      headers: { 'content-type': 'application/xml' },
+      payload: '<order/>',
+    });
+    expect(text.statusCode).toBe(415);
+    expect(text.json<{ error: { code: string } }>().error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+    const big = await app.inject({
+      method: 'POST',
+      url: '/v1/quote',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ pad: 'x'.repeat(2 * 1024 * 1024 + 10) }),
+    });
+    expect(big.statusCode).toBe(413);
+    expect(big.json<{ error: { code: string } }>().error.code).toBe('BODY_TOO_LARGE');
+  });
+
+  it('quotes are limited per address too', async () => {
+    await pushMenu();
+    await beat();
+    const from = (ip: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/quote',
+        remoteAddress: ip,
+        payload: { cart: cart(), fulfillmentType: 'PICKUP' },
+      });
+    for (let i = 0; i < 60; i++)
+      expect((await from('2001:db8:1:2::' + String(i))).statusCode).toBe(200);
+    // The sixty-first from the same IPv6 network waits, whatever the last half of the address.
+    expect((await from('2001:db8:1:2:ffff::1')).statusCode).toBe(429);
+    expect((await from('2001:db8:1:3::1')).statusCode).toBe(200);
   });
 
   it('pauses by itself when the hub goes silent for a minute, and resumes on the next heartbeat', async () => {
