@@ -1,4 +1,184 @@
-/** Seam (wave 10): the operations report on the Reports view. Its worker fills this file. */
-export function OperationsSection(_props: { from: string; to: string }) {
-  return null;
+import { useQuery } from '@tanstack/react-query';
+import type { OperationsReport, OperationsTender } from '@cassidys/contracts';
+import { getOperationsReport } from '../../api/report-operations';
+import { describeError } from '../../state/useMenuEditor';
+import { Panel, RankBars, Stat, dollarsText, percentText } from './charts';
+
+const TENDER_NAMES: Record<OperationsTender, string> = {
+  CASH: 'Cash',
+  CREDIT: 'Credit',
+  ONLINE: 'Online',
+  CARD_READER: 'Card reader',
+};
+
+/** Wave 10: who sold what, and where money went back out, by employee. Managers only. */
+export function OperationsSection({ from, to }: { from: string; to: string }) {
+  const ops = useQuery({
+    queryKey: ['operations-report', from, to],
+    queryFn: () => getOperationsReport(from, to),
+    retry: false,
+  });
+  if (ops.isPending) return <p className="loading">Loading sales by employee…</p>;
+  if (ops.error !== null)
+    return (
+      <div className="banner banner-error" role="alert">
+        Could not load sales by employee: {describeError(ops.error)}
+      </div>
+    );
+  return isEmpty(ops.data) ? null : <OperationsBody r={ops.data} />;
+}
+
+/** Nothing to show: no order sent and no payment, undo or refund recorded on these dates. */
+function isEmpty(r: OperationsReport): boolean {
+  return (
+    r.cancellations.sentOrders === 0 &&
+    r.tenders.rows.every((t) => t.count === 0 && t.cents === 0) &&
+    r.undone.count === 0 &&
+    r.refunds.count === 0
+  );
+}
+
+const count = (n: number) => (n === 0 ? '—' : String(n));
+const money = (n: number, cents: number) => (n === 0 ? '—' : dollarsText(cents));
+
+function OperationsBody({ r }: { r: OperationsReport }) {
+  const t = r.employeeTotals;
+  return (
+    <>
+      <dl className="reports-totals" aria-label="Money that went back out">
+        <Stat
+          label="Cancelled orders"
+          value={String(r.cancellations.count)}
+          foot={`${percentText(r.cancellations.shareBps)} of sent orders`}
+        />
+        <Stat
+          label="Refunds"
+          value={dollarsText(r.refunds.cents)}
+          foot={`${String(r.refunds.count)} recorded`}
+        />
+        <Stat
+          label="Payments undone"
+          value={String(r.undone.count)}
+          foot={dollarsText(r.undone.cents)}
+        />
+        <Stat
+          label="Discounts"
+          value={dollarsText(r.discounts.totalCents)}
+          foot={`${percentText(r.discounts.shareBps)} of gross`}
+        />
+      </dl>
+
+      <Panel
+        id="reports-ops-employees"
+        title="Sales by employee"
+        note="Orders each person sent, and the cancellations, undone payments, refunds and No sale presses they made. Website and phone assistant orders have their own row."
+      >
+        <div className="table-scroll">
+          <table className="grid-table reports-table">
+            <thead>
+              <tr>
+                <th scope="col">Employee</th>
+                <th scope="col" className="num">
+                  Orders
+                </th>
+                <th scope="col" className="num">
+                  Net sales
+                </th>
+                <th scope="col" className="num">
+                  Average ticket
+                </th>
+                <th scope="col" className="num">
+                  Discounts
+                </th>
+                <th scope="col" className="num">
+                  Cancelled
+                </th>
+                <th scope="col" className="num">
+                  Undone payments
+                </th>
+                <th scope="col" className="num">
+                  Refunds
+                </th>
+                <th scope="col" className="num">
+                  No Sale
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.employees.map((e) => (
+                <tr key={`${e.kind}-${e.id}`}>
+                  <td>
+                    {e.kind === 'EMPLOYEE' ? e.name : <span className="muted">{e.name}</span>}
+                  </td>
+                  <td className="num">{e.orders}</td>
+                  <td className="num">{dollarsText(e.netCents)}</td>
+                  <td className="num">{e.orders === 0 ? '—' : dollarsText(e.averageCents)}</td>
+                  <td className="num">{money(e.discountCount, e.discountCents)}</td>
+                  <td className="num">{money(e.cancelledCount, e.cancelledCents)}</td>
+                  <td className="num">{money(e.undoneCount, e.undoneCents)}</td>
+                  <td className="num">{money(e.refundCount, e.refundCents)}</td>
+                  <td className="num">{count(e.noSaleCount)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Total</th>
+                <td className="num">{t.orders}</td>
+                <td className="num">{dollarsText(t.netCents)}</td>
+                <td className="num">{t.orders === 0 ? '—' : dollarsText(t.averageCents)}</td>
+                <td className="num">{money(t.discountCount, t.discountCents)}</td>
+                <td className="num">{money(t.cancelledCount, t.cancelledCents)}</td>
+                <td className="num">{money(t.undoneCount, t.undoneCents)}</td>
+                <td className="num">{money(t.refundCount, t.refundCents)}</td>
+                <td className="num">{count(t.noSaleCount)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </Panel>
+
+      <div className="rc-pair">
+        <Panel
+          id="reports-ops-cancel"
+          title="Why orders were cancelled"
+          note="Orders cancelled after they were sent, by the reason chosen. A typed reason counts as Other."
+        >
+          {r.cancellations.count === 0 ? (
+            <p className="muted">No orders cancelled.</p>
+          ) : (
+            <RankBars
+              label="Cancelled orders by reason"
+              rows={r.cancellations.byReason.map((c) => ({
+                key: c.label,
+                label: c.label,
+                value: c.count,
+                text: String(c.count),
+                detail: dollarsText(c.cents),
+              }))}
+            />
+          )}
+        </Panel>
+        <Panel
+          id="reports-ops-tenders"
+          title="How customers paid"
+          note="Payments recorded on these days, after undone payments and refunds. Tips are not included."
+        >
+          <RankBars
+            label="Payments by tender"
+            rows={r.tenders.rows.map((p) => ({
+              key: p.tender,
+              label: TENDER_NAMES[p.tender],
+              value: Math.max(0, p.cents),
+              text: dollarsText(p.cents),
+              detail: percentText(p.shareBps),
+            }))}
+          />
+          {r.tenders.tipCents !== 0 && (
+            <p className="muted">Tips: {dollarsText(r.tenders.tipCents)}</p>
+          )}
+        </Panel>
+      </div>
+    </>
+  );
 }

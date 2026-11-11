@@ -523,3 +523,50 @@
 .shell .topbar .source {
   font-size: 0.8125rem;
 }
+
+/* The chosen quick range stays maroon under the pointer. */
+.reports-range > .btn.btn-selected:hover:not(:disabled) {
+  background: #651720;
+  border-color: #651720;
+  color: #ffffff;
+}
+/* Jump to a report: a row of quiet links that stays under the top bar while the long
+   Reports view scrolls. */
+.reports-jump {
+  position: sticky;
+  top: 60px;
+  z-index: 4;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin: 0 -4px;
+  padding: 8px 4px;
+  background: var(--bg);
+  scrollbar-width: thin;
+}
+.reports-jump a {
+  flex: none;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.reports-jump a:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.reports-jump a:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+.reports-section-head h3 {
+  scroll-margin-top: 130px;
+}
+.reports-section:focus {
+  outline: none;
+}

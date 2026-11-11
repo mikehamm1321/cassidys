@@ -105,6 +105,22 @@ describe('sales reports (M9-T07b)', () => {
     expect(await screen.findByRole('button', { name: 'Save draft' })).toBeTruthy();
   });
 
+  it('offers a jump link to each report panel on the page', async () => {
+    withReports().install();
+    renderApp();
+    const page = await openReports();
+    await within(page).findByRole('region', { name: 'Product mix' });
+    const jump = await within(page).findByRole('navigation', { name: 'Jump to a report' });
+    const names = within(jump)
+      .getAllByRole('link')
+      .map((a) => a.textContent);
+    expect(names).toEqual(expect.arrayContaining(['Product mix', 'Sales by hour', 'Channels']));
+    // A link moves focus into its panel.
+    Element.prototype.scrollIntoView = vi.fn();
+    fireEvent.click(within(jump).getByRole('link', { name: 'Channels' }));
+    expect(document.activeElement).toBe(within(page).getByRole('region', { name: 'Channels' }));
+  });
+
   it('share and hour figures carry their bar and their hover text', async () => {
     withReports().install();
     renderApp();

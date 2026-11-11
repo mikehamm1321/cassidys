@@ -1,8 +1,9 @@
+import { JumpNav } from './reports/JumpNav';
 import { TrendSection } from './reports/TrendSection';
 import { OperationsSection } from './reports/OperationsSection';
 import { ServiceSection } from './reports/ServiceSection';
 import { CustomerInsightsSection } from './reports/CustomerInsightsSection';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { SalesReport, SalesReportSection } from '@cassidys/contracts';
 import {
@@ -66,6 +67,7 @@ export function ReportsTab({
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const valid = from !== '' && to !== '' && from <= to;
+  const pageRef = useRef<HTMLElement>(null);
   const report = useQuery({
     queryKey: ['sales-report', from, to],
     queryFn: () => getSalesReport(from, to),
@@ -80,7 +82,7 @@ export function ReportsTab({
   ];
 
   return (
-    <section className="reports" aria-labelledby="reports-title">
+    <section ref={pageRef} className="reports" aria-labelledby="reports-title">
       <div className="reports-head">
         <h2 id="reports-title">Sales reports</h2>
         <p className="muted">
@@ -147,6 +149,7 @@ export function ReportsTab({
           </button>
         </div>
       )}
+      {valid && <JumpNav within={pageRef} />}
       {/* Wave 10: each of these asks the hub for its own report and shows nothing while
           its numbers are empty or the person may not see them. */}
       {valid && <TrendSection from={from} to={to} />}

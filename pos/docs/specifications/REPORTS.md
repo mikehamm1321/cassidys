@@ -56,3 +56,34 @@ the price list. Planted bugs it catches: cancelled orders counted, hours in UTC,
 average rounding down, an unlimited range, a cashier allowed in, and the CSV formula
 guard switched off. Not covered by a test: the filter that leaves zero-amount
 adjustments out of the discount list (none occur in the test orders).
+
+## Wave 10 (2026-11-11): against the best pizza POS systems
+
+The owner asked for our reporting to be compared with the best modern pizza POS systems
+(Toast, Square, SpeedLine, HungerRush and the like; the lead's own knowledge of them, not a
+fresh survey) and the gaps closed. We already had sales totals, product mix, hourly sales,
+channels, discounts, labor against sales, the daily close, tips, card settlement and the
+bookkeeper and ProfitPlus exports. Four reports were missing and are now built. Each is
+read-only (`REPORTS_VIEW`, at most 366 days, one read-only snapshot), counts orders exactly
+as the sales report does (a test in each holds it to the sales report's totals), and shows on
+the Reports view under the same dates.
+
+| Report | Route | What it answers |
+|---|---|---|
+| Trend | `GET /v1/reports/trend` | Sales day by day beside the same number of days before; net sales, orders and average ticket with the change; sales by menu category and pizza size; the 20 most ordered toppings (topping groups only; a half counts as half; a specialty's own toppings count); orders by weekday and hour. |
+| Operations | `GET /v1/reports/operations` | Per employee: orders taken, net sales, average ticket, discounts given, orders cancelled, payments undone, refunds recorded, No Sale presses. Cancellations and refunds by reason (fixed reasons only; a typed reason counts as Other), how customers paid (agrees with the daily close for a day), discounts as a share of gross. Website and phone-assistant orders have their own rows, never a person. Orders follow their business date; money follows the day it was recorded, as the daily close does. |
+| Service | `GET /v1/reports/service` | Kitchen time (sent to Ready: median and 9 in 10) overall, by order type and by hour; pickup time to hand-over; delivery: waiting for a driver, on the road, door to door, and how many took over 45 minutes; each driver's deliveries and times. Only steps the hub records are timed; an order missing a step is left out of that figure and counted as not measured. No driver tips: with cards on the shop's Echelon terminals the hub cannot tie a tip to a driver truthfully. |
+| Customers | `GET /v1/reports/customers` | Needs `CUSTOMER_VIEW` as well. Customers who ordered, new and returning, the repeat rate, the 20 best customers, how often they order, and regulars who stopped ordering (ranges of two weeks or more). Names only: never a phone, address or note. Only orders with a customer record count; nobody is matched by phone or name; erased customers fall under orders with no customer. |
+
+The screen draws all of them with one chart kit (`apps/admin/src/components/reports/charts.tsx`):
+one maroon for the chosen dates, grey for the dates before, the same numbers in a table or in
+hover text. A row of jump links follows the page as it scrolls.
+
+Not built, on purpose: food cost and inventory (the owner removed inventory; ProfitPlus does
+it from our export), and emailed or scheduled reports (needs an email service: an account and
+a cost, the owner's call).
+
+Assumptions the owner may want to change: "Ready" is the POS Ready press (if staff press it
+late, kitchen time reads long); a late delivery is over 45 minutes door to door; "new" means
+no earlier counted order; the previous period is the same number of days ending the day
+before the first date.
