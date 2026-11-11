@@ -13,10 +13,13 @@ records the controls, not legal advice. Design: ADR-0013.
 | Phones | `customer_contacts` | customer_id | delete | with the profile |
 | Addresses, delivery instructions | `customer_addresses` | customer_id | delete | with the profile |
 | VIP / no-delivery flags | `customer_preferences` | customer_id | delete | with the profile |
-| Name, phone, address, map position, order note, as used on an order | `order_revisions.snapshot`, `order_events.payload`, `production_events.payload` (append-only), `delivery_run_stops.resolved_snapshot` | order → customer id | redact (ADR-0013) | kept with the order: sales records are kept indefinitely (owner, Q-52) |
+| Name, phone, address, map position, order note, item notes, as used on an order | `order_revisions.snapshot`, `order_events.payload`, `production_events.payload` (append-only), `delivery_run_stops.resolved_snapshot` | order → customer id | redact (ADR-0013) | kept with the order: sales records are kept indefinitely (owner, Q-52) |
+| A web or AI customer's typed name and note in the order note ("WEB ORDER · NOT PAID… · quoted $x · for <name> · note: <typed>", "AI phone order for <name> · <agent note>") and their item notes | the same history tables, plus `order_lines`, `production_items.kitchen`, `print_jobs.document` | order → `ai_order_requests` | removed with the order's other personal data | removed by the sweep with the caller's details (90 days, once the order is closed); the shop's own words stay |
+| Item notes, current copy | `order_lines.note` and `.kitchen`, `production_items.kitchen` | order | removed | as above for web and AI orders |
 | Link from an order | `orders.customer_id` | customer id | cleared | — |
-| Stored ticket copies (order note; AI caller first name) | `print_jobs.document` | ticket → order | replaced by a "cleared" stub | — |
-| AI caller name and phone (the phone stored as +1…) | `ai_order_requests` | order, phone | cleared; their AI orders without a customer are redacted too | 90 days, then cleared |
+| Stored ticket copies (order note, item notes; AI caller first name) | `print_jobs.document` | ticket → order | replaced by a "cleared" stub | the sweep clears them for web and AI orders too |
+| AI or web caller name, phone and typed delivery address (the phone stored as +1…) | `ai_order_requests` | order, phone | cleared; their AI and web orders without a customer are redacted too | 90 days, then cleared together with the typed text above; kept while the order is still open |
+| AI call transcripts (already redacted) | `ai_transcripts` | order → `ai_order_requests` | deleted with the caller's details | 30 days by default (setting, at most 90); deleted with the caller's details |
 | Order texts: the number a web customer gave and the text itself (the order's number, the amount, the shop's name and phone; never a name, an address or what was ordered) | `customer_messages` | phone, order | number and text cleared; one not sent yet is never sent | 30 days, then deleted |
 | Caller-ID log | `incoming_calls.caller` | phone | deleted (matching phones) | 90 days |
 | Map lookups for an address | `geocode_cache` | hash of the address | deleted (the profile's addresses) | stale lookups deleted once no customer has the address (a stale one is the offline fallback) |
@@ -29,16 +32,19 @@ Not on the hub: a terminal's unsent customer save or open order (browser storage
 is sent; paper tickets.
 
 Not covered by erasure (free text staff type): reasons for a delivery failure, a reprint or a
-cancellation, and cooking notes on lines. An AI order's note ("AI phone order for <first name>")
-stays with the order like any order note, until the customer is erased. A ticket still waiting to
-print when the customer is erased keeps its copy (erasure is refused while their orders are open,
-so this is rare).
+cancellation. Item notes are removed with the rest of the customer's orders (2026111020). An AI
+or web order's note keeps the caller's name and typed note until the retention sweep or the
+customer's erasure, whichever comes first. A ticket still waiting to print keeps its copy
+(erasure is refused and the sweep waits while the order is open, so this is rare).
 
 ## Export (owner or manager)
 
 Admin → Customers → the customer → **Download their data**: one JSON file with the profile, phones,
 addresses and flags, every order linked to them (number, business date, status, total and
-the personal fields recorded on it), and caller-ID and AI-call records with their numbers.
+the personal fields recorded on it, including the order note and item notes), caller-ID and
+AI-call records with their numbers and a web customer's typed address, the redacted AI call
+transcripts kept for them, loyalty, and order texts. Transcripts and order texts are matched
+exactly as erasure matches them: on the customer's own orders or to their numbers.
 Logged in the audit trail (who, when; not the content).
 
 ## Erase (owner or manager)
@@ -47,8 +53,8 @@ Admin → Customers → the customer → **Erase customer**, with a reason. Refu
 they appear on is in progress, unpaid or disputed (those orders are locked while it runs). An
 order that changed customer keeps the other customer's details; only what carries this customer
 is redacted. Then, in one transaction: their orders' history
-reads "Erased customer" without phone, address, map position or order note (lines, prices,
-payments and kitchen records unchanged); the profile, phones, addresses and flags are
+reads "Erased customer" without phone, address, map position, order note or item notes (lines,
+prices, payments and kitchen records otherwise unchanged); the profile, phones, addresses and flags are
 deleted; matching caller-ID and AI-call details and their map lookups go; stored ticket
 copies are cleared; the erasure is recorded without personal data (`privacy_erasures`, the
 audit log, and a copy outside the database). After a restore the hub re-applies the
@@ -119,7 +125,8 @@ What the hub keeps (table above, `customer_messages`):
   their orders. One not sent yet is never sent (marked failed, code `ERASED`). The row stays,
   without personal data, so the order is not texted twice. Erased texts do not come back from
   Twilio's side either way: see above.
-- The customer's data export lists their texts, with number and text.
+- The customer's data export lists their texts, with number and text: those to their numbers
+  and those on their own orders (the same rows erasure clears).
 
 **A text is never sent twice.** If Twilio does not give a full answer within 15 seconds (a
 timeout, a dropped connection, or an answer that stops halfway), nobody knows whether it
@@ -133,5 +140,14 @@ their order page still shows the answer. Only texts Twilio plainly refused for a
 ## Retention sweep
 
 The hub runs the sweep daily (and on demand: `pnpm privacy:sweep`). Periods are settings,
-defaults above; changing them is the owner's call (Q-52). The sweep never touches orders,
-payments or anything financial.
+defaults above; changing them is the owner's call (Q-52). The sweep never changes an order's
+lines, prices, status or payments, nor anything financial.
+
+When it clears an AI or web caller's details, it removes what that customer typed into the
+order in the same transaction, the way erasure does (the append-only guard accepts exactly
+this second redacted form, `privacy_redact_typed_text_json`): the order note keeps only the
+shop's own words ("WEB ORDER · NOT PAID: pays at pickup · quoted $12.34", or "AI phone
+order"; any other note on such an order goes), every item note goes, and stored ticket copies
+are cleared. An order still open (in progress, unpaid or disputed, as erasure counts it) is
+left with its caller's details until a later run finds it closed: clearing the details first
+would leave the typed text where neither erasure nor the sweep could find it again.

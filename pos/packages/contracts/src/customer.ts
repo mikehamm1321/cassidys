@@ -137,6 +137,10 @@ export const CustomerExportSchema = z
               customer: z.unknown(),
               deliveryLocation: z.unknown(),
               note: z.string().nullable(),
+              /** Notes typed on single items ("no onions"); the hub always sends it. */
+              itemNotes: z
+                .array(z.object({ lineId: z.string().nullable(), note: z.string() }).strict())
+                .optional(),
             })
             .strict(),
         })
@@ -148,10 +152,32 @@ export const CustomerExportSchema = z
           orderId: z.uuid(),
           callerName: z.string().nullable(),
           callerPhone: z.string().nullable(),
+          /** A web customer's typed delivery address (M8), as kept beside the order. */
+          callerAddress: z.unknown().optional(),
           at: z.iso.datetime(),
         })
         .strict(),
     ),
+    /**
+     * M7-T11 AI call transcripts: the redacted lines as the hub stores them, for the calls
+     * erasure would remove with this customer (the hub always sends it).
+     */
+    aiTranscripts: z
+      .array(
+        z
+          .object({
+            orderId: z.uuid(),
+            storedAt: z.iso.datetime(),
+            deleteAfter: z.iso.datetime(),
+            // The ai-transcript line shape, written out: importing it would loop back here
+            // through ./ai and ./order.
+            lines: z.array(
+              z.object({ speaker: z.enum(['CALLER', 'AGENT']), text: z.string() }).strict(),
+            ),
+          })
+          .strict(),
+      )
+      .optional(),
     callerId: z.array(
       z.object({ at: z.iso.datetime(), line: z.string(), caller: z.unknown() }).strict(),
     ),

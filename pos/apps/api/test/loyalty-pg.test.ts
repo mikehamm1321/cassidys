@@ -148,6 +148,21 @@ describe.skipIf(!base)('loyalty points routes (M8-T10a)', () => {
     );
     expect(after.balance).toBe(10);
     expect(after.entries).toHaveLength(1);
+    // A cashier reads the balance and history but not a manager's free-text reason or who
+    // made the correction: those go only to someone who may make corrections.
+    expect(after.entries[0]).not.toHaveProperty('reason');
+    expect(after.entries[0]).not.toHaveProperty('employeeId');
+    expect(after.entries[0]).toMatchObject({ kind: 'ADJUST', points: 10 });
+    const managerView = LoyaltyAccountSchema.parse(
+      (await call('GET', url, staff.manager.headers, undefined, null)).json(),
+    );
+    expect(managerView.entries[0]).toMatchObject({
+      kind: 'ADJUST',
+      reason: 'Goodwill',
+      employeeId: staff.manager.employeeId,
+    });
+    // The adjust answer goes to the manager who made it: with the reason.
+    expect(first.json<{ entries: unknown[] }>().entries[0]).toMatchObject({ reason: 'Goodwill' });
 
     const tooMuch = await call('POST', `${url}/adjust`, staff.manager.headers, {
       points: -11,
@@ -163,6 +178,10 @@ describe.skipIf(!base)('loyalty points routes (M8-T10a)', () => {
 
     const leave = await call('POST', `${url}/leave`, staff.cashier.headers, {});
     expect(leave.json()).toMatchObject({ member: false, balance: 10 });
+    // The join/leave answer to a cashier leaves them out too.
+    const left = LoyaltyAccountSchema.parse(leave.json());
+    expect(left.entries[0]).not.toHaveProperty('reason');
+    expect(left.entries[0]).not.toHaveProperty('employeeId');
     const missing = await call(
       'GET',
       `/v1/loyalty/customers/${systemIdGen.next()}`,

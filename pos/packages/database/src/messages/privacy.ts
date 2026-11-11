@@ -7,18 +7,27 @@ import type { Db } from '../db';
  * retention sweep deletes it.
  */
 
-/** Rows sent or queued to any of these numbers, for the customer's data export. */
+/**
+ * Rows sent or queued to any of these numbers or on the customer's own orders, for the
+ * customer's data export: the same rows erasure clears (`eraseCustomerMessagesFor`).
+ */
 export async function customerMessagesExportFor(
   db: Db,
   locationId: string,
   phones: readonly string[],
+  orderIds: readonly string[] = [],
 ): Promise<CustomerMessageExportEntry[]> {
-  if (phones.length === 0) return [];
+  if (phones.length === 0 && orderIds.length === 0) return [];
   const rows = await db
     .selectFrom('customer_messages')
     .select(['order_id', 'kind', 'phone', 'body', 'status', 'queued_at', 'sent_at'])
     .where('location_id', '=', locationId)
-    .where('phone', 'in', phones)
+    .where((eb) =>
+      eb.or([
+        ...(phones.length > 0 ? [eb('phone', 'in', phones)] : []),
+        ...(orderIds.length > 0 ? [eb('order_id', 'in', orderIds)] : []),
+      ]),
+    )
     .orderBy('queued_at')
     .orderBy('id')
     .execute();

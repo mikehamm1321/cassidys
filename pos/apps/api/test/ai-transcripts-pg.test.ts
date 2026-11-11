@@ -266,6 +266,26 @@ describe.skipIf(!base)('AI call transcripts and the AI order review (M7-T11)', (
     expect(count.filter((r) => r.order_id === order.orderId)).toHaveLength(1);
   });
 
+  it('refuses a late transcript once the caller’s details were cleared (erasure, the caller sweep)', async () => {
+    const order = await placeOrder('call-t-erased');
+    // What erasure and the caller sweep leave on the AI order.
+    await db
+      .updateTable('ai_order_requests')
+      .set({ caller_name: null, caller_phone: null, caller_address: null })
+      .where('order_id', '=', order.orderId)
+      .execute();
+    const late = await postTranscript(order.orderId, { lines: CALL });
+    expect([late.statusCode, code(late)]).toEqual([404, 'NOT_FOUND']);
+    noSecrets(late.body);
+    expect(
+      await db
+        .selectFrom('ai_transcripts')
+        .select('order_id')
+        .where('order_id', '=', order.orderId)
+        .execute(),
+    ).toEqual([]);
+  });
+
   it('refuses a malformed, invalid or oversized body without quoting it', async () => {
     const order = await placeOrder('call-t-bad');
     const broken = await postTranscript(

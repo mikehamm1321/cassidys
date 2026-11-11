@@ -583,7 +583,9 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
       (new Date('2030-03-10T07:30:00Z').getTime() - clock.now().getTime()) / 60000,
     );
     staff = await refreshLogins(app, staff); // Saturday 23:30 local; Sunday UTC.
-    const sunday = await scheduled(180); // Sunday 03:30 after spring-forward.
+    // Sunday 04:30 after spring-forward: the next business day (cutoff 04:00), so it waits for
+    // Sunday's first sign-in. (An order for 03:30 would belong to Saturday's open night.)
+    const sunday = await scheduled(240);
     const board = await app.inject({
       method: 'GET',
       url: '/v1/orders?status=ACCEPTED&scheduled=ONLY',
@@ -593,7 +595,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
       board.json<{ orders: OrderSummary[] }>().orders.find((o) => o.id === sunday.id)
         ?.scheduleTimeZone,
     ).toBe('America/Los_Angeles');
-    const cancelled = await scheduled(200);
+    const cancelled = await scheduled(260);
     expect(
       (
         await post(`/v1/orders/${cancelled.id}/cancel`, {
@@ -616,6 +618,13 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
     await worker().runOnce();
     expect(await count(sunday.id)).toBe(0);
     clock.advanceMinutes(60); // Sunday 00:30, before the 04:00 business-date cutoff.
+    // Still Saturday's business day: a sign-in now does not open Sunday (business-day rule,
+    // 2026-11-11; this sign-in used to open the calendar Sunday).
+    staff = await refreshLogins(app, staff);
+    await worker().runOnce();
+    await worker().runOnce();
+    expect(await count(sunday.id)).toBe(0);
+    clock.advanceMinutes(160); // Sunday 04:10 PDT, after the cutoff; 04:15 kitchen start not due.
     const failed = await app.inject({
       method: 'POST',
       url: '/v1/auth/pin',
@@ -641,7 +650,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
       .select('j.document')
       .where('t.order_id', '=', sunday.id)
       .executeTakeFirstOrThrow();
-    expect(JSON.stringify(doc.document)).toContain('2030-03-10 03:30');
+    expect(JSON.stringify(doc.document)).toContain('2030-03-10 04:30');
     await db.updateTable('locations').set({ timezone: 'UTC' }).where('id', '=', loc).execute();
     app.location = { ...app.location, timeZone: 'UTC' };
   });

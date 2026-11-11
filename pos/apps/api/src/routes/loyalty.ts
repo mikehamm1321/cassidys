@@ -6,6 +6,7 @@ import {
   type LoyaltyAccount,
   type LoyaltySettings,
   type LoyaltySettleResult,
+  type Permission,
 } from '@cassidys/contracts';
 import { LoyaltyError, LoyaltyStore } from '@cassidys/database';
 import { requireStaff } from '../auth';
@@ -28,6 +29,9 @@ const SWEEP_EVERY_MS = 15 * 60_000;
 const SWEEP_FIRST_MS = 60_000;
 /** The sweep looks back this far, so an order completed while the hub was off still earns. */
 const SWEEP_WINDOW_MS = 7 * 86_400_000;
+
+/** The right a correction needs; also the right that sees a correction's reason and author. */
+const ADJUST_RIGHT: Permission = 'CUSTOMER_PRIVACY';
 
 const CustomerParams = z.object({ id: z.uuid() }).strict();
 const OrderParams = z.object({ id: z.uuid() }).strict();
@@ -92,6 +96,21 @@ export const loyaltyRoutes: FastifyPluginCallback = (app, _opts, done) => {
     },
   );
 
+  /**
+   * A correction's free-text reason and who made it go only to someone who may make
+   * corrections (the adjust route's right); anyone else reading the balance (a cashier)
+   * gets the entries without them.
+   */
+  const forCaller = (request: FastifyRequest, account: LoyaltyAccount): LoyaltyAccount => {
+    if (requireStaff(request).permissions.includes(ADJUST_RIGHT)) return account;
+    return {
+      ...account,
+      entries: account.entries.map(
+        ({ reason: _reason, employeeId: _employeeId, ...entry }) => entry,
+      ),
+    };
+  };
+
   app.get(
     '/loyalty/customers/:id',
     { config: { auth: { permission: 'CUSTOMER_VIEW' } } },
@@ -100,7 +119,7 @@ export const loyaltyRoutes: FastifyPluginCallback = (app, _opts, done) => {
       const account = await safe(() => store().account(app.locationId, id));
       if (account === undefined)
         throw new ApiError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found');
-      return account;
+      return forCaller(request, account);
     },
   );
 
@@ -114,13 +133,16 @@ export const loyaltyRoutes: FastifyPluginCallback = (app, _opts, done) => {
       async (request): Promise<LoyaltyAccount> => {
         const { id } = parseWith(CustomerParams, request.params, 'params');
         parseWith(EmptyBody, request.body, 'body');
-        return safe(() => store().setMembership(app.locationId, id, action, actor(request)));
+        return forCaller(
+          request,
+          await safe(() => store().setMembership(app.locationId, id, action, actor(request))),
+        );
       },
     );
 
   app.post(
     '/loyalty/customers/:id/adjust',
-    { config: { auth: { permission: 'CUSTOMER_PRIVACY' }, idempotency: { scope } } },
+    { config: { auth: { permission: ADJUST_RIGHT }, idempotency: { scope } } },
     async (request, reply) => {
       const { id } = parseWith(CustomerParams, request.params, 'params');
       const body = parseWith(LoyaltyAdjustRequestSchema, request.body, 'body');

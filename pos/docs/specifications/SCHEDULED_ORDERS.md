@@ -1,7 +1,10 @@
 # Scheduled orders — M4-T10
 
 Owner decision Q-33 (2026-11-07): the first successful staff PIN sign-in on the
-shop's local calendar day releases that day's scheduled paper tickets. A Tuesday
+shop's day releases that day's scheduled paper tickets. Since 2026-11-11 "day" is
+the business day (the location's cutoff, 04:00 by default), not the calendar day:
+an order taken at 11 PM for 12:30 AM the same night is a same-night order, gets no
+wall ticket and needs no new sign-in (review r4; lead's reading of Q-33). A Tuesday
 order for Friday prints Friday morning. Leaving the hub on overnight does not
 open the next day. A failed PIN or restoring an existing session does not open it.
 Orders entered later on an already-open day release immediately. Overdue accepted
@@ -39,8 +42,8 @@ morning. The wall ticket:
 An order for later today gets no wall ticket (its day-of ticket prints at once); an order for
 today moved to a later day gets its wall ticket then. Known limits, recorded: such an order's
 day-of ticket does not print again on its new day (the older rule: a reschedule prints a
-correction, not another original); days are shop calendar days, as for the day-of ticket
-(Q-33), not business days; a restore can print a wall ticket twice (harmless). A wall ticket
+correction, not another original); days are business days, as for the day-of ticket
+(Q-33, as read on 2026-11-11); a restore can print a wall ticket twice (harmless). A wall ticket
 that cannot print shows as "Wall ticket retrying" on the Scheduled board. Delivery is
 the same durable path as the day-of paper (`order.advance_due` commands through the outbox,
 latest locked revision, one original per station, reprints only through the print manager).

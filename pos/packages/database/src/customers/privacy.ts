@@ -41,22 +41,48 @@ export interface ErasureResult {
 /** Final for erasure: done or cancelled, settled, not disputed (ADR-0013 decision 3). */
 const DONE = ['PICKED_UP', 'SERVED', 'DELIVERED', 'COMPLETED'] as const;
 
+/**
+ * In progress, unpaid or disputed: erasure refuses such an order, and the retention sweep
+ * leaves it (and its caller's details) for a later run.
+ */
+function isOpen(o: { fulfillment_status: string; payment_status: string }): boolean {
+  const done = (DONE as readonly string[]).includes(o.fulfillment_status);
+  const cancelled = o.fulfillment_status === 'CANCELLED';
+  if (!done && !cancelled) return true;
+  if (o.payment_status === 'DISPUTED') return true;
+  return !cancelled && ['UNPAID', 'PARTIALLY_PAID'].includes(o.payment_status);
+}
+
 /** The stored copy of a cleared ticket: the TicketDocument shape, one line. */
-const CLEARED_TICKET = JSON.stringify({
-  version: 1,
-  columns: 32,
-  lines: [
-    {
-      text: 'Ticket cleared: customer data erased',
-      bold: false,
-      invert: false,
-      scale: 1,
-      align: 'left',
-    },
-  ],
-  feedLines: 0,
-  cut: 'none',
-});
+const clearedTicket = (text: string) =>
+  JSON.stringify({
+    version: 1,
+    columns: 32,
+    lines: [{ text, bold: false, invert: false, scale: 1, align: 'left' }],
+    feedLines: 0,
+    cut: 'none',
+  });
+const CLEARED_TICKET = clearedTicket('Ticket cleared: customer data erased');
+const SWEPT_TICKET = clearedTicket('Ticket cleared: customer notes removed');
+
+/**
+ * The current-lines copy of item notes (order_lines and the kitchen items of tickets). These
+ * tables are not append-only; the history copies go through the redaction functions.
+ */
+async function clearLineNotes(trx: Db, orderIds: readonly string[]): Promise<void> {
+  if (orderIds.length === 0) return;
+  await sql`
+    UPDATE order_lines SET note = NULL, kitchen = kitchen - 'note'
+    WHERE order_id = ANY(${orderIds}::uuid[]) AND (note IS NOT NULL OR kitchen ? 'note')`.execute(
+    trx,
+  );
+  await sql`
+    UPDATE production_items i SET kitchen = i.kitchen - 'note'
+    FROM production_tickets t
+    WHERE t.id = i.ticket_id AND t.order_id = ANY(${orderIds}::uuid[]) AND i.kitchen ? 'note'`.execute(
+    trx,
+  );
+}
 
 /** The orders a customer appears in. `exclusive`: no other customer was ever on it. */
 interface Scope {
@@ -132,15 +158,7 @@ export class PrivacyStore {
       .orderBy('created_at')
       .forUpdate()
       .execute();
-    return rows
-      .filter((o) => {
-        const done = (DONE as readonly string[]).includes(o.fulfillment_status);
-        const cancelled = o.fulfillment_status === 'CANCELLED';
-        if (!done && !cancelled) return true;
-        if (o.payment_status === 'DISPUTED') return true;
-        return !cancelled && ['UNPAID', 'PARTIALLY_PAID'].includes(o.payment_status);
-      })
-      .map((o) => ({ id: o.id, displayNumber: o.display_number }));
+    return rows.filter(isOpen).map((o) => ({ id: o.id, displayNumber: o.display_number }));
   }
 
   private async phonesOf(db: Db, locationId: string, customerId: string): Promise<string[]> {
@@ -263,7 +281,7 @@ export class PrivacyStore {
         );
         if (!profile) return undefined;
         const phones = profile.details.phones.map((p) => p.number);
-        const { all } = await this.scope(trx, locationId, customerId, phones);
+        const { all, exclusive } = await this.scope(trx, locationId, customerId, phones);
         const orders =
           all.length === 0
             ? []
@@ -325,6 +343,26 @@ export class PrivacyStore {
                   WHERE location_id = ${locationId} AND caller ->> 'phone' = ANY(${phones}::text[])
                   ORDER BY occurred_at`.execute(trx)
               ).rows;
+        // M7-T11 call transcripts (redacted lines as stored), reached exactly as erasure
+        // reaches them: the AI request is on one of their own orders or from their number.
+        const transcripts =
+          phones.length === 0 && exclusive.length === 0
+            ? []
+            : (
+                await sql<{
+                  order_id: string;
+                  lines: unknown;
+                  stored_at: Date;
+                  delete_after: Date;
+                }>`
+                  SELECT t.order_id, t.lines, t.stored_at, t.delete_after
+                  FROM ai_transcripts t
+                  JOIN ai_order_requests a ON a.order_id = t.order_id
+                  WHERE t.location_id = ${locationId} AND a.location_id = ${locationId}
+                    AND (a.order_id = ANY(${exclusive}::uuid[])
+                      OR a.caller_phone = ANY(${phones}::text[]))
+                  ORDER BY t.stored_at, t.order_id`.execute(trx)
+              ).rows;
         return {
           exportedAt: this.clock.now().toISOString(),
           customer: profile,
@@ -333,7 +371,13 @@ export class PrivacyStore {
               customer?: unknown;
               delivery?: { location?: unknown } | null;
               fulfillment?: { note?: string };
+              cart?: { lines?: { lineId?: unknown; note?: unknown }[] };
             };
+            const itemNotes = (snap.cart?.lines ?? []).flatMap((l) =>
+              typeof l.note === 'string' && l.note !== ''
+                ? [{ lineId: typeof l.lineId === 'string' ? l.lineId : null, note: l.note }]
+                : [],
+            );
             return {
               orderId: o.id,
               displayNumber: o.display_number,
@@ -347,6 +391,7 @@ export class PrivacyStore {
                 customer: snap.customer ?? null,
                 deliveryLocation: snap.delivery?.location ?? null,
                 note: snap.fulfillment?.note ?? null,
+                itemNotes,
               },
             };
           }),
@@ -362,8 +407,15 @@ export class PrivacyStore {
             line: c.line_label,
             caller: c.caller,
           })),
+          aiTranscripts: transcripts.map((t) => ({
+            orderId: t.order_id,
+            storedAt: t.stored_at.toISOString(),
+            deleteAfter: t.delete_after.toISOString(),
+            lines: t.lines as { speaker: 'CALLER' | 'AGENT'; text: string }[],
+          })),
           loyalty: await loyaltyExportFor(trx, locationId, customerId),
-          customerMessages: await customerMessagesExportFor(trx, locationId, phones),
+          // Matched as erasure matches them: their numbers, or on their own orders.
+          customerMessages: await customerMessagesExportFor(trx, locationId, phones, exclusive),
         };
       });
   }
@@ -460,6 +512,8 @@ export class PrivacyStore {
           AND t.order_id = ANY(${exclusive}::uuid[])
           AND j.status NOT IN ('QUEUED', 'SENDING')
           AND j.document IS DISTINCT FROM ${CLEARED_TICKET}::jsonb`.execute(trx);
+      // Item notes in the current lines and kitchen items (history is covered above).
+      await clearLineNotes(trx, exclusive);
       await trx
         .updateTable('ai_order_requests')
         .set({ caller_name: null, caller_phone: null, caller_address: null })
@@ -650,12 +704,78 @@ export interface PrivacySweepResult {
   customerMessagesDeleted: number;
 }
 
+const inTransaction = <T>(db: Db, run: (trx: Db) => Promise<T>): Promise<T> =>
+  db.isTransaction ? run(db) : db.transaction().execute(run);
+
+/** Orders per statement, so a long backlog never builds one huge parameter list. */
+const SWEEP_BATCH = 500;
+
+/**
+ * The AI and web callers past retention, with what they typed into their orders. For each
+ * caller row whose order is closed (as erasure counts closed), in this transaction: the order
+ * note keeps only the shop's words, item notes go (history through the redaction guard,
+ * current lines and kitchen items directly), stored copies of printed tickets are cleared,
+ * then the name, number and address are cleared (the transcript follows, by trigger). A row
+ * whose order is still open is left as it is for a later run: clearing it first would leave
+ * the typed text in the order where nothing could find it again. Returns rows cleared.
+ */
+async function sweepCallers(trx: Db, before: Date): Promise<number> {
+  const due = await sql<{ order_id: string; fulfillment_status: string; payment_status: string }>`
+    SELECT a.order_id, o.fulfillment_status, o.payment_status
+    FROM ai_order_requests a
+    JOIN orders o ON o.location_id = a.location_id AND o.id = a.order_id
+    WHERE a.created_at < ${before}
+      AND (a.caller_name IS NOT NULL OR a.caller_phone IS NOT NULL OR a.caller_address IS NOT NULL)
+    ORDER BY o.id
+    FOR UPDATE OF a, o`.execute(trx);
+  const closed = due.rows.filter((o) => !isOpen(o)).map((o) => o.order_id);
+  let cleared = 0;
+  for (let i = 0; i < closed.length; i += SWEEP_BATCH) {
+    const ids = closed.slice(i, i + SWEEP_BATCH);
+    // The append-only trigger lets exactly this redaction through, in this transaction only.
+    await sql`SELECT set_config('cassidys.privacy_redaction', 'on', true)`.execute(trx);
+    await sql`
+      UPDATE order_revisions SET snapshot = privacy_redact_typed_text_json(snapshot)
+      WHERE order_id = ANY(${ids}::uuid[])
+        AND snapshot IS DISTINCT FROM privacy_redact_typed_text_json(snapshot)`.execute(trx);
+    await sql`
+      UPDATE order_events SET payload = privacy_redact_typed_text_json(payload)
+      WHERE order_id = ANY(${ids}::uuid[])
+        AND payload IS DISTINCT FROM privacy_redact_typed_text_json(payload)`.execute(trx);
+    await sql`
+      UPDATE production_events e SET payload = privacy_redact_typed_text_json(e.payload)
+      FROM production_tickets t
+      WHERE t.location_id = e.location_id AND t.id = e.ticket_id
+        AND t.order_id = ANY(${ids}::uuid[])
+        AND e.payload IS DISTINCT FROM privacy_redact_typed_text_json(e.payload)`.execute(trx);
+    await sql`SELECT set_config('cassidys.privacy_redaction', 'off', true)`.execute(trx);
+    await clearLineNotes(trx, ids);
+    // A printed ticket cannot be split into the shop's words and the customer's: the stored
+    // copy goes. A job still waiting to print is left to print, as erasure does.
+    await sql`
+      UPDATE print_jobs j SET document = ${SWEPT_TICKET}::jsonb, updated_at = now()
+      FROM production_tickets t
+      WHERE t.location_id = j.location_id AND t.id = j.ticket_id
+        AND t.order_id = ANY(${ids}::uuid[])
+        AND j.status NOT IN ('QUEUED', 'SENDING')
+        AND j.document IS DISTINCT FROM ${SWEPT_TICKET}::jsonb`.execute(trx);
+    const r = await trx
+      .updateTable('ai_order_requests')
+      .set({ caller_name: null, caller_phone: null, caller_address: null })
+      .where('order_id', 'in', ids)
+      .executeTakeFirst();
+    cleared += Number(r.numUpdatedRows);
+  }
+  return cleared;
+}
+
 /**
  * M10-T08 retention sweep (docs/security/PRIVACY.md; periods Q-52). Short-lived personal
- * records only: the caller-ID log and the AI caller's name and number after
- * `callerRetentionDays`, stale map lookups for addresses no customer has any more, safe-retry
- * answers once expired, order-text queue rows after `messageRetentionDays` (30). Never an
- * order, a payment or anything financial. Safe to run often and from two hubs at once.
+ * records only: the caller-ID log and, after `callerRetentionDays`, the AI or web caller's
+ * name, number and address together with what they typed into a closed order (`sweepCallers`),
+ * stale map lookups for addresses no customer has any more, safe-retry answers once expired,
+ * order-text queue rows after `messageRetentionDays` (30). Never an order's lines, money or
+ * status, nor a payment. Safe to run often and from two hubs at once.
  */
 export async function privacySweep(
   db: Db,
@@ -671,18 +791,7 @@ export async function privacySweep(
     .deleteFrom('incoming_calls')
     .where('received_at', '<', before)
     .executeTakeFirst();
-  const ai = await db
-    .updateTable('ai_order_requests')
-    .set({ caller_name: null, caller_phone: null, caller_address: null })
-    .where('created_at', '<', before)
-    .where((eb) =>
-      eb.or([
-        eb('caller_name', 'is not', null),
-        eb('caller_phone', 'is not', null),
-        eb('caller_address', 'is not', null),
-      ]),
-    )
-    .executeTakeFirst();
+  const aiCallersCleared = await inTransaction(db, (trx) => sweepCallers(trx, before));
   // A stale lookup is still the hub's last-known position for an address while the map service
   // is away (geocoding.ts), so only lookups for addresses no customer has any more go.
   const kept = new Set(
@@ -715,7 +824,7 @@ export async function privacySweep(
     .executeTakeFirst();
   return {
     callerIdDeleted: Number(calls.numDeletedRows),
-    aiCallersCleared: Number(ai.numUpdatedRows),
+    aiCallersCleared,
     geocodesDeleted,
     retryAnswersDeleted: Number(retries.numDeletedRows),
     customerMessagesDeleted: await sweepCustomerMessages(db, options.now, messageDays),

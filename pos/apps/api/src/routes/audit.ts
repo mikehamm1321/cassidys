@@ -17,6 +17,7 @@ import {
   type AuditSearchRow,
 } from '@cassidys/database';
 import { requireStaff } from '../auth/plugin';
+import type { StaffPrincipal } from '../auth';
 import { ApiError, parseWith } from '../errors';
 
 /**
@@ -25,8 +26,8 @@ import { ApiError, parseWith } from '../errors';
  * Reading needs CUSTOMER_PRIVACY, the narrowest manager right that fits: entries carry
  * customer and staff names and old and new values, which that right already guards
  * (REPORTS_VIEW is the wider one, the right to see sales). Entries about staff, PINs and
- * roles are returned only to someone with STAFF_MANAGE (the owner): for anyone else they
- * are left out of the list and a direct look-up answers 404.
+ * roles are returned only to the owner (the OWNER role): for anyone else, even a role the
+ * owner gave STAFF_MANAGE, they are left out of the list and a direct look-up answers 404.
  *
  * The list never carries the stored details; one entry does, with anything that looks like a
  * PIN, key or token withheld and named. Neither read writes anything: no audit row (reading
@@ -35,6 +36,12 @@ import { ApiError, parseWith } from '../errors';
 const DAY_MS = 86_400_000;
 const auth = { config: { auth: { permission: 'CUSTOMER_PRIVACY' } } } as const;
 const ParamsSchema = z.object({ id: z.uuid() }).strict();
+
+/**
+ * Owner-only entries go to the OWNER role itself, not to a right: the owner may hand
+ * STAFF_MANAGE to another role, which must not open the owner's own entries too.
+ */
+const isOwner = (staff: StaffPrincipal): boolean => staff.employee.roleId === 'OWNER';
 
 function toEntry(row: AuditSearchRow): AuditLogEntry {
   return { ...row, label: auditActionLabel(row.action) };
@@ -69,7 +76,7 @@ export const auditRoutes: FastifyPluginCallback = (app, _opts, done) => {
       targetType: query.targetType,
       targetId: query.targetId,
       after,
-      includeOwnerOnly: staff.permissions.includes('STAFF_MANAGE'),
+      includeOwnerOnly: isOwner(staff),
       limit: AUDIT_PAGE_SIZE + 1,
     });
     const page = rows.slice(0, AUDIT_PAGE_SIZE);
@@ -88,7 +95,7 @@ export const auditRoutes: FastifyPluginCallback = (app, _opts, done) => {
   app.get('/audit/:id', auth, async (request): Promise<AuditLogDetail> => {
     const staff = requireStaff(request);
     const { id } = parseWith(ParamsSchema, request.params, 'params');
-    const row = await store().get(app.locationId, id, staff.permissions.includes('STAFF_MANAGE'));
+    const row = await store().get(app.locationId, id, isOwner(staff));
     if (row === undefined) throw ApiError.notFound('Audit entry');
     const { details, requestId, ...rest } = row;
     const safe = withholdSecrets(details);

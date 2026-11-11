@@ -13,7 +13,13 @@ import {
   type AiTranscriptReceipt,
   type AiTranscriptSettings,
 } from '@cassidys/contracts';
-import { AiOrderRequestStore, AiTranscriptStore, type AiReviewSource } from '@cassidys/database';
+import {
+  AiOrderRequestStore,
+  AiTranscriptCallerGoneError,
+  AiTranscriptOwnerOnlyError,
+  AiTranscriptStore,
+  type AiReviewSource,
+} from '@cassidys/database';
 import { compareAiOrder, redactTranscript, reviewLines } from '@cassidys/domain';
 import { requireIntegration, requireStaff } from '../auth/plugin';
 import { ApiError, parseWith } from '../errors';
@@ -30,7 +36,8 @@ import { ApiError, parseWith } from '../errors';
  *
  * Managers (REPORTS_VIEW) see AI orders with what staff changed before sending them, and one
  * order's redacted transcript; each transcript read is on the audit log. The switch and the
- * retention are a privacy setting (CUSTOMER_PRIVACY: the owner and managers).
+ * retention are a privacy setting (CUSTOMER_PRIVACY: the owner and managers); switching it on
+ * or keeping transcripts longer is for the owner's role alone.
  */
 const agentAuth = { mode: 'integration', scope: 'ai-orders' } as const;
 const DAY_MS = 86_400_000;
@@ -80,8 +87,12 @@ export const aiTranscriptRoutes: FastifyPluginCallback = (app, _opts, done) => {
         );
       const { orderId } = parseWith(ParamsSchema, request.params, 'params');
       // Only this key's own AI order: never another agent's, a web order or a counter order.
+      // Nor one whose caller's details were cleared (erasure, the caller sweep): that took
+      // its transcript, and a late post must not bring it back. The store checks again
+      // under a lock, for a clearing that lands between this read and the write.
       const saved = await new AiOrderRequestStore(database()).byOrderId(app.locationId, orderId);
-      if (saved?.keyId !== who.keyId) throw ApiError.notFound('AI order');
+      if (saved?.keyId !== who.keyId || (saved.callerName === null && saved.callerPhone === null))
+        throw ApiError.notFound('AI order');
       const body = parseWith(AiTranscriptSubmitSchema, request.body, 'body');
 
       const redacted = redactTranscript(body.lines.map((l) => l.text));
@@ -92,12 +103,19 @@ export const aiTranscriptRoutes: FastifyPluginCallback = (app, _opts, done) => {
       // A hash of the redacted lines only: one of the original would let someone check a
       // guessed card number against it.
       const contentHash = createHash('sha256').update(JSON.stringify(lines)).digest('hex');
-      const { created, row } = await transcripts.store(
-        app.locationId,
-        { orderId, lines, contentHash, removed: redacted.counts },
-        app.clock.now(),
-        settings.retentionDays,
-      );
+      let stored: Awaited<ReturnType<AiTranscriptStore['store']>>;
+      try {
+        stored = await transcripts.store(
+          app.locationId,
+          { orderId, lines, contentHash, removed: redacted.counts },
+          app.clock.now(),
+          settings.retentionDays,
+        );
+      } catch (error) {
+        if (error instanceof AiTranscriptCallerGoneError) throw ApiError.notFound('AI order');
+        throw error;
+      }
+      const { created, row } = stored;
       if (!created && row.contentHash !== contentHash)
         throw new ApiError(
           409,
@@ -128,28 +146,31 @@ export const aiTranscriptRoutes: FastifyPluginCallback = (app, _opts, done) => {
       const staff = requireStaff(request);
       const body = parseWith(AiTranscriptSettingsSchema, request.body, 'body');
       // Keeping what callers say is the owner's decision (callers must be told, by law in
-      // California): only someone who holds the owner's own right may switch it on. Anyone
-      // with the privacy right may switch it off or shorten how long transcripts are kept.
-      if (body.enabled && !staff.permissions.includes('STAFF_MANAGE')) {
-        const current = await store().settings(app.locationId);
-        if (!current.enabled || body.retentionDays > current.retentionDays)
+      // California): only the owner (the OWNER role, not a right the owner can hand to
+      // another role) may switch it on or keep transcripts longer. Anyone with the privacy
+      // right may switch it off or shorten the retention. Decided under the row lock.
+      try {
+        return await store().saveSettings(
+          app.locationId,
+          body,
+          {
+            auditId: app.idGen.next(),
+            employeeId: staff.employee.id,
+            deviceId: staff.deviceId,
+            requestId: request.id,
+          },
+          app.clock.now(),
+          { owner: staff.employee.roleId === 'OWNER' },
+        );
+      } catch (error) {
+        if (error instanceof AiTranscriptOwnerOnlyError)
           throw new ApiError(
             403,
             'OWNER_ONLY',
             'Only the owner can switch call transcripts on or keep them longer',
           );
+        throw error;
       }
-      return store().saveSettings(
-        app.locationId,
-        body,
-        {
-          auditId: app.idGen.next(),
-          employeeId: staff.employee.id,
-          deviceId: staff.deviceId,
-          requestId: request.id,
-        },
-        app.clock.now(),
-      );
     },
   );
 

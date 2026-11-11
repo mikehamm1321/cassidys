@@ -29,7 +29,7 @@ import { messageProviderName } from '../messages/provider';
  *   where they show; a manager right drivers do not have.
  * - staffing suggestions (M9-T11): the right that plans the Schedule tab, where they show.
  * - order texts: the privacy right (customers' phone numbers go to the text provider), and
- *   switching them on also needs the owner's own right, as call transcripts do.
+ *   switching them on is for the owner's role alone, as call transcripts are.
  */
 const SECTION_RIGHTS = {
   routeSuggestions: 'DELIVERY_RUN_MANAGE',
@@ -37,8 +37,11 @@ const SECTION_RIGHTS = {
   orderTexts: 'CUSTOMER_PRIVACY',
 } as const satisfies Record<keyof StoreSettings, Permission>;
 
-/** The right that alone may switch order texts on: the owner's (STAFF_MANAGE). */
-const ORDER_TEXTS_ON_RIGHT: Permission = 'STAFF_MANAGE';
+/**
+ * Only the owner switches order texts on: the OWNER role itself, not a right (the owner may
+ * hand STAFF_MANAGE to another role; that must not hand over this decision too).
+ */
+const isOwner = (staff: StaffPrincipal): boolean => staff.employee.roleId === 'OWNER';
 
 export interface StoreSettingsRouteOptions {
   /** The hub's order-text provider (`messageProviderFor`); only its name is ever shown. */
@@ -74,7 +77,7 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
             orderTexts: {
               ...all.orderTexts,
               provider,
-              canSwitchOn: staff.permissions.includes(ORDER_TEXTS_ON_RIGHT),
+              canSwitchOn: isOwner(staff),
             },
           }
         : {}),
@@ -158,8 +161,8 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
     async (request): Promise<StoreSettings> => {
       const staff = requireStaff(request);
       const value = parseWith(OrderTextsSettingsInputSchema, request.body, 'body');
-      // Texting customers is the owner's decision: only the owner's right switches texts
-      // on. Anyone with the privacy right may switch them off. Checked under the row lock.
+      // Texting customers is the owner's decision: only the owner switches texts on.
+      // Anyone with the privacy right may switch them off. Checked under the row lock.
       try {
         return visibleTo(
           staff,
@@ -168,7 +171,7 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
             value,
             actor(staff, request.id),
             app.clock.now(),
-            { mayEnable: staff.permissions.includes(ORDER_TEXTS_ON_RIGHT) },
+            { mayEnable: isOwner(staff) },
           ),
         );
       } catch (error) {

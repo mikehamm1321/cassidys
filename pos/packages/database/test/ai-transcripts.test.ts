@@ -14,7 +14,11 @@ import { MenuStore } from '../src/menu/store';
 import { OrderStore } from '../src/orders/store';
 import { AiOrderRequestStore } from '../src/integrations/ai-orders';
 import { IntegrationKeyStore } from '../src/integrations/keys';
-import { AiTranscriptStore } from '../src/integrations/ai-transcripts';
+import {
+  AiTranscriptCallerGoneError,
+  AiTranscriptOwnerOnlyError,
+  AiTranscriptStore,
+} from '../src/integrations/ai-transcripts';
 
 /**
  * M7-T11: the transcript store. Settings default to off and every change is audited; one
@@ -140,6 +144,7 @@ describe.skipIf(!base)('AI transcript store (M7-T11)', () => {
         { enabled: true, retentionDays: 14 },
         { auditId: systemIdGen.next(), employeeId: employee, deviceId: null, requestId: 'r1' },
         clock.now(),
+        { owner: true },
       );
     expect(await change()).toEqual({ enabled: true, retentionDays: 14 });
     await change(); // the same again changes nothing and logs nothing
@@ -224,5 +229,75 @@ describe.skipIf(!base)('AI transcript store (M7-T11)', () => {
       .execute();
     expect(await store.get(location, order)).toBeUndefined();
     expect(await store.get(location, kept)).toBeDefined();
+    // A late write for the cleared caller is refused and stores nothing (it would outlive
+    // the erasure: the trigger only fires on the clearing itself).
+    await expect(store.store(location, write(order), clock.now(), 30)).rejects.toBeInstanceOf(
+      AiTranscriptCallerGoneError,
+    );
+    expect(await store.get(location, order)).toBeUndefined();
+    // Not for an order that is not an AI order either.
+    await expect(
+      store.store(location, write(systemIdGen.next()), clock.now(), 30),
+    ).rejects.toBeInstanceOf(AiTranscriptCallerGoneError);
+  });
+
+  it('decides who may switch transcripts on against the locked row, not a stale read', async () => {
+    const set = (value: { enabled: boolean; retentionDays: number }, owner: boolean) =>
+      store.saveSettings(
+        location,
+        value,
+        {
+          auditId: systemIdGen.next(),
+          employeeId: systemIdGen.next(),
+          deviceId: null,
+          requestId: 'r-s3',
+        },
+        clock.now(),
+        { owner },
+      );
+    const put = (value: unknown) =>
+      sql`UPDATE locations SET settings = settings || ${JSON.stringify({ aiTranscripts: value })}::jsonb WHERE id = ${location}`.execute(
+        db,
+      );
+    // Off: a non-owner saving "on" (say from a screen loaded while it was on) is refused.
+    await put({ enabled: false, retentionDays: 30 });
+    await expect(set({ enabled: true, retentionDays: 30 }, false)).rejects.toBeInstanceOf(
+      AiTranscriptOwnerOnlyError,
+    );
+    expect(await store.settings(location)).toEqual({ enabled: false, retentionDays: 30 });
+    // On with 30 days: the same days or fewer is allowed, more is refused.
+    await put({ enabled: true, retentionDays: 30 });
+    expect(await set({ enabled: true, retentionDays: 30 }, false)).toEqual({
+      enabled: true,
+      retentionDays: 30,
+    });
+    await expect(set({ enabled: true, retentionDays: 60 }, false)).rejects.toBeInstanceOf(
+      AiTranscriptOwnerOnlyError,
+    );
+    expect(await set({ enabled: true, retentionDays: 14 }, false)).toEqual({
+      enabled: true,
+      retentionDays: 14,
+    });
+    // Switching off while asking for a longer retention is refused too: the longer period
+    // would wait for the day the owner switches transcripts on.
+    await expect(set({ enabled: false, retentionDays: 60 }, false)).rejects.toBeInstanceOf(
+      AiTranscriptOwnerOnlyError,
+    );
+    // An unreadable stored value counts as off.
+    await put({ enabled: 'yes', retentionDays: 30 });
+    await expect(set({ enabled: true, retentionDays: 30 }, false)).rejects.toBeInstanceOf(
+      AiTranscriptOwnerOnlyError,
+    );
+    // Switching off is always allowed; the owner may do anything.
+    await put({ enabled: true, retentionDays: 30 });
+    expect(await set({ enabled: false, retentionDays: 30 }, false)).toEqual({
+      enabled: false,
+      retentionDays: 30,
+    });
+    expect(await set({ enabled: true, retentionDays: 90 }, true)).toEqual({
+      enabled: true,
+      retentionDays: 90,
+    });
+    await put({ enabled: true, retentionDays: 30 });
   });
 });

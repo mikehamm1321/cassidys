@@ -59,6 +59,47 @@ export interface AiReviewSource {
     | { kind: 'CANCELLED_BY_CALLER' };
 }
 
+/**
+ * Refused: someone other than the owner tried to switch transcripts on or keep them longer.
+ * Thrown under the row lock, so the check and the write see the same stored value.
+ */
+export class AiTranscriptOwnerOnlyError extends Error {
+  override readonly name = 'AiTranscriptOwnerOnlyError';
+  constructor() {
+    super('Only the owner can switch call transcripts on or keep them longer');
+  }
+}
+
+/** Refused: not an AI order, or its caller's details were cleared (erasure, the caller sweep). */
+export class AiTranscriptCallerGoneError extends Error {
+  override readonly name = 'AiTranscriptCallerGoneError';
+  constructor() {
+    super('No AI order with caller details to keep a transcript for');
+  }
+}
+
+async function readTranscript(
+  db: Db,
+  locationId: string,
+  orderId: string,
+): Promise<AiTranscriptRow | undefined> {
+  const row = await db
+    .selectFrom('ai_transcripts')
+    .selectAll()
+    .where('location_id', '=', locationId)
+    .where('order_id', '=', orderId)
+    .executeTakeFirst();
+  if (row === undefined) return undefined;
+  return {
+    orderId: row.order_id,
+    lines: row.lines as StoredLine[],
+    contentHash: row.content_hash,
+    removed: row.removed as Record<string, number>,
+    storedAt: row.stored_at,
+    deleteAfter: row.delete_after,
+  };
+}
+
 export function transcriptSettingsFrom(settings: Record<string, unknown>): AiTranscriptSettings {
   const parsed = AiTranscriptSettingsSchema.safeParse(settings[SETTINGS_KEY]);
   // Anything unreadable is the safe default: off.
@@ -81,12 +122,19 @@ export class AiTranscriptStore {
     return transcriptSettingsFrom(row?.settings ?? {});
   }
 
-  /** Change the setting; the change and who made it go on the audit log together. */
+  /**
+   * Change the setting; the change and who made it go on the audit log together.
+   * `owner`: the person is the owner (role OWNER). Keeping what callers say is the owner's
+   * decision, so anyone else is refused (`AiTranscriptOwnerOnlyError`) switching it on or
+   * keeping transcripts longer; they may switch it off or shorten the retention. Decided
+   * against the row read under its lock, so a stale "on" cannot undo the owner's "off".
+   */
   async saveSettings(
     locationId: string,
     next: AiTranscriptSettings,
     actor: SettingsActor,
     now: Date,
+    options: { owner: boolean },
   ): Promise<AiTranscriptSettings> {
     const value = AiTranscriptSettingsSchema.parse(next);
     return this.db.transaction().execute(async (trx) => {
@@ -96,7 +144,15 @@ export class AiTranscriptStore {
         .where('id', '=', locationId)
         .forUpdate()
         .executeTakeFirstOrThrow();
+      // An unreadable stored value reads as the default (off), so it cannot be switched on.
       const before = transcriptSettingsFrom(row.settings);
+      if (
+        !options.owner &&
+        // A longer retention is refused even while transcripts are off: it would otherwise
+        // wait there for the day the owner switches them on.
+        ((value.enabled && !before.enabled) || value.retentionDays > before.retentionDays)
+      )
+        throw new AiTranscriptOwnerOnlyError();
       if (before.enabled === value.enabled && before.retentionDays === value.retentionDays)
         return before;
       await trx
@@ -130,6 +186,12 @@ export class AiTranscriptStore {
   /**
    * Keep one transcript for an AI order. A second write for the same order keeps the first;
    * `created` says which happened and `row` is what is stored.
+   *
+   * Refused (`AiTranscriptCallerGoneError`, nothing stored) when the order is not an AI order
+   * or its caller's name and number are both gone (erasure, the caller sweep): clearing them
+   * deletes the transcript (trigger `ai_transcripts_follow_caller`), and a late one must not
+   * come back. The AI order's row is share-locked until the insert commits, so a clearing
+   * running at the same time waits for it and its trigger then removes what was stored.
    */
   async store(
     locationId: string,
@@ -137,41 +199,38 @@ export class AiTranscriptStore {
     now: Date,
     retentionDays: number,
   ): Promise<{ created: boolean; row: AiTranscriptRow }> {
-    const inserted = await this.db
-      .insertInto('ai_transcripts')
-      .values({
-        order_id: write.orderId,
-        location_id: locationId,
-        lines: JSON.stringify(write.lines),
-        content_hash: write.contentHash,
-        removed: JSON.stringify(write.removed),
-        stored_at: now,
-        delete_after: new Date(now.getTime() + retentionDays * DAY_MS),
-      })
-      .onConflict((oc) => oc.column('order_id').doNothing())
-      .returning('order_id')
-      .executeTakeFirst();
-    const row = await this.get(locationId, write.orderId);
-    if (row === undefined) throw new Error('AI transcript missing right after it was stored');
-    return { created: inserted !== undefined, row };
+    return this.db.transaction().execute(async (trx) => {
+      const caller = await trx
+        .selectFrom('ai_order_requests')
+        .select(['caller_name', 'caller_phone'])
+        .where('location_id', '=', locationId)
+        .where('order_id', '=', write.orderId)
+        .forShare()
+        .executeTakeFirst();
+      if (caller === undefined || (caller.caller_name === null && caller.caller_phone === null))
+        throw new AiTranscriptCallerGoneError();
+      const inserted = await trx
+        .insertInto('ai_transcripts')
+        .values({
+          order_id: write.orderId,
+          location_id: locationId,
+          lines: JSON.stringify(write.lines),
+          content_hash: write.contentHash,
+          removed: JSON.stringify(write.removed),
+          stored_at: now,
+          delete_after: new Date(now.getTime() + retentionDays * DAY_MS),
+        })
+        .onConflict((oc) => oc.column('order_id').doNothing())
+        .returning('order_id')
+        .executeTakeFirst();
+      const row = await readTranscript(trx, locationId, write.orderId);
+      if (row === undefined) throw new Error('AI transcript missing right after it was stored');
+      return { created: inserted !== undefined, row };
+    });
   }
 
   async get(locationId: string, orderId: string): Promise<AiTranscriptRow | undefined> {
-    const row = await this.db
-      .selectFrom('ai_transcripts')
-      .selectAll()
-      .where('location_id', '=', locationId)
-      .where('order_id', '=', orderId)
-      .executeTakeFirst();
-    if (row === undefined) return undefined;
-    return {
-      orderId: row.order_id,
-      lines: row.lines as StoredLine[],
-      contentHash: row.content_hash,
-      removed: row.removed as Record<string, number>,
-      storedAt: row.stored_at,
-      deleteAfter: row.delete_after,
-    };
+    return readTranscript(this.db, locationId, orderId);
   }
 
   /**

@@ -493,23 +493,36 @@ describe.skipIf(!base)('online orders reach the hub (M8-T02)', () => {
     expect((await hubOrder(order.id)).fulfillment.type).toBe('DELIVERY');
     expect(view.json()).toMatchObject({ quotedTotalCents: 1_000_000 });
 
-    // The retention sweep and erasure clear the address with the name and phone.
-    await privacySweep(db, {
-      now: new Date(clock.nowMs() + 400 * 86_400_000),
-      callerRetentionDays: 90,
-    });
-    const kept = await db
-      .selectFrom('ai_order_requests')
-      .select(['caller_name', 'caller_phone', 'caller_address'])
-      .where('order_id', '=', order.id)
-      .executeTakeFirstOrThrow();
-    expect(kept).toEqual({ caller_name: null, caller_phone: null, caller_address: null });
+    // The retention sweep clears the address with the name and phone, once the order is closed
+    // (2026111020: while it is open its typed text and its caller stay together).
+    const sweep = () =>
+      privacySweep(db, {
+        now: new Date(clock.nowMs() + 400 * 86_400_000),
+        callerRetentionDays: 90,
+      });
+    const callerOf = () =>
+      db
+        .selectFrom('ai_order_requests')
+        .select(['caller_name', 'caller_phone', 'caller_address'])
+        .where('order_id', '=', order.id)
+        .executeTakeFirstOrThrow();
+    await sweep();
+    expect((await callerOf()).caller_name).toBe('Dana Driver');
 
     // Nobody confirmed it: handed back like any web order, and switched off again it stops.
     clock.advance(10 * 60_000 + 1_000);
     expect(await pass()).toMatchObject({ refused: 1 });
     staff = await refreshLogins(app, staff);
     expect((await hubOrder(order.id)).fulfillmentStatus).toBe('CANCELLED');
+    await sweep();
+    expect(await callerOf()).toEqual({
+      caller_name: null,
+      caller_phone: null,
+      caller_address: null,
+    });
+    expect((await hubOrder(order.id)).fulfillment.note).toBe(
+      'WEB ORDER · DELIVERY · NOT PAID: pays the driver · quoted $10000.00',
+    );
     expect((await put({ delivery: false })).json()).toMatchObject({ delivery: false });
     const audit = await db
       .selectFrom('audit_logs')

@@ -50,10 +50,13 @@ export const LoyaltyEntrySchema = z
     /** The order's number on the day, for staff (null for a correction or an unnumbered order). */
     orderNumber: z.number().int().nullable(),
     refundId: z.uuid().nullable(),
-    /** ADJUST only: why the manager changed the balance. */
-    reason: z.string().nullable(),
-    /** ADJUST only: the manager. */
-    employeeId: z.uuid().nullable(),
+    /**
+     * ADJUST only: why the manager changed the balance. Left out of the answer for someone
+     * who may not make corrections (a cashier reading the balance).
+     */
+    reason: z.string().nullable().optional(),
+    /** ADJUST only: the manager. Left out like `reason`. */
+    employeeId: z.uuid().nullable().optional(),
     /** EARN: the cents counted (subtotal after discounts) and the rate used. */
     baseCents: z.number().int().nullable(),
     pointsPerDollar: z.number().int().nullable(),

@@ -239,7 +239,8 @@ function entryText(e: LoyaltyEntry): string {
         ? `Refund on ${order} (${String(e.clampedPoints)} not taken back: balance was too low)`
         : `Refund on ${order}`;
     case 'ADJUST':
-      return `Correction: ${e.reason ?? ''}`;
+      // The reason is sent only to someone who may make corrections.
+      return e.reason ? `Correction: ${e.reason}` : 'Correction';
   }
 }
 

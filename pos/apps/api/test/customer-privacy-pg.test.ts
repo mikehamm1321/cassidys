@@ -181,6 +181,8 @@ describe.skipIf(!base)('customer privacy: export and erase (M10-T08)', () => {
       customer: { customerId: 'c1', customerVersion: 2, name: 'Erased customer', flags: [] },
       delivery: { zoneId: 'z1', location: null },
       fulfillment: { type: 'DELIVERY' },
+      // Item notes are typed text too (2026111020).
+      lines: [{ lineId: 'a' }],
     };
     expect(rows[0]?.out).toEqual(expected);
     expect(rows[0]?.nested).toEqual({ order: expected });

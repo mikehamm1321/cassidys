@@ -84,7 +84,11 @@ describe.skipIf(!base)('customer messages: queue and sender (M8-T07)', () => {
   });
   afterAll(async () => {
     // Nothing any test logged holds the number or the text (or any part of the body).
-    const text = JSON.stringify(logged);
+    // Random ids are taken out first: one can hold "555" by chance, which failed this check.
+    const text = JSON.stringify(logged).replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+      '',
+    );
     expect(logged.length).toBeGreaterThan(0);
     for (const secret of [PHONE, PHONE.slice(2), '555', BODY, 'Pay $', '#41', 'Pizza'])
       expect(text).not.toContain(secret);
