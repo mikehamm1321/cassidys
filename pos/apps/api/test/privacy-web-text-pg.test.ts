@@ -269,6 +269,83 @@ describe.skipIf(!base)('privacy: typed text on web and AI orders', () => {
     expect(await everything(web.id)).toBe(text);
   });
 
+  it('the sweep leaves a disputed order and its caller for a later run, even when cancelled', async () => {
+    const old = new Date(clock.now().getTime() - 91 * DAY);
+    const disputed = await webOrder('Dora Disputed', 'side door', 'Dora wants ranch');
+    await caller(disputed.id, 'Dora Disputed', '+18315550166', old);
+    await sql`UPDATE orders SET payment_status = 'DISPUTED' WHERE id = ${disputed.id}`.execute(db);
+
+    await privacySweep(db, { now: clock.now(), callerRetentionDays: 90 });
+
+    const row = await db
+      .selectFrom('ai_order_requests')
+      .select(['caller_name', 'caller_phone'])
+      .where('order_id', '=', disputed.id)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ caller_name: 'Dora Disputed', caller_phone: '+18315550166' });
+    expect(await everything(disputed.id)).toContain('Dora wants ranch');
+  });
+
+  it('the export lists a transcript from their number on an order carrying another customer', async () => {
+    const phone = '+18315550167';
+    const store = new CustomerStore(db, clock, systemIdGen);
+    const details = (name: string, number: string) => ({
+      name,
+      notes: '',
+      flags: [],
+      phones: [{ id: systemIdGen.next(), label: 'Cell', number, primary: true }],
+      addresses: [],
+    });
+    const caller1 = systemIdGen.next(),
+      other = systemIdGen.next();
+    for (const [id, d] of [
+      [caller1, details('Cal Caller', phone)],
+      [other, details('Otto Other', '+18315550168')],
+    ] as const)
+      await store.save({
+        id,
+        locationId,
+        expectedVersion: 0,
+        key: `fixture-${id}`,
+        actor: { deviceId: staff.deviceId, employeeId: staff.owner.employeeId },
+        details: d,
+      });
+    // The call came from Cal's number, but staff put Otto's account on the order.
+    const created = await post('/v1/orders', {
+      channel: 'COUNTER',
+      fulfillment: { type: 'PICKUP' },
+      cart: { lines: [], couponCodes: [] },
+    });
+    const o = created.json<OrderSnapshot>();
+    const phoneId = (await store.get(locationId, other))?.details.phones[0]?.id;
+    const linked = await post(`/v1/orders/${o.id}/revise`, {
+      expectedRevision: o.revision,
+      events: [
+        {
+          type: 'CustomerSelected',
+          selection: { customerId: other, customerVersion: 1, phoneId },
+        },
+      ],
+    });
+    expect(linked.statusCode).toBe(200);
+    await caller(o.id, 'Cal Caller', phone, clock.now());
+
+    const exported = await app.inject({
+      method: 'GET',
+      url: `/v1/customers/${caller1}/privacy-export`,
+      headers: staff.owner.headers,
+    });
+    expect(exported.statusCode).toBe(200);
+    // Erasure clears every AI caller with their number (and the transcript with it), so the
+    // export must show the same transcript.
+    expect(CustomerExportSchema.parse(exported.json()).aiTranscripts).toEqual([
+      expect.objectContaining({
+        orderId: o.id,
+        lines: [{ speaker: 'CALLER', text: 'This is Cal Caller' }],
+      }),
+    ]);
+  });
+
   it('erasure by a matching phone removes the typed text too; the export shows the transcript', async () => {
     const phone = '+18315550163';
     const customerId = systemIdGen.next();

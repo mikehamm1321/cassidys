@@ -279,7 +279,9 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
         {tab === 'settings' && <StoreSettingsTab />}
         {tab === 'staff' && <StaffTab selfId={principal.employee.id} />}
         {tab === 'activity' && (
-          <ActivityTab canSeeStaff={principal.permissions.includes('STAFF_MANAGE')} />
+          // Staff, PIN and role entries are the owner's alone (the server decides; this only
+          // keeps filters that would find nothing off a manager's screen).
+          <ActivityTab canSeeStaff={principal.employee.roleId === 'OWNER'} />
         )}
       </main>
     </div>

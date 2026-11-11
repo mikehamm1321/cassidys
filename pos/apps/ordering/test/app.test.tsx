@@ -204,6 +204,27 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     });
   });
 
+  it('choosing another item behind an open sheet starts that item fresh', async () => {
+    render(<App />);
+    // A keyboard reaches the menu behind the sheet: the pizza's size must not follow.
+    fireEvent.click(await screen.findByRole('button', { name: /Combination/ }));
+    fireEvent.click(within(sheet()).getByRole('radio', { name: /Large/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Bottled Soda/ }));
+    expect(within(sheet()).getByRole('heading', { name: 'Bottled Soda' })).toBeTruthy();
+    // The soda asks for its own required choice again, and nothing of the pizza is sent.
+    expect(
+      within(sheet()).getByRole<HTMLButtonElement>('button', { name: 'Choose flavor' }).disabled,
+    ).toBe(true);
+    fireEvent.click(within(sheet()).getByRole('radio', { name: 'Sprite' }));
+    await within(sheet()).findByRole('button', { name: /Add to order/ });
+    const quoted = calls.filter((c) => c.path === '/v1/quote').at(-1)?.body as {
+      cart: { lines: CartLine[] };
+    };
+    const soda = quoted.cart.lines[0];
+    expect(soda?.itemId).toBe('soda');
+    expect(soda?.variantId).not.toBe('large');
+  });
+
   it('a pizza: size, a half topping, something left off; the order remembers it after a reload', async () => {
     const first = render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: /Combination/ }));

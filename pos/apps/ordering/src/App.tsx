@@ -351,6 +351,9 @@ export function App() {
 
       {choosing !== null && menu !== null && (
         <ItemSheet
+          // One sheet per item: choosing another item behind an open sheet (keyboard) starts
+          // fresh, never with the size and choices of the item before.
+          key={choosing.id}
           menu={menu}
           item={choosing}
           open={open}

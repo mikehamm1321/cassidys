@@ -300,4 +300,65 @@ describe.skipIf(!base)('AI transcript store (M7-T11)', () => {
     });
     await put({ enabled: true, retentionDays: 30 });
   });
+
+  it('a manager`s save waits for the owner`s uncommitted "off" and cannot switch it back on', async () => {
+    const put = (value: unknown) =>
+      sql`UPDATE locations SET settings = settings || ${JSON.stringify({ aiTranscripts: value })}::jsonb WHERE id = ${location}`.execute(
+        db,
+      );
+    await put({ enabled: true, retentionDays: 30 });
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    // The owner's "off" is written but not committed: it holds the location row.
+    const owner = db.transaction().execute(async (trx) => {
+      await sql`UPDATE locations SET settings = settings || ${JSON.stringify({ aiTranscripts: { enabled: false, retentionDays: 30 } })}::jsonb WHERE id = ${location}`.execute(
+        trx,
+      );
+      locked();
+      await released;
+    });
+    await isLocked;
+    const progress = { settled: false };
+    // A manager's screen, loaded while on, shortens the retention (allowed while on).
+    const manager = store
+      .saveSettings(
+        location,
+        { enabled: true, retentionDays: 14 },
+        {
+          auditId: systemIdGen.next(),
+          employeeId: systemIdGen.next(),
+          deviceId: null,
+          requestId: 'r-race',
+        },
+        clock.now(),
+        { owner: false },
+      )
+      .then(
+        () => 'saved',
+        (error: unknown) => error,
+      )
+      .finally(() => {
+        progress.settled = true;
+      });
+    // Wait until the manager's save waits on the row.
+    for (let i = 0; i < 300 && !progress.settled; i += 1) {
+      const waiting = await sql<{ n: string }>`
+        select count(*)::text as n from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'`.execute(db);
+      if (Number(waiting.rows[0]?.n) > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    release();
+    await owner;
+    // Read under the lock, the manager sees transcripts off: switching on is the owner's.
+    expect(await manager).toBeInstanceOf(AiTranscriptOwnerOnlyError);
+    expect(await store.settings(location)).toEqual({ enabled: false, retentionDays: 30 });
+    await put({ enabled: true, retentionDays: 30 });
+  });
 });

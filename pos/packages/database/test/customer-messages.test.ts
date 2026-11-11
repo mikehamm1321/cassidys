@@ -327,4 +327,52 @@ describe.skipIf(!base)('customer message queue (M8-T07)', () => {
       privacySweep(db, { now: later, callerRetentionDays: 90, messageRetentionDays: 0 }),
     ).rejects.toThrow();
   });
+
+  it('erasure while a sender holds a text: FAILED as ERASED, and the late mark changes nothing', async () => {
+    const customerId = systemIdGen.next();
+    const phone = '+18315550189';
+    await new CustomerStore(db, clock, systemIdGen).save({
+      id: customerId,
+      locationId,
+      expectedVersion: 0,
+      key: `fixture-${customerId}`,
+      actor,
+      details: {
+        name: 'Held Person',
+        notes: '',
+        flags: [],
+        phones: [{ id: systemIdGen.next(), label: 'Cell', number: phone, primary: true }],
+        addresses: [],
+      },
+    });
+    const store = new CustomerMessageStore(db);
+    const id = systemIdGen.next();
+    await CustomerMessageStore.insert(db, row({ id, phone, now: clock.now() }));
+    const held = (
+      await store.claimDue({
+        workerId: 'a',
+        now: clock.now(),
+        batchSize: 50,
+        lockTimeoutMs: 60_000,
+      })
+    ).find((c) => c.id === id);
+    if (!held) throw new Error('claim missing');
+    expect((await store.get(id))?.status).toBe('SENDING');
+
+    await new PrivacyStore(db, clock, systemIdGen).erase({
+      locationId,
+      customerId,
+      reason: 'CUSTOMER_REQUEST',
+      actor,
+    });
+    // Not left SENDING with no claim (nothing would ever settle it): given up as erased.
+    expect(await store.get(id)).toMatchObject({
+      phone: null,
+      body: null,
+      status: 'FAILED',
+      errorCode: 'ERASED',
+    });
+    expect(await store.markSent(held, { now: clock.now(), providerMessageId: 'late' })).toBe(false);
+    expect(await store.get(id)).toMatchObject({ status: 'FAILED', errorCode: 'ERASED' });
+  });
 });
