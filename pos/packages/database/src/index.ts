@@ -67,3 +67,4 @@ export * from './reports/business-day';
 export * from './accounting/tender-refund';
 export * from './staff/shift-plan';
 export * from './reports/settlements';
+export * from './integrations/ai-transcripts';

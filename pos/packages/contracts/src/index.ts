@@ -37,3 +37,4 @@ export * from './pay-rates';
 export * from './route-suggestion';
 export * from './shift-plan';
 export * from './settlement';
+export * from './ai-transcript';

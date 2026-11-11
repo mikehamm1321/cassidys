@@ -14,6 +14,7 @@ import { PayRatesTab } from './PayRatesTab';
 import { CustomersTab } from './CustomersTab';
 import { ShiftPlanTab } from './ShiftPlanTab';
 import { SettlementTab } from './SettlementTab';
+import { AiReviewTab } from './AiReviewTab';
 
 type Tab =
   | 'editor'
@@ -25,7 +26,8 @@ type Tab =
   | 'pay-rates'
   | 'customers'
   | 'schedule'
-  | 'settlement';
+  | 'settlement'
+  | 'ai-calls';
 
 const MENU_TABS: { id: Tab; label: string }[] = [
   { id: 'editor', label: 'Editor' },
@@ -47,6 +49,8 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
       : []),
     ...(can('TIME_MANAGE') ? [{ id: 'schedule' as const, label: 'Schedule' }] : []),
     ...(can('REPORTS_VIEW') ? [{ id: 'settlement' as const, label: 'Card settlement' }] : []),
+    // M7-T11: AI phone orders, what staff changed, redacted call transcripts.
+    ...(can('REPORTS_VIEW') ? [{ id: 'ai-calls' as const, label: 'AI calls' }] : []),
   ];
 }
 
@@ -250,6 +254,9 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
         {tab === 'schedule' && <ShiftPlanTab />}
         {tab === 'settlement' && (
           <SettlementTab canEnter={principal.permissions.includes('DAY_CLOSE')} />
+        )}
+        {tab === 'ai-calls' && (
+          <AiReviewTab canChangeSettings={principal.permissions.includes('CUSTOMER_PRIVACY')} />
         )}
       </main>
     </div>

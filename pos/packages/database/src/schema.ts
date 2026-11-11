@@ -1060,4 +1060,14 @@ export interface Database {
     command_hash: string;
     created_txid: Generated<string>;
   };
+  /** M7-T11: one redacted AI call transcript per AI order; the original is never stored. */
+  ai_transcripts: {
+    order_id: string;
+    location_id: string;
+    lines: JsonColumn;
+    content_hash: string;
+    removed: JsonColumn;
+    stored_at: Timestamp;
+    delete_after: Timestamp;
+  };
 }
