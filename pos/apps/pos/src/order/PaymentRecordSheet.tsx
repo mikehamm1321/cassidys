@@ -5,6 +5,7 @@ import { ApiError, describeError, getOrderTenders, idempotencyKey, undoTender } 
 import { money } from './menuView';
 import { approvalChallenge, OverrideSheet, overridable } from './OverrideSheet';
 import { RecordRefund } from './RecordRefund';
+import { ReceiptButton } from '../printing/ReceiptButton';
 
 export interface PaymentRecordSheetProps {
   orderId: string;
@@ -216,9 +217,12 @@ export function PaymentRecordSheet({
             </Button>
           </>
         ) : (
-          <Button size="lg" variant="secondary" disabled={busy} onClick={onClose}>
-            {undone !== null ? 'Done' : 'Close'}
-          </Button>
+          <>
+            <ReceiptButton orderId={orderId} disabled={busy} />
+            <Button size="lg" variant="secondary" disabled={busy} onClick={onClose}>
+              {undone !== null ? 'Done' : 'Close'}
+            </Button>
+          </>
         )
       }
     >

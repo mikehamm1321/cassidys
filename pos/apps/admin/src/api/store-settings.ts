@@ -1,5 +1,6 @@
 import {
   StoreSettingsSchema,
+  type OrderTextsSettingsInput,
   type RouteSuggestionSettingsInput,
   type StaffingSettingsInput,
   type StoreSettings,
@@ -11,7 +12,7 @@ export const STORE_SETTINGS_QUERY_KEY = ['store-settings'] as const;
 
 /**
  * Shop settings for the Settings tab: the hub sends only the sections this person has the
- * right to (route suggestions: delivery runs; staffing: the schedule).
+ * right to (route suggestions: delivery runs; staffing: the schedule; order texts: privacy).
  */
 export async function getStoreSettings(): Promise<StoreSettings> {
   return StoreSettingsSchema.parse(await request<unknown>('GET', '/v1/store-settings'));
@@ -24,6 +25,22 @@ export async function saveStaffing(
 ): Promise<StoreSettings> {
   return StoreSettingsSchema.parse(
     await request<unknown>('PUT', '/v1/store-settings/staffing', {
+      body: JSON.stringify(settings),
+      headers: { 'idempotency-key': key },
+    }),
+  );
+}
+
+/**
+ * Switch order texts on (the owner only) or off. `key` is made once per press, so a resend
+ * of that press is one change on the hub.
+ */
+export async function saveOrderTexts(
+  settings: OrderTextsSettingsInput,
+  key: string,
+): Promise<StoreSettings> {
+  return StoreSettingsSchema.parse(
+    await request<unknown>('PUT', '/v1/store-settings/order-texts', {
       body: JSON.stringify(settings),
       headers: { 'idempotency-key': key },
     }),

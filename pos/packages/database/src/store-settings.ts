@@ -1,14 +1,18 @@
 import { sql, type RawBuilder } from 'kysely';
 import {
+  CUSTOMER_MESSAGES_SETTINGS_KEY,
+  CustomerMessageSettingsSchema,
+  DEFAULT_CUSTOMER_MESSAGE_SETTINGS,
   DEFAULT_STAFFING_SETTINGS,
   RouteSuggestionSettingsSchema,
   STAFFING_SETTINGS_KEY,
   StaffingSettingsSchema,
+  type CustomerMessageSettings,
+  type OrderTextsSetting,
   type RouteSuggestionSettings,
   type RouteSuggestionsSetting,
   type StaffingSetting,
   type StaffingSettings,
-  type StoreSettings,
 } from '@cassidys/contracts';
 import type { Db } from './db';
 
@@ -52,11 +56,51 @@ function staffingFrom(settings: Record<string, unknown>): StaffingSetting {
 }
 
 /**
+ * The order texts switch, read the way the online intake reads it
+ * (`readCustomerMessageSettings`): nothing (or null) stored is off, and anything that does
+ * not pass the check is off too.
+ */
+function orderTextsFrom(settings: Record<string, unknown>): StoredStoreSettings['orderTexts'] {
+  const stored = settings[CUSTOMER_MESSAGES_SETTINGS_KEY];
+  if (stored === undefined || stored === null)
+    return { source: 'DEFAULT', value: { ...DEFAULT_CUSTOMER_MESSAGE_SETTINGS } };
+  const parsed = CustomerMessageSettingsSchema.safeParse(stored);
+  return parsed.success
+    ? { source: 'SAVED', value: parsed.data }
+    : { source: 'UNREADABLE', value: { ...DEFAULT_CUSTOMER_MESSAGE_SETTINGS } };
+}
+
+/**
+ * Every section as stored. The order texts section leaves out what only the hub process
+ * knows (its provider) and what depends on who asks (`canSwitchOn`); the route adds them.
+ */
+export interface StoredStoreSettings {
+  routeSuggestions: RouteSuggestionsSetting;
+  staffing: StaffingSetting;
+  orderTexts: Pick<OrderTextsSetting, 'source' | 'value'>;
+}
+
+/**
  * Every section as the admin shows it, read from a location's `settings` object. The hub
  * leaves out the sections the person asking has no right to.
  */
-export function storeSettingsFrom(settings: Record<string, unknown>): Required<StoreSettings> {
-  return { routeSuggestions: routeSuggestionsFrom(settings), staffing: staffingFrom(settings) };
+export function storeSettingsFrom(settings: Record<string, unknown>): StoredStoreSettings {
+  return {
+    routeSuggestions: routeSuggestionsFrom(settings),
+    staffing: staffingFrom(settings),
+    orderTexts: orderTextsFrom(settings),
+  };
+}
+
+/**
+ * Refused: someone without the owner's right tried to switch order texts on. Thrown under
+ * the row lock, so the check and the write see the same stored value.
+ */
+export class OrderTextsOwnerOnlyError extends Error {
+  override readonly name = 'OrderTextsOwnerOnlyError';
+  constructor() {
+    super('Only the owner can switch order texts on');
+  }
 }
 
 /**
@@ -68,7 +112,7 @@ export function storeSettingsFrom(settings: Record<string, unknown>): Required<S
 export class StoreSettingsStore {
   constructor(private readonly db: Db) {}
 
-  async read(locationId: string): Promise<Required<StoreSettings>> {
+  async read(locationId: string): Promise<StoredStoreSettings> {
     const row = await this.db
       .selectFrom('locations')
       .select('settings')
@@ -83,7 +127,7 @@ export class StoreSettingsStore {
     next: RouteSuggestionSettings,
     actor: StoreSettingsActor,
     now: Date,
-  ): Promise<Required<StoreSettings>> {
+  ): Promise<StoredStoreSettings> {
     const value = RouteSuggestionSettingsSchema.parse(next);
     return this.replaceKey(
       locationId,
@@ -104,7 +148,7 @@ export class StoreSettingsStore {
     next: StaffingSettings,
     actor: StoreSettingsActor,
     now: Date,
-  ): Promise<Required<StoreSettings>> {
+  ): Promise<StoredStoreSettings> {
     const value = StaffingSettingsSchema.parse(next);
     return this.replaceKey(
       locationId,
@@ -115,6 +159,40 @@ export class StoreSettingsStore {
       now,
       {
         settings: sql`settings || ${JSON.stringify({ [STAFFING_SETTINGS_KEY]: value })}::jsonb`,
+      },
+    );
+  }
+
+  /**
+   * Switch order texts on or off (`customerMessages`, read by the online intake on its next
+   * pass); audited like the others. `mayEnable`: the person holds the owner's right. Without
+   * it, switching on is refused (`OrderTextsOwnerOnlyError`) unless texts are already on,
+   * which changes nothing; switching off is always allowed.
+   */
+  async saveOrderTexts(
+    locationId: string,
+    next: CustomerMessageSettings,
+    actor: StoreSettingsActor,
+    now: Date,
+    options: { mayEnable: boolean },
+  ): Promise<StoredStoreSettings> {
+    const value = CustomerMessageSettingsSchema.parse(next);
+    return this.replaceKey(
+      locationId,
+      CUSTOMER_MESSAGES_SETTINGS_KEY,
+      value,
+      'ORDER_TEXTS_SETTINGS_CHANGED',
+      actor,
+      now,
+      {
+        settings: sql`settings || ${JSON.stringify({ [CUSTOMER_MESSAGES_SETTINGS_KEY]: value })}::jsonb`,
+      },
+      (stored) => {
+        if (!value.enabled || options.mayEnable) return;
+        const current = CustomerMessageSettingsSchema.safeParse(
+          stored[CUSTOMER_MESSAGES_SETTINGS_KEY],
+        );
+        if (!(current.success && current.data.enabled)) throw new OrderTextsOwnerOnlyError();
       },
     );
   }
@@ -134,7 +212,9 @@ export class StoreSettingsStore {
     // A string too, so a plain JSON value type-checks (the G2 mutation in wave2.json swaps
     // the merge for one and must still compile, so its test can catch it).
     set: { settings: RawBuilder<string> | string },
-  ): Promise<Required<StoreSettings>> {
+    // Checks that must see the locked row (who may make this change); throws to refuse.
+    check?: (stored: Record<string, unknown>) => void,
+  ): Promise<StoredStoreSettings> {
     return this.db.transaction().execute(async (trx) => {
       const row = await trx
         .selectFrom('locations')
@@ -142,6 +222,7 @@ export class StoreSettingsStore {
         .where('id', '=', locationId)
         .forUpdate()
         .executeTakeFirstOrThrow();
+      check?.(row.settings);
       const before: unknown = row.settings[key] ?? null;
       if (before !== null && canonical(before) === canonical(value))
         return storeSettingsFrom(row.settings);

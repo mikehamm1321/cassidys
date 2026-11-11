@@ -179,10 +179,10 @@ describe.skipIf(!base)('shop settings: staffing suggestions (admin Settings tab)
       await cashierAlsoHas('DELIVERY_RUN_MANAGE', 'TIME_MANAGE');
       const body = StoreSettingsSchema.parse((await get(staff.cashier.headers)).json());
       expect(Object.keys(body).sort()).toEqual(['routeSuggestions', 'staffing']);
-      // A manager and the owner have both.
+      // A manager and the owner have both (and the privacy right, so order texts too).
       for (const who of [staff.manager, staff.owner]) {
         const both = StoreSettingsSchema.parse((await get(who.headers)).json());
-        expect(Object.keys(both).sort()).toEqual(['routeSuggestions', 'staffing']);
+        expect(Object.keys(both).sort()).toEqual(['orderTexts', 'routeSuggestions', 'staffing']);
       }
     });
   });

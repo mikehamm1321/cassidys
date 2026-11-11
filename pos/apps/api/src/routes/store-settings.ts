@@ -1,5 +1,6 @@
 import type { FastifyPluginCallback } from 'fastify';
 import {
+  OrderTextsSettingsInputSchema,
   RouteSuggestionSettingsInputSchema,
   RouteSuggestionSettingsSchema,
   StaffingSettingsInputSchema,
@@ -7,9 +8,16 @@ import {
   type Permission,
   type StoreSettings,
 } from '@cassidys/contracts';
-import { StoreSettingsStore, type StoreSettingsActor } from '@cassidys/database';
+import type { MessageProvider } from '@cassidys/domain';
+import {
+  OrderTextsOwnerOnlyError,
+  StoreSettingsStore,
+  type StoreSettingsActor,
+  type StoredStoreSettings,
+} from '@cassidys/database';
 import { requireStaff, type StaffPrincipal } from '../auth';
 import { ApiError, parseWith } from '../errors';
+import { messageProviderName } from '../messages/provider';
 
 /**
  * Shop settings managers can change from the admin Settings tab. Each section has its own
@@ -20,22 +28,29 @@ import { ApiError, parseWith } from '../errors';
  * - route suggestions (M5-T13): the right that manages delivery runs on the dispatch board,
  *   where they show; a manager right drivers do not have.
  * - staffing suggestions (M9-T11): the right that plans the Schedule tab, where they show.
+ * - order texts: the privacy right (customers' phone numbers go to the text provider), and
+ *   switching them on also needs the owner's own right, as call transcripts do.
  */
 const SECTION_RIGHTS = {
   routeSuggestions: 'DELIVERY_RUN_MANAGE',
   staffing: 'TIME_MANAGE',
+  orderTexts: 'CUSTOMER_PRIVACY',
 } as const satisfies Record<keyof StoreSettings, Permission>;
 
-/** Only the sections this person has the right to; the others are left out, not refused. */
-function visibleTo(staff: StaffPrincipal, all: Required<StoreSettings>): StoreSettings {
-  const can = (section: keyof StoreSettings) => staff.permissions.includes(SECTION_RIGHTS[section]);
-  return {
-    ...(can('routeSuggestions') ? { routeSuggestions: all.routeSuggestions } : {}),
-    ...(can('staffing') ? { staffing: all.staffing } : {}),
-  };
+/** The right that alone may switch order texts on: the owner's (STAFF_MANAGE). */
+const ORDER_TEXTS_ON_RIGHT: Permission = 'STAFF_MANAGE';
+
+export interface StoreSettingsRouteOptions {
+  /** The hub's order-text provider (`messageProviderFor`); only its name is ever shown. */
+  messageProvider?: MessageProvider | null;
 }
 
-export const storeSettingsRoutes: FastifyPluginCallback = (app, _options, done) => {
+export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOptions> = (
+  app,
+  options,
+  done,
+) => {
+  const provider = messageProviderName(options.messageProvider);
   const store = () => {
     if (!app.db) throw ApiError.unavailable('Shop settings need the hub database');
     return new StoreSettingsStore(app.db);
@@ -46,6 +61,25 @@ export const storeSettingsRoutes: FastifyPluginCallback = (app, _options, done) 
     deviceId: staff.deviceId,
     requestId,
   });
+
+  /** Only the sections this person has the right to; the others are left out, not refused. */
+  function visibleTo(staff: StaffPrincipal, all: StoredStoreSettings): StoreSettings {
+    const can = (section: keyof StoreSettings) =>
+      staff.permissions.includes(SECTION_RIGHTS[section]);
+    return {
+      ...(can('routeSuggestions') ? { routeSuggestions: all.routeSuggestions } : {}),
+      ...(can('staffing') ? { staffing: all.staffing } : {}),
+      ...(can('orderTexts')
+        ? {
+            orderTexts: {
+              ...all.orderTexts,
+              provider,
+              canSwitchOn: staff.permissions.includes(ORDER_TEXTS_ON_RIGHT),
+            },
+          }
+        : {}),
+    };
+  }
 
   // Any signed-in person may ask; the answer holds only the sections they have the right
   // to, and someone with none of the rights is refused as a permission route would be.
@@ -109,6 +143,39 @@ export const storeSettingsRoutes: FastifyPluginCallback = (app, _options, done) 
           app.clock.now(),
         ),
       );
+    },
+  );
+
+  app.put(
+    '/store-settings/order-texts',
+    {
+      config: {
+        auth: { permission: SECTION_RIGHTS.orderTexts },
+        // One press is one change, however often the screen resends it.
+        idempotency: {},
+      },
+    },
+    async (request): Promise<StoreSettings> => {
+      const staff = requireStaff(request);
+      const value = parseWith(OrderTextsSettingsInputSchema, request.body, 'body');
+      // Texting customers is the owner's decision: only the owner's right switches texts
+      // on. Anyone with the privacy right may switch them off. Checked under the row lock.
+      try {
+        return visibleTo(
+          staff,
+          await store().saveOrderTexts(
+            app.locationId,
+            value,
+            actor(staff, request.id),
+            app.clock.now(),
+            { mayEnable: staff.permissions.includes(ORDER_TEXTS_ON_RIGHT) },
+          ),
+        );
+      } catch (error) {
+        if (error instanceof OrderTextsOwnerOnlyError)
+          throw new ApiError(403, 'OWNER_ONLY', 'Only the owner can switch order texts on');
+        throw error;
+      }
     },
   );
 

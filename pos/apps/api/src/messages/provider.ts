@@ -1,3 +1,4 @@
+import type { OrderTextsProvider } from '@cassidys/contracts';
 import type { MessageProvider } from '@cassidys/domain';
 import type { AppConfig } from '../config';
 import { FakeMessageProvider } from './fake-provider';
@@ -33,6 +34,18 @@ export function messageProviderFor(
   if (config.CUSTOMER_MESSAGES_PROVIDER === 'twilio') return twilioFor(config, twilio);
   if (config.NODE_ENV === 'production') return null;
   return config.CUSTOMER_MESSAGES_PROVIDER === 'fake' ? new FakeMessageProvider() : null;
+}
+
+/**
+ * The provider's name for the admin Settings tab, and nothing else about it (never a key, an
+ * account or a number). Anything that is not Twilio is a stand-in that sends nothing
+ * anywhere: the fake, or a test's own; a production hub never has one (`messageProviderFor`).
+ */
+export function messageProviderName(
+  provider: MessageProvider | null | undefined,
+): OrderTextsProvider {
+  if (provider === null || provider === undefined) return 'NONE';
+  return provider instanceof TwilioMessageProvider ? 'TWILIO' : 'FAKE';
 }
 
 /** Twilio only when every setting is there (the configuration check refuses less anyway). */

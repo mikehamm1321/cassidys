@@ -224,6 +224,24 @@ describe('a completed order on the board keeps its payment record (M6-T06c2)', (
     expect(screen.queryByRole('button', { name: 'Payment' })).toBeNull();
   });
 
+  it('prints the receipt from the order sheet, one request per press', async () => {
+    hub.on('POST', `/v1/orders/${done.id}/receipt`, {
+      status: 201,
+      body: { jobId: '019a4b2c-0000-7000-8000-0000000000f1', printerName: 'Counter' },
+    });
+    mount({ canSeePayments: true });
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Receipt' }));
+    expect(await screen.findByText('Receipt sent to the printer.')).toBeTruthy();
+    expect(hub.calls.filter((c) => c.url.endsWith('/receipt'))).toHaveLength(1);
+  });
+
+  it('shows no Receipt to staff who cannot take payment', async () => {
+    mount({});
+    await open();
+    expect(screen.queryByRole('button', { name: 'Receipt' })).toBeNull();
+  });
+
   it('shows no Payment on a completed order nothing was recorded on', async () => {
     mount({ canSeePayments: true, canRefund: true }, 'UNPAID');
     await open();

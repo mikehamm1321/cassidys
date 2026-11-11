@@ -1,8 +1,10 @@
 import {
   PrintManagerSchema,
   PrintingHealthSchema,
+  ReceiptPrintResultSchema,
   type PrintManagerSnapshot,
   type PrintingHealth,
+  type ReceiptPrintResult,
 } from '@cassidys/contracts';
 import { request } from './request';
 
@@ -12,6 +14,22 @@ export interface PrintAction {
   targetId: string;
   reason: string;
   key: string;
+}
+/**
+ * Print the customer receipt of one order on this terminal's receipt printer. The hub builds
+ * it from its own records. `key` identifies one press: the same key prints once.
+ */
+export async function printReceipt(
+  orderId: string,
+  copy: boolean,
+  key: string,
+): Promise<ReceiptPrintResult> {
+  return ReceiptPrintResultSchema.parse(
+    await request('POST', `/v1/orders/${encodeURIComponent(orderId)}/receipt`, {
+      body: { copy },
+      headers: { 'idempotency-key': key },
+    }),
+  );
 }
 export async function getPrintManager(): Promise<PrintManagerSnapshot> {
   return PrintManagerSchema.parse(await request('GET', '/v1/printing'));

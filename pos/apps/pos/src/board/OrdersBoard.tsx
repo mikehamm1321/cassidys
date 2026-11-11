@@ -16,6 +16,7 @@ import { EDITABLE_STATUSES } from '@cassidys/domain';
 import { STATUS_LABEL, TYPE_LABEL, boardActions } from './actions';
 import { PaymentRecordSheet } from '../order/PaymentRecordSheet';
 import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
+import { ReceiptButton } from '../printing/ReceiptButton';
 
 /** What the payment state of a finished order reads as on the board's order sheet. */
 const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
@@ -458,6 +459,12 @@ export function OrdersBoard({
                   >
                     Payment
                   </Button>
+                )}
+              {canSeePayments &&
+                snapshot !== undefined &&
+                snapshot.fulfillmentStatus !== 'DRAFT' &&
+                snapshot.fulfillmentStatus !== 'CANCELLED' && (
+                  <ReceiptButton key={snapshot.id} orderId={snapshot.id} />
                 )}
               <Button
                 size="lg"

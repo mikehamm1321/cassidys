@@ -7,6 +7,17 @@ export type PrintCheckOutcome = z.infer<typeof PrintCheckOutcomeSchema>;
 export const PrintCheckSchema = z
   .object({ reason: z.string().trim().min(1).max(200), outcome: PrintCheckOutcomeSchema })
   .strict();
+/**
+ * POST /v1/orders/:id/receipt (Idempotency-Key): print the customer receipt on this
+ * terminal's receipt printer. `copy`: a deliberate extra copy, printed with a REPRINT banner.
+ * The hub builds the receipt from its own records; the terminal sends no amounts.
+ */
+export const ReceiptPrintRequestSchema = z.object({ copy: z.boolean().default(false) }).strict();
+export type ReceiptPrintRequest = z.input<typeof ReceiptPrintRequestSchema>;
+export const ReceiptPrintResultSchema = z
+  .object({ jobId: z.uuid(), printerName: z.string() })
+  .strict();
+export type ReceiptPrintResult = z.infer<typeof ReceiptPrintResultSchema>;
 export const PrintJobStatusSchema = z.enum(['QUEUED', 'SENDING', 'SENT', 'FAILED', 'UNKNOWN']);
 export const PrinterHealthSchema = z.enum([
   'READY',

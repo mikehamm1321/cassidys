@@ -1,11 +1,17 @@
 import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
-import { PrintActionSchema, PrintCheckSchema } from '@cassidys/contracts';
+import {
+  PrintActionSchema,
+  PrintCheckSchema,
+  ReceiptPrintRequestSchema,
+} from '@cassidys/contracts';
 import {
   PrintJobStore,
   PrintManagementError,
   PrintManagerStore,
   PrinterHealthStore,
+  ReceiptPrintError,
+  ReceiptPrintStore,
 } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
@@ -81,6 +87,43 @@ export const printingRoutes: FastifyPluginCallback = (app, _opts, done) => {
       },
     );
   }
+  /**
+   * The customer receipt for one order, on this terminal's receipt printer (the printer its
+   * cash drawer hangs on). Whoever may take payment may print it. One press is one job: the
+   * job key carries the press's idempotency key, so a repeated press prints once.
+   */
+  app.post(
+    '/orders/:id/receipt',
+    { config: { auth: { permission: 'PAYMENT_RECORD' }, idempotency: {} } },
+    async (request, reply) => {
+      const { id } = parseWith(z.object({ id: z.uuid() }), request.params, 'params');
+      const { copy } = parseWith(ReceiptPrintRequestSchema, request.body ?? {}, 'body');
+      const principal = requireStaff(request);
+      try {
+        const result = await new ReceiptPrintStore(database(), app.clock, app.idGen).request({
+          locationId: app.locationId,
+          orderId: id,
+          key: `${principal.deviceId}:${String(request.headers['idempotency-key'])}`,
+          copy,
+          actor: { deviceId: principal.deviceId, employeeId: principal.employee.id },
+        });
+        void reply.status(201);
+        return result;
+      } catch (error) {
+        if (error instanceof ReceiptPrintError)
+          throw new ApiError(
+            error.kind === 'NOT_FOUND' ? 404 : 409,
+            error.kind === 'NOT_FOUND'
+              ? 'ORDER_NOT_FOUND'
+              : error.kind === 'NO_PRINTER'
+                ? 'RECEIPT_NO_PRINTER'
+                : 'RECEIPT_NOT_PRINTABLE',
+            error.message,
+          );
+        throw error;
+      }
+    },
+  );
   // A manager's paper check of an uncertain or failed job (M10-T09 runbook gap).
   app.post(
     '/printing/jobs/:id/check',

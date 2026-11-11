@@ -7,6 +7,7 @@ import { PrintJobStore } from './print-jobs';
 import { PrintManagementError } from './errors';
 import { PrinterHealthStore } from './health';
 export { PrintManagementError } from './errors';
+export * from './receipt-print';
 interface ActionInput {
   locationId: string;
   targetId: string;

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config';
 import { FakeMessageProvider } from '../src/messages';
-import { messageProviderFor } from '../src/messages/provider';
+import { messageProviderFor, messageProviderName } from '../src/messages/provider';
+import { TwilioMessageProvider } from '../src/messages/twilio-provider';
 
 /**
  * M8-T07b: until the owner chooses a provider, a production hub can send no text at all, and
@@ -32,6 +33,22 @@ describe('which provider sends order texts (M8-T07b)', () => {
     expect(() =>
       loadConfig({ NODE_ENV: 'development', CUSTOMER_MESSAGES_PROVIDER: 'twilio' }),
     ).toThrow(/CUSTOMER_MESSAGES_PROVIDER/);
+  });
+
+  it('the Settings tab is told only the provider`s name', () => {
+    expect(messageProviderName(null)).toBe('NONE');
+    expect(messageProviderName(undefined)).toBe('NONE');
+    expect(messageProviderName(new FakeMessageProvider())).toBe('FAKE');
+    const twilio = new TwilioMessageProvider(
+      {
+        accountSid: `AC${'1'.repeat(32)}`,
+        apiKeySid: `SK${'2'.repeat(32)}`,
+        apiKeySecret: 'SyntheticTwilioKeySecret0000abcd', // secret-scan: allow
+        from: '+18315550100',
+      },
+      { fetch: () => Promise.reject(new Error('no network in this test')) },
+    );
+    expect(messageProviderName(twilio)).toBe('TWILIO');
   });
 
   it('a production hub has no provider, whatever it is configured or handed', () => {

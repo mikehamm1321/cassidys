@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CustomerMessageSettingsSchema } from './customer-message';
 import { RouteSuggestionSettingsSchema } from './route-suggestion';
 import { StaffingSettingsSchema } from './staffing-suggestion';
 
@@ -6,7 +7,8 @@ import { StaffingSettingsSchema } from './staffing-suggestion';
  * Shop settings managers can change from the admin Settings tab. Each feature keeps its own
  * key inside `locations.settings`; a save changes only that key and leaves every other key
  * exactly as it was. Each section has its own right, key, route and screen section:
- * route suggestions (DELIVERY_RUN_MANAGE) and staffing suggestions (TIME_MANAGE).
+ * route suggestions (DELIVERY_RUN_MANAGE), staffing suggestions (TIME_MANAGE) and order
+ * texts (CUSTOMER_PRIVACY; switching them on is the owner's alone).
  */
 
 const route = RouteSuggestionSettingsSchema.shape;
@@ -45,6 +47,22 @@ export const StaffingSettingsInputSchema = z
 export type StaffingSettingsInput = z.infer<typeof StaffingSettingsInputSchema>;
 
 /**
+ * PUT /v1/store-settings/order-texts (Idempotency-Key): switch order texts on or off (the
+ * `customerMessages` key the online intake reads). Only the owner may switch them on;
+ * anyone with CUSTOMER_PRIVACY may switch them off.
+ */
+export const OrderTextsSettingsInputSchema = z.object({ enabled: z.boolean() }).strict();
+export type OrderTextsSettingsInput = z.infer<typeof OrderTextsSettingsInputSchema>;
+
+/**
+ * Which text provider the hub was started with: NONE (nothing is ever sent), FAKE (a test
+ * provider that sends nothing anywhere; never on a production hub) or TWILIO. Only the name:
+ * never a key, an account or a number.
+ */
+export const OrderTextsProviderSchema = z.enum(['NONE', 'FAKE', 'TWILIO']);
+export type OrderTextsProvider = z.infer<typeof OrderTextsProviderSchema>;
+
+/**
  * Where a shown setting came from: SAVED (someone saved it), DEFAULT (never saved: the
  * defaults apply), UNREADABLE (what is stored does not pass the check, so the feature uses
  * its fallback until it is saved again: the dispatch board shows no route suggestions, the
@@ -73,9 +91,24 @@ export const StoreSettingsSchema = z
       })
       .strict()
       .optional(),
+    /**
+     * Order texts (CUSTOMER_PRIVACY). An unreadable stored value means off, as the intake
+     * reads it. `canSwitchOn`: whether the person asking may switch them on (the owner's
+     * right, STAFF_MANAGE); the hub checks it again on every save.
+     */
+    orderTexts: z
+      .object({
+        source: StoreSettingSourceSchema,
+        value: CustomerMessageSettingsSchema,
+        provider: OrderTextsProviderSchema,
+        canSwitchOn: z.boolean(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type StoreSettings = z.infer<typeof StoreSettingsSchema>;
 /** One section of the settings, as shown. */
 export type RouteSuggestionsSetting = NonNullable<StoreSettings['routeSuggestions']>;
 export type StaffingSetting = NonNullable<StoreSettings['staffing']>;
+export type OrderTextsSetting = NonNullable<StoreSettings['orderTexts']>;

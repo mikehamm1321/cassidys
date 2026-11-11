@@ -146,6 +146,14 @@ describe.skipIf(!base)('shop settings: route suggestions (admin Settings tab)', 
         source: 'DEFAULT',
         value: { ordersPerPersonHour: 8, minimumStaff: 2, weeksOfHistory: 6 },
       },
+      // And holds the privacy right, so order texts come too (off; only the owner may switch
+      // them on; this hub has no text provider).
+      orderTexts: {
+        source: 'DEFAULT',
+        value: { enabled: false },
+        provider: 'NONE',
+        canSwitchOn: false,
+      },
     });
   });
 
