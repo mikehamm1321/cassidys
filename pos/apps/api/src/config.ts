@@ -66,6 +66,11 @@ const BaseEnvSchema = z.object({
    * goes into the drawer, as on SP-1). `off`: only cash opens it. Changeable (Q-40).
    */
   DRAWER_OPENS_ON_CREDIT: z.enum(['on', 'off']).default('on'),
+  /**
+   * Print the customer receipt by itself when a counter payment settles the order. Off by
+   * default: staff press Receipt when a customer wants one.
+   */
+  RECEIPT_AUTO_PRINT: z.enum(['on', 'off']).default('off'),
   /** Read from the ignored .env.stripe-sandbox; never logged or echoed in errors. */
   STRIPE_RESTRICTED_KEY: z
     .string()

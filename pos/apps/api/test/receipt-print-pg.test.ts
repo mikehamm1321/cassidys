@@ -322,4 +322,78 @@ describe.skipIf(!base)('customer receipt print job', () => {
     expect((await receipt(orderId, { copy: 'yes' })).statusCode).toBe(400);
     expect((await receipt(orderId, { totalCents: 1 })).statusCode).toBe(400);
   });
+  it('auto-print: the payment that settles the order prints one receipt, and can never fail the payment', async () => {
+    // Off (this app's default): a paid order prints nothing by itself.
+    const quiet = await order(1000);
+    await tender({
+      orderId: quiet,
+      expectedRevision: 1,
+      tender: 'CREDIT',
+      amountCents: 1000,
+      dueCents: 1000,
+    });
+    expect(await jobsOf(quiet)).toHaveLength(0);
+
+    const auto = buildApp({
+      config: loadConfig({
+        NODE_ENV: 'test',
+        LOCATION_ID: 'receipt_print',
+        RECEIPT_AUTO_PRINT: 'on',
+      }),
+      db,
+      clock,
+      outbox: { enabled: false },
+    });
+    await auto.ready();
+    try {
+      const pay = (body: object, key = systemIdGen.next()) =>
+        auto.inject({
+          method: 'POST',
+          url: '/v1/tenders',
+          payload: body,
+          headers: { ...staff.cashier.headers, 'idempotency-key': key },
+        });
+      // A part payment prints nothing; the one that settles prints once, also when repeated.
+      const split = await order(2599);
+      const part = await pay({
+        orderId: split,
+        expectedRevision: 1,
+        tender: 'CASH',
+        amountCents: 1000,
+        dueCents: 2599,
+        tenderedCents: 1000,
+      });
+      expect(part.statusCode).toBe(201);
+      expect(await jobsOf(split)).toHaveLength(0);
+      const key = systemIdGen.next();
+      const rest = {
+        orderId: split,
+        expectedRevision: 2,
+        tender: 'CREDIT',
+        amountCents: 1599,
+        dueCents: 1599,
+      };
+      expect((await pay(rest, key)).statusCode).toBe(201);
+      expect((await pay(rest, key)).statusCode).toBe(201);
+      const jobs = await jobsOf(split);
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0]?.job_key).toMatch(/^receipt\/.+\/auto:/);
+
+      // No receipt printer on this terminal: the payment is still recorded, nothing printed.
+      await setReceiptPrinter(null);
+      const bare = await order(700);
+      const paid = await pay({
+        orderId: bare,
+        expectedRevision: 1,
+        tender: 'CREDIT',
+        amountCents: 700,
+        dueCents: 700,
+      });
+      expect(paid.statusCode).toBe(201);
+      expect(paid.json<{ remainingCents: number }>().remainingCents).toBe(0);
+      expect(await jobsOf(bare)).toHaveLength(0);
+    } finally {
+      await auto.close();
+    }
+  });
 });

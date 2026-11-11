@@ -19,6 +19,7 @@ import {
   TenderRefundStore,
   TenderCorrectionStore,
 } from '@cassidys/database';
+import { ReceiptPrintError, ReceiptPrintStore } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith, rethrowClosedBusinessDay } from '../errors';
 import { canonicalJson } from '../idempotency/hash';
@@ -85,6 +86,28 @@ export const tenderRoutes: FastifyPluginCallback = (app, _options, done) => {
       return safe(async (): Promise<RecordedTenderResult> => {
         const saved = await store().record(app.locationId, body, identity(request));
         void reply.status(201);
+        // The payment is recorded: from here nothing may fail it. With auto-print on, the
+        // payment that settles the order also queues its receipt, once per payment (the key
+        // is the payment's id, so a repeat of this request never prints a second one).
+        if (app.config.RECEIPT_AUTO_PRINT === 'on' && saved.remainingCents === 0 && app.db) {
+          const staff = requireStaff(request);
+          try {
+            await new ReceiptPrintStore(app.db, app.clock, app.idGen).request({
+              locationId: app.locationId,
+              orderId: saved.orderId,
+              key: `auto:${saved.paymentId}`,
+              copy: false,
+              actor: { deviceId: staff.deviceId, employeeId: staff.employee.id },
+            });
+          } catch (error) {
+            // No receipt printer on this terminal, or the queue is busy: staff can press
+            // Receipt. Only the kind of failure is logged, never the order.
+            request.log.warn(
+              { reason: error instanceof ReceiptPrintError ? error.kind : 'ERROR' },
+              'receipt was not auto-printed',
+            );
+          }
+        }
         return saved;
       });
     },
