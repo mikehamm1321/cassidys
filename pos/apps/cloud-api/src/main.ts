@@ -1,7 +1,10 @@
 import { systemClock } from '@cassidys/domain';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { buildOrderingApp, memoryOrderingStore } from '@cassidys/ordering';
 import { migrateOrdering, pgOrderingStore } from './pg-store';
+import { loadSite } from './site';
 
 /**
  * Runs the ordering service (M8, ADR-0015). Configuration comes from the environment (on
@@ -9,6 +12,7 @@ import { migrateOrdering, pgOrderingStore } from './pg-store';
  *   ORDERING_HUB_KEY        the secret shared with the shop's hub (32+ characters)
  *   ORDERING_STATUS_SECRET  optional: keeps customers' status links across a hub key change
  *   DATABASE_URL            PostgreSQL (or ORDERING_DATABASE_URL); unset: in memory
+ *   STOREFRONT_DIR          the built customer pages (default: apps/ordering/dist)
  *   PORT, HOST              where to listen (default 127.0.0.1:4100; a host sets its own)
  *   TRUST_PROXY             the proxy's address or network, so limits see the customer
  */
@@ -28,7 +32,12 @@ if (databaseUrl !== undefined) {
   pool = new pg.Pool({ connectionString: databaseUrl, max: 5 });
   await migrateOrdering(pool);
 }
+// The customer pages: the built storefront (apps/ordering/dist), when it is there.
+const siteDir =
+  process.env['STOREFRONT_DIR'] ?? fileURLToPath(new URL('../../ordering/dist', import.meta.url));
+const site = existsSync(siteDir) ? loadSite(siteDir) : undefined;
 const app = buildOrderingApp({
+  ...(site === undefined ? {} : { site }),
   store: pool === undefined ? memoryOrderingStore() : pgOrderingStore(pool),
   clock: systemClock,
   hubKey,
@@ -43,6 +52,7 @@ console.info(
     event: 'ordering_started',
     port,
     store: pool === undefined ? 'memory' : 'postgres',
+    pages: site?.size ?? 0,
   }),
 );
 for (const signal of ['SIGINT', 'SIGTERM'] as const)

@@ -2,7 +2,7 @@
   "name": "@cassidys/app-ordering",
   "version": "0.0.1",
   "private": true,
-  "description": "Public online ordering storefront (M8)",
+  "description": "Customer online ordering storefront (M8): menu, cart, guest checkout, order status",
   "type": "module",
   "exports": {
     ".": {
@@ -11,9 +11,25 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
-    "test": "vitest run --passWithNoTests"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@cassidys/contracts": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@cassidys/testing": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.2.1",
+    "jsdom": "^31.0.0",
+    "vite": "^8.3.6"
   }
 }

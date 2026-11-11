@@ -109,10 +109,36 @@ Only on a hub that takes online orders (`onlineOrdering` in `GET /v1/health`):
 Not handled yet: delivery; a sound when a web order arrives; the alert only shows on the
 start screen (as for AI phone orders).
 
+## The storefront (M8-T03b, `apps/ordering`)
+
+The customer's pages, built for a phone. One page app that talks only to the ordering
+service it is served from (`/v1/...`, same address); it holds no key and computes no price.
+
+- **Menu:** the sections and items that can be ordered online; a sold-out item is shown and
+  cannot be picked. When the shop is not taking online orders the page says so and gives
+  the shop's phone number.
+- **An item:** size, what it comes with (each can be taken off), each group of choices with
+  the group's own limits, halves where the size, the group and the topping allow, quantity,
+  a note. The price on the button is the service's quote for exactly that choice.
+- **Cart:** lines in the menu's own words, totals from the quote, a coupon code, name and
+  phone, a note. Pickup only for now.
+- **Placing:** one press keeps one key, so a second press or a retry after a lost reply is
+  the same order. If the price changed since the quote the customer sees the new total and
+  presses again.
+- **After:** the page shows the order waiting, then accepted with its number and what to
+  pay at pickup, or not accepted with the shop's phone number. The cart and the open order
+  are remembered on the phone only.
+
+The ordering service serves the built pages itself (`apps/ordering/dist`, read into memory
+at start; `STOREFRONT_DIR` to point elsewhere). Pages carry a content security policy that
+allows only the site's own files and its own service and forbids framing; every answer
+carries `nosniff` and `no-referrer`. A request can never name a file on disk.
+
 ## Running it on this PC
 
 `pnpm --filter @cassidys/app-cloud-api start` with `ORDERING_HUB_KEY` set runs the service on
-port 4100 (in memory); the hub joins it with `ONLINE_ORDERING_URL=http://localhost:4100` and
+port 4100 (in memory; build the pages first with
+`pnpm --filter @cassidys/app-ordering build` and they are at http://localhost:4100/); the hub joins it with `ONLINE_ORDERING_URL=http://localhost:4100` and
 the same key in `ONLINE_ORDERING_KEY`.
 
 ## What the place it runs must provide (Q-58)
@@ -124,6 +150,6 @@ the same key in `ONLINE_ORDERING_KEY`.
 
 ## Left for the next slices
 
-The POS list and alert for web orders with a pause switch, delivery (the hub must check that
-the address is inside the zone the customer picked), the PostgreSQL store (expiry and claim are each one statement there), ordering
-ahead (`scheduledAt`, priced at that time), accounts, messages, card payment.
+Delivery (the hub must check that the address is inside the zone the customer picked),
+ordering ahead (`scheduledAt`, priced at that time), messages to the customer, accounts,
+card payment (Q-57), a sound on the POS when a web order arrives.

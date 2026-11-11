@@ -228,6 +228,36 @@ Standing habits confirmed by this handover (they cost real time when skipped):
   routing exemptions, reports, triggers): the refund event was missing from the kitchen
   routing exemption that captures already had.
 
+## 6d. Parallel waves for the restored scope (2026-11-10, owner request)
+
+The owner asked whether many parallel Opus agents would finish the POS faster. Measured
+against this project: one PC, a full check of about ten minutes that cannot overlap itself,
+one PostgreSQL server, one lead who by the owner's rule decides every money and security
+change personally, and features that mostly share contracts, the order model and the
+ledger. Hundreds of agents would queue behind the merge and the review; the speed-up is
+capped by what stays serial. What does pay: **whole features that touch no money movement
+and no order state, each given to one Opus worker**, while the lead keeps the coupled line.
+
+Rules for a wave (they replace §2's "lead only" for the files named here, nothing else):
+- At most 4 workers and 2 read-only reviewers at once. The lead keeps building its own line.
+- A worker gets a whole feature: its own new contract file, its own new migration with a
+  **number the lead reserved on the card**, its own routes, screen and tests. In shared
+  files it adds one line at the end (`docs/delegation/WORKER_BRIEF.md`).
+- Worktrees live in `C:\Dev\cassidys-wt\<id>`, made by the lead from the last shipped commit
+  with `pnpm install --offline`. Each worker sets `TEST_DATABASE_SUFFIX=<id>`, so test
+  databases never collide. Workers run `check-pkg` on their packages only, never the full
+  check, never a dev server or a browser.
+- Never in a wave: tenders, refunds, the ledger, the register, card code, sign-in and
+  permissions, order state, the online ordering path, pricing. Reading them is fine.
+- Coming back: the lead reads the report, then the whole diff; reproduces anything about
+  privacy, permissions or money with its own failing test; applies the diff to main
+  (`git diff --binary` plus untracked files, `git apply --3way`); runs the feature in the
+  browser; plants bugs; ships through the full check. **One merge between full checks.**
+  A result that is not good enough goes back to the same worker with the findings
+  (SendMessage), not to a new one.
+- Cards are in `docs/delegation/cards/`; a finished card is deleted in the commit that ships
+  its result. Outcomes (accepted first time, after feedback, rejected) go in the session log.
+
 ## 7. Running helpers on one Windows machine
 
 The owner also authorized evaluating installed local Ollama/gpt-oss for bounded

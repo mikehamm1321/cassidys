@@ -58,10 +58,26 @@ export interface OrderingAppOptions {
    * on an open port, or anyone can choose their own address and step around the limits.
    */
   trustProxy?: boolean | string;
+  /**
+   * The built storefront, by URL path ("/index.html", "/assets/app.js"): served to browsers
+   * for anything that is not the API. Read once at start by the caller; never a file name
+   * from a request.
+   */
+  site?: ReadonlyMap<string, SiteFile>;
   logger?: boolean;
 }
 
 export type StoreReason = 'OK' | 'NO_MENU' | 'HUB_SILENT' | 'PAUSED';
+
+export interface SiteFile {
+  body: Buffer;
+  /** Content type, e.g. "text/html; charset=utf-8". */
+  type: string;
+}
+
+/** The page may load only its own files and talk only to its own service. */
+const PAGE_POLICY =
+  "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
 class OrderingError extends Error {
   constructor(
@@ -175,8 +191,36 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       },
     });
   });
-  // The same plain answer for anything that is not a route: nothing of the request echoed.
+  // Answers never get their type guessed, and say nothing of where the visitor came from.
+  app.addHook('onSend', (_request, reply, payload, done) => {
+    void reply.header('x-content-type-options', 'nosniff');
+    void reply.header('referrer-policy', 'no-referrer');
+    done(null, payload);
+  });
+  // Anything that is not an API route: the storefront's own files for a browser (the page
+  // itself for an address that is not a file), otherwise the same plain answer, with
+  // nothing of the request echoed.
   app.setNotFoundHandler((request, reply) => {
+    const path = request.url.split('?')[0] ?? '/';
+    const page = request.method === 'GET' || request.method === 'HEAD';
+    if (options.site !== undefined && page && path !== '/v1' && !path.startsWith('/v1/')) {
+      const file =
+        options.site.get(path) ??
+        (/\.[a-z0-9]+$/i.test(path) ? undefined : options.site.get('/index.html'));
+      if (file !== undefined) {
+        void reply
+          .status(200)
+          .header('content-type', file.type)
+          .header(
+            'cache-control',
+            path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+          );
+        if (file.type.startsWith('text/html'))
+          void reply.header('content-security-policy', PAGE_POLICY);
+        void reply.send(file.body);
+        return;
+      }
+    }
     void reply.status(404).send({
       error: { code: 'NOT_FOUND', message: 'Not found', retryable: false, requestId: request.id },
     });

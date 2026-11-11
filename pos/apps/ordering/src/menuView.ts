@@ -1,0 +1,246 @@
+import type { CartLine, MenuDocument } from '@cassidys/contracts';
+
+/**
+ * Pure helpers for the storefront (M8-T03b): what to show of the menu and how a customer's
+ * choices become a cart line. No prices are worked out here: every amount on screen comes
+ * from the ordering service's quote (ADR-0004).
+ */
+
+/** The menu as customers get it: no coupon codes, policies or notes. */
+export type Menu = Omit<MenuDocument, 'coupons' | 'policies' | 'notes'>;
+export type MenuItem = Menu['items'][number];
+export type Variant = MenuItem['variants'][number];
+export type Group = Menu['modifierGroups'][number];
+export type Modifier = Menu['modifiers'][number];
+export type HalfPortion = 'WHOLE' | 'LEFT' | 'RIGHT';
+
+export interface Pick {
+  modifierId: string;
+  portion: HalfPortion;
+}
+
+/** What the customer has chosen for one item, before it becomes a cart line. */
+export interface Selection {
+  itemId: string;
+  variantId: string;
+  quantity: number;
+  /** Choices per modifier group, in the order they were made. */
+  picks: Record<string, Pick[]>;
+  /** Toppings a specialty comes with that the customer does not want. */
+  removed: string[];
+  note: string;
+}
+
+export const money = (cents: number): string =>
+  `${cents < 0 ? '-' : ''}$${String(Math.trunc(Math.abs(cents) / 100))}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
+
+/** Categories with what can be ordered online in each, in menu order; empty ones are left out. */
+export function sections(menu: Menu): { id: string; name: string; items: MenuItem[] }[] {
+  return menu.categories
+    .filter((c) => c.active)
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      items: menu.items
+        .filter(
+          (i) =>
+            i.categoryId === c.id &&
+            i.active &&
+            (i.channels === undefined || i.channels.includes('WEB')),
+        )
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    }))
+    .filter((c) => c.items.length > 0);
+}
+
+/** The first size in menu order. Every item has at least one (the menu schema requires it). */
+function firstVariant(item: MenuItem): Variant {
+  const first = item.variants.slice().sort((x, y) => x.sortOrder - y.sortOrder)[0];
+  if (first === undefined) throw new Error(`${item.name} has no size`);
+  return first;
+}
+
+export const variantOf = (item: MenuItem, variantId: string): Variant =>
+  item.variants.find((v) => v.id === variantId) ?? firstVariant(item);
+
+/** The lowest price an item starts at, for the menu list. */
+export const fromCents = (item: MenuItem): number =>
+  Math.min(...item.variants.map((v) => v.priceCents));
+
+export function groupsOf(menu: Menu, item: MenuItem): Group[] {
+  return item.modifierGroupIds
+    .map((id) => menu.modifierGroups.find((g) => g.id === id))
+    .filter((g): g is Group => g !== undefined)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** The choices of a group offered on this size, without what the item already comes with. */
+export function optionsFor(menu: Menu, item: MenuItem, variant: Variant, group: Group): Modifier[] {
+  const included = new Set(item.recipe?.includedModifierIds ?? []);
+  return group.modifierIds
+    .map((id) => menu.modifiers.find((m) => m.id === id))
+    .filter(
+      (m): m is Modifier =>
+        m !== undefined &&
+        m.active &&
+        !included.has(m.id) &&
+        (m.sizeKeys === undefined || m.sizeKeys.includes(variant.sizeKey)),
+    );
+}
+
+/** What a specialty comes with, by name, for "comes with" and "no ..." choices. */
+export function includedOf(menu: Menu, item: MenuItem): Modifier[] {
+  return (item.recipe?.includedModifierIds ?? [])
+    .map((id) => menu.modifiers.find((m) => m.id === id))
+    .filter((m): m is Modifier => m !== undefined);
+}
+
+export function initialSelection(menu: Menu, item: MenuItem): Selection {
+  const variant = firstVariant(item);
+  const picks: Selection['picks'] = {};
+  for (const group of groupsOf(menu, item))
+    picks[group.id] = group.defaultModifierIds.map((modifierId) => ({
+      modifierId,
+      portion: 'WHOLE',
+    }));
+  return { itemId: item.id, variantId: variant.id, quantity: 1, picks, removed: [], note: '' };
+}
+
+/** Whether a topping can go on one half: a splittable size, a portionable group and topping. */
+export const canHalve = (variant: Variant, group: Group, modifier: Modifier): boolean =>
+  variant.allowsSections && group.portionable && modifier.allowsPortions;
+
+/**
+ * Tap a choice. One-of groups swap (and a required one cannot be emptied); other groups
+ * add or take off, and refuse one more than the group allows.
+ */
+export function toggle(selection: Selection, group: Group, modifierId: string): Selection {
+  const current = selection.picks[group.id] ?? [];
+  const has = current.some((p) => p.modifierId === modifierId);
+  let next: Pick[];
+  if (group.maxSelect === 1)
+    next = has && group.minSelect === 0 ? [] : [{ modifierId, portion: 'WHOLE' }];
+  else if (has) next = current.filter((p) => p.modifierId !== modifierId);
+  else if (group.maxSelect !== null && current.length >= group.maxSelect) return selection;
+  else next = [...current, { modifierId, portion: 'WHOLE' }];
+  return { ...selection, picks: { ...selection.picks, [group.id]: next } };
+}
+
+export function setPortion(
+  selection: Selection,
+  groupId: string,
+  modifierId: string,
+  portion: HalfPortion,
+): Selection {
+  return {
+    ...selection,
+    picks: {
+      ...selection.picks,
+      [groupId]: (selection.picks[groupId] ?? []).map((p) =>
+        p.modifierId === modifierId ? { ...p, portion } : p,
+      ),
+    },
+  };
+}
+
+/** Another size: keep what that size still offers; halves go back to whole where it has none. */
+export function withVariant(
+  menu: Menu,
+  item: MenuItem,
+  selection: Selection,
+  variantId: string,
+): Selection {
+  const variant = variantOf(item, variantId);
+  const picks: Selection['picks'] = {};
+  for (const group of groupsOf(menu, item)) {
+    const offered = new Map(optionsFor(menu, item, variant, group).map((m) => [m.id, m]));
+    picks[group.id] = (selection.picks[group.id] ?? [])
+      .filter((p) => offered.has(p.modifierId))
+      .map((p) => {
+        const modifier = offered.get(p.modifierId);
+        return modifier !== undefined && canHalve(variant, group, modifier)
+          ? p
+          : { ...p, portion: 'WHOLE' as const };
+      });
+  }
+  return { ...selection, variantId: variant.id, picks };
+}
+
+/** The required choices still open, by group name, to say what is missing before adding. */
+export function missing(menu: Menu, item: MenuItem, selection: Selection): string[] {
+  return groupsOf(menu, item)
+    .filter((g) => (selection.picks[g.id] ?? []).length < g.minSelect)
+    .map((g) => g.name);
+}
+
+/**
+ * The cart line the service prices. A group's own default is not sent (the engine assumes
+ * it); what the item comes with and the customer took off is sent as REMOVE.
+ */
+export function toCartLine(
+  menu: Menu,
+  item: MenuItem,
+  selection: Selection,
+  lineId: string,
+): CartLine {
+  const modifiers: CartLine['modifiers'] = [];
+  for (const group of groupsOf(menu, item)) {
+    const picks = selection.picks[group.id] ?? [];
+    const onlyDefaults =
+      picks.length === group.defaultModifierIds.length &&
+      picks.every((p) => p.portion === 'WHOLE' && group.defaultModifierIds.includes(p.modifierId));
+    if (onlyDefaults) continue;
+    for (const p of picks)
+      modifiers.push({ modifierId: p.modifierId, action: 'ADD', portion: p.portion, quantity: 1 });
+  }
+  for (const modifierId of selection.removed)
+    modifiers.push({ modifierId, action: 'REMOVE', portion: 'WHOLE', quantity: 1 });
+  const note = selection.note.trim();
+  return {
+    lineId,
+    itemId: item.id,
+    variantId: selection.variantId,
+    quantity: selection.quantity,
+    modifiers,
+    ...(note === '' ? {} : { note: note.slice(0, 200) }),
+  };
+}
+
+const PORTION_WORD: Record<string, string> = {
+  LEFT: 'left half: ',
+  RIGHT: 'right half: ',
+  WHOLE: '',
+};
+
+/**
+ * A cart line's choices in the menu's own words ("Pan crust, no Mushroom, left half:
+ * Pepperoni"). From the customer's choices, not from the kitchen's shorthand.
+ */
+export function describeChoices(menu: Menu, line: CartLine): string {
+  const name = (id: string) => menu.modifiers.find((m) => m.id === id)?.name ?? id;
+  return line.modifiers
+    .map((m) =>
+      m.action === 'REMOVE'
+        ? `no ${name(m.modifierId)}`
+        : `${PORTION_WORD[m.portion] ?? ''}${name(m.modifierId)}`,
+    )
+    .join(', ');
+}
+
+/** The item and size of a cart line by name, for when the shop has not priced it yet. */
+export function lineTitle(menu: Menu, line: CartLine): string {
+  const item = menu.items.find((i) => i.id === line.itemId);
+  if (item === undefined) return 'Item';
+  const variant = item.variants.find((v) => v.id === line.variantId);
+  return item.variants.length > 1 && variant !== undefined
+    ? `${variant.name} ${item.name}`
+    : item.name;
+}
+
+/** A US phone number as the shop stores it (+1 and ten digits), or null when it is not one. */
+export function toE164(input: string): string | null {
+  const digits = input.replace(/\D/g, '');
+  const ten = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
+  return ten.length === 10 && /^[2-9]/.test(ten) ? `+1${ten}` : null;
+}

@@ -4,10 +4,9 @@ For the owner (or whoever holds the Replit account for cassidyspizza.com). The o
 service is the only part of the POS on the internet. It never reaches into the shop: the
 shop's hub calls it. Background: ADR-0015, `docs/specifications/ONLINE_ORDERING.md`.
 
-**Status:** the service runs and keeps its data in PostgreSQL. The customer pages (the
-storefront) are still being built; until they are, this deployment only answers the hub
-and the address shows nothing for customers. Do the steps below when the storefront is
-ready, or earlier to try the connection.
+**Status:** the service runs, keeps its data in PostgreSQL and serves the customer pages
+(menu, cart, pickup order, order status). Customers pay at pickup; online card payment
+waits for Echelon (Q-57). Delivery online is not built yet.
 
 ## What you need
 
@@ -26,7 +25,7 @@ ready, or earlier to try the connection.
    - `ORDERING_STATUS_SECRET`: another long random text. It keeps customers' order links
      working if you ever change the hub key.
    - `TRUST_PROXY`: `true` on Replit (its own proxy stands in front of the app).
-3. **Run command:** `pnpm install --frozen-lockfile && pnpm --filter @cassidys/app-cloud-api start`
+3. **Run command:** `pnpm install --frozen-lockfile && pnpm --filter @cassidys/app-ordering build && pnpm --filter @cassidys/app-cloud-api start`
    with `HOST=0.0.0.0`. Replit provides `PORT`.
 4. **Check:** open `https://<your-app-address>/v1/store`. It answers
    `{"accepting":false,"reason":"NO_MENU",...}` until the hub has spoken: that is correct.

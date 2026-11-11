@@ -167,6 +167,51 @@ describe('the ordering service: menu, store state and quotes (M8-T01, M8-T03)', 
     expect(big.json<{ error: { code: string } }>().error.code).toBe('BODY_TOO_LARGE');
   });
 
+  it('serves the storefront`s own files to a browser, and only those', async () => {
+    const site = new Map([
+      [
+        '/index.html',
+        {
+          body: Buffer.from('<!doctype html><title>Order</title>'),
+          type: 'text/html; charset=utf-8',
+        },
+      ],
+      [
+        '/assets/app-abc123.js',
+        { body: Buffer.from('console.log(1)'), type: 'text/javascript; charset=utf-8' },
+      ],
+    ]);
+    const shop = buildOrderingApp({ store, clock, hubKey: HUB_KEY, site });
+    await shop.ready();
+    const get = (url: string, method: 'GET' | 'POST' = 'GET') => shop.inject({ method, url });
+    const home = await get('/');
+    expect(home.statusCode).toBe(200);
+    expect(home.headers['content-type']).toBe('text/html; charset=utf-8');
+    expect(home.body).toContain('<title>Order</title>');
+    // The page loads only its own files, cannot be framed, and is not cached past a deploy.
+    expect(home.headers['content-security-policy']).toMatch(
+      /default-src 'self'.*frame-ancestors 'none'/,
+    );
+    expect(home.headers['cache-control']).toBe('no-cache');
+    expect(home.headers['x-content-type-options']).toBe('nosniff');
+    // An address that is not a file is the page (a reload on any screen works).
+    expect((await get('/order/status?x=1')).body).toContain('<title>Order</title>');
+    const script = await get('/assets/app-abc123.js');
+    expect(script.headers['content-type']).toBe('text/javascript; charset=utf-8');
+    expect(script.headers['cache-control']).toMatch(/immutable/);
+    expect(script.headers['content-security-policy']).toBeUndefined();
+    // A file that is not there is not there; the API is never the page; nothing is written.
+    for (const url of ['/assets/missing.js', '/../../etc/passwd.txt', '/v1/nothing', '/v1'])
+      expect((await get(url)).statusCode, url).toBe(404);
+    expect((await get('/', 'POST')).statusCode).toBe(404);
+    const api = await get('/v1/store');
+    expect(api.headers['x-content-type-options']).toBe('nosniff');
+    expect(api.json<{ reason: string }>().reason).toBe('NO_MENU');
+    await shop.close();
+    // Without a storefront the address answers plainly, as before.
+    expect((await app.inject({ method: 'GET', url: '/' })).statusCode).toBe(404);
+  });
+
   it('quotes are limited per address too', async () => {
     await pushMenu();
     await beat();
