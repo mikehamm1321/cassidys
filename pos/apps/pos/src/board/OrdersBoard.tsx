@@ -24,6 +24,9 @@ const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
   REFUNDED: 'Refunded',
 };
 
+/** Same words as the order screen's ticket (it says 'partly paid'); shown at any stage. */
+const PARTLY_PAID_LABEL = 'Partly paid';
+
 export type StatusFilter =
   'AI' | 'WEB' | 'OPEN' | 'DRAFTS' | 'READY' | 'DONE' | 'CANCELLED' | 'ALL';
 type TypeFilter = 'ALL' | FulfillmentType;
@@ -324,7 +327,7 @@ export function OrdersBoard({
             <button
               type="button"
               className="pos-board-row ui-target"
-              aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
+              aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${o.paymentStatus === 'PARTIALLY_PAID' ? PARTLY_PAID_LABEL.toLowerCase() + ', ' : ''}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
               onClick={() => {
                 void open(o);
               }}
@@ -337,6 +340,9 @@ export function OrdersBoard({
               </span>
               <span className={`pos-board-status pos-status-${o.fulfillmentStatus.toLowerCase()}`}>
                 {STATUS_LABEL[o.fulfillmentStatus]}
+                {o.paymentStatus === 'PARTIALLY_PAID' && (
+                  <small className="pos-board-partpaid"> · {PARTLY_PAID_LABEL}</small>
+                )}
               </span>
               <span className="pos-board-time">
                 {o.scheduledAt === null
@@ -477,6 +483,9 @@ export function OrdersBoard({
                   PAYMENT_LABEL[snapshot.paymentStatus] !== undefined && (
                     <span> · {PAYMENT_LABEL[snapshot.paymentStatus]}</span>
                   )}
+                {snapshot.paymentStatus === 'PARTIALLY_PAID' && (
+                  <span className="pos-board-partpaid"> · {PARTLY_PAID_LABEL}</span>
+                )}
                 {snapshot.fulfillment.scheduledAt !== undefined && (
                   <span>
                     {' '}

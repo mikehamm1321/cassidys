@@ -1585,3 +1585,11 @@ code {
   border-radius: var(--ui-radius);
   font-weight: 600;
 }
+/* Split pay sheet: "Use this split" stays on one line at 1024 px wide. */
+.pos-pay-buttons.pos-pay-buttons-split {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+.pos-pay-buttons-split > .ui-button {
+  min-height: 56px;
+  white-space: nowrap;
+}

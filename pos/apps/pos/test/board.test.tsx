@@ -533,3 +533,41 @@ describe('AI phone orders waiting for a check (M7-T05)', () => {
     });
   });
 });
+
+describe('a partly paid order says so on the board row and its sheet', () => {
+  const mount = async (paymentStatus: OrderSummary['paymentStatus']) => {
+    const o = summary({
+      id: 'o-pp',
+      displayNumber: 51,
+      fulfillmentStatus: 'ACCEPTED',
+      paymentStatus,
+    });
+    installList(hub, [o]);
+    hub.on('GET', `/v1/orders/${o.id}`, {
+      status: 200,
+      body: { ...snapshotFor(o), paymentStatus },
+    });
+    hub.install();
+    renderBoard();
+    const row = await screen.findByRole('button', { name: /#51/ });
+    return row;
+  };
+
+  it('shows Partly paid on the row and in the sheet', async () => {
+    const row = await mount('PARTIALLY_PAID');
+    expect(within(row).getByText(/Partly paid/)).toBeTruthy();
+    fireEvent.click(row);
+    const sheet = await screen.findByRole('dialog');
+    await within(sheet).findByText('Accepted');
+    expect(within(sheet).getByText(/Partly paid/)).toBeTruthy();
+  });
+
+  it.each(['UNPAID', 'PAID'] as const)('shows nothing of the kind when %s', async (status) => {
+    const row = await mount(status);
+    expect(within(row).queryByText(/Partly paid/)).toBeNull();
+    fireEvent.click(row);
+    const sheet = await screen.findByRole('dialog');
+    await within(sheet).findByText('Accepted');
+    expect(within(sheet).queryByText(/Partly paid/)).toBeNull();
+  });
+});

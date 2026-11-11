@@ -152,7 +152,7 @@ export function SplitChooser({
             : 'Every guest needs at least one item that costs something.'}
         </p>
         <p className="pos-pay-hint">Tax and fees follow the items. A line cannot be divided.</p>
-        <div className="pos-pay-buttons">
+        <div className="pos-pay-buttons pos-pay-buttons-split">
           <Button
             size="lg"
             variant="primary"
