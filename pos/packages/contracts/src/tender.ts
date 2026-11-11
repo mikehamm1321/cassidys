@@ -133,6 +133,13 @@ export const OrderTendersSchema = z
             )
             .default([]),
           amountCents: cents,
+          /**
+           * Cash at the counter only: what the customer handed over and the change the hub
+           * answered, as recorded (for the customer receipt). Absent for credit, driver cash
+           * and a payment corrected to credit.
+           */
+          tenderedCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+          changeCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
           recordedAt: z.iso.datetime({ offset: true }),
           recordedBy: z.string().nullable(),
           /** Taken back by an undo. */

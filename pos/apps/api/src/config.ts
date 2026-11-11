@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  TWILIO_ACCOUNT_SID,
+  TWILIO_API_KEY_SID,
+  TWILIO_FROM_NUMBER,
+  TWILIO_MESSAGING_SERVICE_SID,
+} from './messages/twilio-provider';
 
 /**
  * Hub API configuration, loaded from environment variables and validated once at
@@ -118,9 +124,34 @@ const BaseEnvSchema = z.object({
   /**
    * M8-T07b order texts. `none` (the default): the hub queues and sends nothing. `fake`: the
    * development provider that sends nothing anywhere, for trying the flow; refused on a
-   * production hub. A real provider is an owner decision and is not an option here yet.
+   * production hub. `twilio` (Q-65): the real provider, with the TWILIO_* settings below;
+   * texts still go out only while the shop's own switch is on.
    */
-  CUSTOMER_MESSAGES_PROVIDER: z.enum(['none', 'fake']).default('none'),
+  CUSTOMER_MESSAGES_PROVIDER: z.enum(['none', 'fake', 'twilio']).default('none'),
+  /**
+   * Q-65 `twilio`: the account, an API key (never the account's main token) and either the
+   * shop's number or a messaging service, all from the hub's own `.env`. Never logged.
+   */
+  TWILIO_ACCOUNT_SID: z
+    .string()
+    .regex(TWILIO_ACCOUNT_SID, 'must be a Twilio account id')
+    .optional(),
+  TWILIO_API_KEY_SID: z
+    .string()
+    .regex(TWILIO_API_KEY_SID, 'must be a Twilio API key id')
+    .optional(),
+  TWILIO_API_KEY_SECRET: z
+    .string()
+    .refine((s) => s.length >= 16 && !/\s/.test(s), { message: 'must be a Twilio API key secret' })
+    .optional(),
+  TWILIO_FROM: z
+    .string()
+    .regex(TWILIO_FROM_NUMBER, 'must be a phone number in +1… form')
+    .optional(),
+  TWILIO_MESSAGING_SERVICE_SID: z
+    .string()
+    .regex(TWILIO_MESSAGING_SERVICE_SID, 'must be a Twilio messaging service id')
+    .optional(),
   /** The shop's phone number as customers should see it on the ordering site. */
   STORE_PHONE: z.string().trim().min(1).max(32).optional(),
   /** Pause between background checkout recovery passes (M6-T03a2b5b). */
@@ -151,12 +182,30 @@ const EnvSchema = BaseEnvSchema.superRefine((env, ctx) => {
       path: ['HTTPS_PFX_FILE'],
       message: 'set HTTPS_PFX_FILE and HTTPS_PFX_PASSPHRASE_FILE together',
     });
-  if (env.NODE_ENV === 'production' && env.CUSTOMER_MESSAGES_PROVIDER !== 'none')
+  // Q-65: Twilio is the one provider a production hub may have; the fake never.
+  if (env.NODE_ENV === 'production' && env.CUSTOMER_MESSAGES_PROVIDER === 'fake')
     ctx.addIssue({
       code: 'custom',
       path: ['CUSTOMER_MESSAGES_PROVIDER'],
-      message: 'no provider for order texts is approved for a production hub',
+      message: 'the fake provider is refused on a production hub',
     });
+  if (env.CUSTOMER_MESSAGES_PROVIDER === 'twilio') {
+    const missing = (
+      ['TWILIO_ACCOUNT_SID', 'TWILIO_API_KEY_SID', 'TWILIO_API_KEY_SECRET'] as const
+    ).filter((key) => env[key] === undefined);
+    if (missing.length > 0)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CUSTOMER_MESSAGES_PROVIDER'],
+        message: `twilio needs ${missing.join(', ')}`,
+      });
+    if ((env.TWILIO_FROM === undefined) === (env.TWILIO_MESSAGING_SERVICE_SID === undefined))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CUSTOMER_MESSAGES_PROVIDER'],
+        message: 'twilio needs exactly one of TWILIO_FROM and TWILIO_MESSAGING_SERVICE_SID',
+      });
+  }
   if (env.CARD_PAYMENTS !== 'sandbox') return;
   for (const key of [
     'STRIPE_RESTRICTED_KEY',

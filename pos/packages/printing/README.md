@@ -74,7 +74,11 @@ times, cancellation/reprint banners and the hub payment status. Amounts align to
 the configured paper width and long labels wrap without dropping the amount.
 
 Store name and footer are caller configuration. An opt-in blank tip line is layout
-only. Tender amounts, change, payment-ledger integration and receipt dispatch on
-payment await M6/H-PAY. No drawer command or payment action is emitted. Three text
+only. Option `payments` (from `receiptPayments(orderTenders)`, on the hub
+`TenderStore.forReceipt`) adds a payments block: each standing Cash/Credit payment,
+cash tendered and change as recorded, each refund as its own line, then Paid and
+Balance due (only when the hub's `dueCents` is above zero). Undone payments are left
+out. Paid and balance are what the pay sheet's `GET /orders/:id/tenders` says. Receipt
+dispatch on payment is not built yet. No drawer command or payment action is emitted. Three text
 snapshots cover 42/48 columns and cancellation/reprint; boundary and encoder checks
 cover all four profiles. Physical printer verification still awaits Q-08.

@@ -4,7 +4,8 @@ import { z } from 'zod';
  * WebSocket protocol between hub and clients (BLUEPRINT §11.3).
  *
  * Topics: `orders.{locationId}`, `kitchen.{stationId}`, `dispatch.{locationId}`,
- * `printers.{locationId}`, `system.{locationId}`, `calls.{locationId}`.
+ * `printers.{locationId}`, `system.{locationId}`, `calls.{locationId}`,
+ * `money.{locationId}`, `menu.{locationId}`.
  *
  * Every event on a topic carries a per-topic `seq` (1, 2, 3, …) and the hub's
  * `epoch` (a new ID each time the hub process starts). A client that sees a
@@ -21,13 +22,14 @@ export const TOPIC_PREFIXES = [
   'system',
   'calls',
   'money',
+  'menu',
 ] as const;
 export type TopicPrefix = (typeof TOPIC_PREFIXES)[number];
 
 export const TopicSchema = z
   .string()
   .regex(
-    /^(orders|kitchen|dispatch|printers|system|calls|money)\.[A-Za-z0-9_-]{1,64}$/,
+    /^(orders|kitchen|dispatch|printers|system|calls|money|menu)\.[A-Za-z0-9_-]{1,64}$/,
     'topic must look like orders.<locationId>',
   );
 export type Topic = z.infer<typeof TopicSchema>;
@@ -35,6 +37,20 @@ export type Topic = z.infer<typeof TopicSchema>;
 export function topic(prefix: TopicPrefix, id: string): Topic {
   return TopicSchema.parse(`${prefix}.${id}`);
 }
+
+/**
+ * M8-T08c: `menu.{locationId}` says a new menu version was published (an editor Publish or
+ * a one-tap sold out / back in stock). It carries the version only: terminals fetch the
+ * menu itself over REST, so nothing a terminal may not see travels on the socket.
+ */
+export const MENU_CHANGED_EVENT = 'menu.changed';
+export const MenuChangedPayloadSchema = z
+  .object({
+    menuVersionId: z.string().min(1),
+    version: z.number().int().positive(),
+  })
+  .strict();
+export type MenuChangedPayload = z.infer<typeof MenuChangedPayloadSchema>;
 
 export const SincePositionSchema = z.object({
   epoch: z.string().min(1),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { QuoteOk } from '@cassidys/contracts';
+import { OrderTendersSchema, type OrderTenders, type QuoteOk } from '@cassidys/contracts';
 import {
+  receiptPayments,
   receiptTicket,
   textPreview,
   encodeTicket,
@@ -183,5 +184,195 @@ describe('customer receipt', () => {
     expect(() => receiptTicket(order, { ...options, reprintReason: ' ' })).toThrow();
     expect(() => receiptTicket(order, { ...options, promisedAt: 'bad' })).toThrow();
     expect(() => receiptTicket(order, { ...options, columns: 10 })).toThrow();
+  });
+});
+
+/** The hub's payment list for one order, as `GET /orders/:id/tenders` answers it. */
+let seq = 0;
+const id = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
+function tenders(
+  dueCents: number,
+  payments: {
+    tender: 'CASH' | 'CREDIT' | 'DRIVER_CASH' | 'CARD_READER';
+    amountCents: number;
+    tenderedCents?: number;
+    changeCents?: number;
+    undone?: boolean;
+    refunds?: number[];
+  }[],
+): OrderTenders {
+  return OrderTendersSchema.parse({
+    dueCents,
+    orderRevision: 3,
+    payments: payments.map((p) => ({
+      paymentId: id(),
+      tender: p.tender,
+      amountCents: p.amountCents,
+      ...(p.tenderedCents === undefined
+        ? {}
+        : { tenderedCents: p.tenderedCents, changeCents: p.changeCents }),
+      recordedAt: '2026-11-08T01:10:00Z',
+      recordedBy: 'Sam',
+      undone: p.undone ?? false,
+      canUndo: false,
+      refunds: (p.refunds ?? []).map((amountCents) => ({
+        refundId: id(),
+        amountCents,
+        reason: 'Cold pizza',
+        refundedAt: '2026-11-08T02:00:00Z',
+        refundedBy: 'Manager',
+      })),
+      refundedCents: (p.refunds ?? []).reduce((n, c) => n + c, 0),
+    })),
+  });
+}
+const paidOrder = { ...order, paymentStatus: 'PAID' as const };
+
+describe('customer receipt payments block (split tenders)', () => {
+  const cases: [string, ReceiptOrder, OrderTenders][] = [
+    [
+      'one cash payment with change',
+      paidOrder,
+      tenders(0, [{ tender: 'CASH', amountCents: 4578, tenderedCents: 5000, changeCents: 422 }]),
+    ],
+    ['one credit payment', paidOrder, tenders(0, [{ tender: 'CREDIT', amountCents: 4578 }])],
+    [
+      'a split, cash then credit',
+      paidOrder,
+      tenders(0, [
+        { tender: 'CASH', amountCents: 2000, tenderedCents: 2000, changeCents: 0 },
+        { tender: 'CREDIT', amountCents: 2578 },
+      ]),
+    ],
+    [
+      'a partly paid order',
+      { ...order, paymentStatus: 'PARTIALLY_PAID' },
+      tenders(2578, [{ tender: 'CASH', amountCents: 2000, tenderedCents: 2500, changeCents: 500 }]),
+    ],
+    [
+      'a refund on a completed order',
+      { ...order, fulfillmentStatus: 'COMPLETED', paymentStatus: 'PARTIALLY_REFUNDED' },
+      tenders(0, [{ tender: 'CREDIT', amountCents: 4578, refunds: [500, 78] }]),
+    ],
+    [
+      'an undone payment, recorded again as credit',
+      paidOrder,
+      tenders(0, [
+        { tender: 'CASH', amountCents: 4578, tenderedCents: 5000, changeCents: 422, undone: true },
+        { tender: 'CREDIT', amountCents: 4578 },
+      ]),
+    ],
+  ];
+  for (const columns of [42, 48]) {
+    it.each(cases)(`%s at ${columns} columns`, (_name, receiptOrder, list) => {
+      const doc = receiptTicket(receiptOrder, {
+        ...options,
+        columns,
+        payments: receiptPayments(list),
+      });
+      expect(textPreview(doc)).toMatchSnapshot();
+      for (const line of doc.lines)
+        expect(line.text.length * line.scale).toBeLessThanOrEqual(columns);
+      for (const profile of ['escpos', 'star-line', 'starprnt', 'star-graphic'] as const)
+        expect(encodeTicket(doc, { profile, widthDots: 576 }).length).toBeGreaterThan(0);
+    });
+  }
+  it('escpos bytes of a split, for the printer', () => {
+    const doc = receiptTicket(paidOrder, {
+      ...options,
+      payments: receiptPayments(cases[2]![2]),
+    });
+    expect(Buffer.from(encodeTicket(doc, { profile: 'escpos' })).toString('hex')).toMatchSnapshot();
+  });
+
+  it('shows each standing payment, its change and refunds; paid and balance as the hub says', () => {
+    const text = (list: OrderTenders, o: ReceiptOrder = paidOrder) =>
+      textPreview(receiptTicket(o, { ...options, payments: receiptPayments(list) }));
+    const split = text(cases[2]![2]).split('\n');
+    expect(split.filter((l) => /^(Cash|Credit) /.test(l))).toEqual([
+      'Cash' + '$20.00'.padStart(44),
+      'Credit' + '$25.78'.padStart(42),
+    ]);
+    expect(split).toContain('Paid' + '$45.78'.padStart(44));
+    expect(split.some((l) => l.startsWith('Balance due'))).toBe(false);
+    const cash = text(cases[0]![2]);
+    expect(cash).toContain('  Tendered' + '$50.00'.padStart(38));
+    expect(cash).toContain('  Change' + '$4.22'.padStart(40));
+    const part = text(cases[3]![2], cases[3]![1]).split('\n');
+    expect(part).toContain('Paid' + '$20.00'.padStart(44));
+    expect(part).toContain('Balance due' + '$25.78'.padStart(37));
+    const refund = text(cases[4]![2], cases[4]![1]).split('\n');
+    expect(refund.filter((l) => l.startsWith('Refund credit'))).toHaveLength(2);
+    expect(refund).toContain('Refund credit' + '-$5.00'.padStart(35));
+    expect(refund).toContain('Paid' + '$40.00'.padStart(44));
+    const undone = text(cases[5]![2]);
+    expect(undone).not.toMatch(/^Cash/m);
+    expect(undone).not.toContain('Tendered');
+    expect(undone).toContain('Paid' + '$45.78'.padStart(44));
+  });
+
+  it('maps driver cash and the hub reader; credit never carries tendered or change', () => {
+    expect(
+      receiptPayments(
+        tenders(0, [
+          { tender: 'DRIVER_CASH', amountCents: 100 },
+          { tender: 'CARD_READER', amountCents: 200 },
+        ]),
+      ),
+    ).toEqual({
+      payments: [
+        { tender: 'CASH', amountCents: 100, refunds: [] },
+        { tender: 'CREDIT', amountCents: 200, refunds: [] },
+      ],
+      paidCents: 300,
+      dueCents: 0,
+    });
+    const bad = {
+      payments: [
+        {
+          tender: 'CREDIT' as const,
+          amountCents: 1,
+          tenderedCents: 1,
+          changeCents: 0,
+          refunds: [],
+        },
+      ],
+      paidCents: 1,
+      dueCents: 0,
+    };
+    expect(() => receiptTicket(paidOrder, { ...options, payments: bad })).toThrow();
+    for (const paidCents of [-1, 1.5, NaN])
+      expect(() =>
+        receiptTicket(paidOrder, {
+          ...options,
+          payments: { payments: [], paidCents, dueCents: 0 },
+        }),
+      ).toThrow();
+    expect(() =>
+      receiptTicket(paidOrder, {
+        ...options,
+        payments: { payments: [], paidCents: 0, dueCents: -1 },
+      }),
+    ).toThrow();
+  });
+
+  it('fits the narrowest supported paper with very large amounts', () => {
+    const doc = receiptTicket(paidOrder, {
+      ...options,
+      columns: 16,
+      payments: receiptPayments(
+        tenders(0, [
+          {
+            tender: 'CASH',
+            amountCents: 9_999_999_999,
+            tenderedCents: 9_999_999_999,
+            changeCents: 0,
+            refunds: [9_999_999_999],
+          },
+        ]),
+      ),
+    });
+    for (const row of doc.lines) expect(row.text.length * row.scale).toBeLessThanOrEqual(16);
+    expect(textPreview(doc)).toContain('-$99999999.99');
   });
 });

@@ -33,6 +33,7 @@ import { createDrainer, memoryOutbox, openOutbox } from '../outbox';
 import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
 import { createOrderClient, deliver, localFromSnapshot } from '../sync';
 import { reconcileOrder } from '../sync/localOrder';
+import { openMenuFeed } from '../api/realtime';
 import { QueueBanner } from './QueueBanner';
 import { screenTitle, type ReturnScreen, type Screen } from './screens';
 import { useHubStatus } from './useHubStatus';
@@ -55,9 +56,19 @@ function initialScreen(): Screen {
   return { kind: 'checking' };
 }
 
+/** Opens the live menu feed (M8-T08c); tests hand in a fake. */
+export type MenuFeedOpener = (options: { locationId: string; onChanged: () => void }) => {
+  close: () => void;
+};
+
 export interface ShellProps {
   /** The terminal outbox; IndexedDB is opened when none is given (tests pass a memory store). */
   outbox?: OutboxStore | undefined;
+  /**
+   * The live menu feed. The hub's socket when none is given; unit tests, which script fetch
+   * only, open none unless they pass one.
+   */
+  menuFeed?: MenuFeedOpener | undefined;
 }
 
 /**
@@ -67,7 +78,7 @@ export interface ShellProps {
  * hub call that could not be delivered waits in the queue, and the queue is
  * replayed in order each time the hub answers a health probe.
  */
-export function Shell({ outbox }: ShellProps) {
+export function Shell({ outbox, menuFeed }: ShellProps) {
   const toast = useToast();
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [session, setSession] = useState<StaffSession | null>(null);
@@ -317,10 +328,15 @@ export function Shell({ outbox }: ShellProps) {
 
   // After an item is marked sold out or back: fetch the menu again and swap it in only on
   // success. On failure the current menu and screen stay (loadMenu would fall back to an
-  // older saved menu and show an error, which is wrong mid-order).
+  // older saved menu and show an error, which is wrong mid-order). It also runs on the live
+  // menu feed (M8-T08c). Only the newest request may swap the menu in: two changes close
+  // together must not leave the older answer on screen.
+  const menuRequest = useRef(0);
   const refreshMenu = useCallback(() => {
+    const request = ++menuRequest.current;
     getPublishedMenu().then(
       (published) => {
+        if (request !== menuRequest.current) return;
         setMenu(published.document);
         void storeRef.current?.saveMenu(published.document);
       },
@@ -407,6 +423,18 @@ export function Shell({ outbox }: ShellProps) {
       feed.close();
     };
   }, [sessionId, locationId, showOrder]);
+
+  // Live menu (M8-T08c): a Publish or a sold-out tap on any terminal or the admin console
+  // reaches this one within seconds. Only the menu offered for new picks changes; an open
+  // order keeps its lines, and the hub prices it by its own menu version rules as before.
+  const openMenu = menuFeed ?? (import.meta.env.MODE === 'test' ? undefined : openMenuFeed);
+  useEffect(() => {
+    if (sessionId === undefined || locationId === undefined || openMenu === undefined) return;
+    const feed = openMenu({ locationId, onChanged: refreshMenu });
+    return () => {
+      feed.close();
+    };
+  }, [sessionId, locationId, openMenu, refreshMenu]);
 
   // Lock after the hub's idle timeout; the device stays paired and the open order stays saved.
   const lock = useCallback(() => {

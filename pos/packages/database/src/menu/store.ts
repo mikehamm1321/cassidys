@@ -1,7 +1,39 @@
 import { createHash } from 'node:crypto';
-import { MenuDocumentSchema, type MenuDocument, type PublishedMenu } from '@cassidys/contracts';
+import {
+  MENU_CHANGED_EVENT,
+  MenuDocumentSchema,
+  topic,
+  type MenuChangedPayload,
+  type MenuDocument,
+  type PublishedMenu,
+} from '@cassidys/contracts';
 import type { Clock, IdGen } from '@cassidys/domain';
 import type { Db } from '../db';
+import { OutboxQueue, type Executor } from '../outbox/queue';
+
+/**
+ * M8-T08c: tell every open terminal a new menu version is live, in the transaction that
+ * wrote it, so the event exists exactly when the version does. Only the version travels;
+ * terminals fetch the menu over REST.
+ */
+export async function enqueueMenuChanged(
+  trx: Executor,
+  idGen: IdGen,
+  locationId: string,
+  published: { menuVersionId: string; version: number },
+): Promise<void> {
+  const payload: MenuChangedPayload = {
+    menuVersionId: published.menuVersionId,
+    version: published.version,
+  };
+  await OutboxQueue.enqueue(trx, {
+    id: idGen.next(),
+    locationId,
+    topic: topic('menu', locationId),
+    eventType: MENU_CHANGED_EVENT,
+    payload,
+  });
+}
 
 export class MenuValidationError extends Error {
   override readonly name = 'MenuValidationError';
@@ -185,6 +217,7 @@ export class MenuStore {
           notes: options.notes ?? null,
         })
         .execute();
+      await enqueueMenuChanged(trx, this.idGen, locationId, { menuVersionId: id, version });
       return {
         id,
         version,

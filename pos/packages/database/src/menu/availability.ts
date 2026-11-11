@@ -6,7 +6,7 @@ import {
 } from '@cassidys/contracts';
 import type { Clock, IdGen } from '@cassidys/domain';
 import type { Db } from '../db';
-import { menuChecksum, validateMenuDocument } from './store';
+import { enqueueMenuChanged, menuChecksum, validateMenuDocument } from './store';
 
 /**
  * M8-T08b: mark one item of the published menu sold out, or bring it back, as a new
@@ -112,6 +112,8 @@ export function setItemAvailability(
         notes: `${item.name}: ${input.available ? 'back on' : 'sold out'}`,
       })
       .execute();
+    // Open terminals refresh their menu on this (M8-T08c); it commits or rolls back with the tap.
+    await enqueueMenuChanged(trx, deps.idGen, locationId, { menuVersionId: id, version });
 
     if (draft !== undefined) {
       // Only the flag on that one item; the rest of the draft is kept exactly as saved.

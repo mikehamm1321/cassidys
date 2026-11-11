@@ -76,3 +76,337 @@ Tax                                        $3.80
 TOTAL                                     $45.78
 PAYMENT: UNPAID"
 `;
+
+exports[`customer receipt payments block (split tenders) > a partly paid order at 42 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------
+2x LG HALF COMBO / HALF CHEESE      $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                  -$3.00
+Delivery                             $3.00
+Tax: food                            $3.80
+------------------------------------------
+Subtotal                            $41.98
+Discounts                           -$3.00
+Fees                                 $3.00
+Tax                                  $3.80
+TOTAL                               $45.78
+PAYMENT: PARTIALLY PAID
+Cash                                $20.00
+  Tendered                          $25.00
+  Change                             $5.00
+Paid                                $20.00
+Balance due                         $25.78"
+`;
+
+exports[`customer receipt payments block (split tenders) > a partly paid order at 48 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------------
+2x LG HALF COMBO / HALF CHEESE            $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                        -$3.00
+Delivery                                   $3.00
+Tax: food                                  $3.80
+------------------------------------------------
+Subtotal                                  $41.98
+Discounts                                 -$3.00
+Fees                                       $3.00
+Tax                                        $3.80
+TOTAL                                     $45.78
+PAYMENT: PARTIALLY PAID
+Cash                                      $20.00
+  Tendered                                $25.00
+  Change                                   $5.00
+Paid                                      $20.00
+Balance due                               $25.78"
+`;
+
+exports[`customer receipt payments block (split tenders) > a refund on a completed order at 42 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------
+2x LG HALF COMBO / HALF CHEESE      $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                  -$3.00
+Delivery                             $3.00
+Tax: food                            $3.80
+------------------------------------------
+Subtotal                            $41.98
+Discounts                           -$3.00
+Fees                                 $3.00
+Tax                                  $3.80
+TOTAL                               $45.78
+PAYMENT: PARTIALLY REFUNDED
+Credit                              $45.78
+Refund credit                       -$5.00
+Refund credit                       -$0.78
+Paid                                $40.00"
+`;
+
+exports[`customer receipt payments block (split tenders) > a refund on a completed order at 48 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------------
+2x LG HALF COMBO / HALF CHEESE            $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                        -$3.00
+Delivery                                   $3.00
+Tax: food                                  $3.80
+------------------------------------------------
+Subtotal                                  $41.98
+Discounts                                 -$3.00
+Fees                                       $3.00
+Tax                                        $3.80
+TOTAL                                     $45.78
+PAYMENT: PARTIALLY REFUNDED
+Credit                                    $45.78
+Refund credit                             -$5.00
+Refund credit                             -$0.78
+Paid                                      $40.00"
+`;
+
+exports[`customer receipt payments block (split tenders) > a split, cash then credit at 42 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------
+2x LG HALF COMBO / HALF CHEESE      $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                  -$3.00
+Delivery                             $3.00
+Tax: food                            $3.80
+------------------------------------------
+Subtotal                            $41.98
+Discounts                           -$3.00
+Fees                                 $3.00
+Tax                                  $3.80
+TOTAL                               $45.78
+PAYMENT: PAID
+Cash                                $20.00
+  Tendered                          $20.00
+  Change                             $0.00
+Credit                              $25.78
+Paid                                $45.78"
+`;
+
+exports[`customer receipt payments block (split tenders) > a split, cash then credit at 48 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------------
+2x LG HALF COMBO / HALF CHEESE            $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                        -$3.00
+Delivery                                   $3.00
+Tax: food                                  $3.80
+------------------------------------------------
+Subtotal                                  $41.98
+Discounts                                 -$3.00
+Fees                                       $3.00
+Tax                                        $3.80
+TOTAL                                     $45.78
+PAYMENT: PAID
+Cash                                      $20.00
+  Tendered                                $20.00
+  Change                                   $0.00
+Credit                                    $25.78
+Paid                                      $45.78"
+`;
+
+exports[`customer receipt payments block (split tenders) > an undone payment, recorded again as credit at 42 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------
+2x LG HALF COMBO / HALF CHEESE      $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                  -$3.00
+Delivery                             $3.00
+Tax: food                            $3.80
+------------------------------------------
+Subtotal                            $41.98
+Discounts                           -$3.00
+Fees                                 $3.00
+Tax                                  $3.80
+TOTAL                               $45.78
+PAYMENT: PAID
+Credit                              $45.78
+Paid                                $45.78"
+`;
+
+exports[`customer receipt payments block (split tenders) > an undone payment, recorded again as credit at 48 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------------
+2x LG HALF COMBO / HALF CHEESE            $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                        -$3.00
+Delivery                                   $3.00
+Tax: food                                  $3.80
+------------------------------------------------
+Subtotal                                  $41.98
+Discounts                                 -$3.00
+Fees                                       $3.00
+Tax                                        $3.80
+TOTAL                                     $45.78
+PAYMENT: PAID
+Credit                                    $45.78
+Paid                                      $45.78"
+`;
+
+exports[`customer receipt payments block (split tenders) > escpos bytes of a split, for the printer 1`] = `"1b401b4d001b52001b61011b45011d42001d21004361737369647927732050697a7a610a1b61001b45011d42001d210044454c4956455259202334320a1b61001b45001d42001d21004f52444552454420323032362d31312d30372031373a30350a1b61001b45011d42001d210050524f4d4953454420323032362d31312d30372031373a33300a1b61001b45001d42001d21002d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d0a1b61001b45011d42001d21003278204c472048414c4620434f4d424f202f2048414c46204348454553452020202020202020202020202434312e39380a1b61001b45001d42001d210020204c4546543a204e4f204f4e494f4e0a1b61001b45001d42001d2100202052494748543a205045505045524f4e490a1b61001b45001d42001d210020204e4f54453a2057656c6c20646f6e650a1b61001b45001d42001d210031782052616e6368202846524545290a1b61001b45001d42001d210050524943494e472044455441494c530a1b61001b45001d42001d21004c617267652070697a7a6120636f75706f6e2020202020202020202020202020202020202020202020202d24332e30300a1b61001b45001d42001d210044656c6976657279202020202020202020202020202020202020202020202020202020202020202020202024332e30300a1b61001b45001d42001d21005461783a20666f6f642020202020202020202020202020202020202020202020202020202020202020202024332e38300a1b61001b45001d42001d21002d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d0a1b61001b45001d42001d2100537562746f74616c202020202020202020202020202020202020202020202020202020202020202020202434312e39380a1b61001b45001d42001d2100446973636f756e74732020202020202020202020202020202020202020202020202020202020202020202d24332e30300a1b61001b45001d42001d21004665657320202020202020202020202020202020202020202020202020202020202020202020202020202024332e30300a1b61001b45001d42001d21005461782020202020202020202020202020202020202020202020202020202020202020202020202020202024332e38300a1b61001b45011d42001d2100544f54414c202020202020202020202020202020202020202020202020202020202020202020202020202434352e37380a1b61001b45011d42001d21005041594d454e543a20504149440a1b61001b45001d42001d21004361736820202020202020202020202020202020202020202020202020202020202020202020202020202432302e30300a1b61001b45001d42001d2100202054656e646572656420202020202020202020202020202020202020202020202020202020202020202432302e30300a1b61001b45001d42001d210020204368616e6765202020202020202020202020202020202020202020202020202020202020202020202024302e30300a1b61001b45001d42001d21004372656469742020202020202020202020202020202020202020202020202020202020202020202020202432352e37380a1b61001b45011d42001d21005061696420202020202020202020202020202020202020202020202020202020202020202020202020202434352e37380a1b45001d42001d21001b64041d564200"`;
+
+exports[`customer receipt payments block (split tenders) > one cash payment with change at 42 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------
+2x LG HALF COMBO / HALF CHEESE      $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                  -$3.00
+Delivery                             $3.00
+Tax: food                            $3.80
+------------------------------------------
+Subtotal                            $41.98
+Discounts                           -$3.00
+Fees                                 $3.00
+Tax                                  $3.80
+TOTAL                               $45.78
+PAYMENT: PAID
+Cash                                $45.78
+  Tendered                          $50.00
+  Change                             $4.22
+Paid                                $45.78"
+`;
+
+exports[`customer receipt payments block (split tenders) > one cash payment with change at 48 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------------
+2x LG HALF COMBO / HALF CHEESE            $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                        -$3.00
+Delivery                                   $3.00
+Tax: food                                  $3.80
+------------------------------------------------
+Subtotal                                  $41.98
+Discounts                                 -$3.00
+Fees                                       $3.00
+Tax                                        $3.80
+TOTAL                                     $45.78
+PAYMENT: PAID
+Cash                                      $45.78
+  Tendered                                $50.00
+  Change                                   $4.22
+Paid                                      $45.78"
+`;
+
+exports[`customer receipt payments block (split tenders) > one credit payment at 42 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------
+2x LG HALF COMBO / HALF CHEESE      $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                  -$3.00
+Delivery                             $3.00
+Tax: food                            $3.80
+------------------------------------------
+Subtotal                            $41.98
+Discounts                           -$3.00
+Fees                                 $3.00
+Tax                                  $3.80
+TOTAL                               $45.78
+PAYMENT: PAID
+Credit                              $45.78
+Paid                                $45.78"
+`;
+
+exports[`customer receipt payments block (split tenders) > one credit payment at 48 columns 1`] = `
+"Cassidy's Pizza
+DELIVERY #42
+ORDERED 2026-11-07 17:05
+PROMISED 2026-11-07 17:30
+------------------------------------------------
+2x LG HALF COMBO / HALF CHEESE            $41.98
+  LEFT: NO ONION
+  RIGHT: PEPPERONI
+  NOTE: Well done
+1x Ranch (FREE)
+PRICING DETAILS
+Large pizza coupon                        -$3.00
+Delivery                                   $3.00
+Tax: food                                  $3.80
+------------------------------------------------
+Subtotal                                  $41.98
+Discounts                                 -$3.00
+Fees                                       $3.00
+Tax                                        $3.80
+TOTAL                                     $45.78
+PAYMENT: PAID
+Credit                                    $45.78
+Paid                                      $45.78"
+`;

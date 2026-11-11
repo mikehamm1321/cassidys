@@ -1,4 +1,4 @@
-import type { WsEvent } from '@cassidys/contracts';
+import { MENU_CHANGED_EVENT, type WsEvent } from '@cassidys/contracts';
 import { RealtimeClient, type WebSocketFactory } from '@cassidys/realtime';
 import { request } from './request';
 
@@ -111,4 +111,34 @@ export function openDispatchBoardFeed(options: RefreshFeedOptions): Pick<Realtim
 }
 export function openCashFeed(options: RefreshFeedOptions): Pick<RealtimeClient, 'close'> {
   return openRefreshFeed(['money', 'dispatch'], options);
+}
+
+export interface MenuFeedOptions {
+  locationId: string;
+  /** A new menu version went live, or events may have been missed: fetch the menu again. */
+  onChanged: () => void;
+  createSocket?: WebSocketFactory;
+  origin?: string;
+}
+
+/**
+ * M8-T08c: `menu.<locationId>` says a menu version was published (an editor Publish or a
+ * sold-out tap). The event names the version only; the screen fetches the menu over REST.
+ * A resync (hub restart, missed events) also refetches: the menu may have moved meanwhile.
+ * The first subscription does not, since the shell has just loaded the menu at sign-in.
+ */
+export function openMenuFeed(options: MenuFeedOptions): Pick<RealtimeClient, 'close'> {
+  const client = new RealtimeClient({
+    url: () => ticketedUrl(options.origin ?? window.location.origin),
+    reconnect: true,
+    ...(options.createSocket ? { createSocket: options.createSocket } : {}),
+    onResync: () => {
+      options.onChanged();
+    },
+  });
+  client.subscribe(`menu.${options.locationId}`, (event) => {
+    if (event.eventType === MENU_CHANGED_EVENT) options.onChanged();
+  });
+  client.connect();
+  return client;
 }

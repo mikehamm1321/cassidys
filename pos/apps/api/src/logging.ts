@@ -44,6 +44,10 @@ const SENSITIVE_KEYS = [
   'note',
   'notes',
   'instructions',
+  // Q-65: the Twilio API key secret, under its setting's name and the provider's.
+  'TWILIO_API_KEY_SECRET',
+  'apiKeySecret',
+  'authorization',
 ];
 
 export const REDACT_PATHS: readonly string[] = [

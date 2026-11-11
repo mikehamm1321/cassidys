@@ -207,6 +207,10 @@ describe.skipIf(!base)('completed counter tender corrections', () => {
       tender: 'CREDIT',
       canUndo: false,
     });
+    // Corrected to credit: the receipt shows no cash handed over or change.
+    expect(
+      (await f.tenders.forOrder(f.locationId, f.request.orderId))?.payments[0],
+    ).not.toHaveProperty('tenderedCents');
     expect(await f.orders.get(f.request.orderId)).toMatchObject({
       paymentStatus: 'PAID',
       fulfillmentStatus: 'COMPLETED',

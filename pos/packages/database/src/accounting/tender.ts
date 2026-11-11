@@ -13,6 +13,7 @@ import {
   type UndoneTenderResult,
 } from '@cassidys/contracts';
 import { applyOrderEvent, cents, subtract, ZERO, type Clock, type IdGen } from '@cassidys/domain';
+import { receiptPayments, type ReceiptPayments } from '@cassidys/printing';
 import { sql, type Transaction } from 'kysely';
 import type { Db } from '../db';
 import type { Database } from '../schema';
@@ -608,6 +609,16 @@ export class TenderStore {
     });
   }
 
+  /**
+   * The customer receipt's payments block (`receiptTicket` option `payments`). Read through
+   * `forOrder`, the same list the pay sheet gets, so the receipt's paid and balance due can
+   * never differ from what the counter was shown. Read-only: printing it twice changes nothing.
+   */
+  async forReceipt(locationId: string, orderId: string): Promise<ReceiptPayments | null> {
+    const list = await this.forOrder(locationId, orderId);
+    return list === null ? null : receiptPayments(list);
+  }
+
   /** The payments on one order, oldest first, for the payment sheet. Reversal rows are folded in. */
   async forOrder(locationId: string, orderId: string): Promise<OrderTenders | null> {
     const order = await this.db
@@ -640,6 +651,8 @@ export class TenderStore {
         'p.tender_type',
         'p.shift_id',
         'p.amount_cents',
+        'p.tendered_cents',
+        'p.change_cents',
         'p.captured_at',
         'e.display_name',
         sql<boolean>`EXISTS(SELECT 1 FROM payments r WHERE r.reverses_payment_id=p.id)`.as(
@@ -736,6 +749,13 @@ export class TenderStore {
             correctedBy: c.display_name,
           })),
           amountCents: r.amount_cents,
+          // For the receipt: counter cash still recorded as cash, as the hub saved it.
+          ...(originalTender === 'CASH' &&
+          (history.at(-1)?.to_tender ?? 'CASH') === 'CASH' &&
+          r.tendered_cents !== null &&
+          r.change_cents !== null
+            ? { tenderedCents: r.tendered_cents, changeCents: r.change_cents }
+            : {}),
           recordedAt: new Date(r.captured_at).toISOString(),
           recordedBy: r.display_name,
           undone: r.undone,
