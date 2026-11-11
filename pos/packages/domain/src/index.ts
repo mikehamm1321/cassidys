@@ -22,3 +22,4 @@ export * from './reports/profitplus';
 export * from './reports/journal';
 export * from './reports/daily-close';
 export * from './monitoring/alerts';
+export * from './delivery/route-suggest';

@@ -1397,3 +1397,19 @@ code {
   margin: 0;
   color: var(--ui-text-muted);
 }
+
+/* M5-T13: suggested runs, a quiet strip above the dispatch lists. */
+.pos-dispatch-suggestions {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--pos-line, #d9d2cf);
+  border-radius: 8px;
+  background: var(--pos-surface-2, #faf7f5);
+}
+.pos-dispatch-suggestions .pos-dispatch-actions {
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+}

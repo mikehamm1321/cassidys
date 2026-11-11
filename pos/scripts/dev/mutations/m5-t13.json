@@ -1,0 +1,65 @@
+[
+  {
+    "label": "R1 a late order is grouped with others",
+    "dir": "packages/domain",
+    "file": "src/delivery/route-suggest.ts",
+    "from": "    if (o.promisedAt && o.promisedAt.getTime() < now.getTime()) return 'LATE';\n",
+    "to": "",
+    "test": "test/route-suggest.test.ts",
+    "pattern": "late order"
+  },
+  {
+    "label": "R2 an order with no position is grouped",
+    "dir": "packages/domain",
+    "file": "src/delivery/route-suggest.ts",
+    "from": "    if (!o.position) return 'NO_POSITION';\n",
+    "to": "",
+    "test": "test/route-suggest.test.ts",
+    "pattern": "no known position"
+  },
+  {
+    "label": "R3 opposite directions ride together",
+    "dir": "packages/domain",
+    "file": "src/delivery/route-suggest.ts",
+    "from": "return d <= maxSpreadMeters && sameDirection(candidate, m);",
+    "to": "return d <= maxSpreadMeters;",
+    "test": "test/route-suggest.test.ts",
+    "pattern": "opposite directions"
+  },
+  {
+    "label": "R4 the spread limit is ignored",
+    "dir": "packages/domain",
+    "file": "src/delivery/route-suggest.ts",
+    "from": "return d <= maxSpreadMeters && sameDirection(candidate, m);",
+    "to": "return sameDirection(candidate, m);",
+    "test": "test/route-suggest.test.ts",
+    "pattern": "farther apart"
+  },
+  {
+    "label": "R5 the farther stop is dropped first",
+    "dir": "packages/domain",
+    "file": "src/delivery/route-suggest.ts",
+    "from": "if (length < routeLength || (length === routeLength && earlier())) {",
+    "to": "if (length > routeLength || routeLength === Infinity) {",
+    "test": "test/route-suggest.test.ts",
+    "pattern": "nearer first"
+  },
+  {
+    "label": "R6 a cashier can read suggestions",
+    "dir": "apps/api",
+    "file": "src/routes/route-suggestions.ts",
+    "from": "        !staff.permissions.includes('DELIVERY_RUN_MANAGE') ||\n        !staff.permissions.includes('CUSTOMER_VIEW')",
+    "to": "        false",
+    "test": "test/route-suggestions-pg.test.ts",
+    "pattern": "same rights"
+  },
+  {
+    "label": "R7 Use on a changed order stays enabled",
+    "dir": "apps/pos",
+    "file": "src/dispatch/RouteSuggestions.tsx",
+    "from": "disabled={disabled || !current}",
+    "to": "disabled={disabled}",
+    "test": "test/route-suggestions.test.tsx",
+    "pattern": "orders changed"
+  }
+]

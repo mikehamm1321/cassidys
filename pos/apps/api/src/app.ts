@@ -67,6 +67,7 @@ import { realtimePlugin, ticketAuthenticator } from './ws/plugin';
 import { InternetMonitor } from './health/internet';
 import { readFileSync } from 'node:fs';
 import { appRoutes } from './routes/apps';
+import { routeSuggestionRoutes } from './routes/route-suggestions';
 
 export interface AppDeps {
   config: AppConfig;
@@ -611,6 +612,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(authRoutes, { prefix: '/v1' });
   void app.register(devicesRoutes, { prefix: '/v1' });
   void app.register(staffRoutes, { prefix: '/v1' });
+  void app.register(routeSuggestionRoutes, { prefix: '/v1' });
   const authService = app.auth;
   void app.register(realtimePlugin, {
     prefix: '/v1',

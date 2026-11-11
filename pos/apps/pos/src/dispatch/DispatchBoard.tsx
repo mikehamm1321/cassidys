@@ -12,6 +12,7 @@ import {
   writeDispatchPending,
   clearDispatchPending,
 } from './pending';
+import { RouteSuggestions } from './RouteSuggestions';
 
 type Roster = Awaited<ReturnType<typeof getDriverRoster>>;
 interface Selection {
@@ -373,6 +374,7 @@ export function DispatchBoard({
           leave; do not assume this list is complete.
         </p>
       )}
+      <RouteSuggestions board={board} disabled={blocked} onUse={setSelected} />
       <div className="pos-dispatch-columns">
         <section aria-labelledby="dispatch-ready">
           <h2 id="dispatch-ready">Ready deliveries</h2>
