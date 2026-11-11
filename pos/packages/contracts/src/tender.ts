@@ -15,10 +15,14 @@ export const RecordedTenderSchema = z.enum(['CASH', 'CREDIT']);
 export type RecordedTender = z.infer<typeof RecordedTenderSchema>;
 
 /**
- * One payment for the whole balance due (the shop does not split checks, Q-55). The
- * terminal names the order, the revision and the amount it showed; the hub records it only
- * when that amount is exactly what is still due. For cash, `tenderedCents` is what the
+ * One payment on an order. The terminal names the order, the revision and the amount it
+ * showed. Without `dueCents` it is a payment for the whole balance: the hub records it only
+ * when the amount is exactly what is still due. For cash, `tenderedCents` is what the
  * customer handed over (the hub answers the change); never sent for credit.
+ *
+ * M6-T07 (Q-59), a split check: with `dueCents` (the balance the terminal showed as still
+ * due) the amount may be a part of it. The hub records the part only when that balance is
+ * exactly what it has itself; the order stays partly paid until the parts reach the total.
  */
 export const RecordTenderRequestSchema = z
   .object({
@@ -26,10 +30,13 @@ export const RecordTenderRequestSchema = z
     expectedRevision: z.number().int().positive(),
     tender: RecordedTenderSchema,
     amountCents: cents,
+    dueCents: cents.optional(),
     tenderedCents: cents.optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (value.dueCents !== undefined && value.amountCents > value.dueCents)
+      ctx.addIssue({ code: 'custom', message: 'A part cannot be more than the balance due' });
     if (value.tender === 'CASH') {
       if (value.tenderedCents === undefined)
         ctx.addIssue({ code: 'custom', message: 'Cash needs the amount handed over' });
@@ -49,6 +56,11 @@ export const RecordedTenderResultSchema = z
     amountCents: cents,
     /** Cash only: what to give back. Zero for credit. */
     changeCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    /**
+     * What the order still owes after this payment (M6-T07); zero when it is paid. Records
+     * saved before split checks were always the whole balance, hence the default.
+     */
+    remainingCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).default(0),
   })
   .strict();
 export type RecordedTenderResult = z.infer<typeof RecordedTenderResultSchema>;
@@ -151,6 +163,11 @@ export const OrderTendersSchema = z
         .strict()
         .transform((p) => ({ ...p, originalTender: p.originalTender ?? p.tender })),
     ),
+    /**
+     * M6-T07: what the order still owes, by the hub's count (its total less every payment,
+     * less anything a card payment in progress holds). Zero when nothing can be recorded.
+     */
+    dueCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   })
   .strict();
 export type OrderTenders = z.infer<typeof OrderTendersSchema>;

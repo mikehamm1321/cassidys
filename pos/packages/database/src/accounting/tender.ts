@@ -77,8 +77,10 @@ export interface TenderContext {
  * the employee's statement, written once with its journal, payment row, order event and
  * revision in one transaction; the database checks the set at commit.
  *
- * Always the whole balance due (the shop does not split checks). Cash for a delivery is the
- * driver's and is collected on the shift (CashStore), never here.
+ * The whole balance due, or (M6-T07, a split check) a part of it when the terminal names the
+ * balance it showed: each part is its own record, and the order is partly paid until the
+ * parts reach the total. Cash for a delivery is the driver's and is collected on the shift
+ * (CashStore), never here.
  */
 export class TenderStore {
   constructor(
@@ -166,8 +168,13 @@ export class TenderStore {
     const total = cents(order.quote.totalCents),
       amount = cents(request.amountCents),
       due = subtract(total, cents(Number(sum.amount)));
-    // What the cashier saw must be exactly what is due: no part payments, no overpayment.
-    if (amount !== due) throw new TenderError('AMOUNT_MISMATCH');
+    // What the cashier saw must be exactly what is due, and never more is recorded. A part
+    // of it (M6-T07, a split check) only when the terminal named that balance as `dueCents`;
+    // without it the payment is the whole balance or nothing.
+    if (request.dueCents === undefined ? amount !== due : request.dueCents !== due || amount > due)
+      throw new TenderError('AMOUNT_MISMATCH');
+    const capturedAfter = subtract(total, subtract(due, amount)),
+      remainingCents = subtract(due, amount);
     const cash = request.tender === 'CASH';
     const tendered = cash ? cents(request.tenderedCents ?? request.amountCents) : null;
     const changeCents = tendered === null ? ZERO : subtract(tendered, amount);
@@ -233,7 +240,7 @@ export class TenderStore {
       type: cash ? 'OrderCashCaptured' : 'OrderExternalCardRecorded',
       paymentId,
       amountCents: amount,
-      capturedCents: total,
+      capturedCents: capturedAfter,
       totalCents: total,
     };
     const state = applyOrderEvent(
@@ -269,6 +276,7 @@ export class TenderStore {
       tender: request.tender,
       amountCents: amount,
       changeCents,
+      remainingCents,
     };
     await trx
       .insertInto('money_commands')
@@ -604,7 +612,19 @@ export class TenderStore {
   async forOrder(locationId: string, orderId: string): Promise<OrderTenders | null> {
     const order = await this.db
       .selectFrom('orders')
-      .select(['fulfillment_status', 'payment_status'])
+      .select([
+        'fulfillment_status',
+        'payment_status',
+        'total_cents',
+        // What is still due: the total less every payment row (an undo is a negative row)
+        // and less what a card payment in progress holds.
+        sql<string>`(SELECT COALESCE(sum(p.amount_cents),0) FROM payments p WHERE p.order_id=orders.id)::text`.as(
+          'captured',
+        ),
+        sql<string>`(SELECT COALESCE(sum(a.base_cents),0) FROM payment_attempts a WHERE a.order_id=orders.id AND a.state='RESERVED')::text`.as(
+          'reserved',
+        ),
+      ])
       .where('location_id', '=', locationId)
       .where('id', '=', orderId)
       .executeTakeFirst();
@@ -676,7 +696,15 @@ export class TenderStore {
         (r) =>
           r.shift_id === null && (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL'),
       );
+    const owes =
+      order.total_cents !== null &&
+      !['DRAFT', 'CANCELLED', 'COMPLETED'].includes(order.fulfillment_status) &&
+      ['UNPAID', 'PARTIALLY_PAID'].includes(order.payment_status);
+    const dueCents = owes
+      ? Math.max(0, Number(order.total_cents) - Number(order.captured) - Number(order.reserved))
+      : 0;
     return OrderTendersSchema.parse({
+      dueCents,
       payments: rows.map((r) => {
         const counter =
           r.shift_id === null && (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL');

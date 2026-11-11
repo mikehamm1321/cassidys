@@ -2,4 +2,5 @@
 export * from './cents';
 export * from './rounding';
 export * from './allocate';
+export * from './split-due';
 export * from './format';

@@ -1,0 +1,146 @@
+[
+  {
+    "label": "S1 a part is recorded without the terminal naming the balance",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "request.dueCents === undefined ? amount !== due :",
+    "to": "request.dueCents === undefined ? amount > due :",
+    "test": "test/tender-split.test.ts",
+    "pattern": "a part needs the balance the cashier saw"
+  },
+  {
+    "label": "S2 a part against a stale balance is not answered as a mismatch",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": ": request.dueCents !== due || amount > due)",
+    "to": ": amount > due)",
+    "test": "test/tender-split.test.ts",
+    "pattern": "a part needs the balance the cashier saw"
+  },
+  {
+    "label": "S3 the order event says the whole total was captured by a part",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "      capturedCents: capturedAfter,",
+    "to": "      capturedCents: total,",
+    "test": "test/tender-split.test.ts",
+    "pattern": "part cash, part credit"
+  },
+  {
+    "label": "S4 the answer says nothing is left after a part",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "      remainingCents = subtract(due, amount);",
+    "to": "      remainingCents = subtract(due, due);",
+    "test": "test/tender-split.test.ts",
+    "pattern": "part cash, part credit"
+  },
+  {
+    "label": "S5 the database takes any named balance for a part",
+    "dir": "packages/database",
+    "file": "migrations/2026111019_split_tenders.ts",
+    "from": "IS DISTINCT FROM total-(captured-NEW.amount_cents) THEN",
+    "to": "IS DISTINCT FROM total-(captured-NEW.amount_cents) AND false THEN",
+    "test": "test/tender-split.test.ts",
+    "pattern": "refuses each broken rule of a part"
+  },
+  {
+    "label": "S6 the database takes a part that does not say it is one",
+    "dir": "packages/database",
+    "file": "migrations/2026111019_split_tenders.ts",
+    "from": "      ELSIF captured IS DISTINCT FROM total THEN",
+    "to": "      ELSIF false THEN",
+    "test": "test/tender-split.test.ts",
+    "pattern": "refuses each broken rule of a part"
+  },
+  {
+    "label": "S7 the database lets the event name any captured sum",
+    "dir": "packages/database",
+    "file": "migrations/2026111019_split_tenders.ts",
+    "from": "        AND (e.payload->>'capturedCents')::numeric=captured\n",
+    "to": "",
+    "test": "test/tender-split.test.ts",
+    "pattern": "refuses each broken rule of a part"
+  },
+  {
+    "label": "S8 the database lets a partly paid order be called paid",
+    "dir": "packages/database",
+    "file": "migrations/2026111019_split_tenders.ts",
+    "from": "r.snapshot->>'paymentStatus'=CASE WHEN captured=total THEN 'PAID' ELSE 'PARTIALLY_PAID' END",
+    "to": "r.snapshot->>'paymentStatus' IN ('PAID','PARTIALLY_PAID')",
+    "test": "test/tender-split.test.ts",
+    "pattern": "refuses each broken rule of a part"
+  },
+  {
+    "label": "S9 the payment sheet is told the total, not what is left",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "Number(order.total_cents) - Number(order.captured) - Number(order.reserved)",
+    "to": "Number(order.total_cents) - Number(order.reserved)",
+    "test": "test/tender-split.test.ts",
+    "pattern": "the payment sheet is told what is still due"
+  },
+  {
+    "label": "S10 a request may ask for more than the balance it names",
+    "dir": "packages/contracts",
+    "file": "src/tender.ts",
+    "from": "value.dueCents !== undefined && value.amountCents > value.dueCents",
+    "to": "false",
+    "test": "test/tender-split.test.ts",
+    "pattern": "a part names the balance shown"
+  },
+  {
+    "label": "S11 an old saved answer no longer reads on replay",
+    "dir": "packages/contracts",
+    "file": "src/tender.ts",
+    "from": "remainingCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).default(0),",
+    "to": "remainingCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),",
+    "test": "test/tender-split.test.ts",
+    "pattern": "an answer saved before split checks"
+  },
+  {
+    "label": "S12 a split may hold a share of nothing",
+    "dir": "packages/domain",
+    "file": "src/money/split-due.ts",
+    "from": "shares.some((share) => share <= ZERO)",
+    "to": "shares.some((share) => share < ZERO)",
+    "test": "test/money/split-due.test.ts",
+    "pattern": "refuses a share nobody could pay"
+  },
+  {
+    "label": "S13 a split has no upper limit of ways",
+    "dir": "packages/domain",
+    "file": "src/money/split-due.ts",
+    "from": "if (plan.ways > MAX_SPLIT_WAYS)",
+    "to": "if (false)",
+    "test": "test/money/split-due.test.ts",
+    "pattern": "refuses nothing due, one way"
+  },
+  {
+    "label": "S15 the database takes a part beside a card payment in progress",
+    "dir": "packages/database",
+    "file": "migrations/2026111019_split_tenders.ts",
+    "from": "a.state='RESERVED') THEN",
+    "to": "a.state='RESERVED' AND false) THEN",
+    "test": "test/tender-split.test.ts",
+    "pattern": "refuses each broken rule of a part"
+  },
+  {
+    "label": "S16 the database takes a named balance that is not a number",
+    "dir": "packages/database",
+    "file": "migrations/2026111019_split_tenders.ts",
+    "from": "IF jsonb_typeof(c.request->'dueCents') IS DISTINCT FROM 'number'\n          OR ",
+    "to": "IF ",
+    "test": "test/tender-split.test.ts",
+    "pattern": "refuses each broken rule of a part"
+  },
+  {
+    "label": "S14 the last share of a split by amount is the whole balance again",
+    "dir": "packages/domain",
+    "file": "src/money/split-due.ts",
+    "from": "    shares = [...plan.amounts, subtract(due, typed)];",
+    "to": "    shares = [...plan.amounts, due];",
+    "test": "test/money/split-due.test.ts",
+    "pattern": "splits by amounts typed in"
+  }
+]

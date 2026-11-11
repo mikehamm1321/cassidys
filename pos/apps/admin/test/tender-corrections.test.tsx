@@ -37,6 +37,7 @@ function setup() {
     .on('GET', `/v1/orders/${orderId}/tenders`, {
       status: 200,
       body: {
+        dueCents: 0,
         payments: [
           {
             paymentId,
@@ -87,6 +88,7 @@ it.each(['changed', 'unavailable'])(
         : {
             status: 200,
             body: {
+              dueCents: 0,
               payments: [
                 {
                   paymentId,
@@ -224,6 +226,7 @@ it('shows the original receipt and correction history, and refuses a stale selec
   server.on('GET', `/v1/orders/${orderId}/tenders`, {
     status: 200,
     body: {
+      dueCents: 0,
       payments: [
         {
           paymentId,

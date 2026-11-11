@@ -467,6 +467,73 @@ describe.skipIf(!base)('recording how an order was paid (M6-T06)', () => {
     expect(await paymentStatus(g.orderId)).toBe('PAID');
   });
 
+  it('a split check over HTTP: two parts, the balance told each time, one answer per press (M6-T07)', async () => {
+    const orderId = await order(2599);
+    const due = async () =>
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/orders/${orderId}/tenders`,
+          headers: staff.cashier.headers,
+        })
+      ).json<{ dueCents: number }>().dueCents;
+    expect(await due()).toBe(2599);
+    // A part that does not name the balance, or names another one, records nothing.
+    const bare = await post({ orderId, expectedRevision: 1, tender: 'CREDIT', amountCents: 1000 });
+    expect(bare.statusCode).toBe(409);
+    expect(bare.json<{ error: { code: string } }>().error.code).toBe('TENDER_AMOUNT_MISMATCH');
+    const stale = await post({
+      orderId,
+      expectedRevision: 1,
+      tender: 'CREDIT',
+      amountCents: 1000,
+      dueCents: 2000,
+    });
+    expect(stale.json<{ error: { code: string } }>().error.code).toBe('TENDER_AMOUNT_MISMATCH');
+    const over = await post({
+      orderId,
+      expectedRevision: 1,
+      tender: 'CREDIT',
+      amountCents: 2600,
+      dueCents: 2599,
+    });
+    expect(over.statusCode).toBe(400);
+    expect(await paymentStatus(orderId)).toBe('UNPAID');
+    const key = systemIdGen.next();
+    const part = {
+      orderId,
+      expectedRevision: 1,
+      tender: 'CASH',
+      amountCents: 1000,
+      dueCents: 2599,
+      tenderedCents: 2000,
+    };
+    const first = await post(part, staff.cashier.headers, key);
+    expect(first.statusCode).toBe(201);
+    expect(RecordedTenderResultSchema.parse(first.json())).toMatchObject({
+      amountCents: 1000,
+      changeCents: 1000,
+      remainingCents: 1599,
+    });
+    expect((await post(part, staff.cashier.headers, key)).json()).toEqual(first.json());
+    expect(await paymentStatus(orderId)).toBe('PARTIALLY_PAID');
+    expect(await due()).toBe(1599);
+    const second = await post({
+      orderId,
+      expectedRevision: 2,
+      tender: 'CREDIT',
+      amountCents: 1599,
+      dueCents: 1599,
+    });
+    expect(RecordedTenderResultSchema.parse(second.json())).toMatchObject({ remainingCents: 0 });
+    expect(await paymentStatus(orderId)).toBe('PAID');
+    expect(await due()).toBe(0);
+    expect((await tendersOf(orderId)).map((p) => `${p.tender} ${p.amountCents}`)).toEqual([
+      'CASH 1000',
+      'CREDIT 1599',
+    ]);
+  });
+
   it('lists an order`s payments only for staff who may record them', async () => {
     const f = await paidOrder(1200, 'CREDIT');
     expect(

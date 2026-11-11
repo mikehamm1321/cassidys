@@ -22,9 +22,29 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
   changeCents }`. Refusals: `TENDER_CONFLICT` (the order changed), `TENDER_AMOUNT_MISMATCH`,
   `TENDER_ORDER_UNAVAILABLE` (draft, cancelled, completed, already paid),
   `TENDER_DRIVER_COLLECTS`, `TENDER_CARD_PAYMENT_OPEN`, `TENDER_KEY_REUSED`.
-- **Always the whole balance.** The shop does not split checks (Q-55): one record pays the
-  order in full, and the order becomes PAID. No part payments, no overpayment, no tips yet
-  (Q-10).
+- **The whole balance, or a named part of it (M6-T07a, Q-59; hub built 2026-11-11, POS screen
+  not yet).** Without `dueCents` one record pays the order in full and the order becomes PAID,
+  as before. A split check sends `dueCents`, the balance the terminal showed as still due:
+  the hub records `amountCents` (1 cent up to that balance) only when `dueCents` is exactly
+  its own balance (total less every payment row; an undo is a negative row), answers
+  `remainingCents`, and the order is PARTIALLY_PAID until the parts reach the total. Each part
+  is a full record of its own (command, journal, payment row, order event with the running
+  `capturedCents`, revision). Never more than the total; no tips yet (Q-10). The trigger
+  accepts a part only when its command carries that `dueCents` (migration 2026111019), so a
+  part payment cannot be written by code that did not mean one.
+  `GET /v1/orders/:id/tenders` carries `dueCents`, the hub's count of what is still owed.
+  Two terminals taking a part at once: one is recorded, the other gets `TENDER_CONFLICT` and
+  asks for the new balance.
+- **Sharing the balance** (`splitDue` in `packages/domain/src/money/split-due.ts`): evenly
+  (2 to 20 ways, the odd cents on the last shares), by typed amounts (the last share takes the
+  rest), or by item (each guest's part of the balance is their lines' part of all lines, so
+  tax and fees follow the food; largest remainder). Shares always add up to the balance and
+  none is zero. This only proposes amounts; every share is recorded and checked as above.
+- **A split order afterwards.** One part can be undone on its own (the order owes that part
+  again). A refund needs the order PAID and completed, as before, and each payment gives back
+  at most its own amount; a partly paid order is put right with an undo, not a refund. A
+  Cash or Credit correction needs the order PAID. A delivery can take a Credit part at the
+  counter; the driver collects the rest (`CAPTURE_CASH` already works on what is left).
 - **Cash for a delivery is the driver's.** It is collected on the driver's shift
   (`CAPTURE_CASH`, unchanged) and never recorded at the counter. A delivery can be recorded as
   Credit by the counter at any time after it is sent.
@@ -34,7 +54,7 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
   `EXTERNAL_CARD_RECORDED`), the payment row (`CASH` without a driver shift, or
   `CARD_EXTERNAL`), the order event (`OrderCashCaptured`, `OrderExternalCardRecorded`) and the
   new revision. The trigger `validate_recorded_tender` refuses a payment row of these kinds
-  that lacks any of them, that is not the whole balance, that pays a draft, cancelled or
+  that lacks any of them, that is neither the whole balance nor a named part, that pays a draft, cancelled or
   completed order, or that is counter cash on a delivery (migration 2026111001); an open card
   attempt of the hub's own reader is refused by the reservation trigger of 2026110818. The same press again (same key)
   answers with the saved record; the key with other content is refused.
