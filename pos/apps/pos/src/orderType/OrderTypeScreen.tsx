@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { MenuDocument } from '@cassidys/contracts';
 import { Button, Tile, TileGrid, useToast } from '@cassidys/ui';
 import { menuView } from '../order/menuView';
-import { groupIcon } from '../icons/MenuIcons';
+import { pictureFor } from '../icons/FoodPictures';
 import { ApiError, describeError, type FulfillmentInput } from '../api';
 import type { LocalOrder } from '../outbox/types';
 import type { OrderClient } from '../sync/orderClient';
@@ -169,7 +169,7 @@ export function OrderTypeScreen({
               key={group.id}
               size="lg"
               label={group.name}
-              icon={groupIcon(group.name)}
+              icon={pictureFor(group.name, 'group')}
               detail="Pickup"
               aria-label={`Start a pickup order: ${group.name}`}
               disabled={disabled}

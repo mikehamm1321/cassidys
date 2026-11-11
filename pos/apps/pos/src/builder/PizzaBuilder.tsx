@@ -58,7 +58,7 @@ import { PricePanel } from './PricePanel';
 import { ToppingMatrix, ToppingTile } from './ToppingMatrix';
 import { ToppingSheet } from './ToppingSheet';
 import { useQuote } from './useQuote';
-import { PizzaSizeIcon } from '../icons/MenuIcons';
+import { pictureFor } from '../icons/FoodPictures';
 import './builder.css';
 
 export interface PizzaBuilderProps {
@@ -278,11 +278,18 @@ export function PizzaBuilder({
           <Tile
             key={`${rowCrust?.id ?? 'size'}:${size.sizeKey}`}
             icon={
-              <PizzaSizeIcon
-                rank={sizesLargestFirst.length - 1 - index}
-                of={sizesLargestFirst.length}
-                pan={!isDefault}
-              />
+              // One pizza drawn to scale: the biggest size fills the picture, the smallest
+              // is a little over half of it; the pan version shows its pan.
+              <span
+                className="pos-size-pic"
+                style={{
+                  transform: `scale(${String(
+                    1 - (index / Math.max(1, sizesLargestFirst.length - 1)) * 0.34,
+                  )})`,
+                }}
+              >
+                {pictureFor(isDefault ? size.name : `${size.name} pan`, 'size')}
+              </span>
             }
             label={isDefault ? size.name : `${size.name} ${crustWord(rowCrust)}`}
             detail={
@@ -367,6 +374,7 @@ export function PizzaBuilder({
             .map((candidate) => (
               <Tile
                 key={candidate.id}
+                icon={pictureFor(candidate.name, 'specialty')}
                 label={candidate.name}
                 detail={formatCents(variantFor(candidate, state.sizeKey)?.priceCents ?? 0)}
                 selected={scopeItem === candidate.id}
@@ -458,6 +466,7 @@ export function PizzaBuilder({
                 return (
                   <Tile
                     key={`option:${modifier.id}`}
+                    icon={pictureFor(modifier.name, 'option')}
                     label={modifier.name}
                     detail={included ? 'Included' : price === '' ? answer : price}
                     selected={included || chosen.includes(modifier.id)}

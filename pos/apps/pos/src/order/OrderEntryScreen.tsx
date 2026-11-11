@@ -1,3 +1,4 @@
+import { pictureFor } from '../icons/FoodPictures';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   CartLine,
@@ -710,6 +711,7 @@ export function OrderEntryScreen({
           {view.categories.map((c, i) => (
             <Tile
               key={c.id}
+              icon={pictureFor(c.name, 'group')}
               label={c.name}
               detail={CATEGORY_KEYS[i]}
               selected={c.id === categoryId}
@@ -758,6 +760,7 @@ export function OrderEntryScreen({
                 {items.map((item) => (
                   <Tile
                     key={item.id}
+                    icon={pictureFor(item.name, item.kind === 'PIZZA' ? 'specialty' : 'item')}
                     label={item.name}
                     detail={
                       item.kind === 'PIZZA'
@@ -801,6 +804,7 @@ export function OrderEntryScreen({
               {items.map((item) => (
                 <Tile
                   key={item.id}
+                  icon={pictureFor(item.name, item.kind === 'PIZZA' ? 'specialty' : 'item')}
                   label={item.name}
                   detail={
                     item.kind === 'PIZZA'

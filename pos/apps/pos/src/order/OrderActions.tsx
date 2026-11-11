@@ -61,7 +61,7 @@ export function OrderActions({
             <Button
               size="lg"
               variant="secondary"
-              className="pos-ticket-wide"
+              className="pos-ticket-wide pos-corner-pay"
               disabled={busy}
               onClick={onPayCard}
             >
@@ -109,7 +109,7 @@ export function OrderActions({
             <Button
               size="lg"
               variant="secondary"
-              className="pos-ticket-wide"
+              className="pos-ticket-wide pos-corner-pay"
               loading={sendingWithCard}
               disabled={busy || !canSend}
               onClick={onSendAndPay}

@@ -1,0 +1,506 @@
+/*
+ * The look of the order screens (owner, 2026-11-11, from photos of the shop's SP-1).
+ * What SP-1 gets right is contrast and coding, not its drawing: every button has a picture,
+ * each band sits on its own colour so the eye finds sizes, specialties and ingredients
+ * without reading, and buttons are coloured by what they do. This file does the same with
+ * the shop's own palette. Layout sizes stay where styles.css and builder.css put them unless
+ * a picture needs the room. Every rule is under .pos-app: the back office is not touched.
+ *
+ * Colour by job:
+ *   maroon  what is chosen, and Send to kitchen (the order's one main button)
+ *   blue    this item's buttons (Cancel, Minus, Extra, Split, Note, quantity, Next)
+ *   green   taking money
+ *   red     throwing away (outline only, so it never reads as the brand)
+ *   gold    a mode that is switched on
+ */
+.pos-app {
+  --pos-page: #ebe3dc;
+  --pos-band-sizes: #f5e6c0;
+  --pos-band-specialties: #efd5d1;
+  --pos-band-ingredients: #dbe5cf;
+  --pos-band-ink: #45322f;
+  --pos-tile-line: #cbbdb6;
+  --pos-tile-edge: #b3a39c;
+  --pos-item: #1d4f91;
+  --pos-item-deep: #123a6b;
+  --pos-item-soft: #e2ecf9;
+  --pos-item-line: #8fadd6;
+  --pos-go: #1c7a45;
+  --pos-go-deep: #125a31;
+  --pos-current: #fff1a0;
+  --pos-current-line: #d9b92e;
+  --pos-off: #e4dbd5;
+  --pos-off-ink: #85756f;
+}
+
+/* The page is a warm stone, so white tiles and the white ticket stand off it. */
+.pos-app .pos-main {
+  background: var(--pos-page);
+}
+.pos-app ::selection {
+  background: var(--ui-gold);
+  color: var(--ui-text);
+}
+
+/* ---- Buttons you can see are buttons: a lit top, an edge underneath, and they go down
+   when pressed. Offset shadows with a soft blur, never a glow. ---- */
+.pos-app .ui-tile {
+  border: 1px solid var(--pos-tile-line);
+  box-shadow:
+    0 1px 0 var(--pos-tile-edge),
+    0 3px 6px rgba(36, 25, 26, 0.12);
+  transition:
+    transform 70ms ease-out,
+    box-shadow 70ms ease-out;
+}
+.pos-app .ui-tile:active:not(:disabled) {
+  filter: none;
+  transform: translateY(2px);
+  box-shadow: 0 1px 2px rgba(36, 25, 26, 0.18);
+}
+.pos-app .ui-tile-selected {
+  border-color: var(--ui-brand);
+  box-shadow:
+    inset 0 -4px 0 var(--ui-gold),
+    0 1px 0 #3d0c12,
+    0 3px 7px rgba(86, 18, 25, 0.35);
+}
+.pos-app .ui-tile-disabled,
+.pos-app .ui-tile:disabled {
+  background: var(--pos-off);
+  border: 1px dashed var(--pos-tile-edge);
+  box-shadow: none;
+  color: var(--pos-off-ink);
+}
+.pos-app .ui-tile:disabled .ui-tile-icon {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pos-app .ui-tile,
+  .pos-app .ui-button {
+    transition: none;
+  }
+}
+
+/* Pictures: colour drawings, the same size in every band. On a chosen (maroon) tile the
+   picture sits on a white disc so it keeps its colours. */
+.pos-app .ui-tile-icon {
+  padding: 2px;
+  border-radius: 999px;
+}
+.pos-app .ui-tile-icon svg {
+  width: 30px;
+  height: 30px;
+  display: block;
+}
+.pos-app .ui-tile-selected .ui-tile-icon {
+  background: #ffffff;
+}
+.pos-size-pic {
+  display: block;
+  line-height: 0;
+  transform-origin: center;
+}
+
+/* ---- The bands: each on its own colour, as SP-1's purple bands, with white tiles on
+   top. Cream for sizes, rose for specialties, sage for ingredients. ---- */
+.pos-app .pb-sp1 .pb-band-wrap {
+  padding: 3px 6px 6px;
+  border-radius: 12px;
+  background: var(--pos-band-specialties);
+}
+.pos-app .pb-sp1 .pb-band-wrap.pb-band-grow,
+.pos-app .pos-sp1-options .pb-band-wrap.pb-band-grow {
+  background: var(--pos-band-ingredients);
+}
+.pos-app .pb-sp1 .pb-band-row {
+  height: 68px;
+  flex: 0 0 68px;
+}
+.pos-app .pb-sp1 .pb-band-sizes,
+.pos-app .pos-items-band {
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--pos-band-sizes);
+}
+.pos-app .pb-sp1 .pb-band-sizes {
+  height: 80px;
+  flex: 0 0 80px;
+}
+.pos-app .pos-items-band {
+  height: 140px;
+  flex: 0 0 140px;
+}
+.pos-app .pb-band-title {
+  color: var(--pos-band-ink);
+  font-size: 14px;
+  line-height: 1.25;
+}
+.pos-app .pos-forced > .pb-band-title {
+  color: var(--ui-danger);
+}
+.pos-app .pb-band-empty {
+  border: 2px dashed rgba(69, 50, 47, 0.3);
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--pos-band-ink);
+}
+/* A forced choice: the band itself turns to the warning colour until it is answered. */
+.pos-app .pb-band-wrap.pos-forced {
+  background: #f9d9d6;
+  box-shadow: inset 0 0 0 2px var(--ui-danger);
+}
+
+/* A band tile: the picture top left, the price top right, the name under them on up to two
+   lines. With no price the picture sits in the middle. */
+.pos-app .pb-band .ui-tile-pictured {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'icon detail'
+    'label label';
+  align-items: center;
+  justify-items: center;
+  gap: 0 2px;
+  padding: 2px 4px 3px;
+}
+.pos-app .pb-band .ui-tile-pictured .ui-tile-icon {
+  grid-area: icon;
+  justify-self: start;
+}
+.pos-app .pb-band .ui-tile-pictured:not(:has(.ui-tile-detail)) .ui-tile-icon,
+.pos-app .pb-band .ui-tile-pictured.ui-tile-badged .ui-tile-icon {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+.pos-app .pb-band .ui-tile-pictured .ui-tile-detail {
+  grid-area: detail;
+  justify-self: end;
+  align-self: start;
+  padding-top: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: right;
+}
+/* A badge (Extra, Left, 86) takes the corner the price was in. */
+.pos-app .pb-band .ui-tile-pictured.ui-tile-badged .ui-tile-detail {
+  display: none;
+}
+.pos-app .pb-band .ui-tile-pictured .ui-tile-label {
+  grid-area: label;
+  align-self: center;
+  font-size: 14px;
+  line-height: 1.08;
+}
+.pos-app .pb-band .ui-tile-badge {
+  top: 2px;
+  right: 2px;
+  min-width: 0;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+}
+.pos-app .pb-sp1 .pb-band-sizes .ui-tile-icon {
+  display: flex;
+}
+/* The items of a group (four across, two rows): the picture at the left, name and price
+   beside it, as a row on a menu. */
+.pos-app .pos-items-band .ui-tile-pictured,
+.pos-app .pos-categories .ui-tile-pictured {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    'icon label'
+    'icon detail';
+  align-content: center;
+  justify-items: start;
+  gap: 0 8px;
+  padding: 4px 8px;
+  text-align: left;
+}
+.pos-app .pos-items-band .ui-tile-pictured .ui-tile-icon,
+.pos-app .pos-categories .ui-tile-pictured .ui-tile-icon {
+  grid-area: icon;
+  grid-column: auto;
+  justify-self: center;
+}
+.pos-app .pos-items-band .ui-tile-pictured .ui-tile-icon svg {
+  width: 38px;
+  height: 38px;
+}
+.pos-app .pos-items-band .ui-tile-pictured .ui-tile-label {
+  align-self: end;
+  font-size: 16px;
+}
+.pos-app .pos-items-band .ui-tile-pictured .ui-tile-detail {
+  justify-self: start;
+  align-self: start;
+  padding-top: 2px;
+  font-size: 14px;
+  text-align: left;
+}
+
+/* More and Back: plainly a different kind of button from the food around them. */
+.pos-app .ui-paged-arrow {
+  background: var(--pos-band-ink);
+  border: 1px solid #2c1f1d;
+  color: #ffffff;
+  box-shadow:
+    0 1px 0 #2c1f1d,
+    0 3px 6px rgba(36, 25, 26, 0.25);
+}
+.pos-app .ui-paged-arrow .ui-tile-icon {
+  background: transparent;
+  padding: 0;
+}
+
+/* ---- Menu group tabs: a picture and a name; the chosen one is the maroon tab with the
+   gold bar. The F-key sits small beside the name. ---- */
+.pos-app .pos-categories .ui-tile-pictured {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 2px 4px 5px;
+  gap: 0;
+  text-align: center;
+}
+.pos-app .pos-categories .ui-tile-pictured .ui-tile-label {
+  font-size: 15px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.pos-app .pos-categories .ui-tile-pictured .ui-tile-detail {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-size: 11px;
+  font-family: var(--ui-font-mono);
+}
+.pos-app .pos-categories .ui-tile-icon svg {
+  width: 28px;
+  height: 28px;
+}
+/* The builder sits straight on the page: its bands carry the colour. */
+.pos-app .pb-sp1,
+.pos-app .pos-sp1-options {
+  background: transparent;
+}
+.pos-app .pb-sp1 .pb-band-sizes .ui-tile-icon svg {
+  width: 34px;
+  height: 34px;
+}
+
+/* ---- Buttons coloured by what they do ---- */
+.pos-app .ui-button {
+  border-width: 1px;
+  box-shadow:
+    0 1px 0 var(--pos-tile-edge),
+    0 3px 6px rgba(36, 25, 26, 0.1);
+  transition:
+    transform 70ms ease-out,
+    box-shadow 70ms ease-out;
+}
+.pos-app .ui-button:active:not(:disabled):not([aria-disabled='true']) {
+  filter: none;
+  transform: translateY(2px);
+  box-shadow: 0 1px 2px rgba(36, 25, 26, 0.18);
+}
+.pos-app .ui-button-ghost {
+  box-shadow: none;
+}
+.pos-app .ui-button-primary {
+  border-color: var(--ui-brand);
+  box-shadow:
+    0 1px 0 #3d0c12,
+    0 3px 7px rgba(86, 18, 25, 0.35);
+}
+.pos-app .ui-button-danger {
+  border-width: 2px;
+}
+/* Off is off: flat and grey, not a pale copy of the live button. */
+.pos-app .ui-button:disabled {
+  opacity: 1;
+  background: var(--pos-off);
+  border-color: var(--pos-tile-line);
+  color: var(--pos-off-ink);
+  box-shadow: none;
+}
+
+/* This item's buttons: blue, the last one (Next) the strongest. */
+.pos-app .pb-corner .ui-button:not(:disabled) {
+  background: var(--pos-item-soft);
+  border-color: var(--pos-item-line);
+  color: var(--pos-item-deep);
+  font-weight: 700;
+  box-shadow:
+    0 1px 0 var(--pos-item-line),
+    0 3px 6px rgba(18, 58, 107, 0.16);
+}
+.pos-app .pb-corner .ui-button-primary:not(:disabled) {
+  background: var(--pos-item);
+  border-color: var(--pos-item-deep);
+  color: #ffffff;
+  box-shadow:
+    0 1px 0 #0d2b52,
+    0 3px 7px rgba(18, 58, 107, 0.4);
+}
+.pos-app .pb-corner .pb-mode-on:not(:disabled) {
+  background: var(--ui-gold) !important;
+  border-color: #a98a35 !important;
+  color: var(--ui-text) !important;
+  box-shadow:
+    inset 0 -3px 0 #a98a35,
+    0 2px 5px rgba(36, 25, 26, 0.2);
+}
+.pos-app .pos-corner-items .ui-button:not(:disabled) {
+  background: var(--pos-item-soft);
+  border-color: var(--pos-item-line);
+  color: var(--pos-item-deep);
+}
+
+/* The order's buttons: green takes money, maroon sends, red outline throws away. */
+.pos-app .pos-entry-sp1 > .pos-corner {
+  border-top: 0;
+  padding-top: 0;
+}
+.pos-app .pos-corner-pay:not(:disabled) {
+  background: var(--pos-go);
+  border-color: var(--pos-go-deep);
+  color: #ffffff;
+  box-shadow:
+    0 1px 0 #0c4324,
+    0 3px 7px rgba(18, 90, 49, 0.35);
+}
+.pos-app .pos-corner-main {
+  font-size: var(--ui-text-lg);
+}
+.pos-app .pos-corner-main:not(.ui-button-primary):not(:disabled) {
+  background: var(--ui-accent);
+  border-color: var(--ui-brand);
+  color: #ffffff;
+}
+
+/* ---- The ticket: white paper on the stone page, a maroon head naming the order type, and
+   SP-1's yellow for the line being built. ---- */
+.pos-app .pos-entry > .pos-ticket {
+  padding: 0;
+  border: 1px solid var(--pos-tile-line);
+  box-shadow:
+    0 1px 0 var(--pos-tile-edge),
+    0 6px 14px rgba(36, 25, 26, 0.16);
+  overflow: hidden;
+}
+.pos-app .pos-entry .pos-ticket-head {
+  background: var(--ui-accent);
+  color: #ffffff;
+  border-bottom: 3px solid var(--ui-gold);
+  padding: 2px var(--ui-space-sm);
+}
+.pos-app .pos-entry .pos-ticket-head .ui-button-ghost {
+  color: #ffffff;
+}
+.pos-app .pos-entry .pos-ticket-head .ui-button-ghost:disabled {
+  background: transparent;
+  border-color: transparent;
+  color: rgba(255, 255, 255, 0.6);
+}
+.pos-app .pos-entry .pos-ticket-head :focus-visible {
+  outline-color: var(--ui-gold);
+}
+.pos-app .pos-entry .pos-ticket-body,
+.pos-app .pos-entry .pos-ticket-totals,
+.pos-app .pos-entry .pos-ticket-actions {
+  padding-left: var(--ui-space-sm);
+  padding-right: var(--ui-space-sm);
+}
+.pos-app .pos-ticket-draft {
+  background: var(--pos-current);
+  border: 1px solid var(--pos-current-line);
+  color: var(--ui-text);
+}
+.pos-app .pos-ticket-draft .pos-ticket-mods {
+  color: var(--ui-text);
+}
+.pos-app .pos-entry .pos-ticket-totals {
+  background: #faf6f2;
+}
+.pos-app .pos-entry .pos-ticket-total {
+  color: var(--ui-accent);
+}
+
+/* ---- Start screen: big picture tiles for the menu groups, as SP-1's first screen. ---- */
+.pos-app .pos-start-groups .ui-tile-icon svg {
+  width: 56px;
+  height: 56px;
+}
+.pos-app .pos-tiles.pos-start-groups .ui-tile {
+  min-height: 124px;
+  font-size: var(--ui-text-lg);
+}
+.pos-app .pos-tiles.pos-start-types .ui-tile {
+  background: var(--pos-item-soft);
+  border-color: var(--pos-item-line);
+  color: var(--pos-item-deep);
+  box-shadow:
+    0 1px 0 var(--pos-item-line),
+    0 3px 6px rgba(18, 58, 107, 0.16);
+}
+.pos-app .pos-tiles.pos-start-types .ui-tile .ui-tile-detail {
+  color: var(--pos-item-deep);
+  opacity: 0.8;
+}
+
+/* ---- Room for the pictures at 1024 x 768: the order screen uses the page to its edges and
+   the order's buttons are a little lower (still 60 px, above the 56 px touch floor), so each
+   ingredient row is tall enough for a picture over a two-line name. ---- */
+.pos-app .pos-main:has(> .pos-entry) {
+  padding: 10px 12px;
+}
+.pos-app .pos-entry-sp1 > .pos-corner .ui-button {
+  min-height: 60px;
+  height: 60px;
+}
+.pos-app .pb-band .ui-tile-pictured .ui-tile-icon {
+  padding: 0;
+}
+.pos-app .pb-band-ingredients .ui-tile-pictured .ui-tile-icon svg {
+  width: 34px;
+  height: 34px;
+}
+.pos-app .pb-sp1 .pb-band-row .ui-tile-pictured .ui-tile-icon svg {
+  width: 30px;
+  height: 30px;
+}
+.pos-app .pb-band .ui-tile-selected .ui-tile-icon {
+  box-shadow: 0 0 0 2px #ffffff;
+}
+.pos-app .pb-band-ingredients .ui-tile-pictured .ui-tile-label {
+  font-size: 13.5px;
+}
+.pos-app .pb-band .ui-tile-pictured .ui-tile-icon {
+  flex: none;
+}
+.pos-app .pb-band .ui-tile-pictured .ui-tile-icon svg {
+  flex: none;
+}
+.pos-app .pos-sp1-hint {
+  background: var(--pos-band-ingredients);
+  border-radius: 12px;
+}
+/* The shortcut hint stays clear of a two-line button name. */
+.pos-app .pos-corner .ui-button-kbd,
+.pos-app .pb-corner .ui-button-kbd {
+  top: 2px;
+  right: 3px;
+  padding: 1px 3px;
+  font-size: 11px;
+}
+.pos-app .pb-sp1 .pb-band-wrap.pos-forced,
+.pos-app .pos-sp1-options .pb-band-wrap.pb-band-grow.pos-forced {
+  background: #f9d9d6;
+}

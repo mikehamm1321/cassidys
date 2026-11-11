@@ -167,3 +167,28 @@ sparingly so they never compete with the order.
     onion, garlic). Splitting a whole Pesto Chicken copies its answer to every half; going back
     to whole keeps the first half's answer; making the half another pizza drops it.
   - The AI caller is told the same rule and asks for the half's bacon (clarify).
+- **Done 2026-11-11 (the look, owner photos of SP-1: layout, contrast, buttons and pictures only):**
+  the owner found the white, text-only tiles boxy and bland beside SP-1. What SP-1 gets right is
+  kept and drawn fresh, in the shop's palette (`apps/pos/src/look.css`, every rule under `.pos-app`):
+  - **A picture on every button** (`apps/pos/src/icons/FoodPictures.tsx`, about 70 authored colour
+    drawings chosen by the menu name: sizes drawn to scale with the pan shown, each specialty, each
+    topping, sauce and cheese choices with light / extra / no, sandwiches, sides, drinks, the menu
+    groups). No photos, no download, works offline; the owner's own photos can still replace them.
+    The old one-colour line icons (`MenuIcons.tsx`) and their test are removed.
+  - **Bands on their own colours:** sizes on cream, specialties on rose, ingredients on sage, white
+    raised tiles on top, the page a warm stone so tiles and the ticket stand off it. A forced choice
+    turns its band pink with a red rule. More and Back are dark buttons, plainly not food.
+  - **Buttons coloured by what they do:** blue for this item (Cancel, Minus, Extra, Split, Note,
+    quantity, Next the strongest), green for taking money (Send & pay, Pay), maroon for Send to
+    kitchen and for what is chosen, red outline for Discard, gold for a mode that is on. A button
+    that is off is flat grey, not a pale copy. Buttons have an edge and go down when pressed.
+  - **The ticket:** a maroon head with the gold rule, and SP-1's yellow for the line being built.
+  - **Menu group tabs** carry their picture; the start screen's group tiles are larger pictures and
+    the order types are blue.
+  - A band tile holds the picture top left, the price top right and the name under them; a badge
+    (Extra, Left, 86) takes the price's corner. To give each ingredient row the height for this at
+    1024 x 768 the order screen uses the page to its edges and the order's buttons are 60 px high
+    (the touch floor is 56). Checked in the browser at 1024 x 768: pizza with toppings, a sandwich
+    with a forced choice, the start screen; nothing scrolls, no console errors.
+  - This replaces two lines of the 2026-11-09 visual design above: tiles are no longer flat with no
+    shadows, and pictures no longer wait for the owner's photos.

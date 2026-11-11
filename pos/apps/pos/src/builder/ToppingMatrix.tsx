@@ -1,3 +1,4 @@
+import { pictureFor } from '../icons/FoodPictures';
 import type { MenuModifier, ModifierAction, Portion } from '@cassidys/contracts';
 import { Tile, TileGrid } from '@cassidys/ui';
 import { formatAddOn } from './format';
@@ -149,6 +150,7 @@ export function ToppingTile({
   return (
     <div className="pb-topping" data-modifier-id={modifier.id} {...longPress.handlers}>
       <Tile
+        icon={pictureFor(modifier.name, 'topping')}
         label={modifier.name}
         detail={detail}
         badge={shown.badge}

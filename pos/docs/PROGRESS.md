@@ -311,6 +311,11 @@
 
 ## Session log
 
+### 2026-11-11 (fifth sitting, the look) — order screens restyled from the owner's SP-1 photos
+- **Owner:** the POS looked boxy and bland beside SelbySoft; layout, colour contrast, buttons and pictures only, more modern than SP-1, cheapest pictures. Also asked whether USB or network printers are better: network (the POS prints over the LAN today; USB would need a small print program on each terminal); the owner will send the printers' exact models (Q-08).
+- **Done (lead, with one Opus helper for the drawings):** `apps/pos/src/look.css` and `apps/pos/src/icons/FoodPictures.tsx`: a colour picture on every order button (about 70 authored drawings, free, offline), bands on cream / rose / sage, raised white tiles, buttons coloured by job (blue item, green money, maroon send and chosen, red outline discard, gold mode), the ticket with a maroon head and a yellow line being built, pictured group tabs and start tiles. Details in `docs/specifications/POS_LAYOUT.md` (last entry). Seen in the browser at 1024 x 768. `MenuIcons.tsx` and its test removed (nothing used them any more).
+- **Not done:** the pay sheets, the order board, sign-in and the back office keep their old look (only the shared tile and button styling reaches them inside the POS); the drawings have not been judged by the owner; wings sizes share one drawing.
+
 ### 2026-11-11 (fifth sitting, wave 9) — re-acceptance review of waves 1 to 4 and its fixes
 - **Owner:** finish the POS. A usage limit stopped three helpers mid-task; they were resumed from their saved state, nothing was lost.
 - **Independent review (r4, Opus, read-only) of waves 1 to 4 across features:** one blocker and four should-fix, each confirmed by the lead in the code before fixing. The settings writers, the loyalty ledger against erasure, the owner lock, the audit search scoping and the read-only reports held.

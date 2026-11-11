@@ -1,3 +1,4 @@
+import { pictureFor } from '../icons/FoodPictures';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CartLine, MenuItem } from '@cassidys/contracts';
 import { Button, PagedGrid, Tile } from '@cassidys/ui';
@@ -47,6 +48,7 @@ export function ItemOptionsPanel({
           return (
             <Tile
               key={`${group.id}:${m.id}`}
+              icon={pictureFor(m.name, 'option')}
               label={m.name}
               detail={cents > 0 ? `+${money(cents)}` : undefined}
               selected={chosen[group.id]?.includes(m.id) ?? false}
