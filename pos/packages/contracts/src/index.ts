@@ -38,3 +38,6 @@ export * from './route-suggestion';
 export * from './shift-plan';
 export * from './settlement';
 export * from './ai-transcript';
+export * from './loyalty';
+export * from './staffing-suggestion';
+export * from './store-settings';

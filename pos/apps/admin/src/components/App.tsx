@@ -15,6 +15,8 @@ import { CustomersTab } from './CustomersTab';
 import { ShiftPlanTab } from './ShiftPlanTab';
 import { SettlementTab } from './SettlementTab';
 import { AiReviewTab } from './AiReviewTab';
+import { LoyaltyTab } from './LoyaltyTab';
+import { StoreSettingsTab } from './StoreSettingsTab';
 
 type Tab =
   | 'editor'
@@ -27,7 +29,9 @@ type Tab =
   | 'customers'
   | 'schedule'
   | 'settlement'
-  | 'ai-calls';
+  | 'ai-calls'
+  | 'loyalty'
+  | 'settings';
 
 const MENU_TABS: { id: Tab; label: string }[] = [
   { id: 'editor', label: 'Editor' },
@@ -51,6 +55,10 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
     ...(can('REPORTS_VIEW') ? [{ id: 'settlement' as const, label: 'Card settlement' }] : []),
     // M7-T11: AI phone orders, what staff changed, redacted call transcripts.
     ...(can('REPORTS_VIEW') ? [{ id: 'ai-calls' as const, label: 'AI calls' }] : []),
+    ...(can('CUSTOMER_VIEW') && can('REPORTS_VIEW')
+      ? [{ id: 'loyalty' as const, label: 'Loyalty' }]
+      : []),
+    ...(can('TIME_MANAGE') ? [{ id: 'settings' as const, label: 'Settings' }] : []),
   ];
 }
 
@@ -258,6 +266,8 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
         {tab === 'ai-calls' && (
           <AiReviewTab canChangeSettings={principal.permissions.includes('CUSTOMER_PRIVACY')} />
         )}
+        {tab === 'loyalty' && <LoyaltyTab />}
+        {tab === 'settings' && <StoreSettingsTab />}
       </main>
     </div>
   );

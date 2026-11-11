@@ -925,9 +925,9 @@ The original feature deferrals now have task IDs and acceptance criteria in §18
 | M3-T14 | Open orders board (filters: type, status, time) | E2E |
 | M3-T15 | Keyboard shortcuts (§13.4) | Shortcut tests |
 | M3-T16 | Demo script `docs/milestones/M3-demo.md` | Owner can run demo on two machines |
-| M3-T17 | Restored: Extended catering beyond basic future orders | Specify quantities/lead times and workflow; reuse hub pricing and scheduling; test revisions, printing and fulfillment. Deposits/fees require owner pricing/payment policy. |
+| M3-T17 | Removed by the owner 2026-11-10 (Q-62). Was: extended catering beyond basic future orders | Specify quantities/lead times and workflow; reuse hub pricing and scheduling; test revisions, printing and fulfillment. Deposits/fees require owner pricing/payment policy. |
 | M3-T18 | Restored: Kiosk self-ordering | Untrusted-device permissions, accessible ordering and exact hub pricing tested; hosted payment only after approval; hardware/spending gated. |
-| M3-T19 | Restored: Table-side ordering | Staff/device permissions, table assignment, simultaneous edits and kitchen routing verified; no card-entry fields; physical devices gated. |
+| M3-T19 | Removed by the owner 2026-11-10 (Q-62). Was: table-side ordering | Staff/device permissions, table assignment, simultaneous edits and kitchen routing verified; no card-entry fields; physical devices gated. |
 
 **Exit:** Two terminals create, view, revise and retrieve orders simultaneously with no lost changes, wrong totals or duplicates. **First meaningful working POS.**
 

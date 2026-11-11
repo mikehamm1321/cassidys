@@ -35,12 +35,12 @@ Other workers share this PC: keep test runs scoped.
 ## What you may change
 
 - The paths your card lists under "You own".
-- **Shared files, smallest possible change only**, and only when your card says so: one
-  export line in `packages/contracts/src/index.ts`, one table type in
-  `packages/database/src/schema.ts`, one export in a package `index.ts`, one `register`
-  line in `apps/api/src/app.ts`, one tab in `apps/admin/src/components/App.tsx`. Add at the
-  end of the list. Four workers touch these files at once; a reordering or reformatting
-  there costs the lead a merge by hand.
+- **Shared files: the lead has already placed your seams** (wave 2). Your contract, domain,
+  database, route and tab files exist as empty stubs that are already exported, registered
+  and mounted. Fill those files. Do not edit `packages/contracts/src/index.ts`, any package
+  `index.ts`, `apps/api/src/app.ts` or `apps/admin/src/components/App.tsx`; if you need another
+  export or registration, say so in your report. Only the worker whose card names
+  `packages/database/src/schema.ts` may edit it.
 - Your migration is a **new file with the exact name on your card**. Never edit an existing
   migration.
 
@@ -74,8 +74,7 @@ think is wrong.
 
 ## Your report
 
-Write it to `.agent-drafts/<your id>/REPORT.md` in your worktree and give the same text as
-your final message:
+Give it as your final message (you cannot write report files):
 
 1. Summary (3 to 5 lines)
 2. Files created and changed (paths), and each shared file you touched with the line added

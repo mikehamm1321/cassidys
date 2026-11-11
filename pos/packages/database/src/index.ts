@@ -68,3 +68,6 @@ export * from './accounting/tender-refund';
 export * from './staff/shift-plan';
 export * from './reports/settlements';
 export * from './integrations/ai-transcripts';
+export * from './customers/loyalty';
+export * from './reports/staffing-history';
+export * from './store-settings';

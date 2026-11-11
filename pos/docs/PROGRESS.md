@@ -93,9 +93,9 @@
 - [x] M3-T14 — Open orders board (filters: type, status, time); realtime refresh + 30 s fallback poll; lifecycle steps from the board (checked live with two terminals)
 - [x] M3-T15 — Shortcut audit: digits 1–99, focused Enter, quantity handoff and modal isolation; 139 POS tests and live 1024×768 check. Ctrl+P remains M6.
 - [x] M3-T16 — Demo script `docs/milestones/M3-demo.md`
-- [ ] M3-T17 — Restored (Q-59): Extended catering beyond basic future orders. Acceptance and gates: BLUEPRINT §17/§18.
+- [-] M3-T17 — Removed by the owner 2026-11-10 (Q-62): no catering (the shop has no catering function).
 - [ ] M3-T18 — Restored (Q-59): Kiosk self-ordering. Acceptance and gates: BLUEPRINT §17/§18.
-- [ ] M3-T19 — Restored (Q-59): Table-side ordering. Acceptance and gates: BLUEPRINT §17/§18.
+- [-] M3-T19 — Removed by the owner 2026-11-10 (Q-62): no table-side ordering (the shop has no table service).
 
 ### M4 — Kitchen printing, KDS and production
 - [x] M4-T01 — Production schema (group H): stations, routing rules (item/category → station), printers, print_jobs
@@ -310,6 +310,12 @@
 - [-] M12-T06 — Commercial readiness assessment (licensing, support, onboarding) (not planned: one shop, scope review 2026-11-10)
 
 ## Session log
+
+### 2026-11-10 night (2) — wave 2 started; catering and table-side removed
+- **Owner (2026-11-10):** start the next wave; no catering function and no table service, so M3-T17 and M3-T19 are removed (Q-62); the lead keeps building its own line while workers run.
+- **Wave 2 (cards in `docs/delegation/cards/`):** w5 M8-T10a loyalty points ledger (earn, adjust, see; redemption stays with the lead until the owner gives rules), w6 M9-T11 staffing suggestions in the Schedule tab, w7 a Settings tab (route suggestions) and My shifts on the POS, w8 go-live checklist, PCI scope note, quick cards and manager guide brought in line with the code (documents only). **Change from wave 1:** the lead placed empty seams first (stub files already exported, registered and mounted), so workers do not edit shared files and merges should not conflict; migration 2026111014 reserved for w5.
+- **Not given to a worker:** M3-T18 kiosk (a new device kind and order channel: needs the lead and an ADR), M5-T03b address lookup (Q-34 privacy and spending), loyalty redemption (pricing).
+- **Lead meanwhile:** M8-T06 online delivery.
 
 ### 2026-11-10 night — M8-T03b storefront shipped; plan for what is left; parallel wave 1
 - **M8-T03b storefront** (`apps/ordering`): menu, item sheet (sizes, comes-with, groups, halves, quantity, live quoted price), cart with coupon, pickup checkout (one key per press), status page. The ordering service serves the built pages with a content security policy (`packages/ordering` `site` option, `apps/cloud-api/src/site.ts`). Checked in the real dev system at phone size: order placed online, accepted on the POS as #4, status page showed it. 21 storefront tests, 29 service tests. **Not yet done for this slice:** the independent review and planted bugs; reviewer r1 is reading it now and its findings come back to the lead.

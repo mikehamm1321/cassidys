@@ -808,3 +808,21 @@ only meant for staff or for the phone would also work online unless you say othe
 - **Also worth knowing:** someone could try to guess codes on the website. Guesses are limited
   to 60 a minute per address; say if codes should be longer or online coupons off.
 
+## Q-62 — Catering and table-side ordering (answered 2026-11-10)
+
+Owner: "we don't need table side ordering or catering. We don't need a catering function and
+we don't have table service." M3-T17 and M3-T19 are removed and stay removed until the owner
+names them. Basic future orders (order ahead) are not affected.
+
+## Q-63 — Questions from the parallel work (open; none blocks building)
+
+- **Card settlement (M6-T13):** one real Echelon batch report and one deposit line with card
+  data removed; are fees taken daily or monthly; how does a same-day void show on the batch?
+  Default now: totals are typed in or imported in our own test format; fees are never assumed.
+- **Call transcripts (M7-T11):** will callers be told that calls are kept? Until the owner says
+  so and switches it on, nothing is kept. Should a customer's data export list transcripts?
+- **Schedule (M9-T09a, with Q-44):** default now: a change to a published shift shows to staff
+  at once; a new shift waits for the next publish; the week runs Sunday to Saturday.
+- **Route suggestions (M5-T13):** default now: a late order always goes alone; two stops are
+  "the same direction" when they are at most a quarter turn apart seen from the shop.
+- **Loyalty (M8-T10):** how many points per dollar, and what points buy. Default now: off.

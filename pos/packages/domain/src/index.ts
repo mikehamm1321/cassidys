@@ -26,3 +26,5 @@ export * from './delivery/route-suggest';
 export * from './labor/shift-plan';
 export * from './reports/settlement';
 export * from './ai/index';
+export * from './loyalty/index';
+export * from './labor/staffing-suggest';
