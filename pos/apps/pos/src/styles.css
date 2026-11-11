@@ -228,6 +228,35 @@ code {
   gap: var(--ui-gap);
   margin-top: var(--ui-space-sm);
 }
+/* M6-T06c2: recording a refund: the amount pad, the reasons, the confirm row. */
+.pos-payrec-refund {
+  display: grid;
+  gap: var(--ui-space-sm);
+}
+.pos-payrec-refund .pos-payrec-reasons,
+.pos-payrec-refund .pos-payrec-confirm {
+  margin-top: 0;
+}
+/* The whole form on one 1024x768 screen: a tighter pad, and the confirm row always in view. */
+.pos-payrec-refund .ui-numpad {
+  gap: var(--ui-space-sm);
+}
+.pos-payrec-refund .ui-numpad-keys > button {
+  min-height: 52px;
+  height: 52px;
+}
+.pos-payrec-refund .pos-payrec-reasons > .ui-button {
+  min-height: 48px;
+}
+.pos-payrec-refund .pos-payrec-help {
+  min-height: 2lh;
+}
+.pos-payrec-refund .pos-payrec-confirm {
+  position: sticky;
+  bottom: 0;
+  padding: var(--ui-space-sm) 0;
+  background: var(--ui-surface, #fff);
+}
 .pos-payrec-reasons > .ui-button,
 .pos-payrec-confirm > .ui-button {
   min-height: 64px;

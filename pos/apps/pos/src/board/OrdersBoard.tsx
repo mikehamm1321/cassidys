@@ -14,6 +14,14 @@ import type { LocalOrder } from '../outbox/types';
 import { localFromSnapshot } from '../sync';
 import { EDITABLE_STATUSES } from '@cassidys/domain';
 import { STATUS_LABEL, TYPE_LABEL, boardActions } from './actions';
+import { PaymentRecordSheet } from '../order/PaymentRecordSheet';
+
+/** What the payment state of a finished order reads as on the board's order sheet. */
+const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
+  PAID: 'Paid',
+  PARTIALLY_REFUNDED: 'Paid, part refunded',
+  REFUNDED: 'Refunded',
+};
 
 export type StatusFilter = 'AI' | 'OPEN' | 'DRAFTS' | 'READY' | 'DONE' | 'CANCELLED' | 'ALL';
 type TypeFilter = 'ALL' | FulfillmentType;
@@ -90,6 +98,10 @@ export interface OrdersBoardProps {
   /** `filter`: the tab it was opened from, to come back to. */
   onOpenOrder: (order: LocalOrder, filter: StatusFilter) => void;
   onBack: () => void;
+  /** PAYMENT_RECORD: a completed order shows Payment (what was recorded, and refunds). */
+  canSeePayments?: boolean | undefined;
+  /** REFUND: may record money given back on a completed order (M6-T06c2). */
+  canRefund?: boolean | undefined;
 }
 
 /**
@@ -105,8 +117,12 @@ export function OrdersBoard({
   pollMs = BOARD_POLL_MS,
   onOpenOrder,
   onBack,
+  canSeePayments = false,
+  canRefund = false,
 }: OrdersBoardProps) {
   const toast = useToast();
+  /** The completed order whose payment record is open (in place of its order sheet). */
+  const [paymentOf, setPaymentOf] = useState<OrderSnapshot | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilter);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('ALL');
@@ -323,7 +339,39 @@ export function OrdersBoard({
         ))}
       </ol>
 
-      {detail !== null && (
+      {paymentOf !== null && (
+        <PaymentRecordSheet
+          key={paymentOf.id}
+          orderId={paymentOf.id}
+          revision={paymentOf.revision}
+          displayNumber={paymentOf.displayNumber}
+          canRefund={canRefund}
+          onChanged={() => {
+            // The order moved on by a revision: show it as the hub has it now.
+            void getOrder(paymentOf.id).then(
+              (next) => {
+                setPaymentOf((open) => (open?.id === next.id ? next : open));
+                setDetail((d) => (d?.summary.id === next.id ? { ...d, snapshot: next } : d));
+              },
+              () => undefined,
+            );
+            void load();
+          }}
+          onClose={() => {
+            // Whatever happened in there (also a press nobody answered): show the hub's state.
+            const id = paymentOf.id;
+            setPaymentOf(null);
+            void getOrder(id).then(
+              (next) => {
+                setDetail((d) => (d?.summary.id === next.id ? { ...d, snapshot: next } : d));
+              },
+              () => undefined,
+            );
+            void load();
+          }}
+        />
+      )}
+      {detail !== null && paymentOf === null && (
         <Sheet
           open
           side="right"
@@ -359,6 +407,19 @@ export function OrdersBoard({
                     {step.label}
                   </Button>
                 ))}
+              {canSeePayments &&
+                snapshot?.fulfillmentStatus === 'COMPLETED' &&
+                PAYMENT_LABEL[snapshot.paymentStatus] !== undefined && (
+                  <Button
+                    size="lg"
+                    variant="secondary"
+                    onClick={() => {
+                      setPaymentOf(snapshot);
+                    }}
+                  >
+                    Payment
+                  </Button>
+                )}
               <Button
                 size="lg"
                 variant="ghost"
@@ -379,6 +440,10 @@ export function OrdersBoard({
             <>
               <p className="pos-board-detail-status">
                 <strong>{STATUS_LABEL[snapshot.fulfillmentStatus]}</strong>
+                {snapshot.fulfillmentStatus === 'COMPLETED' &&
+                  PAYMENT_LABEL[snapshot.paymentStatus] !== undefined && (
+                    <span> · {PAYMENT_LABEL[snapshot.paymentStatus]}</span>
+                  )}
                 {snapshot.fulfillment.scheduledAt !== undefined && (
                   <span>
                     {' '}

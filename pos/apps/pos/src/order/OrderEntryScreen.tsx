@@ -77,6 +77,8 @@ export interface OrderEntryScreenProps {
    * card terminal (PAYMENT_RECORD; ADR-0014). Used when the hub itself takes no cards.
    */
   canRecordPayment?: boolean | undefined;
+  /** The signed-in employee holds REFUND: may record a refund on a completed order. */
+  canRefundPayment?: boolean | undefined;
   /**
    * The internet is down (ADR-0009): no new card payment starts; a payment already open can
    * still be followed (the price-hold path below).
@@ -143,12 +145,11 @@ function payable(order: LocalOrder): boolean {
  */
 function hasPaymentRecord(order: LocalOrder): boolean {
   const snapshot = order.snapshot;
-  return (
-    snapshot !== undefined &&
-    snapshot.fulfillmentStatus !== 'DRAFT' &&
-    snapshot.fulfillmentStatus !== 'COMPLETED' &&
-    (snapshot.paymentStatus === 'PAID' || snapshot.paymentStatus === 'PARTIALLY_PAID')
-  );
+  if (snapshot === undefined || snapshot.fulfillmentStatus === 'DRAFT') return false;
+  // A completed order: its payments, and the refunds a manager recorded on them (M6-T06c).
+  if (snapshot.fulfillmentStatus === 'COMPLETED')
+    return ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(snapshot.paymentStatus);
+  return snapshot.paymentStatus === 'PAID' || snapshot.paymentStatus === 'PARTIALLY_PAID';
 }
 
 /**
@@ -208,6 +209,7 @@ export function OrderEntryScreen({
   onCallerReviewed,
   canPayByCard = false,
   canRecordPayment = false,
+  canRefundPayment = false,
   cardsOffline = false,
   onOrderChanged,
   onSent,
@@ -1244,6 +1246,7 @@ export function OrderEntryScreen({
           orderId={order.id}
           revision={order.snapshot?.revision ?? sheet.revision}
           displayNumber={order.snapshot?.displayNumber ?? null}
+          canRefund={canRefundPayment}
           onChanged={() => {
             void client.reload(order).then(onOrderChanged, () => undefined);
           }}

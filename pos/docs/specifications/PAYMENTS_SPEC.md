@@ -146,7 +146,22 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
   extending split payments (M6-T07). Completed externally paid deliveries are supported;
   no driver account moves. No card data or provider calls. HTTP/POS, durable client recovery,
   manager PIN approval and drawer requests are T06c2, not claimed by this foundation.
-- **Not built yet:** the recorded refund operator workflow (M6-T06c2), a starting float and a counted close (only if the owner asks, Q-40),
+- **Recorded refund workflow (M6-T06c2, built).** `POST /v1/tenders/refund`
+  `{ paymentId, orderId, expectedRevision, amountCents, reason }`, one idempotency key per
+  press, needs a session holding REFUND (managers, the owner); there is no PIN approval for
+  other staff. Refusals: 403, 404 `TENDER_REFUND_NOT_FOUND`, 409 `TENDER_REFUND_CONFLICT`,
+  `_NOT_REFUNDABLE`, `_AMOUNT_EXCEEDED`, the closed-day refusal; anything else is 503 and
+  the same request may be sent again. `GET /v1/orders/:id/tenders` now lists each payment's
+  refunds (amount, reason, when, who), `refundedCents` and `canRefund` (a completed order
+  whose payments were all recorded at the counter, with something left).
+  POS: Orders, **Done**, the order, **Payment**, **Record a refund**: the amount (or "All of
+  it"), what happened (four buttons), one confirm. The screen says where the money moves:
+  "Give $5.00 from the register" or "Refund $5.00 on the card terminal first". A cashier sees
+  the refunds without the button. One press keeps its key, its amount and the revision it
+  was sent with: after a lost reply, a signed-out session or "still working" only that same
+  request can be sent again; leaving the form then reloads the order and the record. The
+  register does not open by itself for a refund (the manager presses No sale).
+- **Not built yet:** a starting float and a counted close (only if the owner asks, Q-40),
   card tips on recorded payments (Q-10), a printed settlement.
 
 ## Source of truth and states

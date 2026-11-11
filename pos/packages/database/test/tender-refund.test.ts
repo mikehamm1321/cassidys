@@ -250,6 +250,57 @@ describe.skipIf(!base)('recorded tender refunds', () => {
     expect((await f.orders.get(f.request.orderId))?.paymentStatus).toBe('REFUNDED');
     expect(await f.payments()).toEqual(payments);
   });
+  it('the payment record lists each refund and what can still be refunded (M6-T06c2)', async () => {
+    const f = await fixture();
+    const tenders = new TenderStore(db, f.clock, systemIdGen);
+    const list = async () => (await tenders.forOrder(f.locationId, f.request.orderId))?.payments;
+    // A completed, paid order: nothing to undo any more, the whole payment can be refunded.
+    expect(await list()).toMatchObject([
+      { amountCents: 2189, canUndo: false, canRefund: true, refundedCents: 0, refunds: [] },
+    ]);
+    const first = await f.refund();
+    expect(await list()).toMatchObject([
+      {
+        canRefund: true,
+        refundedCents: 500,
+        refunds: [
+          {
+            refundId: first.refundId,
+            amountCents: 500,
+            reason: f.request.reason,
+            refundedAt: f.clock.now().toISOString(),
+          },
+        ],
+      },
+    ]);
+    await f.store.refund(
+      f.locationId,
+      { ...f.request, expectedRevision: 4, amountCents: 1689 },
+      { ...f.context, key: systemIdGen.next() },
+    );
+    const done = await list();
+    expect(done).toMatchObject([{ canRefund: false, refundedCents: 2189 }]);
+    expect(done?.[0]?.refunds.map((r) => r.amountCents)).toEqual([500, 1689]);
+    // An order still in the shop is undone, not refunded; a mixed reader order is neither.
+    const open = await fixture('CASH', 'PICKUP', false);
+    expect(
+      (
+        await new TenderStore(db, open.clock, systemIdGen).forOrder(
+          open.locationId,
+          open.request.orderId,
+        )
+      )?.payments,
+    ).toMatchObject([{ canUndo: true, canRefund: false }]);
+    const mixed = await fixture('CASH', 'PICKUP', true, true);
+    const mixedList = (
+      await new TenderStore(db, mixed.clock, systemIdGen).forOrder(
+        mixed.locationId,
+        mixed.request.orderId,
+      )
+    )?.payments;
+    expect(mixedList?.some((p) => p.canRefund)).toBe(false);
+  });
+
   it('uses the corrected effective tender and includes refunds once in daily close', async () => {
     const f = await fixture();
     await new TenderCorrectionStore(db, f.clock, systemIdGen).correct(

@@ -146,6 +146,91 @@ const rows = () => within(screen.getByRole('list', { name: 'Orders' })).queryAll
 const chip = (group: string, label: string) =>
   within(screen.getByRole('group', { name: group })).getByRole('button', { name: label });
 
+describe('a completed order on the board keeps its payment record (M6-T06c2)', () => {
+  const done = summary({
+    id: '019a4b2c-0000-7000-8000-0000000000d9',
+    fulfillmentStatus: 'COMPLETED',
+    paymentStatus: 'PAID',
+    displayNumber: 41,
+  });
+  const mount = (
+    props: { canSeePayments?: boolean; canRefund?: boolean },
+    paymentStatus = 'PAID',
+  ) => {
+    installList(hub, [{ ...done, paymentStatus: paymentStatus as OrderSummary['paymentStatus'] }]);
+    hub
+      .on('GET', `/v1/orders/${done.id}`, {
+        status: 200,
+        body: { ...snapshotFor(done), revision: 5, paymentStatus },
+      })
+      .on('GET', `/v1/orders/${done.id}/tenders`, {
+        status: 200,
+        body: {
+          payments: [
+            {
+              paymentId: '019a4b2c-0000-7000-8000-0000000000c1',
+              tender: 'CASH',
+              amountCents: 932,
+              recordedAt: '2026-11-11T19:12:00.000Z',
+              recordedBy: 'Sam',
+              undone: false,
+              canUndo: false,
+              refunds: [],
+              refundedCents: 0,
+              canRefund: true,
+            },
+          ],
+        },
+      })
+      .install();
+    render(
+      <ToastProvider>
+        <OrdersBoard
+          refreshKey={0}
+          initialFilter="DONE"
+          onOpenOrder={vi.fn()}
+          onBack={vi.fn()}
+          {...props}
+        />
+      </ToastProvider>,
+    );
+  };
+  const open = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: /#41/ }));
+    await screen.findByText('Completed');
+  };
+
+  it('a manager opens Payment from the completed order and can record a refund there', async () => {
+    mount({ canSeePayments: true, canRefund: true });
+    await open();
+    expect(screen.getByText(/Paid/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Payment' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Payment record · order #41' });
+    expect(await within(sheet).findByRole('button', { name: 'Record a refund' })).toBeTruthy();
+  });
+
+  it('a cashier sees the record without the refund button; staff who cannot record payments see no Payment', async () => {
+    mount({ canSeePayments: true });
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Payment' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Payment record · order #41' });
+    await within(sheet).findByText(/A manager signs in to record a refund/);
+    expect(within(sheet).queryByRole('button', { name: 'Record a refund' })).toBeNull();
+  });
+
+  it('shows no Payment for staff who cannot record payments, or on an unpaid order', async () => {
+    mount({});
+    await open();
+    expect(screen.queryByRole('button', { name: 'Payment' })).toBeNull();
+  });
+
+  it('shows no Payment on a completed order nothing was recorded on', async () => {
+    mount({ canSeePayments: true, canRefund: true }, 'UNPAID');
+    await open();
+    expect(screen.queryByRole('button', { name: 'Payment' })).toBeNull();
+  });
+});
+
 describe('board actions follow the lifecycle table', () => {
   it('offers only the steps the hub would accept for the status and type', () => {
     expect(boardActions('ACCEPTED', 'PICKUP').map((a) => a.action)).toEqual(['FIRE']);

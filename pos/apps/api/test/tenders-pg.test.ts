@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   OrderTendersSchema,
   RecordedTenderResultSchema,
+  RefundedTenderResultSchema,
   UndoneTenderResultSchema,
   CorrectedTenderResultSchema,
   TenderCorrectionPageSchema,
@@ -525,5 +526,106 @@ describe.skipIf(!base)('recording how an order was paid (M6-T06)', () => {
       { reason: 'CASH_PAYMENT', payment_id: cash.paymentId, ...who },
       { reason: 'CREDIT_PAYMENT', payment_id: credit.paymentId, ...who },
     ]);
+  });
+
+  it('a manager records money given back on a completed order; the sale stays sold (M6-T06c2)', async () => {
+    const orderId = await order(2189);
+    const paid = RecordedTenderResultSchema.parse(
+      (
+        await post({
+          orderId,
+          expectedRevision: 1,
+          tender: 'CASH',
+          amountCents: 2189,
+          tenderedCents: 2189,
+        })
+      ).json(),
+    );
+    const orders = new OrderStore(db, clock, systemIdGen);
+    const snapshot = await orders.get(orderId);
+    if (!snapshot) throw new Error('Missing fixture');
+    await orders.revise(orderId, 2, {
+      snapshot: { ...snapshot, revision: 3, fulfillmentStatus: 'COMPLETED' },
+      actor: { employeeId: staff.manager.employeeId, deviceId: staff.deviceId },
+      occurredAt: clock.now(),
+      events: [{ type: 'OrderCompleted' }],
+    });
+    const body = {
+      orderId,
+      paymentId: paid.paymentId,
+      expectedRevision: 3,
+      amountCents: 500,
+      reason: 'Cold pizza',
+    };
+    const key = systemIdGen.next();
+    const refund = (headers = staff.manager.headers, payload: object = body, useKey = key) =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/tenders/refund',
+        headers: { ...headers, 'idempotency-key': useKey },
+        payload,
+      });
+    const code = (res: Awaited<ReturnType<typeof refund>>) =>
+      res.json<{ error: { code: string } }>().error.code;
+    // Managers only: a cashier and a cook are refused, and nothing is written.
+    const asCashier = await refund(staff.cashier.headers);
+    expect(asCashier.statusCode).toBe(403);
+    // Stopped at the door, before the request is looked at.
+    expect(code(asCashier)).toBe('PERMISSION_DENIED');
+    expect((await refund(cook)).statusCode).toBe(403);
+    expect(
+      (await app.inject({ method: 'POST', url: '/v1/tenders/refund', payload: body })).statusCode,
+    ).toBe(401);
+    expect(
+      (await refund(undefined, { ...body, amountCents: 0 }, systemIdGen.next())).statusCode,
+    ).toBe(400);
+    expect((await tendersOf(orderId))[0]).toMatchObject({ canRefund: true, refundedCents: 0 });
+
+    const res = await refund();
+    expect(res.statusCode).toBe(201);
+    const saved = RefundedTenderResultSchema.parse(res.json());
+    expect(saved).toMatchObject({
+      paymentId: paid.paymentId,
+      tender: 'CASH',
+      amountCents: 500,
+      remainingCents: 1689,
+      orderRevision: 4,
+    });
+    // The same press again is the same refund.
+    expect(RefundedTenderResultSchema.parse((await refund()).json())).toEqual(saved);
+    expect((await orders.get(orderId))?.fulfillmentStatus).toBe('COMPLETED');
+    expect(await paymentStatus(orderId)).toBe('PARTIALLY_REFUNDED');
+    expect((await tendersOf(orderId))[0]).toMatchObject({
+      canRefund: true,
+      refundedCents: 500,
+      refunds: [
+        { refundId: saved.refundId, amountCents: 500, reason: 'Cold pizza', refundedBy: 'Manager' },
+      ],
+    });
+
+    // Each refusal has its own code.
+    const more = { ...body, expectedRevision: 4 };
+    const tooMuch = await refund(undefined, { ...more, amountCents: 1690 }, systemIdGen.next());
+    expect(tooMuch.statusCode).toBe(409);
+    expect(code(tooMuch)).toBe('TENDER_REFUND_AMOUNT_EXCEEDED');
+    const stale = await refund(undefined, body, systemIdGen.next());
+    expect(stale.statusCode).toBe(409);
+    expect(code(stale)).toBe('TENDER_REFUND_CONFLICT');
+    const unknown = await refund(
+      undefined,
+      { ...more, paymentId: systemIdGen.next() },
+      systemIdGen.next(),
+    );
+    expect(unknown.statusCode).toBe(404);
+    expect(code(unknown)).toBe('TENDER_REFUND_NOT_FOUND');
+    const open = await paidOrder(900);
+    const early = await refund(
+      undefined,
+      { ...body, orderId: open.orderId, paymentId: open.paymentId, expectedRevision: 2 },
+      systemIdGen.next(),
+    );
+    expect(early.statusCode).toBe(409);
+    expect(code(early)).toBe('TENDER_REFUND_NOT_REFUNDABLE');
+    expect((await tendersOf(orderId))[0]).toMatchObject({ refundedCents: 500 });
   });
 });

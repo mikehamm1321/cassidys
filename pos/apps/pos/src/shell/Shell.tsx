@@ -680,6 +680,11 @@ export function Shell({ outbox }: ShellProps) {
           key={screen.filter ?? 'default'}
           refreshKey={boardVersion}
           initialFilter={screen.filter}
+          canSeePayments={
+            location?.cardPayments !== true &&
+            session?.permissions.includes('PAYMENT_RECORD') === true
+          }
+          canRefund={session?.permissions.includes('REFUND') === true}
           onOpenOrder={(order, filter) => {
             showOrder(order, { kind: 'board', filter });
           }}
@@ -728,6 +733,7 @@ export function Shell({ outbox }: ShellProps) {
             session?.permissions.includes('CARD_COLLECT') === true
           }
           canRecordPayment={session?.permissions.includes('PAYMENT_RECORD') === true}
+          canRefundPayment={session?.permissions.includes('REFUND') === true}
           cardsOffline={cardsOffline}
           onCallerReviewed={() => {
             setCallerReview(undefined);

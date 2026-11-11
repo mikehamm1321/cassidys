@@ -127,6 +127,26 @@ export const OrderTendersSchema = z
           undone: z.boolean(),
           /** A payment recorded at the counter that can still be undone. */
           canUndo: z.boolean(),
+          /**
+           * M6-T06c: money given back after the order was completed, recorded only (the
+           * money moves from the register or on the card terminal). Oldest first.
+           */
+          refunds: z
+            .array(
+              z
+                .object({
+                  refundId: uuid,
+                  amountCents: cents,
+                  reason: z.string(),
+                  refundedAt: z.iso.datetime({ offset: true }),
+                  refundedBy: z.string().nullable(),
+                })
+                .strict(),
+            )
+            .default([]),
+          refundedCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).default(0),
+          /** A completed order's recorded payment with something left to refund. */
+          canRefund: z.boolean().default(false),
         })
         .strict()
         .transform((p) => ({ ...p, originalTender: p.originalTender ?? p.tender })),

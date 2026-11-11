@@ -1292,7 +1292,7 @@ describe('the payment record from the ticket (M6-T06b)', () => {
     expect(screen.queryByRole('button', { name: 'Payment' })).toBeNull();
   });
 
-  it('is offered only with the permission, on a paid order that is not completed', () => {
+  it('is offered only with the permission, on an order with money recorded on it', () => {
     sentOrder();
     orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
     orders.install();
@@ -1301,16 +1301,32 @@ describe('the payment record from the ticket (M6-T06b)', () => {
     notAllowed.unmount();
     const allowed = renderEntry({ canRecordPayment: true });
     expect(screen.getByRole('button', { name: 'Payment' })).toBeTruthy();
-    for (const change of [
-      { fulfillmentStatus: 'COMPLETED' },
-      { paymentStatus: 'UNPAID' },
-      { paymentStatus: 'REFUNDED' },
-    ] as const) {
+    for (const change of [{ paymentStatus: 'UNPAID' }, { paymentStatus: 'REFUNDED' }] as const) {
       act(() => {
         allowed.onOrderChanged(localFromSnapshot({ ...orders.snapshot, ...change }));
       });
       expect(screen.queryByRole('button', { name: 'Payment' })).toBeNull();
     }
+    // A completed order keeps its payment record: that is where a manager records money
+    // given back afterwards (M6-T06c2, a deliberate change), and where those refunds show.
+    for (const paymentStatus of ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] as const) {
+      act(() => {
+        allowed.onOrderChanged(
+          localFromSnapshot({ ...orders.snapshot, fulfillmentStatus: 'COMPLETED', paymentStatus }),
+        );
+      });
+      expect(screen.getByRole('button', { name: 'Payment' })).toBeTruthy();
+    }
+    act(() => {
+      allowed.onOrderChanged(
+        localFromSnapshot({
+          ...orders.snapshot,
+          fulfillmentStatus: 'COMPLETED',
+          paymentStatus: 'UNPAID',
+        }),
+      );
+    });
+    expect(screen.queryByRole('button', { name: 'Payment' })).toBeNull();
     // A cancelled order that was paid still shows it: that is where money is given back.
     act(() => {
       allowed.onOrderChanged(

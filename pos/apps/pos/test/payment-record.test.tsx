@@ -75,7 +75,12 @@ describe('the payment record of an order (M6-T06b)', () => {
           payments: [
             payment({ paymentId: OLD, tender: 'CREDIT', undone: true, canUndo: false }),
             payment(),
-            payment({ paymentId: 'x', tender: 'DRIVER_CASH', canUndo: false, recordedBy: null }),
+            payment({
+              paymentId: '019a4b2c-0000-7000-8000-0000000000c2',
+              tender: 'DRIVER_CASH',
+              canUndo: false,
+              recordedBy: null,
+            }),
           ],
         }),
       )

@@ -64,3 +64,4 @@ export * from './accounting/tender-correction-list';
 export * from './register/drawer';
 export * from './reports/daily-close';
 export * from './reports/business-day';
+export * from './accounting/tender-refund';

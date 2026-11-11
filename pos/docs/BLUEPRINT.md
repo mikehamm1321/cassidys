@@ -1,6 +1,7 @@
 # Cassidy's POS — Master Blueprint & Build Plan
 
-> **Status:** v1.0 · 2026-11-06 · Owner: Michael (Cassidy's Pizza) · Builder: Claude Fable 5 (Claude Code)
+> **Status:** v1.2 · 2026-11-10 · Owner: Michael (Cassidy's Pizza) · Builders: Claude Fable 5 (Claude Code) and Codex, one lead at a time
+> **Review 2026-11-10 (owner asked whether this file is still needed): kept.** The lead can build without the architecture chapters (the code, the specs in `docs/specifications/` and the ADRs now say more than §5–§14 do), but three things live only here: the task list with acceptance rules (§17), the principles and human gates (§4, §16.3), and the section numbers that about 300 code comments, tests and runbooks cite (one test reads §15.4). Where a chapter and the code disagree, the code and its spec are current; fix the chapter when you touch that area. §17 is the part to keep exact.
 > **Source material:** ChatGPT market research & spec (2026-11-06), Gemini architecture notes, and project decisions made in Claude Code sessions.
 > This file is the **anchor**. When anything conflicts, the precedence order is:
 > 1. The owner's explicit instruction in chat
@@ -807,6 +808,17 @@ not authorize live payments, the live shop, purchases, destructive imports or pr
 Work each block in dependency order. At a blocked task, record the missing decision/evidence
 and advance to the next unblocked task in this sequence. Do not restart completed tasks or ask
 for milestone sign-off; milestone close remains an engineering self-review.
+
+**No restricted tasks or milestones (2026-11-10, owner, Q-60):** "There is no more restricted
+tasks or milestones, I want the full POS built." The table above is now the recommended order,
+not a fence: any open task in M0–M11 may be built when it is the most useful unblocked work,
+including M8 before the rest of M6. A task that needs something from outside (Echelon's
+documents Q-57, hosting Q-58, the shop's printers Q-08, a provider account, real prices) is
+built up to that boundary against a simulator or fixture and marked "built, waits for <Q-xx>",
+never left unstarted for that reason. What the instruction cannot change: no card data in
+our code, no live keys or real money, nothing installed on the shop hub, no spending, and no
+real customer data imported or deleted without the owner doing or approving that step
+(§16.3). The owner removals listed below stay removed until he names one.
 
 **Explicit removals remain removed, rather than postponed:** M0-T04/T07/T08, M11 training videos,
 M12/commercial SaaS, replacing ProfitPlus inventory (M9-T01–T05), and the switched-off Stripe

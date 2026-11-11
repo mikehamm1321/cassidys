@@ -5,6 +5,7 @@ import {
   RecordTenderRequestSchema,
   UndoTenderRequestSchema,
   CorrectTenderRequestSchema,
+  RefundTenderRequestSchema,
   type OrderTenders,
   type RecordedTenderResult,
   type UndoTenderRequest,
@@ -14,6 +15,8 @@ import {
   TenderError,
   TenderStore,
   TenderCorrectionError,
+  TenderRefundError,
+  TenderRefundStore,
   TenderCorrectionStore,
 } from '@cassidys/database';
 import { requireStaff } from '../auth';
@@ -168,6 +171,51 @@ export const tenderRoutes: FastifyPluginCallback = (app, _options, done) => {
           );
         throw ApiError.unavailable(
           'The hub could not confirm this correction. Retry the same request or refresh the payment record.',
+        );
+      }
+    },
+  );
+
+  /**
+   * M6-T06c: a manager records money given back on a completed order (a complaint, a part
+   * refund). Recorded only: the cash comes out of the register or the card is refunded on
+   * the card terminal. The sale and its payment stay as they were.
+   */
+  app.post(
+    '/tenders/refund',
+    { config: { auth: { permission: 'REFUND' }, idempotency } },
+    async (request, reply) => {
+      const body = parseWith(RefundTenderRequestSchema, request.body, 'body');
+      const staff = requireStaff(request),
+        base = identity(request);
+      if (!app.db) throw ApiError.unavailable('Recording a refund needs the hub database');
+      try {
+        const result = await new TenderRefundStore(app.db, app.clock, app.idGen).refund(
+          app.locationId,
+          body,
+          {
+            actor: base.actor,
+            key: base.key,
+            canRefund: base.canRecord && staff.permissions.includes('REFUND'),
+          },
+        );
+        return await reply.status(201).send(result);
+      } catch (error) {
+        rethrowClosedBusinessDay(error);
+        if (error instanceof TenderRefundError)
+          throw new ApiError(
+            error.kind === 'FORBIDDEN'
+              ? 403
+              : error.kind === 'NOT_FOUND'
+                ? 404
+                : error.kind === 'KEY_REUSED'
+                  ? 422
+                  : 409,
+            `TENDER_REFUND_${error.kind}`,
+            error.message,
+          );
+        throw ApiError.unavailable(
+          'The hub could not confirm this refund. Retry the same request or refresh the payment record.',
         );
       }
     },

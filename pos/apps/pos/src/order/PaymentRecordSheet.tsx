@@ -4,13 +4,16 @@ import { Button, Sheet } from '@cassidys/ui';
 import { ApiError, describeError, getOrderTenders, idempotencyKey, undoTender } from '../api';
 import { money } from './menuView';
 import { approvalChallenge, OverrideSheet, overridable } from './OverrideSheet';
+import { RecordRefund } from './RecordRefund';
 
 export interface PaymentRecordSheetProps {
   orderId: string;
   /** The order revision on screen; the hub refuses an undo for an older one. */
   revision: number;
   displayNumber: number | null;
-  /** A payment was undone; the caller reloads the order (it owes money again). */
+  /** The signed-in employee may record a refund on a completed order (REFUND). */
+  canRefund?: boolean | undefined;
+  /** A payment was undone or refunded; the caller reloads the order. */
   onChanged: () => void;
   onClose: () => void;
 }
@@ -69,9 +72,18 @@ export function PaymentRecordSheet({
   orderId,
   revision,
   displayNumber,
+  canRefund = false,
   onChanged,
   onClose,
 }: PaymentRecordSheetProps) {
+  /** The payment a refund is being recorded on (M6-T06c2). */
+  const [refunding, setRefunding] = useState<Payment | null>(null);
+  const [refundedNote, setRefundedNote] = useState<string | null>(null);
+  // Each refund moves the order on by one revision; the next one in this sheet uses it.
+  const [liveRevision, setLiveRevision] = useState(revision);
+  useEffect(() => {
+    setLiveRevision((r) => Math.max(r, revision));
+  }, [revision]);
   const [payments, setPayments] = useState<Payment[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   /** The payment being undone, before a reason is chosen. */
@@ -185,7 +197,10 @@ export function PaymentRecordSheet({
       }}
       dismissOnBackdrop={false}
       actions={
-        problem?.retry === true && press !== null && choosing !== null ? (
+        // Recording a refund brings its own buttons: the whole form then fits the screen.
+        refunding !== null ? undefined : problem?.retry === true &&
+          press !== null &&
+          choosing !== null ? (
           <>
             <Button size="lg" variant="secondary" disabled={busy} onClick={onClose}>
               Close and check the order
@@ -223,9 +238,39 @@ export function PaymentRecordSheet({
           again; press Pay to record how it is really paid.
         </p>
       )}
+      {refundedNote !== null && refunding === null && (
+        <p className="pos-banner pos-banner-warning" role="status">
+          {refundedNote}
+        </p>
+      )}
       {payments === null && loadError === null && <p>Loading…</p>}
       {payments?.length === 0 && <p>No payment is recorded on this order.</p>}
-      {choosing === null ? (
+      {refunding !== null ? (
+        <RecordRefund
+          orderId={orderId}
+          revision={liveRevision}
+          payment={refunding}
+          onBusy={setBusy}
+          onBack={() => {
+            setRefunding(null);
+          }}
+          onStale={() => {
+            onChanged();
+            void load();
+          }}
+          onRecorded={(result) => {
+            setLiveRevision(result.orderRevision);
+            setRefundedNote(
+              `Refund recorded: ${money(result.amountCents)} ${
+                result.tender === 'CASH' ? 'cash' : 'credit card'
+              }. ${money(result.remainingCents)} is left on this payment.`,
+            );
+            setRefunding(null);
+            onChanged();
+            void load();
+          }}
+        />
+      ) : choosing === null ? (
         <ul className="pos-payrec-list" aria-label="Payments recorded on this order">
           {payments?.map((p) => (
             <li key={p.paymentId} className={p.undone ? 'pos-payrec-undone' : undefined}>
@@ -253,6 +298,33 @@ export function PaymentRecordSheet({
                   Undo this payment
                 </Button>
               )}
+              {p.refunds.map((r) => (
+                <p key={r.refundId} className="pos-payrec-who">
+                  Refunded {money(r.amountCents)} · {r.reason} · {time(r.refundedAt)}
+                  {r.refundedBy === null ? '' : ` · ${r.refundedBy}`}
+                </p>
+              ))}
+              {p.refundedCents > 0 && (
+                <p className="pos-payrec-who">
+                  {money(p.amountCents - p.refundedCents)} left of this payment
+                </p>
+              )}
+              {p.canRefund &&
+                (canRefund ? (
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setProblem(null);
+                      setRefundedNote(null);
+                      setRefunding(p);
+                    }}
+                  >
+                    Record a refund
+                  </Button>
+                ) : (
+                  <p className="pos-pay-hint">A manager signs in to record a refund.</p>
+                ))}
             </li>
           ))}
         </ul>

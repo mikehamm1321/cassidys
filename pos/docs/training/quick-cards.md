@@ -93,6 +93,11 @@ without a tap.
   payment recorded by mistake, or money given back after a cancel. Your PIN approves a
   cashier's undo. It moves no money: it makes the POS say what happened. Not possible once
   the order is completed.
+- **Refund after the order is done** (a complaint, a wrong item): give the cash from the
+  register, or refund the card on the card terminal, then record it: **Orders** (F9) →
+  **Done** → the order → **Payment** → **Record a refund**. Type the amount (or **All of
+  it**), press what happened, **Record refund**. The sale stays sold; the daily close shows
+  the refund. Only a manager's sign-in shows the button.
 - **Drivers**: POS → Drivers: starting bank, cash hand-in, settlement. The screen shows the
   cash the driver owes and, beside it, the **credit card orders** (not owed).
 - **Admin** (`https://<hub>/admin/`): menu (86 an item, prices), Reports, Time clock,
