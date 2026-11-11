@@ -111,3 +111,9 @@ their proper specification/runbook, not solely in ignored output or chat. Lead a
 integrates and commits. Do not run local inference alongside a full gate or browser
 verification if memory/CPU contention slows them down. If checking the answer takes
 longer than doing the task directly, use the normal lead workflow for that class of task.
+
+## Where it sits now (2026-11-11)
+
+Tier 1 in DELEGATION_PLAYBOOK §6e: free, bounded drafting whose answer goes to a file and is
+checked by a small-model agent, not by the lead (the lead's reading is the expensive part).
+Never for code that ships, and never for security, payments, personal data or order state.

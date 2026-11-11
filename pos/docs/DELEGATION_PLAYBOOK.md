@@ -260,6 +260,76 @@ Rules for a wave (they replace §2's "lead only" for the files named here, nothi
 - Cards are in `docs/delegation/cards/`; a finished card is deleted in the commit that ships
   its result. Outcomes (accepted first time, after feedback, rejected) go in the session log.
 
+## 6e. Token budget and model tiers (audit of 2026-11-11, owner request)
+
+Measured with `node scripts/dev/token-audit.mjs <session.jsonl> <session>/subagents` over
+the session that ran waves 1 to 4 (weights: a cached re-read 0.1, a cache write 2, output 5,
+in input-token equivalents):
+
+| Where | Effective tokens | Share |
+|---|---|---|
+| Lead session (the most expensive model): 1,056 requests | 71.6 M | 65% |
+| of which re-reading its own context on every request | 54.8 M | 50% |
+| 25 helper agents, all on Opus | 38.8 M | 35% |
+
+What it showed:
+- **The lead was the cost, not the workers.** Its context averaged 523 k tokens and peaked
+  at 966 k; every one of its 1,056 requests re-read all of it. A check that printed five
+  lines still cost half a million tokens of re-reading.
+- **The browser filled the lead's context:** 67% of everything tool calls returned to the
+  lead (about 870 k tokens) was browser output, re-read on every later request.
+- **777 shell calls and 179 file writes by the lead**: many small steps, each at full
+  context price. Merging a worker took about ten calls.
+- **Every helper ran on Opus**, including two document rewrites (2.0 M and 2.5 M) and
+  read-only reviews. A worker made 60 to 130 requests with a context of 150 k to 390 k.
+
+Rules from now on (quality and speed first; these cut cost without touching either):
+
+1. **A fresh lead session per wave.** The hand-off is `docs/PROGRESS.md` (RESUME bullet and
+   the last session entry). The lead's context stays under about 200 k; when it passes that,
+   finish the merge in hand, write the note, and continue in a new session. This alone is
+   worth more than every other rule together.
+2. **The lead does not drive the browser.** A verifier agent on a small model clicks through
+   the screen and answers in at most ten lines (what it did, what it saw, pass or fail, one
+   screenshot path only on a failure). The lead looks itself only when the verifier fails or
+   for a final look at something customer-facing.
+3. **One command per step:** `scripts/dev/wave.mjs new|take|clean`, `check-pkg`,
+   `mutate.mjs --batch`, `ship.mjs`. Anything the lead does by hand three times becomes a
+   script. Patch scripts go through the Write tool once, not through trial and error.
+4. **Short hand-backs.** A worker's final message is at most 300 words plus the list of
+   files; evidence tables and long reasoning stay in the worktree
+   (`.agent-drafts/<id>/NOTES.md`) for the lead to open only if needed.
+5. **Workers read and test narrowly:** search before reading whole files, run one test file
+   while working (`pnpm --filter <pkg> exec vitest run <file>`), and the full `check-pkg`
+   for their packages once at the end.
+6. **The right model for the job** (the card's header names the tier; when in doubt, one
+   tier up; anything a lower tier produced that touches a tier-4 concern is redone, not
+   patched):
+
+| Tier | Who | Use for | Never for |
+|---|---|---|---|
+| 0 | Scripts, no AI | checks, planted bugs, merges, cleanup, the token audit, the nightly full check | |
+| 1 | Local Ollama (`scripts/dev/ollama-draft.mjs`, free) | a first list of missing test cases for one small module; first wording for staff-facing text; a second read of a short diff. Its answer goes to a file and a tier-2 agent keeps what is right | code that ships; anything in the "never" column below |
+| 2 | Haiku | finding things (where is X used), digests of long documents, checking button names in a document against the code, mechanical edits with a rule that a test or grep can check, clicking through a screen as the verifier | design decisions; new logic |
+| 3 | Sonnet | documents and runbooks; a screen that follows a neighbouring screen; tests for non-critical modules; read-only drift audits; a route that copies a neighbouring route with no money or personal data | the "never" column below |
+| 4 | Opus | money and reports on money; personal data and privacy; sign-in, PINs and permissions; order state; anything concurrent or idempotent; migrations with constraints or triggers; the online ordering path; independent reviews of all of these | |
+| Lead | strongest model, short sessions | design, task cards, reading tier-4 diffs, the merge decision, the owner | long mechanical work |
+
+   The "never for a lower tier" list, in one place: payments, tenders, refunds, the ledger,
+   daily close, settlement, tips; customer data, erasure, retention, redaction; auth, PINs,
+   permissions; order state and the online path; pricing. (Owner rule, 2026-11-09: for
+   security and payments the lead decides on its own assessment, whoever wrote the report.)
+7. **Other vendors.** Grok and Gemini cannot be started as agents from this app, and neither
+   has a command-line tool on this PC. Using one means the owner creating an account and a
+   key and installing its tool (the lead does not create accounts or enter keys), and the
+   shop's code going to another vendor. The saving over tiers 2 and 3 would be small. What
+   already works and has its own quota is **Codex as co-lead**: when Claude usage runs low, a
+   whole wave goes to Codex with the same cards and `wave.mjs`. If the owner later installs a
+   Gemini or Grok tool, it joins tier 1 behind the same kind of wrapper as Ollama: bounded
+   drafting, output to a file, checked before use.
+8. **Measure each wave** with the audit script and put three numbers in the session log:
+   lead effective tokens, helper effective tokens, the lead's largest context.
+
 ## 7. Running helpers on one Windows machine
 
 The owner also authorized evaluating installed local Ollama/gpt-oss for bounded
@@ -277,6 +347,7 @@ work directly; it does not replace independent high-risk review or required test
 
 ```
 TASK CARD <task-id>  (e.g. M2-T13-halves)
+Tier: 2 Haiku | 3 Sonnet | 4 Opus  (§6e; say in one line why this tier)
 Agent: pos-worker | pos-reviewer | pos-researcher      Model: <override or default>
 Base commit: <sha>                                       Isolation: worktree | none
 

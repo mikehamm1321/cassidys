@@ -28,6 +28,11 @@ summary (full logs in `logs/`). Run it on the packages your card names, not on e
 If a package cannot find a workspace dependency, build that dependency once with
 `pnpm --filter @cassidys/<name> build`.
 
+Work narrowly, it is faster and cheaper: search (`Grep`) before reading a whole file, read the
+part you need, and while you work run only the test file in hand
+(`pnpm --filter @cassidys/<name> exec vitest run test/<file>`). Run `check-pkg` on your
+packages once at the end, and once more only after a fix.
+
 Never run: `pnpm check`, `pnpm test` at the root, `scripts/ship.mjs`, `pnpm db:migrate`,
 `pnpm db:reset`, any dev server, any browser, anything under `scripts/hub`, `scripts/backup`.
 Other workers share this PC: keep test runs scoped.
@@ -74,7 +79,9 @@ think is wrong.
 
 ## Your report
 
-Give it as your final message (you cannot write report files):
+Your final message, **at most 300 words** plus the list of files. The lead pays for every
+word you send back many times over. Long reasoning, evidence tables and anything optional go
+in `.agent-drafts/<your id>/NOTES.md` in your worktree; say in one line that it is there.
 
 1. Summary (3 to 5 lines)
 2. Files created and changed (paths), and each shared file you touched with the line added
