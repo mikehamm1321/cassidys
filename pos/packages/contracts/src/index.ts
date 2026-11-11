@@ -35,3 +35,4 @@ export * from './reports';
 export * from './time-clock';
 export * from './pay-rates';
 export * from './route-suggestion';
+export * from './shift-plan';

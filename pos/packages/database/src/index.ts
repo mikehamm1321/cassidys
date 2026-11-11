@@ -65,3 +65,4 @@ export * from './register/drawer';
 export * from './reports/daily-close';
 export * from './reports/business-day';
 export * from './accounting/tender-refund';
+export * from './staff/shift-plan';

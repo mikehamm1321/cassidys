@@ -12,6 +12,7 @@ import { DailyCloseTab } from './DailyCloseTab';
 import { TimeClockTab } from './TimeClockTab';
 import { PayRatesTab } from './PayRatesTab';
 import { CustomersTab } from './CustomersTab';
+import { ShiftPlanTab } from './ShiftPlanTab';
 
 type Tab =
   | 'editor'
@@ -21,7 +22,8 @@ type Tab =
   | 'daily-close'
   | 'time-clock'
   | 'pay-rates'
-  | 'customers';
+  | 'customers'
+  | 'schedule';
 
 const MENU_TABS: { id: Tab; label: string }[] = [
   { id: 'editor', label: 'Editor' },
@@ -41,6 +43,7 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
     ...(can('CUSTOMER_PRIVACY') && can('CUSTOMER_VIEW')
       ? [{ id: 'customers' as const, label: 'Customers' }]
       : []),
+    ...(can('TIME_MANAGE') ? [{ id: 'schedule' as const, label: 'Schedule' }] : []),
   ];
 }
 
@@ -241,6 +244,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
         )}
         {tab === 'pay-rates' && <PayRatesTab />}
         {tab === 'customers' && <CustomersTab />}
+        {tab === 'schedule' && <ShiftPlanTab />}
       </main>
     </div>
   );

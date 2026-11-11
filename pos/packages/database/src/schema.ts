@@ -994,4 +994,52 @@ export interface Database {
   outbox_events: OutboxEventsTable;
   menu_drafts: MenuDraftsTable;
   menu_versions: MenuVersionsTable;
+  /** M9-T09a: advance shift planning (a plan only: never time clock, payroll or labor). */
+  planned_shifts: {
+    id: string;
+    location_id: string;
+    employee_id: string;
+    work_date: ColumnType<string, string, string>;
+    start_time: string;
+    end_time: string;
+    role: string | null;
+    note: string | null;
+    state: Generated<'DRAFT' | 'PUBLISHED'>;
+    revision: Generated<number>;
+    created_by: string;
+    created_at: Timestamp;
+    updated_at: Timestamp;
+    deleted_at: Timestamp | null;
+    deleted_by: string | null;
+  };
+  planned_shift_weeks: {
+    location_id: string;
+    week_start: ColumnType<string, string, string>;
+    published_at: Timestamp;
+    published_by: string;
+    publish_count: Generated<number>;
+  };
+  employee_unavailability: {
+    id: string;
+    location_id: string;
+    employee_id: string;
+    weekday: number | null;
+    on_date: ColumnType<string | null, string | null, string | null>;
+    start_time: string | null;
+    end_time: string | null;
+    note: string | null;
+    created_by: string;
+    created_at: Timestamp;
+  };
+  shift_plan_edits: {
+    id: string;
+    location_id: string;
+    subject: 'SHIFT' | 'AVAILABILITY' | 'WEEK';
+    subject_id: string;
+    action: 'CREATE' | 'CHANGE' | 'DELETE' | 'SET' | 'PUBLISH';
+    edited_by: string;
+    before: JsonColumn;
+    after: JsonColumn;
+    created_at: Timestamp;
+  };
 }
