@@ -478,6 +478,14 @@ describe.skipIf(!base)('recording how an order was paid (M6-T06)', () => {
         })
       ).json<{ dueCents: number }>().dueCents;
     expect(await due()).toBe(2599);
+    const listed = (
+      await app.inject({
+        method: 'GET',
+        url: `/v1/orders/${orderId}/tenders`,
+        headers: staff.cashier.headers,
+      })
+    ).json<{ orderRevision: number }>();
+    expect(listed.orderRevision).toBe(1);
     // A part that does not name the balance, or names another one, records nothing.
     const bare = await post({ orderId, expectedRevision: 1, tender: 'CREDIT', amountCents: 1000 });
     expect(bare.statusCode).toBe(409);

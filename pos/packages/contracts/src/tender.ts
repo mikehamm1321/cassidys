@@ -168,6 +168,12 @@ export const OrderTendersSchema = z
      * less anything a card payment in progress holds). Zero when nothing can be recorded.
      */
     dueCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    /**
+     * M6-T07b: the order revision `dueCents` was read at, in the same statement. A terminal
+     * whose payment was refused because the order moved on reads both here and names both
+     * in its next record, so it never pairs a new balance with an old revision.
+     */
+    orderRevision: z.number().int().positive(),
   })
   .strict();
 export type OrderTenders = z.infer<typeof OrderTendersSchema>;

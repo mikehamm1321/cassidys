@@ -1,20 +1,33 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Numpad, Sheet } from '@cassidys/ui';
-import { ApiError, idempotencyKey, recordTender, type RecordedTenderResult } from '../api';
+import {
+  ApiError,
+  getOrderTenders,
+  idempotencyKey,
+  recordTender,
+  type RecordTenderRequest,
+  type RecordedTenderResult,
+} from '../api';
 import { money } from './menuView';
+import { SplitChooser, type PayLine } from './SplitChooser';
+
+export type { PayLine } from './SplitChooser';
 
 export interface PaySheetProps {
   orderId: string;
-  /** The order revision the amount below belongs to. */
-  revision: number;
   displayNumber: number | null;
-  /** The whole balance due, from the hub's priced order. */
+  /**
+   * The order total on the order screen. Never offered as the amount to pay: the sheet asks
+   * the hub what is due. It only decides whether `lines` still describe the balance.
+   */
   dueCents: number;
   /** Delivery cash is collected by the driver: only Credit is offered here. */
   delivery: boolean;
-  /** Why no payment can be recorded right now (changes waiting for the hub, part paid). */
+  /** The order's lines, for a split by item. */
+  lines?: readonly PayLine[] | undefined;
+  /** Why no payment can be recorded right now (changes waiting for the hub). */
   blocked?: string | undefined;
-  /** The hub recorded the payment; the caller reloads the order. */
+  /** The hub recorded a payment (the whole balance or one part); the caller reloads the order. */
   onPaid: (result: RecordedTenderResult) => void;
   onClose: () => void;
 }
@@ -28,19 +41,49 @@ export function cashSuggestions(dueCents: number): number[] {
   return out.slice(0, 4);
 }
 
+/** One press: its key and the whole record, so asking again can only send the same thing. */
 interface Press {
   key: string;
-  tender: 'CASH' | 'CREDIT';
-  tenderedCents?: number;
+  body: RecordTenderRequest;
+}
+
+/**
+ * What the order still owes and the revision that belongs to: both always from the hub
+ * (its payment list, or its answer to a payment this sheet just recorded), never from the
+ * order screen and never worked out here. `partPaid`: the hub has a payment on the order.
+ */
+type Balance =
+  | { state: 'known'; dueCents: number; revision: number; partPaid: boolean }
+  | { state: 'reading' }
+  | { state: 'unknown' };
+
+/** A chosen split: its shares in order, and which one is taken next. */
+interface Plan {
+  shares: number[];
+  next: number;
 }
 
 const HUB_AWAY =
-  'The hub did not answer, so this payment may not be recorded yet. Press Try again: it sends the same record and cannot be recorded twice. Or close this and look at the order: if it still shows Pay, nothing was recorded.';
+  'The hub did not answer, so this payment may not be recorded yet. Press Try again: it sends the same record and cannot be recorded twice. Or close this and press Pay again later: the screen asks the hub what is still due before it offers anything.';
+const MOVED =
+  'Not recorded. The order changed since this screen opened: part of it was paid or it was changed on another terminal. Check what is still due below before taking payment again.';
+const KEY_REUSED =
+  'The hub could not match this press to the one before it (someone else may have signed in). Check what is still due below before taking payment again.';
+const BALANCE_UNKNOWN =
+  'The hub did not answer, so this screen cannot show what is still due. Nothing can be recorded until it does.';
+const NOTHING_DUE =
+  'Nothing is due on this order now: it is paid, closed, or a card payment is in progress. Close this and check the order.';
 
 /** The hub looked at the request and said no: nothing was recorded. Anything else is unknown. */
 const refused = (error: unknown): error is ApiError =>
   error instanceof ApiError &&
   (error.code.startsWith('TENDER_') || error.code === 'VALIDATION_FAILED');
+
+const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
+
+/** What the order still owes after a recorded payment; an answer saved before split checks has none. */
+const leftAfter = (saved: RecordedTenderResult): number =>
+  (saved as Partial<RecordedTenderResult>).remainingCents ?? 0;
 
 /**
  * M6-T06 (ADR-0014): the cashier says how the order was paid. Cash: tap what the customer
@@ -49,19 +92,36 @@ const refused = (error: unknown): error is ApiError =>
  *
  * After a press no other choice can be pressed until the hub answers: a lost reply (or any
  * answer that is not a clear refusal: a busy hub, an ended session) is asked again with the
- * same key, so one press can never become two payments or change its kind. The cashier can
- * always close the sheet and look at the order instead; the hub records a payment only once.
+ * same key and the same record, so one press can never become two payments or change its
+ * kind or amount. The cashier can always close the sheet and look at the order instead; the
+ * hub records a payment only once.
+ *
+ * M6-T07b, a split check. The card is charged on the shop's terminal before Credit is
+ * pressed, so an amount on this screen that the hub would refuse is already a wrong charge.
+ * Hence: the sheet asks the hub what is due (and at which revision) every time it opens,
+ * after every refusal, and after a press that had to be sent again (a replayed answer can
+ * be older than the order); until the hub has answered nothing can be pressed. Every record
+ * names that balance and revision, and the hub records it only if both are still its own.
+ * The balance can be shared (evenly, by a typed amount, by item); each share is its own
+ * payment, and a plan is used only while its remaining shares add up to the hub's balance.
  */
 export function PaySheet({
   orderId,
-  revision,
   displayNumber,
   dueCents,
   delivery,
+  lines,
   blocked,
   onPaid,
   onClose,
 }: PaySheetProps) {
+  const [balance, setBalance] = useState<Balance>({ state: 'reading' });
+  /** Each increase asks the hub once for the balance; the first is the sheet opening. */
+  const [asked, setAsked] = useState(1);
+  const [chosen, setPlan] = useState<Plan | null>(null);
+  /** The cash part recorded just before this one: its change stays on screen. */
+  const [last, setLast] = useState<RecordedTenderResult | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [press, setPress] = useState<Press | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ text: string; retry: boolean } | null>(null);
@@ -76,56 +136,121 @@ export function PaySheet({
       mounted.current = false;
     };
   }, []);
+
+  // The balance and the revision it belongs to, read from the hub in one answer.
+  useEffect(() => {
+    let live = true;
+    getOrderTenders(orderId).then(
+      (list) => {
+        if (!live) return;
+        const sent = list as Partial<typeof list>;
+        setBalance(
+          Number.isSafeInteger(sent.dueCents) &&
+            Number.isSafeInteger(sent.orderRevision) &&
+            list.dueCents >= 0 &&
+            list.orderRevision > 0
+            ? {
+                state: 'known',
+                dueCents: list.dueCents,
+                revision: list.orderRevision,
+                partPaid: list.payments.some((payment) => !payment.undone),
+              }
+            : { state: 'unknown' },
+        );
+      },
+      () => {
+        if (live) setBalance({ state: 'unknown' });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [asked, orderId]);
+  const readBalance = () => {
+    setBalance({ state: 'reading' });
+    setAsked((n) => n + 1);
+  };
+
+  const due = balance.state === 'known' ? balance.dueCents : 0;
+  /** The chosen split, only while its remaining shares are exactly the hub's balance. */
+  const plan =
+    chosen !== null && balance.state === 'known' && sum(chosen.shares.slice(chosen.next)) === due
+      ? chosen
+      : null;
+  /** What is still owed after the payment on screen; null until the hub has said. */
+  const remaining = result === null || balance.state !== 'known' ? null : due;
+  const next = () => {
+    setLast(result);
+    setResult(null);
+    setPress(null);
+    setOther(null);
+    setProblem(null);
+  };
   // Install before the recorded state is painted: a fast Enter must work as soon as
-  // the customer change and Done button are visible, without a passive-effect gap.
+  // the customer change and the button are visible, without a passive-effect gap. After a
+  // part, Enter goes on to the next payment (it records nothing); after the last, it closes.
   useLayoutEffect(() => {
     if (result === null) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      onClose();
+      if (remaining === null) return;
+      if (remaining > 0) next();
+      else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [result, onClose]);
-  const suggestions = useMemo(() => cashSuggestions(dueCents), [dueCents]);
+  }, [result, remaining, onClose]);
 
-  const send = async (next: Press) => {
+  /** What this press would record: the next share of the split, or the whole balance. */
+  const amount = plan === null ? due : (plan.shares[plan.next] ?? due);
+  const suggestions = useMemo(() => cashSuggestions(amount), [amount]);
+
+  const send = async (pressed: Press, again = false) => {
     if (sending.current) return;
     sending.current = true;
-    setPress(next);
+    setPress(pressed);
     setBusy(true);
     setProblem(null);
     try {
-      const saved = await recordTender(
-        {
-          orderId,
-          expectedRevision: revision,
-          tender: next.tender,
-          amountCents: dueCents,
-          ...(next.tenderedCents === undefined ? {} : { tenderedCents: next.tenderedCents }),
-        },
-        next.key,
-      );
+      const saved = await recordTender(pressed.body, pressed.key);
       if (!mounted.current) return;
+      // The answer to a first press is the hub's balance right now. The answer to a press
+      // sent again may be the one saved the first time, older than the order: ask the hub.
+      if (again) readBalance();
+      else
+        setBalance({
+          state: 'known',
+          dueCents: leftAfter(saved),
+          revision: saved.orderRevision,
+          partPaid: true,
+        });
+      setPlan((current) => (current === null ? null : { ...current, next: current.next + 1 }));
+      setLast(null);
       setResult(saved);
       onPaid(saved);
     } catch (error) {
       if (!mounted.current) return;
       if (refused(error)) {
-        // A clear refusal: nothing was recorded, so the cashier may choose again.
+        // A clear refusal: the cashier may choose again, but only from what the hub says is
+        // due now. (A plan survives only if it still adds up to that balance.)
         setPress(null);
+        setChoosing(false);
+        setOther(null);
         setProblem({
           text:
             error.code === 'TENDER_CONFLICT' || error.code === 'TENDER_AMOUNT_MISMATCH'
-              ? 'The order changed since this screen opened. Close this, check the order, and press Pay again.'
-              : error.code === 'TENDER_ORDER_UNAVAILABLE'
-                ? 'This order is already paid or closed. Close this and check the order.'
-                : error.message,
+              ? MOVED
+              : error.code === 'TENDER_KEY_REUSED'
+                ? KEY_REUSED
+                : error.code === 'TENDER_ORDER_UNAVAILABLE'
+                  ? 'This order is already paid or closed. Close this and check the order.'
+                  : error.message,
           retry: false,
         });
+        readBalance();
       }
       // No answer, a hub error, "still working on it", an ended session: the record may
       // exist. Only the same press can be sent again.
@@ -135,17 +260,27 @@ export function PaySheet({
       if (mounted.current) setBusy(false);
     }
   };
+  const locked = busy || press !== null || blocked !== undefined;
   const choose = (tender: 'CASH' | 'CREDIT', tenderedCents?: number) => {
-    if (busy || press !== null || result !== null || blocked !== undefined) return;
+    if (locked || result !== null || balance.state !== 'known' || amount <= 0) return;
     void send({
       key: idempotencyKey(),
-      tender,
-      ...(tenderedCents === undefined ? {} : { tenderedCents }),
+      body: {
+        orderId,
+        expectedRevision: balance.revision,
+        tender,
+        amountCents: amount,
+        ...(tenderedCents === undefined ? {} : { tenderedCents }),
+        // Every record names the balance the hub gave: the hub takes the amount (the whole
+        // of it or a part) only while that is still its own balance.
+        dueCents: balance.dueCents,
+      },
     });
   };
-  const locked = busy || press !== null || blocked !== undefined;
   const title = displayNumber === null ? 'Payment' : `Payment · order #${String(displayNumber)}`;
   const otherCents = other === null || other === '' ? 0 : Number(other);
+  const offering = balance.state === 'known' && due > 0 && result === null;
+  const sentBody = press?.body;
 
   return (
     <Sheet
@@ -158,36 +293,88 @@ export function PaySheet({
       }}
       dismissOnBackdrop={false}
       actions={
-        result !== null ? (
-          <Button size="lg" shortcut="Enter" onClick={onClose}>
+        result !== null && remaining === null ? (
+          <>
+            <Button key="leave" size="lg" variant="secondary" onClick={onClose}>
+              Close
+            </Button>
+            {balance.state === 'unknown' && (
+              <Button key="ask" size="lg" onClick={readBalance}>
+                Ask again
+              </Button>
+            )}
+          </>
+        ) : result !== null && remaining !== null && remaining > 0 ? (
+          <>
+            <Button key="leave" size="lg" variant="secondary" onClick={onClose}>
+              Close, {money(remaining)} still due
+            </Button>
+            <Button key="next" size="lg" shortcut="Enter" onClick={next}>
+              Next payment
+            </Button>
+          </>
+        ) : result !== null ? (
+          <Button key="done" size="lg" shortcut="Enter" onClick={onClose}>
             Done
           </Button>
         ) : problem?.retry === true && press !== null ? (
           <>
-            <Button size="lg" variant="secondary" disabled={busy} onClick={onClose}>
+            <Button key="check" size="lg" variant="secondary" disabled={busy} onClick={onClose}>
               Close and check the order
             </Button>
             <Button
+              key="again"
               size="lg"
               loading={busy}
               onClick={() => {
-                void send(press);
+                void send(press, true);
               }}
             >
               Try again
             </Button>
           </>
         ) : (
-          <Button size="lg" variant="secondary" disabled={busy || press !== null} onClick={onClose}>
-            Close
-          </Button>
+          <>
+            <Button
+              key="close"
+              size="lg"
+              variant="secondary"
+              disabled={busy || press !== null}
+              onClick={onClose}
+            >
+              Close
+            </Button>
+            {balance.state === 'unknown' && (
+              <Button key="ask" size="lg" onClick={readBalance}>
+                Ask again
+              </Button>
+            )}
+          </>
         )
       }
     >
-      <p className="pos-pay-amount" aria-live="polite">
-        <span className="ui-sr-only">Amount due </span>
-        {money(dueCents)}
-      </p>
+      {plan !== null && result === null && (
+        <p className="pos-pay-part">{`Part ${String(plan.next + 1)} of ${String(plan.shares.length)}`}</p>
+      )}
+      {(balance.state === 'known' || result !== null) && (
+        <p className="pos-pay-amount" aria-live="polite">
+          <span className="ui-sr-only">{result === null ? 'Amount due ' : 'Recorded '}</span>
+          {money(result === null ? amount : result.amountCents)}
+        </p>
+      )}
+      {plan !== null && result === null && (
+        <p className="pos-pay-hint">{`Balance ${money(due)}`}</p>
+      )}
+      {plan === null && offering && balance.partPaid && (
+        <p className="pos-pay-hint">
+          Part of this order is already paid. This is what is still due.
+        </p>
+      )}
+      {offering && last?.tender === 'CASH' && last.changeCents > 0 && (
+        <p className="pos-pay-hint" role="status">
+          {`Last payment: cash, change due ${money(last.changeCents)}.`}
+        </p>
+      )}
       {blocked !== undefined && result === null && (
         <p className="pos-banner pos-banner-warning" role="alert">
           {blocked}
@@ -198,6 +385,17 @@ export function PaySheet({
           {problem.text}
         </p>
       )}
+      {balance.state === 'reading' && <p role="status">Asking the hub what is still due…</p>}
+      {balance.state === 'unknown' && (
+        <p className="pos-banner pos-banner-error" role="alert">
+          {BALANCE_UNKNOWN}
+        </p>
+      )}
+      {balance.state === 'known' && due === 0 && result === null && (
+        <p className="pos-banner pos-banner-warning" role="alert">
+          {NOTHING_DUE}
+        </p>
+      )}
       {result !== null ? (
         <div className="pos-pay-result" role="status">
           {result.tender === 'CASH' ? (
@@ -205,12 +403,59 @@ export function PaySheet({
               <p className="pos-pay-change">
                 Change due <strong>{money(result.changeCents)}</strong>
               </p>
-              <p>Paid in cash. Recorded.</p>
+              <p>
+                {remaining === 0
+                  ? 'Paid in cash. Recorded.'
+                  : remaining === null
+                    ? 'Cash payment recorded.'
+                    : 'Part paid in cash. Recorded.'}
+              </p>
             </>
           ) : (
-            <p className="pos-pay-change">Paid by credit card. Recorded.</p>
+            <p className="pos-pay-change">
+              {remaining === 0
+                ? 'Paid by credit card. Recorded.'
+                : remaining === null
+                  ? 'Credit card payment recorded.'
+                  : 'Part paid by credit card. Recorded.'}
+            </p>
+          )}
+          {remaining === null ? null : remaining > 0 ? (
+            <>
+              <p className="pos-pay-still">{`Still due ${money(remaining)}`}</p>
+              {plan !== null && (
+                <p className="pos-pay-hint">
+                  {`Next: part ${String(plan.next + 1)} of ${String(plan.shares.length)}, ${money(amount)}.`}
+                </p>
+              )}
+            </>
+          ) : (
+            <p>The order is paid in full.</p>
           )}
         </div>
+      ) : !offering ? null : choosing ? (
+        <SplitChooser
+          dueCents={due}
+          // By item only while the lines still add up to the balance: the hub's balance is
+          // the total of the order these lines came from (so nothing is paid yet either).
+          lines={due === dueCents ? lines : undefined}
+          hasPlan={plan !== null}
+          onPlan={(shares) => {
+            // Only a plan that adds up to the hub's balance, every share at least a cent.
+            if (shares.length >= 2 && shares.every((share) => share > 0) && sum(shares) === due)
+              setPlan({ shares, next: 0 });
+            setChoosing(false);
+            setOther(null);
+          }}
+          onNoSplit={() => {
+            setPlan(null);
+            setChoosing(false);
+            setOther(null);
+          }}
+          onBack={() => {
+            setChoosing(false);
+          }}
+        />
       ) : other !== null ? (
         <div className="pos-pay-other">
           <Numpad
@@ -224,13 +469,13 @@ export function PaySheet({
             keyboardAnywhere
             enterLabel="Record cash"
             onEnter={() => {
-              if (otherCents >= dueCents) choose('CASH', otherCents);
+              if (otherCents >= amount) choose('CASH', otherCents);
             }}
           />
           <p className="pos-pay-hint">
-            {otherCents >= dueCents
-              ? `Change due ${money(otherCents - dueCents)}`
-              : `Type the cash handed over (at least ${money(dueCents)}).`}
+            {otherCents >= amount
+              ? `Change due ${money(otherCents - amount)}`
+              : `Type the cash handed over (at least ${money(amount)}).`}
           </p>
           <Button
             variant="secondary"
@@ -252,25 +497,25 @@ export function PaySheet({
                   size="lg"
                   variant="primary"
                   disabled={locked}
-                  loading={busy && press?.tender === 'CASH' && press.tenderedCents === dueCents}
+                  loading={busy && sentBody?.tender === 'CASH' && sentBody.tenderedCents === amount}
                   onClick={() => {
-                    choose('CASH', dueCents);
+                    choose('CASH', amount);
                   }}
                 >
-                  Exact {money(dueCents)}
+                  Exact {money(amount)}
                 </Button>
-                {suggestions.map((amount) => (
+                {suggestions.map((bill) => (
                   <Button
-                    key={amount}
+                    key={bill}
                     size="lg"
                     variant="secondary"
                     disabled={locked}
-                    loading={busy && press?.tender === 'CASH' && press.tenderedCents === amount}
+                    loading={busy && sentBody?.tender === 'CASH' && sentBody.tenderedCents === bill}
                     onClick={() => {
-                      choose('CASH', amount);
+                      choose('CASH', bill);
                     }}
                   >
-                    {money(amount)}
+                    {money(bill)}
                   </Button>
                 ))}
                 <Button
@@ -293,7 +538,7 @@ export function PaySheet({
                 size="lg"
                 variant={delivery ? 'primary' : 'secondary'}
                 disabled={locked}
-                loading={busy && press?.tender === 'CREDIT'}
+                loading={busy && sentBody?.tender === 'CREDIT'}
                 onClick={() => {
                   choose('CREDIT');
                 }}
@@ -302,9 +547,22 @@ export function PaySheet({
               </Button>
             </div>
             <p className="pos-pay-hint">
-              Charge {money(dueCents)} on the card terminal first, then press Credit.
+              Charge {money(amount)} on the card terminal first, then press Credit.
               {delivery ? ' Cash for a delivery is collected by the driver.' : ''}
             </p>
+          </div>
+          <div className="pos-pay-group" role="group" aria-label="Split the check">
+            <div className="pos-pay-buttons pos-pay-credit">
+              <Button
+                variant="secondary"
+                disabled={locked || due < 2}
+                onClick={() => {
+                  setChoosing(true);
+                }}
+              >
+                {plan === null ? 'Split' : 'Change split'}
+              </Button>
+            </div>
           </div>
         </>
       )}

@@ -391,13 +391,35 @@ describe.skipIf(!base)('split tenders: several recorded payments on one order', 
 
   it('the payment sheet is told what is still due', async () => {
     const orderId = await order(2599);
-    expect((await tenders.forOrder(location, orderId))?.dueCents).toBe(2599);
-    await tenders.record(
+    expect(await tenders.forOrder(location, orderId)).toMatchObject({
+      dueCents: 2599,
+      orderRevision: 1,
+    });
+    const part = await tenders.record(
       location,
       { orderId, expectedRevision: 1, tender: 'CREDIT', amountCents: 599, dueCents: 2599 },
       context(),
     );
-    expect((await tenders.forOrder(location, orderId))?.dueCents).toBe(2000);
+    // The balance and the revision it belongs to: exactly what the next part must name.
+    const list = await tenders.forOrder(location, orderId);
+    expect(list).toMatchObject({ dueCents: 2000, orderRevision: part.orderRevision });
+    expect(part.orderRevision).toBe(2);
+    await tenders.record(
+      location,
+      {
+        orderId,
+        expectedRevision: list?.orderRevision ?? 0,
+        tender: 'CASH',
+        amountCents: 2000,
+        tenderedCents: 2000,
+        dueCents: list?.dueCents ?? 0,
+      },
+      context(),
+    );
+    expect(await tenders.forOrder(location, orderId)).toMatchObject({
+      dueCents: 0,
+      orderRevision: 3,
+    });
   });
 
   it('refunds on a split order: nothing while it is partly paid; afterwards each payment up to its own amount', async () => {

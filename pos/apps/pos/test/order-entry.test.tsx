@@ -139,6 +139,16 @@ beforeEach(() => {
   hub = new FakeHub();
   orders = new OrderHub(hub);
   outbox = memoryOutbox();
+  // M6-T07b: the pay sheet asks the hub what is due and at which revision. This hub has
+  // taken no payment, so that is the order as it stands when the sheet asks.
+  hub.on('GET', `/v1/orders/${ORDER_ID}/tenders`, () => ({
+    status: 200,
+    body: {
+      payments: [],
+      dueCents: orders.snapshot.quote.ok ? orders.snapshot.quote.totalCents : 0,
+      orderRevision: orders.snapshot.revision,
+    },
+  }));
 });
 afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
@@ -1111,6 +1121,40 @@ describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
     },
   });
 
+  it('a partly paid order is finished at the till: Pay asks the hub what is due and records the rest (M6-T07b)', async () => {
+    sentOrder();
+    orders.snapshot = { ...orders.snapshot, paymentStatus: 'PARTIALLY_PAID' };
+    orders.install();
+    hub
+      .on('GET', `/v1/orders/${ORDER_ID}/tenders`, {
+        status: 200,
+        body: { payments: [], dueCents: 432, orderRevision: 4 },
+      })
+      .on('POST', '/v1/tenders', () => {
+        orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
+        return {
+          status: 201,
+          body: { ...(recorded('CREDIT').body as object), amountCents: 432, remainingCents: 0 },
+        };
+      });
+    renderEntry({ canRecordPayment: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Pay' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Payment · order #5' });
+    // Not sent to a manager any more, and never offered the order total again.
+    expect(within(sheet).queryByText(/Ask a manager/)).toBeNull();
+    expect(await within(sheet).findByRole('button', { name: 'Exact $4.32' })).toBeTruthy();
+    expect(within(sheet).queryByRole('button', { name: 'Exact $9.32' })).toBeNull();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Credit' }));
+    await within(sheet).findByText('Paid by credit card. Recorded.');
+    expect(hub.callsTo('POST', '/v1/tenders')[0]?.body).toEqual({
+      orderId: ORDER_ID,
+      expectedRevision: 4,
+      tender: 'CREDIT',
+      amountCents: 432,
+      dueCents: 432,
+    });
+  });
+
   it('a sent order with money owed gets Pay; cash is recorded and the paid order comes back', async () => {
     sentOrder();
     orders.install();
@@ -1122,7 +1166,7 @@ describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
     expect(screen.queryByRole('button', { name: 'Pay by card' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Pay' }));
     const sheet = await screen.findByRole('dialog', { name: 'Payment · order #5' });
-    fireEvent.click(within(sheet).getByRole('button', { name: '$10.00' }));
+    fireEvent.click(await within(sheet).findByRole('button', { name: '$10.00' }));
     expect(await within(sheet).findByText('$0.68')).toBeTruthy();
     expect(hub.callsTo('POST', '/v1/tenders')[0]?.body).toEqual({
       orderId: ORDER_ID,
@@ -1130,6 +1174,7 @@ describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
       tender: 'CASH',
       amountCents: 932,
       tenderedCents: 1000,
+      dueCents: 932,
     });
     await waitFor(() => {
       expect(view.onOrderChanged).toHaveBeenCalled();
@@ -1189,7 +1234,7 @@ describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send & pay' }));
     const sheet = await screen.findByRole('dialog', { name: /^Payment/ });
     expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/fulfillment`)).toHaveLength(1);
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Credit' }));
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'Credit' }));
     expect(await within(sheet).findByText('Paid by credit card. Recorded.')).toBeTruthy();
     expect(hub.callsTo('POST', '/v1/tenders')[0]?.body).toMatchObject({
       tender: 'CREDIT',
@@ -1228,8 +1273,8 @@ describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
     renderEntry({ canRecordPayment: true });
     fireEvent.click(screen.getByRole('button', { name: 'Pay' }));
     const sheet = await screen.findByRole('dialog', { name: 'Payment · order #5' });
+    expect(await within(sheet).findByRole('button', { name: 'Credit' })).toBeTruthy();
     expect(within(sheet).queryByRole('button', { name: /Exact/ })).toBeNull();
-    expect(within(sheet).getByRole('button', { name: 'Credit' })).toBeTruthy();
   });
 });
 

@@ -1243,16 +1243,24 @@ export function OrderEntryScreen({
         <PaySheet
           key={order.id}
           orderId={order.id}
-          revision={sheet.revision}
           displayNumber={order.snapshot?.displayNumber ?? null}
           dueCents={order.snapshot?.quote.ok === true ? order.snapshot.quote.totalCents : 0}
           delivery={order.snapshot?.fulfillment.type === 'DELIVERY'}
+          // M6-T07b: the sheet asks the hub what is due (a partly paid order is finished
+          // here too); the lines are only for a split by item.
+          lines={
+            order.snapshot?.quote.ok === true
+              ? order.snapshot.quote.lines.map((line) => ({
+                  lineId: line.lineId,
+                  label: `${line.quantity > 1 ? `${String(line.quantity)} × ` : ''}${line.kitchen.name}`,
+                  cents: line.taxableCents,
+                }))
+              : undefined
+          }
           blocked={
             order.queued > 0
               ? 'This order has changes still waiting for the hub. Take the payment, and record it here once they are sent.'
-              : order.snapshot?.paymentStatus === 'PARTIALLY_PAID'
-                ? 'Part of this order is already paid. Ask a manager to finish it.'
-                : undefined
+              : undefined
           }
           onPaid={() => {
             void client.reload(order).then(onOrderChanged, () => undefined);

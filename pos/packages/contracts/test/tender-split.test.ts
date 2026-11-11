@@ -49,11 +49,19 @@ describe('recorded payments as parts of a split check (M6-T07)', () => {
     );
   });
 
-  it('the list of payments always says what is still due', () => {
+  it('the list of payments always says what is still due, and at which revision', () => {
     expect(OrderTendersSchema.safeParse({ payments: [] }).success).toBe(false);
-    expect(OrderTendersSchema.parse({ payments: [], dueCents: 0 })).toEqual({
+    // M6-T07b: a balance without the revision it was read at cannot be named in a record.
+    expect(OrderTendersSchema.safeParse({ payments: [], dueCents: 0 }).success).toBe(false);
+    expect(OrderTendersSchema.safeParse({ payments: [], orderRevision: 2 }).success).toBe(false);
+    for (const orderRevision of [0, -1, 1.5, '2', null])
+      expect(
+        OrderTendersSchema.safeParse({ payments: [], dueCents: 0, orderRevision }).success,
+      ).toBe(false);
+    expect(OrderTendersSchema.parse({ payments: [], dueCents: 0, orderRevision: 2 })).toEqual({
       payments: [],
       dueCents: 0,
+      orderRevision: 2,
     });
   });
 });

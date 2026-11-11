@@ -22,8 +22,8 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
   changeCents }`. Refusals: `TENDER_CONFLICT` (the order changed), `TENDER_AMOUNT_MISMATCH`,
   `TENDER_ORDER_UNAVAILABLE` (draft, cancelled, completed, already paid),
   `TENDER_DRIVER_COLLECTS`, `TENDER_CARD_PAYMENT_OPEN`, `TENDER_KEY_REUSED`.
-- **The whole balance, or a named part of it (M6-T07a, Q-59; hub built 2026-11-11, POS screen
-  not yet).** Without `dueCents` one record pays the order in full and the order becomes PAID,
+- **The whole balance, or a named part of it (M6-T07, Q-59; hub and POS screen built
+  2026-11-11).** Without `dueCents` one record pays the order in full and the order becomes PAID,
   as before. A split check sends `dueCents`, the balance the terminal showed as still due:
   the hub records `amountCents` (1 cent up to that balance) only when `dueCents` is exactly
   its own balance (total less every payment row; an undo is a negative row), answers
@@ -35,6 +35,22 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
   `GET /v1/orders/:id/tenders` carries `dueCents`, the hub's count of what is still owed.
   Two terminals taking a part at once: one is recorded, the other gets `TENDER_CONFLICT` and
   asks for the new balance.
+- **The pay sheet (M6-T07b, `apps/pos/src/order/PaySheet.tsx`).** A card is charged on the
+  shop's terminal *before* Credit is pressed, so an amount on screen that the hub would refuse
+  is already a wrong charge. The sheet therefore never offers the order screen's total: it
+  asks the hub what is due and at which revision (`GET /v1/orders/:id/tenders` returns
+  `dueCents` and `orderRevision` from one statement) every time it opens, after every
+  refusal, and after a press that had to be sent again (the answer replayed for a key can be
+  older than the order). Until the hub has answered, nothing can be pressed. The answer to a
+  first press (`remainingCents`, `orderRevision`) is the next balance. Every record, whole or
+  part, is one press with its own idempotency key and names that balance (`dueCents`) and
+  revision; a lost reply can only be asked again with the same key and the same record.
+  **Split** proposes shares with `splitDue` (evenly 2 to 4 ways, one typed amount with the
+  rest as the second share, or by item while the hub's balance is the order's total); a plan
+  is used only while its remaining shares add up to the hub's balance, so after a refusal or
+  a payment elsewhere it either still fits or is not used. The change of a cash part stays on
+  screen under the next part. The printed receipt shows the payment status only (as before);
+  the parts are listed on the order's **Payment** sheet.
 - **Sharing the balance** (`splitDue` in `packages/domain/src/money/split-due.ts`): evenly
   (2 to 20 ways, the odd cents on the last shares), by typed amounts (the last share takes the
   rest), or by item (each guest's part of the balance is their lines' part of all lines, so

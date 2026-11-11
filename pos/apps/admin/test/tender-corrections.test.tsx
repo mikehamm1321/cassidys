@@ -38,6 +38,7 @@ function setup() {
       status: 200,
       body: {
         dueCents: 0,
+        orderRevision: 2,
         payments: [
           {
             paymentId,
@@ -89,6 +90,7 @@ it.each(['changed', 'unavailable'])(
             status: 200,
             body: {
               dueCents: 0,
+              orderRevision: 2,
               payments: [
                 {
                   paymentId,
@@ -227,6 +229,7 @@ it('shows the original receipt and correction history, and refuses a stale selec
     status: 200,
     body: {
       dueCents: 0,
+      orderRevision: 2,
       payments: [
         {
           paymentId,

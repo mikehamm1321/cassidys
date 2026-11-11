@@ -616,6 +616,8 @@ export class TenderStore {
         'fulfillment_status',
         'payment_status',
         'total_cents',
+        // Read in the same statement as the sums below: the balance belongs to this revision.
+        'revision',
         // What is still due: the total less every payment row (an undo is a negative row)
         // and less what a card payment in progress holds.
         sql<string>`(SELECT COALESCE(sum(p.amount_cents),0) FROM payments p WHERE p.order_id=orders.id)::text`.as(
@@ -705,6 +707,7 @@ export class TenderStore {
       : 0;
     return OrderTendersSchema.parse({
       dueCents,
+      orderRevision: order.revision,
       payments: rows.map((r) => {
         const counter =
           r.shift_id === null && (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL');

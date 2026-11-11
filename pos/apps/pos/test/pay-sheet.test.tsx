@@ -7,6 +7,12 @@ import { DOWN, envelope, FakeHub } from './fake-hub';
 const ORDER = '019a4b2c-0000-7000-8000-0000000000aa';
 const PAYMENT = '019a4b2c-0000-7000-8000-0000000000cc';
 const TENDERS = '/v1/tenders';
+const LIST = `/v1/orders/${ORDER}/tenders`;
+/** The hub's answer to "what is still due, and at which revision" (M6-T07b). */
+const owed = (dueCents: number, orderRevision: number) => ({
+  status: 200,
+  body: { payments: [], dueCents, orderRevision },
+});
 
 const saved = (tender: 'CASH' | 'CREDIT', changeCents = 0) => ({
   status: 201,
@@ -22,7 +28,7 @@ const saved = (tender: 'CASH' | 'CREDIT', changeCents = 0) => ({
 
 let hub: FakeHub;
 beforeEach(() => {
-  hub = new FakeHub();
+  hub = new FakeHub().on('GET', LIST, owed(2189, 3));
   localStorage.setItem('cassidys.pos.deviceToken', 'dev-device');
   sessionStorage.setItem('cassidys.pos.staffToken', 'dev-staff');
 });
@@ -32,14 +38,13 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-function renderSheet(props: Partial<React.ComponentProps<typeof PaySheet>> = {}) {
+async function renderSheet(props: Partial<React.ComponentProps<typeof PaySheet>> = {}) {
   const onPaid = vi.fn();
   const onClose = vi.fn();
   render(
     <ToastProvider>
       <PaySheet
         orderId={ORDER}
-        revision={3}
         displayNumber={12}
         dueCents={2189}
         delivery={false}
@@ -49,7 +54,13 @@ function renderSheet(props: Partial<React.ComponentProps<typeof PaySheet>> = {})
       />
     </ToastProvider>,
   );
-  return { onPaid, onClose, sheet: screen.getByRole('dialog', { name: 'Payment · order #12' }) };
+  const sheet = screen.getByRole('dialog', { name: 'Payment · order #12' });
+  // M6-T07b: nothing is offered until the hub has said what is due.
+  expect(within(sheet).queryByRole('button', { name: 'Credit' })).toBeNull();
+  await waitFor(() => {
+    expect(within(sheet).queryByText(/Asking the hub what is still due/)).toBeNull();
+  });
+  return { onPaid, onClose, sheet };
 }
 const button = (root: HTMLElement, name: string) =>
   within(root).getByRole<HTMLButtonElement>('button', { name });
@@ -75,7 +86,7 @@ describe('cash amounts offered', () => {
 describe('recording how an order was paid (M6-T06)', () => {
   it('cash in two taps: the amount handed over, then the change the hub worked out', async () => {
     hub.on('POST', TENDERS, saved('CASH', 1811)).install();
-    const { onPaid, onClose, sheet } = renderSheet();
+    const { onPaid, onClose, sheet } = await renderSheet();
     expect(within(sheet).getByText('$21.89')).toBeTruthy();
     expect(names(sheet)).toEqual([
       '✕Close',
@@ -86,6 +97,7 @@ describe('recording how an order was paid (M6-T06)', () => {
       '$40.00',
       'Other amount',
       'Credit',
+      'Split',
       'Close',
     ]);
     fireEvent.click(within(sheet).getByRole('button', { name: '$40.00' }));
@@ -99,6 +111,7 @@ describe('recording how an order was paid (M6-T06)', () => {
       tender: 'CASH',
       amountCents: 2189,
       tenderedCents: 4000,
+      dueCents: 2189,
     });
     expect(onPaid).toHaveBeenCalledTimes(1);
     // Recorded: only Done is left, and Enter presses it.
@@ -110,7 +123,7 @@ describe('recording how an order was paid (M6-T06)', () => {
 
   it('credit records a card charged on the shop terminal, with no cash amount', async () => {
     hub.on('POST', TENDERS, saved('CREDIT')).install();
-    const { sheet } = renderSheet();
+    const { sheet } = await renderSheet();
     expect(
       within(sheet).getByText('Charge $21.89 on the card terminal first, then press Credit.'),
     ).toBeTruthy();
@@ -121,12 +134,13 @@ describe('recording how an order was paid (M6-T06)', () => {
       expectedRevision: 3,
       tender: 'CREDIT',
       amountCents: 2189,
+      dueCents: 2189,
     });
   });
 
   it('another cash amount is typed, and less than the amount due cannot be recorded', async () => {
     hub.on('POST', TENDERS, saved('CASH', 2811)).install();
-    const { sheet } = renderSheet();
+    const { sheet } = await renderSheet();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Other amount' }));
     for (const digit of ['2', '0', '0', '0'])
       fireEvent.click(within(sheet).getByRole('button', { name: digit }));
@@ -145,16 +159,16 @@ describe('recording how an order was paid (M6-T06)', () => {
     });
   });
 
-  it('a delivery offers credit only: its cash is the driver`s', () => {
+  it('a delivery offers credit only: its cash is the driver`s', async () => {
     hub.install();
-    const { sheet } = renderSheet({ delivery: true });
-    expect(names(sheet)).toEqual(['✕Close', 'Credit', 'Close']);
+    const { sheet } = await renderSheet({ delivery: true });
+    expect(names(sheet)).toEqual(['✕Close', 'Credit', 'Split', 'Close']);
     expect(within(sheet).getByText(/Cash for a delivery is collected by the driver/)).toBeTruthy();
   });
 
   it('after a lost reply only the same press can be sent again, and it records once', async () => {
     hub.on('POST', TENDERS, DOWN).install();
-    const { onPaid, onClose, sheet } = renderSheet();
+    const { onPaid, onClose, sheet } = await renderSheet();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Exact $21.89' }));
     expect(await within(sheet).findByText(/this payment may not be recorded yet/)).toBeTruthy();
     // No other kind of payment can be chosen while the first one is unknown.
@@ -182,8 +196,11 @@ describe('recording how an order was paid (M6-T06)', () => {
     });
     expect(button(sheet, 'Credit').disabled).toBe(true);
     hub.on('POST', TENDERS, saved('CASH', 0));
+    // An answer to a press sent again may be an old one: the sheet asks what is due now.
+    hub.on('GET', LIST, owed(0, 4));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Try again' }));
     await within(sheet).findByText('Paid in cash. Recorded.');
+    expect(hub.callsTo('GET', LIST)).toHaveLength(2);
     const calls = hub.callsTo('POST', TENDERS);
     expect(calls).toHaveLength(4);
     for (const call of calls.slice(1)) {
@@ -195,10 +212,12 @@ describe('recording how an order was paid (M6-T06)', () => {
 
   it('with the hub away the cashier can always leave: the order screen shows what was recorded', async () => {
     hub.on('POST', TENDERS, DOWN).install();
-    const { onPaid, onClose, sheet } = renderSheet();
+    const { onPaid, onClose, sheet } = await renderSheet();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Exact $21.89' }));
     expect(
-      await within(sheet).findByText(/if it still shows Pay, nothing was recorded/),
+      await within(sheet).findByText(
+        /press Pay again later: the screen asks the hub what is still due/,
+      ),
     ).toBeTruthy();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close and check the order' }));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -214,10 +233,11 @@ describe('recording how an order was paid (M6-T06)', () => {
     hub.on('POST', TENDERS, saved('CASH', 0)).install();
     const realFetch = globalThis.fetch;
     vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
-      await held;
+      // Only the record is held back; the sheet's first question (what is due) is answered.
+      if (args[1]?.method === 'POST') await held;
       return realFetch(...args);
     });
-    const { onPaid, onClose, sheet } = renderSheet();
+    const { onPaid, onClose, sheet } = await renderSheet();
     const exact = within(sheet).getByRole('button', { name: 'Exact $21.89' });
     fireEvent.click(exact);
     fireEvent.click(exact);
@@ -239,7 +259,9 @@ describe('recording how an order was paid (M6-T06)', () => {
     hub
       .on('POST', TENDERS, envelope(409, 'TENDER_CONFLICT', 'The order changed; reload it'))
       .install();
-    const { onPaid, onClose, sheet } = renderSheet();
+    const { onPaid, onClose, sheet } = await renderSheet();
+    // M6-T07b: after a refusal the sheet asks the hub again what is due, and at which revision.
+    hub.on('GET', LIST, owed(2189, 5));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Exact $21.89' }));
     expect(
       await within(sheet).findByText(/The order changed since this screen opened/),
@@ -251,16 +273,20 @@ describe('recording how an order was paid (M6-T06)', () => {
     hub.on('POST', TENDERS, envelope(409, 'TENDER_ORDER_UNAVAILABLE', 'Not now'));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Credit' }));
     expect(await within(sheet).findByText(/already paid or closed/)).toBeTruthy();
-    // A new choice is a new press: its own key.
+    // A new choice is a new press: its own key, and the revision the hub just gave.
     const calls = hub.callsTo('POST', TENDERS);
+    expect(calls[0]?.body).toMatchObject({ expectedRevision: 3 });
+    expect(calls[1]?.body).toMatchObject({ expectedRevision: 5, amountCents: 2189 });
     expect(calls[1]?.headers['idempotency-key']).not.toBe(calls[0]?.headers['idempotency-key']);
     fireEvent.click(headerClose(sheet));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('records nothing while the order has changes the hub has not seen', () => {
+  it('records nothing while the order has changes the hub has not seen', async () => {
     hub.install();
-    const { sheet } = renderSheet({ blocked: 'This order has changes still waiting for the hub.' });
+    const { sheet } = await renderSheet({
+      blocked: 'This order has changes still waiting for the hub.',
+    });
     expect(within(sheet).getByRole('alert').textContent).toContain('still waiting for the hub');
     fireEvent.click(within(sheet).getByRole('button', { name: 'Exact $21.89' }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Credit' }));

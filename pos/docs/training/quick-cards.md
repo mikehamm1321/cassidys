@@ -34,6 +34,22 @@ without a tap.
   in the register.
 - **Delivery orders** show **Credit** only: cash is collected by the driver. A card given over
   the phone is keyed into the card terminal, then **Credit**.
+- **Two or more people paying (a split check)**: on the payment screen tap **Split**, then
+  **2 ways**, **3 ways** or **4 ways**, or **An amount** (type what this person pays, then
+  **Use this amount**), or **By item** (tap the guest number beside each line, then **Use this
+  split**). The screen shows **Part 1 of 3** and the amount for this person: take it as
+  **Cash** or **Credit** like any payment. Read **Still due**, tap **Next payment** (Enter),
+  and take the next one. After the last part the screen says the order is paid in full.
+  - Picked the wrong split? **Change split** (or **No split**) before you take the money. A
+    part already recorded stays recorded; the rest can be split again.
+  - Had to leave in the middle? **Close** tells you what is still due. Open the order and
+    tap **Pay** again: the screen asks the hub and shows only what is left.
+  - "Not recorded. The order changed …": someone took a payment on this order at another
+    screen. Nothing was recorded for your press. Read the new amount on the screen before
+    you take any more money.
+- The payment screen first asks the hub what is due (a moment). If it says **"… cannot show
+  what is still due"**, the hub is not answering: tap **Ask again**, or **Close** and check
+  the Hub light. Do not charge a card until the screen shows the amount.
 - "The hub did not answer …": tap **Try again**. It cannot record twice.
 - **Pressed the wrong one?** Open the order, tap **Payment**, **Undo this payment**, press
   **Wrong button**, then **Yes, undo it** (a manager's PIN may be asked). Then **Pay** again
