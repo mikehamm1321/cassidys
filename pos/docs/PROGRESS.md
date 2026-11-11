@@ -252,7 +252,7 @@
 - [!] M8-T05 — Online card payment through Echelon's gateway on its hosted page or fields, behind PaymentProvider; exactly-once confirmation (waits for Q-57, Echelon's documents and test account)
 - [x] M8-T06 — Pickup or delivery online, the hub's zone check, orders for a later time, store hours (T06a delivery and T06b later orders built 2026-11-10; docs/specifications/ONLINE_ORDERING.md). Follow-up, not blocking: the hub pre-filling the customer and address for staff on a web delivery.
 - [ ] M8-T07 — Order status page + SMS/email confirmations (opt-in rules)
-- [ ] M8-T08 — Online menu availability sync (86 at store → hidden online)
+- [x] M8-T08 — Sold-out items reach the website (2026-11-10): a published menu change is pushed on the hub's next pass, once (test against PostgreSQL); the website says which menu it has and an open page reloads it within 30 seconds (docs/specifications/ONLINE_ORDERING.md). Follow-up, its own task: a one-tap sold-out button on the POS (today: the menu editor's switch and Publish).
 - [ ] M8-T09 — Restored (Q-59): Native consumer app. Acceptance and gates: BLUEPRINT §17/§18.
 - [~] M8-T10 — (T10a built 2026-11-10 by worker w5, reviewed and merged by the lead: loyalty points ledger: off by default, a recorded yes before anything is earned, append-only EARN/REVERSE/ADJUST with one EARN per order and one REVERSE per refund, idempotent settle (manager route and a 15-minute sweep), a refund takes points back in proportion and never below zero, erasure and export, admin Loyalty tab; migration 2026111017. **Left:** redemption, which waits for the owner's rules, Q-63) Loyalty/points campaigns.
 - [ ] M8-T11 — Restored (Q-59): DoorDash/Uber Eats marketplace integrations. Acceptance and gates: BLUEPRINT §17/§18.
@@ -314,7 +314,7 @@
 ### 2026-11-10 night (4) — wave 4 started
 - **Owner:** keep going.
 - **Wave 4 (cards in `docs/delegation/cards/`):** w13 Staff tab follow-ups (rename, the last-owner rule under one lock, touch size), w14 M8-T07 customer messages as a module with a fake provider (durable queue, templates, opt-in; the lead wires it into the intake; migration 2026111018), w15 M6-T12d tips by employee on the daily close (read-only), w16 documents caught up with waves 2 and 3 plus an owner walkthrough.
-- **Lead meanwhile:** M8-T08 sold-out items reaching the website.
+- **Lead, M8-T08:** done (see the task line): `menuVersionId` on the website's store answer, the storefront reloads the menu when it changes, a hub test that a published sold-out item is pushed once. Planted bugs 2 of 2 killed (`scripts/dev/mutations/m8-t08.json`). Found: there is no quick sold-out button on the POS; the only way is the menu editor and Publish.
 
 ### 2026-11-10 night (3) — wave 3 started
 - **Owner:** continue. Asked why a staff and PIN screen is needed: the hub's routes exist (list, add, set PIN, deactivate; STAFF_MANAGE) but no screen calls them, and `hub:setup` only creates the owner.

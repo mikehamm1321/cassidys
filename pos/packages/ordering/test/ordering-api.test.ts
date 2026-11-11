@@ -73,6 +73,7 @@ describe('the ordering service: menu, store state and quotes (M8-T01, M8-T03)', 
       accepting: false,
       reason: 'NO_MENU',
       delivery: false,
+      menuVersionId: null,
     });
     expect((await app.inject({ method: 'GET', url: '/v1/menu' })).statusCode).toBe(503);
     expect((await quote()).statusCode).toBe(503);
@@ -104,6 +105,8 @@ describe('the ordering service: menu, store state and quotes (M8-T01, M8-T03)', 
       accepting: true,
       reason: 'OK',
       delivery: false,
+      // M8-T08: an open page reloads the menu when this changes.
+      menuVersionId: VERSION,
     });
     // The hub says when it can also take online deliveries.
     await beat({ accepting: true, delivery: true });

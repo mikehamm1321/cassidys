@@ -357,6 +357,9 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       accepting: reason === 'OK',
       reason,
       delivery: reason === 'OK' && delivery,
+      // M8-T08: which menu the shop has now, so an open page reloads it when the shop
+      // publishes a change (an item sold out, a new price) instead of showing the old one.
+      menuVersionId: menu?.versionId ?? null,
     };
   });
 

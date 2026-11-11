@@ -17,6 +17,8 @@ export interface StoreInfo {
   accepting: boolean;
   reason: 'OK' | 'NO_MENU' | 'HUB_SILENT' | 'PAUSED';
   delivery: boolean;
+  /** The menu the shop has now; a different one than the page holds means: read it again. */
+  menuVersionId?: string | null;
 }
 
 export interface Cart {

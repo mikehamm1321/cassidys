@@ -25,6 +25,7 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
   let status: Record<string, unknown>;
   let quoteFails: string | null;
   let dearer: number;
+  let menuVersionNow: string;
   let menu: typeof MENU;
   let statusAnswer: (() => Response) | null;
   const json = (body: unknown, code = 200) =>
@@ -64,6 +65,7 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     calls = [];
     quoteFails = null;
     dearer = 0;
+    menuVersionNow = 'v';
     menu = MENU;
     statusAnswer = null;
     store = {
@@ -97,7 +99,11 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
         if (input === '/v1/store') return Promise.resolve(json(store));
         if (input === '/v1/menu')
           return Promise.resolve(
-            json({ versionId: 'v', timeZone: 'America/Los_Angeles', document: menu }),
+            json({
+              versionId: menuVersionNow,
+              timeZone: 'America/Los_Angeles',
+              document: menu,
+            }),
           );
         if (input === '/v1/quote') {
           if (quoteFails !== null)
@@ -632,6 +638,40 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     await screen.findByRole('heading', { name: 'Order #41 accepted' });
     expect(orderCalls()[1]?.body).toEqual(orderCalls()[0]?.body);
     expect(orderCalls()[1]?.body).toMatchObject({ fulfillment: { scheduledAt: wanted } });
+  });
+
+  it('an open page reads the menu again when the shop publishes another: a sold-out item stops being offered (M8-T08)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      store = { ...store, menuVersionId: 'v' };
+      render(<App />);
+      expect(
+        (await screen.findByRole<HTMLButtonElement>('button', { name: /Combination/ })).disabled,
+      ).toBe(false);
+      const menuCalls = () => calls.filter((c) => c.path === '/v1/menu').length;
+      expect(menuCalls()).toBe(1);
+      // The shop marks the Combination sold out and publishes: a new menu version.
+      menu = {
+        ...MENU,
+        items: MENU.items.map((i) => (i.id === 'combo' ? { ...i, available: false } : i)),
+      };
+      menuVersionNow = 'v2';
+      store = { ...store, menuVersionId: 'v2' };
+      // The page asks the shop how it is every 30 seconds.
+      await vi.advanceTimersByTimeAsync(30_000);
+      await waitFor(() => {
+        expect(
+          screen.getByRole<HTMLButtonElement>('button', { name: /Combination.*Sold out today/ })
+            .disabled,
+        ).toBe(true);
+      });
+      expect(menuCalls()).toBe(2);
+      // No change, no reload.
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(menuCalls()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('tells the customer plainly when the shop refused or never answered', async () => {

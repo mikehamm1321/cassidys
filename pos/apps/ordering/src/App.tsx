@@ -212,16 +212,28 @@ export function App() {
   }, [refreshStore]);
   // The menu is read whenever the shop has one; a shop that is closed still shows it.
   const hasMenu = store !== null && store.reason !== 'NO_MENU';
+  // Read once, and again whenever the shop says it has another menu than the one on the
+  // page (an item sold out, a price changed): an open page never keeps selling the old one.
+  const [menuVersion, setMenuVersion] = useState<string | null>(null);
+  const shopVersion = store?.menuVersionId ?? null;
+  const stale = menu === null || (shopVersion !== null && shopVersion !== menuVersion);
   useEffect(() => {
-    if (!hasMenu || menu !== null) return;
+    if (!hasMenu || !stale) return;
+    let dropped = false;
     getMenu().then(
       (m) => {
+        if (dropped) return;
         setMenu(m.document);
+        setMenuVersion(m.versionId);
         setTimeZone(m.timeZone ?? null);
       },
       () => undefined,
     );
-  }, [hasMenu, menu]);
+    return () => {
+      dropped = true;
+    };
+    // `shopVersion` so that each new version is asked for once, not on every render.
+  }, [hasMenu, stale, shopVersion]);
   // A kept press that is too old or cannot be read is removed, with the name, number and
   // address in it: nothing personal stays on the phone for a press that will never be sent.
   useEffect(() => {

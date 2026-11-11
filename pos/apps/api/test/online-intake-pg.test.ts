@@ -488,4 +488,25 @@ describe.skipIf(!base)('online orders reach the hub (M8-T02)', () => {
       .execute();
     expect(audit.map((a) => a.action)).toEqual(['ONLINE_DELIVERY_ON', 'ONLINE_DELIVERY_OFF']);
   });
+  it('a sold-out item published at the shop reaches the website on the next pass, once (M8-T08)', async () => {
+    await pass();
+    const before = pushed.at(-1)?.versionId;
+    expect(before).toBeDefined();
+    // The shop marks an item sold out and publishes: a new menu version.
+    const input = placeholderMenuInput(location);
+    const soldOut = {
+      ...input,
+      items: input.items.map((i, n) => (n === 0 ? { ...i, available: false } : i)),
+    };
+    const menus = new MenuStore(db, clock, systemIdGen);
+    await menus.saveDraft(location, soldOut, { updatedBy: null });
+    const published = await menus.publish(location);
+    expect(published.id).not.toBe(before);
+    await pass();
+    expect(pushed.at(-1)?.versionId).toBe(published.id);
+    const count = pushed.length;
+    // The website has it now: nothing is sent again.
+    await pass();
+    expect(pushed).toHaveLength(count);
+  });
 });

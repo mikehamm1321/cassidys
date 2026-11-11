@@ -192,6 +192,17 @@ Found while building this, and fixed in the engine (`packages/pricing`): with ho
 past midnight (Saturday 11:00 to 01:00), the first hour of **that same day** (Saturday 00:30)
 counted as open. The small hours of a day belong to the day before only.
 
+## Sold out at the shop, sold out on the website (M8-T08)
+
+An item marked out of stock in the menu editor and published is a new menu version. The hub
+sends it to the website on its next pass (seconds), once. The website says which menu it has
+(`menuVersionId` on `GET /v1/store`); an open page asks every 30 seconds and reads the menu
+again when that changes, so it stops offering the item ("Sold out today"). In between, and
+for an item already in a cart, the price check refuses it with the shop's own words.
+
+Not built: a one-tap "sold out" button on the POS. Today it is the menu editor's
+"Out of stock (86'd today)" switch followed by Publish.
+
 ## Running it on this PC
 
 `pnpm --filter @cassidys/app-cloud-api start` with `ORDERING_HUB_KEY` set runs the service on
