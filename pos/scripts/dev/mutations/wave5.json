@@ -142,5 +142,86 @@
     "to": "    shares = [...plan.amounts, due];",
     "test": "test/money/split-due.test.ts",
     "pattern": "splits by amounts typed in"
+  },
+  {
+    "label": "W1 anyone who may see the menu marks items sold out",
+    "dir": "apps/api",
+    "file": "src/routes/item-availability.ts",
+    "from": "auth: { permission: 'MENU_PUBLISH' },",
+    "to": "auth: { permission: 'MENU_VIEW' },",
+    "test": "test/item-availability-pg.test.ts",
+    "pattern": "owners and managers only"
+  },
+  {
+    "label": "W2 a tap publishes the draft with its unfinished edits",
+    "dir": "packages/database",
+    "file": "src/menu/availability.ts",
+    "from": "const published = MenuDocumentSchema.parse(latest.document);",
+    "to": "const published = MenuDocumentSchema.parse(draft?.document ?? latest.document);",
+    "test": "test/menu-availability.test.ts",
+    "pattern": "never the draft edits"
+  },
+  {
+    "label": "W3 taps do not queue behind each other or behind Publish",
+    "dir": "packages/database",
+    "file": "src/menu/availability.ts",
+    "from": "      .where('location_id', '=', locationId)\n      .forUpdate()\n",
+    "to": "      .where('location_id', '=', locationId)\n",
+    "test": "test/menu-availability.test.ts",
+    "pattern": "at once"
+  },
+  {
+    "label": "W4 a tap that changes nothing says it changed something",
+    "dir": "packages/database",
+    "file": "src/menu/availability.ts",
+    "from": "        changed: false,",
+    "to": "        changed: true,",
+    "test": "test/menu-availability.test.ts",
+    "pattern": "does nothing when the item is already in that state"
+  },
+  {
+    "label": "W5 the audit row loses what the item was before",
+    "dir": "packages/database",
+    "file": "src/menu/availability.ts",
+    "from": "          from: item.available,",
+    "to": "          from: input.available,",
+    "test": "test/menu-availability.test.ts",
+    "pattern": "audits each change"
+  },
+  {
+    "label": "W6 the draft keeps the old flag, so the next Publish undoes the tap",
+    "dir": "packages/database",
+    "file": "src/menu/availability.ts",
+    "from": "        draftItem['available'] = input.available;",
+    "to": "",
+    "test": "test/menu-availability.test.ts",
+    "pattern": "sets the same flag in the draft"
+  },
+  {
+    "label": "W7 an editor holding the old draft saves the old flag back",
+    "dir": "packages/database",
+    "file": "src/menu/availability.ts",
+    "from": "            revision: draft.revision + 1,",
+    "to": "            revision: draft.revision,",
+    "test": "test/menu-availability.test.ts",
+    "pattern": "sets the same flag in the draft"
+  },
+  {
+    "label": "W8 the new version is numbered like the one before it",
+    "dir": "packages/database",
+    "file": "src/menu/availability.ts",
+    "from": "    const version = latest.version + 1;",
+    "to": "    const version = latest.version + 2;",
+    "test": "test/menu-availability.test.ts",
+    "pattern": "consecutive versions"
+  },
+  {
+    "label": "W9 a tap writes no audit row",
+    "dir": "packages/database",
+    "file": "src/menu/availability.ts",
+    "from": "        action: MENU_ITEM_AVAILABILITY_ACTION,",
+    "to": "        action: 'MENU_PUBLISHED',",
+    "test": "test/menu-availability.test.ts",
+    "pattern": "audits each change"
   }
 ]
