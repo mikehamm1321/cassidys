@@ -11,8 +11,8 @@ screen against the contract below.
 
 Contract (frozen; the lead placed it in `packages/contracts/src/item-availability.ts`):
 - `POST /v1/menu/items/:itemId/availability`, header `idempotency-key`, body
-  `{ available: boolean }` (strict). Permission `ORDER_EDIT` (the lead's decision, Q-64: the
-  same right that pauses the website; do not add or change permissions).
+  `{ available: boolean }` (strict). Permission `MENU_PUBLISH` (the owner's answer to Q-64:
+  owners and managers only; do not add or change permissions).
 - 200 `{ itemId, available, menuVersionId, version, changed }`. Already in that state:
   `changed: false`, no new version, no audit row.
 - 404 `ITEM_NOT_FOUND` (not in the published menu), 409 `MENU_NOT_PUBLISHED`.

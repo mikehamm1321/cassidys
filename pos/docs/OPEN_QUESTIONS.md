@@ -829,18 +829,38 @@ names them. Basic future orders (order ahead) are not affected.
   own line? Default now: the runbook says to follow the terminal's instructions or take cash.
 - **Loyalty (M8-T10):** how many points per dollar, and what points buy. Default now: off.
 
-## Q-64 — Who may mark an item sold out with one tap on the POS? (open; default in effect)
+## Q-64 — Who may mark an item sold out with one tap on the POS? (answered 2026-11-11)
 
-The one-tap "Sold out" button (wave 5, cards w17 and w18) publishes a menu version in which
-only that item's "out of stock" flag changed. **Default built:** anyone who may edit orders
-(`ORDER_EDIT`: cashiers, managers, owners), the same right that pauses the website, because
-the person who notices the last tray is gone is at the counter. Every tap is on the audit
-log with who and when, and one tap brings the item back. **Alternative:** managers and owners
-only (`MENU_PUBLISH`). Tell the lead if you want the stricter rule; it is one line.
+**Owner: owners and managers only.** The one-tap "Sold out" button (wave 5, cards w17 and
+w18) needs the right to publish the menu (`MENU_PUBLISH`), which managers and owners hold by
+default. A cashier who notices the last tray is gone tells a manager, or the manager uses the
+button from any terminal after signing in. Every tap is on the audit log with who and when,
+and one tap brings the item back.
 
-## Q-65 — A provider for order texts (open; nothing is sent until answered)
+## Q-65 — A provider for order texts (answered 2026-11-11: Twilio; not connected yet)
 
-Order texts ("Text me when the shop answers" on the website) are built and switched off. To
-switch them on the shop needs a text-message provider: a monthly or per-text cost (H-SPEND),
-and customers' phone numbers go to that company (a line in `docs/security/PRIVACY.md`).
-Until you choose one, the box is never shown and no number leaves the hub.
+**Owner: "Twilio or whatever is best".** The lead's choice is **Twilio**: it accepts an
+idempotency key per message, answers with error codes the sender already understands
+(retry or give up), has a test mode that sends nothing, and is the provider the US carrier
+registration tools are built around. Order texts stay **off** until all of this is done:
+
+What only the owner can do (the lead does not create accounts, enter keys or spend):
+1. Create the Twilio account in the shop's name and add a payment method (H-SPEND: a local
+   number is about a dollar a month, each text under a cent; plus the one-time and monthly
+   carrier registration fees below).
+2. Register the shop for US business texting (A2P 10DLC: brand and campaign, use case
+   "order notifications to customers who asked"). Carriers block unregistered senders. This
+   takes days to a few weeks; start it first.
+3. Buy one local number, and put the account id, an API key (not the account's main token)
+   and the number in the hub's own secrets file. Never in the repository or a chat.
+
+What the lead builds next (Opus tier: personal data), all before anything is sent:
+- a Twilio provider behind the existing `MessageProvider` (number and text out, a short code
+  back, nothing logged), tested against Twilio's test credentials;
+- `messageProviderFor` changed on purpose so a production hub may have this one provider,
+  and only when all three secrets are present;
+- STOP and HELP: Twilio answers them itself; the hub must also stop queueing for a number
+  that said STOP (Twilio then refuses it with a code the sender treats as final);
+- `docs/security/PRIVACY.md`: Twilio named as a company that receives customers' numbers,
+  with its retention;
+- the switch on the Settings tab (`customerMessages.enabled`), owner only.

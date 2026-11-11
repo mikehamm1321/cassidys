@@ -23,7 +23,8 @@ Behaviour:
   mechanism; after a 200 show the result from the answer and let the event do the rest.
 - Offline or an error: say so in plain words and change nothing on screen. It is not queued
   in the outbox (a stale 86 sent hours later would be wrong).
-- Shown only to staff whose permissions include `ORDER_EDIT`; the hub enforces it anyway.
+- Shown only to staff whose permissions include `MENU_PUBLISH` (owners and managers, Q-64);
+  the hub enforces it anyway. A cashier does not see the action at all.
 - Touch targets 48 px or more, keyboard reachable, no colour-only state
   (`.agents/skills/cassidys-ui-review`).
 
