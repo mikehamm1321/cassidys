@@ -2,10 +2,11 @@
 
 The back office runs in a browser at `https://<hub>/admin/`. Pair the computer once (**Pair**,
 with a pairing code from `pnpm hub:pair`), then **Sign in** with your PIN. Checked against the
-code on 2026-11-10.
+code on 2026-11-10, after waves 2 and 3.
 
 You see only the tabs your role allows. Managers see every tab except **Pay rates** (and the
-labor dollars in Reports), which are the owner's. Cashiers see only the menu tabs.
+labor dollars in Reports) and **Staff**, which are the owner's. Cashiers see only the menu
+tabs.
 
 The POS itself (orders, payments, refunds, drivers, dispatch, the register) is on the quick
 cards: docs/training/quick-cards.md.
@@ -125,7 +126,14 @@ past orders stay for the books and show "Erased customer". Erase only on a real 
 
 **Cannot be undone:** once a week is published, a change to a shift shows to staff at once and
 is kept on the change log. Planned hours are not paid hours: pay comes from the time clock.
-Staff cannot yet see the schedule on the POS (coming).
+Staff see their published shifts on the POS with **My shifts**.
+
+**How busy is it usually?** (below the week) opens a table per day: each hour's **Typical
+orders** from the same weekday in past weeks, the people that **Suggested**, the people
+**Planned** (draft and published shifts), and **Short or over**. **Why these numbers?** shows
+the reasons. It is a suggestion only: it never adds, changes or publishes a shift. Its numbers
+come from the **Staffing suggestions** section in Settings. If the menu has no shop hours, it
+says so and counts hours that usually have orders as open.
 
 ## Card settlement
 
@@ -160,38 +168,69 @@ them to the kitchen.
 Only the owner can switch transcripts on or keep them longer; callers must be told first. A
 manager may switch them off or shorten the time.
 
-## Loyalty (coming)
+## Loyalty
 
-The tab is in place but empty: loyalty points are being built and stay off until the owner sets
-the rules.
+**What it is for:** loyalty points. Customers who joined earn points on completed orders; a
+refund takes them back. Points cannot be spent yet. Loyalty is **off** until the owner
+decides the rules (Q-63).
 
-## Settings (coming)
+1. At the top: **Earn points** (on or off) and **Points per dollar** (1 to 100), then
+   **Save**. Points count on the food after discounts, before tax, fees and tips; cents do
+   not count.
+2. Type a customer's **Phone** and press **Find**, then tap their name. You see their points,
+   whether they are a member, and the history.
+3. **Join (customer said yes)** or **Leave (stop earning)**. Only join someone who said yes.
+4. A correction: type the **Points (+ or −)** and a **Reason**, then **Correct**.
 
-The tab is in place but empty: shop settings (such as delivery route suggestions) are being
-built.
+**Cannot be undone:** every entry stays in the history. To take a correction back, enter the
+opposite correction with a reason. Changing the setting or correcting points needs a manager
+or the owner.
+
+## Settings
+
+**What it is for:** the shop's own numbers. Each section has its own **Save**.
+
+1. **Delivery route suggestions**: **Suggest runs on the dispatch board** (on, or
+   "Suggestions off"), the shop's **Latitude** and **Longitude** (blank: the centre of the
+   delivery circle on the menu), **Most stops in one run** (1 to 3), **Farthest apart (km)**,
+   **Longest wait for a partner (minutes)**.
+2. **Staffing suggestions** (used by "How busy is it usually?" in Schedule): **Orders one
+   person handles in an hour**, **Fewest people while open**, **Weeks of history**.
+3. **Elsewhere** lists the settings kept on other screens: Loyalty (the Loyalty tab), call
+   transcripts (the AI calls tab), website orders and website delivery (the POS order
+   board's Web orders list).
+
+"Not saved yet: these are the defaults." means nobody has saved that section; the defaults
+are in use. You see only the sections your role may change.
+
+**Cannot be undone:** nothing is lost: save the old numbers again to go back. Every save is
+on the audit log.
+
+## Staff (owner only)
+
+**What it is for:** who can sign in, and as what. Only the owner sees this tab.
+
+1. **Add a person**: their name, a role, and a PIN (4 to 6 digits) typed twice, then **Add
+   person**. They can sign in at once.
+2. **New PIN** when someone forgets theirs: type it twice, **Save PIN**. Their old PIN stops
+   working and they are signed out everywhere.
+3. **Change role** when their job changes, then **Save role**. It applies from their next
+   tap.
+4. **Deactivate…** someone who leaves, then **Deactivate** (their name) to confirm, or
+   **Keep** (their name). They are signed out and their PIN stops working; their orders and
+   hours are kept. Under "Deactivated", **Reactivate…** brings them back with a new PIN.
+
+**Cannot be done:** deactivate yourself or change your own role (another owner does it), or
+leave the shop without an active owner. Only an owner can add an owner or change an owner's
+PIN, role or status. **Rename** fixes someone's name; their PIN and role stay as they are.
 
 ---
 
 ## Not in the back office
 
-- **Pause website orders** is on the POS start screen and under **Orders** → **Web orders**.
+- **Pause website orders** and **Take website delivery** are on the POS, under **Orders** →
+  **Web orders**. While the website is paused, the start screen says so and offers **Resume
+  website orders**. Only a manager can switch website delivery on or off.
 - **Print manager** and the cash drawer setting are on the POS start screen (F10).
-- Adding staff and their PINs has no screen yet; the developer does it until one exists.
-
-## Staff (owner only)
-
-What it is for: who can sign in, and as what.
-
-- **Add a person**: name, role, and a PIN typed twice. They can sign in at once.
-- **New PIN** when someone forgets theirs; **Change role** when their job changes.
-- **Deactivate…** someone who leaves: they can no longer sign in; their orders and hours are kept. **Reactivate…** brings them back with a new PIN.
-
-Cannot be done: deactivate yourself, change your own role, or leave the shop without an active owner. Only an owner can add an owner or change an owner's PIN.
-
-## Settings
-
-What it is for: the shop's own numbers, each section saved on its own.
-
-- **Delivery route suggestions**: the shop's position, how many stops, how far apart, how long to wait.
-- **Staffing suggestions**: orders one person handles in an hour, fewest people while open, weeks of history.
-- **Elsewhere** says where the other settings live (Loyalty, AI calls, the POS order board for website orders).
+- **New order sound** (on or off, per terminal) is on the POS start screen.
+- **My shifts** is in the POS header: each person sees their own published shifts.

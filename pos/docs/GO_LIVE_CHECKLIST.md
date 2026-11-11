@@ -1,7 +1,9 @@
 # Go-live checklist (M10-T10)
 
 From "built and tested" to "the shop runs on it". Every box is ticked by a person, with the
-date. Checked against the code on 2026-11-10.
+date. Checked against the code on 2026-11-10 (after waves 2 and 3: Staff tab, Settings,
+loyalty, staffing suggestions, My shifts, website delivery and orders for later, the order
+marker and sound).
 
 Each step is marked:
 
@@ -22,7 +24,8 @@ Without these the POS runs on placeholders that must never reach a customer.
 
 - [ ] **Q-27** store hours (orders for later, the AI phone agent and the website use them).
       *waits for Q-27*
-- [ ] **Q-06** delivery fees, zones and minimum; **Q-17** any service fee or surcharge.
+- [ ] **Q-06** delivery fees, zones and minimum (counter delivery and website delivery both
+      need a delivery area on the menu); **Q-17** any service fee or surcharge.
       *waits for Q-06, Q-17*
 - [ ] **Q-26, Q-28, Q-29, Q-51** the last menu prices and builds (heart pizza, slice, pan
       specialties, sandwich extras, beer and wine). *waits for these*
@@ -88,8 +91,19 @@ Without these the POS runs on placeholders that must never reach a customer.
 - [ ] Twenty real orders from SP-1 tickets entered on the new POS: same totals, same tax,
       kitchen tickets the cooks read without asking. The owner signs off. *needs the shop*
 - [ ] Staff: every employee with their own PIN and role (Cashier, Cook, Driver, Manager,
-      Owner). *not built yet*: there is no back-office screen to add staff; the hub has the
-      route (`POST /v1/staff`). Until a screen exists, adding staff needs the developer.
+      Owner). The owner adds them in the back office **Staff** tab: **Add a person**, name,
+      role, the PIN typed twice, **Add person**. Each one signs in once on a POS with their
+      PIN. Someone who has left: **Deactivate…**. Only an owner sees this tab. *ready*
+- [ ] Settings tab, **Staffing suggestions**: the shop's own numbers (orders one person
+      handles in an hour, fewest people while open), then **Save**. The defaults work until
+      then. *ready*
+- [ ] Settings tab, **Delivery route suggestions**: the shop's latitude and longitude (or
+      leave blank to use the centre of the delivery circle), switch on or off, **Save**.
+      Suggestions need addresses with a map position, so few show until address lookup exists.
+      *ready; useful after Q-06*
+- [ ] Loyalty points stay off (**Earn points** unticked in the **Loyalty** tab) until the owner
+      decides what points are worth and what they buy. Points cannot be spent yet.
+      *waits for Q-63*
 - [ ] Customers from SelbySoft brought in, checked on ten known customers. Importing real
       customer data is the owner's step. *waits for Q-11; import M5-T11 not built yet*
 - [ ] Privacy: `PRIVACY_REGISTER_FILE` set on the hub; a test customer found, downloaded and
@@ -132,9 +146,9 @@ the default. Nothing to switch on.)
 ## 8. Orders that do not come from the counter
 
 **Web orders (ADR-0015).** A hosted ordering service is the only part on the internet. The hub
-calls out to it; nothing calls in. Today customers can order for **pickup and pay at
-pickup**. Delivery online is being built (M8-T06). Card payment online is not built (M8-T05,
-waits for Q-57).
+calls out to it; nothing calls in. Customers order for **pickup and pay at pickup**, or, once
+a manager switches it on, for **delivery and pay the driver**. They can ask for as soon as
+possible or a later time. Card payment online is not built (M8-T05, waits for Q-57).
 
 - [ ] The ordering service and the website deployed on the owner's Replit account (always-on),
       with the hub key and status secret as Replit Secrets
@@ -147,8 +161,23 @@ waits for Q-57).
       then shows it accepted with its number. *ready on this PC; needs the live site*
 - [ ] A web order nobody answers: after 10 minutes untouched (20 at most) the hub hands it
       back and the website tells the customer to call. Seen once in the pilot. *ready*
-- [ ] **Pause website orders** (start screen, or **Orders** → **Web orders**) and **Resume
-      website orders** tried once. *ready*
+- [ ] **Pause website orders** (**Orders** → **Web orders**) and **Resume website orders**
+      tried once. While paused the start screen says so and offers **Resume website orders**.
+      *ready*
+- [ ] A web order for a later time: on the website, "When do you want it?" → a time; on the
+      POS the order shows "for" that time and its kitchen start time on the order board.
+      *ready on this PC; needs the live site*
+- [ ] The order marker: a new web or AI order shows **Web 1** or **AI 1** in the POS header
+      on every screen, with a two-tone sound, again every two minutes while it waits. Each
+      terminal has its own **New order sound** switch on the start screen. *ready*; **needs
+      the shop**: nobody has heard the sound on a real terminal yet. Stand at each terminal
+      during a test order, with the shop's usual noise, and check it can be heard.
+- [ ] Website delivery: off until a manager presses **Take website delivery** (**Orders** →
+      **Web orders**). The website offers delivery only while it is on and the menu has a
+      delivery area. One test delivery: staff attach the customer and a saved address
+      (**Add customer**) before **Send to kitchen**; a total above the website's quote shows
+      "The website quoted … The total is now …: call the customer before sending."
+      *waits for Q-06 (no delivery area on the menu yet); needs the live site*
 - [ ] Hub silent: stop the hub; within about a minute the website says "We cannot reach the
       shop right now, so we are not taking online orders." Start it again and the website
       takes orders. *ready*
@@ -174,7 +203,11 @@ They never go to the kitchen by themselves: staff check and send each one.
 **Shift planning.** The back office **Schedule** tab plans the week and publishes it.
 
 - [ ] Next week's shifts entered and **Publish week** pressed. *ready*
-- [ ] Staff see their own shifts on the POS. *not built yet (POS My shifts, wave 2)*
+- [ ] **How busy is it usually?** (in the Schedule tab) opened once and compared with what the
+      managers know. It only suggests; it never adds a shift. Its numbers mean more after a
+      few weeks of real orders. *ready*
+- [ ] Each person presses **My shifts** in the POS header and sees their published shifts.
+      *ready*
 
 ## 9. Pilot and cutover (M11)
 
@@ -182,6 +215,8 @@ They never go to the kitchen by themselves: staff check and send each one.
       *needs the shop*
 - [ ] Speed: the same ten orders on SP-1 and the new POS, timed (the owner's priority).
       *needs the shop*
+- [ ] The owner has followed the walkthrough (docs/runbooks/owner-walkthrough.md) on the dev
+      PC once, and noted anything that did not match. *ready*
 - [ ] Training: the quick cards (docs/training/quick-cards.md) read by every employee, the
       manager guide (docs/runbooks/manager-guide.md) and the runbooks by every shift lead.
       *ready*

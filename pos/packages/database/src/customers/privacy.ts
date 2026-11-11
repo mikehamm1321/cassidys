@@ -1,11 +1,16 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 import { addressCacheKey, type Clock, type IdGen } from '@cassidys/domain';
-import type { CustomerExport } from '@cassidys/contracts';
+import { CUSTOMER_MESSAGE_RETENTION_DAYS, type CustomerExport } from '@cassidys/contracts';
 import type { Db } from '../db';
 import { OutboxQueue } from '../outbox/queue';
 import { CustomerStore } from './store';
 import { eraseLoyaltyFor, loyaltyExportFor } from './loyalty';
+import {
+  customerMessagesExportFor,
+  eraseCustomerMessagesFor,
+  sweepCustomerMessages,
+} from '../messages/privacy';
 
 /**
  * M10-T08 customer privacy (ADR-0013, docs/security/PRIVACY.md): export everything the hub
@@ -358,6 +363,7 @@ export class PrivacyStore {
             caller: c.caller,
           })),
           loyalty: await loyaltyExportFor(trx, locationId, customerId),
+          customerMessages: await customerMessagesExportFor(trx, locationId, phones),
         };
       });
   }
@@ -532,6 +538,8 @@ export class PrivacyStore {
         .execute();
     // M8-T10a: the loyalty consent log and points ledger (they reference the customer).
     await eraseLoyaltyFor(trx, locationId, customerId);
+    // M8-T07: order texts to their numbers or on their own orders.
+    await eraseCustomerMessagesFor(trx, locationId, phones, exclusive, this.clock.now());
     for (const table of [
       'customer_preferences',
       'customer_addresses',
@@ -638,21 +646,26 @@ export interface PrivacySweepResult {
   aiCallersCleared: number;
   geocodesDeleted: number;
   retryAnswersDeleted: number;
+  /** M8-T07: order-text queue rows older than `messageRetentionDays`. */
+  customerMessagesDeleted: number;
 }
 
 /**
  * M10-T08 retention sweep (docs/security/PRIVACY.md; periods Q-52). Short-lived personal
  * records only: the caller-ID log and the AI caller's name and number after
  * `callerRetentionDays`, stale map lookups for addresses no customer has any more, safe-retry
- * answers once expired. Never an
+ * answers once expired, order-text queue rows after `messageRetentionDays` (30). Never an
  * order, a payment or anything financial. Safe to run often and from two hubs at once.
  */
 export async function privacySweep(
   db: Db,
-  options: { now: Date; callerRetentionDays: number },
+  options: { now: Date; callerRetentionDays: number; messageRetentionDays?: number },
 ): Promise<PrivacySweepResult> {
   const days = options.callerRetentionDays;
   if (!Number.isInteger(days) || days < 1) throw new Error('callerRetentionDays must be ≥ 1');
+  const messageDays = options.messageRetentionDays ?? CUSTOMER_MESSAGE_RETENTION_DAYS;
+  if (!Number.isInteger(messageDays) || messageDays < 1)
+    throw new Error('messageRetentionDays must be ≥ 1');
   const before = new Date(options.now.getTime() - days * 86_400_000);
   const calls = await db
     .deleteFrom('incoming_calls')
@@ -705,5 +718,6 @@ export async function privacySweep(
     aiCallersCleared: Number(ai.numUpdatedRows),
     geocodesDeleted,
     retryAnswersDeleted: Number(retries.numDeletedRows),
+    customerMessagesDeleted: await sweepCustomerMessages(db, options.now, messageDays),
   };
 }

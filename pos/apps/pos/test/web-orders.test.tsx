@@ -63,7 +63,12 @@ describe('the website switch (M8-T02b)', () => {
         return state({ delivery });
       })
       .install();
-    const page = render(<OnlineOrderingSwitch canChange />);
+    // Whoever takes orders may pause the website; only a manager sees the delivery switch.
+    const cashier = render(<OnlineOrderingSwitch canChange />);
+    expect(await screen.findByText(/Delivery orders from the website: off/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Take website delivery' })).toBeNull();
+    cashier.unmount();
+    const page = render(<OnlineOrderingSwitch canChange canChangeDelivery />);
     expect(await screen.findByText(/Delivery orders from the website: off/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Take website delivery' }));
     expect(await screen.findByText('Delivery orders from the website: ON.')).toBeTruthy();

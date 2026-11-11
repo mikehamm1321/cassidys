@@ -155,6 +155,45 @@ export class StaffStore {
       .execute();
   }
 
+  async setEmployeeName(id: string, displayName: string, now: Date): Promise<void> {
+    await this.db
+      .updateTable('employees')
+      .set({ display_name: displayName, updated_at: now })
+      .where('id', '=', id)
+      .execute();
+  }
+
+  async countActiveOwners(locationId: string): Promise<number> {
+    const row = await this.db
+      .selectFrom('employees')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('location_id', '=', locationId)
+      .where('active', '=', true)
+      .where('role_id', '=', 'OWNER')
+      .executeTakeFirstOrThrow();
+    return Number(row.n);
+  }
+
+  /**
+   * Run `work` in one transaction that first locks the location's row, so changes that could
+   * leave the shop without an active owner (deactivate, role change) are checked and written
+   * one at a time: two owners removing each other at the same instant cannot both pass.
+   * FOR NO KEY UPDATE, not FOR UPDATE: rows that only reference the location (orders,
+   * punches) are not held up by it. `work` gets a store bound to the transaction; whatever
+   * it throws rolls everything back.
+   */
+  async withOwnerLock<T>(locationId: string, work: (store: StaffStore) => Promise<T>): Promise<T> {
+    return this.db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('locations')
+        .select('id')
+        .where('id', '=', locationId)
+        .forNoKeyUpdate()
+        .execute();
+      return work(new StaffStore(trx));
+    });
+  }
+
   async recordEmployeePinFailure(
     id: string,
     now: Date,

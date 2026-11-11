@@ -584,50 +584,85 @@ export class AuthService {
     });
   }
 
+  /**
+   * Check, write and audit in one transaction under the location lock (see
+   * StaffStore.withOwnerLock): the person is read again inside it, so the owner count and
+   * their role are what the write will actually change.
+   */
   async deactivate(by: StaffPrincipal, employeeId: string): Promise<void> {
-    const { store, clock, idGen, locationId } = this.deps;
-    const employee = await this.employeeOf(employeeId);
-    if (employee.id === by.employee.id) {
-      throw ApiError.conflict('CANNOT_DEACTIVATE_SELF', 'Ask another owner to deactivate you');
-    }
-    this.assertOwnerFor(by, employee.roleId);
-    await this.assertNotLastOwner(employee);
-    const now = clock.now();
-    await store.setEmployeeActive(employee.id, false, now);
-    await store.revokeEmployeeSessions(employee.id, now, 'deactivated');
-    await store.audit({
-      id: idGen.next(),
-      locationId,
-      action: 'STAFF_DEACTIVATED',
-      actorEmployeeId: by.employee.id,
-      deviceId: by.deviceId,
-      targetType: 'employee',
-      targetId: employee.id,
+    const { clock, idGen, locationId } = this.deps;
+    await this.deps.store.withOwnerLock(locationId, async (store) => {
+      const employee = await this.employeeOf(employeeId, store);
+      if (employee.id === by.employee.id) {
+        throw ApiError.conflict('CANNOT_DEACTIVATE_SELF', 'Ask another owner to deactivate you');
+      }
+      this.assertOwnerFor(by, employee.roleId);
+      await this.assertNotLastOwner(employee, store);
+      const now = clock.now();
+      await store.setEmployeeActive(employee.id, false, now);
+      await store.revokeEmployeeSessions(employee.id, now, 'deactivated');
+      await store.audit({
+        id: idGen.next(),
+        locationId,
+        action: 'STAFF_DEACTIVATED',
+        actorEmployeeId: by.employee.id,
+        deviceId: by.deviceId,
+        targetType: 'employee',
+        targetId: employee.id,
+      });
     });
   }
 
-  /** Change someone's role; their next request already has the new role's permissions. */
+  /**
+   * Change someone's role; their next request already has the new role's permissions.
+   * Same single transaction under the location lock as deactivate.
+   */
   async setRole(by: StaffPrincipal, employeeId: string, roleId: RoleId): Promise<Employee> {
+    const { clock, idGen, locationId } = this.deps;
+    return this.deps.store.withOwnerLock(locationId, async (store) => {
+      const employee = await this.employeeOf(employeeId, store);
+      if (employee.id === by.employee.id) {
+        // You could lock yourself out of this screen; another owner does it.
+        throw ApiError.conflict('CANNOT_CHANGE_OWN_ROLE', 'Ask another owner to change your role');
+      }
+      this.assertOwnerFor(by, employee.roleId);
+      this.assertOwnerFor(by, roleId);
+      if (employee.roleId === roleId) return toEmployee(employee);
+      if (roleId !== 'OWNER') await this.assertNotLastOwner(employee, store);
+      await store.setEmployeeRole(employee.id, roleId, clock.now());
+      await store.audit({
+        id: idGen.next(),
+        locationId,
+        action: 'STAFF_ROLE_CHANGED',
+        actorEmployeeId: by.employee.id,
+        deviceId: by.deviceId,
+        targetType: 'employee',
+        targetId: employee.id,
+        details: { from: employee.roleId, to: roleId },
+      });
+      return toEmployee(await this.employeeOf(employee.id, store));
+    });
+  }
+
+  /**
+   * Fix a misspelt name (w13). An owner's name only by an owner, like the rest of an owner's
+   * account; anyone may rename themselves. The PIN is not touched and sessions stay.
+   */
+  async rename(by: StaffPrincipal, employeeId: string, displayName: string): Promise<Employee> {
     const { store, clock, idGen, locationId } = this.deps;
     const employee = await this.employeeOf(employeeId);
-    if (employee.id === by.employee.id) {
-      // You could lock yourself out of this screen; another owner does it.
-      throw ApiError.conflict('CANNOT_CHANGE_OWN_ROLE', 'Ask another owner to change your role');
-    }
-    this.assertOwnerFor(by, employee.roleId);
-    this.assertOwnerFor(by, roleId);
-    if (employee.roleId === roleId) return toEmployee(employee);
-    if (roleId !== 'OWNER') await this.assertNotLastOwner(employee);
-    await store.setEmployeeRole(employee.id, roleId, clock.now());
+    if (employee.id !== by.employee.id) this.assertOwnerFor(by, employee.roleId);
+    if (employee.displayName === displayName) return toEmployee(employee);
+    await store.setEmployeeName(employee.id, displayName, clock.now());
     await store.audit({
       id: idGen.next(),
       locationId,
-      action: 'STAFF_ROLE_CHANGED',
+      action: 'STAFF_RENAMED',
       actorEmployeeId: by.employee.id,
       deviceId: by.deviceId,
       targetType: 'employee',
       targetId: employee.id,
-      details: { from: employee.roleId, to: roleId },
+      details: { from: employee.displayName, to: displayName },
     });
     return toEmployee(await this.employeeOf(employee.id));
   }
@@ -674,12 +709,10 @@ export class AuthService {
       throw new ApiError(403, 'OWNER_ONLY', 'Only an owner can add or change an owner');
   }
 
-  private async assertNotLastOwner(employee: EmployeeRow): Promise<void> {
+  /** Call only inside StaffStore.withOwnerLock, with its store: the count is then still true at the write. */
+  private async assertNotLastOwner(employee: EmployeeRow, store: StaffStore): Promise<void> {
     if (!employee.active || employee.roleId !== 'OWNER') return;
-    const owners = (
-      await this.deps.store.listEmployees(this.deps.locationId, { activeOnly: true })
-    ).filter((e) => e.roleId === 'OWNER');
-    if (owners.length <= 1) {
+    if ((await store.countActiveOwners(this.deps.locationId)) <= 1) {
       throw ApiError.conflict('LAST_OWNER', 'The shop needs at least one active owner');
     }
   }
@@ -690,8 +723,11 @@ export class AuthService {
     return (await this.deps.store.rolePermissions()).get(roleId) ?? [];
   }
 
-  private async employeeOf(employeeId: string): Promise<EmployeeRow> {
-    const employee = await this.deps.store.getEmployee(employeeId);
+  private async employeeOf(
+    employeeId: string,
+    store: StaffStore = this.deps.store,
+  ): Promise<EmployeeRow> {
+    const employee = await store.getEmployee(employeeId);
     if (employee?.locationId !== this.deps.locationId) {
       throw ApiError.notFound('Employee');
     }

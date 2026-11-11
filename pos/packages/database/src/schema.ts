@@ -1106,4 +1106,26 @@ export interface Database {
     created_at: Timestamp;
     seq: Generated<number>;
   };
+  /** M8-T07: order texts to a customer, one per (order, kind); a durable send queue. */
+  customer_messages: {
+    id: string;
+    location_id: string;
+    order_id: string;
+    kind: 'ACCEPTED_PICKUP' | 'ACCEPTED_DELIVERY' | 'ACCEPTED_LATER' | 'NOT_TAKEN';
+    /** Null once the customer was erased. */
+    phone: string | null;
+    body: string | null;
+    opt_in: boolean;
+    status: Generated<'QUEUED' | 'SENDING' | 'SENT' | 'FAILED' | 'EXPIRED'>;
+    attempts: Generated<number>;
+    next_try_at: Timestamp;
+    queued_at: Timestamp;
+    expires_at: Timestamp;
+    locked_by: string | null;
+    locked_at: Timestamp | null;
+    sent_at: Timestamp | null;
+    provider_message_id: string | null;
+    error_code: string | null;
+    updated_at: Timestamp;
+  };
 }

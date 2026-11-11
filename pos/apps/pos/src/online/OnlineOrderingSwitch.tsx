@@ -28,8 +28,11 @@ const POLL_MS = 15_000;
  */
 export function OnlineOrderingSwitch({
   canChange,
+  canChangeDelivery = false,
   compact = false,
 }: {
+  /** DELIVERY_RUN_MANAGE: the hub lets only a manager switch website delivery. */
+  canChangeDelivery?: boolean;
   /** ORDER_EDIT: whoever takes orders may pause and resume. */
   canChange: boolean;
   /** On the start screen: say something only when the website is not taking orders. */
@@ -107,7 +110,7 @@ export function OnlineOrderingSwitch({
               ? 'Delivery orders from the website: ON.'
               : 'Delivery orders from the website: off (pickup only).'}
           </span>{' '}
-          {canChange && (
+          {canChangeDelivery && (
             <Button
               variant="secondary"
               disabled={busy}

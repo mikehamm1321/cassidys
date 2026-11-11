@@ -4,7 +4,6 @@ import type { Employee } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp } from './render';
-
 let hub: FakeHub;
 beforeEach(() => {
   hub = new FakeHub();
@@ -293,6 +292,85 @@ describe('the Staff tab (w9, the owner)', () => {
     expect(hub.callsTo('POST', `/v1/staff/${ANA}/role`).map((c) => c.body)).toEqual([
       { roleId: 'MANAGER' },
     ]);
+  });
+
+  it('renames a person: trimmed, sent once, no PIN involved (w13)', async () => {
+    setup()
+      .on('POST', `/v1/staff/${ANA}/name`, (call) => ({
+        status: 200,
+        body: person(ANA, (call.body as { displayName: string }).displayName, 'CASHIER'),
+      }))
+      .install();
+    await openStaff();
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Ana' }));
+    const form = screen.getByRole('form', { name: 'Rename Ana' });
+    const name = within(form).getByLabelText<HTMLInputElement>('Name');
+    expect(name.value).toBe('Ana');
+    expect(name.maxLength).toBe(60);
+    // No PIN field on this form.
+    expect(form.querySelector('input[type="password"]')).toBeNull();
+
+    type(name, '   ');
+    fireEvent.click(within(form).getByRole('button', { name: 'Save name' }));
+    expect(within(form).getByRole('alert').textContent).toBe('Enter their name');
+    expect(hub.callsTo('POST', `/v1/staff/${ANA}/name`)).toHaveLength(0);
+
+    type(name, '  Ana Ruiz ');
+    fireEvent.click(within(form).getByRole('button', { name: 'Save name' }));
+    expect((await notice()).textContent).toBe('Ana is now called Ana Ruiz.');
+    expect(hub.callsTo('POST', `/v1/staff/${ANA}/name`).map((c) => c.body)).toEqual([
+      { displayName: 'Ana Ruiz' },
+    ]);
+    expect(screen.queryByRole('form', { name: 'Rename Ana' })).toBeNull();
+  });
+
+  it('lets you rename yourself, and shows a refusal in the hub’s words', async () => {
+    setup()
+      .on(
+        'POST',
+        `/v1/staff/${BEN}/name`,
+        envelope(400, 'VALIDATION_FAILED', 'Invalid body', {
+          details: {
+            issues: [
+              { path: 'displayName', message: 'A name is at most 60 characters', code: 'too_big' },
+            ],
+          },
+        }),
+      )
+      .install();
+    await openStaff();
+    expect(screen.getByRole('button', { name: 'Rename Cass' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Ben' }));
+    const form = screen.getByRole('form', { name: 'Rename Ben' });
+    type(within(form).getByLabelText('Name'), 'Benny');
+    fireEvent.click(within(form).getByRole('button', { name: 'Save name' }));
+    expect((await within(form).findByRole('alert')).textContent).toBe(
+      'A name is at most 60 characters',
+    );
+    // The same name again sends nothing.
+    fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Cass' }));
+    fireEvent.click(
+      within(screen.getByRole('form', { name: 'Rename Cass' })).getByRole('button', {
+        name: 'Save name',
+      }),
+    );
+    expect(screen.queryByRole('form', { name: 'Rename Cass' })).toBeNull();
+    expect(hub.callsTo('POST', `/v1/staff/${OWNER_ID}/name`)).toHaveLength(0);
+  });
+
+  it('puts every row action in the finger-sized Staff action group', async () => {
+    setup().install();
+    const active = await openStaff();
+    const groups = [...document.querySelectorAll('.staff-actions')];
+    expect(groups.length).toBe(STAFF.length);
+    for (const button of within(active).getAllByRole('button'))
+      expect(button.closest('.staff-actions')).not.toBeNull();
+    // The 44 px height and 8 px gap live on `.staff-actions` in styles.css; the test runner
+    // loads no CSS, so this checks every row action sits in that group and nowhere else.
+    expect(document.querySelectorAll('.staff-actions .btn').length).toBe(
+      document.querySelectorAll('tbody .btn').length,
+    );
   });
 
   it('reactivates someone with a new PIN', async () => {

@@ -71,3 +71,5 @@ export * from './integrations/ai-transcripts';
 export * from './customers/loyalty';
 export * from './reports/staffing-history';
 export * from './store-settings';
+export * from './messages/index';
+export * from './reports/tips';

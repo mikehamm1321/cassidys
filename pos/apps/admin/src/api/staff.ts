@@ -37,6 +37,15 @@ export async function setStaffRole(employeeId: string, roleId: RoleId): Promise<
   );
 }
 
+/** Fix a person's name (w13); the hub trims it and allows 1 to 60 characters. */
+export async function renameStaff(employeeId: string, displayName: string): Promise<Employee> {
+  return EmployeeSchema.parse(
+    await request<unknown>('POST', `/v1/staff/${employeeId}/name`, {
+      body: JSON.stringify({ displayName }),
+    }),
+  );
+}
+
 export async function deactivateStaff(employeeId: string): Promise<void> {
   await request<undefined>('POST', `/v1/staff/${employeeId}/deactivate`);
 }

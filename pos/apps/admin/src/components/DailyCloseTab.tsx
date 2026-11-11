@@ -7,6 +7,7 @@ import { describeError } from '../state/useMenuEditor';
 import { TenderCorrections } from './TenderCorrections';
 import { CloseDayPanel } from './CloseDayPanel';
 import { ApiError } from '../api/menu-admin';
+import { TipsPanel } from './TipsPanel';
 
 export function DailyCloseTab({
   canCorrect = false,
@@ -112,6 +113,9 @@ export function DailyCloseTab({
       )}
       {report.data !== undefined && report.error === null && (
         <Preview report={report.data.report} />
+      )}
+      {report.data !== undefined && report.error === null && (
+        <TipsPanel businessDate={report.data.report.businessDate} />
       )}
       <CloseDayPanel
         view={report.data}

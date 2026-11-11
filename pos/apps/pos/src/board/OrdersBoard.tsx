@@ -111,6 +111,8 @@ export interface OrdersBoardProps {
   onlineOrdering?: boolean | undefined;
   /** ORDER_EDIT: may pause and resume the website. */
   canPauseOnline?: boolean | undefined;
+  /** DELIVERY_RUN_MANAGE: only a manager switches website delivery on or off. */
+  canSwitchWebDelivery?: boolean | undefined;
 }
 
 /**
@@ -130,6 +132,7 @@ export function OrdersBoard({
   canRefund = false,
   onlineOrdering = false,
   canPauseOnline = false,
+  canSwitchWebDelivery = false,
 }: OrdersBoardProps) {
   const toast = useToast();
   /** The completed order whose payment record is open (in place of its order sheet). */
@@ -283,10 +286,14 @@ export function OrdersBoard({
       </div>
       {onlineOrdering && statusFilter === 'WEB' && (
         <>
-          <OnlineOrderingSwitch canChange={canPauseOnline} />
+          <OnlineOrderingSwitch
+            canChange={canPauseOnline}
+            canChangeDelivery={canSwitchWebDelivery}
+          />
           <p className="pos-muted">
             Each web order waits here until someone opens it and sends it to the kitchen. The
-            customer is told &quot;accepted&quot; only then. Not paid yet: they pay at pickup.
+            customer is told &quot;accepted&quot; only then. Not paid yet: they pay at pickup, or
+            the driver on a delivery.
           </p>
         </>
       )}

@@ -2,7 +2,7 @@
 
 One card per job, to print and keep by the screen. The runbooks (docs/runbooks) cover what to do
 when something goes wrong; these cover a normal shift. Button names are as they appear on
-screen (checked against the code 2026-11-10).
+screen (checked against the code 2026-11-10, after waves 2 and 3).
 
 ---
 
@@ -59,18 +59,56 @@ an order to open, edit or reprint it.
 
 ---
 
+## Cashier: a new order is waiting (Web and AI marker)
+
+- When a web or AI phone order arrives, the top bar shows **Web 1** or **AI 1** (the number
+  waiting) on every screen, and the terminal plays two short tones. The tones come back every
+  two minutes while an order still waits.
+- Tap **Web 1** (or **AI 1**) to see those orders. In the middle of an order it only says
+  "Finish this order first": finish, then tap it.
+- **New order sound: On / Off** on the start screen switches the tones for this terminal only.
+  Leave it on at the counter. The marker shows either way.
+
 ## Cashier: taking a web order
 
-Orders from the shop's website. They are **not paid**: the customer pays at pickup.
+Orders from the shop's website. They are **not paid**: the customer pays at pickup, or pays
+the driver for a delivery.
 
-1. The start screen says "1 web order is waiting to be accepted". Tap **Open web orders**.
-2. Tap the order, then **Open draft**. Look it over like any order.
+1. Tap **Web 1** in the top bar, or **Open web orders** on the start screen ("1 web order is
+   waiting to be accepted").
+2. Tap the order, then **Open draft**. Look it over like any order. The blue card says
+   "Web order · NOT PAID" (or "Web order · DELIVERY · NOT PAID").
 3. **Send to kitchen** accepts it: the website shows the customer their order number.
    **Discard** refuses it: the website tells them to call the shop.
 4. When they come in: **Pay**, as always.
 
 Nobody opens it within 10 minutes? The POS hands it back and the website tells the customer
 to call. So look at web orders soon.
+
+**A web order for later** shows "for" its time on the order board, with its kitchen start
+time. Accept it now, the same way: the kitchen gets it at the right time.
+
+## Cashier: a web delivery order
+
+The card shows "Deliver to:" and the address the customer typed. That address is not on the
+order yet: the POS will not send it until you attach the customer.
+
+1. Tap **Add customer**. Look them up by phone, or press **New customer**. Under "Address for
+   this order" pick the address they typed (if it is not there: **Edit profile**,
+   **Add address**, **Save profile**), then **Use this customer**. The POS then checks the delivery area and adds the fee.
+2. If the card says "The website quoted $X. The total is now $Y: call the customer before
+   sending.", call them and agree the total first.
+3. **Send to kitchen**. The customer pays the driver.
+
+It cannot be turned into a pickup (the POS says "The customer chose this on the website").
+If they want a pickup: cancel it (the website tells them to call) and take it by phone.
+
+## Cashier: an order for a later time
+
+- At the counter or on the phone: **Future** (F8) on the start screen, pick the date and time,
+  **Start future order**. Then take the order as usual and **Send to kitchen**.
+- From the website: see "A web order for later" above.
+- Find them under **Orders** (F9) → **Scheduled**.
 
 ## Cashier: AI phone orders
 
@@ -84,16 +122,18 @@ The phone agent takes orders by itself, but nothing reaches the kitchen without 
 
 Too busy for web orders?
 
-- On the start screen, or **Orders** (F9) → **Web orders**: tap **Pause website orders**. The
-  POS shows "Website orders are PAUSED". The website tells customers to call.
-- Ready again: **Resume website orders**.
+- **Orders** (F9) → **Web orders**: tap **Pause website orders**. The POS shows "Website
+  orders are PAUSED. The website tells customers to call." on the start screen too.
+- Ready again: **Resume website orders** (on the start screen or under **Web orders**).
 - If the POS says "The hub cannot reach the ordering website right now", the website is already
   telling customers to call. Tell a manager.
 
-## Cashier: My schedule (coming)
+## Everyone: My shifts
 
-Your planned shifts will show on the POS once a manager publishes the week. This screen is not
-built yet; ask a manager for the schedule until then.
+1. Sign in on any POS. Tap **My shifts** in the top bar (beside **Sign out**).
+2. You see your own published shifts from today on, by week ("This week", "Next week"). "No shifts
+   published for you yet." means the manager has not published your week.
+3. **Back** (Esc) returns to where you were. To change a shift, ask a manager.
 
 ---
 
@@ -155,6 +195,13 @@ records it.
 
 The sale stays sold; the daily close shows the refund. Only a manager's sign-in shows the
 button.
+
+## Manager: website delivery on or off
+
+**Orders** (F9) → **Web orders**. "Delivery orders from the website: off (pickup only)." →
+**Take website delivery**. **Stop website delivery** turns it off. Only a manager's sign-in
+can change it. The website offers delivery only while it is on and the menu has a delivery
+area.
 
 ## Manager: suggested delivery runs
 

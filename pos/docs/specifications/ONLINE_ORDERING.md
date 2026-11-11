@@ -219,6 +219,6 @@ the same key in `ONLINE_ORDERING_KEY`.
 
 ## Left for the next slices
 
-Delivery (the hub must check that the address is inside the zone the customer picked),
-ordering ahead (`scheduledAt`, priced at that time), messages to the customer, accounts,
-card payment (Q-57), a sound on the POS when a web order arrives.
+Messages to the customer (the module is built against a fake provider; a real one is the
+owner's choice), accounts, card payment (Q-57), the hub pre-filling the customer and address
+on a web delivery, a one-tap sold-out button on the POS.

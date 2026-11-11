@@ -11,6 +11,16 @@ import { ApiError, parseWith } from '../errors';
 const ParamsSchema = z.object({ id: z.uuid() });
 /** Local to this route (the Staff tab, w9); only the role may be sent. */
 const SetRoleBodySchema = z.object({ roleId: RoleIdSchema }).strict();
+/** Local to this route (w13): the new name, trimmed, 1 to 60 characters. */
+const RenameBodySchema = z
+  .object({
+    displayName: z
+      .string()
+      .trim()
+      .min(1, 'Enter a name')
+      .max(60, 'A name is at most 60 characters'),
+  })
+  .strict();
 
 /** Employee management (owner only by default; M3-T02). */
 export const staffRoutes: FastifyPluginCallback = (app, _opts, done) => {
@@ -49,6 +59,12 @@ export const staffRoutes: FastifyPluginCallback = (app, _opts, done) => {
     const { id } = parseWith(ParamsSchema, request.params, 'params');
     const body = parseWith(SetRoleBodySchema, request.body, 'body');
     return service().setRole(requireStaff(request), id, body.roleId);
+  });
+
+  app.post('/staff/:id/name', manage, async (request) => {
+    const { id } = parseWith(ParamsSchema, request.params, 'params');
+    const body = parseWith(RenameBodySchema, request.body, 'body');
+    return service().rename(requireStaff(request), id, body.displayName);
   });
 
   // A returning person always gets a new PIN (see AuthService.reactivate).

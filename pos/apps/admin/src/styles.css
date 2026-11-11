@@ -920,3 +920,15 @@ textarea.input {
 .daily-close .reports-date input {
   min-height: 56px;
 }
+
+/* Staff tab (w13): row actions big enough for a finger, 8 px apart. Scoped here so other
+   tabs keep their small buttons. */
+.staff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.staff-actions .btn {
+  min-height: 44px;
+}

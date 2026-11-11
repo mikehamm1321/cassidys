@@ -28,3 +28,5 @@ export * from './reports/settlement';
 export * from './ai/index';
 export * from './loyalty/index';
 export * from './labor/staffing-suggest';
+export * from './messages/index';
+export * from './reports/tips';

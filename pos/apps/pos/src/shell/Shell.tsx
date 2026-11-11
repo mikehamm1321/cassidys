@@ -732,6 +732,7 @@ export function Shell({ outbox }: ShellProps) {
           canRefund={session?.permissions.includes('REFUND') === true}
           onlineOrdering={location?.onlineOrdering === true}
           canPauseOnline={session?.permissions.includes('ORDER_EDIT') === true}
+          canSwitchWebDelivery={session?.permissions.includes('DELIVERY_RUN_MANAGE') === true}
           onOpenOrder={(order, filter) => {
             showOrder(order, { kind: 'board', filter });
           }}

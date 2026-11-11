@@ -7,6 +7,7 @@ import {
   deactivateStaff,
   listStaff,
   reactivateStaff,
+  renameStaff,
   setStaffPin,
   setStaffRole,
 } from '../api/staff';
@@ -45,7 +46,11 @@ function useOnePress() {
 }
 
 type Panel =
-  { kind: 'add' } | { kind: 'pin' | 'role' | 'deactivate' | 'reactivate'; person: Employee };
+  | { kind: 'add' }
+  | { kind: 'pin' | 'role' | 'rename' | 'deactivate' | 'reactivate'; person: Employee };
+
+/** The hub's limit for a name (POST /v1/staff/:id/name). */
+const NAME_MAX = 60;
 
 /**
  * The Staff tab (w9; owner only, STAFF_MANAGE): who works here, their role, and their PIN.
@@ -187,7 +192,18 @@ function PeopleTable({
                 <td>{ROLE_NAMES[p.roleId]}</td>
                 <td>{p.active ? 'Active' : 'Deactivated'}</td>
                 <td>
-                  <div className="timeclock-editor-row">
+                  <div className="staff-actions">
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      aria-expanded={isOpen('rename', p)}
+                      aria-label={`Rename ${p.displayName}`}
+                      onClick={() => {
+                        onOpen({ kind: 'rename', person: p });
+                      }}
+                    >
+                      Rename
+                    </button>
                     {p.active ? (
                       <>
                         <button
@@ -445,6 +461,8 @@ function PersonPanel({
       );
     case 'role':
       return <RoleForm key={key} person={panel.person} onDone={onDone} onCancel={onCancel} />;
+    case 'rename':
+      return <RenameForm key={key} person={panel.person} onDone={onDone} onCancel={onCancel} />;
     case 'deactivate':
       return <DeactivateForm key={key} person={panel.person} onDone={onDone} onCancel={onCancel} />;
   }
@@ -581,6 +599,81 @@ function RoleForm({
       <div className="timeclock-editor-row">
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? 'Saving…' : 'Save role'}
+        </button>
+        <button type="button" className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Fix a name. The PIN, role and sessions stay as they are. */
+function RenameForm({
+  person,
+  onDone,
+  onCancel,
+}: {
+  person: Employee;
+  onDone: (message: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(person.displayName);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const { busy, run } = useOnePress();
+  const old = person.displayName;
+
+  const submit = () => {
+    const displayName = name.trim();
+    if (displayName === '') {
+      setError('Enter their name');
+      return;
+    }
+    if (displayName === old) {
+      onCancel();
+      return;
+    }
+    setError(undefined);
+    run(() =>
+      renameStaff(person.id, displayName)
+        .then((saved) => onDone(`${old} is now called ${saved.displayName}.`))
+        .catch((cause: unknown) => {
+          setError(refusal(cause));
+        }),
+    );
+  };
+
+  return (
+    <form
+      className="timeclock-editor"
+      aria-label={`Rename ${old}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <h4>Rename {old}</h4>
+      <p className="muted">Their PIN and role stay the same.</p>
+      <label className="reports-date">
+        Name
+        <input
+          type="text"
+          maxLength={NAME_MAX}
+          autoComplete="off"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+          }}
+        />
+      </label>
+      {error !== undefined && (
+        <div className="banner banner-error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="timeclock-editor-row">
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? 'Saving…' : 'Save name'}
         </button>
         <button type="button" className="btn" onClick={onCancel}>
           Cancel

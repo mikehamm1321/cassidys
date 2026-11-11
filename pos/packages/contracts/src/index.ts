@@ -41,3 +41,5 @@ export * from './ai-transcript';
 export * from './loyalty';
 export * from './staffing-suggestion';
 export * from './store-settings';
+export * from './customer-message';
+export * from './tips-report';
