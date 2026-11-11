@@ -246,7 +246,7 @@
 - [ ] M7-T12 — Retire SP1 XML path (after M11 cutover)
 
 ### M8 — Online ordering and customer accounts
-- [~] M8-T01 — (T01a built 2026-11-10: the ordering service takes the hub's menu and heartbeat, in-memory store, ADR-0015. Left: T01b PostgreSQL store and its migrations, T01c the hub's menu push in services/sync; hosting waits for Q-58) Cloud API + DB baseline (infra/cloud), menu publish from hub → cloud (back on the path to go-live 2026-11-10, Q-56; hosting needs Q-58)
+- [~] M8-T01 — (T01a service core, T01b PostgreSQL store and runnable, the hub's menu push with T02a: all built 2026-11-10; ADR-0015. Left: the deployment itself on the owner's Replit, docs/runbooks/online-ordering-deploy.md) Cloud API + DB baseline (infra/cloud), menu publish from hub → cloud (back on the path to go-live 2026-11-10, Q-56; hosting needs Q-58)
 - [~] M8-T02 — (T02a built 2026-11-10: the hub's intake in apps/api/src/online: heartbeat, menu, claim, WEB draft for staff, answer; docs/specifications/ONLINE_ORDERING.md. Left: POS list/alert/pause for web orders, delivery, 86 sync as its own check) Hub ↔ cloud sync service (outbox up, online orders down), heartbeat, auto-pause online ordering on hub silence
 - [~] M8-T03 — (T03a built 2026-11-10: `GET /v1/store`, `GET /v1/menu`, `POST /v1/quote` on the ordering service, priced by the hub's engine as a WEB order. Left: T03b the storefront app in apps/ordering: menu, builder, cart) Storefront (mobile-first): menu, pizza builder (shared components), cart, quote via engine (first M8 task: buildable on this PC)
 - [~] M8-T04 — (T04a built 2026-11-10: guest orders on the ordering service, the hub hand-off routes, limits and 24-hour forgetting; docs/specifications/ONLINE_ORDERING.md. Left: the hub intake, the storefront checkout, accounts) Guest checkout first (pay at pickup / pay the driver works without T05); customer accounts, saved addresses, order history and reorder after
@@ -311,6 +311,13 @@
 - [-] M12-T06 — Commercial readiness assessment (licensing, support, onboarding) (not planned: one shop, scope review 2026-11-10)
 
 ## Session log
+
+### 2026-11-10 late (5) — M8-T01b the ordering service keeps its data in PostgreSQL
+
+- **Built:** `apps/cloud-api/src/pg-store.ts` (three tables, created at start; each store promise is one statement) and `main.ts` uses it when `DATABASE_URL` (or `ORDERING_DATABASE_URL`) is set, else memory. Deploy steps for Replit: docs/runbooks/online-ordering-deploy.md.
+- **Found by its tests:** after losing a race, a claim or answer read the row from before the winner's change (one statement, one snapshot); the fallback read is now its own statement.
+- **Verified:** 8 store tests against PostgreSQL including two copies of one press, two answers at once, a late claim, and the whole service across a restart; 7 of 7 planted bugs caught.
+- **Next:** the storefront in `apps/ordering`, served by the same deployment.
 
 ### 2026-11-10 late (4) — M8-T02b web orders on the POS; the site is on Replit
 

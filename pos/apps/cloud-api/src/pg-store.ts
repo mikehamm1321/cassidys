@@ -1,0 +1,237 @@
+import type pg from 'pg';
+import type { OnlineOrderRequest, OnlineOrderResult, OnlineOrderStatus } from '@cassidys/contracts';
+import type { OrderingStore, StoredMenu, StoredOrder } from '@cassidys/ordering';
+
+/**
+ * M8-T01b: the ordering service's own small PostgreSQL store (ADR-0015). Three tables: the
+ * menu the hub last published, its last heartbeat, and the orders that are open or closed
+ * within the keeping time. Each promise of the store is one statement, so two requests
+ * arriving together cannot break it: one order per key, a claim only inside the time
+ * limit, one answer.
+ */
+
+/** Creates what is missing. Safe to run at every start. */
+export async function migrateOrdering(pool: pg.Pool): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ordering_schema (version integer PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS ordering_menu (
+      only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
+      version_id uuid NOT NULL,
+      version integer NOT NULL CHECK (version >= 1),
+      published_at timestamptz NOT NULL,
+      store_name text NOT NULL,
+      phone text,
+      time_zone text NOT NULL,
+      document jsonb NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ordering_heartbeat (
+      only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
+      at timestamptz NOT NULL,
+      accepting boolean NOT NULL,
+      delivery boolean NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ordering_orders (
+      id uuid PRIMARY KEY,
+      key_hash text NOT NULL UNIQUE,
+      body_hash text NOT NULL,
+      received_at timestamptz NOT NULL,
+      closed_at timestamptz,
+      status text NOT NULL CHECK (status IN ('RECEIVED','CLAIMED','ACCEPTED','REFUSED','EXPIRED')),
+      menu_version_id uuid NOT NULL,
+      quoted_total_cents bigint NOT NULL CHECK (quoted_total_cents >= 0),
+      request jsonb NOT NULL,
+      result jsonb,
+      CHECK ((status IN ('RECEIVED','CLAIMED')) = (closed_at IS NULL)),
+      CHECK ((status IN ('ACCEPTED','REFUSED')) = (result IS NOT NULL))
+    );
+    CREATE INDEX IF NOT EXISTS ordering_orders_open
+      ON ordering_orders (status, received_at) WHERE status IN ('RECEIVED','CLAIMED');
+    CREATE INDEX IF NOT EXISTS ordering_orders_closed
+      ON ordering_orders (closed_at) WHERE closed_at IS NOT NULL;
+    INSERT INTO ordering_schema (version) VALUES (1) ON CONFLICT DO NOTHING;
+  `);
+}
+
+interface OrderRow {
+  id: string;
+  key_hash: string;
+  body_hash: string;
+  received_at: Date;
+  closed_at: Date | null;
+  status: OnlineOrderStatus;
+  menu_version_id: string;
+  quoted_total_cents: string;
+  request: OnlineOrderRequest;
+  result: OnlineOrderResult | null;
+}
+
+const toOrder = (row: OrderRow): StoredOrder => ({
+  id: row.id,
+  keyHash: row.key_hash,
+  bodyHash: row.body_hash,
+  receivedAt: row.received_at,
+  closedAt: row.closed_at,
+  status: row.status,
+  menuVersionId: row.menu_version_id,
+  quotedTotalCents: Number(row.quoted_total_cents),
+  request: row.request,
+  result: row.result,
+});
+
+/** RECEIVED orders at or past the cutoff become EXPIRED, for good. */
+const EXPIRE = `
+  UPDATE ordering_orders SET status = 'EXPIRED', closed_at = $2
+  WHERE status = 'RECEIVED' AND received_at <= $1`;
+
+export function pgOrderingStore(pool: pg.Pool): OrderingStore {
+  const one = async (sql: string, values: unknown[]): Promise<StoredOrder | undefined> => {
+    const found = await pool.query<OrderRow>(sql, values);
+    return found.rows[0] === undefined ? undefined : toOrder(found.rows[0]);
+  };
+  return {
+    menu: async () => {
+      const found = await pool.query<{
+        version_id: string;
+        version: number;
+        published_at: Date;
+        store_name: string;
+        phone: string | null;
+        time_zone: string;
+        document: StoredMenu['document'];
+      }>('SELECT * FROM ordering_menu');
+      const row = found.rows[0];
+      return row === undefined
+        ? undefined
+        : {
+            versionId: row.version_id,
+            version: row.version,
+            publishedAt: row.published_at.toISOString(),
+            storeName: row.store_name,
+            phone: row.phone,
+            timeZone: row.time_zone,
+            document: row.document,
+          };
+    },
+    saveMenu: async (menu) => {
+      // One statement: kept only when it is not older than what is there.
+      const saved = await pool.query(
+        `INSERT INTO ordering_menu (version_id, version, published_at, store_name, phone, time_zone, document)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+         ON CONFLICT (only_row) DO UPDATE SET
+           version_id = EXCLUDED.version_id, version = EXCLUDED.version,
+           published_at = EXCLUDED.published_at, store_name = EXCLUDED.store_name,
+           phone = EXCLUDED.phone, time_zone = EXCLUDED.time_zone, document = EXCLUDED.document
+         WHERE EXCLUDED.version >= ordering_menu.version
+         RETURNING version`,
+        [
+          menu.versionId,
+          menu.version,
+          menu.publishedAt,
+          menu.storeName,
+          menu.phone,
+          menu.timeZone,
+          JSON.stringify(menu.document),
+        ],
+      );
+      return saved.rowCount === 1;
+    },
+    heartbeat: async () => {
+      const found = await pool.query<{ at: Date; accepting: boolean; delivery: boolean }>(
+        'SELECT at, accepting, delivery FROM ordering_heartbeat',
+      );
+      const row = found.rows[0];
+      return row === undefined
+        ? undefined
+        : { at: row.at, accepting: row.accepting, delivery: row.delivery };
+    },
+    saveHeartbeat: async (beat) => {
+      await pool.query(
+        `INSERT INTO ordering_heartbeat (at, accepting, delivery) VALUES ($1, $2, $3)
+         ON CONFLICT (only_row) DO UPDATE SET
+           at = EXCLUDED.at, accepting = EXCLUDED.accepting, delivery = EXCLUDED.delivery
+         WHERE EXCLUDED.at >= ordering_heartbeat.at`,
+        [beat.at, beat.accepting, beat.delivery],
+      );
+    },
+    createOrder: async (order) => {
+      const made = await pool.query<OrderRow>(
+        `INSERT INTO ordering_orders
+           (id, key_hash, body_hash, received_at, closed_at, status, menu_version_id,
+            quoted_total_cents, request, result)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb)
+         ON CONFLICT (key_hash) DO NOTHING
+         RETURNING *`,
+        [
+          order.id,
+          order.keyHash,
+          order.bodyHash,
+          order.receivedAt,
+          order.closedAt,
+          order.status,
+          order.menuVersionId,
+          order.quotedTotalCents,
+          JSON.stringify(order.request),
+          order.result === null ? null : JSON.stringify(order.result),
+        ],
+      );
+      if (made.rows[0] !== undefined) return { order: toOrder(made.rows[0]), created: true };
+      // The key was taken by a copy of this press that got there first.
+      const existing = await one('SELECT * FROM ordering_orders WHERE key_hash = $1', [
+        order.keyHash,
+      ]);
+      if (existing === undefined) throw new Error('order vanished between insert and read');
+      return { order: existing, created: false };
+    },
+    order: async (id, cutoff, now) => {
+      await pool.query(EXPIRE, [cutoff, now]);
+      return one('SELECT * FROM ordering_orders WHERE id = $1', [id]);
+    },
+    orderByKey: (keyHash) => one('SELECT * FROM ordering_orders WHERE key_hash = $1', [keyHash]),
+    waiting: async (cutoff) => {
+      const found = await pool.query<{ n: string }>(
+        `SELECT count(*) AS n FROM ordering_orders WHERE status = 'RECEIVED' AND received_at > $1`,
+        [cutoff],
+      );
+      return Number(found.rows[0]?.n ?? 0);
+    },
+    openOrders: async (cutoff, now, limit) => {
+      await pool.query(EXPIRE, [cutoff, now]);
+      const of = async (status: OnlineOrderStatus) =>
+        (
+          await pool.query<OrderRow>(
+            `SELECT * FROM ordering_orders WHERE status = $1 ORDER BY received_at, id LIMIT $2`,
+            [status, limit],
+          )
+        ).rows.map(toOrder);
+      return { received: await of('RECEIVED'), claimed: await of('CLAIMED') };
+    },
+    claimOrder: async (id, cutoff, now) =>
+      // One statement decides: inside the time limit it is claimed, past it it is expired.
+      // Any other status is left as it is, and read afterwards (a fresh look, so a change
+      // that won a race is what is answered).
+      (await one(
+        `UPDATE ordering_orders SET
+           status = CASE WHEN received_at > $2 THEN 'CLAIMED' ELSE 'EXPIRED' END,
+           closed_at = CASE WHEN received_at > $2 THEN NULL ELSE $3::timestamptz END
+         WHERE id = $1 AND status = 'RECEIVED'
+         RETURNING *`,
+        [id, cutoff, now],
+      )) ?? one('SELECT * FROM ordering_orders WHERE id = $1', [id]),
+    settleOrder: async (id, result, now) =>
+      // Only a claimed order takes an answer, and only one: a second answer changes nothing
+      // and is shown the first.
+      (await one(
+        `UPDATE ordering_orders SET status = $2, result = $3::jsonb, closed_at = $4
+         WHERE id = $1 AND status = 'CLAIMED'
+         RETURNING *`,
+        [id, result.outcome, JSON.stringify(result), now],
+      )) ?? one('SELECT * FROM ordering_orders WHERE id = $1', [id]),
+    purgeClosedBefore: async (before) => {
+      const gone = await pool.query(
+        'DELETE FROM ordering_orders WHERE closed_at IS NOT NULL AND closed_at <= $1',
+        [before],
+      );
+      return gone.rowCount ?? 0;
+    },
+  };
+}

@@ -19,10 +19,14 @@
     "start": "tsx src/main.ts"
   },
   "dependencies": {
+    "@cassidys/contracts": "workspace:*",
     "@cassidys/domain": "workspace:*",
-    "@cassidys/ordering": "workspace:*"
+    "@cassidys/ordering": "workspace:*",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@cassidys/testing": "workspace:*",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.23.15"
   }
 }
