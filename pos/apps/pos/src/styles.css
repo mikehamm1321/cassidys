@@ -1593,3 +1593,18 @@ code {
   min-height: 56px;
   white-space: nowrap;
 }
+
+/* The Receipt result stays next to the button until the next press or the sheet closes. */
+.pos-receipt-button {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pos-receipt-result {
+  font-size: 0.95rem;
+  max-width: 28rem;
+}
+.pos-receipt-result.is-failed {
+  color: var(--ui-danger, #b3261e);
+}

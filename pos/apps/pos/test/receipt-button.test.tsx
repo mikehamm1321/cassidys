@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ToastProvider } from '@cassidys/ui';
 import { PaymentRecordSheet } from '../src/order/PaymentRecordSheet';
 import { RECEIPT_HUB_AWAY, RECEIPT_SENT } from '../src/printing/ReceiptButton';
@@ -88,5 +88,37 @@ describe('the Receipt button on the payment record', () => {
     expect(presses()).toHaveLength(2);
     expect(presses()[1]?.headers['idempotency-key']).toBe(presses()[0]?.headers['idempotency-key']);
     expect(presses()[1]?.body).toEqual({ copy: false });
+  });
+});
+
+describe('the Receipt result stays beside the button', () => {
+  it('keeps the sent message as a status after the toast time, until the next press', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      hub.on('POST', RECEIPT, sent).install();
+      const button = renderSheet();
+      fireEvent.click(button);
+      const status = await screen.findByRole('status');
+      expect(status.textContent).toContain(RECEIPT_SENT);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(screen.getByRole('status').textContent).toContain(RECEIPT_SENT);
+      // A new press clears the old message while it is on its way.
+      hub.on('POST', RECEIPT, sent);
+      fireEvent.click(button);
+      expect(screen.queryByRole('status')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a failure as an alert that stays', async () => {
+    const words = 'No receipt printer is set up for this terminal.';
+    hub.on('POST', RECEIPT, envelope(409, 'RECEIPT_NO_PRINTER', words)).install();
+    fireEvent.click(renderSheet());
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(words);
+    expect(alert.textContent).toContain('No receipt printed');
   });
 });

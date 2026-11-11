@@ -50,7 +50,10 @@ export function LoginScreen({ notice, onSignedIn }: LoginScreenProps) {
     setBusy(true);
     setError(null);
     try {
-      onSignedIn(await loginWithPin(pin, employeeId));
+      const session = await loginWithPin(pin, employeeId);
+      // Error toasts stay until dealt with; a good sign-in deals with the failed one.
+      toast.dismiss('pos-login-error');
+      onSignedIn(session);
     } catch (cause) {
       const message = describeError(cause);
       setError(message);

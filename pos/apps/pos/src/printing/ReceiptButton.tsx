@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, useToast } from '@cassidys/ui';
+import { Button } from '@cassidys/ui';
 import { ApiError, describeError, idempotencyKey } from '../api';
 import { printReceipt } from '../api/printing';
 
@@ -29,8 +29,11 @@ const answered = (error: unknown): error is ApiError =>
  * What happens at the printer afterwards is the print manager's to show.
  */
 export function ReceiptButton({ orderId, size = 'lg', disabled = false }: ReceiptButtonProps) {
-  const toast = useToast();
   const [busy, setBusy] = useState(false);
+  /** Stays beside the button until the next press or until the sheet closes. */
+  const [result, setResult] = useState<{ ok: boolean; title: string; message?: string } | null>(
+    null,
+  );
   const sending = useRef(false);
   const sent = useRef(false);
   /** A press the hub did not answer: sent again as it was. */
@@ -47,27 +50,30 @@ export function ReceiptButton({ orderId, size = 'lg', disabled = false }: Receip
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
+    setResult(null);
     const attempt = unanswered.current ?? { key: idempotencyKey(), copy: sent.current };
     try {
       const result = await printReceipt(orderId, attempt.copy, attempt.key);
       unanswered.current = null;
       sent.current = true;
-      toast.show({
-        kind: 'success',
-        title: attempt.copy ? 'Receipt copy sent to the printer.' : RECEIPT_SENT,
-        message: result.printerName,
-      });
+      if (mounted.current) {
+        setResult({
+          ok: true,
+          title: attempt.copy ? 'Receipt copy sent to the printer.' : RECEIPT_SENT,
+          message: result.printerName,
+        });
+      }
     } catch (error) {
       if (answered(error)) {
         unanswered.current = null;
-        toast.show({
-          kind: error.code === 'RECEIPT_NO_PRINTER' ? 'warning' : 'error',
-          title: 'No receipt printed',
-          message: describeError(error),
-        });
+        if (mounted.current) {
+          setResult({ ok: false, title: 'No receipt printed', message: describeError(error) });
+        }
       } else {
         unanswered.current = attempt;
-        toast.show({ kind: 'error', title: 'Receipt not confirmed', message: RECEIPT_HUB_AWAY });
+        if (mounted.current) {
+          setResult({ ok: false, title: 'Receipt not confirmed', message: RECEIPT_HUB_AWAY });
+        }
       }
     } finally {
       sending.current = false;
@@ -76,16 +82,27 @@ export function ReceiptButton({ orderId, size = 'lg', disabled = false }: Receip
   };
 
   return (
-    <Button
-      size={size}
-      variant="secondary"
-      loading={busy}
-      disabled={disabled}
-      onClick={() => {
-        void press();
-      }}
-    >
-      Receipt
-    </Button>
+    <span className="pos-receipt-button">
+      <Button
+        size={size}
+        variant="secondary"
+        loading={busy}
+        disabled={disabled}
+        onClick={() => {
+          void press();
+        }}
+      >
+        Receipt
+      </Button>
+      {result !== null && (
+        <span
+          className={`pos-receipt-result ${result.ok ? 'is-ok' : 'is-failed'}`}
+          role={result.ok ? 'status' : 'alert'}
+        >
+          <strong>{result.title}</strong>
+          {result.message !== undefined && <span> {result.message}</span>}
+        </span>
+      )}
+    </span>
   );
 }
