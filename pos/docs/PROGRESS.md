@@ -311,6 +311,11 @@
 
 ## Session log
 
+### 2026-11-10 night (4) — wave 4 started
+- **Owner:** keep going.
+- **Wave 4 (cards in `docs/delegation/cards/`):** w13 Staff tab follow-ups (rename, the last-owner rule under one lock, touch size), w14 M8-T07 customer messages as a module with a fake provider (durable queue, templates, opt-in; the lead wires it into the intake; migration 2026111018), w15 M6-T12d tips by employee on the daily close (read-only), w16 documents caught up with waves 2 and 3 plus an owner walkthrough.
+- **Lead meanwhile:** M8-T08 sold-out items reaching the website.
+
 ### 2026-11-10 night (3) — wave 3 started
 - **Owner:** continue. Asked why a staff and PIN screen is needed: the hub's routes exist (list, add, set PIN, deactivate; STAFF_MANAGE) but no screen calls them, and `hub:setup` only creates the owner.
 - **Wave 3 (cards in `docs/delegation/cards/`):** w9 Staff tab in the back office (go-live need), w10 Settings sections (staffing; where the other settings live), w11 stale runbooks and catering off the screens (the data model keeps the type), w12 a marker and sound on every POS screen when a web or AI order arrives. No seams needed: each worker owns its own files; only w9 edits the admin `App.tsx`.
