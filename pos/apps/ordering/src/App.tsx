@@ -25,6 +25,8 @@ import {
   optionsFor,
   sections,
   setPortion,
+  slotLabel,
+  timeSlots,
   toCartLine,
   toE164,
   toggle,
@@ -137,6 +139,8 @@ function asPending(v: unknown, now: number): Pending | null {
       address: { line1, line2, city, region, postalCode, instructions },
     };
   }
+  // The same for a chosen time: unreadable means the press is dropped, not sent for "now".
+  if (c['scheduledAt'] !== undefined && !isText(c['scheduledAt'])) return null;
   return {
     key: v['key'],
     at: v['at'],
@@ -147,6 +151,7 @@ function asPending(v: unknown, now: number): Pending | null {
       note: c['note'],
       expectedTotalCents: c['expectedTotalCents'] as number,
       ...(delivery === undefined ? {} : { delivery }),
+      ...(isText(c['scheduledAt']) ? { scheduledAt: c['scheduledAt'] } : {}),
     },
   };
 }
@@ -175,6 +180,8 @@ const CLOSED_WORDS: Record<Exclude<StoreInfo['reason'], 'OK'>, string> = {
 export function App() {
   const [store, setStore] = useState<StoreInfo | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
+  // The shop's own time zone: times for a later order are the shop's, wherever the phone is.
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedCart>(
     () => asSavedCart(load(CART_KEY)) ?? { lines: [], couponCodes: [] },
@@ -210,6 +217,7 @@ export function App() {
     getMenu().then(
       (m) => {
         setMenu(m.document);
+        setTimeZone(m.timeZone ?? null);
       },
       () => undefined,
     );
@@ -273,6 +281,7 @@ export function App() {
       {placed !== null ? (
         <StatusView
           placed={placed}
+          timeZone={timeZone}
           phone={phone}
           onNew={() => {
             setPlaced(null);
@@ -285,6 +294,7 @@ export function App() {
           cart={cart}
           open={open}
           delivers={store?.delivery === true}
+          timeZone={timeZone}
           phone={phone}
           onBack={() => {
             setView('menu');
@@ -663,6 +673,7 @@ function CartView({
   cart,
   open,
   delivers,
+  timeZone,
   phone,
   onBack,
   onChange,
@@ -674,6 +685,8 @@ function CartView({
   open: boolean;
   /** The shop takes delivery orders from the website right now. */
   delivers: boolean;
+  /** The shop's time zone; null until known: then only "as soon as possible" is offered. */
+  timeZone: string | null;
   phone: string | null;
   onBack: () => void;
   onChange: (next: SavedCart) => void;
@@ -720,6 +733,28 @@ function CartView({
     address.city !== '' &&
     address.region !== '' &&
     address.postalCode !== '';
+  // Now, or at a time the shop is open today or tomorrow (the shop checks it again).
+  const [minute, setMinute] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setMinute(Date.now());
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  const slots = useMemo(
+    () => (menu === null || timeZone === null ? [] : timeSlots(minute, menu.hours, timeZone)),
+    [menu, timeZone, minute],
+  );
+  const [whenPick, setWhenPick] = useState('');
+  // A time that has slipped out of the list while the page was open is no longer chosen.
+  const scheduledAt =
+    pending !== null
+      ? pending.checkout.scheduledAt
+      : slots.some((slot) => slot.iso === whenPick)
+        ? whenPick
+        : undefined;
   // No price until the area is known: a delivery is never shown at the pickup price.
   const { quote, error } = useQuote(deliver && zoneId === undefined ? null : shown, again, zoneId);
   const [name, setName] = useState(pending?.checkout.name ?? '');
@@ -755,6 +790,7 @@ function CartView({
           note,
           expectedTotalCents: ok.totalCents,
           ...(deliver && zoneId !== undefined ? { delivery: { zoneId, address } } : {}),
+          ...(scheduledAt === undefined ? {} : { scheduledAt }),
         },
       };
       // Kept before it is sent: a reload while it is on its way still knows the press.
@@ -934,6 +970,32 @@ function CartView({
           void submit();
         }}
       >
+        {(slots.length > 0 || scheduledAt !== undefined) && (
+          <label className="shop-field">
+            When do you want it?
+            <select
+              value={scheduledAt ?? ''}
+              disabled={locked}
+              onChange={(e) => {
+                setWhenPick(e.target.value);
+              }}
+            >
+              <option value="">As soon as possible</option>
+              {scheduledAt !== undefined && !slots.some((slot) => slot.iso === scheduledAt) && (
+                <option value={scheduledAt}>
+                  {timeZone === null
+                    ? scheduledAt
+                    : slotLabel(Date.parse(scheduledAt), minute, timeZone)}
+                </option>
+              )}
+              {slots.map((slot) => (
+                <option key={slot.iso} value={slot.iso}>
+                  {slot.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {(delivers || deliver) && zones.length > 0 && (
           <fieldset className="shop-how" disabled={locked}>
             <legend>How do you want it?</legend>
@@ -1161,10 +1223,12 @@ function CartView({
 
 function StatusView({
   placed,
+  timeZone,
   phone,
   onNew,
 }: {
   placed: Placed;
+  timeZone: string | null;
   phone: string | null;
   onNew: () => void;
 }) {
@@ -1206,6 +1270,12 @@ function StatusView({
   }, [placed, done]);
 
   const call = phone !== null ? `Please call ${phone}.` : 'Please call the shop.';
+  // A later order says for when, in the shop's own time.
+  const wanted = status?.scheduledAt ?? null;
+  const forWhen =
+    wanted !== null && timeZone !== null
+      ? ` It is for ${slotLabel(Date.parse(wanted), Date.now(), timeZone)}.`
+      : '';
   return (
     <main className="shop-status" aria-live="polite">
       {gone ? (
@@ -1221,6 +1291,7 @@ function StatusView({
             The shop is making it. Pay {status.fulfillmentType === 'DELIVERY' ? 'the driver ' : ''}
             <strong>{money(status.totalCents)}</strong>
             {status.fulfillmentType === 'DELIVERY' ? '.' : ' when you pick it up.'}
+            {forWhen}
           </p>
         </>
       ) : status.status === 'REFUSED' ? (
@@ -1243,7 +1314,7 @@ function StatusView({
           <p>
             Waiting for the shop to confirm it. Keep this page open; it updates by itself. Total{' '}
             {money(status.totalCents)}, paid{' '}
-            {status.fulfillmentType === 'DELIVERY' ? 'to the driver' : 'at pickup'}.
+            {status.fulfillmentType === 'DELIVERY' ? 'to the driver' : 'at pickup'}.{forWhen}
           </p>
         </>
       )}

@@ -18,7 +18,7 @@ import {
   type StorefrontCart,
 } from '@cassidys/contracts';
 import { systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
-import { price } from '@cassidys/pricing';
+import { price, isStoreOpen, localParts } from '@cassidys/pricing';
 import type { OrderingStore, StoredMenu, StoredOrder } from './store';
 
 /**
@@ -45,6 +45,10 @@ export interface OrderingAppOptions {
   hubSilentAfterMs?: number;
   /** An order the hub has not taken after this long is dead. Default 5 minutes. */
   takeWithinMs?: number;
+  /** An order for later must be at least this far ahead. Default 20 minutes. */
+  scheduleLeadMs?: number;
+  /** ... and at most this far ahead. Default 48 hours (today or tomorrow). */
+  scheduleAheadMs?: number;
   /** New orders one address may place in a minute (default 6), and quotes (default 60). */
   ordersPerMinute?: number;
   quotesPerMinute?: number;
@@ -420,6 +424,30 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       );
     if (body.cart.lines.length === 0)
       throw new OrderingError(422, 'CART_EMPTY', 'There is nothing in this order');
+    // An order for later: a time the shop can keep. Sooner than the lead time is an order
+    // for now; the shop must be open then (no hours on the menu means no such limit).
+    const wanted = body.fulfillment.scheduledAt;
+    if (wanted !== undefined) {
+      const ahead = Date.parse(wanted) - clock.now().getTime();
+      if (ahead < (options.scheduleLeadMs ?? 20 * 60_000))
+        throw new OrderingError(
+          422,
+          'SCHEDULE_TOO_SOON',
+          'That time is too soon. Choose a later time, or as soon as possible.',
+        );
+      if (ahead > (options.scheduleAheadMs ?? 48 * 60 * 60_000))
+        throw new OrderingError(
+          422,
+          'SCHEDULE_TOO_FAR',
+          'Online orders can be placed for today or tomorrow. For a later day, please call the shop.',
+        );
+      if (!isStoreOpen(menu.document.hours, localParts(wanted, menu.timeZone)))
+        throw new OrderingError(
+          422,
+          'SCHEDULE_CLOSED',
+          'The shop is closed at that time. Please choose another time.',
+        );
+    }
     const quote = quoteFor(body.cart, menu, body.fulfillment.type, body.fulfillment.deliveryZoneId);
     if (!quote.ok)
       throw new OrderingError(
@@ -477,6 +505,9 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       orderId: order.id,
       status: order.status,
       fulfillmentType: order.request.fulfillment.type,
+      ...(order.request.fulfillment.scheduledAt === undefined
+        ? {}
+        : { scheduledAt: order.request.fulfillment.scheduledAt }),
       totalCents: accepted?.totalCents ?? order.quotedTotalCents,
       displayNumber: accepted?.displayNumber ?? null,
       refusedReason: order.result?.outcome === 'REFUSED' ? order.result.reason : null,

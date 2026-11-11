@@ -172,7 +172,25 @@ an active delivery area: the hub says so with every heartbeat.
 - **Deadlines** are the same as for a pickup: handed back at 10 minutes if nobody touched
   it, at 20 at the latest.
 
-Not handled yet: the hub filling in the customer and address for staff; ordering ahead.
+Not handled yet: the hub filling in the customer and address for staff.
+
+## Ordering for a later time (M8-T06b)
+
+The cart asks "When do you want it?": as soon as possible, or a quarter hour from half an
+hour from now while the shop is open, today or tomorrow, shown in the shop's own time
+wherever the phone is. With no hours on the menu only the next eight hours are offered.
+
+- The service checks the time again: at least 20 minutes ahead, at most 48 hours, and the
+  shop open then by the menu's hours (`SCHEDULE_TOO_SOON`, `SCHEDULE_TOO_FAR`,
+  `SCHEDULE_CLOSED`). The hub checks once more and hands back an order whose time has passed.
+- The order is priced when it is placed, as an order taken ahead at the counter is.
+- Staff still accept it within the usual ten minutes; the draft carries the time, and the
+  customer's page says what it is for.
+- The chosen time is part of the kept press: locked and sent again unchanged.
+
+Found while building this, and fixed in the engine (`packages/pricing`): with hours that run
+past midnight (Saturday 11:00 to 01:00), the first hour of **that same day** (Saturday 00:30)
+counted as open. The small hours of a day belong to the day before only.
 
 ## Running it on this PC
 

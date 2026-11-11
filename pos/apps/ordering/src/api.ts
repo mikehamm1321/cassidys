@@ -80,7 +80,7 @@ async function call<T>(
 }
 
 export const getStore = (): Promise<StoreInfo> => call('GET', '/v1/store');
-export const getMenu = (): Promise<{ versionId: string; document: Menu }> =>
+export const getMenu = (): Promise<{ versionId: string; timeZone?: string; document: Menu }> =>
   call('GET', '/v1/menu');
 /** Priced for pickup, or for delivery to the area the customer chose. */
 export const getQuote = (cart: Cart, zoneId?: string): Promise<QuoteResult> =>
@@ -109,6 +109,8 @@ export interface Checkout {
   expectedTotalCents: number;
   /** A delivery: the area chosen and where to. Absent: pickup. */
   delivery?: { zoneId: string; address: DeliveryAddress };
+  /** Wanted at this time (ISO); absent: as soon as possible. */
+  scheduledAt?: string;
 }
 /** `key` identifies one press of Place order: sending it again never orders twice. */
 export const placeOrder = (checkout: Checkout, key: string): Promise<OnlineOrderPlaced> => {
@@ -121,6 +123,7 @@ export const placeOrder = (checkout: Checkout, key: string): Promise<OnlineOrder
       fulfillment: {
         type: checkout.delivery === undefined ? 'PICKUP' : 'DELIVERY',
         ...(checkout.delivery === undefined ? {} : { deliveryZoneId: checkout.delivery.zoneId }),
+        ...(checkout.scheduledAt === undefined ? {} : { scheduledAt: checkout.scheduledAt }),
         ...(note === '' ? {} : { note: note.slice(0, 500) }),
       },
       customer: { name: checkout.name.trim(), phone: checkout.phone },

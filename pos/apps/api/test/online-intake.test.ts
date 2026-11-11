@@ -373,6 +373,26 @@ describe('the hub takes online orders (M8-T02)', () => {
     });
   });
 
+  it('an order for later keeps its time; one whose time has passed is handed back saying so (M8-T06b)', async () => {
+    const wanted = '2026-11-11T02:30:00.000Z';
+    const later = webOrder();
+    later.request = {
+      ...later.request,
+      fulfillment: { type: 'PICKUP', scheduledAt: wanted },
+    };
+    waiting = [later];
+    await intake().runOnce();
+    expect(created[0]?.fulfillment.scheduledAt).toBe(wanted);
+    expect(results).toEqual({});
+
+    book = new Map();
+    created = [];
+    createFails = ApiError.unprocessable('SCHEDULE_IN_PAST', 'x');
+    waiting = [{ ...later, status: 'RECEIVED' }];
+    await intake().runOnce();
+    expect(reason()).toBe('The time you chose has passed. Please order again.');
+  });
+
   it('an order the service let expire is never created here', async () => {
     waiting = [webOrder()];
     const realClaim = client.claim.bind(client);

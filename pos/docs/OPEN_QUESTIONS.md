@@ -825,4 +825,6 @@ names them. Basic future orders (order ahead) are not affected.
   at once; a new shift waits for the next publish; the week runs Sunday to Saturday.
 - **Route suggestions (M5-T13):** default now: a late order always goes alone; two stops are
   "the same direction" when they are at most a quarter turn apart seen from the shop.
+- **Card terminals in an outage:** do the Echelon terminals use the shop's internet or their
+  own line? Default now: the runbook says to follow the terminal's instructions or take cash.
 - **Loyalty (M8-T10):** how many points per dollar, and what points buy. Default now: off.

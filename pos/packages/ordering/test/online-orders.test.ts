@@ -222,6 +222,51 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
     });
   });
 
+  it('an order for later: not too soon, not too far, and only when the shop is open then (M8-T06b)', async () => {
+    const at = (ms: number) => new Date(clock.now().getTime() + ms).toISOString();
+    const later = (scheduledAt: string) => pickup({ fulfillment: { type: 'PICKUP', scheduledAt } });
+    const MIN = 60_000;
+    const soon = await place(later(at(19 * MIN)));
+    expect([soon.statusCode, code(soon)]).toEqual([422, 'SCHEDULE_TOO_SOON']);
+    const past = await place(later(at(-5 * MIN)));
+    expect([past.statusCode, code(past)]).toEqual([422, 'SCHEDULE_TOO_SOON']);
+    const far = await place(later(at(48 * 60 * MIN + MIN)));
+    expect([far.statusCode, code(far)]).toEqual([422, 'SCHEDULE_TOO_FAR']);
+    expect(await pending()).toEqual([]);
+
+    // The shop's hours: Tuesday 11:00 to 21:00 only (it is Tuesday 14:00 there now).
+    await app.inject({
+      method: 'PUT',
+      url: '/v1/hub/menu',
+      headers: hub,
+      payload: {
+        versionId: '019a4b2c-0000-7000-8000-00000000aa02',
+        version: 2,
+        publishedAt: '2026-11-10T21:00:00.000Z',
+        storeName: "Cassidy's Pizza",
+        phone: '555-0100',
+        timeZone: 'America/Los_Angeles',
+        document: { ...document, hours: { TUE: [{ open: '11:00', close: '21:00' }] } },
+      },
+    });
+    // 21:30 on Tuesday, and 12:00 on Wednesday: closed both times.
+    for (const closed of ['2026-11-11T05:30:00.000Z', '2026-11-11T20:00:00.000Z']) {
+      const res = await place(later(closed));
+      expect([res.statusCode, code(res)], closed).toEqual([422, 'SCHEDULE_CLOSED']);
+    }
+    // 18:30 on Tuesday: taken, handed to the hub with its time, shown to the customer.
+    const wanted = '2026-11-11T02:30:00.000Z';
+    const order = await placed(later(wanted));
+    expect((await pending())[0]?.request.fulfillment).toEqual({
+      type: 'PICKUP',
+      scheduledAt: wanted,
+    });
+    expect((await view(order.orderId, order.statusToken)).scheduledAt).toBe(wanted);
+    // As soon as possible says so by saying nothing.
+    const now = await placed(pickup(), undefined, '203.0.113.8');
+    expect((await view(now.orderId, now.statusToken)).scheduledAt).toBeUndefined();
+  });
+
   it('the status needs the order`s own secret; nobody else`s works', async () => {
     const mine = await placed();
     const theirs = await placed(pickup({ customer: { name: 'Sam', phone: '+15035550101' } }));

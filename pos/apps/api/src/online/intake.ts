@@ -122,6 +122,7 @@ const REFUSED = {
   DELIVERY: `The shop is not taking delivery orders online right now. ${CALL_US}`,
   PRICE: 'A price changed while you were ordering. Please check the menu and order again.',
   CLOSED: `The shop has closed for the day. ${CALL_US}`,
+  TIME: 'The time you chose has passed. Please order again.',
 } as const;
 
 /** Customer-typed text for a note: one line, no control characters, none of our separators. */
@@ -320,7 +321,14 @@ export class OnlineIntake {
             // A delivery is drafted as one, with nobody attached: the hub will not let it be
             // sent until a person attaches the customer and an address inside a delivery
             // area, so it can never go out as a pickup by mistake.
-            fulfillment: { type: wantsDelivery ? 'DELIVERY' : 'PICKUP', note: webOrderNote(order) },
+            fulfillment: {
+              type: wantsDelivery ? 'DELIVERY' : 'PICKUP',
+              note: webOrderNote(order),
+              // M8-T06b: wanted at a later time; the hub refuses one that has passed.
+              ...(order.request.fulfillment.scheduledAt === undefined
+                ? {}
+                : { scheduledAt: order.request.fulfillment.scheduledAt }),
+            },
             cart: {
               ...order.request.cart,
               lines: withLineIds(order.request.cart.lines, new Set()),
@@ -344,6 +352,9 @@ export class OnlineIntake {
             await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN });
             return;
           }
+        } else if (codeOf(error) === 'SCHEDULE_IN_PAST') {
+          await answer({ outcome: 'REFUSED', reason: REFUSED.TIME });
+          return;
         } else if (status !== undefined && status >= 400 && status < 500) {
           // The hub looked at the order and said no (an item gone): final.
           await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_AVAILABLE });

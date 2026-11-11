@@ -91,8 +91,13 @@ export const OnlineOrderRequestSchema = z
     cart: StorefrontCartSchema,
     fulfillment: z
       .object({
-        // As soon as possible only: ordering ahead comes with M8-T06 (priced at that time).
         type: z.enum(['PICKUP', 'DELIVERY']),
+        /**
+         * M8-T06b: wanted at this time instead of as soon as possible. The service checks it
+         * (not too soon, not too far, the shop open then); the hub checks it again. The
+         * order is priced when it is placed, as an order taken ahead at the counter is.
+         */
+        scheduledAt: z.iso.datetime().optional(),
         deliveryZoneId: MenuIdSchema.optional(),
         note: z.string().trim().max(500).optional(),
       })
@@ -169,6 +174,8 @@ export const OnlineOrderStatusViewSchema = z
     orderId: uuid,
     status: OnlineOrderStatusSchema,
     fulfillmentType: z.enum(['PICKUP', 'DELIVERY']),
+    /** The time the customer asked for; absent or null: as soon as possible. */
+    scheduledAt: z.iso.datetime().nullable().optional(),
     totalCents: cents,
     displayNumber: z.number().int().positive().nullable(),
     refusedReason: z.string().nullable(),

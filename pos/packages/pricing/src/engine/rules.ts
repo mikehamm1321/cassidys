@@ -54,7 +54,14 @@ export function activePriceOverrides(
 export function isStoreOpen(hours: MenuDocument['hours'], local: LocalParts): boolean {
   if (Object.keys(hours).length === 0) return true;
   const today = hours[local.day] ?? [];
-  if (today.some((r) => inTimeWindow(local.time, r.open, r.close))) return true;
+  // A range that runs past midnight covers today only from its opening on: the small hours
+  // of today belong to yesterday's range (below), not to tonight's.
+  if (
+    today.some((r) =>
+      r.close < r.open ? local.time >= r.open : inTimeWindow(local.time, r.open, r.close),
+    )
+  )
+    return true;
   const spill = hours[previousDay(local.day)] ?? [];
   return spill.some((r) => r.close < r.open && local.time < r.close);
 }

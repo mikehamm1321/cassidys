@@ -41,7 +41,10 @@ export function storeStatus(
   if (isStoreOpen(hours, local)) {
     const today = hours[local.day] ?? [];
     let current =
-      today.find((r) => inTimeWindow(local.time, r.open, r.close)) ??
+      // As in isStoreOpen: a range past midnight covers its own day from opening on only.
+      today.find((r) =>
+        r.close < r.open ? local.time >= r.open : inTimeWindow(local.time, r.open, r.close),
+      ) ??
       (hours[previousDay(local.day)] ?? []).find((r) => r.close < r.open && local.time < r.close);
     // Back-to-back ranges (11:00–14:00, 14:00–21:00) are one stretch of open hours.
     // Each range at most once: ranges that chain all the way round the clock must end.

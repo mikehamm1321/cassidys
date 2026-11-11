@@ -160,6 +160,11 @@ describe('store hours (M2-T10)', () => {
       price(CartSchema.parse({ lines: [] }), open, ctxAt('2026-11-08T00:30:00-08:00')).ok,
     ).toBe(true); // Sunday 00:30 via Saturday's range
     expect(price(CartSchema.parse({ lines: [] }), open, SUN_SMALL_HOURS).ok).toBe(false); // 01:30 is past 01:00
+    // Saturday 00:30 is NOT open: tonight's range starts at 11:00, and Friday has no hours.
+    // (The small hours of a day belong to the day before, never to that day's own range.)
+    expect(
+      price(CartSchema.parse({ lines: [] }), open, ctxAt('2026-11-07T00:30:00-08:00')).ok,
+    ).toBe(false);
   });
 
   it('a menu without hours never closes, and closed-store errors come with line errors', () => {

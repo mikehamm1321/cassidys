@@ -95,7 +95,10 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
           key: headers.get('idempotency-key'),
         });
         if (input === '/v1/store') return Promise.resolve(json(store));
-        if (input === '/v1/menu') return Promise.resolve(json({ versionId: 'v', document: menu }));
+        if (input === '/v1/menu')
+          return Promise.resolve(
+            json({ versionId: 'v', timeZone: 'America/Los_Angeles', document: menu }),
+          );
         if (input === '/v1/quote') {
           if (quoteFails !== null)
             return Promise.resolve(
@@ -583,6 +586,52 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Pizza' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
+  });
+
+  it('an order for a later time carries that time; as soon as possible carries none (M8-T06b)', async () => {
+    render(<App />);
+    await addCombo();
+    await checkout();
+    const when = await screen.findByLabelText<HTMLSelectElement>('When do you want it?');
+    expect(when.value).toBe('');
+    expect(when.options[0]?.textContent).toBe('As soon as possible');
+    // No hours on this menu: quarter hours for the next eight hours, in the shop's time.
+    expect(when.options.length).toBeGreaterThan(20);
+    expect(when.options[1]?.textContent).toMatch(
+      /^(Today|Tomorrow) \d{1,2}:(00|15|30|45) (AM|PM)$/,
+    );
+    const wanted = when.options[3]?.value ?? '';
+    expect(Date.parse(wanted)).toBeGreaterThan(Date.now() + 29 * 60_000);
+    fireEvent.change(when, { target: { value: wanted } });
+    status = { ...status, scheduledAt: wanted };
+    fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
+    await screen.findByRole('heading', { name: 'Order #41 accepted' });
+    expect(orderCalls()[0]?.body).toMatchObject({
+      fulfillment: { type: 'PICKUP', scheduledAt: wanted },
+    });
+    expect(screen.getByText(/It is for (Today|Tomorrow) \d/)).toBeTruthy();
+  });
+
+  it('a chosen time is part of the press: locked and sent again unchanged after a lost reply', async () => {
+    orderAnswers = [lost];
+    const before = render(<App />);
+    await addCombo();
+    await checkout();
+    const when = await screen.findByLabelText<HTMLSelectElement>('When do you want it?');
+    const wanted = when.options[2]?.value ?? '';
+    fireEvent.change(when, { target: { value: wanted } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Place order · / }));
+    await screen.findByRole('button', { name: 'Send again' });
+    before.unmount();
+    render(<App />);
+    const again = await screen.findByRole('button', { name: 'Send again' });
+    const kept = await screen.findByLabelText<HTMLSelectElement>('When do you want it?');
+    expect(kept.value).toBe(wanted);
+    expect(kept.disabled).toBe(true);
+    fireEvent.click(again);
+    await screen.findByRole('heading', { name: 'Order #41 accepted' });
+    expect(orderCalls()[1]?.body).toEqual(orderCalls()[0]?.body);
+    expect(orderCalls()[1]?.body).toMatchObject({ fulfillment: { scheduledAt: wanted } });
   });
 
   it('tells the customer plainly when the shop refused or never answered', async () => {

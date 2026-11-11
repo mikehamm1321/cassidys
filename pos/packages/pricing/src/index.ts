@@ -9,6 +9,7 @@ export { buildAiMenu, type PublishedMenuMeta } from './ai-menu';
 export { clarifyForAgent, type Clarification } from './clarify';
 export { storeMessage, storeStatus, type StoreStatus } from './store-status';
 export { isStoreOpen } from './engine/rules';
+export { localParts, type LocalParts } from './engine/time';
 export {
   lookupSpokenName,
   type SpokenNameLookup,

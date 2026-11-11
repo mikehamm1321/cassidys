@@ -10,14 +10,19 @@ import {
   missing,
   money,
   optionsFor,
+  openAt,
   sections,
   setPortion,
+  shopLocal,
+  slotLabel,
+  timeSlots,
   toCartLine,
   toE164,
   toggle,
   variantOf,
   withVariant,
   type Group,
+  type Menu,
   type MenuItem,
 } from '../src/menuView';
 import { MENU } from './fixtures';
@@ -174,6 +179,58 @@ describe('the storefront menu (M8-T03b)', () => {
     };
     // Strawberries are for the large only; the first size is the personal.
     expect(initialSelection(menu, combo).picks['toppings']).toEqual([]);
+  });
+
+  describe('times for a later order (M8-T06b)', () => {
+    const LA = 'America/Los_Angeles';
+    // Tuesday 2026-11-10, 2:07 PM in Los Angeles.
+    const NOW = Date.parse('2026-11-10T22:07:00Z');
+    const HOURS = {
+      TUE: [{ open: '11:00', close: '21:00' }],
+      WED: [{ open: '11:00', close: '01:00' }],
+    } as Menu['hours'];
+
+    it('reads a moment as the shop`s clock shows it, and knows when the shop is open', () => {
+      expect(shopLocal(NOW, LA)).toEqual({ day: 'TUE', time: '14:07', date: '2026-11-10' });
+      expect(openAt({}, { day: 'MON', time: '03:00' })).toBe(true);
+      expect(openAt(HOURS, { day: 'TUE', time: '11:00' })).toBe(true);
+      expect(openAt(HOURS, { day: 'TUE', time: '21:00' })).toBe(false);
+      expect(openAt(HOURS, { day: 'MON', time: '12:00' })).toBe(false);
+      // Wednesday runs past midnight: Thursday 00:30 is still open, 01:00 is not.
+      expect(openAt(HOURS, { day: 'THU', time: '00:30' })).toBe(true);
+      expect(openAt(HOURS, { day: 'THU', time: '01:00' })).toBe(false);
+    });
+
+    it('offers quarter hours from half an hour from now while the shop is open, today and tomorrow', () => {
+      const slots = timeSlots(NOW, HOURS, LA);
+      // 2:07 PM + 30 min = 2:37 PM, so the first quarter hour is 2:45 PM.
+      expect(slots[0]).toEqual({ iso: '2026-11-10T22:45:00.000Z', label: 'Today 2:45 PM' });
+      // The last one today is 8:45 PM (the shop closes at 9), then tomorrow from 11:00 AM.
+      const today = slots.filter((slot) => slot.label.startsWith('Today'));
+      expect(today.at(-1)?.label).toBe('Today 8:45 PM');
+      expect(today).toHaveLength(25);
+      expect(slots[25]).toEqual({ iso: '2026-11-11T19:00:00.000Z', label: 'Tomorrow 11:00 AM' });
+      // Nothing past tomorrow, and nothing later than 36 hours from now.
+      expect(slots.every((slot) => /^(Today|Tomorrow) /.test(slot.label))).toBe(true);
+      expect(Date.parse(slots.at(-1)?.iso ?? '')).toBeLessThanOrEqual(NOW + 36 * 3_600_000);
+    });
+
+    it('with no hours on the menu only the next eight hours are offered', () => {
+      const slots = timeSlots(NOW, {}, LA);
+      expect(slots[0]?.label).toBe('Today 2:45 PM');
+      expect(slots.at(-1)?.label).toBe('Today 10:00 PM');
+    });
+
+    it('a shop closed for the rest of today and tomorrow offers nothing', () => {
+      const closed = { MON: [{ open: '11:00', close: '21:00' }] } as Menu['hours'];
+      expect(timeSlots(NOW, closed, LA)).toEqual([]);
+    });
+
+    it('names a time in the shop`s day, wherever the phone is', () => {
+      expect(slotLabel(Date.parse('2026-11-11T08:15:00Z'), NOW, LA)).toBe('Tomorrow 12:15 AM');
+      expect(slotLabel(Date.parse('2026-11-10T20:00:00Z'), NOW, LA)).toBe('Today 12:00 PM');
+      expect(slotLabel(Date.parse('2026-11-13T02:30:00Z'), NOW, LA)).toBe('Thursday 6:30 PM');
+    });
   });
 
   it('reads a US phone number however it is typed, and nothing else', () => {

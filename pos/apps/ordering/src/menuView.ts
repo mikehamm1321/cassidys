@@ -250,3 +250,114 @@ export function toE164(input: string): string | null {
   const ten = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
   return ten.length === 10 && /^[2-9]/.test(ten) ? `+1${ten}` : null;
 }
+
+// ---- Ordering for later (M8-T06b) ---------------------------------------------------------
+
+type Day = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
+const DAYS: Record<string, Day> = {
+  Mon: 'MON',
+  Tue: 'TUE',
+  Wed: 'WED',
+  Thu: 'THU',
+  Fri: 'FRI',
+  Sat: 'SAT',
+  Sun: 'SUN',
+};
+const BEFORE: Record<Day, Day> = {
+  MON: 'SUN',
+  TUE: 'MON',
+  WED: 'TUE',
+  THU: 'WED',
+  FRI: 'THU',
+  SAT: 'FRI',
+  SUN: 'SAT',
+};
+
+/** A moment as the shop's clock shows it: weekday, HH:MM (24-hour) and YYYY-MM-DD. */
+export function shopLocal(
+  atMs: number,
+  timeZone: string,
+): { day: Day; time: string; date: string } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(atMs));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return {
+    day: DAYS[get('weekday')] ?? 'MON',
+    time: `${get('hour')}:${get('minute')}`,
+    date: `${get('year')}-${get('month')}-${get('day')}`,
+  };
+}
+
+/**
+ * Whether the shop is open at a local time, by the hours on its menu: the same rule the
+ * shop's own engine uses (a range that closes before it opens runs past midnight). No hours
+ * on the menu means no limit. This only decides what to offer; the shop checks every order.
+ */
+export function openAt(hours: Menu['hours'], local: { day: Day; time: string }): boolean {
+  if (Object.keys(hours).length === 0) return true;
+  // A range past midnight covers its own day from opening on; the small hours of a day
+  // belong to the day before (the last line).
+  const within = (time: string, open: string, close: string) =>
+    close > open ? time >= open && time < close : time >= open;
+  if ((hours[local.day] ?? []).some((r) => within(local.time, r.open, r.close))) return true;
+  return (hours[BEFORE[local.day]] ?? []).some((r) => r.close < r.open && local.time < r.close);
+}
+
+export interface TimeSlot {
+  /** The moment, as the service wants it. */
+  iso: string;
+  /** "Today 6:30 PM", "Tomorrow 11:00 AM", in the shop's own time. */
+  label: string;
+}
+
+const QUARTER_MS = 15 * 60_000;
+
+/**
+ * The times a customer may pick for a later order: every quarter hour from half an hour
+ * from now, while the shop is open, through tomorrow. With no hours on the menu only the
+ * next eight hours are offered (nobody knows when the shop closes).
+ */
+export function timeSlots(nowMs: number, hours: Menu['hours'], timeZone: string): TimeSlot[] {
+  const today = shopLocal(nowMs, timeZone).date;
+  const noHours = Object.keys(hours).length === 0;
+  const first = Math.ceil((nowMs + 30 * 60_000) / QUARTER_MS) * QUARTER_MS;
+  const last = nowMs + (noHours ? 8 : 36) * 60 * 60_000;
+  const slots: TimeSlot[] = [];
+  let tomorrow: string | null = null;
+  for (let at = first; at <= last && slots.length < 120; at += QUARTER_MS) {
+    const local = shopLocal(at, timeZone);
+    if (local.date !== today) {
+      tomorrow ??= local.date;
+      // Today and tomorrow only: a later day is a phone call.
+      if (local.date !== tomorrow) break;
+    }
+    if (!openAt(hours, local)) continue;
+    slots.push({ iso: new Date(at).toISOString(), label: slotLabel(at, nowMs, timeZone) });
+  }
+  return slots;
+}
+
+/** "Today 6:30 PM" or "Tomorrow 11:00 AM" (a weekday name further out), in the shop's time. */
+export function slotLabel(atMs: number, nowMs: number, timeZone: string): string {
+  const local = shopLocal(atMs, timeZone);
+  const today = shopLocal(nowMs, timeZone).date;
+  const next = shopLocal(nowMs + 24 * 60 * 60_000, timeZone).date;
+  const [hour = '0', minute = '00'] = local.time.split(':');
+  const h = Number(hour);
+  const clock = `${String(h % 12 === 0 ? 12 : h % 12)}:${minute} ${h < 12 ? 'AM' : 'PM'}`;
+  const day =
+    local.date === today
+      ? 'Today'
+      : local.date === next
+        ? 'Tomorrow'
+        : new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'long' }).format(new Date(atMs));
+  return `${day} ${clock}`;
+}
