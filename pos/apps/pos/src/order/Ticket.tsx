@@ -6,6 +6,7 @@ import { isConfirmed } from '../sync/localOrder';
 import { money } from './menuView';
 import type { TicketLineView } from './ticketView';
 import { OrderActions } from './OrderActions';
+import './ticket-lines.css';
 
 export interface TicketProps {
   order: LocalOrder;
@@ -241,7 +242,7 @@ export function Ticket({
                   <span className="pos-ticket-qty">{line.quantity} ×</span>
                   <span className="pos-ticket-name">
                     {line.name}
-                    <Mods text={line.modifiers} />
+                    <LineDetail line={line} />
                   </span>
                   <span className="pos-ticket-cents">
                     {line.priced === undefined ? (
@@ -362,7 +363,7 @@ function DraftRow({
       <span className="pos-ticket-qty">{draft.quantity} ×</span>
       <span className="pos-ticket-name">
         {draft.name}
-        <Mods text={draft.modifiers} />
+        <LineDetail line={draft} />
       </span>
       <span className="pos-ticket-cents">
         {draft.priced === undefined ? (
@@ -372,6 +373,36 @@ function DraftRow({
         )}
       </span>
     </li>
+  );
+}
+
+/** A pizza shows its recipe and changes; any other line keeps the kitchen words. */
+function LineDetail({ line }: { line: TicketLineView }) {
+  const blocks = line.detail;
+  if (
+    blocks === undefined ||
+    blocks.every((b) => b.ingredients.length === 0 && b.changes.length === 0)
+  )
+    return <Mods text={line.modifiers} />;
+  return (
+    <small className="pos-ticket-detail">
+      {blocks.map((b, i) => (
+        <span key={`${String(i)}:${b.heading ?? ''}`} className="pos-ticket-block">
+          {b.heading !== undefined && (
+            <strong className="pos-ticket-block-head">{b.heading}</strong>
+          )}
+          {b.ingredients.length > 0 && (
+            <span className="pos-ticket-recipe">{b.ingredients.join(', ')}</span>
+          )}
+          {b.changes.map((c, j) => (
+            <span key={`${String(j)}:${c.text}`} className="pos-ticket-change">
+              {c.sign === '' ? c.text : `${c.sign} ${c.text}`}
+              {c.cents !== undefined && ` ${money(c.cents)}`}
+            </span>
+          ))}
+        </span>
+      ))}
+    </small>
   );
 }
 

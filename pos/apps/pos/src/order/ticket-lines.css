@@ -1,0 +1,28 @@
+/* A pizza's recipe and changes under its ticket line (Q-67 item 2). Colours come from the
+   POS look; the draft line keeps its yellow through the inherited text colour. */
+.pos-ticket-detail {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.pos-ticket-block {
+  display: block;
+  padding-left: var(--ui-space-sm);
+}
+.pos-ticket-block + .pos-ticket-block {
+  margin-top: var(--ui-space-xs);
+}
+.pos-ticket-block-head {
+  display: block;
+  font-weight: 700;
+}
+.pos-ticket-recipe {
+  display: block;
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+}
+.pos-ticket-change {
+  display: block;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

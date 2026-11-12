@@ -12,6 +12,23 @@ export interface TicketLineView {
   modifiers: string;
   /** The hub's pricing of this line; undefined while a change to it is still queued. */
   priced: PricedLine | undefined;
+  /** A pizza's recipe and changes, block by block; absent for every other line. */
+  detail?: TicketBlock[] | undefined;
+}
+
+/** One change under a pizza: a minus, a plus, or plain words ("Light sauce"). */
+export interface TicketChange {
+  sign: '-' | '+' | '';
+  text: string;
+  /** Exactly what the hub sent for it; absent when the hub sent nothing or zero. */
+  cents?: number;
+}
+
+/** The whole pizza, or one half of it: its ingredients and its changes. */
+export interface TicketBlock {
+  heading?: string;
+  ingredients: string[];
+  changes: TicketChange[];
 }
 
 const PORTION_LABEL: Readonly<Record<string, string>> = {
@@ -56,6 +73,159 @@ function modifierText(view: MenuView, modifiers: readonly CartModifier[]): strin
         `${actionWord(m.action)}${view.modifier(m.modifierId)?.name ?? m.modifierId}${portionSuffix(m.portion)}`,
     )
     .join(', ');
+}
+
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "Left half", "Right half", "First third"... */
+function partHeading(portion: string, style: string): string {
+  const word = PORTION_LABEL[portion] ?? portion.toLowerCase();
+  return style === 'HALVES' ? `${capital(word)} half` : capital(word);
+}
+
+interface RawChange {
+  action: string;
+  modifierId: string;
+  replacesModifierId?: string | undefined;
+  portion: string;
+  /** Present only when it comes from the hub's components. */
+  cents?: number | undefined;
+}
+
+/** The changes of a line: the hub's components when priced, else what the cashier picked. */
+function rawChanges(line: CartLine, priced: PricedLine | undefined): RawChange[] {
+  const picked: RawChange[] = [
+    ...line.modifiers.map((m) => ({ ...m })),
+    ...(line.sections?.parts.flatMap((p) =>
+      p.modifiers.map((m) => ({ ...m, portion: p.portion })),
+    ) ?? []),
+  ];
+  if (priced === undefined) return picked;
+  const out: RawChange[] = [];
+  for (const c of priced.components) {
+    if (c.modifierId === undefined || c.action === undefined) continue;
+    if (c.kind !== 'MODIFIER' && c.kind !== 'SUBSTITUTION' && c.kind !== 'INCLUDED') continue;
+    // A group default at no charge is not a change the cashier made.
+    if (c.kind === 'INCLUDED' && c.cents === 0) continue;
+    const portion = c.portion ?? 'WHOLE';
+    const replaces =
+      c.action === 'SUBSTITUTE'
+        ? picked.find(
+            (m) =>
+              m.modifierId === c.modifierId && m.action === 'SUBSTITUTE' && m.portion === portion,
+          )?.replacesModifierId
+        : undefined;
+    out.push({
+      action: c.action,
+      modifierId: c.modifierId,
+      portion,
+      cents: c.cents,
+      ...(replaces === undefined ? {} : { replacesModifierId: replaces }),
+    });
+  }
+  return out;
+}
+
+/**
+ * A pizza's recipe and each change under it (the owner's home test, Q-67 item 2). The recipe is
+ * the menu's; every amount is one the hub sent (components[].cents), never worked out here.
+ * Returns undefined for anything that is not a pizza.
+ */
+export function ticketDetail(
+  view: MenuView,
+  line: CartLine,
+  priced: PricedLine | undefined,
+): TicketBlock[] | undefined {
+  const item = view.item(line.itemId);
+  if (line.sections === undefined && item?.kind !== 'PIZZA') return undefined;
+  const nameOf = (id: string): string => view.modifier(id)?.name ?? id;
+  const changes = rawChanges(line, priced);
+
+  /**
+   * One block. `mine` picks the changes listed in it; `leaves` picks the removals that also
+   * take an ingredient off its recipe (a whole-pizza removal leaves both halves' recipes).
+   */
+  const build = (
+    heading: string | undefined,
+    recipeItemId: string | undefined,
+    mine: (portion: string) => boolean,
+    leaves: (portion: string) => boolean,
+    suffixPortions: boolean,
+  ): TicketBlock => {
+    const gone = new Set<string>();
+    for (const c of changes.filter((x) => leaves(x.portion))) {
+      if (c.action === 'REMOVE') gone.add(c.modifierId);
+      if (c.action === 'SUBSTITUTE' && c.replacesModifierId !== undefined)
+        gone.add(c.replacesModifierId);
+    }
+    const rows: TicketChange[] = [];
+    for (const c of changes.filter((x) => mine(x.portion))) {
+      const where = suffixPortions && c.portion !== 'WHOLE' ? portionSuffix(c.portion) : '';
+      const price = c.cents !== undefined && c.cents !== 0 ? { cents: c.cents } : {};
+      const name = `${nameOf(c.modifierId)}${where}`;
+      switch (c.action) {
+        case 'REMOVE':
+          rows.push({ sign: '-', text: name, ...price });
+          break;
+        case 'SUBSTITUTE':
+          if (c.replacesModifierId !== undefined)
+            rows.push({ sign: '-', text: `${nameOf(c.replacesModifierId)}${where}` });
+          rows.push({ sign: '+', text: name, ...price });
+          break;
+        case 'EXTRA':
+          rows.push({ sign: '+', text: `Extra ${name}`, ...price });
+          break;
+        case 'DOUBLE':
+          rows.push({ sign: '+', text: `Double ${name}`, ...price });
+          break;
+        case 'LIGHT':
+          rows.push({ sign: '', text: `Light ${name}`, ...price });
+          break;
+        case 'ON_SIDE':
+          rows.push({ sign: '', text: `Side of ${name}`, ...price });
+          break;
+        default:
+          rows.push({ sign: '+', text: name, ...price });
+      }
+    }
+    const recipe = recipeItemId === undefined ? undefined : view.item(recipeItemId)?.recipe;
+    return {
+      ...(heading === undefined ? {} : { heading }),
+      ingredients: (recipe?.includedModifierIds ?? []).filter((id) => !gone.has(id)).map(nameOf),
+      changes: rows,
+    };
+  };
+
+  const sections = line.sections;
+  if (sections === undefined) {
+    // Half of a whole pizza keeps the ingredient on the other half: only a whole removal leaves.
+    return [
+      build(
+        undefined,
+        line.itemId,
+        () => true,
+        (p) => p === 'WHOLE',
+        true,
+      ),
+    ];
+  }
+  const parts = sections.parts.map((p) =>
+    build(
+      `${partHeading(p.portion, sections.style)}: ${view.item(p.itemId)?.name ?? p.itemId}`,
+      p.itemId,
+      (portion) => portion === p.portion,
+      (portion) => portion === p.portion || portion === 'WHOLE',
+      false,
+    ),
+  );
+  const whole = build(
+    'Whole pizza',
+    undefined,
+    (portion) => portion === 'WHOLE',
+    () => false,
+    false,
+  );
+  return whole.changes.length > 0 ? [...parts, whole] : parts;
 }
 
 /** A line named from the menu, for the moments the hub has not priced it yet. */
@@ -140,9 +310,15 @@ export function ticketLines(order: LocalOrder, view: MenuView): TicketLineView[]
         name: priced.kitchen.name,
         modifiers: kitchenText(priced),
         priced,
+        detail: ticketDetail(view, line, priced),
       };
     }
-    return { lineId, ...fromMenu(view, line), priced: undefined };
+    return {
+      lineId,
+      ...fromMenu(view, line),
+      priced: undefined,
+      detail: ticketDetail(view, line, undefined),
+    };
   });
 }
 
@@ -164,6 +340,12 @@ export function draftLineView(
       name: priced.kitchen.name,
       modifiers: kitchenText(priced),
       priced,
+      detail: ticketDetail(view, line, priced),
     };
-  return { lineId, ...fromMenu(view, line), priced: undefined };
+  return {
+    lineId,
+    ...fromMenu(view, line),
+    priced: undefined,
+    detail: ticketDetail(view, line, undefined),
+  };
 }
