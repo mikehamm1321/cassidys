@@ -40,7 +40,10 @@ import {
 } from '@cassidys/database';
 import {
   CART_EVENT_TYPES,
+  DEFAULT_ORDER_RULES,
   OrderEventError,
+  customerRequirement,
+  type OrderRules,
   SENT_STATUSES,
   applyOrderEvents,
   businessDate,
@@ -73,6 +76,11 @@ export interface OrderServiceDeps {
   /** Q-15: reset display numbers daily, or count on forever. */
   numbering: 'DAILY' | 'CONTINUOUS';
   promisePolicy: PromisePolicy;
+  /**
+   * The shop's order rules (Q-67 `orderRules.requireCustomer`). Absent: the defaults, which
+   * require a customer with a phone on staff pickup and dine-in orders.
+   */
+  orderRules?: () => Promise<OrderRules>;
 }
 
 /** Sentinel business date for continuous numbering: one counter row forever. */
@@ -175,7 +183,14 @@ export class OrderService {
     const now = clock.now();
     const id = request.id ?? idGen.next();
     const events: OrderEventBody[] = [drafted];
-    const matched = opts.customer ? await this.resolveCustomer(opts.customer) : null;
+    // Staff may name the customer in the create itself (Q-67): the same permission and the
+    // same hub-side resolution as attaching one later. Integrations pass theirs in `opts`.
+    let selection = opts.customer;
+    if (selection === undefined && 'employee' in by && request.customer) {
+      this.need(by, 'CUSTOMER_VIEW', undefined);
+      selection = request.customer;
+    }
+    const matched = selection ? await this.resolveCustomer(selection) : null;
     if (matched) {
       const assigned: OrderEventBody = { type: 'CustomerAssigned', customer: matched };
       events.push(assigned);
@@ -335,6 +350,47 @@ export class OrderService {
       ...(approval === undefined ? {} : { approval }),
       ...keyOf(ctx),
     });
+  }
+
+  /**
+   * Q-67: a pickup or dine-in order typed in at the shop needs a customer the shop can call.
+   * Website and phone-assistant orders bring their own contact and are never asked.
+   */
+  private async refuseWithoutCustomer(
+    channel: OrderSnapshot['channel'],
+    state: OrderState,
+  ): Promise<void> {
+    const rules = (await this.deps.orderRules?.()) ?? DEFAULT_ORDER_RULES;
+    const order = { channel, type: state.fulfillment.type, customer: state.customer };
+    let refusal = customerRequirement(order, rules);
+    if (refusal === 'ORDER_CUSTOMER_PHONE_REQUIRED' && state.customer) {
+      // A file with several numbers and none marked main attaches without one: its numbers count.
+      let profile: Customer | undefined;
+      try {
+        profile = await this.deps.customers?.get(this.deps.locationId, state.customer.customerId);
+      } catch {
+        throw new ApiError(
+          503,
+          'CUSTOMERS_UNAVAILABLE',
+          'Customer records are temporarily unavailable',
+          { retryable: true },
+        );
+      }
+      refusal = customerRequirement(
+        { ...order, fileHasPhone: (profile?.details.phones.length ?? 0) > 0 },
+        rules,
+      );
+    }
+    if (refusal === 'ORDER_CUSTOMER_REQUIRED')
+      throw ApiError.unprocessable(
+        refusal,
+        'Add the customer before sending: pickup and dine-in orders need a name and phone number',
+      );
+    if (refusal === 'ORDER_CUSTOMER_PHONE_REQUIRED')
+      throw ApiError.unprocessable(
+        refusal,
+        "Add a phone number to the customer's file before sending this order",
+      );
   }
 
   private async resolveCustomer(selection: CustomerSelection): Promise<OrderCustomer | null> {
@@ -686,6 +742,8 @@ export class OrderService {
         'SCHEDULE_IN_PAST',
         'The scheduled time has already passed: choose a later time, or send it now without one',
       );
+    // After the refusals above, which say what to fix in the order itself (Q-67).
+    if (submitting) await this.refuseWithoutCustomer(current.channel, state);
     if (submitting || retiming) {
       const promise = estimatePromise({
         now,

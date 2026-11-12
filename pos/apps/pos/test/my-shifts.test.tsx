@@ -178,7 +178,7 @@ describe('My shifts in the POS shell', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
       return Promise.resolve();
     });
-    await screen.findByRole('heading', { name: 'Start a new order' });
+    await screen.findByRole('heading', { name: 'Main menu' });
   }
 
   it('opens from the header beside Sign out and returns where it was opened', async () => {
@@ -189,7 +189,7 @@ describe('My shifts in the POS shell', () => {
     // The header button hides while the screen is open.
     expect(screen.queryByRole('button', { name: 'My shifts' })).toBeNull();
     await press('Escape');
-    await screen.findByRole('heading', { name: 'Start a new order' });
+    await screen.findByRole('heading', { name: 'Main menu' });
 
     // From the open orders board, Back returns to the board.
     fireEvent.click(screen.getByRole('button', { name: /^Orders/ }));
@@ -197,6 +197,6 @@ describe('My shifts in the POS shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'My shifts' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('button', { name: 'My shifts' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Start a new order' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Main menu' })).toBeNull();
   });
 });

@@ -279,6 +279,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           }),
           menuSource,
           customers: new CustomerStore(deps.db, clock, idGen),
+          // Q-67: on unless the shop's settings say `orderRules.requireCustomer: false`.
+          orderRules: async () => {
+            const row = await deps.db
+              ?.selectFrom('locations')
+              .select('settings')
+              .where('id', '=', app.locationId)
+              .executeTakeFirst();
+            const rules: unknown = row?.settings['orderRules'];
+            const off =
+              typeof rules === 'object' &&
+              rules !== null &&
+              (rules as { requireCustomer?: unknown }).requireCustomer === false;
+            return { requireCustomer: !off };
+          },
           locateDelivery: (address) => {
             if (!deps.db) throw new Error('Delivery cache requires the hub database');
             return new GeocodingService({

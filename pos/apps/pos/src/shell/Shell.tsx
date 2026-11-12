@@ -20,7 +20,8 @@ import {
 } from '../api';
 import { LoginScreen } from '../login/LoginScreen';
 import { PairingScreen } from '../login/PairingScreen';
-import { OrderTypeScreen } from '../orderType/OrderTypeScreen';
+import { HomeScreen } from '../home/HomeScreen';
+import { menuView } from '../order/menuView';
 import { PizzaBuilder, type PizzaPreview } from '../builder';
 import { OrderEntryScreen } from '../order/OrderEntryScreen';
 import { OrdersBoard } from '../board/OrdersBoard';
@@ -86,6 +87,15 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
   const [location, setLocation] = useState<HubLocation | undefined>(undefined);
   const [menu, setMenu] = useState<MenuDocument | undefined>(undefined);
   const [menuError, setMenuError] = useState<string | undefined>(undefined);
+  /** The one Pizza group of the SP-1 order screen, where "Take an order" opens. */
+  const pizzaGroupId = useMemo(() => {
+    if (menu === undefined) return undefined;
+    const view = menuView(menu, { onePizzaGroup: true });
+    return view.categories.find((c) => {
+      const items = view.itemsIn(c.id);
+      return items.length > 0 && items.every((item) => item.kind === 'PIZZA');
+    })?.id;
+  }, [menu]);
   const { state: hub, internet, probes } = useHubStatus();
   // ADR-0009: with the internet down, cards cannot be authorized: cash only.
   const cardsOffline = internet === 'down' && location?.cardPayments === true;
@@ -159,9 +169,15 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
   // The order on screen is saved on the device, so a reload or a lock loses nothing.
   // Leaving it returns to where it was opened from: the order-type screen, or the board
   // on the tab it was opened from (the AI orders tab while working through AI calls).
-  const returnRef = useRef<ReturnScreen>({ kind: 'orderType' });
-  /** The menu group a new order was started from (start screen tiles), opened first. */
+  const returnRef = useRef<ReturnScreen>({ kind: 'home' });
+  /** The menu group a new order opens on: Pizza for "Take an order" (Q-67). */
   const startCategoryRef = useRef<string | undefined>(undefined);
+  /**
+   * Drafts started with "Take an order" whose type the cashier has not chosen yet (Q-67):
+   * Send asks it. Kept for this session only; a draft reopened after a reload is treated
+   * as chosen, and Send still asks for whatever its type needs.
+   */
+  const typeUnchosen = useRef(new Set<string>());
   const showOrder = useCallback(
     (order: LocalOrder, from?: ReturnScreen) => {
       if (from !== undefined) returnRef.current = from;
@@ -173,7 +189,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
   );
   const leaveOrder = useCallback(() => {
     setScreen(returnRef.current);
-    returnRef.current = { kind: 'orderType' };
+    returnRef.current = { kind: 'home' };
     startCategoryRef.current = undefined;
     void storeRef.current?.saveOpenOrder(undefined);
   }, []);
@@ -187,7 +203,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
       return;
     }
     const open = await storeRef.current?.loadOpenOrder();
-    setScreen(open === undefined ? { kind: 'orderType' } : { kind: 'order', order: open });
+    setScreen(open === undefined ? { kind: 'home' } : { kind: 'order', order: open });
   }, []);
 
   // The pizza builder (M3-T08) opens beside the ticket (SP-1 flow, POS_LAYOUT.md) and
@@ -445,10 +461,10 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
 
   // My shifts opens from the header beside Sign out (the signed-in person's own things) on
   // every screen but an open order, and Back returns to the screen it was opened from.
-  const shiftsBackRef = useRef<Screen>({ kind: 'orderType' });
+  const shiftsBackRef = useRef<Screen>({ kind: 'home' });
   const canOpenMyShifts =
     session !== null &&
-    ['orderType', 'board', 'drivers', 'dispatch', 'printing', 'cards'].includes(screen.kind);
+    ['home', 'board', 'drivers', 'dispatch', 'printing', 'cards'].includes(screen.kind);
   const closeMyShifts = useCallback(() => {
     setScreen(shiftsBackRef.current);
   }, []);
@@ -464,12 +480,12 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
       if (event.key !== 'F9') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
       const current = screenRef.current;
-      if (current.kind === 'orderType') {
+      if (current.kind === 'home') {
         event.preventDefault();
         setScreen({ kind: 'board' });
       } else if (current.kind === 'board') {
         event.preventDefault();
-        setScreen({ kind: 'orderType' });
+        setScreen({ kind: 'home' });
       }
     };
     window.addEventListener('keydown', onKey);
@@ -597,7 +613,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
         />
       );
       break;
-    case 'orderType':
+    case 'home':
       body =
         client === undefined ? (
           starting
@@ -640,17 +656,30 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
               />
             )}
             <ArrivalSoundSwitch />
-            <OrderTypeScreen
+            <HomeScreen
               client={client}
-              menu={menu}
-              onePizzaGroup
-              onCreated={(order, categoryId) => {
-                startCategoryRef.current = categoryId;
-                showOrder(order, { kind: 'orderType' });
+              permissions={session?.permissions ?? []}
+              onStarted={(order, typeChosen) => {
+                // "Take an order" opens on the pizzas with no type asked (Q-67).
+                startCategoryRef.current = typeChosen ? undefined : pizzaGroupId;
+                if (!typeChosen) typeUnchosen.current.add(order.id);
+                showOrder(order, { kind: 'home' });
               }}
               onOpenBoard={() => {
                 setScreen({ kind: 'board' });
               }}
+              aiWaiting={aiWaiting}
+              onOpenAiOrders={() => {
+                setScreen({ kind: 'board', filter: 'AI' });
+              }}
+              onOpenMyShifts={
+                canOpenMyShifts
+                  ? () => {
+                      shiftsBackRef.current = screen;
+                      setScreen({ kind: 'myShifts' });
+                    }
+                  : undefined
+              }
               register={
                 registerDrawer.ready ? (
                   <NoSaleButton onUnavailable={registerDrawer.refresh} />
@@ -699,7 +728,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
             deviceId={session.deviceId}
             locationId={location.id}
             onBack={() => {
-              setScreen({ kind: 'orderType' });
+              setScreen({ kind: 'home' });
             }}
           />
         ) : (
@@ -725,7 +754,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
             onBack={
               session.permissions.includes('ORDER_CREATE')
                 ? () => {
-                    setScreen({ kind: 'orderType' });
+                    setScreen({ kind: 'home' });
                   }
                 : undefined
             }
@@ -742,7 +771,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
         <PrintManager
           employeeId={session.employee.id}
           onBack={() => {
-            setScreen({ kind: 'orderType' });
+            setScreen({ kind: 'home' });
           }}
         />
       ) : (
@@ -753,7 +782,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
       body = session ? (
         <CardAttention
           onBack={() => {
-            setScreen({ kind: 'orderType' });
+            setScreen({ kind: 'home' });
           }}
         />
       ) : (
@@ -778,7 +807,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
             showOrder(order, { kind: 'board', filter });
           }}
           onBack={() => {
-            setScreen({ kind: 'orderType' });
+            setScreen({ kind: 'home' });
           }}
         />
       );
@@ -804,6 +833,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
       }
       body = (
         <OrderEntryScreen
+          key={screen.order.id}
           order={screen.order}
           menu={menu}
           client={client}
@@ -848,6 +878,10 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
             leaveOrder();
             void refreshQueue();
           }}
+          askOrderType={typeUnchosen.current.has(screen.order.id)}
+          onOrderTypeChosen={() => {
+            typeUnchosen.current.delete(screen.order.id);
+          }}
         />
       );
       break;
@@ -885,7 +919,8 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
             Orders
           </Button>
         )}
-        {canOpenMyShifts && (
+        {/* On the main menu, My shifts is one of its tiles. */}
+        {canOpenMyShifts && screen.kind !== 'home' && (
           <Button
             variant="ghost"
             onClick={() => {

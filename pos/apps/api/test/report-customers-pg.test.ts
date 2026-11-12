@@ -40,7 +40,9 @@ describe.skipIf(!base)('customers report API (wave 10)', () => {
 
   async function order(customer?: { customerId: string; customerVersion: number }) {
     const res = await post('/v1/orders', {
-      channel: 'PHONE',
+      // Q-67: a staff phone order is sent only with a customer; the order with no customer
+      // file is a marketplace one, which brings its own contact.
+      channel: customer === undefined ? 'MARKETPLACE' : 'PHONE',
       fulfillment: { type: 'PICKUP' },
       cart: { lines: [sticks], couponCodes: [] },
     });

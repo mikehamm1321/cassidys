@@ -11,6 +11,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
@@ -70,6 +71,7 @@ describe.skipIf(!base)('a scheduled time that has passed (R-05)', () => {
   it('lets an accepted order change only its type after its time has passed', async () => {
     const created = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, location, staff),
       fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-09T19:00:00.000Z' }, // 11:00 AM
       cart: {
         lines: [{ itemId: 'breadsticks', variantId: 'regular', quantity: 1, modifiers: [] }],
@@ -114,6 +116,7 @@ describe.skipIf(!base)('a scheduled time that has passed (R-05)', () => {
     staff = await refreshLogins(app, staff);
     const created = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, location, staff),
       fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-09T21:00:00.000Z' }, // 1:00 PM
       cart: {
         lines: [{ itemId: 'breadsticks', variantId: 'regular', quantity: 1, modifiers: [] }],

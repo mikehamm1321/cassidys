@@ -16,6 +16,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
@@ -53,6 +54,7 @@ describe.skipIf(!base)('service report route (wave 10)', () => {
     const start = clock.now().getTime();
     const created = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, location, staff),
       fulfillment: { type: 'PICKUP' },
       cart: { lines: [sticks], couponCodes: [] },
     });

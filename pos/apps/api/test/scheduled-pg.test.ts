@@ -22,6 +22,7 @@ import {
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { scheduledFireHandler } from '../src/orders/scheduled';
+import { defaultCustomer } from './helpers/customer';
 import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 const base = testDatabaseBaseUrl();
@@ -49,6 +50,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
   async function scheduled(minutes = 60) {
     const response = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, loc, staff),
       fulfillment: {
         type: 'PICKUP',
         scheduledAt: new Date(clock.now().getTime() + minutes * 60000).toISOString(),
@@ -175,6 +177,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
       const make = async () => {
         const draft = await post('/v1/orders', {
           channel: 'COUNTER',
+          customer: await defaultCustomer(db, loc, staff),
           fulfillment: { type: 'PICKUP' },
           cart: {
             lines: [
@@ -543,6 +546,7 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
     clock.advanceMinutes(1);
     const immediate = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, loc, staff),
       fulfillment: { type: 'PICKUP' },
       cart: future.cart,
     });

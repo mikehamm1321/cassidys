@@ -8,6 +8,7 @@ import { RealtimeClient } from '@cassidys/realtime';
 import { ensureTestDatabase, placeholderMenuInput, testDatabaseBaseUrl } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 
 const baseUrl = testDatabaseBaseUrl();
@@ -267,6 +268,7 @@ describe.skipIf(baseUrl === undefined)('realtime over an authenticated socket (M
     sentAt.push(Date.now());
     const created = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, locationId, staff),
       fulfillment: { type: 'PICKUP' },
       cart: {
         lines: [

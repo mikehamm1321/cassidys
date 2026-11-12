@@ -10,6 +10,12 @@ export interface DeliverySheetProps {
   onCustomer: () => void;
   onRecheck: () => void;
   onPickup: () => void;
+  /**
+   * The Finish order step (Q-67): go on to the send the cashier pressed. Offered once the hub
+   * has the customer's address and could price the delivery.
+   */
+  onContinue?: (() => void) | undefined;
+  continueLabel?: string | undefined;
 }
 
 /** Displays only the hub's saved evidence and amounts. Mutations use the parent order client. */
@@ -20,6 +26,8 @@ export function DeliverySheet({
   onCustomer,
   onRecheck,
   onPickup,
+  onContinue,
+  continueLabel = 'Continue',
 }: DeliverySheetProps) {
   const confirmed = isConfirmed(order);
   const snapshot = confirmed ? order.snapshot : undefined;
@@ -46,6 +54,15 @@ export function DeliverySheet({
             <Button variant="secondary" disabled={busy} onClick={onPickup}>
               Change to pickup
             </Button>
+            {onContinue && (
+              <Button
+                variant="primary"
+                disabled={busy || address === undefined || quote?.ok !== true}
+                onClick={onContinue}
+              >
+                {continueLabel}
+              </Button>
+            )}
           </>
         ) : undefined
       }

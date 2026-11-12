@@ -44,6 +44,11 @@ export interface TicketProps {
   notice?: ReactNode;
   /** The SP-1 order screen puts the order's buttons in the action corner instead. */
   actionsInCorner?: boolean | undefined;
+  /**
+   * False while the cashier has not said pickup, delivery or dine-in yet (it is asked when
+   * the order is finished, Q-67): the head says so instead of showing a type nobody chose.
+   */
+  typeChosen?: boolean | undefined;
 }
 
 const TYPE_LABEL: Readonly<Record<OrderSnapshot['fulfillment']['type'], string>> = {
@@ -99,6 +104,7 @@ export function Ticket({
   onDiscard,
   onCancelOrder,
   actionsInCorner = false,
+  typeChosen = true,
   notice,
 }: TicketProps) {
   const { fulfillment } = order;
@@ -113,10 +119,13 @@ export function Ticket({
           <Button variant="ghost" onClick={onDelivery} aria-label="Delivery details">
             Delivery details
           </Button>
-        ) : (
+        ) : typeChosen || sent ? (
           <strong>{TYPE_LABEL[fulfillment.type]}</strong>
+        ) : (
+          <strong>New order</strong>
         )}
-        {fulfillment.type === 'PICKUP' &&
+        {(typeChosen || sent) &&
+          fulfillment.type === 'PICKUP' &&
           fulfillment.scheduledAt === undefined &&
           onChangeToDelivery && (
             <Button

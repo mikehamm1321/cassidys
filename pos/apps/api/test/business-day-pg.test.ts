@@ -15,6 +15,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 
 const base = testDatabaseBaseUrl();
@@ -81,6 +82,7 @@ describe.skipIf(!base)('daily close API', () => {
   const order = async (scheduledAt?: string) => {
     const response = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, location, staff),
       fulfillment: { type: 'PICKUP', ...(scheduledAt ? { scheduledAt } : {}) },
       cart: {
         lines: [{ itemId: 'breadsticks', variantId: 'regular', quantity: 1, modifiers: [] }],

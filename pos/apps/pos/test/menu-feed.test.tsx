@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { MinimalWebSocket } from '@cassidys/realtime';
 import { cassidysMenu } from '@cassidys/testing';
 import { ToastProvider } from '@cassidys/ui';
@@ -157,8 +157,14 @@ async function openOrder(): Promise<{ changed: () => void; opened: string[]; clo
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     return Promise.resolve();
   });
-  fireEvent.click(await screen.findByRole('button', { name: 'Start a pickup order: Sandwiches' }));
+  // Q-67: an order starts from the main menu on the pizzas; the sandwiches are one tab away.
+  fireEvent.click(await screen.findByRole('button', { name: 'Take an order' }));
   await screen.findByRole('button', { name: /Send to kitchen/ });
+  fireEvent.click(
+    within(screen.getByRole('navigation', { name: 'Categories' })).getByRole('button', {
+      name: /Sandwiches/,
+    }),
+  );
   await waitFor(() => {
     expect(state.opened).toEqual(['loc_hub']);
   });

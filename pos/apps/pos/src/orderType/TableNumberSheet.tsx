@@ -6,10 +6,21 @@ export interface TableNumberSheetProps {
   busy: boolean;
   onClose: () => void;
   onSubmit: (tableNumber: string) => void;
+  /** The Enter key's words (the main menu starts an order; the Finish order step goes on). */
+  enterLabel?: string | undefined;
+  /** The table number is optional here: dine-in without one. */
+  onSkip?: (() => void) | undefined;
 }
 
-/** Dine-in asks which table before the draft is created. */
-export function TableNumberSheet({ open, busy, onClose, onSubmit }: TableNumberSheetProps) {
+/** Dine-in asks which table: before the draft on the main menu, or at Finish order. */
+export function TableNumberSheet({
+  open,
+  busy,
+  onClose,
+  onSubmit,
+  enterLabel = 'Start dine-in order',
+  onSkip,
+}: TableNumberSheetProps) {
   const [table, setTable] = useState('');
   const submit = () => {
     if (table !== '' && !busy) onSubmit(table);
@@ -24,7 +35,7 @@ export function TableNumberSheet({ open, busy, onClose, onSubmit }: TableNumberS
         disabled={busy}
         onChange={setTable}
         onEnter={submit}
-        enterLabel="Start dine-in order"
+        enterLabel={enterLabel}
       />
       <div className="pos-actions">
         <Button
@@ -34,6 +45,11 @@ export function TableNumberSheet({ open, busy, onClose, onSubmit }: TableNumberS
         >
           Cancel
         </Button>
+        {onSkip && (
+          <Button disabled={busy} onClick={onSkip}>
+            No table number
+          </Button>
+        )}
       </div>
     </Sheet>
   );

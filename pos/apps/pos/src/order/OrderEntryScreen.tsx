@@ -2,6 +2,7 @@ import { pictureFor } from '../icons/FoodPictures';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   CartLine,
+  Fulfillment,
   MenuDocument,
   MenuItem,
   OrderEditEvent,
@@ -38,6 +39,11 @@ import { menuView, priceRange } from './menuView';
 import { newLineId } from './lineId';
 import { draftLineView, ticketLines } from './ticketView';
 import type { PizzaPreview } from '../builder';
+import { ScheduleSheet } from '../orderType/ScheduleSheet';
+import { TableNumberSheet } from '../orderType/TableNumberSheet';
+import type { OrderTypeChoice } from '../orderType/TypeChoices';
+import { FinishOrderSheet } from './finish/FinishOrderSheet';
+import { CUSTOMER_REFUSALS, nextFinishStep, type FinishStep } from './finish/finishStep';
 
 /** Hook for the pizza builder (M3-T08): build or edit a pizza line; undefined = cancelled. */
 export type BuildPizza = (
@@ -98,6 +104,22 @@ export interface OrderEntryScreenProps {
   onDone: () => void;
   /** The order was discarded (draft) or cancelled with a reason (sent). */
   onDiscarded: () => void;
+  /**
+   * Q-67: started with "Take an order": the draft is pickup in its data, but the type is not
+   * chosen yet, so Send asks it in the Finish order step.
+   */
+  askOrderType?: boolean | undefined;
+  /** The cashier chose the order type (at Finish order, or by changing it on the ticket). */
+  onOrderTypeChosen?: (() => void) | undefined;
+}
+
+/** The Finish order step in progress: what was pressed, and how far it has gone. */
+interface FinishState {
+  andPay: boolean;
+  /** `next`: work out the next step on the next render, once the order on screen is current. */
+  step: FinishStep | 'next';
+  deliveryReviewed: boolean;
+  customerAsked: boolean;
 }
 
 type SheetState =
@@ -224,8 +246,18 @@ export function OrderEntryScreen({
   onSent,
   onDone,
   onDiscarded,
+  askOrderType = false,
+  onOrderTypeChosen,
 }: OrderEntryScreenProps) {
   const toast = useToast();
+  const [typeChosen, setTypeChosen] = useState(!askOrderType);
+  const [finish, setFinish] = useState<FinishState | null>(null);
+  /** The customer sheet in the Finish order step attached someone (it closes itself after). */
+  const finishSelected = useRef(false);
+  const chooseType = () => {
+    setTypeChosen(true);
+    onOrderTypeChosen?.();
+  };
   // With the hub's own card reader on, "Pay by card" keeps that flow; otherwise the pay
   // buttons record Cash or Credit (the shop's setup, ADR-0014).
   const recordsPayments = canRecordPayment && !canPayByCard;
@@ -540,6 +572,20 @@ export function OrderEntryScreen({
       }
       onSent(result.order, result.queued);
     } catch (error) {
+      // The hub wants a customer with a phone (Q-67): ask for one, then send as pressed.
+      if (
+        error instanceof ApiError &&
+        CUSTOMER_REFUSALS.has(error.code) &&
+        customerAccess !== undefined &&
+        mounted.current
+      ) {
+        toast.show({ kind: 'warning', title: 'Add the customer', message: describeError(error) });
+        setSendingWithCard(false);
+        setBusy(false);
+        finishSelected.current = false;
+        setFinish({ andPay, step: 'customer', deliveryReviewed: false, customerAsked: false });
+        return;
+      }
       toast.show({
         kind: 'error',
         title: 'Could not send the order',
@@ -549,6 +595,85 @@ export function OrderEntryScreen({
       setBusy(false);
     }
   };
+
+  const canSend = !busy && !sent && lines.length > 0 && order.snapshot?.quote.ok !== false;
+  /**
+   * Send to kitchen / Send & pay (Q-67): first the Finish order step asks what is missing
+   * (the type, then the customer or the delivery details); then the pressed send goes on.
+   */
+  const requestSend = (andPay = false) => {
+    if (!canSend || finish !== null) return;
+    setFinish({ andPay, step: 'next', deliveryReviewed: false, customerAsked: false });
+  };
+  // Worked out after each render, so the step sees the order the hub just answered with.
+  useEffect(() => {
+    if (finish?.step !== 'next' || busy) return;
+    if (sent) {
+      setFinish(null);
+      return;
+    }
+    const step = nextFinishStep(order, { typeChosen, ...finish });
+    // Without customer access the sheets cannot open: the hub decides, and says why.
+    if (step === 'go' || ((step === 'customer' || step === 'delivery') && !customerAccess)) {
+      setFinish(null);
+      void send(finish.andPay);
+      return;
+    }
+    if (step === 'customer') finishSelected.current = false;
+    setFinish({ ...finish, step });
+  });
+  const finishGoesOn = () => {
+    setFinish((current) => (current === null ? null : { ...current, step: 'next' }));
+  };
+  const finishStops = () => {
+    setFinish(null);
+  };
+  /** Set the type as chosen at Finish order; the rest of the fulfillment (the note) stays. */
+  const setType = async (next: Pick<Fulfillment, 'type' | 'tableNumber' | 'scheduledAt'>) => {
+    const {
+      deliveryZoneId: _zone,
+      tableNumber: _table,
+      scheduledAt: _at,
+      ...rest
+    } = order.fulfillment;
+    const fulfillment: Fulfillment = { ...rest, ...next };
+    const same =
+      order.fulfillment.type === fulfillment.type &&
+      order.fulfillment.tableNumber === fulfillment.tableNumber &&
+      order.fulfillment.scheduledAt === fulfillment.scheduledAt &&
+      order.fulfillment.deliveryZoneId === undefined;
+    const accepted =
+      same || (await apply([{ type: 'FulfillmentSet', fulfillment }], 'set the order type'));
+    if (!accepted) {
+      finishStops();
+      return;
+    }
+    chooseType();
+    finishGoesOn();
+  };
+  const chooseAtFinish = (choice: OrderTypeChoice) => {
+    if (busy) return;
+    switch (choice) {
+      case 'pickup':
+        void setType({ type: 'PICKUP' });
+        break;
+      case 'delivery':
+        void setType({ type: 'DELIVERY' });
+        break;
+      case 'dineIn':
+        setFinish((current) => (current === null ? null : { ...current, step: 'table' }));
+        break;
+      case 'future':
+        setFinish((current) => (current === null ? null : { ...current, step: 'schedule' }));
+        break;
+    }
+  };
+  const sendWords =
+    finish?.andPay === true
+      ? recordsPayments
+        ? 'Send & pay'
+        : 'Send & pay by card'
+      : 'Send to kitchen';
 
   /** Discard a draft, or cancel a sent order with a reason (a manager approves past DRAFT, Q-07). */
   const cancel = async (reason: string, overrideId?: string) => {
@@ -685,7 +810,7 @@ export function OrderEntryScreen({
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        void send();
+        requestSend();
         return;
       }
       if (event.key === 'Escape') {
@@ -827,6 +952,7 @@ export function OrderEntryScreen({
       )}
       <Ticket
         order={order}
+        typeChosen={typeChosen}
         notice={
           order.snapshot?.channel === 'AI_PHONE' || order.snapshot?.channel === 'WEB' ? (
             <>
@@ -873,14 +999,14 @@ export function OrderEntryScreen({
             : undefined
         }
         onSend={() => {
-          void send();
+          requestSend();
         }}
         sendingWithCard={busy && sendingWithCard}
         recordsPayments={recordsPayments}
         onSendAndPay={
           (recordsPayments || (canPayByCard && !cardsOffline)) && order.queued === 0
             ? () => {
-                void send(true);
+                requestSend(true);
               }
             : undefined
         }
@@ -905,7 +1031,9 @@ export function OrderEntryScreen({
                   ],
                   'change to delivery',
                 ).then((accepted) => {
-                  if (accepted) setSheet({ kind: 'delivery' });
+                  if (!accepted) return;
+                  chooseType();
+                  setSheet({ kind: 'delivery' });
                 });
               }
             : undefined
@@ -997,13 +1125,13 @@ export function OrderEntryScreen({
             canSend={lines.length > 0 && order.snapshot?.quote.ok !== false}
             sendingWithCard={busy && sendingWithCard}
             onSend={() => {
-              void send();
+              requestSend();
             }}
             recordsPayments={recordsPayments}
             onSendAndPay={
               (recordsPayments || (canPayByCard && !cardsOffline)) && order.queued === 0
                 ? () => {
-                    void send(true);
+                    requestSend(true);
                   }
                 : undefined
             }
@@ -1059,8 +1187,96 @@ export function OrderEntryScreen({
               [{ type: 'FulfillmentSet', fulfillment: { ...fulfillment, type: 'PICKUP' } }],
               'change to pickup',
             ).then((accepted) => {
-              if (accepted) setSheet((current) => (current?.kind === 'delivery' ? null : current));
+              if (!accepted) return;
+              chooseType();
+              setSheet((current) => (current?.kind === 'delivery' ? null : current));
             });
+          }}
+        />
+      )}
+      {finish?.step === 'type' && (
+        <FinishOrderSheet
+          busy={busy}
+          then={sendWords}
+          onChoose={chooseAtFinish}
+          onClose={finishStops}
+        />
+      )}
+      {finish?.step === 'table' && (
+        <TableNumberSheet
+          open
+          busy={busy}
+          enterLabel="Continue"
+          onClose={() => {
+            setFinish((current) => (current === null ? null : { ...current, step: 'type' }));
+          }}
+          onSkip={() => {
+            void setType({ type: 'DINE_IN' });
+          }}
+          onSubmit={(tableNumber) => {
+            void setType({ type: 'DINE_IN', tableNumber });
+          }}
+        />
+      )}
+      {finish?.step === 'schedule' && (
+        <ScheduleSheet
+          open
+          busy={busy}
+          submitLabel="Continue"
+          onClose={() => {
+            setFinish((current) => (current === null ? null : { ...current, step: 'type' }));
+          }}
+          onSubmit={(scheduledAt) => {
+            void setType({ type: 'PICKUP', scheduledAt });
+          }}
+        />
+      )}
+      {finish?.step === 'customer' && customerAccess && (
+        <CustomerSheet
+          {...customerAccess}
+          attached={order.snapshot?.customer}
+          onClose={() => {
+            // The sheet closes itself after a customer is attached: then the send goes on.
+            if (!finishSelected.current) {
+              finishStops();
+              return;
+            }
+            setFinish((current) =>
+              current === null ? null : { ...current, step: 'next', customerAsked: true },
+            );
+          }}
+          onSelect={async (selection) => {
+            const accepted = await apply(
+              [{ type: 'CustomerSelected', selection }],
+              'select a customer',
+            );
+            // Removing the customer here does not finish the order.
+            finishSelected.current = accepted && selection !== null;
+            return accepted;
+          }}
+        />
+      )}
+      {finish?.step === 'delivery' && customerAccess && (
+        <DeliverySheet
+          order={order}
+          busy={busy}
+          continueLabel={sendWords}
+          onContinue={() => {
+            setFinish((current) =>
+              current === null ? null : { ...current, step: 'next', deliveryReviewed: true },
+            );
+          }}
+          onClose={finishStops}
+          onCustomer={() => {
+            finishSelected.current = false;
+            setFinish((current) => (current === null ? null : { ...current, step: 'customer' }));
+          }}
+          onRecheck={() => {
+            const { deliveryZoneId: _zone, ...fulfillment } = order.fulfillment;
+            void apply([{ type: 'FulfillmentSet', fulfillment }], 'check delivery again');
+          }}
+          onPickup={() => {
+            void setType({ type: 'PICKUP' });
           }}
         />
       )}

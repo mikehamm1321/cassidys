@@ -76,7 +76,15 @@ describe.skipIf(!base)('saved-order delivery preview', () => {
       details: {
         name: 'Synthetic delivery customer',
         notes: 'PRIVATE NEVER SEND',
-        phones: [],
+        // Q-67: the pickup drafts here are sent, and a staff pickup needs a phone.
+        phones: [
+          {
+            id: systemIdGen.next(),
+            label: '',
+            number: `+1559555${String(1000 + key).slice(-4)}`,
+            primary: true,
+          },
+        ],
         flags: options.blocked ? ['NO_DELIVERY'] : [],
         addresses: options.noAddress
           ? []

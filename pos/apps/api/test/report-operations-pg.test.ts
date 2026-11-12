@@ -17,6 +17,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
@@ -46,7 +47,12 @@ describe.skipIf(!base)('operations report route (wave 10)', () => {
   async function sent(lines: object[]): Promise<OrderSnapshot> {
     const res = await post(
       '/v1/orders',
-      { channel: 'COUNTER', fulfillment: { type: 'PICKUP' }, cart: { lines, couponCodes: [] } },
+      {
+        channel: 'COUNTER',
+        customer: await defaultCustomer(db, location, staff),
+        fulfillment: { type: 'PICKUP' },
+        cart: { lines, couponCodes: [] },
+      },
       'cashier',
     );
     expect(res.statusCode).toBe(201);

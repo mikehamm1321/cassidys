@@ -8,13 +8,21 @@ export interface ScheduleSheetProps {
   onClose: () => void;
   /** ISO 8601 with the browser's offset. */
   onSubmit: (scheduledAt: string) => void;
+  /** The confirm button's words (the main menu starts an order; Finish order goes on). */
+  submitLabel?: string | undefined;
 }
 
 /**
  * "Future" orders: a plain datetime-local picker for now. A touch-friendly
  * day/time grid with the shop's hours and lead times comes with M5 (Q-14).
  */
-export function ScheduleSheet({ open, busy, onClose, onSubmit }: ScheduleSheetProps) {
+export function ScheduleSheet({
+  open,
+  busy,
+  onClose,
+  onSubmit,
+  submitLabel = 'Start future order',
+}: ScheduleSheetProps) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
 
@@ -44,7 +52,7 @@ export function ScheduleSheet({ open, busy, onClose, onSubmit }: ScheduleSheetPr
             Cancel
           </Button>
           <Button variant="primary" loading={busy} onClick={submit}>
-            Start future order
+            {submitLabel}
           </Button>
         </>
       }

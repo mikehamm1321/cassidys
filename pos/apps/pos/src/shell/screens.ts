@@ -4,15 +4,15 @@ import type { StatusFilter } from '../board/OrdersBoard';
 /**
  * The POS shell is a small state machine, not a router (BLUEPRINT §13.1 #2:
  * one screen for the order; nothing here needs a URL). Screens move forward
- * pairing → login → orderType → order; every 401, the idle timer and Sign out
- * drop back to login; Discard drops back to orderType.
+ * pairing → login → home (the main menu, Q-67) → order; every 401, the idle timer and
+ * Sign out drop back to login; Discard drops back to home.
  */
 export type Screen =
   /** A staff token survived a reload; asking the hub whether it is still alive. */
   | { kind: 'checking' }
   | { kind: 'pairing' }
   | { kind: 'login'; notice?: string }
-  | { kind: 'orderType' }
+  | { kind: 'home' }
   | { kind: 'board'; filter?: StatusFilter }
   | { kind: 'printing' }
   | { kind: 'cards' }
@@ -23,7 +23,7 @@ export type Screen =
   | { kind: 'order'; order: LocalOrder };
 
 /** Where leaving an order goes back to. */
-export type ReturnScreen = Extract<Screen, { kind: 'orderType' } | { kind: 'board' }>;
+export type ReturnScreen = Extract<Screen, { kind: 'home' } | { kind: 'board' }>;
 
 /** Centre slot of the status header. */
 export function screenTitle(screen: Screen): string {
@@ -34,8 +34,8 @@ export function screenTitle(screen: Screen): string {
       return 'Pair this terminal';
     case 'login':
       return 'Sign in';
-    case 'orderType':
-      return 'New order';
+    case 'home':
+      return 'Main menu';
     case 'board':
       return 'Open orders';
     case 'printing':

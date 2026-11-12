@@ -19,6 +19,7 @@ import {
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { scheduledFireHandler } from '../src/orders/scheduled';
+import { defaultCustomer } from './helpers/customer';
 import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
@@ -100,6 +101,7 @@ describe.skipIf(!base)('scheduled orders past midnight use the business day', ()
   const order = async (scheduledAt: string) => {
     const created = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, loc, staff),
       fulfillment: { type: 'PICKUP', scheduledAt },
       cart: {
         lines: [

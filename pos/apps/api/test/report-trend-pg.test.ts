@@ -21,6 +21,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
@@ -59,6 +60,7 @@ describe.skipIf(!base)('trend report (wave 10)', () => {
     const who = opts.at === 'other' ? otherStaff : staff;
     const res = await post(on, who, '/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, opts.at === 'other' ? otherLocation : location, who),
       fulfillment: { type: 'PICKUP' },
       cart: { lines, couponCodes: [] },
     });

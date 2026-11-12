@@ -63,7 +63,7 @@ async function signIn(outbox: OutboxStore = memoryOutbox()): Promise<OutboxStore
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     return Promise.resolve();
   });
-  await screen.findByRole('heading', { name: 'Start a new order' });
+  await screen.findByRole('heading', { name: 'Main menu' });
   return outbox;
 }
 
@@ -92,7 +92,7 @@ it('opens dispatch with F3 only for management with customer access', async () =
   await press('F3');
   await screen.findByRole('heading', { name: 'Dispatch' });
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  await screen.findByRole('heading', { name: 'Start a new order' });
+  await screen.findByRole('heading', { name: 'Main menu' });
 });
 it('opens driver shifts with F4 for authorized staff and returns to order entry', async () => {
   const login = loginResponse();
@@ -104,7 +104,7 @@ it('opens driver shifts with F4 for authorized staff and returns to order entry'
   await press('F4');
   await screen.findByRole('heading', { name: 'Driver shifts' });
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  await screen.findByRole('heading', { name: 'Start a new order' });
+  await screen.findByRole('heading', { name: 'Main menu' });
 });
 it('lands a driver without order-create access directly on the driver roster', async () => {
   const login = loginResponse();
@@ -122,7 +122,7 @@ it('lands a driver without order-create access directly on the driver roster', a
   pressDigits('1234');
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   await screen.findByRole('heading', { name: 'Driver shifts' });
-  expect(screen.queryByRole('heading', { name: 'Start a new order' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Main menu' })).toBeNull();
   expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(0);
 });
 
@@ -238,7 +238,7 @@ it('No sale on the start screen opens the register and starts no order (M6-T11)'
   await textShown('No sale logged');
   expect(hub.callsTo('POST', '/v1/register/no-sale')).toHaveLength(1);
   // It started no order: the start screen is still there.
-  expect(screen.getByRole('heading', { name: 'Start a new order' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Main menu' })).toBeTruthy();
   expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(0);
 });
 
@@ -439,7 +439,7 @@ describe('PIN login', () => {
       fireEvent.keyDown(owner, { key: 'Enter' });
       return Promise.resolve();
     });
-    await screen.findByRole('heading', { name: 'Start a new order' });
+    await screen.findByRole('heading', { name: 'Main menu' });
   });
 
   it('explains a lockout with the retry time', async () => {
@@ -469,7 +469,7 @@ describe('PIN login', () => {
     pressDigits('1234');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    await screen.findByRole('heading', { name: 'Start a new order' });
+    await screen.findByRole('heading', { name: 'Main menu' });
     const header = screen.getByRole('banner');
     expect(within(header).getByText(EMPLOYEE.displayName)).toBeTruthy();
     expect(within(header).getByText("Cassidy's Pizza · Test St")).toBeTruthy();
@@ -495,7 +495,7 @@ describe('PIN login', () => {
     act(() => {
       vi.advanceTimersByTime(45_000);
     });
-    expect(screen.getByRole('heading', { name: 'Start a new order' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Main menu' })).toBeTruthy();
 
     act(() => {
       vi.advanceTimersByTime(20_000);
@@ -534,22 +534,85 @@ describe('order type', () => {
     await press('F7');
     expect(await screen.findByRole('dialog', { name: 'Table number' })).toBeTruthy();
   });
-  it('starts a pickup order from a menu group tile, open on that group (POS_LAYOUT)', async () => {
+  // Q-67 replaced the menu group tiles: the main menu's "Take an order" opens on the pizzas.
+  it('Take an order opens order entry on the pizzas, the type left for Finish order', async () => {
     await signIn();
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Start a pickup order: Sandwiches' }),
-    );
+    const tiles = within(screen.getByRole('group', { name: 'Main menu' }));
+    expect(tiles.getByRole('button', { name: 'Take an order' })).toBeTruthy();
+    expect(tiles.getByRole('button', { name: 'Open orders' })).toBeTruthy();
+    fireEvent.click(tiles.getByRole('button', { name: 'Take an order' }));
     await screen.findByRole('button', { name: /Send to kitchen/ });
+    // The draft still has a type in its data: pickup, exactly as before.
     expect(hub.callsTo('POST', '/v1/orders')[0]?.body).toMatchObject({
+      channel: 'COUNTER',
       fulfillment: { type: 'PICKUP' },
     });
     const groups = within(screen.getByRole('navigation', { name: 'Categories' }));
-    expect(groups.getByRole('button', { name: /Sandwiches/ }).getAttribute('aria-pressed')).toBe(
+    expect(groups.getByRole('button', { name: /^Pizza/ }).getAttribute('aria-pressed')).toBe(
       'true',
     );
-    expect(groups.getByRole('button', { name: /^Pizza/ }).getAttribute('aria-pressed')).toBe(
-      'false',
-    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('asks the type at Send after Take an order, but not after a quick start key', async () => {
+    const withLine = () => {
+      const base = draftSnapshot({ type: 'PICKUP' }, 2);
+      const line = {
+        lineId: 'l1',
+        itemId: 'breadsticks',
+        variantId: 'regular',
+        quantity: 1,
+        modifiers: [],
+      };
+      return { ...base, cart: { ...base.cart, lines: [line] } };
+    };
+    hub
+      .on('POST', `/v1/orders/${ORDER_ID}/revise`, () => ({ status: 200, body: withLine() }))
+      .on('POST', `/v1/orders/${ORDER_ID}/submit`, () => ({
+        status: 200,
+        body: { ...withLine(), revision: 3, fulfillmentStatus: 'ACCEPTED', displayNumber: 4 },
+      }))
+      .on('POST', `/v1/orders/${ORDER_ID}/fulfillment`, () => ({
+        status: 200,
+        body: { ...withLine(), revision: 4, fulfillmentStatus: 'IN_PRODUCTION', displayNumber: 4 },
+      }));
+    const addSticks = async () => {
+      fireEvent.click(
+        within(screen.getByRole('navigation', { name: 'Categories' })).getByRole('button', {
+          name: /^Appetizers/,
+        }),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: /Bread Sticks/ }));
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', { name: /Send to kitchen/ }).hasAttribute('disabled'),
+        ).toBe(false);
+      });
+    };
+    await signIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Take an order' }));
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await addSticks();
+    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    const finish = await screen.findByRole('dialog', { name: 'Finish order' });
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+    // This principal has no customer access: the hub decides, as it does for every order.
+    fireEvent.click(within(finish).getByRole('button', { name: 'Pickup' }));
+    await screen.findByRole('heading', { name: 'Main menu' });
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(1);
+
+    await press('F6');
+    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await addSticks();
+    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    await screen.findByRole('heading', { name: 'Main menu' });
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(2);
+  });
+
+  it('the main menu shows no back office tiles to staff without those permissions', async () => {
+    await signIn();
+    expect(screen.queryByRole('navigation', { name: 'Back office' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Main menu' })).toBeTruthy();
   });
 
   it('F6 creates a PICKUP draft carrying both tokens and an Idempotency-Key', async () => {
@@ -580,7 +643,7 @@ describe('order type', () => {
     );
     fireEvent.keyDown(screen.getByRole('button', { name: 'Review caller' }), { key: 'F6' });
     expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(0);
-    expect(screen.getByRole('heading', { name: 'Start a new order' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Main menu' })).toBeTruthy();
   });
 
   it('Dine-in asks for a table and sends tableNumber', async () => {
@@ -625,7 +688,7 @@ describe('order type', () => {
     await signIn();
     fireEvent.click(screen.getByRole('button', { name: 'Delivery' }));
     await textShown('Choose a delivery zone before pricing');
-    expect(screen.getByRole('heading', { name: 'Start a new order' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Main menu' })).toBeTruthy();
     expect(hub.callsTo('POST', '/v1/orders')[0]?.body).toMatchObject({
       fulfillment: { type: 'DELIVERY' },
     });
@@ -650,7 +713,7 @@ describe('order type', () => {
     await screen.findByText('Bread Sticks');
     expect(screen.getByLabelText('price pending')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
-    await screen.findByRole('heading', { name: 'Start a new order' });
+    await screen.findByRole('heading', { name: 'Main menu' });
     await textShown(/4 changes on this terminal not yet sent/);
     const queued = await outbox.list();
     expect(queued.map((e) => e.kind)).toEqual(['create', 'revise', 'submit', 'fire']);
@@ -784,11 +847,11 @@ describe('open orders board (M3-T14)', () => {
     await screen.findByRole('heading', { name: 'Open orders' });
     expect(await screen.findByRole('button', { name: /Order #21, Pickup, Ready/ })).toBeTruthy();
     await press('F9');
-    await screen.findByRole('heading', { name: 'Start a new order' });
+    await screen.findByRole('heading', { name: 'Main menu' });
     await press('F9');
     await screen.findByRole('heading', { name: 'Open orders' });
     await press('Escape');
-    await screen.findByRole('heading', { name: 'Start a new order' });
+    await screen.findByRole('heading', { name: 'Main menu' });
   });
 
   it('opens a sent order from the board for editing and comes back to the board on Done', async () => {
@@ -1316,7 +1379,7 @@ describe('order placeholder', () => {
     await press('F6');
     await screen.findByRole('button', { name: /Send to kitchen/ });
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-    await screen.findByRole('heading', { name: 'Start a new order' });
+    await screen.findByRole('heading', { name: 'Main menu' });
 
     const cancel = hub.callsTo('POST', `/v1/orders/${ORDER_ID}/cancel`)[0];
     expect(cancel?.body).toEqual({ expectedRevision: 1, reason: 'discarded' });

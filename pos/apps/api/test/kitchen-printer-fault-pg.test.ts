@@ -10,6 +10,7 @@ import type { PaymentOperationTransport } from '@cassidys/payments';
 import { ensureTestDatabase, placeholderMenuInput, testDatabaseBaseUrl } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
@@ -217,6 +218,7 @@ describe.skipIf(!base)('kitchen printer pulled during service, internet down', (
       headers: headers('pf-create'),
       payload: {
         channel: 'COUNTER',
+        customer: await defaultCustomer(db, loc, staff),
         fulfillment: { type: 'PICKUP' },
         cart: {
           lines: [

@@ -18,6 +18,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
@@ -49,6 +50,7 @@ describe.skipIf(!base)('daily sales journal (M9-T10)', () => {
   ): Promise<OrderSnapshot> {
     const res = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, location, staff),
       fulfillment: { type: 'PICKUP' },
       cart: { lines, couponCodes: [] },
     });

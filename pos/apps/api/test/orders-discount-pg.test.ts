@@ -11,6 +11,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { PINS, refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 const baseUrl = testDatabaseBaseUrl();
@@ -44,6 +45,7 @@ describe.skipIf(baseUrl === undefined)(
     const draft = async (): Promise<OrderSnapshot> => {
       const res = await post('/v1/orders', {
         channel: 'COUNTER',
+        customer: await defaultCustomer(db, locationId, staff),
         fulfillment: { type: 'PICKUP' },
         cart: { lines: [line], couponCodes: [] },
       });

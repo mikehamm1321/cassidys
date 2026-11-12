@@ -20,3 +20,9 @@ export {
   type LifecycleOutcome,
   type LifecycleRefusal,
 } from './lifecycle';
+export {
+  DEFAULT_ORDER_RULES,
+  customerRequirement,
+  type CustomerRequirementRefusal,
+  type OrderRules,
+} from './customer-rule';

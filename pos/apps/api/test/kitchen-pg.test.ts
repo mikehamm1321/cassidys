@@ -6,6 +6,7 @@ import { systemClock, systemIdGen } from '@cassidys/domain';
 import { ensureTestDatabase, placeholderMenuInput, testDatabaseBaseUrl } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 const base = testDatabaseBaseUrl();
 if (!base) console.warn('[api] no TEST_DATABASE_URL: KDS tests skipped');
@@ -96,6 +97,7 @@ describe.skipIf(!base)('KDS API with two stations', () => {
   async function fire() {
     const created = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, loc, staff),
       fulfillment: { type: 'PICKUP' },
       cart: {
         lines: [

@@ -456,6 +456,11 @@ export const CreateOrderRequestSchema = z.object({
   /** Pin a menu version (re-keying an order from another system); default: latest published. */
   menuVersionId: z.uuid().optional(),
   isFirstOrder: z.boolean().default(false),
+  /**
+   * Who the order is for, attached in the same write (staff with CUSTOMER_VIEW only). The
+   * hub resolves it exactly like a later `CustomerSelected` revision.
+   */
+  customer: CustomerSelectionSchema.optional(),
 });
 export type CreateOrderRequest = z.infer<typeof CreateOrderRequestSchema>;
 

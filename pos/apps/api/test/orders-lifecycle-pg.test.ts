@@ -12,6 +12,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { PINS, refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 const baseUrl = testDatabaseBaseUrl();
@@ -47,6 +48,10 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
   const draft = async (fulfillment: object = { type: 'PICKUP' }): Promise<OrderSnapshot> => {
     const res = await post('/v1/orders', {
       channel: 'COUNTER',
+      // Q-67: staff pickup and dine-in orders are sent with a customer who has a phone.
+      ...((fulfillment as { type?: string }).type === 'DELIVERY'
+        ? {}
+        : { customer: await defaultCustomer(db, locationId, staff) }),
       fulfillment,
       cart: {
         lines: [
@@ -152,11 +157,13 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
       .where('order_id', '=', s.id)
       .orderBy('seq')
       .execute();
+    // Q-67: the draft names its customer when it is created, in the same first revision.
     expect(events.map((e) => [e.seq, e.type])).toEqual([
       [1, 'OrderDrafted'],
-      [2, 'OrderSubmitted'],
+      [2, 'CustomerAssigned'],
+      [3, 'OrderSubmitted'],
     ]);
-    expect(events[1]).toMatchObject({
+    expect(events[2]).toMatchObject({
       employee_id: staff.cashier.employeeId,
       device_id: staff.deviceId,
     });
@@ -596,6 +603,7 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     const d = await draft();
     const created = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, locationId, staff),
       fulfillment: { type: 'PICKUP' },
       cart: {
         lines: [

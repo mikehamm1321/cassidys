@@ -224,7 +224,7 @@ async function signIn(): Promise<void> {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     return Promise.resolve();
   });
-  await screen.findByRole('heading', { name: 'Start a new order' });
+  await screen.findByRole('heading', { name: 'Main menu' });
 }
 
 /** Moves the clock on to the next poll and lets its answer render. */

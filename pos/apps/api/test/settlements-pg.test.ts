@@ -15,6 +15,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 
 const base = testDatabaseBaseUrl();
@@ -84,6 +85,7 @@ describe.skipIf(!base)('card settlement API (M6-T13)', () => {
   const creditSale = async () => {
     const draft = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, location, staff),
       fulfillment: { type: 'PICKUP' },
       cart: {
         lines: [{ itemId: 'breadsticks', variantId: 'regular', quantity: 1, modifiers: [] }],

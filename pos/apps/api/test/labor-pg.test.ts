@@ -17,6 +17,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { PINS, refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
@@ -90,6 +91,7 @@ describe.skipIf(!base)('pay rates and labor % (M9-T09)', () => {
     // Monday's sales: five Large Combinations, sent.
     const created = await as('manager', 'POST', '/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, location, staff),
       fulfillment: { type: 'PICKUP' },
       cart: {
         lines: [{ itemId: 'pizza_combination', variantId: 'large', quantity: 5, modifiers: [] }],

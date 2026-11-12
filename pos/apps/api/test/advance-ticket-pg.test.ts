@@ -19,6 +19,7 @@ import {
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { scheduledFireHandler } from '../src/orders/scheduled';
+import { defaultCustomer } from './helpers/customer';
 import { refreshLogins, seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
@@ -93,6 +94,7 @@ describe.skipIf(!base)('advance tickets for orders taken ahead (owner request)',
   const order = async (scheduledAt: string | undefined, quantity = 10) => {
     const created = await post('/v1/orders', {
       channel: 'COUNTER',
+      customer: await defaultCustomer(db, loc, staff),
       fulfillment: { type: 'PICKUP', ...(scheduledAt === undefined ? {} : { scheduledAt }) },
       cart: {
         lines: [

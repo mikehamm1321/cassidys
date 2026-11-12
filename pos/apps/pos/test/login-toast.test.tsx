@@ -40,7 +40,7 @@ describe('sign-in failure toast', () => {
 
     wrong = false;
     await tryPin('1234');
-    await screen.findByRole('heading', { name: 'Start a new order' });
+    await screen.findByRole('heading', { name: 'Main menu' });
     expect(screen.queryByText('Sign-in failed')).toBeNull();
   });
 });

@@ -12,6 +12,7 @@ import { systemClock, systemIdGen } from '@cassidys/domain';
 import { ensureTestDatabase, placeholderMenuInput, testDatabaseBaseUrl } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { defaultCustomer } from './helpers/customer';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
@@ -56,6 +57,7 @@ describe.skipIf(!base)('hub restart between saving a change and recording its an
       '/v1/orders',
       {
         channel: 'COUNTER',
+        customer: await defaultCustomer(db, loc, staff),
         fulfillment: { type: 'PICKUP', ...(scheduledAt === undefined ? {} : { scheduledAt }) },
         cart: {
           lines: [
