@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
@@ -7,11 +8,20 @@ import { defineConfig } from 'vitest/config';
  * serve the built app later.
  */
 // M10-T03: built for the hub, which serves this app at /pos/; the dev server stays at /.
+const devCert = process.env['CASSIDYS_DEV_HTTPS_CERT'];
+const devKey = process.env['CASSIDYS_DEV_HTTPS_KEY'];
+
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/pos/' : '/',
   plugins: [react()],
   server: {
     port: 5173,
+    // Home testing from a second computer: a browser only gives a page from another machine
+    // what the POS needs (crypto.randomUUID) over https. Point these at a throwaway
+    // certificate and its key (PEM files kept outside the repo). The shop's hub has its own.
+    ...(devCert !== undefined && devKey !== undefined
+      ? { https: { cert: readFileSync(devCert), key: readFileSync(devKey) } }
+      : {}),
     proxy: {
       // CASSIDYS_HUB_URL: the cashier browser tests point a second POS at their own hub.
       '/v1': {
