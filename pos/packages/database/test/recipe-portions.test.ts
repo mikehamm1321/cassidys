@@ -117,12 +117,15 @@ describe.skipIf(!base)('recipe portions loader', () => {
       'Garlic Bread w/cheese/Bread',
       'Garlic Bread w/cheese/Garlic Spread',
       'Garlic Bread w/cheese/Cheese',
-      // A blank row: the menu offers bacon on this pizza but the file has no amount.
-      'Pesto Chicken/Bacon',
     ]);
     expect(result.rowsLoaded).toBeGreaterThan(150);
     const table = await loadRecipeTable(db, other);
     expect(table.amount('pizza_italian_delight', 'pepperoni', 'xlarge')).toBe(4500);
     expect(table.amount('byo', 'pepperoni', 'xlarge')).toBe(5500);
+    // Owner, 2026-11-11: the Pesto Chicken's forced bacon, same ounces as the Bacon Supreme.
+    expect(table.amount('pizza_pesto_chicken', 'pc_bacon', 'large')).toBe(3250);
+    expect(table.amount('pizza_pesto_chicken', 'bacon', 'large')).toBeUndefined();
+    // Owner, 2026-11-11: the BBQ was reformulated with bacon.
+    expect(table.amount('pizza_bbq', 'bacon', 'large')).toBe(3250);
   });
 });

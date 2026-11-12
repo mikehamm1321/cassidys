@@ -129,8 +129,17 @@ export interface RecipeMenu {
     id: string;
     kind: string;
     recipe?: { includedModifierIds: readonly string[] } | undefined;
+    modifierGroupIds?: readonly string[] | undefined;
   }[];
   modifiers: readonly { id: string; name: string; printLabel?: string | undefined }[];
+  /** Read to tell a forced choice (bacon or no bacon on a Pesto Chicken) from a topping. */
+  modifierGroups?:
+    | readonly {
+        id: string;
+        modifierIds: readonly string[];
+        portionable?: boolean | undefined;
+      }[]
+    | undefined;
 }
 
 export interface RecipeTable {
@@ -269,7 +278,16 @@ export function kitchenAmounts(input: KitchenAmountsInput): KitchenLineAmounts |
 
   for (const scope of scopes) {
     const found = keyFor(scope.itemId);
-    const own = items.get(scope.itemId)?.recipe?.includedModifierIds ?? [];
+    const scopeItem = items.get(scope.itemId);
+    const own = scopeItem?.recipe?.includedModifierIds ?? [];
+    // A recipe row for a forced choice (Pesto Chicken: bacon or no bacon) is not always on the
+    // pizza: it prints with the choice when the cashier picks it, never in the recipe list.
+    const choices = new Set(
+      (menu.modifierGroups ?? [])
+        .filter((g) => g.portionable !== true && scopeItem?.modifierGroupIds?.includes(g.id))
+        .flatMap((g) => g.modifierIds)
+        .filter((id) => !own.includes(id)),
+    );
     // Modifiers that reach this scope: its own, and the whole pizza's.
     const reaching = [...scope.modifiers, ...(wholeScope?.modifiers ?? [])];
     const portionOf = (m: CartModifier): Portion => scope.forced ?? m.portion;
@@ -292,7 +310,7 @@ export function kitchenAmounts(input: KitchenAmountsInput): KitchenLineAmounts |
     if (found !== undefined) {
       for (const row of table.ingredients(found.key, sizeKey)) {
         if (found.base && !BYO_BASE_INGREDIENTS.includes(row.ingredientKey)) continue;
-        if (dropped.has(row.ingredientKey)) continue;
+        if (dropped.has(row.ingredientKey) || choices.has(row.ingredientKey)) continue;
         const parts = droppedParts.get(row.ingredientKey);
         if (parts !== undefined) {
           // Part of the pizza lost it: the rest of a halved pizza keeps it, thirds do not.
@@ -319,7 +337,9 @@ export function kitchenAmounts(input: KitchenAmountsInput): KitchenLineAmounts |
       if (modifier === undefined) continue;
       // A recipe ingredient takes the pizza's own amount; anything else the build-your-own one.
       const specific =
-        own.includes(m.modifierId) && found !== undefined && !found.base
+        (own.includes(m.modifierId) || choices.has(m.modifierId)) &&
+        found !== undefined &&
+        !found.base
           ? table.amount(found.key, m.modifierId, sizeKey)
           : undefined;
       const byo = specific ?? table.amount(BYO_RECIPE_KEY, m.modifierId, sizeKey);

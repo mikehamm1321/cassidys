@@ -51,7 +51,7 @@ export async function loadRecipePortions(
       skip('no menu item with this name');
       continue;
     }
-    const ingredientKey = resolveIngredient(row.ingredient, input.menu);
+    const ingredientKey = resolveIngredient(row.ingredient, input.menu, item.key);
     const dup = `${item.key}|${ingredientKey}`;
     if (seen.has(dup)) {
       skip('this ingredient is listed twice for the pizza');

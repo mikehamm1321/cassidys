@@ -39,6 +39,15 @@ export const RECIPE_INGREDIENT_MODIFIERS: Readonly<Record<string, string>> = {
   'red onion': 'red_onion',
 };
 
+/**
+ * An ingredient that, on one pizza, is a forced choice with its own menu id. Owner,
+ * 2026-11-11: bacon is a forced choice on the Pesto Chicken (same ounces as the Bacon Supreme).
+ */
+export const RECIPE_CHOICE_INGREDIENTS: Readonly<Record<string, Readonly<Record<string, string>>>> =
+  {
+    pizza_pesto_chicken: { bacon: 'pc_bacon' },
+  };
+
 export interface ResolvedItem {
   /** Menu item id, or `byo`. */
   key: string;
@@ -64,8 +73,15 @@ export function resolveRecipeItem(
 }
 
 /** The ingredient key: a menu modifier id where one matches, else the plain name from the file. */
-export function resolveIngredient(name: string, menu: RecipeMenuWithNames): string {
+export function resolveIngredient(
+  name: string,
+  menu: RecipeMenuWithNames,
+  recipeKey?: string,
+): string {
   const lower = name.trim().toLowerCase();
+  const choice =
+    recipeKey === undefined ? undefined : RECIPE_CHOICE_INGREDIENTS[recipeKey]?.[lower];
+  if (choice !== undefined && menu.modifiers.some((m) => m.id === choice)) return choice;
   const mapped = RECIPE_INGREDIENT_MODIFIERS[lower];
   if (mapped !== undefined && menu.modifiers.some((m) => m.id === mapped)) return mapped;
   const exact = menu.modifiers.find((m) => m.name.trim().toLowerCase() === lower);

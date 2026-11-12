@@ -179,3 +179,51 @@ describe('kitchen amounts', () => {
     ).toBeUndefined();
   });
 });
+
+describe('a forced choice in the recipe file (Pesto Chicken: bacon or no bacon)', () => {
+  const choiceMenu: RecipeMenu = {
+    items: [
+      {
+        id: 'pesto',
+        kind: 'PIZZA',
+        recipe: { includedModifierIds: ['chicken'] },
+        modifierGroupIds: ['toppings', 'pc'],
+      },
+    ],
+    modifiers: [
+      { id: 'chicken', name: 'Chicken' },
+      { id: 'bacon', name: 'Bacon' },
+      { id: 'pc_bacon', name: 'Bacon', printLabel: 'BACON' },
+      { id: 'pc_no_bacon', name: 'No bacon', printLabel: 'NO BACON' },
+    ],
+    modifierGroups: [
+      { id: 'toppings', modifierIds: ['chicken', 'bacon'], portionable: true },
+      { id: 'pc', modifierIds: ['pc_bacon', 'pc_no_bacon'] },
+    ],
+  };
+  const choiceTable = buildRecipeTable([
+    row('pesto', 'chicken', 0, 5000),
+    row('pesto', 'pc_bacon', 1, 3250),
+    row('byo', 'bacon', 0, 9999),
+  ]);
+  const input = { menu: choiceMenu, table: choiceTable, sizeKey: 'large' };
+
+  it('prints the amount with the choice, not in the recipe list', () => {
+    const a = kitchenAmounts({
+      ...input,
+      line: { itemId: 'pesto', modifiers: [mod('pc_bacon', 'ADD')] },
+      kitchenModifiers: [{ label: 'BACON', portion: 'WHOLE', action: 'ADD' }],
+    });
+    expect(a?.recipe.map((r) => r.label)).toEqual(['Chicken']);
+    expect(a?.modifiers).toEqual([3250]);
+  });
+  it('prints no bacon amount when No bacon is chosen', () => {
+    const a = kitchenAmounts({
+      ...input,
+      line: { itemId: 'pesto', modifiers: [mod('pc_no_bacon', 'ADD')] },
+      kitchenModifiers: [{ label: 'NO BACON', portion: 'WHOLE', action: 'ADD' }],
+    });
+    expect(a?.recipe.map((r) => r.label)).toEqual(['Chicken']);
+    expect(a?.modifiers).toEqual([null]);
+  });
+});

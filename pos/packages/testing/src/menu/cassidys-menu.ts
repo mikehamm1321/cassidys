@@ -323,8 +323,9 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         sortOrder: 9,
       }),
       pizza('pizza_bbq', 'BBQ', CASSIDYS_SPECIALTY, {
-        description: 'BBQ sauce, chicken, red onions, tomatoes, black beans, cheese',
-        recipe: ['bbq_sauce', 'chicken', 'red_onion', 'tomatoes', 'black_beans'],
+        // Owner, 2026-11-11: reformulated, bacon in place of black beans (his recipe file).
+        description: 'BBQ sauce, chicken, bacon, red onions, tomatoes, cheese',
+        recipe: ['bbq_sauce', 'chicken', 'bacon', 'red_onion', 'tomatoes'],
         sortOrder: 10,
       }),
       pizza('pizza_hawaiian', 'Hawaiian', CASSIDYS_HAWAIIAN, {
