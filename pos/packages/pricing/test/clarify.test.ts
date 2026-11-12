@@ -137,7 +137,13 @@ const CASES: Case[] = [
     path: 'lines.0.modifiers.0.modifierId',
     fix: 'replace',
     lines: [{ itemId: 'salad', variantId: 'regular', modifiers: [{ modifierId: 'pepperoni' }] }],
-    options: ['ranch_dressing', 'thousand_island', 'italian_dressing', 'blue_cheese'],
+    options: [
+      'ranch_dressing',
+      'thousand_island',
+      'italian_dressing',
+      'blue_cheese',
+      'no_dressing',
+    ],
     exact: true,
     ask: /Salad/,
   },
@@ -454,6 +460,7 @@ describe('clarifications for the AI agent (M7-T04)', () => {
       'thousand_island',
       'italian_dressing',
       'blue_cheese',
+      'no_dressing',
     ]);
 
     // Strawberries come on a Large only: a Small pizza never hears them offered.

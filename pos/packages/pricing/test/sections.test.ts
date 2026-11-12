@@ -240,7 +240,17 @@ describe('free ranch (owner rule §5)', () => {
     expect(declined.complimentary[0]).toMatchObject({ quantity: 0, declined: true });
     expect(declined.totalCents).toBe(base.totalCents);
     expect(declined.explanation).toContain('No ranch (declined)');
-    const none = ok(quote([{ lineId: 's', itemId: 'salad', variantId: 'regular' }]));
+    // A salad always names its dressing (Q-67).
+    const none = ok(
+      quote([
+        {
+          lineId: 's',
+          itemId: 'salad',
+          variantId: 'regular',
+          modifiers: [{ modifierId: 'ranch_dressing' }],
+        },
+      ]),
+    );
     expect(none.complimentary).toEqual([]);
   });
 });

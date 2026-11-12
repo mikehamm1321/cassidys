@@ -378,7 +378,10 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
       single('breadsticks', 'appetizers', 'Bread Sticks', 849, { sortOrder: 5 }),
 
       // §6 salads
-      single('salad', 'salads', 'Salad', 979, { modifierGroupIds: ['dressing'], sortOrder: 1 }),
+      single('salad', 'salads', 'Salad', 979, {
+        modifierGroupIds: ['salad_dressing'],
+        sortOrder: 1,
+      }),
 
       // §7 sandwiches, all 9.89
       sandwich(
@@ -499,6 +502,23 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         sortOrder: 4,
       },
       {
+        // Owner, 2026-11-11 (Q-67): a salad always asks which dressing. A forced choice, so
+        // no default, and No dressing is one of the answers. The sandwich's own dressing
+        // group stays optional (it only matters when the side is a salad).
+        id: 'salad_dressing',
+        name: 'Dressing',
+        minSelect: 1,
+        maxSelect: 1,
+        modifierIds: [
+          'ranch_dressing',
+          'thousand_island',
+          'italian_dressing',
+          'blue_cheese',
+          'no_dressing',
+        ],
+        sortOrder: 1,
+      },
+      {
         // Owner, 2026-11-09: a forced choice, so no default: the cashier asks chips or salad.
         id: 'sandwich_side',
         name: 'Side',
@@ -592,6 +612,7 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
       choice('thousand_island', 'Thousand Island'),
       choice('italian_dressing', 'Italian'),
       choice('blue_cheese', 'Blue Cheese'),
+      choice('no_dressing', 'No dressing', { printLabel: 'NO DRESSING' }),
       choice('pc_bacon', 'Bacon', { printLabel: 'BACON' }),
       choice('pc_no_bacon', 'No bacon', { printLabel: 'NO BACON' }),
       choice('side_chips', 'Chips'),
