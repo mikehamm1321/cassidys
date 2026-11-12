@@ -902,14 +902,24 @@ describe.skipIf(!base)('atomic production routing', () => {
   it('prints recipe ounces on the kitchen ticket when recipes are loaded (Q-67)', async () => {
     await db
       .insertInto('recipe_portions')
-      .values({
-        location_id: loc,
-        recipe_key: 'byo',
-        ingredient_key: 'Dough',
-        size_key: 'large',
-        position: 0,
-        milli_ounces: 21000,
-      })
+      .values([
+        {
+          location_id: loc,
+          recipe_key: 'byo',
+          ingredient_key: 'Dough',
+          size_key: 'large',
+          position: 0,
+          milli_ounces: 21000,
+        },
+        {
+          location_id: loc,
+          recipe_key: 'byo',
+          ingredient_key: 'Cheese',
+          size_key: 'large',
+          position: 1,
+          milli_ounces: 6000,
+        },
+      ])
       .execute();
     try {
       const s = await draft();
@@ -936,7 +946,9 @@ describe.skipIf(!base)('atomic production routing', () => {
       });
       const printed = await jobs(fired.id);
       const preview = textPreview(printed[0]!.document as TicketDocument);
-      expect(preview).toMatch(/^ {2}Dough {30,}21 oz$/m);
+      // The tag lists the cheese in the amount column and leaves the dough out (owner's SP-1 tag).
+      expect(preview).toMatch(/^ {4}6\.00 CHEESE$/m);
+      expect(preview).not.toMatch(/Dough/i);
     } finally {
       await db.deleteFrom('recipe_portions').where('location_id', '=', loc).execute();
     }

@@ -23,20 +23,47 @@ Pan crust is a crust choice, not a size, so a pan pizza uses the ounces of its r
 
 `routing.ts` looks the amounts up when it builds the kitchen order and attaches them to each
 pizza line (`amounts`); `kitchenTicket` only formats. With no recipe data the ticket is
-unchanged.
+unchanged. The layout copies the owner's SelbySoft SP-1 tag (2026-11-11).
 
-- A specialty prints its recipe (dough, sauce, cheese and toppings) with the amount at the
-  right, e.g. `Pepperoni            1.5 oz`. A build-your-own pizza prints its base (dough, sauce,
-  cheese).
+- The amount comes first in a fixed column, then the name in capitals. The column is 6
+  characters, right-aligned, then one space: nearest 0.05 oz as two decimals, no leading zero,
+  no "oz" (`6.00`, `.75`, `10.50`). An ingredient with no amount keeps the column blank.
+- Dough and Pizza Sauce rows are left out (`LEFT_OFF_THE_TAG` in `kitchen.ts`: the makers know
+  the base by the size). Cheese and every other row, including a non-standard sauce, print.
+- A specialty prints its recipe under the item line, indented two spaces. A build-your-own
+  pizza prints its base (so, with Dough and Pizza Sauce left out, its cheese).
+- A split pizza prints one group per part: a bold heading (`1st Half:`, `1st Third:`,
+  `1st Quarter:`), the part's pizza name in capitals, its recipe at its share of the whole
+  amount, then that part's own changes. Changes on the whole pizza go in a last `Whole pizza:`
+  group. `KitchenLineAmounts.sections` carries each part's portion and pizza name.
 - An added topping prints the build-your-own amount for the size (or the pizza's own amount if
   it is in the recipe).
-- A half prints its recipe under LEFT or RIGHT at half the whole-pizza amount; thirds and
-  quarters likewise.
 - Extra is 1.5 times, light is half, double is twice (`EXTRA_PERCENT`, `LIGHT_PERCENT`,
   `DOUBLE_PERCENT` in `packages/contracts/src/recipe-portions.ts`). **Owner to confirm (Q-67).**
   Extra, light and double of a recipe ingredient replace its recipe line.
 - A removed ingredient (and what a substitution replaces) leaves the recipe list; the NO line
-  prints as before, bold and inverted, with no amount.
-- Amounts are rounded to the nearest 0.05 oz (`1.5 oz`, `0.75 oz`, `12 oz`). Names wrap at the
-  printer's columns; the amount ends the last line.
-- The advance (wall) ticket and the kitchen screen do not show amounts in this wave.
+  prints in its group bold and inverted, with a blank amount column, in the same words as before.
+- Changes use the same amount column and the same emphasis as before. Inside a headed group they
+  have no `LEFT:` prefix. On a whole pizza a change on one half keeps its portion prefix; a
+  change on the whole pizza has none.
+- Long names wrap onto lines indented under the name column; no line passes the printer's
+  columns (42 or 48).
+- A line with no amounts prints exactly as before. The advance (wall) ticket and the kitchen
+  screen do not show amounts in this wave.
+
+Sample (42 columns, half Combination, half Italian Delight; no mushroom on the first half, extra
+bacon added on the second):
+
+```
+1x Large Half Combo / Half Italian
+ 1st Half:
+  COMBINATION
+    3.00 CHEESE
+    5.00 PEPPERONI
+         NO MUSHROOM
+ 2nd Half:
+  ITALIAN DELIGHT
+    3.00 CHEESE
+    1.25 CHICKEN
+    1.50 BACON
+```

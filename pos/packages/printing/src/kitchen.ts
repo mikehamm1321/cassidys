@@ -59,32 +59,53 @@ export function ounceText(milli: number): string | undefined {
   return `${text} oz`;
 }
 
-/** Name at the left, amount at the right; a long name wraps and the amount ends the last line. */
-function amountLine(
+/**
+ * The owner's SP-1 tag leaves out the dough and the plain pizza sauce: the makers know the base
+ * by the size. A sauce that is not the standard one (Creamy, BBQ, Pesto) is still listed.
+ * Compared in lower case against the recipe line's label.
+ */
+export const LEFT_OFF_THE_TAG: readonly string[] = ['dough', 'pizza sauce'];
+
+/** Width of the amount column on the tag (right-aligned, then one space, then the name). */
+const AMOUNT_WIDTH = 6;
+
+/**
+ * The amount column: nearest 0.05 oz as two decimals, no leading zero, no unit, right-aligned
+ * (6000 to "  6.00", 750 to "   .75", 10500 to " 10.50"). Blank when there is no amount.
+ */
+export function amountColumn(milli: number | null | undefined): string {
+  const rounded = milli === null || milli === undefined ? 0 : Math.round(milli / 50) * 50;
+  if (rounded <= 0) return ' '.repeat(AMOUNT_WIDTH);
+  const text = (rounded / 1000).toFixed(2).replace(/^0\./, '.');
+  return text.padStart(AMOUNT_WIDTH);
+}
+
+/**
+ * One tag row: indent, the amount column, a space, the name. A long name wraps onto lines
+ * indented under the name column, so no line is wider than the printer.
+ */
+function tagRow(
   doc: TicketDocument,
-  label: string,
+  name: string,
   milli: number | null | undefined,
   style: { bold: boolean; invert: boolean },
   indent: string,
 ): void {
-  const amount = milli === null || milli === undefined ? undefined : ounceText(milli);
-  if (amount === undefined) {
-    appendText(doc, label, style, indent);
-    return;
-  }
-  const narrow: TicketDocument = { ...doc, columns: doc.columns - amount.length - 1, lines: [] };
-  appendText(narrow, label, style, indent);
-  const last = narrow.lines.pop();
-  doc.lines.push(...narrow.lines);
-  const left = last?.text ?? indent;
-  doc.lines.push({
-    bold: style.bold,
-    invert: style.invert,
-    scale: 1,
-    align: 'left',
-    text: left + ' '.repeat(Math.max(1, doc.columns - left.length - amount.length)) + amount,
+  const head = `${indent}${amountColumn(milli)} `;
+  const narrow: TicketDocument = { ...doc, columns: doc.columns - head.length, lines: [] };
+  appendText(narrow, name, style);
+  narrow.lines.forEach((l, i) => {
+    doc.lines.push({ ...l, text: (i === 0 ? head : ' '.repeat(head.length)) + l.text });
   });
 }
+
+const ORDINALS = ['1st', '2nd', '3rd', '4th'];
+const partKind = (portion: Portion): string =>
+  portion === 'LEFT' || portion === 'RIGHT'
+    ? 'Half'
+    : portion.startsWith('T')
+      ? 'Third'
+      : 'Quarter';
 const labels = { PICKUP: 'PICKUP', DELIVERY: 'DELIVERY', DINE_IN: 'DINE-IN', CATERING: 'CATERING' };
 const sameLine = (a: KitchenOrder['lines'][number], b: KitchenOrder['lines'][number]): boolean =>
   JSON.stringify([a.quantity, a.kitchen.name, a.kitchen.modifiers, a.kitchen.note ?? '']) ===
@@ -158,27 +179,64 @@ export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions
     add(`${prefix}${line.quantity}x ${line.kitchen.name}`, true, prefix === 'REMOVE ');
     // A line taken off the ticket ("REMOVE 1x ...") is not being made: no amounts there.
     const amounts = prefix === 'REMOVE ' ? undefined : line.amounts;
-    // The pizza's own recipe first (a whole pizza has no heading, a half or third says which).
-    for (const r of amounts?.recipe ?? [])
-      amountLine(
-        doc,
-        r.portion === 'WHOLE' ? r.label : `${portions[r.portion]}: ${r.label}`,
-        r.milliOunces,
-        { bold: false, invert: false },
-        '  ',
-      );
     const modifiers = line.kitchen.modifiers
       .map((m, i) => ({ m, milli: amounts?.modifiers[i] ?? null }))
       // Array.sort is stable: equal portions keep their order, as before.
       .sort((a, b) => portionOrder.indexOf(a.m.portion) - portionOrder.indexOf(b.m.portion));
-    for (const { m, milli } of modifiers)
-      amountLine(
-        doc,
-        `${portions[m.portion]}: ${m.label}`,
-        milli,
-        { bold: m.action === 'REMOVE', invert: m.action === 'REMOVE' },
-        '  ',
-      );
+    const recipe = (amounts?.recipe ?? []).filter(
+      (r) => !LEFT_OFF_THE_TAG.includes(r.label.trim().toLowerCase()),
+    );
+    const hasAmounts =
+      amounts !== undefined &&
+      (amounts.recipe.length > 0 || amounts.modifiers.some((a) => a !== null));
+    if (!hasAmounts) {
+      for (const { m } of modifiers)
+        appendText(
+          doc,
+          `${portions[m.portion]}: ${m.label}`,
+          { bold: m.action === 'REMOVE', invert: m.action === 'REMOVE' },
+          '  ',
+        );
+    } else {
+      const none = { bold: false, invert: false };
+      const change = (c: (typeof modifiers)[number], name: string) => {
+        const removal = c.m.action === 'REMOVE';
+        tagRow(doc, name, removal ? null : c.milli, { bold: removal, invert: removal }, '  ');
+      };
+      const sections = amounts.sections ?? [];
+      if (sections.length === 0) {
+        // A whole pizza: the recipe, then the changes; a change on one half keeps its prefix.
+        const named = (p: Portion, text: string) =>
+          p === 'WHOLE' ? text : `${portions[p]}: ${text}`;
+        for (const r of recipe)
+          tagRow(doc, named(r.portion, r.label.toUpperCase()), r.milliOunces, none, '  ');
+        for (const c of modifiers) change(c, named(c.m.portion, c.m.label.toUpperCase()));
+      } else {
+        // A split pizza: one headed group per part, then what is on the whole pizza.
+        const parts = new Set(sections.map((s) => s.portion));
+        sections.forEach((s, i) => {
+          appendText(
+            doc,
+            `${ORDINALS[i] ?? String(i + 1)} ${partKind(s.portion)}:`,
+            { bold: true },
+            ' ',
+          );
+          if (s.name !== '') appendText(doc, s.name.toUpperCase(), {}, '  ');
+          for (const r of recipe.filter((x) => x.portion === s.portion))
+            tagRow(doc, r.label.toUpperCase(), r.milliOunces, none, '  ');
+          for (const c of modifiers.filter((x) => x.m.portion === s.portion))
+            change(c, c.m.label.toUpperCase());
+        });
+        const wholeRecipe = recipe.filter((x) => !parts.has(x.portion));
+        const wholeChanges = modifiers.filter((x) => !parts.has(x.m.portion));
+        if (wholeRecipe.length + wholeChanges.length > 0) {
+          appendText(doc, 'Whole pizza:', { bold: true }, ' ');
+          for (const r of wholeRecipe)
+            tagRow(doc, r.label.toUpperCase(), r.milliOunces, none, '  ');
+          for (const c of wholeChanges) change(c, c.m.label.toUpperCase());
+        }
+      }
+    }
     // Treat all free-form notes as critical; do not rely on recognizing allergy vocabulary.
     if (line.kitchen.note)
       appendText(doc, `NOTE: ${line.kitchen.note}`, { bold: true, invert: true }, '  ');

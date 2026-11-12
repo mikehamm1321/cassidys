@@ -62,8 +62,13 @@ describe('recipe file parsing', () => {
 const menu: RecipeMenu = {
   items: [
     { id: 'cheese', kind: 'PIZZA' },
-    { id: 'combo', kind: 'PIZZA', recipe: { includedModifierIds: ['pepperoni', 'mushroom'] } },
-    { id: 'hawaiian', kind: 'PIZZA', recipe: { includedModifierIds: ['ham'] } },
+    {
+      id: 'combo',
+      kind: 'PIZZA',
+      name: 'Combination',
+      recipe: { includedModifierIds: ['pepperoni', 'mushroom'] },
+    },
+    { id: 'hawaiian', kind: 'PIZZA', name: 'Hawaiian', recipe: { includedModifierIds: ['ham'] } },
     { id: 'wings', kind: 'STANDARD' },
   ],
   modifiers: [
@@ -104,6 +109,7 @@ describe('kitchen amounts', () => {
       ['Pepperoni', 1500, 'WHOLE'],
       ['Mushroom', 4500, 'WHOLE'],
     ]);
+    expect(a?.sections).toBeUndefined();
   });
   it('an added topping uses the build-your-own amount', () => {
     const a = kitchenAmounts({
@@ -157,6 +163,11 @@ describe('kitchen amounts', () => {
       ['RIGHT', 'Ham', 2000],
     ]);
     expect(a?.modifiers).toEqual([1500]);
+    // A split pizza names each part so the ticket can head its group; a whole pizza has none.
+    expect(a?.sections).toEqual([
+      { portion: 'LEFT', name: 'Combination' },
+      { portion: 'RIGHT', name: 'Hawaiian' },
+    ]);
   });
   it('a build-your-own pizza lists only its base', () => {
     const a = kitchenAmounts({
@@ -216,6 +227,30 @@ describe('a forced choice in the recipe file (Pesto Chicken: bacon or no bacon)'
     });
     expect(a?.recipe.map((r) => r.label)).toEqual(['Chicken']);
     expect(a?.modifiers).toEqual([3250]);
+  });
+  it('lists a menu ingredient the file has no row for, without an amount', () => {
+    const withGarlic: RecipeMenu = {
+      ...choiceMenu,
+      items: [
+        {
+          id: 'pesto',
+          kind: 'PIZZA',
+          recipe: { includedModifierIds: ['chicken', 'garlic'] },
+          modifierGroupIds: ['toppings', 'pc'],
+        },
+      ],
+      modifiers: [...choiceMenu.modifiers, { id: 'garlic', name: 'Garlic' }],
+    };
+    const a = kitchenAmounts({
+      ...input,
+      menu: withGarlic,
+      line: { itemId: 'pesto', modifiers: [] },
+      kitchenModifiers: [],
+    });
+    expect(a?.recipe.map((r) => [r.label, r.milliOunces])).toEqual([
+      ['Chicken', 5000],
+      ['Garlic', null],
+    ]);
   });
   it('prints no bacon amount when No bacon is chosen', () => {
     const a = kitchenAmounts({

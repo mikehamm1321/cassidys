@@ -128,6 +128,8 @@ export interface RecipeMenu {
   items: readonly {
     id: string;
     kind: string;
+    /** The item's name: a split pizza's ticket names each part by it. */
+    name?: string | undefined;
     recipe?: { includedModifierIds: readonly string[] } | undefined;
     modifierGroupIds?: readonly string[] | undefined;
   }[];
@@ -175,7 +177,8 @@ export function buildRecipeTable(rows: readonly RecipePortionRow[]): RecipeTable
 export interface KitchenRecipeLine {
   portion: Portion;
   label: string;
-  milliOunces: number;
+  /** Null: on the menu's recipe but with no amount in the file. It still prints, without one. */
+  milliOunces: number | null;
 }
 /**
  * Optional data on a kitchen line. `modifiers` runs parallel to `kitchen.modifiers`: the amount
@@ -184,6 +187,11 @@ export interface KitchenRecipeLine {
 export interface KitchenLineAmounts {
   recipe: KitchenRecipeLine[];
   modifiers: (number | null)[];
+  /**
+   * Only on a split pizza: each part in order with its pizza's name, so the ticket can head each
+   * group ("1st Half:" then the name). Recipe lines and modifiers say which part by `portion`.
+   */
+  sections?: { portion: Portion; name: string }[];
 }
 
 const PORTION_PARTS: Record<Portion, number> = {
@@ -329,6 +337,15 @@ export function kitchenAmounts(input: KitchenAmountsInput): KitchenLineAmounts |
           milliOunces: shareOf(row.milliOunces, scope.portion),
         });
       }
+      // On the menu's recipe but not in the file (the owner's file has no garlic row for the
+      // Pesto Chicken): the maker must still see it, so it prints with no amount.
+      if (!found.base) {
+        const inFile = new Set(table.ingredients(found.key, sizeKey).map((r) => r.ingredientKey));
+        for (const id of own) {
+          if (inFile.has(id) || dropped.has(id) || droppedParts.has(id)) continue;
+          recipe.push({ portion: scope.portion, label: nameOf(id), milliOunces: null });
+        }
+      }
     }
 
     for (const m of reaching) {
@@ -373,5 +390,10 @@ export function kitchenAmounts(input: KitchenAmountsInput): KitchenLineAmounts |
 
   if (recipe.length === 0 && amounts.every((a) => a === null)) return undefined;
   recipe.sort((a, b) => PORTION_ORDER.indexOf(a.portion) - PORTION_ORDER.indexOf(b.portion));
-  return { recipe, modifiers: amounts };
+  if (line.sections === undefined) return { recipe, modifiers: amounts };
+  const sections = line.sections.parts.map((p) => ({
+    portion: p.portion,
+    name: items.get(p.itemId)?.name ?? '',
+  }));
+  return { recipe, modifiers: amounts, sections };
 }
