@@ -1,16 +1,47 @@
-import { useId } from 'react';
-import type { CustomerInput } from '@cassidys/contracts';
+import { useId, useState } from 'react';
+import type { AddressSuggestion, CustomerInput } from '@cassidys/contracts';
 import { Button } from '@cassidys/ui';
+import { suggestAddresses } from '../api/customers';
+import { ADDRESS_FIELDS, addressKey, phoneKey, type AddressPrefill } from './customerForm';
+import { StreetField, type Suggest } from './StreetField';
 
 export interface CustomerEditorProps {
   value: CustomerInput;
   onChange: (value: CustomerInput) => void;
   disabled: boolean;
+  /** Problems to show next to their fields, by field key (see customerForm). */
+  problems?: Readonly<Record<string, string>> | undefined;
+  /** City and state for a new address row, from the shop's own address when it has one. */
+  prefill?: AddressPrefill | undefined;
+  /** Street suggestions; defaults to the hub's. */
+  suggest?: Suggest | undefined;
 }
-export function CustomerEditor({ value, onChange, disabled }: CustomerEditorProps) {
+
+const errorStyle = { color: 'var(--ui-danger)', fontWeight: 600 } as const;
+const invalidStyle = { borderColor: 'var(--ui-danger)' } as const;
+
+export function CustomerEditor({
+  value,
+  onChange,
+  disabled,
+  problems = {},
+  prefill,
+  suggest = suggestAddresses,
+}: CustomerEditorProps) {
   const prefix = useId();
+  // Once the hub says no lookup service is set up, stop asking for this form.
+  const [suggestionsOff, setSuggestionsOff] = useState(false);
+  const errorId = (key: string) => `${prefix}-error-${key}`;
+  const fieldError = (key: string) =>
+    problems[key] ? (
+      <span id={errorId(key)} style={errorStyle}>
+        {problems[key]}
+      </span>
+    ) : null;
   const field = (
+    key: string,
     label: string,
+    name: string,
     text: string,
     change: (text: string) => void,
     maxLength = 200,
@@ -23,16 +54,36 @@ export function CustomerEditor({ value, onChange, disabled }: CustomerEditorProp
         type={type}
         value={text}
         maxLength={maxLength}
+        aria-label={name}
+        data-field={key}
+        aria-invalid={problems[key] ? true : undefined}
+        aria-describedby={problems[key] ? errorId(key) : undefined}
+        style={problems[key] ? invalidStyle : undefined}
         onChange={(e) => {
           change(e.target.value);
         }}
       />
+      {fieldError(key)}
     </label>
   );
+  const setAddress = (id: string, patch: Partial<CustomerInput['addresses'][number]>) => {
+    onChange({
+      ...value,
+      addresses: value.addresses.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+    });
+  };
+  const pick = (id: string, s: AddressSuggestion) => {
+    setAddress(id, {
+      line1: s.line1,
+      ...(s.city ? { city: s.city } : {}),
+      ...(s.region ? { region: s.region } : {}),
+      ...(s.postalCode ? { postalCode: s.postalCode } : {}),
+    });
+  };
   return (
     <fieldset className="pos-customer-editor" disabled={disabled}>
       <legend className="pos-muted">Customer profile</legend>
-      {field('Customer name', value.name, (name) => {
+      {field('name', 'Customer name', 'Customer name', value.name, (name) => {
         onChange({ ...value, name });
       })}
       <div className="pos-customer-options">
@@ -55,11 +106,14 @@ export function CustomerEditor({ value, onChange, disabled }: CustomerEditorProp
         ))}
       </div>
       <h3>Phone numbers</h3>
+      {fieldError('phones')}
       {value.phones.map((phone, i) => (
         <fieldset className="pos-customer-card" key={phone.id}>
           <legend>Phone {i + 1}</legend>
           {field(
-            `Phone ${i + 1}`,
+            phoneKey(phone.id),
+            `Phone ${String(i + 1)}`,
+            `Phone ${String(i + 1)}`,
             phone.number,
             (number) => {
               onChange({
@@ -71,7 +125,9 @@ export function CustomerEditor({ value, onChange, disabled }: CustomerEditorProp
             'tel',
           )}
           {field(
-            `Phone ${i + 1} label`,
+            `phone-label:${phone.id}`,
+            `Phone ${String(i + 1)} label`,
+            `Phone ${String(i + 1)} label`,
             phone.label,
             (label) => {
               onChange({
@@ -128,89 +184,105 @@ export function CustomerEditor({ value, onChange, disabled }: CustomerEditorProp
         Add phone
       </Button>
       <h3>Addresses</h3>
-      <p className="pos-muted">Address entry does not confirm delivery coverage.</p>
-      {value.addresses.map((address, i) => (
-        <fieldset className="pos-customer-card" key={address.id}>
-          <legend>Address {i + 1}</legend>
-          <div className="pos-customer-fields">
-            {(
-              [
-                ['label', 'Label', 60],
-                ['line1', 'Street', 200],
-                ['line2', 'Unit / suite', 200],
-                ['city', 'City', 100],
-                ['region', 'State / region', 100],
-                ['postalCode', 'Postal code', 20],
-                ['country', 'Country code', 2],
-              ] as const
-            ).map(([key, label, max]) => (
-              <div key={key}>
-                {field(
-                  `Address ${i + 1} ${label}`,
-                  address[key],
-                  (text) => {
-                    onChange({
-                      ...value,
-                      addresses: value.addresses.map((a) =>
-                        a.id === address.id
-                          ? { ...a, [key]: key === 'country' ? text.toUpperCase() : text }
-                          : a,
-                      ),
-                    });
-                  },
-                  max,
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="pos-field">
-            <label htmlFor={`${prefix}-instructions-${address.id}`}>
-              Address {i + 1} delivery instructions
-            </label>
-            <textarea
-              id={`${prefix}-instructions-${address.id}`}
-              rows={2}
-              maxLength={1000}
-              value={address.instructions}
-              onChange={(e) => {
-                onChange({
-                  ...value,
-                  addresses: value.addresses.map((a) =>
-                    a.id === address.id ? { ...a, instructions: e.target.value } : a,
-                  ),
-                });
-              }}
-            />
-          </div>
-          <div className="pos-customer-options">
-            <label className="pos-customer-choice">
-              <input
-                type="radio"
-                name={`${prefix}-primary-address`}
-                checked={address.primary}
-                onChange={() => {
-                  onChange({
-                    ...value,
-                    addresses: value.addresses.map((a) => ({ ...a, primary: a.id === address.id })),
-                  });
+      <p className="pos-muted">
+        A name and phone are enough to save. An address left empty is not saved. Entering an address
+        does not confirm delivery to it.
+      </p>
+      {fieldError('addresses')}
+      {value.addresses.map((address, i) => {
+        const n = String(i + 1);
+        return (
+          <fieldset className="pos-customer-card" key={address.id}>
+            <legend>Address {n}</legend>
+            <div className="pos-customer-fields">
+              {ADDRESS_FIELDS.map(([key, label, max]) => {
+                const k = addressKey(address.id, key);
+                if (key === 'line1')
+                  return (
+                    <StreetField
+                      key={key}
+                      label={label}
+                      name={`Address ${n} ${label}`}
+                      value={address.line1}
+                      fieldKey={k}
+                      error={problems[k]}
+                      errorId={errorId(k)}
+                      enabled={!suggestionsOff && !disabled}
+                      suggest={suggest}
+                      onNotConfigured={() => {
+                        setSuggestionsOff(true);
+                      }}
+                      onChange={(line1) => {
+                        setAddress(address.id, { line1 });
+                      }}
+                      onPick={(s) => {
+                        pick(address.id, s);
+                      }}
+                    />
+                  );
+                return (
+                  <div key={key}>
+                    {field(
+                      k,
+                      label,
+                      `Address ${n} ${label}`,
+                      address[key],
+                      (text) => {
+                        setAddress(address.id, { [key]: text });
+                      },
+                      max,
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="pos-field">
+              <label htmlFor={`${prefix}-instructions-${address.id}`}>
+                Address {i + 1} delivery instructions
+              </label>
+              <textarea
+                id={`${prefix}-instructions-${address.id}`}
+                rows={2}
+                maxLength={1000}
+                value={address.instructions}
+                onChange={(e) => {
+                  setAddress(address.id, { instructions: e.target.value });
                 }}
               />
-              Primary address {i + 1}
-            </label>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                onChange({
-                  ...value,
-                  addresses: value.addresses.filter((a) => a.id !== address.id),
-                });
-              }}
-            >
-              Remove address {i + 1}
-            </Button>
-          </div>
-        </fieldset>
-      ))}
+            </div>
+            <div className="pos-customer-options">
+              <label className="pos-customer-choice">
+                <input
+                  type="radio"
+                  name={`${prefix}-primary-address`}
+                  checked={address.primary}
+                  onChange={() => {
+                    onChange({
+                      ...value,
+                      addresses: value.addresses.map((a) => ({
+                        ...a,
+                        primary: a.id === address.id,
+                      })),
+                    });
+                  }}
+                />
+                Primary address {i + 1}
+              </label>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  onChange({
+                    ...value,
+                    addresses: value.addresses.filter((a) => a.id !== address.id),
+                  });
+                }}
+              >
+                Remove address {i + 1}
+              </Button>
+            </div>
+          </fieldset>
+        );
+      })}
       <Button
         variant="secondary"
         disabled={value.addresses.length >= 20}
@@ -224,9 +296,10 @@ export function CustomerEditor({ value, onChange, disabled }: CustomerEditorProp
                 label: '',
                 line1: '',
                 line2: '',
-                city: '',
-                region: '',
+                city: prefill?.city ?? '',
+                region: prefill?.region ?? '',
                 postalCode: '',
+                // Not shown: addresses are in the shop's own country.
                 country: 'US',
                 instructions: '',
                 primary: value.addresses.length === 0,

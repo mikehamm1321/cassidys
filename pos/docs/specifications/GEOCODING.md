@@ -58,6 +58,30 @@ implementation has no temporary-result expiry/purge mechanism and must not be
 used for providers requiring one. The adapter's declaration is an engineering
 guard, not proof of a licence. Activation requires the actual terms review.
 
+## Address suggestions while typing (wave 11)
+
+`POST /v1/address-suggestions` takes `{ text }` only: the street text typed so far, trimmed,
+4 to 200 characters. Any other field (a customer id, name, phone, coordinates) is refused
+with 400 before any lookup. It needs a staff session (issued on, and bound to, a paired
+terminal) with CUSTOMER_VIEW, and is limited to 60 requests a minute per terminal (429
+ADDRESS_SUGGEST_RATE_LIMITED with Retry-After). It takes no Idempotency-Key on purpose: a
+replay record would store the typed address.
+
+The domain owns the `AddressSuggester` port. The provider receives `{ text, near?, country,
+limit: 5 }`, where `near` is the shop's own position (the route-suggestion setting, else the
+delivery radius centre). Replies are `{ status: 'OK', suggestions }` with at most five
+`{ line1, city, region, postalCode, coordinates? }`; anything malformed is dropped, extra
+provider fields are stripped and repeats removed. With no provider the reply is
+`{ status: 'NOT_CONFIGURED' }` and the POS form shows no list. A failure, a non-list answer or
+a three-second timeout (the call is aborted) is 503 ADDRESS_SUGGEST_UNAVAILABLE with one fixed
+message; the provider's own text is never returned or logged, and suggestions are not cached.
+The production hub passes no suggester: no provider is chosen (Q-34) and no adapter is written.
+
+The POS street box asks after a 300 ms pause in typing, cancels a request the cashier has
+typed past, and offers the list as a combobox (arrow keys, Enter, Escape, tap; 56 px rows).
+Picking one fills street, city, state and ZIP. The suggestion's coordinates are not saved:
+the saved address is located by the lookup above, as before.
+
 ## Provider research for Q-34
 
 Checked official sources 2026-11-08. Terms and prices can change; these findings

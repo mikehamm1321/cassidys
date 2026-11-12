@@ -1,4 +1,5 @@
 import {
+  AddressSuggestResponseSchema,
   CustomerSchema,
   CustomerSavedSchema,
   CustomerSearchSchema,
@@ -19,6 +20,18 @@ export async function searchCustomers(phone: string, signal?: AbortSignal) {
       `/v1/customers/search?phone=${encodeURIComponent(phone)}`,
       signal ? { signal } : {},
     ),
+  );
+}
+/**
+ * Wave 11: street suggestions while typing. Sends the typed text and nothing else; the hub
+ * answers NOT_CONFIGURED until the owner chooses a lookup service.
+ */
+export async function suggestAddresses(text: string, signal?: AbortSignal) {
+  return AddressSuggestResponseSchema.parse(
+    await request('POST', '/v1/address-suggestions', {
+      body: { text },
+      ...(signal ? { signal } : {}),
+    }),
   );
 }
 export async function getCustomer(id: string) {

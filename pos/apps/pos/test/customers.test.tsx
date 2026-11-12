@@ -9,6 +9,8 @@ vi.mock('../src/api/customers', () => ({
   getCustomer: vi.fn(),
   saveCustomer: vi.fn(),
   searchCustomers: vi.fn(),
+  // Wave 11: the editor's street suggestions (none configured, as on the shop's hub today).
+  suggestAddresses: vi.fn().mockResolvedValue({ status: 'NOT_CONFIGURED' }),
 }));
 const id = '019a4b2c-0000-7000-8000-000000000101';
 const phoneId = '019a4b2c-0000-7000-8000-000000000102';

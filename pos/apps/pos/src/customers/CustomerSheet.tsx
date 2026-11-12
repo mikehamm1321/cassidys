@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  CustomerWriteDetailsSchema,
   type Customer,
   type CustomerInput,
   type CustomerSearch,
@@ -11,6 +10,7 @@ import { Button, Sheet } from '@cassidys/ui';
 import { ApiError, describeError } from '../api';
 import { getCustomer, saveCustomer, searchCustomers, type CustomerCommand } from '../api/customers';
 import { CustomerEditor } from './CustomerEditor';
+import { prepareCustomer, type AddressPrefill } from './customerForm';
 import { clearPending, customerPendingKey, readPending, writePending } from './pending';
 import { staffToken } from '../api/session';
 
@@ -23,6 +23,8 @@ export interface CustomerSheetProps {
   initialPhone?: string | undefined;
   onSelect: (selection: CustomerSelection) => Promise<boolean>;
   onClose: () => void;
+  /** Wave 11: city and state for a new address, from the shop's own address when it has one. */
+  shopArea?: AddressPrefill | undefined;
 }
 const empty = (): CustomerInput => ({ name: '', notes: '', phones: [], addresses: [], flags: [] });
 function defaultId(entries: { id: string; primary: boolean }[]) {
@@ -40,6 +42,7 @@ export function CustomerSheet({
   initialPhone,
   onSelect,
   onClose,
+  shopArea,
 }: CustomerSheetProps) {
   const storageKey = customerPendingKey(employeeId, deviceId);
   const [recovery] = useState(() => {
@@ -77,6 +80,24 @@ export function CustomerSheet({
   const [conflict, setConflict] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  // After a save attempt the form's problems stay listed, and clear one by one as fixed.
+  const [checked, setChecked] = useState(false);
+  const [focusAttempt, setFocusAttempt] = useState(0);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const prepared = checked ? prepareCustomer(draft, shopArea) : undefined;
+  const problems = prepared && !prepared.ok ? prepared.problems : [];
+  const firstProblem = problems[0]?.key;
+  const focusedAttempt = useRef(0);
+  useEffect(() => {
+    // Wait until the save attempt has finished: a disabled field cannot take focus.
+    if (busy || focusAttempt === focusedAttempt.current || !firstProblem) return;
+    focusedAttempt.current = focusAttempt;
+    const target = Array.from(
+      editorRef.current?.querySelectorAll<HTMLElement>('[data-field]') ?? [],
+    ).find((el) => el.dataset['field'] === firstProblem);
+    (target ?? summaryRef.current)?.focus();
+  }, [focusAttempt, busy]);
 
   function chosenContact(value: Customer, kind: 'phones' | 'addresses') {
     const entries = value.details[kind];
@@ -117,6 +138,7 @@ export function CustomerSheet({
     setError('');
     setConflict(false);
     setDirty(false);
+    setChecked(false);
   }
   useEffect(() => {
     const customerId = initialCustomerId ?? (initialPhone ? undefined : attached?.customerId);
@@ -252,18 +274,17 @@ export function CustomerSheet({
   const save = () =>
     run(async () => {
       if (!canEdit || !editingId || conflict) return;
-      const parsed = CustomerWriteDetailsSchema.safeParse(draft);
-      if (!parsed.success) {
-        const issue = parsed.error.issues[0];
-        setError(
-          `Check ${issue?.path.join(' / ') ?? 'profile fields'}: ${issue?.message ?? 'Invalid entry'}`,
-        );
+      const prepared = prepareCustomer(draft, shopArea);
+      if (!prepared.ok) {
+        setChecked(true);
+        setFocusAttempt((n) => n + 1);
         return;
       }
+      setChecked(false);
       const command: CustomerCommand = {
         id: editingId,
         expectedVersion: version,
-        details: parsed.data,
+        details: prepared.details,
         key: crypto.randomUUID(),
       };
       try {
@@ -527,7 +548,7 @@ export function CustomerSheet({
                             }}
                           />
                           <span>
-                            {a.label} · {a.line1} {a.line2}
+                            {[a.label, `${a.line1} ${a.line2}`.trim()].filter(Boolean).join(' · ')}
                             <small>
                               {a.city}, {a.region} {a.postalCode} · {a.country}
                             </small>
@@ -557,7 +578,26 @@ export function CustomerSheet({
                   </>
                 )}
                 {mode === 'edit' && (
-                  <>
+                  <div ref={editorRef} className="pos-customer">
+                    {problems.length > 0 && (
+                      <div
+                        ref={summaryRef}
+                        tabIndex={-1}
+                        role="alert"
+                        className="pos-banner pos-banner-error"
+                      >
+                        <p>
+                          {problems.length === 1
+                            ? 'One thing to fix before saving:'
+                            : `${String(problems.length)} things to fix before saving:`}
+                        </p>
+                        <ul>
+                          {problems.map((p) => (
+                            <li key={`${p.key}|${p.summary}`}>{p.summary}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     <CustomerEditor
                       value={draft}
                       onChange={(value) => {
@@ -565,6 +605,10 @@ export function CustomerSheet({
                         setDirty(true);
                       }}
                       disabled={busy}
+                      problems={Object.fromEntries(
+                        [...problems].reverse().map((p) => [p.key, p.message]),
+                      )}
+                      prefill={shopArea}
                     />
                     {conflict && editingId && (
                       <Button
@@ -579,7 +623,7 @@ export function CustomerSheet({
                         Reload latest profile
                       </Button>
                     )}
-                  </>
+                  </div>
                 )}
               </>
             )}

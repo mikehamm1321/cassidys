@@ -49,6 +49,23 @@ unresolved. Other countries compare normalized uppercase postal codes within the
 same country. A ZIP match is a whole configured postal area, never evidence of a
 precise rooftop location.
 
+## Delivery radius in the back office (wave 11)
+
+Menu editor, Delivery section. The owner enters the shop's latitude and longitude (until a
+lookup service is chosen, Q-34) and a radius in miles (above 0, at most 50), with the fee and
+order minimum. It is saved in the menu draft as zone `delivery_radius`, a RADIUS_MILES shape
+with a centre, and becomes the single active zone: other zones are kept but switched off,
+because overlapping active zones make every address AMBIGUOUS. It takes effect when the menu
+is published, through the same draft/publish path and permissions as every menu edit. "Turn
+the radius off" switches that zone off in the draft. With no radius set nothing changes.
+
+When an address cannot be located the existing blocked reasons apply unchanged: no lookup
+service or no match is unresolved location (ADDRESS), a street, ZIP or town centre instead of
+a rooftop match is imprecise, and neither can become an accepted delivery order. Last-known
+rooftop coordinates are still used while the service is down. Until a service is chosen, a
+radius therefore blocks every new delivery address; Q-67 proposes a manager approval for
+unchecked distances, not built in this wave.
+
 ## Read-only order preview (T05b1)
 
 `POST /v1/orders/:id/delivery-preview` accepts only expectedRevision. Requires

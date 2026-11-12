@@ -3,6 +3,7 @@ import { SECTION_LABELS, type EditorSection, type IssueIndex } from '../model/is
 import { CategoriesSection } from './sections/CategoriesSection';
 import { CombosSection } from './sections/CombosSection';
 import { CouponsSection } from './sections/CouponsSection';
+import { DeliveryAreaSection } from './sections/DeliveryAreaSection';
 import { DetailsSection } from './sections/DetailsSection';
 import { ItemsSection } from './sections/ItemsSection';
 import { ModifierGroupsSection } from './sections/ModifierGroupsSection';
@@ -99,14 +100,8 @@ export function Editor(props: EditorProps) {
       );
       break;
     case 'delivery':
-      body = (
-        <ReadOnlySection
-          {...sectionProps}
-          field="delivery"
-          title="Delivery zones"
-          explanation="Zones, fees and minimums. The zone editor with a map arrives in M5; shown as data for now."
-        />
-      );
+      // Wave 11: the owner sets a radius around the shop; other zones show as stored data.
+      body = <DeliveryAreaSection {...sectionProps} />;
       break;
   }
 

@@ -22,6 +22,7 @@ import {
   type Clock,
   type IdGen,
   type Geocoder,
+  type AddressSuggester,
   type MessageProvider,
 } from '@cassidys/domain';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
@@ -59,6 +60,7 @@ import { businessDayRoutes } from './routes/business-days';
 import { cardRoutes } from './routes/card';
 import { cardRefundRoutes } from './routes/card-refunds';
 import { geocodingRoutes } from './routes/geocoding';
+import { addressSuggestRoutes } from './routes/address-suggest';
 import { orderHistoryRoutes } from './routes/order-history';
 import { reportRoutes } from './routes/reports';
 import { timeClockRoutes } from './routes/time-clock';
@@ -101,6 +103,8 @@ export interface AppDeps {
   config: AppConfig;
   /** Disabled until provider/storage/privacy/spending decisions are reviewed (M5-T03). */
   geocoder?: Geocoder;
+  /** Address suggestions while typing (wave 11): none until the owner picks a service (Q-34). */
+  addressSuggester?: AddressSuggester;
   /** Hub database. Optional only so the skeleton and unit tests can run without Postgres. */
   db?: Db;
   /** Where menus come from; defaults to Postgres when `db` is given. Tests inject MemoryMenuSource. */
@@ -713,6 +717,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(callerIdRoutes, { prefix: '/v1', simulator: config.NODE_ENV !== 'production' });
   void app.register(geocodingRoutes, { prefix: '/v1', provider: deps.geocoder });
   void app.register(deliveryRoutes, { prefix: '/v1', provider: deps.geocoder });
+  void app.register(addressSuggestRoutes, { prefix: '/v1', provider: deps.addressSuggester });
   void app.register(orderHistoryRoutes, { prefix: '/v1' });
   void app.register(reportRoutes, { prefix: '/v1' });
   void app.register(businessDayRoutes, { prefix: '/v1' });
