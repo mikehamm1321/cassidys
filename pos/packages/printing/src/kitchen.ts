@@ -1,10 +1,22 @@
-import type { ComplimentaryLine, Fulfillment, PricedLine, Portion } from '@cassidys/contracts';
+import type {
+  ComplimentaryLine,
+  Fulfillment,
+  KitchenLineAmounts,
+  PricedLine,
+  Portion,
+} from '@cassidys/contracts';
 import { appendText, printable, validateColumns, type TicketDocument } from './document';
 
 export interface KitchenOrder {
   displayNumber: number;
   fulfillment: Fulfillment;
-  lines: Pick<PricedLine, 'lineId' | 'quantity' | 'kitchen'>[];
+  /**
+   * `amounts` (Q-67, recipe ounces) is optional: the hub looks the recipes up when it builds
+   * the order. Without it a line prints exactly as it always did.
+   */
+  lines: (Pick<PricedLine, 'lineId' | 'quantity' | 'kitchen'> & {
+    amounts?: KitchenLineAmounts;
+  })[];
   complimentary: Pick<ComplimentaryLine, 'ruleId' | 'label' | 'quantity' | 'declined'>[];
 }
 export interface KitchenTicketOptions {
@@ -38,6 +50,41 @@ const portions: Record<Portion, string> = {
   Q4: 'QUARTER 4',
 };
 const portionOrder = Object.keys(portions);
+
+/** 1500 to "1.5 oz", 750 to "0.75 oz", 12000 to "12 oz": nearest 0.05 oz, nothing under it. */
+export function ounceText(milli: number): string | undefined {
+  const rounded = Math.round(milli / 50) * 50;
+  if (rounded <= 0) return undefined;
+  const text = (rounded / 1000).toFixed(2).replace(/\.?0+$/, '');
+  return `${text} oz`;
+}
+
+/** Name at the left, amount at the right; a long name wraps and the amount ends the last line. */
+function amountLine(
+  doc: TicketDocument,
+  label: string,
+  milli: number | null | undefined,
+  style: { bold: boolean; invert: boolean },
+  indent: string,
+): void {
+  const amount = milli === null || milli === undefined ? undefined : ounceText(milli);
+  if (amount === undefined) {
+    appendText(doc, label, style, indent);
+    return;
+  }
+  const narrow: TicketDocument = { ...doc, columns: doc.columns - amount.length - 1, lines: [] };
+  appendText(narrow, label, style, indent);
+  const last = narrow.lines.pop();
+  doc.lines.push(...narrow.lines);
+  const left = last?.text ?? indent;
+  doc.lines.push({
+    bold: style.bold,
+    invert: style.invert,
+    scale: 1,
+    align: 'left',
+    text: left + ' '.repeat(Math.max(1, doc.columns - left.length - amount.length)) + amount,
+  });
+}
 const labels = { PICKUP: 'PICKUP', DELIVERY: 'DELIVERY', DINE_IN: 'DINE-IN', CATERING: 'CATERING' };
 const sameLine = (a: KitchenOrder['lines'][number], b: KitchenOrder['lines'][number]): boolean =>
   JSON.stringify([a.quantity, a.kitchen.name, a.kitchen.modifiers, a.kitchen.note ?? '']) ===
@@ -109,13 +156,26 @@ export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions
     if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 99)
       throw new RangeError('Invalid kitchen quantity');
     add(`${prefix}${line.quantity}x ${line.kitchen.name}`, true, prefix === 'REMOVE ');
-    const modifiers = [...line.kitchen.modifiers].sort(
-      (a, b) => portionOrder.indexOf(a.portion) - portionOrder.indexOf(b.portion),
-    );
-    for (const m of modifiers)
-      appendText(
+    // A line taken off the ticket ("REMOVE 1x ...") is not being made: no amounts there.
+    const amounts = prefix === 'REMOVE ' ? undefined : line.amounts;
+    // The pizza's own recipe first (a whole pizza has no heading, a half or third says which).
+    for (const r of amounts?.recipe ?? [])
+      amountLine(
+        doc,
+        r.portion === 'WHOLE' ? r.label : `${portions[r.portion]}: ${r.label}`,
+        r.milliOunces,
+        { bold: false, invert: false },
+        '  ',
+      );
+    const modifiers = line.kitchen.modifiers
+      .map((m, i) => ({ m, milli: amounts?.modifiers[i] ?? null }))
+      // Array.sort is stable: equal portions keep their order, as before.
+      .sort((a, b) => portionOrder.indexOf(a.m.portion) - portionOrder.indexOf(b.m.portion));
+    for (const { m, milli } of modifiers)
+      amountLine(
         doc,
         `${portions[m.portion]}: ${m.label}`,
+        milli,
         { bold: m.action === 'REMOVE', invert: m.action === 'REMOVE' },
         '  ',
       );

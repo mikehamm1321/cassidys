@@ -20,6 +20,8 @@ import {
   type RegisterEntry,
 } from './customers/privacy';
 import { readFile } from 'node:fs/promises';
+import { MenuStore } from './menu/store';
+import { loadRecipePortions } from './production/recipe-portions';
 
 /**
  * pnpm db:migrate | db:reset | db:status | hub:pair | privacy:sweep | hub:setup
@@ -221,6 +223,66 @@ async function main(): Promise<number> {
                 list('Stations updated', result.stationsUpdated) +
                 list('Left as they are (not in the file)', result.untouched),
             );
+            return 0;
+          }
+          if (sub === 'recipes') {
+            // Recipe ounces for the kitchen ticket (Q-67). Only the ounce columns are read.
+            const file = flag('file');
+            if (file === undefined) {
+              process.stderr.write('hub:setup recipes --file <recipe-database.csv>\n');
+              return 2;
+            }
+            const location = await db
+              .selectFrom('locations')
+              .select('id')
+              .where('slug', '=', slug)
+              .executeTakeFirst();
+            if (!location) {
+              process.stderr.write(`No location ${slug}: run hub:setup location first.
+`);
+              return 1;
+            }
+            let csv: string;
+            try {
+              csv = await readFile(file, 'utf8');
+            } catch {
+              process.stderr.write(`Cannot read ${file}.
+`);
+              return 1;
+            }
+            const published = await new MenuStore(db, systemClock, systemIdGen).getLatestPublished(
+              location.id,
+            );
+            if (!published) {
+              process.stderr.write('Publish the menu first: names are matched to it.\n');
+              return 1;
+            }
+            const result = await loadRecipePortions(db, {
+              locationId: location.id,
+              csv,
+              menu: published.document,
+            });
+            process.stdout.write(
+              `Recipes loaded: ${String(result.rowsLoaded)} rows (${String(result.amountsStored)} amounts). Replaced this location's earlier recipes.
+`,
+            );
+            for (const r of result.renamed)
+              process.stdout.write(`Matched ${r.pizza} to the menu's ${r.menuName}
+`);
+            if (result.unmatched.length > 0) {
+              process.stdout.write(
+                `Not loaded (${String(result.unmatched.length)}), nothing was guessed:
+`,
+              );
+              for (const u of result.unmatched)
+                process.stdout.write(
+                  u.pizza === ''
+                    ? `  ${u.reason}
+`
+                    : `  line ${String(u.line)}: ${u.pizza} / ${u.ingredient}: ${u.reason}
+`,
+                );
+            }
             return 0;
           }
         } catch (error) {

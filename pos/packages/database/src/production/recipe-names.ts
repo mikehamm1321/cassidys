@@ -1,0 +1,81 @@
+import { BYO_RECIPE_KEY, type RecipeMenu } from '@cassidys/contracts';
+
+/**
+ * Names in the owner's recipe file (docs/discovery/recipe-database-2026-11-11.csv) that differ
+ * from the menu's (packages/testing/src/menu/cassidys-menu.ts). Explicit and reviewed by hand:
+ * a name not here must match a menu name exactly or its rows are skipped and listed. Never
+ * guessed. Keys are lower case.
+ */
+export const RECIPE_PIZZA_ITEMS: Readonly<Record<string, string>> = {
+  byo: BYO_RECIPE_KEY,
+  italian: 'pizza_italian_delight',
+  'all meat': 'pizza_all_meat',
+  vegetarian: 'pizza_vegetarian_combo',
+  'pesto delight': 'pizza_pesto_lovers',
+  twists: 'garlic_twists',
+  breadsticks: 'breadsticks',
+  'pastrami sandwich': 'sandwich_pastrami',
+  'salami sandwich': 'sandwich_salami',
+  'ham sandwich': 'sandwich_ham',
+  'turkey sandwich': 'sandwich_turkey',
+  'combo sandwich': 'sandwich_combo',
+};
+
+/** Ingredient names in the file that are a menu modifier under another name. */
+export const RECIPE_INGREDIENT_MODIFIERS: Readonly<Record<string, string>> = {
+  'pork roll': 'ham',
+  olives: 'black_olives',
+  tomato: 'tomatoes',
+  artichoke: 'artichoke_hearts',
+  'italian seasoning': 'seasoning',
+  'ranch sauce': 'creamy_sauce',
+  'bbq sauce': 'bbq_sauce',
+  pesto: 'pesto_sauce',
+  garlic: 'garlic',
+  jalapeno: 'jalapeno',
+  jalapeño: 'jalapeno',
+  'bell pepper': 'bell_pepper',
+  'white onion': 'white_onion',
+  'red onion': 'red_onion',
+};
+
+export interface ResolvedItem {
+  /** Menu item id, or `byo`. */
+  key: string;
+  /** Set when the file's name is not the menu's (for the load summary). */
+  asMenuName?: string;
+}
+
+/** The recipe key for a pizza name in the file, or undefined when it cannot be matched. */
+export function resolveRecipeItem(
+  name: string,
+  menu: RecipeMenuWithNames,
+): ResolvedItem | undefined {
+  const lower = name.trim().toLowerCase();
+  const mapped = RECIPE_PIZZA_ITEMS[lower];
+  if (mapped === BYO_RECIPE_KEY) return { key: BYO_RECIPE_KEY };
+  const items = menu.items;
+  if (mapped !== undefined) {
+    const item = items.find((i) => i.id === mapped);
+    return item === undefined ? undefined : { key: item.id, asMenuName: item.name };
+  }
+  const exact = items.find((i) => i.name.trim().toLowerCase() === lower);
+  return exact === undefined ? undefined : { key: exact.id };
+}
+
+/** The ingredient key: a menu modifier id where one matches, else the plain name from the file. */
+export function resolveIngredient(name: string, menu: RecipeMenuWithNames): string {
+  const lower = name.trim().toLowerCase();
+  const mapped = RECIPE_INGREDIENT_MODIFIERS[lower];
+  if (mapped !== undefined && menu.modifiers.some((m) => m.id === mapped)) return mapped;
+  const exact = menu.modifiers.find((m) => m.name.trim().toLowerCase() === lower);
+  return exact === undefined ? name.trim() : exact.id;
+}
+
+export interface RecipeMenuWithNames {
+  items: (RecipeMenu['items'][number] & {
+    name: string;
+    variants: readonly { sizeKey: string }[];
+  })[];
+  modifiers: RecipeMenu['modifiers'][number][];
+}

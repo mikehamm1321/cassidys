@@ -1,4 +1,11 @@
-import { MenuDocumentSchema, OrderSnapshotSchema, type OrderSnapshot } from '@cassidys/contracts';
+import {
+  MenuDocumentSchema,
+  OrderSnapshotSchema,
+  kitchenAmounts,
+  type OrderSnapshot,
+  type RecipeMenu,
+  type RecipeTable,
+} from '@cassidys/contracts';
 import type { IdGen } from '@cassidys/domain';
 import { kitchenTicket, type KitchenOrder } from '@cassidys/printing';
 import type { Transaction } from 'kysely';
@@ -6,6 +13,7 @@ import type { Database } from '../schema';
 import type { OrderWrite } from '../orders/store';
 import { PrintJobStore } from './print-jobs';
 import { OutboxQueue } from '../outbox/queue';
+import { loadRecipeTable } from './recipe-portions';
 
 export class ProductionRoutingError extends Error {
   override readonly name = 'ProductionRoutingError';
@@ -19,7 +27,33 @@ const stable = (value: unknown): string => {
       .join(',')}}`;
   return JSON.stringify(value);
 };
-function kitchenOrder(snapshot: OrderSnapshot, lineIds: ReadonlySet<string>): KitchenOrder {
+/** The loaded recipe ounces and the menu the order was priced on (Q-67); absent when none. */
+interface RecipeContext {
+  table: RecipeTable;
+  menu: RecipeMenu;
+}
+
+async function recipeContext(
+  trx: Transaction<Database>,
+  snapshot: OrderSnapshot,
+): Promise<RecipeContext | undefined> {
+  const table = await loadRecipeTable(trx, snapshot.locationId);
+  if (table.size === 0) return undefined;
+  const row = await trx
+    .selectFrom('menu_versions')
+    .select('document')
+    .where('id', '=', snapshot.menuVersionId)
+    .executeTakeFirst();
+  if (row === undefined) return undefined;
+  const parsed = MenuDocumentSchema.safeParse(row.document);
+  return parsed.success ? { table, menu: parsed.data } : undefined;
+}
+
+function kitchenOrder(
+  snapshot: OrderSnapshot,
+  lineIds: ReadonlySet<string>,
+  recipes?: RecipeContext,
+): KitchenOrder {
   if (!snapshot.quote.ok)
     throw new ProductionRoutingError('Kitchen routing requires a priced order');
   if (snapshot.displayNumber === null)
@@ -29,7 +63,22 @@ function kitchenOrder(snapshot: OrderSnapshot, lineIds: ReadonlySet<string>): Ki
     fulfillment: snapshot.fulfillment,
     lines: snapshot.quote.lines
       .filter((l) => lineIds.has(l.lineId))
-      .map(({ lineId, quantity, kitchen }) => ({ lineId, quantity, kitchen })),
+      .map(({ lineId, quantity, kitchen, sizeKey }) => {
+        const cartLine = snapshot.cart.lines.find(
+          (c, i) => (c.lineId ?? `line-${String(i + 1)}`) === lineId,
+        );
+        const amounts =
+          recipes === undefined || cartLine === undefined
+            ? undefined
+            : kitchenAmounts({
+                menu: recipes.menu,
+                table: recipes.table,
+                line: cartLine,
+                sizeKey,
+                kitchenModifiers: kitchen.modifiers,
+              });
+        return { lineId, quantity, kitchen, ...(amounts === undefined ? {} : { amounts }) };
+      }),
     complimentary: snapshot.quote.complimentary.map(({ ruleId, label, quantity, declined }) => ({
       ruleId,
       label,
@@ -97,6 +146,7 @@ export async function routeProduction(
   }
   if (!paper && !firing && !cancelling && !['IN_PRODUCTION', 'READY'].includes(s.fulfillmentStatus))
     return;
+  const recipes = await recipeContext(trx, s);
   const previousTickets = await trx
     .selectFrom('production_tickets')
     .selectAll()
@@ -117,8 +167,12 @@ export async function routeProduction(
     if (printed.quote.ok) {
       // Compare durable food content before consulting current routes. Later status,
       // contact or price-only revisions (including retries) do not need new paper.
-      const before = kitchenOrder(printed, new Set(printed.quote.lines.map((l) => l.lineId)));
-      const after = kitchenOrder(s, new Set(s.quote.lines.map((l) => l.lineId)));
+      const before = kitchenOrder(
+        printed,
+        new Set(printed.quote.lines.map((l) => l.lineId)),
+        recipes,
+      );
+      const after = kitchenOrder(s, new Set(s.quote.lines.map((l) => l.lineId)), recipes);
       if (stable(before) === stable(after)) return;
     }
   }
@@ -212,7 +266,8 @@ export async function routeProduction(
     const previous = previousEvent
       ? (previousEvent.payload as { order: KitchenOrder }).order
       : undefined;
-    const order = cancelling && previous ? previous : kitchenOrder(s, lineIds ?? new Set());
+    const order =
+      cancelling && previous ? previous : kitchenOrder(s, lineIds ?? new Set(), recipes);
     if (!cancelling && previous && stable(order) === stable(previous)) continue;
     const kind = cancelling ? 'CANCELLED' : previous ? 'MODIFIED' : 'ORIGINAL';
     const id = idGen.next(),

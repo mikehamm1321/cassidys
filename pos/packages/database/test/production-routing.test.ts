@@ -899,4 +899,46 @@ describe.skipIf(!base)('atomic production routing', () => {
       expect(await jobs(s.id)).toEqual(beforeJobs);
     },
   );
+  it('prints recipe ounces on the kitchen ticket when recipes are loaded (Q-67)', async () => {
+    await db
+      .insertInto('recipe_portions')
+      .values({
+        location_id: loc,
+        recipe_key: 'byo',
+        ingredient_key: 'Dough',
+        size_key: 'large',
+        position: 0,
+        milli_ounces: 21000,
+      })
+      .execute();
+    try {
+      const s = await draft();
+      const accepted = await change(s, [{ type: 'OrderSubmitted' }], {
+        cart: {
+          lines: [
+            {
+              lineId: 'pizza',
+              itemId: 'pizza_cheese',
+              variantId: 'large',
+              quantity: 1,
+              modifiers: [],
+            },
+          ],
+          couponCodes: [],
+          declinedComplimentary: [],
+        },
+        fulfillmentStatus: 'ACCEPTED',
+        displayNumber: displayNumber++,
+        businessDate: '2026-11-07',
+      });
+      const fired = await change(accepted, [{ type: 'OrderFired' }], {
+        fulfillmentStatus: 'IN_PRODUCTION',
+      });
+      const printed = await jobs(fired.id);
+      const preview = textPreview(printed[0]!.document as TicketDocument);
+      expect(preview).toMatch(/^ {2}Dough {30,}21 oz$/m);
+    } finally {
+      await db.deleteFrom('recipe_portions').where('location_id', '=', loc).execute();
+    }
+  });
 });

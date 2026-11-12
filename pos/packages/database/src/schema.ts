@@ -885,6 +885,17 @@ export interface Database {
     fresh_until: Timestamp;
     result: JsonColumn;
   };
+  /** Wave 11 (w46): recipe ounces per pizza and size, in thousandths of an ounce. */
+  recipe_portions: {
+    location_id: string;
+    /** A menu item id, or `byo`. */
+    recipe_key: string;
+    /** A menu modifier id where one exists, else a plain name such as Dough. */
+    ingredient_key: string;
+    size_key: string;
+    position: number;
+    milli_ounces: number;
+  };
   customers: CustomersTable;
   customer_contacts: CustomerContactsTable;
   customer_addresses: CustomerAddressesTable;

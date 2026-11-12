@@ -65,6 +65,13 @@ pnpm hub:setup printers --file printers.json
   and network-share queue names (`\\server\queue`) are refused: use the printer's own address
   or its local Windows queue.
 
+- **recipes** loads the owner's recipe file so the kitchen ticket prints the ounces of each ingredient:
+  `pnpm hub:setup recipes --file docs\discoveryecipe-database-2026-11-11.csv`. Publish the menu first:
+  the names are matched to it. It replaces the shop's earlier recipes in one step, only reads the ounce
+  columns (the cost columns are never read), and prints every row it could not match, by name; those rows
+  are skipped, never guessed. Run it again after a new file or a menu rename. Details:
+  `docs/specifications/RECIPE_PORTIONS.md`.
+
 ## The installer (`scripts\hub\install.ps1`)
 
 Install Node.js 22.9 LTS or newer, pnpm (`corepack enable`) and PostgreSQL (as a Windows
