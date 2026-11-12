@@ -871,3 +871,60 @@ What the lead builds next (Opus tier: personal data), all before anything is sen
 is postponed: no decision record, no build, not part of go-live. It is not removed for good
 (unlike gift cards or catering): if the owner asks for it later it starts with its decision
 record (a new kind of device and order channel that customers, not staff, hold).
+
+## Q-67 — The owner's first home test (2026-11-11): six changes asked for; defaults in effect
+
+The owner ran the POS at home on two computers with the POSBANK A11 printer and an order
+printed. His words, shortened only where marked:
+
+1. **Start screen and order of steps.** "this starting screen isn't optimal layout and there
+   isn't a logical sequence of steps. For example with selby soft there were 6 options for
+   the manager/owner: order taking, master files for adjusting the system, settings, and
+   reports. Here there is no logical sequence, and the options for 'dine in, carry out,
+   delivery' should come at the end when the order is complete. If it is delivery, it should
+   require an address. If it is dine-in/carryout, it should require a phone number/customer
+   file only."
+2. **Ticket on the screen.** "when you select a specialty it should list the ingredients of
+   that specialty on the left on the ticket. Then when ingredients get added/subtracted from
+   that specialty, it should say '-mushroom' or '+Bacon $3.15'. When it is half and half, it
+   should list both recipes and the adjustments."
+3. **Salad dressing.** "it should also ask what kind of dressing if a salad is selected."
+4. **Recipes.** He supplied `Master Operations - Recipe Database.csv` (ounces of each
+   ingredient per pizza and size). "We want the quantities for each ingredient to print out
+   on the tag as well."
+5. **Customer file.** "I got stuck here it wouldn't let me add a customer file." (His screen
+   shows the street typed into the Label box and Street left empty.)
+6. **Addresses.** "we want it to drop suggested addresses tied to google maps api or
+   something, and also have a radius so that nobody can take a delivery order for someone
+   outside of that radius."
+
+**Built as wave 11 with these defaults (each a setting or data, changeable):**
+
+- The POS opens on a main menu. Everyone sees order taking and open orders; owners and
+  managers also see master files (the menu editor), settings and reports, which open the
+  back office. He named four of SP-1's six options; the others are filled from what the POS
+  already has (orders, kitchen and drivers, print manager).
+- The order type is asked when the order is finished (at Send), not first. Delivery needs a
+  customer with an address; pickup and dine-in need a customer with a phone number. This
+  is enforced on the hub as well as on the screen.
+- Only the ounces come in from the recipe file. Its cost columns are not imported: food
+  cost stays in ProfitPlus (Q-13).
+- A half pizza prints half of the whole-pizza ounces for that half's toppings. "Extra" prints
+  1.5 times and "Light" half of the build-your-own amount. **To confirm.**
+- Recipe names that do not match a menu name exactly are matched by a list in the loader and
+  every unmatched row is reported, never guessed.
+- The delivery radius is off until the shop's address and a radius in miles are entered in
+  Settings. A wrong built-in radius would turn away real customers.
+
+**Only the owner can decide or do:**
+
+- **The address lookup service.** Google Maps needs a Google Cloud account, a card on file
+  and a key, and is paid per lookup past a free allowance (H-SPEND, an account). The hub is
+  built to ask a lookup service through one seam with the key kept on the hub; until a key
+  is entered, addresses are typed by hand and the radius cannot be checked. This also
+  answers Q-34 once chosen.
+- **The radius in miles and the shop's address** (also part of Q-06).
+- **What happens when the lookup is down** (no internet): the default is that a manager may
+  approve a delivery whose distance could not be checked, so a lost connection never stops
+  the shop taking orders.
+- **Extra and light amounts**, above.

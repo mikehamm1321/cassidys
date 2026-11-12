@@ -14,6 +14,7 @@ export * from './time/promised-time';
 export * from './customers/phone';
 export * from './customers/caller-match';
 export * from './customers/geocoding';
+export * from './customers/address-suggest';
 export * from './delivery/zones';
 export * from './reports/csv';
 export * from './labor/rules';
