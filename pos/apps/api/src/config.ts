@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { MAPBOX_PUBLIC_TOKEN_PATTERN } from '@cassidys/contracts';
+import { MAPBOX_TOKEN_PATTERN } from './customers/mapbox';
 import {
   TWILIO_ACCOUNT_SID,
   TWILIO_API_KEY_SID,
@@ -157,6 +159,31 @@ const BaseEnvSchema = z.object({
     .string()
     .regex(TWILIO_MESSAGING_SERVICE_SID, 'must be a Twilio messaging service id')
     .optional(),
+  /**
+   * Wave 12 (ADR-0016): Mapbox address suggestions and the delivery map. `MAPBOX_TOKEN` (public
+   * `pk.` or secret `sk.`) stays on the hub and makes the suggestion calls. The map in the
+   * browser may only ever get a public token: `MAPBOX_PUBLIC_TOKEN`, else `MAPBOX_TOKEN` when
+   * it is a `pk.` one. Never logged or echoed.
+   */
+  MAPBOX_TOKEN: z
+    .string()
+    .max(500)
+    .refine((s) => MAPBOX_TOKEN_PATTERN.test(s), { message: 'must be a Mapbox pk. or sk. token' })
+    .optional(),
+  MAPBOX_PUBLIC_TOKEN: z
+    .string()
+    .max(500)
+    .refine((s) => MAPBOX_PUBLIC_TOKEN_PATTERN.test(s), {
+      message: 'must be a Mapbox public (pk.) token',
+    })
+    .optional(),
+  /**
+   * H-SPEND: lookups whose result the hub keeps (the address cache, the delivery zone check)
+   * use Mapbox's permanent mode, billed per request. Off until the owner turns it on.
+   */
+  MAPBOX_STORED_LOOKUPS: z.enum(['off', 'on']).default('off'),
+  /** Where Mapbox is. Unset: Mapbox itself. For tests (a fake on this PC). */
+  MAPBOX_API_URL: z.url().optional(),
   /** The shop's phone number as customers should see it on the ordering site. */
   STORE_PHONE: z.string().trim().min(1).max(32).optional(),
   /** Pause between background checkout recovery passes (M6-T03a2b5b). */
@@ -180,6 +207,23 @@ const EnvSchema = BaseEnvSchema.superRefine((env, ctx) => {
       code: 'custom',
       path: ['ONLINE_ORDERING_URL'],
       message: 'set ONLINE_ORDERING_URL and ONLINE_ORDERING_KEY together',
+    });
+  // The Mapbox token travels in this address's query string on every lookup.
+  if (
+    env.MAPBOX_API_URL !== undefined &&
+    !/^https:\/\//i.test(env.MAPBOX_API_URL) &&
+    !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(env.MAPBOX_API_URL)
+  )
+    ctx.addIssue({
+      code: 'custom',
+      path: ['MAPBOX_API_URL'],
+      message: 'must be https:// (http:// only for localhost)',
+    });
+  if (env.MAPBOX_STORED_LOOKUPS === 'on' && env.MAPBOX_TOKEN === undefined)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['MAPBOX_STORED_LOOKUPS'],
+      message: 'on needs MAPBOX_TOKEN',
     });
   if ((env.HTTPS_PFX_FILE === undefined) !== (env.HTTPS_PFX_PASSPHRASE_FILE === undefined))
     ctx.addIssue({

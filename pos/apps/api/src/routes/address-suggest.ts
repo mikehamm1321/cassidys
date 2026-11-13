@@ -1,11 +1,11 @@
 import type { FastifyPluginCallback } from 'fastify';
-import { AddressSuggestRequestSchema, RouteSuggestionSettingsSchema } from '@cassidys/contracts';
+import { AddressSuggestRequestSchema } from '@cassidys/contracts';
 import type { AddressSuggester } from '@cassidys/domain';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
 import { MinuteLimiter } from '../integration/rate-limit';
 import { AddressSuggestService } from '../customers/address-suggest';
-import { shopFromZones } from './route-suggestions';
+import { shopPosition } from '../customers/address-lookup';
 
 /**
  * A cashier typing a street sends a request about every few hundred milliseconds after a
@@ -37,29 +37,6 @@ export const addressSuggestRoutes: FastifyPluginCallback<AddressSuggestRouteOpti
     app.clock.now().getTime(),
   );
 
-  /** The shop's own position, if the hub knows it: the route setting, else the radius centre. */
-  const shopPosition = async () => {
-    const db = app.db;
-    if (!db) return undefined;
-    try {
-      const location = await db
-        .selectFrom('locations')
-        .select('settings')
-        .where('id', '=', app.locationId)
-        .executeTakeFirst();
-      const route = RouteSuggestionSettingsSchema.safeParse(
-        location?.settings['routeSuggestions'] ?? {},
-      );
-      return (
-        (route.success ? route.data.shop : undefined) ??
-        shopFromZones((await app.menuSource.latest(app.locationId))?.document.delivery.zones)
-      );
-    } catch {
-      // A bias is a nicety: without it the suggestions are only less local.
-      return undefined;
-    }
-  };
-
   app.post(
     '/address-suggestions',
     { config: { auth: { permission: 'CUSTOMER_VIEW' } } },
@@ -78,7 +55,7 @@ export const addressSuggestRoutes: FastifyPluginCallback<AddressSuggestRouteOpti
       const { text } = parseWith(AddressSuggestRequestSchema, request.body, 'body');
       if (!service.configured) return { status: 'NOT_CONFIGURED' };
       try {
-        return await service.suggest(text, await shopPosition());
+        return await service.suggest(text, await shopPosition(app));
       } catch {
         throw new ApiError(
           503,

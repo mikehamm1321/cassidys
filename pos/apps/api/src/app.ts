@@ -61,6 +61,8 @@ import { cardRoutes } from './routes/card';
 import { cardRefundRoutes } from './routes/card-refunds';
 import { geocodingRoutes } from './routes/geocoding';
 import { addressSuggestRoutes } from './routes/address-suggest';
+import { mapConfigRoutes } from './routes/map-config';
+import { addressLookupFor } from './customers/address-lookup';
 import { orderHistoryRoutes } from './routes/order-history';
 import { reportRoutes } from './routes/reports';
 import { timeClockRoutes } from './routes/time-clock';
@@ -141,6 +143,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const clock = deps.clock ?? systemClock;
   const idGen = deps.idGen ?? systemIdGen;
   const startedAt = clock.now();
+  // Wave 12 (ADR-0016): Mapbox lookups from the settings; a test's own fakes win.
+  const lookup = addressLookupFor(config);
+  const geocoder = deps.geocoder ?? lookup.geocoder;
+  const addressSuggester = deps.addressSuggester ?? lookup.suggester;
 
   const app = Fastify({
     ...httpsOptions(config),
@@ -298,7 +304,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             return new GeocodingService({
               cache: new PgGeocodeCache(deps.db, app.locationId),
               clock,
-              provider: deps.geocoder,
+              provider: geocoder,
             }).locate(address);
           },
           clock,
@@ -729,9 +735,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(cardRoutes, { prefix: '/v1' });
   void app.register(cardRefundRoutes, { prefix: '/v1' });
   void app.register(callerIdRoutes, { prefix: '/v1', simulator: config.NODE_ENV !== 'production' });
-  void app.register(geocodingRoutes, { prefix: '/v1', provider: deps.geocoder });
-  void app.register(deliveryRoutes, { prefix: '/v1', provider: deps.geocoder });
-  void app.register(addressSuggestRoutes, { prefix: '/v1', provider: deps.addressSuggester });
+  void app.register(geocodingRoutes, { prefix: '/v1', provider: geocoder });
+  void app.register(deliveryRoutes, { prefix: '/v1', provider: geocoder });
+  void app.register(addressSuggestRoutes, { prefix: '/v1', provider: addressSuggester });
+  void app.register(mapConfigRoutes, { prefix: '/v1', mapToken: lookup.mapToken });
   void app.register(orderHistoryRoutes, { prefix: '/v1' });
   void app.register(reportRoutes, { prefix: '/v1' });
   void app.register(businessDayRoutes, { prefix: '/v1' });
