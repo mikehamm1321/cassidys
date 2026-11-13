@@ -126,7 +126,7 @@
     - [x] T02b2 — UI100b1ad; live browser passed with final label fix and reusable runner bbbe92f.
 - [~] M5-T03 — Address validation/geocoding adapter (provider TBD, cached locally; works offline with last-known coords)
   - [x] M5-T03a — Provider-neutral hub port, authenticated saved-address route and permanent local cache; aeef520, full gate passed
-  - [!] M5-T03b — Real provider adapter/activation after Q-34 privacy/storage/account/spending decision
+  - [x] M5-T03b — Mapbox adapter behind both ports and the delivery map (wave 12, ADR-0016; `1cf43ef`, `b41b9ee`). Stored (billed) lookups stay off until the owner turns them on: Q-68
 - [x] M5-T04 — Order history + "repeat last order" (re-priced on current menu, with diff shown)
   - [x] M5-T04a — Permission/location-scoped history and current-menu preview; a046c1c, exact timestamp pagination verified
   - [x] M5-T04b1 — Confirmed repeat event, fresh-preview validation and durable terminal intent — 9f8f4f7
@@ -310,6 +310,23 @@
 - [-] M12-T06 — Commercial readiness assessment (licensing, support, onboarding) (not planned: one shop, scope review 2026-11-10)
 
 ## Session log
+
+### 2026-11-12 (wave 12) — Mapbox: address suggestions and a real map on the delivery step and dispatch
+- **Owner (2026-11-12):** "I have a Mapbox account, so add the delivery map and address suggestion features. I want it to have an actual map on the screen as the employees use it. I already added the mapbox token in .env". His token is a public (`pk.`) one, checked by its first three characters only. Q-34 is answered; the decision, Mapbox's storage terms and the endpoints are in ADR-0016 (`9eda4ff`).
+- **Shipped (card `docs/delegation/cards/wave12-delivery-map.md`, base `7c7a476`: the `map-config` contract and `mapbox-gl`):**
+  - w49 (Opus) `1cf43ef`: `apps/api/src/customers/mapbox.ts` behind the two existing ports. Suggestions use Mapbox's temporary geocoding (US, biased to the shop, five, never stored). The stored lookup sends `permanent=true` and is built only with `MAPBOX_STORED_LOOKUPS=on`. `GET /v1/map-config` hands a signed-in terminal the public token and the shop's position; a secret token is never handed out. In test mode a token without `MAPBOX_API_URL` builds no provider. Tests use a fake Mapbox HTTP server.
+  - w50 (Opus) `b41b9ee`: `apps/pos/src/maps/` (one `MapPanel`, Mapbox GL JS loaded on demand) on `DeliverySheet` and `DispatchBoard`. The list always says what the map shows; no token, offline, no WebGL, a map error or 8 seconds without a picture gives one line and the list. Lead: the hub's page policy lets only the POS page reach Mapbox, and only while a public map token is set.
+- **Checks:** full check passing at `1cf43ef` and `b41b9ee`. Planted bugs `scripts/dev/mutations/wave12.json`: 21 of 21 caught. Browser look (Sonnet verifier, dev hub, the owner's token, POS dev server): suggestions listed and filled the form by keyboard, a hand-typed address saved, the delivery map drew with the picked suggestion's pin, the dispatch map drew, no token in any page text.
+- **Open, for the owner (Q-68):** (1) stored positions cost $5 per 1,000 new addresses and need a card on the Mapbox account: until `MAPBOX_STORED_LOOKUPS=on`, no delivery gets a stored position, so the dispatch map shows the shop and area with every delivery under "Not on the map", and the radius is not checked by position; (2) whether street-level (not exact-building) positions may count for the radius; (3) limiting the token to the shop's addresses in the Mapbox account. Setup and staff steps: `docs/runbooks/delivery-map-setup.md`.
+- **Not done, not seen:**
+  - The map on the hub-served build (the page policy path) was not opened in a browser, only the dev server; the policy is covered by tests alone.
+  - No pins on the dispatch map were seen for real: the dev menu has no delivery area (Q-06), so no delivery could be sent, and stored lookups are off.
+  - The dev hub has no shop position, so suggestions were not local (a test address returned Ohio streets). Enter the shop's position (Settings, route suggestions) or a delivery circle.
+  - Screens were not looked at at 1024 x 768 or on a portrait tablet.
+  - `Shell` and `OrderEntryScreen` do not pass the menu's zones to the two screens yet; each asks the hub once (cached 10 minutes).
+  - The owner walkthrough and manager guide do not mention the map yet (the runbook above does).
+- **Left on this PC by the verifier:** it stopped another chat's hub on port 4000 and started the dev hub from this checkout; a POS dev server runs on port 5199 (5173 was held by a server that did not answer); a test customer "Map Test" is in the dev database; dev PIN 3456 (manager) was refused, owner 1234 worked.
+- **Token audit:** not run this session.
 
 ### 2026-11-11 (fifth sitting, wave 11) — the owner's first home test and what he asked for
 - **Home test:** the owner ran the POS at home: this PC as the hub, a second computer as a terminal over the home network (dev server on https with a throwaway certificate, `33d969f`), and the POSBANK A11 printer over Ethernet at 9100 as an `escpos` printer. A test ticket and a real order printed. First real-printer evidence for Q-08: the A11 Prime prints our ESC/POS (text, bold, double size, inverted, cut); status reading is not supported for it yet (the POS shows Printer: Unknown).
