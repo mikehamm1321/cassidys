@@ -311,6 +311,25 @@
 
 ## Session log
 
+### 2026-11-12 (wave 13) — The delivery area drawn on a map in the back office (Q-69, ADR-0017)
+- **Asked for:** a way for the owner to draw the shop's real delivery area, to replace the temporary 2-mile circle. One lead session (Fable), no workers.
+- **Zone model (ADR-0017), two optional menu fields, stored menus unchanged:** `delivery.noDeliveryAreas` (polygons cut out of every zone; an address inside one or on its edge is OUTSIDE; a broken one blocks; with one in use every address needs a position, also for ZIP zones) and `delivery.overlap: 'FIRST_LISTED'` (an address in several zones in use gets the first listed; absent, AMBIGUOUS as before). `matchDeliveryZones` and `needsCoordinates` changed; nothing else reads the new fields.
+- **Back office, Editor → Delivery:** a Mapbox map (token from `GET /v1/map-config`, library loaded on demand) to tap corners, drag a corner, add one on a side, delete corners and shapes, name a shape and set its fee and minimum, mark it "we do not deliver here", order overlapping shapes, and turn the circle into a 32-corner shape. Every shape is also a table of corner numbers, which is all there is with no token, no internet or no WebGL. A change that would make lines cross or leave under 3 corners is refused. The overlap rule is set only while every zone in use is a drawn shape. The old circle form is kept below it. The admin page policy now allows Mapbox exactly as the POS page does; kitchen and driver pages do not.
+- **Checks:** `check-pkg` green for contracts (111 tests), domain (752), app-admin (183), app-api (915, before the last admin-only fixes). Planted bugs `scripts/dev/mutations/wave13.json`: 38 of 38 caught. Independent review (read-only): one real finding, fixed with tests (the rule was first set on any drawn shape, which let the circle's fee win an overlap nobody ordered); also added a duplicate-id check for no-delivery shapes and a test for FIRST_LISTED with no position.
+- **Browser look (Sonnet verifier, dev hub, admin dev server on a spare port, the owner's token):** the map drew with the shop and the dashed circle; circle to shape, drag, refused crossing drag, "+", a no-delivery shape, typed corner, delete with confirm, a second shape with Move up/down, save draft and reload all worked; no console errors; only `api.mapbox.com` and `events.mapbox.com` contacted; no token in page text (Mapbox's own "Improve this map" link carries it, as on any Mapbox map). After that look: the refusal message moved above the map, the wording now says "Press Save draft", the Changes tab names the overlap rule in words. **Those three and the review fix were not looked at again in a browser**, only by tests.
+- **Not done, not seen:**
+  - The hub-served admin build (the page policy path) was not opened in a browser; tests cover the policy.
+  - The map-off fallback was not seen in a browser (tests only).
+  - The POS and dispatch maps do not draw no-delivery shapes; the hub's answer is right, the picture is not complete.
+  - The POS does not say which pocket an address fell in; both cases read "outside the delivery area".
+  - Website delivery does not check an address against any area (as before); with several shapes it asks the customer to pick one by name (Q-70 item 7).
+  - A session that times out loses unsaved drawing (the verifier lost about ten minutes of it); the editor has no autosave. Pre-existing, now more costly.
+  - 32 corner handles overlap at the opening zoom; zoom in to work on them. Mapbox's zoom buttons are 32 px.
+  - `circleRing` in `apps/pos/src/maps/geometry.ts` and `circlePolygon` in `packages/domain` do the same job; the map start-up code is also in both apps.
+- **Left on this PC by the verifier:** a paired device "Office PC"; dev draft revision 15 with the 2-mile circle and a leftover `overlap: FIRST_LISTED` (harmless with one zone; the Changes tab shows it as one change; the next "Use this delivery radius" removes it). Nothing was published.
+- **For the owner:** Q-70 (the real lines, more than one fee, the overlap rule, pocket edges, manager approval outside the area, website orders). Steps: manager guide, "Drawing the delivery area".
+- **Token audit:** not run this session.
+
 ### 2026-11-12 (wave 12) — Mapbox: address suggestions and a real map on the delivery step and dispatch
 - **Owner (2026-11-12):** "I have a Mapbox account, so add the delivery map and address suggestion features. I want it to have an actual map on the screen as the employees use it. I already added the mapbox token in .env". His token is a public (`pk.`) one, checked by its first three characters only. Q-34 is answered; the decision, Mapbox's storage terms and the endpoints are in ADR-0016 (`9eda4ff`).
 - **Shipped (card `docs/delegation/cards/wave12-delivery-map.md`, base `7c7a476`: the `map-config` contract and `mapbox-gl`):**

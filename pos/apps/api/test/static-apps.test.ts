@@ -111,9 +111,18 @@ describe('the hub serves the built apps (M10-T03)', () => {
     expect(policy).toContain("connect-src 'self' ws: wss:;");
   });
 
-  it('with a public map token, only the POS page may reach Mapbox, and only for the map (ADR-0016)', async () => {
-    await mkdir(join(root, 'apps', 'admin', 'dist'), { recursive: true });
-    await writeFile(join(root, 'apps', 'admin', 'dist', 'index.html'), '<title>Admin</title>');
+  it('with a public map token, only the POS and back office pages may reach Mapbox, and only for the map (ADR-0016, ADR-0017)', async () => {
+    for (const [name, title] of [
+      ['admin', 'Admin'],
+      ['kds', 'Kitchen'],
+      ['driver', 'Driver'],
+    ]) {
+      await mkdir(join(root, 'apps', String(name), 'dist'), { recursive: true });
+      await writeFile(
+        join(root, 'apps', String(name), 'dist', 'index.html'),
+        `<title>${String(title)}</title>`,
+      );
+    }
     const mapped = buildApp({
       config: loadConfig({
         NODE_ENV: 'test',
@@ -136,11 +145,18 @@ describe('the hub serves the built apps (M10-T03)', () => {
       // Scripts still come from the hub only.
       expect(pos).toContain("script-src 'self';");
       expect(pos).not.toContain('pk.');
+      // The back office draws the delivery area editor's map: the same allowance, no wider.
       const admin = String(
         (await mapped.inject({ method: 'GET', url: '/admin/' })).headers['content-security-policy'],
       );
-      expect(admin).not.toContain('mapbox');
-      expect(admin).not.toContain('blob:');
+      expect(admin).toBe(pos);
+      for (const other of ['kds', 'driver']) {
+        const response = await mapped.inject({ method: 'GET', url: `/${other}/` });
+        expect(response.statusCode).toBe(200);
+        const policy = String(response.headers['content-security-policy']);
+        expect(policy).not.toContain('mapbox');
+        expect(policy).not.toContain('blob:');
+      }
     } finally {
       await mapped.close();
     }

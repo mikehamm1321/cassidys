@@ -47,10 +47,11 @@ export async function prepareDeliveryPreview(input: {
   let match = matchDeliveryZones(menu.document.delivery, evidence);
   if (match.status === 'UNRESOLVED' && match.reason === 'CONFIGURATION')
     return blocked('ZONE_CONFIGURATION');
-  const needsCoordinates = menu.document.delivery.zones.some(
-    (zone) =>
-      zone.active && (zone.shape?.kind === 'RADIUS_MILES' || zone.shape?.kind === 'POLYGON'),
-  );
+  const needsCoordinates =
+    menu.document.delivery.zones.some(
+      (zone) =>
+        zone.active && (zone.shape?.kind === 'RADIUS_MILES' || zone.shape?.kind === 'POLYGON'),
+    ) || (menu.document.delivery.noDeliveryAreas ?? []).some((area) => area.active);
   if (match.status === 'UNRESOLVED' && needsCoordinates) {
     location = await input.locate(address);
     if (location.status === 'UNRESOLVED') return blocked('LOCATION_UNRESOLVED');

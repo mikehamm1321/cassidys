@@ -296,6 +296,12 @@ export const HoursRangeSchema = z.object({ open: TimeOfDaySchema, close: TimeOfD
 /** Per day, zero or more open ranges; `close` before `open` means past midnight. */
 export const HoursSchema = z.partialRecord(DayOfWeekSchema, z.array(HoursRangeSchema));
 
+/** Longitude, latitude in decimal degrees; one simple ring, optional repeated closing point. */
+export const PolygonPointsSchema = z
+  .array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]))
+  .min(3)
+  .max(128);
+
 export const DeliveryZoneSchema = z.object({
   id: MenuIdSchema,
   name: z.string().min(1),
@@ -319,11 +325,7 @@ export const DeliveryZoneSchema = z.object({
       }),
       z.object({
         kind: z.literal('POLYGON'),
-        /** Longitude, latitude in decimal degrees; one simple ring, optional repeated closing point. */
-        points: z
-          .array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]))
-          .min(3)
-          .max(128),
+        points: PolygonPointsSchema,
       }),
       z.object({ kind: z.literal('DESCRIPTION'), text: z.string().min(1) }),
     ])
@@ -331,8 +333,26 @@ export const DeliveryZoneSchema = z.object({
   active: z.boolean().default(true),
 });
 
+/**
+ * ADR-0017: a drawn shape the shop does not deliver to, cut out of every delivery zone. It
+ * has no fee and is never a zone an order can be priced in.
+ */
+export const NoDeliveryAreaSchema = z.object({
+  id: MenuIdSchema,
+  name: z.string().min(1),
+  points: PolygonPointsSchema,
+  active: z.boolean().default(true),
+});
+
 export const DeliverySchema = z.object({
   zones: z.array(DeliveryZoneSchema).default([]),
+  /** ADR-0017. Absent in menus that have none; an address inside an active one is OUTSIDE. */
+  noDeliveryAreas: z.array(NoDeliveryAreaSchema).max(50).optional(),
+  /**
+   * ADR-0017: which zone an address inside several active zones belongs to. Absent: none
+   * (AMBIGUOUS, as before). FIRST_LISTED: the zone that comes first in `zones`.
+   */
+  overlap: z.enum(['FIRST_LISTED']).optional(),
   /** Q-06. */
   feeTaxable: z.boolean().default(false),
   /** Tax category for a taxable delivery fee; defaults to the first tax category. */
@@ -446,6 +466,7 @@ export const MenuDocumentSchema = z
     uniq(doc.coupons, 'coupons');
     uniq(doc.priceRules, 'priceRules');
     uniq(doc.delivery.zones, 'delivery.zones');
+    uniq(doc.delivery.noDeliveryAreas ?? [], 'delivery.noDeliveryAreas');
     if (doc.delivery.taxCategoryId !== undefined && !taxIds.has(doc.delivery.taxCategoryId)) {
       issue(['delivery', 'taxCategoryId'], `unknown tax category "${doc.delivery.taxCategoryId}"`);
     }

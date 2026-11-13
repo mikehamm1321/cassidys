@@ -19,12 +19,40 @@ cards: docs/training/quick-cards.md.
 
 1. Pick a section on the left: **Menu details**, **Tax categories**, **Categories**, **Items &
    sizes**, **Modifier groups**, **Toppings & modifiers**, **Combos**, **Coupons**, **Pricing
-   policies**, **Time-based prices**, **Store hours**, **Delivery zones** (shown, not editable
-   yet).
+   policies**, **Time-based prices**, **Store hours**, **Delivery** (the delivery area: see
+   "Drawing the delivery area" below).
 2. 86 an item for the day: in **Items & sizes** switch it to "Out of stock (86'd today)", then
    publish. Switch it back the same way.
 3. Change a price, then go to **Changes** to publish it. A red number beside a section is a
    problem to fix before publishing.
+
+**Drawing the delivery area.** Editor → **Delivery**. The map shows the shop and the area
+in use; the 2-mile circle is a dashed line.
+
+1. To start from the circle, press **Turn the circle into a shape**. It becomes a shape with
+   a numbered handle on every corner, with the same fee and order minimum.
+2. **Drag a corner** to where the shop really stops. Press a **+** on a side to add a corner
+   there. To remove a corner, press **Delete** beside it in the list under the map.
+3. For a second area with its own fee, press **Add a delivery shape**, then tap the map once
+   for each corner, going around the area in order. The shape is saved when it has three
+   corners. Set its **Name**, **Delivery fee** and **Order minimum for delivery**.
+4. For a pocket or street the shop skips, press **Add a "we do not deliver here" shape** and
+   tap its corners. It is cut out of every delivery shape. An address right on its edge is
+   not delivered to, so draw it a little small rather than a little large.
+5. Where two delivery shapes overlap, the one **higher in the list** is used. Change the
+   order with **Move up** and **Move down**. This holds once the circle is off: while the
+   circle is still in use beside a shape, an address inside both is refused, and the screen
+   says so. Turn the radius off (lower on the page) to use only the shapes.
+6. **In use / Switched off** keeps a shape without using it. **Delete shape** asks first.
+7. Press **Save draft** often (a session that times out loses unsaved drawing), then
+   publish the menu (**Changes**) to start using the new area. Nothing changes for the
+   cashiers until then.
+
+If the screen says "The lines of the shape would cross", the corner was put back: place the
+corners in order around the area. If it says "Map not available", every shape can still be
+read and changed as a list of corners (latitude and longitude); in Google Maps, right-click
+a spot and click the numbers at the top to copy them. The simple circle is still there,
+lower on the page; using it switches the drawn delivery shapes off without deleting them.
 
 **Sold out with one tap.** On the POS order screen, a manager or the owner has an **86**
 button. It opens the sheet "Sold out (86)" with every item of the menu; press **Sold out**

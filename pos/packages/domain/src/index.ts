@@ -16,6 +16,7 @@ export * from './customers/caller-match';
 export * from './customers/geocoding';
 export * from './customers/address-suggest';
 export * from './delivery/zones';
+export * from './delivery/shapes';
 export * from './reports/csv';
 export * from './labor/rules';
 export * from './labor/cost';

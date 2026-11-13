@@ -62,6 +62,7 @@ function collectNames(doc: MenuDocument | undefined, into: Map<string, string>):
     doc.combos,
     doc.priceRules,
     doc.delivery.zones,
+    doc.delivery.noDeliveryAreas ?? [],
   ];
   for (const list of lists) for (const e of list) if (!into.has(e.id)) into.set(e.id, e.name);
   for (const c of doc.coupons) if (!into.has(c.id)) into.set(c.id, c.code);

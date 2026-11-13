@@ -58,6 +58,10 @@ function simpleRing(points: readonly Point[]): Point[] | undefined {
   }
   return Math.abs(area) <= EPSILON ? undefined : ring;
 }
+/** The editor's check before a drawn shape is saved: 3 or more corners and no crossing lines. */
+export function isSimplePolygon(points: readonly Point[]): boolean {
+  return simpleRing(points) !== undefined;
+}
 function polygonContains(ring: readonly Point[], point: Point): boolean {
   let inside = false;
   for (const [i, a] of ring.entries()) {
@@ -95,6 +99,7 @@ export function matchDeliveryZones(
   const parsed = DeliverySchema.safeParse(delivery);
   if (!parsed.success) return { status: 'UNRESOLVED', reason: 'CONFIGURATION' };
   const zones = parsed.data.zones.filter((zone) => zone.active);
+  const cutOuts = (parsed.data.noDeliveryAreas ?? []).filter((area) => area.active);
   if (!zones.length) return { status: 'UNRESOLVED', reason: 'CONFIGURATION' };
   const coordinates = CoordinatesSchema.safeParse(address.coordinates);
   const point: Point | undefined = coordinates.success
@@ -151,10 +156,21 @@ export function matchDeliveryZones(
     }
     if (polygonContains(ring, point)) matches.push(zone.id);
   }
+  // ADR-0017: a no-delivery shape is cut out of every zone; its edge counts as inside it.
+  let cutOut = false;
+  for (const area of cutOuts) {
+    const ring = simpleRing(area.points);
+    if (!ring) missingConfiguration = true;
+    else if (!point) missingAddress = true;
+    else if (polygonContains(ring, point)) cutOut = true;
+  }
   // Unknown zones could overlap; never pick a cheaper/earlier configured fee by accident.
   if (missingConfiguration) return { status: 'UNRESOLVED', reason: 'CONFIGURATION' };
   if (missingAddress) return { status: 'UNRESOLVED', reason: 'ADDRESS' };
-  if (matches.length > 1) return { status: 'AMBIGUOUS', zoneIds: matches.sort() };
+  if (cutOut) return { status: 'OUTSIDE' };
+  // Only a menu that says so resolves an overlap, and only by its own listed order.
+  if (matches.length > 1 && parsed.data.overlap !== 'FIRST_LISTED')
+    return { status: 'AMBIGUOUS', zoneIds: matches.sort() };
   const zoneId = matches[0];
   return zoneId ? { status: 'MATCH', zoneId } : { status: 'OUTSIDE' };
 }

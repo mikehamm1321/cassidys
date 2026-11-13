@@ -42,7 +42,7 @@ const TYPES: Readonly<Record<string, string>> = {
  * from loading anything foreign (review finding). Scripts and styles from the hub only; the
  * API and its WebSocket on the same hub; pictures may be inline data (the menu icons).
  *
- * ADR-0016: a page that draws the Mapbox map (the POS, and only while the hub has a public map
+ * ADR-0016, ADR-0017: a page that draws the Mapbox map (the POS and the back office, and only while the hub has a public map
  * token) may also fetch Mapbox's style and map pictures and start the map's drawing worker,
  * which the library builds from a blob, and report map use to Mapbox (events.mapbox.com: its
  * terms count map starts; no customer data is in it). Scripts still come from the hub alone.
@@ -64,8 +64,8 @@ export function pagePolicy(map: boolean): string {
     "frame-ancestors 'none'",
   ].join('; ');
 }
-/** The apps that draw the map. */
-const MAP_APPS: readonly string[] = ['pos'];
+/** The apps that draw the map: the POS, and the back office's delivery area editor (ADR-0017). */
+const MAP_APPS: readonly string[] = ['pos', 'admin'];
 
 export interface AppsOptions {
   /** The folder holding `apps/<app>/dist` (the installed release). */

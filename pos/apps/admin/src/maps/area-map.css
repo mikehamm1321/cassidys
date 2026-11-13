@@ -1,0 +1,160 @@
+/* The delivery area editor's map (ADR-0017). Colours are the back office's own tokens. */
+.area-map {
+  position: relative;
+  height: min(70vh, 560px);
+  min-height: 360px;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.area-map.is-adding,
+.area-map.is-adding .mapboxgl-canvas-container.mapboxgl-interactive {
+  cursor: crosshair;
+}
+.area-map-off {
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.area-shop {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.area-corner,
+.area-middle {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
+  cursor: grab;
+  touch-action: none;
+}
+.area-corner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid var(--focus);
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+.area-corner.is-selected {
+  background: var(--focus);
+  color: #fff;
+  z-index: 2;
+}
+.area-middle {
+  width: 28px;
+  height: 28px;
+  border: 2px dashed var(--muted);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--muted);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.area-corner:focus-visible,
+.area-middle:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.area-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.area-shape {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 10px 0;
+  background: #fff;
+}
+/* The same colour the shape has on the map, as a small key beside its name. */
+.area-shape-head h4::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  border: 2px solid var(--focus);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--focus) 15%, transparent);
+  vertical-align: -2px;
+}
+.area-shape.is-cut .area-shape-head h4::before {
+  border-color: var(--error);
+  background: color-mix(in srgb, var(--error) 30%, transparent);
+}
+.area-shape.is-off .area-shape-head h4::before {
+  border-color: var(--muted);
+  background: transparent;
+}
+.area-shape.is-selected {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+.area-shape-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px 8px 16px;
+  min-height: var(--target);
+}
+.area-shape-head h4 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.area-shape-sub {
+  flex: 1;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.area-shape-body {
+  padding: 4px 16px 16px;
+  border-top: 1px solid var(--line);
+}
+.area-corners {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+.area-corners th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--muted);
+  padding: 4px 8px 4px 0;
+}
+.area-corners td {
+  padding: 4px 8px 4px 0;
+  vertical-align: top;
+}
+.area-corners tr.is-selected td {
+  background: var(--info-bg);
+}
+.area-corners .input {
+  width: 100%;
+  min-width: 9ch;
+}
+.area-corner-problem {
+  display: block;
+  color: var(--error);
+  font-size: 0.85rem;
+}

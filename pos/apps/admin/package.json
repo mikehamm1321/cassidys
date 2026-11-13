@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",
+    "mapbox-gl": "^3.34.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "@cassidys/contracts": "workspace:*",

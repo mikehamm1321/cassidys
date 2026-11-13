@@ -514,6 +514,63 @@ describe.skipIf(!base)('saved-order delivery preview', () => {
       await publish(menu.delivery);
     }
   });
+  it('refuses an address inside a no-delivery shape and uses the first listed zone only when the menu says so (ADR-0017)', async () => {
+    const publish = async (delivery: MenuDocumentInput['delivery']) => {
+      await menus.saveDraft(locationId, { ...menu, delivery }, { updatedBy: null });
+      await menus.publish(locationId);
+    };
+    const zone = menu.delivery?.zones?.[0];
+    if (!zone) throw new Error('Missing zone fixture');
+    // The synthetic address sits at 1, 1: inside the zone and inside this pocket.
+    const pocket = {
+      id: 'pocket',
+      name: 'Synthetic pocket',
+      points: [
+        [0.5, 0.5],
+        [1.5, 0.5],
+        [1.5, 1.5],
+        [0.5, 1.5],
+      ] as [number, number][],
+    };
+    try {
+      await publish({ zones: [zone], noDeliveryAreas: [pocket] });
+      expect((await preview(await draft())).json<DeliveryPreview>()).toMatchObject({
+        eligibility: { status: 'OUTSIDE' },
+        quote: null,
+      });
+      await publish({ zones: [zone], noDeliveryAreas: [{ ...pocket, active: false }] });
+      expect((await preview(await draft())).json<DeliveryPreview>()).toMatchObject({
+        eligibility: { status: 'MATCH', zoneId: 'synthetic' },
+        quote: { ok: true, feeCents: 300 },
+      });
+      // A postal zone alone needs no position; with a pocket the hub must place the address.
+      await publish({
+        zones: [
+          {
+            id: 'postal',
+            name: 'Synthetic postal area',
+            feeCents: 500,
+            minimumSubtotalCents: 0,
+            shape: { kind: 'ZIP_CODES', zips: ['95076'], country: 'US' },
+          },
+        ],
+        noDeliveryAreas: [pocket],
+      });
+      const cut = (await preview(await draft())).json<DeliveryPreview>();
+      expect(cut).toMatchObject({ eligibility: { status: 'OUTSIDE' }, quote: null });
+      expect(cut.location).not.toBeNull();
+      await publish({
+        zones: [{ ...zone, id: 'overlap', feeCents: 500 }, zone],
+        overlap: 'FIRST_LISTED',
+      });
+      expect((await preview(await draft())).json<DeliveryPreview>()).toMatchObject({
+        eligibility: { status: 'MATCH', zoneId: 'overlap', feeCents: 500 },
+        quote: { ok: true, feeCents: 500 },
+      });
+    } finally {
+      await publish(menu.delivery);
+    }
+  });
   it('discards a provider reply if the attached customer changes while the lookup is in flight', async () => {
     const order = await draft();
     vi.mocked(provider.locate).mockImplementationOnce(async () => {

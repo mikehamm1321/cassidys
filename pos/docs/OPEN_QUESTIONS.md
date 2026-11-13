@@ -977,7 +977,14 @@ steps are in [the delivery map runbook](runbooks/delivery-map-setup.md).
 5. **Customer addresses now go to a company outside the shop** (street addresses only: never
    a name, phone or order). Whether the shop's privacy notice should say so is part of Q-52.
 
-## Q-69 — The delivery area: 2 miles for now, the real shape later (owner, 2026-11-12; open)
+## Q-69 — The delivery area: 2 miles for now, the real shape later (owner, 2026-11-12; the drawing tool is built, the lines are the owner's to draw)
+
+**Built 2026-11-12 (wave 13, ADR-0017):** back office → Editor → **Delivery** now has a map
+to draw the real area on: shapes with their own fee and minimum, "we do not deliver here"
+shapes cut out of them, and a button that turns the 2-mile circle into a shape to start
+from. Steps: [manager guide](runbooks/manager-guide.md), "Drawing the delivery area".
+Nothing in the dev menu was changed: the 2-mile circle is still what is in use until the
+owner draws and publishes. What is still his to decide is Q-70.
 
 **Owner, 2026-11-12:** "for now make the delivery radius 2 miles, but we will have to
 customize it later it isn't an actual perfect circle there are staggered lines and areas we
@@ -997,3 +1004,33 @@ delivery area on the map (tap the corners; several shapes; streets or pockets th
 not go to cut out), with the fee per shape. The owner would then trace the real lines once.
 Questions for then: is there more than one fee by distance; which pockets are left out; and
 whether an address just outside may be taken with a manager's approval.
+
+## Q-70 — The drawn delivery area: what only the owner can decide (open; defaults are built)
+
+The tool is built (Q-69, [ADR-0017](decisions/ADR-0017-drawn-delivery-area.md)). These are
+the choices in it that are the owner's; each has a default that works today.
+
+1. **The real lines.** Draw them once in the back office (Editor → Delivery) and publish.
+   Until then the 2-mile circle stays. Default: the circle.
+2. **Is there more than one fee by distance?** Each delivery shape has its own fee and order
+   minimum; a new shape starts with today's $3.00 and $15.00 (the Q-06 placeholders).
+   Default: one fee.
+3. **Where two delivery shapes overlap, which fee applies?** Default built: the shape that is
+   higher in the list (the owner orders the list with Move up and Move down). A near area
+   drawn inside a far one works by putting the near one on top. This applies between drawn
+   shapes only: while the circle (or a ZIP area) is still in use beside a shape, an address
+   inside both is refused, as before. Say if another rule is wanted (for example always the
+   lower fee).
+4. **The edge of a "we do not deliver here" shape.** Default built: an address exactly on the
+   edge is not delivered to (the edge of a delivery shape is delivered to).
+5. **An address just outside, or inside a no-delivery shape: may a manager approve it?**
+   Default: no, it is refused like any address outside the area (the Q-67 proposal for
+   unchecked distances is not built either).
+6. **Should the POS say which pocket an address fell in?** Default: it says "outside the
+   delivery area" for both. The POS and dispatch maps also do not draw the pockets yet.
+7. **Website orders do not check the address against the area.** As before this work, the
+   website prices delivery by the area the customer picks by name (asked only when there is
+   more than one delivery shape), and neither the circle, the drawn shapes nor the
+   no-delivery shapes are checked there; staff see the address when they accept the order.
+   Default: unchanged. Say if the website should refuse addresses outside the area (it
+   would need the address lookup, which costs per new address, Q-68).

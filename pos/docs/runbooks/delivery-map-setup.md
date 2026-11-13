@@ -10,6 +10,9 @@ Q-68 in [the open questions](../OPEN_QUESTIONS.md).
   matching addresses near the shop appears. Picking one fills street, city, state and ZIP.
 - **A map on the delivery step.** The shop, the delivery area and a pin for the address.
 - **A map on the dispatch board.** Open deliveries as pins, and a driver's stops in order.
+- **A map in the back office to draw the delivery area** (Editor → Delivery;
+  [ADR-0017](../decisions/ADR-0017-drawn-delivery-area.md)). The steps are in
+  [the manager guide](manager-guide.md), "Drawing the delivery area".
 
 The map is a picture of what the list beside it already says. If the map cannot be shown,
 the list is all you need.
@@ -34,7 +37,24 @@ never in an email or a chat). Restart the hub after changing it.
    a terminal; the map simply stays off until a public one is set.
 
 To switch everything off: remove the `MAPBOX_TOKEN` line and restart the hub. The POS goes
-back to typed addresses and lists.
+back to typed addresses and lists, and the back office shows the delivery shapes as lists of
+corners.
+
+### The back office map
+
+Nothing more to set up: the same token draws it. Things to know:
+
+- It needs the internet on the PC where the back office is open, and the hub restarted
+  after the token was added. Without either, the Delivery section says "Map not available"
+  and the shapes are edited as lists of corners.
+- If the Mapbox token is restricted to web addresses (Q-68), the address the back office is
+  opened at must be on that list too, as well as the POS address.
+- Each time the Delivery section is opened counts as one map start with Mapbox (50,000 a
+  month are free).
+- If a "we do not deliver here" shape is in use, every delivery address needs a stored
+  position (step 3 above), also in areas that were set up by ZIP.
+- The POS and dispatch maps show the delivery shapes but not yet the pockets cut out of
+  them. The answer the POS gives for an address is right either way.
 
 ## Using it (cashiers and managers)
 

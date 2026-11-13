@@ -1,8 +1,17 @@
 import { useState } from 'react';
-import type { MenuDocument } from '@cassidys/contracts';
+import type { MapConfigResponse, MenuDocument } from '@cassidys/contracts';
+import type { AreaMapLoader } from '../../maps/types';
 import { rowDomId } from '../../model/issues';
 import { MoneyField, RowIssues, TextField } from '../fields';
+import { withOverlapRule } from '../../model/deliveryArea';
+import { DeliveryShapesEditor } from './DeliveryShapesEditor';
 import type { SectionProps } from './types';
+
+export interface DeliveryAreaSectionProps extends SectionProps {
+  /** Tests hand the map settings and a fake map in; the back office asks the hub. */
+  mapConfig?: MapConfigResponse | undefined;
+  mapLoader?: AreaMapLoader | undefined;
+}
 
 type Zone = MenuDocument['delivery']['zones'][number];
 
@@ -23,8 +32,17 @@ const number = (text: string): number | undefined => {
  * RADIUS_MILES zone with a centre, and goes live when the menu is published, as every zone
  * does. The hub then refuses delivery outside it (OUT_OF_ZONE) and blocks an address it
  * cannot place. With no radius set, nothing changes.
+ *
+ * Q-69, ADR-0017: the circle is the simple start. The real area is drawn above it
+ * (DeliveryShapesEditor): shapes with their own fee, and shapes the shop does not go to.
  */
-export function DeliveryAreaSection({ doc, onChange, issues }: SectionProps) {
+export function DeliveryAreaSection({
+  doc,
+  onChange,
+  issues,
+  mapConfig,
+  mapLoader,
+}: DeliveryAreaSectionProps) {
   const zones = doc.delivery.zones;
   const current = zones.find((z) => z.id === RADIUS_ZONE_ID);
   const shape = current?.shape?.kind === 'RADIUS_MILES' ? current.shape : undefined;
@@ -39,10 +57,12 @@ export function DeliveryAreaSection({ doc, onChange, issues }: SectionProps) {
   const [problems, setProblems] = useState<string[]>([]);
   const [done, setDone] = useState('');
   const others = zones.filter((z) => z.id !== RADIUS_ZONE_ID);
+  /** Drawn shapes have their own editor; the rest (ZIP lists, descriptions) is shown as stored. */
+  const stored = others.filter((z) => z.shape?.kind !== 'POLYGON');
   const on = current?.active === true && shape?.center !== undefined;
 
   const setZones = (next: Zone[]) => {
-    onChange({ ...doc, delivery: { ...doc.delivery, zones: next } });
+    onChange({ ...doc, delivery: withOverlapRule({ ...doc.delivery, zones: next }) });
   };
 
   const apply = () => {
@@ -94,14 +114,14 @@ export function DeliveryAreaSection({ doc, onChange, issues }: SectionProps) {
     <div className="section" id={rowDomId('delivery')}>
       <h2>Delivery area</h2>
       <p className="help">
-        Deliveries go only to addresses within this many miles of the shop, in a straight line (not
-        driving distance). An address the hub cannot place on the map is not accepted for delivery;
-        pickup and dine-in are not affected.
+        Deliveries go only to addresses inside the delivery area: a simple circle around the shop,
+        or the shapes drawn on the map. An address the hub cannot place on the map is not accepted
+        for delivery; pickup and dine-in are not affected.
       </p>
       <p className="banner banner-info">
         The hub places each address on the map with its address lookup (Mapbox, with stored lookups
         on). If that is off or the internet is away, an address the hub has not placed before cannot
-        be checked against the radius and its delivery is not accepted.
+        be checked against the area and its delivery is not accepted.
       </p>
       <RowIssues
         issues={issues.all
@@ -114,6 +134,19 @@ export function DeliveryAreaSection({ doc, onChange, issues }: SectionProps) {
           : 'No delivery radius is set in this draft.'}
       </p>
 
+      <DeliveryShapesEditor
+        doc={doc}
+        onChange={onChange}
+        mapConfig={mapConfig}
+        mapLoader={mapLoader}
+      />
+
+      <h3>A simple circle instead</h3>
+      <p className="help">
+        Within this many miles of the shop, in a straight line (not driving distance). Using the
+        circle switches every drawn delivery shape off (they are kept); “we do not deliver here”
+        shapes still apply inside the circle.
+      </p>
       <h3>Where the shop is</h3>
       <p className="help">
         Enter the shop’s position as two numbers. In Google Maps, right-click the shop’s door and
@@ -168,7 +201,7 @@ export function DeliveryAreaSection({ doc, onChange, issues }: SectionProps) {
           </button>
         )}
       </div>
-      {others.length > 0 && (
+      {stored.length > 0 && (
         <>
           <h3>Other delivery zones</h3>
           <p className="help">
@@ -176,7 +209,7 @@ export function DeliveryAreaSection({ doc, onChange, issues }: SectionProps) {
               ? 'These are switched off while the radius is used. They are kept as they were.'
               : 'Kept as stored. Using the radius switches them off.'}
           </p>
-          <pre className="json">{JSON.stringify(others, null, 2)}</pre>
+          <pre className="json">{JSON.stringify(stored, null, 2)}</pre>
         </>
       )}
     </div>

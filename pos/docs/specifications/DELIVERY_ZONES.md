@@ -36,7 +36,8 @@ Polygon points are `[longitude, latitude]` in decimal degrees, consistent with
 One simple exterior ring,3–128 points, either winding, optionally repeated closing
 point. Concave polygons and boundary points are supported. Matching refuses zero
 area, repeated interior vertices, edge crossings/backtracking and longitude spans
-of180° or more; dateline areas and holes are outside this local-shop representation.
+of180° or more; dateline areas and holes inside a ring are outside this local-shop
+representation (pockets are separate no-delivery shapes, ADR-0017, below).
 Coordinates are bounded to longitude±180/latitude±90. Edges are straight in lon/lat,
 as described by [RFC7946 geometry](https://www.rfc-editor.org/rfc/rfc7946.html#section-3.1).
 The containment calculation uses ray crossings plus an explicit boundary test.
@@ -65,6 +66,36 @@ a rooftop match is imprecise, and neither can become an accepted delivery order.
 rooftop coordinates are still used while the service is down. Until a service is chosen, a
 radius therefore blocks every new delivery address; Q-67 proposes a manager approval for
 unchecked distances, not built in this wave.
+
+## Drawn delivery area: no-delivery shapes and overlap order (wave 13, ADR-0017)
+
+Two optional fields on the menu's `delivery`; a menu without them matches exactly as above.
+
+- `noDeliveryAreas`: up to 50 `{ id, name, points, active }`, the same polygon points as a
+  zone. An address inside an active one, or on its edge or a corner, is OUTSIDE whatever
+  zone contains it (circle, ZIP list or polygon). One whose lines cross gives CONFIGURATION.
+  While any is active an address with no position gives ADDRESS, even if a ZIP zone matches,
+  so the hub looks the position up (`needsCoordinates` in `apps/api/src/orders/delivery.ts`).
+  They are never zones: no fee, never priced, not listed anywhere zones are.
+- `overlap: 'FIRST_LISTED'`: an address inside several active zones belongs to the first of
+  them in `zones`. Absent: AMBIGUOUS, as before. An unreadable zone still blocks.
+
+Result order in `matchDeliveryZones`: CONFIGURATION, then ADDRESS, then OUTSIDE for a
+no-delivery shape, then the overlap rule, then MATCH or OUTSIDE.
+
+Back office, Menu, Delivery: a Mapbox map (public token from `GET /v1/map-config`) on which
+the owner taps corners to draw delivery shapes (POLYGON zones with a fee and minimum) and
+"we do not deliver here" shapes, drags a corner, taps "+" on a side for a new corner, and
+deletes corners or shapes. Every shape is also a table of corner latitudes and longitudes
+that can be typed, which is all that shows when there is no token, no internet or no WebGL.
+The circle in use is drawn dashed and "Turn the circle into a shape" replaces it with a
+32-corner polygon of the same fee and minimum (the circle is switched off, not deleted). A
+change that would make lines cross, or leave fewer than 3 corners, is refused; a new shape
+enters the draft with its third corner. While every zone in use is a drawn shape the editor sets `overlap: 'FIRST_LISTED'` and lists
+them in that order with Move up and Move down; while the circle or another stored zone is
+in use beside them it takes the field off and says that an address inside both is refused
+(`withOverlapRule`). Code: `apps/admin/src/model/deliveryArea.ts`,
+`apps/admin/src/components/sections/DeliveryShapesEditor.tsx`, `apps/admin/src/maps/`.
 
 ## Read-only order preview (T05b1)
 
