@@ -985,8 +985,8 @@ do and don't go to".
 
 **Built now (dev hub; data, changeable in the back office, Menu, Delivery):** one circle of
 2 miles around the shop. The centre is the shop's listed address, 1400 Freedom Blvd,
-Watsonville, CA 95076 (taken from public listings, not from the owner: **say if it is
-wrong**), placed by Mapbox at 36.925226, -121.763197. The fee ($3.00) and order minimum
+Watsonville, CA 95076 (taken from public listings and **confirmed by the owner on 2026-11-12**:
+"Yes, that's right"; this also answers the address part of Q-01), placed by Mapbox at 36.925226, -121.763197. The fee ($3.00) and order minimum
 ($15.00) are still the Q-06 placeholders. The circle measures straight-line distance, not
 driving distance.
 
