@@ -976,3 +976,24 @@ steps are in [the delivery map runbook](runbooks/delivery-map-setup.md).
    amount. Check the Mapbox usage page after the first month.
 5. **Customer addresses now go to a company outside the shop** (street addresses only: never
    a name, phone or order). Whether the shop's privacy notice should say so is part of Q-52.
+
+## Q-69 — The delivery area: 2 miles for now, the real shape later (owner, 2026-11-12; open)
+
+**Owner, 2026-11-12:** "for now make the delivery radius 2 miles, but we will have to
+customize it later it isn't an actual perfect circle there are staggered lines and areas we
+do and don't go to".
+
+**Built now (dev hub; data, changeable in the back office, Menu, Delivery):** one circle of
+2 miles around the shop. The centre is the shop's listed address, 1400 Freedom Blvd,
+Watsonville, CA 95076 (taken from public listings, not from the owner: **say if it is
+wrong**), placed by Mapbox at 36.925226, -121.763197. The fee ($3.00) and order minimum
+($15.00) are still the Q-06 placeholders. The circle measures straight-line distance, not
+driving distance.
+
+**For later, needs the owner:** the real area. The hub can already check an address against
+a drawn shape (a polygon zone, DELIVERY_ZONES.md) and against several zones with their own
+fees; what does not exist yet is a way to draw one. Proposed: in the back office, draw the
+delivery area on the map (tap the corners; several shapes; streets or pockets the shop does
+not go to cut out), with the fee per shape. The owner would then trace the real lines once.
+Questions for then: is there more than one fee by distance; which pockets are left out; and
+whether an address just outside may be taken with a manager's approval.

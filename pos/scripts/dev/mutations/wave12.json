@@ -120,8 +120,8 @@
     "label": "P2 a map that never draws is waited for forever (no 8-second fallback)",
     "dir": "apps/pos",
     "file": "src/maps/MapPanel.tsx",
-    "from": "      if (!done) fail();\n    }, MAP_TIMEOUT_MS);",
-    "to": "      if (done) fail();\n    }, MAP_TIMEOUT_MS);",
+    "from": "      else fail();\n    };\n    let timer",
+    "to": "      else return;\n    };\n    let timer",
     "test": "test/maps-panel.test.tsx",
     "pattern": "after 8 seconds"
   },
@@ -187,5 +187,14 @@
     "to": "pagePolicy(MAP_APPS.includes(name)),",
     "test": "test/static-apps.test.ts",
     "pattern": "no map token"
+  },
+  {
+    "label": "P8 a map started in a hidden tab is given up on after 8 seconds",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "if (document.visibilityState === 'hidden') timer",
+    "to": "if (document.visibilityState === 'never') timer",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "while the screen is hidden"
   }
 ]

@@ -99,8 +99,9 @@ export function DeliveryAreaSection({ doc, onChange, issues }: SectionProps) {
         pickup and dine-in are not affected.
       </p>
       <p className="banner banner-info">
-        Until an address lookup service is set up, the hub cannot place a new address on the map, so
-        with a radius on it accepts no delivery orders. Leave it off until then.
+        The hub places each address on the map with its address lookup (Mapbox, with stored lookups
+        on). If that is off or the internet is away, an address the hub has not placed before cannot
+        be checked against the radius and its delivery is not accepted.
       </p>
       <RowIssues
         issues={issues.all
@@ -115,9 +116,8 @@ export function DeliveryAreaSection({ doc, onChange, issues }: SectionProps) {
 
       <h3>Where the shop is</h3>
       <p className="help">
-        Until an address lookup service is chosen, enter the shop’s position as two numbers. In
-        Google Maps, right-click the shop’s door and click the numbers shown at the top to copy
-        them.
+        Enter the shop’s position as two numbers. In Google Maps, right-click the shop’s door and
+        click the numbers shown at the top to copy them.
       </p>
       <div className="grid-3">
         <TextField

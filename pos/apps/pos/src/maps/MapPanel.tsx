@@ -77,9 +77,13 @@ export function MapPanel({
     }
     let done = false;
     setStatus('loading');
-    const timer = window.setTimeout(() => {
-      if (!done) fail();
-    }, MAP_TIMEOUT_MS);
+    // A hidden tab draws nothing, so the wait only counts while the screen is showing.
+    const waited = () => {
+      if (done) return;
+      if (document.visibilityState === 'hidden') timer = window.setTimeout(waited, MAP_TIMEOUT_MS);
+      else fail();
+    };
+    let timer = window.setTimeout(waited, MAP_TIMEOUT_MS);
     const offline = () => {
       if (!done) fail();
     };

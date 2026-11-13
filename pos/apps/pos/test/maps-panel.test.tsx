@@ -281,6 +281,28 @@ it('falls back when the browser goes offline before the map has drawn', async ()
   expect(map.view.removed).toBe(true);
 });
 
+it('does not give up on a map while the screen is hidden: the 8 seconds count once it shows', async () => {
+  // A browser draws nothing in a hidden tab, so a map started there cannot have drawn yet.
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  try {
+    const { map } = mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MAP_TIMEOUT_MS * 3);
+    });
+    expect(screen.queryByText(MAP_OFF_TEXT)).toBeNull();
+    expect(map.view.removed).toBe(false);
+    visibility.mockReturnValue('visible');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MAP_TIMEOUT_MS * 2);
+    });
+    expect(screen.getByText(MAP_OFF_TEXT)).toBeTruthy();
+    expect(map.view.removed).toBe(true);
+  } finally {
+    visibility.mockRestore();
+  }
+});
+
 it('falls back when nothing has drawn after 8 seconds, and calls nothing again', async () => {
   vi.useFakeTimers();
   const { map } = mount();
