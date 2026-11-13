@@ -1034,3 +1034,31 @@ the choices in it that are the owner's; each has a default that works today.
    no-delivery shapes are checked there; staff see the address when they accept the order.
    Default: unchanged. Say if the website should refuse addresses outside the area (it
    would need the address lookup, which costs per new address, Q-68).
+
+## Q-71 — Reports, recipes and the back-office look: defaults built on 2026-11-13 (open; none blocks use)
+
+Built from the owner's three requests of 2026-11-13 (recipe amounts editor, better business
+reporting, a back office that looks like an expensive product). Each default below is in
+effect; say which to change.
+
+1. **Ingredient reports are counts, not ounces or cost.** "Toppings" counts how many pizzas'
+   worth of each topping was sold (in a recipe, added, extra, light, removed). Ounces used and
+   food cost are not shown because inventory and food cost were taken out of scope. The
+   recipe ounces now exist per pizza and size, so "ounces used" could be added on request.
+2. **A topping on the whole of a half-and-half counts once** (one pizza of pepperoni, not one
+   and a half), in the Business summary and in Top toppings.
+3. **Parts of the day:** before lunch (from the 4 AM day start), lunch 11 to 2, afternoon 2
+   to 5, dinner 5 to 9, late 9 to close. The hours are a setting on the hub; there is no
+   screen to change them yet.
+4. **"On time" for a delivery** means delivered at or before the promised minute, with no
+   grace period; minutes late are rounded up. The kitchen and delivery times section still
+   also counts deliveries over 45 minutes door to door: two different measures, labelled
+   apart.
+5. **Distance bands** are straight-line miles from the shop: under 1, 1 to under 2, 2 to
+   under 3, 3 or more.
+6. **Tips per driver are not in the delivery report** (an earlier decision in REPORTS.md).
+7. **Recipe amounts go live when saved**, without publishing the menu, and loading the recipe
+   file again overwrites what was changed on the screen.
+8. **The look:** the Net sales figure no longer has a maroon fill (colour is kept for what is
+   chosen and the main action); the typeface is Public Sans, bundled with the software.
+   Both are small to change back.
