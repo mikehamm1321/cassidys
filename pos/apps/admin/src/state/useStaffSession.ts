@@ -53,6 +53,22 @@ export function useStaffSession(): StaffSession {
     // A one-time code from the POS's Back office button or the launcher, after the # of
     // the address: read once and taken out, used only by a computer that is not paired.
     const linkCode = takePairingCode(window);
+    // A sign-in already in this tab (a reload, or the POS's Back office button left the
+    // POS's own, so one PIN serves both): the hub says whether it still stands.
+    const enter = () => {
+      if (staffToken() === undefined) {
+        setGate({ status: 'pin' });
+        return;
+      }
+      currentSession().then(
+        (principal) => {
+          if (!cancelled) setGate({ status: 'ready', principal });
+        },
+        () => {
+          if (!cancelled) setGate({ status: 'pin', notice: 'Your session ended. Sign in again.' });
+        },
+      );
+    };
     if (deviceToken() === undefined) {
       setGate({ status: 'pair' });
       if (linkCode !== undefined) {
@@ -60,7 +76,7 @@ export function useStaffSession(): StaffSession {
         pairDevice(linkCode, LINK_DEVICE_NAME)
           .then(
             () => {
-              setGate({ status: 'pin' });
+              if (!cancelled) enter();
             },
             (e: unknown) => {
               // The pairing form is showing: the person can type a code instead.
@@ -71,18 +87,7 @@ export function useStaffSession(): StaffSession {
             setBusy(false);
           });
       }
-    } else if (staffToken() === undefined) {
-      setGate({ status: 'pin' });
-    } else {
-      currentSession().then(
-        (principal) => {
-          if (!cancelled) setGate({ status: 'ready', principal });
-        },
-        () => {
-          if (!cancelled) setGate({ status: 'pin', notice: 'Your session ended. Sign in again.' });
-        },
-      );
-    }
+    } else enter();
     const off = onSignedOut((reason) => {
       setGate({ status: 'pin', notice: reason });
     });

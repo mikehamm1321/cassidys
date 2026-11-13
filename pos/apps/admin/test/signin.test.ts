@@ -150,6 +150,63 @@ describe('sign-in gate (M3-T02)', () => {
     }
   });
 
+  // One PIN: the POS's Back office button leaves the POS sign-in for this tab's back office.
+  it('opens signed in, with no PIN asked, when the POS sign-in came along with the pairing code', async () => {
+    hub
+      .on('POST', '/v1/devices/register', {
+        status: 201,
+        body: {
+          deviceToken: 'dev-token-1', // secret-scan: allow
+          device: { id: 'd1', name: 'Office PC', kind: 'TERMINAL' },
+        },
+      })
+      .on('GET', '/v1/auth/session', { status: 200, body: PRINCIPAL })
+      .withDraft(smallMenu(), 7)
+      .withPublished(smallMenu())
+      .install();
+    sessionStorage.setItem('cassidys.admin.staffToken', 'pos-staff-token'); // secret-scan: allow
+    window.location.hash = '#pair=123456';
+    try {
+      renderApp();
+      expect(await screen.findByText('Editing draft revision 7')).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
+      expect(hub.callsTo('POST', '/v1/auth/pin')).toHaveLength(0);
+      const check = hub.callsTo('GET', '/v1/auth/session')[0];
+      expect(check?.headers['authorization']).toBe('Bearer pos-staff-token');
+      expect(check?.headers['x-device-token']).toBe('dev-token-1');
+    } finally {
+      window.location.hash = '';
+    }
+  });
+
+  it('asks for the PIN when the sign-in that came along has ended', async () => {
+    hub
+      .on('POST', '/v1/devices/register', {
+        status: 201,
+        body: {
+          deviceToken: 'dev-token-1', // secret-scan: allow
+          device: { id: 'd1', name: 'Office PC', kind: 'TERMINAL' },
+        },
+      })
+      .on(
+        'GET',
+        '/v1/auth/session',
+        envelope(401, 'SESSION_EXPIRED', 'Your session timed out; sign in again'),
+      )
+      .on('GET', '/v1/auth/employees', { status: 200, body: { employees: [] } })
+      .install();
+    sessionStorage.setItem('cassidys.admin.staffToken', 'stale');
+    window.location.hash = '#pair=123456';
+    try {
+      renderApp();
+      expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+      expect(screen.getByText('Your session ended. Sign in again.')).toBeTruthy();
+      expect(hub.callsTo('GET', '/v1/admin/menu/draft')).toEqual([]);
+    } finally {
+      window.location.hash = '';
+    }
+  });
+
   it('drops back to the PIN screen when the hub says the session ended', async () => {
     localStorage.setItem('cassidys.admin.deviceToken', 'dev-token-1');
     sessionStorage.setItem('cassidys.admin.staffToken', 'stale');

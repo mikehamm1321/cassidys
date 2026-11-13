@@ -151,5 +151,50 @@
     "to": "                onOpenOffice?.(link.href);",
     "test": "test/home-screen.test.tsx",
     "pattern": "Back office tile on the main menu"
+  },
+  {
+    "label": "P1 the POS sign-in is not taken along to the back office",
+    "dir": "apps/pos",
+    "file": "src/home/HomeScreen.tsx",
+    "from": "    carrySignIn(address);\n",
+    "to": "",
+    "test": "test/home-screen.test.tsx",
+    "pattern": "takes the POS sign-in along"
+  },
+  {
+    "label": "P2 the sign-in is handed to a back office at another address",
+    "dir": "apps/pos",
+    "file": "src/home/backOffice.ts",
+    "from": "    if (new URL(address, window.location.href).origin !== window.location.origin) return;\n",
+    "to": "",
+    "test": "test/home-screen.test.tsx",
+    "pattern": "only to a back office at this same address"
+  },
+  {
+    "label": "P3 storage that refuses stops the back office from opening",
+    "dir": "apps/pos",
+    "file": "src/home/backOffice.ts",
+    "from": "    storage.setItem(ADMIN_STAFF_KEY, token);\n  } catch {",
+    "to": "    storage.setItem(ADMIN_STAFF_KEY, token);\n  } catch (error) {\n    throw error;",
+    "test": "test/home-screen.test.tsx",
+    "pattern": "only to a back office at this same address"
+  },
+  {
+    "label": "P4 the back office asks for the PIN although the sign-in came along",
+    "dir": "apps/admin",
+    "file": "src/state/useStaffSession.ts",
+    "from": "              if (!cancelled) enter();",
+    "to": "              if (!cancelled) setGate({ status: 'pin' });",
+    "test": "test/signin.test.ts",
+    "pattern": "opens signed in, with no PIN asked"
+  },
+  {
+    "label": "P5 the back office trusts a sign-in that came along without asking the hub",
+    "dir": "apps/admin",
+    "file": "src/state/useStaffSession.ts",
+    "from": "          if (!cancelled) setGate({ status: 'pin', notice: 'Your session ended. Sign in again.' });\n        },\n      );\n    };",
+    "to": "          if (!cancelled) setGate({ status: 'checking' });\n        },\n      );\n    };",
+    "test": "test/signin.test.ts",
+    "pattern": "sign-in that came along has ended"
   }
 ]

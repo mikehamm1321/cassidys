@@ -1,5 +1,6 @@
 import { pairingLinkHash, type Permission } from '@cassidys/contracts';
 import { createPairingCode } from '../api/auth';
+import { staffToken } from '../api/session';
 
 export interface BackOfficeLink {
   id: 'menu' | 'reports' | 'settings';
@@ -96,5 +97,31 @@ export async function backOfficeAddress(
       : href.slice(0, at) + pairingLinkHash(code, href.slice(at));
   } catch {
     return href;
+  }
+}
+
+/** Where the back office keeps its sign-in for the tab (apps/admin api/session.ts). */
+const ADMIN_STAFF_KEY = 'cassidys.admin.staffToken';
+
+/**
+ * One PIN for the POS and the back office: before the back office opens in this tab, the
+ * POS's own sign-in is left where the back office looks for one. It is the same sign-in
+ * (the hub's session for this person on this terminal), so signing out of either ends
+ * both, and the hub's idle timeout still applies. Only for a back office at this same
+ * address: another address cannot read this tab's storage, and is handed nothing.
+ */
+export function carrySignIn(
+  address: string,
+  token: string | undefined = staffToken(),
+  storage: Pick<Storage, 'setItem'> | undefined = typeof sessionStorage === 'undefined'
+    ? undefined
+    : sessionStorage,
+): void {
+  if (token === undefined || storage === undefined) return;
+  try {
+    if (new URL(address, window.location.href).origin !== window.location.origin) return;
+    storage.setItem(ADMIN_STAFF_KEY, token);
+  } catch {
+    // Storage refused, or an address that does not parse: the back office asks for the PIN.
   }
 }

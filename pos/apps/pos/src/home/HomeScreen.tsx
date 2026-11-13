@@ -9,6 +9,7 @@ import {
   adminBaseUrl,
   backOfficeAddress,
   backOfficeLinks,
+  carrySignIn,
   type BackOfficeLink,
 } from './backOffice';
 import './home.css';
@@ -72,6 +73,8 @@ export function HomeScreen({
     setBusy(true);
     const address = await (officeAddress ?? ((to) => backOfficeAddress(to, { permissions })))(href);
     setBusy(false);
+    // One PIN: the sign-in goes along.
+    carrySignIn(address);
     if (onOpenOffice) onOpenOffice(address);
     else window.location.assign(address);
   };

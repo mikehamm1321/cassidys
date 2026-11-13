@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { ToastProvider } from '@cassidys/ui';
 import { HomeScreen } from '../src/home/HomeScreen';
-import { backOfficeAddress, backOfficeLinks } from '../src/home/backOffice';
+import { backOfficeAddress, backOfficeLinks, carrySignIn } from '../src/home/backOffice';
 import { memoryOutbox } from '../src/outbox';
 import { createOrderClient } from '../src/sync';
 
@@ -142,6 +142,47 @@ describe('the main menu', () => {
         mint: failing,
       }),
     ).toBe('/admin/#reports');
+  });
+
+  // One PIN: the sign-in goes along to the back office in this tab.
+  it('takes the POS sign-in along when the back office is opened from the main menu', async () => {
+    sessionStorage.clear();
+    sessionStorage.setItem('cassidys.pos.staffToken', 'pos-staff-token'); // secret-scan: allow
+    const onOpenOffice = vi.fn();
+    renderHome(['REPORTS_VIEW'], { onOpenOffice, officeAddress: (href) => Promise.resolve(href) });
+    expect(sessionStorage.getItem('cassidys.admin.staffToken')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back office' }));
+    await vi.waitFor(() => {
+      expect(onOpenOffice).toHaveBeenCalledWith('/admin/');
+    });
+    expect(sessionStorage.getItem('cassidys.admin.staffToken')).toBe('pos-staff-token');
+    // The POS keeps its own: Back returns to a signed-in POS.
+    expect(sessionStorage.getItem('cassidys.pos.staffToken')).toBe('pos-staff-token');
+    sessionStorage.clear();
+  });
+
+  it('carries the sign-in only to a back office at this same address, and only when signed in', () => {
+    const store = new Map<string, string>();
+    const storage = {
+      setItem: (key: string, value: string) => void store.set(key, value),
+    };
+    // Another address (the back office's own dev server): this tab's storage is not its.
+    carrySignIn('http://localhost:5174/#reports', 'pos-staff-token', storage);
+    carrySignIn('https://elsewhere.example/admin/', 'pos-staff-token', storage);
+    expect(store.size).toBe(0);
+    // Nobody signed in: nothing to carry.
+    carrySignIn('/admin/', undefined, storage);
+    expect(store.size).toBe(0);
+    carrySignIn('/admin/#reports&pair=123456', 'pos-staff-token', storage);
+    expect([...store]).toEqual([['cassidys.admin.staffToken', 'pos-staff-token']]);
+    // Storage that refuses (a locked-down kiosk) does not stop the back office opening.
+    expect(() => {
+      carrySignIn('/admin/', 'pos-staff-token', {
+        setItem: () => {
+          throw new Error('refused');
+        },
+      });
+    }).not.toThrow();
   });
 
   it('back office permissions follow the admin tabs', () => {

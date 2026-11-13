@@ -27,7 +27,8 @@ the shortcut again after the code has changed: it rebuilds what changed.
 No screen asks for a pairing code:
 
 - **Back office:** signed in to the POS as the owner, press **Back office** on the main menu
-  (or one of the shortcuts under it). It opens paired, at its own sign-in.
+  (or one of the shortcuts under it). It opens paired and already signed in as you: one PIN
+  for both. Signing out of either one signs out of both.
 - **Kitchen and driver:** `Start-Cassidys-POS.cmd --screen kds` or `--screen driver` (also
   `--screen admin`) opens that screen paired.
 
