@@ -23,6 +23,14 @@ describe('report CSV (M9-T07)', () => {
     expect(toCsv([[-5, csvDollars(-300)]])).toBe('-5,-3.00\r\n');
   });
 
+  it('guards a text cell that starts with a minus and a number but is not one (wave 16)', () => {
+    // "-1+1" or "-2*A1" would be worked out by a spreadsheet; only a plain number passes.
+    expect(toCsv([['-1+1', '-2*A1', '-1-1', '-3.00x', '-1,5', '-.5+1', '-1e3']])).toBe(
+      `'-1+1,'-2*A1,'-1-1,'-3.00x,"'-1,5",'-.5+1,'-1e3\r\n`,
+    );
+    expect(toCsv([['-3.00', '-12', '-0.5', '-.5', '-1.']])).toBe('-3.00,-12,-0.5,-.5,-1.\r\n');
+  });
+
   it('writes money as plain dollars (no $, no thousands commas) from integer cents', () => {
     expect([0, 5, 99, 100, 10287, 123456789, -1].map(csvDollars)).toEqual([
       '0.00',

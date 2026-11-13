@@ -149,6 +149,47 @@ describe.skipIf(!base)('customers report API (wave 10)', () => {
       expect(res.body).not.toContain(secret);
   });
 
+  it('downloads the best customers as CSV, names only, with the same checks (w53)', async () => {
+    const r = CustomersReportSchema.parse((await get(url)).json());
+    const csv = '/v1/reports/customers/top.csv?from=2026-11-09&to=2026-11-09';
+    const top = await get(csv);
+    expect(top.statusCode).toBe(200);
+    expect(top.headers['content-disposition']).toBe(
+      'attachment; filename="customers-top-2026-11-09-to-2026-11-09.csv"',
+    );
+    expect(top.body).toBe(
+      'Customer,Orders,Net,Last order\r\n' +
+        `Synthetic regular,2,${(r.summary.knownNetCents / 100).toFixed(2)},2026-11-09\r\n`,
+    );
+    for (const secret of ['8315550100', 'Private CRM note', 'VIP'])
+      expect(top.body).not.toContain(secret);
+    // A one-day range has no stopped regulars: the header only.
+    const lapsed = await get('/v1/reports/customers/lapsed.csv?from=2026-11-09&to=2026-11-09');
+    expect(lapsed.body).toBe('Customer,Orders in the 90 days before,Last order\r\n');
+    expect((await get(csv, 'cashier')).statusCode).toBe(403);
+    const role = await db
+      .selectFrom('roles')
+      .select('permissions')
+      .where('id', '=', 'MANAGER')
+      .executeTakeFirstOrThrow();
+    await db
+      .updateTable('roles')
+      .set({ permissions: JSON.stringify(role.permissions.filter((p) => p !== 'CUSTOMER_VIEW')) })
+      .where('id', '=', 'MANAGER')
+      .execute();
+    try {
+      const denied = await get(csv);
+      expect(denied.statusCode).toBe(403);
+      expect(denied.body).not.toContain('Synthetic');
+    } finally {
+      await db
+        .updateTable('roles')
+        .set({ permissions: JSON.stringify(role.permissions) })
+        .where('id', '=', 'MANAGER')
+        .execute();
+    }
+  });
+
   it('writes nothing, not even an audit row', async () => {
     const count = async () =>
       Number(

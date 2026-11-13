@@ -446,6 +446,22 @@ describe.skipIf(!base)('business summary (wave 16)', () => {
       lines: [priced('q1', STICKS, REGULAR, 1, [base$('Bread Sticks', 849)])],
       taxCents: 83,
     });
+
+    // Wave 16 (w53): the Large renamed "Big" between Wednesday and Thursday; same size id.
+    for (const [date, name] of [
+      ['2026-11-11', 'Large'],
+      ['2026-11-12', 'Big'],
+    ] as const) {
+      const lineId = `r${date}`;
+      await order({
+        date,
+        cart: [{ lineId, itemId: COMBINATION.id, variantId: 'large', quantity: 1, modifiers: [] }],
+        lines: [
+          priced(lineId, COMBINATION, { id: 'large', name }, 1, [base$('Combination', 3429)]),
+        ],
+        taxCents: 334,
+      });
+    }
   });
   afterAll(async () => {
     await db.destroy();
@@ -573,7 +589,7 @@ describe.skipIf(!base)('business summary (wave 16)', () => {
         unitShareBps: 6250,
         netCents: 8893,
         shareBps: 6631,
-        sizes: [{ name: 'Large', unitsTwelfths: 30, netCents: 8893 }],
+        sizes: [{ variantId: 'large', name: 'Large', unitsTwelfths: 30, netCents: 8893 }],
       },
       // The right half (6, 17.14) and a third of the Medium (4, 28.04 / 3 → 9.35).
       {
@@ -585,8 +601,8 @@ describe.skipIf(!base)('business summary (wave 16)', () => {
         netCents: 2649,
         shareBps: 1975,
         sizes: [
-          { name: 'Large', unitsTwelfths: 6, netCents: 1714 },
-          { name: 'Medium', unitsTwelfths: 4, netCents: 935 },
+          { variantId: 'large', name: 'Large', unitsTwelfths: 6, netCents: 1714 },
+          { variantId: 'medium', name: 'Medium', unitsTwelfths: 4, netCents: 935 },
         ],
       },
       {
@@ -597,7 +613,7 @@ describe.skipIf(!base)('business summary (wave 16)', () => {
         unitShareBps: 833,
         netCents: 935,
         shareBps: 697,
-        sizes: [{ name: 'Medium', unitsTwelfths: 4, netCents: 935 }],
+        sizes: [{ variantId: 'medium', name: 'Medium', unitsTwelfths: 4, netCents: 935 }],
       },
       // Build your own: the cheese third, which takes the third that gets no leftover cent.
       {
@@ -608,7 +624,7 @@ describe.skipIf(!base)('business summary (wave 16)', () => {
         unitShareBps: 833,
         netCents: 934,
         shareBps: 696,
-        sizes: [{ name: 'Medium', unitsTwelfths: 4, netCents: 934 }],
+        sizes: [{ variantId: 'medium', name: 'Medium', unitsTwelfths: 4, netCents: 934 }],
       },
     ]);
     // Reconciles with the product mix: every pizza line's net, and 12 twelfths a pizza.
@@ -714,6 +730,16 @@ describe.skipIf(!base)('business summary (wave 16)', () => {
     ]);
     expect(r.orderTypes.map((c) => c.fulfillmentType)).toEqual(['PICKUP', 'DELIVERY', 'DINE_IN']);
     expect([r.groups, r.specialties, r.ingredients, r.items]).toEqual([[], [], [], []]);
+  });
+
+  it('keeps a renamed size as one row, by its id, under its newest name (w53)', async () => {
+    const r = await report({ from: '2026-11-11', to: '2026-11-12' });
+    expect(r.specialties.map((p) => [p.itemId, p.sizes])).toEqual([
+      [
+        'pizza_combination',
+        [{ variantId: 'large', name: 'Big', unitsTwelfths: 24, netCents: 6858 }],
+      ],
+    ]);
   });
 
   it('leaves out another shop’s orders', async () => {

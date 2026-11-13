@@ -9,6 +9,7 @@ import {
 } from '@cassidys/contracts';
 import type { Db } from '../db';
 import type { Database } from '../schema';
+import { compareCustomers, previousRangeOf } from './compare';
 
 type Trx = Transaction<Database>;
 
@@ -39,7 +40,13 @@ export class CustomersReportStore {
       .transaction()
       .setIsolationLevel('repeatable read')
       .setAccessMode('read only')
-      .execute((trx) => this.read(trx, locationId, range, generatedAt));
+      .execute(async (trx) => {
+        const report = await this.read(trx, locationId, range, generatedAt);
+        // Wave 16 (w53): the headline figures against the days before, in the same snapshot.
+        const previous = previousRangeOf(range);
+        const before = await this.read(trx, locationId, previous, generatedAt);
+        return { ...report, comparison: compareCustomers(report, before, previous) };
+      });
   }
 
   private async read(

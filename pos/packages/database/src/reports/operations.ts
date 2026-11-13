@@ -18,6 +18,7 @@ import {
 import { addDays, zonedInstant } from '@cassidys/domain';
 import type { Db } from '../db';
 import type { Database } from '../schema';
+import { compareOperations, previousRangeOf } from './compare';
 
 type Trx = Transaction<Database>;
 type Channel = Parameters<typeof isSelfServiceChannel>[0];
@@ -44,7 +45,13 @@ export class OperationsReportStore {
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
-      .execute((trx) => this.read(trx, locationId, range, now));
+      .execute(async (trx) => {
+        const report = await this.read(trx, locationId, range, now);
+        // Wave 16 (w53): the headline figures against the days before, in the same snapshot.
+        const previous = previousRangeOf(range);
+        const before = await this.read(trx, locationId, previous, now);
+        return { ...report, comparison: compareOperations(report, before, previous) };
+      });
   }
 
   private async read(

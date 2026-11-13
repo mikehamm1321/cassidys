@@ -36,8 +36,9 @@ All money is integer cents in the data and plain dollars in CSV (`102.87`).
 - `GET /v1/reports/sales/<section>.csv?from&to`, where section is `product-mix`,
   `discounts`, `hourly` or `channels`, downloads that section as CSV, named for example
   `product-mix-2026-11-01-to-2026-11-30.csv`.
-- CSV is safe to open in Excel: a text cell that would start a formula (`=`, `+`, `@`,
-  `-` before text) gets a leading apostrophe.
+- CSV is safe to open in Excel: a text cell that would start a formula (`=`, `+`, `@`, a
+  tab, or `-` unless the whole cell is a plain number such as `-3.00`) gets a leading
+  apostrophe.
 - The admin app's **Reports** tab (M9-T07b, managers and the owner) shows these with quick
   ranges (today, yesterday, last 7 days, this month) or any two dates, an hourly bar
   chart of the open hours, and a Download CSV button on each section.
@@ -124,3 +125,68 @@ only, the range rules).
 Assumptions the owner may want to change: build your own means a pizza with no recipe; a
 whole-pizza "No sausage" counts as one whole removal even on a split pizza; "items" are order
 line quantities (a free ranch is not one).
+
+## Wave 16 (2026-11-13, w53): deliveries, dayparts, coupons, comparisons, CSV
+
+**Deliveries** (`GET /v1/reports/delivery?from&to`, `DeliveryReportSchema`, `REPORTS_VIEW`, at
+most 366 days, one read-only snapshot), the "Deliveries" panels after kitchen and delivery
+times. A delivery is a counted order (as above) of type delivery. Times are the service
+report's: delivered is the stop the driver marked delivered; on the road runs from when that
+trip left; door to door from when the order was sent to the kitchen (first OrderFired).
+
+| Part | What it shows |
+|---|---|
+| Totals | Deliveries, their net sales and share of all net sales, delivery fees (fees of kind delivery on those orders), average delivery ticket. Equal to the summary's delivery order type and delivery fees (a test holds them). |
+| Promised against delivered | `orders.promised_at` against delivered. On time is delivered at or before the promise. An order not delivered yet, or with no promised time, is "not measured", never on time. Average lateness of the late ones. |
+| Late deliveries | Order number, promised, delivered, minutes late (rounded up), the latest first, at most 100. No customer name or address. |
+| By driver | Deliveries, trips (runs with at least one delivered stop), stops a trip, average on the road and door to door, on time. No tips (as decided above). Counts agree with the service report's drivers. |
+| By zone | The zone recorded with the order (the hub's delivery evidence on its newest revision); "No zone recorded" last. Fees, deliveries, sales, on time, door to door. |
+| By distance | Straight-line miles from the shop: under 1, 1 to under 2, 2 to under 3, 3 or more (a mile is 1609.344 m). Only orders with a stored position; it says how many had none. The shop's position is the route-suggestion setting, else the first round delivery zone's centre; without one there are no distances. |
+| By hour | The hour each delivery was sent, as the hourly sales section finds it. |
+
+Note the two "late" figures: the service report's late delivery is over 45 minutes door to
+door; here late means after the time the customer was promised.
+
+**Parts of the day** on the summary: before lunch (from the 4 AM cutoff), lunch, afternoon,
+dinner and late (to the cutoff), by the time each order was sent, so they add up to the hourly
+section. The starts live in the shop's settings, `locations.settings.reportDayparts`
+(`{ "lunch": "11:00", "afternoon": "14:00", "dinner": "17:00", "late": "21:00" }`, the
+defaults); times that do not follow one another from the cutoff are ignored for the defaults.
+There is no settings screen for them yet. Orders, net, share, average ticket.
+
+**Coupons and discounts** on the summary: each kind and label the discount section lists:
+times used, discount given, the orders it was on and their net sales, their average ticket and
+the average of the other orders ("—" when every order used it). Adds up to the discounts.
+
+**Compared with the days before**: the operations, service and customer reports carry
+`comparison` (the summary's one comparison, the same number of days just before, in the same
+snapshot): orders, net, average ticket, discounts, cancelled, refunds, payments undone and No
+Sale; kitchen median and 9 in 10, door to door, on the road, deliveries and late deliveries;
+customers, new, returning, repeat rate, their sales and average. A time or ratio not measured
+on either side has no comparison.
+
+**CSV** for the rest, with the same dates, permission and rules as the report:
+`/v1/reports/trend/<days|categories|sizes|toppings|busy>.csv`,
+`/v1/reports/operations/<employees|tenders>.csv`, `/v1/reports/service/<kitchen|drivers>.csv`,
+`/v1/reports/customers/<top|lapsed>.csv` (names only, `CUSTOMER_VIEW` as well),
+`/v1/reports/delivery/<late|drivers|zones|distances|hours>.csv`, and on the summary
+`dayparts` and `coupons`. Times in minutes with one decimal. A summary CSV builds only the part
+its table needs (not the period before, not every cart).
+
+**Fixes from the review of w52.** The trend report and the summary count toppings with one
+tally (`reports/toppings.ts`). On a split pizza a topping on the whole pizza covers every
+section, so a section whose recipe has it does not count it again: half Combination, half
+Cheese with extra pepperoni on the whole is one pizza of pepperoni, all the customer's (it was
+1.5). The pizzas table splits sizes by the size's id (a renamed size stays one row, under its
+newest name). The CSV guard now quotes any text cell that starts with a minus and is not a
+plain number (`-1+1` gets its apostrophe; `-3.00` does not). Share columns say that rounded
+shares may not add to exactly 100%.
+
+Tested in `packages/database/test/report-delivery.test.ts`, `report-summary-w53.test.ts`,
+`report-trend.test.ts` and the service, operations and customer store tests (every figure by
+hand), the `apps/api` route tests (CSV text, managers only, ranges, only the part built) and
+the admin screen tests.
+
+Owner questions, with the default built: the daypart hours (11, 2, 5, 9); a whole-pizza
+topping on a split pizza counts once (1.0, not 1.5); on time means at or before the promised
+minute, with no grace; distance bands stop at "3 or more".

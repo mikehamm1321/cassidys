@@ -3,6 +3,7 @@ import { SummarySection } from './reports/SummarySection';
 import { TrendSection } from './reports/TrendSection';
 import { OperationsSection } from './reports/OperationsSection';
 import { ServiceSection } from './reports/ServiceSection';
+import { DeliverySection } from './reports/DeliverySection';
 import { CustomerInsightsSection } from './reports/CustomerInsightsSection';
 import { useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -159,6 +160,7 @@ export function ReportsTab({
       {valid && report.data !== undefined && <ReportBody r={report.data} />}
       {valid && <OperationsSection from={from} to={to} />}
       {valid && <ServiceSection from={from} to={to} />}
+      {valid && <DeliverySection from={from} to={to} />}
       {valid && showCustomers && <CustomerInsightsSection from={from} to={to} />}
       {valid && showLabor && <LaborSection from={from} to={to} />}
     </section>

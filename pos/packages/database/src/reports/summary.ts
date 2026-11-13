@@ -1,21 +1,26 @@
 import { sql, type Transaction } from 'kysely';
 import {
+  DEFAULT_REPORT_DAYPARTS,
   MenuDocumentSchema,
   OrderSnapshotSchema,
+  REPORT_DAYPARTS_SETTING,
+  ReportDaypartsSettingsSchema,
   SummaryReportSchema,
   type Cart,
-  type CartModifier,
+  type Daypart,
+  type ReportDaypartsSettings,
+  type SummaryCouponRow,
+  type SummaryDaypartRow,
+  type SummaryReportSection,
   type Channel,
   type FulfillmentType,
   type MenuDocument,
-  type Portion,
   type PricedLine,
   type SalesTotals,
   type SummaryChange,
   type SummaryChannelRow,
   type SummaryFigures,
   type SummaryGroupRow,
-  type SummaryIngredientRow,
   type SummaryItemRow,
   type SummaryOrderTypeRow,
   type SummaryReport,
@@ -25,6 +30,7 @@ import type { Db } from '../db';
 import type { Database } from '../schema';
 import { businessDates } from './dates';
 import { SalesReportStore } from './sales';
+import { ToppingTally, TWELFTHS } from './toppings';
 
 type Trx = Transaction<Database>;
 type MenuParts = Pick<MenuDocument, 'items' | 'modifiers' | 'modifierGroups' | 'categories'>;
@@ -39,20 +45,6 @@ const CHANNELS: readonly Channel[] = ['COUNTER', 'PHONE', 'AI_PHONE', 'WEB'];
 /** Always listed (the shop's three order types). */
 const ORDER_TYPES: readonly FulfillmentType[] = ['PICKUP', 'DELIVERY', 'DINE_IN'];
 
-/** Portion weights in twelfths, as the trend report and the ProfitPlus export count them. */
-const TWELFTHS: Record<Portion, number> = {
-  WHOLE: 12,
-  LEFT: 6,
-  RIGHT: 6,
-  Q1: 3,
-  Q2: 3,
-  Q3: 3,
-  Q4: 3,
-  T1: 4,
-  T2: 4,
-  T3: 4,
-};
-
 /**
  * Wave 16 business summary: the day's sales against the same number of days before, by
  * channel and order type, by menu group, by pizza, by topping and by item. Strictly read
@@ -64,15 +56,69 @@ const TWELFTHS: Record<Portion, number> = {
  * priced on, a specialty's recipe expanded and weighted in twelfths). Only the pizza and
  * topping detail reads each order's newest snapshot, one business day at a time.
  */
+/**
+ * The parts of the summary, so a CSV download builds only the one it needs (wave 16, w53: a
+ * download used to rebuild the whole report, the period before and every order's cart).
+ */
+export type SummaryPart =
+  | 'figures'
+  | 'channels'
+  | 'groups'
+  | 'specialties'
+  | 'ingredients'
+  | 'items'
+  | 'dayparts'
+  | 'coupons';
+const ALL_PARTS: readonly SummaryPart[] = [
+  'figures',
+  'channels',
+  'groups',
+  'specialties',
+  'ingredients',
+  'items',
+  'dayparts',
+  'coupons',
+];
+/** The part each CSV file is made from. */
+export const SUMMARY_SECTION_PART: Record<SummaryReportSection, SummaryPart> = {
+  channels: 'channels',
+  'order-types': 'channels',
+  'menu-groups': 'groups',
+  specialties: 'specialties',
+  ingredients: 'ingredients',
+  items: 'items',
+  dayparts: 'dayparts',
+  coupons: 'coupons',
+};
+
+const NO_TOTALS: SalesTotals = {
+  orders: 0,
+  grossCents: 0,
+  discountCents: 0,
+  netCents: 0,
+  taxCents: 0,
+  feeCents: 0,
+  totalCents: 0,
+};
+
 export class SummaryReportStore {
   constructor(private readonly db: Db) {}
 
-  async report(locationId: string, range: Range, generatedAt: Date): Promise<SummaryReport> {
+  /**
+   * The summary for these dates. `parts` limits what is built (for a CSV); a part left out
+   * comes back empty (zero figures, no rows), so the shape is always the same.
+   */
+  async report(
+    locationId: string,
+    range: Range,
+    generatedAt: Date,
+    parts: readonly SummaryPart[] = ALL_PARTS,
+  ): Promise<SummaryReport> {
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
       .setAccessMode('read only')
-      .execute((trx) => this.read(trx, locationId, range, generatedAt));
+      .execute((trx) => this.read(trx, locationId, range, generatedAt, new Set(parts)));
   }
 
   private async read(
@@ -80,17 +126,32 @@ export class SummaryReportStore {
     locationId: string,
     range: Range,
     generatedAt: Date,
+    want: ReadonlySet<SummaryPart>,
   ): Promise<SummaryReport> {
     const length = businessDates(range.from, range.to).length;
     const previousRange = { from: addDays(range.from, -length), to: addDays(range.from, -1) };
+    const location = await trx
+      .selectFrom('locations')
+      .select(['timezone', 'business_day_cutoff', 'settings'])
+      .where('id', '=', locationId)
+      .executeTakeFirstOrThrow();
     const salesStore = new SalesReportStore(trx);
-    const sales = await salesStore.report(locationId, range, generatedAt);
-    const before = (await salesStore.report(locationId, previousRange, generatedAt)).totals;
-    const extras = await this.extras(trx, locationId, range);
-    const extrasBefore = await this.extras(trx, locationId, previousRange);
+    // The sales report is needed for every part but the pizza and topping detail.
+    const needSales = ['figures', 'channels', 'groups', 'items', 'dayparts', 'coupons'].some((p) =>
+      want.has(p as SummaryPart),
+    );
+    const sales = needSales ? await salesStore.report(locationId, range, generatedAt) : undefined;
+    const totals = sales?.totals ?? NO_TOTALS;
 
-    const totals = sales.totals;
-    const figures = summaryFigures(totals, extras, before, extrasBefore);
+    let figures = summaryFigures(NO_TOTALS, NO_EXTRAS, NO_TOTALS, NO_EXTRAS);
+    let hadPreviousSales = false;
+    if (want.has('figures')) {
+      const before = (await salesStore.report(locationId, previousRange, generatedAt)).totals;
+      const extras = await this.extras(trx, locationId, range);
+      const extrasBefore = await this.extras(trx, locationId, previousRange);
+      figures = summaryFigures(totals, extras, before, extrasBefore);
+      hadPreviousSales = before.orders > 0;
+    }
 
     // Channels and order types from the sales report's channel × order type rows.
     const channelAcc = new Map<string, { orders: number; net: number }>(
@@ -99,7 +160,7 @@ export class SummaryReportStore {
     const typeAcc = new Map<string, { orders: number; net: number }>(
       ORDER_TYPES.map((t) => [t, { orders: 0, net: 0 }]),
     );
-    for (const row of sales.channels) {
+    for (const row of want.has('channels') ? (sales?.channels ?? []) : []) {
       for (const [acc, key] of [
         [channelAcc, row.channel],
         [typeAcc, row.fulfillmentType],
@@ -131,58 +192,190 @@ export class SummaryReportStore {
       .sort((a, b) => b.netCents - a.netCents);
 
     // Items: the product mix with the share of units it lacks.
-    const allUnits = sales.productMix.reduce((s, p) => s + p.quantity, 0);
-    const items: SummaryItemRow[] = sales.productMix.map((p) => ({
-      ...p,
-      unitShareBps: share(p.quantity, allUnits),
-    }));
+    const mix = sales?.productMix ?? [];
+    const allUnits = mix.reduce((s, p) => s + p.quantity, 0);
+    const items: SummaryItemRow[] = want.has('items')
+      ? mix.map((p) => ({ ...p, unitShareBps: share(p.quantity, allUnits) }))
+      : [];
 
     const menus = new MenuCache(trx);
-    const groups = await this.groups(trx, menus, locationId, range, totals.netCents, allUnits);
+    const groups = want.has('groups')
+      ? await this.groups(trx, menus, locationId, range, totals.netCents, allUnits)
+      : [];
 
     // Pizzas and toppings need each order's cart (a split pizza's sections, what was taken
     // off): the newest revision's snapshot, as the trend report reads it.
-    const pizzas = new PizzaTally();
-    const toppings = new IngredientTally();
-    for (const date of businessDates(range.from, range.to)) {
-      const found = (
-        await sql<{ menuVersionId: string; snapshot: unknown }>`
-          SELECT o.menu_version_id AS "menuVersionId", r.snapshot
-          FROM orders o
-          CROSS JOIN LATERAL (
-            SELECT snapshot FROM order_revisions
-            WHERE order_id = o.id ORDER BY revision DESC LIMIT 1
-          ) r
-          WHERE o.location_id = ${locationId}
-            AND o.business_date = ${date}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
-          ORDER BY o.id`.execute(trx)
-      ).rows;
-      for (const row of found) {
-        const snapshot = OrderSnapshotSchema.parse(row.snapshot);
-        if (!snapshot.quote.ok) continue; // A sent order is always priced; defensive.
-        const menu = await menus.get(row.menuVersionId);
-        pizzas.addOrder(snapshot.cart, snapshot.quote.lines, menu.doc, menu.version);
-        toppings.addOrder(snapshot.cart, snapshot.quote.lines, menu.doc, menu.version);
+    const pizzas = want.has('specialties') ? new PizzaTally() : undefined;
+    const toppings = want.has('ingredients') ? new ToppingTally() : undefined;
+    if (pizzas !== undefined || toppings !== undefined) {
+      for (const date of businessDates(range.from, range.to)) {
+        const found = (
+          await sql<{ menuVersionId: string; snapshot: unknown }>`
+            SELECT o.menu_version_id AS "menuVersionId", r.snapshot
+            FROM orders o
+            CROSS JOIN LATERAL (
+              SELECT snapshot FROM order_revisions
+              WHERE order_id = o.id ORDER BY revision DESC LIMIT 1
+            ) r
+            WHERE o.location_id = ${locationId}
+              AND o.business_date = ${date}::date
+              AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+            ORDER BY o.id`.execute(trx)
+        ).rows;
+        for (const row of found) {
+          const snapshot = OrderSnapshotSchema.parse(row.snapshot);
+          if (!snapshot.quote.ok) continue; // A sent order is always priced; defensive.
+          const menu = await menus.get(row.menuVersionId);
+          pizzas?.addOrder(snapshot.cart, snapshot.quote.lines, menu.doc, menu.version);
+          toppings?.addOrder(snapshot.cart, snapshot.quote.lines, menu.doc, menu.version);
+        }
       }
     }
+
+    const dayparts = want.has('dayparts')
+      ? await this.dayparts(trx, locationId, range, location, totals.netCents)
+      : [];
+    const coupons = want.has('coupons') ? await this.coupons(trx, locationId, range, totals) : [];
 
     return SummaryReportSchema.parse({
       from: range.from,
       to: range.to,
-      timeZone: sales.timeZone,
+      timeZone: location.timezone,
       generatedAt: generatedAt.toISOString(),
       previous: previousRange,
-      hadPreviousSales: before.orders > 0,
+      hadPreviousSales,
       totals,
       figures,
       channels,
       orderTypes,
       groups,
-      specialties: pizzas.rows(),
-      ingredients: toppings.rows(),
+      specialties: pizzas?.rows() ?? [],
+      ingredients: toppings?.rows() ?? [],
       items,
+      dayparts,
+      coupons,
     });
+  }
+
+  /**
+   * Orders and net by part of the day, from the minute each order was sent (its first
+   * OrderSubmitted, in the shop's time zone), exactly as the sales report's hourly section
+   * finds the hour, so the parts add up to the hours.
+   */
+  private async dayparts(
+    trx: Trx,
+    locationId: string,
+    range: Range,
+    location: { timezone: string; business_day_cutoff: string; settings: Record<string, unknown> },
+    netCents: number,
+  ): Promise<SummaryDaypartRow[]> {
+    const cutoff = clockMinutes(location.business_day_cutoff.slice(0, 5));
+    const parts = daypartStarts(location.settings[REPORT_DAYPARTS_SETTING], cutoff);
+    const acc = parts.map(() => ({ orders: 0, net: 0 }));
+    const rows = (
+      await sql<{ minute: number; orders: string; net: string }>`
+        WITH c AS (
+          SELECT o.id, o.subtotal_cents, o.discount_cents
+          FROM orders o
+          WHERE o.location_id = ${locationId}
+            AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
+            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+        ),
+        sent AS (
+          SELECT e.order_id, min(e.occurred_at) AS at
+          FROM order_events e JOIN c ON c.id = e.order_id
+          WHERE e.type = 'OrderSubmitted'
+          GROUP BY e.order_id
+        )
+        SELECT (extract(hour FROM sent.at AT TIME ZONE ${location.timezone}) * 60
+                + extract(minute FROM sent.at AT TIME ZONE ${location.timezone}))::int AS minute,
+               count(*) AS orders,
+               sum(c.subtotal_cents - c.discount_cents) AS net
+        FROM c JOIN sent ON sent.order_id = c.id
+        GROUP BY 1`.execute(trx)
+    ).rows;
+    for (const row of rows) {
+      const index = daypartIndex(row.minute, parts, cutoff);
+      const seen = acc[index];
+      if (seen === undefined) continue;
+      seen.orders += n(row.orders);
+      seen.net += n(row.net);
+    }
+    return parts.map((p, i) => {
+      const v = acc[i] ?? { orders: 0, net: 0 };
+      return {
+        daypart: p.daypart,
+        startsAt: clockText(p.start),
+        endsAt: clockText(parts[i + 1]?.start ?? cutoff),
+        orders: v.orders,
+        netCents: v.net,
+        shareBps: share(v.net, netCents),
+        averageCents: v.orders === 0 ? 0 : roundHalfUp(v.net, v.orders),
+      };
+    });
+  }
+
+  /**
+   * Each coupon or discount (kind and label, the discounts the sales report lists: an
+   * adjustment that takes money off), with the net sales and average ticket of the orders it
+   * was on, against the average of the other counted orders.
+   */
+  private async coupons(
+    trx: Trx,
+    locationId: string,
+    range: Range,
+    totals: SalesTotals,
+  ): Promise<SummaryCouponRow[]> {
+    const rows = (
+      await sql<{
+        kind: SummaryCouponRow['kind'];
+        label: string;
+        uses: string;
+        orders: string;
+        cents: string;
+        net: string;
+      }>`
+        WITH c AS (
+          SELECT o.id, o.subtotal_cents, o.discount_cents
+          FROM orders o
+          WHERE o.location_id = ${locationId}
+            AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
+            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+        ),
+        used AS (
+          SELECT a.kind, a.label, a.order_id, count(*) AS uses, -sum(a.cents) AS cents
+          FROM c JOIN order_adjustments a ON a.order_id = c.id
+          WHERE a.cents < 0
+          GROUP BY a.kind, a.label, a.order_id
+        )
+        SELECT u.kind, u.label, sum(u.uses) AS uses, count(*) AS orders, sum(u.cents) AS cents,
+               sum(c.subtotal_cents - c.discount_cents) AS net
+        FROM used u JOIN c ON c.id = u.order_id
+        GROUP BY u.kind, u.label`.execute(trx)
+    ).rows;
+    return rows
+      .map((r) => {
+        const orders = n(r.orders);
+        const net = n(r.net);
+        const otherOrders = totals.orders - orders;
+        return {
+          kind: r.kind,
+          label: r.label,
+          uses: n(r.uses),
+          orders,
+          discountCents: n(r.cents),
+          netCents: net,
+          averageCents: orders === 0 ? 0 : roundHalfUp(net, orders),
+          averageWithoutCents:
+            otherOrders <= 0 ? null : roundHalfUp(totals.netCents - net, otherOrders),
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.discountCents - a.discountCents ||
+          a.label.localeCompare(b.label) ||
+          a.kind.localeCompare(b.kind),
+      );
   }
 
   /** Items sold (line quantities) and delivery fees charged, over the counted orders. */
@@ -274,6 +467,66 @@ export class SummaryReportStore {
   }
 }
 
+const NO_EXTRAS = { items: 0, deliveryFeeCents: 0 };
+const DAY_MINUTES = 1440;
+
+/** "11:30" → 690. */
+function clockMinutes(time: string): number {
+  const [h, m] = time.split(':');
+  return Number(h ?? 0) * 60 + Number(m ?? 0);
+}
+
+/** 690 → "11:30". */
+function clockText(minutes: number): string {
+  const m = ((minutes % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/**
+ * The five parts of the business day and the minute each starts, from the shop's setting
+ * (`reportDayparts`), else the defaults: before lunch from the cutoff, then lunch,
+ * afternoon, dinner and late. A setting whose starts do not come one after another from the
+ * cutoff (or is not four times) is not used.
+ */
+export function daypartStarts(
+  setting: unknown,
+  cutoff: number,
+): { daypart: Daypart; start: number }[] {
+  const build = (s: ReportDaypartsSettings) => [
+    { daypart: 'EARLY' as const, start: cutoff },
+    { daypart: 'LUNCH' as const, start: clockMinutes(s.lunch) },
+    { daypart: 'AFTERNOON' as const, start: clockMinutes(s.afternoon) },
+    { daypart: 'DINNER' as const, start: clockMinutes(s.dinner) },
+    { daypart: 'LATE' as const, start: clockMinutes(s.late) },
+  ];
+  const parsed = ReportDaypartsSettingsSchema.safeParse(setting);
+  if (parsed.success) {
+    const parts = build(parsed.data);
+    const shifted = parts.map((p) => fromCutoff(p.start, cutoff));
+    if (shifted.every((m, i) => i < 2 || m > (shifted[i - 1] ?? 0))) return parts;
+  }
+  return build(DEFAULT_REPORT_DAYPARTS);
+}
+
+/** Minutes since the business day began (the cutoff), 0 to 1439. */
+function fromCutoff(minute: number, cutoff: number): number {
+  return (((minute - cutoff) % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
+}
+
+/** Which part a local minute of the day falls in: the last one started by then. */
+export function daypartIndex(
+  minute: number,
+  parts: readonly { start: number }[],
+  cutoff: number,
+): number {
+  const at = fromCutoff(minute, cutoff);
+  let index = 0;
+  parts.forEach((p, i) => {
+    if (i > 0 && fromCutoff(p.start, cutoff) <= at) index = i;
+  });
+  return index;
+}
+
 /** The day's figures against the dates before. */
 function summaryFigures(
   now: SalesTotals,
@@ -349,7 +602,7 @@ class PizzaTally {
       specialty: boolean;
       twelfths: number;
       net: number;
-      sizes: Map<string, { twelfths: number; net: number }>;
+      sizes: Map<string, { name: string; version: number; twelfths: number; net: number }>;
     }
   >();
 
@@ -397,10 +650,17 @@ class PizzaTally {
         }
         seen.twelfths += twelfths;
         seen.net += net;
-        const size = seen.sizes.get(line.variantName) ?? { twelfths: 0, net: 0 };
+        // Kept apart by the size's id, so a renamed size stays one row under its newest name.
+        let size = seen.sizes.get(line.variantId);
+        if (size === undefined) {
+          size = { name: line.variantName, version, twelfths: 0, net: 0 };
+          seen.sizes.set(line.variantId, size);
+        } else if (version >= size.version) {
+          size.name = line.variantName;
+          size.version = version;
+        }
         size.twelfths += twelfths;
         size.net += net;
-        seen.sizes.set(line.variantName, size);
       });
     });
   }
@@ -419,7 +679,12 @@ class PizzaTally {
         netCents: p.net,
         shareBps: share(p.net, net),
         sizes: [...p.sizes.entries()]
-          .map(([name, s]) => ({ name, unitsTwelfths: s.twelfths, netCents: s.net }))
+          .map(([variantId, s]) => ({
+            variantId,
+            name: s.name,
+            unitsTwelfths: s.twelfths,
+            netCents: s.net,
+          }))
           .sort(
             (a, b) =>
               b.unitsTwelfths - a.unitsTwelfths ||
@@ -433,130 +698,6 @@ class PizzaTally {
           b.unitsTwelfths - a.unitsTwelfths ||
           a.name.localeCompare(b.name),
       );
-  }
-}
-
-/**
- * Every topping on pizza lines, in twelfths, counted exactly as the trend report's
- * `ToppingTally` counts them (a test holds the two together), with the parts it does not
- * keep apart: a topping is a modifier in a `portionable` group of the menu version the
- * order was priced on.
- * - a priced component that names a topping (added, swapped in, extra, light, double), at
- *   its portion, times the quantity, is "added"; extra or double and light are noted too;
- * - a specialty's recipe topping, at the pizza's or the section's share, less any part taken
- *   off or swapped out and any part already counted as a component, is "recipe";
- * - a removal component ("No onion") is "removed", at its portion, and nothing else.
- */
-class IngredientTally {
-  private readonly acc = new Map<
-    string,
-    {
-      name: string;
-      version: number;
-      recipe: number;
-      added: number;
-      extra: number;
-      light: number;
-      removed: number;
-    }
-  >();
-
-  addOrder(
-    cart: Cart,
-    lines: readonly PricedLine[],
-    menu: Pick<MenuDocument, 'items' | 'modifiers' | 'modifierGroups'>,
-    version: number,
-  ): void {
-    const items = new Map(menu.items.map((i) => [i.id, i]));
-    const toppingIds = new Set(
-      menu.modifierGroups.filter((g) => g.portionable).flatMap((g) => g.modifierIds),
-    );
-    const cartLines = new Map(cart.lines.map((l, i) => [l.lineId ?? `#${String(i)}`, l]));
-    const name = (id: string, fallback: string) =>
-      menu.modifiers.find((m) => m.id === id)?.name ?? fallback;
-    lines.forEach((line, index) => {
-      if (items.get(line.itemId)?.kind !== 'PIZZA') return;
-      const cartLine = cartLines.get(line.lineId) ?? cart.lines[index];
-      const named = line.components.filter(
-        (c): c is typeof c & { modifierId: string } =>
-          c.modifierId !== undefined && toppingIds.has(c.modifierId),
-      );
-      const counted = named.filter((c) => c.action !== 'REMOVE');
-      for (const c of named) {
-        const twelfths = TWELFTHS[c.portion ?? 'WHOLE'] * line.quantity;
-        const row = this.row(c.modifierId, name(c.modifierId, c.label), version);
-        if (c.action === 'REMOVE') {
-          row.removed += twelfths;
-          continue;
-        }
-        row.added += twelfths;
-        if (c.action === 'EXTRA' || c.action === 'DOUBLE') row.extra += twelfths;
-        if (c.action === 'LIGHT') row.light += twelfths;
-      }
-      if (cartLine === undefined) return;
-      const scopes =
-        cartLine.sections === undefined
-          ? [{ itemId: line.itemId, portion: 'WHOLE' as Portion, own: cartLine.modifiers }]
-          : cartLine.sections.parts.map((p) => ({
-              itemId: p.itemId,
-              portion: p.portion,
-              own: p.modifiers,
-            }));
-      for (const scope of scopes) {
-        const recipe = items.get(scope.itemId)?.recipe?.includedModifierIds ?? [];
-        const share = TWELFTHS[scope.portion];
-        for (const id of recipe) {
-          if (!toppingIds.has(id)) continue; // A recipe's sauce is not a topping.
-          const off = (m: CartModifier) =>
-            (m.action === 'REMOVE' && m.modifierId === id) ||
-            (m.action === 'SUBSTITUTE' && m.replacesModifierId === id);
-          let left = share;
-          if (scope.portion === 'WHOLE') {
-            for (const m of scope.own) if (off(m)) left -= TWELFTHS[m.portion];
-            for (const c of counted)
-              if (c.modifierId === id) left -= TWELFTHS[c.portion ?? 'WHOLE'];
-          } else {
-            // Inside a section every choice is that section's; a whole-pizza removal, or one
-            // on this section's portion, takes it off this section too.
-            const whole = cartLine.modifiers.some(
-              (m) => off(m) && (m.portion === 'WHOLE' || m.portion === scope.portion),
-            );
-            if (whole || scope.own.some(off)) left = 0;
-            for (const c of counted)
-              if (c.modifierId === id && c.portion === scope.portion)
-                left -= TWELFTHS[scope.portion];
-          }
-          if (left > 0) this.row(id, name(id, id), version).recipe += left * line.quantity;
-        }
-      }
-    });
-  }
-
-  rows(): SummaryIngredientRow[] {
-    return [...this.acc.entries()]
-      .map(([modifierId, r]) => ({
-        modifierId,
-        name: r.name,
-        timesTwelfths: r.recipe + r.added,
-        recipeTwelfths: r.recipe,
-        addedTwelfths: r.added,
-        extraTwelfths: r.extra,
-        lightTwelfths: r.light,
-        removedTwelfths: r.removed,
-      }))
-      .sort((a, b) => b.timesTwelfths - a.timesTwelfths || a.name.localeCompare(b.name));
-  }
-
-  private row(id: string, name: string, version: number) {
-    let seen = this.acc.get(id);
-    if (seen === undefined) {
-      seen = { name, version, recipe: 0, added: 0, extra: 0, light: 0, removed: 0 };
-      this.acc.set(id, seen);
-    } else if (version > seen.version) {
-      seen.name = name;
-      seen.version = version;
-    }
-    return seen;
   }
 }
 

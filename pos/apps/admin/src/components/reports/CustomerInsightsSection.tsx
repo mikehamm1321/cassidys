@@ -4,6 +4,8 @@ import { getCustomersReport } from '../../api/report-customers';
 import { ApiError } from '../../api/menu-admin';
 import { describeError } from '../../state/useMenuEditor';
 import { Panel, RankBars, Stat, dollarsText, percentText } from './charts';
+import { CsvButton } from './CsvButton';
+import { Compared } from './Compared';
 
 /**
  * Wave 10: who the customers are, on the Reports view (mounted only for CUSTOMER_VIEW; the
@@ -63,12 +65,30 @@ function CustomersBody({ r }: { r: CustomersReport }) {
             foot={`${percentText(noCustomerShare)} of orders`}
           />
         </dl>
+        <Compared
+          comparison={r.comparison}
+          items={[
+            { key: 'customers', label: 'Customers' },
+            { key: 'newCustomers', label: 'New' },
+            { key: 'returningCustomers', label: 'Returning' },
+            { key: 'knownNetCents', label: 'Their sales' },
+          ]}
+        />
       </Panel>
 
       <div className="rc-pair">
         <Panel
           id="reports-customers-best"
           title="Best customers"
+          actions={
+            <CsvButton
+              report="customers"
+              file="top"
+              title="Best customers"
+              from={r.from}
+              to={r.to}
+            />
+          }
           note="The 20 customers who spent the most in these dates, after discounts."
         >
           {r.top.length === 0 ? (
@@ -114,6 +134,15 @@ function CustomersBody({ r }: { r: CustomersReport }) {
       <Panel
         id="reports-customers-stopped"
         title="Stopped ordering"
+        actions={
+          <CsvButton
+            report="customers"
+            file="lapsed"
+            title="Stopped ordering"
+            from={r.from}
+            to={r.to}
+          />
+        }
         note="Ordered at least twice in the 90 days before these dates, and not at all in them."
       >
         {r.lapsed === null ? (

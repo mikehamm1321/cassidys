@@ -161,6 +161,24 @@ describe('trend report (wave 10)', () => {
     expect(tips).toContain('Sat 2 AM · 1 order · $8.49');
   });
 
+  it('offers each trend table as CSV (w53)', async () => {
+    withReports().install();
+    renderApp();
+    const page = await openReports();
+    const sells = await within(page).findByRole('region', { name: 'What sells' });
+    expect(
+      within(sells)
+        .getAllByRole('button', { name: /^Download .* as CSV$/ })
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Download Sales by menu category as CSV', 'Download Pizzas by size as CSV']);
+    for (const name of ['Top toppings', 'Busy times'])
+      expect(
+        within(within(page).getByRole('region', { name })).getByRole('button', {
+          name: `Download ${name} as CSV`,
+        }),
+      ).toBeTruthy();
+  });
+
   it('draws sales by day beside the days before for a longer range', async () => {
     withReports().install();
     renderApp();

@@ -231,3 +231,13 @@
 .rc-pair > .reports-section {
   min-width: 0;
 }
+
+/* w53: a report's headline figures against the days before, one line under the figures. */
+.rc-compared {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}

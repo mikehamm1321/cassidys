@@ -6,7 +6,7 @@ import {
   type SummaryReport,
   type SummaryReportSection,
 } from '@cassidys/contracts';
-import { SummaryReportStore } from '@cassidys/database';
+import { SUMMARY_SECTION_PART, SummaryReportStore, type SummaryPart } from '@cassidys/database';
 import { csvDollars, csvPercent, quantityText, toCsv, type CsvCell } from '@cassidys/domain';
 import { ApiError, parseWith } from '../errors';
 
@@ -20,6 +20,20 @@ const CHANNEL: Record<string, string> = {
   AI_PHONE: 'AI phone',
   WEB: 'Web',
   MARKETPLACE: 'Marketplace',
+};
+const DAYPART: Record<string, string> = {
+  EARLY: 'Before lunch',
+  LUNCH: 'Lunch',
+  AFTERNOON: 'Afternoon',
+  DINNER: 'Dinner',
+  LATE: 'Late',
+};
+const DISCOUNT_KIND: Record<string, string> = {
+  COUPON: 'Coupon',
+  AUTOMATIC_DEAL: 'Deal',
+  COMBO: 'Combo',
+  MANUAL: 'Manual',
+  PRICE_RULE: 'Price rule',
 };
 const ORDER_TYPE: Record<string, string> = {
   PICKUP: 'Pickup',
@@ -35,7 +49,7 @@ const ORDER_TYPE: Record<string, string> = {
  * the sales report.
  */
 export const reportSummaryRoutes: FastifyPluginCallback = (app, _options, done) => {
-  const load = async (query: unknown): Promise<SummaryReport> => {
+  const load = async (query: unknown, parts?: SummaryPart[]): Promise<SummaryReport> => {
     const range = parseWith(SummaryReportQuerySchema, query, 'query');
     const days = (Date.parse(range.to) - Date.parse(range.from)) / DAY_MS + 1;
     if (days < 1)
@@ -49,7 +63,7 @@ export const reportSummaryRoutes: FastifyPluginCallback = (app, _options, done) 
       throw new ApiError(503, 'REPORTS_UNAVAILABLE', 'Reports need the hub database', {
         retryable: true,
       });
-    return new SummaryReportStore(app.db).report(app.locationId, range, app.clock.now());
+    return new SummaryReportStore(app.db).report(app.locationId, range, app.clock.now(), parts);
   };
 
   app.get('/reports/summary', { config: { auth: { permission: 'REPORTS_VIEW' } } }, (request) =>
@@ -64,7 +78,8 @@ export const reportSummaryRoutes: FastifyPluginCallback = (app, _options, done) 
       const { file } = parseWith(params, request.params, 'params');
       const section = SummaryReportSectionSchema.safeParse(file.replace(/\.csv$/, ''));
       if (!file.endsWith('.csv') || !section.success) throw ApiError.notFound('Report');
-      const report = await load(request.query);
+      // Only the part this file is made from: a year's CSV must not rebuild the whole report.
+      const report = await load(request.query, [SUMMARY_SECTION_PART[section.data]]);
       return reply
         .header('content-type', 'text/csv; charset=utf-8')
         .header(
@@ -165,6 +180,42 @@ export function summaryCsvRows(section: SummaryReportSection, r: SummaryReport):
           csvDollars(p.discountCents),
           csvDollars(p.netCents),
           csvPercent(p.shareBps),
+        ]),
+      ];
+    case 'dayparts':
+      return [
+        ['Part of the day', 'From', 'To', 'Orders', 'Net', 'Share %', 'Average ticket'],
+        ...r.dayparts.map((d) => [
+          DAYPART[d.daypart] ?? d.daypart,
+          d.startsAt,
+          d.endsAt,
+          d.orders,
+          csvDollars(d.netCents),
+          csvPercent(d.shareBps),
+          csvDollars(d.averageCents),
+        ]),
+      ];
+    case 'coupons':
+      return [
+        [
+          'Coupon or discount',
+          'Kind',
+          'Times used',
+          'Orders',
+          'Discount given',
+          'Net sales of those orders',
+          'Average ticket with it',
+          'Average ticket without it',
+        ],
+        ...r.coupons.map((c) => [
+          c.label,
+          DISCOUNT_KIND[c.kind] ?? c.kind,
+          c.uses,
+          c.orders,
+          csvDollars(c.discountCents),
+          csvDollars(c.netCents),
+          csvDollars(c.averageCents),
+          c.averageWithoutCents === null ? '' : csvDollars(c.averageWithoutCents),
         ]),
       ];
   }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ServiceReport } from '@cassidys/contracts';
 import { ServiceSection } from '../src/components/reports/ServiceSection';
@@ -136,6 +136,71 @@ describe('service report section (wave 10)', () => {
       expect(screen.queryByText(/Loading/)).toBeNull();
     });
     expect(container.innerHTML).toBe('');
+  });
+
+  it('downloads the kitchen times and the drivers as CSV through the hub (w53)', async () => {
+    const saved: string[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:service');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    hub
+      .on('GET', '/v1/reports/service', { status: 200, body: report() })
+      .on('GET', '/v1/reports/service/drivers.csv', { status: 200, body: 'Driver\r\n' })
+      .install();
+    show();
+    const drivers = await screen.findByRole('region', { name: 'Drivers' });
+    expect(
+      within(screen.getByRole('region', { name: 'Kitchen time by hour' })).getByRole('button', {
+        name: 'Download Kitchen times as CSV',
+      }),
+    ).toBeTruthy();
+    fireEvent.click(within(drivers).getByRole('button', { name: 'Download Drivers as CSV' }));
+    await waitFor(() => {
+      expect(saved).toEqual(['service-drivers-2026-11-09-to-2026-11-09.csv']);
+    });
+    expect(hub.calls.find((c) => c.url.startsWith('/v1/reports/service/drivers.csv'))?.url).toBe(
+      '/v1/reports/service/drivers.csv?from=2026-11-09&to=2026-11-09',
+    );
+  });
+
+  it('compares the times with the day before, as the hub compared them (w53)', async () => {
+    hub
+      .on('GET', '/v1/reports/service', {
+        status: 200,
+        body: report({
+          comparison: {
+            previous: { from: '2026-11-08', to: '2026-11-08' },
+            hadPrevious: true,
+            figures: {
+              kitchenMedianSeconds: { now: 720, before: 900, change: -180, changeBps: -2000 },
+              doorMedianSeconds: null,
+              roadMedianSeconds: null,
+              lateDeliveries: { now: 2, before: 1, change: 1, changeBps: 10_000 },
+            },
+          },
+        }),
+      })
+      .install();
+    show();
+    const line = await screen.findByRole('list', { name: 'Against the day before' });
+    expect(
+      within(line)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'Kitchen time ▼ −20.0% down against the day before',
+      'Over 45 min door to door ▲ +100.0% up against the day before',
+    ]);
+    // Faster is good, more late deliveries is bad.
+    expect(
+      within(line)
+        .getAllByTitle(/against the day before/)
+        .map((d) => d.className),
+    ).toEqual(['rc-delta rc-delta-good', 'rc-delta rc-delta-bad']);
   });
 
   it('shows an error the owner can read', async () => {

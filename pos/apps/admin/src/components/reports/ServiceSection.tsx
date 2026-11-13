@@ -3,6 +3,8 @@ import type { ServiceReport } from '@cassidys/contracts';
 import { getServiceReport } from '../../api/report-service';
 import { describeError } from '../../state/useMenuEditor';
 import { ColumnChart, Panel, Stat, minutesText, percentText } from './charts';
+import { CsvButton } from './CsvButton';
+import { Compared } from './Compared';
 
 /** Seconds as the kit's minutes text ("12 min"); a missing figure as a dash. */
 const mins = (seconds: number | null) => minutesText(seconds === null ? null : seconds / 60);
@@ -74,6 +76,15 @@ function ServiceReportView({ report }: { report: ServiceReport }) {
             </>
           )}
         </dl>
+        <Compared
+          comparison={report.comparison}
+          items={[
+            { key: 'kitchenMedianSeconds', label: 'Kitchen time', goodWhenUp: false },
+            { key: 'doorMedianSeconds', label: 'Door to door', goodWhenUp: false },
+            { key: 'roadMedianSeconds', label: 'On the road', goodWhenUp: false },
+            { key: 'lateDeliveries', label: 'Over 45 min door to door', goodWhenUp: false },
+          ]}
+        />
         {(kitchen.notMeasured > 0 || (delivery?.notMeasured ?? 0) > 0) && (
           <p className="muted">
             {kitchen.notMeasured > 0 &&
@@ -87,6 +98,15 @@ function ServiceReportView({ report }: { report: ServiceReport }) {
         <Panel
           id="reports-service-hours"
           title="Kitchen time by hour"
+          actions={
+            <CsvButton
+              report="service"
+              file="kitchen"
+              title="Kitchen times"
+              from={report.from}
+              to={report.to}
+            />
+          }
           note="The middle kitchen time of the orders sent in each hour, from sent until marked ready."
         >
           <ColumnChart
@@ -133,6 +153,15 @@ function ServiceReportView({ report }: { report: ServiceReport }) {
         <Panel
           id="reports-service-drivers"
           title="Drivers"
+          actions={
+            <CsvButton
+              report="service"
+              file="drivers"
+              title="Drivers"
+              from={report.from}
+              to={report.to}
+            />
+          }
           note="Deliveries each driver marked delivered. On the road runs from leaving the shop until delivered; door to door from sent to the kitchen until delivered."
         >
           <div className="table-scroll">

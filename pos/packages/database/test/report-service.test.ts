@@ -323,6 +323,32 @@ describe.skipIf(!base)('service report (wave 10)', () => {
     expect(report.drivers).toEqual([]);
   });
 
+  it('compares the headline times with the day before (w53)', async () => {
+    const report = await store.report(location, { from: day, to: day }, clock.now());
+    // Sunday had one pickup, 40 minutes in the kitchen, and no deliveries.
+    expect(report.comparison?.previous).toEqual({ from: '2026-11-08', to: '2026-11-08' });
+    expect(report.comparison?.hadPrevious).toBe(true);
+    const deliveries = report.delivery?.deliveries ?? -1;
+    const late = report.delivery?.late ?? -1;
+    expect(report.comparison?.figures).toEqual({
+      // 10 min against 40: −30 min, −75%; 16 min against 40: −24 min, −60%.
+      kitchenMedianSeconds: { now: 600, before: 2400, change: -1800, changeBps: -7500 },
+      kitchenP90Seconds: { now: 960, before: 2400, change: -1440, changeBps: -6000 },
+      // No deliveries on Sunday: nothing to compare the times with.
+      doorMedianSeconds: null,
+      roadMedianSeconds: null,
+      deliveries: { now: deliveries, before: 0, change: deliveries, changeBps: null },
+      lateDeliveries: { now: late, before: 0, change: late, changeBps: null },
+    });
+    const empty = await store.report(
+      location,
+      { from: '2026-11-02', to: '2026-11-02' },
+      clock.now(),
+    );
+    expect(empty.comparison?.hadPrevious).toBe(false);
+    expect(empty.comparison?.figures['kitchenMedianSeconds']).toBeNull();
+  });
+
   it('includes the next day when the range covers it, and reads only its own location', async () => {
     const two = await store.report(location, { from: day, to: '2026-11-10' }, clock.now());
     expect(two.kitchen.orders).toBe(10);

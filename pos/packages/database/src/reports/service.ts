@@ -10,6 +10,7 @@ import {
 } from '@cassidys/contracts';
 import type { Db } from '../db';
 import type { Database } from '../schema';
+import { compareService, previousRangeOf } from './compare';
 
 type Trx = Transaction<Database>;
 interface Timing {
@@ -52,7 +53,12 @@ export class ServiceReportStore {
       .setIsolationLevel('repeatable read')
       .execute(async (trx) => {
         await sql`SET TRANSACTION READ ONLY`.execute(trx);
-        return this.read(trx, locationId, range, generatedAt);
+        const report = await this.read(trx, locationId, range, generatedAt);
+        // Wave 16 (w53): the headline times against the days before, in the same snapshot.
+        const previous = previousRangeOf(range);
+        const before = await this.read(trx, locationId, previous, generatedAt);
+        const counted = before.kitchen.orders + before.kitchen.notMeasured;
+        return { ...report, comparison: compareService(report, before, previous, counted > 0) };
       });
   }
 

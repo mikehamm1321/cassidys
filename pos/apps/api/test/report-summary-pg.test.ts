@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { SummaryReportSchema, type OrderSnapshot, type SummaryReport } from '@cassidys/contracts';
 import {
@@ -6,6 +6,7 @@ import {
   MenuStore,
   resetAndMigrate,
   SalesReportStore,
+  SummaryReportStore,
   type Db,
 } from '@cassidys/database';
 import { systemIdGen } from '@cassidys/domain';
@@ -187,6 +188,56 @@ describe.skipIf(!base)('business summary route (wave 16)', () => {
     // Pepperoni: 2 Combinations and the Combination half, all from the recipe.
     expect(toppings.body).toContain('Pepperoni,2.5,2.5,0,0,0,0\r\n');
     expect(toppings.body).toContain('Ham,0.5,0.5,0,0,0,0\r\n');
+  });
+
+  it('downloads the dayparts and the coupons (w53)', async () => {
+    // Both orders were sent at 6:30 PM: dinner. 99.87 over 2 = 49.935 → 49.94.
+    const dayparts = await get('/v1/reports/summary/dayparts.csv?from=2026-11-09&to=2026-11-09');
+    expect(dayparts.statusCode).toBe(200);
+    expect(dayparts.body).toBe(
+      'Part of the day,From,To,Orders,Net,Share %,Average ticket\r\n' +
+        'Before lunch,04:00,11:00,0,0.00,0.00,0.00\r\n' +
+        'Lunch,11:00,14:00,0,0.00,0.00,0.00\r\n' +
+        'Afternoon,14:00,17:00,0,0.00,0.00,0.00\r\n' +
+        'Dinner,17:00,21:00,2,99.87,100.00,49.94\r\n' +
+        'Late,21:00,04:00,0,0.00,0.00,0.00\r\n',
+    );
+    // The $3.00 off the two Combinations: that order 65.58; the other 34.29.
+    const coupons = await get('/v1/reports/summary/coupons.csv?from=2026-11-09&to=2026-11-09');
+    expect(coupons.body).toBe(
+      'Coupon or discount,Kind,Times used,Orders,Discount given,Net sales of those orders,' +
+        'Average ticket with it,Average ticket without it\r\n' +
+        `Manual discount (regular),Manual,1,1,3.00,${((2 * large - 300) / 100).toFixed(2)},` +
+        `${((2 * large - 300) / 100).toFixed(2)},${(large / 100).toFixed(2)}\r\n`,
+    );
+  });
+
+  it('builds only the part a CSV is made from (w53)', async () => {
+    const spy = vi.spyOn(SummaryReportStore.prototype, 'report');
+    try {
+      for (const [file, part] of [
+        ['channels', 'channels'],
+        ['order-types', 'channels'],
+        ['menu-groups', 'groups'],
+        ['specialties', 'specialties'],
+        ['ingredients', 'ingredients'],
+        ['items', 'items'],
+        ['dayparts', 'dayparts'],
+        ['coupons', 'coupons'],
+      ] as const) {
+        spy.mockClear();
+        const res = await get(`/v1/reports/summary/${file}.csv?from=2026-11-09&to=2026-11-09`);
+        expect(res.statusCode, file).toBe(200);
+        expect(spy, file).toHaveBeenCalledTimes(1);
+        expect(spy.mock.calls[0]?.[3], file).toEqual([part]);
+      }
+      // The page itself builds everything.
+      spy.mockClear();
+      await get(url);
+      expect(spy.mock.calls[0]?.[3]).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('is for managers, with the same range rules as the sales report', async () => {

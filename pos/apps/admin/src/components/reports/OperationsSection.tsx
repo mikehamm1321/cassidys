@@ -3,6 +3,8 @@ import type { OperationsReport, OperationsTender } from '@cassidys/contracts';
 import { getOperationsReport } from '../../api/report-operations';
 import { describeError } from '../../state/useMenuEditor';
 import { Panel, RankBars, Stat, dollarsText, percentText } from './charts';
+import { CsvButton } from './CsvButton';
+import { Compared } from './Compared';
 
 const TENDER_NAMES: Record<OperationsTender, string> = {
   CASH: 'Cash',
@@ -67,10 +69,31 @@ function OperationsBody({ r }: { r: OperationsReport }) {
           foot={`${percentText(r.discounts.shareBps)} of gross`}
         />
       </dl>
+      <Compared
+        comparison={r.comparison}
+        items={[
+          { key: 'orders', label: 'Orders' },
+          { key: 'netCents', label: 'Net sales' },
+          { key: 'cancelled', label: 'Cancelled', goodWhenUp: false },
+          { key: 'refundCents', label: 'Refunds', goodWhenUp: false },
+          { key: 'undone', label: 'Payments undone', goodWhenUp: false },
+          { key: 'discountCents', label: 'Discounts', goodWhenUp: false },
+          { key: 'noSale', label: 'No Sale', goodWhenUp: false },
+        ]}
+      />
 
       <Panel
         id="reports-ops-employees"
         title="Sales by employee"
+        actions={
+          <CsvButton
+            report="operations"
+            file="employees"
+            title="Sales by employee"
+            from={r.from}
+            to={r.to}
+          />
+        }
         note="Orders each person sent, and the cancellations, undone payments, refunds and No sale presses they made. Website and phone assistant orders have their own row."
       >
         <div className="table-scroll">
@@ -162,6 +185,15 @@ function OperationsBody({ r }: { r: OperationsReport }) {
         <Panel
           id="reports-ops-tenders"
           title="How customers paid"
+          actions={
+            <CsvButton
+              report="operations"
+              file="tenders"
+              title="How customers paid"
+              from={r.from}
+              to={r.to}
+            />
+          }
           note="Payments recorded on these days, after undone payments and refunds. Tips are not included."
         >
           <RankBars

@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { ChannelSchema, FulfillmentTypeSchema } from './menu';
-import { ProductMixRowSchema, SalesReportQuerySchema, SalesTotalsSchema } from './reports';
+import {
+  DiscountRowSchema,
+  ProductMixRowSchema,
+  SalesReportQuerySchema,
+  SalesTotalsSchema,
+} from './reports';
 
 const BusinessDateSchema = z.iso.date();
 
@@ -28,6 +33,8 @@ export const SummaryReportSectionSchema = z.enum([
   'specialties',
   'ingredients',
   'items',
+  'dayparts',
+  'coupons',
 ]);
 export type SummaryReportSection = z.infer<typeof SummaryReportSectionSchema>;
 
@@ -48,6 +55,21 @@ export const SummaryChangeSchema = z
   })
   .strict();
 export type SummaryChange = z.infer<typeof SummaryChangeSchema>;
+
+/**
+ * Wave 16 (w53): the headline figures of the operations, service and customer reports
+ * against the same number of days just before, made with the summary's one comparison
+ * (`SummaryChange`). A figure is null when either side could not be measured (no kitchen
+ * time, no customers). `hadPrevious` is false when the days before had no counted orders.
+ */
+export const ReportComparisonSchema = z
+  .object({
+    previous: z.object({ from: BusinessDateSchema, to: BusinessDateSchema }).strict(),
+    hadPrevious: z.boolean(),
+    figures: z.record(z.string(), SummaryChangeSchema.nullable()),
+  })
+  .strict();
+export type ReportComparison = z.infer<typeof ReportComparisonSchema>;
 
 /** The day's sales, each against the same-length period before. */
 export const SummaryFiguresSchema = z
@@ -113,8 +135,12 @@ export const SummaryGroupRowSchema = z
   .strict();
 export type SummaryGroupRow = z.infer<typeof SummaryGroupRowSchema>;
 
+/**
+ * One size of a pizza, kept apart by the size's id (the order line's variant), so a renamed
+ * size stays one row; `name` is its name on the newest menu it was sold on.
+ */
 export const SummarySpecialtySizeSchema = z
-  .object({ name: z.string(), unitsTwelfths: Count, netCents: Cents })
+  .object({ variantId: z.string(), name: z.string(), unitsTwelfths: Count, netCents: Cents })
   .strict();
 export type SummarySpecialtySize = z.infer<typeof SummarySpecialtySizeSchema>;
 
@@ -136,7 +162,7 @@ export const SummarySpecialtyRowSchema = z
     netCents: Cents,
     /** Share of the net sales of pizzas. */
     shareBps: Bps,
-    /** By size (the size's name on the order line), most sold first. */
+    /** By size (the order line's size id), most sold first. */
     sizes: z.array(SummarySpecialtySizeSchema),
   })
   .strict();
@@ -169,6 +195,76 @@ export type SummaryIngredientRow = z.infer<typeof SummaryIngredientRowSchema>;
 export const SummaryItemRowSchema = ProductMixRowSchema.extend({ unitShareBps: Bps }).strict();
 export type SummaryItemRow = z.infer<typeof SummaryItemRowSchema>;
 
+const ClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A time such as 11:00');
+
+/**
+ * Wave 16 (w53): where the day's parts begin, in the shop's time zone, kept in the shop's
+ * settings under `reportDayparts`. Each part runs to the next one's start; late runs to the
+ * business day's end (the 4 AM cutoff). Orders sent before lunch (from the cutoff) are
+ * "before lunch". The starts must come one after another from the cutoff; otherwise the
+ * defaults apply. Defaults (owner question): lunch 11 to 2, afternoon 2 to 5, dinner 5 to 9,
+ * late 9 to close.
+ */
+export const ReportDaypartsSettingsSchema = z
+  .object({
+    lunch: ClockTime,
+    afternoon: ClockTime,
+    dinner: ClockTime,
+    late: ClockTime,
+  })
+  .strict();
+export type ReportDaypartsSettings = z.infer<typeof ReportDaypartsSettingsSchema>;
+export const DEFAULT_REPORT_DAYPARTS: ReportDaypartsSettings = {
+  lunch: '11:00',
+  afternoon: '14:00',
+  dinner: '17:00',
+  late: '21:00',
+};
+/** The settings key that holds the dayparts. */
+export const REPORT_DAYPARTS_SETTING = 'reportDayparts';
+
+export const DaypartSchema = z.enum(['EARLY', 'LUNCH', 'AFTERNOON', 'DINNER', 'LATE']);
+export type Daypart = z.infer<typeof DaypartSchema>;
+
+/**
+ * A part of the day, by the time each order was sent (as the sales report's hourly section
+ * finds it), so the parts add up to the hourly section. Always all five, in day order.
+ */
+export const SummaryDaypartRowSchema = z
+  .object({
+    daypart: DaypartSchema,
+    /** "11:00" to "14:00"; the last ends at the business day's cutoff. */
+    startsAt: ClockTime,
+    endsAt: ClockTime,
+    orders: Count,
+    netCents: Cents,
+    /** Share of net sales. */
+    shareBps: Bps,
+    averageCents: Cents,
+  })
+  .strict();
+export type SummaryDaypartRow = z.infer<typeof SummaryDaypartRowSchema>;
+
+/**
+ * A coupon or discount, by kind and label as the sales report's discount section lists
+ * them: times used, the discount given (positive), the orders it was on and their net sales,
+ * and the average ticket of those orders against the other counted orders (null when every
+ * order used it).
+ */
+export const SummaryCouponRowSchema = z
+  .object({
+    kind: DiscountRowSchema.shape.kind,
+    label: z.string(),
+    uses: Count,
+    orders: Count,
+    discountCents: Cents,
+    netCents: Cents,
+    averageCents: Cents,
+    averageWithoutCents: Cents.nullable(),
+  })
+  .strict();
+export type SummaryCouponRow = z.infer<typeof SummaryCouponRowSchema>;
+
 export const SummaryReportSchema = z
   .object({
     from: BusinessDateSchema,
@@ -194,6 +290,10 @@ export const SummaryReportSchema = z
     ingredients: z.array(SummaryIngredientRowSchema),
     /** Largest net first, as the product mix. */
     items: z.array(SummaryItemRowSchema),
+    /** Before lunch, lunch, afternoon, dinner, late, always all five. */
+    dayparts: z.array(SummaryDaypartRowSchema),
+    /** Largest discount first. */
+    coupons: z.array(SummaryCouponRowSchema),
   })
   .strict();
 export type SummaryReport = z.infer<typeof SummaryReportSchema>;

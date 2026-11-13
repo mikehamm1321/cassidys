@@ -235,6 +235,36 @@ describe.skipIf(!base)('trend report (wave 10)', () => {
     ]);
   });
 
+  it('downloads the days beside the days before as CSV, and its other tables (w53)', async () => {
+    const dollars = (cents: number) => (cents / 100).toFixed(2);
+    const days = await get('/v1/reports/trend/days.csv?from=2026-11-09&to=2026-11-10');
+    expect(days.statusCode).toBe(200);
+    expect(days.headers['content-disposition']).toBe(
+      'attachment; filename="trend-days-2026-11-09-to-2026-11-10.csv"',
+    );
+    expect(days.body).toBe(
+      'Date,Orders,Net,Date before,Orders before,Net before\r\n' +
+        `2026-11-09,3,${dollars(monday)},2026-11-07,0,0.00\r\n` +
+        `2026-11-10,1,4.99,2026-11-08,1,${dollars(pan)}\r\n`,
+    );
+    for (const [file, head] of [
+      ['categories', 'Menu category,Quantity,Net,Share %'],
+      ['sizes', 'Pizza size,Quantity,Net,Share %'],
+      ['toppings', 'Topping,Times,In a recipe,Charged'],
+      ['busy', 'Weekday,Hour,Orders,Net'],
+    ]) {
+      const res = await get(`/v1/reports/trend/${file}.csv?from=2026-11-09&to=2026-11-09`);
+      expect(res.statusCode, file).toBe(200);
+      expect(res.body.split('\r\n')[0], file).toBe(head);
+    }
+    expect(
+      (await get('/v1/reports/trend/days.csv?from=2026-11-09&to=2026-11-09', 'cashier')).statusCode,
+    ).toBe(403);
+    expect(
+      (await get('/v1/reports/trend/hourly.csv?from=2026-11-09&to=2026-11-09')).statusCode,
+    ).toBe(404);
+  });
+
   it('compares with the same number of days just before, empty days included', async () => {
     const r = await report('2026-11-09', '2026-11-10');
     expect(r.previous).toEqual({

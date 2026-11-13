@@ -4,12 +4,15 @@
  * (no $, no thousands commas), so a spreadsheet reads it as a number.
  *
  * Text cells that would start a spreadsheet formula (=, +, @, a tab or carriage return,
- * or - not followed by a number) get a leading apostrophe: an item name or discount
- * label typed by staff must never run as a formula on the owner's computer.
+ * or - unless the whole cell is a plain negative number such as -3.00) get a leading
+ * apostrophe: an item name or discount label typed by staff must never run as a formula on
+ * the owner's computer. "-1+1" starts like a number but a spreadsheet would work it out.
  */
 export type CsvCell = string | number;
 
-const FORMULA_START = /^[=+@\t\r]|^-(?![\d.])/;
+const FORMULA_START = /^[=+@\t\r]/;
+/** A minus that is only a negative number: -3, -3.00, -.5, -1. (nothing after it). */
+const NEGATIVE_NUMBER = /^-(?:\d+\.?\d*|\.\d+)$/;
 
 function cell(value: CsvCell): string {
   if (typeof value === 'number') {
@@ -17,7 +20,9 @@ function cell(value: CsvCell): string {
       throw new Error(`CSV cell is not a finite number: ${String(value)}`);
     return String(value);
   }
-  const safe = FORMULA_START.test(value) ? `'${value}` : value;
+  const risky =
+    FORMULA_START.test(value) || (value.startsWith('-') && !NEGATIVE_NUMBER.test(value));
+  const safe = risky ? `'${value}` : value;
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 

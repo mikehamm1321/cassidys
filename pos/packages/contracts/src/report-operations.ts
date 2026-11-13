@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ChannelSchema } from './menu';
 import { TenderUndoReasonSchema } from './tender';
+import { ReportComparisonSchema } from './report-summary';
 
 /**
  * Wave 10: the operations report (GET /v1/reports/operations?from&to, REPORTS_VIEW): who
@@ -222,6 +223,8 @@ export const OperationsReportSchema = z
     tenders: OperationsTendersSchema,
     discounts: OperationsDiscountsSchema,
     noSaleCount: Count,
+    /** Wave 16 (w53): the headline figures against the days before. */
+    comparison: ReportComparisonSchema.optional(),
   })
   .strict();
 export type OperationsReport = z.infer<typeof OperationsReportSchema>;

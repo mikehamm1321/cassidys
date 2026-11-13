@@ -139,6 +139,34 @@ describe.skipIf(!base)('service report route (wave 10)', () => {
     expect(report.kitchen.orders + report.kitchen.notMeasured).toBe(sales.totals.orders);
   });
 
+  it('downloads the kitchen times and the drivers as CSV, in minutes (w53)', async () => {
+    const kitchen = await get('/v1/reports/service/kitchen.csv?from=2026-11-09&to=2026-11-09');
+    expect(kitchen.statusCode).toBe(200);
+    expect(kitchen.headers['content-type']).toBe('text/csv; charset=utf-8');
+    expect(kitchen.headers['content-disposition']).toBe(
+      'attachment; filename="service-kitchen-2026-11-09-to-2026-11-09.csv"',
+    );
+    const lines = kitchen.body.split('\r\n');
+    expect(lines[0]).toBe('Orders,Group,Measured,Median (min),9 in 10 within (min),Not measured');
+    // 600 s = 10.0 min; 696 s = 11.6 min.
+    expect(lines[1]).toBe('All,All orders,2,10.0,11.6,0');
+    expect(lines).toContain('By hour sent,18:00,2,10.0,11.6,');
+    const drivers = await get('/v1/reports/service/drivers.csv?from=2026-11-09&to=2026-11-09');
+    expect(drivers.body).toBe(
+      'Driver,Deliveries,On the road median (min),Door to door median (min)\r\n',
+    );
+    expect(
+      (await get('/v1/reports/service/kitchen.csv?from=2026-11-09&to=2026-11-09', 'cashier'))
+        .statusCode,
+    ).toBe(403);
+    expect(
+      (await get('/v1/reports/service/kitchen.csv?from=2026-11-10&to=2026-11-09')).statusCode,
+    ).toBe(400);
+    expect(
+      (await get('/v1/reports/service/tips.csv?from=2026-11-09&to=2026-11-09')).statusCode,
+    ).toBe(404);
+  });
+
   it('is for managers: a cashier is refused, and bad ranges are refused', async () => {
     expect(
       (await get('/v1/reports/service?from=2026-11-09&to=2026-11-09', 'cashier')).statusCode,

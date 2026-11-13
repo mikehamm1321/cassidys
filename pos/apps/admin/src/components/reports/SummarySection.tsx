@@ -20,6 +20,20 @@ const CHANNEL: Record<string, string> = {
   WEB: 'Web',
   MARKETPLACE: 'Marketplace',
 };
+const DAYPART: Record<string, string> = {
+  EARLY: 'Before lunch',
+  LUNCH: 'Lunch',
+  AFTERNOON: 'Afternoon',
+  DINNER: 'Dinner',
+  LATE: 'Late',
+};
+const DISCOUNT_KIND: Record<string, string> = {
+  COUPON: 'Coupon',
+  AUTOMATIC_DEAL: 'Deal',
+  COMBO: 'Combo',
+  MANUAL: 'Manual',
+  PRICE_RULE: 'Price rule',
+};
 const ORDER_TYPE: Record<string, string> = {
   PICKUP: 'Pickup',
   DELIVERY: 'Delivery',
@@ -82,10 +96,12 @@ export function SummarySection({ from, to }: { from: string; to: string }) {
             <Channels r={r} />
             <OrderTypes r={r} />
           </div>
+          <Dayparts r={r} />
           <Groups r={r} />
           <Pizzas r={r} />
           <Toppings r={r} />
           <Items r={r} />
+          <Coupons r={r} />
         </>
       )}
     </section>
@@ -296,6 +312,7 @@ function Toppings({ r }: { r: SummaryReport }) {
       id="summary-toppings"
       title="Toppings"
       section="ingredients"
+      shares={false}
       note="Times each topping went on a pizza, in whole pizzas (a half is 0.5). In a recipe: a specialty's own topping. Added by the customer: added, swapped in, or made extra or light. Removed is counted apart."
     >
       <thead>
@@ -319,6 +336,92 @@ function Toppings({ r }: { r: SummaryReport }) {
             <td className="num">{countText(i.extraTwelfths)}</td>
             <td className="num">{countText(i.lightTwelfths)}</td>
             <td className="num">{countText(i.removedTwelfths)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </Table>
+  );
+}
+
+/** "11:00" → "11 AM", "21:30" → "9:30 PM". */
+function clockText(time: string): string {
+  const [h = 0, m = 0] = time.split(':').map(Number);
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  return `${String(hour)}${m === 0 ? '' : `:${String(m).padStart(2, '0')}`} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+function Dayparts({ r }: { r: SummaryReport }) {
+  const rows = r.dayparts.filter((d) => d.daypart !== 'EARLY' || d.orders > 0);
+  return (
+    <Table
+      r={r}
+      id="summary-dayparts"
+      title="Parts of the day"
+      section="dayparts"
+      note="By the time each order was sent. Late runs until the business day ends."
+    >
+      <thead>
+        <tr>
+          <th scope="col">Part of the day</th>
+          <th scope="col">Hours</th>
+          <Num>Orders</Num>
+          <Num>Net sales</Num>
+          <Num>Share</Num>
+          <Num>Average ticket</Num>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((d) => (
+          <tr key={d.daypart}>
+            <td>{DAYPART[d.daypart] ?? d.daypart}</td>
+            <td>
+              {clockText(d.startsAt)} to {d.daypart === 'LATE' ? 'close' : clockText(d.endsAt)}
+            </td>
+            <td className="num">{d.orders}</td>
+            <td className="num">{dollarsText(d.netCents)}</td>
+            <ShareCell bps={d.shareBps} />
+            <td className="num">{d.orders === 0 ? '—' : dollarsText(d.averageCents)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </Table>
+  );
+}
+
+function Coupons({ r }: { r: SummaryReport }) {
+  if (r.coupons.length === 0) return null;
+  return (
+    <Table
+      r={r}
+      id="summary-coupons"
+      title="Coupons and discounts"
+      section="coupons"
+      shares={false}
+      note="Each coupon or discount: how often it was used, what it gave away, and the average ticket of the orders that used it against the orders that did not."
+    >
+      <thead>
+        <tr>
+          <th scope="col">Coupon or discount</th>
+          <th scope="col">Kind</th>
+          <Num>Times used</Num>
+          <Num>Discount given</Num>
+          <Num>Sales with it</Num>
+          <Num>Average with it</Num>
+          <Num>Average without</Num>
+        </tr>
+      </thead>
+      <tbody>
+        {r.coupons.map((c) => (
+          <tr key={`${c.kind} ${c.label}`}>
+            <td>{c.label}</td>
+            <td>{DISCOUNT_KIND[c.kind] ?? c.kind}</td>
+            <td className="num">{c.uses}</td>
+            <td className="num">{dollarsText(c.discountCents)}</td>
+            <td className="num">{dollarsText(c.netCents)}</td>
+            <td className="num">{dollarsText(c.averageCents)}</td>
+            <td className="num">
+              {c.averageWithoutCents === null ? '—' : dollarsText(c.averageWithoutCents)}
+            </td>
           </tr>
         ))}
       </tbody>
@@ -394,6 +497,7 @@ function Table({
   title,
   section,
   note,
+  shares = true,
   children,
 }: {
   r: SummaryReport;
@@ -401,6 +505,8 @@ function Table({
   title: string;
   section: SummaryReportSection;
   note?: string;
+  /** The table has a share column: say that rounded shares may not add to 100%. */
+  shares?: boolean;
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
@@ -443,6 +549,11 @@ function Table({
       <div className="table-scroll">
         <table className="grid-table reports-table">{children}</table>
       </div>
+      {shares && (
+        <p className="muted summary-share-note">
+          Shares are rounded, so they may not add up to exactly 100%.
+        </p>
+      )}
     </Panel>
   );
 }

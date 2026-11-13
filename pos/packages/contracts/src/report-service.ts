@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FulfillmentTypeSchema } from './menu';
+import { ReportComparisonSchema } from './report-summary';
 
 /**
  * Wave 10: the service report, GET /v1/reports/service?from&to (REPORTS_VIEW), at most 366
@@ -108,6 +109,8 @@ export const ServiceReportSchema = z
     drivers: z.array(ServiceDriverRowSchema),
     /** Null when the range has no pickup orders. */
     pickup: ServicePickupSchema.nullable(),
+    /** Wave 16 (w53): the headline figures against the days before. */
+    comparison: ReportComparisonSchema.optional(),
   })
   .strict();
 export type ServiceReport = z.infer<typeof ServiceReportSchema>;

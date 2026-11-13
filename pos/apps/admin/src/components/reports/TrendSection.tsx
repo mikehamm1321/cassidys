@@ -15,6 +15,7 @@ import {
   type RankRow,
 } from './charts';
 import './trend.css';
+import { CsvButton } from './CsvButton';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 const MONTHS = [
@@ -79,7 +80,7 @@ export function TrendSection({ from, to }: { from: string; to: string }) {
       {r.days.length > 1 && <ByDay r={r} before={before} />}
       <div className="rc-pair">
         <WhatSells r={r} />
-        {r.toppings.length > 0 && <TopToppings toppings={r.toppings} />}
+        {r.toppings.length > 0 && <TopToppings toppings={r.toppings} range={r} />}
       </div>
       <BusyTimes r={r} />
     </>
@@ -128,6 +129,9 @@ function ByDay({ r, before }: { r: TrendReport; before: string }) {
     <Panel
       id="trend-by-day"
       title="Sales by day"
+      actions={
+        <CsvButton report="trend" file="days" title="Sales by day" from={r.from} to={r.to} />
+      }
       note={`Net sales each business day, beside the same day of ${before} in grey.`}
     >
       <ColumnChart
@@ -197,6 +201,18 @@ function WhatSells({ r }: { r: TrendReport }) {
     <Panel
       id="trend-what-sells"
       title="What sells"
+      actions={
+        <>
+          <CsvButton
+            report="trend"
+            file="categories"
+            title="Sales by menu category"
+            from={r.from}
+            to={r.to}
+          />
+          <CsvButton report="trend" file="sizes" title="Pizzas by size" from={r.from} to={r.to} />
+        </>
+      }
       note="Net sales by menu category, after discounts, then pizzas by size."
     >
       <RankBars rows={categories} label="Net sales by category" />
@@ -210,7 +226,13 @@ function WhatSells({ r }: { r: TrendReport }) {
   );
 }
 
-function TopToppings({ toppings }: { toppings: readonly TrendTopping[] }) {
+function TopToppings({
+  toppings,
+  range,
+}: {
+  toppings: readonly TrendTopping[];
+  range: { from: string; to: string };
+}) {
   const rows: RankRow[] = toppings.map((t) => ({
     key: t.modifierId,
     label: t.name,
@@ -222,6 +244,15 @@ function TopToppings({ toppings }: { toppings: readonly TrendTopping[] }) {
     <Panel
       id="trend-toppings"
       title="Top toppings"
+      actions={
+        <CsvButton
+          report="trend"
+          file="toppings"
+          title="Top toppings"
+          from={range.from}
+          to={range.to}
+        />
+      }
       note="Times each topping went on a pizza (not crust, sauce or cheese choices). A half counts as half; a specialty's own toppings count too."
     >
       <RankBars rows={rows.slice(0, TOP_SHOWN)} label="Most ordered toppings" />
@@ -246,6 +277,7 @@ function BusyTimes({ r }: { r: TrendReport }) {
     <Panel
       id="trend-busy"
       title="Busy times"
+      actions={<CsvButton report="trend" file="busy" title="Busy times" from={r.from} to={r.to} />}
       note="Orders by the day and hour they were sent. Darker is busier."
     >
       <HeatGrid

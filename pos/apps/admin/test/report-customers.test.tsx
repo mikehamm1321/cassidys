@@ -71,6 +71,61 @@ describe('customers report section (wave 10)', () => {
     expect(within(stopped).getByRole('row', { name: /Eve 2 2026-09-30/ })).toBeTruthy();
   });
 
+  it('offers the best customers and who stopped as CSV (w53)', async () => {
+    show({ status: 200, body: report() });
+    for (const name of ['Best customers', 'Stopped ordering'])
+      expect(
+        within(await screen.findByRole('region', { name })).getByRole('button', {
+          name: `Download ${name} as CSV`,
+        }),
+      ).toBeTruthy();
+  });
+
+  it('compares the customers with the days before, or says there is nothing to compare (w53)', async () => {
+    const compared = show({
+      status: 200,
+      body: report({
+        comparison: {
+          previous: { from: '2026-08-31', to: '2026-09-30' },
+          hadPrevious: true,
+          figures: {
+            customers: { now: 4, before: 2, change: 2, changeBps: 10_000 },
+            newCustomers: { now: 2, before: 2, change: 0, changeBps: 0 },
+            returningCustomers: { now: 2, before: 0, change: 2, changeBps: null },
+            knownNetCents: { now: 13_000, before: 10_000, change: 3000, changeBps: 3000 },
+          },
+        },
+      }),
+    });
+    const line = await screen.findByRole('list', { name: 'Against the 31 days before' });
+    expect(
+      within(line)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'Customers ▲ +100.0% up against the 31 days before',
+      'New → 0.0% no change against the 31 days before',
+      'Returning none the 31 days before',
+      'Their sales ▲ +30.0% up against the 31 days before',
+    ]);
+    compared.unmount();
+    show({
+      status: 200,
+      body: report({
+        comparison: {
+          previous: { from: '2026-08-31', to: '2026-09-30' },
+          hadPrevious: false,
+          figures: {},
+        },
+      }),
+    });
+    expect(
+      (
+        await screen.findByText('No earlier orders to compare with the 31 days before.')
+      ).getAttribute('role'),
+    ).toBe('status');
+  });
+
   it('asks for two weeks, or says nobody stopped', async () => {
     const short = show({ status: 200, body: report({ lapsed: null }) });
     expect(

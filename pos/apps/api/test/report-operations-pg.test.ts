@@ -149,6 +149,32 @@ describe.skipIf(!base)('operations report route (wave 10)', () => {
     expect((await report('2026-11-10')).employees).toEqual([]);
   });
 
+  it('downloads the employees and how customers paid as CSV (w53)', async () => {
+    const r = await report('2026-11-09');
+    const employees = await get(
+      '/v1/reports/operations/employees.csv?from=2026-11-09&to=2026-11-09',
+    );
+    expect(employees.statusCode).toBe(200);
+    expect(employees.headers['content-disposition']).toBe(
+      'attachment; filename="operations-employees-2026-11-09-to-2026-11-09.csv"',
+    );
+    const lines = employees.body.split('\r\n');
+    expect(lines[0]).toBe(
+      'Employee,Orders,Net,Average ticket,Discounts,Discounts given,Cancelled,' +
+        'Cancelled amount,Payments undone,Undone amount,Refunds,Refunded,No Sale',
+    );
+    expect(lines.slice(1, -1).map((l) => l.split(',').slice(0, 3))).toEqual(
+      r.employees.map((e) => [e.name, String(e.orders), (e.netCents / 100).toFixed(2)]),
+    );
+    const tenders = await get('/v1/reports/operations/tenders.csv?from=2026-11-09&to=2026-11-09');
+    expect(tenders.body.split('\r\n')[0]).toBe('Paid by,Payments,Amount,Share %');
+    expect(tenders.body).toContain('Cash,');
+    expect(
+      (await get('/v1/reports/operations/employees.csv?from=2026-11-09&to=2026-11-09', 'cashier'))
+        .statusCode,
+    ).toBe(403);
+  });
+
   it('is for managers and the owner only, over at most 366 days', async () => {
     expect(
       (await get('/v1/reports/operations?from=2026-11-09&to=2026-11-09', 'cashier')).statusCode,

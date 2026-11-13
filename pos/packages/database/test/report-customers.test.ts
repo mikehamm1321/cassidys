@@ -299,6 +299,20 @@ describe.skipIf(!base)('customers report (wave 10)', () => {
       clock.now(),
     );
     expect(nextDay.summary).toMatchObject({ customers: 1, newCustomers: 0, returningCustomers: 1 });
+    // w53: against the 31st (Bob new, $15.00): Bob returning, $40.00.
+    expect(nextDay.comparison).toEqual({
+      previous: { from: '2026-10-31', to: '2026-10-31' },
+      hadPrevious: true,
+      figures: {
+        customers: { now: 1, before: 1, change: 0, changeBps: 0 },
+        newCustomers: { now: 0, before: 1, change: -1, changeBps: -10_000 },
+        returningCustomers: { now: 1, before: 0, change: 1, changeBps: null },
+        repeatRateBps: { now: 10_000, before: 0, change: 10_000, changeBps: null },
+        // 25.00 / 15.00 = 1.6667 → 16667 bps.
+        knownNetCents: { now: 4000, before: 1500, change: 2500, changeBps: 16_667 },
+        knownAverageCents: { now: 4000, before: 1500, change: 2500, changeBps: 16_667 },
+      },
+    });
   });
 
   it('is empty for a range with no orders, with no ratio to show', async () => {

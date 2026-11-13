@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SalesReportQuerySchema } from './reports';
+import { ReportComparisonSchema } from './report-summary';
 
 /**
  * Wave 10: the customers report. GET /v1/reports/customers?from=YYYY-MM-DD&to=YYYY-MM-DD
@@ -105,6 +106,8 @@ export const CustomersReportSchema = z
     frequency: CustomersReportFrequencySchema,
     /** Null when the range is shorter than 14 days. */
     lapsed: CustomersReportLapsedSchema.nullable(),
+    /** Wave 16 (w53): the headline figures against the days before. */
+    comparison: ReportComparisonSchema.optional(),
   })
   .strict();
 export type CustomersReport = z.infer<typeof CustomersReportSchema>;

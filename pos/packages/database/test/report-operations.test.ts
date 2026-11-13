@@ -535,6 +535,23 @@ describe.skipIf(!base)('operations report (wave 10)', () => {
     const mine = await f.report('2026-11-10');
     expect(mine.employeeTotals.orders).toBe(5);
     expect(mine.tenders.cents).toBe(7400);
+    // w53: against the day before (1 order, 8.00): 5 orders and 101.00 − 8.00 = 93.00.
+    expect(mine.comparison?.previous).toEqual({ from: '2026-11-09', to: '2026-11-09' });
+    expect(mine.comparison?.hadPrevious).toBe(true);
+    expect(mine.comparison?.figures['orders']).toEqual({
+      now: 5,
+      before: 1,
+      change: 4,
+      changeBps: 40_000,
+    });
+    // 85.00 / 8.00 = 10.625 → 106250 bps.
+    expect(mine.comparison?.figures['netCents']).toEqual({
+      now: 9300,
+      before: 800,
+      change: 8500,
+      changeBps: 106_250,
+    });
+    expect(mine.comparison?.figures['noSale']?.now).toBe(mine.noSaleCount);
     expect((await other.report('2026-11-10')).employeeTotals).toMatchObject({
       orders: 1,
       netCents: 999,

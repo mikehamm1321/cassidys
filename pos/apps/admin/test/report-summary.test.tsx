@@ -122,7 +122,7 @@ function summary(from: string, to: string, orders = 3, before = 2): SummaryRepor
             unitShareBps: 6250,
             netCents: 8893,
             shareBps: 6631,
-            sizes: [{ name: 'Large', unitsTwelfths: 30, netCents: 8893 }],
+            sizes: [{ variantId: 'large', name: 'Large', unitsTwelfths: 30, netCents: 8893 }],
           },
           {
             itemId: 'pizza_hawaiian',
@@ -133,8 +133,8 @@ function summary(from: string, to: string, orders = 3, before = 2): SummaryRepor
             netCents: 2649,
             shareBps: 1975,
             sizes: [
-              { name: 'Large', unitsTwelfths: 6, netCents: 1714 },
-              { name: 'Medium', unitsTwelfths: 4, netCents: 935 },
+              { variantId: 'large', name: 'Large', unitsTwelfths: 6, netCents: 1714 },
+              { variantId: 'medium', name: 'Medium', unitsTwelfths: 4, netCents: 935 },
             ],
           },
           {
@@ -145,7 +145,7 @@ function summary(from: string, to: string, orders = 3, before = 2): SummaryRepor
             unitShareBps: 1667,
             netCents: 1869,
             shareBps: 1394,
-            sizes: [{ name: 'Medium', unitsTwelfths: 8, netCents: 1869 }],
+            sizes: [{ variantId: 'medium', name: 'Medium', unitsTwelfths: 8, netCents: 1869 }],
           },
         ]
       : [],
@@ -220,6 +220,33 @@ function summary(from: string, to: string, orders = 3, before = 2): SummaryRepor
             netCents: 849,
             shareBps: 575,
             unitShareBps: 1250,
+          },
+        ]
+      : [],
+    // w53: every order at dinner; the $3.00 manual discount on the counter order.
+    dayparts: (['EARLY', 'LUNCH', 'AFTERNOON', 'DINNER', 'LATE'] as const).map((daypart, i) => {
+      const at = daypart === 'DINNER' && sold;
+      return {
+        daypart,
+        startsAt: ['04:00', '11:00', '14:00', '17:00', '21:00'][i] ?? '',
+        endsAt: ['11:00', '14:00', '17:00', '21:00', '04:00'][i] ?? '',
+        orders: at ? orders : 0,
+        netCents: at ? 14759 : 0,
+        shareBps: at ? 10_000 : 0,
+        averageCents: at ? 4920 : 0,
+      };
+    }),
+    coupons: sold
+      ? [
+          {
+            kind: 'MANUAL',
+            label: 'Manual discount (regular)',
+            uses: 1,
+            orders: 1,
+            discountCents: 300,
+            netCents: 8027,
+            averageCents: 8027,
+            averageWithoutCents: 3366,
           },
         ]
       : [],
@@ -421,10 +448,12 @@ describe('business summary (wave 16)', () => {
     expect(buttons).toEqual([
       'Download Sales by channel as CSV',
       'Download Sales by order type as CSV',
+      'Download Parts of the day as CSV',
       'Download Menu groups as CSV',
       'Download Pizzas as CSV',
       'Download Toppings as CSV',
       'Download Items as CSV',
+      'Download Coupons and discounts as CSV',
     ]);
     fireEvent.click(within(section).getByRole('button', { name: 'Download Pizzas as CSV' }));
     await waitFor(() => {
@@ -439,6 +468,52 @@ describe('business summary (wave 16)', () => {
       /Could not download: .*busy/,
     );
     expect(saved).toHaveLength(1);
+  });
+
+  it('shows the parts of the day and each coupon or discount (w53)', async () => {
+    withSummary().install();
+    renderApp();
+    const { summary: section } = await openSummary();
+    const parts = within(section).getByRole('region', { name: 'Parts of the day' });
+    // Before lunch is left out when nothing sold then; late runs to close.
+    expect(texts(within(parts).getAllByRole('row'))).toEqual([
+      ['Part of the day', 'Hours', 'Orders', 'Net sales', 'Share', 'Average ticket'],
+      ['Lunch', '11 AM to 2 PM', '0', '$0.00', '0.0%', '—'],
+      ['Afternoon', '2 PM to 5 PM', '0', '$0.00', '0.0%', '—'],
+      ['Dinner', '5 PM to 9 PM', '3', '$147.59', '100.0%', '$49.20'],
+      ['Late', '9 PM to close', '0', '$0.00', '0.0%', '—'],
+    ]);
+    const coupons = within(section).getByRole('region', { name: 'Coupons and discounts' });
+    expect(texts(within(coupons).getAllByRole('row'))).toEqual([
+      [
+        'Coupon or discount',
+        'Kind',
+        'Times used',
+        'Discount given',
+        'Sales with it',
+        'Average with it',
+        'Average without',
+      ],
+      ['Manual discount (regular)', 'Manual', '1', '$3.00', '$80.27', '$80.27', '$33.66'],
+    ]);
+  });
+
+  it('says under each share column that shares are rounded (w53)', async () => {
+    withSummary().install();
+    renderApp();
+    const { summary: section } = await openSummary();
+    const note = 'Shares are rounded, so they may not add up to exactly 100%.';
+    for (const name of [
+      'Sales by channel',
+      'Sales by order type',
+      'Parts of the day',
+      'Menu groups',
+      'Pizzas',
+      'Items',
+    ])
+      expect(within(section).getByRole('region', { name }).textContent, name).toContain(note);
+    for (const name of ['Toppings', 'Coupons and discounts'])
+      expect(within(section).getByRole('region', { name }).textContent, name).not.toContain(note);
   });
 
   it('shows the figures but no tables for dates without sales', async () => {

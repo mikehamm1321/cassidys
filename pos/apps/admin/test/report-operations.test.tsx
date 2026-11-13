@@ -232,6 +232,18 @@ describe('operations report on the Reports view (wave 10)', () => {
     ).toEqual(['Cash$44.00 59.5%', 'Credit$30.00 40.5%']);
   });
 
+  it('offers sales by employee and how customers paid as CSV (w53)', async () => {
+    withHub().install();
+    renderApp();
+    await openReports();
+    for (const name of ['Sales by employee', 'How customers paid'])
+      expect(
+        within(await screen.findByRole('region', { name })).getByRole('button', {
+          name: `Download ${name} as CSV`,
+        }),
+      ).toBeTruthy();
+  });
+
   it('shows nothing when nothing was sent or paid on these dates', async () => {
     withHub(true).install();
     renderApp();

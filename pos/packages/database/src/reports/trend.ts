@@ -3,21 +3,20 @@ import {
   MenuDocumentSchema,
   OrderSnapshotSchema,
   TrendReportSchema,
-  type Cart,
-  type CartModifier,
   type MenuDocument,
-  type Portion,
-  type PricedLine,
   type TrendCategory,
   type TrendDay,
   type TrendReport,
   type TrendSize,
-  type TrendTopping,
   type TrendTotals,
 } from '@cassidys/contracts';
 import type { Db } from '../db';
 import type { Database } from '../schema';
 import { businessDates } from './dates';
+import { ToppingTally } from './toppings';
+
+/** The one topping count, shared with the business summary. */
+export { ToppingTally };
 
 type Trx = Transaction<Database>;
 type MenuNames = Pick<MenuDocument, 'items' | 'modifiers' | 'modifierGroups' | 'categories'>;
@@ -244,151 +243,6 @@ export class TrendReportStore {
       toppings: tally.top(TOP_TOPPINGS),
       busy,
     });
-  }
-}
-
-/** Portion weights in twelfths, as the ProfitPlus export counts them (thirds are exact). */
-const TWELFTHS: Record<Portion, number> = {
-  WHOLE: 12,
-  LEFT: 6,
-  RIGHT: 6,
-  Q1: 3,
-  Q2: 3,
-  Q3: 3,
-  Q4: 3,
-  T1: 4,
-  T2: 4,
-  T3: 4,
-};
-
-/**
- * Adds up the toppings on pizza lines, portion-weighted in twelfths. A topping is a
- * modifier in a topping group, one the menu marks `portionable` (the groups the POS pizza
- * builder lists as toppings), in the menu version the order was priced on; crust, sauce,
- * cheese amount and other single-choice groups, their defaults included, are left out, as
- * is a modifier whose group cannot be found. Counted:
- * - every priced component that names a topping (added, extra, light, swapped in), at its
- *   portion, times the quantity, with what it charged; a removal ("No onions") is not;
- * - a specialty's recipe toppings, at the pizza's or the section's share, less any part
- *   taken off or swapped out, and less any part already counted as a component (extra
- *   pepperoni on a Combination is one pepperoni, not two).
- */
-export class ToppingTally {
-  private readonly rows = new Map<
-    string,
-    { name: string; version: number; twelfths: number; recipe: number; charged: number }
-  >();
-
-  addOrder(
-    cart: Cart,
-    lines: readonly PricedLine[],
-    menu: Pick<MenuDocument, 'items' | 'modifiers' | 'modifierGroups'>,
-    version = 0,
-  ): void {
-    const items = new Map(menu.items.map((i) => [i.id, i]));
-    const toppingIds = new Set(
-      menu.modifierGroups.filter((g) => g.portionable).flatMap((g) => g.modifierIds),
-    );
-    const cartLines = new Map(cart.lines.map((l, i) => [l.lineId ?? `#${String(i)}`, l]));
-    lines.forEach((line, index) => {
-      if (items.get(line.itemId)?.kind !== 'PIZZA') return;
-      const cartLine = cartLines.get(line.lineId) ?? cart.lines[index];
-      const name = (id: string, fallback: string) =>
-        menu.modifiers.find((m) => m.id === id)?.name ?? fallback;
-      const counted = line.components.filter(
-        (c): c is typeof c & { modifierId: string } =>
-          c.modifierId !== undefined && c.action !== 'REMOVE' && toppingIds.has(c.modifierId),
-      );
-      for (const c of counted) {
-        this.add(
-          c.modifierId,
-          name(c.modifierId, c.label),
-          version,
-          TWELFTHS[c.portion ?? 'WHOLE'] * line.quantity,
-          0,
-          c.cents * line.quantity,
-        );
-      }
-      if (cartLine === undefined) return;
-      // The recipe's scopes: the whole pizza, or each section with its own pizza.
-      const scopes =
-        cartLine.sections === undefined
-          ? [{ itemId: line.itemId, portion: 'WHOLE' as Portion, own: cartLine.modifiers }]
-          : cartLine.sections.parts.map((p) => ({
-              itemId: p.itemId,
-              portion: p.portion,
-              own: p.modifiers,
-            }));
-      for (const scope of scopes) {
-        const recipe = items.get(scope.itemId)?.recipe?.includedModifierIds ?? [];
-        const share = TWELFTHS[scope.portion];
-        for (const id of recipe) {
-          if (!toppingIds.has(id)) continue; // A recipe's sauce (creamy, pesto) is not a topping.
-          const off = (m: CartModifier) =>
-            (m.action === 'REMOVE' && m.modifierId === id) ||
-            (m.action === 'SUBSTITUTE' && m.replacesModifierId === id);
-          let left = share;
-          if (scope.portion === 'WHOLE') {
-            for (const m of scope.own) if (off(m)) left -= TWELFTHS[m.portion];
-            for (const c of counted)
-              if (c.modifierId === id) left -= TWELFTHS[c.portion ?? 'WHOLE'];
-          } else {
-            // Inside a section every choice is that section's; a whole-pizza removal, or
-            // one on this section's portion, takes it off this section too.
-            const whole = cartLine.modifiers.some(
-              (m) => off(m) && (m.portion === 'WHOLE' || m.portion === scope.portion),
-            );
-            if (whole || scope.own.some(off)) left = 0;
-            for (const c of counted)
-              if (c.modifierId === id && c.portion === scope.portion)
-                left -= TWELFTHS[scope.portion];
-          }
-          if (left > 0) {
-            const twelfths = left * line.quantity;
-            this.add(id, name(id, id), version, twelfths, twelfths, 0);
-          }
-        }
-      }
-    });
-  }
-
-  /** The `limit` most ordered, most first, in hundredths (rounded half up). */
-  top(limit: number): TrendTopping[] {
-    return [...this.rows.entries()]
-      .sort(
-        ([, a], [, b]) =>
-          b.twelfths - a.twelfths || b.charged - a.charged || a.name.localeCompare(b.name),
-      )
-      .slice(0, limit)
-      .map(([modifierId, r]) => ({
-        modifierId,
-        name: r.name,
-        timesHundredths: roundHalfUp(r.twelfths * 100, 12),
-        includedHundredths: roundHalfUp(r.recipe * 100, 12),
-        chargedCents: r.charged,
-      }));
-  }
-
-  private add(
-    id: string,
-    name: string,
-    version: number,
-    twelfths: number,
-    recipe: number,
-    charged: number,
-  ): void {
-    const seen = this.rows.get(id);
-    if (seen === undefined) {
-      this.rows.set(id, { name, version, twelfths, recipe, charged });
-      return;
-    }
-    seen.twelfths += twelfths;
-    seen.recipe += recipe;
-    seen.charged += charged;
-    if (version > seen.version) {
-      seen.name = name;
-      seen.version = version;
-    }
   }
 }
 
