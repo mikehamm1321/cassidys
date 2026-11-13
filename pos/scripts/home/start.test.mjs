@@ -12,6 +12,7 @@ import {
   parseArgs,
   posUrl,
   readHealth,
+  screenUrl,
   shortcutScript,
   stepsFor,
 } from './start.mjs';
@@ -87,6 +88,12 @@ test('the pairing code rides after the #, which a browser never sends to a serve
   assert.equal(new URL(posUrl(4000, '123456')).search, '');
 });
 
+test('the other screens open the same way, each at its own address', () => {
+  assert.equal(screenUrl(4000, 'kds', '123456'), 'http://localhost:4000/kds/#pair=123456');
+  assert.equal(screenUrl(4000, 'admin'), 'http://localhost:4000/admin/');
+  assert.equal(screenUrl(4000, 'driver', '000001'), 'http://localhost:4000/driver/#pair=000001');
+});
+
 test('the code is read from what hub:pair prints, and only a six-digit one', () => {
   const printed =
     '\n> cassidys-pos@0.0.1 hub:pair\n> tsx src/cli.ts pair\n\nPairing code 042917 (valid 10 minutes). On the new terminal: POST /v1/devices/register { pairingCode, name }.\n';
@@ -122,13 +129,23 @@ test('only our own hub with its database up counts as on', () => {
 });
 
 test('arguments: a port, --stop, --no-open; anything else is refused', () => {
-  assert.deepEqual(parseArgs([]), { port: 4000, stop: false, open: true, shortcut: false });
+  assert.deepEqual(parseArgs([]), {
+    port: 4000,
+    stop: false,
+    open: true,
+    shortcut: false,
+    screen: 'pos',
+  });
+  assert.equal(parseArgs(['--screen', 'kds']).screen, 'kds');
+  assert.throws(() => parseArgs(['--screen', 'ordering']), /screen/);
+  assert.throws(() => parseArgs(['--screen']), /screen/);
   assert.equal(parseArgs(['--shortcut']).shortcut, true);
   assert.deepEqual(parseArgs(['--port', '4010', '--no-open']), {
     port: 4010,
     stop: false,
     open: false,
     shortcut: false,
+    screen: 'pos',
   });
   assert.equal(parseArgs(['--stop']).stop, true);
   assert.throws(() => parseArgs(['--port', 'abc']), /port/);

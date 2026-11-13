@@ -19,8 +19,8 @@ import {
   type StaffSession,
 } from '../api';
 import { LoginScreen } from '../login/LoginScreen';
+import { takePairingCode } from '@cassidys/contracts';
 import { PairingScreen } from '../login/PairingScreen';
-import { takePairingCode } from '../login/pairingLink';
 import { HomeScreen } from '../home/HomeScreen';
 import { menuView } from '../order/menuView';
 import { PizzaBuilder, type PizzaPreview } from '../builder';
@@ -54,7 +54,7 @@ const DEFAULT_LOCATION_NAME = "Cassidy's Pizza";
 
 function initialScreen(): Screen {
   // Read (and take out of the address) even when it will not be used.
-  const linkCode = takePairingCode();
+  const linkCode = takePairingCode(window);
   if (deviceToken() === undefined) return { kind: 'pairing', linkCode };
   if (staffToken() === undefined) return { kind: 'login' };
   return { kind: 'checking' };

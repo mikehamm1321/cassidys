@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { takePairingCode } from '@cassidys/contracts';
 import { Button, PinPad } from '@cassidys/ui';
 import { DEVICE, STAFF, SIGNED_OUT, request, type Session } from './api';
 import { MyRun } from './MyRun';
@@ -7,6 +8,9 @@ import './driver.css';
 
 export function App() {
   const [paired, setPaired] = useState(() => !!localStorage.getItem(DEVICE));
+  // A one-time code from the launcher, after the # of the address: read once, taken out.
+  const [linkCode] = useState(() => takePairingCode(window));
+  const linkTried = useRef(false);
   const [checking, setChecking] = useState(() => !!sessionStorage.getItem(STAFF));
   const [session, setSession] = useState<Session>();
   const [cashTab, setCashTab] = useState(false);
@@ -105,6 +109,13 @@ export function App() {
       setBusy(false);
     }
   };
+  // The launcher's code is tried once; a refusal leaves the usual pairing screen.
+  useEffect(() => {
+    if (paired || linkCode === undefined || linkTried.current) return;
+    linkTried.current = true;
+    void submit(linkCode);
+    // Once, with the code the screen was opened with.
+  }, []);
   return (
     <div className="driver-app ui-app">
       <header className="driver-header">

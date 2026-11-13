@@ -5,7 +5,12 @@ import { pictureFor } from '../icons/FoodPictures';
 import type { LocalOrder } from '../outbox/types';
 import type { OrderClient } from '../sync/orderClient';
 import { QuickStart } from '../orderType/OrderTypeScreen';
-import { backOfficeLinks, type BackOfficeLink } from './backOffice';
+import {
+  adminBaseUrl,
+  backOfficeAddress,
+  backOfficeLinks,
+  type BackOfficeLink,
+} from './backOffice';
 import './home.css';
 
 export interface HomeScreenProps {
@@ -28,6 +33,10 @@ export interface HomeScreenProps {
   register?: ReactNode;
   /** Where the back office lives; the build's own `/admin/` unless told otherwise. */
   adminUrl?: string | undefined;
+  /** Goes to the back office (this tab); tests pass a spy. */
+  onOpenOffice?: ((address: string) => void) | undefined;
+  /** The address for a back office link, with a pairing code when one is needed. */
+  officeAddress?: ((href: string) => Promise<string>) | undefined;
 }
 
 /** A plain glyph for a tile that has no food picture; decorative, the label names it. */
@@ -51,10 +60,21 @@ export function HomeScreen({
   onOpenAiOrders,
   register,
   adminUrl,
+  onOpenOffice,
+  officeAddress,
 }: HomeScreenProps) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const office: BackOfficeLink[] = backOfficeLinks(permissions, adminUrl);
+  // The back office is another app: it opens in this tab, and Back returns here.
+  const openOffice = async (href: string) => {
+    if (busy) return;
+    setBusy(true);
+    const address = await (officeAddress ?? ((to) => backOfficeAddress(to, { permissions })))(href);
+    setBusy(false);
+    if (onOpenOffice) onOpenOffice(address);
+    else window.location.assign(address);
+  };
 
   const start = async (fulfillment: FulfillmentInput, typeChosen: boolean) => {
     if (busy) return;
@@ -180,6 +200,19 @@ export function HomeScreen({
             onPress={onOpenPrinting}
           />
         )}
+        {office.length > 0 && (
+          <Tile
+            size="lg"
+            label="Back office"
+            detail="Menu, reports, settings"
+            aria-label="Back office"
+            icon={glyph('⚙')}
+            disabled={busy}
+            onPress={() => {
+              void openOffice(adminUrl ?? adminBaseUrl());
+            }}
+          />
+        )}
         {onOpenMyShifts && (
           <Tile
             size="lg"
@@ -192,13 +225,21 @@ export function HomeScreen({
         )}
       </TileGrid>
       {office.length > 0 && (
-        <nav className="pos-home-office" aria-label="Back office">
+        <nav className="pos-home-office" aria-labelledby="pos-home-office-title">
+          <h2 id="pos-home-office-title" className="pos-home-subtitle">
+            Back office
+          </h2>
           {office.map((link) => (
-            // The back office is another app: it opens in this tab, and Back returns here.
             <a
               key={link.id}
               className="ui-tile ui-target-lg ui-tile-lg pos-home-office-link"
               href={link.href}
+              onClick={(event) => {
+                // A plain click goes through the same door as the tile (pairing included);
+                // the address stays on the link for a new tab or a copy.
+                event.preventDefault();
+                void openOffice(link.href);
+              }}
             >
               <span className="ui-tile-label">{link.label}</span>
               <span className="ui-tile-detail">{link.detail}</span>

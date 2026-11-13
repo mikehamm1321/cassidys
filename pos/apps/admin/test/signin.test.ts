@@ -89,6 +89,67 @@ describe('sign-in gate (M3-T02)', () => {
     expect(draft?.headers['x-device-token']).toBe('dev-token-1');
   });
 
+  // The POS's Back office button and the home launcher open the back office with a
+  // one-time pairing code after the #, beside the tab's own part.
+  it('pairs by itself from the code in the address and shows the PIN screen', async () => {
+    hub
+      .on('POST', '/v1/devices/register', {
+        status: 201,
+        body: {
+          deviceToken: 'dev-token-1', // secret-scan: allow
+          device: { id: 'd1', name: 'Office PC', kind: 'TERMINAL' },
+        },
+      })
+      .on('GET', '/v1/auth/employees', { status: 200, body: { employees: [] } })
+      .install();
+    window.location.hash = '#reports&pair=123456';
+    try {
+      renderApp();
+      expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+      expect(localStorage.getItem('cassidys.admin.deviceToken')).toBe('dev-token-1');
+      const calls = hub.callsTo('POST', '/v1/devices/register');
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.body).toEqual({
+        pairingCode: '123456',
+        name: 'Office PC',
+        kind: 'TERMINAL',
+      });
+      // The code is gone from the address; the tab's part stays.
+      expect(window.location.hash).toBe('#reports');
+    } finally {
+      window.location.hash = '';
+    }
+  });
+
+  it('ignores the code on a paired computer, and shows the pairing form when it is refused', async () => {
+    hub
+      .on(
+        'POST',
+        '/v1/devices/register',
+        envelope(401, 'PAIRING_CODE_INVALID', 'That pairing code is wrong, used or expired'),
+      )
+      .on('GET', '/v1/auth/employees', { status: 200, body: { employees: [] } })
+      .install();
+    try {
+      localStorage.setItem('cassidys.admin.deviceToken', 'dev-token-1');
+      window.location.hash = '#pair=123456';
+      const paired = renderApp();
+      expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+      expect(hub.callsTo('POST', '/v1/devices/register')).toHaveLength(0);
+      expect(window.location.hash).toBe('');
+      paired.unmount();
+
+      localStorage.clear();
+      window.location.hash = '#pair=654321';
+      renderApp();
+      expect(await screen.findByText('That pairing code is wrong, used or expired.')).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'Pair this computer with the hub' })).toBeTruthy();
+      expect(hub.callsTo('POST', '/v1/devices/register')).toHaveLength(1);
+    } finally {
+      window.location.hash = '';
+    }
+  });
+
   it('drops back to the PIN screen when the hub says the session ended', async () => {
     localStorage.setItem('cassidys.admin.deviceToken', 'dev-token-1');
     sessionStorage.setItem('cassidys.admin.staffToken', 'stale');

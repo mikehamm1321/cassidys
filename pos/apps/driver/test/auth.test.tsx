@@ -111,3 +111,35 @@ it('uses the hub idle deadline and hides stops when it expires', async () => {
     vi.useRealTimers();
   }
 });
+
+// The home launcher opens a screen with a one-time pairing code after the #.
+it('pairs by itself from the code in the address and shows sign-in', async () => {
+  vi.mocked(api.request).mockResolvedValueOnce({ deviceToken: 'synthetic-device' }); // secret-scan: allow — fake fixture credential
+  window.location.hash = '#pair=123456';
+  try {
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(api.request).toHaveBeenCalledTimes(1);
+    expect(api.request).toHaveBeenCalledWith('POST', '/v1/devices/register', {
+      pairingCode: '123456',
+      name: 'Driver app',
+      kind: 'DISPATCH',
+    });
+    expect(localStorage.getItem(api.DEVICE)).toBe('synthetic-device');
+    expect(window.location.hash).toBe('');
+  } finally {
+    window.location.hash = '';
+  }
+});
+it('ignores the code in the address when already paired', async () => {
+  localStorage.setItem(api.DEVICE, 'synthetic-device');
+  window.location.hash = '#pair=123456';
+  try {
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(api.request).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe('');
+  } finally {
+    window.location.hash = '';
+  }
+});

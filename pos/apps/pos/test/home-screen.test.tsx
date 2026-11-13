@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { ToastProvider } from '@cassidys/ui';
 import { HomeScreen } from '../src/home/HomeScreen';
-import { backOfficeLinks } from '../src/home/backOffice';
+import { backOfficeAddress, backOfficeLinks } from '../src/home/backOffice';
 import { memoryOutbox } from '../src/outbox';
 import { createOrderClient } from '../src/sync';
 
@@ -78,6 +78,70 @@ describe('the main menu', () => {
       ['ReportsSales and the day', '/admin/#reports', null],
       ['SettingsShop settings', '/admin/#settings', null],
     ]);
+  });
+
+  // The owner: "have the option for back office appear on the screen when logged in as owner".
+  it('shows a Back office tile on the main menu, and names the shortcuts under it', async () => {
+    const onOpenOffice = vi.fn();
+    renderHome(['ORDER_CREATE', 'MENU_EDIT', 'REPORTS_VIEW'], {
+      onOpenOffice,
+      officeAddress: (href) => Promise.resolve(`${href}&pair=123456`),
+    });
+    const menu = within(screen.getByRole('group', { name: 'Main menu' }));
+    const tile = menu.getByRole('button', { name: 'Back office' });
+    expect(screen.getByRole('heading', { name: 'Back office' })).toBeTruthy();
+    fireEvent.click(tile);
+    await vi.waitFor(() => {
+      expect(onOpenOffice).toHaveBeenCalledWith('/admin/&pair=123456');
+    });
+    // A shortcut goes the same way, to its own tab.
+    fireEvent.click(screen.getByRole('link', { name: /Reports/ }));
+    await vi.waitFor(() => {
+      expect(onOpenOffice).toHaveBeenLastCalledWith('/admin/#reports&pair=123456');
+    });
+    expect(onOpenOffice).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows no Back office tile to someone who may open none of it', () => {
+    renderHome(['ORDER_CREATE', 'CUSTOMER_VIEW']);
+    expect(screen.queryByRole('button', { name: 'Back office' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Back office' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Back office' })).toBeNull();
+  });
+
+  it('hands the back office a fresh pairing code only when it needs one and the person may make one', async () => {
+    const mint = vi.fn(() => Promise.resolve('123456'));
+    const owner = ['REPORTS_VIEW', 'DEVICE_REGISTER'];
+    // Not paired yet, and the owner may pair devices: a code rides after the #.
+    expect(
+      await backOfficeAddress('/admin/#reports', { permissions: owner, paired: false, mint }),
+    ).toBe('/admin/#reports&pair=123456');
+    expect(await backOfficeAddress('/admin/', { permissions: owner, paired: false, mint })).toBe(
+      '/admin/#pair=123456',
+    );
+    expect(mint).toHaveBeenCalledTimes(2);
+    // Already paired: no code is made.
+    expect(
+      await backOfficeAddress('/admin/#reports', { permissions: owner, paired: true, mint }),
+    ).toBe('/admin/#reports');
+    // A manager without the permission: no code is asked for; the back office asks for one.
+    expect(
+      await backOfficeAddress('/admin/#reports', {
+        permissions: ['REPORTS_VIEW'],
+        paired: false,
+        mint,
+      }),
+    ).toBe('/admin/#reports');
+    expect(mint).toHaveBeenCalledTimes(2);
+    // The hub cannot give a code: the back office still opens.
+    const failing = vi.fn(() => Promise.reject(new Error('hub away')));
+    expect(
+      await backOfficeAddress('/admin/#reports', {
+        permissions: owner,
+        paired: false,
+        mint: failing,
+      }),
+    ).toBe('/admin/#reports');
   });
 
   it('back office permissions follow the admin tabs', () => {

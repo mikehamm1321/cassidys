@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { takePairingCode } from '@cassidys/contracts';
 import { Button, PinPad, StatusHeader } from '@cassidys/ui';
 import { DEVICE, STAFF, request, type Session } from './api';
 import { KitchenBoard } from './KitchenBoard';
@@ -6,6 +7,9 @@ import './kds.css';
 
 export function App() {
   const [paired, setPaired] = useState(() => !!localStorage.getItem(DEVICE));
+  // A one-time code from the launcher, after the # of the address: read once, taken out.
+  const [linkCode] = useState(() => takePairingCode(window));
+  const linkTried = useRef(false);
   const [session, setSession] = useState<Session | null>(null);
   const [checking, setChecking] = useState(() => !!sessionStorage.getItem(STAFF));
   const [busy, setBusy] = useState(false),
@@ -82,6 +86,13 @@ export function App() {
       setBusy(false);
     }
   };
+  // The launcher's code is tried once; a refusal leaves the usual pairing screen.
+  useEffect(() => {
+    if (paired || linkCode === undefined || linkTried.current) return;
+    linkTried.current = true;
+    void submit(linkCode);
+    // Once, with the code the screen was opened with.
+  }, []);
   return (
     <div className="kds-app ui-app">
       <StatusHeader

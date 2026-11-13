@@ -1,4 +1,5 @@
-import type { Permission } from '@cassidys/contracts';
+import { pairingLinkHash, type Permission } from '@cassidys/contracts';
+import { createPairingCode } from '../api/auth';
 
 export interface BackOfficeLink {
   id: 'menu' | 'reports' | 'settings';
@@ -53,4 +54,47 @@ export function backOfficeLinks(
       href: `${root}#settings`,
     });
   return links;
+}
+
+/** Where the back office keeps its device token (apps/admin api/session.ts). */
+const ADMIN_DEVICE_KEY = 'cassidys.admin.deviceToken';
+
+/**
+ * Whether the back office in this browser is already paired. Only knowable when the hub
+ * serves both apps from one address; on separate dev servers it counts as paired, so no
+ * pairing code is made for a page that could not be checked.
+ */
+export function adminPaired(): boolean {
+  if (import.meta.env.DEV) return true;
+  try {
+    return localStorage.getItem(ADMIN_DEVICE_KEY) !== null;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The address to open for a back office link. When the back office in this browser is not
+ * paired and the person may pair devices, a fresh one-time code rides after the #, so the
+ * back office pairs by itself and shows its sign-in. Any failure opens the plain address.
+ */
+export async function backOfficeAddress(
+  href: string,
+  options: {
+    permissions: readonly string[];
+    paired?: boolean | undefined;
+    mint?: (() => Promise<string>) | undefined;
+  },
+): Promise<string> {
+  const { permissions, paired = adminPaired(), mint = createPairingCode } = options;
+  if (paired || !permissions.includes('DEVICE_REGISTER')) return href;
+  try {
+    const code = await mint();
+    const at = href.indexOf('#');
+    return at === -1
+      ? href + pairingLinkHash(code)
+      : href.slice(0, at) + pairingLinkHash(code, href.slice(at));
+  } catch {
+    return href;
+  }
 }

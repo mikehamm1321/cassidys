@@ -56,6 +56,12 @@ export async function pairDevice(pairingCode: string, name: string): Promise<voi
   setDeviceToken(res.deviceToken);
 }
 
+/** A fresh one-time pairing code (needs DEVICE_REGISTER): for a screen this person opens. */
+export async function createPairingCode(): Promise<string> {
+  const res = await request<{ pairingCode: string }>('POST', '/v1/devices/pairing-codes');
+  return res.pairingCode;
+}
+
 export async function employeesForPicker(): Promise<EmployeeSummary[]> {
   const res = await request<{ employees: EmployeeSummary[] }>('GET', '/v1/auth/employees');
   return res.employees;

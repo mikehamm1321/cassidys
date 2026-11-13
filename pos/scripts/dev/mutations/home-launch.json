@@ -1,20 +1,20 @@
 [
   {
     "label": "L1 the code from the link stays in the address bar and the history",
-    "dir": "apps/pos",
-    "file": "src/login/pairingLink.ts",
-    "from": "  window.history.replaceState(\n    window.history.state,\n    '',\n    window.location.pathname + window.location.search,\n  );\n",
+    "dir": "packages/contracts",
+    "file": "src/pairing-link.ts",
+    "from": "  win.history.replaceState(\n    win.history.state,\n    '',\n    win.location.pathname + win.location.search + rest,\n  );\n",
     "to": "",
-    "test": "test/shell.test.tsx",
-    "pattern": "pairs by itself"
+    "test": "test/pairing-link.test.ts",
+    "pattern": "takes the code out of the address"
   },
   {
-    "label": "L2 anything after #pair= is sent as a code, not only six digits",
-    "dir": "apps/pos",
-    "file": "src/login/pairingLink.ts",
-    "from": "return LINK.exec(hash)?.[1];",
-    "to": "return hash.slice(6);",
-    "test": "test/shell.test.tsx",
+    "label": "L2 anything after pair= is sent as a code, not only six digits",
+    "dir": "packages/contracts",
+    "file": "src/pairing-link.ts",
+    "from": "code: /^\\d{6}$/.test(value) ? value : undefined,",
+    "to": "code: value,",
+    "test": "test/pairing-link.test.ts",
     "pattern": "nothing but six digits"
   },
   {
@@ -43,5 +43,113 @@
     "to": "",
     "test": "test/shell.test.tsx",
     "pattern": "code is refused"
+  },
+  {
+    "label": "L6 the rest of the address part (the tab) is lost with the code",
+    "dir": "packages/contracts",
+    "file": "src/pairing-link.ts",
+    "from": "rest: others.length > 0 ? `#${others.join('&')}` : '',",
+    "to": "rest: '',",
+    "test": "test/pairing-link.test.ts",
+    "pattern": "reads back what it wrote"
+  },
+  {
+    "label": "L7 the kitchen screen never tries the code from the address",
+    "dir": "apps/kds",
+    "file": "src/App.tsx",
+    "from": "    void submit(linkCode);\n",
+    "to": "",
+    "test": "test/auth.test.tsx",
+    "pattern": "pairs by itself"
+  },
+  {
+    "label": "L8 a paired kitchen screen pairs again from a link",
+    "dir": "apps/kds",
+    "file": "src/App.tsx",
+    "from": "if (paired || linkCode === undefined || linkTried.current) return;",
+    "to": "if (linkCode === undefined || linkTried.current) return;",
+    "test": "test/auth.test.tsx",
+    "pattern": "ignores the code"
+  },
+  {
+    "label": "L9 the driver app never tries the code from the address",
+    "dir": "apps/driver",
+    "file": "src/App.tsx",
+    "from": "    void submit(linkCode);\n",
+    "to": "",
+    "test": "test/auth.test.tsx",
+    "pattern": "pairs by itself"
+  },
+  {
+    "label": "L10 a paired driver app pairs again from a link",
+    "dir": "apps/driver",
+    "file": "src/App.tsx",
+    "from": "if (paired || linkCode === undefined || linkTried.current) return;",
+    "to": "if (linkCode === undefined || linkTried.current) return;",
+    "test": "test/auth.test.tsx",
+    "pattern": "ignores the code"
+  },
+  {
+    "label": "L11 the back office never tries the code from the address",
+    "dir": "apps/admin",
+    "file": "src/state/useStaffSession.ts",
+    "from": "if (linkCode !== undefined) {",
+    "to": "if (linkCode === null) {",
+    "test": "test/signin.test.ts",
+    "pattern": "pairs by itself"
+  },
+  {
+    "label": "L12 a refused link code shows no error in the back office",
+    "dir": "apps/admin",
+    "file": "src/state/useStaffSession.ts",
+    "from": "              setError(describe(e));\n            },\n          )",
+    "to": "            },\n          )",
+    "test": "test/signin.test.ts",
+    "pattern": "ignores the code on a paired computer"
+  },
+  {
+    "label": "L13 the POS makes a pairing code for a back office that is already paired",
+    "dir": "apps/pos",
+    "file": "src/home/backOffice.ts",
+    "from": "if (paired || !permissions.includes('DEVICE_REGISTER')) return href;",
+    "to": "if (!permissions.includes('DEVICE_REGISTER')) return href;",
+    "test": "test/home-screen.test.tsx",
+    "pattern": "fresh pairing code"
+  },
+  {
+    "label": "L14 the POS asks for a pairing code for someone who may not pair devices",
+    "dir": "apps/pos",
+    "file": "src/home/backOffice.ts",
+    "from": "if (paired || !permissions.includes('DEVICE_REGISTER')) return href;",
+    "to": "if (paired) return href;",
+    "test": "test/home-screen.test.tsx",
+    "pattern": "fresh pairing code"
+  },
+  {
+    "label": "L15 a hub that cannot give a code stops the back office from opening",
+    "dir": "apps/pos",
+    "file": "src/home/backOffice.ts",
+    "from": "  } catch {\n    return href;\n  }\n}",
+    "to": "  } catch (error) {\n    throw error;\n  }\n}",
+    "test": "test/home-screen.test.tsx",
+    "pattern": "fresh pairing code"
+  },
+  {
+    "label": "L16 the Back office tile shows to someone who may open none of it",
+    "dir": "apps/pos",
+    "file": "src/home/HomeScreen.tsx",
+    "from": "        {office.length > 0 && (\n          <Tile",
+    "to": "        {(\n          <Tile",
+    "test": "test/home-screen.test.tsx",
+    "pattern": "no Back office tile"
+  },
+  {
+    "label": "L17 a back office shortcut skips the pairing door",
+    "dir": "apps/pos",
+    "file": "src/home/HomeScreen.tsx",
+    "from": "                void openOffice(link.href);",
+    "to": "                onOpenOffice?.(link.href);",
+    "test": "test/home-screen.test.tsx",
+    "pattern": "Back office tile on the main menu"
   }
 ]

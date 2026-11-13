@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { currentSession, loginWithPin, logout, pairDevice, type StaffPrincipal } from '../api/auth';
 import { ApiError } from '../api/menu-admin';
+import { takePairingCode } from '@cassidys/contracts';
 import { deviceToken, onSignedOut, staffToken } from '../api/session';
 
 export type Gate =
@@ -39,6 +40,9 @@ function describe(error: unknown): string {
  * The sign-in gate (M3-T02): pair this machine once, then sign in with a PIN
  * each session. A 401 from any later request drops back to the PIN screen.
  */
+/** What a computer paired from a link is called (the pairing form's own default). */
+const LINK_DEVICE_NAME = 'Office PC';
+
 export function useStaffSession(): StaffSession {
   const [gate, setGate] = useState<Gate>({ status: 'checking' });
   const [busy, setBusy] = useState(false);
@@ -46,8 +50,27 @@ export function useStaffSession(): StaffSession {
 
   useEffect(() => {
     let cancelled = false;
+    // A one-time code from the POS's Back office button or the launcher, after the # of
+    // the address: read once and taken out, used only by a computer that is not paired.
+    const linkCode = takePairingCode(window);
     if (deviceToken() === undefined) {
       setGate({ status: 'pair' });
+      if (linkCode !== undefined) {
+        setBusy(true);
+        pairDevice(linkCode, LINK_DEVICE_NAME)
+          .then(
+            () => {
+              setGate({ status: 'pin' });
+            },
+            (e: unknown) => {
+              // The pairing form is showing: the person can type a code instead.
+              setError(describe(e));
+            },
+          )
+          .finally(() => {
+            setBusy(false);
+          });
+      }
     } else if (staffToken() === undefined) {
       setGate({ status: 'pin' });
     } else {

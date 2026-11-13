@@ -84,3 +84,45 @@ it('locks on the hub-provided idle interval', async () => {
     vi.useRealTimers();
   }
 });
+
+// The home launcher opens a screen with a one-time pairing code after the #.
+it('pairs by itself from the code in the address and shows sign-in', async () => {
+  request.mockResolvedValueOnce({ deviceToken: 'dev-device' }); // secret-scan: allow — fake credential
+  window.location.hash = '#pair=123456';
+  try {
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith('POST', '/v1/devices/register', {
+      pairingCode: '123456',
+      name: 'Kitchen display',
+      kind: 'KDS',
+    });
+    expect(localStorage.getItem(api.DEVICE)).toBe('dev-device');
+    expect(window.location.hash).toBe('');
+  } finally {
+    window.location.hash = '';
+  }
+});
+it('ignores the code when already paired, and shows the usual screen when it is refused', async () => {
+  localStorage.setItem(api.DEVICE, 'dev-device');
+  window.location.hash = '#pair=123456';
+  try {
+    const paired = render(<App />);
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(request).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe('');
+    paired.unmount();
+
+    localStorage.clear();
+    request.mockRejectedValueOnce(new Error('That pairing code is wrong, used or expired'));
+    window.location.hash = '#pair=654321';
+    render(<App />);
+    await screen.findByText('That pairing code is wrong, used or expired');
+    expect(screen.getByRole('heading', { name: 'Pair kitchen display' })).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(api.DEVICE)).toBeNull();
+  } finally {
+    window.location.hash = '';
+  }
+});

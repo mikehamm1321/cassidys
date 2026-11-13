@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // One click to turn the POS on at home (double-click "Start-Cassidys-POS.cmd").
-//   node scripts/home/start.mjs [--port 4000] [--no-open]
+//   node scripts/home/start.mjs [--port 4000] [--no-open] [--screen pos|kds|admin|driver]
 //   node scripts/home/start.mjs --stop
 //   node scripts/home/start.mjs --shortcut     puts "Cassidy's POS" on the desktop
 // It runs this folder the way the shop's hub runs: ONE program (the hub) that serves the
@@ -29,27 +29,39 @@ export const BUILD_ARGS = [
   '--filter=@cassidys/app-driver',
 ];
 
+/** The screens the hub serves, by the folder in their address. */
+export const SCREENS = ['pos', 'kds', 'admin', 'driver'];
+
 export function parseArgs(argv) {
-  const options = { port: DEFAULT_PORT, stop: false, open: true, shortcut: false };
+  const options = { port: DEFAULT_PORT, stop: false, open: true, shortcut: false, screen: 'pos' };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--stop') options.stop = true;
     else if (arg === '--no-open') options.open = false;
     else if (arg === '--shortcut') options.shortcut = true;
-    else if (arg === '--port') {
+    else if (arg === '--screen') {
+      const screen = argv[++i];
+      if (!SCREENS.includes(screen))
+        throw new Error(`the screen must be one of ${SCREENS.join(', ')}`);
+      options.screen = screen;
+    } else if (arg === '--port') {
       const port = Number(argv[++i]);
       if (!Number.isInteger(port) || port < 1024 || port > 65535)
         throw new Error('the port must be a number from 1024 to 65535');
       options.port = port;
-    } else throw new Error('usage: start.mjs [--port <number>] [--no-open] | --stop | --shortcut');
+    } else
+      throw new Error(
+        'usage: start.mjs [--port <number>] [--no-open] [--screen <name>] | --stop | --shortcut',
+      );
   }
   return options;
 }
 
 export const hubUrl = (port) => `http://localhost:${String(port)}`;
-/** The POS, with a pairing code after the # when there is one (never sent to a server). */
-export const posUrl = (port, code) =>
-  `${hubUrl(port)}/pos/${code === undefined ? '' : `#pair=${code}`}`;
+/** A screen, with a pairing code after the # when there is one (never sent to a server). */
+export const screenUrl = (port, screen, code) =>
+  `${hubUrl(port)}/${screen}/${code === undefined ? '' : `#pair=${code}`}`;
+export const posUrl = (port, code) => screenUrl(port, 'pos', code);
 
 /** The six digits in what `pnpm hub:pair` prints, or nothing. */
 export function pairingCode(text) {
@@ -229,7 +241,7 @@ async function main() {
       code = newPairingCode();
     } else if (step === 'open') {
       if (process.platform === 'win32')
-        spawn('cmd.exe', ['/d', '/c', 'start', '', posUrl(options.port, code)], {
+        spawn('cmd.exe', ['/d', '/c', 'start', '', screenUrl(options.port, options.screen, code)], {
           detached: true,
           stdio: 'ignore',
           windowsHide: true,
