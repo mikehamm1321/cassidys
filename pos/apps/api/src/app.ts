@@ -716,6 +716,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     void app.register(appRoutes, {
       root: config.APPS_ROOT,
       sourceMaps: deps.apps?.sourceMaps ?? config.NODE_ENV !== 'production',
+      map: lookup.mapToken !== undefined,
     });
   void app.register(healthRoutes, { prefix: '/v1' });
   void app.register(menuRoutes, { prefix: '/v1' });

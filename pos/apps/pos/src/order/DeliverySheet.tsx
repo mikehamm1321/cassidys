@@ -1,4 +1,9 @@
+import type { AddressLocation, OrderCustomer } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
+import { useMapConfig, usePublishedZones } from '../api/maps';
+import { MapPanel } from '../maps/MapPanel';
+import { usePickedPosition } from '../maps/pickedPosition';
+import type { DeliveryZone, MapLoader } from '../maps/types';
 import type { LocalOrder } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
 import { money } from './menuView';
@@ -16,6 +21,63 @@ export interface DeliverySheetProps {
    */
   onContinue?: (() => void) | undefined;
   continueLabel?: string | undefined;
+  /** The published menu's delivery zones, to draw; asked of the hub when not given. */
+  zones?: readonly DeliveryZone[] | undefined;
+  /** Mapbox GL JS by default; tests pass a fake. */
+  mapLoader?: MapLoader | undefined;
+}
+
+/**
+ * Wave 12: the delivery map. One pin for the address: the hub's own lookup when it has one,
+ * else the suggestion the cashier just picked (memory only, never sent), else none. The fee
+ * and zone stay the hub's answer; the map only draws.
+ */
+function DeliveryMap({
+  address,
+  location,
+  zones,
+  loader,
+}: {
+  address: NonNullable<OrderCustomer['address']>;
+  location: AddressLocation | null | undefined;
+  zones: readonly DeliveryZone[] | undefined;
+  loader: MapLoader | undefined;
+}) {
+  const config = useMapConfig();
+  const token = config === undefined ? undefined : (config.map?.publicToken ?? null);
+  const published = usePublishedZones(typeof token === 'string' && zones === undefined);
+  const picked = usePickedPosition(address);
+  const position = location?.status === 'MATCH' ? location.coordinates : (picked ?? null);
+  const line = [address.line1, address.line2, address.city].filter(Boolean).join(', ');
+  return (
+    <>
+      <h3>Map</h3>
+      {position === null && <p>No position for this address yet</p>}
+      {location?.status !== 'MATCH' && picked && (
+        <p className="pos-muted">Pin from the picked suggestion. The hub has not placed it.</p>
+      )}
+      <MapPanel
+        label="Delivery map"
+        token={token}
+        shop={config?.shop ?? null}
+        zones={zones ?? published}
+        pins={
+          position === null
+            ? []
+            : [
+                {
+                  id: 'delivery',
+                  label: 'Delivery address',
+                  kind: 'delivery',
+                  address: line,
+                  position,
+                },
+              ]
+        }
+        loader={loader}
+      />
+    </>
+  );
 }
 
 /** Displays only the hub's saved evidence and amounts. Mutations use the parent order client. */
@@ -28,6 +90,8 @@ export function DeliverySheet({
   onPickup,
   onContinue,
   continueLabel = 'Continue',
+  zones,
+  mapLoader,
 }: DeliverySheetProps) {
   const confirmed = isConfirmed(order);
   const snapshot = confirmed ? order.snapshot : undefined;
@@ -152,6 +216,9 @@ export function DeliverySheet({
                 {notice}
               </p>
             ))}
+            {address && (
+              <DeliveryMap address={address} location={location} zones={zones} loader={mapLoader} />
+            )}
           </>
         )}
         {draft && (

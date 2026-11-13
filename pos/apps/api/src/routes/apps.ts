@@ -41,25 +41,39 @@ const TYPES: Readonly<Record<string, string>> = {
  * The apps now share one origin (with the API): a strict policy keeps a script bug in one
  * from loading anything foreign (review finding). Scripts and styles from the hub only; the
  * API and its WebSocket on the same hub; pictures may be inline data (the menu icons).
+ *
+ * ADR-0016: a page that draws the Mapbox map (the POS, and only while the hub has a public map
+ * token) may also fetch Mapbox's style and map pictures and start the map's drawing worker,
+ * which the library builds from a blob, and report map use to Mapbox (events.mapbox.com: its
+ * terms count map starts; no customer data is in it). Scripts still come from the hub alone.
  */
-const PAGE_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self' data:",
-  "connect-src 'self' ws: wss:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ');
+export function pagePolicy(map: boolean): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    map ? "img-src 'self' data: blob:" : "img-src 'self' data:",
+    "font-src 'self' data:",
+    map
+      ? "connect-src 'self' ws: wss: https://api.mapbox.com https://*.tiles.mapbox.com https://events.mapbox.com"
+      : "connect-src 'self' ws: wss:",
+    ...(map ? ["worker-src 'self' blob:", "child-src 'self' blob:"] : []),
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+/** The apps that draw the map. */
+const MAP_APPS: readonly string[] = ['pos'];
 
 export interface AppsOptions {
   /** The folder holding `apps/<app>/dist` (the installed release). */
   root: string;
   /** Source maps show the code; a production hub leaves them out. */
   sourceMaps: boolean;
+  /** The hub has a public map token: the POS page may reach Mapbox for the map (ADR-0016). */
+  map?: boolean;
 }
 
 export const appRoutes: FastifyPluginCallback<AppsOptions> = (app, options, done) => {
@@ -76,7 +90,14 @@ export const appRoutes: FastifyPluginCallback<AppsOptions> = (app, options, done
       reply.redirect(`/${name}/`, 301),
     );
     app.get(`/${name}/*`, { config: { public: true } }, (request, reply) =>
-      serve(request, reply, name, dist(name), options.sourceMaps),
+      serve(
+        request,
+        reply,
+        name,
+        dist(name),
+        options.sourceMaps,
+        pagePolicy(options.map === true && MAP_APPS.includes(name)),
+      ),
     );
   }
   done();
@@ -88,6 +109,7 @@ async function serve(
   name: string,
   root: string,
   sourceMaps: boolean,
+  policy: string,
 ): Promise<FastifyReply> {
   const notFound = () =>
     reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Not found' } });
@@ -134,7 +156,7 @@ async function serve(
     return notFound();
   if (!sourceMaps && ext === '.map') return notFound();
   const isPage = file === index || ext === '.html';
-  if (isPage) reply.header('content-security-policy', PAGE_POLICY);
+  if (isPage) reply.header('content-security-policy', policy);
   // Streamed, so many requests at once never hold whole files in memory.
   const body = createReadStream(file);
   return reply

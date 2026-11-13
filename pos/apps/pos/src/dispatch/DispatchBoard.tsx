@@ -13,6 +13,9 @@ import {
   clearDispatchPending,
 } from './pending';
 import { RouteSuggestions } from './RouteSuggestions';
+import { useMapConfig, usePublishedZones } from '../api/maps';
+import { MapPanel } from '../maps/MapPanel';
+import type { DeliveryZone, MapLoader, MapPin } from '../maps/types';
 
 type Roster = Awaited<ReturnType<typeof getDriverRoster>>;
 interface Selection {
@@ -28,16 +31,40 @@ interface Driver {
 const denied = (error: unknown) => error instanceof ApiError && [401, 403].includes(error.status);
 const label = (order: DispatchOrder) =>
   order.displayNumber === null ? `Order ${order.id.slice(-6)}` : `#${order.displayNumber}`;
+const STATE_WORDS: Partial<Record<DispatchOrder['fulfillmentStatus'], string>> = {
+  READY: 'Ready',
+  OUT_FOR_DELIVERY: 'On the road',
+  DELIVERED: 'Delivered',
+};
+const pinOf = (order: DispatchOrder): MapPin => {
+  const address = order.customer?.address;
+  return {
+    id: order.id,
+    label: label(order),
+    kind: order.fulfillmentStatus.toLowerCase(),
+    state: STATE_WORDS[order.fulfillmentStatus] ?? order.fulfillmentStatus.toLowerCase(),
+    address: address
+      ? [address.line1, address.line2, address.city].filter(Boolean).join(', ')
+      : 'Address not recorded',
+    position: order.location?.status === 'MATCH' ? order.location.coordinates : null,
+  };
+};
 export function DispatchBoard({
   employeeId,
   deviceId,
   locationId,
   onBack,
+  zones,
+  mapLoader,
 }: {
   employeeId: string;
   deviceId: string;
   locationId: string;
   onBack: () => void;
+  /** Wave 12: the published menu's delivery zones, to draw; asked of the hub when not given. */
+  zones?: readonly DeliveryZone[] | undefined;
+  /** Mapbox GL JS by default; tests pass a fake. */
+  mapLoader?: MapLoader | undefined;
 }) {
   const prefix = dispatchPendingKey(employeeId, deviceId);
   const [recovery] = useState(() => {
@@ -56,6 +83,8 @@ export function DispatchBoard({
   const [reason, setReason] = useState(''),
     [foodReady, setFoodReady] = useState(false);
   const [zone, setZone] = useState('all');
+  /** Whose stops the map joins with a line: the next run being built, or a run's id. */
+  const [routeOf, setRouteOf] = useState('next');
   const [displayClock, setDisplayClock] = useState(() => performance.now());
   const receivedAt = useRef(performance.now());
   const [loading, setLoading] = useState(false),
@@ -315,6 +344,36 @@ export function DispatchBoard({
               ? 'cancellation'
               : 'return';
   const confirmationRun = board?.runs.find((detail) => detail.run.id === confirm?.runId);
+  // Wave 12: the map is a picture of this board. Its pins and rows are the same orders, and
+  // picking one does what the order's Add button does; the map has no commands of its own.
+  const canAdd = (order: DispatchOrder) =>
+    !blocked && selected.length < 3 && !selected.some((s) => s.orderId === order.id);
+  const addOrder = (order: DispatchOrder) => {
+    setSelected((old) =>
+      old.length >= 3 || old.some((s) => s.orderId === order.id)
+        ? old
+        : [...old, { orderId: order.id, expectedRevision: order.revision }],
+    );
+  };
+  const mapOrders = new Map<string, DispatchOrder>();
+  for (const order of board?.readyOrders ?? []) mapOrders.set(order.id, order);
+  for (const detail of board?.runs ?? [])
+    for (const order of detail.orders) {
+      const stop = detail.run.stops.find((s) => s.orderId === order.id);
+      // A stop the manager resolved has left the run; its details are no longer shown.
+      if (!stop?.resolution && !mapOrders.has(order.id)) mapOrders.set(order.id, order);
+    }
+  const routeRun = board?.runs.find((detail) => detail.run.id === routeOf);
+  const route =
+    routeOf === 'next' || !routeRun
+      ? selected.map((s) => s.orderId)
+      : [...routeRun.run.stops]
+          .filter((s) => !s.resolution)
+          .sort((a, b) => a.position - b.position)
+          .map((s) => s.orderId);
+  const mapConfig = useMapConfig();
+  const mapToken = mapConfig === undefined ? undefined : (mapConfig.map?.publicToken ?? null);
+  const publishedZones = usePublishedZones(typeof mapToken === 'string' && zones === undefined);
   return (
     <section className="pos-screen pos-dispatch" aria-labelledby="dispatch-title">
       <header className="pos-board-head">
@@ -375,6 +434,47 @@ export function DispatchBoard({
         </p>
       )}
       <RouteSuggestions board={board} disabled={blocked} onUse={setSelected} />
+      <section aria-labelledby="dispatch-map">
+        <h2 id="dispatch-map">Map</h2>
+        {board && board.runs.length > 0 && (
+          <div className="pos-dispatch-actions" role="group" aria-label="Route on the map">
+            <Button
+              variant={routeOf === 'next' || !routeRun ? 'primary' : 'secondary'}
+              aria-pressed={routeOf === 'next' || !routeRun}
+              onClick={() => {
+                setRouteOf('next');
+              }}
+            >
+              Show next run
+            </Button>
+            {board.runs.map((detail) => (
+              <Button
+                key={detail.run.id}
+                variant={routeOf === detail.run.id ? 'primary' : 'secondary'}
+                aria-pressed={routeOf === detail.run.id}
+                onClick={() => {
+                  setRouteOf(detail.run.id);
+                }}
+              >
+                Show {driverName(detail.run.employeeId)}’s stops
+              </Button>
+            ))}
+          </div>
+        )}
+        <MapPanel
+          label="Dispatch map"
+          token={mapToken}
+          shop={mapConfig?.shop ?? null}
+          zones={zones ?? publishedZones}
+          pins={[...mapOrders.values()].map(pinOf)}
+          route={route}
+          loader={mapLoader}
+          onSelectPin={(id) => {
+            const order = board?.readyOrders.find((o) => o.id === id);
+            if (order && canAdd(order)) addOrder(order);
+          }}
+        />
+      </section>
       <div className="pos-dispatch-columns">
         <section aria-labelledby="dispatch-ready">
           <h2 id="dispatch-ready">Ready deliveries</h2>

@@ -104,6 +104,68 @@ describe('the hub serves the built apps (M10-T03)', () => {
     expect(health.headers['content-type']).toMatch(/json/);
   });
 
+  it('lets no page reach Mapbox while the hub has no map token', async () => {
+    const policy = String((await get('/pos/')).headers['content-security-policy']);
+    expect(policy).not.toContain('mapbox');
+    expect(policy).not.toContain('blob:');
+    expect(policy).toContain("connect-src 'self' ws: wss:;");
+  });
+
+  it('with a public map token, only the POS page may reach Mapbox, and only for the map (ADR-0016)', async () => {
+    await mkdir(join(root, 'apps', 'admin', 'dist'), { recursive: true });
+    await writeFile(join(root, 'apps', 'admin', 'dist', 'index.html'), '<title>Admin</title>');
+    const mapped = buildApp({
+      config: loadConfig({
+        NODE_ENV: 'test',
+        LOCATION_ID: 'loc_test',
+        APPS_ROOT: root,
+        MAPBOX_TOKEN: `pk.${'a'.repeat(40)}.${'b'.repeat(22)}`, // synthetic; secret-scan: allow
+      }),
+    });
+    try {
+      await mapped.ready();
+      const pos = String(
+        (await mapped.inject({ method: 'GET', url: '/pos/' })).headers['content-security-policy'],
+      );
+      expect(pos).toContain(
+        "connect-src 'self' ws: wss: https://api.mapbox.com https://*.tiles.mapbox.com https://events.mapbox.com;",
+      );
+      expect(pos).toContain("worker-src 'self' blob:;");
+      expect(pos).toContain("child-src 'self' blob:;");
+      expect(pos).toContain("img-src 'self' data: blob:;");
+      // Scripts still come from the hub only.
+      expect(pos).toContain("script-src 'self';");
+      expect(pos).not.toContain('pk.');
+      const admin = String(
+        (await mapped.inject({ method: 'GET', url: '/admin/' })).headers['content-security-policy'],
+      );
+      expect(admin).not.toContain('mapbox');
+      expect(admin).not.toContain('blob:');
+    } finally {
+      await mapped.close();
+    }
+  });
+
+  it('a secret map token opens no page to Mapbox', async () => {
+    const secret = buildApp({
+      config: loadConfig({
+        NODE_ENV: 'test',
+        LOCATION_ID: 'loc_test',
+        APPS_ROOT: root,
+        MAPBOX_TOKEN: `sk.${'a'.repeat(40)}.${'b'.repeat(22)}`, // synthetic; secret-scan: allow
+      }),
+    });
+    try {
+      await secret.ready();
+      const pos = String(
+        (await secret.inject({ method: 'GET', url: '/pos/' })).headers['content-security-policy'],
+      );
+      expect(pos).not.toContain('mapbox');
+    } finally {
+      await secret.close();
+    }
+  });
+
   it('keeps source maps off a production hub', async () => {
     expect((await get('/pos/assets/index-abc123.js.map')).statusCode).toBe(200);
     const prod = buildApp({

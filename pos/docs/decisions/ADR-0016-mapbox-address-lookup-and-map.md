@@ -102,6 +102,11 @@ there; spending is the owner's decision (H-SPEND).
   zones cannot be checked by position (as before today).
 - `mapbox-gl` is licensed under Mapbox's terms, not an open-source licence, and counts a map
   load each time a map starts. Three terminals are far inside the free 50,000 a month.
+- The hub's page policy (Content-Security-Policy) is widened for the POS page only, and only
+  while a public map token is set: it may fetch from `api.mapbox.com`, `*.tiles.mapbox.com`
+  and `events.mapbox.com` (Mapbox's own count of map use; no customer data) and start the
+  map's drawing worker from a blob. Scripts still load from the hub alone; the admin, kitchen
+  and driver pages are unchanged.
 - The public token is visible to anyone who can open the POS, as any `pk.` token is. The
   owner should restrict it to the shop's addresses in the Mapbox account (Q-68).
 - The hub rate limit of 60 suggestion requests a minute per terminal also caps cost: three

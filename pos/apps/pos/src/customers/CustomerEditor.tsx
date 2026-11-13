@@ -4,6 +4,7 @@ import { Button } from '@cassidys/ui';
 import { suggestAddresses } from '../api/customers';
 import { ADDRESS_FIELDS, addressKey, phoneKey, type AddressPrefill } from './customerForm';
 import { StreetField, type Suggest } from './StreetField';
+import { forgetPickedPosition, rememberPickedPosition } from '../maps/pickedPosition';
 
 export interface CustomerEditorProps {
   value: CustomerInput;
@@ -73,12 +74,22 @@ export function CustomerEditor({
     });
   };
   const pick = (id: string, s: AddressSuggestion) => {
-    setAddress(id, {
+    const patch = {
       line1: s.line1,
       ...(s.city ? { city: s.city } : {}),
       ...(s.region ? { region: s.region } : {}),
       ...(s.postalCode ? { postalCode: s.postalCode } : {}),
-    });
+    };
+    const current = value.addresses.find((a) => a.id === id);
+    // Wave 12: the suggestion's position draws a pin on the delivery map until the hub has
+    // located the saved address. Kept in memory only; it is not part of the saved profile.
+    if (current) rememberPickedPosition(id, { ...current, ...patch }, s.coordinates);
+    setAddress(id, patch);
+  };
+  // A hand edit means the picked position may no longer be this address.
+  const editAddress = (id: string, patch: Partial<CustomerInput['addresses'][number]>) => {
+    forgetPickedPosition(id);
+    setAddress(id, patch);
   };
   return (
     <fieldset className="pos-customer-editor" disabled={disabled}>
@@ -213,7 +224,7 @@ export function CustomerEditor({
                         setSuggestionsOff(true);
                       }}
                       onChange={(line1) => {
-                        setAddress(address.id, { line1 });
+                        editAddress(address.id, { line1 });
                       }}
                       onPick={(s) => {
                         pick(address.id, s);
@@ -228,7 +239,7 @@ export function CustomerEditor({
                       `Address ${n} ${label}`,
                       address[key],
                       (text) => {
-                        setAddress(address.id, { [key]: text });
+                        editAddress(address.id, { [key]: text });
                       },
                       max,
                     )}
@@ -271,6 +282,7 @@ export function CustomerEditor({
               <Button
                 variant="secondary"
                 onClick={() => {
+                  forgetPickedPosition(address.id);
                   onChange({
                     ...value,
                     addresses: value.addresses.filter((a) => a.id !== address.id),

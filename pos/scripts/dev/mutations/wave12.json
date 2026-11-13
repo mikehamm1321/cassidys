@@ -106,5 +106,86 @@
     "to": "      if (query.near && query.limit > 99)\n",
     "test": "test/map-config-pg.test.ts",
     "pattern": "biased to the shop"
+  },
+  {
+    "label": "P1 an offline terminal still tries to load the map",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "if (token === null || !navigator.onLine) {",
+    "to": "if (token === null) {",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "offline, without loading anything"
+  },
+  {
+    "label": "P2 a map that never draws is waited for forever (no 8-second fallback)",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "      if (!done) fail();\n    }, MAP_TIMEOUT_MS);",
+    "to": "      if (done) fail();\n    }, MAP_TIMEOUT_MS);",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "after 8 seconds"
+  },
+  {
+    "label": "P3 a library that fails to load leaves an empty map box instead of the list line",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "        if (!cancelled) fail();",
+    "to": "        if (cancelled) fail();",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "library fails to load"
+  },
+  {
+    "label": "P4 a style or tile error is ignored",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "if (!cancelled && !failed.current) fail();",
+    "to": "if (cancelled) fail();",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "map error before load"
+  },
+  {
+    "label": "P5 the picked suggestion wins over the position the hub located",
+    "dir": "apps/pos",
+    "file": "src/order/DeliverySheet.tsx",
+    "from": "location?.status === 'MATCH' ? location.coordinates : (picked ?? null)",
+    "to": "picked ?? (location?.status === 'MATCH' ? location.coordinates : null)",
+    "test": "test/maps-delivery.test.tsx",
+    "pattern": "pins the hub position"
+  },
+  {
+    "label": "P6 a picked position survives the address being retyped",
+    "dir": "apps/pos",
+    "file": "src/maps/pickedPosition.ts",
+    "from": "return picked.addressId === address.id && picked.text === normal(address)",
+    "to": "return picked.addressId === address.id",
+    "test": "test/maps-delivery.test.tsx",
+    "pattern": "reads differently"
+  },
+  {
+    "label": "P7 the stops are numbered in the wrong order",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "for (const id of route) if (!order.has(id))",
+    "to": "for (const id of [...route].reverse()) if (!order.has(id))",
+    "test": "test/maps-dispatch.test.tsx",
+    "pattern": "stops in their order"
+  },
+  {
+    "label": "H13 every app page (not only the POS) may reach Mapbox",
+    "dir": "apps/api",
+    "file": "src/routes/apps.ts",
+    "from": "pagePolicy(options.map === true && MAP_APPS.includes(name)),",
+    "to": "pagePolicy(options.map === true),",
+    "test": "test/static-apps.test.ts",
+    "pattern": "only the POS page"
+  },
+  {
+    "label": "H14 pages may reach Mapbox with no map token on the hub",
+    "dir": "apps/api",
+    "file": "src/routes/apps.ts",
+    "from": "pagePolicy(options.map === true && MAP_APPS.includes(name)),",
+    "to": "pagePolicy(MAP_APPS.includes(name)),",
+    "test": "test/static-apps.test.ts",
+    "pattern": "no map token"
   }
 ]

@@ -69,7 +69,7 @@ token; without one nothing below happens.
 |---|---|---|---|
 | The street text a cashier has typed so far (4 to 200 characters), the shop's own position and "US" | while typing in the street box, after a pause, at most 60 times a minute per terminal | the hub (`POST /v1/address-suggestions`); a terminal never asks Mapbox itself | nothing: no row, no replay record, no log line; the answer is shown and dropped |
 | A saved address: street, city, state, ZIP, "US" (never the unit) | once per distinct address, when a delivery is checked or the address is located, **only if** `MAPBOX_STORED_LOOKUPS=on` (off by default, Q-68) | the hub, as a permanent lookup (the only kind Mapbox allows to be stored) | the position, in `geocode_cache` under a hash of the address and with the order's delivery record (rows above) |
-| Map pictures for the area on screen | while a POS screen shows the map | the terminal's browser, with the shop's public map token | nothing |
+| Map pictures for the area on screen, and Mapbox's own count of map use (no customer data) | while a POS screen shows the map | the terminal's browser, with the shop's public map token | nothing |
 
 Never sent: a customer's name, phone, notes, delivery instructions, order contents or any
 internal id. The browser asks Mapbox only for map pictures of an area; the pins are drawn on
