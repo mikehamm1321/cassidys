@@ -1,0 +1,225 @@
+#!/usr/bin/env node
+// One click to turn the POS on at home (double-click "Start-Cassidys-POS.cmd").
+//   node scripts/home/start.mjs [--port 4000] [--no-open]
+//   node scripts/home/start.mjs --stop
+// It runs this folder the way the shop's hub runs: ONE program (the hub) that serves the
+// POS, the kitchen screen, the back office and the driver app from one address. It starts
+// the database container, builds the screens (seconds when nothing changed), applies new
+// migrations, starts the hub in the background and opens the POS in the browser.
+// A hub that is already on and serving the screens is left alone. A developer hub (no
+// screens) from this folder is stopped and replaced. It never resets the database and
+// never reads the settings file (.env): Node hands that to the hub itself.
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, openSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const DEFAULT_PORT = 4000;
+export const BUILD_ARGS = [
+  'exec',
+  'turbo',
+  'run',
+  'build',
+  '--filter=@cassidys/app-pos',
+  '--filter=@cassidys/app-kds',
+  '--filter=@cassidys/app-admin',
+  '--filter=@cassidys/app-driver',
+];
+
+export function parseArgs(argv) {
+  const options = { port: DEFAULT_PORT, stop: false, open: true };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--stop') options.stop = true;
+    else if (arg === '--no-open') options.open = false;
+    else if (arg === '--port') {
+      const port = Number(argv[++i]);
+      if (!Number.isInteger(port) || port < 1024 || port > 65535)
+        throw new Error('the port must be a number from 1024 to 65535');
+      options.port = port;
+    } else throw new Error('usage: start.mjs [--port <number>] [--no-open] | --stop');
+  }
+  return options;
+}
+
+export const hubUrl = (port) => `http://localhost:${String(port)}`;
+export const posUrl = (port) => `${hubUrl(port)}/pos/`;
+
+/** What the hub's health answer says. Anything that is not our hub counts as "not on". */
+export function readHealth(text) {
+  try {
+    const body = JSON.parse(text ?? '');
+    if (body?.service !== 'cassidys-hub-api') return { hub: false, database: false };
+    return { hub: true, database: body.checks?.database === 'ok' };
+  } catch {
+    return { hub: false, database: false };
+  }
+}
+
+/** The steps for what was found running. */
+export function stepsFor(found, options = { open: true }) {
+  const open = options.open === false ? [] : ['open'];
+  if (found.hub && found.screens) return open;
+  return [
+    ...(found.hub ? ['stop-old-hub'] : []),
+    'database',
+    'build',
+    'migrate',
+    'start-hub',
+    'wait',
+    ...open,
+  ];
+}
+
+/** How the hub is started: as `pnpm --filter @cassidys/app-api start`, plus the screens. */
+export function hubLaunch(root, port, env) {
+  const cwd = join(root, 'apps', 'api');
+  return {
+    cwd,
+    args: [
+      '--env-file-if-exists=../../.env',
+      '--env-file-if-exists=../../.env.stripe-sandbox',
+      '--import',
+      'tsx',
+      // The full path, so the Stop shortcut can tell this hub from other programs.
+      join(cwd, 'src', 'server.ts'),
+    ],
+    // What is set here wins over the settings file.
+    env: { ...env, APPS_ROOT: root, PORT: String(port) },
+  };
+}
+
+async function get(url) {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
+    return { status: response.status, text: await response.text() };
+  } catch {
+    return { status: 0, text: undefined };
+  }
+}
+async function look(port) {
+  const health = await get(`${hubUrl(port)}/v1/health`);
+  const state = readHealth(health.text);
+  const screens = state.hub ? (await get(posUrl(port))).status === 200 : false;
+  return { ...state, screens };
+}
+
+const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
+const say = (text) => {
+  console.log(text);
+};
+// pnpm and docker are .cmd shims on Windows, which need a shell: one fixed command line,
+// never anything typed by a person.
+const run = (command, args, quiet = false) =>
+  spawnSync([command, ...args].join(' '), {
+    cwd: root,
+    shell: true,
+    stdio: quiet ? 'ignore' : 'inherit',
+  }).status === 0;
+
+function stopHub() {
+  const script = join(root, 'scripts', 'dev', 'hub-processes.mjs');
+  return spawnSync(process.execPath, [script, '--stop'], { stdio: 'inherit' }).status === 0;
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  if (options.stop) {
+    stopHub();
+    say('The hub is off. The database is left running (it holds the orders).');
+    return 0;
+  }
+  const log = join(root, 'logs', 'home-hub.log');
+  const found = await look(options.port);
+  const steps = stepsFor(found, options);
+  if (found.hub && found.screens) say('The hub is already on.');
+  for (const step of steps) {
+    if (step === 'stop-old-hub') {
+      say('A developer hub is running without the screens. Replacing it...');
+      stopHub();
+      await sleep(1500);
+    } else if (step === 'database') {
+      say('Starting the database...');
+      // Fine if it is already up, and fine if this PC runs PostgreSQL without Docker:
+      // the hub's own check below is what decides.
+      run('docker', ['start', 'cassidys-postgres'], true);
+    } else if (step === 'build') {
+      say('Getting the screens ready (quick when nothing changed)...');
+      if (!run('pnpm', BUILD_ARGS)) {
+        say('The screens could not be built. The lines above say why.');
+        return 1;
+      }
+    } else if (step === 'migrate') {
+      say('Checking the database is up to date...');
+      if (!run('pnpm', ['db:migrate'])) {
+        say('The database did not answer. Is Docker Desktop running? Start it and try again.');
+        return 1;
+      }
+    } else if (step === 'start-hub') {
+      say('Starting the hub...');
+      mkdirSync(join(root, 'logs'), { recursive: true });
+      const out = openSync(log, 'a');
+      const launch = hubLaunch(root, options.port, process.env);
+      spawn(process.execPath, launch.args, {
+        cwd: launch.cwd,
+        env: launch.env,
+        detached: true,
+        windowsHide: true,
+        stdio: ['ignore', out, out],
+      }).unref();
+    } else if (step === 'wait') {
+      let state = { hub: false, database: false, screens: false };
+      for (let i = 0; i < 60 && !(state.hub && state.screens); i++) {
+        await sleep(1000);
+        state = await look(options.port);
+      }
+      if (!state.hub || !state.screens) {
+        say(`The hub did not come up in a minute. Its log: ${log}`);
+        return 1;
+      }
+      if (!state.database) say('The hub is on, but its database is not answering yet.');
+    } else if (step === 'open') {
+      if (process.platform === 'win32')
+        spawn('cmd.exe', ['/d', '/c', 'start', '', posUrl(options.port)], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        }).unref();
+    }
+  }
+  const base = hubUrl(options.port);
+  say('');
+  say("Cassidy's POS is on. It keeps running after this window is closed.");
+  say(`  POS          ${base}/pos/`);
+  say(`  Kitchen      ${base}/kds/`);
+  say(`  Back office  ${base}/admin/`);
+  say(`  Driver       ${base}/driver/`);
+  say('');
+  if (!process.stdin.isTTY || !options.open) return 0;
+  say('A screen that asks for a pairing code: type P and press Enter.');
+  say('Turn the hub off: type S and press Enter. Close this window: just press Enter.');
+  const lines = createInterface({ input: process.stdin });
+  for await (const line of lines) {
+    const key = line.trim().toLowerCase();
+    if (key === 'p') run('pnpm', ['hub:pair']);
+    else if (key === 's') {
+      stopHub();
+      say('The hub is off.');
+      break;
+    } else break;
+  }
+  lines.close();
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  try {
+    process.exitCode = await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
+}

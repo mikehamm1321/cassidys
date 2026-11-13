@@ -4,6 +4,27 @@ How to start what is built so far and click through it. Everything runs locally.
 charged on the shop's own Echelon terminals, so the POS only records **Cash** or **Credit**
 (ADR-0014); there is no card reader to try.
 
+## The easy way: one click
+
+Double-click **Start-Cassidys-POS.cmd** in the project folder (Docker Desktop must be running).
+It starts the database, gets the screens ready, starts one hub that serves every screen, as
+the shop's hub does, and opens the POS in the browser:
+
+| Screen | Address |
+|---|---|
+| POS (counter) | http://localhost:4000/pos/ |
+| Kitchen display | http://localhost:4000/kds/ |
+| Admin (menu, staff) | http://localhost:4000/admin/ |
+| Driver | http://localhost:4000/driver/ |
+
+The hub keeps running after the window is closed. In the window, **P** then Enter gives a
+pairing code for a screen that asks for one, **S** then Enter turns the hub off (so does
+**Stop-Cassidys-POS.cmd**). Click Start again after the code has changed: it rebuilds what
+changed. Dev sign-in PINs: owner `1234`, cashier `2345`, manager `3456`. Then go to
+"Things to try" below. The hub's log is `logs/home-hub.log`.
+
+The rest of sections 1 and 2 is the developer way (each screen reloads as its code changes).
+
 ## 1. Start the database and the hub
 
 ```powershell

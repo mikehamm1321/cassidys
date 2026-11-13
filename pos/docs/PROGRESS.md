@@ -311,6 +311,11 @@
 
 ## Session log
 
+### 2026-11-12 (after wave 14) — One click to turn the POS on at home
+- **Asked for (owner):** starting several servers and typing commands is not how a POS should turn on. The shop install was already one hub serving every screen (`hub-install.md`); only the developer setup needed the commands.
+- **Built:** `Start-Cassidys-POS.cmd` (double-click) runs `scripts/home/start.mjs`: starts the database container, builds the four screens (turbo cache: seconds when unchanged), applies migrations, starts one hub with `APPS_ROOT` set to this folder and opens `http://localhost:4000/pos/`. A hub already serving the screens is left alone; a developer hub without them is stopped and replaced. P gives a pairing code, S or `Stop-Cassidys-POS.cmd` turns the hub off. It never resets the database and never reads `.env`. `try-it.md` leads with it.
+- **Checks:** `scripts/home/start.test.mjs` (11 tests, now in `pnpm test`); tried on this PC on port 4010 beside the running dev hub.
+
 ### 2026-11-12 (wave 14) — The POS maps draw where the shop does not deliver (ADR-0017)
 - **Asked for:** the delivery step's map and the dispatch map showed the delivery area without the no-delivery pockets the hub already refuses. One side session (Fable), no workers. The hub's matching and the menu contract are untouched.
 - **What changed (`apps/pos` only):** the switched-on `delivery.noDeliveryAreas` of the published menu reach the map as their own kind (`MapView.setNoDelivery`, `noDeliveryShapes` in `maps/geometry.ts`), drawn over the zones in the danger red with a stronger fill and a dashed edge. A key under the map ("Delivery area" / "No delivery: <names>") names them, so colour is not the only signal; it shows only while a map with such a shape is drawn. `usePublishedZones` became `usePublishedDeliveryArea` (one menu read for both kinds). A menu without the field, and the map-off fallback, are as before.
