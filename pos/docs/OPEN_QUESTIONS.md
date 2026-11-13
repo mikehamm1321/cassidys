@@ -942,7 +942,10 @@ Mapbox is the address and map service (Q-34, ADR-0016). With only the token the 
 inside Mapbox's free monthly amounts (100,000 suggestion requests, 50,000 map starts). The
 steps are in [the delivery map runbook](runbooks/delivery-map-setup.md).
 
-1. **Stored address positions (costs money; default: off).** Mapbox allows a position to be
+1. **Stored address positions: answered 2026-11-12, on.** The owner approved the charge
+   ("Yes, turn on"); `MAPBOX_STORED_LOOKUPS=on` is in the dev hub's `.env` and one permanent
+   lookup of a public landmark was accepted by his Mapbox account. The shop hub's own `.env`
+   needs the same line at install. The question as it stood: (costs money; default: off) Mapbox allows a position to be
    kept only when it was asked for as a "permanent" lookup, which costs $5.00 per 1,000
    addresses with no free amount and needs a payment card on the Mapbox account. The POS
    keeps a position with each delivery order: that is what puts open deliveries on the

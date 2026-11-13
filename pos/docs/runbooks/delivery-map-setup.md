@@ -25,7 +25,8 @@ never in an email or a chat). Restart the hub after changing it.
 2. Tell the POS where the shop is, if not done yet: back office → **Settings** → **Delivery
    route suggestions** → the shop's position, or a delivery circle on the menu. The map
    centres on it and suggestions favour addresses near it.
-3. Optional, costs money: `MAPBOX_STORED_LOOKUPS=on` so deliveries appear as pins on the
+3. **Done on this PC on 2026-11-12 (owner approved); add the same line on the shop hub.**
+   Costs money: `MAPBOX_STORED_LOOKUPS=on` so deliveries appear as pins on the
    dispatch map and the delivery radius is checked by position. Needs a payment card on the
    Mapbox account; $5.00 per 1,000 new addresses, each address paid once (Q-68 item 1).
 4. Optional: if the token is ever replaced by a secret one (starts with `sk.`), the map needs
