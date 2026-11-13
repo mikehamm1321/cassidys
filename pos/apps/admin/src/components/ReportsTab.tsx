@@ -1,4 +1,5 @@
 import { JumpNav } from './reports/JumpNav';
+import { SummarySection } from './reports/SummarySection';
 import { TrendSection } from './reports/TrendSection';
 import { OperationsSection } from './reports/OperationsSection';
 import { ServiceSection } from './reports/ServiceSection';
@@ -152,6 +153,8 @@ export function ReportsTab({
       {valid && <JumpNav within={pageRef} />}
       {/* Wave 10: each of these asks the hub for its own report and shows nothing while
           its numbers are empty or the person may not see them. */}
+      {/* Wave 16: the business summary comes first. */}
+      {valid && <SummarySection from={from} to={to} />}
       {valid && <TrendSection from={from} to={to} />}
       {valid && report.data !== undefined && <ReportBody r={report.data} />}
       {valid && <OperationsSection from={from} to={to} />}

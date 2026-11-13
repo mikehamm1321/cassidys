@@ -78,4 +78,5 @@ export * from './reports/trend';
 export * from './reports/operations';
 export * from './reports/service';
 export * from './reports/customers';
+export * from './reports/summary';
 export * from './audit/search';

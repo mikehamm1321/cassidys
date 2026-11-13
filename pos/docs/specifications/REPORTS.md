@@ -87,3 +87,40 @@ Assumptions the owner may want to change: "Ready" is the POS Ready press (if sta
 late, kitchen time reads long); a late delivery is over 45 minutes door to door; "new" means
 no earlier counted order; the previous period is the same number of days ending the day
 before the first date.
+
+## Wave 16 (2026-11-13): the business summary
+
+The owner asked for a business summary with the day's sales, sales by channel, the menu mix
+and a breakdown by menu group, specialty, ingredient and item. It is the first section of the
+Reports view, **Business summary**, for the dates chosen there (Today by default).
+
+`GET /v1/reports/summary?from&to` (`SummaryReportSchema`, `REPORTS_VIEW`, at most 366 days,
+one read-only snapshot). It counts nothing a new way: its totals, channel rows and product mix
+are the sales report's own, run inside the same snapshot; menu groups and toppings follow the
+trend report. Tests hold every table to the sales report to the cent.
+
+| Part | What it shows |
+|---|---|
+| The day's sales | Net sales, gross, discounts, tax, delivery fees (fees of kind delivery; a service fee is not one), orders, average ticket (net per order, half up), items per order (order line quantities per order, two decimals). Each beside the same number of days just before: the change in money (or count) and in percent. With no counted orders before, it says "No earlier sales to compare" and shows no change. |
+| Sales by channel | Counter, phone, AI phone and web, always all four: orders, net, share of net, average ticket. |
+| Sales by order type | Pickup, delivery and dine-in, always all three, the same columns. |
+| Menu groups | The menu's categories (from the menu version each order was priced on): units, share of units, net, share of net. A split pizza is in its line's group (Build Your Own), as in the product mix and the trend. |
+| Pizzas | Each specialty (an item with a recipe) and build your own (no recipe). A split pizza counts each section as its share (a half 0.5, a third 0.33, a quarter 0.25, kept exactly in twelfths) times the quantity, and its line's net is shared the same way to the cent (a leftover cent to the larger remainder, then the first section). Pizzas, share of pizzas, net, share of pizza net, and the split by size. |
+| Toppings | Every topping ordered (not a top 20), in whole pizzas, counted exactly as the trend report counts them (a test holds the two together): "in a recipe" is a specialty's own topping left as it comes; "added by the customer" is one the order names: added, swapped in, or a recipe topping made extra or light (extra pepperoni on a Combination is one pepperoni, the customer's). Extra (with double) and light are shown as parts of the count. Removed ("No onion", at its portion) is its own count and never part of the times; a swap counts the new topping, not a removal. Counts only: no ounces, no cost. |
+| Items | The product mix (every item and size) with its share of units as well as of net; ranked by net or by units. |
+
+CSV: `GET /v1/reports/summary/<file>.csv?from&to`, where file is `channels`, `order-types`,
+`menu-groups`, `specialties` (an "All sizes" row per pizza, then a row per size), `ingredients`
+or `items`; named for example `specialties-2026-11-09-to-2026-11-09.csv`. Pizza and topping
+counts are decimals (`2.5`, `0.333`), money in dollars, shares in percent.
+
+Tested in `packages/database/test/report-summary.test.ts` (orders written through the order
+store with hand-priced lines: a discounted order with extra and no-onion, a half-and-half with
+light pineapple on a delivery, thirds with a removal and an added topping, a cancelled order, a
+draft, another shop, the day before, and an empty range; every number by hand) and
+`apps/api/test/report-summary-pg.test.ts` (orders priced by the API, the CSV text, managers
+only, the range rules).
+
+Assumptions the owner may want to change: build your own means a pizza with no recipe; a
+whole-pizza "No sausage" counts as one whole removal even on a split pizza; "items" are order
+line quantities (a free ranch is not one).

@@ -99,6 +99,7 @@ import { reportTrendRoutes } from './routes/report-trend';
 import { reportOperationsRoutes } from './routes/report-operations';
 import { reportServiceRoutes } from './routes/report-service';
 import { reportCustomersRoutes } from './routes/report-customers';
+import { reportSummaryRoutes } from './routes/report-summary';
 import { itemAvailabilityRoutes } from './routes/item-availability';
 import { auditRoutes } from './routes/audit';
 
@@ -762,6 +763,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(reportOperationsRoutes, { prefix: '/v1' });
   void app.register(reportServiceRoutes, { prefix: '/v1' });
   void app.register(reportCustomersRoutes, { prefix: '/v1' });
+  void app.register(reportSummaryRoutes, { prefix: '/v1' });
   void app.register(itemAvailabilityRoutes, { prefix: '/v1' });
   void app.register(auditRoutes, { prefix: '/v1' });
   const authService = app.auth;

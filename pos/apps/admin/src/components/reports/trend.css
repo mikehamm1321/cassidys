@@ -8,6 +8,51 @@
   margin-top: 0.75rem;
 }
 
+/* Wave 16 business summary: its panels stack with the page's own spacing. */
+.summary {
+  display: grid;
+  gap: 18px;
+}
+
+.summary > .reports-section-head,
+.summary > .rc-note,
+.summary > .summary-compare {
+  margin: 0;
+}
+
+.summary-sizes {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* A column header that ranks the table: looks like the header, still a real button. */
+.summary-sort {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.summary-sort::after {
+  content: '';
+  display: inline-block;
+  width: 0.8em;
+  margin-left: 4px;
+}
+
+.summary-sort-on::after {
+  content: '▾';
+}
+
+.summary-sort:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .trend-details > summary {
   cursor: pointer;
   min-height: 44px;

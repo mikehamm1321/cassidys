@@ -59,7 +59,8 @@ export function Delta({
         —
       </span>
     );
-  const change = (now - before) / before;
+  // Against the size of the earlier figure, as the hub does: up from a negative is still up.
+  const change = (now - before) / Math.abs(before);
   const up = change > 0;
   const flat = Math.abs(change) < 0.0005;
   const good = flat ? undefined : up === goodWhenUp;
