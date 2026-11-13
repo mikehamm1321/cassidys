@@ -1,0 +1,47 @@
+[
+  {
+    "label": "L1 the code from the link stays in the address bar and the history",
+    "dir": "apps/pos",
+    "file": "src/login/pairingLink.ts",
+    "from": "  window.history.replaceState(\n    window.history.state,\n    '',\n    window.location.pathname + window.location.search,\n  );\n",
+    "to": "",
+    "test": "test/shell.test.tsx",
+    "pattern": "pairs by itself"
+  },
+  {
+    "label": "L2 anything after #pair= is sent as a code, not only six digits",
+    "dir": "apps/pos",
+    "file": "src/login/pairingLink.ts",
+    "from": "return LINK.exec(hash)?.[1];",
+    "to": "return hash.slice(6);",
+    "test": "test/shell.test.tsx",
+    "pattern": "nothing but six digits"
+  },
+  {
+    "label": "L3 a paired terminal pairs again from a link",
+    "dir": "apps/pos",
+    "file": "src/shell/Shell.tsx",
+    "from": "if (deviceToken() === undefined) return { kind: 'pairing', linkCode };",
+    "to": "if (deviceToken() === undefined || linkCode !== undefined) return { kind: 'pairing', linkCode };",
+    "test": "test/shell.test.tsx",
+    "pattern": "already paired"
+  },
+  {
+    "label": "L4 the link's code is never tried",
+    "dir": "apps/pos",
+    "file": "src/login/PairingScreen.tsx",
+    "from": "    void send(linkCode);\n",
+    "to": "",
+    "test": "test/shell.test.tsx",
+    "pattern": "pairs by itself"
+  },
+  {
+    "label": "L5 a refused link code leaves no error on the screen",
+    "dir": "apps/pos",
+    "file": "src/login/PairingScreen.tsx",
+    "from": "      setError(message);\n",
+    "to": "",
+    "test": "test/shell.test.tsx",
+    "pattern": "code is refused"
+  }
+]

@@ -5,12 +5,21 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { isWorkspaceHub } from '../dev/hub-processes.mjs';
-import { BUILD_ARGS, hubLaunch, parseArgs, posUrl, readHealth, stepsFor } from './start.mjs';
+import {
+  BUILD_ARGS,
+  hubLaunch,
+  pairingCode,
+  parseArgs,
+  posUrl,
+  readHealth,
+  shortcutScript,
+  stepsFor,
+} from './start.mjs';
 
 const root = 'C:\\Dev\\cassidys-pos';
 
-test('a hub that is on and serves the screens is left alone: only the browser opens', () => {
-  assert.deepEqual(stepsFor({ hub: true, screens: true }), ['open']);
+test('a hub that is on and serves the screens is left running: fresh screens, a code, the browser', () => {
+  assert.deepEqual(stepsFor({ hub: true, screens: true }), ['build', 'pair', 'open']);
 });
 
 test('a developer hub (no screens) is stopped and replaced by one that serves them', () => {
@@ -21,6 +30,7 @@ test('a developer hub (no screens) is stopped and replaced by one that serves th
     'migrate',
     'start-hub',
     'wait',
+    'pair',
     'open',
   ]);
 });
@@ -32,13 +42,17 @@ test('with nothing running it starts everything, in order, and stops nothing', (
     'migrate',
     'start-hub',
     'wait',
+    'pair',
     'open',
   ]);
 });
 
 test('--no-open leaves the browser shut (a second run from a script)', () => {
-  assert.deepEqual(stepsFor({ hub: true, screens: true }, { open: false }), []);
-  assert.equal(stepsFor({ hub: false, screens: false }, { open: false }).includes('open'), false);
+  assert.deepEqual(stepsFor({ hub: true, screens: true }, { open: false }), ['build']);
+  const quiet = stepsFor({ hub: false, screens: false }, { open: false });
+  assert.equal(quiet.includes('open'), false);
+  // No browser, so no pairing code is made for nobody.
+  assert.equal(quiet.includes('pair'), false);
 });
 
 test('the hub is started as the shop runs it: one program that serves the screens', () => {
@@ -68,6 +82,29 @@ test('the address to open is the hub itself, at the POS', () => {
   assert.equal(posUrl(4010), 'http://localhost:4010/pos/');
 });
 
+test('the pairing code rides after the #, which a browser never sends to a server', () => {
+  assert.equal(posUrl(4000, '123456'), 'http://localhost:4000/pos/#pair=123456');
+  assert.equal(new URL(posUrl(4000, '123456')).search, '');
+});
+
+test('the code is read from what hub:pair prints, and only a six-digit one', () => {
+  const printed =
+    '\n> cassidys-pos@0.0.1 hub:pair\n> tsx src/cli.ts pair\n\nPairing code 042917 (valid 10 minutes). On the new terminal: POST /v1/devices/register { pairingCode, name }.\n';
+  assert.equal(pairingCode(printed), '042917');
+  assert.equal(pairingCode('No location with slug loc_main; run db:seed'), undefined);
+  assert.equal(pairingCode('Pairing code 1234567 (valid'), undefined);
+  assert.equal(pairingCode(undefined), undefined);
+});
+
+test('the desktop shortcut starts the launcher minimized from this folder', () => {
+  const script = shortcutScript("C:\\Dev\\o'brien pos");
+  assert.ok(script.includes("GetFolderPath('Desktop')"));
+  assert.ok(script.includes("'Cassidy''s POS.lnk'"));
+  // A quote in the folder name cannot end the PowerShell string.
+  assert.ok(script.includes("TargetPath = 'C:\\Dev\\o''brien pos\\Start-Cassidys-POS.cmd'"));
+  assert.ok(script.includes('WindowStyle = 7'));
+});
+
 test('only our own hub with its database up counts as on', () => {
   const ok = { status: 'ok', service: 'cassidys-hub-api', checks: { database: 'ok' } };
   assert.deepEqual(readHealth(JSON.stringify(ok)), { hub: true, database: true });
@@ -85,13 +122,15 @@ test('only our own hub with its database up counts as on', () => {
 });
 
 test('arguments: a port, --stop, --no-open; anything else is refused', () => {
-  assert.deepEqual(parseArgs([]), { port: 4000, stop: false, open: true });
+  assert.deepEqual(parseArgs([]), { port: 4000, stop: false, open: true, shortcut: false });
+  assert.equal(parseArgs(['--shortcut']).shortcut, true);
   assert.deepEqual(parseArgs(['--port', '4010', '--no-open']), {
     port: 4010,
     stop: false,
     open: false,
+    shortcut: false,
   });
-  assert.deepEqual(parseArgs(['--stop']), { port: 4000, stop: true, open: true });
+  assert.equal(parseArgs(['--stop']).stop, true);
   assert.throws(() => parseArgs(['--port', 'abc']), /port/);
   assert.throws(() => parseArgs(['--port', '80']), /port/);
   assert.throws(() => parseArgs(['--reset']), /usage/);

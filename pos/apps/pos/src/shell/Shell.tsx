@@ -20,6 +20,7 @@ import {
 } from '../api';
 import { LoginScreen } from '../login/LoginScreen';
 import { PairingScreen } from '../login/PairingScreen';
+import { takePairingCode } from '../login/pairingLink';
 import { HomeScreen } from '../home/HomeScreen';
 import { menuView } from '../order/menuView';
 import { PizzaBuilder, type PizzaPreview } from '../builder';
@@ -52,7 +53,9 @@ import { MyShifts } from '../shifts/MyShifts';
 const DEFAULT_LOCATION_NAME = "Cassidy's Pizza";
 
 function initialScreen(): Screen {
-  if (deviceToken() === undefined) return { kind: 'pairing' };
+  // Read (and take out of the address) even when it will not be used.
+  const linkCode = takePairingCode();
+  if (deviceToken() === undefined) return { kind: 'pairing', linkCode };
   if (staffToken() === undefined) return { kind: 'login' };
   return { kind: 'checking' };
 }
@@ -596,6 +599,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
     case 'pairing':
       body = (
         <PairingScreen
+          linkCode={screen.linkCode}
           onPaired={() => {
             setScreen({ kind: 'login' });
           }}

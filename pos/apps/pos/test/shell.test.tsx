@@ -410,6 +410,79 @@ describe('pairing', () => {
   });
 });
 
+// The owner: the home shortcut must "not ask for anything, just launch". The launcher opens
+// the POS with a one-time pairing code after the # (never sent to a server by the browser).
+describe('pairing from the launcher link', () => {
+  const registerOk = {
+    status: 201,
+    body: { deviceToken: DEVICE_TOKEN, device: { id: 'd1', name: 'Terminal', kind: 'TERMINAL' } },
+  };
+  afterEach(() => {
+    window.location.hash = '';
+  });
+
+  it('pairs by itself with the code in the link and goes straight to the PIN screen', async () => {
+    hub.on('POST', '/v1/devices/register', registerOk).install();
+    window.location.hash = '#pair=123456';
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(localStorage.getItem(DEVICE_KEY)).toBe(DEVICE_TOKEN);
+    expect(hub.callsTo('POST', '/v1/devices/register')).toHaveLength(1);
+    expect(hub.callsTo('POST', '/v1/devices/register')[0]?.body).toEqual({
+      pairingCode: '123456',
+      name: 'Terminal',
+      kind: 'TERMINAL',
+    });
+    // The code does not stay in the address bar or the history.
+    expect(window.location.hash).toBe('');
+  });
+
+  it('ignores the code on a terminal that is already paired, and takes it out of the address', async () => {
+    localStorage.setItem(DEVICE_KEY, DEVICE_TOKEN);
+    hub.on('POST', '/v1/devices/register', registerOk).install();
+    window.location.hash = '#pair=123456';
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(hub.callsTo('POST', '/v1/devices/register')).toHaveLength(0);
+    expect(window.location.hash).toBe('');
+  });
+
+  it('falls back to the typed code when the link’s code is refused', async () => {
+    hub
+      .on(
+        'POST',
+        '/v1/devices/register',
+        envelope(401, 'PAIRING_CODE_INVALID', 'That pairing code is wrong, used or expired'),
+      )
+      .install();
+    window.location.hash = '#pair=654321';
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Pair this terminal with the hub' });
+    await textShown('That pairing code is wrong, used or expired. Ask for a new one.');
+    // On the screen itself, not only in a toast that goes away.
+    await waitFor(() => {
+      expect(document.querySelector('.pos-banner-error')?.textContent).toContain(
+        'That pairing code is wrong',
+      );
+    });
+    expect(localStorage.getItem(DEVICE_KEY)).toBeNull();
+    expect(window.location.hash).toBe('');
+    // Not tried again on its own.
+    expect(hub.callsTo('POST', '/v1/devices/register')).toHaveLength(1);
+  });
+
+  it('takes nothing but six digits from the link', async () => {
+    hub.on('POST', '/v1/devices/register', registerOk).install();
+    for (const hash of ['#pair=12345', '#pair=1234567', '#pair=12345a', '#other=123456']) {
+      window.location.hash = hash;
+      const view = render(<App />);
+      await screen.findByRole('heading', { name: 'Pair this terminal with the hub' });
+      view.unmount();
+    }
+    expect(hub.callsTo('POST', '/v1/devices/register')).toHaveLength(0);
+  });
+});
+
 describe('PIN login', () => {
   it('shows the error and clears the pad after a wrong PIN', async () => {
     localStorage.setItem(DEVICE_KEY, DEVICE_TOKEN);

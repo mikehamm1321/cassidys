@@ -10,7 +10,7 @@ import type { StatusFilter } from '../board/OrdersBoard';
 export type Screen =
   /** A staff token survived a reload; asking the hub whether it is still alive. */
   | { kind: 'checking' }
-  | { kind: 'pairing' }
+  | { kind: 'pairing'; linkCode?: string | undefined }
   | { kind: 'login'; notice?: string }
   | { kind: 'home' }
   | { kind: 'board'; filter?: StatusFilter }

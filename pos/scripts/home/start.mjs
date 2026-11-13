@@ -2,17 +2,19 @@
 // One click to turn the POS on at home (double-click "Start-Cassidys-POS.cmd").
 //   node scripts/home/start.mjs [--port 4000] [--no-open]
 //   node scripts/home/start.mjs --stop
+//   node scripts/home/start.mjs --shortcut     puts "Cassidy's POS" on the desktop
 // It runs this folder the way the shop's hub runs: ONE program (the hub) that serves the
 // POS, the kitchen screen, the back office and the driver app from one address. It starts
 // the database container, builds the screens (seconds when nothing changed), applies new
-// migrations, starts the hub in the background and opens the POS in the browser.
+// migrations, starts the hub in the background and opens the POS in the browser. It asks
+// nothing: the POS is opened with a one-time pairing code after the # of its address, so a
+// browser the hub has not seen pairs by itself and shows the sign-in screen.
 // A hub that is already on and serving the screens is left alone. A developer hub (no
 // screens) from this folder is stopped and replaced. It never resets the database and
 // never reads the settings file (.env): Node hands that to the hub itself.
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, openSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const DEFAULT_PORT = 4000;
@@ -28,23 +30,47 @@ export const BUILD_ARGS = [
 ];
 
 export function parseArgs(argv) {
-  const options = { port: DEFAULT_PORT, stop: false, open: true };
+  const options = { port: DEFAULT_PORT, stop: false, open: true, shortcut: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--stop') options.stop = true;
     else if (arg === '--no-open') options.open = false;
+    else if (arg === '--shortcut') options.shortcut = true;
     else if (arg === '--port') {
       const port = Number(argv[++i]);
       if (!Number.isInteger(port) || port < 1024 || port > 65535)
         throw new Error('the port must be a number from 1024 to 65535');
       options.port = port;
-    } else throw new Error('usage: start.mjs [--port <number>] [--no-open] | --stop');
+    } else throw new Error('usage: start.mjs [--port <number>] [--no-open] | --stop | --shortcut');
   }
   return options;
 }
 
 export const hubUrl = (port) => `http://localhost:${String(port)}`;
-export const posUrl = (port) => `${hubUrl(port)}/pos/`;
+/** The POS, with a pairing code after the # when there is one (never sent to a server). */
+export const posUrl = (port, code) =>
+  `${hubUrl(port)}/pos/${code === undefined ? '' : `#pair=${code}`}`;
+
+/** The six digits in what `pnpm hub:pair` prints, or nothing. */
+export function pairingCode(text) {
+  return /Pairing code (\d{6})\b/.exec(text ?? '')?.[1];
+}
+
+export const SHORTCUT_NAME = "Cassidy's POS.lnk";
+/** The PowerShell that puts the shortcut on the desktop: starts minimized, asks nothing. */
+export function shortcutScript(folder) {
+  const quoted = (text) => `'${text.replaceAll("'", "''")}'`;
+  return [
+    "$desktop = [Environment]::GetFolderPath('Desktop')",
+    `$link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desktop ${quoted(SHORTCUT_NAME)}))`,
+    `$link.TargetPath = ${quoted(join(folder, 'Start-Cassidys-POS.cmd'))}`,
+    `$link.WorkingDirectory = ${quoted(folder)}`,
+    '$link.WindowStyle = 7',
+    "$link.Description = 'Turns the POS on and opens it'",
+    '$link.Save()',
+    '$link.FullName',
+  ].join('; ');
+}
 
 /** What the hub's health answer says. Anything that is not our hub counts as "not on". */
 export function readHealth(text) {
@@ -59,8 +85,9 @@ export function readHealth(text) {
 
 /** The steps for what was found running. */
 export function stepsFor(found, options = { open: true }) {
-  const open = options.open === false ? [] : ['open'];
-  if (found.hub && found.screens) return open;
+  const open = options.open === false ? [] : ['pair', 'open'];
+  // The screens are files the running hub reads: a rebuild alone brings it up to date.
+  if (found.hub && found.screens) return ['build', ...open];
   return [
     ...(found.hub ? ['stop-old-hub'] : []),
     'database',
@@ -123,6 +150,12 @@ function stopHub() {
   return spawnSync(process.execPath, [script, '--stop'], { stdio: 'inherit' }).status === 0;
 }
 
+/** A fresh one-time pairing code from the hub's own tool; nothing when it cannot give one. */
+function newPairingCode() {
+  const result = spawnSync('pnpm hub:pair', { cwd: root, shell: true, encoding: 'utf8' });
+  return result.status === 0 ? pairingCode(result.stdout) : undefined;
+}
+
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function main() {
@@ -132,7 +165,17 @@ async function main() {
     say('The hub is off. The database is left running (it holds the orders).');
     return 0;
   }
+  if (options.shortcut) {
+    const made = execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', shortcutScript(root)],
+      { encoding: 'utf8' },
+    ).trim();
+    say(`Shortcut made: ${made}`);
+    return 0;
+  }
   const log = join(root, 'logs', 'home-hub.log');
+  let code;
   const found = await look(options.port);
   const steps = stepsFor(found, options);
   if (found.hub && found.screens) say('The hub is already on.');
@@ -181,9 +224,12 @@ async function main() {
         return 1;
       }
       if (!state.database) say('The hub is on, but its database is not answering yet.');
+    } else if (step === 'pair') {
+      // Without a code the POS still opens; an unpaired browser then asks for one.
+      code = newPairingCode();
     } else if (step === 'open') {
       if (process.platform === 'win32')
-        spawn('cmd.exe', ['/d', '/c', 'start', '', posUrl(options.port)], {
+        spawn('cmd.exe', ['/d', '/c', 'start', '', posUrl(options.port, code)], {
           detached: true,
           stdio: 'ignore',
           windowsHide: true,
@@ -197,21 +243,7 @@ async function main() {
   say(`  Kitchen      ${base}/kds/`);
   say(`  Back office  ${base}/admin/`);
   say(`  Driver       ${base}/driver/`);
-  say('');
-  if (!process.stdin.isTTY || !options.open) return 0;
-  say('A screen that asks for a pairing code: type P and press Enter.');
-  say('Turn the hub off: type S and press Enter. Close this window: just press Enter.');
-  const lines = createInterface({ input: process.stdin });
-  for await (const line of lines) {
-    const key = line.trim().toLowerCase();
-    if (key === 'p') run('pnpm', ['hub:pair']);
-    else if (key === 's') {
-      stopHub();
-      say('The hub is off.');
-      break;
-    } else break;
-  }
-  lines.close();
+  say('To turn the hub off: Stop-Cassidys-POS.cmd in the project folder.');
   return 0;
 }
 
