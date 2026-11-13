@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { circleRing, zoneShapes } from '../src/maps/geometry';
-import type { DeliveryZone } from '../src/maps/types';
+import { circleRing, noDeliveryShapes, zoneShapes } from '../src/maps/geometry';
+import type { DeliveryZone, NoDeliveryArea } from '../src/maps/types';
 
 // Worked by hand: 1 mile on a 3958.8-mile sphere is 1 / 3958.8 rad = 0.0144729 degrees.
 const ONE_MILE_DEGREES = 0.0144729;
@@ -87,4 +87,63 @@ it('draws only active zones that have geometry, closing open polygons', () => {
     [0, 0],
   ]);
   expect(shapes[2]?.ring).toHaveLength(4);
+});
+
+it('draws only the active no-delivery shapes, closing open polygons', () => {
+  const areas: NoDeliveryArea[] = [
+    {
+      id: 'creek',
+      name: 'Creek pocket',
+      active: true,
+      points: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+      ],
+    },
+    {
+      id: 'closed',
+      name: 'Already closed',
+      active: true,
+      points: [
+        [2, 2],
+        [3, 2],
+        [3, 3],
+        [2, 2],
+      ],
+    },
+    {
+      id: 'off',
+      name: 'Switched off',
+      active: false,
+      points: [
+        [5, 5],
+        [6, 5],
+        [6, 6],
+      ],
+    },
+  ];
+  expect(noDeliveryShapes(areas)).toEqual([
+    {
+      id: 'creek',
+      name: 'Creek pocket',
+      ring: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+      ],
+    },
+    {
+      id: 'closed',
+      name: 'Already closed',
+      ring: [
+        [2, 2],
+        [3, 2],
+        [3, 3],
+        [2, 2],
+      ],
+    },
+  ]);
+  expect(noDeliveryShapes([])).toEqual([]);
 });

@@ -15,6 +15,8 @@ export const FAKE_TOKEN = 'pk.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN.abcdefghi
 export class FakeMapView implements MapView {
   readonly listeners: Record<'load' | 'error', (() => void)[]> = { load: [], error: [] };
   zones: ZoneShape[] = [];
+  /** The no-delivery shapes, handed over as their own kind (ADR-0017). */
+  noDelivery: ZoneShape[] = [];
   route: LngLat[] = [];
   readonly markers: { element: HTMLElement; position: LngLat }[] = [];
   readonly fits: LngLat[][] = [];
@@ -28,6 +30,9 @@ export class FakeMapView implements MapView {
   }
   setZones(zones: ZoneShape[]) {
     this.zones = zones;
+  }
+  setNoDelivery(shapes: ZoneShape[]) {
+    this.noDelivery = shapes;
   }
   setRoute(line: LngLat[]) {
     this.route = line;

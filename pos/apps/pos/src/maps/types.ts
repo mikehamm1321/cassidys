@@ -2,11 +2,13 @@ import type { MapConfigResponse, MenuDocument } from '@cassidys/contracts';
 
 export type Coordinates = NonNullable<MapConfigResponse['shop']>;
 export type DeliveryZone = MenuDocument['delivery']['zones'][number];
+/** ADR-0017: a drawn shape the shop does not deliver to, cut out of every zone by the hub. */
+export type NoDeliveryArea = NonNullable<MenuDocument['delivery']['noDeliveryAreas']>[number];
 
 /** Mapbox order: longitude first. */
 export type LngLat = [number, number];
 
-/** One delivery area as a closed ring, ready to draw. */
+/** One drawn area (a delivery zone or a no-delivery shape) as a closed ring, ready to draw. */
 export interface ZoneShape {
   id: string;
   name: string;
@@ -20,6 +22,8 @@ export interface ZoneShape {
 export interface MapView {
   on(event: 'load' | 'error', listener: () => void): void;
   setZones(zones: ZoneShape[]): void;
+  /** The shapes the shop does not deliver to: their own kind, drawn over the zones. */
+  setNoDelivery(shapes: ZoneShape[]): void;
   setRoute(line: LngLat[]): void;
   addMarker(element: HTMLElement, position: LngLat): { remove(): void };
   fitTo(points: LngLat[]): void;
@@ -31,7 +35,7 @@ export interface MapCreateOptions {
   token: string;
   style: string;
   /** Colours read from the shop's own design tokens. */
-  colors: { zone: string; route: string };
+  colors: { zone: string; route: string; noDelivery: string };
 }
 
 export interface MapLibrary {

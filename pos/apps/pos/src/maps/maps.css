@@ -27,7 +27,7 @@
   margin: 0;
   padding: var(--ui-space-sm, 8px) 0;
 }
-.pos-map > .pos-map-list:first-of-type {
+.pos-map > .pos-map-list {
   grid-area: list;
 }
 .pos-map-heading {
@@ -36,6 +36,48 @@
 }
 .pos-map-heading + .pos-map-list {
   grid-area: unplaced;
+}
+/* The key (ADR-0017), only when the map draws no-delivery shapes: it names both kinds of
+   area, and its swatches repeat the map's solid and dashed edges, so colour is never the
+   only signal. */
+.pos-map.has-key {
+  grid-template-areas:
+    'canvas list'
+    'canvas unplaced-heading'
+    'canvas unplaced'
+    'key .';
+  grid-template-rows: auto auto 1fr auto;
+}
+.pos-map-key {
+  grid-area: key;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--ui-space-md, 16px);
+  font-size: var(--ui-text-sm, 16px);
+}
+.pos-map-key > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pos-map-key > li::before {
+  content: '';
+  flex: none;
+  width: 24px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 3px;
+}
+.pos-map-key-zone::before {
+  border: 2px solid var(--ui-info);
+  background: var(--ui-info-soft);
+}
+.pos-map-key-none::before {
+  border: 2px dashed var(--ui-danger);
+  background: var(--ui-danger-soft);
 }
 .pos-map-list {
   list-style: none;
@@ -145,6 +187,10 @@
     grid-template-areas: 'canvas' 'list' 'unplaced-heading' 'unplaced';
     grid-template-rows: auto;
   }
+  .pos-map.has-key {
+    grid-template-areas: 'canvas' 'key' 'list' 'unplaced-heading' 'unplaced';
+    grid-template-rows: auto;
+  }
   .pos-map-canvas {
     height: 300px;
     min-height: 0;
@@ -155,6 +201,9 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: 'canvas' 'list' 'unplaced-heading' 'unplaced';
   grid-template-rows: auto;
+}
+.pos-delivery-details .pos-map.has-key {
+  grid-template-areas: 'canvas' 'key' 'list' 'unplaced-heading' 'unplaced';
 }
 .pos-delivery-details .pos-map-canvas {
   height: 280px;

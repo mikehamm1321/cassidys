@@ -1,4 +1,4 @@
-import type { Coordinates, DeliveryZone, LngLat, ZoneShape } from './types';
+import type { Coordinates, DeliveryZone, LngLat, NoDeliveryArea, ZoneShape } from './types';
 
 /** Mean Earth radius in miles. */
 const EARTH_MILES = 3958.8;
@@ -44,13 +44,28 @@ export function zoneShapes(zones: readonly DeliveryZone[]): ZoneShape[] {
     if (shape?.kind === 'RADIUS_MILES' && shape.center) {
       shapes.push({ id: zone.id, name: zone.name, ring: circleRing(shape.center, shape.miles) });
     } else if (shape?.kind === 'POLYGON') {
-      const ring: LngLat[] = shape.points.map(([lon, lat]) => [lon, lat]);
-      const first = ring[0];
-      const last = ring[ring.length - 1];
-      if (first && last && (first[0] !== last[0] || first[1] !== last[1]))
-        ring.push([first[0], first[1]]);
-      shapes.push({ id: zone.id, name: zone.name, ring });
+      shapes.push({ id: zone.id, name: zone.name, ring: closedRing(shape.points) });
     }
   }
   return shapes;
+}
+
+/** A polygon's corners as a ring that ends where it starts. */
+function closedRing(points: readonly (readonly [number, number])[]): LngLat[] {
+  const ring: LngLat[] = points.map(([lon, lat]) => [lon, lat]);
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (first && last && (first[0] !== last[0] || first[1] !== last[1]))
+    ring.push([first[0], first[1]]);
+  return ring;
+}
+
+/**
+ * ADR-0017: the switched-on shapes the shop does not deliver to. This only draws them;
+ * whether an address is inside one is the hub's answer.
+ */
+export function noDeliveryShapes(areas: readonly NoDeliveryArea[]): ZoneShape[] {
+  return areas
+    .filter((area) => area.active)
+    .map((area) => ({ id: area.id, name: area.name, ring: closedRing(area.points) }));
 }

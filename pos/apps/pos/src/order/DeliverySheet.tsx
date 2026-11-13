@@ -1,9 +1,9 @@
 import type { AddressLocation, OrderCustomer } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
-import { useMapConfig, usePublishedZones } from '../api/maps';
+import { useMapConfig, usePublishedDeliveryArea } from '../api/maps';
 import { MapPanel } from '../maps/MapPanel';
 import { usePickedPosition } from '../maps/pickedPosition';
-import type { DeliveryZone, MapLoader } from '../maps/types';
+import type { DeliveryZone, MapLoader, NoDeliveryArea } from '../maps/types';
 import type { LocalOrder } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
 import { money } from './menuView';
@@ -23,6 +23,8 @@ export interface DeliverySheetProps {
   continueLabel?: string | undefined;
   /** The published menu's delivery zones, to draw; asked of the hub when not given. */
   zones?: readonly DeliveryZone[] | undefined;
+  /** ADR-0017: the published menu's no-delivery shapes, to draw; the hub's when not given. */
+  noDeliveryAreas?: readonly NoDeliveryArea[] | undefined;
   /** Mapbox GL JS by default; tests pass a fake. */
   mapLoader?: MapLoader | undefined;
 }
@@ -36,16 +38,18 @@ function DeliveryMap({
   address,
   location,
   zones,
+  noDeliveryAreas,
   loader,
 }: {
   address: NonNullable<OrderCustomer['address']>;
   location: AddressLocation | null | undefined;
   zones: readonly DeliveryZone[] | undefined;
+  noDeliveryAreas: readonly NoDeliveryArea[] | undefined;
   loader: MapLoader | undefined;
 }) {
   const config = useMapConfig();
   const token = config === undefined ? undefined : (config.map?.publicToken ?? null);
-  const published = usePublishedZones(typeof token === 'string' && zones === undefined);
+  const published = usePublishedDeliveryArea(typeof token === 'string' && zones === undefined);
   const picked = usePickedPosition(address);
   const position = location?.status === 'MATCH' ? location.coordinates : (picked ?? null);
   const line = [address.line1, address.line2, address.city].filter(Boolean).join(', ');
@@ -60,7 +64,8 @@ function DeliveryMap({
         label="Delivery map"
         token={token}
         shop={config?.shop ?? null}
-        zones={zones ?? published}
+        zones={zones ?? published.zones}
+        noDeliveryAreas={noDeliveryAreas ?? published.noDeliveryAreas}
         pins={
           position === null
             ? []
@@ -91,6 +96,7 @@ export function DeliverySheet({
   onContinue,
   continueLabel = 'Continue',
   zones,
+  noDeliveryAreas,
   mapLoader,
 }: DeliverySheetProps) {
   const confirmed = isConfirmed(order);
@@ -217,7 +223,13 @@ export function DeliverySheet({
               </p>
             ))}
             {address && (
-              <DeliveryMap address={address} location={location} zones={zones} loader={mapLoader} />
+              <DeliveryMap
+                address={address}
+                location={location}
+                zones={zones}
+                noDeliveryAreas={noDeliveryAreas}
+                loader={mapLoader}
+              />
             )}
           </>
         )}

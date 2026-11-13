@@ -13,7 +13,8 @@ import { getDispatchBoard, sendDispatchCommand } from '../src/api/dispatch';
 import { getDriverRoster } from '../src/api/driver-shifts';
 import { openDispatchBoardFeed } from '../src/api/realtime';
 import { MAP_OFF_TEXT } from '../src/maps/MapPanel';
-import type { DeliveryZone } from '../src/maps/types';
+import { placeholderMenu } from '@cassidys/testing';
+import type { DeliveryZone, NoDeliveryArea } from '../src/maps/types';
 import { FAKE_TOKEN, fakeMap } from './maps-fake';
 
 vi.mock('../src/api/dispatch', () => ({ getDispatchBoard: vi.fn(), sendDispatchCommand: vi.fn() }));
@@ -32,6 +33,28 @@ const zones: DeliveryZone[] = [
     minimumSubtotalCents: 0,
     active: true,
     shape: { kind: 'RADIUS_MILES', miles: 3, center: SHOP },
+  },
+];
+const noDeliveryAreas: NoDeliveryArea[] = [
+  {
+    id: 'creek',
+    name: 'Creek pocket',
+    active: true,
+    points: [
+      [-121.82, 36.88],
+      [-121.79, 36.88],
+      [-121.79, 36.9],
+    ],
+  },
+  {
+    id: 'old',
+    name: 'Old closure',
+    active: false,
+    points: [
+      [-121.86, 36.93],
+      [-121.84, 36.93],
+      [-121.84, 36.95],
+    ],
   },
 ];
 const at = (n: number) => ({ latitude: 36.9 + n / 100, longitude: -121.8 - n / 100 });
@@ -107,7 +130,9 @@ function board(): Board {
 }
 
 let mapConfig: MapConfigResponse;
+let publishedMenu: ReturnType<typeof placeholderMenu> | undefined;
 beforeEach(() => {
+  publishedMenu = undefined;
   vi.clearAllMocks();
   localStorage.clear();
   mapConfig = { map: { provider: 'mapbox', publicToken: FAKE_TOKEN }, shop: SHOP };
@@ -117,7 +142,16 @@ beforeEach(() => {
       Promise.resolve(
         input === '/v1/map-config'
           ? new Response(JSON.stringify(mapConfig), { status: 200 })
-          : new Response('{}', { status: 404 }),
+          : input === '/v1/menu' && publishedMenu
+            ? new Response(
+                JSON.stringify({
+                  menuVersionId: '66666666-6666-4666-8666-666666666666',
+                  version: 1,
+                  document: publishedMenu,
+                }),
+                { status: 200, headers: { 'content-type': 'application/json' } },
+              )
+            : new Response('{}', { status: 404 }),
       ),
     ),
   );
@@ -155,7 +189,12 @@ function wrap(children: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
-function mount() {
+function mount(
+  given: {
+    zones?: readonly DeliveryZone[] | undefined;
+    noDeliveryAreas?: readonly NoDeliveryArea[] | undefined;
+  } = { zones },
+) {
   const map = fakeMap({ loadAutomatically: true });
   render(
     wrap(
@@ -164,7 +203,8 @@ function mount() {
         deviceId="device"
         locationId="location"
         onBack={vi.fn()}
-        zones={zones}
+        zones={given.zones}
+        noDeliveryAreas={given.noDeliveryAreas}
         mapLoader={map.loader}
       />,
     ),
@@ -263,9 +303,44 @@ it('keeps the board whole with no map: the quiet line and the same list', async 
   const map = mount();
   expect(await screen.findByText(MAP_OFF_TEXT)).toBeTruthy();
   expect(map.loader).not.toHaveBeenCalled();
+  expect(screen.queryByRole('list', { name: 'Dispatch map key' })).toBeNull();
   expect(mapList().getAllByRole('button')).toHaveLength(4);
   fireEvent.click(mapList().getByRole('button', { name: /#101/ }));
   expect(screen.getByRole('heading', { name: 'Next run · 1/3 stops' })).toBeTruthy();
+});
+
+const mapKey = () => screen.queryByRole('list', { name: 'Dispatch map key' });
+
+it('draws the active no-delivery shapes it was handed, as their own kind, and names them', async () => {
+  const map = mount({ zones, noDeliveryAreas });
+  await screen.findByRole('button', { name: /^Map pin #101/ });
+  expect(map.view.zones.map((z) => z.id)).toEqual(['nearby']);
+  expect(map.view.noDelivery.map((a) => a.id)).toEqual(['creek']);
+  expect(
+    within(mapKey() ?? document.body)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual(['Delivery area', 'No delivery: Creek pocket']);
+});
+
+it('draws the published no-delivery shapes when the board was not handed them', async () => {
+  publishedMenu = placeholderMenu();
+  publishedMenu.delivery.zones = zones;
+  publishedMenu.delivery.noDeliveryAreas = noDeliveryAreas;
+  const map = mount({});
+  await screen.findByRole('button', { name: /^Map pin #101/ });
+  await vi.waitFor(() => {
+    expect(map.view.noDelivery.map((a) => a.id)).toEqual(['creek']);
+  });
+  expect(map.view.zones.map((z) => z.id)).toEqual(['nearby']);
+  expect(mapKey()?.textContent).toContain('No delivery: Creek pocket');
+});
+
+it('draws no no-delivery shapes and no key when the menu has none', async () => {
+  const map = mount();
+  await screen.findByRole('button', { name: /^Map pin #101/ });
+  expect(map.view.noDelivery).toEqual([]);
+  expect(mapKey()).toBeNull();
 });
 
 it('keeps the token out of the page and the console', async () => {

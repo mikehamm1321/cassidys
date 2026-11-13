@@ -13,7 +13,7 @@ import { CustomerEditor } from '../src/customers/CustomerEditor';
 import { SUGGEST_DEBOUNCE_MS } from '../src/customers/StreetField';
 import { forgetPickedPosition } from '../src/maps/pickedPosition';
 import { MAP_OFF_TEXT } from '../src/maps/MapPanel';
-import type { DeliveryZone } from '../src/maps/types';
+import type { DeliveryZone, NoDeliveryArea } from '../src/maps/types';
 import { DeliverySheet } from '../src/order/DeliverySheet';
 import { localFromSnapshot } from '../src/sync';
 import { draftSnapshot } from './fake-hub';
@@ -31,6 +31,28 @@ const zones: DeliveryZone[] = [
     minimumSubtotalCents: 1500,
     active: true,
     shape: { kind: 'RADIUS_MILES', miles: 4, center: SHOP },
+  },
+];
+const noDeliveryAreas: NoDeliveryArea[] = [
+  {
+    id: 'creek',
+    name: 'Creek pocket',
+    active: true,
+    points: [
+      [-121.82, 36.88],
+      [-121.79, 36.88],
+      [-121.79, 36.9],
+    ],
+  },
+  {
+    id: 'old',
+    name: 'Old closure',
+    active: false,
+    points: [
+      [-121.86, 36.93],
+      [-121.84, 36.93],
+      [-121.84, 36.95],
+    ],
   },
 ];
 
@@ -330,7 +352,8 @@ it('is fully usable with no map token: the quiet line, the hub answer and every 
   );
   expect(await screen.findByText(MAP_OFF_TEXT)).toBeTruthy();
   expect(map.loader).not.toHaveBeenCalled();
-  // No zones asked for when there is nothing to draw on.
+  // No zones asked for when there is nothing to draw on, and no key without a map.
+  expect(screen.queryByRole('list', { name: 'Delivery map key' })).toBeNull();
   expect(sent.map((s) => s.url)).toEqual(['/v1/map-config']);
   const dialog = within(screen.getByRole('dialog', { name: 'Delivery details' }));
   expect(dialog.getByText('Synthetic delivery area')).toBeTruthy();
@@ -395,6 +418,91 @@ it('draws the published zones when the sheet was not handed them', async () => {
   expect(pinButton()).toBeTruthy();
 });
 
+const servePublishedMenu = (menu: ReturnType<typeof placeholderMenu>) => {
+  const base = vi.mocked(fetch).getMockImplementation();
+  if (!base) throw new Error('fetch stub missing');
+  vi.mocked(fetch).mockImplementation((input, init) =>
+    input === '/v1/menu'
+      ? Promise.resolve(
+          json({
+            menuVersionId: '33333333-3333-4333-8333-333333333333',
+            version: 1,
+            document: menu,
+          }),
+        )
+      : base(input, init),
+  );
+};
+
+it('draws the published no-delivery shapes that are switched on and names them under the map', async () => {
+  const menu = placeholderMenu();
+  menu.delivery.zones = zones;
+  menu.delivery.noDeliveryAreas = noDeliveryAreas;
+  servePublishedMenu(menu);
+  const map = fakeMap({ loadAutomatically: true });
+  render(
+    wrap(
+      <DeliverySheet
+        order={localFromSnapshot(snapshot('MATCH'))}
+        mapLoader={map.loader}
+        {...callbacks()}
+      />,
+    ),
+  );
+  await vi.waitFor(() => {
+    expect(map.view.noDelivery.map((a) => a.id)).toEqual(['creek']);
+  });
+  expect(map.view.zones.map((z) => z.id)).toEqual(['synthetic']);
+  const key = within(await screen.findByRole('list', { name: 'Delivery map key' }));
+  expect(key.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    'Delivery area',
+    'No delivery: Creek pocket',
+  ]);
+  // One read of the menu serves both kinds.
+  expect(vi.mocked(fetch).mock.calls.filter(([input]) => input === '/v1/menu')).toHaveLength(1);
+});
+
+it('draws a published menu without the field as before: zones only and no key', async () => {
+  const menu = placeholderMenu();
+  menu.delivery.zones = zones;
+  delete menu.delivery.noDeliveryAreas;
+  servePublishedMenu(menu);
+  const map = fakeMap({ loadAutomatically: true });
+  render(
+    wrap(
+      <DeliverySheet
+        order={localFromSnapshot(snapshot('MATCH'))}
+        mapLoader={map.loader}
+        {...callbacks()}
+      />,
+    ),
+  );
+  await vi.waitFor(() => {
+    expect(map.view.zones.map((z) => z.id)).toEqual(['synthetic']);
+  });
+  expect(map.view.noDelivery).toEqual([]);
+  expect(screen.queryByRole('list', { name: 'Delivery map key' })).toBeNull();
+});
+
+it('draws the no-delivery shapes the sheet was handed, without asking for the menu', async () => {
+  const map = fakeMap({ loadAutomatically: true });
+  render(
+    wrap(
+      <DeliverySheet
+        order={localFromSnapshot(snapshot('MATCH'))}
+        zones={zones}
+        noDeliveryAreas={noDeliveryAreas}
+        mapLoader={map.loader}
+        {...callbacks()}
+      />,
+    ),
+  );
+  await vi.waitFor(() => {
+    expect(map.view.noDelivery.map((a) => a.id)).toEqual(['creek']);
+  });
+  expect(sent.map((s) => s.url)).not.toContain('/v1/menu');
+});
+
 it('still draws the map, with no zones, when the menu cannot be read', async () => {
   const map = fakeMap({ loadAutomatically: true });
   render(
@@ -413,6 +521,7 @@ it('still draws the map, with no zones, when the menu cannot be read', async () 
     expect(sent.map((s) => s.url)).toContain('/v1/menu');
   });
   expect(map.view.zones).toEqual([]);
+  expect(map.view.noDelivery).toEqual([]);
   expect(screen.queryByRole('alert')).toBeNull();
 });
 

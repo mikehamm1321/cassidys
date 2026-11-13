@@ -2,6 +2,7 @@ import type { LngLat, MapLibrary, MapLoader, MapView, ZoneShape } from './types'
 
 export const MAP_STYLE = 'mapbox://styles/mapbox/streets-v12';
 const ZONES = 'cassidys-zones';
+const NO_DELIVERY = 'cassidys-no-delivery';
 const ROUTE = 'cassidys-route';
 
 const zoneData = (zones: ZoneShape[]) => ({
@@ -55,12 +56,15 @@ export const loadMapbox: MapLoader = async (): Promise<MapLibrary> => {
       map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
       let loaded = false;
       let zones: ZoneShape[] = [];
+      let noDelivery: ZoneShape[] = [];
       let route: LngLat[] = [];
       const draw = () => {
         if (!loaded) return;
         const zoneSource = map.getSource(ZONES);
+        const noDeliverySource = map.getSource(NO_DELIVERY);
         const routeSource = map.getSource(ROUTE);
         if (zoneSource?.type === 'geojson') zoneSource.setData(zoneData(zones));
+        if (noDeliverySource?.type === 'geojson') noDeliverySource.setData(zoneData(noDelivery));
         if (routeSource?.type === 'geojson') routeSource.setData(routeData(route));
       };
       map.on('load', () => {
@@ -76,6 +80,22 @@ export const loadMapbox: MapLoader = async (): Promise<MapLibrary> => {
           type: 'line',
           source: ZONES,
           paint: { 'line-color': colors.zone, 'line-width': 2 },
+        });
+        // ADR-0017: where the shop does not deliver, over the zones and under the route.
+        // The back office's look (the error red, a stronger fill) plus a dashed edge, so
+        // the two kinds differ by more than colour.
+        map.addSource(NO_DELIVERY, { type: 'geojson', data: zoneData(noDelivery) });
+        map.addLayer({
+          id: `${NO_DELIVERY}-fill`,
+          type: 'fill',
+          source: NO_DELIVERY,
+          paint: { 'fill-color': colors.noDelivery, 'fill-opacity': 0.3 },
+        });
+        map.addLayer({
+          id: `${NO_DELIVERY}-line`,
+          type: 'line',
+          source: NO_DELIVERY,
+          paint: { 'line-color': colors.noDelivery, 'line-width': 2, 'line-dasharray': [2, 2] },
         });
         map.addSource(ROUTE, { type: 'geojson', data: routeData(route) });
         map.addLayer({
@@ -95,6 +115,10 @@ export const loadMapbox: MapLoader = async (): Promise<MapLibrary> => {
         },
         setZones(next) {
           zones = next;
+          draw();
+        },
+        setNoDelivery(next) {
+          noDelivery = next;
           draw();
         },
         setRoute(next) {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MapPanel, MAP_OFF_TEXT, MAP_TIMEOUT_MS, type MapPanelProps } from '../src/maps/MapPanel';
-import type { DeliveryZone, MapPin } from '../src/maps/types';
+import type { DeliveryZone, MapPin, NoDeliveryArea } from '../src/maps/types';
 import { FAKE_TOKEN, fakeMap } from './maps-fake';
 
 const shop = { latitude: 36.9, longitude: -121.8 };
@@ -45,6 +45,38 @@ const zones: DeliveryZone[] = [
     minimumSubtotalCents: 0,
     active: true,
     shape: { kind: 'RADIUS_MILES', miles: 2 },
+  },
+];
+const noDeliveryAreas: NoDeliveryArea[] = [
+  {
+    id: 'creek',
+    name: 'Creek pocket',
+    active: true,
+    points: [
+      [-121.82, 36.88],
+      [-121.79, 36.88],
+      [-121.79, 36.9],
+    ],
+  },
+  {
+    id: 'hill',
+    name: 'Hill road',
+    active: true,
+    points: [
+      [-121.76, 36.93],
+      [-121.74, 36.93],
+      [-121.74, 36.95],
+    ],
+  },
+  {
+    id: 'old',
+    name: 'Old closure',
+    active: false,
+    points: [
+      [-121.86, 36.93],
+      [-121.84, 36.93],
+      [-121.84, 36.95],
+    ],
   },
 ];
 const pins: MapPin[] = [
@@ -350,4 +382,98 @@ it('keeps the token out of the page, the console and any error', async () => {
   expect(document.body.innerHTML).not.toContain(FAKE_TOKEN);
   for (const spy of spies)
     for (const call of spy.mock.calls) expect(JSON.stringify(call)).not.toContain(FAKE_TOKEN);
+});
+
+const legend = () => screen.queryByRole('list', { name: 'Delivery map key' });
+
+it('hands the active no-delivery shapes to the map as their own kind and names them in a key', async () => {
+  const { map } = mount({ noDeliveryAreas });
+  await loaded(map);
+  // Their own kind: never mixed into the delivery zones.
+  expect(map.view.zones.map((z) => z.id)).toEqual(['near', 'far']);
+  expect(map.view.noDelivery.map((a) => a.id)).toEqual(['creek', 'hill']);
+  expect(map.view.noDelivery[0]).toEqual({
+    id: 'creek',
+    name: 'Creek pocket',
+    ring: [
+      [-121.82, 36.88],
+      [-121.79, 36.88],
+      [-121.79, 36.9],
+      [-121.82, 36.88],
+    ],
+  });
+  // Their own colour, and never the zones' colour.
+  const colors = map.create.mock.calls[0]?.[0].colors;
+  expect(colors?.noDelivery).toBeTruthy();
+  expect(colors?.noDelivery).not.toBe(colors?.zone);
+  // Colour is not the only signal: the key says what each drawing is, by name.
+  const items = within(legend() ?? document.body).getAllByRole('listitem');
+  expect(items.map((item) => item.textContent)).toEqual([
+    'Delivery area',
+    'No delivery: Creek pocket, Hill road',
+  ]);
+  expect(screen.queryByText(/Old closure/)).toBeNull();
+});
+
+it('redraws when a no-delivery shape is switched off, and drops the key with the last one', async () => {
+  const { map, rerender, props } = mount({ noDeliveryAreas });
+  await loaded(map);
+  rerender(
+    <MapPanel
+      {...props}
+      noDeliveryAreas={noDeliveryAreas.map((area) =>
+        area.id === 'hill' ? { ...area, active: false } : area,
+      )}
+    />,
+  );
+  expect(map.view.noDelivery.map((a) => a.id)).toEqual(['creek']);
+  expect(legend()?.textContent).toContain('No delivery: Creek pocket');
+  expect(legend()?.textContent).not.toContain('Hill road');
+  rerender(
+    <MapPanel
+      {...props}
+      noDeliveryAreas={noDeliveryAreas.map((area) => ({ ...area, active: false }))}
+    />,
+  );
+  expect(map.view.noDelivery).toEqual([]);
+  expect(legend()).toBeNull();
+});
+
+it('draws a menu without no-delivery shapes exactly as before: no shapes and no key', async () => {
+  const { map, container } = mount();
+  await loaded(map);
+  expect(map.view.noDelivery).toEqual([]);
+  expect(map.view.zones.map((z) => z.id)).toEqual(['near', 'far']);
+  expect(legend()).toBeNull();
+  expect(container.querySelector('.pos-map')?.className).toBe('pos-map');
+  // The view is still the shop, the zones and the pins: 1 + 65 + 4 + 2 points.
+  expect(map.view.fits[map.view.fits.length - 1]).toHaveLength(72);
+});
+
+it('does not move the view for a no-delivery shape: it sits inside what is already shown', async () => {
+  const { map } = mount({ noDeliveryAreas });
+  await loaded(map);
+  expect(map.view.fits[map.view.fits.length - 1]).toHaveLength(72);
+});
+
+it('keeps the map-off fallback unchanged when the menu has no-delivery shapes', () => {
+  const { map, container } = mount({ token: null, noDeliveryAreas });
+  expect(screen.getByText(MAP_OFF_TEXT)).toBeTruthy();
+  expect(map.loader).not.toHaveBeenCalled();
+  expect(legend()).toBeNull();
+  expect(screen.queryByText(/No delivery/)).toBeNull();
+  expect(container.querySelector('.pos-map')?.className).toBe('pos-map');
+  expect(list().getAllByRole('button')).toHaveLength(2);
+});
+
+it('takes the key away with the map when it fails after drawing', async () => {
+  const { map } = mount({ noDeliveryAreas });
+  await loaded(map);
+  expect(legend()).toBeTruthy();
+  await act(() => {
+    map.view.emit('error');
+    return Promise.resolve();
+  });
+  expect(screen.getByText(MAP_OFF_TEXT)).toBeTruthy();
+  expect(legend()).toBeNull();
 });

@@ -13,9 +13,9 @@ import {
   clearDispatchPending,
 } from './pending';
 import { RouteSuggestions } from './RouteSuggestions';
-import { useMapConfig, usePublishedZones } from '../api/maps';
+import { useMapConfig, usePublishedDeliveryArea } from '../api/maps';
 import { MapPanel } from '../maps/MapPanel';
-import type { DeliveryZone, MapLoader, MapPin } from '../maps/types';
+import type { DeliveryZone, MapLoader, MapPin, NoDeliveryArea } from '../maps/types';
 
 type Roster = Awaited<ReturnType<typeof getDriverRoster>>;
 interface Selection {
@@ -55,6 +55,7 @@ export function DispatchBoard({
   locationId,
   onBack,
   zones,
+  noDeliveryAreas,
   mapLoader,
 }: {
   employeeId: string;
@@ -63,6 +64,8 @@ export function DispatchBoard({
   onBack: () => void;
   /** Wave 12: the published menu's delivery zones, to draw; asked of the hub when not given. */
   zones?: readonly DeliveryZone[] | undefined;
+  /** ADR-0017: the published menu's no-delivery shapes, to draw; the hub's when not given. */
+  noDeliveryAreas?: readonly NoDeliveryArea[] | undefined;
   /** Mapbox GL JS by default; tests pass a fake. */
   mapLoader?: MapLoader | undefined;
 }) {
@@ -373,7 +376,7 @@ export function DispatchBoard({
           .map((s) => s.orderId);
   const mapConfig = useMapConfig();
   const mapToken = mapConfig === undefined ? undefined : (mapConfig.map?.publicToken ?? null);
-  const publishedZones = usePublishedZones(typeof mapToken === 'string' && zones === undefined);
+  const published = usePublishedDeliveryArea(typeof mapToken === 'string' && zones === undefined);
   return (
     <section className="pos-screen pos-dispatch" aria-labelledby="dispatch-title">
       <header className="pos-board-head">
@@ -465,7 +468,8 @@ export function DispatchBoard({
           label="Dispatch map"
           token={mapToken}
           shop={mapConfig?.shop ?? null}
-          zones={zones ?? publishedZones}
+          zones={zones ?? published.zones}
+          noDeliveryAreas={noDeliveryAreas ?? published.noDeliveryAreas}
           pins={[...mapOrders.values()].map(pinOf)}
           route={route}
           loader={mapLoader}

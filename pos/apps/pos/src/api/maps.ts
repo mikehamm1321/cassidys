@@ -3,7 +3,7 @@ import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query
 import { MapConfigResponseSchema, type MapConfigResponse } from '@cassidys/contracts';
 import { getPublishedMenu } from './menu';
 import { request } from './request';
-import type { DeliveryZone } from '../maps/types';
+import type { DeliveryZone, NoDeliveryArea } from '../maps/types';
 
 /** ADR-0016: GET /v1/map-config. Only a Mapbox public (`pk.`) token passes the schema. */
 export async function fetchMapConfig(): Promise<MapConfigResponse> {
@@ -45,18 +45,29 @@ export function useMapConfig(): MapConfigResponse | undefined {
   return query.data;
 }
 
+/** What the published menu says to draw: the zones and the shapes cut out of them. */
+export interface PublishedDeliveryArea {
+  zones: readonly DeliveryZone[];
+  /** ADR-0017. Empty for a menu without the field. */
+  noDeliveryAreas: readonly NoDeliveryArea[];
+}
+const NOTHING_TO_DRAW: PublishedDeliveryArea = { zones: [], noDeliveryAreas: [] };
+
 /**
- * The delivery zones to draw, from the published menu, when the screen was not handed them.
- * Only asked for when there is a map to draw on; a failure draws no zones.
+ * The delivery area to draw, from the published menu, when the screen was not handed it.
+ * Only asked for when there is a map to draw on; a failure draws nothing.
  */
-export function usePublishedZones(enabled: boolean): readonly DeliveryZone[] {
+export function usePublishedDeliveryArea(enabled: boolean): PublishedDeliveryArea {
   const query = useQuery(
     {
       queryKey: MAP_ZONES_KEY,
       queryFn: () =>
         getPublishedMenu().then(
-          (menu) => menu.document.delivery.zones,
-          () => [] as DeliveryZone[],
+          (menu): PublishedDeliveryArea => ({
+            zones: menu.document.delivery.zones,
+            noDeliveryAreas: menu.document.delivery.noDeliveryAreas ?? [],
+          }),
+          () => NOTHING_TO_DRAW,
         ),
       enabled,
       staleTime: KEEP_MS,
@@ -65,5 +76,5 @@ export function usePublishedZones(enabled: boolean): readonly DeliveryZone[] {
     },
     useClient(),
   );
-  return query.data ?? [];
+  return query.data ?? NOTHING_TO_DRAW;
 }

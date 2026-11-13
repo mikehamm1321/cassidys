@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { lngLat, zoneShapes } from './geometry';
+import { lngLat, noDeliveryShapes, zoneShapes } from './geometry';
 import { loadMapbox, MAP_STYLE } from './mapbox';
-import type { Coordinates, DeliveryZone, LngLat, MapLoader, MapPin, MapView } from './types';
+import type {
+  Coordinates,
+  DeliveryZone,
+  LngLat,
+  MapLoader,
+  MapPin,
+  MapView,
+  NoDeliveryArea,
+} from './types';
 import './maps.css';
 
 export const MAP_OFF_TEXT = 'Map not available. The list below has everything.';
@@ -15,6 +23,8 @@ export interface MapPanelProps {
   token: string | null | undefined;
   shop: Coordinates | null;
   zones: readonly DeliveryZone[];
+  /** ADR-0017: shapes the shop does not deliver to. The switched-on ones are drawn. */
+  noDeliveryAreas?: readonly NoDeliveryArea[] | undefined;
   pins: readonly MapPin[];
   /** Pin ids in stop order, joined by a line and numbered 1, 2, 3. */
   route?: readonly string[] | undefined;
@@ -24,6 +34,7 @@ export interface MapPanelProps {
 }
 
 type Status = 'idle' | 'loading' | 'ready' | 'off';
+const NO_AREAS: readonly NoDeliveryArea[] = [];
 
 const tokenColor = (element: Element, name: string, fallback: string) =>
   getComputedStyle(element).getPropertyValue(name).trim() || fallback;
@@ -39,6 +50,7 @@ export function MapPanel({
   token,
   shop,
   zones,
+  noDeliveryAreas = NO_AREAS,
   pins,
   route = [],
   onSelectPin,
@@ -100,6 +112,7 @@ export function MapPanel({
           colors: {
             zone: tokenColor(element, '--ui-info', '#1f5fbf'),
             route: tokenColor(element, '--ui-brand', '#561219'),
+            noDelivery: tokenColor(element, '--ui-danger', '#b00020'),
           },
         });
         view.current = map;
@@ -140,13 +153,15 @@ export function MapPanel({
   const placed = pins.filter((pin) => pin.position !== null).sort(byStop);
   const unplaced = pins.filter((pin) => pin.position === null).sort(byStop);
   const shapes = useMemo(() => zoneShapes(zones), [zones]);
+  const cutOuts = useMemo(() => noDeliveryShapes(noDeliveryAreas), [noDeliveryAreas]);
 
   // What is drawn follows the list. Markers are real buttons with names.
-  const drawKey = JSON.stringify([shop, shapes, placed, [...stops]]);
+  const drawKey = JSON.stringify([shop, shapes, cutOuts, placed, [...stops]]);
   useEffect(() => {
     const map = view.current;
     if (status !== 'ready' || !map) return;
     map.setZones(shapes);
+    map.setNoDelivery(cutOuts);
     const line: LngLat[] = [];
     for (const id of stops.keys()) {
       const position = pins.find((pin) => pin.id === id)?.position;
@@ -202,7 +217,7 @@ export function MapPanel({
       for (const remove of removers) remove();
       markers.current.clear();
     };
-    // drawKey stands for shop, shapes, placed pins and the route.
+    // drawKey stands for shop, shapes, no-delivery shapes, placed pins and the route.
   }, [status, drawKey]);
 
   // Selection shows on the pin as well as the row.
@@ -262,12 +277,22 @@ export function MapPanel({
     );
   };
 
+  // The key belongs to the drawing: it shows only while a map with no-delivery shapes does.
+  const keyed = status === 'ready' && cutOuts.length > 0;
   return (
-    <section className="pos-map" aria-label={label} ref={root}>
+    <section className={keyed ? 'pos-map has-key' : 'pos-map'} aria-label={label} ref={root}>
       {status === 'off' ? (
         <p className="pos-muted pos-map-off">{MAP_OFF_TEXT}</p>
       ) : token === undefined ? null : (
         <div className="pos-map-canvas" ref={container} />
+      )}
+      {keyed && (
+        <ul className="pos-map-key" aria-label={`${label} key`}>
+          <li className="pos-map-key-zone">Delivery area</li>
+          <li className="pos-map-key-none">
+            No delivery: {cutOuts.map((shape) => shape.name).join(', ')}
+          </li>
+        </ul>
       )}
       <ul className="pos-map-list" aria-label={`${label} list`}>
         {placed.map(row)}

@@ -311,6 +311,11 @@
 
 ## Session log
 
+### 2026-11-12 (wave 14) — The POS maps draw where the shop does not deliver (ADR-0017)
+- **Asked for:** the delivery step's map and the dispatch map showed the delivery area without the no-delivery pockets the hub already refuses. One side session (Fable), no workers. The hub's matching and the menu contract are untouched.
+- **What changed (`apps/pos` only):** the switched-on `delivery.noDeliveryAreas` of the published menu reach the map as their own kind (`MapView.setNoDelivery`, `noDeliveryShapes` in `maps/geometry.ts`), drawn over the zones in the danger red with a stronger fill and a dashed edge. A key under the map ("Delivery area" / "No delivery: <names>") names them, so colour is not the only signal; it shows only while a map with such a shape is drawn. `usePublishedZones` became `usePublishedDeliveryArea` (one menu read for both kinds). A menu without the field, and the map-off fallback, are as before.
+- **Checks:** `check-pkg app-pos` green (632 tests). Planted bugs `scripts/dev/mutations/wave14.json`: 16 of 16 caught. **Not seen in a browser with real Mapbox:** the dev menu (version 13) has no no-delivery shape and publishing one would change it, so the look is the unit-level fake map only; the real layer's paint (red, dashed, 0.3 fill) is unverified until a menu with a shape is published.
+
 ### 2026-11-12 (wave 13) — The delivery area drawn on a map in the back office (Q-69, ADR-0017)
 - **Asked for:** a way for the owner to draw the shop's real delivery area, to replace the temporary 2-mile circle. One lead session (Fable), no workers.
 - **Zone model (ADR-0017), two optional menu fields, stored menus unchanged:** `delivery.noDeliveryAreas` (polygons cut out of every zone; an address inside one or on its edge is OUTSIDE; a broken one blocks; with one in use every address needs a position, also for ZIP zones) and `delivery.overlap: 'FIRST_LISTED'` (an address in several zones in use gets the first listed; absent, AMBIGUOUS as before). `matchDeliveryZones` and `needsCoordinates` changed; nothing else reads the new fields.
