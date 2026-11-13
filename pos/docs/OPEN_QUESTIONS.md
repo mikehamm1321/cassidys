@@ -700,7 +700,13 @@ Blueprint §8.3 and DISPATCH.md record the approved requirement. M5-T08d now
 implements atomic exception commands, scoped UI and resolved-stop return, with
 tests and live verification (fe0a209/07618f3/b559bdb; M5-T08d-verification.md).
 
-## Q-34 — Address lookup provider (open; M5-T03b)
+## Q-34 — Address lookup provider (answered 2026-11-12: Mapbox; see Q-68 for what is still the owner's)
+
+**Owner decision, 2026-11-12:** "I have a Mapbox account, so add the delivery map and address
+suggestion features. I want it to have an actual map on the screen as the employees use it.
+I already added the mapbox token in .env". Built as wave 12; the terms, the endpoints and
+what the hub may store are in [ADR-0016](decisions/ADR-0016-mapbox-address-lookup-and-map.md).
+The text below is the question as it stood.
 
 Which service may receive customer address fields, under what privacy/storage
 terms, and with what spending limit? Engineering recommends shortlisting Mapbox
@@ -928,3 +934,42 @@ printed. His words, shortened only where marked:
   approve a delivery whose distance could not be checked, so a lost connection never stops
   the shop taking orders.
 - **Extra and light amounts**, above.
+
+## Q-68 — Mapbox: what only the owner can switch on or decide (open; nothing here blocks ordering)
+
+Mapbox is the address and map service (Q-34, ADR-0016). With only the token the owner put in
+`.env`, the hub gives address suggestions while staff type and the POS shows a map; both are
+inside Mapbox's free monthly amounts (100,000 suggestion requests, 50,000 map starts). The
+steps are in [the delivery map runbook](runbooks/delivery-map-setup.md).
+
+1. **Stored address positions (costs money; default: off).** Mapbox allows a position to be
+   kept only when it was asked for as a "permanent" lookup, which costs $5.00 per 1,000
+   addresses with no free amount and needs a payment card on the Mapbox account. The POS
+   keeps a position with each delivery order: that is what puts open deliveries on the
+   dispatch map, lets the delivery radius be checked, and feeds the suggested driver runs.
+   **Until this is on, those three do not use Mapbox** and the dispatch map shows the shop
+   and the delivery area with the orders listed beside it. To switch it on: add a card in the
+   Mapbox account, then add the line `MAPBOX_STORED_LOOKUPS=on` to the hub's `.env` and
+   restart the hub. Each address is paid for once and then remembered for a year; a few
+   hundred new addresses a month is one to two dollars. Engineering recommends switching it
+   on; it is left off only because spending is the owner's decision (H-SPEND).
+2. **How exact an address must be for the radius check (default: exact building only).**
+   Mapbox says how sure it is of each position. Today a delivery is checked against the
+   radius only when Mapbox places the building itself; a position estimated along the street
+   is refused ("the address could not be placed exactly") and staff fall back to the ZIP
+   rule or a manager's approval. Many US house numbers are only estimated along the street,
+   typically within a few houses. Accepting those would check more addresses automatically
+   and could misjudge a house right at the edge of the circle. Say if street-level positions
+   should count.
+3. **Limit the token to the shop (default: not limited; the owner's Mapbox account).** A
+   public Mapbox token can be read by anyone who can open the POS screen. In the Mapbox
+   account the token can be limited to the web addresses the POS is opened from; do this
+   once the shop's hub address is fixed. Note that a token limited to web addresses cannot be
+   used by the hub itself for suggestions: at that point create a second token, keep the
+   unlimited one as `MAPBOX_TOKEN` on the hub and put the limited one in
+   `MAPBOX_PUBLIC_TOKEN`.
+4. **A spending cap.** Mapbox has no hard cap for an account with a card; the hub's own limit
+   (60 suggestion requests a minute per terminal) keeps normal use far inside the free
+   amount. Check the Mapbox usage page after the first month.
+5. **Customer addresses now go to a company outside the shop** (street addresses only: never
+   a name, phone or order). Whether the shop's privacy notice should say so is part of Q-52.

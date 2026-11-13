@@ -10,6 +10,10 @@ Taking and changing orders, prices and totals, sending to the kitchen, printing,
 screens, the order board, dispatch and the driver app, delivery zones by postal code, the time
 clock, reports, and the hub's 5-minute local backups.
 
+**Address suggestions and the map stop** (they come from Mapbox over the internet). Type the
+address by hand and work from the lists on the delivery step and the dispatch board, which
+always show everything the map shows.
+
 **Recording payments keeps working.** Cards are charged on the shop's own Echelon terminals, not
 through the POS; the POS only records **Cash** or **Credit** (ADR-0014), and that needs no
 internet. The **Internet** light turns red and reads "Offline: ordering and the kitchen keep

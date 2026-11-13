@@ -1,5 +1,13 @@
 # Address lookup and local coordinates — M5-T03
 
+**Status, 2026-11-12 (wave 12, ADR-0016): the provider is Mapbox (Q-34 answered).** With
+`MAPBOX_TOKEN` in the hub's `.env`, suggestions come from Mapbox's temporary geocoding and are
+never stored; the saved-address lookup below uses Mapbox's permanent geocoding and only when
+`MAPBOX_STORED_LOOKUPS=on` (off by default, Q-68: it is billed). `GET /v1/map-config` gives a
+terminal the public map token and the shop's position. Where the sections below say "no
+provider is chosen", read them as the behaviour without a token. Setup and staff use:
+[the delivery map runbook](../runbooks/delivery-map-setup.md).
+
 Status, 2026-11-08: T03a is the provider-neutral hub/cache foundation. T03b,
 the real provider adapter and activation, waits for Q-34. No provider is configured,
 no external address request is made, and no account or payment method was created.
