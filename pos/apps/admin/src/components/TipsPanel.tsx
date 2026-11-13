@@ -23,7 +23,7 @@ export function TipsPanel({ businessDate }: { businessDate: string }) {
         <h3 id="close-tips">Tips by employee</h3>
         <button
           type="button"
-          className="btn btn-small"
+          className="btn btn-small btn-csv"
           disabled={tips.data === undefined || tips.isFetching}
           onClick={() => {
             if (tips.data !== undefined) saveCsv(tipsCsv(tips.data), tipsCsvName(tips.data));

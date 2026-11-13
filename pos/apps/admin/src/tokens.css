@@ -1,0 +1,164 @@
+/*
+ * The back office's one token layer (DESIGN.md). Every stylesheet in apps/admin uses these
+ * names; none writes a raw colour or a one-off size. Loaded first, from main.tsx, after the
+ * bundled typeface (Public Sans, served by the hub itself: no font from another site).
+ * Contrast figures are against white unless said.
+ */
+:root {
+  /* ---- Brand ---- */
+  --brand-maroon: #7b1d27; /* 10.3:1 */
+  --brand-maroon-hover: #651720;
+  --brand-maroon-press: #541019;
+  --gold: #d8be72; /* only on the dark side menu: 9.6:1 there; never text on a light ground */
+
+  /* ---- Surfaces ---- */
+  --bg: #f4f3f1;
+  --panel: #ffffff;
+  --sunken: #f8f7f5;
+  --hover: #faf8f7;
+  --pressed: #f1eeec;
+  --disabled-bg: #efedeb; /* --ink-3 on it 4.9:1 */
+  --scrollbar: #c9c1bd;
+
+  /* ---- Ink ---- */
+  --ink: #1c1819; /* 17.6:1 */
+  --ink-2: #5c5455; /* 7.4:1, secondary text */
+  --ink-3: #6f6667; /* 5.6:1, meta; 5.0:1 on --bg */
+  --muted: #5c5455; /* = --ink-2, written out: the delivery map reads it as a colour */
+  --on-accent: #ffffff;
+
+  /* ---- Lines ---- */
+  --line: #e4e0dd; /* panel borders, rules */
+  --line-soft: #eeebe8; /* row hairlines, chart grid */
+  --control-line: #9a908d; /* 3.1:1: an input's edge must be seen */
+  --control-line-hover: #6f6667;
+
+  /* ---- Action, selection, focus ---- */
+  --accent: var(--brand-maroon);
+  --accent-hover: var(--brand-maroon-hover);
+  --accent-press: var(--brand-maroon-press);
+  --accent-soft: #f7eced; /* chosen row or link; maroon text on it 8.9:1 */
+  --accent-ink: var(--on-accent);
+  /* Keyboard focus is blue on purpose: it is never mistaken for "chosen" (maroon), and the
+     delivery map draws its areas in this colour (AreaMap reads --focus). */
+  --focus: #1f5fbf;
+  --focus-ring: 2px solid var(--focus);
+  --focus-offset: 2px;
+
+  /* ---- Status (always beside words or an arrow) ---- */
+  --ok: #1d6b3a;
+  --ok-bg: #e8f3ec; /* ok on it 5.7:1 */
+  --ok-line: #bfdcc8;
+  --warn: #7a5200;
+  --warn-bg: #fbf1dc; /* 6.2:1 */
+  --warn-line: #ecd6a6;
+  --error: #a3192b;
+  --error-bg: #fbeced; /* 6.7:1 */
+  --error-line: #efc3c9;
+  --info-bg: var(--sunken);
+  --info-line: var(--line);
+
+  /* ---- Side menu (dark maroon, owner 2026-11-11) ---- */
+  --side: #2a1215;
+  --side-raised: #3a1b1f;
+  --side-hover: #35181c;
+  --side-ink: #e9dedb; /* 13.3:1 on --side */
+  --side-muted: #c2afab; /* 8.4:1 */
+  --side-line: #44262a;
+
+  /* ---- Charts: one palette for every report ---- */
+  --chart-now: var(--brand-maroon);
+  --chart-now-hover: var(--brand-maroon-press);
+  --chart-before: #cfc7c2;
+  --chart-track: #f1eeec;
+  --chart-grid: var(--line-soft);
+  --chart-good: var(--ok);
+  --chart-good-bg: var(--ok-bg);
+  --chart-bad: var(--error);
+  --chart-bad-bg: var(--error-bg);
+  --tip-bg: var(--ink);
+  --tip-ink: #ffffff;
+
+  /* ---- Type ---- */
+  --font-sans:
+    'Public Sans Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto,
+    sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --text-2xs: 0.6875rem; /* 11: heat-grid hours only */
+  --text-xs: 0.75rem; /* 12: chart labels */
+  --text-sm: 0.8125rem; /* 13: field labels, table heads, meta */
+  --text-md: 0.875rem; /* 14: small buttons, notes */
+  --text-table: 0.9375rem; /* 15: table cells */
+  --text-base: 1rem; /* 16: body */
+  --text-lg: 1.0625rem; /* 17: panel titles */
+  --text-xl: 1.25rem; /* 20 */
+  --text-2xl: 1.5rem; /* 24: page titles */
+  --text-figure: 1.625rem; /* 26: report figures */
+  --weight-body: 400;
+  --weight-label: 600;
+  --weight-title: 650;
+  --leading: 1.5;
+  --leading-tight: 1.2;
+
+  /* ---- Space (4 px base) ---- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+
+  /* ---- Shape ---- */
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-pill: 999px;
+  --radius: var(--r-md);
+
+  /* ---- Elevation: flat panels; only what floats has a shadow ---- */
+  --shadow-pop: 0 6px 16px rgb(28 24 25 / 0.16), 0 1px 3px rgb(28 24 25 / 0.1);
+  --shadow-knob: 0 1px 2px rgb(28 24 25 / 0.25);
+
+  /* ---- Targets ---- */
+  --target: 56px; /* touch: the shop's tablets (BLUEPRINT 13.1) */
+  --target-small: 44px;
+
+  /* ---- Drawn marks (masks painted in currentColor; data: is allowed by the hub's img-src) ---- */
+  --icon-download: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.5v7.25M4.75 6.5 8 9.75l3.25-3.25M2.75 11v1.75c0 .41.34.75.75.75h9c.41 0 .75-.34.75-.75V11'/%3E%3C/svg%3E");
+
+  /* ---- Motion ---- */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur: 160ms;
+
+  /* ---- Layout ---- */
+  --side-w: 232px;
+  --topbar-h: 60px;
+  --page-x: var(--s-8);
+  --page-max: 1240px;
+  --card-x: var(--s-5); /* a panel's inside padding; .table-scroll bleeds to it */
+  --card-y: var(--s-5);
+
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: var(--leading);
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  font-synthesis-weight: none;
+  color-scheme: light;
+}
+
+@media (max-width: 1100px) {
+  :root {
+    --page-x: var(--s-6);
+  }
+}
+@media (max-width: 860px) {
+  :root {
+    --page-x: var(--s-4);
+    --card-x: var(--s-4);
+  }
+}

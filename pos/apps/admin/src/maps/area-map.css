@@ -1,11 +1,12 @@
-/* The delivery area editor's map (ADR-0017). Colours are the back office's own tokens. */
+/* The delivery area editor's map (ADR-0017). Colours are the back office's tokens: the map
+   draws a delivery area in --focus and a no-delivery cut in --error (AreaMap reads them). */
 .area-map {
   position: relative;
   height: min(70vh, 560px);
   min-height: 360px;
-  margin: 8px 0;
+  margin: var(--s-3) 0;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--r-lg);
   overflow: hidden;
 }
 .area-map.is-adding,
@@ -13,17 +14,16 @@
   cursor: crosshair;
 }
 .area-map-off {
-  margin: 8px 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  margin: var(--s-3) 0;
 }
 .area-shop {
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: 2px var(--s-2);
+  border-radius: var(--r-pill);
   background: var(--ink);
-  color: #fff;
-  font-size: 0.85rem;
-  font-weight: 600;
+  color: var(--on-accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  box-shadow: var(--shadow-pop);
 }
 .area-corner,
 .area-middle {
@@ -41,27 +41,28 @@
   width: 36px;
   height: 36px;
   border: 3px solid var(--focus);
-  background: #fff;
+  background: var(--panel);
   color: var(--ink);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-pop);
 }
 .area-corner.is-selected {
   background: var(--focus);
-  color: #fff;
+  color: var(--on-accent);
   z-index: 2;
 }
 .area-middle {
   width: 28px;
   height: 28px;
-  border: 2px dashed var(--muted);
-  background: rgba(255, 255, 255, 0.9);
-  color: var(--muted);
-  font-size: 1rem;
+  border: 2px dashed var(--ink-2);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: var(--text-base);
   cursor: pointer;
 }
 .area-corner:focus-visible,
 .area-middle:focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -77,14 +78,14 @@
 .area-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 8px 0;
+  gap: var(--s-2);
+  margin: var(--s-3) 0;
 }
 .area-shape {
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  margin: 10px 0;
-  background: #fff;
+  border-radius: var(--r-md);
+  margin: var(--s-2) 0;
+  background: var(--panel);
 }
 /* The same colour the shape has on the map, as a small key beside its name. */
 .area-shape-head h4::before {
@@ -92,7 +93,7 @@
   display: inline-block;
   width: 14px;
   height: 14px;
-  margin-right: 8px;
+  margin-right: var(--s-2);
   border: 2px solid var(--focus);
   border-radius: 3px;
   background: color-mix(in srgb, var(--focus) 15%, transparent);
@@ -103,58 +104,61 @@
   background: color-mix(in srgb, var(--error) 30%, transparent);
 }
 .area-shape.is-off .area-shape-head h4::before {
-  border-color: var(--muted);
+  border-color: var(--ink-3);
   background: transparent;
 }
 .area-shape.is-selected {
-  box-shadow: 0 0 0 2px var(--focus);
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
 }
 .area-shape-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  padding: 8px 12px 8px 16px;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-3) var(--s-2) var(--s-4);
   min-height: var(--target);
 }
 .area-shape-head h4 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--text-base);
+  color: var(--ink);
 }
 .area-shape-sub {
   flex: 1;
-  color: var(--muted);
-  font-size: 0.9rem;
+  color: var(--ink-3);
+  font-size: var(--text-md);
 }
 .area-shape-body {
-  padding: 4px 16px 16px;
-  border-top: 1px solid var(--line);
+  padding: var(--s-1) var(--s-4) var(--s-4);
+  border-top: 1px solid var(--line-soft);
 }
 .area-corners {
   width: 100%;
   border-collapse: collapse;
-  margin: 8px 0;
+  margin: var(--s-2) 0;
 }
 .area-corners th {
   text-align: left;
-  font-weight: 600;
-  font-size: 0.9rem;
-  color: var(--muted);
-  padding: 4px 8px 4px 0;
+  font-weight: var(--weight-label);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  padding: var(--s-1) var(--s-2) var(--s-1) 0;
 }
 .area-corners td {
-  padding: 4px 8px 4px 0;
+  padding: var(--s-1) var(--s-2) var(--s-1) 0;
   vertical-align: top;
 }
 .area-corners tr.is-selected td {
-  background: var(--info-bg);
+  background: var(--accent-soft);
 }
 .area-corners .input {
   width: 100%;
   min-width: 9ch;
+  font-variant-numeric: tabular-nums;
 }
 .area-corner-problem {
   display: block;
   color: var(--error);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }

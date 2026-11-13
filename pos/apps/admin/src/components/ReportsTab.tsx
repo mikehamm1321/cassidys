@@ -5,6 +5,7 @@ import { OperationsSection } from './reports/OperationsSection';
 import { ServiceSection } from './reports/ServiceSection';
 import { DeliverySection } from './reports/DeliverySection';
 import { CustomerInsightsSection } from './reports/CustomerInsightsSection';
+import { tipEnd } from './reports/charts';
 import { useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { SalesReport, SalesReportSection } from '@cassidys/contracts';
@@ -107,28 +108,31 @@ export function ReportsTab({
             {p.label}
           </button>
         ))}
-        <label className="reports-date">
-          From
-          <input
-            type="date"
-            value={from}
-            max={to}
-            onChange={(e) => {
-              setFrom(e.target.value);
-            }}
-          />
-        </label>
-        <label className="reports-date">
-          To
-          <input
-            type="date"
-            value={to}
-            min={from}
-            onChange={(e) => {
-              setTo(e.target.value);
-            }}
-          />
-        </label>
+        {/* The two dates wrap together, never one on each row. */}
+        <div className="reports-dates">
+          <label className="reports-date">
+            From
+            <input
+              type="date"
+              value={from}
+              max={to}
+              onChange={(e) => {
+                setFrom(e.target.value);
+              }}
+            />
+          </label>
+          <label className="reports-date">
+            To
+            <input
+              type="date"
+              value={to}
+              min={from}
+              onChange={(e) => {
+                setTo(e.target.value);
+              }}
+            />
+          </label>
+        </div>
       </div>
 
       {!valid && (
@@ -234,7 +238,7 @@ function ReportBody({ r }: { r: SalesReport }) {
         </table>
       </Section>
 
-      <Section title="Sales by hour" section="hourly" r={r}>
+      <Section title="Sales by hour" section="hourly" r={r} scroll={false}>
         <HourlyChart r={r} />
       </Section>
 
@@ -504,11 +508,14 @@ function Section({
   title,
   section,
   r,
+  scroll = true,
   children,
 }: {
   title: string;
   section: SalesReportSection;
   r: SalesReport;
+  /** Wrap the content in the table's scroll box (a chart brings its own). */
+  scroll?: boolean;
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
@@ -520,7 +527,7 @@ function Section({
         <h3 id={id}>{title}</h3>
         <button
           type="button"
-          className="btn btn-small"
+          className="btn btn-small btn-csv"
           disabled={busy}
           aria-label={`Download ${title} as CSV`}
           onClick={() => {
@@ -546,7 +553,7 @@ function Section({
           Could not download: {error}
         </div>
       )}
-      <div className="table-scroll">{children}</div>
+      {scroll ? <div className="table-scroll">{children}</div> : children}
     </section>
   );
 }
@@ -565,10 +572,10 @@ function HourlyChart({ r }: { r: SalesReport }) {
   return (
     <>
       <div className="reports-bars" aria-hidden="true">
-        {hours.map((h) => (
+        {hours.map((h, i) => (
           <div
             key={h.hour}
-            className="reports-bar"
+            className={`reports-bar${tipEnd(i, hours.length) ? ' rc-tip-end' : ''}`}
             data-tip={`${hourLabel(h.hour)} · ${String(h.orders)} ${h.orders === 1 ? 'order' : 'orders'} · ${dollars(h.netCents)}`}
           >
             <span
@@ -579,28 +586,30 @@ function HourlyChart({ r }: { r: SalesReport }) {
           </div>
         ))}
       </div>
-      <table className="grid-table reports-table">
-        <thead>
-          <tr>
-            <th scope="col">Hour</th>
-            <th scope="col" className="num">
-              Orders
-            </th>
-            <th scope="col" className="num">
-              Net
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {hours.map((h) => (
-            <tr key={h.hour}>
-              <td>{hourLabel(h.hour)}</td>
-              <td className="num">{h.orders}</td>
-              <td className="num">{dollars(h.netCents)}</td>
+      <div className="table-scroll">
+        <table className="grid-table reports-table">
+          <thead>
+            <tr>
+              <th scope="col">Hour</th>
+              <th scope="col" className="num">
+                Orders
+              </th>
+              <th scope="col" className="num">
+                Net
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {hours.map((h) => (
+              <tr key={h.hour}>
+                <td>{hourLabel(h.hour)}</td>
+                <td className="num">{h.orders}</td>
+                <td className="num">{dollars(h.netCents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

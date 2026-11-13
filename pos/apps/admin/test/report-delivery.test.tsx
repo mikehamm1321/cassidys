@@ -174,6 +174,26 @@ describe('delivery report section (w53)', () => {
     expect(drivers.textContent).not.toMatch(/\$\d.*tip/i);
   });
 
+  it('gives an empty table one plain line, never a header alone (w54)', async () => {
+    hub
+      .on('GET', '/v1/reports/delivery', {
+        status: 200,
+        body: report({ drivers: [], zones: [], hours: [] }),
+      })
+      .install();
+    show();
+    const drivers = await screen.findByRole('region', { name: 'Deliveries by driver' });
+    const rows = texts(within(drivers).getAllByRole('row'));
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toEqual(["No deliveries went out on a driver's trip."]);
+    expect(within(drivers).getByRole('cell').className).toBe('table-empty');
+    expect(within(drivers).getByRole('cell').getAttribute('colspan')).toBe('7');
+    const zones = screen.getByRole('region', { name: 'Deliveries by zone' });
+    expect(texts(within(zones).getAllByRole('row'))[1]).toEqual(['No zones to show.']);
+    const hours = screen.getByRole('region', { name: 'Deliveries by hour' });
+    expect(texts(within(hours).getAllByRole('row'))[1]).toEqual(['No deliveries by hour.']);
+  });
+
   it('says when the shop has no position, and when there were no deliveries', async () => {
     hub
       .on('GET', '/v1/reports/delivery', {

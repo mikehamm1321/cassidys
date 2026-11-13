@@ -1,5 +1,7 @@
-/* The Reports chart kit (charts.tsx): one maroon for the chosen dates, a neutral grey for
-   the dates before, thin marks rounded at the data end, faint lines, figures on hover. */
+/* The Reports chart kit (charts.tsx): the shop's maroon for the chosen dates, a warm grey for
+   the dates before, thin marks rounded at the data end, faint lines, figures on hover. All
+   colours are tokens (tokens.css), so every report shares one palette. A hover tip opens
+   toward the chart's middle (`rc-tip-end` on the right half), so it never widens the page. */
 .rc-sr {
   position: absolute;
   width: 1px;
@@ -9,53 +11,58 @@
   white-space: nowrap;
 }
 .rc-note {
-  margin: -6px 0 14px;
+  margin: calc(-1 * var(--s-1)) 0 var(--s-4);
   max-width: 75ch;
+  font-size: var(--text-md);
 }
 
-/* ---- Comparison chips ---- */
+/* ---- Comparison chips: arrow, figure and (for screen readers) the word ---- */
 .rc-delta {
   display: inline-flex;
   align-items: baseline;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.8125rem;
-  font-weight: 650;
+  gap: var(--s-1);
+  padding: 2px var(--s-2);
+  border-radius: var(--r-pill);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .rc-delta-good {
-  background: #e3f1e5;
-  color: #1d6b2a;
+  background: var(--chart-good-bg);
+  color: var(--chart-good);
 }
 .rc-delta-bad {
-  background: #fbe6e8;
-  color: #a01525;
+  background: var(--chart-bad-bg);
+  color: var(--chart-bad);
 }
 .rc-delta-flat {
-  background: #eeebe8;
-  color: #625a58;
+  background: var(--pressed);
+  color: var(--ink-2);
 }
-.rc-stat-foot {
-  margin-top: 8px !important;
-  font-size: 0.8125rem !important;
-  font-weight: 400 !important;
-  letter-spacing: 0 !important;
-  color: #625a58;
+.reports-figure dd.rc-stat-foot {
+  margin-top: var(--s-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-body);
+  line-height: 1.6;
+  letter-spacing: 0;
+  color: var(--ink-3);
+  overflow-wrap: normal;
 }
-.reports-figure-strong .rc-stat-foot {
-  color: #f1d9dc;
+.reports-figure dd.rc-stat-foot .muted {
+  color: var(--ink-3);
 }
 
 /* ---- Columns ---- */
 .rc-legend {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin: 0 0 8px;
-  font-size: 0.8125rem;
-  color: #625a58;
+  margin: 0 0 var(--s-2);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
 }
 .rc-key {
   display: inline-block;
@@ -68,19 +75,19 @@
   margin-left: 0;
 }
 .rc-key-now {
-  background: #7b1d27;
+  background: var(--chart-now);
 }
 .rc-key-before {
-  background: #cfc7c2;
+  background: var(--chart-before);
 }
 .rc-columns {
   display: flex;
   align-items: stretch;
   gap: 2px;
-  margin: 4px 0 6px;
-  padding: 8px 4px 26px;
-  border-bottom: 1px solid #e0dbd7;
-  background-image: linear-gradient(to bottom, #efebe8 1px, transparent 1px);
+  margin: var(--s-1) 0 6px;
+  padding: var(--s-2) var(--s-1) 26px;
+  border-bottom: 1px solid var(--line);
+  background-image: linear-gradient(to bottom, var(--chart-grid) 1px, transparent 1px);
   background-size: 100% 25%;
   background-origin: content-box;
   background-clip: content-box;
@@ -101,44 +108,49 @@
   display: block;
   flex: 0 1 46%;
   min-height: 1px;
-  border-radius: 4px 4px 0 0;
+  border-radius: 3px 3px 0 0;
 }
 .rc-column-now {
-  background: #7b1d27;
+  background: var(--chart-now);
 }
 .rc-column-before {
-  background: #cfc7c2;
+  background: var(--chart-before);
 }
 .rc-column:hover .rc-column-now {
-  background: #561219;
+  background: var(--chart-now-hover);
 }
 .rc-column-label {
   position: absolute;
   bottom: -22px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 0.75rem;
-  color: #625a58;
+  font-size: var(--text-xs);
+  color: var(--ink-3);
   white-space: nowrap;
 }
 .rc-column::after,
 .rc-heat td[data-tip]::after {
   content: attr(data-tip);
   position: absolute;
-  left: 50%;
+  left: 0;
   bottom: calc(100% + 6px);
-  transform: translateX(-50%);
   padding: 6px 10px;
-  border-radius: 6px;
-  background: #1f1a1a;
-  color: #ffffff;
-  font-size: 0.8125rem;
-  font-weight: 400;
+  border-radius: var(--r-sm);
+  background: var(--tip-bg);
+  color: var(--tip-ink);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-body);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
   z-index: 3;
+}
+.rc-column.rc-tip-end::after,
+.rc-heat td.rc-tip-end[data-tip]::after {
+  left: auto;
+  right: 0;
 }
 .rc-column:hover::after,
 .rc-heat td[data-tip]:hover::after {
@@ -151,15 +163,16 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 2px;
 }
 .rc-rank-row {
   display: grid;
-  grid-template-columns: minmax(120px, 220px) minmax(60px, 1fr) minmax(90px, auto);
+  grid-template-columns: minmax(96px, 200px) minmax(48px, 1fr) minmax(88px, auto);
   align-items: center;
-  gap: 12px;
-  padding: 7px 4px;
-  border-bottom: 1px solid #efebe8;
+  gap: var(--s-3);
+  min-height: 40px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: var(--text-table);
 }
 .rc-rank-row:last-child {
   border-bottom: 0;
@@ -172,61 +185,75 @@
 }
 .rc-rank-track {
   display: block;
-  height: 14px;
-  border-radius: 4px;
-  background: #f4f1ee;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--chart-track);
 }
 .rc-rank-bar {
   display: block;
   height: 100%;
   min-width: 2px;
-  border-radius: 0 4px 4px 0;
-  background: #7b1d27;
+  border-radius: 0 3px 3px 0;
+  background: var(--chart-now);
 }
 .rc-rank-text {
   text-align: right;
-  font-weight: 650;
+  font-weight: var(--weight-label);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .rc-rank-text small {
-  font-weight: 400;
-  font-size: 0.8125rem;
-  color: #625a58;
+  font-weight: var(--weight-body);
+  font-size: var(--text-sm);
+  color: var(--ink-3);
 }
 
-/* ---- Busy times ---- */
+/* ---- Busy times: fits its panel; the hours wrap under each other when columns are narrow ---- */
+.rc-heat-wrap {
+  max-width: 100%;
+}
 .rc-heat {
   border-collapse: separate;
   border-spacing: 2px;
   width: 100%;
   table-layout: fixed;
 }
+.rc-heat thead td:first-child {
+  width: 40px;
+}
 .rc-heat th {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #625a58;
-  white-space: nowrap;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-label);
+  line-height: 1.1;
+  color: var(--ink-3);
+}
+.rc-heat thead th {
+  padding: 0 0 var(--s-1);
+  text-align: center;
+  vertical-align: bottom;
+  overflow-wrap: anywhere;
 }
 .rc-heat tbody th {
-  width: 44px;
+  font-size: var(--text-xs);
   text-align: left;
+  white-space: nowrap;
 }
 .rc-heat td {
   position: relative;
   height: 28px;
-  border-radius: 4px;
-  background: #f4f1ee;
+  border-radius: 3px;
+  background: var(--chart-track);
 }
 .rc-heat thead td {
   background: transparent;
 }
 
-/* Two panels side by side where there is room. */
+/* Two panels side by side where there is room: 500 px each, so a five-column table (sales by
+   channel) fits without scrolling; at 1280 wide they stack, from about 1350 they pair. */
 .rc-pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(500px, 100%), 1fr));
+  gap: var(--s-4);
 }
 .rc-pair > .reports-section {
   min-width: 0;
@@ -236,8 +263,9 @@
 .rc-compared {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 18px;
-  margin: 0 0 14px;
+  gap: var(--s-1) var(--s-5);
+  margin: 0 0 var(--s-4);
   padding: 0;
   list-style: none;
+  font-size: var(--text-md);
 }

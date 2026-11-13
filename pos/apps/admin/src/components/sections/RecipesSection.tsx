@@ -310,7 +310,7 @@ export function RecipesSection(props: RecipesSectionProps) {
             <p className="help">No amounts yet for {recipeName}. Add an ingredient below.</p>
           ) : (
             <div className="table-scroll">
-              <table className="grid-table">
+              <table className="grid-table recipes-table">
                 <thead>
                   <tr>
                     <th scope="col">Ingredient</th>
@@ -331,10 +331,9 @@ export function RecipesSection(props: RecipesSectionProps) {
                         {sizes.map((s) => (
                           <td key={s.sizeKey}>
                             <input
-                              className="input"
+                              className="input recipes-amount"
                               type="text"
                               inputMode="decimal"
-                              style={{ maxWidth: 110 }}
                               aria-label={`${name}, ${s.label}, ounces`}
                               value={row.cells[s.sizeKey] ?? ''}
                               onChange={(e) => {
@@ -344,10 +343,10 @@ export function RecipesSection(props: RecipesSectionProps) {
                           </td>
                         ))}
                         <td>
-                          <div style={{ display: 'flex', gap: 8 }}>
+                          <div className="recipes-order">
                             <button
                               type="button"
-                              className="btn"
+                              className="btn btn-icon"
                               aria-label={`Move ${name} up`}
                               disabled={index === 0}
                               onClick={() => {
@@ -358,7 +357,7 @@ export function RecipesSection(props: RecipesSectionProps) {
                             </button>
                             <button
                               type="button"
-                              className="btn"
+                              className="btn btn-icon"
                               aria-label={`Move ${name} down`}
                               disabled={index === work.length - 1}
                               onClick={() => {
@@ -369,7 +368,7 @@ export function RecipesSection(props: RecipesSectionProps) {
                             </button>
                             <button
                               type="button"
-                              className="btn btn-danger"
+                              className="btn btn-danger btn-small"
                               aria-label={`Remove ${name}`}
                               onClick={() => {
                                 change(work.filter((_, i) => i !== index));
@@ -487,7 +486,7 @@ export function RecipesSection(props: RecipesSectionProps) {
             </p>
           )}
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <div className="recipes-actions">
             {dirty && (
               <span className="unsaved" role="status">
                 ● Unsaved changes to {recipeName}

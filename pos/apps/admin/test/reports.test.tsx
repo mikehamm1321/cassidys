@@ -131,6 +131,18 @@ describe('sales reports (M9-T07b)', () => {
     const hours = within(page).getByRole('region', { name: 'Sales by hour' });
     const tips = [...hours.querySelectorAll('[data-tip]')].map((e) => e.getAttribute('data-tip'));
     expect(tips).toEqual(['6 PM · 2 orders · $79.06', '7 PM · 1 order · $34.29']);
+    // w54: the chart is not in the table's scroll box (its tips would be cut off), and the
+    // right-hand hour's tip opens leftward so it never widens the page.
+    const bars = hours.querySelector('.reports-bars');
+    expect(bars?.closest('.table-scroll')).toBeNull();
+    expect(hours.querySelector('table')?.closest('.table-scroll')).not.toBeNull();
+    expect(
+      [...hours.querySelectorAll('.reports-bar')].map((b) => b.classList.contains('rc-tip-end')),
+    ).toEqual([false, true]);
+    // Each CSV download is the quiet button, named for its table.
+    expect(
+      within(hours).getByRole('button', { name: 'Download Sales by hour as CSV' }).className,
+    ).toContain('btn-csv');
   });
 
   it("opens on today's business date with the totals and every section", async () => {

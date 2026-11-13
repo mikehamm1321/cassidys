@@ -1,68 +1,71 @@
-/* Wave 10 trend report: only the two small pieces the chart kit does not have. */
+/* Wave 10 trend report and wave 16 business summary: only the pieces the chart kit does not
+   have. Tokens from tokens.css. */
 .trend-sub {
-  margin: 1rem 0 0.5rem;
-  font-size: 0.95rem;
+  margin: var(--s-5) 0 var(--s-2);
+  font-size: var(--text-table);
 }
 
 .trend-details {
-  margin-top: 0.75rem;
+  margin-top: var(--s-3);
 }
 
-/* Wave 16 business summary: its panels stack with the page's own spacing. */
+/* Wave 16 business summary: a group of panels under one group title. */
 .summary {
   display: grid;
-  gap: 18px;
+  gap: var(--s-4);
 }
-
-.summary > .reports-section-head,
-.summary > .rc-note,
-.summary > .summary-compare {
+.summary > .reports-section-head {
   margin: 0;
 }
+.summary > .reports-section-head h3 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-title);
+  letter-spacing: -0.01em;
+}
+.summary > .rc-note,
+.summary > .summary-compare {
+  margin: calc(-1 * var(--s-2)) 0 0;
+}
 
+/* The size split may wrap, so the pizzas table fits its panel at 1280. */
 .summary-sizes {
-  color: var(--muted);
-  white-space: nowrap;
+  min-width: 11rem;
+  color: var(--ink-2);
 }
 
 /* A column header that ranks the table: looks like the header, still a real button. */
 .summary-sort {
-  min-height: 44px;
-  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-small);
+  margin: -10px 0;
+  padding: 0 var(--s-1);
   border: 0;
+  border-radius: var(--r-sm);
   background: transparent;
   font: inherit;
   font-weight: inherit;
   color: inherit;
   cursor: pointer;
 }
-
+.summary-sort:hover {
+  color: var(--ink);
+}
 .summary-sort::after {
   content: '';
   display: inline-block;
   width: 0.8em;
-  margin-left: 4px;
+  margin-left: var(--s-1);
 }
-
+.summary-sort-on {
+  color: var(--accent);
+}
 .summary-sort-on::after {
-  content: '▾';
-}
-
-.summary-sort:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.trend-details > summary {
-  cursor: pointer;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  font-weight: 600;
+  content: '▾' / '';
 }
 
 /* w53: the rounding note under a table with a share column. */
 .summary-share-note {
-  margin: 6px 0 0;
-  font-size: 0.85em;
+  margin: var(--s-2) 0 0;
+  font-size: var(--text-sm);
 }

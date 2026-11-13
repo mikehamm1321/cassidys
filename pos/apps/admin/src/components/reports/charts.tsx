@@ -127,7 +127,11 @@ export function ColumnChart({
       )}
       <div className="rc-columns" style={{ height: `${String(height)}px` }}>
         {points.map((p, i) => (
-          <div key={`${p.label}-${String(i)}`} className="rc-column" data-tip={p.tip}>
+          <div
+            key={`${p.label}-${String(i)}`}
+            className={`rc-column${tipEnd(i, points.length) ? ' rc-tip-end' : ''}`}
+            data-tip={p.tip}
+          >
             {p.before !== undefined && (
               <span
                 className="rc-column-before"
@@ -197,7 +201,7 @@ export function HeatGrid({
 }) {
   const max = Math.max(1, ...rows.flatMap((r) => r.cells.map((c) => c.value)));
   return (
-    <div className="table-scroll">
+    <div className="rc-heat-wrap">
       <table className="rc-heat">
         <caption className="rc-sr">{caption}</caption>
         <thead>
@@ -216,15 +220,20 @@ export function HeatGrid({
               <th scope="row">{r.label}</th>
               {r.cells.map((c, i) => {
                 const share = c.value / max;
+                const classes = [
+                  share > 0.55 ? 'rc-heat-strong' : '',
+                  tipEnd(i, r.cells.length) ? 'rc-tip-end' : '',
+                ].filter(Boolean);
                 return (
                   <td
                     key={columns[i] ?? String(i)}
-                    className={share > 0.55 ? 'rc-heat-strong' : undefined}
+                    className={classes.length === 0 ? undefined : classes.join(' ')}
                     style={{
+                      // The chart colour from faint to full (tokens.css), by share of the busiest.
                       background:
                         c.value === 0
                           ? undefined
-                          : `rgba(123, 29, 39, ${String(0.08 + share * 0.92)})`,
+                          : `color-mix(in srgb, var(--chart-now) ${String(Math.round((0.08 + share * 0.92) * 100))}%, var(--chart-track))`,
                     }}
                     data-tip={c.tip}
                   >
@@ -238,6 +247,14 @@ export function HeatGrid({
       </table>
     </div>
   );
+}
+
+/**
+ * A mark in the right half of a chart opens its hover tip leftward (`rc-tip-end`), one in the
+ * left half rightward, so a tip never reaches past the chart and widens the page.
+ */
+export function tipEnd(index: number, count: number): boolean {
+  return index >= count / 2;
 }
 
 /** Minutes as "12 min" or "1 h 05"; a missing figure as a dash. */

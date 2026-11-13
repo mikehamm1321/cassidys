@@ -519,7 +519,7 @@ function Table({
       actions={
         <button
           type="button"
-          className="btn btn-small"
+          className="btn btn-small btn-csv"
           disabled={busy}
           aria-label={`Download ${title} as CSV`}
           onClick={() => {

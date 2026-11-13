@@ -2,6 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from './components/App';
+// The typeface is bundled (OFL, Public Sans): the hub serves it, no font from another site.
+import '@fontsource-variable/public-sans/wght.css';
+import './tokens.css';
 import './styles.css';
 import './dashboard.css';
 

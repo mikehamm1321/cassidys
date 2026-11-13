@@ -112,9 +112,7 @@ function DeliveryView({ r }: { r: DeliveryReport }) {
           >
             {r.late.length === 0 ? (
               <tbody>
-                <tr>
-                  <td colSpan={4}>None late.</td>
-                </tr>
+                <EmptyRow columns={4} text="None late." />
               </tbody>
             ) : (
               <>
@@ -160,6 +158,9 @@ function DeliveryView({ r }: { r: DeliveryReport }) {
               </tr>
             </thead>
             <tbody>
+              {r.drivers.length === 0 && (
+                <EmptyRow columns={7} text="No deliveries went out on a driver's trip." />
+              )}
               {r.drivers.map((d) => (
                 <tr key={d.employeeId}>
                   <td>{d.name}</td>
@@ -181,6 +182,7 @@ function DeliveryView({ r }: { r: DeliveryReport }) {
           >
             <GroupHead first="Zone" extra="Fees" />
             <tbody>
+              {r.zones.length === 0 && <EmptyRow columns={6} text="No zones to show." />}
               {r.zones.map((z) => (
                 <GroupRow
                   key={z.zoneId ?? 'none'}
@@ -207,6 +209,7 @@ function DeliveryView({ r }: { r: DeliveryReport }) {
           >
             <GroupHead first="Distance" />
             <tbody>
+              {r.distances.rows.length === 0 && <EmptyRow columns={5} text="No distances." />}
               {r.distances.rows.map((d) => (
                 <GroupRow key={d.band} label={BAND[d.band] ?? d.band} g={d} />
               ))}
@@ -220,6 +223,7 @@ function DeliveryView({ r }: { r: DeliveryReport }) {
           >
             <GroupHead first="Hour" />
             <tbody>
+              {r.hours.length === 0 && <EmptyRow columns={5} text="No deliveries by hour." />}
               {r.hours.map((h) => (
                 <GroupRow key={h.hour} label={hourText(h.hour)} g={h} />
               ))}
@@ -236,6 +240,17 @@ function Num({ children }: { children: ReactNode }) {
     <th scope="col" className="num">
       {children}
     </th>
+  );
+}
+
+/** An empty table says so in one plain line, never a header alone. */
+function EmptyRow({ columns, text }: { columns: number; text: string }) {
+  return (
+    <tr>
+      <td colSpan={columns} className="table-empty">
+        {text}
+      </td>
+    </tr>
   );
 }
 

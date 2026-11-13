@@ -1,45 +1,14 @@
 /*
- * The back office as a reporting dashboard (owner, 2026-11-11): a dark side menu grouped by
- * area, a slim top bar, the numbers first. One calm neutral page, white panels, the shop's
- * maroon only for what is chosen and the one main button, numbers in tabular figures.
- * Loaded after styles.css: it re-tunes the tokens and the shared pieces (panels, tables,
- * buttons, fields) so every view changes together; each view's own layout stays in styles.css.
+ * The back office as a reporting dashboard (owner, 2026-11-11): a dark maroon side menu
+ * grouped by area, a slim top bar, the numbers first. Restyled in wave 16 (w54, DESIGN.md):
+ * one calm warm-grey page of flat white panels, maroon only for what is chosen and the one
+ * main button, figures in tabular numerals. Every value comes from tokens.css.
  */
-:root {
-  --bg: #f2f1ef;
-  --panel: #ffffff;
-  --ink: #1f1a1a;
-  --muted: #625a58;
-  --line: #e0dbd7;
-  --line-soft: #efebe8;
-  --accent: #7b1d27;
-  --accent-soft: #f6e8e9;
-  --accent-ink: #ffffff;
-  --side: #2b1114;
-  --side-ink: #eadfdc;
-  --side-muted: #b8a39f;
-  --side-line: #44262a;
-  --gold: #d8be72;
-  --radius: 10px;
-  --shadow: 0 1px 2px rgba(31, 26, 26, 0.06), 0 2px 8px rgba(31, 26, 26, 0.04);
-  font-family:
-    'Segoe UI Variable Text',
-    'Segoe UI',
-    system-ui,
-    -apple-system,
-    Roboto,
-    sans-serif;
-  font-size: 16px;
-}
-::selection {
-  background: var(--gold);
-  color: var(--ink);
-}
 
 /* ---- The shell: side menu, top bar, page ---- */
 .app.shell {
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr);
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
   min-height: 100vh;
 }
 .shell-body {
@@ -59,32 +28,34 @@
 .side-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 18px 18px 16px;
+  gap: var(--s-3);
+  min-height: var(--topbar-h);
+  padding: var(--s-3) var(--s-4);
   border-bottom: 1px solid var(--side-line);
 }
 .side-mark {
   flex: none;
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-md);
   background: var(--accent);
   box-shadow: inset 0 -3px 0 var(--gold);
-  color: #ffffff;
+  color: var(--on-accent);
   font-weight: 700;
-  font-size: 1.25rem;
+  font-size: var(--text-lg);
 }
 .side-brand h1 {
-  font-size: 1rem;
+  font-size: var(--text-table);
+  font-weight: var(--weight-label);
   line-height: 1.25;
-  color: #ffffff;
+  color: var(--on-accent);
 }
 .side-brand h1 span {
   display: block;
-  font-size: 0.8125rem;
-  font-weight: 400;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-body);
   color: var(--side-muted);
 }
 .tabs.side-nav {
@@ -92,64 +63,71 @@
   min-height: 0;
   overflow-y: auto;
   display: block;
-  padding: 8px 10px 16px;
-  background: transparent;
-  border-bottom: 0;
+  padding: var(--s-2) 10px var(--s-4);
   scrollbar-width: thin;
   scrollbar-color: var(--side-line) transparent;
 }
 .side-group-title {
-  margin: 14px 8px 4px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  margin: var(--s-4) 10px var(--s-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-label);
+  letter-spacing: 0.02em;
   color: var(--side-muted);
+}
+.side-group:first-child .side-group-title {
+  margin-top: var(--s-2);
 }
 .side-nav .tab {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--s-3);
   width: 100%;
-  min-height: 46px;
+  min-height: var(--target-small);
+  margin: 1px 0;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: transparent;
   color: var(--side-ink);
-  font-size: 0.9688rem;
+  font-size: var(--text-table);
   text-align: left;
-  margin: 0;
+  transition: background-color var(--dur) var(--ease-out);
 }
 .side-nav .tab:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--side-hover);
+  color: var(--on-accent);
 }
+/* The chosen view: maroon on the dark menu, white text, its mark in gold. */
 .side-nav .tab-active,
 .side-nav .tab-active:hover {
   background: var(--accent);
-  color: #ffffff;
-  font-weight: 600;
-  box-shadow: inset 3px 0 0 var(--gold);
+  color: var(--on-accent);
+  font-weight: var(--weight-label);
 }
 .side-nav .tab:focus-visible,
 .side-signout:focus-visible {
-  outline: 3px solid var(--gold);
+  outline: 2px solid var(--gold);
   outline-offset: -2px;
 }
 .nav-icon {
   flex: none;
-  width: 20px;
-  height: 20px;
-  opacity: 0.85;
+  width: 18px;
+  height: 18px;
+  color: var(--side-muted);
 }
-.tab-active .nav-icon {
-  opacity: 1;
+.side-nav .tab:hover .nav-icon {
+  color: var(--side-ink);
+}
+.tab-active .nav-icon,
+.side-nav .tab-active:hover .nav-icon {
+  color: var(--gold);
 }
 .side-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
   border-top: 1px solid var(--side-line);
 }
 .side-foot .who {
@@ -158,315 +136,374 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.9063rem;
-  color: #ffffff;
+  font-size: var(--text-md);
+  color: var(--on-accent);
 }
-.side-signout.btn {
+.side-signout.btn,
+.side-signout.btn:hover:not(:disabled) {
   background: transparent;
   border-color: var(--side-line);
   color: var(--side-ink);
 }
-.side-signout.btn:hover {
-  background: rgba(255, 255, 255, 0.07);
+.side-signout.btn:hover:not(:disabled) {
+  background: var(--side-hover);
+  border-color: var(--side-muted);
 }
 
 .shell .topbar {
-  min-height: 60px;
-  padding: 8px 28px;
-  box-shadow: 0 1px 0 var(--line);
-  border-bottom: 0;
+  min-height: var(--topbar-h);
 }
 .shell .topbar-title {
   min-width: 0;
 }
-.shell .banner {
-  padding: 12px 28px;
+.shell .topbar .btn {
+  min-height: var(--target-small);
+}
+/* Notices for the whole app sit full width under the top bar. */
+.shell-body > .banner {
+  margin: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  padding: var(--s-3) var(--page-x);
 }
 .shell .main {
-  padding: 24px 28px 72px;
+  /* A safety net: nothing may widen the page; wide tables scroll inside their panel. */
+  overflow-x: clip;
 }
 .shell .main > * {
-  max-width: 1280px;
+  max-width: var(--page-max);
 }
 
-/* ---- Headings: each view names itself once, plainly ---- */
-.main h2 {
-  font-size: 1.5rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  margin: 0 0 4px;
+/* Where you are, in the top bar: the area in grey, the view in ink. */
+.crumbs {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: var(--text-table);
+  color: var(--ink-3);
 }
-.main h3 {
-  font-size: 1.0625rem;
-  font-weight: 650;
+.crumbs strong {
+  color: var(--ink);
+  font-weight: var(--weight-label);
 }
-.help,
-.muted {
-  line-height: 1.5;
+
+/* ---- A view's page: title and one line under it, then its tools ---- */
+.reports {
+  display: grid;
+  gap: var(--s-4);
+}
+.reports-head {
+  padding-bottom: var(--s-1);
+}
+.reports-head h2 {
+  margin: 0 0 var(--s-1);
+}
+.reports-head p {
+  margin: 0;
+  max-width: 75ch;
+}
+
+/* The date range: quick ranges as one segmented control, then the two dates. Inside a
+   panel (closing the day, corrections) the same class is only a row of buttons. */
+.reports-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2);
+}
+.reports > .reports-range {
+  gap: var(--s-3);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+}
+.reports > .reports-range > .btn:not(.btn-primary) {
+  min-height: var(--target-small);
+  padding: 0 var(--s-4);
+  background: var(--sunken);
+  border-color: transparent;
+  color: var(--ink-2);
+}
+.reports > .reports-range > .btn:not(.btn-primary):hover:not(:disabled) {
+  background: var(--pressed);
+  color: var(--ink);
+}
+.reports > .reports-range > .btn.btn-selected,
+.reports > .reports-range > .btn.btn-selected:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.reports > .reports-range > .reports-date:first-of-type,
+.reports > .reports-range > .reports-dates {
+  margin-left: auto;
+}
+.reports-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+.reports-date {
+  display: grid;
+  gap: var(--s-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  color: var(--ink-2);
+}
+.reports-date input {
+  min-height: var(--target-small);
+  font-variant-numeric: tabular-nums;
+}
+.daily-close .reports-date input {
+  min-height: var(--target);
+}
+.btn-selected {
+  font-weight: var(--weight-label);
+}
+
+/* ---- Jump to a report: quiet links under the top bar while the long view scrolls ---- */
+.reports-jump {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 4;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  margin: 0;
+  padding: var(--s-1) 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+.reports-jump a {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-small);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.reports-jump a:hover {
+  background: var(--panel);
+  color: var(--accent);
+}
+.reports-jump a:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
 }
 
 /* ---- Panels ---- */
-.section,
-.reports-section,
-.reports-figure,
-.row-card,
-.signin-card {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-  box-shadow: var(--shadow);
-}
 .reports-section {
-  padding: 18px 20px 20px;
+  min-width: 0;
+  padding: var(--card-y) var(--card-x);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
 }
+.reports-section:focus {
+  outline: none;
+}
+.reports-section > h3:first-child {
+  margin-top: 0;
+}
+/* A panel's head: the title, then its actions at the right (CSV always last). */
 .reports-section-head {
-  margin-bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  margin-bottom: var(--s-3);
+}
+.reports-section-head h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  scroll-margin-top: calc(var(--topbar-h) + 72px);
+}
+.reports-section-head > .banner {
+  flex-basis: 100%;
+  margin: var(--s-1) 0 0;
+}
+/* A long report table keeps its head in view while it scrolls in its panel. */
+.reports-section .table-scroll {
+  max-height: min(70vh, 640px);
+  overflow: auto;
+}
+/* Zero specificity: a note's own class (rc-note, summary-share-note, rc-compared) wins. */
+:where(.reports-section > .muted) {
+  margin: var(--s-3) 0 0;
+}
+:where(.reports-section > p.muted:first-child, .reports-section > h3 + p.muted) {
+  margin-top: 0;
 }
 .reports-empty {
-  border-radius: 12px;
-  padding: 40px 24px;
-}
-
-/* ---- The headline figures: label over a large figure; the one that matters (net sales)
-   carries the shop's colour. ---- */
-.reports {
-  max-width: 1280px;
-  gap: 18px;
-}
-.reports-totals {
-  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
-  gap: 14px;
-}
-.reports-figure {
-  padding: 16px 18px 18px;
-}
-.reports-figure dt {
-  font-size: 0.8438rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-.reports-figure dd {
-  margin-top: 8px;
-  font-size: 1.875rem;
-  font-weight: 650;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-}
-.reports-figure-strong {
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow:
-    inset 0 -4px 0 var(--gold),
-    var(--shadow);
-}
-.reports-figure-strong dt {
-  color: #f1d9dc;
-}
-.reports-figure-strong dd {
-  color: #ffffff;
-}
-
-/* ---- The date range: quick ranges as one segmented control, then the two dates ---- */
-.reports-range {
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  margin: 0;
+  padding: var(--s-8) var(--s-6);
+  text-align: center;
+  color: var(--ink-2);
   background: var(--panel);
-  box-shadow: var(--shadow);
+  border: 1px dashed var(--control-line);
+  border-radius: var(--r-lg);
 }
-.reports-range > .btn {
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 8px;
-  background: var(--bg);
-  border-color: transparent;
-  font-weight: 600;
-}
-.reports-range > .btn:hover {
+.reports-section .reports-empty {
+  background: var(--sunken);
   border-color: var(--line);
 }
-.reports-range > .btn.btn-selected {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
+
+/* ---- The figures: a small label, a large tabular figure, its change under it ---- */
+.reports-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+  gap: var(--s-3);
+  margin: 0;
 }
-.reports-date:first-of-type {
-  margin-left: auto;
+.reports-totals:has(> :nth-child(3):last-child),
+.reports-totals:has(> :nth-child(6):last-child) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.reports-totals:has(> :nth-child(4):last-child),
+.reports-totals:has(> :nth-child(8):last-child) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.reports-section .reports-totals {
+  margin: var(--s-3) 0;
+}
+.reports-figure {
+  min-width: 0;
+  padding: var(--s-4);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.reports-section .reports-figure {
+  background: var(--sunken);
+  border-color: var(--line-soft);
+}
+.reports-figure dt {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  color: var(--ink-2);
+}
+.reports-figure dd {
+  margin: 6px 0 0;
+  font-size: var(--text-figure);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+/* The figure that matters most (net sales): its label in the shop's colour, a heavier figure. */
+.reports-figure-strong dt {
+  color: var(--accent);
+}
+.reports-figure-strong dd {
+  font-weight: 700;
 }
 
-/* ---- Tables: quiet header, ruled rows, figures lined up ---- */
-.grid-table th {
-  padding: 10px 10px;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  background: #faf8f7;
-  border-bottom: 1px solid var(--line);
-}
-.grid-table thead th:first-child {
-  border-radius: 8px 0 0 0;
-}
-.grid-table thead th:last-child {
-  border-radius: 0 8px 0 0;
-}
-.grid-table td {
-  padding: 9px 10px;
-  border-bottom: 1px solid var(--line-soft);
-}
-.grid-table tbody tr:hover td {
-  background: #fbf9f8;
-}
-.grid-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-.grid-table tfoot th,
-.grid-table tfoot td {
-  padding: 10px;
-  border-top: 2px solid var(--line);
-  border-bottom: 0;
-  background: #faf8f7;
-  font-weight: 650;
-  color: var(--ink);
-  font-size: inherit;
-}
-.grid-table .num {
-  font-variant-numeric: tabular-nums;
-}
-/* A share drawn as a bar behind its figure: the product mix reads as a ranking. */
+/* A share drawn as a bar behind its figure: the table reads as a ranking. */
 .reports-share {
   position: relative;
-  min-width: 120px;
+  min-width: 112px;
 }
 .reports-share-bar {
   position: absolute;
-  top: 7px;
-  bottom: 7px;
-  right: 4px;
-  border-radius: 4px 0 0 4px;
+  top: 8px;
+  bottom: 8px;
+  right: var(--s-1);
+  border-radius: var(--r-sm) 0 0 var(--r-sm);
   background: var(--accent-soft);
 }
 .reports-share-value {
   position: relative;
-  padding-right: 6px;
+  padding-right: var(--s-2);
 }
 
-/* ---- Sales by hour: one series in one hue; thin bars with a 2 px gap, rounded at the
-   data end, on faint quarter lines; the hour, orders and sales on hover or focus. ---- */
+/* ---- Sales by hour: one series, thin bars rounded at the data end, faint quarter lines;
+   the hour, orders and sales on hover. Room above for the tip, which opens toward the
+   chart's middle so it never widens the page. ---- */
 .reports-bars {
-  height: 200px;
+  display: flex;
+  align-items: stretch;
   gap: 2px;
-  margin: 4px 0 20px;
-  padding: 8px 4px 24px;
+  height: 236px;
+  margin: 0 0 var(--s-5);
+  padding: var(--s-10) var(--s-1) var(--s-6);
   border-bottom: 1px solid var(--line);
-  background-image: linear-gradient(to bottom, var(--line-soft) 1px, transparent 1px);
+  background-image: linear-gradient(to bottom, var(--chart-grid) 1px, transparent 1px);
   background-size: 100% 25%;
   background-origin: content-box;
   background-clip: content-box;
+  position: relative;
 }
 .reports-bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  position: relative;
   min-width: 14px;
   max-width: 56px;
   margin: 0 auto;
 }
 .reports-bar-fill {
+  display: block;
   width: 62%;
+  min-height: 1px;
   margin: 0 auto;
-  border-radius: 4px 4px 0 0;
+  background: var(--chart-now);
+  border-radius: 3px 3px 0 0;
 }
 .reports-bar:hover .reports-bar-fill {
-  filter: none;
-  background: #561219;
+  background: var(--chart-now-hover);
 }
 .reports-bar::after {
   content: attr(data-tip);
   position: absolute;
-  left: 50%;
+  left: 0;
   bottom: calc(100% + 6px);
-  transform: translateX(-50%);
   padding: 6px 10px;
-  border-radius: 6px;
-  background: var(--ink);
-  color: #ffffff;
-  font-size: 0.8125rem;
+  border-radius: var(--r-sm);
+  background: var(--tip-bg);
+  color: var(--tip-ink);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
   z-index: 2;
 }
+.reports-bar.rc-tip-end::after {
+  left: auto;
+  right: 0;
+}
 .reports-bar:hover::after {
   opacity: 1;
 }
 .reports-bar-label {
+  position: absolute;
   bottom: -22px;
-  font-size: 0.75rem;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+  white-space: nowrap;
 }
 
-/* ---- Buttons and fields: one vocabulary across every view ---- */
-.btn {
-  border-color: #cfc8c3;
-  border-radius: 8px;
-  transition:
-    background-color 150ms ease-out,
-    border-color 150ms ease-out;
-}
-.btn:hover:not(:disabled) {
-  border-color: #a89f9a;
-  background: #faf8f7;
-}
-.btn-primary,
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-}
-.btn-primary:hover:not(:disabled) {
-  background: #651720;
-}
-.btn:disabled {
-  opacity: 1;
-  background: #eeebe8;
-  border-color: var(--line);
-  color: #8d8481;
-}
-.btn-small {
-  min-height: 40px;
-  padding: 0 14px;
-  font-size: 0.9063rem;
-}
-.input,
-.reports-date input {
-  border-color: #cfc8c3;
-  border-radius: 8px;
-}
-.input:hover,
-.reports-date input:hover {
-  border-color: #a89f9a;
-}
-.section-link {
-  border-radius: 8px;
-  box-shadow: none;
-}
-.section-link-active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-.banner {
-  border-radius: 0;
-}
-.main .banner {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  margin-bottom: 12px;
-}
-.loading {
-  border-radius: 12px;
-}
-
-/* ---- Sign-in: the same brand mark, on the page colour ---- */
-.signin-card {
-  padding: 28px;
+/* At 1024 a row of four figures is about 170 px each: a smaller figure still fits $12,345.67. */
+@media (max-width: 1100px) {
+  :root {
+    --text-figure: 1.375rem;
+  }
 }
 
 /* Narrow windows: the side menu becomes a strip across the top that scrolls sideways. */
@@ -480,13 +517,13 @@
   }
   .tabs.side-nav {
     display: flex;
-    gap: 4px;
+    gap: var(--s-1);
     overflow-x: auto;
     padding: 6px 10px;
   }
   .side-group {
     display: flex;
-    gap: 4px;
+    gap: var(--s-1);
   }
   .side-group-title {
     display: none;
@@ -495,78 +532,19 @@
     width: auto;
     white-space: nowrap;
   }
-  .shell .main,
-  .shell .topbar {
-    padding-left: 16px;
-    padding-right: 16px;
+  .reports-totals:has(> :nth-child(4):last-child),
+  .reports-totals:has(> :nth-child(8):last-child),
+  .reports-totals:has(> :nth-child(6):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .btn {
-    transition: none;
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-}
-
-/* Where you are, in the top bar: the area in grey, the view in ink. */
-.crumbs {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0;
-  font-size: 0.9375rem;
-  color: var(--muted);
-}
-.crumbs strong {
-  color: var(--ink);
-  font-weight: 650;
-}
-.shell .topbar .source {
-  font-size: 0.8125rem;
-}
-
-/* The chosen quick range stays maroon under the pointer. */
-.reports-range > .btn.btn-selected:hover:not(:disabled) {
-  background: #651720;
-  border-color: #651720;
-  color: #ffffff;
-}
-/* Jump to a report: a row of quiet links that stays under the top bar while the long
-   Reports view scrolls. */
-.reports-jump {
-  position: sticky;
-  top: 60px;
-  z-index: 4;
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  margin: 0 -4px;
-  padding: 8px 4px;
-  background: var(--bg);
-  scrollbar-width: thin;
-}
-.reports-jump a {
-  flex: none;
-  padding: 7px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--ink);
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.reports-jump a:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.reports-jump a:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 1px;
-}
-.reports-section-head h3 {
-  scroll-margin-top: 130px;
-}
-.reports-section:focus {
-  outline: none;
 }
