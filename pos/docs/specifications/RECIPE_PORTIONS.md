@@ -19,6 +19,44 @@ rows are skipped and listed by name, never guessed.
 
 Pan crust is a crust choice, not a size, so a pan pizza uses the ounces of its regular size.
 
+**Loading the file again replaces every row of the location, including amounts edited in the
+back office.** Edit on the screen after the last load, or not at all.
+
+## Editing in the back office (wave 15)
+
+Editor → **Recipes** (and **Edit amounts** next to the specialty recipe chips in Items &
+sizes) edits one recipe at a time. The rows are saved straight to `recipe_portions`; they are
+not part of the menu draft and need no publish. The next kitchen ticket uses them.
+
+- `GET /v1/admin/recipes` (MENU_VIEW): `{ recipes: [{ recipeKey, version, rows }] }`.
+- `PUT /v1/admin/recipes/:recipeKey` (MENU_EDIT, Idempotency-Key): body
+  `{ expectedVersion, ingredients: [{ ingredientKey, amounts: { <sizeKey>: milliOunces } }] }`
+  in display order (row order becomes `position`). It replaces that one recipe's rows in one
+  transaction and answers the recipe as stored. An empty `ingredients` list removes the
+  recipe's amounts. Contract: `packages/contracts/src/recipe-admin.ts`, strict.
+- Amounts are integers 1 to 999,000 (thousandths of an ounce). A blank size is absent; each
+  ingredient needs at least one size.
+- **Version.** A SHA-256 of the recipe's stored rows (recipe key, then each row's ingredient,
+  size, position and amount in a fixed order); a recipe with no rows has
+  `EMPTY_RECIPE_VERSION` (64 zeros). No column or migration. The save takes a per-recipe
+  advisory lock (`recipe:<location>:<recipeKey>`) in its transaction, then compares the
+  version: a stale one is 409 `RECIPE_VERSION_CONFLICT`, so of two saves from the same version
+  exactly one wins.
+- **Checks** against the latest published menu (422 `RECIPE_INVALID`, each problem naming the
+  row): the recipe is `byo` or an item on the menu; each size is one of that item's sizes
+  (`regular` for a single-size item, any pizza size for `byo`); each ingredient is a modifier
+  id on the menu or a base name of letters, digits and spaces (at most 60 characters); no
+  ingredient twice (capitals ignored). No published menu: 409 `MENU_NOT_PUBLISHED`.
+- **Audit.** Each save writes `RECIPE_AMOUNTS_SAVED` (target `recipe`, the recipe key) with the
+  number of ingredients before and after and both versions.
+- **Screen.** Ounces are typed as `3`, `.75`, `10.5` (up to three decimals) and read digit by
+  digit into thousandths, never through floating point. They show without trailing zeros; an
+  amount from the file with three decimals (0.375) shows all three so it saves back unchanged.
+  A size the item does not have has no box; stored amounts for such a size are named and
+  dropped on the next save. Notes (never automatic changes) flag a specialty-recipe topping
+  with no amounts (with **Add row**) and amounts for a topping the recipe does not include.
+  Leaving the section or the recipe with unsaved amounts asks first.
+
 ## Printing
 
 `routing.ts` looks the amounts up when it builds the kitchen order and attaches them to each

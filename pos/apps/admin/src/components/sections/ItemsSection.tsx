@@ -41,7 +41,12 @@ function priceSummary(item: MenuItem): string {
   return lo === hi ? dollars(lo) : `${dollars(lo)} – ${dollars(hi)}`;
 }
 
-export function ItemsSection({ doc, onChange, issues }: SectionProps) {
+export function ItemsSection({
+  doc,
+  onChange,
+  issues,
+  onEditAmounts,
+}: SectionProps & { onEditAmounts?: (itemId: string) => void }) {
   const [query, setQuery] = useState('');
   const [justAdded, setJustAdded] = useState<string | undefined>(undefined);
   const categoryOptions = toOptions(doc.categories);
@@ -279,6 +284,19 @@ export function ItemsSection({ doc, onChange, issues }: SectionProps) {
                 hint="Leave empty for a build-your-own pizza. Only toppings from this item's groups can be picked."
                 emptyText="Attach a toppings group first"
               />
+            )}
+            {item.kind === 'PIZZA' && onEditAmounts !== undefined && (
+              // Wave 15: the ounces live in Recipes, saved straight to the hub.
+              <button
+                type="button"
+                className="btn"
+                aria-label={`Edit amounts for ${item.name}`}
+                onClick={() => {
+                  onEditAmounts(item.id);
+                }}
+              >
+                Edit amounts
+              </button>
             )}
             <div className="grid-2">
               <MultiPick

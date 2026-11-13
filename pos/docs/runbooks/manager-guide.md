@@ -18,7 +18,8 @@ cards: docs/training/quick-cards.md.
 **What it is for:** the menu: items, sizes, prices, toppings, coupons, store hours.
 
 1. Pick a section on the left: **Menu details**, **Tax categories**, **Categories**, **Items &
-   sizes**, **Modifier groups**, **Toppings & modifiers**, **Combos**, **Coupons**, **Pricing
+   sizes**, **Recipes** (ounces on the kitchen ticket: see "Recipe amounts" below), **Modifier
+   groups**, **Toppings & modifiers**, **Combos**, **Coupons**, **Pricing
    policies**, **Time-based prices**, **Store hours**, **Delivery** (the delivery area: see
    "Drawing the delivery area" below).
 2. 86 an item for the day: in **Items & sizes** switch it to "Out of stock (86'd today)", then
@@ -53,6 +54,27 @@ corners in order around the area. If it says "Map not available", every shape ca
 read and changed as a list of corners (latitude and longitude); in Google Maps, right-click
 a spot and click the numbers at the top to copy them. The simple circle is still there,
 lower on the page; using it switches the drawn delivery shapes off without deleting them.
+
+**Recipe amounts.** Editor → **Recipes**, or **Edit amounts** beside a pizza's specialty
+recipe in **Items & sizes**. Pick the pizza (or **Build your own** for the base and the amount
+of each added topping). There is one row per ingredient and one box per size the item has.
+
+1. Type ounces in the boxes: `3`, `.75`, `10.5`. Leave a box empty for no amount. A wrong
+   entry is named in red and **Save amounts** stays off until it is fixed.
+2. Add an ingredient from **A topping from the menu**, or type a base one (Dough, Pizza
+   Sauce, Cheese) in **Or a base ingredient by name**. **↑** and **↓** change the order it
+   prints in; **Remove** takes a row out.
+3. A note says when the pizza's specialty recipe has a topping with no amounts here (**Add
+   row** adds it), or when amounts are set for a topping the recipe does not include.
+   Nothing changes until you press something.
+4. Press **Save amounts**. **Amounts are used on kitchen tickets as soon as you save. They are
+   not part of the menu draft**: no Publish is needed, and Discard on the draft does not
+   undo them. **Discard changes** puts back what was saved. Each save is on the audit log.
+5. If it says "Someone else changed this recipe. Reload to see their changes.", what you
+   typed is still on the screen: note it down, press **Reload**, and enter it again.
+
+A new pizza must be published before its amounts can be saved. Loading the recipe file
+again (`pnpm hub:setup recipes`) replaces every amount, including the ones changed here.
 
 **Sold out with one tap.** On the POS order screen, a manager or the owner has an **86**
 button. It opens the sheet "Sold out (86)" with every item of the menu; press **Sold out**

@@ -1,3 +1,4 @@
+import { useCallback, useRef, useState } from 'react';
 import type { MenuDocument } from '@cassidys/contracts';
 import { SECTION_LABELS, type EditorSection, type IssueIndex } from '../model/issues';
 import { CategoriesSection } from './sections/CategoriesSection';
@@ -10,10 +11,12 @@ import { ModifierGroupsSection } from './sections/ModifierGroupsSection';
 import { ModifiersSection } from './sections/ModifiersSection';
 import { PoliciesSection } from './sections/PoliciesSection';
 import { ReadOnlySection } from './sections/ReadOnlySection';
+import { RecipesSection } from './sections/RecipesSection';
 
 export const SECTIONS: EditorSection[] = [
   'categories',
   'items',
+  'recipes',
   'modifierGroups',
   'modifiers',
   'combos',
@@ -40,6 +43,17 @@ interface EditorProps {
 export function Editor(props: EditorProps) {
   const { doc, onChange, issues, section, onSectionChange, readOnly = false } = props;
   const sectionProps = { doc, onChange, issues };
+  // Wave 15: the recipe open in Recipes ("Edit amounts" on an item opens its one), and the
+  // question Recipes asks before the editor leaves it with unsaved amounts.
+  const [recipeKey, setRecipeKey] = useState<string | undefined>();
+  const leaveGuard = useRef<(() => boolean) | undefined>(undefined);
+  const registerLeaveGuard = useCallback((guard: (() => boolean) | undefined) => {
+    leaveGuard.current = guard;
+  }, []);
+  const go = (next: EditorSection) => {
+    if (next !== section && leaveGuard.current !== undefined && !leaveGuard.current()) return;
+    onSectionChange(next);
+  };
   const counts: Record<string, number> = {
     categories: doc.categories.length,
     items: doc.items.length,
@@ -62,7 +76,26 @@ export function Editor(props: EditorProps) {
       body = <CategoriesSection {...sectionProps} />;
       break;
     case 'items':
-      body = <ItemsSection {...sectionProps} />;
+      body = (
+        <ItemsSection
+          {...sectionProps}
+          onEditAmounts={(itemId) => {
+            setRecipeKey(itemId);
+            go('recipes');
+          }}
+        />
+      );
+      break;
+    case 'recipes':
+      body = (
+        <RecipesSection
+          doc={doc}
+          recipeKey={recipeKey}
+          onRecipeKeyChange={setRecipeKey}
+          registerLeaveGuard={registerLeaveGuard}
+          readOnly={readOnly}
+        />
+      );
       break;
     case 'modifierGroups':
       body = <ModifierGroupsSection {...sectionProps} />;
@@ -118,7 +151,7 @@ export function Editor(props: EditorProps) {
               className={`section-link${s === section ? ' section-link-active' : ''}`}
               aria-current={s === section ? 'page' : undefined}
               onClick={() => {
-                onSectionChange(s);
+                go(s);
               }}
             >
               <span>{SECTION_LABELS[s]}</span>

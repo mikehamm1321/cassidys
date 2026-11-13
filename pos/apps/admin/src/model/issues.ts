@@ -11,6 +11,7 @@ export type EditorSection =
   | 'taxCategories'
   | 'categories'
   | 'items'
+  | 'recipes'
   | 'modifierGroups'
   | 'modifiers'
   | 'combos'
@@ -25,6 +26,7 @@ export const SECTION_LABELS: Record<EditorSection, string> = {
   taxCategories: 'Tax categories',
   categories: 'Categories',
   items: 'Items & sizes',
+  recipes: 'Recipes',
   modifierGroups: 'Modifier groups',
   modifiers: 'Toppings & modifiers',
   combos: 'Combos',

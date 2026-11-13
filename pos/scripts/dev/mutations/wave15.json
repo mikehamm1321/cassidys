@@ -1,0 +1,164 @@
+[
+  {
+    "label": "R1 no per-recipe lock: two saves from one version both win",
+    "dir": "packages/database",
+    "file": "src/production/recipe-portions.ts",
+    "from": "    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`recipe:${locationId}:${input.recipeKey}`}, 0))`.execute(\n      trx,\n    );\n",
+    "to": "",
+    "test": "test/recipe-admin.test.ts",
+    "pattern": "exactly one wins"
+  },
+  {
+    "label": "R2 a stale version is not refused",
+    "dir": "packages/database",
+    "file": "src/production/recipe-portions.ts",
+    "from": "if (actualVersion !== input.expectedVersion) {",
+    "to": "if (actualVersion === 'never') {",
+    "test": "test/recipe-admin.test.ts",
+    "pattern": "refuses a stale version"
+  },
+  {
+    "label": "R3 a save deletes every recipe of the location",
+    "dir": "packages/database",
+    "file": "src/production/recipe-portions.ts",
+    "from": "      .deleteFrom('recipe_portions')\n      .where('location_id', '=', locationId)\n      .where('recipe_key', '=', input.recipeKey)\n",
+    "to": "      .deleteFrom('recipe_portions')\n      .where('location_id', '=', locationId)\n",
+    "test": "test/recipe-admin.test.ts",
+    "pattern": "leaves every other recipe"
+  },
+  {
+    "label": "R4 a size the item does not have is accepted",
+    "dir": "packages/database",
+    "file": "src/production/recipe-portions.ts",
+    "from": "if (sizes.has(sizeKey)) continue;",
+    "to": "continue;",
+    "test": "test/recipe-admin.test.ts",
+    "pattern": "refuses a size the item does not have"
+  },
+  {
+    "label": "R5 Cheese and cheese count as two ingredients",
+    "dir": "packages/database",
+    "file": "src/production/recipe-portions.ts",
+    "from": "const same = ing.ingredientKey.toLowerCase();",
+    "to": "const same = ing.ingredientKey;",
+    "test": "test/recipe-admin.test.ts",
+    "pattern": "refuses an ingredient twice"
+  },
+  {
+    "label": "R6 a base name longer than 60 characters is accepted",
+    "dir": "packages/database",
+    "file": "src/production/recipe-portions.ts",
+    "from": "ing.ingredientKey.length <= RECIPE_BASE_NAME_MAX &&",
+    "to": "ing.ingredientKey.length <= 64 &&",
+    "test": "test/recipe-admin.test.ts",
+    "pattern": "neither a topping on the menu nor a plain base name"
+  },
+  {
+    "label": "R7 the audit counts rows, not ingredients",
+    "dir": "packages/database",
+    "file": "src/production/recipe-portions.ts",
+    "from": "ingredientsBefore: new Set(current.map((r) => r.ingredientKey)).size,",
+    "to": "ingredientsBefore: current.length,",
+    "test": "test/recipe-admin.test.ts",
+    "pattern": "writes one audit entry per save"
+  },
+  {
+    "label": "R8 the version ignores the amount",
+    "dir": "packages/database",
+    "file": "src/production/recipe-portions.ts",
+    "from": "\\u0000${String(r.milliOunces)}\\n`",
+    "to": "\\n`",
+    "test": "test/recipe-admin.test.ts",
+    "pattern": "changes with any row"
+  },
+  {
+    "label": "R9 amounts above 999 ounces pass the contract",
+    "dir": "packages/contracts",
+    "file": "src/recipe-admin.ts",
+    "from": "z.number().int().min(1).max(RECIPE_MAX_MILLI_OUNCES);",
+    "to": "z.number().int().min(1);",
+    "test": "test/recipe-admin.test.ts",
+    "pattern": "integers only"
+  },
+  {
+    "label": "R10 the save body takes unknown fields",
+    "dir": "packages/contracts",
+    "file": "src/recipe-admin.ts",
+    "from": "    ingredients: z.array(RecipeIngredientEditSchema).max(RECIPE_MAX_INGREDIENTS),\n  })\n  .strict();",
+    "to": "    ingredients: z.array(RecipeIngredientEditSchema).max(RECIPE_MAX_INGREDIENTS),\n  });",
+    "test": "test/recipe-admin.test.ts",
+    "pattern": "refuses unknown fields"
+  },
+  {
+    "label": "R11 a cashier may save recipes",
+    "dir": "apps/api",
+    "file": "src/routes/admin-recipes.ts",
+    "from": "        auth: { permission: 'MENU_EDIT' },",
+    "to": "        auth: { permission: 'MENU_VIEW' },",
+    "test": "test/admin-recipes-pg.test.ts",
+    "pattern": "a cashier may look but not save"
+  },
+  {
+    "label": "R12 a conflict is answered with another code",
+    "dir": "apps/api",
+    "file": "src/routes/admin-recipes.ts",
+    "from": "'RECIPE_VERSION_CONFLICT',",
+    "to": "'CONFLICT',",
+    "test": "test/admin-recipes-pg.test.ts",
+    "pattern": "RECIPE_VERSION_CONFLICT on a stale version"
+  },
+  {
+    "label": "R13 typed ounces go through floating point",
+    "dir": "apps/admin",
+    "file": "src/components/sections/recipeModel.ts",
+    "from": "const milli = Number(whole) * 1000 + Number(fraction);",
+    "to": "const milli = Math.floor(Number(`${whole}.${fraction}`) * 1000);",
+    "test": "test/recipes.test.tsx",
+    "pattern": "never through floating point"
+  },
+  {
+    "label": "R14 leaving the section does not ask",
+    "dir": "apps/admin",
+    "file": "src/components/Editor.tsx",
+    "from": "if (next !== section && leaveGuard.current !== undefined && !leaveGuard.current()) return;",
+    "to": "if (next === 'never') return;",
+    "test": "test/recipes.test.tsx",
+    "pattern": "asks before leaving"
+  },
+  {
+    "label": "R15 a conflict throws away what was typed",
+    "dir": "apps/admin",
+    "file": "src/components/sections/RecipesSection.tsx",
+    "from": "error.code === 'RECIPE_VERSION_CONFLICT') setConflict(true);",
+    "to": "error.code === 'RECIPE_VERSION_CONFLICT') {\n        setConflict(true);\n        setWork(open.baseline);\n      }",
+    "test": "test/recipes.test.tsx",
+    "pattern": "keeps what was typed"
+  },
+  {
+    "label": "R16 base names are warned about as extra toppings",
+    "dir": "apps/admin",
+    "file": "src/components/sections/recipeModel.ts",
+    "from": ".filter((k) => toppings.has(k) && !included.includes(k) && !choices.has(k)),",
+    "to": ".filter((k) => !included.includes(k) && !choices.has(k)),",
+    "test": "test/recipes.test.tsx",
+    "pattern": "warns about a recipe topping"
+  },
+  {
+    "label": "R17 every item shows every pizza size",
+    "dir": "apps/admin",
+    "file": "src/components/sections/recipeModel.ts",
+    "from": "    recipeKey === BYO_RECIPE_KEY\n",
+    "to": "    recipeKey !== 'never'\n",
+    "test": "test/recipes.test.tsx",
+    "pattern": "is the Recipes section after Items"
+  },
+  {
+    "label": "R18 a bad entry does not block Save",
+    "dir": "apps/admin",
+    "file": "src/components/sections/RecipesSection.tsx",
+    "from": "disabled={!dirty || problems.length > 0 || busy}",
+    "to": "disabled={!dirty || busy}",
+    "test": "test/recipes.test.tsx",
+    "pattern": "names a bad entry"
+  }
+]

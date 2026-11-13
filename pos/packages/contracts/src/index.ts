@@ -50,6 +50,7 @@ export * from './report-customers';
 export * from './item-availability';
 export * from './audit';
 export * from './recipe-portions';
+export * from './recipe-admin';
 export * from './address-suggest';
 export * from './map-config';
 export * from './pairing-link';

@@ -38,6 +38,7 @@ import { loggerOptions } from './logging';
 import { MemoryMenuSource, PgMenuSource, type MenuSource } from './menu/source';
 import { healthRoutes } from './routes/health';
 import { adminMenuRoutes } from './routes/admin-menu';
+import { adminRecipesRoutes } from './routes/admin-recipes';
 import { ordersRoutes } from './routes/orders';
 import { printingRoutes } from './routes/printing';
 import { customerRoutes } from './routes/customers';
@@ -724,6 +725,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(aiOrderRoutes, { prefix: '/v1' });
   void app.register(quoteRoutes, { prefix: '/v1' });
   void app.register(adminMenuRoutes, { prefix: '/v1' });
+  void app.register(adminRecipesRoutes, { prefix: '/v1' });
   void app.register(ordersRoutes, { prefix: '/v1' });
   void app.register(printingRoutes, { prefix: '/v1' });
   void app.register(customerRoutes, { prefix: '/v1' });
