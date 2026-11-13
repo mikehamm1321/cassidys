@@ -51,3 +51,4 @@ export * from './item-availability';
 export * from './audit';
 export * from './recipe-portions';
 export * from './address-suggest';
+export * from './map-config';
