@@ -159,6 +159,11 @@ export function ticketDetail(
     mine: (portion: string) => boolean,
     leaves: (portion: string) => boolean,
     suffixPortions: boolean,
+    /**
+     * Split pizza: whole-pizza changes are listed here too, after this part's own. `hidePrice`
+     * drops their price (the hub priced a whole-pizza topping once, on the first part's row).
+     */
+    wholeToo?: { hidePrice: boolean },
   ): TicketBlock => {
     const gone = new Set<string>();
     for (const c of changes.filter((x) => leaves(x.portion))) {
@@ -167,9 +172,14 @@ export function ticketDetail(
         gone.add(c.replacesModifierId);
     }
     const rows: TicketChange[] = [];
-    for (const c of changes.filter((x) => mine(x.portion))) {
+    const listed = [
+      ...changes.filter((x) => mine(x.portion)),
+      ...(wholeToo === undefined ? [] : changes.filter((x) => x.portion === 'WHOLE')),
+    ];
+    for (const c of listed) {
       const where = suffixPortions && c.portion !== 'WHOLE' ? portionSuffix(c.portion) : '';
-      const price = c.cents !== undefined && c.cents !== 0 ? { cents: c.cents } : {};
+      const hidden = wholeToo?.hidePrice === true && c.portion === 'WHOLE';
+      const price = !hidden && c.cents !== undefined && c.cents !== 0 ? { cents: c.cents } : {};
       const name = `${nameOf(c.modifierId)}${where}`;
       switch (c.action) {
         case 'REMOVE':
@@ -217,23 +227,17 @@ export function ticketDetail(
       ),
     ];
   }
-  const parts = sections.parts.map((p) =>
+  // No "Whole pizza" block: each part lists the whole-pizza changes after its own rows.
+  return sections.parts.map((p, i) =>
     build(
       `${partHeading(p.portion, sections.style)}: ${view.item(p.itemId)?.name ?? p.itemId}`,
       p.itemId,
       (portion) => portion === p.portion,
       (portion) => portion === p.portion || portion === 'WHOLE',
       false,
+      { hidePrice: i > 0 },
     ),
   );
-  const whole = build(
-    'Whole pizza',
-    undefined,
-    (portion) => portion === 'WHOLE',
-    () => false,
-    false,
-  );
-  return whole.changes.length > 0 ? [...parts, whole] : parts;
 }
 
 /** A line named from the menu, for the moments the hub has not priced it yet. */

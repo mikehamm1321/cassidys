@@ -7,6 +7,7 @@ import type { DeliveryZone, MapLoader, NoDeliveryArea } from '../maps/types';
 import type { LocalOrder } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
 import { money } from './menuView';
+import './delivery-alert.css';
 
 export interface DeliverySheetProps {
   order: LocalOrder;
@@ -40,12 +41,15 @@ function DeliveryMap({
   zones,
   noDeliveryAreas,
   loader,
+  refused,
 }: {
   address: NonNullable<OrderCustomer['address']>;
   location: AddressLocation | null | undefined;
   zones: readonly DeliveryZone[] | undefined;
   noDeliveryAreas: readonly NoDeliveryArea[] | undefined;
   loader: MapLoader | undefined;
+  /** The hub refused the address: its marker is red. */
+  refused: boolean;
 }) {
   const config = useMapConfig();
   const token = config === undefined ? undefined : (config.map?.publicToken ?? null);
@@ -73,7 +77,7 @@ function DeliveryMap({
                 {
                   id: 'delivery',
                   label: 'Delivery address',
-                  kind: 'delivery',
+                  kind: refused ? 'refused' : 'delivery',
                   address: line,
                   position,
                 },
@@ -108,6 +112,8 @@ export function DeliverySheet({
   const deliveryFee = quote?.ok ? quote.fees.find((fee) => fee.kind === 'DELIVERY') : undefined;
   const draft = !order.snapshot || order.snapshot.fulfillmentStatus === 'DRAFT';
   const location = delivery?.location;
+  // The hub says the shop does not go there: outside every zone, or inside a no-delivery shape.
+  const refused = eligibility?.status === 'OUTSIDE' || eligibility?.status === 'BLOCKED';
   return (
     <Sheet
       open
@@ -121,7 +127,7 @@ export function DeliverySheet({
             <Button variant="secondary" disabled={busy || !confirmed} onClick={onRecheck}>
               Check address again
             </Button>
-            <Button variant="secondary" disabled={busy} onClick={onPickup}>
+            <Button variant={refused ? 'primary' : 'secondary'} disabled={busy} onClick={onPickup}>
               Change to pickup
             </Button>
             {onContinue && (
@@ -145,6 +151,30 @@ export function DeliverySheet({
           </p>
         ) : (
           <>
+            {refused && (
+              // Owner, 2026-11-14: seen at once, so the cashier tells the customer on the phone.
+              <div
+                className="pos-delivery-refused"
+                role="alert"
+                aria-label="We do not deliver to this address"
+              >
+                <svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="11" fill="currentColor" />
+                  <path
+                    d="M7.5 7.5l9 9M16.5 7.5l-9 9"
+                    stroke="var(--ui-danger)"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <div>
+                  <strong>We do not deliver to this address</strong>
+                  <span>
+                    Tell the customer. They can pick the order up, or give another address.
+                  </span>
+                </div>
+              </div>
+            )}
             <h3>Selected address</h3>
             {address ? (
               <div>
@@ -182,9 +212,11 @@ export function DeliverySheet({
               <p>
                 {eligibility?.status === 'OUTSIDE'
                   ? 'Outside the delivery area.'
-                  : eligibility?.status === 'AMBIGUOUS'
-                    ? 'Delivery areas overlap; a manager needs to correct the configuration.'
-                    : 'Delivery is not confirmed.'}
+                  : eligibility?.status === 'BLOCKED'
+                    ? 'Inside an area the shop does not deliver to.'
+                    : eligibility?.status === 'AMBIGUOUS'
+                      ? 'Delivery areas overlap; a manager needs to correct the configuration.'
+                      : 'Delivery is not confirmed.'}
               </p>
             )}
             {quote && !quote.ok && (
@@ -229,6 +261,7 @@ export function DeliverySheet({
                 zones={zones}
                 noDeliveryAreas={noDeliveryAreas}
                 loader={mapLoader}
+                refused={refused}
               />
             )}
           </>

@@ -145,7 +145,7 @@ describe('ticketDetail: the recipe and every change under a pizza', () => {
         ...extra,
       });
 
-    it('gives each half its own recipe and changes, and the whole pizza its own block', () => {
+    it('lists a whole-pizza change under each half, priced on the first only, no whole block', () => {
       const l = half({ modifiers: [mod('pepperoni', 'EXTRA')] });
       const blocks = ticketDetail(
         view,
@@ -159,19 +159,104 @@ describe('ticketDetail: the recipe and every change under a pizza', () => {
       expect(blocks?.map((b) => b.heading)).toEqual([
         'Left half: Combination',
         'Right half: Italian Delight',
-        'Whole pizza',
       ]);
       expect(blocks?.[0]?.ingredients).toEqual(
         recipeOf('pizza_combination').filter((n) => n !== name('mushroom')),
       );
-      expect(blocks?.[0]?.changes).toEqual([{ sign: '-', text: name('mushroom') }]);
+      expect(blocks?.[0]?.changes).toEqual([
+        { sign: '-', text: name('mushroom') },
+        { sign: '+', text: `Extra ${name('pepperoni')}`, cents: 310 },
+      ]);
       expect(blocks?.[1]?.ingredients).toEqual(recipeOf('pizza_italian_delight'));
-      expect(blocks?.[1]?.changes).toEqual([{ sign: '+', text: name('bacon'), cents: 155 }]);
-      expect(blocks?.[2]).toEqual({
-        heading: 'Whole pizza',
-        ingredients: [],
-        changes: [{ sign: '+', text: `Extra ${name('pepperoni')}`, cents: 310 }],
+      expect(blocks?.[1]?.changes).toEqual([
+        { sign: '+', text: name('bacon'), cents: 155 },
+        { sign: '+', text: `Extra ${name('pepperoni')}` },
+      ]);
+    });
+
+    it('lists whole-pizza adds in the order added, after each half own rows', () => {
+      const l = half({ modifiers: [mod('pepperoni', 'ADD'), mod('mushroom', 'ADD')] });
+      const blocks = ticketDetail(
+        view,
+        l,
+        priced(l, [
+          comp('MODIFIER', 'mushroom', 'REMOVE', 0, 'LEFT'),
+          comp('MODIFIER', 'bacon', 'ADD', 155, 'RIGHT'),
+          comp('MODIFIER', 'pepperoni', 'ADD', 310),
+          comp('MODIFIER', 'mushroom', 'ADD', 310),
+        ]),
+      );
+      expect(blocks?.[0]?.changes).toEqual([
+        { sign: '-', text: name('mushroom') },
+        { sign: '+', text: name('pepperoni'), cents: 310 },
+        { sign: '+', text: name('mushroom'), cents: 310 },
+      ]);
+      expect(blocks?.[1]?.changes).toEqual([
+        { sign: '+', text: name('bacon'), cents: 155 },
+        { sign: '+', text: name('pepperoni') },
+        { sign: '+', text: name('mushroom') },
+      ]);
+    });
+
+    it('lists a whole-pizza removal and substitution under every half', () => {
+      const l = half({
+        modifiers: [
+          mod('sausage', 'REMOVE'),
+          mod('bacon', 'SUBSTITUTE', 'WHOLE', { replacesModifierId: 'ham' }),
+        ],
       });
+      const blocks = ticketDetail(
+        view,
+        l,
+        priced(l, [
+          comp('MODIFIER', 'sausage', 'REMOVE', 0),
+          comp('SUBSTITUTION', 'bacon', 'SUBSTITUTE', 120),
+        ]),
+      );
+      expect(blocks?.map((b) => b.heading)).toEqual([
+        'Left half: Combination',
+        'Right half: Italian Delight',
+      ]);
+      expect(blocks?.[0]?.changes).toEqual([
+        { sign: '-', text: name('sausage') },
+        { sign: '-', text: name('ham') },
+        { sign: '+', text: name('bacon'), cents: 120 },
+      ]);
+      expect(blocks?.[1]?.changes).toEqual([
+        { sign: '-', text: name('sausage') },
+        { sign: '-', text: name('ham') },
+        { sign: '+', text: name('bacon') },
+      ]);
+      expect(blocks?.[0]?.ingredients).not.toContain(name('sausage'));
+      expect(blocks?.[1]?.ingredients).not.toContain(name('sausage'));
+    });
+
+    it('does the same for thirds', () => {
+      const l = line('pizza_cheese', [mod('pepperoni', 'ADD')], {
+        sections: {
+          style: 'THIRDS',
+          parts: [
+            { portion: 'LEFT', itemId: 'pizza_combination', modifiers: [] },
+            { portion: 'MIDDLE', itemId: 'pizza_italian_delight', modifiers: [] },
+            { portion: 'RIGHT', itemId: 'pizza_cheese', modifiers: [] },
+          ],
+        },
+      });
+      const blocks = ticketDetail(view, l, priced(l, [comp('MODIFIER', 'pepperoni', 'ADD', 310)]));
+      expect(blocks).toHaveLength(3);
+      expect(blocks?.map((b) => b.changes)).toEqual([
+        [{ sign: '+', text: name('pepperoni'), cents: 310 }],
+        [{ sign: '+', text: name('pepperoni') }],
+        [{ sign: '+', text: name('pepperoni') }],
+      ]);
+    });
+
+    it('does the same for an unpriced draft line, with no prices', () => {
+      const l = half({ modifiers: [mod('pepperoni', 'ADD')] });
+      const blocks = ticketDetail(view, l, undefined);
+      expect(blocks).toHaveLength(2);
+      expect(blocks?.[0]?.changes.at(-1)).toEqual({ sign: '+', text: name('pepperoni') });
+      expect(blocks?.[1]?.changes.at(-1)).toEqual({ sign: '+', text: name('pepperoni') });
     });
 
     it('has no whole-pizza block when nothing is on the whole pizza', () => {

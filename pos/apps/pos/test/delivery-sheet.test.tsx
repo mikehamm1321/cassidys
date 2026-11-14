@@ -131,6 +131,42 @@ it.each(['OUTSIDE', 'AMBIGUOUS', 'BLOCKED'] as const)(
   },
 );
 
+// Owner, 2026-11-14: "a bland simple line saying outside of the delivery area, it needs to
+// have a red x or something as soon as the address is selected".
+it.each([
+  ['OUTSIDE', { status: 'OUTSIDE' }],
+  ['BLOCKED', { status: 'BLOCKED', reason: 'NO_DELIVERY' }],
+] as const)('%s: a red alert says we do not deliver there, first on the sheet', (_, verdict) => {
+  const base = snapshot();
+  if (!base.delivery) throw new Error('Missing evidence');
+  base.delivery.eligibility = verdict;
+  const actions = callbacks();
+  render(<DeliverySheet order={localFromSnapshot(base)} {...actions} />);
+  const dialog = screen.getByRole('dialog');
+  const alert = within(dialog).getByRole('alert', { name: 'We do not deliver to this address' });
+  expect(alert.className).toContain('pos-delivery-refused');
+  // The X is a picture for sighted staff; the words carry the meaning for everyone.
+  expect(alert.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  expect(within(alert).getByText(/Tell the customer/)).toBeTruthy();
+  // First thing in the details, above the address itself.
+  const details = dialog.querySelector('.pos-delivery-details');
+  expect(details?.firstElementChild).toBe(alert);
+  // Pickup is the way forward, so it is the main action; the order cannot go on as delivery.
+  const pickup = within(dialog).getByRole('button', { name: 'Change to pickup' });
+  expect(pickup.className).toContain('ui-button-primary');
+  fireEvent.click(pickup);
+  expect(actions.onPickup).toHaveBeenCalledOnce();
+});
+
+it('an address inside the area has no alert and pickup stays a quiet button', () => {
+  render(<DeliverySheet order={localFromSnapshot(snapshot())} {...callbacks()} />);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.querySelector('.pos-delivery-refused')).toBeNull();
+  expect(within(dialog).getByRole('button', { name: 'Change to pickup' }).className).not.toContain(
+    'ui-button-primary',
+  );
+});
+
 it('does not offer draft mutation actions on a sent delivery', () => {
   render(
     <DeliverySheet

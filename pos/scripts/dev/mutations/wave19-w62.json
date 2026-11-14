@@ -1,0 +1,20 @@
+[
+  {
+    "label": "H1 a whole-pizza topping is priced under every half (reads as charged twice)",
+    "dir": "apps/pos",
+    "file": "src/order/ticketView.ts",
+    "from": "{ hidePrice: i > 0 },",
+    "to": "{ hidePrice: false },",
+    "test": "test/ticket-detail.test.ts",
+    "pattern": "priced on the first only"
+  },
+  {
+    "label": "H2 whole-pizza toppings vanish from a split pizza",
+    "dir": "apps/pos",
+    "file": "src/order/ticketView.ts",
+    "from": "...(wholeToo === undefined ? [] : changes.filter((x) => x.portion === 'WHOLE')),",
+    "to": "",
+    "test": "test/ticket-detail.test.ts",
+    "pattern": "under each half"
+  }
+]
