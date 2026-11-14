@@ -1,5 +1,5 @@
 import { pictureFor } from '../icons/FoodPictures';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   CartLine,
   Fulfillment,
@@ -359,6 +359,19 @@ export function OrderEntryScreen({
       : view.categories[0]?.id,
   );
   const [sheet, setSheet] = useState<SheetState>(null);
+  /**
+   * "Discard the whole order?" opens on Keep order. The shared Button takes no ref, so the
+   * sheet is handed one that looks the button up by its id when the sheet asks.
+   */
+  const keepOrderId = useId();
+  const keepOrderFocus = useMemo(
+    () => ({
+      get current(): HTMLElement | null {
+        return document.getElementById(keepOrderId);
+      },
+    }),
+    [keepOrderId],
+  );
   const [override, setOverride] = useState<PendingOverride | null>(null);
   const [busy, setBusy] = useState(false);
   const [building, setBuilding] = useState(false);
@@ -453,7 +466,7 @@ export function OrderEntryScreen({
         toast.show({
           kind: 'info',
           title: 'Finish this pizza first',
-          message: 'Next adds it to the ticket; Cancel clears it.',
+          message: 'Next adds it to the ticket; Cancel item clears it.',
           id: 'pos-pizza-open',
         });
         return;
@@ -641,6 +654,29 @@ export function OrderEntryScreen({
       `remove ${name}`,
     );
   };
+  /**
+   * The bin on a ticket line (owner, 2026-11-14): that one line off, as Remove in the builder,
+   * the item tiles or the line sheet does. Tiles or a sheet open for that line close with it.
+   */
+  const removeFromTicket = (lineId: string, name: string) => {
+    if (busy) return;
+    if ((sheet?.kind === 'options' || sheet?.kind === 'line') && sheet.lineId === lineId)
+      setSheet(null);
+    removeLine(lineId, name);
+  };
+  /**
+   * The bin on the pizza being built: a new pizza is cancelled (the builder's Cancel item);
+   * a line open in the builder for a change is taken off, as the builder's Remove does
+   * (closed as cancelled first, so it is never both changed and removed). Never the order.
+   */
+  const removeDraft = () => {
+    if (busy) return;
+    const lineId = editingLineId;
+    onCancelBuilder?.();
+    if (lineId === null) return;
+    const name = lines.find((l) => l.lineId === lineId)?.name ?? draft?.name ?? 'the item';
+    removeLine(lineId, name);
+  };
   /** The builder answers later: it acts on the order as it is then, not as it was opened. */
   const latest = useRef({ apply, removeLine });
   latest.current = { apply, removeLine };
@@ -658,7 +694,7 @@ export function OrderEntryScreen({
         toast.show({
           kind: 'info',
           title: 'Finish this pizza first',
-          message: 'Next adds it to the ticket; Cancel clears it.',
+          message: 'Next adds it to the ticket; Cancel item clears it.',
           id: 'pos-pizza-open',
         });
         return;
@@ -702,7 +738,7 @@ export function OrderEntryScreen({
         toast.show({
           kind: 'info',
           title: 'Finish this pizza first',
-          message: 'Next adds it to the ticket; Cancel clears it.',
+          message: 'Next adds it to the ticket; Cancel item clears it.',
           id: 'pos-pizza-open',
         });
         return;
@@ -1632,6 +1668,8 @@ export function OrderEntryScreen({
         sent={sent}
         selectedLineId={editingLineId ?? (sheet?.kind === 'options' ? sheet.lineId : null)}
         onLine={openLine}
+        onRemoveLine={removeFromTicket}
+        onRemoveDraft={onCancelBuilder === undefined ? undefined : removeDraft}
         onToggleComplimentary={(ruleId, declined) => {
           if (!isConfirmed(order)) return;
           void apply([{ type: 'ComplimentaryChanged', ruleId, declined }], 'change the free items');
@@ -2022,17 +2060,20 @@ export function OrderEntryScreen({
           onClose={() => {
             setSheet(null);
           }}
-          title="Discard this order?"
+          title="Discard the whole order?"
+          initialFocusRef={keepOrderFocus}
           actions={
             <>
+              {/* The safe answer has the focus: Enter keeps the order (owner, 2026-11-14). */}
               <Button
+                id={keepOrderId}
                 variant="secondary"
                 size="lg"
                 onClick={() => {
                   setSheet(null);
                 }}
               >
-                Keep it
+                Keep order
               </Button>
               <Button
                 variant="danger"

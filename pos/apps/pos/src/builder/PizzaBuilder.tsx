@@ -620,7 +620,7 @@ export function PizzaBuilder({
           aria-label="Pizza actions"
         >
           <Button shortcut="Esc" onClick={onCancel}>
-            Cancel
+            Cancel item
           </Button>
           {onRemove !== undefined && (
             <Button variant="danger" onClick={onRemove}>
@@ -906,7 +906,7 @@ export function PizzaBuilder({
         </label>
         <div className="pb-actions">
           <Button shortcut="Esc" onClick={onCancel}>
-            Cancel
+            Cancel item
           </Button>
           {onRemove !== undefined && (
             <Button variant="danger" onClick={onRemove}>

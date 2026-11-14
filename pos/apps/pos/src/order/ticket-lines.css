@@ -48,6 +48,53 @@
   background: var(--pos-current, var(--ui-accent-soft));
 }
 
+/* Each line's bin at the right end of its row (owner, 2026-11-14): the row opens the line,
+   the bin takes it off. The two sit side by side on one dashed rule, so the row keeps its
+   look; the bin is touch-sized (48 px wide, 56 px tall) and red only in its picture. */
+.pos-ticket-entry.pos-ticket-removable {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px dashed var(--ui-line-strong);
+}
+.pos-ticket-entry.pos-ticket-removable > .pos-ticket-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 0;
+}
+.pos-ticket-draft.pos-ticket-removable {
+  grid-template-columns: 2.5ch minmax(0, 1fr) auto auto;
+  padding-right: 0;
+}
+.pos-ticket-remove {
+  flex: none;
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  width: 48px;
+  min-height: 56px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-danger, #b42318);
+  cursor: pointer;
+}
+.pos-ticket-remove:hover:not(:disabled) {
+  border-color: var(--ui-danger, #b42318);
+  background: rgba(180, 35, 24, 0.08);
+}
+.pos-ticket-remove:focus-visible {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: -3px;
+}
+.pos-ticket-remove:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* The order note: a labelled button in the header, and the saved note, tappable to edit. */
 .pos-ticket-note-open {
   min-height: var(--ui-target);

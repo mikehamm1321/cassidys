@@ -1432,13 +1432,13 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     await screen.findByRole('button', { name: /Finish & pay/ });
     const ticket = screen.getByRole('complementary', { name: 'Ticket' });
     expect(within(ticket).queryByRole('button', { name: /Finish & pay/ })).toBeNull();
-    expect(within(ticket).queryByRole('button', { name: 'Discard' })).toBeNull();
+    expect(within(ticket).queryByRole('button', { name: /Discard/ })).toBeNull();
     const corner = screen.getByRole('group', { name: 'Order actions' });
     expect(
       within(corner)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual([expect.stringMatching(/^Discard/), expect.stringMatching(/^Finish & pay/)]);
+    ).toEqual([expect.stringMatching(/^Discard order/), expect.stringMatching(/^Finish & pay/)]);
     // The pizza's own buttons sit just above, the last of them Next.
     const pizza = await screen.findByRole('group', { name: 'Pizza actions' });
     expect(within(pizza).getAllByRole('button').at(-1)?.textContent).toMatch(/^Next/);
@@ -1477,11 +1477,11 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
 });
 
 describe('order placeholder', () => {
-  it('Discard cancels the draft with a reason and returns to the order-type screen', async () => {
+  it('Discard order cancels the draft with a reason and returns to the order-type screen', async () => {
     await signIn();
     await press('F6');
     await screen.findByRole('button', { name: /Finish & pay/ });
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard order' }));
     await screen.findByRole('heading', { name: 'Main menu' });
 
     const cancel = hub.callsTo('POST', `/v1/orders/${ORDER_ID}/cancel`)[0];

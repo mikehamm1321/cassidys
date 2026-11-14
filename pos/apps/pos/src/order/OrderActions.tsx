@@ -24,7 +24,7 @@ export interface OrderActionsProps {
   onDone: () => void;
   onDiscard: () => void;
   onCancelOrder: () => void;
-  /** Esc belongs to the item being built (its Cancel), not to Discard. */
+  /** Esc belongs to the item being built (its Cancel item), not to Discard order. */
   escTaken?: boolean | undefined;
   className?: string | undefined;
 }
@@ -103,8 +103,9 @@ export function OrderActions({
         </>
       ) : (
         <>
+          {/* Says what it throws away (owner, 2026-11-14): the whole order, not the item. */}
           <Button variant="danger" shortcut={esc} disabled={busy} onClick={onDiscard}>
-            Discard
+            Discard order
           </Button>
           <Button
             size="lg"

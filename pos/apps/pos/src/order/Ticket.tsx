@@ -19,6 +19,13 @@ export interface TicketProps {
   /** The order was sent already: changes are revisions, Esc is Done, cancelling needs a reason. */
   sent: boolean;
   onLine: (lineId: string) => void;
+  /**
+   * The bin at the end of a line (owner, 2026-11-14: "a clear way to cancel an item"): takes
+   * that one line off, as Remove in the builder does. Absent: no bin on the lines.
+   */
+  onRemoveLine?: ((lineId: string, name: string) => void) | undefined;
+  /** The bin on the pizza being built: throws away that pizza (or line) only, never the order. */
+  onRemoveDraft?: (() => void) | undefined;
   onToggleComplimentary: (ruleId: string, declined: boolean) => void;
   onNote: () => void;
   onCustomer?: (() => void) | undefined;
@@ -87,6 +94,8 @@ export function Ticket({
   busy,
   sent,
   onLine,
+  onRemoveLine,
+  onRemoveDraft,
   onToggleComplimentary,
   onNote,
   onCustomer,
@@ -264,9 +273,20 @@ export function Ticket({
           )}
           {lines.map((line) =>
             draft?.lineId === line.lineId ? (
-              <DraftRow key={line.lineId} draft={draft} verb="Being changed" />
+              <DraftRow
+                key={line.lineId}
+                draft={draft}
+                verb="Being changed"
+                busy={busy}
+                onRemove={onRemoveDraft}
+              />
             ) : (
-              <li key={line.lineId}>
+              <li
+                key={line.lineId}
+                className={
+                  onRemoveLine === undefined ? undefined : 'pos-ticket-entry pos-ticket-removable'
+                }
+              >
                 <button
                   type="button"
                   className={
@@ -293,11 +313,20 @@ export function Ticket({
                     )}
                   </span>
                 </button>
+                {onRemoveLine !== undefined && (
+                  <RemoveButton
+                    name={line.name}
+                    busy={busy}
+                    onRemove={() => {
+                      onRemoveLine(line.lineId, line.name);
+                    }}
+                  />
+                )}
               </li>
             ),
           )}
           {draft !== undefined && !lines.some((line) => line.lineId === draft.lineId) && (
-            <DraftRow draft={draft} verb="Being added" />
+            <DraftRow draft={draft} verb="Being added" busy={busy} onRemove={onRemoveDraft} />
           )}
         </ol>
       </div>
@@ -384,9 +413,13 @@ export function Ticket({
 function DraftRow({
   draft,
   verb,
+  busy,
+  onRemove,
 }: {
   draft: TicketLineView;
   verb: 'Being added' | 'Being changed';
+  busy: boolean;
+  onRemove?: (() => void) | undefined;
 }) {
   // Keep it in sight as it changes: on a long ticket it would sit below the fold.
   const ref = useRef<HTMLLIElement>(null);
@@ -399,10 +432,15 @@ function DraftRow({
   }, [shown]);
   // A line being changed is the one open in the builder: marked as the current one.
   const changing = verb === 'Being changed';
+  const classes = [
+    'pos-ticket-draft',
+    ...(changing ? ['pos-ticket-line-selected'] : []),
+    ...(onRemove === undefined ? [] : ['pos-ticket-removable']),
+  ].join(' ');
   return (
     <li
       ref={ref}
-      className={changing ? 'pos-ticket-draft pos-ticket-line-selected' : 'pos-ticket-draft'}
+      className={classes}
       aria-label={`${verb}: ${draft.name}`}
       aria-current={changing ? 'true' : undefined}
     >
@@ -419,7 +457,51 @@ function DraftRow({
           money(draft.priced.extendedCents)
         )}
       </span>
+      {onRemove !== undefined && <RemoveButton name={draft.name} busy={busy} onRemove={onRemove} />}
     </li>
+  );
+}
+
+/**
+ * The bin at the right end of a ticket row: one line off, nothing else. A sibling of the
+ * row's own button (a button inside a button is not allowed), so a tap here never opens the
+ * line; the propagation stop keeps it that way if the row ever listens on the list item.
+ */
+function RemoveButton({
+  name,
+  busy,
+  onRemove,
+}: {
+  name: string;
+  busy: boolean;
+  onRemove: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="pos-ticket-remove ui-target"
+      aria-label={`Remove ${name}`}
+      title={`Remove ${name}`}
+      disabled={busy}
+      onClick={(event) => {
+        event.stopPropagation();
+        onRemove();
+      }}
+    >
+      <BinPicture />
+    </button>
+  );
+}
+
+/** A bin, drawn here like the note picture (no image file needed). */
+function BinPicture() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4 7h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <path d="M9 7V4h6v3" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M6 7l1 13h10l1-13" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M10 11v6M14 11v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
   );
 }
 

@@ -91,9 +91,9 @@ async function discard(page: Page): Promise<void> {
   // SP-1 layout: the order's buttons sit in the action corner, not under the ticket.
   await page
     .getByRole('group', { name: 'Order actions' })
-    .getByRole('button', { name: /^Discard/ })
+    .getByRole('button', { name: /^Discard order/ })
     .click();
-  const confirm = page.getByRole('dialog', { name: 'Discard this order?' });
+  const confirm = page.getByRole('dialog', { name: 'Discard the whole order?' });
   if (await confirm.isVisible().catch(() => false))
     await confirm.getByRole('button', { name: 'Discard' }).click();
   else {

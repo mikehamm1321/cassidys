@@ -218,3 +218,19 @@ sparingly so they never compete with the order.
     again with the same key, or the pay sheet after a refusal); closing it leaves the sent
     order on screen with Pay. With the hub away the send queues and no payment is recorded:
     the cashier records it from Orders once the order has reached the hub.
+- **Done 2026-11-14 (wave 19, owner: "I didn't see a clear way to cancel an item ... clicked
+  discard and it ended the whole ticket instead of that one item"):**
+  - **A bin on every ticket line,** at the right end of the row (48 x 56 px, named
+    "Remove <item>"). It takes that one line off, exactly as Remove in the builder, the item
+    tiles or the line sheet: on a new order the line goes at once (there is no undo; ring it up
+    again); on a sent order the hub's rules and the manager PIN apply. The row itself still
+    opens the line. The pizza being built has the bin too: a new pizza is cancelled (the
+    order stays); a line open in the builder for a change is taken off.
+  - **Words that say what they throw away:** the order's red button is **Discard order** (Esc);
+    its sheet asks "Discard the whole order?" and opens on **Keep order**. The pizza
+    builder's Cancel is **Cancel item** (Esc), as is an item's (wave 19).
+  - **Pictures fit their tile:** each tile of a paged grid sizes its photo from the tile itself
+    (CSS container units), at any screen size. Ingredients and extras: the height the two-line
+    name leaves, 32 px at least, up to 110 px. The items row: as tall as the tile (50 px),
+    at most a third of its width. A step's answers: tiles stop at 280 px tall at the top of
+    their band, the photo 56 to 160 px, a soda wordmark as wide as its tile allows (up to 240 px).

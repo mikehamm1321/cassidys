@@ -201,12 +201,8 @@
   height: var(--food-photo);
   width: var(--food-photo);
 }
-/* At 1024 wide an items tile is about 150 px: a smaller photo leaves the name its two lines. */
-@media (max-width: 1150px) {
-  .pos-app .pos-items-band .ui-tile-pictured .food-photo {
-    --food-photo: 38px;
-  }
-}
+/* At 1024 wide an items tile is about 150 px: the photo there is held to a third of the tile's
+   width (the container rule further down), so the name keeps its two lines. */
 /* Sold out (86) and other disabled tiles: the photo dims, as the drawings do. */
 .pos-app .ui-tile:disabled .food-photo,
 .pos-app .ui-tile-disabled .food-photo {
@@ -599,6 +595,45 @@
 .pos-app .pb-band-ingredients .ui-tile-pictured .food-photo {
   min-height: 32px;
 }
+/* Pictures fit their tile (wave 19; owner's screen, 1920 x 1080: a 235 x 180 tile held a
+   36 px photo). Each tile of a paged grid is its own size container: its size comes from the
+   grid's tracks, never from what is in it, so the photo can be sized from the tile (cqh, cqw)
+   at any screen size, no viewport breakpoints. In the dense grids (pizza ingredients, an
+   item's extras) the photo takes the height the two-line name leaves, and no more width than
+   leaves the price beside it: 32 px at least, up to 110 px. */
+.pos-app .pb-band-ingredients.ui-paged-grid > .ui-tile-pictured:has(.food-photo),
+.pos-app .pb-band-ingredients.ui-paged-grid > .pb-topping > .ui-tile-pictured:has(.food-photo),
+.pos-app .pos-items-band.ui-paged-grid > .ui-tile-pictured:has(.food-photo) {
+  container-type: size;
+}
+.pos-app .pb-band-ingredients.ui-paged-grid > .ui-tile-pictured .food-photo,
+.pos-app .pb-band-ingredients.ui-paged-grid > .pb-topping > .ui-tile-pictured .food-photo {
+  --food-photo: 110px;
+  /* Two clamped lines of the name (13.5 px x 1.05) and the price's column. */
+  --food-photo-name: 30px;
+  --food-photo-price: 44px;
+  height: clamp(
+    32px,
+    min(100cqh - var(--food-photo-name), 100cqw - var(--food-photo-price)),
+    var(--food-photo)
+  );
+  min-height: 32px;
+  max-height: var(--food-photo);
+}
+/* A wordmark (3:2) in the dense grid: as tall as a photo, never wider than the tile leaves. */
+.pos-app .pb-band-ingredients.ui-paged-grid > .ui-tile-pictured .food-photo-logo,
+.pos-app .pb-band-ingredients.ui-paged-grid > .pb-topping > .ui-tile-pictured .food-photo-logo {
+  max-width: calc(100cqw - var(--food-photo-price));
+}
+/* The items row: the photo is as tall as the tile (50 px in the 140 px band), and on a
+   narrow tile (1024 wide) no wider than a third of it, so the name keeps two lines. This
+   replaces the 38 px viewport breakpoint. */
+.pos-app .pos-items-band.ui-paged-grid > .ui-tile-pictured .food-photo {
+  --food-photo: 110px;
+  width: auto;
+  height: clamp(32px, min(100cqh, 32cqw), var(--food-photo));
+  aspect-ratio: 1;
+}
 .pos-app .pb-band-ingredients .ui-tile-pictured .ui-tile-label {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -616,6 +651,11 @@
     font-size: 11px;
     line-height: 1;
     letter-spacing: -0.01em;
+  }
+  /* The smaller name (two lines of 11 px) leaves the photo that much more room. */
+  .pos-app .pb-band-ingredients.ui-paged-grid > .ui-tile-pictured .food-photo,
+  .pos-app .pb-band-ingredients.ui-paged-grid > .pb-topping > .ui-tile-pictured .food-photo {
+    --food-photo-name: 24px;
   }
 }
 
@@ -641,11 +681,29 @@
   justify-self: center;
 }
 .pos-app .pb-band.pos-step-grid .ui-tile-pictured .food-photo {
-  --food-photo: 120px;
+  --food-photo: 160px;
   height: 100%;
   max-height: var(--food-photo);
   min-height: 56px;
   border-radius: 12px;
+}
+/* Wave 19: a step's tiles stop growing at 280 px tall and the grid sits at the top of its
+   band (a three-answer step was 560 x 550 px with a 96 px photo at 1920 x 1080). Two rows
+   never sit further apart than one gap. The photo takes what the name (up to two lines),
+   the price and the gaps leave under it, no wider than the tile: 56 px at least, up to
+   160 px. The tile is its size container (the container rule above). */
+.pos-app .pb-band.pos-step-grid {
+  max-height: calc(2 * 280px + var(--ui-gap, 8px));
+}
+.pos-app .pb-band.pos-step-grid.ui-paged-grid > .ui-tile {
+  max-height: 280px;
+}
+.pos-app .pb-band.pos-step-grid.ui-paged-grid > .ui-tile-pictured .food-photo {
+  --food-photo: 160px;
+  --food-photo-words: 72px;
+  height: clamp(56px, min(100cqh - var(--food-photo-words), 100cqw), var(--food-photo));
+  min-height: 56px;
+  max-height: var(--food-photo);
 }
 /* A wordmark is wider than it is tall: sized by the tile's width so it never spills over
    the tile's edge (five soda logos across at 1280 wide). */
@@ -657,6 +715,15 @@
   width: min(100%, 150px);
   height: auto;
   min-height: 0;
+  aspect-ratio: 3 / 2;
+}
+/* Wave 19: the wordmark's width comes from its tile (cqw), as wide as the photo's room allows
+   at 3:2, never past the tile's edge, up to 240 x 160 px. */
+.pos-app .pb-band.pos-step-grid.ui-paged-grid > .ui-tile-pictured .food-photo-logo {
+  width: min(100cqw, max(84px, (100cqh - var(--food-photo-words)) * 1.5), 240px);
+  height: auto;
+  min-height: 0;
+  max-height: none;
   aspect-ratio: 3 / 2;
 }
 .pos-app .pb-band.pos-step-grid .ui-tile-pictured .ui-tile-icon svg {
