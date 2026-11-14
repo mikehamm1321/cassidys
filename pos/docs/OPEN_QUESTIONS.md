@@ -1069,14 +1069,17 @@ effect; say which to change.
    cream cheese. Specialties include them, so a cashier must be able to take them off, which
    also means they can be added to any pizza at the topping price. Say if they should be
    specialty-only. Beef, green onion, spinach and black beans are gone everywhere.
-2. **Sandwich add-ons "like meat":** not built. The extras are still extra cheese, onion, red
-   onion and jalapeño, all free. Which meats can be added to a sandwich, and at what price?
+2. **Sandwich add-ons "like meat":** answered in part (owner, 2026-11-14): pastrami, salami,
+   ham, turkey, and a pepperoni button. Built as add-ons on the five meat sandwiches, printed
+   `ADD PASTRAMI` and so on. **Still open: the price.** None was named, so they are free like
+   the other sandwich extras until one is set (back office: Menu, Toppings & modifiers).
 3. **Pesto on the Pizza Sandwich:** the poster lists Pesto Sauce among the toppings; on the
    sandwich it is left out (it is a sauce on pizzas). Say if a pizza sandwich can have it.
 4. **On hold** is offered for every order type, not only pickup. A delivery has no Cash
    button at the counter (the driver collects), only Credit and On hold.
-5. **Soda brands:** Coke, Diet Coke and Sprite show the real logos. Root Beer and Orange show
-   a plain glass until the brands are named. The 16 oz bottle tile shows a Coca-Cola bottle.
+5. **Soda brands:** answered (owner, 2026-11-14): Barq's root beer and Fanta orange; both show
+   their logos beside Coke, Diet Coke and Sprite. The flavour names on the buttons still read
+   "Root Beer" and "Orange". The 16 oz bottle tile shows a Coca-Cola bottle.
 6. **Pictures still drawn:** Strawberry Pizza and Pesto Chicken (no photo on the site). Cream
    cheese and creamy sauce use stand-in photos (goat cheese, béchamel). A photo of each, saved
    in `docs/`, is all that is needed to replace them.

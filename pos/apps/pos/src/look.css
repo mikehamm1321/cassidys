@@ -647,6 +647,18 @@
   min-height: 56px;
   border-radius: 12px;
 }
+/* A wordmark is wider than it is tall: sized by the tile's width so it never spills over
+   the tile's edge (five soda logos across at 1280 wide). */
+.pos-app .pb-band.pos-step-grid .ui-tile-pictured .ui-tile-icon {
+  min-width: 0;
+  max-width: 100%;
+}
+.pos-app .pb-band.pos-step-grid .ui-tile-pictured .food-photo-logo {
+  width: min(100%, 150px);
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 3 / 2;
+}
 .pos-app .pb-band.pos-step-grid .ui-tile-pictured .ui-tile-icon svg {
   width: 64px;
   height: 64px;
