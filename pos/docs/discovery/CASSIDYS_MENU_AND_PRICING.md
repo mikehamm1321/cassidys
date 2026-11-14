@@ -64,6 +64,17 @@ any toppings.
 Red Onion, Green Onion, Jalapeño, Artichoke Hearts, Pineapple, Spinach, Zucchini, Garlic (fresh
 chopped), Black Beans, Seasoning
 
+**Update (owner, 2026-11-13):** the lists above came partly from the old SelbySoft menu. The
+shop's own poster ("Create your own", and cassidyspizza.com/full-menu) names the fresh toppings
+it serves: Salami, Pepperoni, Sausage, Linguica, Ham, Anchovies, Bacon, Garlic, Chorizo,
+Zucchini, Artichokes, Bell Pepper, Jalapeno, Mushroom, Olives, Pineapple, Tomatoes, White Onion,
+Red Onion, Pesto Sauce. **Beef, Green Onion, Spinach and Black Beans are not served** and are
+off the menu. The pizza topping list is the poster's, meats first, plus Chicken, Seasoning,
+Strawberries and Cream Cheese (specialties include them, so a cashier can take them off). Pesto
+stays a sauce, priced as a topping. Poster prices checked against the menu: Cheese
+7.19/11.59/16.79/21.89/26.69, each additional topping or pan .95/1.80/2.50/3.10/3.70, one
+topping 8.14/13.39/19.29/24.99/30.39: all match, nothing changed.
+
 **Cheese and sauce options:**
 - Extra Cheese, Light Cheese, No Cheese
 - Pizza Sauce (standard), Light Sauce, Extra Sauce, No Sauce, Pesto Sauce, Creamy Sauce, BBQ Sauce
@@ -198,6 +209,13 @@ chopped), Black Beans, Seasoning
 - Side salad dressing: Ranch, Thousand Island, Italian, Blue Cheese.
 - Pizza Sandwich toppings: the pizza topping list.
 - Upcharges: **TO CONFIRM**.
+
+**Update (owner, 2026-11-13):** the order asked is sandwich → cheese → chips or salad →
+dressing → extras. The side salad's dressing is a **forced** choice (Ranch, Thousand Island,
+Italian, Blue Cheese or No dressing), asked only with the salad. The Pizza Sandwich asks its
+optional cheese (extra or none), chips or salad, the salad's dressing, then up to three of the
+poster's nineteen toppings (the poster list without Pesto, which is a sauce; no chicken or
+seasoning). "Add ons like meat" on a meat sandwich is not priced yet (logged for the owner).
 
 ## 8. Beverages
 

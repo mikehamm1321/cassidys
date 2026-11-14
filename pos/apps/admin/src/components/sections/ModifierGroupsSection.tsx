@@ -26,12 +26,25 @@ export function ModifierGroupsSection({ doc, onChange, issues }: SectionProps) {
         const memberOptions = toOptions(
           doc.modifiers.filter((m) => group.modifierIds.includes(m.id)),
         );
+        // A condition names choices of the other groups (a sandwich's side salad).
+        const triggerOptions = toOptions(
+          doc.modifiers.filter(
+            (m) =>
+              !group.modifierIds.includes(m.id) &&
+              doc.modifierGroups.some((g) => g.id !== group.id && g.modifierIds.includes(m.id)),
+          ),
+        );
+        const requires = group.requiresModifierIds ?? [];
+        const setRequires = (ids: string[]) => {
+          const { requiresModifierIds: _omit, ...rest } = group;
+          set(i, ids.length === 0 ? rest : { ...rest, requiresModifierIds: ids });
+        };
         return (
           <RowCard
             key={group.id}
             domId={rowDomId(`modifierGroups.${i}`)}
             title={group.name}
-            subtitle={`${group.minSelect > 0 ? 'Forced · ' : ''}${group.modifierIds.length} choices · pick ${group.minSelect}–${group.maxSelect ?? 'any'} · on ${usedBy} item${usedBy === 1 ? '' : 's'}`}
+            subtitle={`${group.minSelect > 0 ? 'Forced · ' : ''}${requires.length > 0 ? 'Asked only sometimes · ' : ''}${group.modifierIds.length} choices · pick ${group.minSelect}–${group.maxSelect ?? 'any'} · on ${usedBy} item${usedBy === 1 ? '' : 's'}`}
             issues={issues.forRow(`modifierGroups.${i}`)}
             defaultOpen={group.id === justAdded}
             onRemove={() => {
@@ -123,13 +136,25 @@ export function ModifierGroupsSection({ doc, onChange, issues }: SectionProps) {
               options={modifierOptions}
               selected={group.modifierIds}
               onChange={(ids) => {
+                const { requiresModifierIds: _omit, ...rest } = group;
+                // A choice of this group can no longer be its own condition.
+                const stillRequired = requires.filter((r) => !ids.includes(r));
                 set(i, {
-                  ...group,
+                  ...rest,
                   modifierIds: ids,
                   defaultModifierIds: group.defaultModifierIds.filter((d) => ids.includes(d)),
+                  ...(stillRequired.length === 0 ? {} : { requiresModifierIds: stillRequired }),
                 });
               }}
               emptyText="Add toppings & modifiers first"
+            />
+            <MultiPick
+              label="Ask only when one of these is chosen"
+              options={triggerOptions}
+              selected={requires}
+              onChange={setRequires}
+              hint="Leave empty to always ask. A sandwich’s dressing: ask only when the side is a salad."
+              emptyText="Put choices in another group first"
             />
             <MultiPick
               label="Picked by default"

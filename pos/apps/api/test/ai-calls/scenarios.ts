@@ -221,12 +221,13 @@ function toppings(): Scenario[] {
       [{ modifierId: 'chicken' }, { modifierId: 'garlic' }],
       'Large Cheese Pizza: Chicken, GARLIC',
     ),
+    // Wave 17: beef is not served (the poster's toppings); linguica, a meat at the same price.
     large(
-      'beef-onion',
-      'Large beef and white onion.',
+      'linguica-onion',
+      'Large linguica and white onion.',
       'pizza_cheese',
-      [{ modifierId: 'beef' }, { modifierId: 'white_onion' }],
-      'Large Cheese Pizza: Beef, DICED ONION',
+      [{ modifierId: 'linguica' }, { modifierId: 'white_onion' }],
+      'Large Cheese Pizza: DICED ONION, Linguica',
     ),
     large(
       'pan',
@@ -515,11 +516,16 @@ function sides(): Scenario[] {
     ),
     s(
       'pastrami',
-      'Pastrami sandwich with a side salad and Swiss.',
+      // Wave 17: the side salad asks its dressing (forced), so the caller names one.
+      'Pastrami sandwich with a side salad, thousand island, and Swiss.',
       one('sandwich_pastrami', {
-        modifiers: [{ modifierId: 'side_salad' }, { modifierId: 'sw_swiss' }],
+        modifiers: [
+          { modifierId: 'side_salad' },
+          { modifierId: 'thousand_island' },
+          { modifierId: 'sw_swiss' },
+        ],
       }),
-      'Pastrami Sandwich: Side green salad, Swiss cheese',
+      'Pastrami Sandwich: Side green salad, Swiss cheese, Thousand Island',
       989,
     ),
     s(
@@ -769,6 +775,33 @@ function ambiguous(): Scenario[] {
       'create',
       [one('sandwich_pizza', { modifiers: [{ modifierId: 'pepperoni' }] })],
       { code: 'REQUIRED_GROUP_MISSING', offers: 'side_salad' },
+    ),
+    // Wave 17 (owner, 2026-11-13): a sandwich's side salad has a forced dressing.
+    ask(
+      'sandwich-dressing',
+      'A turkey sandwich with Swiss and a side salad.',
+      'create',
+      [
+        one('sandwich_turkey', {
+          modifiers: [{ modifierId: 'sw_swiss' }, { modifierId: 'side_salad' }],
+        }),
+      ],
+      { code: 'REQUIRED_GROUP_MISSING', offers: 'ranch_dressing' },
+    ),
+    ask(
+      'chips-dressing',
+      'A ham sandwich, American, chips, and ranch.',
+      'create',
+      [
+        one('sandwich_ham', {
+          modifiers: [
+            { modifierId: 'sw_american' },
+            { modifierId: 'side_chips' },
+            { modifierId: 'ranch_dressing' },
+          ],
+        }),
+      ],
+      { code: 'GROUP_NOT_APPLICABLE', path: 'lines.0.modifiers.2.modifierId' },
     ),
     ask(
       'two-crusts',

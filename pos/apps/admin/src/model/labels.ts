@@ -36,6 +36,7 @@ export const FIELD_LABELS: Record<string, string> = {
   modifierIds: 'choices',
   portionable: 'allows half & half',
   printDefault: 'prints the default on tickets',
+  requiresModifierIds: 'asked only when one of these is chosen',
   allowsPortions: 'allows halves',
   allowsExtra: 'allows extra',
   countsAsTopping: 'counts as a topping',

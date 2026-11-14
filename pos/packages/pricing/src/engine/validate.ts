@@ -1,10 +1,12 @@
 import {
+  groupApplies,
   SECTION_PORTIONS,
   type Cart,
   type CartLine,
   type CartModifier,
   type CartSection,
   type MenuItem,
+  type MenuModifierGroup,
   type MenuVariant,
   type Portion,
   type PricingContext,
@@ -25,6 +27,8 @@ export interface ResolvedSection {
   item: MenuItem;
   variant: MenuVariant;
   selectionsByGroup: SelectionsByGroup;
+  /** Groups not asked in this section (`requiresModifierIds` not met): no defaults. */
+  inapplicableGroupIds: ReadonlySet<string>;
 }
 
 /** A cart line that passed validation, with its resolved menu records. */
@@ -36,6 +40,8 @@ export interface ResolvedLine {
   variant: MenuVariant;
   /** Explicit whole-item modifier selections grouped by the group they belong to. */
   selectionsByGroup: SelectionsByGroup;
+  /** Whole-item groups not asked on this line (`requiresModifierIds` not met): no defaults. */
+  inapplicableGroupIds: ReadonlySet<string>;
   sections?: {
     style: SectionStyle;
     parts: ResolvedSection[];
@@ -142,6 +148,17 @@ export function validateCart(
         return;
       }
       sharedGroupIds = splitLineGroupIds(item, index);
+      // The line's own picks, by group, so a section's conditions see the whole pizza (the
+      // line chose Pan: the crust group's default regular crust is not on it anywhere).
+      const linePicks: SelectionsByGroup = new Map();
+      line.modifiers.forEach((m, j) => {
+        const g = index.groupOfModifierForItem(item, m.modifierId);
+        if (g === undefined) return;
+        linePicks.set(g.id, [
+          ...(linePicks.get(g.id) ?? []),
+          { modifier: m, path: `${path}.modifiers.${j}` },
+        ]);
+      });
       const resolvedParts: ResolvedSection[] = [];
       parts.forEach((part, k) => {
         const r = resolveSection(
@@ -152,6 +169,7 @@ export function validateCart(
           ctx,
           index,
           errors,
+          linePicks,
         );
         if (r !== undefined) resolvedParts.push(r);
       });
@@ -160,7 +178,7 @@ export function validateCart(
       includedForWhole = new Set(resolvedParts.flatMap((p) => [...recipeOf(p.item)]));
     }
 
-    const selectionsByGroup = validateSelections(
+    const { selectionsByGroup, inapplicableGroupIds } = validateSelections(
       {
         item,
         sizeKey: variant.sizeKey,
@@ -185,6 +203,7 @@ export function validateCart(
       item,
       variant,
       selectionsByGroup,
+      inapplicableGroupIds,
       ...(sections === undefined ? {} : { sections }),
     });
   });
@@ -284,6 +303,7 @@ function resolveSection(
   ctx: PricingContext,
   index: MenuIndex,
   errors: ErrorCollector,
+  linePicks: SelectionsByGroup,
 ): ResolvedSection | undefined {
   const item = resolveItem(part.itemId, `${path}.itemId`, lineId, ctx, index, errors);
   if (item === undefined) return undefined;
@@ -304,7 +324,7 @@ function resolveSection(
     return undefined;
   }
   const before = errors.errors.length;
-  const selectionsByGroup = validateSelections(
+  const { selectionsByGroup, inapplicableGroupIds } = validateSelections(
     {
       item,
       sizeKey: variant.sizeKey,
@@ -316,12 +336,13 @@ function resolveSection(
       forcePortion: part.portion,
       enforceRequired: false,
       ownGroupIds: sectionOwnGroupIds(item, index),
+      linePicks,
     },
     index,
     errors,
   );
   if (errors.errors.length > before) return undefined;
-  return { portion: part.portion, item, variant, selectionsByGroup };
+  return { portion: part.portion, item, variant, selectionsByGroup, inapplicableGroupIds };
 }
 
 interface SelectionScope {
@@ -345,6 +366,8 @@ interface SelectionScope {
   ownGroupIds?: ReadonlySet<string>;
   /** On a split line: only these groups are whole-pizza choices (`splitLineGroupIds`). */
   lineGroupIds?: ReadonlySet<string>;
+  /** Inside a section: the line's own picks, for deciding which conditional groups apply. */
+  linePicks?: SelectionsByGroup;
 }
 
 /** Per-selection and per-group rules for one scope (the whole item or one section). */
@@ -352,7 +375,7 @@ function validateSelections(
   scope: SelectionScope,
   index: MenuIndex,
   errors: ErrorCollector,
-): SelectionsByGroup {
+): { selectionsByGroup: SelectionsByGroup; inapplicableGroupIds: ReadonlySet<string> } {
   const { item, included, lineId } = scope;
   const policies = index.menu.policies;
   const selectionsByGroup: SelectionsByGroup = new Map();
@@ -535,9 +558,37 @@ function validateSelections(
     selectionsByGroup.set(group.id, list);
   });
 
+  // Conditional groups (`requiresModifierIds`): asked only when the scope has one of the
+  // trigger choices. A group that is not asked is not required and refuses picks.
+  const scopeGroups = index
+    .groupsForItem(item)
+    .filter((g) => scope.lineGroupIds === undefined || scope.lineGroupIds.has(g.id));
+  const inapplicableGroupIds = inapplicableGroups(scopeGroups, selectionsByGroup, scope.linePicks);
+  for (const groupId of inapplicableGroupIds) {
+    const group = index.groups.get(groupId);
+    // Every action counts, REMOVE included: a group that is not asked takes no answer at all.
+    for (const s of selectionsByGroup.get(groupId) ?? []) {
+      if (group === undefined) continue;
+      const name = index.modifiers.get(s.modifier.modifierId)?.name ?? s.modifier.modifierId;
+      const triggers = (group.requiresModifierIds ?? []).map(
+        (id) => index.modifiers.get(id)?.name ?? id,
+      );
+      errors.add(
+        'GROUP_NOT_APPLICABLE',
+        `${name} goes with ${triggers.join(' or ')} only; choose that first or take ${name} off`,
+        {
+          path: `${s.path}.modifierId`,
+          lineId,
+          groupId: group.id,
+          suggestions: [...(group.requiresModifierIds ?? [])],
+        },
+      );
+    }
+  }
+
   // Selection rules per group: defaults fill a required group when nothing was chosen.
-  for (const group of index.groupsForItem(item)) {
-    if (scope.lineGroupIds !== undefined && !scope.lineGroupIds.has(group.id)) continue;
+  for (const group of scopeGroups) {
+    if (inapplicableGroupIds.has(group.id)) continue;
     const selections = selectionsByGroup.get(group.id) ?? [];
     const adds = selections.filter((s) => s.modifier.action !== 'REMOVE');
     const removed = new Set(
@@ -570,5 +621,38 @@ function validateSelections(
     }
   }
 
-  return selectionsByGroup;
+  return { selectionsByGroup, inapplicableGroupIds };
+}
+
+/**
+ * The groups of one scope whose `requiresModifierIds` condition is not met (`groupApplies`).
+ * What counts as chosen: every explicit pick in the scope, plus the defaults still in force
+ * of groups that have no condition themselves (a default side of salad asks the dressing).
+ * Defaults of conditional groups do not count, so two conditions can never feed each other.
+ */
+export function inapplicableGroups(
+  groups: readonly MenuModifierGroup[],
+  selectionsByGroup: SelectionsByGroup,
+  /** A section's line: its picks count too, and a group the line answered has no default. */
+  outer?: SelectionsByGroup,
+): ReadonlySet<string> {
+  if (groups.every((g) => g.requiresModifierIds === undefined)) return new Set();
+  const chosen = new Set<string>();
+  for (const list of outer?.values() ?? [])
+    for (const s of list) if (s.modifier.action !== 'REMOVE') chosen.add(s.modifier.modifierId);
+  for (const group of groups) {
+    const selections = [
+      ...(selectionsByGroup.get(group.id) ?? []),
+      ...(outer?.get(group.id) ?? []),
+    ];
+    const adds = selections.filter((s) => s.modifier.action !== 'REMOVE');
+    for (const s of adds) chosen.add(s.modifier.modifierId);
+    if (adds.length === 0 && group.requiresModifierIds === undefined) {
+      const removed = new Set(
+        selections.filter((s) => s.modifier.action === 'REMOVE').map((s) => s.modifier.modifierId),
+      );
+      for (const d of group.defaultModifierIds) if (!removed.has(d)) chosen.add(d);
+    }
+  }
+  return new Set(groups.filter((g) => !groupApplies(g, chosen)).map((g) => g.id));
 }

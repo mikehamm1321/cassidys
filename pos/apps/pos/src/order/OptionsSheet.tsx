@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { CartLine, MenuItem } from '@cassidys/contracts';
 import { Button, Sheet, Tile, TileGrid } from '@cassidys/ui';
+import { MAX_NOTE_LENGTH } from '../builder/state';
 import { money, type MenuView } from './menuView';
 import { useItemOptions } from './useItemOptions';
 
@@ -8,7 +9,11 @@ export interface OptionsSheetProps {
   view: MenuView;
   item: MenuItem;
   quantity?: number;
+  /** A ticket line tapped for a change: everything starts as the line has it. */
+  initial?: CartLine | undefined;
   onAdd: (line: CartLine) => void;
+  /** Editing a line: Remove takes it off (the caller asks the hub). */
+  onRemove?: (() => void) | undefined;
   onClose: () => void;
   /**
    * SP-1 (POS_LAYOUT.md): in the work area under the item tiles, beside the ticket,
@@ -20,13 +25,16 @@ export interface OptionsSheetProps {
 /**
  * Size and option picker for non-pizza items (wings style, dressing, drink
  * flavour, sandwich side). Pizzas go to the pizza builder instead. Defaults
- * start selected; required groups must have a choice before Add enables.
+ * start selected; required groups must have a choice before Add enables. A group the
+ * menu asks only after another choice (the salad's dressing) shows only then.
  */
 export function OptionsSheet({
   view,
   item,
-  quantity = 1,
+  quantity: initialQuantity = 1,
+  initial,
   onAdd,
+  onRemove,
   onClose,
   inline = false,
 }: OptionsSheetProps) {
@@ -35,8 +43,20 @@ export function OptionsSheet({
     // Keep the item row in view (SP-1): focus for the keys without scrolling.
     if (inline) panelRef.current?.focus({ preventScroll: true });
   }, [inline, item.id]);
-  const { variants, variant, setVariant, groups, chosen, toggle, missing, choicesOf, line } =
-    useItemOptions(view, item);
+  const {
+    variants,
+    variant,
+    setVariant,
+    active,
+    chosen,
+    toggle,
+    missing,
+    choicesOf,
+    note,
+    setNote,
+    line,
+  } = useItemOptions(view, item, initial);
+  const quantity = initial?.quantity ?? initialQuantity;
   const add = () => {
     onAdd(line(quantity));
   };
@@ -46,13 +66,18 @@ export function OptionsSheet({
       <Button variant="secondary" size="lg" onClick={onClose}>
         Cancel
       </Button>
+      {onRemove !== undefined && (
+        <Button variant="danger" size="lg" onClick={onRemove}>
+          Remove
+        </Button>
+      )}
       <Button
         size="lg"
         variant={inline ? 'primary' : undefined}
         disabled={missing.length > 0}
         onClick={add}
       >
-        Add {money(variant.priceCents)}
+        {initial === undefined ? `Add ${money(variant.priceCents)}` : 'Save'}
       </Button>
     </>
   );
@@ -77,7 +102,7 @@ export function OptionsSheet({
           </TileGrid>
         </section>
       )}
-      {groups.map((group) => (
+      {active.map((group) => (
         <section className="pos-option-group" key={group.id}>
           <h3>
             {group.name}
@@ -108,6 +133,18 @@ export function OptionsSheet({
           </TileGrid>
         </section>
       ))}
+      {/* The same rule as the pizza builder's note: up to 200 characters, trimmed. */}
+      <label className="pos-field">
+        <span>Note for this item</span>
+        <textarea
+          rows={2}
+          maxLength={MAX_NOTE_LENGTH}
+          value={note}
+          onChange={(event) => {
+            setNote(event.target.value);
+          }}
+        />
+      </label>
       {missing.length > 0 && (
         <p className="pos-muted" role="status">
           Choose {missing.map((g) => g.name.toLowerCase()).join(' and ')} to add this.

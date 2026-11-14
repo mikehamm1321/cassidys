@@ -40,7 +40,10 @@ function strictMenu(): MenuDocument {
 function lineErrors(m: ReturnType<typeof indexMenu>, line: unknown): string[] {
   const errors = new ErrorCollector();
   validateCart(CartSchema.parse({ lines: [line] }), ctx, m, errors);
-  return errors.errors.map((e) => `${e.code}@${e.path ?? ''}: ${e.message}`);
+  return errors.errors.map(
+    (e) =>
+      `${e.code}@${e.path ?? ''}${e.groupId === undefined ? '' : `#${e.groupId}`}: ${e.message}`,
+  );
 }
 
 /** Every action and portion a schema offers, as single selections, must add no hub error. */
@@ -51,10 +54,28 @@ function refusals(m: MenuDocument): { checked: number; refused: string[] } {
   let checked = 0;
   for (const item of schema.items.filter((i) => i.available)) {
     for (const size of item.sizes) {
-      const base = lineErrors(index, { itemId: item.id, variantId: size.id });
+      const plainBase = lineErrors(index, { itemId: item.id, variantId: size.id });
       // The item and size themselves must be valid, or nothing below is really tested.
-      expect(base.filter((e) => /@lines\.0\.(itemId|variantId)/.test(e))).toEqual([]);
+      expect(plainBase.filter((e) => /@lines\.0\.(itemId|variantId)/.test(e))).toEqual([]);
       for (const choice of item.choices) {
+        // A choice asked only with another option (requiresOptionIds, the sandwich's salad
+        // dressing) is checked on a line that has the first of those options, as the schema
+        // tells the agent; the option must still add no refusal of its own.
+        const trigger: CartModifier[] =
+          choice.requiresOptionIds?.[0] === undefined
+            ? []
+            : [
+                {
+                  modifierId: choice.requiresOptionIds[0],
+                  action: 'ADD',
+                  portion: 'WHOLE',
+                  quantity: 1,
+                },
+              ];
+        const base =
+          trigger.length === 0
+            ? plainBase
+            : lineErrors(index, { itemId: item.id, variantId: size.id, modifiers: trigger });
         for (const option of choice.options.filter((o) => o.available)) {
           if (option.sizeIds !== undefined && !option.sizeIds.includes(size.id)) continue;
           for (const action of option.actions) {
@@ -75,11 +96,16 @@ function refusals(m: MenuDocument): { checked: number; refused: string[] } {
                   }));
             for (const modifier of variants) {
               checked += 1;
+              // The one thing a selection may add is the question it opens: a side salad
+              // makes the salad's dressing (a choice that requires it) the next question.
+              const opens = item.choices
+                .filter((c) => c.requiresOptionIds?.includes(option.id) === true)
+                .map((c) => `REQUIRED_GROUP_MISSING@lines.0#${c.id}`);
               const added = lineErrors(index, {
                 itemId: item.id,
                 variantId: size.id,
-                modifiers: [modifier],
-              }).filter((e) => !base.includes(e));
+                modifiers: [...trigger, modifier],
+              }).filter((e) => !base.includes(e) && !opens.some((o) => e.startsWith(`${o}:`)));
               if (added.length > 0)
                 refused.push(
                   `${item.id}/${size.id} ${option.id} ${action} ${modifier.portion}: ${added.join(' | ')}`,
@@ -138,6 +164,39 @@ describe('AI phone menu schema (M7-T01)', () => {
       expect(checked).toBeGreaterThan(100);
       expect(refused).toEqual([]);
     }
+  });
+
+  it('marks a choice asked only with another option, and the hub holds the agent to it', () => {
+    const m = menu();
+    const schema = buildAiMenu(m, META);
+    const ham = schema.items.find((i) => i.id === 'sandwich_ham');
+    expect(ham?.choices.map((c) => c.id)).toEqual([
+      'sandwich_cheese',
+      'sandwich_side',
+      'sandwich_salad_dressing',
+      'sandwich_extras',
+    ]);
+    const dressing = ham?.choices.find((c) => c.id === 'sandwich_salad_dressing');
+    expect(dressing).toMatchObject({
+      minSelect: 1,
+      maxSelect: 1,
+      requiresOptionIds: ['side_salad'],
+    });
+    // Choices without a condition carry no such field (the v1 shape is unchanged for them).
+    expect(ham?.choices.filter((c) => 'requiresOptionIds' in c).map((c) => c.id)).toEqual([
+      'sandwich_salad_dressing',
+    ]);
+    expect(schema.rules.some((r) => r.includes('requiresOptionIds'))).toBe(true);
+    const index = indexMenu(m);
+    const pick = (...ids: string[]) =>
+      lineErrors(index, {
+        itemId: 'sandwich_ham',
+        variantId: 'regular',
+        modifiers: ids.map((modifierId) => ({ modifierId })),
+      }).map((e) => e.split('@')[0]);
+    expect(pick('sw_swiss', 'side_chips', 'ranch_dressing')).toEqual(['GROUP_NOT_APPLICABLE']);
+    expect(pick('sw_swiss', 'side_salad')).toEqual(['REQUIRED_GROUP_MISSING']);
+    expect(pick('sw_swiss', 'side_salad', 'ranch_dressing')).toEqual([]);
   });
 
   it('limits substitutions by tier when the policy refuses higher-tier swaps', () => {

@@ -65,6 +65,10 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
           maxSelect: group.maxSelect,
           defaultOptionIds: group.defaultModifierIds.filter((id) => modifiers.has(id)),
           toppings: group.portionable,
+          // Asked only with one of these (groupApplies); the hub refuses its options otherwise.
+          ...(group.requiresModifierIds === undefined
+            ? {}
+            : { requiresOptionIds: [...group.requiresModifierIds] }),
           options: group.modifierIds
             .map((id) => modifiers.get(id))
             .filter((m): m is MenuModifier => m !== undefined)
@@ -150,6 +154,7 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
     'The hub refuses orders while the store is closed; tell the caller instead of retrying.',
     'Each choice needs at least minSelect options; when the caller picks none, the default options count. Choosing any option in a choice replaces its defaults.',
     'maxSelect limits the options added to one choice; removals do not count.',
+    'A choice with requiresOptionIds is asked only when the line has one of those options (a sandwich asks the dressing only with a side salad): then its minSelect applies; otherwise do not ask it and send none of its options.',
     'REMOVE only the options that list it. SUBSTITUTE swaps an included topping for this option on the whole pizza: send the replaced option as replacesModifierId, one of replacesOptionIds.',
     `To split a pizza, use one style per pizza (${styles.map((s) => s.toLowerCase()).join(', ')}) and only sizes with splittable true. Every section's pizza must come in the same sizeKey; inside a section, toppings take portion WHOLE, and only choices with toppings true may go in a section. A specialty's own choice that the plain pizza does not have (such as Pesto Chicken's bacon) goes in that specialty's section, and a required one must be answered there.`,
     'Never ask for or repeat card numbers. Card payments happen on the shop reader or a hosted payment link.',

@@ -13,6 +13,8 @@ How to read this document: each section states the rule the pricing engine will 
 
 **Rule.** The menu is a tree: `Category → Item → Size`. Each item belongs to exactly one category. Each size of an item has its own base price. Modifier groups (crust, sauce, toppings, bake, wing sauce...) are attached to items or whole categories, each with a minimum and maximum number of selections and an optional default.
 
+**Groups asked only sometimes (wave 17).** A modifier group may carry `requiresModifierIds`: it is asked only when the line already has at least one of those choices, each of which belongs to some other group (never to the group itself). When the condition is not met the group is not required (no `REQUIRED_GROUP_MISSING`), its defaults are neither priced nor printed, and a pick from it is refused with `GROUP_NOT_APPLICABLE` (path to the pick, `groupId`, the trigger ids as suggestions). When it is met, `minSelect` and `maxSelect` apply as usual. What counts as chosen: every explicit pick on the line (or section), plus the defaults still in force of groups without a condition. Every client decides with the one helper `groupApplies(group, selectedModifierIds)` from `@cassidys/contracts`. A menu without the field behaves exactly as before. Cassidy's: the sandwiches' Dressing (`sandwich_salad_dressing`, forced, one) is asked only with `side_salad`.
+
 **Published versions.** The menu is edited as a draft and then **published**. An order records the `menu_version_id` it was priced against; editing the draft never changes an open order (BLUEPRINT §9.9).
 
 **86 (out of stock).** An item can be marked out for the day from any terminal. 86'd items cannot be added (error `ITEM_UNAVAILABLE`); the online store and phone agent see the same flag.

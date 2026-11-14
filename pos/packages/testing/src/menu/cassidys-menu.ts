@@ -152,7 +152,17 @@ function single(
   };
 }
 
-const SANDWICH_GROUPS = ['sandwich_side', 'sandwich_cheese', 'sandwich_extras', 'dressing'];
+/**
+ * Owner, 2026-11-13: "sandwich type selected -> choice of cheese -> chips or salad ->
+ * dressing -> list ingredients/add ons". Listed in the order asked (each group's sortOrder
+ * says the same); the dressing is asked only with a side salad (requiresModifierIds).
+ */
+const SANDWICH_GROUPS = [
+  'sandwich_cheese',
+  'sandwich_side',
+  'sandwich_salad_dressing',
+  'sandwich_extras',
+];
 
 function sandwich(id: string, name: string, comesWith: string, sortOrder: number): ItemInput {
   return single(id, 'sandwiches', name, 989, {
@@ -163,38 +173,44 @@ function sandwich(id: string, name: string, comesWith: string, sortOrder: number
 }
 
 export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInput {
-  const meats = [
-    topping('pepperoni', 'Pepperoni'),
+  // Owner, 2026-11-13: the fresh toppings on the shop's poster ("Create your own", and the
+  // same list on cassidyspizza.com/full-menu), in the poster's order with the meats first.
+  // Beef, green onion, spinach and black beans came from the old SelbySoft list and are not
+  // served. Pesto is the poster's twentieth "topping": it stays a sauce, priced as a topping.
+  const posterMeats = [
     topping('salami', 'Salami'),
+    topping('pepperoni', 'Pepperoni'),
     topping('sausage', 'Sausage'),
     topping('linguica', 'Linguica'),
     topping('ham', 'Ham'),
-    topping('bacon', 'Bacon'),
-    topping('beef', 'Beef'),
-    topping('chicken', 'Chicken'),
-    topping('chorizo', 'Chorizo'),
     topping('anchovies', 'Anchovies'),
+    topping('bacon', 'Bacon'),
+    topping('chorizo', 'Chorizo'),
   ];
-  const vegetables = [
-    topping('mushroom', 'Mushroom'),
+  const posterOthers = [
+    topping('garlic', 'Fresh Chopped Garlic', { printLabel: 'GARLIC' }),
+    topping('zucchini', 'Zucchini'),
+    topping('artichoke_hearts', 'Artichoke Hearts'),
     topping('bell_pepper', 'Bell Pepper'),
+    topping('jalapeno', 'Jalapeño'),
+    topping('mushroom', 'Mushroom'),
     topping('black_olives', 'Black Olives'),
+    topping('pineapple', 'Pineapple'),
     topping('tomatoes', 'Tomatoes'),
     topping('white_onion', 'White Onion', { printLabel: 'DICED ONION' }),
     topping('red_onion', 'Red Onion'),
-    topping('green_onion', 'Green Onion'),
-    topping('jalapeno', 'Jalapeño'),
-    topping('artichoke_hearts', 'Artichoke Hearts'),
-    topping('pineapple', 'Pineapple'),
-    topping('spinach', 'Spinach'),
-    topping('zucchini', 'Zucchini'),
-    topping('garlic', 'Fresh Chopped Garlic', { printLabel: 'GARLIC' }),
-    topping('black_beans', 'Black Beans'),
+  ];
+  // Not on the poster, but specialties include them, so a cashier must be able to take them
+  // off: chicken (with the meats), seasoning, and the Strawberry pizza's two (Large only).
+  const chicken = topping('chicken', 'Chicken');
+  const specialtyOnly = [
     topping('seasoning', 'Seasoning'),
     largeOnlyTopping('strawberries', 'Strawberries'),
     largeOnlyTopping('cream_cheese', 'Cream Cheese'),
   ];
-  const toppings = [...meats, ...vegetables];
+  const toppings = [...posterMeats, chicken, ...posterOthers, ...specialtyOnly];
+  /** The Pizza Sandwich takes the poster's nineteen, no more (owner, 2026-11-13). */
+  const posterToppings = [...posterMeats, ...posterOthers];
 
   return {
     schemaVersion: 1,
@@ -405,11 +421,13 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
       single('sandwich_pizza', 'sandwiches', 'Pizza Sandwich', 989, {
         description:
           'Sauce and cheese with up to three pizza toppings. Oven baked on a French roll, with chips or a side green salad.',
+        // Asked in this order (owner, 2026-11-13): cheese, chips or salad, the salad's
+        // dressing, then up to three toppings.
         modifierGroupIds: [
-          'sandwich_side',
           'pizza_sandwich_cheese',
+          'sandwich_side',
+          'sandwich_salad_dressing',
           'pizza_sandwich_toppings',
-          'dressing',
         ],
         sortOrder: 6,
       }),
@@ -494,18 +512,8 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         sortOrder: 1,
       },
       {
-        id: 'dressing',
-        name: 'Dressing',
-        minSelect: 0,
-        maxSelect: 1,
-        modifierIds: ['ranch_dressing', 'thousand_island', 'italian_dressing', 'blue_cheese'],
-        // Last on a sandwich (side, cheese, toppings or extras, then the salad's dressing).
-        sortOrder: 4,
-      },
-      {
         // Owner, 2026-11-11 (Q-67): a salad always asks which dressing. A forced choice, so
-        // no default, and No dressing is one of the answers. The sandwich's own dressing
-        // group stays optional (it only matters when the side is a salad).
+        // no default, and No dressing is one of the answers.
         id: 'salad_dressing',
         name: 'Dressing',
         minSelect: 1,
@@ -519,15 +527,8 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         ],
         sortOrder: 1,
       },
-      {
-        // Owner, 2026-11-09: a forced choice, so no default: the cashier asks chips or salad.
-        id: 'sandwich_side',
-        name: 'Side',
-        minSelect: 1,
-        maxSelect: 1,
-        modifierIds: ['side_chips', 'side_salad'],
-        sortOrder: 1,
-      },
+      // The sandwiches, in the order asked (owner, 2026-11-13): cheese, chips or salad, the
+      // salad's dressing, then extras (the Pizza Sandwich: its toppings).
       {
         // Owner, 2026-11-09: a forced choice, American, Swiss or no cheese (extra cheese is
         // one of the extras).
@@ -536,7 +537,33 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         minSelect: 1,
         maxSelect: 1,
         modifierIds: ['sw_american', 'sw_swiss', 'sw_no_cheese'],
+        sortOrder: 1,
+      },
+      {
+        // Owner, 2026-11-09: a forced choice, so no default: the cashier asks chips or salad.
+        id: 'sandwich_side',
+        name: 'Side',
+        minSelect: 1,
+        maxSelect: 1,
+        modifierIds: ['side_chips', 'side_salad'],
         sortOrder: 2,
+      },
+      {
+        // Owner, 2026-11-13: "The salad option for the sandwich should have a forced modifier
+        // choice for dressing." Asked only with the side salad; No dressing is an answer.
+        id: 'sandwich_salad_dressing',
+        name: 'Dressing',
+        minSelect: 1,
+        maxSelect: 1,
+        modifierIds: [
+          'ranch_dressing',
+          'thousand_island',
+          'italian_dressing',
+          'blue_cheese',
+          'no_dressing',
+        ],
+        requiresModifierIds: ['side_salad'],
+        sortOrder: 3,
       },
       {
         id: 'sandwich_extras',
@@ -544,7 +571,7 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         minSelect: 0,
         maxSelect: null,
         modifierIds: ['sw_extra_cheese', 'sw_onion', 'sw_red_onion', 'sw_jalapeno'],
-        sortOrder: 3,
+        sortOrder: 4,
       },
       {
         // Owner, 2026-11-09: SP-1's forced modifier group on the Pesto Chicken.
@@ -561,16 +588,17 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         minSelect: 0,
         maxSelect: 1,
         modifierIds: ['sw_extra_cheese', 'sw_no_cheese'],
-        sortOrder: 2,
+        sortOrder: 1,
       },
       {
-        // Owner, 2026-11-09: up to three toppings per pizza sandwich.
+        // Owner, 2026-11-09: up to three toppings per pizza sandwich; 2026-11-13: the
+        // poster's nineteen (no chicken or seasoning; pesto is a sauce).
         id: 'pizza_sandwich_toppings',
         name: 'Toppings',
         minSelect: 0,
         maxSelect: 3,
-        modifierIds: toppings.filter((t) => t.sizeKeys === undefined).map((t) => t.id),
-        sortOrder: 3,
+        modifierIds: posterToppings.map((t) => t.id),
+        sortOrder: 4,
       },
       {
         id: 'bottle_flavor',

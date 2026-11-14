@@ -521,6 +521,22 @@ class Clarifier {
           ask: (names) => `${item.name} needs a ${group.name.toLowerCase()}: ${either(names)}?`,
         };
       }
+      case 'GROUP_NOT_APPLICABLE': {
+        // A dressing with chips: the caller either changes the side or drops the dressing,
+        // two different fixes, so ask instead of offering one.
+        const group =
+          error.groupId === undefined ? undefined : this.index.groups.get(error.groupId);
+        if (item === undefined || group === undefined || modifier === undefined) return undefined;
+        const triggers = (group.requiresModifierIds ?? []).map(
+          (id) => this.index.modifiers.get(id)?.name ?? id.replace(/_/g, ' '),
+        );
+        return {
+          fix: 'none',
+          options: [],
+          ask: () => '',
+          fallback: `${modifier.name} comes only with ${either(triggers)}. Would you like ${either(triggers)}, or no ${group.name.toLowerCase()}?`,
+        };
+      }
       case 'MAX_SELECTIONS_EXCEEDED': {
         const group =
           error.groupId === undefined ? undefined : this.index.groups.get(error.groupId);

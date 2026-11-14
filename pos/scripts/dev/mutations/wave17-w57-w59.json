@@ -1,0 +1,47 @@
+[
+  {
+    "label": "M1 a conditional group always applies (dressing demanded with chips)",
+    "dir": "packages/pricing",
+    "file": "../contracts/src/menu.ts",
+    "from": "for (const id of selectedModifierIds) if (requires.includes(id)) return true;\n  return false;",
+    "to": "return true;",
+    "test": "test/conditional-groups.test.ts",
+    "pattern": "is not required"
+  },
+  {
+    "label": "M2 a conditional group never applies (salad needs no dressing)",
+    "dir": "packages/pricing",
+    "file": "../contracts/src/menu.ts",
+    "from": "for (const id of selectedModifierIds) if (requires.includes(id)) return true;\n  return false;",
+    "to": "return false;",
+    "test": "test/conditional-groups.test.ts",
+    "pattern": "is required"
+  },
+  {
+    "label": "M3 beef is back among the toppings",
+    "dir": "packages/testing",
+    "file": "src/menu/cassidys-menu.ts",
+    "from": "    topping('bacon', 'Bacon'),\n",
+    "to": "    topping('bacon', 'Bacon'),\n    topping('beef', 'Beef'),\n",
+    "test": "test/menu/poster-toppings.test.ts",
+    "pattern": "nothing else"
+  },
+  {
+    "label": "S1 the POS asks the dressing with chips too",
+    "dir": "apps/pos",
+    "file": "src/order/useItemOptions.ts",
+    "from": "return groups.filter((g) => groupApplies(g, picked));",
+    "to": "return groups;",
+    "test": "test/item-options.test.tsx",
+    "pattern": "chips skips the dressing"
+  },
+  {
+    "label": "S2 a dressing answer is kept after the side goes back to chips",
+    "dir": "apps/pos",
+    "file": "src/order/useItemOptions.ts",
+    "from": "(next[g.id]?.length ?? 0) > 0 && !groupApplies(g, picked)",
+    "to": "(next[g.id]?.length ?? 0) > 0 && false",
+    "test": "test/item-options.test.tsx",
+    "pattern": "back to chips drops it"
+  }
+]

@@ -1,0 +1,33 @@
+{
+  "id": "CM-ERR-008",
+  "description": "Large Cheese Pizza with beef: refused, beef is not served (owner, 2026-11-13)",
+  "status": "verified",
+  "verifiedBy": "owner request 2026-11-13 (the poster's toppings; beef, green onion, spinach and black beans came from the old SelbySoft list)",
+  "verifiedOn": "2026-11-13",
+  "tags": ["cassidys:toppings", "error:modifier-unknown"],
+  "notes": [
+    "beef is no longer a modifier on the menu → MODIFIER_UNKNOWN (the same for green_onion, spinach and black_beans)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-13T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "beef" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MODIFIER_UNKNOWN"]
+  }
+}

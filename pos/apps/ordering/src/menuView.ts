@@ -1,4 +1,4 @@
-import type { CartLine, MenuDocument } from '@cassidys/contracts';
+import { groupApplies, type CartLine, type MenuDocument } from '@cassidys/contracts';
 
 /**
  * Pure helpers for the storefront (M8-T03b): what to show of the menu and how a customer's
@@ -73,6 +73,17 @@ export function groupsOf(menu: Menu, item: MenuItem): Group[] {
     .map((id) => menu.modifierGroups.find((g) => g.id === id))
     .filter((g): g is Group => g !== undefined)
     .sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/**
+ * The groups asked as the customer has chosen so far: a group with `requiresModifierIds`
+ * (a sandwich's dressing, asked with a side salad) only when one of those is picked. The
+ * same rule as the shop's (`groupApplies`); a group not asked is not shown, not required
+ * and not sent.
+ */
+export function askedGroupsOf(menu: Menu, item: MenuItem, selection: Selection): Group[] {
+  const chosen = Object.values(selection.picks).flatMap((picks) => picks.map((p) => p.modifierId));
+  return groupsOf(menu, item).filter((g) => groupApplies(g, chosen));
 }
 
 /** The choices of a group offered on this size, without what the item already comes with. */
@@ -171,7 +182,7 @@ export function withVariant(
 
 /** The required choices still open, by group name, to say what is missing before adding. */
 export function missing(menu: Menu, item: MenuItem, selection: Selection): string[] {
-  return groupsOf(menu, item)
+  return askedGroupsOf(menu, item, selection)
     .filter((g) => (selection.picks[g.id] ?? []).length < g.minSelect)
     .map((g) => g.name);
 }
@@ -187,7 +198,9 @@ export function toCartLine(
   lineId: string,
 ): CartLine {
   const modifiers: CartLine['modifiers'] = [];
-  for (const group of groupsOf(menu, item)) {
+  // A group not asked (the dressing once the side is chips) sends nothing, its picks kept
+  // only so they come back if the customer picks the salad again.
+  for (const group of askedGroupsOf(menu, item, selection)) {
     const picks = selection.picks[group.id] ?? [];
     const onlyDefaults =
       picks.length === group.defaultModifierIds.length &&

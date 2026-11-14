@@ -130,11 +130,12 @@ describe('sandwich cheese (forced choice)', () => {
   });
 
   it('keeps extra cheese as an extra', () => {
+    // Wave 17: the side salad now asks its dressing, so the cart answers it.
     const q = run([
       {
         itemId: 'sandwich_turkey',
         variantId: 'regular',
-        modifiers: mods('side_salad', 'sw_swiss', 'sw_extra_cheese'),
+        modifiers: mods('side_salad', 'no_dressing', 'sw_swiss', 'sw_extra_cheese'),
       },
     ]);
     if (!q.ok) throw new Error(JSON.stringify(q.errors));
@@ -155,5 +156,229 @@ describe('sandwich cheese (forced choice)', () => {
         },
       ]),
     ).toContain('MAX_SELECTIONS_EXCEEDED');
+  });
+});
+
+/**
+ * Owner, 2026-11-13: "sandwich type selected -> choice of cheese -> chips or salad ->
+ * dressing -> list ingredients/add ons", and the salad's dressing is forced.
+ */
+describe('the sandwich sequence (wave 17)', () => {
+  const groupsInOrder = (itemId: string) => {
+    const item = menu.items.find((i) => i.id === itemId);
+    const groups = (item?.modifierGroupIds ?? []).map((id) =>
+      menu.modifierGroups.find((g) => g.id === id),
+    );
+    return groups
+      .slice()
+      .sort((a, b) => (a?.sortOrder ?? 0) - (b?.sortOrder ?? 0))
+      .map((g) => g?.id);
+  };
+  const meat = [
+    'sandwich_pastrami',
+    'sandwich_salami',
+    'sandwich_ham',
+    'sandwich_turkey',
+    'sandwich_combo',
+  ];
+
+  it.each(meat)('%s asks cheese, side, the salad dressing, then extras', (itemId) => {
+    expect(groupsInOrder(itemId)).toEqual([
+      'sandwich_cheese',
+      'sandwich_side',
+      'sandwich_salad_dressing',
+      'sandwich_extras',
+    ]);
+    // The item lists them in the same order.
+    expect(menu.items.find((i) => i.id === itemId)?.modifierGroupIds).toEqual(
+      groupsInOrder(itemId),
+    );
+  });
+
+  it('the Pizza Sandwich asks cheese, side, the salad dressing, then toppings', () => {
+    expect(groupsInOrder('sandwich_pizza')).toEqual([
+      'pizza_sandwich_cheese',
+      'sandwich_side',
+      'sandwich_salad_dressing',
+      'pizza_sandwich_toppings',
+    ]);
+  });
+
+  it('the dressing is forced, one only, asked with the side salad, No dressing included', () => {
+    const g = menu.modifierGroups.find((x) => x.id === 'sandwich_salad_dressing');
+    expect(g).toMatchObject({
+      name: 'Dressing',
+      minSelect: 1,
+      maxSelect: 1,
+      requiresModifierIds: ['side_salad'],
+      sortOrder: 3,
+      modifierIds: [
+        'ranch_dressing',
+        'thousand_island',
+        'italian_dressing',
+        'blue_cheese',
+        'no_dressing',
+      ],
+    });
+    expect(g?.defaultModifierIds).toEqual([]);
+  });
+
+  it('the old optional dressing group is gone; the Salad keeps its own', () => {
+    expect(menu.modifierGroups.some((g) => g.id === 'dressing')).toBe(false);
+    expect(menu.items.find((i) => i.id === 'salad')?.modifierGroupIds).toEqual(['salad_dressing']);
+  });
+
+  it('the extras keep their members, all free (Q-28)', () => {
+    expect(menu.modifierGroups.find((g) => g.id === 'sandwich_extras')).toMatchObject({
+      minSelect: 0,
+      maxSelect: null,
+      modifierIds: ['sw_extra_cheese', 'sw_onion', 'sw_red_onion', 'sw_jalapeno'],
+    });
+  });
+
+  it.each([...meat, 'sandwich_pizza'])('%s with a side salad must say the dressing', (itemId) => {
+    const cheese = itemId === 'sandwich_pizza' ? [] : ['sw_swiss'];
+    const q = run([{ itemId, variantId: 'regular', modifiers: mods(...cheese, 'side_salad') }]);
+    expect(q.ok).toBe(false);
+    if (q.ok) return;
+    expect(q.errors.map((e) => [e.code, e.groupId])).toEqual([
+      ['REQUIRED_GROUP_MISSING', 'sandwich_salad_dressing'],
+    ]);
+  });
+
+  it.each(['ranch_dressing', 'thousand_island', 'italian_dressing', 'blue_cheese', 'no_dressing'])(
+    'a side salad with %s is 9.89',
+    (dressing) => {
+      const q = run([
+        {
+          itemId: 'sandwich_ham',
+          variantId: 'regular',
+          modifiers: mods('sw_american', 'side_salad', dressing),
+        },
+      ]);
+      if (!q.ok) throw new Error(JSON.stringify(q.errors));
+      expect(q.subtotalCents).toBe(989);
+    },
+  );
+
+  it('chips: no dressing asked, and a dressing is refused', () => {
+    const ok = run([
+      {
+        itemId: 'sandwich_ham',
+        variantId: 'regular',
+        modifiers: mods('sw_american', 'side_chips'),
+      },
+    ]);
+    if (!ok.ok) throw new Error(JSON.stringify(ok.errors));
+    expect(ok.subtotalCents).toBe(989);
+    expect(
+      errorCodes([
+        {
+          itemId: 'sandwich_ham',
+          variantId: 'regular',
+          modifiers: mods('sw_american', 'side_chips', 'ranch_dressing'),
+        },
+      ]),
+    ).toEqual(['GROUP_NOT_APPLICABLE']);
+  });
+
+  it('prints the dressing on the kitchen ticket', () => {
+    const q = run([
+      {
+        itemId: 'sandwich_pizza',
+        variantId: 'regular',
+        modifiers: mods('side_salad', 'blue_cheese', 'pepperoni'),
+      },
+    ]);
+    if (!q.ok) throw new Error(JSON.stringify(q.errors));
+    expect(q.lines[0]?.kitchen.modifiers.map((m) => m.label)).toEqual(
+      expect.arrayContaining(['Side green salad', 'Blue Cheese', 'Pepperoni']),
+    );
+  });
+});
+
+describe('the toppings the shop serves (wave 17, the poster)', () => {
+  const poster = [
+    'salami',
+    'pepperoni',
+    'sausage',
+    'linguica',
+    'ham',
+    'anchovies',
+    'bacon',
+    'chorizo',
+    'garlic',
+    'zucchini',
+    'artichoke_hearts',
+    'bell_pepper',
+    'jalapeno',
+    'mushroom',
+    'black_olives',
+    'pineapple',
+    'tomatoes',
+    'white_onion',
+    'red_onion',
+  ];
+
+  it('the Pizza Sandwich offers exactly the poster’s nineteen, in the poster’s order', () => {
+    expect(
+      menu.modifierGroups.find((g) => g.id === 'pizza_sandwich_toppings')?.modifierIds,
+    ).toEqual(poster);
+  });
+
+  it('the pizza toppings are the poster’s, meats first, plus what specialties include', () => {
+    const ids = menu.modifierGroups.find((g) => g.id === 'toppings')?.modifierIds;
+    expect(ids).toEqual([
+      ...poster.slice(0, 8),
+      'chicken',
+      ...poster.slice(8),
+      'seasoning',
+      'strawberries',
+      'cream_cheese',
+    ]);
+  });
+
+  it.each(['beef', 'green_onion', 'spinach', 'black_beans'])('%s is off the menu', (id) => {
+    expect(menu.modifiers.some((m) => m.id === id)).toBe(false);
+    expect(menu.modifierGroups.some((g) => g.modifierIds.includes(id))).toBe(false);
+  });
+
+  it('every specialty keeps its recipe, and every recipe topping can be taken off', () => {
+    const toppings = new Set(menu.modifierGroups.find((g) => g.id === 'toppings')?.modifierIds);
+    const sauces = new Set(menu.modifierGroups.find((g) => g.id === 'sauce')?.modifierIds);
+    for (const item of menu.items.filter((i) => i.recipe !== undefined)) {
+      for (const id of item.recipe?.includedModifierIds ?? [])
+        expect(toppings.has(id) || sauces.has(id), `${item.id}: ${id}`).toBe(true);
+    }
+  });
+
+  it('pesto stays a sauce, priced as a topping', () => {
+    expect(menu.modifierGroups.find((g) => g.id === 'sauce')?.modifierIds).toContain('pesto_sauce');
+    expect(menu.modifiers.find((m) => m.id === 'pesto_sauce')?.pricesBySize).toEqual({
+      personal: 95,
+      small: 180,
+      medium: 250,
+      large: 310,
+      xlarge: 370,
+    });
+  });
+
+  it('poster prices: cheese, each topping, one topping (no price changed)', () => {
+    const cheese = menu.items.find((i) => i.id === 'pizza_cheese');
+    const sizes = ['personal', 'small', 'medium', 'large', 'xlarge'];
+    const base = sizes.map((s) => cheese?.variants.find((v) => v.sizeKey === s)?.priceCents);
+    expect(base).toEqual([719, 1159, 1679, 2189, 2669]);
+    for (const id of poster) {
+      const m = menu.modifiers.find((x) => x.id === id);
+      expect(
+        sizes.map((s) => m?.pricesBySize[s]),
+        id,
+      ).toEqual([95, 180, 250, 310, 370]);
+    }
+    for (const [i, size] of sizes.entries()) {
+      const q = run([{ itemId: 'pizza_cheese', variantId: size, modifiers: mods('zucchini') }]);
+      if (!q.ok) throw new Error(JSON.stringify(q.errors));
+      expect(q.subtotalCents).toBe([814, 1339, 1929, 2499, 3039][i]);
+    }
   });
 });

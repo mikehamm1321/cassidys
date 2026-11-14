@@ -82,7 +82,8 @@ export function priceLine(
         selectionsByGroup: resolved.selectionsByGroup,
         forcePortion: undefined,
         applyDefaults: true,
-        groups: index.groupsForItem(item),
+        // A group not asked on this line (requiresModifierIds) brings no defaults.
+        groups: index.groupsForItem(item).filter((g) => !resolved.inapplicableGroupIds.has(g.id)),
       },
       index,
       acc,
@@ -94,7 +95,11 @@ export function priceLine(
     itemName = parts.map((p) => `${frac} ${p.item.name}`).join(' / ');
     kitchenName = `${variant.name} ${itemName}`;
     const shared = resolved.sections.sharedGroupIds;
-    const wholeGroups = index.groupsForItem(item).filter((g) => !g.portionable && shared.has(g.id));
+    const wholeGroups = index
+      .groupsForItem(item)
+      .filter(
+        (g) => !g.portionable && shared.has(g.id) && !resolved.inapplicableGroupIds.has(g.id),
+      );
     const wholeScope = (): void => {
       // Whole-pizza choices (crust, sauce, bake…) come from the line item's
       // non-portionable groups, with defaults.
@@ -119,7 +124,9 @@ export function priceLine(
     // with their defaults; its other topping groups are the line's, without defaults.
     const ownGroupsOf = (part: ResolvedSection): MenuModifierGroup[] => {
       const own = sectionOwnGroupIds(part.item, index);
-      return index.groupsForItem(part.item).filter((g) => own.has(g.id));
+      return index
+        .groupsForItem(part.item)
+        .filter((g) => own.has(g.id) && !part.inapplicableGroupIds.has(g.id));
     };
     const sharedToppingGroupsOf = (part: ResolvedSection): MenuModifierGroup[] => {
       const own = sectionOwnGroupIds(part.item, index);

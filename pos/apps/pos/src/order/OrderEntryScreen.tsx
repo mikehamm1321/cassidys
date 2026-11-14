@@ -148,7 +148,8 @@ interface FinishState {
 }
 
 type SheetState =
-  | { kind: 'options'; item: MenuItem; quantity: number }
+  /** With `lineId`: that ticket line's choices, open for a change (wave 17). */
+  | { kind: 'options'; item: MenuItem; quantity: number; lineId?: string }
   | { kind: 'line'; lineId: string }
   | { kind: 'confirm-discard' }
   | { kind: 'cancel' }
@@ -689,7 +690,68 @@ export function OrderEntryScreen({
       });
   };
 
-  /** A tap on a ticket line: a pizza opens its builder; anything else the line sheet. */
+  /**
+   * Owner, 2026-11-13: any other line with choices goes back to the same tiles it was rung up
+   * on, seeded with the line. An open builder is cancelled first (its late answer is no longer
+   * the current one); a new pizza still being built is kept, as for a pizza line.
+   */
+  const editItemLine = (lineId: string, item: MenuItem, cartLine: CartLine) => {
+    if (busy || (sheet?.kind === 'options' && sheet.lineId === lineId)) return;
+    if (building) {
+      if (editingLineId === null && draft !== undefined) {
+        toast.show({
+          kind: 'info',
+          title: 'Finish this pizza first',
+          message: 'Next adds it to the ticket; Cancel clears it.',
+          id: 'pos-pizza-open',
+        });
+        return;
+      }
+      onCancelBuilder?.();
+      buildSeq.current += 1;
+      autoBuilt.current = false;
+      setBuilding(false);
+      setEditingLineId(null);
+    }
+    // SP-1: the tiles show under the item's own group.
+    if (sp1) setCategoryId(item.categoryId);
+    setSheet({ kind: 'options', item, quantity: cartLine.quantity, lineId });
+  };
+  /** The sheet as last rendered: a replaced options panel's late answer changes nothing. */
+  const latestSheet = useRef(sheet);
+  latestSheet.current = sheet;
+  /** What the item tiles do: add a new line, or change or remove the line they were opened for. */
+  const optionsActions = (open: Extract<SheetState, { kind: 'options' }>) => {
+    const lineId = open.lineId;
+    const name = lines.find((l) => l.lineId === lineId)?.name ?? open.item.name;
+    const current = () => latestSheet.current === open;
+    return {
+      initial: lineId === undefined ? undefined : cartLineOf(lineId),
+      onAdd: (line: CartLine) => {
+        if (!current()) return;
+        setSheet(null);
+        if (lineId === undefined) void addLine(line);
+        else
+          void apply(
+            [{ type: 'LineChanged', lineId, line: { ...line, lineId } }],
+            `change ${name}`,
+          );
+      },
+      onRemove:
+        lineId === undefined
+          ? undefined
+          : () => {
+              if (!current()) return;
+              setSheet(null);
+              removeLine(lineId, name);
+            },
+      onClose: () => {
+        if (current()) setSheet(null);
+      },
+    };
+  };
+
+  /** A tap on a ticket line: a pizza opens its builder, one with choices its tiles, else the line sheet. */
   const openLine = (lineId: string) => {
     const cartLine = cartLineOf(lineId);
     const item = cartLine === undefined ? undefined : view.item(cartLine.itemId);
@@ -701,6 +763,18 @@ export function OrderEntryScreen({
     ) {
       const name = lines.find((l) => l.lineId === lineId)?.name ?? item.name;
       editPizzaLine(lineId, item, cartLine, name);
+      return;
+    }
+    if (
+      cartLine !== undefined &&
+      item !== undefined &&
+      item.kind !== 'PIZZA' &&
+      cartLine.sections === undefined &&
+      (view.groups(item).length > 0 || item.variants.length > 1) &&
+      // SP-1 shows the tiles under the item's group: an item no group shows keeps the sheet.
+      (!sp1 || view.categories.some((c) => c.id === item.categoryId))
+    ) {
+      editItemLine(lineId, item, cartLine);
       return;
     }
     setSheet({ kind: 'line', lineId });
@@ -1483,17 +1557,11 @@ export function OrderEntryScreen({
               {items.length === 0 && <p className="pos-muted">Nothing in this category.</p>}
               {sheet?.kind === 'options' ? (
                 <ItemOptionsPanel
-                  key={sheet.item.id}
+                  key={`${sheet.item.id}|${sheet.lineId ?? ''}`}
                   view={view}
                   item={sheet.item}
                   quantity={sheet.quantity}
-                  onAdd={(line) => {
-                    setSheet(null);
-                    void addLine(line);
-                  }}
-                  onClose={() => {
-                    setSheet(null);
-                  }}
+                  {...optionsActions(sheet)}
                 />
               ) : (
                 <p className="pb-band-empty pb-band-ingredients pos-sp1-hint">
@@ -1562,7 +1630,7 @@ export function OrderEntryScreen({
         draft={draft}
         busy={busy}
         sent={sent}
-        selectedLineId={editingLineId}
+        selectedLineId={editingLineId ?? (sheet?.kind === 'options' ? sheet.lineId : null)}
         onLine={openLine}
         onToggleComplimentary={(ruleId, declined) => {
           if (!isConfirmed(order)) return;
@@ -1902,16 +1970,11 @@ export function OrderEntryScreen({
       )}
       {!sp1 && sheet?.kind === 'options' && (
         <OptionsSheet
+          key={`${sheet.item.id}|${sheet.lineId ?? ''}`}
           view={view}
           item={sheet.item}
           quantity={sheet.quantity}
-          onAdd={(line) => {
-            setSheet(null);
-            void addLine(line);
-          }}
-          onClose={() => {
-            setSheet(null);
-          }}
+          {...optionsActions(sheet)}
         />
       )}
       {sheet?.kind === 'line' &&

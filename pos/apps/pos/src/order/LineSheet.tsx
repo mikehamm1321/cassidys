@@ -18,7 +18,9 @@ export interface LineSheetProps {
 
 /**
  * Tap a ticket line: change the quantity, write a note for the kitchen, or take it off
- * (BLUEPRINT §13.4). A pizza line opens its builder instead (wave 17).
+ * (BLUEPRINT §13.4). Wave 17: a pizza line opens its builder instead, and a line with
+ * choices its item tiles (ItemOptionsPanel); this sheet is for a line with none (a fountain
+ * soda, bread sticks).
  */
 export function LineSheet({
   line,

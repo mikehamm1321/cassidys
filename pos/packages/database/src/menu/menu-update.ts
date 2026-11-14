@@ -1,0 +1,386 @@
+import type { MenuDocument, MenuItem, MenuModifier, MenuModifierGroup } from '@cassidys/contracts';
+import type { Clock, IdGen } from '@cassidys/domain';
+import type { Db } from '../db';
+import {
+  enqueueMenuChanged,
+  MenuDraftConflictError,
+  MenuStore,
+  menuChecksum,
+  validateMenuDocument,
+} from './store';
+
+/**
+ * Wave 17 (owner, 2026-11-13): bring a running hub's menu up to the poster's toppings and
+ * the sandwich sequence without `db:seed` (which replaces the whole draft) and without
+ * touching anything else the owner edited in the back office: delivery zones and no-delivery
+ * shapes, coupons, hours, prices, names, 86s and aliases all stay as they are.
+ *
+ * Only these changes are merged, each taken from `target` (the code's Cassidy's menu):
+ * - beef, green onion, spinach and black beans leave every group and the menu (kept, and
+ *   reported, if a recipe still includes one);
+ * - the sandwiches' salad dressing group is added (with any choice it needs that is
+ *   missing); the old optional `dressing` group goes once nothing uses it;
+ * - the Pizza Sandwich's toppings become the target's list; toppings the owner added to it
+ *   stay, after (only the toppings the old code put there and the target dropped go).
+ * What it OVERWRITES (`OVERWRITES`, printed by the script): the order of the pizza toppings
+ * (toppings the target lacks stay, after); the sort order of the six sandwich groups; and
+ * which groups each of the six sandwiches asks and in what order (a target group the owner
+ * took off a sandwich is put back; groups the owner added stay, after). Members of the
+ * sandwich groups the owner added stay. Running it again changes nothing (idempotent).
+ */
+
+export const OVERWRITES: readonly string[] = [
+  'the order of the pizza toppings (toppings the owner added stay, after the poster’s)',
+  'the sort order of the sandwich groups (cheese 1, side 2, salad dressing 3, extras or toppings 4)',
+  'which groups each of the six sandwiches asks, and in what order (a group taken off one is put back; groups the owner added stay, after)',
+  'the Pizza Sandwich toppings: the poster’s nineteen, then any the owner added',
+];
+
+export const REMOVED_TOPPING_IDS = ['beef', 'green_onion', 'spinach', 'black_beans'] as const;
+/** What the code put in the Pizza Sandwich's toppings before wave 17: not owner-added. */
+const OLD_CODE_SANDWICH_TOPPINGS = new Set([
+  'pepperoni',
+  'salami',
+  'sausage',
+  'linguica',
+  'ham',
+  'bacon',
+  'beef',
+  'chicken',
+  'chorizo',
+  'anchovies',
+  'mushroom',
+  'bell_pepper',
+  'black_olives',
+  'tomatoes',
+  'white_onion',
+  'red_onion',
+  'green_onion',
+  'jalapeno',
+  'artichoke_hearts',
+  'pineapple',
+  'spinach',
+  'zucchini',
+  'garlic',
+  'black_beans',
+  'seasoning',
+]);
+const OLD_DRESSING_GROUP_ID = 'dressing';
+const NEW_GROUP_IDS = ['sandwich_salad_dressing'] as const;
+const SORTED_GROUP_IDS = [
+  'sandwich_cheese',
+  'sandwich_side',
+  'sandwich_salad_dressing',
+  'sandwich_extras',
+  'pizza_sandwich_cheese',
+  'pizza_sandwich_toppings',
+] as const;
+const SANDWICH_ITEM_IDS = [
+  'sandwich_pastrami',
+  'sandwich_salami',
+  'sandwich_ham',
+  'sandwich_turkey',
+  'sandwich_combo',
+  'sandwich_pizza',
+] as const;
+
+export interface MenuUpdatePlan {
+  document: MenuDocument;
+  /** One plain line per change, in the order made; empty when the menu is up to date. */
+  changes: string[];
+  /** What was left alone and why (a recipe still uses a removed topping). */
+  notes: string[];
+}
+
+const same = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+const REMOVED = new Set<string>(REMOVED_TOPPING_IDS);
+
+export function planMenuUpdate(current: MenuDocument, target: MenuDocument): MenuUpdatePlan {
+  const doc = structuredClone(current);
+  const changes: string[] = [];
+  const notes: string[] = [];
+  const name = (id: string) =>
+    doc.modifiers.find((m) => m.id === id)?.name ??
+    target.modifiers.find((m) => m.id === id)?.name ??
+    id;
+  const groupOf = (d: MenuDocument, id: string): MenuModifierGroup | undefined =>
+    d.modifierGroups.find((g) => g.id === id);
+  const itemOf = (d: MenuDocument, id: string): MenuItem | undefined =>
+    d.items.find((i) => i.id === id);
+  const groupName = (id: string) => groupOf(doc, id)?.name ?? groupOf(target, id)?.name ?? id;
+
+  // 1. Toppings the shop does not serve.
+  const inRecipe = new Map<string, string[]>();
+  for (const item of doc.items)
+    for (const id of item.recipe?.includedModifierIds ?? [])
+      inRecipe.set(id, [...(inRecipe.get(id) ?? []), item.name]);
+  for (const id of REMOVED_TOPPING_IDS) {
+    if (!doc.modifiers.some((m) => m.id === id)) continue;
+    const recipes = inRecipe.get(id);
+    if (recipes !== undefined) {
+      notes.push(`Kept ${name(id)}: the recipe of ${recipes.join(', ')} includes it.`);
+      continue;
+    }
+    const label = name(id);
+    for (const g of doc.modifierGroups) {
+      g.modifierIds = g.modifierIds.filter((m) => m !== id);
+      g.defaultModifierIds = g.defaultModifierIds.filter((m) => m !== id);
+      if (g.requiresModifierIds !== undefined) {
+        const left = g.requiresModifierIds.filter((m) => m !== id);
+        if (left.length === 0) delete g.requiresModifierIds;
+        else g.requiresModifierIds = left;
+      }
+    }
+    doc.modifiers = doc.modifiers.filter((m) => m.id !== id);
+    changes.push(`Removed topping ${label}`);
+  }
+  // A group left with no choices cannot stay (the schema needs one); none should be.
+  const emptied = doc.modifierGroups.filter((g) => g.modifierIds.length === 0).map((g) => g.id);
+  if (emptied.length > 0) {
+    doc.modifierGroups = doc.modifierGroups.filter((g) => !emptied.includes(g.id));
+    for (const item of doc.items)
+      item.modifierGroupIds = item.modifierGroupIds.filter((g) => !emptied.includes(g));
+    changes.push(`Removed empty group(s) ${emptied.join(', ')}`);
+  }
+
+  // 2. Choices the new groups need, then the new groups themselves.
+  const addModifier = (m: MenuModifier) => {
+    if (doc.modifiers.some((x) => x.id === m.id)) return;
+    doc.modifiers.push(structuredClone(m));
+    changes.push(`Added choice ${m.name}`);
+  };
+  for (const id of NEW_GROUP_IDS) {
+    const wanted = groupOf(target, id);
+    if (wanted === undefined || groupOf(doc, id) !== undefined) continue;
+    for (const m of [...wanted.modifierIds, ...(wanted.requiresModifierIds ?? [])]) {
+      const source = target.modifiers.find((x) => x.id === m);
+      if (source !== undefined) addModifier(source);
+    }
+    doc.modifierGroups.push(structuredClone(wanted));
+    changes.push(
+      `Added group ${wanted.name} (${wanted.id}): ${wanted.modifierIds.map(name).join(', ')}` +
+        (wanted.requiresModifierIds === undefined
+          ? ''
+          : `; asked only with ${wanted.requiresModifierIds.map(name).join(' or ')}`),
+    );
+  }
+
+  // 3. The pizza toppings in the poster's order; the Pizza Sandwich's the target's list.
+  const toppings = groupOf(doc, 'toppings');
+  const targetToppings = groupOf(target, 'toppings');
+  if (toppings !== undefined && targetToppings !== undefined) {
+    const have = new Set(toppings.modifierIds);
+    const ordered = [
+      ...targetToppings.modifierIds.filter((id) => have.has(id)),
+      ...toppings.modifierIds.filter((id) => !targetToppings.modifierIds.includes(id)),
+    ];
+    if (!same(ordered, toppings.modifierIds)) {
+      toppings.modifierIds = ordered;
+      changes.push(`Pizza toppings in the poster's order: ${ordered.map(name).join(', ')}`);
+    }
+  }
+  const sandwichToppings = groupOf(doc, 'pizza_sandwich_toppings');
+  const targetSandwich = groupOf(target, 'pizza_sandwich_toppings');
+  if (sandwichToppings !== undefined && targetSandwich !== undefined) {
+    const known = new Set(doc.modifiers.map((m) => m.id));
+    const poster = targetSandwich.modifierIds.filter((id) => known.has(id));
+    // What the owner added stays after the poster's; only what the old code put there (and
+    // the target dropped) and the four removed toppings go.
+    const ownerAdded = sandwichToppings.modifierIds.filter(
+      (id) => !poster.includes(id) && !OLD_CODE_SANDWICH_TOPPINGS.has(id) && !REMOVED.has(id),
+    );
+    const wanted = [...poster, ...ownerAdded];
+    if (!same(wanted, sandwichToppings.modifierIds)) {
+      const dropped = sandwichToppings.modifierIds.filter((id) => !wanted.includes(id));
+      sandwichToppings.modifierIds = wanted;
+      sandwichToppings.defaultModifierIds = sandwichToppings.defaultModifierIds.filter((id) =>
+        wanted.includes(id),
+      );
+      changes.push(
+        `Pizza Sandwich toppings: the poster's ${String(poster.length)}` +
+          (ownerAdded.length === 0 ? '' : `, then ${ownerAdded.map(name).join(', ')} (kept)`) +
+          (dropped.length === 0 ? '' : ` (no longer offered: ${dropped.map(name).join(', ')})`),
+      );
+    }
+  }
+
+  // 4. The order the sandwich groups are asked.
+  for (const id of SORTED_GROUP_IDS) {
+    const g = groupOf(doc, id);
+    const t = groupOf(target, id);
+    if (g === undefined || t === undefined || g.sortOrder === t.sortOrder) continue;
+    changes.push(`${g.name} (${id}) sort order ${String(g.sortOrder)} → ${String(t.sortOrder)}`);
+    g.sortOrder = t.sortOrder;
+  }
+  const groupIds = new Set(doc.modifierGroups.map((g) => g.id));
+  for (const id of SANDWICH_ITEM_IDS) {
+    const item = itemOf(doc, id);
+    const t = itemOf(target, id);
+    if (item === undefined || t === undefined) continue;
+    // The target's groups in its order; groups the owner added to the item stay, after.
+    const next = [
+      ...t.modifierGroupIds.filter((g) => groupIds.has(g)),
+      ...item.modifierGroupIds.filter(
+        (g) => !t.modifierGroupIds.includes(g) && g !== OLD_DRESSING_GROUP_ID,
+      ),
+    ];
+    if (same(next, item.modifierGroupIds)) continue;
+    // A group the target has that this sandwich had not (and that existed before this run)
+    // was taken off in the back office: it is put back, and the output says so.
+    const restored = next.filter(
+      (g) => !item.modifierGroupIds.includes(g) && groupOf(current, g) !== undefined,
+    );
+    changes.push(
+      `${item.name} asks ${next.map(groupName).join(', ')} (was ${item.modifierGroupIds.map(groupName).join(', ')})`,
+    );
+    if (restored.length > 0)
+      changes.push(
+        `${item.name}: put back ${restored.map(groupName).join(', ')}, which had been taken off it`,
+      );
+    item.modifierGroupIds = next;
+  }
+
+  // 5. The old optional dressing, once no item asks it and the target no longer has it.
+  if (
+    groupOf(doc, OLD_DRESSING_GROUP_ID) !== undefined &&
+    groupOf(target, OLD_DRESSING_GROUP_ID) === undefined &&
+    !doc.items.some((i) => i.modifierGroupIds.includes(OLD_DRESSING_GROUP_ID))
+  ) {
+    doc.modifierGroups = doc.modifierGroups.filter((g) => g.id !== OLD_DRESSING_GROUP_ID);
+    changes.push(`Removed the old optional Dressing group (${OLD_DRESSING_GROUP_ID})`);
+  } else if (doc.items.some((i) => i.modifierGroupIds.includes(OLD_DRESSING_GROUP_ID))) {
+    notes.push(
+      `Kept the old Dressing group: ${doc.items
+        .filter((i) => i.modifierGroupIds.includes(OLD_DRESSING_GROUP_ID))
+        .map((i) => i.name)
+        .join(', ')} still ask it.`,
+    );
+  }
+
+  return { document: validateMenuDocument(doc), changes, notes };
+}
+
+export interface MenuUpdateResult extends MenuUpdatePlan {
+  /** Where the merge started: the draft, or the latest published menu when there is none. */
+  base: 'draft' | 'published';
+  /** The draft held back-office edits not yet published (publishing would publish them too). */
+  unpublishedEdits: boolean;
+  applied: boolean;
+  draftRevision?: number;
+  publishedVersion?: number;
+  /** Why nothing (more) was done, in plain words; the script exits non-zero. */
+  refused?: string;
+}
+
+export interface MenuUpdateDeps {
+  db: Db;
+  clock: Clock;
+  idGen: IdGen;
+}
+
+/**
+ * Plan the update against the location's draft (or, with no draft, its latest published
+ * menu); with `apply`, save it as the draft (optimistic revision check, so a back-office save
+ * in between is never overwritten); with `publish` as well, publish exactly the revision it
+ * saved. A draft holding unpublished back-office edits is not published unless
+ * `publishWithPendingEdits` says so.
+ */
+export async function runMenuUpdate(
+  deps: MenuUpdateDeps,
+  locationId: string,
+  target: MenuDocument,
+  options: { apply: boolean; publish: boolean; publishWithPendingEdits?: boolean; notes?: string },
+): Promise<MenuUpdateResult> {
+  const store = new MenuStore(deps.db, deps.clock, deps.idGen);
+  const draft = await store.getDraft(locationId);
+  const latest = await store.getLatestPublished(locationId);
+  const current = draft?.document ?? latest?.document;
+  if (current === undefined)
+    throw new Error(`No menu for location ${locationId}: nothing to update (run db:seed first).`);
+  const plan = planMenuUpdate(current, { ...target, locationId: current.locationId });
+  const base = draft === undefined ? 'published' : 'draft';
+  // Publishing publishes the whole draft: say so when it held edits nobody has published.
+  const unpublishedEdits = draft !== undefined && menuChecksum(draft.document) !== latest?.checksum;
+  const result = { ...plan, base, unpublishedEdits } as const;
+  // Nothing to merge: nothing is saved or published (an owner's pending draft is theirs).
+  if (!options.apply || plan.changes.length === 0) return { ...result, applied: false };
+  if (options.publish && unpublishedEdits && options.publishWithPendingEdits !== true)
+    return {
+      ...result,
+      applied: false,
+      refused:
+        'The draft holds back-office edits that are not published yet, and --publish would publish them too. Nothing was saved. Publish or discard them in the back office first, run with --apply alone and publish from the Changes tab, or pass --publish-with-pending-edits.',
+    };
+  const saved = await store.saveDraft(locationId, plan.document, {
+    expectedRevision: draft?.revision ?? 0,
+    updatedBy: null,
+  });
+  if (!options.publish) return { ...result, applied: true, draftRevision: saved.revision };
+  try {
+    const version = await publishRevision(deps, locationId, saved.revision, {
+      notes: options.notes ?? 'Poster toppings and the sandwich sequence (menu update, wave 17)',
+    });
+    return {
+      ...result,
+      applied: true,
+      draftRevision: saved.revision,
+      publishedVersion: version,
+    };
+  } catch (error) {
+    if (!(error instanceof MenuDraftConflictError)) throw error;
+    return {
+      ...result,
+      applied: true,
+      draftRevision: saved.revision,
+      refused: `The draft changed after this update saved revision ${String(saved.revision)} (someone saved in the back office), so nothing was published. Check the Changes tab and publish from there.`,
+    };
+  }
+}
+
+/**
+ * MenuStore.publish, but only while the draft is still at `expectedRevision` (checked under
+ * the same row lock that publishing takes). Kept beside the update because MenuStore.publish
+ * has no revision check; the two must stay alike (see store.ts).
+ */
+export async function publishRevision(
+  deps: MenuUpdateDeps,
+  locationId: string,
+  expectedRevision: number,
+  options: { notes: string },
+): Promise<number> {
+  return deps.db.transaction().execute(async (trx) => {
+    const draft = await trx
+      .selectFrom('menu_drafts')
+      .select(['document', 'revision'])
+      .where('location_id', '=', locationId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (draft === undefined) throw new MenuDraftConflictError(expectedRevision, 0);
+    if (draft.revision !== expectedRevision)
+      throw new MenuDraftConflictError(expectedRevision, draft.revision);
+    const document = validateMenuDocument(draft.document);
+    const latest = await trx
+      .selectFrom('menu_versions')
+      .select(({ fn }) => fn.max<number | null>('version').as('v'))
+      .where('location_id', '=', locationId)
+      .executeTakeFirst();
+    const version = (latest?.v ?? 0) + 1;
+    const id = deps.idGen.next();
+    await trx
+      .insertInto('menu_versions')
+      .values({
+        id,
+        location_id: locationId,
+        version,
+        document: JSON.stringify(document),
+        checksum: menuChecksum(document),
+        published_at: deps.clock.now(),
+        published_by: null,
+        notes: options.notes,
+      })
+      .execute();
+    await enqueueMenuChanged(trx, deps.idGen, locationId, { menuVersionId: id, version });
+    return version;
+  });
+}

@@ -298,6 +298,48 @@ const CASES: Case[] = [
     ask: /Pesto Chicken needs a bacon/,
   },
   {
+    // Wave 17: the sandwich's dressing is asked only with a side salad.
+    name: 'a choice asked only with another (dressing with chips)',
+    code: 'GROUP_NOT_APPLICABLE',
+    path: 'lines.0.modifiers.2.modifierId',
+    fix: 'none',
+    lines: [
+      {
+        itemId: 'sandwich_ham',
+        variantId: 'regular',
+        modifiers: [
+          { modifierId: 'sw_american' },
+          { modifierId: 'side_chips' },
+          { modifierId: 'ranch_dressing' },
+        ],
+      },
+    ],
+    ask: /^Ranch comes only with Side green salad\. Would you like Side green salad, or no dressing\?$/,
+  },
+  {
+    // Wave 17: once the side is a salad, the dressing is the next question.
+    name: 'the dressing a side salad asks',
+    code: 'REQUIRED_GROUP_MISSING',
+    path: 'lines.0',
+    fix: 'add',
+    lines: [
+      {
+        itemId: 'sandwich_turkey',
+        variantId: 'regular',
+        modifiers: [{ modifierId: 'sw_swiss' }, { modifierId: 'side_salad' }],
+      },
+    ],
+    options: [
+      'ranch_dressing',
+      'thousand_island',
+      'italian_dressing',
+      'blue_cheese',
+      'no_dressing',
+    ],
+    exact: true,
+    ask: /Turkey Sandwich needs a dressing/,
+  },
+  {
     name: 'too many options in one choice',
     code: 'MAX_SELECTIONS_EXCEEDED',
     path: 'lines.0',

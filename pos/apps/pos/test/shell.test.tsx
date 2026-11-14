@@ -1226,27 +1226,27 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
       screen.getByRole('button', { name: /Pastrami Sandwich/ }).getAttribute('aria-pressed'),
     ).toBe('true');
     // Owner, 2026-11-09 (as SP-1's forced modifier group): a forced choice comes first and
-    // alone; nothing else shows until it is answered, then the rest of the grid returns.
+    // alone; nothing else shows until it is answered. Owner, 2026-11-13: in the order cheese,
+    // chips or salad, dressing (salad only), then the extras.
     const names = (region: HTMLElement) =>
       within(region)
         .getAllByRole('button')
         .map((b) => b.textContent);
+    const steps = () => names(within(panel).getByRole('list', { name: 'Steps' }));
     const next = within(panel).getByRole('button', { name: /^Next/ });
-    let band = within(panel).getByRole('region', { name: 'Forced choice: Side' });
-    expect(names(band)).toEqual(['Chips', 'Side green salad']);
-    expect(next.hasAttribute('disabled')).toBe(true);
-    fireEvent.click(within(band).getByRole('button', { name: 'Chips' }));
-    band = within(panel).getByRole('region', { name: 'Forced choice: Cheese' });
+    let band = within(panel).getByRole('region', { name: 'Forced choice: Cheese' });
     expect(names(band)).toEqual(['American cheese', 'Swiss cheese', 'No cheese']);
     expect(next.hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(band).getByRole('button', { name: 'Swiss cheese' }));
+    band = within(panel).getByRole('region', { name: 'Forced choice: Side' });
+    expect(names(band)).toEqual(['Chips', 'Side green salad']);
+    expect(next.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(within(band).getByRole('button', { name: 'Chips' }));
+    // Chips: no dressing is asked; the extras page comes next and the answers show above it.
+    expect(within(panel).queryByRole('region', { name: 'Forced choice: Dressing' })).toBeNull();
     band = within(panel).getByRole('region', { name: 'Choices' });
-    expect(names(band)).toEqual(
-      expect.arrayContaining(['Chips', 'Swiss cheese', 'Extra cheese', 'Onion', 'Ranch']),
-    );
-    expect(within(band).getByRole('button', { name: 'Chips' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
+    expect(names(band)).toEqual(['Extra cheese', 'Onion', 'Red onion', 'Jalapeño']);
+    expect(steps()).toEqual(['Cheese: Swiss cheese', 'Side: Chips', 'Extras']);
     expect(next.hasAttribute('disabled')).toBe(false);
     // Another sandwich switches the options, as SP-1's specialty row does.
     fireEvent.click(screen.getByRole('button', { name: /Ham Sandwich/ }));

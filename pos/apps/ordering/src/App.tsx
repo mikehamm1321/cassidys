@@ -13,10 +13,10 @@ import {
   type StoreInfo,
 } from './api';
 import {
+  askedGroupsOf,
   canHalve,
   describeChoices,
   fromCents,
-  groupsOf,
   includedOf,
   initialSelection,
   lineTitle,
@@ -593,7 +593,7 @@ function ItemSheet({
             </fieldset>
           )}
 
-          {groupsOf(menu, item).map((group) => {
+          {askedGroupsOf(menu, item, selection).map((group) => {
             const options = optionsFor(menu, item, variant, group);
             if (options.length === 0) return null;
             const picks = selection.picks[group.id] ?? [];

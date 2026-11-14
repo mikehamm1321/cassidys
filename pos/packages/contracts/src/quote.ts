@@ -119,6 +119,8 @@ export const PricingErrorCodeSchema = z.enum([
   'MODIFIER_NOT_ALLOWED',
   'MODIFIER_UNAVAILABLE',
   'REQUIRED_GROUP_MISSING',
+  /** A pick from a group whose `requiresModifierIds` condition is not met on the line. */
+  'GROUP_NOT_APPLICABLE',
   'MAX_SELECTIONS_EXCEEDED',
   'INVALID_PORTION',
   'INVALID_ACTION',

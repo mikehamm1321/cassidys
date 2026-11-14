@@ -162,7 +162,30 @@ export const ModifierGroupSchema = z.object({
    * picked (Cassidy's crust: Regular is assumed, Pan prints; Q-43). Absent = true.
    */
   printDefault: z.boolean().optional(),
+  /**
+   * Asked only when the line already has one of these choices from another group (owner,
+   * 2026-11-13: the sandwich's dressing comes up only with a side salad). Absent = always
+   * asked. When the condition is not met the group is not required and refuses picks
+   * (`GROUP_NOT_APPLICABLE`); when it is met, minSelect and maxSelect apply as usual.
+   * Every client decides with `groupApplies`.
+   */
+  requiresModifierIds: z.array(MenuIdSchema).min(1).optional(),
 });
+
+/**
+ * Whether a group is asked, given the modifier ids already on the line (or section): true
+ * without a condition, else when at least one of `requiresModifierIds` is selected. The one
+ * rule for the pricing engine, the POS, online ordering and the phone agent.
+ */
+export function groupApplies(
+  group: { readonly requiresModifierIds?: readonly string[] | undefined },
+  selectedModifierIds: Iterable<string>,
+): boolean {
+  const requires = group.requiresModifierIds;
+  if (requires === undefined || requires.length === 0) return true;
+  for (const id of selectedModifierIds) if (requires.includes(id)) return true;
+  return false;
+}
 
 export const ModifierSchema = z.object({
   id: MenuIdSchema,
@@ -522,6 +545,77 @@ export const MenuDocumentSchema = z
       });
       if (g.maxSelect !== null && g.minSelect > g.maxSelect)
         issue(['modifierGroups', i, 'minSelect'], 'minSelect exceeds maxSelect');
+      // A condition names choices of some other group: one of the group's own could never be
+      // picked before the group is asked, and a loose modifier could never be picked at all.
+      const listed = new Set<string>();
+      g.requiresModifierIds?.forEach((m, j) => {
+        const at = ['modifierGroups', i, 'requiresModifierIds', j];
+        if (listed.has(m)) issue(at, `"${m}" is listed twice`);
+        else if (!modifierIds.has(m)) issue(at, `unknown modifier "${m}"`);
+        else if (g.modifierIds.includes(m)) issue(at, `"${m}" is one of this group’s own choices`);
+        else if (!doc.modifierGroups.some((other) => other !== g && other.modifierIds.includes(m)))
+          issue(at, `"${m}" is not a choice in any other group`);
+        listed.add(m);
+      });
+    });
+
+    // Conditions that could never be met. A group "needs" each other group holding one of its
+    // triggers; a loop of needs (A needs B, B needs A, any length) is never asked.
+    const needs = (g: (typeof doc.modifierGroups)[number]) =>
+      doc.modifierGroups.filter(
+        (other) =>
+          other !== g && (g.requiresModifierIds ?? []).some((m) => other.modifierIds.includes(m)),
+      );
+    const inLoop = new Set<string>();
+    doc.modifierGroups.forEach((g, i) => {
+      if (g.requiresModifierIds === undefined || inLoop.has(g.id)) return;
+      const walk = (
+        at: (typeof doc.modifierGroups)[number],
+        path: (typeof doc.modifierGroups)[number][],
+      ): (typeof doc.modifierGroups)[number][] | undefined => {
+        for (const next of needs(at)) {
+          if (next === g) return [...path, g];
+          if (path.includes(next) || next.requiresModifierIds === undefined) continue;
+          const found = walk(next, [...path, next]);
+          if (found !== undefined) return found;
+        }
+        return undefined;
+      };
+      const loop = walk(g, [g]);
+      if (loop === undefined) return;
+      loop.forEach((x) => inLoop.add(x.id));
+      issue(
+        ['modifierGroups', i, 'requiresModifierIds'],
+        `the conditions go round in a loop: ${loop.map((x) => x.name).join(' → ')}`,
+      );
+    });
+    // An item with a conditional group must also have a group holding one of its triggers.
+    const groupsById = new Map(doc.modifierGroups.map((g) => [g.id, g]));
+    doc.items.forEach((item, i) => {
+      item.modifierGroupIds.forEach((gid, j) => {
+        const g = groupsById.get(gid);
+        if (g?.requiresModifierIds === undefined) return;
+        // A bad trigger id is already reported on the group; say it once.
+        const valid = g.requiresModifierIds.every((m) =>
+          doc.modifierGroups.some((other) => other !== g && other.modifierIds.includes(m)),
+        );
+        if (!valid) return;
+        const reachable = item.modifierGroupIds.some(
+          (other) =>
+            other !== gid &&
+            (g.requiresModifierIds ?? []).some((m) =>
+              groupsById.get(other)?.modifierIds.includes(m),
+            ),
+        );
+        if (reachable) return;
+        const triggers = g.requiresModifierIds.map(
+          (m) => doc.modifiers.find((x) => x.id === m)?.name ?? m,
+        );
+        issue(
+          ['items', i, 'modifierGroupIds', j],
+          `${g.name} is asked only with ${triggers.join(' or ')}, which no other group of ${item.name} offers, so it could never be asked`,
+        );
+      });
     });
 
     // Spoken names (M7-T02). An alias must name one entry where it is heard: items

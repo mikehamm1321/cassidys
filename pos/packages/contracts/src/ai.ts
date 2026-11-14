@@ -58,6 +58,11 @@ export const AiMenuChoiceSchema = z
     defaultOptionIds: z.array(Id),
     /** True for toppings: options may go on part of the pizza or inside a split section. */
     toppings: z.boolean(),
+    /**
+     * Ask this choice only when one of these option ids (from another choice of the same
+     * item) is ordered, such as a sandwich's dressing with a side salad. Absent = always.
+     */
+    requiresOptionIds: z.array(Id).min(1).optional(),
     options: z.array(AiMenuOptionSchema),
   })
   .strict();
