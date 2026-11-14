@@ -1086,9 +1086,44 @@ effect; say which to change.
 7. **A new terminal has to be paired** before `localhost:4000/pos` opens on it; the dev hub now
    serves the built apps because `APPS_ROOT` was added to `.env`.
 8. **A split pizza's whole-pizza toppings** (owner, 2026-11-14) are listed under each half.
-   The hub charges such a topping once ($3.10 on a Large), so its price shows under the first
-   half only; showing $3.10 under both halves would read as $6.20. Say if you want it shown
-   another way (for example the price on a line of its own).
+   Answered (owner, 2026-11-14): "For halves, the price should read +$1.55 on the left and
+   right." The hub still charges such a topping once ($3.10 on a Large); the ticket shows each
+   half its share of that amount (thirds and quarters the same way, any odd cent on the first
+   part), so the rows add up to what was charged.
 9. **What a sandwich comes with** (lettuce, tomato, mayo, mustard) is on the five meat
    sandwiches, not the Pizza Sandwich. Taking one off is free and prints `NO MAYO`. Say if a
    sandwich comes with anything else, or if any sandwich differs.
+
+## Q-73 — The owner's answers of 2026-11-14 to Q-05 … Q-26 (his words; what was built is in PROGRESS)
+
+Owner chat, 2026-11-14, as he wrote them:
+
+- **Q-05 Coupons:** "coupons do not get stacked, so if they have a $3 off XL, it only applies
+  once per pizza. There should be a button for coupons/% discounts (we have 10% discount, 15%
+  school and business discount, and 20% employee only discount) then there should be a button
+  for lunch specials."
+- **Q-07 Permissions:** ">10% needs manager, voids after send, opening tickets after send to
+  edit, no sales need manager."
+- **Q-08 Hardware:** "6 terminals, the latest star thermal printers probably USB to make it
+  simpler we will have 3 kitchen printers 1 pizza make line, 1 delivery drivers, and 1 for
+  appetizers. 2 receipt printers for carryout and dine in up front. the delivery drivers
+  receipts should have all the items ordered, the customer info/address, total amount,
+  cash/credit, and notes. for now no KDS screens."
+- **Q-09 Internet down:** "cash only."
+- **Q-10 Tips:** "no tip prompt. delivery tip on reader at door or at checkout online."
+- **Q-14 Hours:** "on weekdays we stop taking orders for delivery at 9pm, and all orders at
+  9:50 pm. Weekends at 10 pm and 10:50 pm."
+- **Q-15 Order numbers:** "yes daily."
+- **Q-16 Kitchen:** "already answered" (the three kitchen printers of Q-08).
+- **Q-17 Fees:** "only for delivery $7 fee." (This also answers the fee part of Q-06.)
+- **Q-18 Drivers:** "we own the trucks and pay the gas/insurance they just get paid hourly."
+- **Q-19 Cloud:** "not sure just do what's best."
+- **Q-21 Accounting:** "currently no system we just do it by hand and give to the accountant
+  but I am sure she uses microsoft excel and quickbooks."
+- **Q-22 Online ordering:** "no online ordering, want it to be linked to cassidyspizza.com."
+- **Q-24 Gift cards:** "we do have gift cards but have discontinued them until further notice
+  to clear all balances preparing for the transition." (Still not built.)
+- **Q-25 Labor:** "we have about 30 employees."
+- **Q-26 Menu:** "we don't do slices remove that from the menu if it is still there, same for
+  fried mushrooms, fries, bottled water, coffee, milk. ranch is $0.75, chips $1, jalapeno
+  $0.75, same for bbq and anchovies."

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CartLine, PriceComponent, PricedLine } from '@cassidys/contracts';
 import { cassidysMenu } from '@cassidys/testing';
 import { menuView } from '../src/order/menuView';
-import { ticketDetail } from '../src/order/ticketView';
+import { shareOf, ticketDetail } from '../src/order/ticketView';
 import { pricedLine } from './fake-hub';
 
 const menu = cassidysMenu('loc_hub');
@@ -145,7 +145,7 @@ describe('ticketDetail: the recipe and every change under a pizza', () => {
         ...extra,
       });
 
-    it('lists a whole-pizza change under each half, priced on the first only, no whole block', () => {
+    it('lists a whole-pizza change under each half with half its price, no whole block', () => {
       const l = half({ modifiers: [mod('pepperoni', 'EXTRA')] });
       const blocks = ticketDetail(
         view,
@@ -165,13 +165,22 @@ describe('ticketDetail: the recipe and every change under a pizza', () => {
       );
       expect(blocks?.[0]?.changes).toEqual([
         { sign: '-', text: name('mushroom') },
-        { sign: '+', text: `Extra ${name('pepperoni')}`, cents: 310 },
+        { sign: '+', text: `Extra ${name('pepperoni')}`, cents: 155 },
       ]);
       expect(blocks?.[1]?.ingredients).toEqual(recipeOf('pizza_italian_delight'));
       expect(blocks?.[1]?.changes).toEqual([
         { sign: '+', text: name('bacon'), cents: 155 },
-        { sign: '+', text: `Extra ${name('pepperoni')}` },
+        { sign: '+', text: `Extra ${name('pepperoni')}`, cents: 155 },
       ]);
+    });
+
+    it('puts the odd cent of a whole-pizza price on the first half, so the halves add up', () => {
+      const l = half({ modifiers: [mod('pepperoni', 'ADD')] });
+      const blocks = ticketDetail(view, l, priced(l, [comp('MODIFIER', 'pepperoni', 'ADD', 265)]));
+      const cents = blocks?.map((b) => b.changes.find((c) => c.text === name('pepperoni'))?.cents);
+      expect(cents).toEqual([133, 132]);
+      expect(shareOf(310, 0, 3) + shareOf(310, 1, 3) + shareOf(310, 2, 3)).toBe(310);
+      expect([0, 1, 2, 3].map((i) => shareOf(310, i, 4))).toEqual([79, 77, 77, 77]);
     });
 
     it('lists whole-pizza adds in the order added, after each half own rows', () => {
@@ -188,13 +197,13 @@ describe('ticketDetail: the recipe and every change under a pizza', () => {
       );
       expect(blocks?.[0]?.changes).toEqual([
         { sign: '-', text: name('mushroom') },
-        { sign: '+', text: name('pepperoni'), cents: 310 },
-        { sign: '+', text: name('mushroom'), cents: 310 },
+        { sign: '+', text: name('pepperoni'), cents: 155 },
+        { sign: '+', text: name('mushroom'), cents: 155 },
       ]);
       expect(blocks?.[1]?.changes).toEqual([
         { sign: '+', text: name('bacon'), cents: 155 },
-        { sign: '+', text: name('pepperoni') },
-        { sign: '+', text: name('mushroom') },
+        { sign: '+', text: name('pepperoni'), cents: 155 },
+        { sign: '+', text: name('mushroom'), cents: 155 },
       ]);
     });
 
@@ -220,12 +229,12 @@ describe('ticketDetail: the recipe and every change under a pizza', () => {
       expect(blocks?.[0]?.changes).toEqual([
         { sign: '-', text: name('sausage') },
         { sign: '-', text: name('ham') },
-        { sign: '+', text: name('bacon'), cents: 120 },
+        { sign: '+', text: name('bacon'), cents: 60 },
       ]);
       expect(blocks?.[1]?.changes).toEqual([
         { sign: '-', text: name('sausage') },
         { sign: '-', text: name('ham') },
-        { sign: '+', text: name('bacon') },
+        { sign: '+', text: name('bacon'), cents: 60 },
       ]);
       expect(blocks?.[0]?.ingredients).not.toContain(name('sausage'));
       expect(blocks?.[1]?.ingredients).not.toContain(name('sausage'));
@@ -245,9 +254,9 @@ describe('ticketDetail: the recipe and every change under a pizza', () => {
       const blocks = ticketDetail(view, l, priced(l, [comp('MODIFIER', 'pepperoni', 'ADD', 310)]));
       expect(blocks).toHaveLength(3);
       expect(blocks?.map((b) => b.changes)).toEqual([
-        [{ sign: '+', text: name('pepperoni'), cents: 310 }],
-        [{ sign: '+', text: name('pepperoni') }],
-        [{ sign: '+', text: name('pepperoni') }],
+        [{ sign: '+', text: name('pepperoni'), cents: 104 }],
+        [{ sign: '+', text: name('pepperoni'), cents: 103 }],
+        [{ sign: '+', text: name('pepperoni'), cents: 103 }],
       ]);
     });
 

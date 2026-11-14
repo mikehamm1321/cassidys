@@ -1,12 +1,12 @@
 [
   {
-    "label": "H1 a whole-pizza topping is priced under every half (reads as charged twice)",
+    "label": "H1 a whole-pizza topping shows its full price under every half (reads as charged twice)",
     "dir": "apps/pos",
     "file": "src/order/ticketView.ts",
-    "from": "{ hidePrice: i > 0 },",
-    "to": "{ hidePrice: false },",
+    "from": "? shareOf(c.cents, wholeToo.part, wholeToo.of)",
+    "to": "? c.cents",
     "test": "test/ticket-detail.test.ts",
-    "pattern": "priced on the first only"
+    "pattern": "half its price"
   },
   {
     "label": "H2 whole-pizza toppings vanish from a split pizza",
@@ -16,5 +16,14 @@
     "to": "",
     "test": "test/ticket-detail.test.ts",
     "pattern": "under each half"
+  },
+  {
+    "label": "H3 the odd cent is lost, the halves no longer add up to the hub's amount",
+    "dir": "apps/pos",
+    "file": "src/order/ticketView.ts",
+    "from": "return part === 0 ? cents - each * (of - 1) : each;",
+    "to": "return each;",
+    "test": "test/ticket-detail.test.ts",
+    "pattern": "odd cent"
   }
 ]

@@ -91,6 +91,15 @@ function partHeading(portion: string, style: string): string {
   return style === 'HALVES' ? `${capital(word)} half` : capital(word);
 }
 
+/**
+ * One part's share of an amount the hub charged once for the whole pizza: an even split in
+ * whole cents, any odd cent on the first part, so the parts always add up to the hub's amount.
+ */
+export function shareOf(cents: number, part: number, of: number): number {
+  const each = Math.trunc(cents / of);
+  return part === 0 ? cents - each * (of - 1) : each;
+}
+
 interface RawChange {
   action: string;
   modifierId: string;
@@ -160,10 +169,12 @@ export function ticketDetail(
     leaves: (portion: string) => boolean,
     suffixPortions: boolean,
     /**
-     * Split pizza: whole-pizza changes are listed here too, after this part's own. `hidePrice`
-     * drops their price (the hub priced a whole-pizza topping once, on the first part's row).
+     * Split pizza: whole-pizza changes are listed here too, after this part's own. The hub
+     * priced such a topping once, for the whole pizza; each part shows its share of that one
+     * amount (owner, 2026-11-14: "+$1.55 on the left and right"), so the rows add up to
+     * exactly what the hub charged. Display only: the line total is still the hub's.
      */
-    wholeToo?: { hidePrice: boolean },
+    wholeToo?: { part: number; of: number },
   ): TicketBlock => {
     const gone = new Set<string>();
     for (const c of changes.filter((x) => leaves(x.portion))) {
@@ -178,8 +189,11 @@ export function ticketDetail(
     ];
     for (const c of listed) {
       const where = suffixPortions && c.portion !== 'WHOLE' ? portionSuffix(c.portion) : '';
-      const hidden = wholeToo?.hidePrice === true && c.portion === 'WHOLE';
-      const price = !hidden && c.cents !== undefined && c.cents !== 0 ? { cents: c.cents } : {};
+      const shown =
+        wholeToo !== undefined && c.portion === 'WHOLE' && c.cents !== undefined
+          ? shareOf(c.cents, wholeToo.part, wholeToo.of)
+          : c.cents;
+      const price = shown !== undefined && shown !== 0 ? { cents: shown } : {};
       const name = `${nameOf(c.modifierId)}${where}`;
       switch (c.action) {
         case 'REMOVE':
@@ -235,7 +249,7 @@ export function ticketDetail(
       (portion) => portion === p.portion,
       (portion) => portion === p.portion || portion === 'WHOLE',
       false,
-      { hidePrice: i > 0 },
+      { part: i, of: sections.parts.length },
     ),
   );
 }
