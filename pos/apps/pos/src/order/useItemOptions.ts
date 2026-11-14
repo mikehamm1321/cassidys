@@ -57,6 +57,41 @@ export function optionSteps(active: readonly MenuModifierGroup[], sizes: boolean
   return steps;
 }
 
+/**
+ * The words beside a step's name, from the group's own limits (wave 18: the Pizza Sandwich's
+ * optional cheese said "pick one" while Next was already lit).
+ */
+export function choiceHint(group: Pick<MenuModifierGroup, 'minSelect' | 'maxSelect'>): string {
+  const { minSelect: min, maxSelect: max } = group;
+  if (min <= 0) {
+    if (max === 1) return 'optional, pick one or press Next';
+    if (max === null) return 'optional, pick any or press Next';
+    return `up to ${String(max)}`;
+  }
+  if (max === 1) return 'pick one';
+  if (max === null) return `pick at least ${String(min)}`;
+  if (max === min) return `pick ${String(min)}`;
+  return `pick at least ${String(min)}, up to ${String(max)}`;
+}
+
+/** How a step's answers sit in its band. */
+export interface StepGridShape {
+  columns: number;
+  rows: number;
+  /** Too many for big tiles: the dense seven-by-three grid of the last page. */
+  dense: boolean;
+}
+
+/**
+ * A step's tiles fill the band (wave 18): one row across for up to five answers, two rows
+ * from six, and the dense grid only past what two rows of seven can hold.
+ */
+export function stepGridShape(count: number): StepGridShape {
+  if (count <= 5) return { columns: Math.max(1, count), rows: 1, dense: false };
+  if (count <= 14) return { columns: Math.ceil(count / 2), rows: 2, dense: false };
+  return { columns: 7, rows: 3, dense: true };
+}
+
 /** A forced group still short of its minimum. */
 export const unanswered = (group: MenuModifierGroup, chosen: Chosen): boolean =>
   (chosen[group.id]?.length ?? 0) < group.minSelect;

@@ -341,7 +341,10 @@ describe('open orders board (M3-T14)', () => {
         '/v1/orders?status=ACCEPTED%2CIN_PRODUCTION%2CREADY%2COUT_FOR_DELIVERY&limit=200',
       ),
     ).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Order #12, Pickup, Ready, $37.63' })).toBeTruthy();
+    // Sent and not yet paid: the row says so (wave 18).
+    expect(
+      screen.getByRole('button', { name: 'Order #12, Pickup, Ready, unpaid, $37.63' }),
+    ).toBeTruthy();
     expect(screen.getByText(/for \d{1,2}:30/)).toBeTruthy(); // the scheduled one shows its time
 
     fireEvent.click(chip('Type', 'Delivery'));
@@ -382,7 +385,9 @@ describe('open orders board (M3-T14)', () => {
     expect(types.queryByRole('button', { name: /Catering/ })).toBeNull();
     expect(chip('Type', 'All types').getAttribute('aria-pressed')).toBe('true');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Order #21, Catering, Accepted, $9.87' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Order #21, Catering, Accepted, unpaid, $9.87' }),
+    );
     const sheet = within(await screen.findByRole('dialog'));
     await sheet.findByText(/Bread Sticks/);
     expect(screen.getByText('Order #21 · Catering')).toBeTruthy();
@@ -580,6 +585,13 @@ describe('a partly paid order says so on the board row and its sheet', () => {
     expect(within(sheet).getByText(/Partly paid/)).toBeTruthy();
   });
 
+  it('a part-paid row and an unpaid row share the owed style family', async () => {
+    const row = await mount('PARTIALLY_PAID');
+    expect(row.querySelector('.pos-board-owed.pos-board-partpaid')?.textContent).toBe(
+      ' · Partly paid',
+    );
+  });
+
   it.each(['UNPAID', 'PAID'] as const)('shows nothing of the kind when %s', async (status) => {
     const row = await mount(status);
     expect(within(row).queryByText(/Partly paid/)).toBeNull();
@@ -587,5 +599,46 @@ describe('a partly paid order says so on the board row and its sheet', () => {
     const sheet = await screen.findByRole('dialog');
     await within(sheet).findByText('Accepted');
     expect(within(sheet).queryByText(/Partly paid/)).toBeNull();
+  });
+});
+
+describe('an order sent unpaid (On hold) says Unpaid on the board', () => {
+  const mount = async (
+    fulfillmentStatus: OrderSummary['fulfillmentStatus'],
+    paymentStatus: OrderSummary['paymentStatus'],
+  ) => {
+    const o = summary({ id: 'o-hold', displayNumber: 61, fulfillmentStatus, paymentStatus });
+    installList(hub, [o]);
+    hub.on('GET', `/v1/orders/${o.id}`, {
+      status: 200,
+      body: { ...snapshotFor(o), paymentStatus },
+    });
+    hub.install();
+    renderBoard();
+    // The All filter, so drafts and cancelled orders are listed too.
+    fireEvent.click(await screen.findByRole('button', { name: 'All' }));
+    return screen.findByRole('button', { name: /Order #61/ });
+  };
+
+  it('on the row, in its spoken name and in its sheet', async () => {
+    const row = await mount('ACCEPTED', 'UNPAID');
+    expect(row.getAttribute('aria-label')).toBe('Order #61, Pickup, Accepted, unpaid, $9.87');
+    expect(row.querySelector('.pos-board-owed.pos-board-unpaid')?.textContent).toBe(' · Unpaid');
+    fireEvent.click(row);
+    const sheet = await screen.findByRole('dialog');
+    await within(sheet).findByText('Accepted');
+    expect(within(sheet).getByText(/Unpaid/)).toBeTruthy();
+  });
+
+  it.each([
+    ['CANCELLED', 'UNPAID'],
+    ['ACCEPTED', 'PAID'],
+    ['ACCEPTED', 'COMPED'],
+    ['COMPLETED', 'PAID'],
+    ['READY', 'REFUNDED'],
+  ] as const)('nothing on a %s order that is %s', async (status, payment) => {
+    const row = await mount(status, payment);
+    expect(within(row).queryByText(/Unpaid/)).toBeNull();
+    expect(row.getAttribute('aria-label')).not.toMatch(/unpaid/);
   });
 });

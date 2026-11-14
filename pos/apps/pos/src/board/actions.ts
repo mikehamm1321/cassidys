@@ -1,4 +1,9 @@
-import type { FulfillmentAction, FulfillmentStatus, FulfillmentType } from '@cassidys/contracts';
+import type {
+  FulfillmentAction,
+  FulfillmentStatus,
+  FulfillmentType,
+  PaymentStatus,
+} from '@cassidys/contracts';
 import { LIFECYCLE } from '@cassidys/domain';
 
 /** The lifecycle step each board button sends, in the order the buttons appear. */
@@ -47,6 +52,18 @@ export const STATUS_LABEL: Readonly<Record<FulfillmentStatus, string>> = {
   COMPLETED: 'Completed',
   CANCELLED: 'Cancelled',
 };
+
+/**
+ * The money word on a board row and its sheet, read straight from the payment status the hub
+ * sends (no arithmetic here). "Unpaid" only once an order is sent and not cancelled: an order
+ * put on hold at Finish & pay is then paid from the board (wave 18). "Partly paid" shows at any
+ * stage, as it did before.
+ */
+export function owedLabel(status: FulfillmentStatus, payment: PaymentStatus): string | null {
+  if (payment === 'PARTIALLY_PAID') return 'Partly paid';
+  if (payment === 'UNPAID' && status !== 'DRAFT' && status !== 'CANCELLED') return 'Unpaid';
+  return null;
+}
 
 export const TYPE_LABEL: Readonly<Record<FulfillmentType, string>> = {
   DELIVERY: 'Delivery',

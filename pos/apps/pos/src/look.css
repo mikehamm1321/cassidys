@@ -590,8 +590,87 @@
 .pos-app .pb-band .ui-tile-selected .ui-tile-icon {
   box-shadow: 0 0 0 2px #ffffff;
 }
+/* The ingredient grid (wave 18): a two-line name used to leave a 20 px photo at 1024 x 768.
+   The photo keeps at least 32 px and the name is held to two tight lines under it; at 1024
+   wide the name is a little smaller, so the tile and the grid stay as they are. */
+.pos-app .pb-band-ingredients .ui-tile-pictured:has(.food-photo) {
+  grid-template-rows: minmax(32px, 1fr) auto;
+}
+.pos-app .pb-band-ingredients .ui-tile-pictured .food-photo {
+  min-height: 32px;
+}
 .pos-app .pb-band-ingredients .ui-tile-pictured .ui-tile-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
   font-size: 13.5px;
+  line-height: 1.05;
+}
+@media (max-width: 1150px) {
+  .pos-app .pb-band-ingredients .ui-tile-pictured {
+    padding: 1px 3px;
+  }
+  .pos-app .pb-band-ingredients .ui-tile-pictured .ui-tile-label {
+    font-size: 11px;
+    line-height: 1;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* One question's answers (cheese, side, dressing): a few big picture tiles that fill the band,
+   the photo large over the name and the price under it (wave 18). The last page keeps the
+   dense grid above. */
+.pos-app .pb-band.pos-step-grid .ui-tile-pictured,
+.pos-app .pb-band.pos-step-grid .ui-tile-pictured:has(.food-photo) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(56px, 1fr) auto auto;
+  grid-template-areas:
+    'icon'
+    'label'
+    'detail';
+  justify-items: center;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 12px;
+}
+.pos-app .pb-band.pos-step-grid .ui-tile-pictured .ui-tile-icon {
+  grid-area: icon;
+  grid-column: 1;
+  justify-self: center;
+}
+.pos-app .pb-band.pos-step-grid .ui-tile-pictured .food-photo {
+  --food-photo: 120px;
+  height: 100%;
+  max-height: var(--food-photo);
+  min-height: 56px;
+  border-radius: 12px;
+}
+.pos-app .pb-band.pos-step-grid .ui-tile-pictured .ui-tile-icon svg {
+  width: 64px;
+  height: 64px;
+}
+.pos-app .pb-band.pos-step-grid .ui-tile-pictured .ui-tile-label {
+  font-size: 18px;
+  line-height: 1.15;
+  letter-spacing: normal;
+}
+.pos-app .pb-band.pos-step-grid .ui-tile-pictured .ui-tile-detail {
+  grid-area: detail;
+  justify-self: center;
+  align-self: start;
+  padding-top: 0;
+  font-size: 15px;
+  text-align: center;
+}
+@media (max-width: 1150px) {
+  .pos-app .pb-band.pos-step-grid .ui-tile-pictured {
+    padding: 8px 8px 10px;
+  }
+  .pos-app .pb-band.pos-step-grid .ui-tile-pictured .ui-tile-label {
+    font-size: 16px;
+  }
 }
 .pos-app .pb-band .ui-tile-pictured .ui-tile-icon {
   flex: none;

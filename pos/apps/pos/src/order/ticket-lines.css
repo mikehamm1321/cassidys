@@ -52,6 +52,39 @@
 .pos-ticket-note-open {
   min-height: var(--ui-target);
 }
+
+/* The header's one row (wave 18): the type and the words about the order shrink, with an
+   ellipsis; the Delivery switch and Order note keep their size, tighter at the sides, and the
+   note button stays at the end. At the ticket's 300 px floor all three fit. */
+.pos-ticket-head-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.pos-ticket-head-what {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos-ticket-head-row > .ui-button {
+  flex: none;
+  white-space: nowrap;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.pos-ticket-head-row > .pos-ticket-note-open {
+  margin-left: auto;
+  gap: 4px;
+}
+.pos-ticket-head > .pos-ticket-pending {
+  flex: 1 1 100%;
+  font-size: var(--ui-text-sm);
+}
 .pos-ticket-note-saved {
   display: block;
   width: 100%;

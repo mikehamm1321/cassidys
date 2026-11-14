@@ -4,7 +4,14 @@ import type { CartLine, MenuItem, MenuModifierGroup } from '@cassidys/contracts'
 import { Button, PagedGrid, Tile } from '@cassidys/ui';
 import { MAX_NOTE_LENGTH } from '../builder/state';
 import { money, type MenuView } from './menuView';
-import { unanswered, useItemOptions, type Chosen, type OptionStep } from './useItemOptions';
+import {
+  choiceHint,
+  stepGridShape,
+  unanswered,
+  useItemOptions,
+  type Chosen,
+  type OptionStep,
+} from './useItemOptions';
 import '../builder/builder.css';
 
 export interface ItemOptionsPanelProps {
@@ -21,15 +28,6 @@ export interface ItemOptionsPanelProps {
 }
 
 const MAX_QUANTITY = 99;
-
-const limits = (group: MenuModifierGroup): string =>
-  group.maxSelect === 1
-    ? 'pick one'
-    : group.maxSelect === null
-      ? group.minSelect > 0
-        ? `pick at least ${String(group.minSelect)}`
-        : 'pick any'
-      : `pick up to ${String(group.maxSelect)}`;
 
 /**
  * SP-1 choices for a non-pizza item, one question at a time (owner, 2026-11-13: "sandwich
@@ -161,16 +159,25 @@ export function ItemOptionsPanel({
   let title: ReactNode = 'Choices';
   let cells: ReactNode[] = [];
   let forced = false;
+  // The last page (extras, toppings): the dense grid, so nineteen toppings fit on one page.
+  let grid = { columns: 7, rows: 3, className: 'pb-band pb-band-ingredients' };
   if (step?.kind === 'group') {
     forced = step.group.minSelect > 0;
     bandLabel = `${forced ? 'Forced choice' : 'Choice'}: ${step.group.name}`;
     title = (
       <>
         {step.group.name}
-        <span className="pos-muted"> · {limits(step.group)}</span>
+        <span className="pos-muted"> · {choiceHint(step.group)}</span>
       </>
     );
     cells = choiceTiles([step.group], true);
+    // One question: its few answers fill the band as big picture tiles.
+    const shape = stepGridShape(cells.length);
+    grid = {
+      columns: shape.columns,
+      rows: shape.rows,
+      className: `pb-band pb-band-ingredients ${shape.dense ? 'pos-step-grid-dense' : 'pos-step-grid'}`,
+    };
   } else if (step?.kind === 'rest') {
     const names = [...(step.sizes ? ['Size'] : []), ...step.groups.map(groupTitle)];
     title = names.join(' · ');
@@ -189,15 +196,6 @@ export function ItemOptionsPanel({
   };
 
   const editing = onRemove !== undefined;
-  // Cancel, [Remove], note, −, +, Next: the primary keeps the widest cell.
-  const corner = [
-    'minmax(0, 1.2fr)',
-    ...(editing ? ['minmax(0, 1fr)'] : []),
-    'minmax(0, 1fr)',
-    'minmax(0, 0.7fr)',
-    'minmax(0, 0.7fr)',
-    'minmax(0, 1.6fr)',
-  ].join(' ');
 
   return (
     <section
@@ -225,17 +223,12 @@ export function ItemOptionsPanel({
         {!noteOpen && note.trim() !== '' && <p className="pb-note-shown">Note: {note.trim()}</p>}
       </header>
       {steps.length > 1 && (
-        <ol
-          className="pos-chips"
-          aria-label="Steps"
-          style={{ listStyle: 'none', margin: 0, padding: 0 }}
-        >
+        <ol className="pos-chips pos-step-chips" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s.key}>
               <button
                 type="button"
                 className="pos-chip"
-                style={{ minHeight: 'var(--ui-target, 56px)' }}
                 aria-current={i === index ? 'step' : undefined}
                 aria-pressed={i === index}
                 // No jumping past a question still to be answered.
@@ -257,10 +250,10 @@ export function ItemOptionsPanel({
         <h3 className="pb-band-title">{title}</h3>
         <PagedGrid
           label="Choices"
-          columns={7}
-          rows={3}
+          columns={grid.columns}
+          rows={grid.rows}
           resetKey={`${item.id}|${variant.id}|${step?.key ?? ''}`}
-          className="pb-band pb-band-ingredients"
+          className={grid.className}
         >
           {cells}
         </PagedGrid>
@@ -279,11 +272,11 @@ export function ItemOptionsPanel({
           />
         </label>
       )}
+      {/* Cancel, [Remove], note, −, +, Next: the column sizes are in styles.css. */}
       <div
-        className="pb-corner pos-item-corner"
+        className={`pb-corner pos-item-corner${editing ? ' pos-item-corner-edit' : ''}`}
         role="group"
         aria-label="Item actions"
-        style={{ gridTemplateColumns: corner }}
       >
         <Button shortcut="Esc" onClick={onClose}>
           Cancel

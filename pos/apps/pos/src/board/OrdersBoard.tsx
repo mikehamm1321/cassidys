@@ -13,7 +13,7 @@ import { kitchenText } from '../order/ticketView';
 import type { LocalOrder } from '../outbox/types';
 import { localFromSnapshot } from '../sync';
 import { EDITABLE_STATUSES } from '@cassidys/domain';
-import { STATUS_LABEL, TYPE_LABEL, boardActions } from './actions';
+import { STATUS_LABEL, TYPE_LABEL, boardActions, owedLabel } from './actions';
 import { PaymentRecordSheet } from '../order/PaymentRecordSheet';
 import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 import { ReceiptButton } from '../printing/ReceiptButton';
@@ -25,8 +25,22 @@ const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
   REFUNDED: 'Refunded',
 };
 
-/** Same words as the order screen's ticket (it says 'partly paid'); shown at any stage. */
-const PARTLY_PAID_LABEL = 'Partly paid';
+/** "Unpaid" or "Partly paid" (owedLabel), one style family: `pos-board-owed`. */
+function OwedWord({ label, kind }: { label: string | null; kind: 'small' | 'span' }) {
+  if (label === null) return null;
+  const className = `pos-board-owed ${label === 'Unpaid' ? 'pos-board-unpaid' : 'pos-board-partpaid'}`;
+  return kind === 'small' ? (
+    <small className={className}> · {label}</small>
+  ) : (
+    <span className={className}> · {label}</span>
+  );
+}
+
+/** The money word in a row's spoken name: "unpaid, " or "partly paid, ", else nothing. */
+const owedPart = (o: OrderSummary): string => {
+  const label = owedLabel(o.fulfillmentStatus, o.paymentStatus);
+  return label === null ? '' : `${label.toLowerCase()}, `;
+};
 
 export type StatusFilter =
   'AI' | 'WEB' | 'OPEN' | 'DRAFTS' | 'READY' | 'DONE' | 'CANCELLED' | 'ALL';
@@ -328,7 +342,7 @@ export function OrdersBoard({
             <button
               type="button"
               className="pos-board-row ui-target"
-              aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${o.paymentStatus === 'PARTIALLY_PAID' ? PARTLY_PAID_LABEL.toLowerCase() + ', ' : ''}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
+              aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${owedPart(o)}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
               onClick={() => {
                 void open(o);
               }}
@@ -341,9 +355,7 @@ export function OrdersBoard({
               </span>
               <span className={`pos-board-status pos-status-${o.fulfillmentStatus.toLowerCase()}`}>
                 {STATUS_LABEL[o.fulfillmentStatus]}
-                {o.paymentStatus === 'PARTIALLY_PAID' && (
-                  <small className="pos-board-partpaid"> · {PARTLY_PAID_LABEL}</small>
-                )}
+                <OwedWord label={owedLabel(o.fulfillmentStatus, o.paymentStatus)} kind="small" />
               </span>
               <span className="pos-board-time">
                 {o.scheduledAt === null
@@ -490,9 +502,10 @@ export function OrdersBoard({
                   PAYMENT_LABEL[snapshot.paymentStatus] !== undefined && (
                     <span> · {PAYMENT_LABEL[snapshot.paymentStatus]}</span>
                   )}
-                {snapshot.paymentStatus === 'PARTIALLY_PAID' && (
-                  <span className="pos-board-partpaid"> · {PARTLY_PAID_LABEL}</span>
-                )}
+                <OwedWord
+                  label={owedLabel(snapshot.fulfillmentStatus, snapshot.paymentStatus)}
+                  kind="span"
+                />
                 {snapshot.fulfillment.scheduledAt !== undefined && (
                   <span>
                     {' '}

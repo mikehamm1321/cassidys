@@ -670,6 +670,11 @@ code {
   display: grid;
   gap: 8px;
 }
+/* Money still owed on an order (wave 18): "Unpaid" and "Partly paid", the word itself carries
+   the meaning; the weight only makes it easy to spot down the list. */
+.pos-board-owed {
+  font-weight: 700;
+}
 .pos-chips {
   display: flex;
   flex-wrap: wrap;
@@ -772,15 +777,13 @@ code {
   font-style: italic;
   opacity: 0.85;
 }
-/* One compact row: order type, its switch, and the note button at the end. */
+/* One compact row: order type, its switch, and the note button at the end (the row itself
+   is .pos-ticket-head-row in order/ticket-lines.css); waiting changes wrap under it. */
 .pos-ticket-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ui-space-xs);
-}
-.pos-ticket-head > .ui-button:last-child {
-  margin-left: auto;
 }
 /* Menu group tabs: whole words, centred, a little smaller than item tiles. */
 .pos-categories .ui-tile {
@@ -1384,8 +1387,29 @@ code {
 .pos-sp1-hint {
   flex: 1 1 0;
 }
-.pb-sp1 .pos-item-corner {
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.7fr) minmax(0, 0.7fr) minmax(0, 1.6fr);
+/* An item's corner: Cancel, Item note, −, +, Next; the primary keeps the widest cell. Editing a
+   ticket line adds Remove after Cancel. (Was inline in ItemOptionsPanel; wave 18.) */
+.pb-sp1 .pb-corner.pos-item-corner {
+  grid-template-columns:
+    minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 0.7fr)
+    minmax(0, 1.6fr);
+}
+.pb-sp1 .pb-corner.pos-item-corner.pos-item-corner-edit {
+  grid-template-columns:
+    minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 0.7fr)
+    minmax(0, 1.6fr);
+}
+.pb-sp1 .pb-corner.pos-item-corner .ui-button {
+  min-height: var(--ui-target, 56px);
+}
+/* The step chips over an item's choices: a plain list of touch-sized chips. */
+.pos-step-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pos-step-chips .pos-chip {
+  min-height: var(--ui-target, 56px);
 }
 /* A forced choice stands out: it is the one question before anything else. */
 .pos-forced > .pb-band-title {

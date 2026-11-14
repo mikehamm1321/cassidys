@@ -115,55 +115,67 @@ export function Ticket({
   return (
     <aside className="pos-ticket" aria-label="Ticket">
       <header className="pos-ticket-head">
-        {fulfillment.type === 'DELIVERY' && onDelivery ? (
-          <Button variant="ghost" onClick={onDelivery} aria-label="Delivery details">
-            Delivery details
-          </Button>
-        ) : typeChosen || sent ? (
-          <strong>{TYPE_LABEL[fulfillment.type]}</strong>
-        ) : (
-          <strong>New order</strong>
-        )}
-        {(typeChosen || sent) &&
-          fulfillment.type === 'PICKUP' &&
-          fulfillment.scheduledAt === undefined &&
-          onChangeToDelivery && (
-            <Button
-              variant="ghost"
-              disabled={busy}
-              aria-label="Change to delivery"
-              onClick={onChangeToDelivery}
-            >
-              Delivery
+        {/* One row at the ticket's narrowest width (wave 18): the buttons keep their size and
+            the words about the order give way, cut short with an ellipsis, never wrapped. */}
+        <div className="pos-ticket-head-row">
+          {fulfillment.type === 'DELIVERY' && onDelivery && (
+            <Button variant="ghost" onClick={onDelivery} aria-label="Delivery details">
+              Delivery details
             </Button>
           )}
-        {fulfillment.tableNumber !== undefined && <span> · table {fulfillment.tableNumber}</span>}
-        {fulfillment.scheduledAt !== undefined && <span> · scheduled</span>}
-        {sent && status !== undefined && (
-          <span className="pos-ticket-sent"> · {STATUS_WORD[status] ?? status.toLowerCase()}</span>
-        )}
-        {sent && payment !== undefined && PAYMENT_WORD[payment] !== undefined && (
-          <span className={`pos-ticket-paid pos-ticket-paid-${payment.toLowerCase()}`}>
-            {' '}
-            · {PAYMENT_WORD[payment]}
+          <span className="pos-ticket-head-what">
+            {fulfillment.type === 'DELIVERY' && onDelivery ? null : typeChosen || sent ? (
+              <strong>{TYPE_LABEL[fulfillment.type]}</strong>
+            ) : (
+              <strong>New order</strong>
+            )}
+            {fulfillment.tableNumber !== undefined && (
+              <span> · table {fulfillment.tableNumber}</span>
+            )}
+            {fulfillment.scheduledAt !== undefined && <span> · scheduled</span>}
+            {sent && status !== undefined && (
+              <span className="pos-ticket-sent">
+                {' '}
+                · {STATUS_WORD[status] ?? status.toLowerCase()}
+              </span>
+            )}
+            {sent && payment !== undefined && PAYMENT_WORD[payment] !== undefined && (
+              <span className={`pos-ticket-paid pos-ticket-paid-${payment.toLowerCase()}`}>
+                {' '}
+                · {PAYMENT_WORD[payment]}
+              </span>
+            )}
           </span>
-        )}
+          {(typeChosen || sent) &&
+            fulfillment.type === 'PICKUP' &&
+            fulfillment.scheduledAt === undefined &&
+            onChangeToDelivery && (
+              <Button
+                variant="ghost"
+                disabled={busy}
+                aria-label="Change to delivery"
+                onClick={onChangeToDelivery}
+              >
+                Delivery
+              </Button>
+            )}
+          {/* Owner, 2026-11-13: "a comment button or something for people to leave notes". */}
+          <Button
+            variant="ghost"
+            className="pos-ticket-note-open"
+            onClick={onNote}
+            aria-label="Order note"
+            icon={<NotePicture />}
+          >
+            Order note
+          </Button>
+        </div>
+        {/* Under the row, so it is never the part cut short. */}
         {order.queued > 0 && (
           <span className="pos-ticket-pending" role="status">
-            {' '}
-            · {order.queued} {order.queued === 1 ? 'change' : 'changes'} waiting for the hub
+            {order.queued} {order.queued === 1 ? 'change' : 'changes'} waiting for the hub
           </span>
         )}
-        {/* Owner, 2026-11-13: "a comment button or something for people to leave notes". */}
-        <Button
-          variant="ghost"
-          className="pos-ticket-note-open"
-          onClick={onNote}
-          aria-label="Order note"
-          icon={<NotePicture />}
-        >
-          Order note
-        </Button>
       </header>
       {/* Only the middle scrolls: the header, totals and Finish & pay always stay in view. */}
       <div className="pos-ticket-body">
