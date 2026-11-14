@@ -186,7 +186,18 @@ describe('a sandwich asks one question at a time, in the menu’s order', () => 
 
     tap(b, 'Ranch');
     b = band(panel, 'Choices');
-    expect(tiles(b)).toEqual(['Extra cheese', 'Onion', 'Red onion', 'Jalapeño']);
+    // Wave 18: the sandwich meats and pepperoni follow the first four extras.
+    expect(tiles(b)).toEqual([
+      'Extra cheese',
+      'Onion',
+      'Red onion',
+      'Jalapeño',
+      'Pastrami',
+      'Salami',
+      'Ham',
+      'Turkey',
+      'Pepperoni',
+    ]);
     expect(within(b).getByRole('heading', { name: /^Extras/ })).toBeTruthy();
     tap(b, 'Onion');
     fireEvent.click(nextButton(panel));

@@ -128,13 +128,19 @@ export const MODIFIER_PHOTOS: Readonly<Record<string, string | null>> = {
   sw_onion: 'white-onion',
   sw_red_onion: 'red-onion',
   sw_jalapeno: 'jalapeno',
+  // Wave 18: the sandwich meat add-ons (the "add" shows as the Extra tiles' green plus).
+  sw_add_pastrami: 'pastrami',
+  sw_add_salami: 'salami',
+  sw_add_ham: 'ham',
+  sw_add_turkey: 'turkey',
+  sw_add_pepperoni: 'pepperoni',
   // The brands' own wordmarks (trademarks, used only to name the drink the shop sells).
   coke: 'logo-coke',
   diet_coke: 'logo-diet-coke',
   sprite: 'logo-sprite',
-  // No brand named by the owner: a plain glass of each.
-  root_beer: 'root-beer',
-  orange: 'orange-soda',
+  // Owner, 2026-11-14: "Barq's root beer, Fanta orange".
+  root_beer: 'logo-barqs',
+  orange: 'logo-fanta',
   // Kept drawn: crust, wing style and no dressing are not ingredients with a photo of their
   // own, and beef, green onion, spinach and black beans are leaving the menu (wave 17, w57).
   crust_regular: null,
@@ -181,6 +187,9 @@ const MODIFIER_KEYWORDS: Keywords = [
   [/diet coke/, 'logo-diet-coke'],
   [/\bcoke\b|coca.?cola/, 'logo-coke'],
   [/sprite/, 'logo-sprite'],
+  [/barq/, 'logo-barqs'],
+  [/fanta/, 'logo-fanta'],
+  // A root beer or orange with no brand in its name: the plain glass.
   [/root beer/, 'root-beer'],
   [/orange/, 'orange-soda'],
   [/pesto/, 'pesto-sauce'],
@@ -196,6 +205,8 @@ const MODIFIER_KEYWORDS: Keywords = [
   [/swiss/, 'swiss-cheese'],
   [/cheese|mozzarella/, 'mozzarella'],
   [/pepperoni/, 'pepperoni'],
+  [/pastrami/, 'pastrami'],
+  [/turkey/, 'turkey'],
   [/salami/, 'salami'],
   [/linguica|linguiça/, 'linguica'],
   [/chorizo/, 'chorizo'],
@@ -222,6 +233,14 @@ const MODIFIER_KEYWORDS: Keywords = [
 ];
 
 export type PhotoTarget = 'item' | 'modifier';
+
+/**
+ * A sandwich add-on ("sw_add_…", wave 18): its name is just the meat ("Ham"), so the id says
+ * it is an addition, shown with the Extra tiles' green plus.
+ */
+export function isAddOnId(id: string): boolean {
+  return id.startsWith('sw_add_');
+}
 
 function byKey(key: string | undefined): Photo | undefined {
   return key === undefined ? undefined : PHOTO_FILES[key];

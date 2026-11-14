@@ -15,6 +15,7 @@ import {
   planMenuUpdate,
   publishRevision,
   runMenuUpdate,
+  SANDWICH_ADD_ON_IDS,
 } from '../src/menu/menu-update';
 import { MenuDraftConflictError, MenuStore } from '../src/menu/store';
 
@@ -98,6 +99,15 @@ function before(locationId = 'loc_cassidys'): MenuDocument {
       item.modifierGroupIds = ['sandwich_side', 'sandwich_cheese', 'sandwich_extras', 'dressing'];
   }
   return MenuDocumentSchema.parse(m);
+}
+
+/** The menu as it was before wave 18: the sandwich extras without the meat add-ons. */
+function withoutAddOns(m: MenuDocument): MenuDocument {
+  const d = structuredClone(m);
+  const addOns = new Set<string>(SANDWICH_ADD_ON_IDS);
+  d.modifiers = d.modifiers.filter((x) => !addOns.has(x.id));
+  for (const g of d.modifierGroups) g.modifierIds = g.modifierIds.filter((x) => !addOns.has(x));
+  return MenuDocumentSchema.parse(d);
 }
 
 /** What the owner did in the back office: none of it may be lost. */
@@ -217,6 +227,7 @@ describe('planMenuUpdate (pure)', () => {
       'sw_onion',
       'sw_red_onion',
       'sw_jalapeno',
+      ...SANDWICH_ADD_ON_IDS,
       'feta',
     ]);
     expect(plan.changes).toContain(
@@ -239,6 +250,105 @@ describe('planMenuUpdate (pure)', () => {
     expect(plan.notes).toEqual(['Kept Black Beans: the recipe of BBQ includes it.']);
     expect(plan.document.modifiers.some((m) => m.id === 'black_beans')).toBe(true);
     expect(plan.changes).not.toContain('Removed topping Black Beans');
+  });
+
+  it('adds the five meat add-ons once, at the end of the extras, and says so', () => {
+    const old = withoutAddOns(cassidysMenu());
+    // An extra the owner added himself stays where it is, before the new ones.
+    old.modifiers.push({
+      ...structuredClone(old.modifiers.find((m) => m.id === 'sw_onion')!),
+      id: 'feta',
+      name: 'Feta',
+    });
+    old.modifierGroups.find((g) => g.id === 'sandwich_extras')!.modifierIds.push('feta');
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
+    expect(
+      plan.document.modifierGroups.find((g) => g.id === 'sandwich_extras')?.modifierIds,
+    ).toEqual([
+      'sw_extra_cheese',
+      'sw_onion',
+      'sw_red_onion',
+      'sw_jalapeno',
+      'feta',
+      ...SANDWICH_ADD_ON_IDS,
+    ]);
+    for (const id of SANDWICH_ADD_ON_IDS)
+      expect(plan.document.modifiers.find((m) => m.id === id)).toEqual(
+        cassidysMenu().modifiers.find((m) => m.id === id),
+      );
+    expect(plan.changes).toEqual([
+      'Added sandwich add-on Pastrami (sw_add_pastrami), prints ADD PASTRAMI',
+      'Added sandwich add-on Salami (sw_add_salami), prints ADD SALAMI',
+      'Added sandwich add-on Ham (sw_add_ham), prints ADD HAM',
+      'Added sandwich add-on Turkey (sw_add_turkey), prints ADD TURKEY',
+      'Added sandwich add-on Pepperoni (sw_add_pepperoni), prints ADD PEPPERONI',
+      'Extras (sandwich_extras): added Pastrami, Salami, Ham, Turkey, Pepperoni at the end',
+    ]);
+    expect(plan.notes).toEqual([]);
+    const again = planMenuUpdate(plan.document, cassidysMenu());
+    expect(again.changes).toEqual([]);
+    expect(again.document).toEqual(plan.document);
+  });
+
+  it('leaves an add-on that is already on the menu exactly as it is (an owner price stays)', () => {
+    const old = withoutAddOns(cassidysMenu());
+    // The owner had priced pastrami already, and put it in the extras.
+    old.modifiers.push({
+      ...structuredClone(cassidysMenu().modifiers.find((m) => m.id === 'sw_add_pastrami')!),
+      name: 'Extra pastrami',
+      defaultPriceCents: 150,
+    });
+    old.modifierGroups.find((g) => g.id === 'sandwich_extras')!.modifierIds.push('sw_add_pastrami');
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
+    expect(plan.document.modifiers.find((m) => m.id === 'sw_add_pastrami')).toMatchObject({
+      name: 'Extra pastrami',
+      defaultPriceCents: 150,
+    });
+    expect(plan.changes).not.toContain(
+      'Added sandwich add-on Pastrami (sw_add_pastrami), prints ADD PASTRAMI',
+    );
+    expect(plan.changes.at(-1)).toBe(
+      'Extras (sandwich_extras): added Salami, Ham, Turkey, Pepperoni at the end',
+    );
+    expect(
+      plan.document.modifierGroups.find((g) => g.id === 'sandwich_extras')?.modifierIds,
+    ).toEqual([
+      'sw_extra_cheese',
+      'sw_onion',
+      'sw_red_onion',
+      'sw_jalapeno',
+      'sw_add_pastrami',
+      'sw_add_salami',
+      'sw_add_ham',
+      'sw_add_turkey',
+      'sw_add_pepperoni',
+    ]);
+  });
+
+  it('does not put back an add-on the owner took out of the extras, and says so', () => {
+    const old = structuredClone(cassidysMenu());
+    const extras = old.modifierGroups.find((g) => g.id === 'sandwich_extras')!;
+    extras.modifierIds = extras.modifierIds.filter((id) => id !== 'sw_add_turkey');
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
+    expect(plan.changes).toEqual([]);
+    expect(
+      plan.document.modifierGroups.find((g) => g.id === 'sandwich_extras')?.modifierIds,
+    ).not.toContain('sw_add_turkey');
+    expect(plan.notes).toEqual([
+      'Left Turkey (sw_add_turkey) out of Extras: it is on the menu but not in that group (taken out in the back office?). Add it there by hand if it should be offered.',
+    ]);
+  });
+
+  it('adds no add-on when the sandwich extras group is gone, and says so', () => {
+    const old = withoutAddOns(cassidysMenu());
+    old.modifierGroups = old.modifierGroups.filter((g) => g.id !== 'sandwich_extras');
+    for (const item of old.items)
+      item.modifierGroupIds = item.modifierGroupIds.filter((g) => g !== 'sandwich_extras');
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
+    expect(plan.document.modifiers.some((m) => m.id.startsWith('sw_add_'))).toBe(false);
+    expect(plan.notes).toContain(
+      'No sandwich add-ons added: the sandwich extras group (sandwich_extras) is not on this menu.',
+    );
   });
 
   it('keeps the old dressing group while an owner-added item still asks it', () => {
@@ -408,6 +518,65 @@ describe.skipIf(baseUrl === undefined)('runMenuUpdate against the hub tables', (
     expect(await publishRevision(deps(), locationId, draft!.revision, { notes: 'ok' })).toBe(
       (versionBefore ?? 0) + 1,
     );
+  });
+
+  it('wave 18: adds the meat add-ons once (dry run lists them) and keeps an owner price', async () => {
+    const loc = systemIdGen.next();
+    await db
+      .insertInto('locations')
+      .values({
+        id: loc,
+        slug: 'menu_update_addons',
+        name: 'Menu Update Add-ons',
+        timezone: 'America/Los_Angeles',
+        business_day_cutoff: '04:00',
+        currency: 'USD',
+        settings: JSON.stringify({}),
+      })
+      .execute();
+    await store.saveDraft(loc, withoutAddOns(cassidysMenu(loc)));
+    await store.publish(loc, { notes: 'before wave 18' });
+
+    const dry = await runMenuUpdate(deps(), loc, cassidysMenu(loc), {
+      apply: false,
+      publish: false,
+    });
+    expect(dry.applied).toBe(false);
+    expect(dry.changes).toContain(
+      'Extras (sandwich_extras): added Pastrami, Salami, Ham, Turkey, Pepperoni at the end',
+    );
+    expect((await store.getDraft(loc))?.document.modifiers.some((m) => m.id === 'sw_add_ham')).toBe(
+      false,
+    );
+
+    const done = await runMenuUpdate(deps(), loc, cassidysMenu(loc), {
+      apply: true,
+      publish: true,
+    });
+    expect(done).toMatchObject({ applied: true });
+    expect(done.refused).toBeUndefined();
+
+    // The owner prices pastrami in the back office and publishes; the update leaves it alone.
+    const draft = await store.getDraft(loc);
+    const priced = structuredClone(draft!.document);
+    priced.modifiers.find((m) => m.id === 'sw_add_pastrami')!.defaultPriceCents = 200;
+    await store.saveDraft(loc, priced, { expectedRevision: draft!.revision });
+    await store.publish(loc, { notes: 'owner priced pastrami' });
+
+    const again = await runMenuUpdate(deps(), loc, cassidysMenu(loc), {
+      apply: true,
+      publish: true,
+    });
+    expect(again).toMatchObject({ applied: false, changes: [] });
+    const live = await store.getLatestPublished(loc);
+    expect(
+      live?.document.modifiers.find((m) => m.id === 'sw_add_pastrami')?.defaultPriceCents,
+    ).toBe(200);
+    expect(
+      live?.document.modifierGroups
+        .find((g) => g.id === 'sandwich_extras')
+        ?.modifierIds.filter((id) => id.startsWith('sw_add_')),
+    ).toEqual([...SANDWICH_ADD_ON_IDS]);
   });
 
   it('starts from the published menu when there is no draft', async () => {

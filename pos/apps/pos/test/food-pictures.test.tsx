@@ -209,6 +209,59 @@ describe('food photos (wave 17)', () => {
     expect(photoOf('Pizza', 'group', 'pizza').querySelector('img')).toBeNull();
   });
 
+  // Wave 18 (owner, 2026-11-14): "Barq's root beer, Fanta orange", and the sandwich meats.
+  it("shows the Barq's and Fanta wordmarks for root beer and orange", () => {
+    expect(MODIFIER_PHOTOS['root_beer']).toBe('logo-barqs');
+    expect(MODIFIER_PHOTOS['orange']).toBe('logo-fanta');
+    for (const soda of ['root_beer', 'orange'])
+      expect(PHOTO_FILES[MODIFIER_PHOTOS[soda] ?? '']?.kind, soda).toBe('logo');
+    expect(photoFor('modifier', 'barqs_2l', "Barq's Root Beer")?.key).toBe('logo-barqs');
+    expect(photoFor('modifier', 'fanta_2l', 'Fanta Orange')?.key).toBe('logo-fanta');
+    // A root beer or orange the owner adds with no brand keeps the plain glass.
+    expect(photoFor('modifier', 'rb_new', 'Root Beer (diet)')?.key).toBe('root-beer');
+  });
+
+  it('gives every sandwich meat add-on a photo with the green plus of an Extra tile', () => {
+    const addOns = menu.modifiers.filter((m) => m.id.startsWith('sw_add_'));
+    expect(addOns.map((m) => m.id)).toEqual([
+      'sw_add_pastrami',
+      'sw_add_salami',
+      'sw_add_ham',
+      'sw_add_turkey',
+      'sw_add_pepperoni',
+    ]);
+    const expected: Record<string, string> = {
+      sw_add_pastrami: 'pastrami',
+      sw_add_salami: 'salami',
+      sw_add_ham: 'ham',
+      sw_add_turkey: 'turkey',
+      sw_add_pepperoni: 'pepperoni',
+    };
+    for (const m of addOns) {
+      expect(MODIFIER_PHOTOS[m.id], m.id).toBe(expected[m.id]);
+      const el = photoOf(m.name, modifierHint(m.countsAsTopping), m.id);
+      expect(el.querySelector('img')?.getAttribute('src'), m.id).toBe(
+        PHOTO_FILES[expected[m.id] ?? '']?.src,
+      );
+      expect(el.querySelector('.food-photo-extra'), m.id).not.toBeNull();
+    }
+    // The same meat as a pizza topping has no plus.
+    expect(photoOf('Ham', 'topping', 'ham').querySelector('.food-photo-extra')).toBeNull();
+    expect(photoFor('modifier', 'sw_add_x', 'Pastrami (thin)')?.key).toBe('pastrami');
+    expect(photoFor('modifier', 'sw_add_y', 'Smoked turkey')?.key).toBe('turkey');
+  });
+
+  it('draws pastrami and turkey as their own meats when there is no photo', () => {
+    const fallback = draw(UNKNOWN, 'option');
+    const pastrami = draw('Pastrami', 'option');
+    const turkey = draw('Turkey', 'option');
+    expect(pastrami).not.toBe(fallback);
+    expect(turkey).not.toBe(fallback);
+    expect(pastrami).not.toBe(turkey);
+    expect(pastrami).not.toBe(draw('Ham', 'option'));
+    expect(turkey).not.toBe(draw('Ham', 'option'));
+  });
+
   it('keeps the drawing for an id decided as drawn, even when its name has a keyword', () => {
     // "Regular (sauced)" would match "sauce"; the map says the wing style stays drawn.
     expect(photoOf('Regular (sauced)', 'option', 'wings_regular').querySelector('img')).toBeNull();

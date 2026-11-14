@@ -217,6 +217,14 @@ optional cheese (extra or none), chips or salad, the salad's dressing, then up t
 poster's nineteen toppings (the poster list without Pesto, which is a sauce; no chicken or
 seasoning). "Add ons like meat" on a meat sandwich is not priced yet (logged for the owner).
 
+**Update (owner, 2026-11-14):** "The sandwich meats: pastrami, salami, ham, turkey. Also put a
+button for pepperoni, sometimes customers want that." The five meat sandwiches' extras end
+with Pastrami, Salami, Ham, Turkey and Pepperoni; the kitchen ticket reads ADD PASTRAMI and so
+on. No price was named: they are free like the other sandwich extras until the owner prices
+them in the back office (**TO CONFIRM**). The Pizza Sandwich is unchanged (it has its
+toppings). The 2 liter's Root Beer is Barq's and its Orange is Fanta (the order screen shows
+those brands' wordmarks).
+
 ## 8. Beverages
 
 | Item | Price | Flavors |

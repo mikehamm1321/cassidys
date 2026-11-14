@@ -78,4 +78,57 @@ describe("the toppings Cassidy's serves (the poster)", () => {
     expect(dressing.minSelect).toBe(1);
     expect(dressing.requiresModifierIds).toEqual(['side_salad']);
   });
+
+  // Owner, 2026-11-14: "The sandwich meats: pastrami, salami, ham, turkey. Also put a button
+  // for pepperoni."
+  it('the extras end with the four sandwich meats and pepperoni, free, printed as ADD …', () => {
+    const extras = group('sandwich_extras');
+    expect(extras.modifierIds).toEqual([
+      'sw_extra_cheese',
+      'sw_onion',
+      'sw_red_onion',
+      'sw_jalapeno',
+      'sw_add_pastrami',
+      'sw_add_salami',
+      'sw_add_ham',
+      'sw_add_turkey',
+      'sw_add_pepperoni',
+    ]);
+    expect(extras.minSelect).toBe(0);
+    expect(extras.maxSelect).toBeNull();
+    const meats = [
+      ['sw_add_pastrami', 'Pastrami', 'ADD PASTRAMI'],
+      ['sw_add_salami', 'Salami', 'ADD SALAMI'],
+      ['sw_add_ham', 'Ham', 'ADD HAM'],
+      ['sw_add_turkey', 'Turkey', 'ADD TURKEY'],
+      ['sw_add_pepperoni', 'Pepperoni', 'ADD PEPPERONI'],
+    ] as const;
+    for (const [id, name, printLabel] of meats) {
+      const m = menu.modifiers.find((x) => x.id === id);
+      expect(m, id).toMatchObject({ name, printLabel, countsAsTopping: false });
+      // No price was named (H-MONEY-POLICY): free like the other extras (Q-28).
+      expect(m?.pricesBySize, id).toBeUndefined();
+      expect(m?.defaultPriceCents, id).toBeUndefined();
+    }
+  });
+
+  it('the meat sandwiches all ask the extras; the Pizza Sandwich keeps its toppings only', () => {
+    for (const id of [
+      'sandwich_pastrami',
+      'sandwich_salami',
+      'sandwich_ham',
+      'sandwich_turkey',
+      'sandwich_combo',
+    ])
+      expect(menu.items.find((i) => i.id === id)?.modifierGroupIds, id).toContain(
+        'sandwich_extras',
+      );
+    const pizzaSandwich = menu.items.find((i) => i.id === 'sandwich_pizza');
+    expect(pizzaSandwich?.modifierGroupIds).not.toContain('sandwich_extras');
+    for (const g of pizzaSandwich?.modifierGroupIds ?? [])
+      expect(
+        group(g).modifierIds.some((m) => m.startsWith('sw_add_')),
+        g,
+      ).toBe(false);
+  });
 });

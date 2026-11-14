@@ -164,6 +164,18 @@ const SANDWICH_GROUPS = [
   'sandwich_extras',
 ];
 
+/**
+ * Owner, 2026-11-14: the sandwich meats as add-ons on the five meat sandwiches, and
+ * pepperoni ("sometimes customers want that"), in the order he named them.
+ */
+const SANDWICH_ADD_ON_IDS = [
+  'sw_add_pastrami',
+  'sw_add_salami',
+  'sw_add_ham',
+  'sw_add_turkey',
+  'sw_add_pepperoni',
+] as const;
+
 function sandwich(id: string, name: string, comesWith: string, sortOrder: number): ItemInput {
   return single(id, 'sandwiches', name, 989, {
     description: `${comesWith}. Oven baked on a French roll, with chips or a side green salad.`,
@@ -566,11 +578,19 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         sortOrder: 3,
       },
       {
+        // Owner, 2026-11-14: "The sandwich meats: pastrami, salami, ham, turkey. Also put a
+        // button for pepperoni." The meats come after the first four extras.
         id: 'sandwich_extras',
         name: 'Extras',
         minSelect: 0,
         maxSelect: null,
-        modifierIds: ['sw_extra_cheese', 'sw_onion', 'sw_red_onion', 'sw_jalapeno'],
+        modifierIds: [
+          'sw_extra_cheese',
+          'sw_onion',
+          'sw_red_onion',
+          'sw_jalapeno',
+          ...SANDWICH_ADD_ON_IDS,
+        ],
         sortOrder: 4,
       },
       {
@@ -654,6 +674,13 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
       choice('sw_onion', 'Onion'),
       choice('sw_red_onion', 'Red onion'),
       choice('sw_jalapeno', 'Jalapeño'),
+      // Wave 18: no price named, so free like the other extras (Q-28) until the owner names
+      // one. The kitchen reads ADD …, so "Ham" on a Ham Sandwich is not read as nothing.
+      choice('sw_add_pastrami', 'Pastrami', { printLabel: 'ADD PASTRAMI' }),
+      choice('sw_add_salami', 'Salami', { printLabel: 'ADD SALAMI' }),
+      choice('sw_add_ham', 'Ham', { printLabel: 'ADD HAM' }),
+      choice('sw_add_turkey', 'Turkey', { printLabel: 'ADD TURKEY' }),
+      choice('sw_add_pepperoni', 'Pepperoni', { printLabel: 'ADD PEPPERONI' }),
       choice('coke', 'Coke'),
       choice('diet_coke', 'Diet Coke'),
       choice('sprite', 'Sprite'),

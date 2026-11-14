@@ -228,12 +228,78 @@ describe('the sandwich sequence (wave 17)', () => {
     expect(menu.items.find((i) => i.id === 'salad')?.modifierGroupIds).toEqual(['salad_dressing']);
   });
 
-  it('the extras keep their members, all free (Q-28)', () => {
+  it('the extras keep their members, then the meat add-ons (wave 18), all free (Q-28)', () => {
     expect(menu.modifierGroups.find((g) => g.id === 'sandwich_extras')).toMatchObject({
       minSelect: 0,
       maxSelect: null,
-      modifierIds: ['sw_extra_cheese', 'sw_onion', 'sw_red_onion', 'sw_jalapeno'],
+      modifierIds: [
+        'sw_extra_cheese',
+        'sw_onion',
+        'sw_red_onion',
+        'sw_jalapeno',
+        'sw_add_pastrami',
+        'sw_add_salami',
+        'sw_add_ham',
+        'sw_add_turkey',
+        'sw_add_pepperoni',
+      ],
     });
+  });
+
+  // Owner, 2026-11-14: "The sandwich meats: pastrami, salami, ham, turkey. Also put a button
+  // for pepperoni." No price named, so free until he names one (H-MONEY-POLICY).
+  it('a ham sandwich with pastrami added is 9.89 and the kitchen reads ADD PASTRAMI', () => {
+    const q = run([
+      {
+        itemId: 'sandwich_ham',
+        variantId: 'regular',
+        modifiers: mods('sw_american', 'side_chips', 'sw_add_pastrami'),
+      },
+    ]);
+    if (!q.ok) throw new Error(JSON.stringify(q.errors));
+    expect(q.subtotalCents).toBe(989);
+    expect(q.lines[0]?.kitchen.modifiers.map((m) => m.label)).toContain('ADD PASTRAMI');
+  });
+
+  it.each(meat)('%s takes all five meat add-ons at once, still 9.89', (itemId) => {
+    const q = run([
+      {
+        itemId,
+        variantId: 'regular',
+        modifiers: mods(
+          'sw_swiss',
+          'side_chips',
+          'sw_add_pastrami',
+          'sw_add_salami',
+          'sw_add_ham',
+          'sw_add_turkey',
+          'sw_add_pepperoni',
+        ),
+      },
+    ]);
+    if (!q.ok) throw new Error(JSON.stringify(q.errors));
+    expect(q.subtotalCents).toBe(989);
+    expect(q.lines[0]?.kitchen.modifiers.map((m) => m.label)).toEqual(
+      expect.arrayContaining([
+        'ADD PASTRAMI',
+        'ADD SALAMI',
+        'ADD HAM',
+        'ADD TURKEY',
+        'ADD PEPPERONI',
+      ]),
+    );
+  });
+
+  it('the Pizza Sandwich does not take a meat add-on (it has its toppings)', () => {
+    expect(
+      errorCodes([
+        {
+          itemId: 'sandwich_pizza',
+          variantId: 'regular',
+          modifiers: mods('side_chips', 'sw_add_pastrami'),
+        },
+      ]),
+    ).toContain('MODIFIER_NOT_ALLOWED');
   });
 
   it.each([...meat, 'sandwich_pizza'])('%s with a side salad must say the dressing', (itemId) => {

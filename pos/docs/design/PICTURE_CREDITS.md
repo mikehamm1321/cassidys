@@ -15,6 +15,13 @@ here; a picture without a line does not ship (`apps/pos/test/food-pictures.test.
   Wikimedia Commons, public domain there as simple text logos. They remain trademarks of The
   Coca-Cola Company, used only to name the drink the shop sells. Kept as SVG, unchanged (no
   scripts or outside references in them).
+- **Barq's and Fanta wordmarks** (wave 18, the owner: "Barq's root beer, Fanta orange") are
+  the wordmark files on Wikimedia Commons, public domain there as simple logos (Commons marks
+  both "trademarked"). They remain trademarks of their owner (The Coca-Cola Company), used only
+  to name the drink the shop sells. The Fanta file is unchanged; from the Barq's file only the
+  Inkscape editor metadata (namespaces, RDF block, ids) was removed, the drawing is unchanged.
+  Neither has scripts, event handlers or outside references. The plain root beer and orange
+  glasses stay for a root beer or orange the owner adds with no brand in its name.
 - Kept as drawings (no honest photo): Strawberry Pizza, Pesto Chicken, 2 Liter Soda, crust,
   wing style and No dressing.
 
@@ -81,3 +88,7 @@ here; a picture without a line does not ship (`apps/pos/test/food-pictures.test.
 | logo-coke.svg | Coca-Cola wordmark (trademark) | https://commons.wikimedia.org/wiki/File:Coca-Cola_logo.svg | The Coca-Cola Company | Public domain |
 | logo-diet-coke.svg | Diet Coke wordmark (trademark) | https://commons.wikimedia.org/wiki/File:Diet_Coke_logo.svg | The Coca-Cola Company | Public domain |
 | logo-sprite.svg | Sprite wordmark (trademark) | https://commons.wikimedia.org/wiki/File:Sprite_2022.svg | TAC PlazaMaster | Public domain |
+| logo-barqs.svg | Barq's wordmark (trademark), for Root Beer | https://commons.wikimedia.org/wiki/File:Barq%27s_wordmark.svg | Barq's / The Coca-Cola Company | Public domain (simple logo; trademarked) |
+| logo-fanta.svg | Fanta wordmark (trademark), for Orange | https://commons.wikimedia.org/wiki/File:Fanta_2023.svg | The Coca-Cola Company | Public domain (simple logo; trademarked) |
+| pastrami.webp | Sliced deli pastrami (the sandwich add-on) | https://commons.wikimedia.org/wiki/File:Pastrami.png | Jeanniemalinda at English Wikipedia | Public domain |
+| turkey.webp | Sliced smoked turkey breast (the sandwich add-on) | https://commons.wikimedia.org/wiki/File:Sliced_turkey.jpg | Tiia Monto | CC BY-SA 4.0 |

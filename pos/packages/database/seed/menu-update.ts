@@ -14,6 +14,10 @@ import { OVERWRITES, runMenuUpdate } from '../src/menu/menu-update';
  * put back); the Pizza Sandwich topping list (the poster's nineteen, owner-added ones kept
  * after). It removes beef, green onion, spinach and black beans everywhere.
  *
+ * Wave 18 adds the sandwich meat add-ons (Pastrami, Salami, Ham, Turkey, Pepperoni, free,
+ * printed ADD …) to the menu and the end of the sandwich extras; one already on the menu is
+ * left exactly as it is. The dry run lists each one it would add.
+ *
  *   pnpm --filter @cassidys/database exec tsx --env-file-if-exists=../../.env seed/menu-update.ts
  *   ... seed/menu-update.ts --apply             save the merged draft
  *   ... seed/menu-update.ts --apply --publish   and publish exactly that revision

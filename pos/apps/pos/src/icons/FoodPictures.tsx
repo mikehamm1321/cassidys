@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { photoFor, type Photo } from '../pictures';
+import { isAddOnId, photoFor, type Photo } from '../pictures';
 
 /**
  * Authored illustrations for the picture buttons (docs/specifications/POS_LAYOUT.md, UX-4).
@@ -103,6 +103,8 @@ type BitKind =
   | 'chorizo'
   | 'chicken'
   | 'ham'
+  | 'pastrami'
+  | 'turkey'
   | 'bacon'
   | 'anchovy'
   | 'mushroom'
@@ -194,6 +196,24 @@ const BITS: Record<BitKind, ReactNode> = {
       <rect x={-2.7} y={-2.5} width={5.4} height={5.2} rx={1.1} fill="#c97a84" />
       <rect x={-2.7} y={-2.7} width={5.4} height={4.4} rx={1.1} fill="#e79aa2" />
       <rect x={-1.7} y={-1.8} width={2} height={0.9} rx={0.45} fill="#f6c6cb" />
+    </>
+  ),
+  // Pastrami: a deep red slice with the dark pepper crust along its edge and pepper flecks.
+  pastrami: (
+    <>
+      <rect x={-2.8} y={-2.5} width={5.6} height={5.2} rx={1.1} fill="#5a2a22" />
+      <rect x={-2.5} y={-2.3} width={5} height={4.4} rx={1} fill="#b0483f" />
+      <circle cx={-1.1} cy={-0.9} r={0.3} fill="#3b1c17" />
+      <circle cx={0.9} cy={0.3} r={0.3} fill="#3b1c17" />
+      <circle cx={-0.3} cy={1.2} r={0.25} fill="#3b1c17" />
+    </>
+  ),
+  // Turkey: a pale beige slice, lighter than ham, with a golden edge.
+  turkey: (
+    <>
+      <rect x={-2.7} y={-2.5} width={5.4} height={5.2} rx={1.1} fill="#c9a77a" />
+      <rect x={-2.7} y={-2.7} width={5.4} height={4.4} rx={1.1} fill="#efe0c8" />
+      <rect x={-1.7} y={-1.8} width={2} height={0.9} rx={0.45} fill="#fbf3e6" />
     </>
   ),
   bacon: (
@@ -949,6 +969,8 @@ const TOPPINGS: readonly Rule[] = [
   [/sausage/, pieces('sausage')],
   [/bacon/, pieces('bacon')],
   [/\bham\b|canadian/, pieces('ham')],
+  [/pastrami/, pieces('pastrami')],
+  [/turkey/, pieces('turkey')],
   [/beef|hamburger|meatball|ground/, pieces('beef')],
   [/chicken/, pieces('chicken')],
   [/anchov/, pieces('anchovy')],
@@ -1250,8 +1272,9 @@ export function pictureFor(name: string, hint: PictureHint, id?: string): ReactN
   if (id !== undefined && hint !== 'size' && hint !== 'group') {
     const target = hint === 'specialty' || hint === 'item' ? 'item' : 'modifier';
     const photo = photoFor(target, id, name);
-    if (photo !== undefined)
-      return <PhotoPicture photo={photo} amount={amountOf(normalise(name))} />;
+    // A sandwich add-on is named for the meat alone; it still wears the Extra plus.
+    const amount = isAddOnId(id) ? 'extra' : amountOf(normalise(name));
+    if (photo !== undefined) return <PhotoPicture photo={photo} amount={amount} />;
   }
   return drawingFor(name, hint);
 }

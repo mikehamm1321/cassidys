@@ -27,6 +27,11 @@ import {
  * which groups each of the six sandwiches asks and in what order (a target group the owner
  * took off a sandwich is put back; groups the owner added stay, after). Members of the
  * sandwich groups the owner added stay. Running it again changes nothing (idempotent).
+ *
+ * Wave 18 (owner, 2026-11-14) adds, never overwrites: the five sandwich meat add-ons
+ * (`SANDWICH_ADD_ON_IDS`) join the menu and the end of the sandwich extras. One already on
+ * the menu by id is the owner's and is left exactly as it is (price, name, and whether it is
+ * in the extras: one taken out is not put back, the notes say so).
  */
 
 export const OVERWRITES: readonly string[] = [
@@ -75,6 +80,18 @@ const SORTED_GROUP_IDS = [
   'pizza_sandwich_cheese',
   'pizza_sandwich_toppings',
 ] as const;
+/**
+ * Wave 18 (owner, 2026-11-14): the sandwich meats and pepperoni as add-ons, appended to the
+ * sandwich extras. Taken from `target` as they are (free until the owner prices them).
+ */
+export const SANDWICH_ADD_ON_IDS = [
+  'sw_add_pastrami',
+  'sw_add_salami',
+  'sw_add_ham',
+  'sw_add_turkey',
+  'sw_add_pepperoni',
+] as const;
+const EXTRAS_GROUP_ID = 'sandwich_extras';
 const SANDWICH_ITEM_IDS = [
   'sandwich_pastrami',
   'sandwich_salami',
@@ -258,6 +275,40 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
     );
   }
 
+  // 6. Wave 18: the meat add-ons, at the end of the sandwich extras. One already on the menu
+  // is the owner's (re-priced, renamed or taken out of the group): it is left exactly as it is.
+  const extras = groupOf(doc, EXTRAS_GROUP_ID);
+  const wantedAddOns = SANDWICH_ADD_ON_IDS.flatMap((id) => {
+    const m = target.modifiers.find((x) => x.id === id);
+    return m === undefined ? [] : [m];
+  });
+  const missingAddOns = wantedAddOns.filter((m) => !doc.modifiers.some((x) => x.id === m.id));
+  if (extras === undefined) {
+    if (missingAddOns.length > 0)
+      notes.push(
+        `No sandwich add-ons added: the sandwich extras group (${EXTRAS_GROUP_ID}) is not on this menu.`,
+      );
+  } else {
+    const appended: string[] = [];
+    for (const m of wantedAddOns) {
+      if (!missingAddOns.includes(m)) {
+        if (!extras.modifierIds.includes(m.id))
+          notes.push(
+            `Left ${name(m.id)} (${m.id}) out of ${extras.name}: it is on the menu but not in that group (taken out in the back office?). Add it there by hand if it should be offered.`,
+          );
+        continue;
+      }
+      doc.modifiers.push(structuredClone(m));
+      changes.push(`Added sandwich add-on ${m.name} (${m.id}), prints ${m.printLabel ?? m.name}`);
+      if (!extras.modifierIds.includes(m.id)) {
+        extras.modifierIds.push(m.id);
+        appended.push(m.name);
+      }
+    }
+    if (appended.length > 0)
+      changes.push(`${extras.name} (${EXTRAS_GROUP_ID}): added ${appended.join(', ')} at the end`);
+  }
+
   return { document: validateMenuDocument(doc), changes, notes };
 }
 
@@ -319,7 +370,9 @@ export async function runMenuUpdate(
   if (!options.publish) return { ...result, applied: true, draftRevision: saved.revision };
   try {
     const version = await publishRevision(deps, locationId, saved.revision, {
-      notes: options.notes ?? 'Poster toppings and the sandwich sequence (menu update, wave 17)',
+      notes:
+        options.notes ??
+        'Poster toppings, the sandwich sequence and the sandwich meat add-ons (menu update, waves 17 and 18)',
     });
     return {
       ...result,

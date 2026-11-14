@@ -1245,7 +1245,18 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     // Chips: no dressing is asked; the extras page comes next and the answers show above it.
     expect(within(panel).queryByRole('region', { name: 'Forced choice: Dressing' })).toBeNull();
     band = within(panel).getByRole('region', { name: 'Choices' });
-    expect(names(band)).toEqual(['Extra cheese', 'Onion', 'Red onion', 'Jalapeño']);
+    // Wave 18: the sandwich meats and pepperoni follow the first four extras.
+    expect(names(band)).toEqual([
+      'Extra cheese',
+      'Onion',
+      'Red onion',
+      'Jalapeño',
+      'Pastrami',
+      'Salami',
+      'Ham',
+      'Turkey',
+      'Pepperoni',
+    ]);
     expect(steps()).toEqual(['Cheese: Swiss cheese', 'Side: Chips', 'Extras']);
     expect(next.hasAttribute('disabled')).toBe(false);
     // Another sandwich switches the options, as SP-1's specialty row does.
