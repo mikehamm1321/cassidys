@@ -1,11 +1,14 @@
 import type { IdGen } from '@cassidys/domain';
 import type { Db } from '../db';
+import { isDriversStation, stationKey } from './shop-stations';
 
 /**
  * M10-T03b: the shop's printers and kitchen stations from one file, at install (there is no
  * settings screen; printer-failure.md). Applying is repeatable: entries are matched by name,
  * updated or added; anything in the database but not in the file is left as it is and named
- * in the result. Nothing is deleted.
+ * in the result. Nothing is deleted. Stations keep the file's order (the first also takes food
+ * no route names); a station named "Drivers" prints the driver's receipt and needs no routes
+ * (shop-stations.ts; the shop's example: seed/shop-hardware.example.json).
  *
  * {
  *   "printers": [{ "name": "Kitchen", "profile": "escpos", "transport": "TCP",
@@ -108,15 +111,25 @@ export function parseHardwareConfig(raw: unknown): HardwareConfig {
 
   const outStations: StationConfig[] = [];
   const stationNames = new Set<string>();
+  const stationKeys = new Map<string, string>();
   stations.forEach((s, i) => {
     const name = text(s['name']);
     const label = name ?? `station ${String(i + 1)}`;
     if (name === undefined) problems.push(`${label}: a name of 1 to 60 characters`);
     else if (stationNames.has(name)) problems.push(`${label}: named twice`);
-    else stationNames.add(name);
+    else {
+      stationNames.add(name);
+      // "Make line" and "make_line" are one station to the menu's kitchenStation field.
+      const same = stationKeys.get(stationKey(name));
+      if (same !== undefined) problems.push(`${label}: the same name as station ${same}`);
+      else stationKeys.set(stationKey(name), name);
+    }
+    const drivers = name !== undefined && isDriversStation({ name });
     const mode = s['mode'];
     if (mode !== 'PAPER' && mode !== 'KDS' && mode !== 'BOTH')
       problems.push(`${label}: mode is PAPER, KDS or BOTH`);
+    if (drivers && mode === 'KDS')
+      problems.push(`${label}: the drivers station prints the driver's receipt: mode PAPER`);
     for (const key of ['printer', 'backup'] as const) {
       const ref = s[key];
       if (ref !== undefined && ref !== null && typeof ref !== 'string')
@@ -126,7 +139,8 @@ export function parseHardwareConfig(raw: unknown): HardwareConfig {
       problems.push(`${label}: a ${String(mode)} station needs its printer`);
     if (typeof s['printer'] === 'string' && s['printer'] === s['backup'])
       problems.push(`${label}: the backup must be another printer`);
-    if (!Array.isArray(s['routes']) || s['routes'].length === 0)
+    // The drivers station gets every delivery order whatever its routes: [] is fine there.
+    if (!Array.isArray(s['routes']) || (s['routes'].length === 0 && !drivers))
       problems.push(`${label}: routes lists what goes there (at least { "type": "ALL" })`);
     else {
       const seen = new Set<string>();
@@ -238,13 +252,15 @@ export async function applyHardwareConfig(
       if (id === undefined) throw new HardwareConfigError(`${station}: no printer named "${name}"`);
       return id;
     };
-    for (const s of config.stations) {
+    for (const [index, s] of config.stations.entries()) {
       const name = s.name.trim();
       const values = {
         mode: s.mode,
         primary_printer_id: ref(s.printer, name),
         backup_printer_id: ref(s.backup, name),
         enabled: s.enabled ?? true,
+        // The file's order: the first station also takes food no route names (routing.ts).
+        sort: index + 1,
         updated_at: now,
       };
       let id = stationId.get(name);

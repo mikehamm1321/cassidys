@@ -4,6 +4,7 @@ import { addressCacheKey, type Clock, type IdGen } from '@cassidys/domain';
 import { CUSTOMER_MESSAGE_RETENTION_DAYS, type CustomerExport } from '@cassidys/contracts';
 import type { Db } from '../db';
 import { OutboxQueue } from '../outbox/queue';
+import { eraseDriverSlips } from '../production/driver-slip';
 import { CustomerStore } from './store';
 import { eraseLoyaltyFor, loyaltyExportFor } from './loyalty';
 import {
@@ -559,6 +560,9 @@ export class PrivacyStore {
           AND j.status NOT IN ('QUEUED', 'SENDING')
           AND j.document IS DISTINCT FROM ${CLEARED_TICKET}::jsonb`.execute(trx);
     }
+    // Driver's slips carry the name, phone and address: cleared even while still waiting to
+    // print (w67), on every order the customer appears in.
+    await eraseDriverSlips(trx, locationId, all, CLEARED_TICKET);
     if (all.length > 0)
       await trx
         .updateTable('orders')

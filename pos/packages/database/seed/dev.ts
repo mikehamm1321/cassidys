@@ -2,6 +2,8 @@ import { systemClock, systemIdGen } from '@cassidys/domain';
 import { cassidysMenu } from '@cassidys/testing';
 import { assertDevDatabase, createDb } from '../src/db';
 import { MenuStore } from '../src/menu/store';
+import { applyHardwareConfig } from '../src/production/hardware-config';
+import { shopStations } from '../src/production/shop-stations';
 import { hashPin, newPairingCode, tokenHash } from '../src/staff/crypto';
 import { StaffStore } from '../src/staff/store';
 
@@ -11,6 +13,8 @@ import { StaffStore } from '../src/staff/store';
  * published as version 1 (or the next version if the draft changed). Never run against the shop hub; the real menu
  * arrives through the owner's CSV import (M0-T04) and the admin editor.
  */
+const DEV_PRINTER = 'Dev printer (not connected)';
+
 async function main(): Promise<number> {
   const url = process.env['DATABASE_URL'];
   const slug = process.env['LOCATION_ID'] ?? 'loc_main';
@@ -43,6 +47,35 @@ async function main(): Promise<number> {
       location = { id, slug };
       process.stdout.write(`created location ${slug} (${id})\n`);
     }
+
+    // The shop's three paper stations (owner 2026-11-14), all on one dev printer that is
+    // switched off: orders send and their tickets wait in the print queue, and nothing tries
+    // to reach a printer. Run again, it changes only what changed (matched by name).
+    const stations = await applyHardwareConfig(db, {
+      locationId: location.id,
+      config: {
+        printers: [
+          {
+            name: DEV_PRINTER,
+            profile: 'escpos',
+            transport: 'TCP',
+            host: '127.0.0.1',
+            port: 9100,
+            enabled: false,
+          },
+        ],
+        stations: shopStations({
+          makeLine: DEV_PRINTER,
+          appetizers: DEV_PRINTER,
+          drivers: DEV_PRINTER,
+        }),
+      },
+      ids: systemIdGen,
+      now: systemClock.now(),
+    });
+    process.stdout.write(
+      `kitchen stations: ${[...stations.stationsAdded, ...stations.stationsUpdated].join(', ')} on "${DEV_PRINTER}" (switched off)\n`,
+    );
 
     const store = new MenuStore(db, systemClock, systemIdGen);
     const draft = await store.getDraft(location.id);

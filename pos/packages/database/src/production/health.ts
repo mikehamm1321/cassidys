@@ -7,6 +7,8 @@ import {
 import type { Clock, IdGen } from '@cassidys/domain';
 import type { Db } from '../db';
 import { OutboxQueue } from '../outbox/queue';
+import { driversStationIds } from './driver-slip';
+import { isDriversStation } from './shop-stations';
 export type { PrinterHealthState } from '@cassidys/contracts';
 
 export const PRINTER_HEALTH_STALE_MS = 60_000;
@@ -172,11 +174,19 @@ export class PrinterHealthStore {
       message = state === 'down' ? `${lost}. Also: ${message}` : lost;
       state = 'down';
     }
+    // A delivery sent without its driver's slip (the Drivers station is off): the order went
+    // through; the driver needs the address from the order screen until the station is on.
+    const noSlip = await this.deliveriesWithoutSlip(locationId);
+    if (noSlip > 0) {
+      const missing = `${String(noSlip)} deliver${noSlip === 1 ? 'y has' : 'ies have'} no driver's receipt: the Drivers printer station is off. Give the driver the address from the order screen; a manager turns the station on`;
+      message = state === 'down' ? `${missing}. Also: ${message}` : missing;
+      state = 'down';
+    }
     return {
       state,
       message,
       queued,
-      attention: failed + uncertain + retrying + blocked + unsent,
+      attention: failed + uncertain + retrying + blocked + unsent + noSlip,
       printers,
       serverTime: this.clock.nowIso(),
     };
@@ -194,12 +204,12 @@ export class PrinterHealthStore {
     if (options.requireKitchenStation === true) {
       const on = await this.db
         .selectFrom('kitchen_stations')
-        .select('id')
+        .select(['id', 'name'])
         .where('location_id', '=', locationId)
         .where('enabled', '=', true)
-        .limit(1)
-        .executeTakeFirst();
-      if (on === undefined)
+        .execute();
+      // The drivers station prints slips, not food: it does not count as a kitchen.
+      if (!on.some((station) => !isDriversStation(station)))
         return {
           message:
             'No kitchen station is turned on: orders cannot be sent to the kitchen. Ask a manager to turn one on in Printing settings',
@@ -230,6 +240,36 @@ export class PrinterHealthStore {
    * refused it) and nothing will retry it. Orders older than the window are left to the
    * end-of-day review, so one abandoned order cannot hold the alert on for good.
    */
+  /**
+   * Deliveries in the kitchen (sent, not yet out) that have no driver's slip, at a shop that
+   * has a Drivers station (none set up: nothing to say). Same window as unsent orders.
+   */
+  private async deliveriesWithoutSlip(locationId: string): Promise<number> {
+    const stations = await driversStationIds(this.db, locationId);
+    if (stations.length === 0) return 0;
+    const now = this.clock.now().getTime();
+    const row = await this.db
+      .selectFrom('orders as o')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('o.location_id', '=', locationId)
+      .where('o.fulfillment_type', '=', 'DELIVERY')
+      .where('o.fulfillment_status', 'in', ['IN_PRODUCTION', 'READY'])
+      .where('o.updated_at', '>', new Date(now - UNSENT_ORDER_WINDOW_MS))
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('production_tickets as t')
+              .select('t.id')
+              .whereRef('t.order_id', '=', 'o.id')
+              .where('t.station_id', 'in', stations),
+          ),
+        ),
+      )
+      .executeTakeFirstOrThrow();
+    return Number(row.n);
+  }
+
   private async unsentOrders(locationId: string): Promise<number> {
     const now = this.clock.now().getTime();
     const row = await this.db

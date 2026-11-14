@@ -642,12 +642,22 @@ describe.skipIf(!base)('atomic production routing', () => {
     const s = await fire();
     expect((await jobs(s.id))[0]?.printer_id).toBe(backup);
   });
-  it('rejects missing line routes and rolls back the order revision and all production work', async () => {
+  // Owner 2026-11-14 (wave20 w67): "a line with no rule must still never stop an order".
+  it('sends a line with no route to the first station instead of stopping the order', async () => {
     await db
       .updateTable('routing_rules')
       .set({ enabled: false })
       .where('station_id', '=', expo)
       .execute();
+    const s = await fire();
+    expect(s.fulfillmentStatus).toBe('IN_PRODUCTION');
+    // Wings (kitchenStation "fryer", no such station) go to Make, the first station.
+    const made = await tickets(s.id);
+    expect(made.map((t) => t.station_id)).toEqual([make]);
+    expect(textPreview((await jobs(s.id))[0]!.document as TicketDocument)).toContain('1x WINGS');
+  });
+  it('rejects routing that was never set up and rolls back the order revision and all production work', async () => {
+    await db.updateTable('routing_rules').set({ enabled: false }).execute();
     const s = await draft();
     const accepted = await change(s, [{ type: 'OrderSubmitted' }], {
       fulfillmentStatus: 'ACCEPTED',

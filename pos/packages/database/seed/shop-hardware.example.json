@@ -1,0 +1,84 @@
+{
+  "_notes": [
+    "Example for Cassidy's (owner 2026-11-14): 3 kitchen printers, 2 receipt printers up front, 6 terminals. Load it with: pnpm hub:setup printers --file shop-hardware.json",
+    "Replace every host with the printer's own fixed address on the shop network before loading. The printers here are Star TSP100-series with a network (LAN) port, sent raw on port 9100 with the star-line profile. Confirm the model and profile on a bench test print first (Q-08).",
+    "A printer plugged in by USB works only on the hub PC itself, as a local Windows queue: \"transport\": \"WINDOWS\", \"queueName\": \"<the queue name in Windows Printers>\" and no host. It cannot open a cash drawer, and a terminal cannot use it as its receipt printer.",
+    "Terminals are not in this file. Pair each of the 6 terminals in the app; a manager then picks, on each counter terminal, the printer its cash drawer hangs on (Front receipt 1 or 2). That printer also prints its customer receipts.",
+    "Stations: Appetizers is listed first, so it also takes any food no route names. Drivers prints the driver's receipt for every delivery order; it needs no routes. Drinks have no route: they print on the receipts only."
+  ],
+  "printers": [
+    {
+      "name": "Make line printer",
+      "profile": "star-line",
+      "transport": "TCP",
+      "host": "192.168.1.51",
+      "port": 9100,
+      "columns": 48,
+      "widthDots": 576
+    },
+    {
+      "name": "Appetizers printer",
+      "profile": "star-line",
+      "transport": "TCP",
+      "host": "192.168.1.52",
+      "port": 9100,
+      "columns": 48,
+      "widthDots": 576
+    },
+    {
+      "name": "Drivers printer",
+      "profile": "star-line",
+      "transport": "TCP",
+      "host": "192.168.1.53",
+      "port": 9100,
+      "columns": 48,
+      "widthDots": 576
+    },
+    {
+      "name": "Front receipt 1",
+      "profile": "star-line",
+      "transport": "TCP",
+      "host": "192.168.1.54",
+      "port": 9100,
+      "columns": 48,
+      "widthDots": 576
+    },
+    {
+      "name": "Front receipt 2",
+      "profile": "star-line",
+      "transport": "TCP",
+      "host": "192.168.1.55",
+      "port": 9100,
+      "columns": 48,
+      "widthDots": 576
+    }
+  ],
+  "stations": [
+    {
+      "name": "Appetizers",
+      "mode": "PAPER",
+      "printer": "Appetizers printer",
+      "routes": [
+        { "type": "CATEGORY", "id": "appetizers" },
+        { "type": "CATEGORY", "id": "salads" },
+        { "type": "CATEGORY", "id": "sandwiches" },
+        { "type": "CATEGORY", "id": "sides" }
+      ]
+    },
+    {
+      "name": "Make line",
+      "mode": "PAPER",
+      "printer": "Make line printer",
+      "routes": [
+        { "type": "CATEGORY", "id": "pizza" },
+        { "type": "CATEGORY", "id": "specialty_pizza" }
+      ]
+    },
+    {
+      "name": "Drivers",
+      "mode": "PAPER",
+      "printer": "Drivers printer",
+      "routes": []
+    }
+  ]
+}

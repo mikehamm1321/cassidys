@@ -1,0 +1,47 @@
+[
+  {
+    "label": "P1 the kitchen compares its food against a driver's slip (an added item never reaches the kitchen)",
+    "dir": "packages/database",
+    "file": "src/production/routing.ts",
+    "from": "const lastKitchen = previousTickets.find((t) => !slipStations.has(t.station_id));",
+    "to": "const lastKitchen = previousTickets[0];",
+    "test": "test/driver-receipt-routing.test.ts",
+    "pattern": "an added item reaches the kitchen and the driver"
+  },
+  {
+    "label": "P2 a paid delivery still says COLLECT",
+    "dir": "packages/printing",
+    "file": "src/receipt.ts",
+    "from": "    if (dueCents > 0) big(",
+    "to": "    if (dueCents >= 0) big(",
+    "test": "test/driver-receipt.test.ts",
+    "pattern": "says how it was paid"
+  },
+  {
+    "label": "P3 a new slip prints after the driver has left",
+    "dir": "packages/database",
+    "file": "src/production/driver-slip.ts",
+    "from": "const NOT_LEFT = ['ACCEPTED', 'IN_PRODUCTION', 'READY'];",
+    "to": "const NOT_LEFT = ['ACCEPTED', 'IN_PRODUCTION', 'READY', 'OUT_FOR_DELIVERY', 'COMPLETED'];",
+    "test": "test/driver-receipt-routing.test.ts",
+    "pattern": "once the driver has left"
+  },
+  {
+    "label": "P4 a blank-station category is treated as a drink again",
+    "dir": "packages/database",
+    "file": "src/production/shop-stations.ts",
+    "from": "export const RECEIPT_ONLY_STATION = 'none';",
+    "to": "export const RECEIPT_ONLY_STATION = '';",
+    "test": "test/driver-receipt-routing.test.ts",
+    "pattern": "blank kitchenStation"
+  },
+  {
+    "label": "P5 drinks print a kitchen ticket",
+    "dir": "packages/database",
+    "file": "src/production/shop-stations.ts",
+    "from": "export const RECEIPT_ONLY_CATEGORY_IDS: readonly string[] = ['drinks'];",
+    "to": "export const RECEIPT_ONLY_CATEGORY_IDS: readonly string[] = [];",
+    "test": "test/driver-receipt-routing.test.ts",
+    "pattern": "drinks to no kitchen printer"
+  }
+]

@@ -7,13 +7,27 @@ import {
   type RecipeTable,
 } from '@cassidys/contracts';
 import type { IdGen } from '@cassidys/domain';
-import { kitchenTicket, type KitchenOrder } from '@cassidys/printing';
+import {
+  kitchenTicket,
+  sameDriverReceipt,
+  type KitchenOrder,
+  type TicketDocument,
+} from '@cassidys/printing';
 import type { Transaction } from 'kysely';
 import type { Database } from '../schema';
 import type { OrderWrite } from '../orders/store';
 import { PrintJobStore } from './print-jobs';
 import { OutboxQueue } from '../outbox/queue';
 import { loadRecipeTable } from './recipe-portions';
+import { isDriversStation, receiptOnlyCategory, stationKey } from './shop-stations';
+import {
+  driverSlip,
+  driversStationIds,
+  isolatedSlip,
+  requestDriverSlipRefresh,
+  slipBanner,
+  stationPrinter,
+} from './driver-slip';
 
 export class ProductionRoutingError extends Error {
   override readonly name = 'ProductionRoutingError';
@@ -123,7 +137,11 @@ export async function routeProduction(
   // Money moving (a capture, or a card refund Stripe already made, M6-T09) changes neither
   // food nor fulfillment. Route configuration may have changed since firing; it must not
   // block the booking or make another ticket.
-  if (movesOnlyMoney(write.events)) return;
+  if (movesOnlyMoney(write.events)) {
+    // ...but the driver's slip says what to collect: a new one once this write commits.
+    await requestDriverSlipRefresh(trx, s, now, idGen);
+    return;
+  }
   // A manager has explicitly confirmed this retry's food is ready. Route changes
   // since its first departure must neither reject that decision nor make new food.
   if (write.events.length === 1 && write.events[0]?.type === 'OrderDeliveryRetryAuthorized') return;
@@ -156,12 +174,20 @@ export async function routeProduction(
     .orderBy('order_revision', 'desc')
     .execute();
   if (((!paper && !firing) || cancelling) && previousTickets.length === 0) return;
-  if (paper && !cancelling && previousTickets[0]) {
+  // Morning paper already out and the food the same: no kitchen paper. The driver's slip is
+  // still compared on its own (an address change, a switch to pickup).
+  let foodUnchanged = false;
+  // Never against a driver's slip: a slip can be newer than the kitchen paper (a payment, a
+  // new address, or this very revision's slip printed just before) and would hide a food
+  // change from the kitchen.
+  const slipStations = new Set(await driversStationIds(trx, s.locationId));
+  const lastKitchen = previousTickets.find((t) => !slipStations.has(t.station_id));
+  if (paper && !cancelling && lastKitchen) {
     const row = await trx
       .selectFrom('order_revisions')
       .select('snapshot')
       .where('order_id', '=', s.id)
-      .where('revision', '=', previousTickets[0].order_revision)
+      .where('revision', '=', lastKitchen.order_revision)
       .executeTakeFirstOrThrow();
     const printed = OrderSnapshotSchema.parse(row.snapshot);
     if (printed.quote.ok) {
@@ -173,9 +199,11 @@ export async function routeProduction(
         recipes,
       );
       const after = kitchenOrder(s, new Set(s.quote.lines.map((l) => l.lineId)), recipes);
-      if (stable(before) === stable(after)) return;
+      foodUnchanged = stable(before) === stable(after);
     }
   }
+  // The wall copy has no driver's slip.
+  if (foodUnchanged && advance) return;
   const paperHistory = paper
     ? previousTickets
     : await trx
@@ -193,7 +221,9 @@ export async function routeProduction(
     .orderBy('id')
     .execute();
   const enabled = stations.filter((station) => station.enabled);
-  if (enabled.length === 0 && previousTickets.length === 0) {
+  // The drivers station takes the driver's receipt, never kitchen work (shop-stations.ts).
+  const kitchen = enabled.filter((station) => !isDriversStation(station));
+  if (kitchen.length === 0 && previousTickets.length === 0) {
     // With no station turned on, development sends orders without tickets. A live hub
     // refuses instead: food sent nowhere is an order the kitchen never sees (R-01).
     // (Scheduled morning paper is called without requireStation: a background job must not
@@ -202,7 +232,11 @@ export async function routeProduction(
       throw new ProductionRoutingError(
         'No kitchen station is turned on: turn one on in the admin Printing settings, then send again',
       );
-    return;
+    // No food station on: a delivery's driver's slip still prints when its station is on.
+    // (A delivery with no slip at all is shown on the printer status: health.ts.)
+    const driverSlipDue =
+      !advance && s.fulfillment.type === 'DELIVERY' && enabled.some(isDriversStation);
+    if (!driverSlipDue) return;
   }
   const rules = await trx
     .selectFrom('routing_rules')
@@ -219,26 +253,50 @@ export async function routeProduction(
     .executeTakeFirstOrThrow();
   const menu = MenuDocumentSchema.parse(menuRow.document);
   const categories = new Map(menu.items.map((item) => [item.id, item.categoryId]));
+  const categoryStation = new Map(menu.categories.map((c) => [c.id, c.kitchenStation]));
   const destinations = new Map<string, Set<string>>();
-  if (!cancelling)
+  const routeTo = (stationId: string, lineId: string) => {
+    const ids = destinations.get(stationId) ?? new Set<string>();
+    ids.add(lineId);
+    destinations.set(stationId, ids);
+  };
+  const kitchenRules = rules.filter((rule) => kitchen.some((st) => st.id === rule.station_id));
+  if (!cancelling && !foodUnchanged)
     for (const line of s.quote.lines) {
-      const matching = enabled.filter((station) =>
-        rules.some(
+      const categoryId = categories.get(line.itemId);
+      const matching = kitchen.filter((station) =>
+        kitchenRules.some(
           (rule) =>
             rule.station_id === station.id &&
             (rule.target_type === 'ALL' ||
               (rule.target_type === 'ITEM' && rule.target_id === line.itemId) ||
-              (rule.target_type === 'CATEGORY' && rule.target_id === categories.get(line.itemId))),
+              (rule.target_type === 'CATEGORY' && rule.target_id === categoryId)),
         ),
       );
-      if (matching.length === 0)
-        throw new ProductionRoutingError(`Kitchen routing missing for line ${line.lineId}`);
-      for (const station of matching) {
-        const ids = destinations.get(station.id) ?? new Set<string>();
-        ids.add(line.lineId);
-        destinations.set(station.id, ids);
+      if (matching.length === 0 && kitchen.length > 0 && kitchenRules.length === 0)
+        // Routing never set up (no route on any station turned on): a configuration fault, not
+        // one unrouted line. Refused like a hub with no station (R-01) so it is seen and fixed.
+        throw new ProductionRoutingError(
+          'Kitchen routing is not set up: No kitchen station has a route. Load the printer file (hub:setup printers), then send again',
+        );
+      if (matching.length === 0) {
+        // Owner 2026-11-14: a line with no route never stops an order. Only drinks (or a
+        // category explicitly marked receipt-only) print on the receipts alone; any other
+        // food goes to the station named by its category's kitchenStation, else the first
+        // station turned on (the printer file's first), so no food is sent nowhere. A blank
+        // kitchenStation is not a marker: the admin leaves it blank for a new category.
+        const wanted = categoryId === undefined ? '' : (categoryStation.get(categoryId) ?? '');
+        if (categoryId !== undefined && receiptOnlyCategory(categoryId, wanted)) continue;
+        const fallback =
+          kitchen.find((st) => stationKey(st.name) === stationKey(wanted)) ?? kitchen[0];
+        if (fallback !== undefined) matching.push(fallback);
       }
+      for (const station of matching) routeTo(station.id, line.lineId);
     }
+  // Every delivery order: the whole order, drinks too, on the driver's receipt.
+  if (!cancelling && !advance && s.fulfillment.type === 'DELIVERY')
+    for (const station of enabled.filter(isDriversStation))
+      for (const line of s.quote.lines) routeTo(station.id, line.lineId);
   const printers = await trx
     .selectFrom('printers')
     .selectAll()
@@ -249,12 +307,27 @@ export async function routeProduction(
     .select('timezone')
     .where('id', '=', s.locationId)
     .executeTakeFirstOrThrow();
-  for (const station of stations) {
-    if (paper && station.mode === 'KDS') continue;
+  const printerFor = (station: (typeof stations)[number]) => {
+    const printer = stationPrinter(station, printers);
+    if (!printer)
+      throw new ProductionRoutingError(`Kitchen routing has no printer for station ${station.id}`);
+    return printer;
+  };
+  /** One station's ticket and paper for this revision. */
+  const route = async (station: (typeof stations)[number]): Promise<void> => {
+    if (paper && station.mode === 'KDS') return;
+    const drivers = isDriversStation(station);
+    if (foodUnchanged && !drivers) return;
+    const printsPaper =
+      station.mode !== 'KDS' &&
+      (paper || (!s.fulfillment.scheduledAt && paperHistory.length === 0));
+    // The driver's receipt is paper only: no wall copy, no screen, nothing when no paper prints
+    // now (a scheduled order prints with its morning paper), nothing new once switched off.
+    if (drivers && (advance || !printsPaper || (!station.enabled && !cancelling))) return;
     const previousTicket = previousTickets.find((t) => t.station_id === station.id);
-    if (previousTicket?.order_revision === s.revision) continue;
+    if (previousTicket?.order_revision === s.revision) return;
     const lineIds = destinations.get(station.id);
-    if (!previousTicket && !lineIds) continue;
+    if (!previousTicket && !lineIds) return;
     const previousEvent = previousTicket
       ? await trx
           .selectFrom('production_events')
@@ -267,8 +340,38 @@ export async function routeProduction(
       ? (previousEvent.payload as { order: KitchenOrder }).order
       : undefined;
     const order =
-      cancelling && previous ? previous : kitchenOrder(s, lineIds ?? new Set(), recipes);
-    if (!cancelling && previous && stable(order) === stable(previous)) continue;
+      cancelling && previous
+        ? previous
+        : kitchenOrder(s, lineIds ?? new Set(), drivers ? undefined : recipes);
+    let driverDocument: TicketDocument | undefined;
+    if (drivers) {
+      const banner = cancelling
+        ? 'CANCELLED'
+        : !lineIds
+          ? 'NOT_DELIVERY'
+          : slipBanner(s, previousTicket !== undefined);
+      driverDocument = await driverSlip(trx, s, {
+        columns: printerFor(station).columns,
+        timeZone: location.timezone,
+        now,
+        ids: idGen,
+        banner,
+      });
+      // A new copy only when what the driver reads changed: the address, the food, the
+      // total or what to collect (a status-only revision prints nothing).
+      if (previousTicket) {
+        const printed = await trx
+          .selectFrom('print_jobs')
+          .select('document')
+          .where('location_id', '=', s.locationId)
+          .where('ticket_id', '=', previousTicket.id)
+          .where('reprint_of', 'is', null)
+          .orderBy('created_at')
+          .executeTakeFirst();
+        if (printed && sameDriverReceipt(printed.document as TicketDocument, driverDocument))
+          return;
+      }
+    } else if (!cancelling && previous && stable(order) === stable(previous)) return;
     const kind = cancelling ? 'CANCELLED' : previous ? 'MODIFIED' : 'ORIGINAL';
     const id = idGen.next(),
       key = `${s.id}/${station.id}/${advance ? 'advance/' : paper ? 'paper/' : ''}${s.revision}`;
@@ -282,10 +385,12 @@ export async function routeProduction(
         order_revision: s.revision,
         station_id: station.id,
         kind,
-        status: cancelling ? 'CANCELLED' : 'QUEUED',
+        // A driver's slip is paper only: nothing to make or bump, never counted as kitchen
+        // work (activeKitchenOrderCount, the promise-time load).
+        status: cancelling ? 'CANCELLED' : drivers ? 'DONE' : 'QUEUED',
         promised_at: s.promise ? new Date(s.promise.promisedAt) : null,
         fired_at: now,
-        completed_at: cancelling ? now : null,
+        completed_at: cancelling || drivers ? now : null,
         updated_at: now,
       })
       .execute();
@@ -332,32 +437,25 @@ export async function routeProduction(
         occurred_at: now,
       })
       .execute();
-    if (
-      station.mode !== 'KDS' &&
-      (paper || (!s.fulfillment.scheduledAt && paperHistory.length === 0))
-    ) {
-      const primary = printers.find((p) => p.id === station.primary_printer_id);
-      const backup = printers.find((p) => p.id === station.backup_printer_id);
-      const printer = primary?.enabled ? primary : backup?.enabled ? backup : (primary ?? backup);
-      if (!printer)
-        throw new ProductionRoutingError(
-          `Kitchen routing has no printer for station ${station.id}`,
-        );
-      const document = kitchenTicket(order, {
-        columns: printer.columns,
-        station: station.name,
-        sentAt: now.toISOString(),
-        timeZone: location.timezone,
-        ...(s.promise ? { promisedAt: s.promise.promisedAt } : {}),
-        ...(previous && !cancelling ? { previous } : {}),
-        cancelled: cancelling,
-        ...(advance ? { advance: true } : {}),
-        ...(advance &&
-        cancelling &&
-        write.events.some((e) => e.type === 'OrderCancelled' && e.reason === ADVANCE_MOVED_REASON)
-          ? { wallMoved: true }
-          : {}),
-      });
+    if (printsPaper) {
+      const printer = printerFor(station);
+      const document =
+        driverDocument ??
+        kitchenTicket(order, {
+          columns: printer.columns,
+          station: station.name,
+          sentAt: now.toISOString(),
+          timeZone: location.timezone,
+          ...(s.promise ? { promisedAt: s.promise.promisedAt } : {}),
+          ...(previous && !cancelling ? { previous } : {}),
+          cancelled: cancelling,
+          ...(advance ? { advance: true } : {}),
+          ...(advance &&
+          cancelling &&
+          write.events.some((e) => e.type === 'OrderCancelled' && e.reason === ADVANCE_MOVED_REASON)
+            ? { wallMoved: true }
+            : {}),
+        });
       await new PrintJobStore(trx).enqueue(
         {
           id: idGen.next(),
@@ -373,7 +471,8 @@ export async function routeProduction(
         trx,
       );
     }
-    if (!paper)
+    // No kitchen screen shows the driver's receipt.
+    if (!paper && !drivers)
       await OutboxQueue.enqueue(trx, {
         id: idGen.next(),
         locationId: s.locationId,
@@ -382,6 +481,23 @@ export async function routeProduction(
         payload: { ticketId: id, stationId: station.id, orderId: s.id, revision: s.revision, kind },
         availableAt: now,
       });
+  };
+  for (const station of stations) {
+    // A driver's slip problem never stops kitchen paper: its own savepoint; a failure is a
+    // failed print job the printer status shows (isolatedSlip).
+    if (isDriversStation(station))
+      await isolatedSlip(trx, {
+        locationId: s.locationId,
+        orderId: s.id,
+        displayNumber: s.displayNumber,
+        revision: s.revision,
+        printerId: stationPrinter(station, printers)?.id,
+        stationId: station.id,
+        now,
+        ids: idGen,
+        step: () => route(station),
+      });
+    else await route(station);
   }
   if (cancelling)
     await trx

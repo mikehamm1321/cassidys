@@ -6,6 +6,7 @@ import type { Database } from '../schema';
 import type { OrderWrite } from '../orders/store';
 import { OutboxQueue } from '../outbox/queue';
 import { ADVANCE_MOVED_REASON, routeProduction } from './routing';
+import { isolatedSlip, refreshDriverSlip } from './driver-slip';
 
 export async function enqueueScheduledPaper(
   trx: Transaction<Database>,
@@ -131,13 +132,25 @@ export class ScheduledPaperStore {
         .executeTakeFirst();
       if (!row) return;
       const snapshot = OrderSnapshotSchema.parse(row.snapshot);
+      const now = this.clock.now();
+      // A payment recorded or undone after the driver's slip printed (routing.ts asks for
+      // this command once the payment committed): a new slip saying what to collect now.
+      // Isolated: a slip problem never holds back the morning kitchen paper below.
+      await isolatedSlip(trx, {
+        locationId,
+        orderId,
+        displayNumber: snapshot.displayNumber,
+        revision: snapshot.revision,
+        now,
+        ids: this.ids,
+        step: () => refreshDriverSlip(trx, snapshot, now, this.ids),
+      });
       const previous = await trx
         .selectFrom('production_tickets')
         .select('id')
         .where('order_id', '=', orderId)
         .where('purpose', '=', 'SCHEDULED_PAPER')
         .executeTakeFirst();
-      const now = this.clock.now();
       if (!previous) {
         if (
           !['ACCEPTED', 'IN_PRODUCTION', 'READY'].includes(snapshot.fulfillmentStatus) ||

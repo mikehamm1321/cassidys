@@ -6,6 +6,7 @@ import type { Db } from '../db';
 import { PrintJobStore } from './print-jobs';
 import { PrintManagementError } from './errors';
 import { PrinterHealthStore } from './health';
+import { rebuildDriverSlip } from './driver-slip';
 export { PrintManagementError } from './errors';
 export * from './receipt-print';
 interface ActionInput {
@@ -205,7 +206,17 @@ export class PrintManagerStore {
               'CONFLICT',
               'Use retry for known-unsent work; wait for sending work to finish',
             );
-          const original = job.document as TicketDocument;
+          // A driver's slip is rebuilt from the order and the hub's payments as they are now:
+          // a copy of the stored one could say to collect money already paid (or undone).
+          // (A copy cleared by a customer's erasure stays cleared.)
+          const erased = (job.document as TicketDocument).lines[0]?.text.startsWith(
+            'Ticket cleared',
+          );
+          const rebuilt =
+            job.ticket_id && erased !== true
+              ? await rebuildDriverSlip(trx, job.ticket_id, printer.columns, now, this.ids)
+              : undefined;
+          const original = rebuilt ?? (job.document as TicketDocument);
           validateDocument(original);
           if (original.columns !== printer.columns)
             throw new PrintManagementError(

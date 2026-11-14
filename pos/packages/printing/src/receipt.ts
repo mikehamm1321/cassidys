@@ -75,6 +75,36 @@ function money(value: number, signed = false): string {
   return `${cents < 0n ? '-' : ''}$${absolute / 100n}.${String(absolute % 100n).padStart(2, '0')}`;
 }
 
+/** A label with its amount right-aligned on the same line, or alone on the next one. */
+function amountRow(
+  doc: TicketDocument,
+  label: string,
+  value: number,
+  bold = false,
+  signed = false,
+  indent = '',
+): void {
+  const formatted = money(value, signed);
+  if (formatted.length > doc.columns) throw new RangeError('Amount exceeds receipt width');
+  if (!printable(label)) throw new Error('Receipt amount label is required');
+  appendText(doc, label, { bold }, indent);
+  const last = doc.lines[doc.lines.length - 1];
+  if (last && last.text.length + formatted.length < doc.columns) {
+    last.text = last.text.padEnd(doc.columns - formatted.length) + formatted;
+  } else {
+    doc.lines.push({
+      text: formatted.padStart(doc.columns),
+      bold,
+      invert: false,
+      scale: 1,
+      align: 'left',
+    });
+  }
+}
+
+const portionText = (portion: string): string =>
+  portion.replace(/^T([123])$/, 'THIRD $1').replace(/^Q([1234])$/, 'QUARTER $1');
+
 export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): TicketDocument {
   if (!order.quote.ok) throw new RangeError('A priced order is required');
   validateColumns(options.columns);
@@ -102,22 +132,7 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
     appendText(doc, text, { bold: true, invert: true });
   };
   const amount = (label: string, value: number, bold = false, signed = false, indent = '') => {
-    const formatted = money(value, signed);
-    if (formatted.length > doc.columns) throw new RangeError('Amount exceeds receipt width');
-    if (!printable(label)) throw new Error('Receipt amount label is required');
-    appendText(doc, label, { bold }, indent);
-    const last = doc.lines[doc.lines.length - 1];
-    if (last && last.text.length + formatted.length < doc.columns) {
-      last.text = last.text.padEnd(doc.columns - formatted.length) + formatted;
-    } else {
-      doc.lines.push({
-        text: formatted.padStart(doc.columns),
-        bold,
-        invert: false,
-        scale: 1,
-        align: 'left',
-      });
-    }
+    amountRow(doc, label, value, bold, signed, indent);
   };
   const dateTime = (value: string): string => {
     const date = new Date(value);
@@ -157,12 +172,8 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
     if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
       throw new RangeError('Invalid receipt quantity');
     amount(`${line.quantity}x ${line.kitchen.name}`, line.extendedCents, true);
-    for (const modifier of line.kitchen.modifiers) {
-      const portion = modifier.portion
-        .replace(/^T([123])$/, 'THIRD $1')
-        .replace(/^Q([1234])$/, 'QUARTER $1');
-      appendText(doc, `${portion}: ${modifier.label}`, {}, '  ');
-    }
+    for (const modifier of line.kitchen.modifiers)
+      appendText(doc, `${portionText(modifier.portion)}: ${modifier.label}`, {}, '  ');
     if (line.kitchen.note) appendText(doc, `NOTE: ${line.kitchen.note}`, {}, '  ');
   }
   for (const free of order.quote.complimentary) {
@@ -225,4 +236,194 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
   if (order.fulfillment.note) add(`ORDER NOTE: ${order.fulfillment.note}`);
   if (options.footer) add(options.footer);
   return doc;
+}
+
+/**
+ * Owner 2026-11-14: the ticket the delivery driver takes, printed on the drivers printer when
+ * a delivery order is sent to the kitchen. The customer's name, phone and address are personal
+ * data: this is the only ticket that prints them, and nothing here logs them.
+ */
+export type DriverReceiptOrder = Pick<
+  OrderSnapshot,
+  'displayNumber' | 'fulfillment' | 'paymentStatus' | 'submittedAt' | 'quote' | 'customer'
+>;
+
+/** A later copy: the order changed, was cancelled, or is no longer a delivery. */
+export type DriverReceiptBanner = 'CHANGED' | 'CANCELLED' | 'NOT_DELIVERY';
+
+export interface DriverReceiptOptions {
+  columns: number;
+  timeZone: string;
+  /** When it went to the kitchen (this copy). */
+  sentAt: string;
+  promisedAt?: string;
+  /** The hub's payment list for the order (`receiptPayments`); without it nothing to collect is shown. */
+  payments?: ReceiptPayments;
+  banner?: DriverReceiptBanner;
+}
+
+const DRIVER_BANNERS: Record<DriverReceiptBanner, string> = {
+  CHANGED: '*** CHANGED: USE THIS ONE ***',
+  CANCELLED: '*** CANCELLED: DO NOT DELIVER ***',
+  NOT_DELIVERY: '*** NO LONGER A DELIVERY ***',
+};
+const DRIVER_HEADING = 'DRIVER RECEIPT';
+const SENT_LINE = /^SENT \d\d:\d\d$/;
+
+/** "+18315550142" to "(831) 555-0142"; any other number as stored. */
+function phoneText(e164: string): string {
+  const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164);
+  return m ? `(${m[1] ?? ''}) ${m[2] ?? ''}-${m[3] ?? ''}` : e164;
+}
+
+export function driverReceipt(
+  order: DriverReceiptOrder,
+  options: DriverReceiptOptions,
+): TicketDocument {
+  if (!order.quote.ok) throw new RangeError('A priced order is required');
+  validateColumns(options.columns);
+  if (
+    order.displayNumber === null ||
+    !Number.isSafeInteger(order.displayNumber) ||
+    order.displayNumber < 1 ||
+    !order.submittedAt
+  )
+    throw new RangeError('A submitted order is required');
+  const doc: TicketDocument = {
+    version: 1,
+    columns: options.columns,
+    lines: [],
+    feedLines: 4,
+    cut: 'partial',
+  };
+  const add = (text: string, bold = false, indent = '') => {
+    appendText(doc, text, { bold }, indent);
+  };
+  const critical = (text: string) => {
+    appendText(doc, text, { bold: true, invert: true });
+  };
+  const big = (text: string, invert = false) => {
+    appendText(doc, text, { bold: true, scale: 2, invert });
+  };
+  const time = (at: string) => {
+    const date = new Date(at);
+    if (!Number.isFinite(date.getTime())) throw new Error('Invalid ticket time');
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: options.timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(date);
+  };
+  const rule = () => {
+    add('-'.repeat(doc.columns));
+  };
+  if (options.banner) critical(DRIVER_BANNERS[options.banner]);
+  add(DRIVER_HEADING, true);
+  big(`DELIVERY #${String(order.displayNumber)}`);
+  add(`ORDERED ${time(order.submittedAt)}`);
+  if (order.fulfillment.scheduledAt) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: options.timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(order.fulfillment.scheduledAt));
+    const part = (name: Intl.DateTimeFormatPartTypes) =>
+      parts.find((p) => p.type === name)?.value ?? '';
+    critical(
+      `SCHEDULED ${part('year')}-${part('month')}-${part('day')} ${time(order.fulfillment.scheduledAt)}`,
+    );
+  }
+  if (options.promisedAt) add(`PROMISED ${time(options.promisedAt)}`, true);
+  add(`SENT ${time(options.sentAt)}`);
+  if (options.banner === 'CANCELLED' || options.banner === 'NOT_DELIVERY') {
+    // Nothing to deliver: no customer details on this slip.
+    add('Throw away the earlier driver receipt for this order.', true);
+    return doc;
+  }
+
+  rule();
+  const customer = order.customer ?? undefined;
+  if (customer === undefined) critical('NO CUSTOMER ON THIS ORDER');
+  else {
+    add(customer.name, true);
+    if (customer.phone) add(`PHONE ${phoneText(customer.phone.number)}`, true);
+    const address = customer.address;
+    if (address === undefined) critical('NO ADDRESS ON THIS ORDER: ASK THE COUNTER');
+    else {
+      big(address.line1);
+      if (printable(address.line2)) big(address.line2);
+      big(`${address.city}, ${address.region} ${address.postalCode}`);
+      if (printable(address.instructions)) add(`DELIVERY NOTES: ${address.instructions}`, true);
+    }
+  }
+
+  rule();
+  for (const line of order.quote.lines) {
+    if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
+      throw new RangeError('Invalid receipt quantity');
+    amountRow(doc, `${String(line.quantity)}x ${line.kitchen.name}`, line.extendedCents, true);
+    for (const modifier of line.kitchen.modifiers)
+      add(`${portionText(modifier.portion)}: ${modifier.label}`, false, '  ');
+    if (line.kitchen.note) add(`NOTE: ${line.kitchen.note}`, false, '  ');
+  }
+  for (const free of order.quote.complimentary)
+    if (!free.declined && free.quantity > 0) {
+      if (!Number.isSafeInteger(free.quantity))
+        throw new RangeError('Invalid complimentary quantity');
+      add(`${String(free.quantity)}x ${free.label} (FREE)`);
+    }
+
+  rule();
+  // Every amount is the hub's own (validated by `money`); nothing is worked out here.
+  amountRow(doc, 'Subtotal', order.quote.subtotalCents);
+  money(order.quote.discountCents);
+  if (order.quote.discountCents > 0)
+    amountRow(doc, 'Discounts', -order.quote.discountCents, false, true);
+  for (const fee of order.quote.fees) amountRow(doc, fee.label, fee.cents);
+  amountRow(doc, 'Tax', order.quote.taxCents);
+  amountRow(doc, 'TOTAL', order.quote.totalCents, true);
+  add(`PAYMENT: ${order.paymentStatus.replaceAll('_', ' ')}`, true);
+  if (options.payments === undefined) critical('ASK THE COUNTER WHAT TO COLLECT');
+  else {
+    const { payments, dueCents } = options.payments;
+    for (const payment of payments) {
+      if (payment.amountCents < 1) throw new RangeError('Invalid receipt cents');
+      const how = payment.tender === 'CASH' ? 'cash' : 'credit';
+      amountRow(doc, `Paid ${how}`, payment.amountCents);
+      for (const refund of payment.refunds) {
+        if (refund.amountCents < 1) throw new RangeError('Invalid receipt cents');
+        amountRow(doc, `Refund ${how}`, -refund.amountCents, false, true);
+      }
+    }
+    money(dueCents);
+    if (dueCents > 0) big(`COLLECT ${money(dueCents)}`, true);
+    else {
+      const tenders = new Set(payments.map((p) => p.tender));
+      // Sorted: "CASH AND CREDIT" when both.
+      if (tenders.size > 0) big(`PAID: ${[...tenders].sort().join(' AND ')}`);
+      add('NOTHING TO COLLECT', true);
+    }
+  }
+  if (order.fulfillment.note) critical(`ORDER NOTE: ${order.fulfillment.note}`);
+  return doc;
+}
+
+/**
+ * True when two driver receipts tell the driver the same thing: banners (a change, a manager's
+ * reprint) and the sent time are left out, and stored copies compare whatever their key order.
+ */
+export function sameDriverReceipt(a: TicketDocument, b: TicketDocument): boolean {
+  const body = (doc: TicketDocument) => {
+    const start = doc.lines.findIndex((l) => l.text === DRIVER_HEADING);
+    return JSON.stringify([
+      doc.columns,
+      doc.lines
+        .slice(Math.max(start, 0))
+        .filter((l) => !SENT_LINE.test(l.text))
+        .map((l) => [l.text, l.bold, l.invert, l.scale, l.align]),
+    ]);
+  };
+  return body(a) === body(b);
 }

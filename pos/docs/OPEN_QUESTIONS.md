@@ -1127,3 +1127,43 @@ Owner chat, 2026-11-14, as he wrote them:
 - **Q-26 Menu:** "we don't do slices remove that from the menu if it is still there, same for
   fried mushrooms, fries, bottled water, coffee, milk. ranch is $0.75, chips $1, jalapeno
   $0.75, same for bbq and anchovies."
+
+## Q-74 — After the answers of 2026-11-14: what was built on them and what is still yours (open; none blocks use)
+
+Built from Q-73, each changeable:
+
+1. **Discounts (Q-05):** one discount per order; "$3 off an XL" comes off one XL pizza, once,
+   however many are on the ticket. The Discounts button shows 10%, 15% business, 15% school,
+   20% employee and the three $ off coupons. 15% and 20% ask for a manager's PIN (Q-07).
+   **Yours:** two customers each with a "$3 off XL" coupon on one order get $3 off in all
+   today; say if each pizza should be able to take its own coupon. Staff cannot put the
+   percent discounts on a website or phone-assistant order; say if they should.
+2. **Lunch specials button (Q-05, Q-32): not built.** We do not know what the specials are.
+   **Needed:** each special's items, sizes, price, and the days and hours it runs.
+3. **Manager (Q-07):** No sale, voiding a sent item, and adding or changing an item once the
+   kitchen has the order each need a manager's PIN (a manager signed in needs none). One PIN
+   approves one change. A manual dollar discount over $5 still asks too.
+4. **Printers (Q-08, Q-16):** pizzas print on the make line; appetizers, salads, sandwiches
+   and sides on the appetizers printer; drinks on no kitchen printer; every delivery prints
+   a driver's receipt. **Yours:** should sandwiches print on the make line instead? Do
+   drivers take cards at the door or only cash? **Hardware:** the system drives Star printers
+   over the network (Ethernet). A receipt printer with a cash drawer must be a network
+   printer; USB works only for a kitchen printer plugged into the hub PC. Exact Star models
+   are still needed before anything is bought (H-SPEND).
+5. **Last-order times (Q-14):** Sunday to Thursday delivery stops at 9:00 pm and all orders
+   at 9:50 pm; Friday and Saturday 10:00 pm and 10:50 pm. Online and the phone assistant
+   refuse after that; the counter only shows a warning. **Yours:** are "weekends" Friday and
+   Saturday, or Saturday and Sunday? What time do you open each day (Q-27)? Until then the
+   website offers pickup times from 4:00 am. Does the business day still end at 4:00 am?
+6. **Delivery fee (Q-17, Q-06):** $7.00, not taxed; the minimum order is still the $15.00
+   placeholder. **Yours:** the real minimum, and whether the fee is taxed (ask the accountant).
+7. **Sides (Q-26):** Ranch $0.75, Chips $1.00, Jalapeños $0.75, BBQ Sauce $0.75, Anchovies
+   $0.75. Pizza sauce as a side is not on the menu (no price given).
+8. **Unchanged, as you answered:** cash only when the internet is down (Q-09); no tip prompt
+   at the counter (Q-10); order numbers restart each day (Q-15); drivers as built (Q-18);
+   gift cards not built (Q-24).
+9. **Cloud (Q-19): "just do what's best."** Not chosen yet: it needs a short comparison and
+   a monthly cost for you to approve (ADR-0008, H-SPEND) before online ordering can go live
+   on cassidyspizza.com (Q-22).
+10. **Accounting (Q-21):** the daily journal export stays in QuickBooks Online's import
+    layout; a plain Excel sheet of the same day can be added if the accountant prefers it.

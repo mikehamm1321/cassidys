@@ -9,6 +9,8 @@ import {
   parseHardwareConfig,
 } from '../src/production/hardware-config';
 import { ensureLocation } from '../src/staff/setup';
+import { readFileSync } from 'node:fs';
+import { DRIVERS_STATION_KEY, shopStations, stationKey } from '../src/production/shop-stations';
 
 /** M10-T03b: printers and kitchen stations from the install file (no settings screen yet). */
 const FILE = {
@@ -123,6 +125,68 @@ describe('parsing the printer file', () => {
     expect(() => parseHardwareConfig('printers')).toThrow(HardwareConfigError);
     expect(() => parseHardwareConfig(null)).toThrow(HardwareConfigError);
   });
+
+  it('lets the drivers station have no routes, on paper only, and refuses look-alike names', () => {
+    const printers = [{ name: 'P', profile: 'star-line', transport: 'TCP', host: '10.0.0.5' }];
+    expect(
+      parseHardwareConfig({
+        printers,
+        stations: [{ name: 'Drivers', mode: 'PAPER', printer: 'P', routes: [] }],
+      }).stations,
+    ).toHaveLength(1);
+    let message = '';
+    try {
+      parseHardwareConfig({
+        printers,
+        stations: [
+          { name: 'drivers', mode: 'KDS', routes: [] },
+          { name: 'Make line', mode: 'PAPER', printer: 'P', routes: [{ type: 'ALL' }] },
+          { name: 'make_line', mode: 'PAPER', printer: 'P', routes: [{ type: 'ALL' }] },
+          { name: 'Appetizers', mode: 'PAPER', printer: 'P', routes: [] },
+        ],
+      });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    for (const part of [
+      "drivers: the drivers station prints the driver's receipt: mode PAPER",
+      'make_line: the same name as station Make line',
+      'Appetizers: routes lists what goes there',
+    ])
+      expect(message).toContain(part);
+  });
+
+  it("checks the shop's example file: 5 Star printers, 3 paper stations, the default routes", () => {
+    const raw = JSON.parse(
+      readFileSync(new URL('../seed/shop-hardware.example.json', import.meta.url), 'utf8'),
+    ) as unknown;
+    const config = parseHardwareConfig(raw);
+    expect(config.printers.map((p) => [p.name, p.profile, p.transport])).toEqual([
+      ['Make line printer', 'star-line', 'TCP'],
+      ['Appetizers printer', 'star-line', 'TCP'],
+      ['Drivers printer', 'star-line', 'TCP'],
+      ['Front receipt 1', 'star-line', 'TCP'],
+      ['Front receipt 2', 'star-line', 'TCP'],
+    ]);
+    expect(config.stations).toEqual(
+      shopStations({
+        makeLine: 'Make line printer',
+        appetizers: 'Appetizers printer',
+        drivers: 'Drivers printer',
+      }),
+    );
+    expect(config.stations.every((s) => s.mode === 'PAPER')).toBe(true);
+  });
+});
+
+describe('station keys', () => {
+  it("matches a menu category's kitchenStation to a station name", () => {
+    expect(stationKey('Make line')).toBe('make_line');
+    expect(stationKey(' make_line ')).toBe('make_line');
+    expect(stationKey('Make-Line!')).toBe('make_line');
+    expect(stationKey('Drivers')).toBe(DRIVERS_STATION_KEY);
+    expect(stationKey('')).toBe('');
+  });
 });
 
 const base = testDatabaseBaseUrl();
@@ -205,6 +269,29 @@ describe.skipIf(!base)('applying the printer file', () => {
     expect(routes).toEqual([
       { target_id: 'salads', enabled: false },
       { target_id: 'wraps', enabled: true },
+    ]);
+  });
+
+  it("keeps the file's station order (the first takes food no route names)", async () => {
+    await applyHardwareConfig(db, {
+      locationId,
+      config: parseHardwareConfig({
+        printers: FILE.printers,
+        stations: [FILE.stations[1], FILE.stations[0]],
+      }),
+      ids: systemIdGen,
+      now,
+    });
+    const order = await db
+      .selectFrom('kitchen_stations')
+      .select(['name', 'sort'])
+      .where('location_id', '=', locationId)
+      .where('name', 'in', ['Salads', 'Pizza line'])
+      .orderBy('sort')
+      .execute();
+    expect(order).toEqual([
+      { name: 'Salads', sort: 1 },
+      { name: 'Pizza line', sort: 2 },
     ]);
   });
 
