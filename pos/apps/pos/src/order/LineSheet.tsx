@@ -1,29 +1,41 @@
 import type { CartLine } from '@cassidys/contracts';
+import { useState } from 'react';
 import { Button, Sheet } from '@cassidys/ui';
+import { MAX_NOTE_LENGTH } from '../builder/state';
 import { money } from './menuView';
 import type { TicketLineView } from './ticketView';
 
 export interface LineSheetProps {
   line: TicketLineView;
   cartLine: CartLine;
-  canEdit: boolean;
-  onQuantity: (quantity: number) => void;
-  onEdit: () => void;
+  /** A new quantity; carries the note as typed so far, so a typed note is not lost. */
+  onQuantity: (quantity: number, note: string) => void;
+  /** The note changed (trimmed; empty takes it off). */
+  onNote: (note: string) => void;
   onRemove: () => void;
   onClose: () => void;
 }
 
-/** Tap a ticket line: change the quantity, edit a pizza, or take it off (BLUEPRINT §13.4). */
+/**
+ * Tap a ticket line: change the quantity, write a note for the kitchen, or take it off
+ * (BLUEPRINT §13.4). A pizza line opens its builder instead (wave 17).
+ */
 export function LineSheet({
   line,
   cartLine,
-  canEdit,
   onQuantity,
-  onEdit,
+  onNote,
   onRemove,
   onClose,
 }: LineSheetProps) {
   const quantity = cartLine.quantity;
+  const saved = cartLine.note?.trim() ?? '';
+  const [note, setNote] = useState(cartLine.note ?? '');
+  const typed = note.trim();
+  const done = () => {
+    if (typed === saved) onClose();
+    else onNote(typed);
+  };
   return (
     <Sheet
       open
@@ -35,12 +47,7 @@ export function LineSheet({
           <Button variant="danger" size="lg" onClick={onRemove}>
             Remove
           </Button>
-          {canEdit && (
-            <Button variant="secondary" size="lg" onClick={onEdit}>
-              Edit pizza
-            </Button>
-          )}
-          <Button size="lg" onClick={onClose}>
+          <Button size="lg" onClick={done}>
             Done
           </Button>
         </>
@@ -53,7 +60,7 @@ export function LineSheet({
           aria-label="One fewer"
           onClick={() => {
             if (quantity <= 1) onRemove();
-            else onQuantity(quantity - 1);
+            else onQuantity(quantity - 1, typed);
           }}
         >
           −
@@ -67,7 +74,7 @@ export function LineSheet({
           aria-label="One more"
           disabled={quantity >= 99}
           onClick={() => {
-            onQuantity(quantity + 1);
+            onQuantity(quantity + 1, typed);
           }}
         >
           +
@@ -84,6 +91,19 @@ export function LineSheet({
         </dl>
       )}
       {line.modifiers !== '' && <p className="pos-line-mods">{line.modifiers}</p>}
+      {/* The same rule as the pizza builder's note: up to 200 characters, trimmed. */}
+      <label className="pos-field">
+        <span>Note for this item</span>
+        <textarea
+          rows={2}
+          maxLength={MAX_NOTE_LENGTH}
+          value={note}
+          placeholder="Extra crispy, sauce on the side…"
+          onChange={(event) => {
+            setNote(event.target.value.slice(0, MAX_NOTE_LENGTH));
+          }}
+        />
+      </label>
     </Sheet>
   );
 }

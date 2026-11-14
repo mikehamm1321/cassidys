@@ -14,6 +14,14 @@ export interface TicketLineView {
   priced: PricedLine | undefined;
   /** A pizza's recipe and changes, block by block; absent for every other line. */
   detail?: TicketBlock[] | undefined;
+  /** The line's note for the kitchen (CartLine.note), trimmed; absent when there is none. */
+  note?: string | undefined;
+}
+
+/** A note typed by staff, as the ticket shows it: trimmed, and nothing when blank. */
+function noteOf(line: CartLine): { note?: string } {
+  const note = line.note?.trim() ?? '';
+  return note === '' ? {} : { note };
 }
 
 /** One change under a pizza: a minus, a plus, or plain words ("Light sauce"). */
@@ -311,6 +319,7 @@ export function ticketLines(order: LocalOrder, view: MenuView): TicketLineView[]
         modifiers: kitchenText(priced),
         priced,
         detail: ticketDetail(view, line, priced),
+        ...noteOf(line),
       };
     }
     return {
@@ -318,6 +327,7 @@ export function ticketLines(order: LocalOrder, view: MenuView): TicketLineView[]
       ...fromMenu(view, line),
       priced: undefined,
       detail: ticketDetail(view, line, undefined),
+      ...noteOf(line),
     };
   });
 }
@@ -341,11 +351,13 @@ export function draftLineView(
       modifiers: kitchenText(priced),
       priced,
       detail: ticketDetail(view, line, priced),
+      ...noteOf(line),
     };
   return {
     lineId,
     ...fromMenu(view, line),
     priced: undefined,
     detail: ticketDetail(view, line, undefined),
+    ...noteOf(line),
   };
 }

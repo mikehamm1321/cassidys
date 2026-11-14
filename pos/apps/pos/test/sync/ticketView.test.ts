@@ -54,6 +54,18 @@ describe('ticket lines (M3-T13): hub prices only for what the hub has', () => {
     expect(lines[1]?.modifiers).toBe('Pepperoni (left)');
   });
 
+  it('carries each line’s note, trimmed, priced or not; none when blank (wave 17)', () => {
+    const noted = [
+      { ...sticks, note: '  extra crispy ' },
+      { ...pizza, note: '   ' },
+    ];
+    const confirmed = ticketLines(confirmedOrder(noted), view);
+    expect(confirmed.map((l) => l.note)).toEqual(['extra crispy', undefined]);
+    const started = startedLocally('o-local', { type: 'PICKUP' }, '2026-11-07T18:00:00.000Z');
+    const local = ticketLines({ ...started, cart: { ...started.cart, lines: noted } }, view);
+    expect(local.map((l) => l.note)).toEqual(['extra crispy', undefined]);
+  });
+
   it('shows the kitchen words once (the hub label already says NO / XTRA)', () => {
     // Found by hand in the browser: "no NO MUSHROOM (right)" on a half-and-half.
     const combo: OrderLineInput = {

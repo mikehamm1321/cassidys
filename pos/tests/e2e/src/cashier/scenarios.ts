@@ -222,8 +222,8 @@ const editInPlace: Scenario = {
     await size(page, 'Large').click();
     await done(page);
     await expectRows(page, [/^1 × Large Cheese Pizza/]);
+    // A tap on a pizza line opens its builder in the centre (no sheet, no "Edit pizza").
     await tap(ticket(page), /Large Cheese Pizza/);
-    await page.getByRole('dialog').getByRole('button', { name: 'Edit pizza' }).click();
     await size(page, 'Extra Large').click();
     await eventually(async () => {
       const now = await rows(page);

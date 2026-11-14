@@ -16,13 +16,56 @@
   display: block;
   font-weight: 700;
 }
+/* One ingredient per row (owner, 2026-11-13), tight so a family order still fits. */
 .pos-ticket-recipe {
   display: block;
+  line-height: 1.25;
   opacity: 0.75;
   overflow-wrap: anywhere;
 }
 .pos-ticket-change {
   display: block;
+  line-height: 1.25;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* A line's note for the kitchen, under its changes: italic so it reads as staff words. */
+.pos-ticket-line-note {
+  display: block;
+  margin-top: 2px;
+  padding-left: var(--ui-space-sm);
+  font-style: italic;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The line open in the builder: a bar on the left as well as the tint, not colour alone. */
+.pos-ticket-line-selected {
+  box-shadow: inset 4px 0 0 var(--ui-accent);
+}
+.pos-ticket-line.pos-ticket-line-selected {
+  background: var(--pos-current, var(--ui-accent-soft));
+}
+
+/* The order note: a labelled button in the header, and the saved note, tappable to edit. */
+.pos-ticket-note-open {
+  min-height: var(--ui-target);
+}
+.pos-ticket-note-saved {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px dashed var(--ui-line-strong);
+  border-radius: var(--ui-radius-sm);
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.pos-ticket-note-label {
+  font-style: normal;
+  font-weight: 700;
 }

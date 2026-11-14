@@ -74,6 +74,11 @@ export interface PizzaBuilderProps {
   onDone: (line: CartLine) => void;
   onCancel: () => void;
   /**
+   * Editing a line on the ticket: a Remove button takes the line off (wave 17). The caller
+   * closes the builder and asks the hub, as the line sheet's Remove does.
+   */
+  onRemove?: (() => void) | undefined;
+  /**
    * On the order screen beside the ticket, laid out as SP-1 (POS_LAYOUT.md): the size
    * row with pan versions, then specialties, then toppings, with a bottom action bar.
    */
@@ -115,6 +120,7 @@ export function PizzaBuilder({
   allowIncompleteDelivery = false,
   onDone,
   onCancel,
+  onRemove,
   embedded = false,
   chooseSizeFirst = false,
   onPreview,
@@ -521,6 +527,10 @@ export function PizzaBuilder({
             {embeddedTitle}
             {state.quantity > 1 && <span className="pb-title-qty"> × {state.quantity}</span>}
           </h2>
+          {/* The note stays in sight while the note box is shut (plain text, never markup). */}
+          {!noteOpen && state.note.trim() !== '' && (
+            <p className="pb-note-shown">Note: {state.note.trim()}</p>
+          )}
           {sizeChosen && priced.errors.length > 0 && (
             <p className="pb-problem" role="alert">
               {priced.errors[0]}
@@ -602,10 +612,21 @@ export function PizzaBuilder({
           </label>
         )}
         {/* The item half of the action corner (SP-1): the order half is under it. */}
-        <footer className="pb-bar pb-corner" role="group" aria-label="Pizza actions">
+        <footer
+          className={
+            onRemove === undefined ? 'pb-bar pb-corner' : 'pb-bar pb-corner pb-corner-edit'
+          }
+          role="group"
+          aria-label="Pizza actions"
+        >
           <Button shortcut="Esc" onClick={onCancel}>
             Cancel
           </Button>
+          {onRemove !== undefined && (
+            <Button variant="danger" onClick={onRemove}>
+              Remove
+            </Button>
+          )}
           <Button
             aria-pressed={mode === 'minus'}
             disabled={!sizeChosen}
@@ -636,13 +657,16 @@ export function PizzaBuilder({
           >
             Split
           </Button>
+          {/* Wave 17: the note is a labelled button anyone can find, with its picture. */}
           <Button
             aria-expanded={noteOpen}
+            className="pb-note-button"
+            icon={<NoteIcon />}
             onClick={() => {
               setNoteOpen((open) => !open);
             }}
           >
-            {state.note === '' ? 'Note' : 'Note ✓'}
+            {state.note.trim() === '' ? 'Pizza note' : 'Pizza note ✓'}
           </Button>
           <Button
             aria-label="Fewer"
@@ -884,6 +908,11 @@ export function PizzaBuilder({
           <Button shortcut="Esc" onClick={onCancel}>
             Cancel
           </Button>
+          {onRemove !== undefined && (
+            <Button variant="danger" onClick={onRemove}>
+              Remove
+            </Button>
+          )}
           <Button variant="primary" shortcut="Enter" disabled={!canDone} onClick={done}>
             Done
           </Button>
@@ -908,6 +937,16 @@ export function PizzaBuilder({
         }}
       />
     </div>
+  );
+}
+
+/** A note on a card, for the note button (drawn here: no image file needed). */
+function NoteIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M5 3h10l4 4v14H5z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M8 11h8M8 15h8M8 7h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
   );
 }
 

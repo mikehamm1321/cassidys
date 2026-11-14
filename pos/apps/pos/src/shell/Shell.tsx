@@ -24,7 +24,7 @@ import { PairingScreen } from '../login/PairingScreen';
 import { HomeScreen } from '../home/HomeScreen';
 import { menuView } from '../order/menuView';
 import { PizzaBuilder, type PizzaPreview } from '../builder';
-import { OrderEntryScreen } from '../order/OrderEntryScreen';
+import { OrderEntryScreen, type PizzaEdit } from '../order/OrderEntryScreen';
 import { OrdersBoard } from '../board/OrdersBoard';
 import { CardAttention } from '../payments/CardAttention';
 import { PrintManager } from '../printing/PrintManager';
@@ -218,6 +218,8 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
     initial: CartLine | undefined;
     quantity: number;
     resolve: (line: CartLine | undefined) => void;
+    /** Editing a ticket line: the builder offers Remove (wave 17). */
+    edit: PizzaEdit | undefined;
   } | null>(null);
   const builderKey = useRef(0);
   /** The pizza being built, shown on the ticket as it takes shape. */
@@ -233,13 +235,18 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
     setPizzaPreview(null);
   }, []);
   const buildPizza = useCallback(
-    (item: MenuItem, initial?: CartLine, quantity = 1) =>
+    (item: MenuItem, initial?: CartLine, quantity = 1, edit?: PizzaEdit) =>
       new Promise<CartLine | undefined>((resolve) => {
         const current = screenRef.current;
         if (current.kind !== 'order') {
           resolve(undefined);
           return;
         }
+        // One builder at a time: one still open (the Pizza tab's own, or another line
+        // being edited) settles as cancelled, so no caller is left waiting on it.
+        const open = builderRef.current;
+        builderRef.current = null;
+        open?.resolve(undefined);
         builderKey.current += 1;
         const next = {
           key: builderKey.current,
@@ -248,6 +255,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
           initial,
           quantity,
           resolve,
+          edit,
         };
         // Known at once, so a close right after an open (a tab tapped as the Pizza tab
         // opens its builder) resolves it instead of leaving it behind.
@@ -584,6 +592,16 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
         onCancel={() => {
           closeBuilder(undefined);
         }}
+        {...(builder.edit === undefined
+          ? {}
+          : {
+              onRemove: () => {
+                const { edit } = builder;
+                // Closed as cancelled first, so the line is never both changed and removed.
+                closeBuilder(undefined);
+                edit?.onRemove();
+              },
+            })}
       />
     ) : undefined;
 

@@ -13,6 +13,8 @@ export interface TicketProps {
   lines: TicketLineView[];
   /** The line being built on the work area (the pizza builder), highlighted at the end. */
   draft?: TicketLineView | undefined;
+  /** The line open in the builder for a change: marked on the ticket while it is open. */
+  selectedLineId?: string | null | undefined;
   busy: boolean;
   /** The order was sent already: changes are revisions, Esc is Done, cancelling needs a reason. */
   sent: boolean;
@@ -84,6 +86,7 @@ export function Ticket({
   order,
   lines,
   draft,
+  selectedLineId,
   busy,
   sent,
   onLine,
@@ -112,6 +115,8 @@ export function Ticket({
   const quote = order.snapshot?.quote;
   const status = order.snapshot?.fulfillmentStatus;
   const payment = order.snapshot?.paymentStatus;
+  // Typed by staff: shown as text only (React escapes it), trimmed.
+  const orderNote = fulfillment.note?.trim() ?? '';
   return (
     <aside className="pos-ticket" aria-label="Ticket">
       <header className="pos-ticket-head">
@@ -154,8 +159,15 @@ export function Ticket({
             · {order.queued} {order.queued === 1 ? 'change' : 'changes'} waiting for the hub
           </span>
         )}
-        <Button variant="ghost" onClick={onNote} aria-label="Order note">
-          {fulfillment.note === undefined || fulfillment.note === '' ? 'Note' : 'Edit note'}
+        {/* Owner, 2026-11-13: "a comment button or something for people to leave notes". */}
+        <Button
+          variant="ghost"
+          className="pos-ticket-note-open"
+          onClick={onNote}
+          aria-label="Order note"
+          icon={<NotePicture />}
+        >
+          Order note
         </Button>
       </header>
       {/* Only the middle scrolls: the header, totals and Send always stay in view. */}
@@ -229,8 +241,15 @@ export function Ticket({
             })}
           </p>
         )}
-        {fulfillment.note !== undefined && fulfillment.note !== '' && (
-          <p className="pos-ticket-note">“{fulfillment.note}”</p>
+        {orderNote !== '' && (
+          <button
+            type="button"
+            className="pos-ticket-note pos-ticket-note-saved ui-target"
+            onClick={onNote}
+          >
+            <span className="pos-ticket-note-label">Order note:</span>{' '}
+            <span className="pos-ticket-note-text">“{orderNote}”</span>
+          </button>
         )}
         <ol className="pos-ticket-lines">
           {lines.length === 0 && draft === undefined && (
@@ -243,7 +262,12 @@ export function Ticket({
               <li key={line.lineId}>
                 <button
                   type="button"
-                  className="pos-ticket-line ui-target"
+                  className={
+                    selectedLineId === line.lineId
+                      ? 'pos-ticket-line pos-ticket-line-selected ui-target'
+                      : 'pos-ticket-line ui-target'
+                  }
+                  aria-current={selectedLineId === line.lineId ? 'true' : undefined}
                   onClick={() => {
                     onLine(line.lineId);
                   }}
@@ -252,6 +276,7 @@ export function Ticket({
                   <span className="pos-ticket-name">
                     {line.name}
                     <LineDetail line={line} />
+                    <LineNote line={line} />
                   </span>
                   <span className="pos-ticket-cents">
                     {line.priced === undefined ? (
@@ -367,12 +392,20 @@ function DraftRow({
     if (row !== null && typeof row.scrollIntoView === 'function')
       row.scrollIntoView({ block: 'nearest' });
   }, [shown]);
+  // A line being changed is the one open in the builder: marked as the current one.
+  const changing = verb === 'Being changed';
   return (
-    <li ref={ref} className="pos-ticket-draft" aria-label={`${verb}: ${draft.name}`}>
+    <li
+      ref={ref}
+      className={changing ? 'pos-ticket-draft pos-ticket-line-selected' : 'pos-ticket-draft'}
+      aria-label={`${verb}: ${draft.name}`}
+      aria-current={changing ? 'true' : undefined}
+    >
       <span className="pos-ticket-qty">{draft.quantity} ×</span>
       <span className="pos-ticket-name">
         {draft.name}
         <LineDetail line={draft} />
+        <LineNote line={draft} />
       </span>
       <span className="pos-ticket-cents">
         {draft.priced === undefined ? (
@@ -400,9 +433,12 @@ function LineDetail({ line }: { line: TicketLineView }) {
           {b.heading !== undefined && (
             <strong className="pos-ticket-block-head">{b.heading}</strong>
           )}
-          {b.ingredients.length > 0 && (
-            <span className="pos-ticket-recipe">{b.ingredients.join(', ')}</span>
-          )}
+          {/* Owner, 2026-11-13: one ingredient per line, in recipe order, not a box of text. */}
+          {b.ingredients.map((name, j) => (
+            <span key={`${String(j)}:${name}`} className="pos-ticket-recipe">
+              {name}
+            </span>
+          ))}
           {b.changes.map((c, j) => (
             <span key={`${String(j)}:${c.text}`} className="pos-ticket-change">
               {c.sign === '' ? c.text : `${c.sign} ${c.text}`}
@@ -412,6 +448,23 @@ function LineDetail({ line }: { line: TicketLineView }) {
         </span>
       ))}
     </small>
+  );
+}
+
+/** The line's note under its changes, as plain text (React escapes it; never markup). */
+function LineNote({ line }: { line: TicketLineView }) {
+  const note = line.note?.trim() ?? '';
+  if (note === '') return null;
+  return <small className="pos-ticket-line-note">Note: {note}</small>;
+}
+
+/** A note on a card, drawn here so the button reads at a glance (no image file needed). */
+function NotePicture() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M5 3h10l4 4v14H5z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M8 11h8M8 15h8M8 7h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
   );
 }
 

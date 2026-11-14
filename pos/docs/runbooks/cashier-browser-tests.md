@@ -40,7 +40,7 @@ no printers, so nothing is charged or printed; the browser may only reach ports 
 | pair | Types the pairing code on the keyboard, taps a name, types the PIN | Paired and signed in (both used to ignore a keyboard) |
 | pizza-flow | Pizza → Large → Combination → Ham → two → Done → Send | Line, line total and subtotal right; back to a new order |
 | half-and-half | Medium, halves: Hawaiian + pepperoni left, Combination right | One line, "Pepperoni (left)", priced as the dearer half |
-| edit-in-place | Adds a pizza, taps it, Edit pizza, changes the size | Only one row while editing; the line changes in place |
+| edit-in-place | Adds a pizza, taps it on the ticket, changes the size | Only one row while editing; the line changes in place |
 | required-choice | A 2 liter without a flavour, then Root Beer | Add stays off until a flavour; no "Regular" in the name |
 | kitchen-words | Combination, no onion, extra pepperoni | "NO DICED ONION", "XTRA Pepperoni", each word once |
 | time-clock | Opens Time clock, types the PIN, clocks in, takes a meal, ends it, clocks out | Each punch confirmed; back at sign-in; no staff session left |

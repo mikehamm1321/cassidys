@@ -460,6 +460,24 @@
   padding-left: 4px;
   padding-right: 4px;
 }
+/* Editing a line on the ticket adds Remove: nine in the row (wave 17). */
+.pb-sp1 .pb-corner.pb-corner-edit {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+/* The note button: its picture over the words, so the words keep the cell's width. */
+.pb-sp1 .pb-corner .pb-note-button {
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.1;
+}
+/* A saved note, in sight under the title while the note box is shut. */
+.pb-note-shown {
+  margin: 0;
+  font-size: var(--ui-text-sm);
+  font-style: italic;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .pb-mode-on {
   background: var(--ui-selected) !important;
   border-color: var(--ui-selected) !important;

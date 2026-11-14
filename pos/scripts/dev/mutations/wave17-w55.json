@@ -1,0 +1,65 @@
+[
+  {
+    "label": "T1 only the first ingredient of a pizza block is listed",
+    "dir": "apps/pos",
+    "file": "src/order/Ticket.tsx",
+    "from": "{b.ingredients.map((name, j) => (",
+    "to": "{b.ingredients.slice(0, 1).map((name, j) => (",
+    "test": "test/ticket-detail-render.test.tsx",
+    "pattern": "one per row"
+  },
+  {
+    "label": "T2 a line's note never shows on the ticket",
+    "dir": "apps/pos",
+    "file": "src/order/Ticket.tsx",
+    "from": "const note = line.note?.trim() ?? '';",
+    "to": "const note = '';",
+    "test": "test/ticket-detail-render.test.tsx",
+    "pattern": "note under its changes"
+  },
+  {
+    "label": "T3 the line being changed is not marked as current",
+    "dir": "apps/pos",
+    "file": "src/order/Ticket.tsx",
+    "from": "aria-current={selectedLineId === line.lineId ? 'true' : undefined}",
+    "to": "aria-current={undefined}",
+    "test": "test/ticket-detail-render.test.tsx",
+    "pattern": "as selected"
+  },
+  {
+    "label": "S2 Remove in the builder closes it but leaves the line",
+    "dir": "apps/pos",
+    "file": "src/shell/Shell.tsx",
+    "from": "edit?.onRemove();",
+    "to": "void edit;",
+    "test": "test/pizza-line-edit.test.tsx",
+    "pattern": "Remove in the builder"
+  },
+  {
+    "label": "O1 a replaced builder's late answer still adds its pizza",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "if (line !== undefined && buildSeq.current === seq) await addLine(line);",
+    "to": "if (line !== undefined) await addLine(line);",
+    "test": "test/ticket-line-edit.test.tsx",
+    "pattern": "adds nothing"
+  },
+  {
+    "label": "O2 saving an edited pizza changes a line with a fresh id",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "[{ type: 'LineChanged', lineId, line: { ...edited, lineId } }],",
+    "to": "[{ type: 'LineChanged', lineId, line: { ...edited, lineId: `${lineId}x` } }],",
+    "test": "test/ticket-line-edit.test.tsx",
+    "pattern": "with the same id"
+  },
+  {
+    "label": "O3 the note typed in the line sheet is dropped on save",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "return note === '' ? { ...rest, lineId } : { ...rest, lineId, note };",
+    "to": "return { ...rest, lineId };",
+    "test": "test/ticket-line-edit.test.tsx",
+    "pattern": "round-trips"
+  }
+]

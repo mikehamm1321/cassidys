@@ -45,11 +45,21 @@ import type { OrderTypeChoice } from '../orderType/TypeChoices';
 import { FinishOrderSheet } from './finish/FinishOrderSheet';
 import { CUSTOMER_REFUSALS, nextFinishStep, type FinishStep } from './finish/finishStep';
 
-/** Hook for the pizza builder (M3-T08): build or edit a pizza line; undefined = cancelled. */
+/** Editing a line already on the ticket: the builder also offers Remove (wave 17). */
+export interface PizzaEdit {
+  /** Remove was pressed: the builder has settled as cancelled; take the line off. */
+  onRemove: () => void;
+}
+
+/**
+ * Hook for the pizza builder (M3-T08): build or edit a pizza line; undefined = cancelled.
+ * Opening a builder while another is open settles the open one as cancelled first.
+ */
 export type BuildPizza = (
   item: MenuItem,
   initial?: CartLine,
   quantity?: number,
+  edit?: PizzaEdit,
 ) => Promise<CartLine | undefined>;
 
 export interface OrderEntryScreenProps {
@@ -274,6 +284,13 @@ export function OrderEntryScreen({
   const [building, setBuilding] = useState(false);
   /** The open builder was opened by the Pizza tab itself (not a line being edited). */
   const autoBuilt = useRef(false);
+  /** The ticket line open in the builder for a change (wave 17), marked on the ticket. */
+  const [editingLineId, setEditingLineId] = useState<string | null>(null);
+  /**
+   * Which builder opening is the current one. A builder replaced by another settles late;
+   * only the current one may add a line or say the builder closed.
+   */
+  const buildSeq = useRef(0);
   /** The send in progress also takes the card ("Send & pay by card"). */
   const [sendingWithCard, setSendingWithCard] = useState(false);
   const [quantity, setQuantity] = useState(1);
@@ -437,14 +454,18 @@ export function OrderEntryScreen({
         });
         return;
       }
+      const seq = ++buildSeq.current;
       setBuilding(true);
       try {
         const line = await buildPizza(item, undefined, quantity);
-        if (line !== undefined) await addLine(line);
+        // Replaced by a line being edited: this builder was cancelled, it adds nothing.
+        if (line !== undefined && buildSeq.current === seq) await addLine(line);
       } finally {
-        setBuilding(false);
-        autoBuilt.current = false;
-        resetQuantity();
+        if (buildSeq.current === seq) {
+          setBuilding(false);
+          autoBuilt.current = false;
+          resetQuantity();
+        }
       }
       return;
     }
@@ -507,6 +528,85 @@ export function OrderEntryScreen({
 
   const cartLineOf = (lineId: string): CartLine | undefined =>
     order.cart.lines.find((l) => l.lineId === lineId);
+
+  /** Take a line off: the hub decides whether a manager must approve (sent orders). */
+  const removeLine = (lineId: string, name: string) => {
+    void apply(
+      [
+        {
+          type: 'LineVoided',
+          lineId,
+          reason: sent ? 'removed after sending' : 'removed before sending',
+        },
+      ],
+      `remove ${name}`,
+    );
+  };
+  /** The builder answers later: it acts on the order as it is then, not as it was opened. */
+  const latest = useRef({ apply, removeLine });
+  latest.current = { apply, removeLine };
+
+  /**
+   * Owner, 2026-11-13: a pizza tapped on the ticket goes back to its ingredient tiles in the
+   * centre, the builder seeded with the line. Saving changes that same line; Cancel leaves
+   * it; Remove takes it off. An open builder (the Pizza tab's fresh one, or another line's)
+   * is cancelled first; a new pizza still being built is never thrown away by a tap here.
+   */
+  const editPizzaLine = (lineId: string, item: MenuItem, cartLine: CartLine, name: string) => {
+    if (buildPizza === undefined || busy || editingLineId === lineId) return;
+    if (building) {
+      if (editingLineId === null && draft !== undefined) {
+        toast.show({
+          kind: 'info',
+          title: 'Finish this pizza first',
+          message: 'Next adds it to the ticket; Cancel clears it.',
+          id: 'pos-pizza-open',
+        });
+        return;
+      }
+      onCancelBuilder?.();
+    }
+    const seq = ++buildSeq.current;
+    autoBuilt.current = false;
+    setSheet(null);
+    setBuilding(true);
+    setEditingLineId(lineId);
+    void buildPizza(item, cartLine, cartLine.quantity, {
+      onRemove: () => {
+        if (buildSeq.current === seq) latest.current.removeLine(lineId, name);
+      },
+    })
+      .then((edited) => {
+        if (edited !== undefined && buildSeq.current === seq) {
+          void latest.current.apply(
+            [{ type: 'LineChanged', lineId, line: { ...edited, lineId } }],
+            `change ${name}`,
+          );
+        }
+      })
+      .finally(() => {
+        if (buildSeq.current !== seq) return;
+        setBuilding(false);
+        setEditingLineId(null);
+      });
+  };
+
+  /** A tap on a ticket line: a pizza opens its builder; anything else the line sheet. */
+  const openLine = (lineId: string) => {
+    const cartLine = cartLineOf(lineId);
+    const item = cartLine === undefined ? undefined : view.item(cartLine.itemId);
+    if (
+      buildPizza !== undefined &&
+      cartLine !== undefined &&
+      item !== undefined &&
+      (item.kind === 'PIZZA' || cartLine.sections !== undefined)
+    ) {
+      const name = lines.find((l) => l.lineId === lineId)?.name ?? item.name;
+      editPizzaLine(lineId, item, cartLine, name);
+      return;
+    }
+    setSheet({ kind: 'line', lineId });
+  };
 
   /** Send to the kitchen; with `andPay`, stay on the order and open the card sheet. */
   const send = async (andPay = false) => {
@@ -981,9 +1081,8 @@ export function OrderEntryScreen({
         draft={draft}
         busy={busy}
         sent={sent}
-        onLine={(lineId) => {
-          setSheet({ kind: 'line', lineId });
-        }}
+        selectedLineId={editingLineId}
+        onLine={openLine}
         onToggleComplimentary={(ruleId, declined) => {
           if (!isConfirmed(order)) return;
           void apply([{ type: 'ComplimentaryChanged', ruleId, declined }], 'change the free items');
@@ -1328,48 +1427,32 @@ export function OrderEntryScreen({
           const line = lines.find((l) => l.lineId === lineId);
           const cartLine = cartLineOf(lineId);
           if (line === undefined || cartLine === undefined) return null;
-          const item = view.item(cartLine.itemId);
+          /** The line with this note (as the builder does: trimmed, none when blank). */
+          const withNote = (note: string): CartLine & { lineId: string } => {
+            const { note: _old, ...rest } = cartLine;
+            return note === '' ? { ...rest, lineId } : { ...rest, lineId, note };
+          };
           return (
             <LineSheet
               line={line}
               cartLine={cartLine}
-              canEdit={item?.kind === 'PIZZA' && buildPizza !== undefined}
-              onQuantity={(quantity) => {
+              onQuantity={(quantity, note) => {
                 setSheet(null);
                 void apply(
-                  [{ type: 'LineChanged', lineId, line: { ...cartLine, lineId, quantity } }],
+                  [{ type: 'LineChanged', lineId, line: { ...withNote(note), quantity } }],
                   `change ${line.name} to ${String(quantity)}`,
                 );
               }}
-              onEdit={() => {
+              onNote={(note) => {
                 setSheet(null);
-                if (item === undefined || buildPizza === undefined) return;
-                setBuilding(true);
-                void buildPizza(item, cartLine)
-                  .then((edited) => {
-                    if (edited !== undefined) {
-                      void apply(
-                        [{ type: 'LineChanged', lineId, line: { ...edited, lineId } }],
-                        `change ${line.name}`,
-                      );
-                    }
-                  })
-                  .finally(() => {
-                    setBuilding(false);
-                  });
+                void apply(
+                  [{ type: 'LineChanged', lineId, line: withNote(note) }],
+                  `change the note on ${line.name}`,
+                );
               }}
               onRemove={() => {
                 setSheet(null);
-                void apply(
-                  [
-                    {
-                      type: 'LineVoided',
-                      lineId,
-                      reason: sent ? 'removed after sending' : 'removed before sending',
-                    },
-                  ],
-                  `remove ${line.name}`,
-                );
+                removeLine(lineId, line.name);
               }}
               onClose={() => {
                 setSheet(null);
