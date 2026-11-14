@@ -139,11 +139,11 @@ describe.skipIf(!base)('the register drawer (M6-T11)', () => {
     await db.destroy();
   });
 
-  it('cashiers hold "No sale" after the migration; cooks and drivers do not', async () => {
+  it('only managers and the owner hold "No sale" (2026111402); cashiers, cooks and drivers do not', async () => {
     const roles = await db.selectFrom('roles').select(['id', 'permissions']).execute();
     const may = (id: string) => roles.some((r) => r.id === id && r.permissions.includes('NO_SALE'));
     expect(['CASHIER', 'MANAGER', 'OWNER', 'COOK', 'DRIVER'].map(may)).toEqual([
-      true,
+      false,
       true,
       true,
       false,

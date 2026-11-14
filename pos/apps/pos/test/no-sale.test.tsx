@@ -75,7 +75,7 @@ describe('the No sale button (M6-T11)', () => {
     expect(second?.headers['idempotency-key']).not.toBe(first?.headers['idempotency-key']);
   });
 
-  it('staff who may not open it get a cashier or manager PIN, for this opening only', async () => {
+  it('a cashier gets the manager PIN sheet, for this opening only', async () => {
     let approved = false;
     hub
       .on('POST', NO_SALE, (call) => {
@@ -95,11 +95,9 @@ describe('the No sale button (M6-T11)', () => {
       .install();
     mount();
     fireEvent.click(button());
-    expect(await screen.findByText('Approval needed')).toBeTruthy();
-    expect(
-      screen.getByText(/A cashier's or manager's PIN is needed to open the register/),
-    ).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Cashier or manager PIN' })).toBeTruthy();
+    expect(await screen.findByText('Manager approval needed')).toBeTruthy();
+    expect(screen.getByText(/A manager's PIN is needed to open the register/)).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Manager PIN' })).toBeTruthy();
     for (const digit of ['2', '2', '2', '2'])
       fireEvent.click(screen.getByRole('button', { name: digit }));
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));

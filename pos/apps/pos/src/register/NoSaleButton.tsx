@@ -11,9 +11,10 @@ export interface NoSaleButtonProps {
 }
 
 /**
- * "No sale" (M6-T11, Q-55): one tap opens the register without a payment, as on SP-1. The
+ * "No sale" (M6-T11): opens the register without a payment. It needs a manager (owner,
+ * 2026-11-14, Q-73): a manager's own press opens it; anyone else gets the manager PIN sheet. The
  * hub logs who pressed it and asks the printer's drawer port to open, within seconds or not
- * at all. Staff who may not open it get the cashier/manager PIN sheet for this one opening.
+ * at all. One approval is good for one opening.
  */
 export function NoSaleButton({ disabled = false, onUnavailable }: NoSaleButtonProps) {
   const toast = useToast();

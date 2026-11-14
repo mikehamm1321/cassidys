@@ -132,8 +132,9 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
     as "money given back"; and **No sale**. The payment is recorded whether or not the drawer
     can open, and a repeated press (same key) never opens it twice.
   - **No sale:** `POST /v1/register/no-sale` `{ note?, overrideId? }`, one key per press.
-    Needs NO_SALE (cashiers, managers, the owner: the shop presses it all day, Q-55) or a
-    cashier's or manager's PIN for one opening from that terminal and session (cooks, drivers). Writes the
+    Needs NO_SALE (managers and the owner; "no sales need manager", owner, 2026-11-14, Q-73)
+    or a manager's PIN for one opening from that terminal and session (cashiers, cooks,
+    drivers). Writes the
     request and an audit row `NO_SALE` (who, and who approved). Refused with
     `REGISTER_NO_DRAWER`, nothing logged, when the terminal has no drawer or its printer is
     turned off.

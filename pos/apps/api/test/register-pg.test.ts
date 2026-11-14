@@ -123,7 +123,7 @@ describe.skipIf(!base)('the register: drawer set-up and "No sale" (M6-T11)', () 
       headers: staff.cashier.headers,
     });
     expect(RegisterStateSchema.parse(state.json())).toEqual({ drawer: null });
-    const res = await noSale(staff.cashier.headers);
+    const res = await noSale(staff.manager.headers);
     expect(res.statusCode).toBe(409);
     expect(code(res)).toBe('REGISTER_NO_DRAWER');
     expect(await opens()).toEqual([]);
@@ -161,20 +161,20 @@ describe.skipIf(!base)('the register: drawer set-up and "No sale" (M6-T11)', () 
     });
   });
 
-  it('a cashier presses "No sale": one opening, logged with who pressed it; a repeat is the same one', async () => {
+  it('a manager presses "No sale": one opening, logged with who pressed it; a repeat is the same one', async () => {
     const key = systemIdGen.next();
-    const res = await noSale(staff.cashier.headers, {}, key);
+    const res = await noSale(staff.manager.headers, {}, key);
     expect(res.statusCode).toBe(201);
     const opened = NoSaleResultSchema.parse(res.json());
     expect(opened.printerName).toBe('Receipt');
-    const again = await noSale(staff.cashier.headers, {}, key);
+    const again = await noSale(staff.manager.headers, {}, key);
     expect(again.statusCode).toBe(201);
     expect(NoSaleResultSchema.parse(again.json())).toEqual(opened);
     expect(await opens()).toEqual([
       {
         id: opened.drawerOpenId,
         reason: 'NO_SALE',
-        employee_id: staff.cashier.employeeId,
+        employee_id: staff.manager.employeeId,
         device_id: staff.deviceId,
         approved_by_employee_id: null,
         note: null,
@@ -187,16 +187,16 @@ describe.skipIf(!base)('the register: drawer set-up and "No sale" (M6-T11)', () 
       .where('action', '=', 'NO_SALE')
       .execute();
     expect(audit).toEqual([
-      { actor_employee_id: staff.cashier.employeeId, target_id: opened.drawerOpenId },
+      { actor_employee_id: staff.manager.employeeId, target_id: opened.drawerOpenId },
     ]);
     // A request that is not a "No sale" is refused before anything is written.
-    expect((await noSale(staff.cashier.headers, { amountCents: 500 })).statusCode).toBe(400);
-    expect((await noSale(staff.cashier.headers, { note: '' })).statusCode).toBe(400);
+    expect((await noSale(staff.manager.headers, { amountCents: 500 })).statusCode).toBe(400);
+    expect((await noSale(staff.manager.headers, { note: '' })).statusCode).toBe(400);
     expect(await opens()).toHaveLength(1);
   });
 
-  it('a cook can use a cashier PIN for one opening; the approval is spent with it', async () => {
-    const asked = await noSale(cook);
+  it('a cashier needs a manager PIN for each opening; the approval is spent with it', async () => {
+    const asked = await noSale(staff.cashier.headers);
     expect(asked.statusCode).toBe(403);
     const refusal = asked.json<{
       error: {
@@ -206,7 +206,7 @@ describe.skipIf(!base)('the register: drawer set-up and "No sale" (M6-T11)', () 
     }>().error;
     expect(refusal).toMatchObject({
       code: 'PERMISSION_DENIED',
-      message: "A cashier's or manager's PIN is needed to open the register",
+      message: "A manager's PIN is needed to open the register",
       details: { permission: 'NO_SALE', overridable: true },
     });
     expect(await opens()).toHaveLength(1);
@@ -224,7 +224,7 @@ describe.skipIf(!base)('the register: drawer set-up and "No sale" (M6-T11)', () 
       app.inject({
         method: 'POST',
         url: '/v1/auth/override',
-        headers: cook,
+        headers: staff.cashier.headers,
         payload: { pin, permission, reason: 'No sale', ...(challenge ? { challenge } : {}) },
       });
     // An approval for something else, or one bound to nothing, opens nothing.
@@ -233,25 +233,31 @@ describe.skipIf(!base)('the register: drawer set-up and "No sale" (M6-T11)', () 
     }>().overrideId;
     const unbound = (await approve('NO_SALE')).json<{ overrideId: string }>().overrideId;
     for (const overrideId of [refund, unbound]) {
-      const misuse = await noSale(cook, { overrideId });
+      const misuse = await noSale(staff.cashier.headers, { overrideId });
       expect(misuse.statusCode).toBe(403);
       expect(code(misuse)).toBe('REGISTER_APPROVAL_SPENT');
     }
-    const approved = await approve('NO_SALE', refusal.details.challenge, PINS.cashier);
+    // A cook is asked the same way.
+    expect((await noSale(cook)).statusCode).toBe(403);
+    // A cashier's own PIN, or another cashier's, approves nothing (owner, 2026-11-14).
+    const self = await approve('NO_SALE', refusal.details.challenge, PINS.cashier);
+    expect(self.statusCode).toBe(403);
+    expect(await opens()).toHaveLength(1);
+    const approved = await approve('NO_SALE', refusal.details.challenge);
     expect(approved.statusCode).toBe(201);
     const overrideId = approved.json<{ overrideId: string }>().overrideId;
-    const res = await noSale(cook, { overrideId, note: 'till check' });
+    const res = await noSale(staff.cashier.headers, { overrideId, note: 'till check' });
     expect(res.statusCode).toBe(201);
     const opened = NoSaleResultSchema.parse(res.json());
     const row = (await opens()).find((o) => o.id === opened.drawerOpenId);
     expect(row).toMatchObject({
       reason: 'NO_SALE',
-      approved_by_employee_id: staff.cashier.employeeId,
+      employee_id: staff.cashier.employeeId,
+      approved_by_employee_id: staff.manager.employeeId,
       note: 'till check',
     });
-    expect(row?.employee_id).not.toBe(staff.manager.employeeId);
     // The same approval does not open it a second time.
-    const second = await noSale(cook, { overrideId });
+    const second = await noSale(staff.cashier.headers, { overrideId });
     expect(second.statusCode).toBe(403);
     expect(code(second)).toBe('REGISTER_APPROVAL_SPENT');
     expect(await opens()).toHaveLength(2);
@@ -262,7 +268,7 @@ describe.skipIf(!base)('the register: drawer set-up and "No sale" (M6-T11)', () 
       .spyOn(RegisterStore.prototype, 'noSale')
       .mockRejectedValueOnce(new Error('commit reply lost'));
     try {
-      const response = await noSale(staff.cashier.headers);
+      const response = await noSale(staff.manager.headers);
       expect(response.statusCode).toBe(503);
       expect(response.json<{ error: { message: string } }>().error.message).toBe(
         'The hub could not confirm whether the register request was logged. Check the drawer.',
@@ -275,7 +281,7 @@ describe.skipIf(!base)('the register: drawer set-up and "No sale" (M6-T11)', () 
   it('a manager takes the drawer off the terminal; "No sale" then opens nothing', async () => {
     const cleared = await setDrawer(staff.manager.headers, null);
     expect(RegisterStateSchema.parse(cleared.json())).toEqual({ drawer: null });
-    expect(code(await noSale(staff.cashier.headers))).toBe('REGISTER_NO_DRAWER');
+    expect(code(await noSale(staff.manager.headers))).toBe('REGISTER_NO_DRAWER');
     expect(await opens()).toHaveLength(2);
   });
 });

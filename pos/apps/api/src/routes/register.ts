@@ -70,7 +70,7 @@ export const registerRoutes: FastifyPluginCallback = (app, _options, done) => {
   });
 
   /**
-   * NO_SALE held by the session (cashiers, managers, the owner), or a cashier/manager approval for
+   * NO_SALE held by the session (managers, the owner), or a manager approval for
    * one opening from this terminal: only from the session that asked, spent with the opening.
    */
   app.post(
@@ -102,7 +102,7 @@ export const registerRoutes: FastifyPluginCallback = (app, _options, done) => {
           throw new ApiError(
             403,
             'PERMISSION_DENIED',
-            "A cashier's or manager's PIN is needed to open the register",
+            "A manager's PIN is needed to open the register",
             {
               details: { permission: 'NO_SALE', overridable: true, challenge },
             },

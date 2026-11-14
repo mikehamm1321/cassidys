@@ -16,6 +16,7 @@ export interface OverrideSheetProps {
 
 const PERMISSION_LABEL: Partial<Record<Permission, string>> = {
   ORDER_VOID_SENT: 'remove an item the kitchen already has',
+  ORDER_EDIT_SENT: 'change an order the kitchen already has',
   ORDER_CANCEL: 'cancel an order that was sent',
   DISCOUNT_OVER_LIMIT: 'apply this discount',
   REFUND: 'refund',
@@ -58,18 +59,12 @@ export function OverrideSheet({
   };
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title={permission === 'NO_SALE' ? 'Approval needed' : 'Manager approval needed'}
-      side="right"
-    >
+    <Sheet open onClose={onClose} title="Manager approval needed" side="right">
       <p className="pos-override-what">
-        {permission === 'NO_SALE' ? "A cashier's or manager's PIN" : "A manager's PIN"} is needed to{' '}
-        {label}: <strong>{what}</strong>.
+        A manager's PIN is needed to {label}: <strong>{what}</strong>.
       </p>
       <PinPad
-        label={permission === 'NO_SALE' ? 'Cashier or manager PIN' : 'Manager PIN'}
+        label="Manager PIN"
         submitLabel="Approve"
         autoFocus
         error={error}

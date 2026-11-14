@@ -15,8 +15,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleId, readonly Permission[]>> =
     'CUSTOMER_EDIT',
     'CARD_COLLECT',
     'PAYMENT_RECORD',
-    // The shop presses "No sale" all day to open the register (Q-55): logged, no PIN.
-    'NO_SALE',
+    // No NO_SALE: "no sales need manager" (owner, 2026-11-14, Q-73; it was Q-55's default).
   ],
   COOK: ['MENU_VIEW', 'KITCHEN_BUMP'],
   DRIVER: ['MENU_VIEW', 'DELIVERY_DISPATCH', 'CASH_COLLECT'],

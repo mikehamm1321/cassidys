@@ -1,0 +1,38 @@
+[
+  {
+    "label": "L1 a cashier changes a line of a sent order without a manager",
+    "dir": "apps/api",
+    "file": "src/orders/service.ts",
+    "from": "request.events.some((e) => e.type === 'LineAdded' || e.type === 'LineChanged');",
+    "to": "request.events.some((e) => e.type === 'LineAdded');",
+    "test": "test/orders-lifecycle-pg.test.ts",
+    "pattern": "add or change a line once the kitchen has it"
+  },
+  {
+    "label": "L2 an edit and a void together slip through on one approval",
+    "dir": "apps/api",
+    "file": "src/orders/service.ts",
+    "from": "lacks('ORDER_EDIT_SENT', editsSentLine) &&",
+    "to": "false &&",
+    "test": "test/orders-lifecycle-pg.test.ts",
+    "pattern": "add or change a line once the kitchen has it"
+  },
+  {
+    "label": "L3 cashiers keep No sale after the migration",
+    "dir": "packages/database",
+    "file": "migrations/2026111402_manager_rules.ts",
+    "from": "UPDATE roles SET permissions = permissions - 'NO_SALE' WHERE id = 'CASHIER';\n    UPDATE roles SET permissions = permissions || '[\"ORDER_EDIT_SENT\"]'",
+    "to": "UPDATE roles SET permissions = permissions || '[\"ORDER_EDIT_SENT\"]'",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "only managers and the owner hold"
+  },
+  {
+    "label": "L4 the cashier default still holds No sale",
+    "dir": "packages/domain",
+    "file": "src/staff/roles.ts",
+    "from": "    'PAYMENT_RECORD',\n",
+    "to": "    'PAYMENT_RECORD',\n    'NO_SALE',\n",
+    "test": "test/staff-roles.test.ts",
+    "pattern": "keeps money-sensitive actions"
+  }
+]

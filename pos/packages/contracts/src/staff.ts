@@ -50,6 +50,8 @@ export const PermissionSchema = z.enum([
   'PAYMENT_RECORD',
   /** Freeze one reviewed business day (M6-T12). */
   'DAY_CLOSE',
+  /** Add or change a line once the kitchen has the order (owner, 2026-11-14, Q-73). */
+  'ORDER_EDIT_SENT',
 ]);
 export type Permission = z.infer<typeof PermissionSchema>;
 export const ALL_PERMISSIONS: readonly Permission[] = PermissionSchema.options;

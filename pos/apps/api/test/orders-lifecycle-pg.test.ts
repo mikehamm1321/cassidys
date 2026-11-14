@@ -277,16 +277,24 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     expect(voided.json<OrderSnapshot>().cart.lines).toEqual([]);
     expect(QuoteOkSchema.parse(voided.json<OrderSnapshot>().quote).totalCents).toBe(0);
 
-    // The same approval cannot be spent twice.
+    // The same approval cannot be spent twice (a manager adds the line: ORDER_EDIT_SENT).
+    const readded = await post(
+      `/v1/orders/${fired.id}/revise`,
+      {
+        expectedRevision: voided.json<OrderSnapshot>().revision,
+        events: [
+          {
+            type: 'LineAdded',
+            line: { lineId: 'b', itemId: 'soda_can', variantId: 'regular', modifiers: [] },
+          },
+        ],
+      },
+      'manager',
+    );
+    expect(readded.statusCode, readded.body).toBe(200);
     const again = await post(`/v1/orders/${fired.id}/revise`, {
-      expectedRevision: voided.json<OrderSnapshot>().revision,
-      events: [
-        {
-          type: 'LineAdded',
-          line: { lineId: 'b', itemId: 'soda_can', variantId: 'regular', modifiers: [] },
-        },
-        { type: 'LineVoided', lineId: 'b', reason: 'again' },
-      ],
+      expectedRevision: readded.json<OrderSnapshot>().revision,
+      events: [{ type: 'LineVoided', lineId: 'b', reason: 'again' }],
       overrideId,
     });
     expect(again.statusCode).toBe(403);
@@ -296,6 +304,99 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
       .where('id', '=', overrideId)
       .executeTakeFirstOrThrow();
     expect(overrideRow.consumed_at).not.toBeNull();
+  });
+
+  it('needs a manager to add or change a line once the kitchen has it; not before, and not for a note on the order', async () => {
+    const added = {
+      type: 'LineAdded',
+      line: { lineId: 'late', itemId: 'soda_can', variantId: 'regular', modifiers: [] },
+    };
+    // Sent to the shop but not yet fired to the kitchen: a cashier still edits freely.
+    const accepted = await submit(await draft());
+    const early = await post(`/v1/orders/${accepted.id}/revise`, {
+      expectedRevision: accepted.revision,
+      events: [added],
+    });
+    expect(early.statusCode, early.body).toBe(200);
+
+    const fired = (await step(early.json<OrderSnapshot>(), 'FIRE')).json<OrderSnapshot>();
+    const change = {
+      type: 'LineChanged',
+      lineId: 'late',
+      line: {
+        lineId: 'late',
+        itemId: 'soda_can',
+        variantId: 'regular',
+        modifiers: [],
+        quantity: 2,
+      },
+    };
+    for (const event of [{ ...added, line: { ...added.line, lineId: 'later' } }, change]) {
+      const denied = await post(`/v1/orders/${fired.id}/revise`, {
+        expectedRevision: fired.revision,
+        events: [event],
+      });
+      expect(denied.statusCode, denied.body).toBe(403);
+      expect(denied.json<ErrorBody>().error.details).toMatchObject({
+        permission: 'ORDER_EDIT_SENT',
+        overridable: true,
+      });
+    }
+    // A void and an add together would need two approvals: refused up front.
+    const both = await post(`/v1/orders/${fired.id}/revise`, {
+      expectedRevision: fired.revision,
+      events: [change, { type: 'LineVoided', lineId: 'a', reason: 'swap' }],
+    });
+    expect(both.statusCode).toBe(422);
+    expect(both.json<ErrorBody>().error.code).toBe('APPROVAL_BATCH_INVALID');
+
+    // One approval is good for exactly the change it names.
+    const refusal = await post(`/v1/orders/${fired.id}/revise`, {
+      expectedRevision: fired.revision,
+      events: [change],
+    });
+    const challenge = refusal.json<ErrorBody>().error.details?.['challenge'];
+    // A cashier's PIN approves nothing.
+    const self = await post('/v1/auth/override', {
+      pin: PINS.cashier,
+      permission: 'ORDER_EDIT_SENT',
+      reason: 'customer wants two',
+      challenge,
+    });
+    expect(self.statusCode).toBe(403);
+    const approval = await post('/v1/auth/override', {
+      pin: PINS.manager,
+      permission: 'ORDER_EDIT_SENT',
+      reason: 'customer wants two',
+      challenge,
+    });
+    expect(approval.statusCode).toBe(201);
+    const { overrideId } = approval.json<ManagerOverrideResponse>();
+    const other = await post(`/v1/orders/${fired.id}/revise`, {
+      expectedRevision: fired.revision,
+      events: [{ ...added, line: { ...added.line, lineId: 'sneaked' } }],
+      overrideId,
+    });
+    expect(other.statusCode).toBe(403);
+    const changed = await post(`/v1/orders/${fired.id}/revise`, {
+      expectedRevision: fired.revision,
+      events: [change],
+      overrideId,
+    });
+    expect(changed.statusCode, changed.body).toBe(200);
+    const after = changed.json<OrderSnapshot>();
+    expect(after.cart.lines.find((l) => l.lineId === 'late')?.quantity).toBe(2);
+
+    // A manager's own session needs no approval.
+    const byManager = await post(
+      `/v1/orders/${fired.id}/revise`,
+      {
+        expectedRevision: after.revision,
+        events: [{ ...added, line: { ...added.line, lineId: 'm' } }],
+      },
+      'manager',
+    );
+    expect(byManager.statusCode, byManager.body).toBe(200);
   });
 
   it('spends a cancel approval only on the cancellation the manager approved (M6-T10d)', async () => {

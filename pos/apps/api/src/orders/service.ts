@@ -302,6 +302,11 @@ export class OrderService {
     const voidsSentLine =
       SENT_STATUSES.includes(current.fulfillmentStatus) &&
       request.events.some((e) => e.type === 'LineVoided');
+    // "Opening tickets after send to edit" needs a manager (owner, 2026-11-14, Q-73): adding
+    // or changing a line once the kitchen has the order. Voiding one has its own permission.
+    const editsSentLine =
+      SENT_STATUSES.includes(current.fulfillmentStatus) &&
+      request.events.some((e) => e.type === 'LineAdded' || e.type === 'LineChanged');
     // A manual discount over the staff limit (Q-07 default 10% or $5) needs a manager.
     const manual = request.events.flatMap((e) =>
       e.type === 'AdjustmentApplied' && e.adjustment.kind === 'MANUAL'
@@ -324,11 +329,23 @@ export class OrderService {
       );
     // The change a manager approves (M6-T10d): this order, at this revision, these events.
     const change = { orderId, expectedRevision: request.expectedRevision, events: request.events };
-    // At most one approval is needed (both is refused above); a permission the cashier
-    // holds needs none, and must never drop the approval the other one needs.
+    const lacks = (p: Permission, wanted: boolean) => wanted && !principal.permissions.includes(p);
+    if (
+      lacks('ORDER_EDIT_SENT', editsSentLine) &&
+      (lacks('ORDER_VOID_SENT', voidsSentLine) || lacks('DISCOUNT_OVER_LIMIT', bigDiscount))
+    )
+      throw ApiError.unprocessable(
+        'APPROVAL_BATCH_INVALID',
+        'Make these changes one at a time: each needs a manager',
+      );
+    // At most one approval is needed (two are refused above); a permission the cashier
+    // holds needs none, and must never drop the approval another one needs.
     const approval =
       (voidsSentLine
         ? this.need(principal, 'ORDER_VOID_SENT', request.overrideId, change)
+        : undefined) ??
+      (editsSentLine
+        ? this.need(principal, 'ORDER_EDIT_SENT', request.overrideId, change)
         : undefined) ??
       (bigDiscount
         ? this.need(principal, 'DISCOUNT_OVER_LIMIT', request.overrideId, change)

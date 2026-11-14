@@ -16,9 +16,9 @@ describe('role defaults (M3-T02)', () => {
       expect(hasPermission(ROLE_PERMISSIONS.CASHIER, p)).toBe(false);
       expect(hasPermission(ROLE_PERMISSIONS.MANAGER, p)).toBe(true);
     }
-    // "No sale" opens the register and is pressed all day at the counter (Q-55, M6-T11):
-    // cashiers may, with every press logged; cooks and drivers need a manager's PIN.
-    expect(rolesGranting('NO_SALE')).toEqual(['CASHIER', 'MANAGER', 'OWNER']);
+    // "No sales need manager" (owner, 2026-11-14, Q-73): every press by anyone else needs a
+    // manager's PIN, and is logged with both names.
+    expect(rolesGranting('NO_SALE')).toEqual(['MANAGER', 'OWNER']);
     expect(rolesGranting('STAFF_MANAGE')).toEqual(['OWNER']);
     expect(rolesGranting('REFUND')).toEqual(['MANAGER', 'OWNER']);
     expect(ROLE_PERMISSIONS.OWNER).toEqual(ALL_PERMISSIONS);
