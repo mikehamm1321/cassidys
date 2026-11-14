@@ -89,11 +89,17 @@ const takenIds = (delivery: Delivery) => [
   ...(delivery.noDeliveryAreas ?? []).map((area) => area.id),
 ];
 
-/** Fee and minimum a new delivery shape starts with: what the shop charges today. */
+/** Owner, 2026-11-14: "only for delivery $7 fee". What a new delivery shape charges. */
+export const DEFAULT_DELIVERY_FEE_CENTS = 700;
+
+/**
+ * Fee and minimum a new delivery shape starts with: the first zone's (what the shop charges
+ * today); with no zone yet, the $7.00 fee and no minimum.
+ */
 function startingMoney(delivery: Delivery): { feeCents: number; minimumSubtotalCents: number } {
   const from = delivery.zones.find((zone) => zone.active) ?? delivery.zones[0];
   return {
-    feeCents: from?.feeCents ?? 0,
+    feeCents: from?.feeCents ?? DEFAULT_DELIVERY_FEE_CENTS,
     minimumSubtotalCents: from?.minimumSubtotalCents ?? 0,
   };
 }

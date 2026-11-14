@@ -11,6 +11,7 @@ import {
 import { createDb, type Db } from '../src/db';
 import { resetAndMigrate } from '../src/migrate';
 import {
+  DELIVERY_FEE_CENTS,
   OVERWRITES,
   planMenuUpdate,
   publishRevision,
@@ -101,6 +102,14 @@ function before(locationId = 'loc_cassidys'): MenuDocument {
   return MenuDocumentSchema.parse(m);
 }
 
+/** The menu as it was before wave 20: no Sides category. */
+function withoutSides(m: MenuDocument): MenuDocument {
+  const d = structuredClone(m);
+  d.categories = d.categories.filter((c) => c.id !== 'sides');
+  d.items = d.items.filter((i) => i.categoryId !== 'sides');
+  return MenuDocumentSchema.parse(d);
+}
+
 /** The menu as it was before wave 18: the sandwich extras without the meat add-ons. */
 function withoutAddOns(m: MenuDocument): MenuDocument {
   const d = structuredClone(m);
@@ -137,10 +146,19 @@ const POSTER_ORDER = [
   'cream_cheese',
 ];
 const COMES_WITH = ['sw_lettuce', 'sw_tomato', 'sw_mayo', 'sw_mustard'];
+/** What the update says when it adds the Sides (wave 20). */
+const SIDE_CHANGES = [
+  'Added category Sides (sides)',
+  'Added side item Ranch (sd_ranch), $0.75',
+  'Added side item Chips (sd_chips), $1.00',
+  'Added side item Jalapeños (sd_jalapenos), $0.75',
+  'Added side item BBQ Sauce (sd_bbq_sauce), $0.75',
+  'Added side item Anchovies (sd_anchovies), $0.75',
+];
 
 /** The menu as it was after wave 18: poster order, and no "comes with" on the sandwiches. */
 function wave18(m: MenuDocument): MenuDocument {
-  const d = structuredClone(m);
+  const d = structuredClone(withoutSides(m));
   d.modifiers = d.modifiers.filter((x) => !COMES_WITH.includes(x.id));
   d.modifierGroups = d.modifierGroups.filter((g) => g.id !== 'sandwich_comes_with');
   for (const item of d.items)
@@ -203,6 +221,7 @@ describe('planMenuUpdate (pure)', () => {
     expect(sortGroups(plan.document)).toEqual(sortGroups(target));
     expect(sortMods(plan.document)).toEqual(sortMods(target));
     expect(plan.document.items).toEqual(target.items);
+    expect(plan.document.categories).toEqual(target.categories);
     expect(plan.changes).toEqual(
       expect.arrayContaining([
         'Removed topping Beef',
@@ -219,7 +238,11 @@ describe('planMenuUpdate (pure)', () => {
   it('keeps every back-office edit and changes no price', () => {
     const old = ownerEdits(before());
     const { document: next } = planMenuUpdate(old, cassidysMenu());
-    expect(next.delivery).toEqual(old.delivery);
+    // The zone's fee is now $7.00 (wave 20); its shape, minimum and tax setting are the owner's.
+    expect(next.delivery).toEqual({
+      ...old.delivery,
+      zones: old.delivery.zones.map((z) => ({ ...z, feeCents: 700 })),
+    });
     expect(next.coupons).toEqual(old.coupons);
     expect(next.hours).toEqual(old.hours);
     expect(next.policies).toEqual(old.policies);
@@ -230,7 +253,7 @@ describe('planMenuUpdate (pure)', () => {
     expect(next.modifiers.find((m) => m.id === 'mushroom')?.aliases).toEqual(['shrooms']);
     expect(next.modifierGroups.find((g) => g.id === 'toppings')?.modifierIds.at(-1)).toBe('feta');
     // Every price that is still on the menu is the price it had.
-    for (const item of next.items)
+    for (const item of next.items.filter((i) => i.categoryId !== 'sides'))
       expect(item.variants).toEqual(old.items.find((i) => i.id === item.id)?.variants);
     for (const m of next.modifiers) {
       const was = old.modifiers.find((x) => x.id === m.id);
@@ -428,6 +451,7 @@ describe('planMenuUpdate (pure)', () => {
       'Ham Sandwich asks Cheese, Side, Dressing, Extras, Comes with (was Cheese, Side, Dressing, Extras)',
       'Turkey Sandwich asks Cheese, Side, Dressing, Extras, Comes with (was Cheese, Side, Dressing, Extras)',
       'Combo Sandwich asks Cheese, Side, Dressing, Extras, Comes with (was Cheese, Side, Dressing, Extras)',
+      ...SIDE_CHANGES,
     ]);
     // The Pizza Sandwich does not get it.
     expect(
@@ -469,6 +493,107 @@ describe('planMenuUpdate (pure)', () => {
   it('wave 19: the overwrites list names the topping order and the comes-with group’s place', () => {
     expect(OVERWRITES.join(' ')).toMatch(/order of the pizza toppings/);
     expect(OVERWRITES.join(' ')).toMatch(/comes with 5/);
+  });
+
+  // Wave 20 (owner, 2026-11-14): the Sides, and a $7.00 delivery fee.
+  it('wave 20: adds the Sides category and its five items once, last', () => {
+    const old = withoutSides(cassidysMenu());
+    const plan = planMenuUpdate(old, cassidysMenu());
+    expect(plan.changes).toEqual(SIDE_CHANGES);
+    expect(plan.notes).toEqual([]);
+    expect(plan.document).toEqual(cassidysMenu());
+    const sides = plan.document.items.filter((i) => i.categoryId === 'sides');
+    expect(sides.map((i) => i.variants[0]?.priceCents)).toEqual([75, 100, 75, 75, 75]);
+    const again = planMenuUpdate(plan.document, cassidysMenu());
+    expect(again.changes).toEqual([]);
+    expect(again.document).toEqual(plan.document);
+  });
+
+  it('wave 20: a Sides item or category the owner already has by id stays as it is', () => {
+    const old = withoutSides(cassidysMenu());
+    // The owner made his own Sides category and priced his Ranch at 50 cents.
+    old.categories.push({
+      id: 'sides',
+      name: 'Extras',
+      sortOrder: 2,
+      active: true,
+      kitchenStation: 'fryer',
+    });
+    const ranch = structuredClone(cassidysMenu().items.find((i) => i.id === 'sd_ranch')!);
+    old.items.push({
+      ...ranch,
+      name: 'House ranch',
+      variants: ranch.variants.map((v) => ({ ...v, priceCents: 50 })),
+    });
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
+    expect(plan.document.categories.find((c) => c.id === 'sides')).toMatchObject({
+      name: 'Extras',
+      sortOrder: 2,
+      kitchenStation: 'fryer',
+    });
+    expect(plan.document.items.find((i) => i.id === 'sd_ranch')).toMatchObject({
+      name: 'House ranch',
+      variants: [{ priceCents: 50 }],
+    });
+    expect(plan.changes).toEqual(SIDE_CHANGES.slice(2));
+  });
+
+  it('wave 20: sets a $3.00 placeholder fee to $7.00, keeps other fees, leaves the rest alone', () => {
+    const old = withoutSides(cassidysMenu());
+    const zone = (id: string, feeCents: number, active = true) => ({
+      id,
+      name: id === 'town' ? 'Town' : 'Far',
+      feeCents,
+      minimumSubtotalCents: id === 'town' ? 1500 : 2500,
+      shape: {
+        kind: 'RADIUS_MILES' as const,
+        miles: 2,
+        center: { latitude: 36.91, longitude: -121.76 },
+      },
+      active,
+    });
+    old.delivery = {
+      zones: [zone('town', 300), zone('far', 700), zone('mid', 500, false)],
+      feeTaxable: false,
+    };
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
+    // Only the $3.00 placeholder becomes $7.00; the owner's $5.00 stays $5.00.
+    expect(plan.document.delivery).toEqual({
+      feeTaxable: false,
+      zones: [
+        { ...old.delivery.zones[0], feeCents: 700 },
+        old.delivery.zones[1],
+        old.delivery.zones[2],
+      ],
+    });
+    expect(plan.changes.filter((c) => c.startsWith('Delivery'))).toEqual([
+      'Delivery zone Town (town): fee $3.00 → $7.00',
+    ]);
+    expect(plan.notes).toEqual([
+      'Delivery zone Far (mid): kept its fee $5.00 (not the $3.00 placeholder); minimum order stays $25.00.',
+      'Delivery zone Town (town): minimum order stays $15.00.',
+      'The delivery fee stays not taxed.',
+    ]);
+    const again = planMenuUpdate(plan.document, cassidysMenu());
+    expect(again.changes).toEqual([]);
+    expect(again.document).toEqual(plan.document);
+  });
+
+  it('wave 20: no zones means no delivery change, and a taxed fee is reported as taxed', () => {
+    const none = planMenuUpdate(withoutSides(cassidysMenu()), cassidysMenu());
+    expect(none.document.delivery).toEqual({ zones: [], feeTaxable: false });
+    expect(none.changes.some((c) => c.startsWith('Delivery'))).toBe(false);
+
+    const taxed = ownerEdits(withoutSides(cassidysMenu()));
+    taxed.delivery.feeTaxable = true;
+    const plan = planMenuUpdate(taxed, cassidysMenu());
+    expect(plan.document.delivery.feeTaxable).toBe(true);
+    expect(plan.notes).toContain('The delivery fee stays taxed.');
+  });
+
+  it('wave 20: a fee other than the placeholder is not an overwrite', () => {
+    expect(OVERWRITES.join(' ')).not.toMatch(/delivery/i);
+    expect(DELIVERY_FEE_CENTS).toBe(700);
   });
 });
 
@@ -531,7 +656,12 @@ describe.skipIf(baseUrl === undefined)('runMenuUpdate against the hub tables', (
       publishedVersion: v1.version + 1,
     });
     const live = await store.getLatestPublished(locationId);
-    expect(live?.document.delivery).toEqual(old.delivery);
+    expect(live?.document.delivery).toEqual({
+      ...old.delivery,
+      zones: old.delivery.zones.map((z) => ({ ...z, feeCents: 700 })),
+    });
+    expect(live?.document.categories.some((c) => c.id === 'sides')).toBe(true);
+    expect(live?.document.items.filter((i) => i.categoryId === 'sides')).toHaveLength(5);
     expect(live?.document.coupons).toEqual(old.coupons);
     expect(live?.document.hours).toEqual(old.hours);
     expect(live?.document.modifiers.some((m) => m.id === 'beef')).toBe(false);

@@ -1191,7 +1191,8 @@ const GROUPS: readonly Rule[] = [
   [/beer/, () => <BeerMug />],
   [/wine/, () => <WineGlass />],
   [/beverage|drink|soda/, () => <FountainCup />],
-  [/side/, () => <Fries />],
+  // Chips, not fries: the shop does not sell fries (owner, 2026-11-14).
+  [/side/, () => <Chips />],
   [/dessert|sweet/, () => <Cookie />],
 ];
 
@@ -1240,7 +1241,8 @@ export function drawingFor(name: string, hint: PictureHint): ReactNode {
       art = optionFor(n, amount) ?? toppingFor(n, amount) ?? itemFor(n) ?? <SmallBowl />;
       break;
     case 'item':
-      art = itemFor(n) ?? <Cloche />;
+      // The Sides (jalapeños, anchovies, BBQ sauce) are drawn like the choice of the same name.
+      art = itemFor(n) ?? optionFor(n, amount) ?? toppingFor(n, amount) ?? <Cloche />;
       break;
     case 'group':
       art = firstMatch(n, GROUPS) ?? <Plate />;

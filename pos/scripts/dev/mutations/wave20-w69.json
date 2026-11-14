@@ -1,0 +1,29 @@
+[
+  {
+    "label": "S1 chips sold at 75 cents instead of a dollar",
+    "dir": "packages/testing",
+    "file": "src/menu/cassidys-menu.ts",
+    "from": "single('sd_chips', 'sides', 'Chips', 100,",
+    "to": "single('sd_chips', 'sides', 'Chips', 75,",
+    "test": "test/menu/sides.test.ts",
+    "pattern": "five one-size items"
+  },
+  {
+    "label": "S2 the menu update resets a fee the owner set himself",
+    "dir": "packages/database",
+    "file": "src/menu/menu-update.ts",
+    "from": "const feeChanged = doc.delivery.zones.filter((z) => z.feeCents === PLACEHOLDER_FEE_CENTS);",
+    "to": "const feeChanged = doc.delivery.zones.filter((z) => z.feeCents !== DELIVERY_FEE_CENTS);",
+    "test": "test/menu-update.test.ts",
+    "pattern": "placeholder fee"
+  },
+  {
+    "label": "S3 a new delivery shape starts with no fee",
+    "dir": "apps/admin",
+    "file": "src/model/deliveryArea.ts",
+    "from": "feeCents: from?.feeCents ?? DEFAULT_DELIVERY_FEE_CENTS,",
+    "to": "feeCents: from?.feeCents ?? 0,",
+    "test": "test/delivery-default-fee.test.ts",
+    "pattern": "no zone yet"
+  }
+]

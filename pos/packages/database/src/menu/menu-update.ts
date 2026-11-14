@@ -39,6 +39,12 @@ import {
  * defaults the kitchen does not print) with any of its choices that is missing. A choice
  * already on the menu by id, or the group itself, is the owner's and stays as it is; the
  * meat sandwiches then ask the group (the item rule above).
+ *
+ * Wave 20 (owner, 2026-11-14): the Sides category (Ranch, Chips, Jalapeños, BBQ Sauce,
+ * Anchovies) is added, never overwritten: a category or item already there by id is the
+ * owner's. A delivery zone whose fee is still the $3.00 placeholder is set to $7.00
+ * (`DELIVERY_FEE_CENTS`); any other fee is the owner's, kept and named in the notes. Minimums,
+ * shapes and whether the fee is taxed are left as they are.
  */
 
 export const OVERWRITES: readonly string[] = [
@@ -100,6 +106,12 @@ export const SANDWICH_ADD_ON_IDS = [
   'sw_add_pepperoni',
 ] as const;
 const EXTRAS_GROUP_ID = 'sandwich_extras';
+/** Wave 20 (owner, 2026-11-14): the Sides category; its items come from `target`. */
+const SIDES_CATEGORY_ID = 'sides';
+/** Wave 20 (owner, 2026-11-14): "only for delivery $7 fee". */
+export const DELIVERY_FEE_CENTS = 700;
+/** The fee the dev hub's zone was given before the owner named one. */
+const PLACEHOLDER_FEE_CENTS = 300;
 const SANDWICH_ITEM_IDS = [
   'sandwich_pastrami',
   'sandwich_salami',
@@ -345,8 +357,50 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
       changes.push(`${extras.name} (${EXTRAS_GROUP_ID}): added ${appended.join(', ')} at the end`);
   }
 
+  // 7. Wave 20: the Sides category and its items, appended. A category or item already on the
+  // menu by id is the owner's and is left exactly as it is.
+  const wantedSides = target.items.filter((i) => i.categoryId === SIDES_CATEGORY_ID);
+  const missingSides = wantedSides.filter((i) => itemOf(doc, i.id) === undefined);
+  const sidesCategory = target.categories.find((c) => c.id === SIDES_CATEGORY_ID);
+  if (
+    missingSides.length > 0 &&
+    sidesCategory !== undefined &&
+    !doc.categories.some((c) => c.id === SIDES_CATEGORY_ID)
+  ) {
+    doc.categories.push(structuredClone(sidesCategory));
+    changes.push(`Added category ${sidesCategory.name} (${sidesCategory.id})`);
+  }
+  for (const item of missingSides) {
+    doc.items.push(structuredClone(item));
+    const cents = item.variants[0]?.priceCents ?? 0;
+    changes.push(`Added side item ${item.name} (${item.id}), ${dollars(cents)}`);
+  }
+
+  // 8. Wave 20: the delivery fee is $7.00 in every zone. Minimums, shapes, which zones are on
+  // and whether the fee is taxed are the owner's and stay; the notes list what stayed.
+  // Only the old 300 placeholder is replaced; any other fee is the owner's and is kept.
+  const feeChanged = doc.delivery.zones.filter((z) => z.feeCents === PLACEHOLDER_FEE_CENTS);
+  for (const zone of doc.delivery.zones)
+    if (zone.feeCents !== PLACEHOLDER_FEE_CENTS && zone.feeCents !== DELIVERY_FEE_CENTS)
+      notes.push(
+        `Delivery zone ${zone.name} (${zone.id}): kept its fee ${dollars(zone.feeCents)} (not the $3.00 placeholder); minimum order stays ${dollars(zone.minimumSubtotalCents)}.`,
+      );
+  for (const zone of feeChanged) {
+    changes.push(
+      `Delivery zone ${zone.name} (${zone.id}): fee ${dollars(zone.feeCents)} → ${dollars(DELIVERY_FEE_CENTS)}`,
+    );
+    notes.push(
+      `Delivery zone ${zone.name} (${zone.id}): minimum order stays ${dollars(zone.minimumSubtotalCents)}.`,
+    );
+    zone.feeCents = DELIVERY_FEE_CENTS;
+  }
+  if (feeChanged.length > 0)
+    notes.push(`The delivery fee stays ${doc.delivery.feeTaxable ? 'taxed' : 'not taxed'}.`);
+
   return { document: validateMenuDocument(doc), changes, notes };
 }
+
+const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
 export interface MenuUpdateResult extends MenuUpdatePlan {
   /** Where the merge started: the draft, or the latest published menu when there is none. */
@@ -408,7 +462,7 @@ export async function runMenuUpdate(
     const version = await publishRevision(deps, locationId, saved.revision, {
       notes:
         options.notes ??
-        'Poster toppings in the owner’s order, the sandwich sequence, the sandwich meat add-ons and what a sandwich comes with (menu update, waves 17 to 19)',
+        'Poster toppings in the owner’s order, the sandwich sequence, the sandwich meat add-ons, what a sandwich comes with, the Sides and the $7.00 delivery fee (menu update, waves 17 to 20)',
     });
     return {
       ...result,

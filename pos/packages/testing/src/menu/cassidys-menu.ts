@@ -4,9 +4,10 @@ import { MenuDocumentSchema, type MenuDocument, type MenuDocumentInput } from '@
  * Cassidy's Pizza menu as the owner supplied it on 2026-11-07
  * (docs/discovery/CASSIDYS_MENU_AND_PRICING.md). Every price here comes from
  * that document; nothing is invented. Items whose price is still TO CONFIRM
- * (heart-shaped, slices, fries, fried mushrooms, sides, extra ranch, beer and
- * wine, merchandise, salad bar) are simply absent until the owner answers
- * Q-26…Q-30. The Pizza Sandwich takes up to three toppings (owner, 2026-11-09).
+ * (heart-shaped, beer and wine, merchandise, salad bar) are simply absent until
+ * the owner answers Q-26…Q-30. On 2026-11-14 the owner priced the Sides (ranch,
+ * chips, jalapeños, BBQ sauce, anchovies) and said the shop does not sell slices,
+ * fried mushrooms, fries, bottled water, coffee or milk: those are not on the menu. The Pizza Sandwich takes up to three toppings (owner, 2026-11-09).
  *
  * `status` stays `placeholder` until the TO CONFIRM list is closed, because a
  * few option prices (extra cheese, the alternative sauces) follow the
@@ -263,6 +264,9 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
       { id: 'salads', name: 'Salads', sortOrder: 4, kitchenStation: 'cold' },
       { id: 'sandwiches', name: 'Sandwiches', sortOrder: 5, kitchenStation: 'make_line' },
       { id: 'drinks', name: 'Beverages', sortOrder: 6 },
+      // Owner, 2026-11-14: ranch, chips, jalapeños, BBQ sauce and anchovies by themselves.
+      // Cold items, like the salads; last, where the menu update appends it on a running hub.
+      { id: 'sides', name: 'Sides', sortOrder: 7, kitchenStation: 'cold' },
     ],
 
     items: [
@@ -474,6 +478,14 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         description: 'Dine in',
         sortOrder: 3,
       }),
+
+      // Owner, 2026-11-14: five sides at a flat price, one size each. Last in the list, where
+      // the menu update appends them on a running hub, so both menus come out the same.
+      single('sd_ranch', 'sides', 'Ranch', 75, { sortOrder: 1 }),
+      single('sd_chips', 'sides', 'Chips', 100, { sortOrder: 2 }),
+      single('sd_jalapenos', 'sides', 'Jalapeños', 75, { sortOrder: 3 }),
+      single('sd_bbq_sauce', 'sides', 'BBQ Sauce', 75, { sortOrder: 4 }),
+      single('sd_anchovies', 'sides', 'Anchovies', 75, { sortOrder: 5 }),
     ],
 
     modifierGroups: [

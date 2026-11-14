@@ -75,6 +75,13 @@ export const ITEM_PHOTOS: Readonly<Record<string, string | null>> = {
   pizza_strawberry: null,
   pizza_pesto_chicken: null,
   soda_2l: null,
+  // Wave 20 (owner, 2026-11-14): the Sides reuse the ingredient photos already bundled and
+  // credited. Named here because "BBQ Sauce" would otherwise match the BBQ Chicken pizza.
+  sd_ranch: 'ranch',
+  sd_chips: 'chips',
+  sd_jalapenos: 'jalapeno',
+  sd_bbq_sauce: 'bbq-sauce',
+  sd_anchovies: 'anchovies',
 };
 
 /** Modifiers to their picture. "No …" and "Extra …" get the drawn slash or plus on top. */

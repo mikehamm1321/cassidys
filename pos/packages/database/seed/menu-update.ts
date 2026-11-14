@@ -23,6 +23,11 @@ import { OVERWRITES, runMenuUpdate } from '../src/menu/menu-update';
  * mustard, free defaults the kitchen does not print; a removal prints NO MAYO) and the meat
  * sandwiches asking it. A choice or group already on the menu by id is left as it is.
  *
+ * Wave 20 adds the Sides category (Ranch 75, Chips 100, Jalapeños 75, BBQ Sauce 75, Anchovies
+ * 75 cents; an item or category already there by id is left as it is) and sets a delivery
+ * zone's fee to $7.00 only while it is still the $3.00 placeholder; any other fee is kept and
+ * named in the notes (!). Minimum orders, shapes and "fee not taxed" stay.
+ *
  *   pnpm --filter @cassidys/database exec tsx --env-file-if-exists=../../.env seed/menu-update.ts
  *   ... seed/menu-update.ts --apply             save the merged draft
  *   ... seed/menu-update.ts --apply --publish   and publish exactly that revision

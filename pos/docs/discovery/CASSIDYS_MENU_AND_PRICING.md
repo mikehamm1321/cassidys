@@ -19,7 +19,7 @@ All prices are in USD, before tax.
 ## 2. Order types
 
 - **Dine in**, **Carryout**, **Delivery**.
-- Delivery fee, delivery area and delivery minimum: **TO CONFIRM** (the phone agent doesn't take delivery today).
+- Delivery fee: **7.00**, delivery only (owner, 2026-11-14). Delivery area and delivery minimum: **TO CONFIRM** (the phone agent doesn't take delivery today).
 
 ---
 
@@ -36,7 +36,7 @@ All prices are in USD, before tax.
 | Extra Large | |
 | Pan crust | Available for Personal, Small, Medium, Large, Extra Large. Priced as one add-on (see 3.3) |
 | Heart-shaped | A special shape (large only). Price **TO CONFIRM** |
-| Slice | Sold at the counter. Price **TO CONFIRM** |
+| Slice | **Not sold** (owner, 2026-11-14: "we don't do slices"). Not on the menu |
 
 ### 3.2 Base price: cheese pizza (build-your-own starts here)
 
@@ -167,8 +167,7 @@ Sandwich's nineteen follow the same order. No price changed.
 | Garlic Twists, Small | 4.99 | |
 | Garlic Twists, Large | 8.99 | |
 | Bread Sticks | 8.49 | |
-| Fried Mushrooms, Small / Large | **TO CONFIRM** | |
-| Fries, Small / Large | **TO CONFIRM** | |
+| Fried Mushrooms, Fries | **Not sold** | Owner, 2026-11-14: not on the menu |
 
 ## 5. Free ranch (owner rule)
 
@@ -187,7 +186,8 @@ Sandwich's nineteen follow the same order. No price changed.
   - 1 Large + 10 wings = 3.
   - 1 Large + two orders of 10 wings = 5.
 - Customers can decline it ("no ranch").
-- Extra ranch beyond the free amount is sold as a side. Price **TO CONFIRM**.
+- Extra ranch beyond the free amount is sold as a side: Ranch, 0.75 (section 10). The free
+  ranch is a count on the ticket; the Ranch side is a separate item the cashier adds.
 - Show the free-ranch count on the kitchen ticket.
 
 ## 6. Salads
@@ -243,10 +243,11 @@ off gives no credit (none was named).
 
 | Item | Price | Flavors |
 |---|---|---|
-| 16 oz bottled soda | 2.69 | Coke, Diet Coke, Sprite (bottled water: price **TO CONFIRM**) |
+| 16 oz bottled soda | 2.69 | Coke, Diet Coke, Sprite (no bottled water: not sold, owner 2026-11-14) |
 | 2 liter soda | 4.99 | Coke, Diet Coke, Sprite, Root Beer, Orange |
 | All-you-can-drink fountain soda | 2.69 | Dine in |
-| Large soda / large to-go cup, coffee, apple juice, milk | **TO CONFIRM** | |
+| Coffee, milk | **Not sold** | Owner, 2026-11-14 |
+| Large soda / large to-go cup, apple juice | **TO CONFIRM** | |
 
 ## 9. Beer and wine (age-restricted)
 
@@ -263,7 +264,17 @@ Prices are in the current register; the owner has them. **TO CONFIRM.**
 
 ## 10. Sides
 
-Ranch, Pizza Sauce, Jalapeños, Chips, BBQ Sauce, Anchovies: prices **TO CONFIRM**.
+Owner, 2026-11-14 (category "Sides", one size each, cold station):
+
+| Item | Price |
+|---|---|
+| Ranch | 0.75 |
+| Chips | 1.00 |
+| Jalapeños | 0.75 |
+| BBQ Sauce | 0.75 |
+| Anchovies | 0.75 |
+
+Pizza Sauce was on the old list and was not priced: not on the menu until the owner prices it.
 
 ## 11. Other things the current register sells
 
@@ -311,11 +322,10 @@ The AI phone agent will be rebuilt on top of the new POS. For that to work, the 
 
 ## 14. Open items (TO CONFIRM list)
 
-- Heart-shaped and slice prices.
+- Heart-shaped price. (Slices, fries, fried mushrooms, bottled water, coffee and milk: not sold, 2026-11-14.)
 - Pan specialty prices.
 - Which sauce and cheese options cost extra.
-- Fries, fried mushrooms, water, fountain/coffee/juice/milk prices.
-- Sides and extra-ranch prices.
+- Large soda and apple juice prices. Pizza Sauce as a side.
 - Beer and wine prices.
 - Sandwich add-on upcharges and the Pizza Sandwich build.
 - Single Serving and All-You-Can-Eat salad prices.
