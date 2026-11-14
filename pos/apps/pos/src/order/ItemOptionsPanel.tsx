@@ -48,7 +48,7 @@ export function ItemOptionsPanel({
           return (
             <Tile
               key={`${group.id}:${m.id}`}
-              icon={pictureFor(m.name, 'option')}
+              icon={pictureFor(m.name, 'option', m.id)}
               label={m.name}
               detail={cents > 0 ? `+${money(cents)}` : undefined}
               selected={chosen[group.id]?.includes(m.id) ?? false}

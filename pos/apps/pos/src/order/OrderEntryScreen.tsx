@@ -985,7 +985,11 @@ export function OrderEntryScreen({
                 {items.map((item) => (
                   <Tile
                     key={item.id}
-                    icon={pictureFor(item.name, item.kind === 'PIZZA' ? 'specialty' : 'item')}
+                    icon={pictureFor(
+                      item.name,
+                      item.kind === 'PIZZA' ? 'specialty' : 'item',
+                      item.id,
+                    )}
                     label={item.name}
                     detail={
                       item.kind === 'PIZZA'
@@ -1029,7 +1033,11 @@ export function OrderEntryScreen({
               {items.map((item) => (
                 <Tile
                   key={item.id}
-                  icon={pictureFor(item.name, item.kind === 'PIZZA' ? 'specialty' : 'item')}
+                  icon={pictureFor(
+                    item.name,
+                    item.kind === 'PIZZA' ? 'specialty' : 'item',
+                    item.id,
+                  )}
                   label={item.name}
                   detail={
                     item.kind === 'PIZZA'

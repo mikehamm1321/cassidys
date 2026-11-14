@@ -1,7 +1,10 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { cassidysMenu } from '@cassidys/testing';
 import { pictureFor, type PictureHint } from '../src/icons/FoodPictures';
+import { ITEM_PHOTOS, MODIFIER_PHOTOS, PHOTO_FILES, photoFor } from '../src/pictures';
 
 const draw = (name: string, hint: PictureHint) =>
   render(<>{pictureFor(name, hint)}</>).container.innerHTML;
@@ -104,5 +107,151 @@ describe('food pictures (UX-4)', () => {
         expect(markup).not.toContain('filter');
       }
     }
+  });
+});
+
+// Wave 17 (w58): real photos by menu id, the drawing as the fallback.
+const photoOf = (name: string, hint: PictureHint, id: string) =>
+  render(<>{pictureFor(name, hint, id)}</>).container;
+const itemHint = (kind: string): PictureHint => (kind === 'PIZZA' ? 'specialty' : 'item');
+const modifierHint = (countsAsTopping: boolean): PictureHint =>
+  countsAsTopping ? 'topping' : 'option';
+
+describe('food photos (wave 17)', () => {
+  it('decides a picture for every item and modifier id in the menu', () => {
+    for (const item of menu.items) {
+      expect(Object.hasOwn(ITEM_PHOTOS, item.id), `item ${item.id}`).toBe(true);
+      const el = photoOf(item.name, itemHint(item.kind), item.id);
+      expect(el.querySelector('img, svg'), `item ${item.id}`).not.toBeNull();
+    }
+    for (const m of menu.modifiers) {
+      expect(Object.hasOwn(MODIFIER_PHOTOS, m.id), `modifier ${m.id}`).toBe(true);
+      const el = photoOf(m.name, modifierHint(m.countsAsTopping), m.id);
+      expect(el.querySelector('img, svg'), `modifier ${m.id}`).not.toBeNull();
+    }
+  });
+
+  it('shows the photo, not the drawing, for every id that has one', () => {
+    const cases = [
+      ...menu.items.map((i) => ({
+        id: i.id,
+        name: i.name,
+        hint: itemHint(i.kind),
+        key: ITEM_PHOTOS[i.id],
+      })),
+      ...menu.modifiers.map((m) => ({
+        id: m.id,
+        name: m.name,
+        hint: modifierHint(m.countsAsTopping),
+        key: MODIFIER_PHOTOS[m.id],
+      })),
+    ];
+    let photos = 0;
+    for (const { id, name, hint, key } of cases) {
+      const el = photoOf(name, hint, id);
+      if (key === null || key === undefined) {
+        expect(el.querySelector('img'), id).toBeNull();
+        continue;
+      }
+      photos += 1;
+      const img = el.querySelector('img');
+      expect(img, id).not.toBeNull();
+      expect(el.querySelector('svg'), id).toBeNull();
+      expect(img?.getAttribute('src'), id).toBe(PHOTO_FILES[key]?.src);
+      expect(img?.getAttribute('alt')).toBe('');
+      expect(img?.getAttribute('width')).toBe('256');
+      expect(img?.getAttribute('height')).toBe('256');
+      expect(img?.getAttribute('loading')).toBe('eager');
+      expect(img?.getAttribute('draggable')).toBe('false');
+    }
+    expect(photos).toBeGreaterThan(70);
+    // The owner's asks: his own pizza photos, real garlic twists, the soda brands' logos.
+    expect(ITEM_PHOTOS['garlic_twists']).toBe('site-garlic-twists');
+    expect(ITEM_PHOTOS['pizza_combination']).toBe('site-combination');
+    expect(ITEM_PHOTOS['pizza_hawaiian']).toBe('owner-hawaiian');
+    for (const soda of ['coke', 'diet_coke', 'sprite'])
+      expect(PHOTO_FILES[MODIFIER_PHOTOS[soda] ?? '']?.kind, soda).toBe('logo');
+  });
+
+  it('points every map entry at a file that exists', () => {
+    for (const key of [...Object.values(ITEM_PHOTOS), ...Object.values(MODIFIER_PHOTOS)])
+      if (key !== null) expect(PHOTO_FILES[key], key).toBeDefined();
+  });
+
+  it('marks No and Extra on top of the photo', () => {
+    expect(
+      photoOf('No sauce', 'option', 'no_sauce').querySelector('.food-photo-none'),
+    ).not.toBeNull();
+    expect(
+      photoOf('Extra cheese', 'option', 'extra_cheese').querySelector('.food-photo-extra'),
+    ).not.toBeNull();
+    expect(
+      photoOf('Pepperoni', 'topping', 'pepperoni').querySelector(
+        '.food-photo-none, .food-photo-extra',
+      ),
+    ).toBeNull();
+  });
+
+  it('finds a photo by name for a renamed or new entry, and draws one for an unknown name', () => {
+    expect(photoFor('modifier', 'pepperoni_2', 'Pepperoni (thin)')?.key).toBe('pepperoni');
+    expect(photoFor('modifier', 'xtra_jal', 'Extra Jalapeños')?.key).toBe('jalapeno');
+    expect(photoFor('item', 'twists_family', 'Garlic Twists, family')?.key).toBe(
+      'site-garlic-twists',
+    );
+    expect(photoFor('item', 'mystery', UNKNOWN)).toBeUndefined();
+    for (const hint of hints) {
+      const el = photoOf(UNKNOWN, hint, 'not_a_menu_id');
+      expect(el.querySelector('img'), hint).toBeNull();
+      expect(el.querySelector('svg'), hint).not.toBeNull();
+    }
+    // Sizes and the category tabs keep their drawings even with an id.
+    expect(photoOf('Large', 'size', 'large').querySelector('svg')).not.toBeNull();
+    expect(photoOf('Pizza', 'group', 'pizza').querySelector('img')).toBeNull();
+  });
+
+  it('keeps the drawing for an id decided as drawn, even when its name has a keyword', () => {
+    // "Regular (sauced)" would match "sauce"; the map says the wing style stays drawn.
+    expect(photoOf('Regular (sauced)', 'option', 'wings_regular').querySelector('img')).toBeNull();
+  });
+
+  it('has a credits line for every picture file, and a file for every credits line', () => {
+    const folder = join(__dirname, '../src/pictures/');
+    const credits = readFileSync(
+      join(__dirname, '../../../docs/design/PICTURE_CREDITS.md'),
+      'utf8',
+    );
+    const pictures = readdirSync(folder).filter((f) => /\.(webp|svg)$/.test(f));
+    expect(pictures.length).toBe(Object.keys(PHOTO_FILES).length);
+    const rows = credits
+      .split(/\r?\n/)
+      .filter((line) => /^\| [\w-]+\.(webp|svg) \|/.test(line))
+      .map((line) => line.split('|').map((cell) => cell.trim()));
+    const credited = new Set(rows.map((cells) => cells[1]));
+    for (const file of pictures) expect(credited.has(file), file).toBe(true);
+    for (const file of credited)
+      expect(pictures.includes(file ?? ''), `${file} in credits`).toBe(true);
+    for (const cells of rows) {
+      // File, what it shows, source, author, licence: none empty.
+      expect(
+        cells.slice(1, 6).every((c) => c.length > 0),
+        cells[1],
+      ).toBe(true);
+      expect(cells[5], cells[1]).toMatch(/CC0|CC BY|Public domain|owner/);
+    }
+  });
+
+  it('keeps every photo small enough for the bundle', () => {
+    const folder = join(__dirname, '../src/pictures/');
+    let total = 0;
+    for (const file of readdirSync(folder).filter((f) => /\.(webp|svg)$/.test(f))) {
+      const bytes = readFileSync(folder + file);
+      total += bytes.length;
+      expect(bytes.length, file).toBeLessThanOrEqual(30 * 1024);
+      if (file.endsWith('.svg')) {
+        const text = bytes.toString('utf8');
+        expect(text, file).not.toMatch(/<script|<foreignObject|\bon\w+=|href="(?!#)/i);
+      }
+    }
+    expect(total).toBeLessThan(2 * 1024 * 1024);
   });
 });

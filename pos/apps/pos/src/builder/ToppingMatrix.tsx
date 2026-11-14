@@ -150,7 +150,7 @@ export function ToppingTile({
   return (
     <div className="pb-topping" data-modifier-id={modifier.id} {...longPress.handlers}>
       <Tile
-        icon={pictureFor(modifier.name, 'topping')}
+        icon={pictureFor(modifier.name, 'topping', modifier.id)}
         label={modifier.name}
         detail={detail}
         badge={shown.badge}

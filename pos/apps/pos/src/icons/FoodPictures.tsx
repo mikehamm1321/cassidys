@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { photoFor, type Photo } from '../pictures';
 
 /**
  * Authored illustrations for the picture buttons (docs/specifications/POS_LAYOUT.md, UX-4).
@@ -1189,7 +1190,7 @@ function toppingFor(n: string, amount: Amount): ReactNode | undefined {
 }
 
 /** A small colour illustration for a menu name; always returns a picture (a sensible fallback per hint). */
-export function pictureFor(name: string, hint: PictureHint): ReactNode {
+export function drawingFor(name: string, hint: PictureHint): ReactNode {
   const n = normalise(name);
   const amount = amountOf(n);
   let art: ReactNode | undefined;
@@ -1216,4 +1217,41 @@ export function pictureFor(name: string, hint: PictureHint): ReactNode {
       break;
   }
   return <Svg>{art}</Svg>;
+}
+
+/**
+ * A real photo (or a drink's wordmark) in a fixed square. The tile already says the name, so
+ * the image is decoration (empty alt). No and Extra keep the drawn meaning as a mark on top.
+ */
+function PhotoPicture({ photo, amount }: { photo: Photo; amount: Amount }) {
+  const mark =
+    amount === 'none' ? ' food-photo-none' : amount === 'extra' ? ' food-photo-extra' : '';
+  return (
+    <span className={`food-photo food-photo-${photo.kind}${mark}`} data-photo={photo.key}>
+      <img
+        src={photo.src}
+        width={256}
+        height={256}
+        alt=""
+        loading="eager"
+        decoding="async"
+        draggable={false}
+      />
+    </span>
+  );
+}
+
+/**
+ * The picture for a menu button. With the entry's menu id, a bundled photo when there is one
+ * (src/pictures: by id, then by a keyword in the name); otherwise, and always for sizes and
+ * the category tabs, the drawing. Never returns nothing.
+ */
+export function pictureFor(name: string, hint: PictureHint, id?: string): ReactNode {
+  if (id !== undefined && hint !== 'size' && hint !== 'group') {
+    const target = hint === 'specialty' || hint === 'item' ? 'item' : 'modifier';
+    const photo = photoFor(target, id, name);
+    if (photo !== undefined)
+      return <PhotoPicture photo={photo} amount={amountOf(normalise(name))} />;
+  }
+  return drawingFor(name, hint);
 }

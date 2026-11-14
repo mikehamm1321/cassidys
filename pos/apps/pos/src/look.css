@@ -103,6 +103,117 @@
   transform-origin: center;
 }
 
+/* Real photos (wave 17): the photo is the tile's hero, a rounded square as large as the band
+   allows (--food-photo, set per band below). A drink's wordmark sits whole on white. "No"
+   gets the red ring and bar, "Extra" the green plus, as on the drawings. */
+.pos-app .food-photo {
+  --food-photo: 44px;
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--food-photo);
+  height: var(--food-photo);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(69, 50, 47, 0.18);
+}
+.pos-app .food-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.pos-app .food-photo-logo img {
+  box-sizing: border-box;
+  padding: 3px;
+  object-fit: contain;
+}
+.pos-app .food-photo-none::after {
+  content: '';
+  position: absolute;
+  inset: 8%;
+  border: 3px solid #d0312d;
+  border-radius: 50%;
+  background: linear-gradient(
+    45deg,
+    transparent calc(50% - 2px),
+    #d0312d calc(50% - 2px),
+    #d0312d calc(50% + 2px),
+    transparent calc(50% + 2px)
+  );
+}
+.pos-app .food-photo-extra::after {
+  content: '+';
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2f8f4a;
+  box-shadow: 0 0 0 2px #ffffff;
+  color: #ffffff;
+  font: 700 16px/18px var(--ui-font-sans, sans-serif);
+  text-align: center;
+}
+/* A chosen (maroon) or "Included" tile: the photo stays in full colour, framed in white so
+   it reads against the maroon. */
+.pos-app .ui-tile.ui-tile-selected .ui-tile-icon:has(.food-photo) {
+  background: transparent;
+  box-shadow: none;
+}
+.pos-app .ui-tile-selected .food-photo {
+  box-shadow: 0 0 0 2px #ffffff;
+}
+/* The builder's bands (specialties, ingredients, an item's choices): a 68 px tile holds the
+   photo, the price beside it and the name under it. The name takes the lines it needs and
+   the photo takes the rest of the height (46 px over a one-line name, 32 px over two), so
+   no tile grows and no grid moves to another page. */
+.pos-app .pb-band .ui-tile-pictured:has(.food-photo) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.pos-app .pb-band .ui-tile-pictured .ui-tile-icon:has(.food-photo) {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  min-height: 0;
+}
+.pos-app .pb-band .ui-tile-pictured .food-photo {
+  --food-photo: 46px;
+  height: 100%;
+  max-height: var(--food-photo);
+  width: auto;
+  aspect-ratio: 1;
+}
+/* A wordmark is wide: give it a wider box so the brand reads. */
+.pos-app .pb-band .ui-tile-pictured .food-photo-logo {
+  aspect-ratio: 3 / 2;
+}
+/* The items row (a picture beside the name and price): the photo is as tall as the tile. */
+.pos-app .pos-items-band .ui-tile-pictured:has(.food-photo) {
+  grid-template-rows: auto auto;
+}
+.pos-app .pos-items-band .ui-tile-pictured .food-photo {
+  --food-photo: 50px;
+  height: var(--food-photo);
+  width: var(--food-photo);
+}
+/* At 1024 wide an items tile is about 150 px: a smaller photo leaves the name its two lines. */
+@media (max-width: 1150px) {
+  .pos-app .pos-items-band .ui-tile-pictured .food-photo {
+    --food-photo: 38px;
+  }
+}
+/* Sold out (86) and other disabled tiles: the photo dims, as the drawings do. */
+.pos-app .ui-tile:disabled .food-photo,
+.pos-app .ui-tile-disabled .food-photo {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
 /* ---- The bands: each on its own colour, as SP-1's purple bands, with white tiles on
    top. Cream for sizes, rose for specialties, sage for ingredients. ---- */
 .pos-app .pb-sp1 .pb-band-wrap {

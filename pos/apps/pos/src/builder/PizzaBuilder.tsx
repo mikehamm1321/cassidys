@@ -380,7 +380,7 @@ export function PizzaBuilder({
             .map((candidate) => (
               <Tile
                 key={candidate.id}
-                icon={pictureFor(candidate.name, 'specialty')}
+                icon={pictureFor(candidate.name, 'specialty', candidate.id)}
                 label={candidate.name}
                 detail={formatCents(variantFor(candidate, state.sizeKey)?.priceCents ?? 0)}
                 selected={scopeItem === candidate.id}
@@ -472,7 +472,7 @@ export function PizzaBuilder({
                 return (
                   <Tile
                     key={`option:${modifier.id}`}
-                    icon={pictureFor(modifier.name, 'option')}
+                    icon={pictureFor(modifier.name, 'option', modifier.id)}
                     label={modifier.name}
                     detail={included ? 'Included' : price === '' ? answer : price}
                     selected={included || chosen.includes(modifier.id)}
