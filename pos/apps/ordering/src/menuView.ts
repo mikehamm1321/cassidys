@@ -125,6 +125,28 @@ export const canHalve = (variant: Variant, group: Group, modifier: Modifier): bo
   variant.allowsSections && group.portionable && modifier.allowsPortions;
 
 /**
+ * An optional group whose every choice is a default: what the item comes with, which the
+ * customer can only take off. The same rule as the POS's `isComesWith`.
+ */
+export function isComesWith(group: Group): boolean {
+  return (
+    group.minSelect === 0 &&
+    group.defaultModifierIds.length > 0 &&
+    group.modifierIds.every((id) => group.defaultModifierIds.includes(id))
+  );
+}
+
+/** The words after a group's name on the item page ("choose one", "add any"...). */
+export function groupHint(group: Group): string {
+  // Included at no charge, so never worded like extras to buy.
+  if (isComesWith(group)) return 'included, uncheck to leave off';
+  if (group.minSelect > 0) return 'choose one';
+  if (group.maxSelect === 1) return 'optional';
+  if (group.maxSelect !== null) return `up to ${String(group.maxSelect)}`;
+  return 'add any';
+}
+
+/**
  * Tap a choice. One-of groups swap (and a required one cannot be emptied); other groups
  * add or take off, and refuse one more than the group allows.
  */
@@ -202,6 +224,14 @@ export function toCartLine(
   // only so they come back if the customer picks the salad again.
   for (const group of askedGroupsOf(menu, item, selection)) {
     const picks = selection.picks[group.id] ?? [];
+    // What the item comes with (wave 19: a sandwich's lettuce, tomato, mayo, mustard): only
+    // what the customer unchecked goes, as a REMOVE, so the kitchen prints NO MAYO (as the POS).
+    if (isComesWith(group)) {
+      for (const modifierId of group.defaultModifierIds)
+        if (!picks.some((p) => p.modifierId === modifierId))
+          modifiers.push({ modifierId, action: 'REMOVE', portion: 'WHOLE', quantity: 1 });
+      continue;
+    }
     const onlyDefaults =
       picks.length === group.defaultModifierIds.length &&
       picks.every((p) => p.portion === 'WHOLE' && group.defaultModifierIds.includes(p.modifierId));

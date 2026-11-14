@@ -162,7 +162,7 @@ describe('a sandwich asks one question at a time, in the menu’s order', () => 
     expect(within(b).getByRole('heading', { name: /^Cheese/ })).toBeTruthy();
     expect(tiles(b)).toEqual(['American cheese', 'Swiss cheese', 'No cheese']);
     expect(nextButton(panel).hasAttribute('disabled')).toBe(true);
-    expect(steps(panel)).toEqual(['Cheese', 'Side', 'Extras']);
+    expect(steps(panel)).toEqual(['Cheese', 'Side', 'Extras · Comes with']);
     expect(step(panel, /^Cheese/).getAttribute('aria-current')).toBe('step');
     // A later step cannot be jumped to past an unanswered question.
     expect(step(panel, /^Extras/).hasAttribute('disabled')).toBe(true);
@@ -180,7 +180,7 @@ describe('a sandwich asks one question at a time, in the menu’s order', () => 
       'Cheese: Swiss cheese',
       'Side: Side green salad',
       'Dressing',
-      'Extras',
+      'Extras · Comes with',
     ]);
     expect(nextButton(panel).hasAttribute('disabled')).toBe(true);
 
@@ -225,7 +225,7 @@ describe('a sandwich asks one question at a time, in the menu’s order', () => 
     // Straight to the extras: the dressing is not asked with chips.
     expect(band(panel, 'Choices')).toBeTruthy();
     expect(within(panel).queryByRole('region', { name: 'Forced choice: Dressing' })).toBeNull();
-    expect(steps(panel)).toEqual(['Cheese: American cheese', 'Side: Chips', 'Extras']);
+    expect(steps(panel)).toEqual(['Cheese: American cheese', 'Side: Chips', 'Extras · Comes with']);
     expect(nextButton(panel).hasAttribute('disabled')).toBe(false);
 
     // Back to the side: salad now, so the dressing is asked and must be answered.
@@ -277,7 +277,7 @@ describe('a sandwich asks one question at a time, in the menu’s order', () => 
       'Cheese: Swiss cheese',
       'Side: Side green salad',
       'Dressing: Ranch',
-      'Extras',
+      'Extras · Comes with',
     ]);
     fireEvent.click(step(panel, /^Side/));
     tap(band(panel, 'Forced choice: Side'), 'Side green salad');
@@ -381,6 +381,154 @@ describe('a sandwich asks one question at a time, in the menu’s order', () => 
   });
 });
 
+/**
+ * Wave 19 (owner, 2026-11-14): a meat sandwich "needs to list lettuce, tomato, mayo, mustard as
+ * automatically included". The last page shows them in their own band, included; a tap takes
+ * one off (a REMOVE on the line, which the kitchen prints NO MAYO) and another puts it back.
+ */
+describe('what a meat sandwich comes with', () => {
+  const remove = (modifierId: string) => ({
+    modifierId,
+    action: 'REMOVE' as const,
+    portion: 'WHOLE' as const,
+    quantity: 1,
+  });
+  const comesWith = (panel: HTMLElement) => band(panel, 'Comes with');
+  const pressed = (region: HTMLElement, name: string) =>
+    within(region).getByRole('button', { name }).getAttribute('aria-pressed');
+
+  it('shows the four as included on the last page; a tap takes one off; Next sends the REMOVE', async () => {
+    setUp([]);
+    renderEntry();
+    const panel = await openSandwich('Ham Sandwich');
+    // Not a forced step: nothing about it before the last page.
+    expect(within(panel).queryByRole('region', { name: 'Comes with' })).toBeNull();
+    tap(band(panel, 'Forced choice: Cheese'), 'American cheese');
+    tap(band(panel, 'Forced choice: Side'), 'Chips');
+    const b = comesWith(panel);
+    expect(within(b).getByRole('heading', { name: /^Comes with/ })).toBeTruthy();
+    expect(tiles(b)).toEqual([
+      'LettuceIncluded',
+      'TomatoIncluded',
+      'MayoIncluded',
+      'MustardIncluded',
+    ]);
+    for (const name of ['Lettuce', 'Tomato', 'Mayo', 'Mustard'])
+      expect(pressed(b, `${name}, included`)).toBe('true');
+    // They are not extras: the extras band does not offer them.
+    expect(tiles(band(panel, 'Choices'))).not.toContain('Mayo');
+    expect(steps(panel)).toEqual(['Cheese: American cheese', 'Side: Chips', 'Extras · Comes with']);
+    // Never blocks Next.
+    expect(nextButton(panel).hasAttribute('disabled')).toBe(false);
+
+    tap(b, 'Mayo, included');
+    expect(pressed(b, 'Mayo, removed')).toBe('false');
+    expect(within(b).getByRole('button', { name: 'Mayo, removed' }).textContent).toContain('NO');
+    expect(steps(panel)).toContain('Extras · No mayo');
+    tap(b, 'Mustard, included');
+    expect(steps(panel)).toContain('Extras · No mayo, no mustard');
+    // And back on.
+    tap(b, 'Mustard, removed');
+    expect(pressed(b, 'Mustard, included')).toBe('true');
+    expect(steps(panel)).toContain('Extras · No mayo');
+
+    fireEvent.click(nextButton(panel));
+    await waitFor(() => {
+      expect(revises()).toHaveLength(1);
+    });
+    expect(revises()[0]?.[0]).toMatchObject({
+      type: 'LineAdded',
+      line: {
+        itemId: 'sandwich_ham',
+        modifiers: [add('sw_american'), add('side_chips'), remove('sw_mayo')],
+      },
+    });
+  });
+
+  it('an edited line opens with its removal; putting it back sends the line without it', async () => {
+    const noMayo: CartLine = {
+      ...HAM,
+      modifiers: [add('sw_american'), add('side_chips'), remove('sw_mayo')],
+    };
+    setUp([noMayo]);
+    renderEntry();
+    fireEvent.click(ticket().getByRole('button', { name: /×.*Ham Sandwich/ }));
+    const panel = await screen.findByRole('region', { name: 'Ham Sandwich' });
+    const b = comesWith(panel);
+    expect(pressed(b, 'Mayo, removed')).toBe('false');
+    expect(pressed(b, 'Lettuce, included')).toBe('true');
+    expect(steps(panel)).toContain('Extras · No mayo');
+    // Unchanged and saved: the removal stays, once.
+    tap(b, 'Lettuce, included');
+    tap(b, 'Lettuce, removed');
+    tap(b, 'Mayo, removed');
+    fireEvent.click(nextButton(panel));
+    await waitFor(() => {
+      expect(revises()).toHaveLength(1);
+    });
+    expect(revises()[0]).toEqual([
+      {
+        type: 'LineChanged',
+        lineId: 'l-ham',
+        line: { ...HAM, modifiers: [add('sw_american'), add('side_chips')] },
+      },
+    ]);
+  });
+
+  it('an edited line keeps its removal when nothing in the band is touched', async () => {
+    const noMayo: CartLine = {
+      ...HAM,
+      modifiers: [add('sw_american'), add('side_chips'), remove('sw_mayo'), remove('sw_tomato')],
+    };
+    setUp([noMayo]);
+    renderEntry();
+    fireEvent.click(ticket().getByRole('button', { name: /×.*Ham Sandwich/ }));
+    const panel = await screen.findByRole('region', { name: 'Ham Sandwich' });
+    expect(steps(panel)).toContain('Extras · No tomato, no mayo');
+    tap(band(panel, 'Choices'), 'Onion');
+    fireEvent.click(nextButton(panel));
+    await waitFor(() => {
+      expect(revises()).toHaveLength(1);
+    });
+    expect(revises()[0]?.[0]).toMatchObject({
+      type: 'LineChanged',
+      line: {
+        modifiers: [
+          add('sw_american'),
+          add('side_chips'),
+          add('sw_onion'),
+          remove('sw_tomato'),
+          remove('sw_mayo'),
+        ],
+      },
+    });
+  });
+
+  it('the Pizza Sandwich has no Comes with band', async () => {
+    setUp([]);
+    renderEntry();
+    const panel = await openSandwich('Pizza Sandwich');
+    fireEvent.click(nextButton(panel));
+    tap(band(panel, 'Forced choice: Side'), 'Chips');
+    expect(band(panel, 'Choices')).toBeTruthy();
+    expect(within(panel).queryByRole('region', { name: 'Comes with' })).toBeNull();
+    expect(steps(panel)).toEqual(['Cheese', 'Side: Chips', 'Toppings']);
+  });
+
+  it('the panel’s cancel button says Cancel item and still answers Esc', async () => {
+    setUp([]);
+    renderEntry();
+    const panel = await openSandwich('Ham Sandwich');
+    const cancel = within(panel).getByRole('button', { name: /^Cancel item/ });
+    expect(cancel.textContent).toContain('Cancel item');
+    fireEvent.click(cancel);
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Ham Sandwich' })).toBeNull();
+    });
+    expect(hub.callsTo('POST', REVISE)).toHaveLength(0);
+  });
+});
+
 describe('tapping a non-pizza line on the ticket opens its tiles in the centre', () => {
   const line = (name: RegExp) => ticket().getByRole('button', { name });
 
@@ -398,7 +546,7 @@ describe('tapping a non-pizza line on the ticket opens its tiles in the centre',
       'Cheese: Swiss cheese',
       'Side: Side green salad',
       'Dressing: Ranch',
-      'Extras (1)',
+      'Extras (1) · Comes with',
     ]);
     const extras = band(panel, 'Choices');
     expect(within(extras).getByRole('button', { name: 'Onion' }).getAttribute('aria-pressed')).toBe(

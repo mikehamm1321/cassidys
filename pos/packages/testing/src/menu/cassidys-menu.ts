@@ -162,7 +162,15 @@ const SANDWICH_GROUPS = [
   'sandwich_side',
   'sandwich_salad_dressing',
   'sandwich_extras',
+  'sandwich_comes_with',
 ];
+
+/**
+ * Owner, 2026-11-14: a meat sandwich "needs to list lettuce, tomato, mayo, mustard as
+ * automatically included". Defaults of a group the kitchen does not print, so an untouched
+ * sandwich prints as before and a removal prints "NO MAYO" (the engine's REMOVE of a default).
+ */
+const SANDWICH_COMES_WITH_IDS = ['sw_lettuce', 'sw_tomato', 'sw_mayo', 'sw_mustard'] as const;
 
 /**
  * Owner, 2026-11-14: the sandwich meats as add-ons on the five meat sandwiches, and
@@ -186,43 +194,49 @@ function sandwich(id: string, name: string, comesWith: string, sortOrder: number
 
 export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInput {
   // Owner, 2026-11-13: the fresh toppings on the shop's poster ("Create your own", and the
-  // same list on cassidyspizza.com/full-menu), in the poster's order with the meats first.
-  // Beef, green onion, spinach and black beans came from the old SelbySoft list and are not
-  // served. Pesto is the poster's twentieth "topping": it stays a sauce, priced as a topping.
-  const posterMeats = [
-    topping('salami', 'Salami'),
-    topping('pepperoni', 'Pepperoni'),
-    topping('sausage', 'Sausage'),
-    topping('linguica', 'Linguica'),
-    topping('ham', 'Ham'),
-    topping('anchovies', 'Anchovies'),
-    topping('bacon', 'Bacon'),
-    topping('chorizo', 'Chorizo'),
+  // same list on cassidyspizza.com/full-menu). Beef, green onion, spinach and black beans came
+  // from the old SelbySoft list and are not served. Pesto is the poster's twentieth "topping":
+  // it stays a sauce, priced as a topping. Chicken and seasoning are not on the poster, but
+  // specialties include them, so a cashier must be able to take them off; the Strawberry
+  // pizza's two are Large only.
+  //
+  // In the owner's order (2026-11-14: "The mushroom and bell pepper should all be on the first
+  // page of ingredients and the anchovies, zucchini on the second"): the first eleven are his
+  // first page. `poster` marks the nineteen the Pizza Sandwich takes (owner, 2026-11-13).
+  const ordered: { modifier: ModifierInput; poster: boolean }[] = [
+    { modifier: topping('salami', 'Salami'), poster: true },
+    { modifier: topping('pepperoni', 'Pepperoni'), poster: true },
+    { modifier: topping('sausage', 'Sausage'), poster: true },
+    { modifier: topping('linguica', 'Linguica'), poster: true },
+    { modifier: topping('ham', 'Ham'), poster: true },
+    { modifier: topping('bacon', 'Bacon'), poster: true },
+    { modifier: topping('chorizo', 'Chorizo'), poster: true },
+    { modifier: topping('chicken', 'Chicken'), poster: false },
+    { modifier: topping('mushroom', 'Mushroom'), poster: true },
+    { modifier: topping('bell_pepper', 'Bell Pepper'), poster: true },
+    {
+      modifier: topping('garlic', 'Fresh Chopped Garlic', { printLabel: 'GARLIC' }),
+      poster: true,
+    },
+    { modifier: topping('anchovies', 'Anchovies'), poster: true },
+    { modifier: topping('zucchini', 'Zucchini'), poster: true },
+    { modifier: topping('artichoke_hearts', 'Artichoke Hearts'), poster: true },
+    { modifier: topping('jalapeno', 'Jalapeño'), poster: true },
+    { modifier: topping('black_olives', 'Black Olives'), poster: true },
+    { modifier: topping('pineapple', 'Pineapple'), poster: true },
+    { modifier: topping('tomatoes', 'Tomatoes'), poster: true },
+    {
+      modifier: topping('white_onion', 'White Onion', { printLabel: 'DICED ONION' }),
+      poster: true,
+    },
+    { modifier: topping('red_onion', 'Red Onion'), poster: true },
+    { modifier: topping('seasoning', 'Seasoning'), poster: false },
+    { modifier: largeOnlyTopping('strawberries', 'Strawberries'), poster: false },
+    { modifier: largeOnlyTopping('cream_cheese', 'Cream Cheese'), poster: false },
   ];
-  const posterOthers = [
-    topping('garlic', 'Fresh Chopped Garlic', { printLabel: 'GARLIC' }),
-    topping('zucchini', 'Zucchini'),
-    topping('artichoke_hearts', 'Artichoke Hearts'),
-    topping('bell_pepper', 'Bell Pepper'),
-    topping('jalapeno', 'Jalapeño'),
-    topping('mushroom', 'Mushroom'),
-    topping('black_olives', 'Black Olives'),
-    topping('pineapple', 'Pineapple'),
-    topping('tomatoes', 'Tomatoes'),
-    topping('white_onion', 'White Onion', { printLabel: 'DICED ONION' }),
-    topping('red_onion', 'Red Onion'),
-  ];
-  // Not on the poster, but specialties include them, so a cashier must be able to take them
-  // off: chicken (with the meats), seasoning, and the Strawberry pizza's two (Large only).
-  const chicken = topping('chicken', 'Chicken');
-  const specialtyOnly = [
-    topping('seasoning', 'Seasoning'),
-    largeOnlyTopping('strawberries', 'Strawberries'),
-    largeOnlyTopping('cream_cheese', 'Cream Cheese'),
-  ];
-  const toppings = [...posterMeats, chicken, ...posterOthers, ...specialtyOnly];
-  /** The Pizza Sandwich takes the poster's nineteen, no more (owner, 2026-11-13). */
-  const posterToppings = [...posterMeats, ...posterOthers];
+  const toppings = ordered.map((t) => t.modifier);
+  /** The Pizza Sandwich takes the poster's nineteen, no more, in the same order. */
+  const posterToppings = ordered.filter((t) => t.poster).map((t) => t.modifier);
 
   return {
     schemaVersion: 1,
@@ -594,6 +608,19 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         sortOrder: 4,
       },
       {
+        // Owner, 2026-11-14: what a meat sandwich comes with, after the extras. All four are
+        // defaults; a cashier only takes one off. The kitchen prints only what was taken off
+        // ("NO MAYO"), never the defaults themselves.
+        id: 'sandwich_comes_with',
+        name: 'Comes with',
+        minSelect: 0,
+        maxSelect: null,
+        defaultModifierIds: [...SANDWICH_COMES_WITH_IDS],
+        modifierIds: [...SANDWICH_COMES_WITH_IDS],
+        sortOrder: 5,
+        printDefault: false,
+      },
+      {
         // Owner, 2026-11-09: SP-1's forced modifier group on the Pesto Chicken.
         id: 'pesto_chicken_bacon',
         name: 'Bacon',
@@ -686,6 +713,12 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
       choice('sprite', 'Sprite'),
       choice('root_beer', 'Root Beer'),
       choice('orange', 'Orange'),
+      // Wave 19: what a meat sandwich comes with, free (part of the 9.89), never extra. Last,
+      // where the menu update appends them on a running hub, so both menus come out the same.
+      choice('sw_lettuce', 'Lettuce'),
+      choice('sw_tomato', 'Tomato'),
+      choice('sw_mayo', 'Mayo'),
+      choice('sw_mustard', 'Mustard'),
     ],
 
     combos: [],

@@ -251,6 +251,39 @@ describe('food photos (wave 17)', () => {
     expect(photoFor('modifier', 'sw_add_y', 'Smoked turkey')?.key).toBe('turkey');
   });
 
+  // Wave 19 (owner, 2026-11-14): "The American cheese needs to be a yellow American cheese and
+  // needs to list lettuce, tomato, mayo, mustard as automatically included in the sandwich."
+  it('shows a yellow American cheese, and a photo for each of what a sandwich comes with', () => {
+    expect(PHOTO_FILES['american-cheese']).toBeUndefined();
+    for (const id of ['sw_american', 'sw_extra_cheese', 'sw_no_cheese'])
+      expect(MODIFIER_PHOTOS[id], id).toBe('american-cheese-slice');
+    expect(photoFor('modifier', 'sw_new', 'American cheese (2 slices)')?.key).toBe(
+      'american-cheese-slice',
+    );
+    const expected: Record<string, string> = {
+      sw_lettuce: 'lettuce',
+      sw_tomato: 'tomatoes',
+      sw_mayo: 'mayonnaise',
+      sw_mustard: 'mustard',
+    };
+    const comesWith = menu.modifierGroups.find((g) => g.id === 'sandwich_comes_with');
+    expect(comesWith?.modifierIds).toEqual(Object.keys(expected));
+    for (const m of menu.modifiers.filter((x) => x.id in expected)) {
+      expect(MODIFIER_PHOTOS[m.id], m.id).toBe(expected[m.id]);
+      expect(PHOTO_FILES[expected[m.id] ?? '']?.kind, m.id).toBe('photo');
+      const el = photoOf(m.name, 'option', m.id);
+      expect(el.querySelector('img')?.getAttribute('src'), m.id).toBe(
+        PHOTO_FILES[expected[m.id] ?? '']?.src,
+      );
+      // Included, not an addition: no green plus, no "No" slash.
+      expect(el.querySelector('.food-photo-extra'), m.id).toBeNull();
+    }
+    // A renamed or new one still finds its photo by name.
+    expect(photoFor('modifier', 'x1', 'Shredded lettuce')?.key).toBe('lettuce');
+    expect(photoFor('modifier', 'x2', 'Light mayo')?.key).toBe('mayonnaise');
+    expect(photoFor('modifier', 'x3', 'Yellow mustard')?.key).toBe('mustard');
+  });
+
   it('draws pastrami and turkey as their own meats when there is no photo', () => {
     const fallback = draw(UNKNOWN, 'option');
     const pastrami = draw('Pastrami', 'option');

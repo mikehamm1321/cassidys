@@ -92,6 +92,26 @@ export function stepGridShape(count: number): StepGridShape {
   return { columns: 7, rows: 3, dense: true };
 }
 
+/**
+ * What the item comes with (wave 19: a meat sandwich's lettuce, tomato, mayo and mustard): an
+ * optional group whose every choice is a default. Its choices start on and are only ever taken
+ * off; the line carries a REMOVE for each one taken off (the kitchen prints "NO MAYO"), never
+ * an ADD. Decided from the menu's data, so an owner's own group of this shape works the same.
+ */
+export function isComesWith(
+  group: Pick<MenuModifierGroup, 'minSelect' | 'modifierIds' | 'defaultModifierIds'>,
+): boolean {
+  return (
+    group.minSelect === 0 &&
+    group.defaultModifierIds.length > 0 &&
+    group.modifierIds.every((id) => group.defaultModifierIds.includes(id))
+  );
+}
+
+/** The choices of a comes-with group that the cashier took off, in menu order. */
+export const takenOff = (group: MenuModifierGroup, chosen: Chosen): string[] =>
+  group.defaultModifierIds.filter((id) => !(chosen[group.id] ?? []).includes(id));
+
 /** A forced group still short of its minimum. */
 export const unanswered = (group: MenuModifierGroup, chosen: Chosen): boolean =>
   (chosen[group.id]?.length ?? 0) < group.minSelect;
@@ -114,6 +134,18 @@ function seedFrom(groups: readonly MenuModifierGroup[], initial: CartLine | unde
   if (initial === undefined) return { chosen, carried };
   const fromLine: Record<string, string[]> = {};
   for (const m of initial.modifiers) {
+    // What the item comes with: a removal takes that choice off; an add of one is already on.
+    const comesWith = groups.find((g) => isComesWith(g) && g.modifierIds.includes(m.modifierId));
+    if (
+      comesWith !== undefined &&
+      m.portion === 'WHOLE' &&
+      m.quantity === 1 &&
+      (m.action === 'REMOVE' || m.action === 'ADD')
+    ) {
+      if (m.action === 'REMOVE')
+        chosen[comesWith.id] = (chosen[comesWith.id] ?? []).filter((id) => id !== m.modifierId);
+      continue;
+    }
     const plain = m.action === 'ADD' && m.portion === 'WHOLE' && m.quantity === 1;
     const group = plain ? groups.find((g) => g.modifierIds.includes(m.modifierId)) : undefined;
     if (group === undefined) carried.push(m);
@@ -185,23 +217,31 @@ export function useItemOptions(view: MenuView, item: MenuItem, opened?: CartLine
    * these tiles do not show (combo slot, modifiers carried over).
    */
   const line = (quantity: number): CartLine => {
-    const modifiers = active.flatMap((g) =>
-      (chosen[g.id] ?? [])
-        // Defaults the hub applies on its own are not sent, so the ticket stays tidy.
-        .filter(
-          (id) =>
-            !(
-              g.defaultModifierIds.includes(id) &&
-              (chosen[g.id]?.length ?? 0) === g.defaultModifierIds.length &&
-              g.defaultModifierIds.every((d) => chosen[g.id]?.includes(d))
-            ),
-        )
-        .map((modifierId) => ({
-          modifierId,
-          action: 'ADD' as const,
-          portion: 'WHOLE' as const,
-          quantity: 1,
-        })),
+    const modifiers = active.flatMap((g): CartModifier[] =>
+      isComesWith(g)
+        ? // Only what was taken off goes on the line; the hub applies the rest on its own.
+          takenOff(g, chosen).map((modifierId) => ({
+            modifierId,
+            action: 'REMOVE' as const,
+            portion: 'WHOLE' as const,
+            quantity: 1,
+          }))
+        : (chosen[g.id] ?? [])
+            // Defaults the hub applies on its own are not sent, so the ticket stays tidy.
+            .filter(
+              (id) =>
+                !(
+                  g.defaultModifierIds.includes(id) &&
+                  (chosen[g.id]?.length ?? 0) === g.defaultModifierIds.length &&
+                  g.defaultModifierIds.every((d) => chosen[g.id]?.includes(d))
+                ),
+            )
+            .map((modifierId) => ({
+              modifierId,
+              action: 'ADD' as const,
+              portion: 'WHOLE' as const,
+              quantity: 1,
+            })),
     );
     const kept: Partial<CartLine> =
       initial === undefined ? { lineId: newLineId() } : withoutNote(initial);

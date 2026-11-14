@@ -17,6 +17,7 @@ import {
   canHalve,
   describeChoices,
   fromCents,
+  groupHint,
   includedOf,
   initialSelection,
   lineTitle,
@@ -603,15 +604,7 @@ function ItemSheet({
               <fieldset key={group.id}>
                 <legend>
                   {group.name}
-                  <small>
-                    {group.minSelect > 0
-                      ? ' · choose one'
-                      : one
-                        ? ' · optional'
-                        : group.maxSelect !== null
-                          ? ` · up to ${String(group.maxSelect)}`
-                          : ' · add any'}
-                  </small>
+                  <small> · {groupHint(group)}</small>
                 </legend>
                 <div className="shop-chips">
                   {options.map((m) => {

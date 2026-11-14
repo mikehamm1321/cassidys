@@ -56,6 +56,9 @@ const SAUCE = {
   thousand: { base: '#ef9a6e', shade: '#c9744c', light: '#f8c2a2', fleck: '#4c9a3d' },
   italian: { base: '#e0b23c', shade: '#b88a1f', light: '#f3d27a', fleck: '#c8372d' },
   blueCheese: { base: '#eef0e6', shade: '#c9cdbf', light: '#ffffff', fleck: '#5a78b0' },
+  // Wave 19: what a sandwich comes with, drawn when its photo is missing.
+  mayo: { base: '#f6f0dc', shade: '#ddd3b4', light: '#ffffff' },
+  mustard: { base: '#e8b923', shade: '#b98f12', light: '#f6d66a' },
 } as const satisfies Record<string, Sauce>;
 
 type Amount = 'none' | 'light' | 'normal' | 'extra';
@@ -1114,7 +1117,12 @@ function optionFor(n: string, amount: Amount): ReactNode | undefined {
       <Wedge palette={n.includes('swiss') ? SWISS : YELLOW} small={amount === 'light'} />,
       amount,
     );
-  if (n.includes('salad')) return <Salad />;
+  if (n.includes('mayo'))
+    return withAmount(<SauceCup sauce={SAUCE.mayo} amount="normal" />, amount);
+  if (n.includes('mustard'))
+    return withAmount(<SauceCup sauce={SAUCE.mustard} amount="normal" />, amount);
+  // Lettuce reads as the greens of a salad bowl.
+  if (n.includes('salad') || n.includes('lettuce')) return <Salad />;
   if (n.includes('chip')) return <Chips />;
   if (n.includes('fries')) return <Fries />;
   if (/coke|cola|pepsi|sprite|7.?up|root beer|orange|fanta|lemon|soda|water|dr\.? pepper/.test(n))

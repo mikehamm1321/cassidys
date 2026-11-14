@@ -1085,3 +1085,10 @@ effect; say which to change.
    in `docs/`, is all that is needed to replace them.
 7. **A new terminal has to be paired** before `localhost:4000/pos` opens on it; the dev hub now
    serves the built apps because `APPS_ROOT` was added to `.env`.
+8. **A split pizza's whole-pizza toppings** (owner, 2026-11-14) are listed under each half.
+   The hub charges such a topping once ($3.10 on a Large), so its price shows under the first
+   half only; showing $3.10 under both halves would read as $6.20. Say if you want it shown
+   another way (for example the price on a line of its own).
+9. **What a sandwich comes with** (lettuce, tomato, mayo, mustard) is on the five meat
+   sandwiches, not the Pizza Sandwich. Taking one off is free and prints `NO MAYO`. Say if a
+   sandwich comes with anything else, or if any sandwich differs.

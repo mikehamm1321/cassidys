@@ -32,11 +32,18 @@ import {
  * (`SANDWICH_ADD_ON_IDS`) join the menu and the end of the sandwich extras. One already on
  * the menu by id is the owner's and is left exactly as it is (price, name, and whether it is
  * in the extras: one taken out is not put back, the notes say so).
+ *
+ * Wave 19 (owner, 2026-11-14): the pizza toppings (and the Pizza Sandwich's) take the owner's
+ * order (mushroom and bell pepper on the first page). What a meat sandwich comes with is added,
+ * never overwritten: the `sandwich_comes_with` group (lettuce, tomato, mayo, mustard, all
+ * defaults the kitchen does not print) with any of its choices that is missing. A choice
+ * already on the menu by id, or the group itself, is the owner's and stays as it is; the
+ * meat sandwiches then ask the group (the item rule above).
  */
 
 export const OVERWRITES: readonly string[] = [
-  'the order of the pizza toppings (toppings the owner added stay, after the poster’s)',
-  'the sort order of the sandwich groups (cheese 1, side 2, salad dressing 3, extras or toppings 4)',
+  'the order of the pizza toppings, the owner’s of 2026-11-14 (toppings the owner added stay, after)',
+  'the sort order of the sandwich groups (cheese 1, side 2, salad dressing 3, extras or toppings 4, comes with 5)',
   'which groups each of the six sandwiches asks, and in what order (a group taken off one is put back; groups the owner added stay, after)',
   'the Pizza Sandwich toppings: the poster’s nineteen, then any the owner added',
 ];
@@ -71,12 +78,13 @@ const OLD_CODE_SANDWICH_TOPPINGS = new Set([
   'seasoning',
 ]);
 const OLD_DRESSING_GROUP_ID = 'dressing';
-const NEW_GROUP_IDS = ['sandwich_salad_dressing'] as const;
+const NEW_GROUP_IDS = ['sandwich_salad_dressing', 'sandwich_comes_with'] as const;
 const SORTED_GROUP_IDS = [
   'sandwich_cheese',
   'sandwich_side',
   'sandwich_salad_dressing',
   'sandwich_extras',
+  'sandwich_comes_with',
   'pizza_sandwich_cheese',
   'pizza_sandwich_toppings',
 ] as const;
@@ -167,23 +175,51 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
     doc.modifiers.push(structuredClone(m));
     changes.push(`Added choice ${m.name}`);
   };
+  const priced = (m: MenuModifier) =>
+    m.defaultPriceCents > 0 || Object.values(m.pricesBySize).some((c) => c > 0);
   for (const id of NEW_GROUP_IDS) {
     const wanted = groupOf(target, id);
     if (wanted === undefined || groupOf(doc, id) !== undefined) continue;
     for (const m of [...wanted.modifierIds, ...(wanted.requiresModifierIds ?? [])]) {
+      const own = doc.modifiers.find((x) => x.id === m);
+      // An owner's priced choice that becomes a default would be charged on every line.
+      if (own !== undefined && wanted.defaultModifierIds.includes(m) && priced(own))
+        notes.push(
+          `Kept ${own.name} (${own.id}) as it is on the menu, with its own price: it is one of what a sandwich comes with, so every meat sandwich now charges it unless taken off. Change it in the back office if that is not wanted.`,
+        );
       const source = target.modifiers.find((x) => x.id === m);
       if (source !== undefined) addModifier(source);
     }
-    doc.modifierGroups.push(structuredClone(wanted));
+    // Where the target has it: after the nearest group before it that this menu has too.
+    const at = target.modifierGroups.findIndex((g) => g.id === id);
+    const after = target.modifierGroups
+      .slice(0, at)
+      .reverse()
+      .map((g) => doc.modifierGroups.findIndex((x) => x.id === g.id))
+      .find((i) => i >= 0);
+    doc.modifierGroups.splice(after === undefined ? 0 : after + 1, 0, structuredClone(wanted));
+    // Every choice a default (what a sandwich comes with): say what that means for the shop.
+    const allIncluded =
+      wanted.defaultModifierIds.length > 0 && same(wanted.defaultModifierIds, wanted.modifierIds);
     changes.push(
       `Added group ${wanted.name} (${wanted.id}): ${wanted.modifierIds.map(name).join(', ')}` +
         (wanted.requiresModifierIds === undefined
           ? ''
-          : `; asked only with ${wanted.requiresModifierIds.map(name).join(' or ')}`),
+          : `; asked only with ${wanted.requiresModifierIds.map(name).join(' or ')}`) +
+        (allIncluded
+          ? `; all included${
+              wanted.modifierIds.some((m) => {
+                const x = doc.modifiers.find((y) => y.id === m);
+                return x !== undefined && priced(x);
+              })
+                ? ''
+                : ' at no charge'
+            }, a cashier can take one off${wanted.printDefault === false ? ' (the kitchen prints only what was taken off)' : ''}`
+          : ''),
     );
   }
 
-  // 3. The pizza toppings in the poster's order; the Pizza Sandwich's the target's list.
+  // 3. The pizza toppings in the owner's order; the Pizza Sandwich's the target's list.
   const toppings = groupOf(doc, 'toppings');
   const targetToppings = groupOf(target, 'toppings');
   if (toppings !== undefined && targetToppings !== undefined) {
@@ -194,7 +230,7 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
     ];
     if (!same(ordered, toppings.modifierIds)) {
       toppings.modifierIds = ordered;
-      changes.push(`Pizza toppings in the poster's order: ${ordered.map(name).join(', ')}`);
+      changes.push(`Pizza toppings in the owner’s order: ${ordered.map(name).join(', ')}`);
     }
   }
   const sandwichToppings = groupOf(doc, 'pizza_sandwich_toppings');
@@ -372,7 +408,7 @@ export async function runMenuUpdate(
     const version = await publishRevision(deps, locationId, saved.revision, {
       notes:
         options.notes ??
-        'Poster toppings, the sandwich sequence and the sandwich meat add-ons (menu update, waves 17 and 18)',
+        'Poster toppings in the owner’s order, the sandwich sequence, the sandwich meat add-ons and what a sandwich comes with (menu update, waves 17 to 19)',
     });
     return {
       ...result,

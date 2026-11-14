@@ -175,7 +175,14 @@ describe('AI phone menu schema (M7-T01)', () => {
       'sandwich_side',
       'sandwich_salad_dressing',
       'sandwich_extras',
+      // Wave 19: lettuce, tomato, mayo, mustard, all defaults the agent may take off.
+      'sandwich_comes_with',
     ]);
+    expect(
+      ham?.choices
+        .find((c) => c.id === 'sandwich_comes_with')
+        ?.options.every((o) => o.actions.includes('REMOVE') && !o.actions.includes('EXTRA')),
+    ).toBe(true);
     const dressing = ham?.choices.find((c) => c.id === 'sandwich_salad_dressing');
     expect(dressing).toMatchObject({
       minSelect: 1,

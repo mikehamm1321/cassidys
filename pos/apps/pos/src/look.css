@@ -773,3 +773,14 @@
 .pos-app .pos-sp1-options .pb-band-wrap.pb-band-grow.pos-forced {
   background: #f9d9d6;
 }
+
+/* What a sandwich comes with (wave 19): one row of included tiles under the extras. It keeps
+   its own height and never takes the extras' room; the tiles size their photos as the other
+   picture tiles do. */
+.pos-app .pos-comes-with {
+  flex: 0 0 auto;
+}
+.pos-app .pos-comes-with .pos-comes-with-grid {
+  flex: 0 0 auto;
+  height: clamp(72px, 16vh, 150px);
+}

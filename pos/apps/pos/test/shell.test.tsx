@@ -1257,7 +1257,8 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
       'Turkey',
       'Pepperoni',
     ]);
-    expect(steps()).toEqual(['Cheese: Swiss cheese', 'Side: Chips', 'Extras']);
+    // Wave 19: the last page also shows what the sandwich comes with.
+    expect(steps()).toEqual(['Cheese: Swiss cheese', 'Side: Chips', 'Extras · Comes with']);
     expect(next.hasAttribute('disabled')).toBe(false);
     // Another sandwich switches the options, as SP-1's specialty row does.
     fireEvent.click(screen.getByRole('button', { name: /Ham Sandwich/ }));

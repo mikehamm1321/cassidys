@@ -75,6 +75,13 @@ stays a sauce, priced as a topping. Poster prices checked against the menu: Chee
 7.19/11.59/16.79/21.89/26.69, each additional topping or pan .95/1.80/2.50/3.10/3.70, one
 topping 8.14/13.39/19.29/24.99/30.39: all match, nothing changed.
 
+**Update (owner, 2026-11-14):** "The mushroom and bell pepper should all be on the first page of
+ingredients and the anchovies, zucchini on the second." The order on the screen is now Salami,
+Pepperoni, Sausage, Linguica, Ham, Bacon, Chorizo, Chicken, Mushroom, Bell Pepper, Fresh Chopped
+Garlic (the first page), then Anchovies, Zucchini, Artichoke Hearts, Jalapeño, Black Olives,
+Pineapple, Tomatoes, White Onion, Red Onion, Seasoning, Strawberries, Cream Cheese. The Pizza
+Sandwich's nineteen follow the same order. No price changed.
+
 **Cheese and sauce options:**
 - Extra Cheese, Light Cheese, No Cheese
 - Pizza Sauce (standard), Light Sauce, Extra Sauce, No Sauce, Pesto Sauce, Creamy Sauce, BBQ Sauce
@@ -224,6 +231,13 @@ on. No price was named: they are free like the other sandwich extras until the o
 them in the back office (**TO CONFIRM**). The Pizza Sandwich is unchanged (it has its
 toppings). The 2 liter's Root Beer is Barq's and its Orange is Fanta (the order screen shows
 those brands' wordmarks).
+
+**Update (owner, 2026-11-14):** "needs to list lettuce, tomato, mayo, mustard as automatically
+included in the sandwich." The five meat sandwiches (not the Pizza Sandwich) come with Lettuce,
+Tomato, Mayo and Mustard, part of the 9.89: the order screen shows them as included on the
+sandwich's last page and a tap takes one off. Only what was taken off prints on the kitchen
+ticket (NO MAYO); an untouched sandwich prints as before. They cannot be added extra. Taking one
+off gives no credit (none was named).
 
 ## 8. Beverages
 

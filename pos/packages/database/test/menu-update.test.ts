@@ -26,7 +26,7 @@ import { MenuDraftConflictError, MenuStore } from '../src/menu/store';
 
 /** The Cassidy's menu as it was before wave 17 (the shape a running hub still has). */
 function before(locationId = 'loc_cassidys'): MenuDocument {
-  const m = structuredClone(cassidysMenu(locationId));
+  const m = structuredClone(wave18(cassidysMenu(locationId)));
   const topping = (id: string, name: string) => ({
     ...structuredClone(m.modifiers.find((x) => x.id === 'pepperoni')!),
     id,
@@ -107,6 +107,49 @@ function withoutAddOns(m: MenuDocument): MenuDocument {
   const addOns = new Set<string>(SANDWICH_ADD_ON_IDS);
   d.modifiers = d.modifiers.filter((x) => !addOns.has(x.id));
   for (const g of d.modifierGroups) g.modifierIds = g.modifierIds.filter((x) => !addOns.has(x));
+  return MenuDocumentSchema.parse(d);
+}
+
+/** Wave 17's poster order: the pizza toppings as a hub still has them before wave 19. */
+const POSTER_ORDER = [
+  'salami',
+  'pepperoni',
+  'sausage',
+  'linguica',
+  'ham',
+  'anchovies',
+  'bacon',
+  'chorizo',
+  'chicken',
+  'garlic',
+  'zucchini',
+  'artichoke_hearts',
+  'bell_pepper',
+  'jalapeno',
+  'mushroom',
+  'black_olives',
+  'pineapple',
+  'tomatoes',
+  'white_onion',
+  'red_onion',
+  'seasoning',
+  'strawberries',
+  'cream_cheese',
+];
+const COMES_WITH = ['sw_lettuce', 'sw_tomato', 'sw_mayo', 'sw_mustard'];
+
+/** The menu as it was after wave 18: poster order, and no "comes with" on the sandwiches. */
+function wave18(m: MenuDocument): MenuDocument {
+  const d = structuredClone(m);
+  d.modifiers = d.modifiers.filter((x) => !COMES_WITH.includes(x.id));
+  d.modifierGroups = d.modifierGroups.filter((g) => g.id !== 'sandwich_comes_with');
+  for (const item of d.items)
+    item.modifierGroupIds = item.modifierGroupIds.filter((g) => g !== 'sandwich_comes_with');
+  const g = (id: string) => d.modifierGroups.find((x) => x.id === id)!;
+  g('toppings').modifierIds = [...POSTER_ORDER];
+  g('pizza_sandwich_toppings').modifierIds = POSTER_ORDER.filter(
+    (id) => !['chicken', 'seasoning', 'strawberries', 'cream_cheese'].includes(id),
+  );
   return MenuDocumentSchema.parse(d);
 }
 
@@ -233,11 +276,13 @@ describe('planMenuUpdate (pure)', () => {
     expect(plan.changes).toContain(
       "Pizza Sandwich toppings: the poster's 19, then Feta (kept) (no longer offered: Chicken, Seasoning)",
     );
+    // The target's groups, in its order (wave 19 added what a sandwich comes with, last).
     expect(plan.document.items.find((i) => i.id === 'sandwich_ham')?.modifierGroupIds).toEqual([
       'sandwich_cheese',
       'sandwich_side',
       'sandwich_salad_dressing',
       'sandwich_extras',
+      'sandwich_comes_with',
     ]);
     expect(plan.changes).toContain('Ham & Swiss: put back Cheese, which had been taken off it');
     expect(OVERWRITES.join(' ')).toMatch(/order of the pizza toppings/);
@@ -362,6 +407,68 @@ describe('planMenuUpdate (pure)', () => {
     const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
     expect(plan.document.modifierGroups.some((g) => g.id === 'dressing')).toBe(true);
     expect(plan.notes).toEqual(['Kept the old Dressing group: Side Caesar still ask it.']);
+  });
+
+  // Wave 19 (owner, 2026-11-14).
+  it('wave 19: the owner’s topping order, and what a meat sandwich comes with, once', () => {
+    const old = wave18(cassidysMenu());
+    const plan = planMenuUpdate(old, cassidysMenu());
+    expect(plan.notes).toEqual([]);
+    expect(plan.document).toEqual(cassidysMenu());
+    expect(plan.changes).toEqual([
+      'Added choice Lettuce',
+      'Added choice Tomato',
+      'Added choice Mayo',
+      'Added choice Mustard',
+      'Added group Comes with (sandwich_comes_with): Lettuce, Tomato, Mayo, Mustard; all included at no charge, a cashier can take one off (the kitchen prints only what was taken off)',
+      'Pizza toppings in the owner’s order: Salami, Pepperoni, Sausage, Linguica, Ham, Bacon, Chorizo, Chicken, Mushroom, Bell Pepper, Fresh Chopped Garlic, Anchovies, Zucchini, Artichoke Hearts, Jalapeño, Black Olives, Pineapple, Tomatoes, White Onion, Red Onion, Seasoning, Strawberries, Cream Cheese',
+      "Pizza Sandwich toppings: the poster's 19",
+      'Pastrami Sandwich asks Cheese, Side, Dressing, Extras, Comes with (was Cheese, Side, Dressing, Extras)',
+      'Salami Sandwich asks Cheese, Side, Dressing, Extras, Comes with (was Cheese, Side, Dressing, Extras)',
+      'Ham Sandwich asks Cheese, Side, Dressing, Extras, Comes with (was Cheese, Side, Dressing, Extras)',
+      'Turkey Sandwich asks Cheese, Side, Dressing, Extras, Comes with (was Cheese, Side, Dressing, Extras)',
+      'Combo Sandwich asks Cheese, Side, Dressing, Extras, Comes with (was Cheese, Side, Dressing, Extras)',
+    ]);
+    // The Pizza Sandwich does not get it.
+    expect(
+      plan.document.items.find((i) => i.id === 'sandwich_pizza')?.modifierGroupIds,
+    ).not.toContain('sandwich_comes_with');
+    const again = planMenuUpdate(plan.document, cassidysMenu());
+    expect(again.changes).toEqual([]);
+    expect(again.document).toEqual(plan.document);
+  });
+
+  it('wave 19: keeps the owner’s own choice by the same id, and an owner-edited group', () => {
+    const old = structuredClone(wave18(cassidysMenu()));
+    // The owner had added "Mayo" himself, renamed and priced.
+    old.modifiers.push({
+      ...structuredClone(cassidysMenu().modifiers.find((m) => m.id === 'sw_mayo')!),
+      name: 'Garlic mayo',
+      defaultPriceCents: 50,
+    });
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
+    expect(plan.document.modifiers.find((m) => m.id === 'sw_mayo')).toMatchObject({
+      name: 'Garlic mayo',
+      defaultPriceCents: 50,
+    });
+    expect(plan.changes).not.toContain('Added choice Mayo');
+    expect(plan.notes).toEqual([
+      'Kept Garlic mayo (sw_mayo) as it is on the menu, with its own price: it is one of what a sandwich comes with, so every meat sandwich now charges it unless taken off. Change it in the back office if that is not wanted.',
+    ]);
+
+    // A Comes with group the owner already edited (took mustard out) is his: left alone.
+    const edited = structuredClone(cassidysMenu());
+    const group = edited.modifierGroups.find((g) => g.id === 'sandwich_comes_with')!;
+    group.modifierIds = group.modifierIds.filter((id) => id !== 'sw_mustard');
+    group.defaultModifierIds = group.defaultModifierIds.filter((id) => id !== 'sw_mustard');
+    const kept = planMenuUpdate(MenuDocumentSchema.parse(edited), cassidysMenu());
+    expect(kept.changes).toEqual([]);
+    expect(kept.document).toEqual(MenuDocumentSchema.parse(edited));
+  });
+
+  it('wave 19: the overwrites list names the topping order and the comes-with group’s place', () => {
+    expect(OVERWRITES.join(' ')).toMatch(/order of the pizza toppings/);
+    expect(OVERWRITES.join(' ')).toMatch(/comes with 5/);
   });
 });
 
@@ -577,6 +684,54 @@ describe.skipIf(baseUrl === undefined)('runMenuUpdate against the hub tables', (
         .find((g) => g.id === 'sandwich_extras')
         ?.modifierIds.filter((id) => id.startsWith('sw_add_')),
     ).toEqual([...SANDWICH_ADD_ON_IDS]);
+  });
+
+  it('wave 19: dry run lists the comes-with group and the order; apply, publish, then nothing', async () => {
+    const loc = systemIdGen.next();
+    await db
+      .insertInto('locations')
+      .values({
+        id: loc,
+        slug: 'menu_update_comes_with',
+        name: 'Menu Update Comes With',
+        timezone: 'America/Los_Angeles',
+        business_day_cutoff: '04:00',
+        currency: 'USD',
+        settings: JSON.stringify({}),
+      })
+      .execute();
+    await store.saveDraft(loc, wave18(cassidysMenu(loc)));
+    await store.publish(loc, { notes: 'before wave 19' });
+
+    const dry = await runMenuUpdate(deps(), loc, cassidysMenu(loc), {
+      apply: false,
+      publish: false,
+    });
+    expect(dry.applied).toBe(false);
+    expect(dry.changes).toContain(
+      'Added group Comes with (sandwich_comes_with): Lettuce, Tomato, Mayo, Mustard; all included at no charge, a cashier can take one off (the kitchen prints only what was taken off)',
+    );
+    expect(dry.changes.some((c) => c.startsWith('Pizza toppings in the owner’s order'))).toBe(true);
+    expect(
+      (await store.getDraft(loc))?.document.modifierGroups.some(
+        (g) => g.id === 'sandwich_comes_with',
+      ),
+    ).toBe(false);
+
+    const done = await runMenuUpdate(deps(), loc, cassidysMenu(loc), {
+      apply: true,
+      publish: true,
+    });
+    expect(done).toMatchObject({ applied: true });
+    expect(done.refused).toBeUndefined();
+    const live = await store.getLatestPublished(loc);
+    expect(live?.document).toEqual(cassidysMenu(loc));
+
+    const again = await runMenuUpdate(deps(), loc, cassidysMenu(loc), {
+      apply: true,
+      publish: true,
+    });
+    expect(again).toMatchObject({ applied: false, changes: [] });
   });
 
   it('starts from the published menu when there is no draft', async () => {

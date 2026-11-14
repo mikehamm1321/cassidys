@@ -18,6 +18,11 @@ import { OVERWRITES, runMenuUpdate } from '../src/menu/menu-update';
  * printed ADD …) to the menu and the end of the sandwich extras; one already on the menu is
  * left exactly as it is. The dry run lists each one it would add.
  *
+ * Wave 19 puts the pizza toppings in the owner's order (mushroom and bell pepper on the first
+ * page) and adds what a meat sandwich comes with: the Comes with group (lettuce, tomato, mayo,
+ * mustard, free defaults the kitchen does not print; a removal prints NO MAYO) and the meat
+ * sandwiches asking it. A choice or group already on the menu by id is left as it is.
+ *
  *   pnpm --filter @cassidys/database exec tsx --env-file-if-exists=../../.env seed/menu-update.ts
  *   ... seed/menu-update.ts --apply             save the merged draft
  *   ... seed/menu-update.ts --apply --publish   and publish exactly that revision

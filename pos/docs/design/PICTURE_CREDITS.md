@@ -74,7 +74,7 @@ here; a picture without a line does not ship (`apps/pos/test/food-pictures.test.
 | creamy-sauce.webp | White (béchamel) sauce in a pan (stands for the creamy sauce) | https://commons.wikimedia.org/wiki/File:Bechamel_sauce_(2428653187).jpg | Kai Hendry from Singapore, Malaysia | CC BY 2.0 |
 | bbq-sauce.webp | Barbecue sauce | https://commons.wikimedia.org/wiki/File:Bbq_Sauce_(140491241).jpeg | J Doll | CC BY 3.0 |
 | mozzarella.webp | Mozzarella | https://commons.wikimedia.org/wiki/File:Mozzarella_cheese.jpg | Jon Sullivan | Public domain |
-| american-cheese.webp | American cheese slices | https://commons.wikimedia.org/wiki/File:Processed_cheese_1.jpg | Hyeon-Jeong Suk | CC BY 2.0 |
+| american-cheese-slice.webp | A yellow-orange American (processed) cheese slice in its wrapper (wave 19, replacing the pale one) | https://commons.wikimedia.org/wiki/File:Single_wrapped_slice_of_processed_cheese.jpg | Amin | CC BY-SA 4.0 |
 | swiss-cheese.webp | Swiss (Emmental) slices | https://commons.wikimedia.org/wiki/File:Emmental_slices.jpg | Tiia Monto | CC BY-SA 4.0 |
 | chips.webp | Potato chips | https://commons.wikimedia.org/wiki/File:Potato-Chips.jpg | Evan-Amos | Public domain |
 | ranch.webp | Ranch dressing | https://commons.wikimedia.org/wiki/File:Ranch_dressing.jpg | Whitney from Chicago, IL | CC BY 2.0 |
@@ -92,3 +92,6 @@ here; a picture without a line does not ship (`apps/pos/test/food-pictures.test.
 | logo-fanta.svg | Fanta wordmark (trademark), for Orange | https://commons.wikimedia.org/wiki/File:Fanta_2023.svg | The Coca-Cola Company | Public domain (simple logo; trademarked) |
 | pastrami.webp | Sliced deli pastrami (the sandwich add-on) | https://commons.wikimedia.org/wiki/File:Pastrami.png | Jeanniemalinda at English Wikipedia | Public domain |
 | turkey.webp | Sliced smoked turkey breast (the sandwich add-on) | https://commons.wikimedia.org/wiki/File:Sliced_turkey.jpg | Tiia Monto | CC BY-SA 4.0 |
+| lettuce.webp | Green lettuce leaves (what a sandwich comes with, wave 19) | https://commons.wikimedia.org/wiki/File:Fresh_Green_Lettuce_Leaves_on_a_Plate.jpg | Uthman salma | CC0 |
+| mayonnaise.webp | A glass bowl of mayonnaise (what a sandwich comes with, wave 19) | https://commons.wikimedia.org/wiki/File:Homemade_mayonnaise_(4059871654).jpg | Stacy Spensley | CC BY 2.0 |
+| mustard.webp | A spoonful of yellow table mustard, cropped from a collage of four (what a sandwich comes with, wave 19) | https://commons.wikimedia.org/wiki/File:Senf-Variationen_cropped.jpg | Rainer Zenz | CC BY-SA 3.0 |

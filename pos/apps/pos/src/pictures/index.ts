@@ -121,10 +121,11 @@ export const MODIFIER_PHOTOS: Readonly<Record<string, string | null>> = {
   side_chips: 'chips',
   // The shop's own salad photo stands for the side green salad.
   side_salad: 'site-to-go-salad',
-  sw_american: 'american-cheese',
+  // Wave 19 (owner, 2026-11-14): "a yellow American cheese", replacing the pale one.
+  sw_american: 'american-cheese-slice',
   sw_swiss: 'swiss-cheese',
-  sw_extra_cheese: 'american-cheese',
-  sw_no_cheese: 'american-cheese',
+  sw_extra_cheese: 'american-cheese-slice',
+  sw_no_cheese: 'american-cheese-slice',
   sw_onion: 'white-onion',
   sw_red_onion: 'red-onion',
   sw_jalapeno: 'jalapeno',
@@ -134,6 +135,11 @@ export const MODIFIER_PHOTOS: Readonly<Record<string, string | null>> = {
   sw_add_ham: 'ham',
   sw_add_turkey: 'turkey',
   sw_add_pepperoni: 'pepperoni',
+  // Wave 19: what a meat sandwich comes with (shown included; a NO badge when taken off).
+  sw_lettuce: 'lettuce',
+  sw_tomato: 'tomatoes',
+  sw_mayo: 'mayonnaise',
+  sw_mustard: 'mustard',
   // The brands' own wordmarks (trademarks, used only to name the drink the shop sells).
   coke: 'logo-coke',
   diet_coke: 'logo-diet-coke',
@@ -201,7 +207,7 @@ const MODIFIER_KEYWORDS: Keywords = [
   [/italian/, 'italian-dressing'],
   [/blue cheese/, 'blue-cheese-dressing'],
   [/cream cheese/, 'cream-cheese'],
-  [/american/, 'american-cheese'],
+  [/american/, 'american-cheese-slice'],
   [/swiss/, 'swiss-cheese'],
   [/cheese|mozzarella/, 'mozzarella'],
   [/pepperoni/, 'pepperoni'],
@@ -228,6 +234,9 @@ const MODIFIER_KEYWORDS: Keywords = [
   [/seasoning|oregano/, 'seasoning'],
   [/strawberr/, 'strawberries'],
   [/tomato/, 'tomatoes'],
+  [/lettuce/, 'lettuce'],
+  [/mayo/, 'mayonnaise'],
+  [/mustard/, 'mustard'],
   [/chips/, 'chips'],
   [/salad/, 'site-to-go-salad'],
 ];

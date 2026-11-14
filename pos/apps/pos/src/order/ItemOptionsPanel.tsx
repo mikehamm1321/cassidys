@@ -3,10 +3,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CartLine, MenuItem, MenuModifierGroup } from '@cassidys/contracts';
 import { Button, PagedGrid, Tile } from '@cassidys/ui';
 import { MAX_NOTE_LENGTH } from '../builder/state';
+import { describeTopping } from '../builder/ToppingMatrix';
 import { money, type MenuView } from './menuView';
 import {
   choiceHint,
+  isComesWith,
   stepGridShape,
+  takenOff,
   unanswered,
   useItemOptions,
   type Chosen,
@@ -179,10 +182,55 @@ export function ItemOptionsPanel({
       className: `pb-band pb-band-ingredients ${shape.dense ? 'pos-step-grid-dense' : 'pos-step-grid'}`,
     };
   } else if (step?.kind === 'rest') {
-    const names = [...(step.sizes ? ['Size'] : []), ...step.groups.map(groupTitle)];
+    const asked = step.groups.filter((g) => !isComesWith(g));
+    const names = [...(step.sizes ? ['Size'] : []), ...asked.map(groupTitle)];
     title = names.join(' · ');
-    cells = [...(step.sizes ? sizeTiles() : []), ...choiceTiles(step.groups, false)];
+    cells = [...(step.sizes ? sizeTiles() : []), ...choiceTiles(asked, false)];
   }
+  // What the item comes with (wave 19): its own band on the last page, under the extras.
+  const comesWith = step?.kind === 'rest' ? step.groups.filter(isComesWith) : [];
+
+  /**
+   * The comes-with tiles, in the pizza builder's "Included" look (`describeTopping`): on and
+   * marked Included; a tap takes one off (the NO badge), another puts it back. Free: no price.
+   */
+  const comesWithTiles = (): ReactNode[] =>
+    comesWith.flatMap((group) =>
+      choicesOf(group).map((m) => {
+        const off = !(chosen[group.id] ?? []).includes(m.id);
+        const shown = describeTopping(
+          m.name,
+          off ? { action: 'REMOVE', portion: 'WHOLE' } : undefined,
+          true,
+          'WHOLE',
+        );
+        return (
+          <Tile
+            key={`${group.id}:${m.id}`}
+            className="pos-comes-with-tile"
+            icon={pictureFor(m.name, 'option', m.id)}
+            label={m.name}
+            detail={shown.detail}
+            badge={shown.badge}
+            badgeTone="danger"
+            selected={shown.selected}
+            aria-label={shown.spoken}
+            onPress={() => {
+              toggle(group, m.id);
+            }}
+          />
+        );
+      }),
+    );
+  const comesCells = comesWithTiles();
+
+  /** "No mayo, no mustard", or "Comes with" while nothing was taken off. */
+  const comesWithLabel = (groups: readonly MenuModifierGroup[]): string => {
+    const off = groups.flatMap((g) => takenOff(g, chosen));
+    if (off.length === 0) return 'Comes with';
+    const words = off.map((id) => (view.modifier(id)?.name ?? id).toLowerCase());
+    return `No ${words.join(', no ')}`;
+  };
 
   /** "Cheese: Swiss cheese", or the step's name while it is unanswered. */
   const chipLabel = (s: OptionStep): string => {
@@ -190,9 +238,13 @@ export function ItemOptionsPanel({
       const names = (chosen[s.group.id] ?? []).map((id) => view.modifier(id)?.name ?? id);
       return names.length > 0 ? `${s.group.name}: ${names.join(', ')}` : s.group.name;
     }
-    const name = [...(s.sizes ? ['Size'] : []), ...s.groups.map((g) => g.name)].join(' and ');
-    const count = s.groups.reduce((n, g) => n + (chosen[g.id]?.length ?? 0), 0);
-    return count > 0 ? `${name} (${String(count)})` : name;
+    const asked = s.groups.filter((g) => !isComesWith(g));
+    const included = s.groups.filter(isComesWith);
+    const name = [...(s.sizes ? ['Size'] : []), ...asked.map((g) => g.name)].join(' and ');
+    const count = asked.reduce((n, g) => n + (chosen[g.id]?.length ?? 0), 0);
+    const base = count > 0 ? `${name} (${String(count)})` : name;
+    if (included.length === 0) return base;
+    return [base, comesWithLabel(included)].filter((part) => part !== '').join(' · ');
   };
 
   const editing = onRemove !== undefined;
@@ -243,21 +295,41 @@ export function ItemOptionsPanel({
           ))}
         </ol>
       )}
-      <section
-        className={`pb-band-wrap pb-band-grow${forced ? ' pos-forced' : ''}`}
-        aria-label={bandLabel}
-      >
-        <h3 className="pb-band-title">{title}</h3>
-        <PagedGrid
-          label="Choices"
-          columns={grid.columns}
-          rows={grid.rows}
-          resetKey={`${item.id}|${variant.id}|${step?.key ?? ''}`}
-          className={grid.className}
+      {(cells.length > 0 || comesWith.length === 0) && (
+        <section
+          className={`pb-band-wrap pb-band-grow${forced ? ' pos-forced' : ''}`}
+          aria-label={bandLabel}
         >
-          {cells}
-        </PagedGrid>
-      </section>
+          <h3 className="pb-band-title">{title}</h3>
+          <PagedGrid
+            label="Choices"
+            columns={grid.columns}
+            rows={grid.rows}
+            resetKey={`${item.id}|${variant.id}|${step?.key ?? ''}`}
+            className={grid.className}
+          >
+            {cells}
+          </PagedGrid>
+        </section>
+      )}
+      {comesWith.length > 0 && (
+        // Not a question: it never blocks Next. One row of big tiles under the extras.
+        <section className="pb-band-wrap pos-comes-with" aria-label="Comes with">
+          <h3 className="pb-band-title">
+            Comes with
+            <span className="pos-muted"> · tap one to take it off</span>
+          </h3>
+          <PagedGrid
+            label="Comes with"
+            columns={Math.min(7, Math.max(1, comesCells.length))}
+            rows={1}
+            resetKey={`${item.id}|comes-with`}
+            className="pb-band pb-band-ingredients pos-comes-with-grid"
+          >
+            {comesCells}
+          </PagedGrid>
+        </section>
+      )}
       {noteOpen && (
         <label className="pb-note pb-note-open">
           Note for this item
@@ -278,8 +350,9 @@ export function ItemOptionsPanel({
         role="group"
         aria-label="Item actions"
       >
+        {/* Owner, 2026-11-14: cancelling must plainly mean this one item, not the ticket. */}
         <Button shortcut="Esc" onClick={onClose}>
-          Cancel
+          Cancel item
         </Button>
         {editing && (
           <Button variant="danger" onClick={onRemove}>

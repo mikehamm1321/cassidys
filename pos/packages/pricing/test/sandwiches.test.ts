@@ -182,12 +182,14 @@ describe('the sandwich sequence (wave 17)', () => {
     'sandwich_combo',
   ];
 
+  // Wave 19: then what the sandwich comes with (lettuce, tomato, mayo, mustard).
   it.each(meat)('%s asks cheese, side, the salad dressing, then extras', (itemId) => {
     expect(groupsInOrder(itemId)).toEqual([
       'sandwich_cheese',
       'sandwich_side',
       'sandwich_salad_dressing',
       'sandwich_extras',
+      'sandwich_comes_with',
     ]);
     // The item lists them in the same order.
     expect(menu.items.find((i) => i.id === itemId)?.modifierGroupIds).toEqual(
@@ -364,21 +366,24 @@ describe('the sandwich sequence (wave 17)', () => {
 });
 
 describe('the toppings the shop serves (wave 17, the poster)', () => {
+  // The poster's nineteen in the owner's order of 2026-11-14 (wave 19: "The mushroom and bell
+  // pepper should all be on the first page of ingredients and the anchovies, zucchini on the
+  // second").
   const poster = [
     'salami',
     'pepperoni',
     'sausage',
     'linguica',
     'ham',
-    'anchovies',
     'bacon',
     'chorizo',
+    'mushroom',
+    'bell_pepper',
     'garlic',
+    'anchovies',
     'zucchini',
     'artichoke_hearts',
-    'bell_pepper',
     'jalapeno',
-    'mushroom',
     'black_olives',
     'pineapple',
     'tomatoes',
@@ -386,7 +391,7 @@ describe('the toppings the shop serves (wave 17, the poster)', () => {
     'red_onion',
   ];
 
-  it('the Pizza Sandwich offers exactly the poster’s nineteen, in the poster’s order', () => {
+  it('the Pizza Sandwich offers exactly the poster’s nineteen, in the owner’s order', () => {
     expect(
       menu.modifierGroups.find((g) => g.id === 'pizza_sandwich_toppings')?.modifierIds,
     ).toEqual(poster);
@@ -394,10 +399,11 @@ describe('the toppings the shop serves (wave 17, the poster)', () => {
 
   it('the pizza toppings are the poster’s, meats first, plus what specialties include', () => {
     const ids = menu.modifierGroups.find((g) => g.id === 'toppings')?.modifierIds;
+    // Chicken with the meats; mushroom, bell pepper and garlic close the first page of eleven.
     expect(ids).toEqual([
-      ...poster.slice(0, 8),
+      ...poster.slice(0, 7),
       'chicken',
-      ...poster.slice(8),
+      ...poster.slice(7),
       'seasoning',
       'strawberries',
       'cream_cheese',

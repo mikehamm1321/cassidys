@@ -1,0 +1,29 @@
+[
+  {
+    "label": "C1 anchovies back ahead of mushroom on the first page",
+    "dir": "packages/testing",
+    "file": "src/menu/cassidys-menu.ts",
+    "from": "    { modifier: topping('mushroom', 'Mushroom'), poster: true },\n",
+    "to": "    { modifier: topping('anchovies', 'Anchovies'), poster: true },\n    { modifier: topping('mushroom', 'Mushroom'), poster: true },\n",
+    "test": "test/menu/poster-toppings.test.ts",
+    "pattern": "owner’s order"
+  },
+  {
+    "label": "C2 the POS sends nothing when mayo is taken off",
+    "dir": "apps/pos",
+    "file": "src/order/useItemOptions.ts",
+    "from": "          takenOff(g, chosen).map((modifierId) => ({",
+    "to": "          [].map((modifierId: string) => ({",
+    "test": "test/item-options.test.tsx",
+    "pattern": "Next sends the REMOVE"
+  },
+  {
+    "label": "C3 the storefront drops an unchecked mayo",
+    "dir": "apps/ordering",
+    "file": "src/menuView.ts",
+    "from": "        if (!picks.some((p) => p.modifierId === modifierId))\n          modifiers.push({ modifierId, action: 'REMOVE', portion: 'WHOLE', quantity: 1 });\n      continue;",
+    "to": "      continue;",
+    "test": "test/conditional-groups.test.ts",
+    "pattern": "one REMOVE of mayo"
+  }
+]
