@@ -59,7 +59,8 @@ approvals, the AI caller card.
 4. **Sandwiches, salads and the rest the same way:** item row, then specialties, then
    options inline in the work area, never a sheet over the ticket.
 5. **A fixed action bar:** Next item, Repeat, Quantity, Remove item, then Coupon,
-   Discount, Note, and one primary **Send to kitchen** (our Complete Ticket).
+   Discount, Note, and one primary **Finish & pay** (our Complete Ticket; it was Send to
+   kitchen and Send & pay until the owner's request of 2026-11-13).
 6. **Pictures on buttons:** each menu group, item and topping can carry a picture, set in
    the admin menu editor; until a picture is set, the button shows a clear icon. Labels
    stay under the picture, in short plain words.
@@ -107,7 +108,7 @@ sparingly so they never compete with the order.
 - **UX-2 Inline items:** item row, specialties and options in the work area (no sheet
   over the ticket); the line being built is highlighted on the ticket and updates as you
   tap; the fixed action bar (Next item, Repeat, Quantity, Remove item, Coupon, Discount,
-  Note, Send to kitchen).
+  Note, Finish & pay).
 - **UX-3 Pizza on one screen:** sizes with pan versions, specialties, toppings grid, with
   sauce, cheese and split as compact controls; no scrolling at 1024 × 768.
 - **Done 2026-11-09 (UX-2 for pizza, UX-3, ticket):** one Pizza tab (all pizza categories); the tab is the builder beside the ticket, opened at once: sizes largest first with the pan versions under them, then (after a size, with one short reveal) split, specialties, toppings, sauce and cheese, and a bottom bar (Cancel, quantity, Note, Done). The pizza shows on the ticket as it is built (tinted, dashed: not printed yet); Done adds it and a fresh pizza waits at the sizes (as SP-1 Next). A tab switch never drops a started pizza. Drafts only: a sent order opened for a fix starts no pizza. The ticket reads as a printed slip: quantity column, each change on its own line, dashed rules, a tear line above the totals. The empty caller bar takes no room on the order screen.
@@ -124,8 +125,8 @@ sparingly so they never compete with the order.
     size is chosen. The size row shows name and price only (no room for the size pictures).
   - **The action corner, bottom right.** Two rows under the work area, beside the ticket:
     the pizza's own buttons (Cancel, Minus, Extra, Split, Note, −, +, Next) above, the
-    order's buttons (Discard, Send & pay by card, Send to kitchen; once sent: Cancel order,
-    Pay by card, Done) below. Away from the pizza, the next item's quantity (− n +) sits at
+    order's buttons (Discard, Finish & pay; once sent: Cancel order, Pay, Done) below
+    (wave 17: one Finish & pay replaced Send & pay and Send to kitchen). Away from the pizza, the next item's quantity (− n +) sits at
     the corner's left. None of the order's actions stay under the ticket.
   - **Modes instead of crowding.** Minus shows only what is on the pizza, one tap each to take
     it off. Extra makes a topping tap open light / extra / on the side / a half. Split turns
@@ -179,8 +180,8 @@ sparingly so they never compete with the order.
     raised tiles on top, the page a warm stone so tiles and the ticket stand off it. A forced choice
     turns its band pink with a red rule. More and Back are dark buttons, plainly not food.
   - **Buttons coloured by what they do:** blue for this item (Cancel, Minus, Extra, Split, Note,
-    quantity, Next the strongest), green for taking money (Send & pay, Pay), maroon for Send to
-    kitchen and for what is chosen, red outline for Discard, gold for a mode that is on. A button
+    quantity, Next the strongest), green for taking money (Pay), maroon for Finish & pay
+    and for what is chosen, red outline for Discard, gold for a mode that is on. A button
     that is off is flat grey, not a pale copy. Buttons have an edge and go down when pressed.
   - **The ticket:** a maroon head with the gold rule, and SP-1's yellow for the line being built.
   - **Menu group tabs** carry their picture; the start screen's group tiles are larger pictures and
@@ -192,3 +193,28 @@ sparingly so they never compete with the order.
     with a forced choice, the start screen; nothing scrolls, no console errors.
   - This replaces two lines of the 2026-11-09 visual design above: tiles are no longer flat with no
     shadows, and pictures no longer wait for the owner's photos.
+- **Done 2026-11-13 (wave 17, one Finish & pay; owner: "There shouldn't be a split 'Send & pay'
+  or 'Send to kitchen'"):**
+  - One primary **Finish & pay** (Ctrl+S) on a new order. It asks what the order still needs
+    (type, table or time, customer or delivery details), then opens the **Finish & pay** sheet.
+    Nothing is sent before its Done.
+  - The sheet: how it is paid on the left, the order on the right (type, customer, every line
+    with quantity, changes and note, discounts, fees, items, tax, total, all from the hub's
+    quote). **Cash** (F1: the cash handed over on a pad, the total by default, quick bills),
+    **Credit** (F2: what was charged on the shop's own terminal, the total by default; less
+    is a part payment) and **On hold** (F3: sent unpaid, paid later with Pay from the order or
+    Orders, F9). On hold shows for every order type. A delivery has no Cash (the driver
+    collects it). Without the payment permission, or while the hub does not have the order
+    in full, only On hold. With the hub's own card reader switched on (ADR-0014 keeps it off),
+    **Pay by card** (F4) opens the card sheet after the send.
+  - **Done** (Enter) sends the order (submit, then FIRE, so the kitchen tickets print now;
+    a scheduled order is not fired), then asks the hub what is due and records the payment
+    once, through the same call as Pay (so the hub opens the drawer and, with its
+    `RECEIPT_AUTO_PRINT` setting on, prints the receipt exactly as for Pay). Cash with change shows
+    the hub's change until Next order (Enter); otherwise the screen goes on to the next order.
+  - **X, Escape and the backdrop** go back to the order exactly as it was, at every step
+    before Done. While Done is working the sheet cannot be closed. If the payment is not
+    recorded after the send, the sheet says so and offers **Record payment** (the same record
+    again with the same key, or the pay sheet after a refusal); closing it leaves the sent
+    order on screen with Pay. With the hub away the send queues and no payment is recorded:
+    the cashier records it from Orders once the order has reached the hub.

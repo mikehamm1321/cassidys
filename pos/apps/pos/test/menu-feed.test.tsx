@@ -159,7 +159,7 @@ async function openOrder(): Promise<{ changed: () => void; opened: string[]; clo
   });
   // Q-67: an order starts from the main menu on the pizzas; the sandwiches are one tab away.
   fireEvent.click(await screen.findByRole('button', { name: 'Take an order' }));
-  await screen.findByRole('button', { name: /Send to kitchen/ });
+  await screen.findByRole('button', { name: /Finish & pay/ });
   fireEvent.click(
     within(screen.getByRole('navigation', { name: 'Categories' })).getByRole('button', {
       name: /Sandwiches/,
@@ -192,7 +192,7 @@ describe('the shell on a menu change (M8-T08c)', () => {
     });
     expect(hub.callsTo('GET', '/v1/menu')).toHaveLength(menuCalls + 1);
     // Same order, still open: no new order was started and nothing was lost.
-    expect(screen.getByRole('button', { name: /Send to kitchen/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Finish & pay/ })).toBeTruthy();
     expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(1);
     expect(tile(OTHER).disabled).toBe(false);
   });
@@ -211,7 +211,7 @@ describe('the shell on a menu change (M8-T08c)', () => {
     expect(tile(OTHER).disabled).toBe(false);
     expect(screen.queryByText('Menu not loaded')).toBeNull();
     expect(screen.queryByText('Using the menu saved on this terminal')).toBeNull();
-    expect(screen.getByRole('button', { name: /Send to kitchen/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Finish & pay/ })).toBeTruthy();
 
     // The hub answers again: the next change comes through.
     hub.on('GET', '/v1/menu', { status: 200, body: menuWith('sandwich_pastrami', false) });

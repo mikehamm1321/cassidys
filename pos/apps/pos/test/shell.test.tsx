@@ -41,6 +41,13 @@ async function textShown(text: string | RegExp): Promise<void> {
   expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
 }
 
+/** Wave 17: on the Finish & pay sheet, send the order unpaid (On hold), then Done. */
+async function holdAndDone(): Promise<void> {
+  const sheet = within(await screen.findByRole('dialog', { name: 'Finish & pay' }));
+  fireEvent.click(sheet.getByRole('button', { name: /^On hold/ }));
+  fireEvent.click(sheet.getByRole('button', { name: /^Done/ }));
+}
+
 /** A paired terminal, signed in as the owner, on the order-type screen. */
 /**
  * Presses a key on the window once React has run pending effects. Screens attach their
@@ -614,7 +621,7 @@ describe('order type', () => {
     expect(tiles.getByRole('button', { name: 'Take an order' })).toBeTruthy();
     expect(tiles.getByRole('button', { name: 'Open orders' })).toBeTruthy();
     fireEvent.click(tiles.getByRole('button', { name: 'Take an order' }));
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     // The draft still has a type in its data: pickup, exactly as before.
     expect(hub.callsTo('POST', '/v1/orders')[0]?.body).toMatchObject({
       channel: 'COUNTER',
@@ -657,27 +664,34 @@ describe('order type', () => {
       );
       fireEvent.click(await screen.findByRole('button', { name: /Bread Sticks/ }));
       await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: /Send to kitchen/ }).hasAttribute('disabled'),
-        ).toBe(false);
+        expect(screen.getByRole('button', { name: /Finish & pay/ }).hasAttribute('disabled')).toBe(
+          false,
+        );
       });
     };
     await signIn();
     fireEvent.click(screen.getByRole('button', { name: 'Take an order' }));
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     await addSticks();
-    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Finish & pay/ }));
     const finish = await screen.findByRole('dialog', { name: 'Finish order' });
     expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
     // This principal has no customer access: the hub decides, as it does for every order.
     fireEvent.click(within(finish).getByRole('button', { name: 'Pickup' }));
+    // Then the order and how it is paid; nothing is sent before Done.
+    await screen.findByRole('dialog', { name: 'Finish & pay' });
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+    await holdAndDone();
     await screen.findByRole('heading', { name: 'Main menu' });
     expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(1);
 
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     await addSticks();
-    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Finish & pay/ }));
+    // A quick start key chose the type: straight to Finish & pay, no type question.
+    expect(screen.queryByRole('dialog', { name: 'Finish order' })).toBeNull();
+    await holdAndDone();
     await screen.findByRole('heading', { name: 'Main menu' });
     expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(2);
   });
@@ -691,7 +705,7 @@ describe('order type', () => {
   it('F6 creates a PICKUP draft carrying both tokens and an Idempotency-Key', async () => {
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     expect(screen.getByText('Pickup', { selector: 'strong' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Categories' })).toBeTruthy();
 
@@ -727,7 +741,7 @@ describe('order type', () => {
     pressDigits('12', sheet);
     fireEvent.click(sheet.getByRole('button', { name: 'Start dine-in order' }));
 
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     expect(screen.getByText(/table 12/)).toBeTruthy();
     const create = hub.callsTo('POST', '/v1/orders')[0];
     expect(create?.body).toMatchObject({ fulfillment: { type: 'DINE_IN', tableNumber: '12' } });
@@ -744,7 +758,7 @@ describe('order type', () => {
     });
     fireEvent.click(sheet.getByRole('button', { name: 'Start future order' }));
 
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     const body = hub.callsTo('POST', '/v1/orders')[0]?.body as {
       fulfillment: { type: string; scheduledAt: string };
     };
@@ -776,7 +790,7 @@ describe('order type', () => {
     expect(header.querySelector('[data-light="hub"]')?.getAttribute('data-state')).toBe('down');
 
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     await textShown(/1 change on this terminal not yet sent/);
     const id = (await outbox.list())[0]?.orderId ?? '';
     expect(id).toMatch(UUID);
@@ -785,7 +799,11 @@ describe('order type', () => {
     fireEvent.click(screen.getByRole('button', { name: /Bread Sticks/ }));
     await screen.findByText('Bread Sticks');
     expect(screen.getByLabelText('price pending')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Finish & pay/ }));
+    // The hub does not have the order yet: only On hold can be chosen.
+    const pay = within(await screen.findByRole('dialog', { name: 'Finish & pay' }));
+    expect(pay.queryByRole('button', { name: /^Cash/ })).toBeNull();
+    await holdAndDone();
     await screen.findByRole('heading', { name: 'Main menu' });
     await textShown(/4 changes on this terminal not yet sent/);
     const queued = await outbox.list();
@@ -861,7 +879,7 @@ describe('order type', () => {
     });
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     fireEvent.click(screen.getByRole('button', { name: /Appetizers/ }));
     fireEvent.click(screen.getByRole('button', { name: /Bread Sticks/ }));
     await screen.findByText('Bread Sticks');
@@ -872,7 +890,7 @@ describe('order type', () => {
     await screen.findByRole('heading', { name: 'Sign in' });
     pressDigits('1234');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     expect(screen.getByText('Bread Sticks')).toBeTruthy();
     expect(hub.callsTo('POST', '/v1/orders')).toHaveLength(1);
   });
@@ -1083,7 +1101,8 @@ describe('open orders board (M3-T14)', () => {
     const sheet = within(await screen.findByRole('dialog'));
     fireEvent.click(await sheet.findByRole('button', { name: 'Edit order' }));
     await screen.findByRole('button', { name: /Done/ });
-    // Send & pay is not offered; Pay by card opens the sheet only to follow an open payment.
+    // No Finish & pay on a sent order; Pay by card opens the sheet only to follow an open payment.
+    expect(screen.queryByRole('button', { name: /Finish & pay/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Send & pay/ })).toBeNull();
     let open: unknown[] = [];
     hub.on('GET', `/v1/orders/${ORDER_ID}/card-checkouts`, () => ({
@@ -1148,7 +1167,7 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
   it('opens on the Pizza tab at once: size first, then specialties and toppings', async () => {
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     const groups = within(screen.getByRole('navigation', { name: 'Categories' }));
     expect(groups.getByRole('button', { name: /^Pizza/ }).getAttribute('aria-pressed')).toBe(
       'true',
@@ -1179,7 +1198,7 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
   it('shows the pizza on the ticket as it is built, and Escape starts a fresh one', async () => {
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     let builder = await screen.findByRole('region', { name: 'Pizza builder' });
     fireEvent.click(sizeTile(builder, /^Large/));
     const ticket = screen.getByRole('complementary', { name: 'Ticket' });
@@ -1197,7 +1216,7 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
   it('shows a sandwich’s options under the sandwiches, beside the ticket, not over it', async () => {
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     fireEvent.click(screen.getByRole('button', { name: /Sandwiches/ }));
     fireEvent.click(await screen.findByRole('button', { name: /Pastrami Sandwich/ }));
     const panel = await screen.findByRole('region', { name: 'Pastrami Sandwich' });
@@ -1242,7 +1261,7 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
   it('asks a pizza’s forced choice first and alone (Pesto Chicken: Bacon or No bacon)', async () => {
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     const builder = await screen.findByRole('region', { name: 'Pizza builder' });
     fireEvent.click(sizeTile(builder, /^Medium/));
     await within(builder).findByRole('heading', { name: /Medium Cheese Pizza/ });
@@ -1278,7 +1297,7 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     // Owner, 2026-11-09: "The pesto needs to ask even if it's a half pizza."
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     const builder = await screen.findByRole('region', { name: 'Pizza builder' });
     fireEvent.click(sizeTile(builder, /^Large/));
     await within(builder).findByRole('heading', { name: /Large Cheese Pizza/ });
@@ -1342,7 +1361,7 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
   it('lets another group take over while no size is chosen, and keeps a pizza the hub would not price', async () => {
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     const builder = await screen.findByRole('region', { name: 'Pizza builder' });
     fireEvent.click(sizeTile(builder, /^Large/));
     await within(builder).findByRole('heading', { name: /Large Cheese Pizza/ });
@@ -1371,7 +1390,7 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     });
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     const builder = await screen.findByRole('region', { name: 'Pizza builder' });
     fireEvent.click(sizeTile(builder, /^Large/));
     await within(builder).findByRole('heading', { name: /Large Cheese Pizza/ });
@@ -1399,16 +1418,16 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
   it('keeps the order buttons in the corner beside the work area, not under the ticket', async () => {
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     const ticket = screen.getByRole('complementary', { name: 'Ticket' });
-    expect(within(ticket).queryByRole('button', { name: /Send to kitchen/ })).toBeNull();
+    expect(within(ticket).queryByRole('button', { name: /Finish & pay/ })).toBeNull();
     expect(within(ticket).queryByRole('button', { name: 'Discard' })).toBeNull();
     const corner = screen.getByRole('group', { name: 'Order actions' });
     expect(
       within(corner)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual([expect.stringMatching(/^Discard/), expect.stringMatching(/^Send to kitchen/)]);
+    ).toEqual([expect.stringMatching(/^Discard/), expect.stringMatching(/^Finish & pay/)]);
     // The pizza's own buttons sit just above, the last of them Next.
     const pizza = await screen.findByRole('group', { name: 'Pizza actions' });
     expect(within(pizza).getAllByRole('button').at(-1)?.textContent).toMatch(/^Next/);
@@ -1425,7 +1444,7 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     hub.on('POST', '/v1/auth/pin', loginResponse(60));
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     const builder = await screen.findByRole('region', { name: 'Pizza builder' });
     fireEvent.click(firstOf(within(builder).getAllByRole('button', { name: /^Large/ })));
     await screen.findByRole('heading', { name: /Large Cheese Pizza/ });
@@ -1439,7 +1458,7 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     pressDigits('1234');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     // The terminal keeps its open order across the lock; the stale builder must not come back over it.
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     expect(screen.queryByRole('heading', { name: /Large Cheese Pizza/ })).toBeNull();
     // The old builder's promise resolved as cancelled: nothing was added to the abandoned draft.
     expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/revise`)).toHaveLength(0);
@@ -1450,7 +1469,7 @@ describe('order placeholder', () => {
   it('Discard cancels the draft with a reason and returns to the order-type screen', async () => {
     await signIn();
     await press('F6');
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await screen.findByRole('heading', { name: 'Main menu' });
 

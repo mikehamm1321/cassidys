@@ -1,0 +1,38 @@
+[
+  {
+    "label": "F1 Done can run twice at once (no in-flight guard)",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "if (finishing.current || payStage?.kind !== 'choosing') return;",
+    "to": "if (payStage?.kind !== 'choosing') return;",
+    "test": "test/finish-pay.test.tsx",
+    "pattern": "same tick"
+  },
+  {
+    "label": "F2 an order changed under the sheet is still paid at the new total",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "      orderChangedUnderSheet();\n      return;\n    }\n    finishing.current = true;",
+    "to": "    }\n    finishing.current = true;",
+    "test": "test/finish-pay.test.tsx",
+    "pattern": "before the sheet has cleared"
+  },
+  {
+    "label": "F3 the payment is recorded although someone else signed in",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "const here = mounted.current && staffToken() === sessionAtStart;",
+    "to": "const here = mounted.current;",
+    "test": "test/finish-pay.test.tsx",
+    "pattern": "someone else signed in"
+  },
+  {
+    "label": "F5 Done is enabled before Cash, Credit or On hold is chosen",
+    "dir": "apps/pos",
+    "file": "src/order/finish/FinishPaySheet.tsx",
+    "from": "disabled={!ready || working}",
+    "to": "disabled={working}",
+    "test": "test/finish-pay.test.tsx",
+    "pattern": "Cash below the total"
+  }
+]

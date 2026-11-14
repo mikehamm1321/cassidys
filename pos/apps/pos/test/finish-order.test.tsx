@@ -188,17 +188,28 @@ async function useTheCustomer() {
 }
 const revises = () =>
   hub.callsTo('POST', REVISE).map((c) => (c.body as { events: OrderEditEvent[] }).events);
+/** Wave 17: the button that replaced Send to kitchen and Send & pay. */
+const finishAndPay = () => screen.getByRole('button', { name: /^Finish & pay/ });
+const paySheet = () => screen.findByRole('dialog', { name: 'Finish & pay' });
+/** On the Finish & pay sheet: send it unpaid (On hold), then Done. Nothing is sent before. */
+async function holdAndDone() {
+  const sheet = within(await paySheet());
+  expect(hub.callsTo('POST', SUBMIT)).toHaveLength(0);
+  fireEvent.click(sheet.getByRole('button', { name: /^On hold/ }));
+  fireEvent.click(sheet.getByRole('button', { name: /^Done/ }));
+}
 
 describe('Finish order: the type is asked at the end (Q-67)', () => {
-  it('pickup: asks the type, then the customer, then sends without a second press', async () => {
+  it('pickup: asks the type, then the customer, then Finish & pay, and Done sends', async () => {
     install();
     const { onSent, onOrderTypeChosen } = renderEntry();
-    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    fireEvent.click(finishAndPay());
     const sheet = await finishSheet();
     expect(hub.callsTo('POST', SUBMIT)).toHaveLength(0);
     fireEvent.click(within(sheet).getByRole('button', { name: 'Pickup' }));
     // Already pickup in its data: nothing to change, straight to who it is for.
     await useTheCustomer();
+    await holdAndDone();
     await waitFor(() => {
       expect(onSent).toHaveBeenCalled();
     });
@@ -217,47 +228,49 @@ describe('Finish order: the type is asked at the end (Q-67)', () => {
   it('dine-in by its key: the table number is optional, then the customer', async () => {
     install();
     const { onSent } = renderEntry();
-    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    fireEvent.click(finishAndPay());
     await finishSheet();
     await act(() => Promise.resolve());
     fireEvent.keyDown(window, { key: 'F7' });
     const table = await screen.findByRole('dialog', { name: 'Table number' });
     fireEvent.click(within(table).getByRole('button', { name: 'No table number' }));
     await useTheCustomer();
+    await holdAndDone();
     await waitFor(() => {
       expect(onSent).toHaveBeenCalled();
     });
     expect(revises()[0]).toEqual([{ type: 'FulfillmentSet', fulfillment: { type: 'DINE_IN' } }]);
   });
 
-  it('delivery: shows the delivery details, needs an address, then Continue sends', async () => {
+  it('delivery: shows the delivery details, needs an address, then Continue to Finish & pay', async () => {
     install();
     const { onSent } = renderEntry();
-    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    fireEvent.click(finishAndPay());
     fireEvent.click(within(await finishSheet()).getByRole('button', { name: 'Delivery' }));
     const details = await screen.findByRole('dialog', { name: 'Delivery details' });
     expect(revises()[0]).toEqual([{ type: 'FulfillmentSet', fulfillment: { type: 'DELIVERY' } }]);
-    const go = within(details).getByRole('button', { name: 'Send to kitchen' });
+    const go = within(details).getByRole('button', { name: 'Continue' });
     expect(go.hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(details).getByRole('button', { name: 'Select customer / address' }));
     await useTheCustomer();
     const back = await screen.findByRole('dialog', { name: 'Delivery details' });
     await waitFor(() => {
-      expect(
-        within(back).getByRole('button', { name: 'Send to kitchen' }).hasAttribute('disabled'),
-      ).toBe(false);
+      expect(within(back).getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(
+        false,
+      );
     });
     expect(hub.callsTo('POST', SUBMIT)).toHaveLength(0);
-    fireEvent.click(within(back).getByRole('button', { name: 'Send to kitchen' }));
+    fireEvent.click(within(back).getByRole('button', { name: 'Continue' }));
+    await holdAndDone();
     await waitFor(() => {
       expect(onSent).toHaveBeenCalled();
     });
   });
 
-  it('future: asks the time, then the customer, then sends', async () => {
+  it('future: asks the time, then the customer, then Finish & pay sends', async () => {
     install();
     const { onSent } = renderEntry();
-    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    fireEvent.click(finishAndPay());
     fireEvent.click(within(await finishSheet()).getByRole('button', { name: 'Future' }));
     const when = await screen.findByRole('dialog', { name: 'When is it for?' });
     fireEvent.change(within(when).getByLabelText('Date and time'), {
@@ -265,6 +278,7 @@ describe('Finish order: the type is asked at the end (Q-67)', () => {
     });
     fireEvent.click(within(when).getByRole('button', { name: 'Continue' }));
     await useTheCustomer();
+    await holdAndDone();
     await waitFor(() => {
       expect(onSent).toHaveBeenCalled();
     });
@@ -273,21 +287,47 @@ describe('Finish order: the type is asked at the end (Q-67)', () => {
     expect(set.fulfillment.scheduledAt).toMatch(/^2099-11-07T17:30:00[+-]\d{2}:\d{2}$/);
   });
 
-  it('Send & pay goes on to the payment once the step is done', async () => {
+  it('Finish & pay goes on to the payment once the step is done, and Done records it after the send', async () => {
     install();
+    hub.on('POST', '/v1/tenders', (call) => ({
+      status: 201,
+      body: {
+        paymentId: '019a4b2c-0000-7000-8000-0000000000cc',
+        orderId: ORDER_ID,
+        orderRevision: snapshot.revision + 1,
+        tender: 'CREDIT',
+        amountCents: (call.body as { amountCents: number }).amountCents,
+        changeCents: 0,
+        remainingCents: 0,
+      },
+    }));
     const { onSent } = renderEntry({ canRecordPayment: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Send & pay' }));
-    expect(within(await finishSheet()).getByText(/then send & pay/i)).toBeTruthy();
+    fireEvent.click(finishAndPay());
+    expect(within(await finishSheet()).getByText(/then finish & pay/i)).toBeTruthy();
     fireEvent.click(within(await finishSheet()).getByRole('button', { name: 'Pickup' }));
     await useTheCustomer();
-    expect(await screen.findByRole('dialog', { name: /Payment · order #7/ })).toBeTruthy();
+    const pay = within(await paySheet());
+    // Nothing is sent before Done.
+    expect(hub.callsTo('POST', SUBMIT)).toHaveLength(0);
     expect(onSent).not.toHaveBeenCalled();
+    fireEvent.click(pay.getByRole('button', { name: /^Credit/ }));
+    fireEvent.click(pay.getByRole('button', { name: /^Done/ }));
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledTimes(1);
+    });
+    expect(hub.callsTo('POST', SUBMIT)).toHaveLength(1);
+    expect(hub.callsTo('POST', '/v1/tenders')).toHaveLength(1);
+    expect(hub.callsTo('POST', '/v1/tenders')[0]?.body).toMatchObject({
+      tender: 'CREDIT',
+      amountCents: 849,
+      dueCents: 849,
+    });
   });
 
-  it('Back to the order sends nothing, and the next Send asks again', async () => {
+  it('Back to the order sends nothing, and the next Finish & pay asks again', async () => {
     install();
     const { onSent } = renderEntry();
-    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    fireEvent.click(finishAndPay());
     fireEvent.click(within(await finishSheet()).getByRole('button', { name: 'Back to the order' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Finish order' })).toBeNull();
@@ -298,13 +338,17 @@ describe('Finish order: the type is asked at the end (Q-67)', () => {
     expect(await finishSheet()).toBeTruthy();
   });
 
-  it('a type chosen earlier and a customer with a phone: Send sends at once', async () => {
+  it('a type chosen earlier and a customer with a phone: straight to Finish & pay', async () => {
     snapshot = startingOrder({
       customer: { customerId, customerVersion: 1, name: 'Synthetic Guest', flags: [], phone },
     });
     install();
     const { onSent } = renderEntry({ askOrderType: false });
-    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    fireEvent.click(finishAndPay());
+    await paySheet();
+    expect(screen.queryByRole('dialog', { name: 'Finish order' })).toBeNull();
+    expect(screen.queryByLabelText('Phone lookup')).toBeNull();
+    await holdAndDone();
     await waitFor(() => {
       expect(onSent).toHaveBeenCalled();
     });
@@ -317,7 +361,9 @@ describe('Finish order: the type is asked at the end (Q-67)', () => {
       hub = new FakeHub();
       install();
       const { onSent } = renderEntry();
-      fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+      fireEvent.click(finishAndPay());
+      expect(screen.queryByRole('dialog', { name: 'Finish order' })).toBeNull();
+      await holdAndDone();
       await waitFor(() => {
         expect(onSent).toHaveBeenCalled();
       });
@@ -326,15 +372,19 @@ describe('Finish order: the type is asked at the end (Q-67)', () => {
     }
   });
 
-  it('the hub asking for the customer opens the customer step, then sends as pressed', async () => {
+  it('the hub asking for the customer opens the customer step, then Finish & pay again', async () => {
     snapshot = startingOrder({
       customer: { customerId, customerVersion: 1, name: 'Synthetic Guest', flags: [], phone },
     });
     install({ refuseSubmit: 'ORDER_CUSTOMER_PHONE_REQUIRED' });
-    renderEntry({ askOrderType: false });
-    fireEvent.click(screen.getByRole('button', { name: /Send to kitchen/ }));
+    const { onSent } = renderEntry({ askOrderType: false });
+    fireEvent.click(finishAndPay());
+    await holdAndDone();
     expect(await screen.findByLabelText('Phone lookup')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Finish & pay' })).toBeNull();
     expect(hub.callsTo('POST', SUBMIT)).toHaveLength(1);
+    expect(hub.callsTo('POST', '/v1/tenders')).toHaveLength(0);
+    expect(onSent).not.toHaveBeenCalled();
   });
 });
 

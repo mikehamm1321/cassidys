@@ -72,7 +72,7 @@ async function signIn(page: Page, c: Cashier): Promise<void> {
   await page.keyboard.press('Enter');
   // A terminal comes back to its open order; a scenario always starts from a new one.
   const start = page.getByRole('heading', { name: 'Start a new order' });
-  const send = page.getByRole('button', { name: /Send to kitchen/ });
+  const send = page.getByRole('button', { name: /^Finish & pay/ });
   const finishEditing = page.getByRole('button', { name: 'Done', exact: true });
   await start.or(send).or(finishEditing).first().waitFor();
   // Restoring a submitted/paid ticket offers Done, not Discard. Leave it intact
@@ -132,6 +132,24 @@ async function tapPaged(
 }
 const tapIngredient = (page: Page, name: RegExp) => tapPaged(page, 'Ingredients', name);
 
+/**
+ * Wave 17: the one "Finish & pay" button, then how it is paid on its sheet and Done (which
+ * sends the order). The sheet's own X would go back to the order with nothing sent.
+ */
+async function finishAndPay(page: Page, how: 'Cash' | 'Credit' | 'On hold'): Promise<Locator> {
+  await page
+    .getByRole('group', { name: 'Order actions' })
+    .getByRole('button', { name: /^Finish & pay/ })
+    .click();
+  const sheet = page.getByRole('dialog', { name: 'Finish & pay' });
+  await sheet
+    .getByRole('group', { name: 'How it is paid' })
+    .getByRole('button', { name: new RegExp(`^${how}`) })
+    .click();
+  await sheet.getByRole('button', { name: /^Done/ }).click();
+  return sheet;
+}
+
 async function done(page: Page): Promise<void> {
   const button = pizzaActions(page).getByRole('button', { name: /^Next/ });
   await eventually(async () => {
@@ -183,7 +201,7 @@ const pizzaFlow: Scenario = {
     await eventually(async () => {
       expectEqual(await subtotal(page), '$74.78', 'subtotal');
     });
-    await page.getByRole('button', { name: /Send to kitchen/ }).click();
+    await finishAndPay(page, 'On hold');
     await page.getByRole('heading', { name: 'Start a new order' }).waitFor();
   },
 };
@@ -340,32 +358,65 @@ const kitchenWords: Scenario = {
   },
 };
 
-/** The recorded state must accept Enter immediately; it must never record a second payment. */
+/**
+ * Finish & pay: Done sends the order once and records its payment once. Cash with change
+ * shows the hub's change and accepts Enter at once; Enter only goes on, it never records a
+ * second payment.
+ */
 const recordedPayment: Scenario = {
   name: 'recorded-payment',
   async run(page, c) {
     await signIn(page, c);
     let records = 0;
+    let submits = 0;
+    let fires = 0;
     page.on('request', (request) => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname === '/v1/tenders')
-        records += 1;
+      if (request.method() !== 'POST') return;
+      const path = new URL(request.url()).pathname;
+      if (path === '/v1/tenders') records += 1;
+      if (/^\/v1\/orders\/[^/]+\/submit$/.test(path)) submits += 1;
+      if (/^\/v1\/orders\/[^/]+\/fulfillment$/.test(path)) fires += 1;
     });
-    for (const [index, method] of ['cash', 'credit'].entries()) {
+    for (const [index, method] of (['Cash', 'Credit'] as const).entries()) {
       await page.getByRole('button', { name: 'Start a pickup order: Pizza' }).click();
       await size(page, 'Large').click();
       await done(page);
-      await page.getByRole('button', { name: /Send & pay/ }).click();
-      const payment = page.getByRole('dialog', { name: /^Payment/ });
-      await payment
-        .getByRole('button', { name: method === 'cash' ? /^Exact \$/ : /^Credit$/ })
+      // X first: back to the order, nothing sent.
+      await page
+        .getByRole('group', { name: 'Order actions' })
+        .getByRole('button', { name: /^Finish & pay/ })
         .click();
-      await payment
-        .getByText(method === 'cash' ? 'Paid in cash. Recorded.' : 'Paid by credit card. Recorded.')
-        .waitFor();
-      await page.keyboard.press('Enter');
-      await payment.waitFor({ state: 'hidden' });
+      const sheet = page.getByRole('dialog', { name: 'Finish & pay' });
+      await sheet.getByRole('button', { name: /Close/ }).first().click();
+      await sheet.waitFor({ state: 'hidden' });
+      expectEqual(submits, index, 'X on Finish & pay sends nothing');
+      if (method === 'Cash') {
+        // Hand over more than the total: the pad's next bill up (never the exact total).
+        await page
+          .getByRole('group', { name: 'Order actions' })
+          .getByRole('button', { name: /^Finish & pay/ })
+          .click();
+        await sheet
+          .getByRole('group', { name: 'How it is paid' })
+          .getByRole('button', { name: /^Cash/ })
+          .click();
+        await sheet
+          .getByRole('group', { name: 'Quick amounts' })
+          .getByRole('button')
+          .nth(1)
+          .click();
+        await sheet.getByRole('button', { name: /^Done/ }).click();
+        await sheet.getByText(/Change due/).waitFor();
+        await sheet.getByText('Paid in cash. Recorded.', { exact: false }).waitFor();
+        await page.keyboard.press('Enter');
+      } else {
+        await finishAndPay(page, 'Credit');
+      }
+      await sheet.waitFor({ state: 'hidden' });
       await page.getByRole('heading', { name: 'Start a new order' }).waitFor();
-      expectEqual(records, index + 1, 'one record per payment; Enter only closes');
+      expectEqual(records, index + 1, 'one record per payment; Enter only goes on');
+      expectEqual(submits, index + 1, 'the order is sent once');
+      expectEqual(fires, index + 1, 'the kitchen tickets are queued once');
     }
   },
 };

@@ -6,9 +6,11 @@ export interface OrderActionsProps {
   sent: boolean;
   /** Nothing to send yet, or the hub could not price it. */
   canSend: boolean;
-  sendingWithCard?: boolean | undefined;
+  /**
+   * Finish & pay (wave 17): asks what the order still needs, then shows the order and how
+   * it is paid. Nothing is sent until that sheet's Done.
+   */
   onSend: () => void;
-  onSendAndPay?: (() => void) | undefined;
   onPayCard?: (() => void) | undefined;
   /**
    * The shop's own card terminal takes the cards (ADR-0014): the pay buttons open the Cash /
@@ -28,17 +30,16 @@ export interface OrderActionsProps {
 }
 
 /**
- * The order's own actions: Discard or Cancel order, Send to kitchen or Done, and card
- * payment. Under the ticket on narrow layouts; in the action corner beside the work area
- * on the SP-1 order screen (owner photos, 2026-11-09).
+ * The order's own actions: Discard or Cancel order, Finish & pay or Done, and payment.
+ * Under the ticket on narrow layouts; in the action corner beside the work area on the
+ * SP-1 order screen (owner photos, 2026-11-09). One Finish & pay replaced Send to kitchen
+ * and Send & pay (the owner, 2026-11-13).
  */
 export function OrderActions({
   busy,
   sent,
   canSend,
-  sendingWithCard = false,
   onSend,
-  onSendAndPay,
   onPayCard,
   recordsPayments = false,
   onPaymentRecord,
@@ -105,28 +106,16 @@ export function OrderActions({
           <Button variant="danger" shortcut={esc} disabled={busy} onClick={onDiscard}>
             Discard
           </Button>
-          {onSendAndPay && (
-            <Button
-              size="lg"
-              variant="secondary"
-              className="pos-ticket-wide pos-corner-pay"
-              loading={sendingWithCard}
-              disabled={busy || !canSend}
-              onClick={onSendAndPay}
-            >
-              {recordsPayments ? 'Send & pay' : 'Send & pay by card'}
-            </Button>
-          )}
           <Button
             size="lg"
             variant="primary"
             shortcut="Ctrl+S"
-            loading={busy && !sendingWithCard}
-            disabled={(busy && sendingWithCard) || !canSend}
+            loading={busy}
+            disabled={!canSend}
             onClick={onSend}
             className="pos-corner-main"
           >
-            Send to kitchen
+            Finish &amp; pay
           </Button>
         </>
       )}

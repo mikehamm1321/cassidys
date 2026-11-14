@@ -3,7 +3,7 @@ import { TypeChoices, type OrderTypeChoice } from '../../orderType/TypeChoices';
 
 export interface FinishOrderSheetProps {
   busy: boolean;
-  /** What happens after: "Send to kitchen" or "Send & pay". */
+  /** What happens after: "Finish & pay" (wave 17). */
   then: string;
   onChoose: (choice: OrderTypeChoice) => void;
   onClose: () => void;

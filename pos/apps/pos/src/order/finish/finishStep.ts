@@ -1,9 +1,9 @@
 import type { LocalOrder } from '../../outbox/types';
 
 /**
- * The "Finish order" step (Q-67): when the cashier presses Send to kitchen or Send & pay,
- * the order type is asked if it was not chosen yet, then what that type needs, and then the
- * send the cashier pressed goes ahead.
+ * The "Finish order" step (Q-67): when the cashier presses Finish & pay, the order type is
+ * asked if it was not chosen yet, then what that type needs, and then the Finish & pay
+ * sheet opens (wave 17). Nothing is sent before that sheet's Done.
  */
 export type FinishStep = 'type' | 'table' | 'schedule' | 'customer' | 'delivery' | 'go';
 

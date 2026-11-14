@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Numpad, Sheet } from '@cassidys/ui';
-import {
-  ApiError,
-  getOrderTenders,
-  idempotencyKey,
-  recordTender,
-  type RecordTenderRequest,
-  type RecordedTenderResult,
-} from '../api';
+import { getOrderTenders, type RecordedTenderResult } from '../api';
 import { money } from './menuView';
 import { SplitChooser, type PayLine } from './SplitChooser';
+import {
+  deniedText,
+  newTenderPress,
+  refusalText,
+  useTenderPress,
+  type TenderPress,
+} from './finish/tenderPress';
 
 export type { PayLine } from './SplitChooser';
 
@@ -42,10 +42,7 @@ export function cashSuggestions(dueCents: number): number[] {
 }
 
 /** One press: its key and the whole record, so asking again can only send the same thing. */
-interface Press {
-  key: string;
-  body: RecordTenderRequest;
-}
+type Press = TenderPress;
 
 /**
  * What the order still owes and the revision that belongs to: both always from the hub
@@ -65,19 +62,10 @@ interface Plan {
 
 const HUB_AWAY =
   'The hub did not answer, so this payment may not be recorded yet. Press Try again: it sends the same record and cannot be recorded twice. Or close this and press Pay again later: the screen asks the hub what is still due before it offers anything.';
-const MOVED =
-  'Not recorded. The order changed since this screen opened: part of it was paid or it was changed on another terminal. Check what is still due below before taking payment again.';
-const KEY_REUSED =
-  'The hub could not match this press to the one before it (someone else may have signed in). Check what is still due below before taking payment again.';
 const BALANCE_UNKNOWN =
   'The hub did not answer, so this screen cannot show what is still due. Nothing can be recorded until it does.';
 const NOTHING_DUE =
   'Nothing is due on this order now: it is paid, closed, or a card payment is in progress. Close this and check the order.';
-
-/** The hub looked at the request and said no: nothing was recorded. Anything else is unknown. */
-const refused = (error: unknown): error is ApiError =>
-  error instanceof ApiError &&
-  (error.code.startsWith('TENDER_') || error.code === 'VALIDATION_FAILED');
 
 const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
 
@@ -123,13 +111,13 @@ export function PaySheet({
   const [last, setLast] = useState<RecordedTenderResult | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [press, setPress] = useState<Press | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** One request at a time, whatever was tapped or typed twice (shared with Finish & pay). */
+  const tenders = useTenderPress();
+  const busy = tenders.busy;
   const [problem, setProblem] = useState<{ text: string; retry: boolean } | null>(null);
   const [result, setResult] = useState<RecordedTenderResult | null>(null);
   const [other, setOther] = useState<string | null>(null);
   const mounted = useRef(true);
-  /** One request at a time, whatever was tapped or typed twice. */
-  const sending = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -209,14 +197,13 @@ export function PaySheet({
   const suggestions = useMemo(() => cashSuggestions(amount), [amount]);
 
   const send = async (pressed: Press, again = false) => {
-    if (sending.current) return;
-    sending.current = true;
+    if (tenders.sending()) return;
     setPress(pressed);
-    setBusy(true);
     setProblem(null);
-    try {
-      const saved = await recordTender(pressed.body, pressed.key);
-      if (!mounted.current) return;
+    const outcome = await tenders.record(pressed);
+    if (outcome.kind === 'busy' || !mounted.current) return;
+    if (outcome.kind === 'recorded') {
+      const saved = outcome.saved;
       // The answer to a first press is the hub's balance right now. The answer to a press
       // sent again may be the one saved the first time, older than the order: ask the hub.
       if (again) readBalance();
@@ -231,41 +218,37 @@ export function PaySheet({
       setLast(null);
       setResult(saved);
       onPaid(saved);
-    } catch (error) {
-      if (!mounted.current) return;
-      if (refused(error)) {
-        // A clear refusal: the cashier may choose again, but only from what the hub says is
-        // due now. (A plan survives only if it still adds up to that balance.)
-        setPress(null);
-        setChoosing(false);
-        setOther(null);
-        setProblem({
-          text:
-            error.code === 'TENDER_CONFLICT' || error.code === 'TENDER_AMOUNT_MISMATCH'
-              ? MOVED
-              : error.code === 'TENDER_KEY_REUSED'
-                ? KEY_REUSED
-                : error.code === 'TENDER_ORDER_UNAVAILABLE'
-                  ? 'This order is already paid or closed. Close this and check the order.'
-                  : error.message,
-          retry: false,
-        });
-        readBalance();
-      }
-      // No answer, a hub error, "still working on it", an ended session: the record may
-      // exist. Only the same press can be sent again.
-      else setProblem({ text: HUB_AWAY, retry: true });
-    } finally {
-      sending.current = false;
-      if (mounted.current) setBusy(false);
+    } else if (outcome.kind === 'refused') {
+      // A clear refusal: the cashier may choose again, but only from what the hub says is
+      // due now. (A plan survives only if it still adds up to that balance.)
+      setPress(null);
+      setChoosing(false);
+      setOther(null);
+      setProblem({ text: refusalText(outcome.error), retry: false });
+      readBalance();
     }
+    // Signed out or not allowed, on a first press: this request recorded nothing, so the
+    // cashier may choose again from the hub's balance, as after a refusal.
+    else if (outcome.kind === 'denied' && !again) {
+      setPress(null);
+      setChoosing(false);
+      setOther(null);
+      setProblem({ text: deniedText(outcome.error), retry: false });
+      readBalance();
+    }
+    // No answer, a hub error, "still working on it", or a sign-in that ended after a press
+    // that had no answer: the record may exist. Only the same press can be sent again.
+    else
+      setProblem({
+        text: outcome.kind === 'denied' ? `${deniedText(outcome.error)} ${HUB_AWAY}` : HUB_AWAY,
+        retry: true,
+      });
   };
   const locked = busy || press !== null || blocked !== undefined;
   const choose = (tender: 'CASH' | 'CREDIT', tenderedCents?: number) => {
     if (locked || result !== null || balance.state !== 'known' || amount <= 0) return;
-    void send({
-      key: idempotencyKey(),
-      body: {
+    void send(
+      newTenderPress({
         orderId,
         expectedRevision: balance.revision,
         tender,
@@ -274,8 +257,8 @@ export function PaySheet({
         // Every record names the balance the hub gave: the hub takes the amount (the whole
         // of it or a part) only while that is still its own balance.
         dueCents: balance.dueCents,
-      },
-    });
+      }),
+    );
   };
   const title = displayNumber === null ? 'Payment' : `Payment · order #${String(displayNumber)}`;
   const otherCents = other === null || other === '' ? 0 : Number(other);

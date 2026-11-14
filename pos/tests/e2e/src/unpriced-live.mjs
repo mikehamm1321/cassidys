@@ -73,7 +73,7 @@ export async function checkUnpricedDelivery({ page, context, headers, report, sh
     await page.reload();
     await page.getByText('Price not ready', { exact: true }).waitFor();
     await page.getByRole('button', { name: /1 ×.*Bread Sticks/ }).waitFor();
-    assert.equal(await page.getByRole('button', { name: /Send to kitchen/ }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: /Finish & pay/ }).isDisabled(), true);
     assert.equal(await page.getByText('Total', { exact: true }).count(), 0);
     await page.keyboard.press('Control+s');
     assert.equal((await get()).revision, meal.revision);

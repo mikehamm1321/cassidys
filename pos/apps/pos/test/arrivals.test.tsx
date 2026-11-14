@@ -264,7 +264,7 @@ describe('order arrival alert (w12)', () => {
 
     // On an order in progress the marker is still there.
     fireEvent.keyDown(window, { key: 'F6' });
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     expect(await marker(/^Web 1/)).toBeTruthy();
   });
 
@@ -285,10 +285,10 @@ describe('order arrival alert (w12)', () => {
     stubAudio();
     await signIn();
     fireEvent.keyDown(window, { key: 'F6' });
-    await screen.findByRole('button', { name: /Send to kitchen/ });
+    await screen.findByRole('button', { name: /Finish & pay/ });
     fireEvent.click(await marker(/^Web 1/));
     expect(await screen.findByText('Finish this order first')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Send to kitchen/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Finish & pay/ })).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Status' })).toBeNull();
     expect(hub.calls.some((c) => c.method === 'POST' && c.url.endsWith('/cancel'))).toBe(false);
   });

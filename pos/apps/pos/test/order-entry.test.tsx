@@ -154,6 +154,17 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
+/**
+ * Wave 17: on the Finish & pay sheet, choose how it is paid and press Done. Nothing has
+ * been sent before Done.
+ */
+async function payAndDone(how: 'On hold' | 'Credit' | 'Cash' | 'Pay by card' = 'On hold') {
+  const sheet = within(await screen.findByRole('dialog', { name: 'Finish & pay' }));
+  expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+  fireEvent.click(sheet.getByRole('button', { name: new RegExp(`^${how}`) }));
+  fireEvent.click(sheet.getByRole('button', { name: /^Done/ }));
+}
+
 function renderEntry(extra: Partial<React.ComponentProps<typeof OrderEntryScreen>> = {}) {
   const client = createOrderClient(outbox);
   const onOrderChanged = vi.fn((next: LocalOrder) => {
@@ -318,7 +329,7 @@ describe('customer attachment on the order screen', () => {
     const view = renderEntry();
     expect(screen.getByText('Select a delivery address')).toBeTruthy();
     expect(screen.queryByText('Total', { exact: true })).toBeNull();
-    expect(screen.getByRole('button', { name: /Send to kitchen/ }).hasAttribute('disabled')).toBe(
+    expect(screen.getByRole('button', { name: /Finish & pay/ }).hasAttribute('disabled')).toBe(
       true,
     );
     fireEvent.keyDown(document, { key: 's', ctrlKey: true });
@@ -660,13 +671,14 @@ describe('order entry (M3-T07)', () => {
   it('sends: submit, then fire to the kitchen, then hands the numbered order back', async () => {
     orders.install();
     const { onSent } = renderEntry();
-    expect(screen.getByRole('button', { name: /Send to kitchen/ }).hasAttribute('disabled')).toBe(
+    expect(screen.getByRole('button', { name: /Finish & pay/ }).hasAttribute('disabled')).toBe(
       true,
     );
     fireEvent.keyDown(window, { key: 'F3' });
     fireEvent.click(tile(/Bread Sticks/));
     await screen.findByText('Bread Sticks');
     fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await payAndDone();
     await waitFor(() => {
       expect(onSent).toHaveBeenCalledTimes(1);
     });
@@ -678,7 +690,7 @@ describe('order entry (M3-T07)', () => {
       action: 'FIRE',
     });
     expect((onSent.mock.calls[0]?.[0] as LocalOrder).snapshot?.displayNumber).toBe(7);
-    expect(screen.getByText('Order #7 sent')).toBeTruthy();
+    expect(screen.getByText('Order #7 sent to the kitchen')).toBeTruthy();
   });
 
   it('asks before discarding a ticket with lines, and discards an empty one at once', async () => {
@@ -754,7 +766,11 @@ describe('order entry (M3-T07)', () => {
     expect(ticket().getByText(/Totals come from the hub/)).toBeTruthy();
     expect(await outbox.count()).toBe(1);
 
-    fireEvent.click(ticket().getByRole('button', { name: /Send to kitchen/ }));
+    fireEvent.click(ticket().getByRole('button', { name: /Finish & pay/ }));
+    // Changes still wait for the hub: Cash and Credit cannot be recorded, On hold sends it.
+    const pay = within(await screen.findByRole('dialog', { name: 'Finish & pay' }));
+    expect(pay.queryByRole('button', { name: /^Cash/ })).toBeNull();
+    await payAndDone();
     expect(
       await screen.findByText('Saved on this terminal, not yet sent to the kitchen'),
     ).toBeTruthy();
@@ -793,7 +809,7 @@ describe('order entry (M3-T07)', () => {
     const { onDone } = renderEntry();
     expect(screen.getByRole('button', { name: /Done/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancel order' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Send to kitchen/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Finish & pay/ })).toBeNull();
     expect(screen.getByText(/in the kitchen/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /1 ×.*Bread Sticks/ }));
@@ -1015,7 +1031,7 @@ describe('pay by card from the ticket (M6-T05b)', () => {
     expect(hub.callsTo('POST', '/v1/card-checkouts')).toHaveLength(0);
   });
 
-  it('sends and takes the card at once, then leaves the order when the sheet closes', async () => {
+  it('Done with Pay by card sends and takes the card at once, then leaves the paid order when the sheet closes', async () => {
     orders.install();
     let revisionAtStart = 0;
     hub
@@ -1029,7 +1045,8 @@ describe('pay by card from the ticket (M6-T05b)', () => {
     fireEvent.keyDown(window, { key: 'F3' });
     fireEvent.click(tile(/Bread Sticks/));
     await screen.findByText('Bread Sticks');
-    fireEvent.click(screen.getByRole('button', { name: 'Send & pay by card' }));
+    fireEvent.click(screen.getByRole('button', { name: /Finish & pay/ }));
+    await payAndDone('Pay by card');
     const sheet = await screen.findByRole('dialog', { name: 'Card payment' });
     expect(await within(sheet).findByText('Paid.')).toBeTruthy();
     // Sent and fired first; the card payment names the revision after firing.
@@ -1051,7 +1068,8 @@ describe('pay by card from the ticket (M6-T05b)', () => {
     fireEvent.click(tile(/Bread Sticks/));
     await screen.findByText('Bread Sticks');
     hub.on('POST', `/v1/orders/${ORDER_ID}/submit`, DOWN);
-    fireEvent.click(screen.getByRole('button', { name: 'Send & pay by card' }));
+    fireEvent.click(screen.getByRole('button', { name: /Finish & pay/ }));
+    await payAndDone('Pay by card');
     await waitFor(() => {
       expect(onSent).toHaveBeenCalledTimes(1);
     });
@@ -1071,10 +1089,14 @@ describe('pay by card from the ticket (M6-T05b)', () => {
     fireEvent.keyDown(window, { key: 'F3' });
     fireEvent.click(tile(/Bread Sticks/));
     await screen.findByText('Bread Sticks');
-    fireEvent.click(screen.getByRole('button', { name: 'Send & pay by card' }));
-    await waitFor(() => {
-      expect(onSent).toHaveBeenCalledTimes(1);
-    });
+    fireEvent.click(screen.getByRole('button', { name: /Finish & pay/ }));
+    await payAndDone('Pay by card');
+    // Review fix: the order is not left behind silently; the sheet says the kitchen does not
+    // have it and offers Send to kitchen again.
+    const finish = await screen.findByRole('dialog', { name: 'Finish & pay' });
+    expect(await within(finish).findByText(/kitchen does NOT have it yet/)).toBeTruthy();
+    expect(within(finish).getByRole('button', { name: 'Send to kitchen again' })).toBeTruthy();
+    expect(onSent).not.toHaveBeenCalled();
     expect(screen.getByText('Accepted, but not fired to the kitchen')).toBeTruthy();
     expect(
       screen.getByText('Open the order from Orders (F9) to take the card payment.'),
@@ -1083,11 +1105,31 @@ describe('pay by card from the ticket (M6-T05b)', () => {
     expect(hub.callsTo('POST', '/v1/card-checkouts')).toHaveLength(0);
   });
 
-  it('offers send-and-pay only with card payments, and shows paid or partly paid on a sent ticket', () => {
+  it('offers Pay by card at Finish & pay only with card payments, and shows paid or partly paid on a sent ticket', async () => {
     orders.install();
+    orders.snapshot = {
+      ...orders.snapshot,
+      cart: {
+        ...orders.snapshot.cart,
+        lines: [
+          { lineId: 'l1', itemId: 'breadsticks', variantId: 'regular', quantity: 1, modifiers: [] },
+        ],
+      },
+    };
     const plain = renderEntry();
-    expect(screen.queryByRole('button', { name: 'Send & pay by card' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Finish & pay/ }));
+    const choices = within(await screen.findByRole('group', { name: 'How it is paid' }));
+    expect(choices.queryByRole('button', { name: /Pay by card/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Send & pay/ })).toBeNull();
     plain.unmount();
+    const withCards = renderEntry({ canPayByCard: true });
+    fireEvent.click(screen.getByRole('button', { name: /Finish & pay/ }));
+    expect(
+      within(await screen.findByRole('group', { name: 'How it is paid' })).getByRole('button', {
+        name: /^Pay by card/,
+      }),
+    ).toBeTruthy();
+    withCards.unmount();
 
     sentOrder();
     const view = renderEntry();
@@ -1189,7 +1231,8 @@ describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
     orders.install();
     const draft = renderEntry({ canRecordPayment: true });
     expect(screen.queryByRole('button', { name: 'Pay' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Send & pay' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Finish & pay/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Send & pay/ })).toBeNull();
     draft.unmount();
 
     sentOrder();
@@ -1219,7 +1262,7 @@ describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
     expect(screen.queryByRole('button', { name: 'Pay' })).toBeNull();
   });
 
-  it('Send & pay sends to the kitchen first, then records Credit, then moves on', async () => {
+  it('Finish & pay with Credit sends to the kitchen first, then records Credit, then moves on', async () => {
     orders.install();
     let revisionAtPay = 0;
     hub.on('POST', '/v1/tenders', () => {
@@ -1231,19 +1274,21 @@ describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
     fireEvent.keyDown(window, { key: 'F3' });
     fireEvent.click(tile(/Bread Sticks/));
     await screen.findByText('Bread Sticks');
-    fireEvent.click(screen.getByRole('button', { name: 'Send & pay' }));
-    const sheet = await screen.findByRole('dialog', { name: /^Payment/ });
+    fireEvent.click(screen.getByRole('button', { name: /^Finish & pay/ }));
+    await payAndDone('Credit');
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledTimes(1);
+    });
     expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/fulfillment`)).toHaveLength(1);
-    fireEvent.click(await within(sheet).findByRole('button', { name: 'Credit' }));
-    expect(await within(sheet).findByText('Paid by credit card. Recorded.')).toBeTruthy();
+    // Fired first: the payment names the revision after firing.
+    const fired = hub.calls.findIndex((c) => c.url === `/v1/orders/${ORDER_ID}/fulfillment`);
+    const paid = hub.calls.findIndex((c) => c.method === 'POST' && c.url === '/v1/tenders');
+    expect(fired).toBeLessThan(paid);
+    expect(hub.callsTo('POST', '/v1/tenders')).toHaveLength(1);
     expect(hub.callsTo('POST', '/v1/tenders')[0]?.body).toMatchObject({
       tender: 'CREDIT',
       expectedRevision: revisionAtPay,
-    });
-    expect(onSent).not.toHaveBeenCalled();
-    fireEvent.click(within(sheet).getByRole('button', { name: /Done/ }));
-    await waitFor(() => {
-      expect(onSent).toHaveBeenCalledTimes(1);
+      amountCents: 932,
     });
   });
 
@@ -1254,7 +1299,8 @@ describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
     fireEvent.click(tile(/Bread Sticks/));
     await screen.findByText('Bread Sticks');
     hub.on('POST', `/v1/orders/${ORDER_ID}/submit`, DOWN);
-    fireEvent.click(screen.getByRole('button', { name: 'Send & pay' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Finish & pay/ }));
+    await payAndDone('Cash');
     await waitFor(() => {
       expect(onSent).toHaveBeenCalledTimes(1);
     });

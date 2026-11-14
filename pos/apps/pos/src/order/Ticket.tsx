@@ -26,11 +26,8 @@ export interface TicketProps {
   onDelivery?: (() => void) | undefined;
   /** A pickup order becomes delivery in one tap (orders start as pickup, POS_LAYOUT.md). */
   onChangeToDelivery?: (() => void) | undefined;
+  /** Finish & pay: the finish steps, then the Finish & pay sheet (wave 17). */
   onSend: () => void;
-  /** Send to the kitchen, then take a card payment; absent when cards are not available. */
-  onSendAndPay?: (() => void) | undefined;
-  /** The send in progress is a send-and-pay: its button shows the spinner. */
-  sendingWithCard?: boolean | undefined;
   /** Take a card payment on the reader; absent when the order cannot be paid by card now. */
   onPayCard?: (() => void) | undefined;
   /** The pay buttons record Cash or Credit (ADR-0014) instead of driving a card reader. */
@@ -97,8 +94,6 @@ export function Ticket({
   onDelivery,
   onChangeToDelivery,
   onSend,
-  onSendAndPay,
-  sendingWithCard = false,
   onPayCard,
   recordsPayments = false,
   onPaymentRecord,
@@ -170,7 +165,7 @@ export function Ticket({
           Order note
         </Button>
       </header>
-      {/* Only the middle scrolls: the header, totals and Send always stay in view. */}
+      {/* Only the middle scrolls: the header, totals and Finish & pay always stay in view. */}
       <div className="pos-ticket-body">
         {notice}
         {onCustomer && (
@@ -358,9 +353,7 @@ export function Ticket({
           busy={busy}
           sent={sent}
           canSend={lines.length > 0 && (quote === undefined || quote.ok)}
-          sendingWithCard={sendingWithCard}
           onSend={onSend}
-          onSendAndPay={onSendAndPay}
           onPayCard={onPayCard}
           recordsPayments={recordsPayments}
           onPaymentRecord={onPaymentRecord}
