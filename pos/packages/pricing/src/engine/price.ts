@@ -11,6 +11,7 @@ import { computeComplimentary } from './complimentary';
 import { applyCoupons } from './coupons';
 import { ErrorCollector } from './errors';
 import { priceLine, subtotalOf } from './lines';
+import { lastOrderMessage, pastLastOrder, refusesAfterLastOrder } from './last-order';
 import { indexMenu } from './menu-index';
 import { activePriceOverrides, computeFees, describeHours, isStoreOpen } from './rules';
 import { computeTaxes } from './tax';
@@ -44,6 +45,13 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
       `The store is ${describeHours(menu.hours, local.day)}; it is ${local.time} now`,
       { path: 'context.at' },
     );
+  }
+
+  // Last-order times refuse online and phone-agent orders only; the counter is never blocked.
+  if (refusesAfterLastOrder(ctx.channel)) {
+    const passed = pastLastOrder(menu.lastOrder, local, ctx.fulfillmentType);
+    if (passed !== undefined)
+      errors.add('STORE_CLOSED', lastOrderMessage(passed), { path: 'context.at' });
   }
 
   const resolved = validateCart(cart, ctx, index, errors);

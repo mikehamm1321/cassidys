@@ -791,6 +791,48 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     expect(screen.getByText(/It is for (Today|Tomorrow) \d/)).toBeTruthy();
   });
 
+  it('tells the customer before checkout when "as soon as possible" is past the last-order time (w68)', async () => {
+    menu = { ...MENU, lastOrder: { TUE: { allOrders: '21:50', delivery: '21:00' } } };
+    // Only the clock is faked, so the screen's own timers and the test's waits still run.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // Tuesday 21:55 on the shop's clock: past 9:50 pm for pickup; tomorrow stays open.
+      vi.setSystemTime(new Date('2026-11-11T05:55:00Z'));
+      render(<App />);
+      await addCombo();
+      await checkout();
+      const notice = await screen.findByText(
+        'We stop taking orders at 9:50 pm. You can choose a time tomorrow, or call the shop.',
+      );
+      expect(notice.getAttribute('role')).toBe('status');
+      const when = screen.getByLabelText<HTMLSelectElement>('When do you want it?');
+      expect(when.options.length).toBeGreaterThan(1);
+      // Nothing offered tonight is past the limit; a choice of time takes the notice away.
+      expect(when.options[1]?.textContent).toMatch(/^Tomorrow /);
+      fireEvent.change(when, { target: { value: when.options[1]?.value ?? '' } });
+      expect(
+        screen.queryByText(/We stop taking orders at 9:50 pm. You can choose a time tomorrow/),
+      ).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says nothing while it is still before the last-order time (w68)', async () => {
+    menu = { ...MENU, lastOrder: { TUE: { allOrders: '21:50', delivery: '21:00' } } };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-11T05:30:00Z')); // Tuesday 21:30
+      render(<App />);
+      await addCombo();
+      await checkout();
+      await screen.findByLabelText('When do you want it?');
+      expect(screen.queryByText(/We stop taking/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a chosen time is part of the press: locked and sent again unchanged after a lost reply', async () => {
     orderAnswers = [lost];
     const before = render(<App />);

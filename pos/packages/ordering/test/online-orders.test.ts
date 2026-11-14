@@ -267,6 +267,80 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
     expect((await view(now.orderId, now.statusToken)).scheduledAt).toBeUndefined();
   });
 
+  it('last-order times: refused after the time with a plain message; a later day is fine (w68)', async () => {
+    await app.inject({
+      method: 'PUT',
+      url: '/v1/hub/menu',
+      headers: hub,
+      payload: {
+        versionId: '019a4b2c-0000-7000-8000-00000000aa03',
+        version: 3,
+        publishedAt: '2026-11-10T21:00:00.000Z',
+        storeName: "Cassidy's Pizza",
+        phone: '555-0100',
+        timeZone: 'America/Los_Angeles',
+        document: {
+          ...document,
+          hours: {}, // the limit under test is the last-order time, not opening hours
+          lastOrder: {
+            TUE: { allOrders: '21:50', delivery: '21:00' },
+            WED: { allOrders: '21:50', delivery: '21:00' },
+          },
+        },
+      },
+    });
+    const beat = () =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/hub/heartbeat',
+        headers: hub,
+        payload: { accepting: true },
+      });
+    // Tuesday 21:49 on the shop's clock: still taken.
+    clock.set('2026-11-11T05:49:00Z');
+    await beat();
+    await placed(pickup(), undefined, '203.0.113.20');
+    // 21:50: refused, in plain words, and nothing is stored beyond the one order.
+    clock.set('2026-11-11T05:50:00Z');
+    await beat();
+    const late = await place(pickup(), undefined, '203.0.113.21');
+    expect([late.statusCode, code(late)]).toEqual([422, 'AFTER_LAST_ORDER']);
+    expect(late.json<{ error: { message: string } }>().error.message).toContain(
+      'We stop taking orders at 9:50 pm',
+    );
+    expect(await pending()).toHaveLength(1);
+    // Tomorrow 12:00 is fine tonight; tomorrow 22:00 is past Wednesday's limit.
+    await placed(
+      pickup({ fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-11T20:00:00.000Z' } }),
+      undefined,
+      '203.0.113.22',
+    );
+    const tooLate = await place(
+      pickup({ fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-12T06:00:00.000Z' } }),
+      undefined,
+      '203.0.113.23',
+    );
+    expect([tooLate.statusCode, code(tooLate)]).toEqual([422, 'SCHEDULE_AFTER_LAST_ORDER']);
+    expect(await pending()).toHaveLength(2);
+    // 23:00 Tuesday: the quote still works (a customer builds tomorrow's order tonight), the
+    // order for now is refused, and the same order for tomorrow 12:00 is taken.
+    clock.set('2026-11-11T07:00:00Z');
+    await beat();
+    const quoted = await app.inject({
+      method: 'POST',
+      url: '/v1/quote',
+      payload: { cart: cart(), fulfillmentType: 'PICKUP' },
+    });
+    expect(quoted.json<{ ok: boolean }>().ok).toBe(true);
+    const now = await place(pickup(), undefined, '203.0.113.24');
+    expect([now.statusCode, code(now)]).toEqual([422, 'AFTER_LAST_ORDER']);
+    await placed(
+      pickup({ fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-11T20:00:00.000Z' } }),
+      undefined,
+      '203.0.113.25',
+    );
+  });
+
   it('the status needs the order`s own secret; nobody else`s works', async () => {
     const mine = await placed();
     const theirs = await placed(pickup({ customer: { name: 'Sam', phone: '+15035550101' } }));

@@ -20,12 +20,14 @@ import {
   groupHint,
   includedOf,
   initialSelection,
+  lastOrderSentence,
   lineTitle,
   missing,
   money,
   optionsFor,
   sections,
   setPortion,
+  shopLocal,
   slotLabel,
   timeSlots,
   toCartLine,
@@ -791,9 +793,24 @@ function CartView({
     };
   }, []);
   const slots = useMemo(
-    () => (menu === null || timeZone === null ? [] : timeSlots(minute, menu.hours, timeZone)),
-    [menu, timeZone, minute],
+    () =>
+      menu === null || timeZone === null
+        ? []
+        : timeSlots(minute, menu.hours, timeZone, {
+            lastOrder: menu.lastOrder,
+            type: deliver ? 'DELIVERY' : 'PICKUP',
+          }),
+    [menu, timeZone, minute, deliver],
   );
+  // "As soon as possible" past the shop's last-order time: say so now, not at the end.
+  const tooLate =
+    menu === null || timeZone === null
+      ? undefined
+      : lastOrderSentence(
+          menu.lastOrder,
+          shopLocal(minute, timeZone),
+          deliver ? 'DELIVERY' : 'PICKUP',
+        );
   const [whenPick, setWhenPick] = useState('');
   // A time that has slipped out of the list while the page was open is no longer chosen.
   const scheduledAt =
@@ -1020,6 +1037,11 @@ function CartView({
           void submit();
         }}
       >
+        {tooLate !== undefined && scheduledAt === undefined && (
+          <p className="shop-banner shop-banner-warn" role="status">
+            {tooLate}. You can choose a time tomorrow, or call the shop.
+          </p>
+        )}
         {(slots.length > 0 || scheduledAt !== undefined) && (
           <label className="shop-field">
             When do you want it?

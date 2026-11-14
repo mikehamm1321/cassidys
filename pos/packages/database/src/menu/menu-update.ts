@@ -397,6 +397,17 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
   if (feeChanged.length > 0)
     notes.push(`The delivery fee stays ${doc.delivery.feeTaxable ? 'taxed' : 'not taxed'}.`);
 
+  // 9. Wave 20: last-order times (owner, 2026-11-14). Set only while the hub has none at all;
+  // times the owner already has, for any day, are his and stay.
+  if (Object.keys(doc.lastOrder).length === 0 && Object.keys(target.lastOrder).length > 0) {
+    doc.lastOrder = structuredClone(target.lastOrder);
+    changes.push(
+      `Last-order times: ${Object.entries(doc.lastOrder)
+        .map(([day, t]) => `${day} ${t.allOrders}${t.delivery ? ` (delivery ${t.delivery})` : ''}`)
+        .join(', ')}`,
+    );
+  }
+
   return { document: validateMenuDocument(doc), changes, notes };
 }
 

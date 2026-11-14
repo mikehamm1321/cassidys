@@ -16,3 +16,4 @@ export {
   type SpokenNameMatch,
   type SpokenNameScope,
 } from './spoken-names';
+export { lastOrderLimit, lastOrderMessage, pastLastOrder } from './engine/last-order';

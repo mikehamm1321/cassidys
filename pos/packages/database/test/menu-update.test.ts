@@ -591,6 +591,20 @@ describe('planMenuUpdate (pure)', () => {
     expect(plan.notes).toContain('The delivery fee stays taxed.');
   });
 
+  it('wave 20: sets the last-order times only while the hub has none', () => {
+    const none = { ...cassidysMenu(), lastOrder: {} };
+    const plan = planMenuUpdate(none, cassidysMenu());
+    expect(plan.document.lastOrder).toEqual(cassidysMenu().lastOrder);
+    expect(plan.document.lastOrder.FRI).toEqual({ allOrders: '22:50', delivery: '22:00' });
+    expect(plan.changes.filter((c) => c.startsWith('Last-order times'))).toHaveLength(1);
+    expect(planMenuUpdate(plan.document, cassidysMenu()).changes).toEqual([]);
+
+    const owners = { ...cassidysMenu(), lastOrder: { MON: { allOrders: '20:00' } } };
+    const kept = planMenuUpdate(owners, cassidysMenu());
+    expect(kept.document.lastOrder).toEqual({ MON: { allOrders: '20:00' } });
+    expect(kept.changes).toEqual([]);
+  });
+
   it('wave 20: a fee other than the placeholder is not an overwrite', () => {
     expect(OVERWRITES.join(' ')).not.toMatch(/delivery/i);
     expect(DELIVERY_FEE_CENTS).toBe(700);

@@ -319,6 +319,24 @@ export const HoursRangeSchema = z.object({ open: TimeOfDaySchema, close: TimeOfD
 /** Per day, zero or more open ranges; `close` before `open` means past midnight. */
 export const HoursSchema = z.partialRecord(DayOfWeekSchema, z.array(HoursRangeSchema));
 
+/**
+ * Last-order times per day of the week, shop local time. A night belongs to the day it
+ * started: a time before the 04:00 business-day cut-off counts as the night before. An
+ * order is taken until the time, not at it. A day with no entry has no limit. Online orders
+ * and the phone agent are refused after it; the counter never is (a banner warns instead).
+ * Kept apart from `hours`: those refuse on every channel, this one never blocks the counter.
+ */
+export const LastOrderDaySchema = z
+  .object({
+    /** Last time any order is taken. */
+    allOrders: TimeOfDaySchema,
+    /** Last time a delivery order is taken; later than `allOrders` is the same as `allOrders`. */
+    delivery: TimeOfDaySchema.optional(),
+  })
+  .strict();
+export const LastOrderSchema = z.partialRecord(DayOfWeekSchema, LastOrderDaySchema);
+export type LastOrder = z.infer<typeof LastOrderSchema>;
+
 /** Longitude, latitude in decimal degrees; one simple ring, optional repeated closing point. */
 export const PolygonPointsSchema = z
   .array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]))
@@ -465,6 +483,7 @@ export const MenuDocumentSchema = z
     complimentary: z.array(ComplimentaryRuleSchema).default([]),
     priceRules: z.array(PriceRuleSchema).default([]),
     hours: HoursSchema.prefault({}),
+    lastOrder: LastOrderSchema.prefault({}),
     delivery: DeliverySchema.default({ zones: [], feeTaxable: false }),
     policies: PoliciesSchema.prefault({}),
   })

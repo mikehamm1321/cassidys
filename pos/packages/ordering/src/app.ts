@@ -19,7 +19,7 @@ import {
   type StorefrontCart,
 } from '@cassidys/contracts';
 import { systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
-import { price, isStoreOpen, localParts } from '@cassidys/pricing';
+import { price, isStoreOpen, localParts, pastLastOrder, lastOrderMessage } from '@cassidys/pricing';
 import type { OrderingStore, StoredMenu, StoredOrder } from './store';
 
 /**
@@ -333,7 +333,9 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       timeZone: menu.timeZone,
       ...(deliveryZoneId === undefined ? {} : { deliveryZoneId }),
     });
-    return price(asCart(cart), menu.document, context);
+    // A quote never judges the last-order time: only the order route does, at the scheduled
+    // time when there is one, so a customer can still build tomorrow's order tonight.
+    return price(asCart(cart), { ...menu.document, lastOrder: {} }, context);
   };
 
   // ---- The hub's side --------------------------------------------------------------
@@ -467,6 +469,21 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
           'The shop is closed at that time. Please choose another time.',
         );
     }
+    // Last-order times: an order for now is judged at the clock, an order for later at its own
+    // time (so tomorrow lunch is fine at 11 pm tonight).
+    const passed = pastLastOrder(
+      menu.document.lastOrder,
+      localParts(wanted ?? clock.nowIso(), menu.timeZone),
+      body.fulfillment.type,
+    );
+    if (passed !== undefined)
+      throw new OrderingError(
+        422,
+        wanted === undefined ? 'AFTER_LAST_ORDER' : 'SCHEDULE_AFTER_LAST_ORDER',
+        wanted === undefined
+          ? `${lastOrderMessage(passed)}. You can choose a time tomorrow, or call the shop.`
+          : `${lastOrderMessage(passed)}. Please choose an earlier time.`,
+      );
     const quote = quoteFor(body.cart, menu, body.fulfillment.type, body.fulfillment.deliveryZoneId);
     if (!quote.ok)
       throw new OrderingError(

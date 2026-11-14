@@ -821,6 +821,18 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
     priceRules: [],
     // Q-27: store hours are not in the document; empty means "always open" to the engine.
     hours: {},
+    // Owner, 2026-11-14: weekdays stop delivery at 9:00 pm and everything at 9:50 pm; Friday and
+    // Saturday nights (our reading of "weekends") 10:00 pm and 10:50 pm. Online and the phone
+    // agent only; the counter is never blocked. Separate from `hours` (Q-27 opening times unknown).
+    lastOrder: {
+      SUN: { allOrders: '21:50', delivery: '21:00' },
+      MON: { allOrders: '21:50', delivery: '21:00' },
+      TUE: { allOrders: '21:50', delivery: '21:00' },
+      WED: { allOrders: '21:50', delivery: '21:00' },
+      THU: { allOrders: '21:50', delivery: '21:00' },
+      FRI: { allOrders: '22:50', delivery: '22:00' },
+      SAT: { allOrders: '22:50', delivery: '22:00' },
+    },
     // Q-06: delivery fee, area and minimum TO CONFIRM; no zones means delivery is refused.
     delivery: { zones: [], feeTaxable: false },
 

@@ -21,6 +21,7 @@ type ComboSlotInput = ComboInput['slots'][number];
 type CouponInput = NonNullable<MenuDocumentInput['coupons']>[number];
 type PriceRuleInput = NonNullable<MenuDocumentInput['priceRules']>[number];
 type HoursInput = NonNullable<MenuDocumentInput['hours']>;
+type LastOrderInput = NonNullable<MenuDocumentInput['lastOrder']>;
 type DeliveryInput = NonNullable<MenuDocumentInput['delivery']>;
 type ZoneInput = NonNullable<DeliveryInput['zones']>[number];
 type PoliciesInput = NonNullable<MenuDocumentInput['policies']>;
@@ -165,6 +166,7 @@ export class MenuBuilder {
   private readonly priceRules: PriceRuleInput[] = [];
   private readonly zones: ZoneInput[] = [];
   private hoursValue: HoursInput = {};
+  private lastOrderValue: LastOrderInput = {};
   private feeTaxable = false;
   private policiesValue: PoliciesInput = {};
   private statusValue: MenuDocumentInput['status'] = 'placeholder';
@@ -326,6 +328,12 @@ export class MenuBuilder {
     return this;
   }
 
+  /** Replaces the last-order times (online and phone agent only; the counter is never refused). */
+  lastOrder(lastOrder: LastOrderInput): this {
+    this.lastOrderValue = { ...lastOrder };
+    return this;
+  }
+
   /** The document as schema input (defaults not applied). A fresh copy each call. */
   buildInput(): MenuDocumentInput {
     this.checkReferences();
@@ -343,6 +351,7 @@ export class MenuBuilder {
       coupons: this.coupons,
       priceRules: this.priceRules,
       hours: this.hoursValue,
+      lastOrder: this.lastOrderValue,
       delivery: { zones: this.zones, feeTaxable: this.feeTaxable },
       policies: this.policiesValue,
     } satisfies MenuDocumentInput);

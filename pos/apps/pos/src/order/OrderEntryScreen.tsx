@@ -31,6 +31,7 @@ import { PaySheet } from './PaySheet';
 import { PaymentRecordSheet } from './PaymentRecordSheet';
 import { AiCallerCard } from './AiCallerCard';
 import { AllergyNotice } from './AllergyNotice';
+import { LastOrderBanner } from './LastOrderBanner';
 import { DeliverySheet } from './DeliverySheet';
 import { CustomerSheet } from '../customers/CustomerSheet';
 import type { CallerReviewRequest } from '../customers/CallerInbox';
@@ -1639,28 +1640,39 @@ export function OrderEntryScreen({
         order={order}
         typeChosen={typeChosen}
         notice={
-          order.snapshot?.channel === 'AI_PHONE' || order.snapshot?.channel === 'WEB' ? (
-            <>
-              {/* R-07: an allergy on the call is flagged for everyone checking the order. */}
-              <AllergyNotice
-                notes={[
-                  order.snapshot.fulfillment.note,
-                  ...order.snapshot.cart.lines.map((l) => l.note),
-                ]}
-              />
-              {customerAccess && (
-                <AiCallerCard
-                  key={order.id}
-                  orderId={order.id}
-                  sent={sent}
-                  source={order.snapshot.channel === 'WEB' ? 'WEB' : 'AI_PHONE'}
-                  {...(order.snapshot.quote.ok
-                    ? { totalCents: order.snapshot.quote.totalCents }
-                    : {})}
+          <>
+            {!sent &&
+              order.snapshot?.channel !== 'AI_PHONE' &&
+              order.snapshot?.channel !== 'WEB' && (
+                <LastOrderBanner
+                  menu={menu}
+                  fulfillmentType={order.fulfillment.type}
+                  scheduledAt={order.fulfillment.scheduledAt}
                 />
               )}
-            </>
-          ) : undefined
+            {order.snapshot?.channel === 'AI_PHONE' || order.snapshot?.channel === 'WEB' ? (
+              <>
+                {/* R-07: an allergy on the call is flagged for everyone checking the order. */}
+                <AllergyNotice
+                  notes={[
+                    order.snapshot.fulfillment.note,
+                    ...order.snapshot.cart.lines.map((l) => l.note),
+                  ]}
+                />
+                {customerAccess && (
+                  <AiCallerCard
+                    key={order.id}
+                    orderId={order.id}
+                    sent={sent}
+                    source={order.snapshot.channel === 'WEB' ? 'WEB' : 'AI_PHONE'}
+                    {...(order.snapshot.quote.ok
+                      ? { totalCents: order.snapshot.quote.totalCents }
+                      : {})}
+                  />
+                )}
+              </>
+            ) : undefined}
+          </>
         }
         lines={lines}
         draft={draft}

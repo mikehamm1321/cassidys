@@ -354,6 +354,36 @@ export function openAt(hours: Menu['hours'], local: { day: Day; time: string }):
   return (hours[BEFORE[local.day]] ?? []).some((r) => r.close < r.open && local.time < r.close);
 }
 
+/** The business-day cut-off: before it, an order belongs to the night before. */
+const CUT_OFF = '04:00';
+
+function clockText(time: string): string {
+  const [h = 0, m = 0] = time.split(':').map(Number);
+  return `${String(h % 12 === 0 ? 12 : h % 12)}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/**
+ * The shop's own sentence when a local time is past the last-order time for this order type
+ * ("We stop taking delivery orders at 9:00 pm"), else undefined. The same rule the shop's
+ * engine uses: until the time, not at it; before 04:00 is the night before. This only decides
+ * what to tell the customer and which times to offer; the shop checks every order.
+ */
+export function lastOrderSentence(
+  lastOrder: Menu['lastOrder'] | undefined,
+  local: { day: Day; time: string },
+  type: 'PICKUP' | 'DELIVERY',
+): string | undefined {
+  if (lastOrder === undefined) return undefined;
+  const entry = lastOrder[local.time < CUT_OFF ? BEFORE[local.day] : local.day];
+  if (entry === undefined) return undefined;
+  const delivery =
+    type === 'DELIVERY' && entry.delivery !== undefined && entry.delivery < entry.allOrders;
+  const limit = delivery && entry.delivery !== undefined ? entry.delivery : entry.allOrders;
+  const rank = (t: string) => (t < CUT_OFF ? `1${t}` : `0${t}`);
+  if (rank(local.time) < rank(limit)) return undefined;
+  return `We stop taking ${delivery ? 'delivery ' : ''}orders at ${clockText(limit)}`;
+}
+
 export interface TimeSlot {
   /** The moment, as the service wants it. */
   iso: string;
@@ -366,11 +396,18 @@ const QUARTER_MS = 15 * 60_000;
 /**
  * The times a customer may pick for a later order: every quarter hour from half an hour
  * from now, while the shop is open, through tomorrow. With no hours on the menu only the
- * next eight hours are offered (nobody knows when the shop closes).
+ * next eight hours are offered (nobody knows when the shop opens), unless there are last-order
+ * times: then the whole of today and tomorrow, minus the times past a last-order time.
  */
-export function timeSlots(nowMs: number, hours: Menu['hours'], timeZone: string): TimeSlot[] {
+export function timeSlots(
+  nowMs: number,
+  hours: Menu['hours'],
+  timeZone: string,
+  limits?: { lastOrder: Menu['lastOrder'] | undefined; type: 'PICKUP' | 'DELIVERY' },
+): TimeSlot[] {
   const today = shopLocal(nowMs, timeZone).date;
-  const noHours = Object.keys(hours).length === 0;
+  const noHours =
+    Object.keys(hours).length === 0 && Object.keys(limits?.lastOrder ?? {}).length === 0;
   const first = Math.ceil((nowMs + 30 * 60_000) / QUARTER_MS) * QUARTER_MS;
   const last = nowMs + (noHours ? 8 : 36) * 60 * 60_000;
   const slots: TimeSlot[] = [];
@@ -383,6 +420,11 @@ export function timeSlots(nowMs: number, hours: Menu['hours'], timeZone: string)
       if (local.date !== tomorrow) break;
     }
     if (!openAt(hours, local)) continue;
+    if (
+      limits !== undefined &&
+      lastOrderSentence(limits.lastOrder, local, limits.type) !== undefined
+    )
+      continue;
     slots.push({ iso: new Date(at).toISOString(), label: slotLabel(at, nowMs, timeZone) });
   }
   return slots;

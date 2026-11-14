@@ -15,6 +15,7 @@ import {
   setPortion,
   shopLocal,
   slotLabel,
+  lastOrderSentence,
   timeSlots,
   toCartLine,
   toE164,
@@ -219,6 +220,36 @@ describe('the storefront menu (M8-T03b)', () => {
       const slots = timeSlots(NOW, {}, LA);
       expect(slots[0]?.label).toBe('Today 2:45 PM');
       expect(slots.at(-1)?.label).toBe('Today 10:00 PM');
+    });
+
+    it('last-order times: the sentence, the night before after midnight, and the times offered (w68)', () => {
+      const last = {
+        TUE: { allOrders: '21:50', delivery: '21:00' },
+        WED: { allOrders: '21:50', delivery: '21:00' },
+      } as Menu['lastOrder'];
+      const at = (day: 'TUE' | 'WED' | 'THU', time: string) => ({ day, time });
+      expect(lastOrderSentence(last, at('TUE', '20:59'), 'DELIVERY')).toBeUndefined();
+      expect(lastOrderSentence(last, at('TUE', '21:00'), 'DELIVERY')).toBe(
+        'We stop taking delivery orders at 9:00 pm',
+      );
+      expect(lastOrderSentence(last, at('TUE', '21:49'), 'PICKUP')).toBeUndefined();
+      expect(lastOrderSentence(last, at('TUE', '21:50'), 'PICKUP')).toBe(
+        'We stop taking orders at 9:50 pm',
+      );
+      // Thursday 00:30 is Wednesday night; 04:00 is Thursday, which has no limit.
+      expect(lastOrderSentence(last, at('THU', '00:30'), 'PICKUP')).toBe(
+        'We stop taking orders at 9:50 pm',
+      );
+      expect(lastOrderSentence(last, at('THU', '04:00'), 'PICKUP')).toBeUndefined();
+      expect(lastOrderSentence({}, at('TUE', '23:00'), 'PICKUP')).toBeUndefined();
+      // Tuesday 23:00 here (07:00Z): with last-order times and no hours, tomorrow is offered
+      // (Wednesday until 9:50 pm) and nothing tonight is.
+      const night = Date.parse('2026-11-11T07:00:00Z');
+      const slots = timeSlots(night, {}, LA, { lastOrder: last, type: 'PICKUP' });
+      expect(slots.length).toBeGreaterThan(0);
+      expect(slots.every((s) => s.label.startsWith('Tomorrow'))).toBe(true);
+      expect(slots.at(-1)?.label).toBe('Tomorrow 9:45 PM'); // 10:00 PM is past 9:50
+      expect(slots[0]?.label).toBe('Tomorrow 4:00 AM'); // opening time is unknown (Q-27)
     });
 
     it('a shop closed for the rest of today and tomorrow offers nothing', () => {
