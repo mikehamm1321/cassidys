@@ -1062,3 +1062,23 @@ effect; say which to change.
 8. **The look:** the Net sales figure no longer has a maroon fill (colour is kept for what is
    chosen and the main action); the typeface is Public Sans, bundled with the software.
    Both are small to change back.
+
+## Q-72 — The order-screen fixes: defaults built on 2026-11-13 (open; none blocks use)
+
+1. **Toppings not on the poster that stay on pizzas:** chicken, seasoning, strawberries and
+   cream cheese. Specialties include them, so a cashier must be able to take them off, which
+   also means they can be added to any pizza at the topping price. Say if they should be
+   specialty-only. Beef, green onion, spinach and black beans are gone everywhere.
+2. **Sandwich add-ons "like meat":** not built. The extras are still extra cheese, onion, red
+   onion and jalapeño, all free. Which meats can be added to a sandwich, and at what price?
+3. **Pesto on the Pizza Sandwich:** the poster lists Pesto Sauce among the toppings; on the
+   sandwich it is left out (it is a sauce on pizzas). Say if a pizza sandwich can have it.
+4. **On hold** is offered for every order type, not only pickup. A delivery has no Cash
+   button at the counter (the driver collects), only Credit and On hold.
+5. **Soda brands:** Coke, Diet Coke and Sprite show the real logos. Root Beer and Orange show
+   a plain glass until the brands are named. The 16 oz bottle tile shows a Coca-Cola bottle.
+6. **Pictures still drawn:** Strawberry Pizza and Pesto Chicken (no photo on the site). Cream
+   cheese and creamy sauce use stand-in photos (goat cheese, béchamel). A photo of each, saved
+   in `docs/`, is all that is needed to replace them.
+7. **A new terminal has to be paired** before `localhost:4000/pos` opens on it; the dev hub now
+   serves the built apps because `APPS_ROOT` was added to `.env`.
