@@ -296,6 +296,18 @@ export const CouponSchema = z.object({
   automatic: z.boolean().default(false),
   /** May combine with an order-level coupon (Q-05). */
   stackable: z.boolean().default(false),
+  /**
+   * FIXED only. Absent or SPREAD: the amount comes off the matching lines together (an order
+   * coupon, "$5 off $25"). ONE_UNIT: off one unit of the dearest matching line, once ("$3 off
+   * an XL": two XL pizzas still get $3 off; owner, 2026-11-14).
+   */
+  amountOff: z.enum(['SPREAD', 'ONE_UNIT']).optional(),
+  /**
+   * The only discount on the order (owner, 2026-11-14: "coupons do not get stacked"): no
+   * other code, stackable or not and whatever the stacking policy, and no staff manual
+   * discount. Absent means false. Optional so menus saved before it keep their exact shape.
+   */
+  exclusive: z.boolean().optional(),
   firstOrderOnly: z.boolean().default(false),
   maxUses: z.number().int().min(1).optional(),
   active: z.boolean().default(true),
@@ -812,6 +824,8 @@ export const MenuDocumentSchema = z
         case 'FREE_DELIVERY':
           break;
       }
+      if (c.amountOff !== undefined && c.type !== 'FIXED')
+        issue(['coupons', i, 'amountOff'], 'amountOff is only for a FIXED coupon');
       if ((c.startDate ?? '') > (c.endDate ?? '￿'))
         issue(['coupons', i, 'endDate'], 'endDate is before startDate');
     });

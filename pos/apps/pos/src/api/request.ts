@@ -104,7 +104,13 @@ export async function request<T>(method: string, url: string, init: RequestInit 
   const body = await parseBody(response);
   if (!response.ok) {
     const error = toApiError(response, body);
-    if (response.status === 401 && !CREDENTIAL_ROUTES.some((route) => url.startsWith(route))) {
+    // PIN_INVALID is someone else's PIN typed wrong (a manager approving, the time clock):
+    // the person signed in stays signed in.
+    if (
+      response.status === 401 &&
+      error.code !== 'PIN_INVALID' &&
+      !CREDENTIAL_ROUTES.some((route) => url.startsWith(route))
+    ) {
       signalSignedOut(error.message);
     }
     throw error;

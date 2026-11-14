@@ -1,0 +1,10 @@
+/* The Discounts sheet (wave 20): large tiles like the order screen's, two or three across. */
+.pos-discount-note {
+  margin: 0 0 var(--ui-space-md);
+}
+.pos-discount-grid .pos-discount-tile {
+  min-height: var(--ui-target-lg);
+}
+.pos-discount-grid .pos-discount-tile .ui-tile-detail {
+  white-space: normal;
+}

@@ -21,6 +21,8 @@ export interface OrderActionsProps {
   onPaymentRecord?: (() => void) | undefined;
   /** Give card money back (M6-T09); absent unless the order was paid and cards are on. */
   onRefundCard?: (() => void) | undefined;
+  /** Opens the Discounts sheet (owner, 2026-11-14); absent where the screen has none. */
+  onDiscounts?: (() => void) | undefined;
   onDone: () => void;
   onDiscard: () => void;
   onCancelOrder: () => void;
@@ -30,7 +32,7 @@ export interface OrderActionsProps {
 }
 
 /**
- * The order's own actions: Discard or Cancel order, Finish & pay or Done, and payment.
+ * The order's own actions: Discard or Cancel order, Discounts, Finish & pay or Done, and payment.
  * Under the ticket on narrow layouts; in the action corner beside the work area on the
  * SP-1 order screen (owner photos, 2026-11-09). One Finish & pay replaced Send to kitchen
  * and Send & pay (the owner, 2026-11-13).
@@ -44,6 +46,7 @@ export function OrderActions({
   recordsPayments = false,
   onPaymentRecord,
   onRefundCard,
+  onDiscounts,
   onDone,
   onDiscard,
   onCancelOrder,
@@ -51,6 +54,17 @@ export function OrderActions({
   className = 'pos-ticket-actions',
 }: OrderActionsProps) {
   const esc = escTaken ? undefined : 'Esc';
+  const discounts = onDiscounts && (
+    <Button
+      size="lg"
+      variant="secondary"
+      className="pos-ticket-wide pos-corner-discounts"
+      disabled={busy}
+      onClick={onDiscounts}
+    >
+      Discounts
+    </Button>
+  );
   return (
     <div className={className} role="group" aria-label="Order actions">
       {sent ? (
@@ -58,6 +72,7 @@ export function OrderActions({
           <Button variant="danger" disabled={busy} onClick={onCancelOrder}>
             Cancel order
           </Button>
+          {discounts}
           {onPayCard && (
             <Button
               size="lg"
@@ -107,6 +122,7 @@ export function OrderActions({
           <Button variant="danger" shortcut={esc} disabled={busy} onClick={onDiscard}>
             Discard order
           </Button>
+          {discounts}
           <Button
             size="lg"
             variant="primary"

@@ -1,0 +1,68 @@
+{
+  "id": "CM-COUPON-009",
+  "description": "XL3OFF on an XL cheese and an XL Hawaiian: the $3 comes off the dearer pizza only",
+  "status": "placeholder",
+  "tags": [
+    "cassidys:coupon",
+    "coupon:fixed",
+    "coupon:one-unit",
+    "coupon:size-selector",
+    "tax:half-up"
+  ],
+  "notes": [
+    "XL cheese 2669 (line c) + XL Hawaiian 3409 (line h, cheese + two toppings: 2669 + 2 x 370) = 6078",
+    "XL3OFF is amountOff ONE_UNIT: 300 off the dearest qualifying unit, the Hawaiian; not spread over both",
+    "Taxable: c 2669; h 3409 - 300 = 3109; sum 5778",
+    "Tax 9.75%: 5778 x 0.0975 = 563.3550 -> 563; total 5778 + 563 = 6341"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "c",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge"
+      },
+      {
+        "lineId": "h",
+        "itemId": "pizza_hawaiian",
+        "variantId": "xlarge"
+      }
+    ],
+    "couponCodes": ["XL3OFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 6078,
+    "discountCents": 300,
+    "taxCents": 563,
+    "totalCents": 6341,
+    "lines": [
+      {
+        "lineId": "c",
+        "unitCents": 2669,
+        "discountCents": 0,
+        "taxableCents": 2669
+      },
+      {
+        "lineId": "h",
+        "unitCents": 3409,
+        "discountCents": 300,
+        "taxableCents": 3109
+      }
+    ],
+    "adjustments": [
+      {
+        "code": "XL3OFF",
+        "cents": -300
+      }
+    ]
+  }
+}

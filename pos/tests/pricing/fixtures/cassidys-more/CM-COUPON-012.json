@@ -1,0 +1,39 @@
+{
+  "id": "CM-COUPON-012",
+  "description": "XL3OFF and LG2OFF on one order: the second is refused (one coupon per order)",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:exclusive", "coupon:stacking-default"],
+  "notes": [
+    "Owner, 2026-11-14: coupons do not get stacked",
+    "An XL and a Large would each qualify, but XL3OFF is accepted first and is exclusive, so LG2OFF gets COUPON_STACKING (\"LG2OFF cannot be combined with XL3OFF\")",
+    "The quote fails as a whole, so no numbers"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "xl",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge"
+      },
+      {
+        "lineId": "lg",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["XL3OFF", "LG2OFF"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_STACKING"],
+    "messageIncludes": ["LG2OFF cannot be combined with XL3OFF"]
+  }
+}

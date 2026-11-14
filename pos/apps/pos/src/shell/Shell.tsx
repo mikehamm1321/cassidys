@@ -858,6 +858,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
           key={screen.order.id}
           order={screen.order}
           menu={menu}
+          hubAway={hub === 'down'}
           client={client}
           initialCategoryId={startCategoryRef.current}
           sp1

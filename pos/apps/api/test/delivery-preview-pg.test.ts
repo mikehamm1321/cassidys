@@ -592,6 +592,33 @@ describe.skipIf(!base)('saved-order delivery preview', () => {
     expect(response.statusCode, response.body).toBe(200);
     return response.json<OrderSnapshot>();
   };
+  it('refuses a discount a delivery draft cannot take at the change, as for pickup (wave 20)', async () => {
+    const order = await delivery(await draft());
+    const coupon = (code: string) => ({
+      type: 'AdjustmentApplied',
+      adjustment: { kind: 'COUPON', code },
+    });
+    const refused = await post(`/v1/orders/${order.id}/revise`, {
+      expectedRevision: order.revision,
+      events: [coupon('TENOFF'), coupon('SAVE5')],
+    });
+    expect(refused.statusCode, refused.body).toBe(422);
+    const body = refused.json<{
+      error: { code: string; details: { errors: { code: string }[] } };
+    }>();
+    expect(body.error.code).toBe('ORDER_NOT_PRICEABLE');
+    expect(body.error.details.errors.map((e) => e.code)).toContain('COUPON_NOT_ELIGIBLE');
+    expect((await app.orders?.get(order.id))?.revision).toBe(order.revision);
+    // A delivery draft still keeps a problem that is not the discount's: 10% off takes the
+    // food under the $15 delivery minimum (1599 - 160 = 1439), which the cashier fixes later.
+    const one = await post(`/v1/orders/${order.id}/revise`, {
+      expectedRevision: order.revision,
+      events: [coupon('TENOFF')],
+    });
+    expect(one.statusCode, one.body).toBe(200);
+    const quote = one.json<OrderSnapshot>().quote;
+    expect(quote.ok ? [] : quote.errors.map((e) => e.code)).toEqual(['BELOW_DELIVERY_MINIMUM']);
+  });
   it('derives the zone from the saved address, records hub evidence and replays an identical mutation once', async () => {
     const order = await delivery(await draft());
     expect(order.fulfillment.deliveryZoneId).toBe('synthetic');

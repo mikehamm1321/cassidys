@@ -408,8 +408,29 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
     );
   }
 
+  // 10. Wave 20: "coupons do not get stacked ... it only applies once per pizza" (owner,
+  // 2026-11-14). The rule fields only (one discount per order, a $ off comes off one pizza,
+  // staff-only channels) are copied onto a coupon the hub already has by id. Its code,
+  // amount, percent, dates and whether it is active are the owner's and stay. A coupon the
+  // hub does not have is not added.
+  for (const wanted of target.coupons) {
+    const coupon = doc.coupons.find((c) => c.id === wanted.id);
+    if (coupon === undefined) continue;
+    const before = canonical(coupon);
+    if (wanted.exclusive !== undefined) coupon.exclusive = wanted.exclusive;
+    if (wanted.amountOff !== undefined && coupon.type === 'FIXED')
+      coupon.amountOff = wanted.amountOff;
+    if (wanted.channels !== undefined) coupon.channels = [...wanted.channels];
+    if (canonical(coupon) !== before)
+      changes.push(
+        `Coupon ${coupon.code} (${coupon.id}): one discount per order${coupon.amountOff === 'ONE_UNIT' ? ', off one pizza once' : ''}${wanted.channels !== undefined ? `, ${wanted.channels.join(' and ')} only` : ''}`,
+      );
+  }
+
   return { document: validateMenuDocument(doc), changes, notes };
 }
+
+const canonical = (value: unknown): string => JSON.stringify(value);
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 

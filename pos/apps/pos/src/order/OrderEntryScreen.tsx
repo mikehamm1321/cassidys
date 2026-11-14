@@ -26,6 +26,11 @@ import { SoldOutSheet } from './SoldOutSheet';
 import { RefundSheet } from './RefundSheet';
 import { Ticket } from './Ticket';
 import { OrderActions } from './OrderActions';
+import { DiscountSheet } from './discount/DiscountSheet';
+import { chooseEvents, NEEDS_HUB, removeEvents } from './discount/discountTiles';
+import { couponConflict, type CouponConflict } from './discount/couponConflict';
+import { CouponConflictSheet } from './discount/CouponConflictSheet';
+import { isHubAway } from '../sync/orderClient';
 import { CardPaymentSheet } from './CardPaymentSheet';
 import { PaySheet } from './PaySheet';
 import { PaymentRecordSheet } from './PaymentRecordSheet';
@@ -121,6 +126,11 @@ export interface OrderEntryScreenProps {
    * still be followed (the price-hold path below).
    */
   cardsOffline?: boolean | undefined;
+  /**
+   * The hub is not answering (the shell's hub status): the discounts a manager must approve
+   * are off, since an approval can only be given at the hub.
+   */
+  hubAway?: boolean | undefined;
   /** Every accepted or queued change (and every reload after a conflict) arrives here. */
   onOrderChanged: (order: LocalOrder) => void;
   /** The order was sent: to the kitchen, or into the queue when the hub is away. */
@@ -155,6 +165,7 @@ type SheetState =
   | { kind: 'confirm-discard' }
   | { kind: 'cancel' }
   | { kind: 'note' }
+  | { kind: 'discounts' }
   | { kind: 'sold-out' }
   | { kind: 'customer'; initialCustomerId?: string | undefined; initialPhone?: string | undefined }
   | { kind: 'history' }
@@ -333,6 +344,7 @@ export function OrderEntryScreen({
   canSetSoldOut = false,
   onMenuChanged,
   cardsOffline = false,
+  hubAway = false,
   onOrderChanged,
   onSent,
   onDone,
@@ -374,6 +386,8 @@ export function OrderEntryScreen({
     [keepOrderId],
   );
   const [override, setOverride] = useState<PendingOverride | null>(null);
+  /** A line change refused because a coupon would no longer fit: the offer to take it off. */
+  const [conflict, setConflict] = useState<(CouponConflict & { what: string }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [building, setBuilding] = useState(false);
   /** The open builder was opened by the Pizza tab itself (not a line being edited). */
@@ -537,6 +551,11 @@ export function OrderEntryScreen({
           });
           return false;
         }
+        const blocked = couponConflict(error, order, events, menu);
+        if (blocked !== undefined && mounted.current) {
+          setConflict({ ...blocked, what });
+          return false;
+        }
         toast.show({
           kind: 'error',
           title: 'Could not change the order',
@@ -547,7 +566,7 @@ export function OrderEntryScreen({
         setBusy(false);
       }
     },
-    [client, order, onOrderChanged, toast, canPayByCard],
+    [client, order, onOrderChanged, toast, canPayByCard, menu],
   );
 
   const addLine = (line: CartLine) =>
@@ -1839,6 +1858,9 @@ export function OrderEntryScreen({
                   }
                 : undefined
             }
+            onDiscounts={() => {
+              setSheet({ kind: 'discounts' });
+            }}
             onDone={onDone}
             onDiscard={askDiscard}
             onCancelOrder={() => {
@@ -2230,6 +2252,49 @@ export function OrderEntryScreen({
           }}
         />
       )}
+      {sheet?.kind === 'discounts' && (
+        <DiscountSheet
+          menu={menu}
+          order={order}
+          busy={busy}
+          hubAway={hubAway}
+          onChoose={(code, label, needsManager) => {
+            // Closed first: the hub's answer shows on the ticket, and a manager PIN, when the
+            // hub asks for one, opens on its own sheet.
+            setSheet(null);
+            if (!needsManager) {
+              void apply(chooseEvents(order, code), label);
+              return;
+            }
+            // Ask the hub first: were it away, the change would queue unapproved and the hub
+            // would refuse it later, holding the order (and its send) for a person.
+            setBusy(true);
+            void client.reload(order).then(
+              () => {
+                setBusy(false);
+                void apply(chooseEvents(order, code), label);
+              },
+              (error: unknown) => {
+                setBusy(false);
+                toast.show({
+                  kind: 'warning',
+                  title: NEEDS_HUB,
+                  message: isHubAway(error)
+                    ? 'The hub is not answering. Nothing was changed; try again when it is back.'
+                    : describeError(error),
+                });
+              },
+            );
+          }}
+          onRemove={() => {
+            setSheet(null);
+            void apply(removeEvents(order), 'remove the discount');
+          }}
+          onClose={() => {
+            setSheet(null);
+          }}
+        />
+      )}
       {sheet?.kind === 'note' && (
         <NoteSheet
           initial={order.fulfillment.note ?? ''}
@@ -2237,6 +2302,20 @@ export function OrderEntryScreen({
           onSave={saveNote}
           onClose={() => {
             setSheet(null);
+          }}
+        />
+      )}
+      {conflict !== null && (
+        <CouponConflictSheet
+          label={conflict.label}
+          busy={busy}
+          onRemoveAndChange={() => {
+            const { retry, what } = conflict;
+            setConflict(null);
+            void apply(retry, what);
+          }}
+          onKeep={() => {
+            setConflict(null);
           }}
         />
       )}

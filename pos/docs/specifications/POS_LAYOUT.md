@@ -234,3 +234,30 @@ sparingly so they never compete with the order.
     name leaves, 32 px at least, up to 110 px. The items row: as tall as the tile (50 px),
     at most a third of its width. A step's answers: tiles stop at 280 px tall at the top of
     their band, the photo 56 to 160 px, a soda wordmark as wide as its tile allows (up to 240 px).
+- **Done 2026-11-14 (wave 20, discounts; owner: "There should be a button for coupons/%
+  discounts", "coupons do not get stacked", ">10% needs manager"):**
+  - **Discounts** sits with the order's buttons in the corner (between Discard order and
+    Finish & pay; on a sent order after Cancel order). It opens the **Discounts** sheet: one
+    large tile (72 px) per discount on the published menu that staff may give, percent ones
+    first, smallest first (10%, 15% business, 15% school, 20% employee), then the $ off ones,
+    biggest first ($3 off an XL, $2 off a Large, $1 off a Medium). The tile names the
+    discount as the menu does.
+  - A tile that does not fit the ticket is greyed out with the reason under its name ("No
+    Extra Large pizza on the ticket", "Add an item first", "Not for website orders"). The
+    one on the order is marked and reads "On this order"; the 15% and 20% tiles read
+    "Manager PIN". The sheet says "One discount per order. Choosing another replaces ..."
+    and has **Remove discount** (off when there is none) and **Back**.
+  - Choosing a tile closes the sheet and sends one change: whatever discount is on comes off,
+    the chosen one goes on. Over 10% the hub asks for a manager and the PIN sheet opens; the
+    same change is sent again approved. The ticket shows the discount line and amount exactly
+    as the hub priced it. The screen never works out an amount; what fits is only a hint, the
+    hub decides (a refusal shows as "Could not change the order").
+  - One discount per order means one coupon or staff discount: an automatic deal may sit beside
+    one staff discount (Cassidy's menu has no automatic deals today).
+  - The 15% and 20% tiles are off ("Needs the hub for a manager PIN") while the order has
+    changes waiting for the hub or the hub is away: a manager can only approve at the hub,
+    and a queued discount the hub refuses would hold the order (and its send) for a person.
+  - Taking off or changing the pizza a coupon needs (the only XL with $3 off an XL on): the
+    hub refuses, and the screen asks once: **Remove the $3.00 off an Extra Large pizza
+    discount and make the change**, or **Keep the order as it is**. The first sends the
+    coupon's removal and the change together, in one change.

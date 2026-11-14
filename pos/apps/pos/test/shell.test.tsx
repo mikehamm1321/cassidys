@@ -1439,7 +1439,12 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
       within(corner)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual([expect.stringMatching(/^Discard order/), expect.stringMatching(/^Finish & pay/)]);
+    ).toEqual([
+      expect.stringMatching(/^Discard order/),
+      // Wave 20 (owner, 2026-11-14): the Discounts button sits with the order's buttons.
+      expect.stringMatching(/^Discounts/),
+      expect.stringMatching(/^Finish & pay/),
+    ]);
     // The pizza's own buttons sit just above, the last of them Next.
     const pizza = await screen.findByRole('group', { name: 'Pizza actions' });
     expect(within(pizza).getAllByRole('button').at(-1)?.textContent).toMatch(/^Next/);

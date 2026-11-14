@@ -605,6 +605,34 @@ describe('planMenuUpdate (pure)', () => {
     expect(kept.changes).toEqual([]);
   });
 
+  it('wave 20: copies only the no-stacking rule fields onto coupons the hub already has', () => {
+    const old = cassidysMenu();
+    for (const c of old.coupons) {
+      delete c.exclusive;
+      delete c.amountOff;
+      delete c.channels;
+    }
+    const xl = old.coupons.find((c) => c.id === 'xl3off');
+    if (xl) xl.amountCents = 400; // the owner's own amount stays
+    old.coupons = old.coupons.filter((c) => c.id !== 'school15'); // one he deleted stays gone
+    const plan = planMenuUpdate(old, cassidysMenu());
+    const by = (id: string) => plan.document.coupons.find((c) => c.id === id);
+    expect(by('xl3off')).toMatchObject({
+      amountCents: 400,
+      amountOff: 'ONE_UNIT',
+      exclusive: true,
+    });
+    expect(by('employee20')).toMatchObject({
+      percentBps: 2000,
+      exclusive: true,
+      channels: ['COUNTER', 'PHONE'],
+    });
+    expect(by('employee20')?.amountOff).toBeUndefined();
+    expect(by('school15')).toBeUndefined();
+    expect(plan.changes.filter((c) => c.startsWith('Coupon '))).toHaveLength(6);
+    expect(planMenuUpdate(plan.document, cassidysMenu()).changes).toEqual([]);
+  });
+
   it('wave 20: a fee other than the placeholder is not an overwrite', () => {
     expect(OVERWRITES.join(' ')).not.toMatch(/delivery/i);
     expect(DELIVERY_FEE_CENTS).toBe(700);

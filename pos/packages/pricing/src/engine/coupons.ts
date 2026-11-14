@@ -38,7 +38,8 @@ interface Candidate {
  * the codes the customer gave, then a manual discount. Lines inside a combo
  * are never discounted again. Under the default stacking policy a line that
  * an automatic deal already discounted is skipped by order coupons, and only
- * one non-stackable code is accepted.
+ * one non-stackable code is accepted. An `exclusive` coupon (owner, 2026-11-14) is the only
+ * discount on the order: no second code and no manual discount beside it.
  */
 export function applyCoupons(
   cart: Cart,
@@ -88,6 +89,12 @@ export function applyCoupons(
     return undefined;
   };
 
+  // Q-07, owner 2026-11-14 (">10% needs manager"): a percent code above the staff limit
+  // needs a manager, like a manual percent. Automatic deals are the shop's own, never asked.
+  const overStaffLimit = (coupon: MenuCoupon): boolean =>
+    coupon.type === 'PERCENT' &&
+    (coupon.percentBps ?? 0) > policies.managerDiscountThreshold.percentBps;
+
   const windowState = (coupon: MenuCoupon): 'ok' | 'expired' | 'not_yet' => {
     if (coupon.endDate !== undefined && local.date > coupon.endDate) return 'expired';
     if (coupon.startDate !== undefined && local.date < coupon.startDate) return 'not_yet';
@@ -104,6 +111,9 @@ export function applyCoupons(
     );
 
   // ---- automatic line deals --------------------------------------------------
+  // `exclusive` is about codes and staff discounts only: an automatic deal may sit beside one
+  // staff discount (wave 20 rule, written down rather than changed; Cassidy's has no
+  // automatic deals). Under the default policy the code then skips the deal's lines.
   if (policies.couponStacking !== 'NONE') {
     for (const coupon of index.menu.coupons) {
       if (!coupon.automatic || windowState(coupon) !== 'ok' || eligibility(coupon) !== undefined)
@@ -156,11 +166,16 @@ export function applyCoupons(
       errors.add('COUPON_NOT_ELIGIBLE', why, { path });
       return;
     }
-    // Stacking (Q-05).
+    // Stacking (Q-05). An exclusive coupon never shares the order, whatever the policy.
     if (accepted.length > 0) {
       const policy = policies.couponStacking;
       const allStackable = coupon.stackable && accepted.every((c) => c.stackable);
-      if (policy === 'NONE' || (policy === 'ONE_ORDER_COUPON_PLUS_LINE_DEALS' && !allStackable)) {
+      const exclusive = coupon.exclusive === true || accepted.some((c) => c.exclusive === true);
+      if (
+        exclusive ||
+        policy === 'NONE' ||
+        (policy === 'ONE_ORDER_COUPON_PLUS_LINE_DEALS' && !allStackable)
+      ) {
         errors.add(
           'COUPON_STACKING',
           `${coupon.code} cannot be combined with ${accepted.map((c) => c.code).join(', ')}; use one of them`,
@@ -187,15 +202,27 @@ export function applyCoupons(
       });
       return;
     }
-    const adjustment = toAdjustment(coupon, 'COUPON', outcome);
+    const adjustment = toAdjustment(coupon, 'COUPON', outcome, overStaffLimit(coupon));
     applyDiscountToLines(lines, adjustment, outcome.perLine);
     adjustments.push(adjustment);
     accepted.push(coupon);
+    if (adjustment.requiresManager)
+      warnings.push(
+        `${coupon.code} is more than the staff discount limit; a manager PIN is required`,
+      );
   });
 
   // ---- manual discount (staff) --------------------------------------------------
   const manual = cart.manualDiscount;
-  if (manual !== undefined) {
+  const sole = accepted.find((c) => c.exclusive === true);
+  if (manual !== undefined && sole !== undefined) {
+    // Owner, 2026-11-14: one discount per order; a staff discount never rides on a coupon.
+    errors.add(
+      'COUPON_STACKING',
+      `A staff discount cannot be combined with ${sole.code}; use one of them`,
+      { path: 'manualDiscount' },
+    );
+  } else if (manual !== undefined) {
     const targets = candidates.filter((c) => c.line.taxableCents > 0);
     const base = targets.reduce((s, c) => s + c.line.taxableCents, 0);
     const amount: Cents =
@@ -286,6 +313,13 @@ function computeDiscount(coupon: MenuCoupon, eligible: Candidate[]): Outcome {
     }
 
     case 'FIXED': {
+      if (coupon.amountOff === 'ONE_UNIT') {
+        // One pizza, once: the dearest qualifying unit, never more than it still costs.
+        const dearest = eligible.flatMap(units).sort(dearestFirst)[0];
+        if (dearest !== undefined)
+          credit(dearest.lineId, Math.min(coupon.amountCents ?? 0, dearest.cents));
+        return { kind: 'discount', total: total(), perLine };
+      }
       const base = eligible.reduce((s, c) => s + c.line.taxableCents, 0);
       const amount = Math.min(coupon.amountCents ?? 0, base);
       if (amount <= 0) return { kind: 'discount', total: 0, perLine };
@@ -365,6 +399,7 @@ function toAdjustment(
   coupon: MenuCoupon,
   kind: 'COUPON' | 'AUTOMATIC_DEAL',
   outcome: { total: number; perLine: Map<string, number> },
+  requiresManager = false,
 ): Adjustment {
   return {
     id: `coupon:${coupon.id}`,
@@ -373,7 +408,7 @@ function toAdjustment(
     label: coupon.description,
     cents: -outcome.total,
     lineIds: [...outcome.perLine.keys()],
-    requiresManager: false,
+    requiresManager,
   };
 }
 

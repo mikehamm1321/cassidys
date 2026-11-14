@@ -171,7 +171,11 @@ export class OrderService {
     // manager above the limit.
     if (request.cart.manualDiscount !== undefined && !('employee' in by))
       throw ApiError.forbidden('Integrations cannot give discounts');
-    if ('employee' in by && overLimit(request.cart.manualDiscount, menu.document))
+    if (
+      'employee' in by &&
+      (overLimit(request.cart.manualDiscount, menu.document) ||
+        request.cart.couponCodes.some((code) => couponOverLimit(code, menu.document)))
+    )
       this.need(by, 'DISCOUNT_OVER_LIMIT', undefined);
     const drafted: OrderEventBody = {
       type: 'OrderDrafted',
@@ -307,14 +311,22 @@ export class OrderService {
     const editsSentLine =
       SENT_STATUSES.includes(current.fulfillmentStatus) &&
       request.events.some((e) => e.type === 'LineAdded' || e.type === 'LineChanged');
-    // A manual discount over the staff limit (Q-07 default 10% or $5) needs a manager.
+    // A manual discount over the staff limit (Q-07 default 10% or $5) needs a manager, and so
+    // does a percent coupon over the percent limit (owner, 2026-11-14: ">10% needs manager").
     const manual = request.events.flatMap((e) =>
       e.type === 'AdjustmentApplied' && e.adjustment.kind === 'MANUAL'
         ? [e.adjustment.discount]
         : [],
     );
-    const menu = manual.length > 0 ? await this.menuFor(current.menuVersionId) : undefined;
-    const bigDiscount = menu !== undefined && manual.some((d) => overLimit(d, menu.document));
+    const codes = request.events.flatMap((e) =>
+      e.type === 'AdjustmentApplied' && e.adjustment.kind === 'COUPON' ? [e.adjustment.code] : [],
+    );
+    const menu =
+      manual.length > 0 || codes.length > 0 ? await this.menuFor(current.menuVersionId) : undefined;
+    const bigDiscount =
+      menu !== undefined &&
+      (manual.some((d) => overLimit(d, menu.document)) ||
+        codes.some((code) => couponOverLimit(code, menu.document)));
     // One approval covers one thing: when both would need an approval, refuse up front
     // rather than spend one and then fail on the other.
     if (
@@ -783,10 +795,19 @@ export class OrderService {
       const menu = await this.menuFor(opts.repeated?.menuVersionId ?? current.menuVersionId);
       if (state.fulfillment.type === 'DELIVERY') {
         const resolved = await this.resolveDelivery(state, menu, current.id, current.revision);
-        if (!resolved.quote.ok && state.fulfillmentStatus !== 'DRAFT')
+        // A delivery draft may wait for its address, but a coupon the change made impossible
+        // is refused at once, as for pickup (wave 20): never saved into the order's quote.
+        // Without an address the delivery path makes no quote, so that check waits for one.
+        const discountRefused =
+          !resolved.quote.ok &&
+          resolved.quote.errors.some((e) => e.code.startsWith('COUPON_')) &&
+          events.some((e) => FOOD_OR_DISCOUNT_EVENTS.has(e.type));
+        if (!resolved.quote.ok && (state.fulfillmentStatus !== 'DRAFT' || discountRefused))
           throw ApiError.unprocessable(
             'ORDER_NOT_PRICEABLE',
-            'Delivery cannot be accepted; fix the listed problems',
+            state.fulfillmentStatus === 'DRAFT'
+              ? 'The order cannot be priced as it stands; fix the listed problems and retry'
+              : 'Delivery cannot be accepted; fix the listed problems',
             { details: { errors: resolved.quote.errors } },
           );
         if (opts.repeated && canonicalJson(resolved.quote) !== canonicalJson(opts.repeated.quote))
@@ -1140,6 +1161,27 @@ function overLimit(discount: Cart['manualDiscount'], menu: MenuDocument): boolea
     ? discount.bps > limit.percentBps
     : discount.cents > limit.amountCents;
 }
+
+/**
+ * True when a code names a percent coupon above the staff percent limit (Q-07; the pricing
+ * engine flags the same adjustment `requiresManager`). Unknown codes are left to pricing.
+ */
+function couponOverLimit(code: string, menu: MenuDocument): boolean {
+  const wanted = code.trim().toUpperCase();
+  const coupon = menu.coupons.find((c) => c.code === wanted && !c.automatic);
+  return (
+    coupon?.type === 'PERCENT' &&
+    (coupon.percentBps ?? 0) > menu.policies.managerDiscountThreshold.percentBps
+  );
+}
+
+/** Changes to the food or the discount: the ones a coupon refusal is about. */
+const FOOD_OR_DISCOUNT_EVENTS: ReadonlySet<OrderEventBody['type']> = new Set([
+  'LineAdded',
+  'LineChanged',
+  'LineVoided',
+  'AdjustmentApplied',
+]);
 
 /** What an integration may do to its own draft (no discounts, submit, fire or customers). */
 const INTEGRATION_EVENTS: ReadonlySet<OrderEventBody['type']> = new Set([

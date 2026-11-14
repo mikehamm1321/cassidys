@@ -735,7 +735,11 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
 
     combos: [],
 
-    // §12 discounts in use; conditions (per pizza vs per order, stacking) are Q-05.
+    // §12 discounts in use. Owner, 2026-11-14 (Q-73): "coupons do not get stacked, so if they
+    // have a $3 off XL, it only applies once per pizza": every one is exclusive (one discount
+    // per order, no staff discount beside it) and a $ off comes off one pizza, once. The four
+    // percent discounts are given by staff (counter or phone), never typed in online; above
+    // 10% they need a manager (the Q-07 limit, checked by the hub).
     coupons: [
       {
         id: 'xl3off',
@@ -743,6 +747,8 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         description: '$3.00 off an Extra Large pizza',
         type: 'FIXED',
         amountCents: 300,
+        amountOff: 'ONE_UNIT',
+        exclusive: true,
         appliesTo: { categoryIds: ['pizza', 'specialty_pizza'], sizeKeys: ['xlarge'] },
       },
       {
@@ -751,6 +757,8 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         description: '$2.00 off a Large pizza',
         type: 'FIXED',
         amountCents: 200,
+        amountOff: 'ONE_UNIT',
+        exclusive: true,
         appliesTo: { categoryIds: ['pizza', 'specialty_pizza'], sizeKeys: ['large'] },
       },
       {
@@ -759,6 +767,8 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         description: '$1.00 off a Medium pizza',
         type: 'FIXED',
         amountCents: 100,
+        amountOff: 'ONE_UNIT',
+        exclusive: true,
         appliesTo: { categoryIds: ['pizza', 'specialty_pizza'], sizeKeys: ['medium'] },
       },
       {
@@ -767,6 +777,8 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         description: '15% business discount',
         type: 'PERCENT',
         percentBps: 1500,
+        exclusive: true,
+        channels: ['COUNTER', 'PHONE'],
       },
       {
         id: 'employee20',
@@ -774,6 +786,8 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         description: '20% employee discount',
         type: 'PERCENT',
         percentBps: 2000,
+        exclusive: true,
+        channels: ['COUNTER', 'PHONE'],
       },
       {
         id: 'school15',
@@ -781,6 +795,8 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         description: '15% school discount',
         type: 'PERCENT',
         percentBps: 1500,
+        exclusive: true,
+        channels: ['COUNTER', 'PHONE'],
       },
       {
         id: 'other10',
@@ -788,6 +804,8 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         description: '10% discount (other)',
         type: 'PERCENT',
         percentBps: 1000,
+        exclusive: true,
+        channels: ['COUNTER', 'PHONE'],
       },
     ],
 
