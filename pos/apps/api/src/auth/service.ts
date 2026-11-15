@@ -37,6 +37,11 @@ export const PIN_WINDOW_SECONDS = 15 * 60;
 export interface AuthPolicy {
   /** Session ends after this many seconds without a request (shared terminals: short). */
   idleSeconds: number;
+  /**
+   * The idle time for a driver on a paired driver phone, and nobody else: a manager or
+   * cashier signing in on that phone, and a driver on a shop terminal, get `idleSeconds`.
+   */
+  driverPhoneIdleSeconds: number;
   /** Session ends this many seconds after login no matter what. */
   maxSeconds: number;
   pinMaxFailures: number;
@@ -45,6 +50,21 @@ export interface AuthPolicy {
   pairingSeconds: number;
   /** A WebSocket ticket (POST /v1/auth/ws-ticket) must be redeemed within this long; single use. */
   wsTicketSeconds: number;
+}
+
+/**
+ * How long a new session may sit idle. Only a driver on a device paired as a driver phone
+ * (kind DISPATCH) gets the longer time: the role keeps manager rights off a phone left
+ * unlocked, and the device kind keeps the shared shop terminals short for everyone.
+ */
+export function idleSecondsFor(
+  policy: Pick<AuthPolicy, 'idleSeconds' | 'driverPhoneIdleSeconds'>,
+  deviceKind: string,
+  roleId: string,
+): number {
+  return deviceKind === 'DISPATCH' && roleId === 'DRIVER'
+    ? Math.max(policy.idleSeconds, policy.driverPhoneIdleSeconds)
+    : policy.idleSeconds;
 }
 
 /** Who is on the other end of a WebSocket (BLUEPRINT §11.3): a paired device, maybe with a signed-in employee. */
@@ -302,6 +322,7 @@ export class AuthService {
     const token = newToken();
     const sessionId = idGen.next();
     const expiresAt = plusSeconds(now, policy.maxSeconds);
+    const idleTimeoutSeconds = idleSecondsFor(policy, device.kind, matched.roleId);
     await store.createSession({
       id: sessionId,
       locationId,
@@ -310,7 +331,7 @@ export class AuthService {
       tokenHash: tokenHash(token),
       now,
       expiresAt,
-      idleTimeoutSeconds: policy.idleSeconds,
+      idleTimeoutSeconds,
     });
     return {
       token,
@@ -321,7 +342,7 @@ export class AuthService {
         deviceId: device.id,
         issuedAt: now.toISOString(),
         expiresAt: expiresAt.toISOString(),
-        idleTimeoutSeconds: policy.idleSeconds,
+        idleTimeoutSeconds,
       },
     };
   }

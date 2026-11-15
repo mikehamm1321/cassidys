@@ -1,0 +1,29 @@
+[
+  {
+    "label": "I1 a manager on a driver phone stays signed in 15 minutes",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "  return deviceKind === 'DISPATCH' && roleId === 'DRIVER'",
+    "to": "  return deviceKind === 'DISPATCH'",
+    "test": "test/driver-phone-session-pg.test.ts",
+    "pattern": "who signs in on a driver phone"
+  },
+  {
+    "label": "I2 a driver on a shop terminal stays signed in 15 minutes",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "  return deviceKind === 'DISPATCH' && roleId === 'DRIVER'",
+    "to": "  return roleId === 'DRIVER'",
+    "test": "test/driver-phone-session-pg.test.ts",
+    "pattern": "shop terminal keeps"
+  },
+  {
+    "label": "I3 the driver phone still locks after two minutes",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "    const idleTimeoutSeconds = idleSecondsFor(policy, device.kind, matched.roleId);",
+    "to": "    const idleTimeoutSeconds = policy.idleSeconds;",
+    "test": "test/driver-phone-session-pg.test.ts",
+    "pattern": "through 15 idle minutes"
+  }
+]

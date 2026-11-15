@@ -1200,7 +1200,7 @@ vendor publishes theirs. Each can be changed in Back office → Settings.
 2. **Who gets the next run:** the driver back at the shop longest. **Yours:** is that how you
    want it, or should a manager's pick always come first?
 3. **Drivers start their own run** from the phone. Until now only a manager sent a run out.
-   **Yours:** is that right, or should a manager release every run?
+   **Answered 2026-11-14: "drivers can start their own runs".** Built that way.
 4. **An order nobody marked Ready** is treated as up 15 minutes after it went to the kitchen,
    and starting the run marks it ready once the driver confirms the food is in the bag. This
    is so nobody has to press Ready for a driver to be assigned. **Yours:** how long does the
@@ -1212,9 +1212,12 @@ vendor publishes theirs. Each can be changed in Back office → Settings.
    changes on the Dispatch board are for that.
 7. **Phones:** the driver page works on the shop's Wi-Fi only (the hub is never on the
    internet, ADR-0015), so a run shows up while the driver is in the shop. The page locks
-   after 2 minutes without a touch and asks for the PIN again. **Yours:** should driver
-   phones stay signed in longer (for example 15 minutes)? It is a security setting, so it
-   was left alone.
+   after 2 minutes without a touch and asks for the PIN again. **Answered 2026-11-14: "keep
+   phones signed in 15 minutes".** Built: a driver signed in on a paired driver phone stays
+   signed in through 15 minutes without a touch (`SESSION_IDLE_SECONDS_DRIVER_PHONE`). A
+   manager, cashier or the owner signing in on a driver phone, and a driver on a shop
+   terminal, keep 2 minutes: the longer time never carries manager rights, and shared
+   terminals stay short. The 12-hour cap on any sign-in is unchanged.
 8. **Batching needs map positions.** With stored positions off (Q-68) every order goes alone
    and drivers are still assigned in turn.
 9. **For your attorney or accountant, not built either way:** nothing tracks a driver's

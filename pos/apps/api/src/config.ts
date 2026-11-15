@@ -33,6 +33,12 @@ const BaseEnvSchema = z.object({
   APP_VERSION: z.string().default('0.0.1'),
   /** Staff sessions (BLUEPRINT §14): idle timeout on shared terminals, absolute cap, PIN lockout. */
   SESSION_IDLE_SECONDS: z.coerce.number().int().min(10).default(120),
+  /**
+   * A driver signed in on a paired driver phone (owner, 2026-11-14: "keep phones signed in 15
+   * minutes"). The phone is the driver's own and has its own lock; shop terminals are shared
+   * and keep the short time above.
+   */
+  SESSION_IDLE_SECONDS_DRIVER_PHONE: z.coerce.number().int().min(10).default(900),
   SESSION_MAX_SECONDS: z.coerce.number().int().min(60).default(43_200),
   PIN_MAX_FAILURES: z.coerce.number().int().min(1).default(5),
   PIN_LOCKOUT_SECONDS: z.coerce.number().int().min(1).default(300),

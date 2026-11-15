@@ -392,7 +392,11 @@ describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers',
       expect(replayedDeparture.json()).toEqual(race[winner]!.json());
       expect((await get('/dispatch/mine', drivers[winner]!.headers)).statusCode).toBe(200);
       clock.advanceMinutes(10);
-      expect((await get('/dispatch/mine', drivers[0]!.headers)).statusCode).toBe(401);
+      // A driver on the driver phone stays signed in through 15 idle minutes (owner,
+      // 2026-11-14; the expiry itself is proved in driver-phone-session-pg.test.ts). The
+      // shop terminal's sessions did idle out in these ten minutes.
+      expect((await get('/dispatch/mine', drivers[0]!.headers)).statusCode).toBe(200);
+      expect((await get('/dispatch/board', staff.owner.headers)).statusCode).toBe(401);
       await relogin();
       for (let stopIndex = 0; stopIndex < 3; stopIndex++)
         for (const run of runs) {

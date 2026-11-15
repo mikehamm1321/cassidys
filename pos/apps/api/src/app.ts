@@ -348,6 +348,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           },
           policy: {
             idleSeconds: config.SESSION_IDLE_SECONDS,
+            driverPhoneIdleSeconds: config.SESSION_IDLE_SECONDS_DRIVER_PHONE,
             maxSeconds: config.SESSION_MAX_SECONDS,
             pinMaxFailures: config.PIN_MAX_FAILURES,
             pinLockoutSeconds: config.PIN_LOCKOUT_SECONDS,

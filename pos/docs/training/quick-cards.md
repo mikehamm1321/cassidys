@@ -190,7 +190,7 @@ Too busy for web orders?
   when it is. A manager can still change your run or send it out from **Dispatch** on the POS;
   if it changed, the phone says **Your run changed. Check it again.**
 - The phone reaches the shop only on the shop's Wi-Fi: a new run shows while you are in the
-  shop. It locks after two minutes; sign in again to look.
+  shop. It locks after 15 minutes without a touch; sign in again to look.
 - At each door: **Mark #N delivered**, then confirm.
 - Can't deliver (no answer, wrong address): **Report problem with #N**, give the reason, confirm.
   The manager decides: **Retry authorized by manager** or **Cancelled by manager**.

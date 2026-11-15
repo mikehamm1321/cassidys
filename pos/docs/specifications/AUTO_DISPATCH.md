@@ -103,6 +103,12 @@ there is just no batching.
 - A driver's phone gets a 403 only when the run is truly another driver's; anything else
   that changed is "Your run changed. Check it again."
 
+## Signing in on the phone
+
+A driver signed in on a paired driver phone stays signed in through 15 minutes without a
+touch (owner, 2026-11-14), so a new run can be read without the PIN each time. Anyone else on
+that phone, and a driver on a shop terminal, keeps the two minutes of a shared terminal.
+
 ## Limits
 
 - Phones reach the hub only on the shop's network (ADR-0015): a run shows up while the
