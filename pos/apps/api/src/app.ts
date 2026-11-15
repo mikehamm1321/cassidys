@@ -45,6 +45,7 @@ import { customerRoutes } from './routes/customers';
 import { callerIdRoutes } from './routes/caller-id';
 import { driverShiftRoutes } from './routes/driver-shifts';
 import { dispatchRoutes } from './routes/dispatch';
+import { dispatchPlanRoutes } from './routes/dispatch-plan';
 import { cashRoutes } from './routes/cash';
 import { tenderRoutes } from './routes/tenders';
 import { registerRoutes } from './routes/register';
@@ -135,6 +136,8 @@ export interface AppDeps {
    * production hub, which has no provider until the owner chooses one.
    */
   messages?: { provider?: MessageProvider | null; loop?: boolean };
+  /** Automatic delivery assignment: the planner's timer (15 s; off in tests unless set). */
+  dispatchPlanner?: { intervalMs?: number };
 }
 
 const REQUEST_ID_HEADER = 'x-request-id';
@@ -733,6 +736,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(customerRoutes, { prefix: '/v1' });
   void app.register(driverShiftRoutes, { prefix: '/v1' });
   void app.register(dispatchRoutes, { prefix: '/v1' });
+  void app.register(dispatchPlanRoutes, {
+    prefix: '/v1',
+    intervalMs: deps.dispatchPlanner?.intervalMs ?? (config.NODE_ENV === 'test' ? 0 : 15_000),
+  });
   void app.register(cashRoutes, { prefix: '/v1' });
   void app.register(tenderRoutes, { prefix: '/v1' });
   void app.register(registerRoutes, { prefix: '/v1' });

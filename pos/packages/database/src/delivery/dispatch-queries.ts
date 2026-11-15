@@ -11,8 +11,11 @@ import type { Selectable, Transaction } from 'kysely';
 import type { Db } from '../db';
 import type { Database } from '../schema';
 
-/** Small read model: selected delivery details, never CRM notes/flags or bank values. */
-function orderCard(raw: unknown): DispatchOrder {
+/**
+ * Small read model: selected delivery details, never CRM notes/flags or bank values. Exported
+ * so planned runs (dispatch-plans.ts) show exactly the same card as the board.
+ */
+export function orderCard(raw: unknown): DispatchOrder {
   const order = OrderSnapshotSchema.parse(raw);
   if (!order.quote.ok) throw new Error('Dispatch requires a confirmed quote');
   const eligibility = order.delivery?.eligibility;

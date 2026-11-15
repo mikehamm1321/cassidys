@@ -36,6 +36,7 @@ export * from './production/recipe-portions';
 export * from './delivery/driver-shifts';
 export * from './delivery/dispatch';
 export * from './delivery/dispatch-queries';
+export * from './delivery/dispatch-plans';
 export { ProductionRoutingError } from './production/routing';
 export * from './accounting/ledger';
 export * from './accounting/cash';

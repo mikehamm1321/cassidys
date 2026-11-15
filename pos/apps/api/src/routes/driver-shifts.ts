@@ -4,6 +4,7 @@ import { DriverShiftCommandSchema } from '@cassidys/contracts';
 import { DriverShiftStore, DriverShiftError } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
+import { replanQuietly } from './dispatch-plan';
 
 export const driverShiftRoutes: FastifyPluginCallback = (app, _options, done) => {
   const store = () => {
@@ -73,13 +74,16 @@ export const driverShiftRoutes: FastifyPluginCallback = (app, _options, done) =>
     async (request) => {
       const command = parseWith(DriverShiftCommandSchema, request.body, 'body');
       const staff = requireStaff(request);
-      return safe(() =>
+      const result = await safe(() =>
         store().execute(app.locationId, command, {
           actor: { deviceId: staff.deviceId, employeeId: staff.employee.id },
           key: `${staff.deviceId}:${staff.employee.id}:${String(request.headers['idempotency-key'])}`,
           canManage: staff.permissions.includes('DRIVER_SHIFT_MANAGE'),
         }),
       );
+      // A driver in or out of line changes who gets the next run. Never fails the command.
+      await replanQuietly(app);
+      return result;
     },
   );
   done();

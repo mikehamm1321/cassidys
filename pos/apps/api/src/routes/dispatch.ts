@@ -4,6 +4,7 @@ import { DispatchCommandSchema } from '@cassidys/contracts';
 import { DispatchError, DispatchStore, DispatchQueries } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith, rethrowClosedBusinessDay } from '../errors';
+import { dispatchPlans, replanQuietly } from './dispatch-plan';
 
 export const dispatchRoutes: FastifyPluginCallback = (app, _options, done) => {
   const database = () => {
@@ -56,9 +57,24 @@ export const dispatchRoutes: FastifyPluginCallback = (app, _options, done) => {
     '/dispatch/mine',
     { config: { auth: { permission: 'DELIVERY_DISPATCH' } } },
     async (request) =>
-      safe(async () => ({
-        active: (await reads().mine(app.locationId, requireStaff(request).employee.id)) ?? null,
-      })),
+      safe(async () => {
+        const employeeId = requireStaff(request).employee.id;
+        const active = (await reads().mine(app.locationId, employeeId)) ?? null;
+        // Automatic assignment: only this driver's own planned run, and only while at the
+        // shop. Reading it must never cost the driver the run already on the road.
+        const planned = active
+          ? { next: null, line: null }
+          : await dispatchPlans(app)
+              .assignment(app.locationId, employeeId)
+              .catch((error: unknown) => {
+                app.log.warn(
+                  { errorName: error instanceof Error ? error.name : typeof error },
+                  'planned run unreadable',
+                );
+                return { next: null, line: null };
+              });
+        return { active, ...planned };
+      }),
   );
   app.get(
     '/dispatch/runs/:id',
@@ -96,13 +112,16 @@ export const dispatchRoutes: FastifyPluginCallback = (app, _options, done) => {
     async (request) => {
       const staff = requireStaff(request),
         command = parseWith(DispatchCommandSchema, request.body, 'body');
-      return safe(() =>
+      const result = await safe(() =>
         new DispatchStore(database(), app.clock, app.idGen).execute(app.locationId, command, {
           actor: { deviceId: staff.deviceId, employeeId: staff.employee.id },
           key: `${staff.deviceId}:${staff.employee.id}:${String(request.headers['idempotency-key'])}`,
           canManage: staff.permissions.includes('DELIVERY_RUN_MANAGE'),
         }),
       );
+      // After the command's own transaction; a planner failure never fails the command.
+      await replanQuietly(app);
+      return result;
     },
   );
   done();

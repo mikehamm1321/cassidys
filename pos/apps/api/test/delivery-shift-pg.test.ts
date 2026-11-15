@@ -437,7 +437,12 @@ describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers',
         expect((await post('/dispatch/commands', command, driver.headers, key)).json()).toEqual(
           returned.json(),
         );
-        expect((await get('/dispatch/mine', driver.headers)).json()).toEqual({ active: null });
+        // Automatic assignment is not configured here (no shop position): no plan, no line.
+        expect((await get('/dispatch/mine', driver.headers)).json()).toEqual({
+          active: null,
+          next: null,
+          line: null,
+        });
         expect((await get(`/dispatch/runs/${run.command.runId}`, driver.headers)).statusCode).toBe(
           404,
         );

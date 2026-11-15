@@ -290,9 +290,16 @@ describe.skipIf(!base)('dispatch authorization, privacy and command recovery', (
     expect(await queries.mine(otherLocation, driver)).toBeUndefined();
     expect(await queries.board(otherLocation)).toMatchObject({ readyOrders: [], runs: [] });
     expect((await get(`/dispatch/runs/${runId}`, otherHeaders)).statusCode).toBe(404);
-    expect((await get('/dispatch/mine', otherHeaders)).json()).toEqual({ active: null });
+    // Automatic assignment is not configured here (no shop position): no plan, no line.
+    expect((await get('/dispatch/mine', otherHeaders)).json()).toEqual({
+      active: null,
+      next: null,
+      line: null,
+    });
     expect((await get('/dispatch/mine', ownHeaders)).json()).toMatchObject({
       active: { run: { id: runId } },
+      next: null,
+      line: null,
     });
     const board = DispatchBoardSchema.parse((await get('/dispatch/board')).json());
     expect(board.readyOrders).toEqual([]);
@@ -360,7 +367,11 @@ describe.skipIf(!base)('dispatch authorization, privacy and command recovery', (
     ).toEqual({ runId, version: 4 });
     await db.deleteFrom('idempotency_keys').where('key', '=', 'deliver').execute();
     expect((await command(deliver, ownHeaders, 'deliver')).json()).toEqual({ runId, version: 2 });
-    expect((await get('/dispatch/mine', ownHeaders)).json()).toEqual({ active: null });
+    expect((await get('/dispatch/mine', ownHeaders)).json()).toEqual({
+      active: null,
+      next: null,
+      line: null,
+    });
     expect((await get(`/dispatch/runs/${runId}`, ownHeaders)).statusCode).toBe(404);
     expect((await get(`/dispatch/runs/${runId}`)).statusCode).toBe(200);
     for (const order of ready)
