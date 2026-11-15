@@ -1184,3 +1184,39 @@ Built from Q-73, each changeable:
    on cassidyspizza.com (Q-22).
 10. **Accounting (Q-21):** the daily journal export stays in QuickBooks Online's import
     layout; a plain Excel sheet of the same day can be added if the accountant prefers it.
+
+## Q-75 — Automatic delivery assignment: defaults built on 2026-11-14 (open; none blocks use)
+
+Owner, 2026-11-14: "do research on how the best systems batch and organize deliveries, then
+apply it to our current system so that drivers simply get assigned deliveries and it shows up
+on their phone. Include a way to manually change it." And: "I would say 3 deliveries at a time
+max, but do whatever the research says and whatever you think best."
+
+Built (docs/specifications/AUTO_DISPATCH.md). The numbers are our own defaults: no chain or
+vendor publishes theirs. Each can be changed in Back office → Settings.
+
+1. **Three stops at most** (your number; also what the published caps are). Orders ride
+   together only when they lie the same way and are within 2 km of each other.
+2. **Who gets the next run:** the driver back at the shop longest. **Yours:** is that how you
+   want it, or should a manager's pick always come first?
+3. **Drivers start their own run** from the phone. Until now only a manager sent a run out.
+   **Yours:** is that right, or should a manager release every run?
+4. **An order nobody marked Ready** is treated as up 15 minutes after it went to the kitchen,
+   and starting the run marks it ready once the driver confirms the food is in the bag. This
+   is so nobody has to press Ready for a driver to be assigned. **Yours:** how long does the
+   kitchen really take on a normal night and on a Friday (Q-33)?
+5. **Ready food waits at most 6 minutes** for an order going the same way that is still in
+   the oven. **Yours:** too long, too short?
+6. **Timing is judged in a straight line at 30 km/h (about 19 mph) with 3 minutes at each
+   door.** It does not know about one-way streets, the river or the freeway. The manual
+   changes on the Dispatch board are for that.
+7. **Phones:** the driver page works on the shop's Wi-Fi only (the hub is never on the
+   internet, ADR-0015), so a run shows up while the driver is in the shop. The page locks
+   after 2 minutes without a touch and asks for the PIN again. **Yours:** should driver
+   phones stay signed in longer (for example 15 minutes)? It is a security setting, so it
+   was left alone.
+8. **Batching needs map positions.** With stored positions off (Q-68) every order goes alone
+   and drivers are still assigned in turn.
+9. **For your attorney or accountant, not built either way:** nothing tracks a driver's
+   location. If drivers use their own phones for work, California may require reimbursing
+   part of the phone cost (Labor Code 2802).

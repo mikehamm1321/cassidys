@@ -273,7 +273,8 @@ export function Assignments({
             );
           })}
         </ol>
-        <p>{run.reason}</p>
+        {/* A locked run says so below, once; the planner's own reason starts a sentence. */}
+        {!run.locked && <p>{run.reason.charAt(0).toUpperCase() + run.reason.slice(1)}</p>}
         {run.waitMinutes > 0 && <p>Food up in about {String(run.waitMinutes)} min</p>}
         {run.locked && (
           <p className="pos-assign-locked">

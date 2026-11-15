@@ -37,7 +37,9 @@ deterministic, straight-line distances only (it needs no internet and no map pro
    (default 15) have passed since it was fired, so the shop does not have to press Ready for
    a driver to be given it.
 2. **The line.** Drivers on an open shift, marked available, not on a run and not settled.
-   The one back at the shop longest (last return, else clock-in) is first.
+   The one waiting at the shop longest is first: counted from the latest of clocking in,
+   returning from a run, and coming back from unavailable (a driver back from a break joins
+   the end of the line).
 3. **Grouping.** Most urgent order first (promised time, then order number). Another order
    rides with it only when it is within `maxSpreadMeters` (2 km), lies the same way from the
    shop (at most 90 degrees apart) and the run has fewer than `maxStops` (3). These three are
@@ -87,6 +89,19 @@ there is just no batching.
   a manager.
 - The planner runs on the hub after every dispatch, shift and plan command and on a short
   timer. Each change publishes `dispatch.changed` so phones and boards re-read.
+
+## Edge cases the hub handles
+
+- An order that leaves a planned run (cancelled, changed to pickup, sent out by hand) is not
+  shown on that run from that moment, and Start run leaves with the stops that remain.
+- Switching the feature off clears every planned run, lock and hold, so nothing stale comes
+  back when it is switched on again.
+- Start run is three steps (mark confirmed food ready, depart, clear the plan). A lost reply
+  or a crash between them is finished by pressing Start run again: the run leaves once.
+- A manager's change that lands in the instant a driver is leaving loses to the departure;
+  the board shows the run on the road and the planner clears what is left.
+- A driver's phone gets a 403 only when the run is truly another driver's; anything else
+  that changed is "Your run changed. Check it again."
 
 ## Limits
 

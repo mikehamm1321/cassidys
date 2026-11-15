@@ -6,6 +6,7 @@ import { applyHardwareConfig } from '../src/production/hardware-config';
 import { shopStations } from '../src/production/shop-stations';
 import { hashPin, newPairingCode, tokenHash } from '../src/staff/crypto';
 import { StaffStore } from '../src/staff/store';
+import { addDevDrivers } from './dev-drivers';
 
 /**
  * pnpm db:seed — development data: the location named by LOCATION_ID (as a
@@ -132,6 +133,11 @@ async function main(): Promise<number> {
       });
       process.stdout.write('created dev manager: PIN 3456\n');
     }
+    // Two dev drivers, so automatic delivery assignment can be tried (each added once).
+    const drivers = await addDevDrivers(staff, location.id, now);
+    if (drivers.length)
+      process.stdout.write(`created ${drivers.join(', ')} (PINs in seed/dev-drivers.ts)
+`);
     const code = newPairingCode();
     const expiresAt = new Date(now.getTime() + 10 * 60_000);
     await staff.createPairingCode({

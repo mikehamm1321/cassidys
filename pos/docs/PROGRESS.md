@@ -175,6 +175,7 @@
 - [!] M5-T11 — SP1 customer import with dedupe/dry-run — M0-T06 actual export format/sample unavailable; real import H-DATA
 - [x] M5-T12 — Delivery simulation tests:8-hour/three-driver/18-order operational shift — b588c6b; financial settlement waits for T10
 - [x] M5-T13 — Route suggestions (built 2026-11-10 by worker w3, reviewed and merged by the lead): pure deterministic `suggestRoutes` in packages/domain (straight-line distance, same direction within 90 degrees, cap 3, spread 2 km, late and unlocated orders alone), 15 hand-worked fixtures and a property test; read-only `GET /v1/dispatch/route-suggestions` with the dispatch board's rights, nothing stored; a strip on the dispatch board whose Use only fills the selection. Settings in `locations.settings.routeSuggestions` (no screen yet); the shop's position is that setting or the centre of the first delivery circle. Dormant until addresses have positions (Q-34) ; not yet seen in a browser with real positions.
+- [x] M5-T14 — Automatic delivery assignment (owner request 2026-11-14; wave 23): the hub plans one run per driver waiting at the shop, the driver's phone shows it and starts it, a manager changes anything on the Dispatch board. `docs/specifications/AUTO_DISPATCH.md`; defaults in Q-75.
 
 ### M6 — Payments, cash handling and financial integrity
 - [x] M6-T01 — Payment/provider/refund and accounting lifecycle foundation specs reviewed/approved Q-37; delivery cash implemented, provider configuration remains later work
@@ -310,6 +311,22 @@
 - [-] M12-T06 — Commercial readiness assessment (licensing, support, onboarding) (not planned: one shop, scope review 2026-11-10)
 
 ## Session log
+
+### 2026-11-14 (wave 23) — automatic delivery assignment: runs go to drivers by themselves and show on the phone
+- **Owner (2026-11-14):** "do research on how the best systems batch and organize deliveries, then apply it to our current system so that drivers simply get assigned deliveries and it shows up on their phone. Include a way to manually change it." Then: "I would say 3 deliveries at a time max, but do whatever the research says and whatever you think best."
+- **Research (pos-researcher, Sonnet; brief in the session notes):** no chain or POS vendor publishes its grouping rules. What is documented is one shape: drivers in or out, the next run to the driver back longest, a cap per driver (two or three), orders together only when they lie the same way and no promised time breaks, and manual reassign or back to the pool. Our numbers are our own defaults.
+- **Found in the code:** a dispatch board, a driver page and route suggestions existed; a run only came into being when a manager pressed depart, nothing assigned a run by itself, and a driver saw nothing until then.
+- **Shipped (spec `docs/specifications/AUTO_DISPATCH.md`; a new task under M5, M5-T14):**
+  - Lead `e8589eb`: `planDispatch` in packages/domain (pure; the line of drivers, grouping by the route-suggestion limits, a time guard on promised times, a bounded wait for a partner still in the oven, plans a driver has seen are kept, locked runs and held orders left alone; 24 hand-worked fixtures, 5 property tests), contract `dispatch-plan.ts`, migration 2026111403 (`delivery_plans`, `delivery_plan_stops`, `delivery_plan_holds`, append-only `delivery_plan_events` with ids only).
+  - Lead `ee7b70a`: Back office → Settings → **Automatic delivery assignment** (on/off, kitchen minutes, speed, minutes at the door; `PUT /v1/store-settings/auto-dispatch`, audited).
+  - w73 (Opus, accepted first time) `3e4c7b9`: driver page shows **Your next run** or the place in line, **Start run** (asks about the bag when a stop is not marked ready; the start is saved so a retry cannot leave twice), a buzz when a run appears or changes.
+  - w72 (Opus, accepted first time; lead fixed two wording nits seen in the browser) `2c3e066`: **Assigned runs** on the Dispatch board with move up/down, move to another driver, hold, release, lock, unlock, start for a driver, plan again.
+  - w71 (Opus, accepted after an independent review: no blocker, one major, fixed): the hub store and routes (`GET /v1/dispatch/plan`, `/dispatch/mine` gains `next` and `line`, `POST /v1/dispatch/plan-commands`), the planner after every dispatch, shift and plan command and every 15 s. Leaving with a plan is the existing DEPART.
+  - Dev drivers: `packages/database/seed/dev-drivers.ts` (Driver A and B (dev); also added by the seed).
+- **Checks:** full check before each commit. Planted bugs: lead 14 of 14, w73 7 of 7 (two more were equivalent: a second guard hides them), w72 10 of 10, w71 6 of 6 (one first survived: a hold was only hidden on the board, not checked in the stored plan; the test now checks the stored plan). Browser, dev hub: with two dev drivers clocked in the waiting delivery went to the first in line; **Move #1 to…** gave it to the second driver and locked the run; the second driver's phone (375 px) showed **Your next run** with the address and **Collect $27.02**; **Start run** put it on the road and the page became the active run. The test run was delivered and returned afterwards.
+- **Not seen in a browser:** two orders batched on one run (proved by the PostgreSQL tests, not by eye), the place-in-line message, the settings section.
+- **Defaults for the owner: Q-75** (drivers start their own runs; an order nobody marked Ready counts as up after 15 minutes; the driver page locks after 2 minutes, a security setting left alone; phones reach the hub on the shop's network only).
+- **Seen and left:** the POS open-orders board still offers "Out for delivery" for a delivery not on a run, which bypasses runs (older gap, noted by the code map); order routes (cancel, change to pickup) do not kick the planner themselves, the next command or the 15-second timer does.
 
 ### 2026-11-14 (wave 22) — a delivery order with no address can be finished as pickup or dine-in
 - **Owner (2026-11-14):** "it needs to be able to send an order without an address for customers who just want dine in or carryout."

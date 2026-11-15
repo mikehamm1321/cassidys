@@ -266,11 +266,13 @@ describe('the line and the runs', () => {
         }) +
         ' · Not marked ready',
     ]);
-    expect(within(one).getByText('same direction, 0.8 km apart')).toBeTruthy();
+    expect(within(one).getByText('Same direction, 0.8 km apart')).toBeTruthy();
     expect(within(one).getByText('Food up in about 4 min')).toBeTruthy();
     expect(within(one).queryByText('Set by a manager')).toBeNull();
     // Driver Two's run is locked and has nothing to wait for.
     expect(within(two).getByText('Set by a manager')).toBeTruthy();
+    // Said once: the hub's reason for a locked run is the same words.
+    expect(within(two).getAllByText(/set by a manager/i)).toHaveLength(1);
     expect(within(two).queryByText(/Food up/)).toBeNull();
     // Waiting, most urgent first as the hub sent them, each with its reason in words.
     const waiting = p.getAllByRole('list').at(-1);

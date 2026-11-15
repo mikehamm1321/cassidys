@@ -182,7 +182,15 @@ Too busy for web orders?
 ## Driver
 
 - Sign in on the driver phone with your PIN. **My run** shows your deliveries in order, each with
-  **Navigate in Google Maps**. The manager sends the run out from **Dispatch** on the POS.
+  **Navigate in Google Maps**.
+- At the shop, **My run** shows **Your next run** as soon as the system gives you one (the
+  phone buzzes), or your place in line (**You are next**, **You are number 2 of 3 in line**).
+  Bag the orders listed, then press **Start run**. If an order says **Not marked ready: check
+  the rack**, the phone asks **Is all the food for this run in your bag?**: **Yes, start** only
+  when it is. A manager can still change your run or send it out from **Dispatch** on the POS;
+  if it changed, the phone says **Your run changed. Check it again.**
+- The phone reaches the shop only on the shop's Wi-Fi: a new run shows while you are in the
+  shop. It locks after two minutes; sign in again to look.
 - At each door: **Mark #N delivered**, then confirm.
 - Can't deliver (no answer, wrong address): **Report problem with #N**, give the reason, confirm.
   The manager decides: **Retry authorized by manager** or **Cancelled by manager**.
@@ -210,6 +218,25 @@ Too busy for web orders?
 - **Back office** (`https://<hub>/admin/`): see the manager guide (docs/runbooks/manager-guide.md).
   **Daily close** also shows **Tips by employee**, with **Download CSV**.
 - **Closing**: end-of-day.md. **Hub down / restore**: hub-failure.md, disaster-recovery.md.
+
+## Manager: assigned delivery runs
+
+- **Dispatch** (F3) → **Assigned runs**. The system gives each delivery to a driver waiting at
+  the shop, the one back longest first, and puts orders that lie the same way on one run (three
+  at most). Each driver's run shows under their name; orders with no driver yet are under
+  **Waiting** with the reason (**Waiting for a driver**, **Still being made**, **Held by a
+  manager**).
+- To change it: **Move #N up** / **Move #N down** (drop order), **Move #N to…** (another
+  driver), **Hold #N** (take it off the automatic assignment), **Release #N** (give it back),
+  **Assign #N to…**. A run you changed says **Set by a manager** and is left alone until you
+  press **Let the planner manage …'s run**. **Lock …'s run** freezes a run as it stands.
+- **Start run for …** sends a run out for a driver who has no phone to hand. **Plan again now**
+  re-runs the assignment.
+- Picking orders and a driver by hand lower on the board and pressing depart still works and
+  always wins.
+- To turn it off, or change the kitchen minutes it assumes: Back office → **Settings** →
+  **Automatic delivery assignment**. How many orders ride together and how far apart:
+  **Delivery route suggestions**, same tab.
 
 ## Manager: an item is sold out
 
