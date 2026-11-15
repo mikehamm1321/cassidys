@@ -1,5 +1,6 @@
 import { sql, type RawBuilder } from 'kysely';
 import {
+  AutoDispatchSettingsSchema,
   CUSTOMER_MESSAGES_SETTINGS_KEY,
   CustomerMessageSettingsSchema,
   DEFAULT_CUSTOMER_MESSAGE_SETTINGS,
@@ -7,6 +8,8 @@ import {
   RouteSuggestionSettingsSchema,
   STAFFING_SETTINGS_KEY,
   StaffingSettingsSchema,
+  type AutoDispatchSetting,
+  type AutoDispatchSettings,
   type CustomerMessageSettings,
   type OrderTextsSetting,
   type RouteSuggestionSettings,
@@ -18,6 +21,9 @@ import type { Db } from './db';
 
 /** The key in `locations.settings` that holds the route suggestion setting (M5-T13). */
 export const ROUTE_SUGGESTIONS_KEY = 'routeSuggestions';
+
+/** The key in `locations.settings` that holds the automatic assignment setting. */
+export const AUTO_DISPATCH_KEY = 'autoDispatch';
 
 /** Who changed a setting, for the audit log. */
 export interface StoreSettingsActor {
@@ -38,6 +44,20 @@ function routeSuggestionsFrom(settings: Record<string, unknown>): RouteSuggestio
   return parsed.success
     ? { source: 'SAVED', value: parsed.data }
     : { source: 'UNREADABLE', value: RouteSuggestionSettingsSchema.parse({}) };
+}
+
+/**
+ * The automatic assignment section, read the way the planner reads it: nothing stored is the
+ * defaults (on), an unreadable value stops the planner until it is saved again.
+ */
+function autoDispatchFrom(settings: Record<string, unknown>): AutoDispatchSetting {
+  const stored = settings[AUTO_DISPATCH_KEY];
+  if (stored === undefined || stored === null)
+    return { source: 'DEFAULT', value: AutoDispatchSettingsSchema.parse({}) };
+  const parsed = AutoDispatchSettingsSchema.safeParse(stored);
+  return parsed.success
+    ? { source: 'SAVED', value: parsed.data }
+    : { source: 'UNREADABLE', value: AutoDispatchSettingsSchema.parse({}) };
 }
 
 /**
@@ -76,6 +96,7 @@ function orderTextsFrom(settings: Record<string, unknown>): StoredStoreSettings[
  */
 export interface StoredStoreSettings {
   routeSuggestions: RouteSuggestionsSetting;
+  autoDispatch: AutoDispatchSetting;
   staffing: StaffingSetting;
   orderTexts: Pick<OrderTextsSetting, 'source' | 'value'>;
 }
@@ -87,6 +108,7 @@ export interface StoredStoreSettings {
 export function storeSettingsFrom(settings: Record<string, unknown>): StoredStoreSettings {
   return {
     routeSuggestions: routeSuggestionsFrom(settings),
+    autoDispatch: autoDispatchFrom(settings),
     staffing: staffingFrom(settings),
     orderTexts: orderTextsFrom(settings),
   };
@@ -138,6 +160,27 @@ export class StoreSettingsStore {
       now,
       {
         settings: sql`settings || ${JSON.stringify({ [ROUTE_SUGGESTIONS_KEY]: value })}::jsonb`,
+      },
+    );
+  }
+
+  /** Replace the automatic assignment setting; audited like route suggestions. */
+  async saveAutoDispatch(
+    locationId: string,
+    next: AutoDispatchSettings,
+    actor: StoreSettingsActor,
+    now: Date,
+  ): Promise<StoredStoreSettings> {
+    const value = AutoDispatchSettingsSchema.parse(next);
+    return this.replaceKey(
+      locationId,
+      AUTO_DISPATCH_KEY,
+      value,
+      'AUTO_DISPATCH_SETTINGS_CHANGED',
+      actor,
+      now,
+      {
+        settings: sql`settings || ${JSON.stringify({ [AUTO_DISPATCH_KEY]: value })}::jsonb`,
       },
     );
   }

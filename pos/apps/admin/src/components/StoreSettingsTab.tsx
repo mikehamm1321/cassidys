@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getStoreSettings, STORE_SETTINGS_QUERY_KEY } from '../api/store-settings';
 import { describeError } from '../state/useMenuEditor';
+import { AutoDispatchSection } from './settings/AutoDispatchSection';
 import { ElsewhereSection } from './settings/ElsewhereSection';
 import { OrderTextsSection } from './settings/OrderTextsSection';
 import { RouteSuggestionsSection } from './settings/RouteSuggestionsSection';
@@ -34,11 +35,12 @@ export function StoreSettingsTab() {
         </button>
       </div>
     );
-  const { routeSuggestions, staffing, orderTexts } = query.data;
+  const { routeSuggestions, autoDispatch, staffing, orderTexts } = query.data;
   return (
     <div className="settings">
       <h2>Settings</h2>
       {routeSuggestions !== undefined && <RouteSuggestionsSection settings={routeSuggestions} />}
+      {autoDispatch !== undefined && <AutoDispatchSection settings={autoDispatch} />}
       {staffing !== undefined && <StaffingSection settings={staffing} />}
       {orderTexts !== undefined && <OrderTextsSection settings={orderTexts} />}
       <ElsewhereSection />

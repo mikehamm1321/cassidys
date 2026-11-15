@@ -1,5 +1,6 @@
 import {
   StoreSettingsSchema,
+  type AutoDispatchSettingsInput,
   type OrderTextsSettingsInput,
   type RouteSuggestionSettingsInput,
   type StaffingSettingsInput,
@@ -25,6 +26,19 @@ export async function saveStaffing(
 ): Promise<StoreSettings> {
   return StoreSettingsSchema.parse(
     await request<unknown>('PUT', '/v1/store-settings/staffing', {
+      body: JSON.stringify(settings),
+      headers: { 'idempotency-key': key },
+    }),
+  );
+}
+
+/** `key` is made once per Save press, so a resend of that press is one change on the hub. */
+export async function saveAutoDispatch(
+  settings: AutoDispatchSettingsInput,
+  key: string,
+): Promise<StoreSettings> {
+  return StoreSettingsSchema.parse(
+    await request<unknown>('PUT', '/v1/store-settings/auto-dispatch', {
       body: JSON.stringify(settings),
       headers: { 'idempotency-key': key },
     }),

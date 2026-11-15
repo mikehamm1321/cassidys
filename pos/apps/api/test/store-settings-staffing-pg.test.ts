@@ -165,12 +165,12 @@ describe.skipIf(!base)('shop settings: staffing suggestions (admin Settings tab)
       expect(route.statusCode).toBe(403);
     });
 
-    it('DELIVERY_RUN_MANAGE only: the route section alone, staffing cannot be saved', async () => {
+    it('DELIVERY_RUN_MANAGE only: the two delivery sections alone, staffing cannot be saved', async () => {
       await cashierAlsoHas('DELIVERY_RUN_MANAGE');
       const res = await get(staff.cashier.headers);
       expect(res.statusCode, res.body).toBe(200);
       const body = StoreSettingsSchema.parse(res.json());
-      expect(Object.keys(body)).toEqual(['routeSuggestions']);
+      expect(Object.keys(body)).toEqual(['routeSuggestions', 'autoDispatch']);
       expect((await put(VALID, staff.cashier.headers)).statusCode).toBe(403);
       expect((await settings())['staffing']).toBeUndefined();
     });
@@ -178,11 +178,16 @@ describe.skipIf(!base)('shop settings: staffing suggestions (admin Settings tab)
     it('both rights: both sections', async () => {
       await cashierAlsoHas('DELIVERY_RUN_MANAGE', 'TIME_MANAGE');
       const body = StoreSettingsSchema.parse((await get(staff.cashier.headers)).json());
-      expect(Object.keys(body).sort()).toEqual(['routeSuggestions', 'staffing']);
+      expect(Object.keys(body).sort()).toEqual(['autoDispatch', 'routeSuggestions', 'staffing']);
       // A manager and the owner have both (and the privacy right, so order texts too).
       for (const who of [staff.manager, staff.owner]) {
         const both = StoreSettingsSchema.parse((await get(who.headers)).json());
-        expect(Object.keys(both).sort()).toEqual(['orderTexts', 'routeSuggestions', 'staffing']);
+        expect(Object.keys(both).sort()).toEqual([
+          'autoDispatch',
+          'orderTexts',
+          'routeSuggestions',
+          'staffing',
+        ]);
       }
     });
   });

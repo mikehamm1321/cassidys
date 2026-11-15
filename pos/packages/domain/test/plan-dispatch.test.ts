@@ -361,6 +361,45 @@ describe('automatic assignment fixtures (hand-worked)', () => {
     });
   });
 
+  it('23: a full run takes no more, whatever comes up beside it', () => {
+    // A already holds three stops north; a fourth right beside them goes to B.
+    const orders = [1, 2, 3, 4].map((n) => order(n, grid(1 + n * 0.1, 0)));
+    const result = plan({
+      orders,
+      drivers: [driver('a', '19:50'), driver('b', '19:55')],
+      plans: [{ shiftId: shift('a'), orderIds: [id(1), id(2), id(3)], locked: false }],
+    });
+    expect(brief(result)).toEqual({ runs: { a: [1, 2, 3], b: [4] }, waiting: [] });
+    // With one driver it waits for a driver; it does not make a fourth stop.
+    const alone = plan({
+      orders,
+      drivers: [driver('a', '19:50')],
+      plans: [{ shiftId: shift('a'), orderIds: [id(1), id(2), id(3)], locked: false }],
+    });
+    expect(brief(alone)).toEqual({ runs: { a: [1, 2, 3] }, waiting: [[4, 'NO_DRIVER']] });
+  });
+
+  it('24: an order left over from grouping still rides with a run made in the same pass', () => {
+    // Two stops at most. 1 and 3 are at the same door, due now; 2 is 100 m west, due now.
+    // Grouping pairs 1 with 3, then lets 3 go because the door time would make it late when
+    // alone it would not be. 2 is late whatever happens, so riding with 1 costs it nothing.
+    const due = { promisedAt: now };
+    const orders = [
+      order(1, grid(0, 0), due),
+      order(2, grid(0, -0.1), due),
+      order(3, grid(0, 0), due),
+    ];
+    const first = plan({ orders, drivers: [driver('a', '19:50')], settings: { maxStops: 2 } });
+    expect(brief(first)).toEqual({ runs: { a: [1, 2] }, waiting: [[3, 'NO_DRIVER']] });
+    const again = plan({
+      orders,
+      drivers: [driver('a', '19:50')],
+      settings: { maxStops: 2 },
+      plans: first.runs.map((r) => ({ shiftId: r.shiftId, orderIds: r.orderIds, locked: false })),
+    });
+    expect(brief(again)).toEqual(brief(first));
+  });
+
   it('refuses nonsense input', () => {
     expect(() => plan({ orders: [], drivers: [], settings: { averageSpeedKmh: 0 } })).toThrow(
       RangeError,

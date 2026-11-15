@@ -141,6 +141,11 @@ describe.skipIf(!base)('shop settings: route suggestions (admin Settings tab)', 
         source: 'DEFAULT',
         value: { enabled: true, maxStops: 3, maxSpreadMeters: 2_000, maxWaitMinutes: 6 },
       },
+      // Automatic assignment needs the same right, so it comes with route suggestions.
+      autoDispatch: {
+        source: 'DEFAULT',
+        value: { enabled: true, kitchenMinutes: 15, averageSpeedKmh: 30, minutesPerStop: 3 },
+      },
       // A manager also plans the schedule, so the staffing section comes with it.
       staffing: {
         source: 'DEFAULT',

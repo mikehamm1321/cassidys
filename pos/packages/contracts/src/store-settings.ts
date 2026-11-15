@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CustomerMessageSettingsSchema } from './customer-message';
+import { AutoDispatchSettingsSchema } from './dispatch-plan';
 import { RouteSuggestionSettingsSchema } from './route-suggestion';
 import { StaffingSettingsSchema } from './staffing-suggestion';
 
@@ -29,6 +30,24 @@ export const RouteSuggestionSettingsInputSchema = z
   })
   .strict();
 export type RouteSuggestionSettingsInput = z.infer<typeof RouteSuggestionSettingsInputSchema>;
+
+const auto = AutoDispatchSettingsSchema.shape;
+
+/**
+ * PUT /v1/store-settings/auto-dispatch (Idempotency-Key): the whole automatic assignment
+ * setting (docs/specifications/AUTO_DISPATCH.md). Every field is required, so a screen that
+ * forgot one cannot quietly reset it; the hub checks it again with
+ * `AutoDispatchSettingsSchema`, the check the planner reads it with.
+ */
+export const AutoDispatchSettingsInputSchema = z
+  .object({
+    enabled: z.boolean(),
+    kitchenMinutes: auto.kitchenMinutes.unwrap(),
+    averageSpeedKmh: auto.averageSpeedKmh.unwrap(),
+    minutesPerStop: auto.minutesPerStop.unwrap(),
+  })
+  .strict();
+export type AutoDispatchSettingsInput = z.infer<typeof AutoDispatchSettingsInputSchema>;
 
 const staffing = StaffingSettingsSchema.shape;
 
@@ -84,6 +103,17 @@ export const StoreSettingsSchema = z
       })
       .strict()
       .optional(),
+    /**
+     * Automatic delivery assignment (DELIVERY_RUN_MANAGE). An unreadable stored value means
+     * the planner does nothing until it is saved again.
+     */
+    autoDispatch: z
+      .object({
+        source: StoreSettingSourceSchema,
+        value: AutoDispatchSettingsSchema,
+      })
+      .strict()
+      .optional(),
     staffing: z
       .object({
         source: StoreSettingSourceSchema,
@@ -110,5 +140,6 @@ export const StoreSettingsSchema = z
 export type StoreSettings = z.infer<typeof StoreSettingsSchema>;
 /** One section of the settings, as shown. */
 export type RouteSuggestionsSetting = NonNullable<StoreSettings['routeSuggestions']>;
+export type AutoDispatchSetting = NonNullable<StoreSettings['autoDispatch']>;
 export type StaffingSetting = NonNullable<StoreSettings['staffing']>;
 export type OrderTextsSetting = NonNullable<StoreSettings['orderTexts']>;

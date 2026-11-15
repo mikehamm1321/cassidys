@@ -1,5 +1,7 @@
 import type { FastifyPluginCallback } from 'fastify';
 import {
+  AutoDispatchSettingsInputSchema,
+  AutoDispatchSettingsSchema,
   OrderTextsSettingsInputSchema,
   RouteSuggestionSettingsInputSchema,
   RouteSuggestionSettingsSchema,
@@ -33,6 +35,7 @@ import { messageProviderName } from '../messages/provider';
  */
 const SECTION_RIGHTS = {
   routeSuggestions: 'DELIVERY_RUN_MANAGE',
+  autoDispatch: 'DELIVERY_RUN_MANAGE',
   staffing: 'TIME_MANAGE',
   orderTexts: 'CUSTOMER_PRIVACY',
 } as const satisfies Record<keyof StoreSettings, Permission>;
@@ -71,6 +74,7 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
       staff.permissions.includes(SECTION_RIGHTS[section]);
     return {
       ...(can('routeSuggestions') ? { routeSuggestions: all.routeSuggestions } : {}),
+      ...(can('autoDispatch') ? { autoDispatch: all.autoDispatch } : {}),
       ...(can('staffing') ? { staffing: all.staffing } : {}),
       ...(can('orderTexts')
         ? {
@@ -114,6 +118,32 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
       return visibleTo(
         staff,
         await store().saveRouteSuggestions(
+          app.locationId,
+          value,
+          actor(staff, request.id),
+          app.clock.now(),
+        ),
+      );
+    },
+  );
+
+  app.put(
+    '/store-settings/auto-dispatch',
+    {
+      config: {
+        auth: { permission: SECTION_RIGHTS.autoDispatch },
+        // One Save press is one change, however often the screen resends it.
+        idempotency: {},
+      },
+    },
+    async (request): Promise<StoreSettings> => {
+      const staff = requireStaff(request);
+      const input = parseWith(AutoDispatchSettingsInputSchema, request.body, 'body');
+      // The same check the planner reads the setting with.
+      const value = parseWith(AutoDispatchSettingsSchema, input, 'body');
+      return visibleTo(
+        staff,
+        await store().saveAutoDispatch(
           app.locationId,
           value,
           actor(staff, request.id),
