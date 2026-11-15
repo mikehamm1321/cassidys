@@ -13,6 +13,7 @@ import {
   clearDispatchPending,
 } from './pending';
 import { RouteSuggestions } from './RouteSuggestions';
+import { Assignments } from './Assignments';
 import { useMapConfig, usePublishedDeliveryArea } from '../api/maps';
 import { MapPanel } from '../maps/MapPanel';
 import type { DeliveryZone, MapLoader, MapPin, NoDeliveryArea } from '../maps/types';
@@ -89,6 +90,8 @@ export function DispatchBoard({
   /** Whose stops the map joins with a line: the next run being built, or a run's id. */
   const [routeOf, setRouteOf] = useState('next');
   const [displayClock, setDisplayClock] = useState(() => performance.now());
+  /** Each successful read of the board; the Assigned runs panel reads the plan with it. */
+  const [reads, setReads] = useState(0);
   const receivedAt = useRef(performance.now());
   const [loading, setLoading] = useState(false),
     [busy, setBusy] = useState(false),
@@ -133,6 +136,7 @@ export function DispatchBoard({
       receivedAt.current = performance.now();
       setDisplayClock(receivedAt.current);
       setRoster(nextRoster);
+      setReads((n) => n + 1);
       setReadError('');
     } catch (cause) {
       if (!active() || version !== readVersion.current) return;
@@ -436,6 +440,19 @@ export function DispatchBoard({
           leave; do not assume this list is complete.
         </p>
       )}
+      <Assignments
+        loaded={!!board && !!roster}
+        refresh={reads}
+        hubNow={
+          board
+            ? Date.parse(board.asOf) + Math.max(0, displayClock - receivedAt.current)
+            : undefined
+        }
+        disabled={blocked}
+        onChanged={() => {
+          void load();
+        }}
+      />
       <RouteSuggestions board={board} disabled={blocked} onUse={setSelected} />
       <section aria-labelledby="dispatch-map">
         <h2 id="dispatch-map">Map</h2>
