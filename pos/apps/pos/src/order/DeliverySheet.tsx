@@ -16,6 +16,8 @@ export interface DeliverySheetProps {
   onCustomer: () => void;
   onRecheck: () => void;
   onPickup: () => void;
+  /** Change the order to dine-in; absent where the screen cannot (owner, 2026-11-14). */
+  onDineIn?: (() => void) | undefined;
   /**
    * The Finish order step (Q-67): go on to the send the cashier pressed. Offered once the hub
    * has the customer's address and could price the delivery.
@@ -97,6 +99,7 @@ export function DeliverySheet({
   onCustomer,
   onRecheck,
   onPickup,
+  onDineIn,
   onContinue,
   continueLabel = 'Continue',
   zones,
@@ -113,7 +116,14 @@ export function DeliverySheet({
   const draft = !order.snapshot || order.snapshot.fulfillmentStatus === 'DRAFT';
   const location = delivery?.location;
   // The hub says the shop does not go there: outside every zone, or inside a no-delivery shape.
-  const refused = eligibility?.status === 'OUTSIDE' || eligibility?.status === 'BLOCKED';
+  // Only about the address now on the order: an older verdict kept after the customer was
+  // changed to one with no address is not "we do not deliver to this address".
+  const refused =
+    address !== undefined &&
+    (eligibility?.status === 'OUTSIDE' || eligibility?.status === 'BLOCKED');
+  // No address to deliver to (or one the shop does not go to): the order can only go on as
+  // pickup or dine-in, so those are the main actions (owner, 2026-11-14).
+  const noWay = refused || (confirmed && address === undefined);
   return (
     <Sheet
       open
@@ -127,9 +137,14 @@ export function DeliverySheet({
             <Button variant="secondary" disabled={busy || !confirmed} onClick={onRecheck}>
               Check address again
             </Button>
-            <Button variant={refused ? 'primary' : 'secondary'} disabled={busy} onClick={onPickup}>
+            <Button variant={noWay ? 'primary' : 'secondary'} disabled={busy} onClick={onPickup}>
               Change to pickup
             </Button>
+            {onDineIn && (
+              <Button variant={noWay ? 'primary' : 'secondary'} disabled={busy} onClick={onDineIn}>
+                Change to dine-in
+              </Button>
+            )}
             {onContinue && (
               <Button
                 variant="primary"
@@ -193,7 +208,13 @@ export function DeliverySheet({
                 )}
               </div>
             ) : (
-              <p>Select a customer and saved delivery address.</p>
+              <>
+                <p>Select a customer and saved delivery address.</p>
+                <p className="pos-delivery-not-delivery">
+                  Not a delivery? Change it to pickup{onDineIn ? ' or dine-in' : ''} below: no
+                  address is needed.
+                </p>
+              </>
             )}
             <h3>Delivery check</h3>
             {eligibility?.status === 'MATCH' ? (

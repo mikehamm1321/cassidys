@@ -167,6 +167,61 @@ it('an address inside the area has no alert and pickup stays a quiet button', ()
   );
 });
 
+it('with no address to deliver to, pickup and dine-in are the ways forward (owner, 2026-11-14)', () => {
+  const base = snapshot();
+  if (!base.customer) throw new Error('Missing customer');
+  const { address: _address, ...customer } = base.customer;
+  const { delivery: _delivery, ...rest } = base;
+  const stuck: OrderSnapshot = {
+    ...rest,
+    customer,
+    quote: {
+      ok: false,
+      errors: [
+        {
+          code: 'DELIVERY_UNRESOLVED',
+          message: 'Select a saved delivery address',
+          suggestions: [],
+        },
+      ],
+    },
+  };
+  const actions = { ...callbacks(), onDineIn: vi.fn(), onContinue: vi.fn() };
+  const view = render(<DeliverySheet order={localFromSnapshot(stuck)} {...actions} />);
+  // An old "outside the area" verdict left from an earlier address is not shown without one.
+  expect(screen.queryByRole('alert', { name: 'We do not deliver to this address' })).toBeNull();
+  const stale: OrderSnapshot = { ...stuck };
+  if (base.delivery)
+    stale.delivery = {
+      ...base.delivery,
+      eligibility: { status: 'BLOCKED', reason: 'NO_DELIVERY' },
+    };
+  view.rerender(<DeliverySheet order={localFromSnapshot(stale)} {...actions} />);
+  expect(screen.queryByRole('alert', { name: 'We do not deliver to this address' })).toBeNull();
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText(/Not a delivery\? Change it to pickup or dine-in/)).toBeTruthy();
+  const pickup = dialog.getByRole('button', { name: 'Change to pickup' });
+  const dineIn = dialog.getByRole('button', { name: 'Change to dine-in' });
+  expect(pickup.className).toContain('ui-button-primary');
+  expect(dineIn.className).toContain('ui-button-primary');
+  // Delivery itself cannot go on without an address.
+  expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Continue' }).disabled).toBe(true);
+  fireEvent.click(dineIn);
+  expect(actions.onDineIn).toHaveBeenCalledOnce();
+  expect(actions.onPickup).not.toHaveBeenCalled();
+});
+
+it('offers dine-in only where the screen can do it, and keeps it quiet for a good address', () => {
+  render(<DeliverySheet order={localFromSnapshot(snapshot())} {...callbacks()} />);
+  expect(screen.queryByRole('button', { name: 'Change to dine-in' })).toBeNull();
+  render(
+    <DeliverySheet order={localFromSnapshot(snapshot())} {...callbacks()} onDineIn={vi.fn()} />,
+  );
+  expect(screen.getAllByRole('button', { name: 'Change to dine-in' })[0]?.className).not.toContain(
+    'ui-button-primary',
+  );
+});
+
 it('does not offer draft mutation actions on a sent delivery', () => {
   render(
     <DeliverySheet

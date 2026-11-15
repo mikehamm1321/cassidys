@@ -63,6 +63,11 @@ export interface TicketProps {
    * the order is finished, Q-67): the head says so instead of showing a type nobody chose.
    */
   typeChosen?: boolean | undefined;
+  /**
+   * Finish & pay stays live although the hub cannot price the order yet: a delivery draft
+   * with no address, whose Finish order step is where it is fixed or changed to pickup.
+   */
+  finishOpen?: boolean | undefined;
 }
 
 const TYPE_LABEL: Readonly<Record<OrderSnapshot['fulfillment']['type'], string>> = {
@@ -122,6 +127,7 @@ export function Ticket({
   onCancelOrder,
   actionsInCorner = false,
   typeChosen = true,
+  finishOpen = false,
   notice,
 }: TicketProps) {
   const { fulfillment } = order;
@@ -449,7 +455,7 @@ export function Ticket({
         <OrderActions
           busy={busy}
           sent={sent}
-          canSend={lines.length > 0 && (quote === undefined || quote.ok)}
+          canSend={lines.length > 0 && (quote === undefined || quote.ok || finishOpen)}
           onSend={onSend}
           onPayCard={onPayCard}
           recordsPayments={recordsPayments}

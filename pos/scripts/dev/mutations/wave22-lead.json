@@ -1,0 +1,38 @@
+[
+  {
+    "label": "W1 Finish & pay is greyed on a delivery order with no address",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "  const canFinish = canSend || deliveryStuck;",
+    "to": "  const canFinish = canSend;",
+    "test": "test/order-entry.test.tsx",
+    "pattern": "can still be finished as pickup or dine-in"
+  },
+  {
+    "label": "W2 the delivery sheet offers no dine-in",
+    "dir": "apps/pos",
+    "file": "src/order/DeliverySheet.tsx",
+    "from": "            {onDineIn && (",
+    "to": "            {false && (",
+    "test": "test/delivery-sheet.test.tsx",
+    "pattern": "pickup and dine-in are the ways forward"
+  },
+  {
+    "label": "W3 dine-in from the delivery step does nothing",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "            // Asks for the table as Finish order does; \"No table number\" sets the type too.\n            setFinish((current) => (current === null ? null : { ...current, step: 'table' }));",
+    "to": "",
+    "test": "test/order-entry.test.tsx",
+    "pattern": "can still be finished as pickup or dine-in"
+  },
+  {
+    "label": "W4 a stale refusal alert shows with no address on the order",
+    "dir": "apps/pos",
+    "file": "src/order/DeliverySheet.tsx",
+    "from": "    address !== undefined &&\n    (eligibility",
+    "to": "    (eligibility",
+    "test": "test/delivery-sheet.test.tsx",
+    "pattern": "pickup and dine-in are the ways forward"
+  }
+]

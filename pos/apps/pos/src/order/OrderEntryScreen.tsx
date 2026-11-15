@@ -1557,12 +1557,26 @@ export function OrderEntryScreen({
 
   const canSend = !busy && !sent && lines.length > 0 && order.snapshot?.quote.ok !== false;
   /**
+   * A delivery draft the hub cannot price yet (no address, or one the shop does not go to)
+   * still opens Finish order: its delivery step is where the address is picked, or the order
+   * is changed to pickup or dine-in (owner, 2026-11-14: he was stuck on a greyed button).
+   * Nothing can be sent from there until the hub prices the order.
+   */
+  const deliveryStuck =
+    !busy &&
+    !sent &&
+    lines.length > 0 &&
+    customerAccess !== undefined &&
+    order.fulfillment.type === 'DELIVERY' &&
+    order.snapshot?.quote.ok === false;
+  const canFinish = canSend || deliveryStuck;
+  /**
    * Finish & pay (wave 17; Q-67): first the Finish order step asks what is missing (the
    * type, then the customer or the delivery details); then the Finish & pay sheet opens.
    * Nothing is sent before its Done.
    */
   const requestFinish = () => {
-    if (!canSend || finish !== null || payStage !== null) return;
+    if (!canFinish || finish !== null || payStage !== null) return;
     setFinish({ step: 'next', deliveryReviewed: false, customerAsked: false });
   };
   // Worked out after each render, so the step sees the order the hub just answered with.
@@ -1917,6 +1931,7 @@ export function OrderEntryScreen({
       <Ticket
         order={order}
         typeChosen={typeChosen}
+        finishOpen={deliveryStuck}
         notice={
           <>
             {!sent &&
@@ -2101,7 +2116,7 @@ export function OrderEntryScreen({
             className="pos-corner-order"
             busy={busy}
             sent={sent}
-            canSend={lines.length > 0 && order.snapshot?.quote.ok !== false}
+            canSend={lines.length > 0 && (order.snapshot?.quote.ok !== false || deliveryStuck)}
             onSend={() => {
               requestFinish();
             }}
@@ -2161,6 +2176,17 @@ export function OrderEntryScreen({
             void apply(
               [{ type: 'FulfillmentSet', fulfillment: { ...fulfillment, type: 'PICKUP' } }],
               'change to pickup',
+            ).then((accepted) => {
+              if (!accepted) return;
+              chooseType();
+              setSheet((current) => (current?.kind === 'delivery' ? null : current));
+            });
+          }}
+          onDineIn={() => {
+            const { deliveryZoneId: _zone, ...fulfillment } = order.fulfillment;
+            void apply(
+              [{ type: 'FulfillmentSet', fulfillment: { ...fulfillment, type: 'DINE_IN' } }],
+              'change to dine-in',
             ).then((accepted) => {
               if (!accepted) return;
               chooseType();
@@ -2253,6 +2279,10 @@ export function OrderEntryScreen({
           }}
           onPickup={() => {
             void setType({ type: 'PICKUP' });
+          }}
+          onDineIn={() => {
+            // Asks for the table as Finish order does; "No table number" sets the type too.
+            setFinish((current) => (current === null ? null : { ...current, step: 'table' }));
           }}
         />
       )}

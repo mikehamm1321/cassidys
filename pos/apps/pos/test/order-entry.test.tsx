@@ -245,6 +245,50 @@ describe('customer attachment on the order screen', () => {
     expect(await screen.findByRole('dialog', { name: /Delivery/ })).toBeTruthy();
   });
 
+  it('a delivery order with no address can still be finished as pickup or dine-in (owner, 2026-11-14)', async () => {
+    orders.snapshot = {
+      ...orders.snapshot,
+      fulfillment: { type: 'DELIVERY' },
+      cart: {
+        lines: [
+          { lineId: 'a', itemId: 'breadsticks', variantId: 'regular', quantity: 1, modifiers: [] },
+        ],
+        couponCodes: [],
+        declinedComplimentary: [],
+      },
+      quote: {
+        ok: false,
+        errors: [
+          {
+            code: 'DELIVERY_UNRESOLVED',
+            message: 'Select a saved delivery address',
+            suggestions: [],
+          },
+        ],
+      },
+    };
+    orders.install();
+    renderEntry({ customerAccess: { employeeId: 'owner', deviceId: 'terminal', canEdit: true } });
+    // The way out is never greyed: Finish & pay opens the delivery details, which offer it.
+    const finish = screen.getByRole<HTMLButtonElement>('button', { name: /Finish & pay/ });
+    expect(finish.disabled).toBe(false);
+    fireEvent.click(finish);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Delivery details' }));
+    expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Continue' }).disabled).toBe(true);
+    fireEvent.click(dialog.getByRole('button', { name: 'Change to dine-in' }));
+    // Dine-in asks for the table as it always does; skipping it sets the type.
+    const table = within(await screen.findByRole('dialog', { name: /table/i }));
+    fireEvent.click(table.getByRole('button', { name: /skip|no table/i }));
+    await waitFor(() => {
+      expect(hub.callsTo('POST', REVISE)).toHaveLength(1);
+    });
+    expect(hub.callsTo('POST', REVISE)[0]?.body).toMatchObject({
+      events: [{ type: 'FulfillmentSet', fulfillment: { type: 'DINE_IN' } }],
+    });
+    // Nothing was sent to the kitchen by any of this.
+    expect(hub.callsTo('POST', `/v1/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+  });
+
   it('offers no delivery switch without customer access', () => {
     orders.snapshot = { ...orders.snapshot, fulfillment: { type: 'PICKUP' } };
     orders.install();
