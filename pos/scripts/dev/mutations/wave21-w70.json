@@ -69,6 +69,15 @@
     "from": "if (line !== undefined && slot.lineName !== undefined) line.kitchen.name = slot.lineName;",
     "to": "",
     "test": "test/lunch-specials.test.ts",
-    "pattern": "Single serving salad"
+    "pattern": "Small salad"
+  },
+  {
+    "label": "L9 the menu update renames a salad the owner named himself",
+    "dir": "packages/database",
+    "file": "src/menu/menu-update.ts",
+    "from": "if (slot.lineName !== FIRST_SALAD_NAME || now?.lineName === undefined) continue;",
+    "to": "if (now?.lineName === undefined) continue;",
+    "test": "test/menu-update.test.ts",
+    "pattern": "becomes the small salad"
   }
 ]

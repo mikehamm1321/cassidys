@@ -684,6 +684,28 @@ describe('planMenuUpdate (pure)', () => {
     expect(plan.changes).toEqual(LUNCH_CHANGES.slice(1));
   });
 
+  it('wave 21: the salad of a special the hub already has becomes the small salad, unless the owner named it', () => {
+    const hub = cassidysMenu();
+    const slotOf = (m: MenuDocument, id: string) =>
+      m.combos.find((c) => c.id === id)?.slots.find((s) => s.id === 'salad');
+    const first = slotOf(hub, 'lunch_pizza_salad_soda');
+    const owners = slotOf(hub, 'lunch_sandwich_salad_soda');
+    if (first === undefined || owners === undefined) throw new Error('no salad slots');
+    first.name = 'Single serving salad';
+    first.lineName = 'Single serving salad';
+    owners.lineName = 'Side salad';
+    const plan = planMenuUpdate(hub, cassidysMenu());
+    expect(slotOf(plan.document, 'lunch_pizza_salad_soda')).toMatchObject({
+      name: 'Small salad',
+      lineName: 'Small salad',
+    });
+    expect(slotOf(plan.document, 'lunch_sandwich_salad_soda')?.lineName).toBe('Side salad');
+    expect(plan.changes).toEqual([
+      'Lunch special: Personal pizza, salad and soda (lunch_pizza_salad_soda): the salad reads "Small salad"',
+    ]);
+    expect(planMenuUpdate(plan.document, cassidysMenu()).changes).toEqual([]);
+  });
+
   it('wave 21: a special whose items the hub no longer has is not added, and the notes say why', () => {
     const old = structuredClone(withoutCombos(cassidysMenu()));
     old.items = old.items.filter((i) => i.id !== 'salad');

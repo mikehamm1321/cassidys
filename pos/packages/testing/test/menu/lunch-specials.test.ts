@@ -70,9 +70,9 @@ describe('the four lunch specials', () => {
     for (const id of ['lunch_pizza_salad_soda', 'lunch_sandwich_salad_soda']) {
       const salad = combo(id)?.slots.find((s) => s.id === 'salad');
       expect(salad).toMatchObject({
-        name: 'Single serving salad',
+        name: 'Small salad',
         eligibleItemIds: ['salad'],
-        lineName: 'Single serving salad',
+        lineName: 'Small salad',
       });
     }
   });

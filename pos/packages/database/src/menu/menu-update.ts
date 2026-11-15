@@ -436,7 +436,19 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
   // whether it is on). One whose items the hub no longer has is not added; the notes say why.
   let addedSpecial = false;
   for (const wanted of target.combos.filter((c) => LUNCH_SPECIAL_IDS.includes(c.id))) {
-    if (doc.combos.some((c) => c.id === wanted.id)) continue;
+    const existing = doc.combos.find((c) => c.id === wanted.id);
+    if (existing !== undefined) {
+      // The salad's name only (owner, 2026-11-14: "the small one"): a slot still carrying the
+      // first default takes the new one; a name the owner typed himself stays.
+      for (const slot of existing.slots) {
+        const now = wanted.slots.find((s) => s.id === slot.id);
+        if (slot.lineName !== FIRST_SALAD_NAME || now?.lineName === undefined) continue;
+        slot.lineName = now.lineName;
+        if (slot.name === FIRST_SALAD_NAME) slot.name = now.name;
+        changes.push(`${existing.name} (${existing.id}): the salad reads "${now.lineName}"`);
+      }
+      continue;
+    }
     const missing = [
       ...wanted.slots
         .flatMap((s) => s.eligibleItemIds)
@@ -475,6 +487,8 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
   return { document: validateMenuDocument(doc), changes, notes };
 }
 
+/** What the special's salad was first called, before the owner said it is the small one. */
+const FIRST_SALAD_NAME = 'Single serving salad';
 /** Wave 21: the four lunch specials' ids; taken from `target` as they are. */
 export const LUNCH_SPECIAL_IDS: readonly string[] = [
   'lunch_pizza_soda',

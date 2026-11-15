@@ -110,7 +110,7 @@ describe('the lunch window (Monday to Friday, 11:00 until 16:00, shop time)', ()
 describe('what the lines of a special are called', () => {
   const at = '2026-11-16T12:00:00-08:00';
 
-  it('the salad in a special is the "Single serving salad" for the kitchen and the receipt', () => {
+  it('the salad in a special is the "Small salad" for the kitchen and the receipt', () => {
     const cart = CartSchema.parse({
       lines: [
         pizza('lunch_pizza_salad_soda'),
@@ -121,7 +121,7 @@ describe('what the lines of a special are called', () => {
     const quote = ok(price(cart, menu, ctx(at)));
     expect(quote.lines.map((l) => l.kitchen.name)).toEqual([
       'Personal Cheese Pizza',
-      'Single serving salad',
+      'Small salad',
       '16 oz Bottled Soda',
     ]);
     // Its dressing still prints under it.

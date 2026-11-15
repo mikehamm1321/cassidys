@@ -1145,9 +1145,12 @@ Built from Q-73, each changeable:
    counts when its order was started inside those hours the same day (rung up at 3:58, sent
    at 4:01 is fine); an order for a later time is judged at that time. **Yours:**
    (a) "one soda" is the 16 oz bottle or a fountain soda, not the 2 liter: right?
-   (b) the "single serving salad" is the menu's Salad, named "Single serving salad" on the
-   tickets; the customer pays the flyer price either way. Is it a smaller salad the kitchen
-   should know about, and is it sold by itself at a price?
+   (b) answered (owner, 2026-11-14): "the lunch special salads served with the pizza and
+   sandwiches is the small one." It reads "Small salad" on the ticket, the kitchen ticket
+   and the receipt. The menu still sells only one Salad ($9.79), so the special's saving
+   row is worked out against that price; the customer pays the flyer price either way.
+   **Yours:** is a small salad sold by itself, and at what price? Then it becomes its own
+   menu item and the special uses it.
    (c) any of the six sandwiches, the Pizza Sandwich included: right?
    (d) the pizza is a build-your-own Personal with one topping; a second topping, pan crust
    or extra cheese is charged on top. Half toppings are allowed on it. Right?

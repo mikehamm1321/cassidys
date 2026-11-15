@@ -222,14 +222,17 @@ const LUNCH_SANDWICH: ComboSlotInput = {
   upgrades: [{ itemId: 'sandwich_pastrami', extraCents: 100 }],
 };
 /**
- * The menu has no single-serving salad or price (for now the menu's Salad; the customer pays
- * the flyer price either way). In a special the line reads "Single serving salad" (`lineName`).
+ * The flyer's "single serving salad" is the small salad (owner, 2026-11-14: "the lunch special
+ * salads served with the pizza and sandwiches is the small one"). The menu sells no small salad
+ * by itself yet, so the slot takes the menu's Salad and its line reads "Small salad"
+ * (`lineName`) on the ticket, the kitchen ticket and the receipt; the customer pays the
+ * flyer price either way.
  */
 const LUNCH_SALAD: ComboSlotInput = {
   id: 'salad',
-  name: 'Single serving salad',
+  name: 'Small salad',
   eligibleItemIds: ['salad'],
-  lineName: 'Single serving salad',
+  lineName: 'Small salad',
 };
 /** "One soda": the 16 oz bottle or a fountain soda, any flavour; not the 2 liter. */
 const LUNCH_SODA: ComboSlotInput = {

@@ -317,6 +317,7 @@
 - **Dev hub:** draft revision 21, menu version 18; apps rebuilt. Looked at on `localhost:4000/pos` at 1920x1080 on a Saturday: the button and the four tiles, switched off with "Monday to Friday, 11am to 4pm". The guided flow inside the hours was not seen in a browser (tests only).
 - **Seen and left:** an order started at lunch can still take a special later the same day; a special whose items would cost less by themselves is priced by item with a warning (the pastrami sandwich and soda saves 9 cents); a special deleted in the back office comes back on a later `menu-update` (switch it off instead). Unavailable tiles in the Discounts and Lunch specials sheets no longer use the sold-out strike-through.
 - **For the owner:** Q-74 item 2.
+- **Follow-up the same day:** owner: "the lunch special salads served with the pizza and sandwiches is the small one." The salad slot and its line are named "Small salad" (was "Single serving salad"); `menu-update` renames it on a hub that still has the first name. Dev hub: menu version 19. A small salad as its own priced item waits for his price.
 
 ### 2026-11-14 (wave 20) — the owner's answers to Q-05 … Q-26
 - **Owner (2026-11-14):** half the topping price under each half of a split pizza; then answers to Q-05, 07, 08, 09, 10, 14, 15, 16, 17, 18, 19, 21, 22, 24, 25, 26 (his words: OPEN_QUESTIONS Q-73; what is still his to decide: Q-74). "Plan the fixes/changes, orchestrate agents, then execute."
