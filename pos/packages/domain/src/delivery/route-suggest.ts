@@ -71,6 +71,56 @@ function permutations<T>(items: readonly T[]): T[][] {
   );
 }
 
+type Placed = Pick<RouteOrder, 'id' | 'position'>;
+/** Straight-line distance between two stops; Infinity when either has no known position. */
+export function metersApart(a: Placed, b: Placed): number {
+  return a.position && b.position ? straightLineMeters(a.position, b.position) : Infinity;
+}
+/**
+ * Same direction: the angle at the shop between the two stops is at most 90 degrees, which by
+ * the law of cosines is apart^2 <= fromShop(a)^2 + fromShop(b)^2.
+ */
+export function sameDirection(shop: RoutePosition, a: Placed, b: Placed): boolean {
+  const fromShop = (o: Placed) => (o.position ? straightLineMeters(shop, o.position) : 0);
+  return metersApart(a, b) ** 2 <= fromShop(a) ** 2 + fromShop(b) ** 2;
+}
+/** Most urgent first, the order every tie in grouping and drop order falls back to. */
+export function urgencyRank(orders: readonly RouteOrder[]): Map<string, number> {
+  return new Map([...orders].sort(compareOrders).map((o, i) => [o.id, i]));
+}
+/**
+ * Drop order: shortest drive from the shop through every stop (no return leg), so the nearer
+ * stop goes first; equal lengths keep the more urgent order earlier.
+ */
+export function dropOrder<T extends Placed>(
+  shop: RoutePosition,
+  members: readonly T[],
+  rank: ReadonlyMap<string, number>,
+): T[] {
+  let route = [...members],
+    routeLength = Infinity;
+  for (const candidate of permutations(members)) {
+    let length = 0,
+      at: RoutePosition = shop;
+    for (const stop of candidate) {
+      if (stop.position) length += straightLineMeters(at, stop.position);
+      at = stop.position ?? at;
+    }
+    const earlier = () => {
+      for (const [i, stop] of candidate.entries()) {
+        const diff = (rank.get(stop.id) ?? 0) - (rank.get(route[i]?.id ?? '') ?? 0);
+        if (diff !== 0) return diff < 0;
+      }
+      return false;
+    };
+    if (length < routeLength || (length === routeLength && earlier())) {
+      route = candidate;
+      routeLength = length;
+    }
+  }
+  return route;
+}
+
 export function suggestRoutes(input: {
   shop: RoutePosition;
   orders: readonly RouteOrder[];
@@ -96,13 +146,8 @@ export function suggestRoutes(input: {
     return 'GROUPABLE';
   };
   const kinds = new Map(sorted.map((o) => [o.id, classify(o)]));
-  const fromShop = (o: RouteOrder) => (o.position ? straightLineMeters(shop, o.position) : 0);
-  const apart = (a: RouteOrder, b: RouteOrder) =>
-    a.position && b.position ? straightLineMeters(a.position, b.position) : Infinity;
-  // Same direction: the angle at the shop between the two stops is at most 90 degrees,
-  // which by the law of cosines is apart^2 <= fromShop(a)^2 + fromShop(b)^2.
-  const sameDirection = (a: RouteOrder, b: RouteOrder) =>
-    apart(a, b) ** 2 <= fromShop(a) ** 2 + fromShop(b) ** 2;
+  const apart = metersApart;
+  const sameWay = (a: RouteOrder, b: RouteOrder) => sameDirection(shop, a, b);
   const minutes = (members: RouteOrder[]) => {
     let most = 0;
     for (const m of members) {
@@ -146,7 +191,7 @@ export function suggestRoutes(input: {
         const fits = members.every((m) => {
           const d = apart(candidate, m);
           farthest = Math.max(farthest, d);
-          return d <= maxSpreadMeters && sameDirection(candidate, m);
+          return d <= maxSpreadMeters && sameWay(candidate, m);
         });
         if (fits && farthest < bestDistance) {
           best = candidate;
@@ -157,29 +202,7 @@ export function suggestRoutes(input: {
       members.push(best);
       assigned.add(best.id);
     }
-    // Drop order: shortest drive from the shop through every stop (no return leg), so the
-    // nearer stop goes first; equal lengths keep the more urgent order earlier.
-    let route = members,
-      routeLength = Infinity;
-    for (const candidate of permutations(members)) {
-      let length = 0,
-        at: RoutePosition = shop;
-      for (const stop of candidate) {
-        if (stop.position) length += straightLineMeters(at, stop.position);
-        at = stop.position ?? at;
-      }
-      const earlier = () => {
-        for (const [i, stop] of candidate.entries()) {
-          const diff = (rank.get(stop.id) ?? 0) - (rank.get(route[i]?.id ?? '') ?? 0);
-          if (diff !== 0) return diff < 0;
-        }
-        return false;
-      };
-      if (length < routeLength || (length === routeLength && earlier())) {
-        route = candidate;
-        routeLength = length;
-      }
-    }
+    const route = dropOrder(shop, members, rank);
     let spread = 0;
     for (const a of members)
       for (const b of members) if (a !== b) spread = Math.max(spread, apart(a, b));

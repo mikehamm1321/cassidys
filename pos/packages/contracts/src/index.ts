@@ -16,6 +16,7 @@ export * from './delivery';
 export * from './caller-id';
 export * from './driver-shifts';
 export * from './dispatch';
+export * from './dispatch-plan';
 export * from './ledger';
 export * from './cash';
 export * from './tender';

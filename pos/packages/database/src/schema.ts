@@ -840,6 +840,52 @@ export interface Database {
     employee_id: string;
     snapshot: JsonColumn;
   };
+  /** Automatic assignment (migration 2026111403): one planned run per driver shift. */
+  delivery_plans: {
+    location_id: string;
+    shift_id: string;
+    employee_id: string;
+    version: number;
+    locked: Generated<boolean>;
+    wait_minutes: Generated<number>;
+    reason: Generated<string>;
+    updated_at: Timestamp;
+  };
+  delivery_plan_stops: {
+    location_id: string;
+    shift_id: string;
+    order_id: string;
+    position: number;
+  };
+  delivery_plan_holds: {
+    location_id: string;
+    order_id: string;
+    held_by: string;
+    held_at: Timestamp;
+  };
+  delivery_plan_events: {
+    id: string;
+    location_id: string;
+    event_type:
+      | 'PLANNED'
+      | 'ASSIGN'
+      | 'HOLD'
+      | 'RELEASE'
+      | 'REORDER'
+      | 'LOCK'
+      | 'UNLOCK'
+      | 'START'
+      | 'REPLAN';
+    shift_id: string | null;
+    order_id: string | null;
+    command_key: string | null;
+    command_hash: string | null;
+    device_id: string | null;
+    employee_id: string | null;
+    /** Ids, positions and versions only: never customer data. */
+    detail: JsonColumn;
+    recorded_at: Timestamp;
+  };
   driver_shifts: {
     id: string;
     location_id: string;

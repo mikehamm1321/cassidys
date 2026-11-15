@@ -25,6 +25,7 @@ export * from './reports/journal';
 export * from './reports/daily-close';
 export * from './monitoring/alerts';
 export * from './delivery/route-suggest';
+export * from './delivery/plan-dispatch';
 export * from './labor/shift-plan';
 export * from './reports/settlement';
 export * from './ai/index';
