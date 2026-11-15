@@ -64,6 +64,8 @@ function detail(delivered = false): DispatchRunDetail {
     ],
   };
 }
+// /dispatch/mine now answers { active, next, line }; these tests are about the active run.
+const assigned = (active: DispatchRunDetail | null) => ({ active, next: null, line: null });
 let refresh: () => void;
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -71,7 +73,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   sessionStorage.setItem(api.STAFF, 'synthetic-session');
-  vi.mocked(api.mine).mockResolvedValue(detail());
+  vi.mocked(api.mine).mockResolvedValue(assigned(detail()));
   vi.mocked(api.send).mockResolvedValue({ runId: id, version: 2 });
   vi.mocked(api.feed).mockImplementation((_location, changed) => {
     refresh = changed;
@@ -87,7 +89,7 @@ it('refreshes the run revision after cash collection so delivery confirmation st
   const order = updated.orders[0];
   if (!order) throw new Error('Missing fixture order');
   updated.orders[0] = { ...order, revision: 3, paymentStatus: 'PAID' };
-  vi.mocked(api.mine).mockResolvedValue(updated);
+  vi.mocked(api.mine).mockResolvedValue(assigned(updated));
   act(() => {
     refresh();
   });
@@ -139,7 +141,7 @@ it('blocks failed stops until manager resolution and hides resolved contact deta
       failure: { reportedAt: '2026-11-08T10:10:00Z', reason: 'No answer' },
     },
   ];
-  vi.mocked(api.mine).mockResolvedValue(failed);
+  vi.mocked(api.mine).mockResolvedValue(assigned(failed));
   view();
   await screen.findByText('No answer');
   expect(screen.queryByRole('button', { name: 'Mark #42 delivered' })).toBeNull();
@@ -151,7 +153,7 @@ it('blocks failed stops until manager resolution and hides resolved contact deta
     ...s,
     resolution: { outcome: 'RETRY', resolvedAt: '2026-11-08T10:15:00Z', reason: 'Ready' },
   }));
-  vi.mocked(api.mine).mockResolvedValue({ ...failed });
+  vi.mocked(api.mine).mockResolvedValue(assigned({ ...failed }));
   await act(async () => {
     refresh();
     await Promise.resolve();
@@ -214,7 +216,7 @@ it('requires explicit confirmation and preserves exact command after a lost resp
   expect(JSON.stringify(localStorage)).not.toMatch(/Synthetic Guest|A&B Street|1831555/);
   first.unmount();
   view();
-  vi.mocked(api.mine).mockResolvedValue(detail(true));
+  vi.mocked(api.mine).mockResolvedValue(assigned(detail(true)));
   fireEvent.click(await screen.findByRole('button', { name: 'Retry saved change' }));
   await waitFor(() => {
     expect(api.send).toHaveBeenCalledTimes(2);
@@ -238,7 +240,7 @@ it('does not silently accept changed revisions under an open confirmation', asyn
   await reviewDelivery();
   const changed = detail();
   changed.run.version = 3;
-  vi.mocked(api.mine).mockResolvedValue(changed);
+  vi.mocked(api.mine).mockResolvedValue(assigned(changed));
   await act(async () => {
     refresh();
     await Promise.resolve();
@@ -249,10 +251,10 @@ it('does not silently accept changed revisions under an open confirmation', asyn
   expect(api.send).not.toHaveBeenCalled();
 });
 it('clears contacts after return and sends no financial fields', async () => {
-  vi.mocked(api.mine).mockResolvedValue(detail(true));
+  vi.mocked(api.mine).mockResolvedValue(assigned(detail(true)));
   view();
   fireEvent.click(await screen.findByRole('button', { name: 'Return to shop' }));
-  vi.mocked(api.mine).mockResolvedValue(null);
+  vi.mocked(api.mine).mockResolvedValue(assigned(null));
   fireEvent.click(screen.getByRole('button', { name: 'Confirm return' }));
   await screen.findByText('No active run assigned.');
   expect(screen.queryByText('Synthetic Guest')).toBeNull();
@@ -304,7 +306,7 @@ it('keeps an acknowledged request for recovery when the screen unmounts first', 
   expect(localStorage.length).toBe(1);
 });
 it('removes returned-run contacts even when clearing the local saved request fails', async () => {
-  vi.mocked(api.mine).mockResolvedValue(detail(true));
+  vi.mocked(api.mine).mockResolvedValue(assigned(detail(true)));
   view();
   fireEvent.click(await screen.findByRole('button', { name: 'Return to shop' }));
   vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {

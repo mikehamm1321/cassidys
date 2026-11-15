@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { DEVICE, STAFF, SIGNED_OUT, request } from '../src/api';
+import { DEVICE, STAFF, SIGNED_OUT, mine, request, start } from '../src/api';
 beforeEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
@@ -68,4 +68,47 @@ it('locks on malformed denied responses before attempting JSON and preserves a n
   } finally {
     window.removeEventListener(SIGNED_OUT, signal);
   }
+});
+it('reads an older hub that answers only { active } as no planned run and no line', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ active: null }))));
+  await expect(mine()).resolves.toEqual({ active: null, next: null, line: null });
+});
+it('reads a newer hub with a place in line', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ active: null, next: null, line: { number: 2, of: 3 } })),
+      ),
+  );
+  await expect(mine()).resolves.toEqual({ active: null, next: null, line: { number: 2, of: 3 } });
+});
+it('sends START to the plan commands with its key', async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValue(
+      new Response(
+        JSON.stringify({ ok: true, runId: '00000000-0000-4000-8000-0000000000bb', runVersion: 1 }),
+      ),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  const command = {
+    type: 'START' as const,
+    shiftId: '00000000-0000-4000-8000-0000000000aa',
+    expectedVersion: 2,
+    runId: '00000000-0000-4000-8000-0000000000bb',
+    foodInHand: false,
+  };
+  await start({ key: '00000000-0000-4000-8000-0000000000cc', command });
+  expect(fetcher).toHaveBeenCalledWith(
+    '/v1/dispatch/plan-commands',
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify(command),
+      headers: expect.objectContaining({
+        'idempotency-key': '00000000-0000-4000-8000-0000000000cc',
+      }) as unknown,
+    }),
+  );
 });

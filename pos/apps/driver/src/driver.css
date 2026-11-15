@@ -80,6 +80,64 @@ body {
   outline: 3px solid var(--ui-focus);
   outline-offset: 3px;
 }
+.driver-stop h3 {
+  margin: 0 0 16px;
+  font-size: 24px;
+}
+.driver-stop p {
+  margin: 8px 0;
+}
+.driver-notice:empty {
+  margin: 0;
+}
+.driver-notice:not(:empty) {
+  padding: 12px 16px;
+  border: 2px solid var(--ui-line-strong);
+  border-radius: 8px;
+  font-weight: 700;
+}
+.driver-next-count,
+.driver-next-wait,
+.driver-amount {
+  font-size: 20px;
+  font-weight: 700;
+}
+.driver-not-ready {
+  padding: 8px 12px;
+  border-left: 6px solid var(--ui-danger);
+  font-weight: 700;
+}
+/* Room under the last stop so the fixed Start run bar never covers it. */
+.driver-main-start {
+  padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+}
+.driver-start-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--ui-bg);
+  border-top: 2px solid var(--ui-line);
+}
+.driver-start-bar p {
+  margin: 0;
+}
+.driver-start-bar .ui-button {
+  min-height: 56px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .driver-app *,
+  .driver-app *::before,
+  .driver-app *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
 .driver-reason {
   display: grid;
   gap: 8px;

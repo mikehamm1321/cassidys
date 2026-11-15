@@ -1,10 +1,15 @@
 import { beforeEach, expect, it } from 'vitest';
 import {
   clearPending,
+  clearStart,
   pendingPrefix,
   readPending,
+  readStart,
   savePending,
+  saveStart,
+  startPrefix,
   type SavedChange,
+  type SavedStart,
 } from '../src/pending';
 beforeEach(() => {
   localStorage.clear();
@@ -41,6 +46,37 @@ it('retains corrupt or foreign-shaped requests instead of silently sending or de
     JSON.stringify({ ...saved, key: crypto.randomUUID() }),
   );
   expect(() => readPending(prefix)).toThrow();
+});
+it('keeps a saved start apart from run changes and restores only a START', () => {
+  const run = pendingPrefix('device', 'driver'),
+    starts = startPrefix('device', 'driver');
+  const saved: SavedStart = {
+    key: crypto.randomUUID(),
+    command: {
+      type: 'START',
+      shiftId: '00000000-0000-4000-8000-0000000000aa',
+      expectedVersion: 2,
+      runId: '00000000-0000-4000-8000-0000000000bb',
+      foodInHand: true,
+    },
+  };
+  saveStart(starts, saved);
+  expect(readPending(run)).toBeUndefined();
+  expect(readStart(starts)).toEqual(saved);
+  expect(readStart(startPrefix('device', 'other'))).toBeUndefined();
+  clearStart(starts, saved.key);
+  expect(localStorage.length).toBe(0);
+  localStorage.setItem(
+    `${starts}.${saved.key}`,
+    JSON.stringify({ ...saved, command: { type: 'REPLAN' } }),
+  );
+  expect(() => readStart(starts)).toThrow('Invalid driver command');
+  localStorage.setItem(
+    `${starts}.${saved.key}`,
+    JSON.stringify({ ...saved, command: { ...saved.command, customerName: 'Synthetic' } }),
+  );
+  expect(() => readStart(starts)).toThrow();
+  expect(localStorage.length).toBe(1);
 });
 it('never restores a manager resolution as a driver command', () => {
   const prefix = pendingPrefix('device', 'driver'),

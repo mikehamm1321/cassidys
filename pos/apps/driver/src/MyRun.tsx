@@ -1,45 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { DispatchOrder, DispatchRunDetail } from '@cassidys/contracts';
+import type { DispatchRunDetail, DriverAssignment, PlannedRun } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
-import { feed, HubError, mine, send, STAFF, type Session } from './api';
+import { feed, HubError, mine, send, start, STAFF, type Session } from './api';
+import { destination, money, navigation, number } from './format';
+import { NextRun, notReady, signature } from './NextRun';
 import {
   clearPending,
+  clearStart,
   pendingPrefix,
   readPending,
+  readStart,
   savePending,
+  saveStart,
+  startPrefix,
   type DriverCommand,
   type SavedChange,
+  type SavedStart,
 } from './pending';
 
 const message = (cause: unknown) =>
   cause instanceof Error ? cause.message : 'Request failed. Retry.';
 const denied = (cause: unknown) => cause instanceof HubError && [401, 403].includes(cause.status);
-const number = (order: DispatchOrder) =>
-  order.displayNumber === null ? `Order ${order.id.slice(-6)}` : `#${order.displayNumber}`;
-const money = (cents: number) =>
-  `$${Math.trunc(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
-function destination(order: DispatchOrder) {
-  const address = order.customer?.address;
-  return address
-    ? [
-        address.line1,
-        address.line2,
-        address.city,
-        address.region,
-        address.postalCode,
-        address.country,
-      ]
-        .filter(Boolean)
-        .join(', ')
-    : '';
+/** Many phones, and every test environment, have no vibration: never let that throw. */
+function buzz() {
+  try {
+    const vibrate = (navigator as Partial<Navigator>).vibrate;
+    if (typeof vibrate === 'function') vibrate.call(navigator, [200, 100, 200]);
+  } catch {
+    // A missing or refused vibration only loses the buzz; the notice still shows.
+  }
 }
-function navigation(order: DispatchOrder) {
-  const url = new URL('https://www.google.com/maps/dir/');
-  url.searchParams.set('api', '1');
-  url.searchParams.set('destination', destination(order));
-  url.searchParams.set('travelmode', 'driving');
-  return url.toString();
-}
+type Plan = Pick<DriverAssignment, 'next' | 'line'>;
 export function MyRun({ session }: { session: Session }) {
   const prefix = pendingPrefix(session.deviceId, session.employee.id);
   const [recovery] = useState(() => {
@@ -50,6 +41,23 @@ export function MyRun({ session }: { session: Session }) {
     }
   });
   const [pending, setPending] = useState(recovery.saved);
+  const startKey = startPrefix(session.deviceId, session.employee.id);
+  const [startRecovery] = useState(() => {
+    try {
+      return { saved: readStart(startKey), failed: false };
+    } catch {
+      return { saved: undefined, failed: true };
+    }
+  });
+  // A START the hub has not confirmed: pressing Start run again resends this exact one.
+  const [pendingStart, setPendingStart] = useState(startRecovery.saved);
+  const startRef = useRef(startRecovery.saved);
+  const [plan, setPlan] = useState<Plan>();
+  const [askFood, setAskFood] = useState(false);
+  const [startError, setStartError] = useState('');
+  const [notice, setNotice] = useState('');
+  // undefined until the first answer: what the driver sees on opening the page is no news.
+  const seen = useRef<string | null>(undefined);
   const [detail, setDetail] = useState<DispatchRunDetail | null>();
   const [confirm, setConfirm] = useState<DriverCommand>();
   const [reason, setReason] = useState('');
@@ -69,25 +77,53 @@ export function MyRun({ session }: { session: Session }) {
   const purge = useCallback(() => {
     sequence.current++;
     setDetail(undefined);
+    setPlan(undefined);
+    setAskFood(false);
     setConfirm(undefined);
     setReason('');
     setLoading(false);
   }, []);
+  const dropStart = useCallback(
+    (key: string) => {
+      startRef.current = undefined;
+      setPendingStart(undefined);
+      try {
+        clearStart(startKey, key);
+      } catch {
+        // Ids only; a left-over copy is resent once and refused as stale, never doubled.
+      }
+    },
+    [startKey],
+  );
   const load = useCallback(async () => {
     const version = ++sequence.current;
     setLoading(true);
     try {
-      const next = await mine();
+      const value = await mine();
       if (!active() || version !== sequence.current) return;
+      const current = value.active;
       // Defense in depth; /mine is already scoped by the hub.
       if (
-        next &&
-        (next.run.employeeId !== session.employee.id ||
-          next.run.locationId !== session.locationId ||
-          next.run.status !== 'DEPARTED')
+        current &&
+        (current.run.employeeId !== session.employee.id ||
+          current.run.locationId !== session.locationId ||
+          current.run.status !== 'DEPARTED')
       )
         throw new Error('Run access changed. Refresh or sign in again.');
-      setDetail(next);
+      if (value.next && value.next.employeeId !== session.employee.id)
+        throw new Error('Run access changed. Refresh or sign in again.');
+      // A planned run only matters while nothing is on the road.
+      const next = current ? null : value.next;
+      setDetail(current);
+      setPlan({ next, line: current ? null : value.line });
+      const saved = startRef.current;
+      if (saved && current?.run.id === saved.command.runId) dropStart(saved.key);
+      const now = signature(next);
+      if (seen.current !== undefined && now !== null && now !== seen.current) {
+        buzz();
+        setNotice(seen.current === null ? 'New run assigned' : 'Your run changed');
+      } else if (now === null) setNotice('');
+      seen.current = now;
       setReadError('');
     } catch (cause) {
       if (!active()) return;
@@ -98,7 +134,7 @@ export function MyRun({ session }: { session: Session }) {
     } finally {
       if (active() && version === sequence.current) setLoading(false);
     }
-  }, [active, purge, session.employee.id, session.locationId]);
+  }, [active, purge, dropStart, session.employee.id, session.locationId]);
   useEffect(() => {
     alive.current = true;
     void load();
@@ -205,13 +241,97 @@ export function MyRun({ session }: { session: Session }) {
     setConfirm(undefined);
     void transmit(saved);
   };
+  const next = detail === null ? (plan?.next ?? null) : null;
+  const transmitStart = async (saved: SavedStart) => {
+    if (lock.current || !active()) return;
+    lock.current = true;
+    setBusy(true);
+    setStartError('');
+    try {
+      await start(saved);
+      if (!active()) return;
+      dropStart(saved.key);
+      setNotice('');
+      // The run that left now comes back as the active run.
+      await load();
+    } catch (cause) {
+      if (!active()) return;
+      if (denied(cause)) {
+        purge();
+        setStartError(message(cause));
+      } else if (cause instanceof HubError && cause.status === 409) {
+        dropStart(saved.key);
+        setStartError('Your run changed. Check it again.');
+        await load();
+      } else if (
+        cause instanceof HubError &&
+        cause.status >= 400 &&
+        cause.status < 500 &&
+        !cause.retryable
+      ) {
+        // Refused, e.g. a stop not marked ready: nothing left, so a new press starts over.
+        dropStart(saved.key);
+        setStartError(message(cause));
+        await load();
+      } else {
+        // Lost or unreadable reply: keep the saved start so the retry cannot leave twice.
+        setStartError(
+          cause instanceof HubError && cause.status === 0
+            ? 'Cannot reach the shop hub. Your run has not started. Reconnect and press Start run again.'
+            : 'The hub did not confirm the start. Press Start run again to check.',
+        );
+      }
+    } finally {
+      lock.current = false;
+      if (active()) setBusy(false);
+    }
+  };
+  const begin = (run: PlannedRun, foodInHand: boolean) => {
+    if (lock.current || !active()) return;
+    const saved: SavedStart = {
+      key: crypto.randomUUID(),
+      command: {
+        type: 'START',
+        shiftId: run.shiftId,
+        expectedVersion: run.version,
+        runId: crypto.randomUUID(),
+        foodInHand,
+      },
+    };
+    try {
+      saveStart(startKey, saved);
+    } catch {
+      setAskFood(false);
+      setStartError(
+        'Could not save the start. Free local storage and try again. Nothing was sent.',
+      );
+      return;
+    }
+    startRef.current = saved;
+    setPendingStart(saved);
+    setAskFood(false);
+    void transmitStart(saved);
+  };
+  const startBlocked = busy || loading || !!readError || startRecovery.failed || !next;
+  const pressStart = () => {
+    if (!next || startBlocked || lock.current) return;
+    if (pendingStart) {
+      void transmitStart(pendingStart);
+      return;
+    }
+    if (notReady(next).length > 0) setAskFood(true);
+    else begin(next, false);
+  };
   const target =
     confirm && confirm.type !== 'RETURN'
       ? detail?.orders.find((order) => order.id === confirm.orderId)
       : undefined;
   return (
-    <main className="driver-main">
+    <main className={next ? 'driver-main driver-main-start' : 'driver-main'}>
       <h1>My run</h1>
+      <p className="driver-notice" aria-live="polite">
+        {notice}
+      </p>
       <div className="driver-actions">
         <Button
           disabled={busy || loading}
@@ -247,8 +367,20 @@ export function MyRun({ session }: { session: Session }) {
           </Button>
         </section>
       )}
+      {startRecovery.failed && (
+        <p role="alert">A saved start could not be read. Ask a manager before starting this run.</p>
+      )}
+      {startError && <p role="alert">{startError}</p>}
       {loading && <p>Loading assigned run…</p>}
-      {detail === null && <p>No active run assigned.</p>}
+      {detail === null && plan && (
+        <NextRun
+          run={plan.next}
+          line={plan.line}
+          disabled={startBlocked}
+          unconfirmed={!!pendingStart}
+          onStart={pressStart}
+        />
+      )}
       {detail && (
         <>
           <ol className="driver-stops">
@@ -437,6 +569,42 @@ export function MyRun({ session }: { session: Session }) {
         {confirm && !current(confirm) && (
           <p role="alert">The run changed. Go back and review the latest stops.</p>
         )}
+      </Sheet>
+      <Sheet
+        open={askFood && !!next}
+        title="Is all the food for this run in your bag?"
+        onClose={() => {
+          if (!busy) setAskFood(false);
+        }}
+        actions={
+          <div className="driver-actions">
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setAskFood(false);
+              }}
+            >
+              Not yet
+            </Button>
+            <Button
+              variant="primary"
+              disabled={startBlocked}
+              onClick={() => {
+                if (next) begin(next, true);
+              }}
+            >
+              Yes, start
+            </Button>
+          </div>
+        }
+      >
+        <p>
+          Not marked ready:{' '}
+          {notReady(next)
+            .map((stop) => number(stop.order))
+            .join(', ')}
+          . Starting marks them ready.
+        </p>
       </Sheet>
     </main>
   );

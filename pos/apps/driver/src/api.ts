@@ -1,6 +1,12 @@
-import { DispatchRunDetailSchema, DispatchSavedSchema } from '@cassidys/contracts';
+import {
+  DispatchPlanSavedSchema,
+  DispatchRunDetailSchema,
+  DispatchSavedSchema,
+  DriverAssignmentSchema,
+  type DriverAssignment,
+} from '@cassidys/contracts';
 import { RealtimeClient } from '@cassidys/realtime';
-import type { SavedChange } from './pending';
+import type { SavedChange, SavedStart } from './pending';
 
 export const DEVICE = 'cassidys.driver.device';
 export const STAFF = 'cassidys.driver.staff';
@@ -83,13 +89,27 @@ export async function request<T>(
     );
   return value as T;
 }
-export async function mine() {
-  const value = await request<{ active: unknown }>('GET', '/v1/dispatch/mine');
-  return DispatchRunDetailSchema.nullable().parse(value.active);
+/** The run on the road, the run waiting at the shop, and the place in line. */
+export async function mine(): Promise<DriverAssignment> {
+  const value = await request<{ active?: unknown; next?: unknown; line?: unknown }>(
+    'GET',
+    '/v1/dispatch/mine',
+  );
+  // An older hub sends only `{ active }`: no planned run and no line.
+  return DriverAssignmentSchema.parse({
+    active: DispatchRunDetailSchema.nullable().parse(value.active),
+    next: value.next ?? null,
+    line: value.line ?? null,
+  });
 }
 export async function send(saved: SavedChange) {
   return DispatchSavedSchema.parse(
     await request('POST', '/v1/dispatch/commands', saved.command, saved.key),
+  );
+}
+export async function start(saved: SavedStart) {
+  return DispatchPlanSavedSchema.parse(
+    await request('POST', '/v1/dispatch/plan-commands', saved.command, saved.key),
   );
 }
 export function feed(
