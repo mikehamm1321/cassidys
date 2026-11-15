@@ -1,4 +1,5 @@
 import type {
+  Adjustment,
   ComplimentaryLine,
   Fulfillment,
   KitchenLineAmounts,
@@ -18,6 +19,83 @@ export interface KitchenOrder {
     amounts?: KitchenLineAmounts;
   })[];
   complimentary: Pick<ComplimentaryLine, 'ruleId' | 'label' | 'quantity' | 'declined'>[];
+  /**
+   * The specials on the order (a lunch special's lines), from `kitchenSpecials`. Optional:
+   * without it every line prints as it always did.
+   */
+  specials?: KitchenSpecial[];
+}
+/** A combo on the order: its name, printed above whichever of its lines this ticket has. */
+export interface KitchenSpecial {
+  name: string;
+  lineIds: string[];
+}
+
+/** What packages/pricing (combos.ts) adds to a combo's label when an upgrade was charged. */
+const UPGRADES_SUFFIX = ' (incl. upgrades)';
+
+/**
+ * The special's own name from the hub's COMBO adjustment label. The upgrade (the pastrami's
+ * $1.00) is in the line and the saving already; the heading only names the special.
+ */
+export function specialName(label: string): string {
+  return label.endsWith(UPGRADES_SUFFIX) ? label.slice(0, -UPGRADES_SUFFIX.length) : label;
+}
+
+/** The specials of an order, from the hub's quote: one per COMBO adjustment. */
+export function kitchenSpecials(
+  adjustments: readonly Pick<Adjustment, 'kind' | 'label' | 'lineIds'>[],
+): KitchenSpecial[] {
+  return adjustments
+    .filter((a) => a.kind === 'COMBO')
+    .map((a) => ({ name: specialName(a.label), lineIds: [...a.lineIds] }));
+}
+
+/** "LUNCH SPECIAL: PERSONAL PIZZA AND SODA": the heading above a special's lines. */
+export function specialHeading(name: string): string {
+  return name.toUpperCase();
+}
+
+/**
+ * The lines in order, each special's lines together where its first line is (a line of a
+ * special changed later keeps its place in the order, not under another item).
+ */
+export function groupedBySpecial<T extends { lineId: string }>(
+  lines: readonly T[],
+  specials: readonly KitchenSpecial[] | undefined,
+): T[] {
+  if (specials === undefined || specials.length === 0) return [...lines];
+  const out: T[] = [];
+  const placed = new Set<T>();
+  for (const line of lines) {
+    if (placed.has(line)) continue;
+    const special = specials.find((s) => s.lineIds.includes(line.lineId));
+    const group =
+      special === undefined ? [line] : lines.filter((l) => special.lineIds.includes(l.lineId));
+    for (const l of group) {
+      placed.add(l);
+      out.push(l);
+    }
+  }
+  return out;
+}
+
+/**
+ * Prints a special's heading before the first of its lines this pass emits (each pass of a
+ * ticket: the lines removed, the lines added). Lines in no special print as before.
+ */
+function specialHeadings(
+  specials: readonly KitchenSpecial[] | undefined,
+  heading: (text: string) => void,
+): (lineId: string) => void {
+  const done = new Set<number>();
+  return (lineId) => {
+    const index = (specials ?? []).findIndex((s) => s.lineIds.includes(lineId));
+    const found = specials?.[index];
+    if (found === undefined || done.has(index)) return;
+    done.add(index);
+    heading(specialHeading(found.name));
+  };
 }
 export interface KitchenTicketOptions {
   columns: number;
@@ -242,13 +320,24 @@ export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions
       appendText(doc, `NOTE: ${line.kitchen.note}`, { bold: true, invert: true }, '  ');
   };
   const previous = options.cancelled ? undefined : options.previous;
-  for (const old of previous?.lines ?? []) {
+  const heading = (text: string) => {
+    add(text, true);
+  };
+  const removedHeading = specialHeadings(previous?.specials, heading);
+  for (const old of groupedBySpecial(previous?.lines ?? [], previous?.specials)) {
     const current = order.lines.find((l) => l.lineId === old.lineId);
-    if (!current || !sameLine(old, current)) emit(old, 'REMOVE ');
+    if (!current || !sameLine(old, current)) {
+      removedHeading(old.lineId);
+      emit(old, 'REMOVE ');
+    }
   }
-  for (const current of order.lines) {
+  const addedHeading = specialHeadings(order.specials, heading);
+  for (const current of groupedBySpecial(order.lines, order.specials)) {
     const old = previous?.lines.find((l) => l.lineId === current.lineId);
-    if (!old || !sameLine(old, current)) emit(current, previous ? 'ADD ' : '');
+    if (!old || !sameLine(old, current)) {
+      addedHeading(current.lineId);
+      emit(current, previous ? 'ADD ' : '');
+    }
   }
   const freebies = (source: KitchenOrder) =>
     source.complimentary.filter((c) => !c.declined && c.quantity > 0);
@@ -324,9 +413,13 @@ function advanceTicket(order: KitchenOrder, options: KitchenTicketOptions): Tick
   const items = order.lines.reduce((n, l) => n + l.quantity, 0);
   add(`${String(items)} ITEMS`, true);
   // The whole order, never a list of edits: this copy replaces the one on the wall.
-  for (const line of order.lines) {
+  const heading = specialHeadings(order.specials, (text) => {
+    add(text, true);
+  });
+  for (const line of groupedBySpecial(order.lines, order.specials)) {
     if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 99)
       throw new RangeError('Invalid kitchen quantity');
+    heading(line.lineId);
     add(`${String(line.quantity)}x ${line.kitchen.name}`, true);
     for (const m of [...line.kitchen.modifiers].sort(
       (a, b) => portionOrder.indexOf(a.portion) - portionOrder.indexOf(b.portion),

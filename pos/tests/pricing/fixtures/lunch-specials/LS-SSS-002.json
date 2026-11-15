@@ -1,0 +1,62 @@
+{
+  "id": "LS-SSS-002",
+  "description": "Lunch special: Sandwich, salad and soda with the Pastrami Sandwich and a side salad on the sandwich: $15.59 + tax",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "cassidys:sandwich", "combo:upgrade", "tax:half-up"],
+  "notes": [
+    "Pastrami Sandwich 989 (Swiss, side salad with ranch: the sandwich keeps its own questions, at no charge), covered; salad 979 (Italian) covered; fountain soda 269 covered",
+    "Covered 2237; special 1459 + pastrami 100 = 1559; saving 678",
+    "Split: sandwich 678 x 989 / 2237 = 299.75 (floor 299, rem 1679); salad 678 x 979 / 2237 = 296.72 (floor 296, rem 1610); soda 678 x 269 / 2237 = 81.53 (floor 81, rem 1185)",
+    "299 + 296 + 81 = 676; 2 cents left to sandwich (1679) and salad (1610) -> 300, 297, 81",
+    "Taxable: sandwich 989 - 300 = 689; salad 979 - 297 = 682; soda 269 - 81 = 188",
+    "Tax: food 689 + 682 = 1371 x 0.0975 = 133.6725 -> 134; beverage 188 x 0.0975 = 18.33 -> 18; tax 152",
+    "Total 2237 - 678 + 152 = 1711 (1559 + 152)"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T15:30:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "sandwich_pastrami",
+        "variantId": "regular",
+        "modifiers": [
+          { "modifierId": "sw_swiss" },
+          { "modifierId": "side_salad" },
+          { "modifierId": "ranch_dressing" }
+        ],
+        "combo": { "comboId": "lunch_sandwich_salad_soda", "instance": "1", "slotId": "sandwich" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "salad",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "italian_dressing" }],
+        "combo": { "comboId": "lunch_sandwich_salad_soda", "instance": "1", "slotId": "salad" }
+      },
+      {
+        "lineId": "l3",
+        "itemId": "fountain_soda",
+        "variantId": "regular",
+        "combo": { "comboId": "lunch_sandwich_salad_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2237,
+    "discountCents": 678,
+    "taxCents": 152,
+    "totalCents": 1711,
+    "lines": [
+      { "lineId": "l1", "unitCents": 989, "discountCents": 300, "taxableCents": 689 },
+      { "lineId": "l2", "unitCents": 979, "discountCents": 297, "taxableCents": 682 },
+      { "lineId": "l3", "unitCents": 269, "discountCents": 81, "taxableCents": 188 }
+    ],
+    "adjustments": [{ "id": "combo:lunch_sandwich_salad_soda:1", "cents": -678 }]
+  }
+}

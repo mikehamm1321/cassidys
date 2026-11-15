@@ -1,0 +1,74 @@
+[
+  {
+    "label": "L1 the sandwich and soda special rings at $11.99",
+    "dir": "packages/testing",
+    "file": "src/menu/cassidys-menu.ts",
+    "from": "'Sandwich and soda', 1149,",
+    "to": "'Sandwich and soda', 1199,",
+    "test": "test/menu/lunch-specials.test.ts",
+    "pattern": "flyer prices"
+  },
+  {
+    "label": "L2 pastrami costs nothing extra in a special",
+    "dir": "packages/testing",
+    "file": "src/menu/cassidys-menu.ts",
+    "from": "  upgrades: [{ itemId: 'sandwich_pastrami', extraCents: 100 }],",
+    "to": "  upgrades: [],",
+    "test": "test/menu/lunch-specials.test.ts",
+    "pattern": "pastrami"
+  },
+  {
+    "label": "L3 the specials run until 5 pm",
+    "dir": "packages/testing",
+    "file": "src/menu/cassidys-menu.ts",
+    "from": "    endTime: '16:00',",
+    "to": "    endTime: '17:00',",
+    "test": "test/menu/lunch-specials.test.ts",
+    "pattern": "11:00 until 16:00"
+  },
+  {
+    "label": "L4 an order started at lunch takes a special the next evening",
+    "dir": "packages/domain",
+    "file": "src/time/combo-window.ts",
+    "from": "    businessDate(new Date(startedAt), timeZone, cutoff) === businessDate(now, timeZone, cutoff)",
+    "to": "    true",
+    "test": "test/combo-window.test.ts",
+    "pattern": "Saturday 19:00"
+  },
+  {
+    "label": "L5 a scheduled order is judged when it is taken, not at its time",
+    "dir": "packages/domain",
+    "file": "src/time/combo-window.ts",
+    "from": "  if (scheduledAt !== undefined) return scheduledAt;",
+    "to": "",
+    "test": "test/combo-window.test.ts",
+    "pattern": "scheduled time"
+  },
+  {
+    "label": "L6 the hub prices every change at the clock (3:58 special refused at 4:01)",
+    "dir": "apps/api",
+    "file": "src/orders/service.ts",
+    "from": "      comboWindowAt: this.comboWindowAt(state, startedAt, now),",
+    "to": "",
+    "test": "test/lunch-window-pg.test.ts",
+    "pattern": "sent 16:01"
+  },
+  {
+    "label": "L7 the combo window ignores the hub's start time",
+    "dir": "packages/pricing",
+    "file": "src/engine/combos.ts",
+    "from": "  return localParts(ctx.comboWindowAt ?? ctx.at, ctx.timeZone);",
+    "to": "  return localParts(ctx.at, ctx.timeZone);",
+    "test": "test/lunch-specials.test.ts",
+    "pattern": "started at 15:58"
+  },
+  {
+    "label": "L8 the salad in a special prints as the full Salad",
+    "dir": "packages/pricing",
+    "file": "src/engine/combos.ts",
+    "from": "if (line !== undefined && slot.lineName !== undefined) line.kitchen.name = slot.lineName;",
+    "to": "",
+    "test": "test/lunch-specials.test.ts",
+    "pattern": "Single serving salad"
+  }
+]

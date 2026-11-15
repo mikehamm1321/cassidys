@@ -1,0 +1,51 @@
+{
+  "id": "LS-MIX-001",
+  "description": "A special plus another item: Personal pizza and soda, and Garlic Bread at its menu price",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "combo:coverage", "tax:half-up"],
+  "notes": [
+    "The special as LS-PIZZA-001: pizza 814 (discount 138, taxable 676), soda 269 (discount 46, taxable 223)",
+    "Garlic Bread 399, not in the special: no share of the saving, taxable 399",
+    "Subtotal 814 + 269 + 399 = 1482; discount 184",
+    "Tax: food 676 + 399 = 1075 x 0.0975 = 104.8125 -> 105; beverage 223 x 0.0975 = 21.7425 -> 22; tax 127",
+    "Total 1482 - 184 + 127 = 1425"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [{ "modifierId": "pepperoni" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "soda" }
+      },
+      { "lineId": "l3", "itemId": "garlic_bread", "variantId": "regular" }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1482,
+    "discountCents": 184,
+    "taxCents": 127,
+    "totalCents": 1425,
+    "lines": [
+      { "lineId": "l1", "discountCents": 138, "taxableCents": 676 },
+      { "lineId": "l2", "discountCents": 46, "taxableCents": 223 },
+      { "lineId": "l3", "unitCents": 399, "discountCents": 0, "taxableCents": 399 }
+    ],
+    "adjustments": [{ "id": "combo:lunch_pizza_soda:1", "cents": -184 }]
+  }
+}

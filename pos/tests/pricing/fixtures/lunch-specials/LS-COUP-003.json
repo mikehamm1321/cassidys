@@ -1,0 +1,40 @@
+{
+  "id": "LS-COUP-003",
+  "description": "A percent discount on an order that is only a special is refused: there is nothing it may discount",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "cassidys:coupon", "coupon:percent"],
+  "notes": [
+    "Combo lines are never discounted again, so OTHER10 has no line to apply to",
+    "The engine says so rather than accept a $0.00 coupon (COUPON_NOT_ELIGIBLE)"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [{ "modifierId": "pepperoni" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "soda" }
+      }
+    ],
+    "couponCodes": ["OTHER10"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_NOT_ELIGIBLE"],
+    "messageIncludes": ["OTHER10 does not apply to anything in this order"]
+  }
+}

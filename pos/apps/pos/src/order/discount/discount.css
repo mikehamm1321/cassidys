@@ -8,3 +8,8 @@
 .pos-discount-grid .pos-discount-tile .ui-tile-detail {
   white-space: normal;
 }
+
+/* Does not fit this ticket is not "sold out": no strike-through, the reason stays readable. */
+.pos-discount-grid .pos-discount-tile:disabled {
+  text-decoration: none;
+}

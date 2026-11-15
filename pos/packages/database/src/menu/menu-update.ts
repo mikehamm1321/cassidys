@@ -45,6 +45,10 @@ import {
  * owner's. A delivery zone whose fee is still the $3.00 placeholder is set to $7.00
  * (`DELIVERY_FEE_CENTS`); any other fee is the owner's, kept and named in the notes. Minimums,
  * shapes and whether the fee is taxed are left as they are.
+ *
+ * Wave 21 (owner, 2026-11-14, the trifold flyer): the four lunch specials
+ * (`LUNCH_SPECIAL_IDS`) are added, never overwritten: a combo the hub already has by id is the
+ * owner's, and one whose items the hub no longer has is left out (the notes say which).
  */
 
 export const OVERWRITES: readonly string[] = [
@@ -427,7 +431,94 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
       );
   }
 
+  // 11. Wave 21: the lunch specials (owner, 2026-11-14, the trifold flyer), appended. A combo
+  // the hub already has by id is the owner's and stays exactly as it is (price, name, window,
+  // whether it is on). One whose items the hub no longer has is not added; the notes say why.
+  let addedSpecial = false;
+  for (const wanted of target.combos.filter((c) => LUNCH_SPECIAL_IDS.includes(c.id))) {
+    if (doc.combos.some((c) => c.id === wanted.id)) continue;
+    const missing = [
+      ...wanted.slots
+        .flatMap((s) => s.eligibleItemIds)
+        .filter((id) => itemOf(doc, id) === undefined),
+      ...wanted.slots
+        .flatMap((s) => s.eligibleCategoryIds)
+        .filter((id) => !doc.categories.some((c) => c.id === id)),
+    ];
+    // A slot limited to sizes (the Personal pizza) needs each of its items in one of them.
+    const sizeless = wanted.slots.flatMap((slot) =>
+      slot.sizeKeys === undefined
+        ? []
+        : slot.eligibleItemIds.flatMap((id) => {
+            const item = itemOf(doc, id);
+            return item === undefined ||
+              item.variants.some((v) => slot.sizeKeys?.includes(v.sizeKey) === true)
+              ? []
+              : [`${id} in size ${slot.sizeKeys?.join(' or ') ?? ''}`];
+          }),
+    );
+    if (missing.length > 0 || sizeless.length > 0) {
+      notes.push(
+        `Did not add ${wanted.name} (${wanted.id}): this menu has no ${[...new Set([...missing, ...sizeless])].join(', ')}.`,
+      );
+      continue;
+    }
+    doc.combos.push(structuredClone(wanted));
+    changes.push(`Added lunch special ${wanted.name} (${wanted.id}), ${comboWords(wanted)}`);
+    addedSpecial = true;
+  }
+  if (addedSpecial)
+    notes.push(
+      'A lunch special deleted in the back office is added again by a later run of this update: to stop offering one, switch it off (Active) instead of deleting it.',
+    );
+
   return { document: validateMenuDocument(doc), changes, notes };
+}
+
+/** Wave 21: the four lunch specials' ids; taken from `target` as they are. */
+export const LUNCH_SPECIAL_IDS: readonly string[] = [
+  'lunch_pizza_soda',
+  'lunch_sandwich_soda',
+  'lunch_pizza_salad_soda',
+  'lunch_sandwich_salad_soda',
+];
+
+const CHANNEL_WORDS: Readonly<Record<string, string>> = {
+  COUNTER: 'counter',
+  PHONE: 'phone',
+  WEB: 'website',
+  AI_PHONE: 'phone agent',
+  MARKETPLACE: 'marketplace',
+};
+const DAY_WORDS: Readonly<Record<string, string>> = {
+  MON: 'Mon',
+  TUE: 'Tue',
+  WED: 'Wed',
+  THU: 'Thu',
+  FRI: 'Fri',
+  SAT: 'Sat',
+  SUN: 'Sun',
+};
+
+/** "$8.99, Mon to Fri 11:00 until 16:00, counter and phone". */
+function comboWords(combo: MenuDocument['combos'][number]): string {
+  const days = combo.days ?? [];
+  const weekdays = ['MON', 'TUE', 'WED', 'THU', 'FRI'];
+  const dayText =
+    days.length === 0
+      ? 'every day'
+      : same(days, weekdays)
+        ? 'Mon to Fri'
+        : days.map((d) => DAY_WORDS[d] ?? d).join(', ');
+  const time =
+    combo.startTime !== undefined || combo.endTime !== undefined
+      ? ` ${combo.startTime ?? 'opening'} until ${combo.endTime ?? 'closing'}`
+      : '';
+  const channels =
+    combo.channels === undefined
+      ? 'every channel'
+      : combo.channels.map((c) => CHANNEL_WORDS[c] ?? c).join(' and ');
+  return `${dollars(combo.priceCents)}, ${dayText}${time}, ${channels}`;
 }
 
 const canonical = (value: unknown): string => JSON.stringify(value);
@@ -494,7 +585,7 @@ export async function runMenuUpdate(
     const version = await publishRevision(deps, locationId, saved.revision, {
       notes:
         options.notes ??
-        'Poster toppings in the owner’s order, the sandwich sequence, the sandwich meat add-ons, what a sandwich comes with, the Sides and the $7.00 delivery fee (menu update, waves 17 to 20)',
+        'Poster toppings in the owner’s order, the sandwich sequence, the sandwich meat add-ons, what a sandwich comes with, the Sides, the $7.00 delivery fee and the lunch specials (menu update, waves 17 to 21)',
     });
     return {
       ...result,

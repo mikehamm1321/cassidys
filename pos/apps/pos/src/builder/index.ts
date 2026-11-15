@@ -1,6 +1,6 @@
 /** Pizza builder (BLUEPRINT §13.2, M3-T08). */
 export { PizzaBuilder } from './PizzaBuilder';
-export type { PizzaBuilderProps, PizzaPreview } from './PizzaBuilder';
+export type { PizzaBuilderProps, PizzaLock, PizzaPreview } from './PizzaBuilder';
 export { formatCents } from './format';
 export { buildMenuView } from './menu-view';
 export type { MenuView } from './menu-view';

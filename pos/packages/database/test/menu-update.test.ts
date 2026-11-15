@@ -156,6 +156,21 @@ const SIDE_CHANGES = [
   'Added side item Anchovies (sd_anchovies), $0.75',
 ];
 
+/** The menu as it was before wave 21: no combos at all (`combos: []`). */
+function withoutCombos(m: MenuDocument): MenuDocument {
+  return MenuDocumentSchema.parse({ ...structuredClone(m), combos: [] });
+}
+/** The note printed whenever a run adds a lunch special (wave 21). */
+const LUNCH_COMES_BACK =
+  'A lunch special deleted in the back office is added again by a later run of this update: to stop offering one, switch it off (Active) instead of deleting it.';
+/** What the update says when it adds the lunch specials (wave 21). */
+const LUNCH_CHANGES = [
+  'Added lunch special Lunch special: Personal pizza and soda (lunch_pizza_soda), $8.99, Mon to Fri 11:00 until 16:00, counter and phone',
+  'Added lunch special Lunch special: Sandwich and soda (lunch_sandwich_soda), $11.49, Mon to Fri 11:00 until 16:00, counter and phone',
+  'Added lunch special Lunch special: Personal pizza, salad and soda (lunch_pizza_salad_soda), $13.99, Mon to Fri 11:00 until 16:00, counter and phone',
+  'Added lunch special Lunch special: Sandwich, salad and soda (lunch_sandwich_salad_soda), $14.59, Mon to Fri 11:00 until 16:00, counter and phone',
+];
+
 /** The menu as it was after wave 18: poster order, and no "comes with" on the sandwiches. */
 function wave18(m: MenuDocument): MenuDocument {
   const d = structuredClone(withoutSides(m));
@@ -637,6 +652,68 @@ describe('planMenuUpdate (pure)', () => {
     expect(OVERWRITES.join(' ')).not.toMatch(/delivery/i);
     expect(DELIVERY_FEE_CENTS).toBe(700);
   });
+
+  it('wave 21: adds the four lunch specials once, last, and says what each is', () => {
+    const plan = planMenuUpdate(withoutCombos(cassidysMenu()), cassidysMenu());
+    expect(plan.document.combos).toEqual(cassidysMenu().combos);
+    expect(plan.changes).toEqual(LUNCH_CHANGES);
+    expect(plan.notes).toEqual([LUNCH_COMES_BACK]);
+    expect(planMenuUpdate(plan.document, cassidysMenu()).changes).toEqual([]);
+    expect(OVERWRITES.join(' ')).not.toMatch(/lunch|special|combo/i);
+  });
+
+  it('wave 21: a combo the hub already has by id is the owner’s and stays exactly as it is', () => {
+    const old = withoutCombos(cassidysMenu());
+    const owners = structuredClone(cassidysMenu().combos[0]!);
+    owners.priceCents = 950;
+    owners.name = 'Lunch: pizza + soda';
+    owners.active = false;
+    // And one of his own, with an id the update does not know.
+    const own = { ...structuredClone(owners), id: 'happy_hour', name: 'Happy hour' };
+    old.combos = [owners, own];
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
+    expect(plan.document.combos.map((c) => c.id)).toEqual([
+      'lunch_pizza_soda',
+      'happy_hour',
+      'lunch_sandwich_soda',
+      'lunch_pizza_salad_soda',
+      'lunch_sandwich_salad_soda',
+    ]);
+    expect(plan.document.combos[0]).toEqual(owners);
+    expect(plan.document.combos[1]).toEqual(own);
+    expect(plan.changes).toEqual(LUNCH_CHANGES.slice(1));
+  });
+
+  it('wave 21: a special whose items the hub no longer has is not added, and the notes say why', () => {
+    const old = structuredClone(withoutCombos(cassidysMenu()));
+    old.items = old.items.filter((i) => i.id !== 'salad');
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
+    expect(plan.document.combos.map((c) => c.id)).toEqual([
+      'lunch_pizza_soda',
+      'lunch_sandwich_soda',
+    ]);
+    expect(plan.notes).toEqual([
+      'Did not add Lunch special: Personal pizza, salad and soda (lunch_pizza_salad_soda): this menu has no salad.',
+      'Did not add Lunch special: Sandwich, salad and soda (lunch_sandwich_salad_soda): this menu has no salad.',
+      LUNCH_COMES_BACK,
+    ]);
+  });
+
+  it('wave 21: a special whose pizza has no Personal size, or whose soda is gone, is not added', () => {
+    const old = structuredClone(withoutCombos(cassidysMenu()));
+    const cheese = old.items.find((i) => i.id === 'pizza_cheese');
+    if (cheese === undefined) throw new Error('no cheese pizza');
+    cheese.variants = cheese.variants.filter((v) => v.sizeKey !== 'personal');
+    old.items = old.items.filter((i) => i.id !== 'fountain_soda');
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
+    expect(plan.document.combos).toEqual([]);
+    expect(plan.notes).toEqual([
+      'Did not add Lunch special: Personal pizza and soda (lunch_pizza_soda): this menu has no fountain_soda, pizza_cheese in size personal.',
+      'Did not add Lunch special: Sandwich and soda (lunch_sandwich_soda): this menu has no fountain_soda.',
+      'Did not add Lunch special: Personal pizza, salad and soda (lunch_pizza_salad_soda): this menu has no fountain_soda, pizza_cheese in size personal.',
+      'Did not add Lunch special: Sandwich, salad and soda (lunch_sandwich_salad_soda): this menu has no fountain_soda.',
+    ]);
+  });
 });
 
 const baseUrl = testDatabaseBaseUrl();
@@ -889,6 +966,46 @@ describe.skipIf(baseUrl === undefined)('runMenuUpdate against the hub tables', (
         (g) => g.id === 'sandwich_comes_with',
       ),
     ).toBe(false);
+
+    const done = await runMenuUpdate(deps(), loc, cassidysMenu(loc), {
+      apply: true,
+      publish: true,
+    });
+    expect(done).toMatchObject({ applied: true });
+    expect(done.refused).toBeUndefined();
+    const live = await store.getLatestPublished(loc);
+    expect(live?.document).toEqual(cassidysMenu(loc));
+
+    const again = await runMenuUpdate(deps(), loc, cassidysMenu(loc), {
+      apply: true,
+      publish: true,
+    });
+    expect(again).toMatchObject({ applied: false, changes: [] });
+  });
+
+  it('wave 21: dry run lists the lunch specials; apply, publish, then nothing', async () => {
+    const loc = systemIdGen.next();
+    await db
+      .insertInto('locations')
+      .values({
+        id: loc,
+        slug: 'menu_update_lunch',
+        name: 'Menu Update Lunch',
+        timezone: 'America/Los_Angeles',
+        business_day_cutoff: '04:00',
+        currency: 'USD',
+        settings: JSON.stringify({}),
+      })
+      .execute();
+    await store.saveDraft(loc, withoutCombos(cassidysMenu(loc)));
+    await store.publish(loc, { notes: 'before wave 21' });
+
+    const dry = await runMenuUpdate(deps(), loc, cassidysMenu(loc), {
+      apply: false,
+      publish: false,
+    });
+    expect(dry).toMatchObject({ applied: false, changes: LUNCH_CHANGES });
+    expect((await store.getDraft(loc))?.document.combos).toEqual([]);
 
     const done = await runMenuUpdate(deps(), loc, cassidysMenu(loc), {
       apply: true,

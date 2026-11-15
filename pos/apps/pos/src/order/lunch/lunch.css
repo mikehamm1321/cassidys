@@ -1,0 +1,47 @@
+/* The Lunch specials sheet (wave 21): large tiles like the Discounts sheet, two across. */
+.pos-lunch-note {
+  margin: 0 0 var(--ui-space-md);
+}
+.pos-lunch-grid .pos-lunch-tile {
+  min-height: var(--ui-target-lg);
+}
+.pos-lunch-grid .pos-lunch-tile .ui-tile-detail {
+  white-space: normal;
+}
+/* A slot's own questions (the item options panel) fill the sheet, one question at a time. */
+.pos-lunch-options {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* A special on the ticket: its name, its lines a little in, then the hub's saving. */
+.pos-ticket-special {
+  list-style: none;
+  border-left: 3px solid var(--ui-color-accent, currentColor);
+  margin: var(--ui-space-xs, 4px) 0;
+}
+.pos-ticket-special-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-sm, 8px);
+  padding-left: var(--ui-space-sm, 8px);
+}
+.pos-ticket-special-name {
+  flex: 1;
+  font-weight: 700;
+}
+.pos-ticket-special-lines {
+  list-style: none;
+  margin: 0;
+  padding-left: var(--ui-space-sm, 8px);
+}
+.pos-ticket-special-saving {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 var(--ui-space-sm, 8px);
+}
+
+/* Not on offer right now is not "sold out": no strike-through, the reason stays readable. */
+.pos-lunch-grid .pos-lunch-tile:disabled {
+  text-decoration: none;
+}

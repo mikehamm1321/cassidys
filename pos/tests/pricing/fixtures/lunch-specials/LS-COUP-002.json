@@ -1,0 +1,56 @@
+{
+  "id": "LS-COUP-002",
+  "description": "An exclusive percent discount beside a special: OTHER10 is accepted, and takes 10% off only the Garlic Bread",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "cassidys:coupon", "coupon:percent", "tax:half-up"],
+  "notes": [
+    "`exclusive` (Q-73, one discount per order) is about codes and staff discounts: a special is not a discount code, so an exclusive coupon may sit beside one",
+    "The special's lines are not discounted again; OTHER10 looks only at the Garlic Bread: 10% of 399 = 39.9 -> 40 (half-up)",
+    "The special as LS-PIZZA-001: pizza taxable 676, soda 223; Garlic Bread 399 - 40 = 359",
+    "Subtotal 1482; discount 184 + 40 = 224",
+    "Tax: food 676 + 359 = 1035 x 0.0975 = 100.9125 -> 101; beverage 223 -> 22; tax 123",
+    "Total 1482 - 224 + 123 = 1381"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [{ "modifierId": "pepperoni" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "soda" }
+      },
+      { "lineId": "l3", "itemId": "garlic_bread", "variantId": "regular" }
+    ],
+    "couponCodes": ["OTHER10"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1482,
+    "discountCents": 224,
+    "taxCents": 123,
+    "totalCents": 1381,
+    "lines": [
+      { "lineId": "l1", "discountCents": 138, "taxableCents": 676 },
+      { "lineId": "l2", "discountCents": 46, "taxableCents": 223 },
+      { "lineId": "l3", "discountCents": 40, "taxableCents": 359 }
+    ],
+    "adjustments": [
+      { "id": "combo:lunch_pizza_soda:1", "cents": -184 },
+      { "code": "OTHER10", "cents": -40 }
+    ]
+  }
+}

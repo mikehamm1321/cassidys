@@ -193,6 +193,89 @@ function sandwich(id: string, name: string, comesWith: string, sortOrder: number
   });
 }
 
+type ComboInput = NonNullable<MenuDocumentInput['combos']>[number];
+type ComboSlotInput = ComboInput['slots'][number];
+
+/** Every sandwich takes part in the lunch specials (the flyer says "Sandwich"). */
+const LUNCH_SANDWICH_IDS = [
+  'sandwich_pastrami',
+  'sandwich_salami',
+  'sandwich_ham',
+  'sandwich_turkey',
+  'sandwich_combo',
+  'sandwich_pizza',
+];
+
+/** A build-your-own Personal pizza with one topping; more toppings at the menu price. */
+const LUNCH_PIZZA: ComboSlotInput = {
+  id: 'pizza',
+  name: 'Personal one-topping pizza',
+  eligibleItemIds: ['pizza_cheese'],
+  sizeKeys: ['personal'],
+  includedToppingCount: 1,
+};
+/** "(*Pastrami +$1)". */
+const LUNCH_SANDWICH: ComboSlotInput = {
+  id: 'sandwich',
+  name: 'Sandwich',
+  eligibleItemIds: LUNCH_SANDWICH_IDS,
+  upgrades: [{ itemId: 'sandwich_pastrami', extraCents: 100 }],
+};
+/**
+ * The menu has no single-serving salad or price (for now the menu's Salad; the customer pays
+ * the flyer price either way). In a special the line reads "Single serving salad" (`lineName`).
+ */
+const LUNCH_SALAD: ComboSlotInput = {
+  id: 'salad',
+  name: 'Single serving salad',
+  eligibleItemIds: ['salad'],
+  lineName: 'Single serving salad',
+};
+/** "One soda": the 16 oz bottle or a fountain soda, any flavour; not the 2 liter. */
+const LUNCH_SODA: ComboSlotInput = {
+  id: 'soda',
+  name: 'Soda',
+  eligibleItemIds: ['soda_16oz', 'fountain_soda'],
+};
+
+function lunchSpecial(
+  id: string,
+  name: string,
+  priceCents: number,
+  slots: ComboSlotInput[],
+): ComboInput {
+  return {
+    id,
+    name: `Lunch special: ${name}`,
+    priceCents,
+    slots,
+    // The storefront and the phone agent have no combo flow yet.
+    channels: ['COUNTER', 'PHONE'],
+    // "Only available on Mondays - Fridays 11am-4pm": taken until 16:00, not at it.
+    days: ['MON', 'TUE', 'WED', 'THU', 'FRI'],
+    startTime: '11:00',
+    endTime: '16:00',
+    autoSuggest: false,
+    active: true,
+  };
+}
+
+/** Owner, 2026-11-14 (the trifold flyer): the four lunch specials, plus tax. */
+const LUNCH_SPECIALS: readonly ComboInput[] = [
+  lunchSpecial('lunch_pizza_soda', 'Personal pizza and soda', 899, [LUNCH_PIZZA, LUNCH_SODA]),
+  lunchSpecial('lunch_sandwich_soda', 'Sandwich and soda', 1149, [LUNCH_SANDWICH, LUNCH_SODA]),
+  lunchSpecial('lunch_pizza_salad_soda', 'Personal pizza, salad and soda', 1399, [
+    LUNCH_PIZZA,
+    LUNCH_SALAD,
+    LUNCH_SODA,
+  ]),
+  lunchSpecial('lunch_sandwich_salad_soda', 'Sandwich, salad and soda', 1459, [
+    LUNCH_SANDWICH,
+    LUNCH_SALAD,
+    LUNCH_SODA,
+  ]),
+];
+
 export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInput {
   // Owner, 2026-11-13: the fresh toppings on the shop's poster ("Create your own", and the
   // same list on cassidyspizza.com/full-menu). Beef, green onion, spinach and black beans came
@@ -733,7 +816,7 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
       choice('sw_mustard', 'Mustard'),
     ],
 
-    combos: [],
+    combos: LUNCH_SPECIALS.map((c) => structuredClone(c)),
 
     // §12 discounts in use. Owner, 2026-11-14 (Q-73): "coupons do not get stacked, so if they
     // have a $3 off XL, it only applies once per pizza": every one is exclusive (one discount

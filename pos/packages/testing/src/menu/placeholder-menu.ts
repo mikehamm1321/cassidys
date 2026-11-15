@@ -462,8 +462,8 @@ export function placeholderMenuInput(locationId = 'loc_placeholder'): MenuDocume
             eligibleCategoryIds: ['specialty_pizza'],
             sizeKeys: ['large'],
             includedToppingCount: 1,
-            // ComboSlot upgrades key on itemId/sizeKey (no categoryId), so the
-            // "+$3.00 for any specialty" rule is spelled out per specialty item.
+            // The "+$3.00 for any specialty" rule, spelled out per specialty item (an
+            // upgrade may also key on categoryId; the golden fixtures pin this form).
             upgrades: PLACEHOLDER_SPECIALTY_IDS.map((itemId) => ({ itemId, extraCents: 300 })),
           },
           { id: 'side', name: 'Breadsticks', eligibleItemIds: ['breadsticks'] },
@@ -492,8 +492,8 @@ export function placeholderMenuInput(locationId = 'loc_placeholder'): MenuDocume
         ],
       },
       {
-        // ComboSchema has no day/time window; the lunch restriction is the
-        // engine's/UI's to enforce (or a future contract field).
+        // No window here, so placeholder fixtures price it at any hour; a combo can carry
+        // `days`, `startTime` and `endTime` (Cassidy's lunch specials do), checked by the engine.
         id: 'lunch_special',
         name: 'Lunch Special',
         priceCents: 899,

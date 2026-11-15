@@ -1,0 +1,42 @@
+{
+  "id": "LS-WIN-001",
+  "description": "The last minute of lunch: Monday 15:59 is still inside the window, priced as LS-PIZZA-001",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "combo:window"],
+  "notes": [
+    "\"Only available on Mondays - Fridays 11am-4pm\": taken until 16:00, not at it (window [11:00, 16:00), minute granularity in shop time)",
+    "Same cart as LS-PIZZA-001: covered 1083, saving 184 (138 + 46), tax 66 + 22 = 88, total 987"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T15:59:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [{ "modifierId": "pepperoni" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1083,
+    "discountCents": 184,
+    "taxCents": 88,
+    "totalCents": 987,
+    "adjustments": [{ "id": "combo:lunch_pizza_soda:1", "cents": -184 }]
+  }
+}

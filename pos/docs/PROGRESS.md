@@ -85,7 +85,7 @@
 - [x] M3-T06 — POS shell: login, order type, header status lights (hub/net/print/reader), navigation
 - [x] M3-T07 — Main order entry 3-panel screen with category/item grids and live ticket from `/quote`
 - [x] M3-T08 — Pizza builder (size/crust/sauce/cheese/topping matrix with portions/actions/half-and-half specialty)
-- [-] M3-T09 — Combo builder + "qualifies for combo" prompt — deferred: the owner's menu has no combos (Q-32); the engine supports them (M2-T08)
+- [-] M3-T09 — Combo builder + "qualifies for combo" prompt — builder built for the four lunch specials (wave 21, 2026-11-14, Lunch specials button); the "qualifies for" prompt is not built (autoSuggest off for these four)
 - [x] M3-T10 — Order review: line tap (quantity, edit pizza, remove), order note (FulfillmentSet), void after sending with manager approval; promised time moved to M4-T11 where the real rule lives
 - [x] M3-T11 — Submit/accept, edit after submit from the board (each change a revision; Done returns to the board), cancel with reason, manager override sheet (checked live as cashier with the owner's PIN)
 - [x] M3-T12 — Real-time sync: ticketed WS auth, per-location topics, latency test; POS subscribes to `orders.<locationId>` and refetches the order on screen when another terminal moves it (order list lands with T14)
@@ -310,6 +310,13 @@
 - [-] M12-T06 — Commercial readiness assessment (licensing, support, onboarding) (not planned: one shop, scope review 2026-11-10)
 
 ## Session log
+
+### 2026-11-14 (wave 21) — the lunch specials from the owner's trifold flyer
+- **Owner (2026-11-14):** sent `Trifold 2.pdf`: "Lunch specials, only available on Mondays - Fridays 11am-4pm": personal one topping pizza and one soda $8.99; sandwich and one soda $11.49 (pastrami +$1); personal one topping pizza, single serving salad and one soda $13.99; sandwich, single serving salad and one soda $14.59.
+- **Shipped (w70, Opus; accepted after the lead's five changes and a reviewer's findings, one major):** four combos in the Cassidy's menu (COUNTER and PHONE, never auto-suggested), 20 hand-computed fixtures; a "Lunch specials" button and guided sheet beside Discounts (pizza builder locked to a build-your-own Personal, sandwich questions, soda), added in one change; the special grouped on the ticket with the hub's saving row and one bin; its name on the kitchen ticket, the receipt and the driver's receipt; `menu-update` adds the four. New: optional `lineName` on a combo slot ("Single serving salad") and optional pricing-context `comboWindowAt`, set only by the hub from `comboWindowAt()` in `packages/domain/src/time/combo-window.ts` (scheduled time; else the order's start while it is the same business date; else now); a client cannot set it. M3-T09's builder exists for these four; the "qualifies for a special" prompt is not built.
+- **Dev hub:** draft revision 21, menu version 18; apps rebuilt. Looked at on `localhost:4000/pos` at 1920x1080 on a Saturday: the button and the four tiles, switched off with "Monday to Friday, 11am to 4pm". The guided flow inside the hours was not seen in a browser (tests only).
+- **Seen and left:** an order started at lunch can still take a special later the same day; a special whose items would cost less by themselves is priced by item with a warning (the pastrami sandwich and soda saves 9 cents); a special deleted in the back office comes back on a later `menu-update` (switch it off instead). Unavailable tiles in the Discounts and Lunch specials sheets no longer use the sold-out strike-through.
+- **For the owner:** Q-74 item 2.
 
 ### 2026-11-14 (wave 20) — the owner's answers to Q-05 … Q-26
 - **Owner (2026-11-14):** half the topping price under each half of a split pizza; then answers to Q-05, 07, 08, 09, 10, 14, 15, 16, 17, 18, 19, 21, 22, 24, 25, 26 (his words: OPEN_QUESTIONS Q-73; what is still his to decide: Q-74). "Plan the fixes/changes, orchestrate agents, then execute."

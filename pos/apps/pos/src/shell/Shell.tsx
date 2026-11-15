@@ -23,7 +23,7 @@ import { takePairingCode } from '@cassidys/contracts';
 import { PairingScreen } from '../login/PairingScreen';
 import { HomeScreen } from '../home/HomeScreen';
 import { menuView } from '../order/menuView';
-import { PizzaBuilder, type PizzaPreview } from '../builder';
+import { PizzaBuilder, type PizzaLock, type PizzaPreview } from '../builder';
 import { OrderEntryScreen, type PizzaEdit } from '../order/OrderEntryScreen';
 import { OrdersBoard } from '../board/OrdersBoard';
 import { CardAttention } from '../payments/CardAttention';
@@ -220,6 +220,8 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
     resolve: (line: CartLine | undefined) => void;
     /** Editing a ticket line: the builder offers Remove (wave 17). */
     edit: PizzaEdit | undefined;
+    /** A lunch special's pizza: only its sizes, no specialty, no split (wave 21). */
+    lock: PizzaLock | undefined;
   } | null>(null);
   const builderKey = useRef(0);
   /** The pizza being built, shown on the ticket as it takes shape. */
@@ -235,7 +237,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
     setPizzaPreview(null);
   }, []);
   const buildPizza = useCallback(
-    (item: MenuItem, initial?: CartLine, quantity = 1, edit?: PizzaEdit) =>
+    (item: MenuItem, initial?: CartLine, quantity = 1, edit?: PizzaEdit, lock?: PizzaLock) =>
       new Promise<CartLine | undefined>((resolve) => {
         const current = screenRef.current;
         if (current.kind !== 'order') {
@@ -256,6 +258,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
           quantity,
           resolve,
           edit,
+          lock,
         };
         // Known at once, so a close right after an open (a tab tapped as the Pizza tab
         // opens its builder) resolves it instead of leaving it behind.
@@ -586,6 +589,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
         }
         onPreview={setPizzaPreview}
         finishRef={finishBuilderRef}
+        lockedTo={builder.lock}
         onDone={(line) => {
           closeBuilder(line);
         }}

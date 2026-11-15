@@ -1,0 +1,56 @@
+{
+  "id": "LS-COUP-001",
+  "description": "A coupon on an order with a special: LG2OFF comes off the Large pizza; the special's lines are not discounted again",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "cassidys:coupon", "coupon:fixed", "tax:half-up"],
+  "notes": [
+    "Combo lines are never discounted again (packages/pricing coupons.ts): the coupon looks only at the Large cheese pizza",
+    "The special as LS-PIZZA-001: pizza 814 (discount 138, taxable 676), soda 269 (discount 46, taxable 223)",
+    "Large cheese 2189; LG2OFF $2.00 off one Large pizza, once: 200 -> taxable 1989",
+    "Subtotal 814 + 269 + 2189 = 3272; discount 184 + 200 = 384",
+    "Tax: food 676 + 1989 = 2665 x 0.0975 = 259.8375 -> 260; beverage 223 x 0.0975 = 21.7425 -> 22; tax 282",
+    "Total 3272 - 384 + 282 = 3170"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [{ "modifierId": "pepperoni" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "soda" }
+      },
+      { "lineId": "l3", "itemId": "pizza_cheese", "variantId": "large" }
+    ],
+    "couponCodes": ["LG2OFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3272,
+    "discountCents": 384,
+    "taxCents": 282,
+    "totalCents": 3170,
+    "lines": [
+      { "lineId": "l1", "discountCents": 138, "taxableCents": 676 },
+      { "lineId": "l2", "discountCents": 46, "taxableCents": 223 },
+      { "lineId": "l3", "unitCents": 2189, "discountCents": 200, "taxableCents": 1989 }
+    ],
+    "adjustments": [
+      { "id": "combo:lunch_pizza_soda:1", "cents": -184 },
+      { "code": "LG2OFF", "cents": -200 }
+    ]
+  }
+}

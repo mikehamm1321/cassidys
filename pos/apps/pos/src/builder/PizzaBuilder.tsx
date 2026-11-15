@@ -92,6 +92,16 @@ export interface PizzaBuilderProps {
    * says whether it did (SP-1: another menu tab finishes the pizza). Null once closed.
    */
   finishRef?: RefObject<(() => boolean) | null> | undefined;
+  /**
+   * A combo's pizza (wave 21, the lunch special's Personal one-topping pizza): only these
+   * sizes, build-your-own only (no specialty tiles) and no split. The hub still checks it.
+   */
+  lockedTo?: PizzaLock | undefined;
+}
+
+/** What a locked builder offers: the sizes a combo slot takes; never a specialty or a split. */
+export interface PizzaLock {
+  sizeKeys: readonly string[];
 }
 
 /** The line being built, as the ticket shows it while the builder is open. */
@@ -125,8 +135,18 @@ export function PizzaBuilder({
   chooseSizeFirst = false,
   onPreview,
   finishRef,
+  lockedTo,
 }: PizzaBuilderProps) {
-  const view = useMemo(() => buildMenuView(menu, item), [menu, item]);
+  const view = useMemo(() => {
+    const built = buildMenuView(menu, item);
+    if (lockedTo === undefined) return built;
+    // Locked: the build-your-own pizza in the slot's sizes, and no specialty to pick.
+    return {
+      ...built,
+      specialties: [],
+      sizes: built.sizes.filter((size) => lockedTo.sizeKeys.includes(size.sizeKey)),
+    };
+  }, [menu, item, lockedTo]);
   const reducer = useCallback(
     (state: BuilderState, action: BuilderAction) => reduce(view, state, action),
     [view],
@@ -230,7 +250,10 @@ export function PizzaBuilder({
   const scopeItem = scopeItemId(view, state);
   const scopeRecipe = recipeOf(view, scopeItem);
   const selections = scopeToppings(state);
-  const canSplit = variant?.allowsSections !== false && view.menu.policies.sectionStyles.length > 0;
+  const canSplit =
+    lockedTo === undefined &&
+    variant?.allowsSections !== false &&
+    view.menu.policies.sectionStyles.length > 0;
   const sheetModifier = sheetFor === null ? null : (view.modifiersById.get(sheetFor) ?? null);
   const sheetPortions: readonly Portion[] =
     state.scope === 'WHOLE' &&

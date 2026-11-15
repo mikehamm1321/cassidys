@@ -1,0 +1,60 @@
+{
+  "id": "LS-PSS-001",
+  "description": "Lunch special: Personal pizza, salad and soda (sausage, ranch, 16 oz Coke): $13.99 + tax",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "combo:coverage", "tax:per-category", "tax:half-up"],
+  "notes": [
+    "Flyer: Personal one topping pizza, single serving salad and one soda, $13.99 + tax. The salad is the menu's Salad (979) for now (owner default, logged by the lead)",
+    "Pizza 719 + sausage 95 = 814 covered; salad 979 (ranch, no charge) covered; soda 269 covered",
+    "Covered 814 + 979 + 269 = 2062; special 1399; saving 663",
+    "Split, lineId order: pizza 663 x 814 / 2062 = 261.73 (floor 261, rem 1500); salad 663 x 979 / 2062 = 314.78 (floor 314, rem 1609); soda 663 x 269 / 2062 = 86.49 (floor 86, rem 1015)",
+    "261 + 314 + 86 = 661; 2 cents left to the two largest remainders (salad 1609, pizza 1500) -> 262, 315, 86",
+    "Taxable: pizza 814 - 262 = 552; salad 979 - 315 = 664; soda 269 - 86 = 183",
+    "Tax: food 552 + 664 = 1216 x 0.0975 = 118.56 -> 119; beverage 183 x 0.0975 = 17.8425 -> 18; tax 137",
+    "Total 2062 - 663 + 137 = 1536 (1399 + 137)"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-20T14:30:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [{ "modifierId": "sausage" }],
+        "combo": { "comboId": "lunch_pizza_salad_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "salad",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "ranch_dressing" }],
+        "combo": { "comboId": "lunch_pizza_salad_soda", "instance": "1", "slotId": "salad" }
+      },
+      {
+        "lineId": "l3",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_salad_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2062,
+    "discountCents": 663,
+    "taxCents": 137,
+    "totalCents": 1536,
+    "lines": [
+      { "lineId": "l1", "unitCents": 814, "discountCents": 262, "taxableCents": 552 },
+      { "lineId": "l2", "unitCents": 979, "discountCents": 315, "taxableCents": 664 },
+      { "lineId": "l3", "unitCents": 269, "discountCents": 86, "taxableCents": 183 }
+    ],
+    "adjustments": [{ "id": "combo:lunch_pizza_salad_soda:1", "cents": -663 }]
+  }
+}

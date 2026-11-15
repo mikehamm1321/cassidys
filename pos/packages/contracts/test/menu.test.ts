@@ -363,3 +363,35 @@ describe('spoken-name aliases (M7-T02)', () => {
     expect(issuesOf(freed).join()).toMatch(/items.1.aliases.0: .*own name/);
   });
 });
+
+describe('combo slots and the combo window (wave 21)', () => {
+  it('a slot may name its line; blank or overlong names are refused', async () => {
+    const { ComboSlotSchema, PricingContextSchema } = await import('../src/index');
+    const slot = { id: 'salad', name: 'Salad', eligibleItemIds: ['salad'] };
+    expect(ComboSlotSchema.parse(slot).lineName).toBeUndefined();
+    expect(ComboSlotSchema.parse({ ...slot, lineName: ' Single serving salad ' }).lineName).toBe(
+      'Single serving salad',
+    );
+    expect(ComboSlotSchema.safeParse({ ...slot, lineName: '  ' }).success).toBe(false);
+    expect(ComboSlotSchema.safeParse({ ...slot, lineName: 'x'.repeat(61) }).success).toBe(false);
+    const ctx = {
+      locationId: 'l',
+      at: '2026-11-16T16:01:00-08:00',
+      channel: 'COUNTER',
+      fulfillmentType: 'PICKUP',
+    };
+    expect(PricingContextSchema.parse(ctx).comboWindowAt).toBeUndefined();
+    expect(
+      PricingContextSchema.parse({ ...ctx, comboWindowAt: '2026-11-16T15:58:00-08:00' })
+        .comboWindowAt,
+    ).toBe('2026-11-16T15:58:00-08:00');
+    expect(PricingContextSchema.safeParse({ ...ctx, comboWindowAt: 'soon' }).success).toBe(false);
+    // A client cannot set it: a quote request carrying it has it stripped.
+    const { locationId: _l, ...requestContext } = ctx;
+    const request = QuoteRequestSchema.parse({
+      cart: { lines: [] },
+      context: { ...requestContext, comboWindowAt: '2026-11-16T12:00:00-08:00' },
+    });
+    expect(request.context).not.toHaveProperty('comboWindowAt');
+  });
+});

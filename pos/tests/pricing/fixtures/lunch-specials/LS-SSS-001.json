@@ -1,0 +1,60 @@
+{
+  "id": "LS-SSS-001",
+  "description": "Lunch special: Sandwich, salad and soda (Turkey, blue cheese salad, 16 oz Diet Coke): $14.59 + tax",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "cassidys:sandwich", "combo:coverage", "tax:half-up"],
+  "notes": [
+    "Flyer: Sandwich, single serving salad, and one soda, $14.59 + tax",
+    "Turkey Sandwich 989 (American, chips) covered; salad 979 (blue cheese) covered; soda 269 (Diet Coke) covered",
+    "Covered 989 + 979 + 269 = 2237; special 1459; saving 778",
+    "Split: sandwich 778 x 989 / 2237 = 343.96 (floor 343, rem 2151); salad 778 x 979 / 2237 = 340.48 (floor 340, rem 1082); soda 778 x 269 / 2237 = 93.55 (floor 93, rem 1241)",
+    "343 + 340 + 93 = 776; 2 cents left to the two largest remainders (sandwich 2151, soda 1241) -> 344, 340, 94",
+    "Taxable: sandwich 989 - 344 = 645; salad 979 - 340 = 639; soda 269 - 94 = 175",
+    "Tax: food 645 + 639 = 1284 x 0.0975 = 125.19 -> 125; beverage 175 x 0.0975 = 17.0625 -> 17; tax 142",
+    "Total 2237 - 778 + 142 = 1601 (1459 + 142)"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T15:30:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "sandwich_turkey",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "sw_american" }, { "modifierId": "side_chips" }],
+        "combo": { "comboId": "lunch_sandwich_salad_soda", "instance": "1", "slotId": "sandwich" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "salad",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "blue_cheese" }],
+        "combo": { "comboId": "lunch_sandwich_salad_soda", "instance": "1", "slotId": "salad" }
+      },
+      {
+        "lineId": "l3",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "diet_coke" }],
+        "combo": { "comboId": "lunch_sandwich_salad_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2237,
+    "discountCents": 778,
+    "taxCents": 142,
+    "totalCents": 1601,
+    "lines": [
+      { "lineId": "l1", "unitCents": 989, "discountCents": 344, "taxableCents": 645 },
+      { "lineId": "l2", "unitCents": 979, "discountCents": 340, "taxableCents": 639 },
+      { "lineId": "l3", "unitCents": 269, "discountCents": 94, "taxableCents": 175 }
+    ],
+    "adjustments": [{ "id": "combo:lunch_sandwich_salad_soda:1", "cents": -778 }]
+  }
+}

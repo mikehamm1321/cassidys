@@ -136,6 +136,24 @@ Not money, but printed on the ticket and reported by the engine (`quote.complime
 
 **Open:** Q-05 (list of current specials).
 
+**Cassidy's lunch specials (owner, 2026-11-14; built in wave 21).** Four combos with the
+structured window (`days` MON to FRI, `startTime` 11:00, `endTime` 16:00, the end excluded,
+minute precision, shop time zone), `channels` COUNTER and PHONE, `autoSuggest` false. A cart line
+joins one with `CartLine.combo = { comboId, instance, slotId }`, quantity 1; every line of one
+special shares an instance, and two specials are two instances. The window is checked whenever
+the order is re-priced (every cart change, at submit, in the delivery preview) at
+`PricingContext.comboWindowAt`, which the hub alone sets (`comboWindowAt` in @cassidys/domain;
+a quote request cannot carry it): an order for later at its scheduled time; otherwise its
+`createdAt` while that is the same business date (04:00 cut-off) as now; otherwise now. So a
+special rung up at 15:58 is still priced as one when sent at 16:01 or changed at 16:30, but not
+when the order is changed the next evening. Coupons, price rules and hours still use `at`.
+The saving (covered − (price + upgrades)) is one `COMBO` adjustment
+(`combo:<comboId>:<instance>`) split over the special's lines by covered amount
+(largest remainder, lineId order), before coupons; those lines are never discounted again, and
+an `exclusive` coupon beside a special touches only the other lines. A slot's optional `lineName`
+(the lunch salad slots: "Single serving salad") is what its line is called in the combo
+(`kitchen.name`: ticket, KDS, kitchen ticket and receipt); absent, the item's own name. Golden fixtures: `tests/pricing/fixtures/lunch-specials/`.
+
 ---
 
 **What a slot covers.** A slot covers its item's base price, its recipe/default toppings, and up to `includedToppingCount` *whole-topping units*, counted exactly as §3 counts toppings: a half portion is ½ unit, `EXTRA` and `DOUBLE` count per the `extraCountsAsToppings` / `doubleCountsAsToppings` policies (a double topping on a "1-topping" slot is half covered, half charged). A partially covered topping is credited proportionally.

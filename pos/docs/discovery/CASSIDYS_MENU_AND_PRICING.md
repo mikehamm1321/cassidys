@@ -276,6 +276,41 @@ Owner, 2026-11-14 (category "Sides", one size each, cold station):
 
 Pizza Sauce was on the old list and was not priced: not on the menu until the owner prices it.
 
+## 10a. Lunch specials (owner, 2026-11-14: the trifold flyer)
+
+"LUNCH SPECIALS. Only available on Mondays - Fridays 11am-4pm":
+
+| Special | Price + tax | Menu combo |
+| --- | --- | --- |
+| Personal one topping pizza and one soda | $8.99 | `lunch_pizza_soda` |
+| Sandwich and one soda (*Pastrami +$1) | $11.49 | `lunch_sandwich_soda` |
+| Personal one topping pizza, single serving salad and one soda | $13.99 | `lunch_pizza_salad_soda` |
+| Sandwich, single serving salad, and one soda (*Pastrami +$1) | $14.59 | `lunch_sandwich_salad_soda` |
+
+How the menu holds them (defaults the lead logs for the owner):
+
+- Monday to Friday, 11:00 until 16:00 in shop time: taken until 4pm, not at it, judged at the
+  time the order was started that same day (an order begun at 3:58 keeps its special when sent
+  after 4pm, not the next day); an order for later is judged at its scheduled time. Counter and
+  phone orders only (the website and the phone agent have no combo flow yet). Never offered
+  by itself (`autoSuggest` off): the cashier chooses one from the **Lunch specials** button.
+- The pizza is a build-your-own Personal (`pizza_cheese`, size Personal) with one topping
+  included; each further topping is charged at the Personal add-on price (0.95), and so are
+  pan crust, extra cheese and the alternative sauces (they are not toppings). A specialty
+  pizza is not part of a special.
+- The sandwich is any of the six, with its own questions; the Pastrami Sandwich adds 1.00.
+- "One soda" is the 16 oz bottle or a fountain soda, any flavour; not the 2 liter.
+- The "single serving salad" is the menu's Salad for now (there is no single-serving salad or
+  price on the menu; the customer pays the flyer's price either way). In a special it reads
+  "Single serving salad" on the ticket, the kitchen ticket and the receipt.
+- The special's price replaces what its items would cost: the saving is one line per special,
+  split across its items, and those items are never discounted again. A coupon or staff
+  discount on the same order applies only to the other items (one beside a special is still
+  "one discount per order"); on an order that is only a special it has nothing to apply to.
+- Two specials on one order are two separate specials, each at its own price.
+
+Worked numbers (9.75% tax): `tests/pricing/fixtures/lunch-specials/`.
+
 ## 11. Other things the current register sells
 
 - **Gift certificates:** $1, $5, $10, $20.

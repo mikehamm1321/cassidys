@@ -261,3 +261,42 @@ sparingly so they never compete with the order.
     hub refuses, and the screen asks once: **Remove the $3.00 off an Extra Large pizza
     discount and make the change**, or **Keep the order as it is**. The first sends the
     coupon's removal and the change together, in one change.
+- **Done 2026-11-14 (wave 21, lunch specials; owner: "then there should be a button for lunch
+  specials", and the trifold flyer):**
+  - **Lunch specials** sits beside **Discounts** in the corner. It opens the **Lunch
+    specials** sheet: four large tiles (72 px), each the special's name and the menu's price
+    (Personal pizza and soda $8.99, Sandwich and soda $11.49, Personal pizza, salad and soda
+    $13.99, Sandwich, salad and soda $14.59). Outside Monday to Friday, 11am to 4pm (shop
+    time, by the terminal's clock when the sheet opens) the tiles are greyed out with
+    "Monday to Friday, 11am to 4pm"; a special with a sold-out slot says "Sold out: Soda".
+    Only for counter and phone orders.
+  - Choosing one asks its slots one at a time, headed "1 of 2: Sandwich": pick, Next, pick,
+    Next. The sandwich: its six tiles (the pastrami reads +$1.00, the menu's surcharge), then
+    the sandwich's own questions (cheese, chips or salad, dressing, extras, comes with) in the
+    item options panel. The soda: the 16 oz bottle or a fountain soda, then the flavour. The
+    salad: its dressing. The pizza: the pizza builder beside the ticket, offering only the
+    Personal size; a specialty chosen there is refused on the spot ("Not the special's
+    pizza") and the builder opens again. **Cancel special** (or the builder's Cancel item, or
+    Esc) drops the whole unfinished special: nothing reaches the ticket until the last slot
+    is answered, then every line goes on in one change.
+  - On the ticket a special is one group: its name with one bin, its lines (no bin each, one
+    of each), then **Special saving** with the hub's amount; the totals do not list it again.
+    The bin takes the whole special off in one change (a sent order: the hub asks for a
+    manager as for any line). A tap on a line of a special reopens that slot seeded with the
+    line (the pizza in the builder, where Remove takes the whole special off; the soda's
+    flavour); the change keeps the line in the special.
+  - When a special is judged (the hub and the tiles, one rule): an order for later at its
+    scheduled time (Monday noon for Saturday dinner: none; Monday 6pm for Tuesday noon: yes);
+    otherwise at the time the order was started, but only while it is still the same
+    business date (04:00 cut-off): a ticket begun at 3:58 can still take a special at 4:05,
+    is sent at 4:01 and changed at 4:30 with its special priced as one; the same order
+    reopened the next evening, or one started at 4:00 or later, gets none ("... is only
+    offered Mon/Tue/Wed/Thu/Fri 11:00–16:00"); otherwise now.
+  - The special's pizza: the builder is locked to the Personal, build-your-own, no split.
+    Pan crust, extra cheese and sauces show as charged rows (+$0.95) from the hub. The item
+    options panel shows no − and + while it fills a special's slot (one each).
+  - The bin on a special of a sent order is one change for the hub: the manager PIN sheet
+    opens once (ORDER_VOID_SENT) and the same whole special is sent again approved.
+  - The hub prices the special and is the judge of its hours: a special it refuses shows as
+    "Could not change the order" with the hub's words ("... is only offered
+    Mon/Tue/Wed/Thu/Fri 11:00–16:00"). Specials are never suggested by themselves.

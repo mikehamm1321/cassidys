@@ -1443,6 +1443,8 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
       expect.stringMatching(/^Discard order/),
       // Wave 20 (owner, 2026-11-14): the Discounts button sits with the order's buttons.
       expect.stringMatching(/^Discounts/),
+      // Wave 21 (owner, 2026-11-14): "then there should be a button for lunch specials".
+      expect.stringMatching(/^Lunch specials/),
       expect.stringMatching(/^Finish & pay/),
     ]);
     // The pizza's own buttons sit just above, the last of them Next.

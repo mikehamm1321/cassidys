@@ -1,0 +1,51 @@
+{
+  "id": "LS-SAND-002",
+  "description": "Lunch special: Sandwich and soda with the Pastrami Sandwich: $1.00 more ($12.49 + tax)",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "cassidys:sandwich", "combo:upgrade", "tax:half-up"],
+  "notes": [
+    "Flyer: \"*Pastrami +$1\": the slot's upgrade for sandwich_pastrami is 100",
+    "Pastrami Sandwich 989 (Swiss, chips), covered 989; 16 oz Sprite 269, covered 269",
+    "Covered 1258; special 1149 + upgrade 100 = 1249; saving 1258 - 1249 = 9",
+    "Split: sandwich 9 x 989 / 1258 = 7.08 (floor 7, rem 95); soda 9 x 269 / 1258 = 1.92 (floor 1, rem 1163); 1 cent left to the soda -> 7 and 2",
+    "Taxable: sandwich 989 - 7 = 982; soda 269 - 2 = 267",
+    "Tax: food 982 x 0.0975 = 95.745 -> 96; beverage 267 x 0.0975 = 26.0325 -> 26; tax 122",
+    "Total 1258 - 9 + 122 = 1371 (1249 + 122)"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-19T11:45:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "sandwich_pastrami",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "sw_swiss" }, { "modifierId": "side_chips" }],
+        "combo": { "comboId": "lunch_sandwich_soda", "instance": "1", "slotId": "sandwich" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "sprite" }],
+        "combo": { "comboId": "lunch_sandwich_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1258,
+    "discountCents": 9,
+    "taxCents": 122,
+    "totalCents": 1371,
+    "lines": [
+      { "lineId": "l1", "unitCents": 989, "discountCents": 7, "taxableCents": 982 },
+      { "lineId": "l2", "unitCents": 269, "discountCents": 2, "taxableCents": 267 }
+    ],
+    "adjustments": [{ "id": "combo:lunch_sandwich_soda:1", "cents": -9 }]
+  }
+}

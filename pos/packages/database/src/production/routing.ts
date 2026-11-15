@@ -8,6 +8,7 @@ import {
 } from '@cassidys/contracts';
 import type { IdGen } from '@cassidys/domain';
 import {
+  kitchenSpecials,
   kitchenTicket,
   sameDriverReceipt,
   type KitchenOrder,
@@ -99,7 +100,22 @@ function kitchenOrder(
       quantity,
       declined,
     })),
+    // Wave 21: a lunch special's name above its lines, on each station that gets one of them.
+    // Only this ticket's lines, and only when there is one: a ticket printed before is
+    // compared with this one (`stable`), and an order without a special must compare equal.
+    ...stationSpecials(snapshot, lineIds),
   };
+}
+
+function stationSpecials(
+  snapshot: OrderSnapshot,
+  lineIds: ReadonlySet<string>,
+): Pick<KitchenOrder, 'specials'> {
+  if (!snapshot.quote.ok) return {};
+  const specials = kitchenSpecials(snapshot.quote.adjustments)
+    .map((special) => ({ ...special, lineIds: special.lineIds.filter((id) => lineIds.has(id)) }))
+    .filter((special) => special.lineIds.length > 0);
+  return specials.length === 0 ? {} : { specials };
 }
 
 /** Called inside the locked order-revision transaction. No hardware I/O or pricing. */

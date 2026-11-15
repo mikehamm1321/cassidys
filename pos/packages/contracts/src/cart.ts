@@ -87,6 +87,13 @@ export const PricingContextSchema = z.object({
   fulfillmentType: FulfillmentTypeSchema,
   /** IANA zone used to turn `at` into local day/time for hours, price rules and coupon windows. */
   timeZone: z.string().min(1).default('America/Los_Angeles'),
+  /**
+   * The moment a combo's days and hours are judged at; absent means `at`. The hub passes when
+   * the order was started (wave 21): a lunch special rung up at 3:58 stays a lunch special when
+   * the order is sent at 4:01 or changed later. Other windows (coupons, price rules, hours)
+   * still use `at`.
+   */
+  comboWindowAt: z.iso.datetime({ offset: true }).optional(),
   deliveryZoneId: MenuIdSchema.optional(),
   customerId: z.string().optional(),
   isFirstOrder: z.boolean().default(false),
@@ -95,7 +102,8 @@ export type PricingContext = z.infer<typeof PricingContextSchema>;
 
 export const QuoteRequestSchema = z.object({
   cart: CartSchema,
-  context: PricingContextSchema.omit({ locationId: true }),
+  // `comboWindowAt` is the hub's own (from the order's times), never a client's: dropped here.
+  context: PricingContextSchema.omit({ locationId: true, comboWindowAt: true }),
   /** Pin to a menu version (e.g. re-pricing an open order); defaults to the latest published. */
   menuVersionId: z.uuid().optional(),
 });

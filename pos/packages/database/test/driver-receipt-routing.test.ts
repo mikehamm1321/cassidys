@@ -146,6 +146,8 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
     customer?: OrderCustomer;
     menuVersionId?: string;
     scheduledAt?: string;
+    /** The hub's adjustments (a lunch special's COMBO saving), as the quote holds them. */
+    adjustments?: QuoteOk['adjustments'];
   }
   async function fire(
     type: 'DELIVERY' | 'PICKUP',
@@ -178,7 +180,11 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
       menuVersionId: options.menuVersionId ?? menu,
       pricedAt: clock.nowIso(),
       submittedAt: null,
-      quote: { ...quote(lines), menuVersionId: options.menuVersionId ?? menu },
+      quote: {
+        ...quote(lines),
+        menuVersionId: options.menuVersionId ?? menu,
+        ...(options.adjustments === undefined ? {} : { adjustments: options.adjustments }),
+      },
       ...(type === 'DELIVERY' ? { customer: options.customer ?? customer } : {}),
       createdBy: actor,
       createdAt: clock.nowIso(),
@@ -382,6 +388,41 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
     for (const text of [appetizers, make]) expect(text).not.toContain('2L COKE');
     // A pickup order has no driver's receipt.
     expect(of(rows, 'Drivers')).toEqual([]);
+  });
+
+  it('names a lunch special above its lines on each station that gets one, and on the driver receipt', async () => {
+    // Wave 21: Personal pizza, salad and soda. The pizza goes to the make line, the salad to
+    // appetizers, the soda to no kitchen printer; the special's name heads each of them.
+    const lines = [
+      priced('lz', 'pizza_cheese', 'Personal Cheese Pizza', 814),
+      priced('ls', 'salad', 'Single serving salad', 979),
+      priced('lo', 'soda_16oz', '16 oz Bottled Soda', 269),
+      priced('gb', 'garlic_bread', 'Garlic Bread', 399),
+    ];
+    const special = {
+      id: 'combo:lunch_pizza_salad_soda:1',
+      kind: 'COMBO' as const,
+      label: 'Lunch special: Personal pizza, salad and soda',
+      cents: -663,
+      lineIds: ['lz', 'ls', 'lo'],
+      requiresManager: false,
+    };
+    const sent = await fire('DELIVERY', lines, { adjustments: [special] });
+    const rows = await paper(sent.id);
+    const heading = 'LUNCH SPECIAL: PERSONAL PIZZA, SALAD AND SODA';
+    const after = (text: string) => {
+      const t = text.split('\n');
+      return t[t.indexOf(heading) + 1];
+    };
+    const [make] = of(rows, 'Make line');
+    expect(after(make ?? '')).toBe('1x Personal Cheese Pizza');
+    const [appetizers] = of(rows, 'Appetizers');
+    expect(after(appetizers ?? '')).toBe('1x Single serving salad');
+    // The garlic bread is not in the special: printed, but not under its name.
+    expect((appetizers ?? '').split('\n').filter((l) => l === heading)).toHaveLength(1);
+    const [driver] = of(rows, 'Drivers');
+    expect(after(driver ?? '')).toMatch(/^1x Personal Cheese Pizza +\$8\.14$/);
+    expect(driver).toMatch(/Special saving +-\$6\.63/);
   });
 
   it("prints the driver's receipt for a delivery order, with the customer and what to collect", async () => {

@@ -9,7 +9,7 @@ import type {
   Permission,
   RefundReason,
 } from '@cassidys/contracts';
-import { OrderEventError } from '@cassidys/domain';
+import { comboWindowAt, OrderEventError } from '@cassidys/domain';
 import { Button, PagedGrid, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
 import { ApiError, describeError, fireOrder, getOrderTenders } from '../api';
 import { staffToken } from '../api/session';
@@ -43,8 +43,18 @@ import type { CallerReviewRequest } from '../customers/CallerInbox';
 import { OrderHistorySheet } from '../customers/OrderHistorySheet';
 import { menuView, money, priceRange } from './menuView';
 import { newLineId } from './lineId';
-import { draftLineView, ticketLines } from './ticketView';
-import type { PizzaPreview } from '../builder';
+import { draftLineView, ticketLines, ticketSpecials } from './ticketView';
+import { LunchSheet } from './lunch/LunchSheet';
+import { answered, comboOf, lunchStep, plainLine, type LunchFlow } from './lunch/lunchFlow';
+import {
+  comboRefusal,
+  fitsSlot,
+  forSlot,
+  offeredSpecials,
+  removeSpecialEvents,
+  specialKey,
+} from './lunch/lunchSpecials';
+import type { PizzaLock, PizzaPreview } from '../builder';
 import { ScheduleSheet } from '../orderType/ScheduleSheet';
 import { TableNumberSheet } from '../orderType/TableNumberSheet';
 import type { OrderTypeChoice } from '../orderType/TypeChoices';
@@ -80,6 +90,8 @@ export type BuildPizza = (
   initial?: CartLine,
   quantity?: number,
   edit?: PizzaEdit,
+  /** A lunch special's pizza: only these sizes, build-your-own, no split (wave 21). */
+  lock?: PizzaLock,
 ) => Promise<CartLine | undefined>;
 
 export interface OrderEntryScreenProps {
@@ -166,6 +178,8 @@ type SheetState =
   | { kind: 'cancel' }
   | { kind: 'note' }
   | { kind: 'discounts' }
+  /** The Lunch specials sheet; with `flow`, a special being rung up or one of its lines changed. */
+  | { kind: 'lunch'; flow?: LunchFlow | undefined }
   | { kind: 'sold-out' }
   | { kind: 'customer'; initialCustomerId?: string | undefined; initialPhone?: string | undefined }
   | { kind: 'history' }
@@ -366,6 +380,9 @@ export function OrderEntryScreen({
   const recordsPayments = canRecordPayment && !canPayByCard;
   const view = useMemo(() => menuView(menu, { onePizzaGroup: sp1 }), [menu, sp1]);
   const lines = useMemo(() => ticketLines(order, view), [order, view]);
+  const specials = useMemo(() => ticketSpecials(order, view), [order, view]);
+  /** When the Lunch specials sheet was opened: its tiles are judged at that moment. */
+  const [lunchNow, setLunchNow] = useState(() => new Date());
   const [categoryId, setCategoryId] = useState<string | undefined>(
     view.categories.some((c) => c.id === initialCategoryId)
       ? initialCategoryId
@@ -559,7 +576,10 @@ export function OrderEntryScreen({
         toast.show({
           kind: 'error',
           title: 'Could not change the order',
-          message: error instanceof OrderEventError ? error.message : describeError(error),
+          // A special the hub refused (outside its hours): its own words, said plainly.
+          message:
+            comboRefusal(error) ??
+            (error instanceof OrderEventError ? error.message : describeError(error)),
         });
         return false;
       } finally {
@@ -680,9 +700,34 @@ export function OrderEntryScreen({
    */
   const removeFromTicket = (lineId: string, name: string) => {
     if (busy) return;
+    // A line of a special never goes by itself: the special does (it has no bin of its own).
+    const tag = cartLineOf(lineId)?.combo;
+    if (tag !== undefined) {
+      removeSpecial(specialKey(tag));
+      return;
+    }
     if ((sheet?.kind === 'options' || sheet?.kind === 'line') && sheet.lineId === lineId)
       setSheet(null);
     removeLine(lineId, name);
+  };
+  /**
+   * The bin on a special (wave 21): every line of it off, in one change, so the hub never
+   * sees half a special. On a sent order the hub decides who may, as for any line.
+   */
+  const removeSpecial = (key: string) => {
+    if (busy) return;
+    const events = removeSpecialEvents(order, key, sent);
+    if (events.length === 0) return;
+    const name = specials.find((s) => s.key === key)?.name ?? 'the special';
+    const open =
+      sheet?.kind === 'options' || sheet?.kind === 'line'
+        ? sheet.lineId
+        : sheet?.kind === 'lunch'
+          ? sheet.flow?.editLineId
+          : undefined;
+    if (open !== undefined && events.some((e) => e.type === 'LineVoided' && e.lineId === open))
+      setSheet(null);
+    void apply(events, `remove ${name}`);
   };
   /**
    * The bin on the pizza being built: a new pizza is cancelled (the builder's Cancel item);
@@ -698,8 +743,8 @@ export function OrderEntryScreen({
     removeLine(lineId, name);
   };
   /** The builder answers later: it acts on the order as it is then, not as it was opened. */
-  const latest = useRef({ apply, removeLine });
-  latest.current = { apply, removeLine };
+  const latest = useRef({ apply, removeLine, removeSpecial });
+  latest.current = { apply, removeLine, removeSpecial };
 
   /**
    * Owner, 2026-11-13: a pizza tapped on the ticket goes back to its ingredient tiles in the
@@ -810,6 +855,11 @@ export function OrderEntryScreen({
   /** A tap on a ticket line: a pizza opens its builder, one with choices its tiles, else the line sheet. */
   const openLine = (lineId: string) => {
     const cartLine = cartLineOf(lineId);
+    // A line of a special reopens its slot (the pizza's toppings, the soda's flavour).
+    if (cartLine?.combo !== undefined) {
+      editSpecialLine(lineId, cartLine);
+      return;
+    }
     const item = cartLine === undefined ? undefined : view.item(cartLine.itemId);
     if (
       buildPizza !== undefined &&
@@ -834,6 +884,215 @@ export function OrderEntryScreen({
       return;
     }
     setSheet({ kind: 'line', lineId });
+  };
+
+  // ---- Lunch specials (owner, 2026-11-14: "then there should be a button for lunch specials")
+
+  const lunchChannel = order.snapshot?.channel ?? 'COUNTER';
+  const lunchOffered = offeredSpecials(menu, lunchChannel).length > 0;
+  const lunchTimeZone = order.snapshot?.promise?.timeZone ?? 'America/Los_Angeles';
+  /**
+   * The hub's rule (wave 21, `comboWindowAt`): an order for later at its scheduled time;
+   * otherwise its start time while it is the same business date (a ticket begun at 3:58
+   * still takes one at 4:30, not the next evening); otherwise the clock now.
+   */
+  const lunchAt = new Date(
+    comboWindowAt({
+      now: lunchNow,
+      startedAt: order.snapshot?.createdAt,
+      scheduledAt: order.fulfillment.scheduledAt,
+      timeZone: lunchTimeZone,
+    }),
+  );
+
+  /**
+   * An open builder steps aside for the specials, as for a tap on a ticket line; a new pizza
+   * still being built is kept (it would be lost), so the cashier finishes or cancels it first.
+   */
+  const setBuilderAside = (): boolean => {
+    if (!building) return true;
+    if (editingLineId === null && draft !== undefined) {
+      toast.show({
+        kind: 'info',
+        title: 'Finish this pizza first',
+        message: 'Next adds it to the ticket; Cancel item clears it.',
+        id: 'pos-pizza-open',
+      });
+      return false;
+    }
+    onCancelBuilder?.();
+    buildSeq.current += 1;
+    autoBuilt.current = false;
+    setBuilding(false);
+    setEditingLineId(null);
+    return true;
+  };
+
+  const openLunch = () => {
+    if (busy || !setBuilderAside()) return;
+    setLunchNow(new Date());
+    setSheet({ kind: 'lunch' });
+  };
+
+  /** The special is answered: all its lines on in one change, or the changed line saved. */
+  const finishLunch = (flow: LunchFlow) => {
+    setSheet(null);
+    const name = comboOf(menu, flow)?.name ?? 'the special';
+    if (flow.editLineId !== undefined) {
+      const line = flow.lines[0];
+      if (line === undefined) return;
+      void latest.current.apply(
+        [
+          {
+            type: 'LineChanged',
+            lineId: flow.editLineId,
+            line: { ...line, lineId: flow.editLineId },
+          },
+        ],
+        `change ${name}`,
+      );
+      return;
+    }
+    void latest.current.apply(
+      flow.lines.map((line) => ({
+        type: 'LineAdded' as const,
+        line: { ...line, lineId: line.lineId ?? newLineId() },
+      })),
+      `add ${name}`,
+    );
+  };
+
+  /** Where a special goes next: a question on the sheet, the pizza builder, or the order. */
+  const lunchGo = (flow: LunchFlow) => {
+    if (flow.editLineId !== undefined && flow.lines.length > 0) {
+      finishLunch(flow);
+      return;
+    }
+    const step = lunchStep(menu, view, flow);
+    switch (step.kind) {
+      case 'gone':
+        setSheet(null);
+        toast.show({
+          kind: 'warning',
+          title: 'This special is not on the menu now',
+          message: 'Nothing was added. Ask a manager to check the menu.',
+        });
+        return;
+      case 'done':
+        finishLunch(flow);
+        return;
+      case 'plain': {
+        const line = plainLine(step.item, flow.editLineId ?? newLineId());
+        if (line === undefined) setSheet(null);
+        else lunchGo(answered(menu, flow, line));
+        return;
+      }
+      case 'pizza':
+        lunchPizza(flow, step);
+        return;
+      default:
+        setSheet({ kind: 'lunch', flow });
+    }
+  };
+  const latestLunch = useRef(lunchGo);
+  latestLunch.current = lunchGo;
+
+  /**
+   * The special's pizza in the pizza builder beside the ticket, offering only the slot's
+   * sizes (the Personal). A pizza that does not fit (a specialty) is asked again; Cancel in
+   * the builder drops the whole unfinished special. Changing it on the ticket: Remove there
+   * takes the whole special off.
+   */
+  const lunchPizza = (
+    flow: LunchFlow,
+    step: Extract<ReturnType<typeof lunchStep>, { kind: 'pizza' }>,
+  ) => {
+    const combo = comboOf(menu, flow);
+    const item = forSlot(step.item, step.slot);
+    const variant = item.variants[0];
+    if (buildPizza === undefined || combo === undefined || variant === undefined) {
+      setSheet(null);
+      toast.show({
+        kind: 'info',
+        title: 'The pizza builder is not available',
+        message: 'Nothing was added.',
+      });
+      return;
+    }
+    const editing = flow.editLineId === undefined ? undefined : cartLineOf(flow.editLineId);
+    const seed: CartLine = editing ?? {
+      itemId: item.id,
+      variantId: variant.id,
+      quantity: 1,
+      modifiers: [],
+    };
+    const seq = ++buildSeq.current;
+    autoBuilt.current = false;
+    setSheet({ kind: 'lunch', flow: { ...flow, building: true } });
+    setBuilding(true);
+    if (flow.editLineId !== undefined) setEditingLineId(flow.editLineId);
+    const key = specialKey(flow);
+    void buildPizza(
+      item,
+      seed,
+      1,
+      editing === undefined
+        ? undefined
+        : {
+            onRemove: () => {
+              if (buildSeq.current === seq) latest.current.removeSpecial(key);
+            },
+          },
+      { sizeKeys: step.slot.sizeKeys ?? item.variants.map((v) => v.sizeKey) },
+    )
+      .then((line) => {
+        if (buildSeq.current !== seq) return;
+        if (line === undefined) {
+          setSheet((current) => (current?.kind === 'lunch' ? null : current));
+          return;
+        }
+        if (!fitsSlot(menu, step.slot, line)) {
+          toast.show({
+            kind: 'warning',
+            title: 'Not the special’s pizza',
+            message: `${combo.name} takes a ${step.slot.name.toLowerCase()}, build your own.`,
+            id: 'pos-lunch-pizza',
+          });
+          latestLunch.current(flow);
+          return;
+        }
+        latestLunch.current(
+          answered(menu, flow, { ...line, lineId: flow.editLineId ?? line.lineId ?? newLineId() }),
+        );
+      })
+      .finally(() => {
+        if (buildSeq.current !== seq) return;
+        setBuilding(false);
+        setEditingLineId(null);
+      });
+  };
+
+  /** A tap on a line of a special: its slot again, seeded with the line. */
+  const editSpecialLine = (lineId: string, cartLine: CartLine) => {
+    const tag = cartLine.combo;
+    const combo = tag === undefined ? undefined : comboOf(menu, tag);
+    const slot = combo?.slots.findIndex((s) => s.id === tag?.slotId) ?? -1;
+    if (busy || tag === undefined || combo === undefined || slot < 0) return;
+    if (sheet?.kind === 'lunch' && sheet.flow?.editLineId === lineId) return;
+    if (editingLineId === lineId || !setBuilderAside()) return;
+    const item = view.item(cartLine.itemId);
+    const asks =
+      item !== undefined &&
+      (item.kind === 'PIZZA' || view.groups(item).length > 0 || item.variants.length > 1);
+    lunchGo({
+      comboId: tag.comboId,
+      instance: tag.instance,
+      slot,
+      lines: [],
+      editLineId: lineId,
+      // An item with choices opens on them; one without (a fountain soda) on the slot's items.
+      ...(asks ? { itemId: cartLine.itemId } : {}),
+    });
   };
 
   /**
@@ -1697,9 +1956,20 @@ export function OrderEntryScreen({
         draft={draft}
         busy={busy}
         sent={sent}
-        selectedLineId={editingLineId ?? (sheet?.kind === 'options' ? sheet.lineId : null)}
+        selectedLineId={
+          editingLineId ??
+          (sheet?.kind === 'options'
+            ? sheet.lineId
+            : sheet?.kind === 'lunch'
+              ? sheet.flow?.editLineId
+              : null)
+        }
         onLine={openLine}
         onRemoveLine={removeFromTicket}
+        specials={specials}
+        onRemoveSpecial={(special) => {
+          removeSpecial(special.key);
+        }}
         onRemoveDraft={onCancelBuilder === undefined ? undefined : removeDraft}
         onToggleComplimentary={(ruleId, declined) => {
           if (!isConfirmed(order)) return;
@@ -1861,6 +2131,7 @@ export function OrderEntryScreen({
             onDiscounts={() => {
               setSheet({ kind: 'discounts' });
             }}
+            onLunchSpecials={lunchOffered ? openLunch : undefined}
             onDone={onDone}
             onDiscard={askDiscard}
             onCancelOrder={() => {
@@ -2289,6 +2560,45 @@ export function OrderEntryScreen({
           onRemove={() => {
             setSheet(null);
             void apply(removeEvents(order), 'remove the discount');
+          }}
+          onClose={() => {
+            setSheet(null);
+          }}
+        />
+      )}
+      {sheet?.kind === 'lunch' && (
+        <LunchSheet
+          menu={menu}
+          view={view}
+          channel={lunchChannel}
+          busy={busy}
+          flow={sheet.flow}
+          editing={
+            sheet.flow?.editLineId === undefined ? undefined : cartLineOf(sheet.flow.editLineId)
+          }
+          now={lunchAt}
+          timeZone={lunchTimeZone}
+          onSpecial={(comboId) => {
+            lunchGo({ comboId, instance: newLineId().replace(/^l-/, ''), slot: 0, lines: [] });
+          }}
+          onItem={(itemId) => {
+            const flow = sheet.flow;
+            if (flow !== undefined) lunchGo({ ...flow, itemId });
+          }}
+          onLine={(line) => {
+            const flow = sheet.flow;
+            if (flow === undefined) return;
+            lunchGo(
+              answered(menu, flow, {
+                ...line,
+                lineId: flow.editLineId ?? line.lineId ?? newLineId(),
+              }),
+            );
+          }}
+          onChooseAgain={() => {
+            const flow = sheet.flow;
+            if (flow !== undefined)
+              setSheet({ kind: 'lunch', flow: { ...flow, itemId: undefined } });
           }}
           onClose={() => {
             setSheet(null);

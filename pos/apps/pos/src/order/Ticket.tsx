@@ -4,9 +4,10 @@ import { Button } from '@cassidys/ui';
 import type { LocalOrder } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
 import { money } from './menuView';
-import type { TicketLineView } from './ticketView';
+import type { TicketLineView, TicketSpecial } from './ticketView';
 import { OrderActions } from './OrderActions';
 import './ticket-lines.css';
+import './lunch/lunch.css';
 
 export interface TicketProps {
   order: LocalOrder;
@@ -26,6 +27,13 @@ export interface TicketProps {
   onRemoveLine?: ((lineId: string, name: string) => void) | undefined;
   /** The bin on the pizza being built: throws away that pizza (or line) only, never the order. */
   onRemoveDraft?: (() => void) | undefined;
+  /**
+   * The specials on the order (wave 21, the lunch specials): their lines grouped under the
+   * special's name, then the hub's saving. A line of a special has no bin of its own.
+   */
+  specials?: TicketSpecial[] | undefined;
+  /** The bin on a special: the whole special off, in one change. */
+  onRemoveSpecial?: ((special: TicketSpecial) => void) | undefined;
   onToggleComplimentary: (ruleId: string, declined: boolean) => void;
   onNote: () => void;
   onCustomer?: (() => void) | undefined;
@@ -96,6 +104,8 @@ export function Ticket({
   onLine,
   onRemoveLine,
   onRemoveDraft,
+  specials = [],
+  onRemoveSpecial,
   onToggleComplimentary,
   onNote,
   onCustomer,
@@ -121,6 +131,68 @@ export function Ticket({
   const payment = order.snapshot?.paymentStatus;
   // Typed by staff: shown as text only (React escapes it), trimmed.
   const orderNote = fulfillment.note?.trim() ?? '';
+  const specialOf = new Map(specials.flatMap((s) => s.lineIds.map((id) => [id, s] as const)));
+  /** A special's saving shows in its group, so the totals do not list it again. */
+  const shownInGroup = new Set(
+    specials.flatMap((s) => (s.saving === undefined ? [] : [s.saving.id])),
+  );
+  /**
+   * One ticket row. A line of a special has no bin of its own (the special's bin takes the
+   * whole special off) and, being changed in the builder, no draft bin either.
+   */
+  const row = (line: TicketLineView, own: boolean) =>
+    draft?.lineId === line.lineId ? (
+      <DraftRow
+        key={line.lineId}
+        draft={draft}
+        verb="Being changed"
+        busy={busy}
+        onRemove={own ? onRemoveDraft : undefined}
+      />
+    ) : (
+      <li
+        key={line.lineId}
+        className={
+          own && onRemoveLine !== undefined ? 'pos-ticket-entry pos-ticket-removable' : undefined
+        }
+      >
+        <button
+          type="button"
+          className={
+            selectedLineId === line.lineId
+              ? 'pos-ticket-line pos-ticket-line-selected ui-target'
+              : 'pos-ticket-line ui-target'
+          }
+          aria-current={selectedLineId === line.lineId ? 'true' : undefined}
+          onClick={() => {
+            onLine(line.lineId);
+          }}
+        >
+          <span className="pos-ticket-qty">{line.quantity} ×</span>
+          <span className="pos-ticket-name">
+            {line.name}
+            <LineDetail line={line} />
+            <LineNote line={line} />
+          </span>
+          <span className="pos-ticket-cents">
+            {line.priced === undefined ? (
+              <span aria-label="price pending">—</span>
+            ) : (
+              money(line.priced.extendedCents)
+            )}
+          </span>
+        </button>
+        {own && onRemoveLine !== undefined && (
+          <RemoveButton
+            name={line.name}
+            busy={busy}
+            onRemove={() => {
+              onRemoveLine(line.lineId, line.name);
+            }}
+          />
+        )}
+      </li>
+    );
   return (
     <aside className="pos-ticket" aria-label="Ticket">
       <header className="pos-ticket-head">
@@ -271,60 +343,42 @@ export function Ticket({
           {lines.length === 0 && draft === undefined && (
             <li className="pos-muted">Nothing on the ticket yet.</li>
           )}
-          {lines.map((line) =>
-            draft?.lineId === line.lineId ? (
-              <DraftRow
-                key={line.lineId}
-                draft={draft}
-                verb="Being changed"
-                busy={busy}
-                onRemove={onRemoveDraft}
-              />
-            ) : (
-              <li
-                key={line.lineId}
-                className={
-                  onRemoveLine === undefined ? undefined : 'pos-ticket-entry pos-ticket-removable'
-                }
-              >
-                <button
-                  type="button"
-                  className={
-                    selectedLineId === line.lineId
-                      ? 'pos-ticket-line pos-ticket-line-selected ui-target'
-                      : 'pos-ticket-line ui-target'
-                  }
-                  aria-current={selectedLineId === line.lineId ? 'true' : undefined}
-                  onClick={() => {
-                    onLine(line.lineId);
-                  }}
+          {lines.map((line) => {
+            const special = specialOf.get(line.lineId);
+            if (special === undefined) return row(line, true);
+            // A special shows once, where its first line is: its name, its lines, its saving.
+            if (special.lineIds[0] !== line.lineId) return null;
+            const members = special.lineIds
+              .map((id) => lines.find((l) => l.lineId === id))
+              .filter((l): l is TicketLineView => l !== undefined);
+            return (
+              <li key={special.key} className="pos-ticket-special">
+                <div
+                  className="pos-ticket-special-head"
+                  role="group"
+                  aria-label={`Special: ${special.name}`}
                 >
-                  <span className="pos-ticket-qty">{line.quantity} ×</span>
-                  <span className="pos-ticket-name">
-                    {line.name}
-                    <LineDetail line={line} />
-                    <LineNote line={line} />
-                  </span>
-                  <span className="pos-ticket-cents">
-                    {line.priced === undefined ? (
-                      <span aria-label="price pending">—</span>
-                    ) : (
-                      money(line.priced.extendedCents)
-                    )}
-                  </span>
-                </button>
-                {onRemoveLine !== undefined && (
-                  <RemoveButton
-                    name={line.name}
-                    busy={busy}
-                    onRemove={() => {
-                      onRemoveLine(line.lineId, line.name);
-                    }}
-                  />
+                  <span className="pos-ticket-special-name">{special.name}</span>
+                  {onRemoveSpecial !== undefined && (
+                    <RemoveButton
+                      name={special.name}
+                      busy={busy}
+                      onRemove={() => {
+                        onRemoveSpecial(special);
+                      }}
+                    />
+                  )}
+                </div>
+                <ol className="pos-ticket-special-lines">{members.map((m) => row(m, false))}</ol>
+                {confirmed && special.saving !== undefined && (
+                  <p className="pos-ticket-special-saving">
+                    <span>Special saving</span>
+                    <span>{money(special.saving.cents)}</span>
+                  </p>
                 )}
               </li>
-            ),
-          )}
+            );
+          })}
           {draft !== undefined && !lines.some((line) => line.lineId === draft.lineId) && (
             <DraftRow draft={draft} verb="Being added" busy={busy} onRemove={onRemoveDraft} />
           )}
@@ -332,12 +386,14 @@ export function Ticket({
       </div>
       {confirmed && quote?.ok ? (
         <dl className="pos-ticket-totals">
-          {quote.adjustments.map((a) => (
-            <div key={a.id} className="pos-ticket-row">
-              <dt>{a.label}</dt>
-              <dd>{money(a.cents)}</dd>
-            </div>
-          ))}
+          {quote.adjustments
+            .filter((a) => !shownInGroup.has(a.id))
+            .map((a) => (
+              <div key={a.id} className="pos-ticket-row">
+                <dt>{a.label}</dt>
+                <dd>{money(a.cents)}</dd>
+              </div>
+            ))}
           {quote.complimentary.map((c) => (
             <div key={c.ruleId} className="pos-ticket-row">
               <dt>

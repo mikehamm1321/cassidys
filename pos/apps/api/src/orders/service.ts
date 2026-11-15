@@ -47,6 +47,7 @@ import {
   SENT_STATUSES,
   applyOrderEvents,
   businessDate,
+  comboWindowAt,
   initialOrderState,
   estimatePromise,
   type PromisePolicy,
@@ -148,6 +149,7 @@ export class OrderService {
                 menu,
                 target.id,
                 target.revision,
+                target.createdAt,
               )
             ).quote
         : undefined,
@@ -202,7 +204,7 @@ export class OrderService {
     }
     let quote: QuoteResult;
     if (state.fulfillment.type === 'DELIVERY') {
-      const resolved = await this.resolveDelivery(state, menu, id, 1);
+      const resolved = await this.resolveDelivery(state, menu, id, 1, now.toISOString());
       events.push({ type: 'DeliveryZoneResolved', delivery: resolved.delivery });
       state = fold(() => applyOrderEvents(state, events.slice(1)));
       quote = resolved.quote;
@@ -212,7 +214,7 @@ export class OrderService {
         events.push(clear);
         state = fold(() => applyOrderEvents(state, [clear]));
       }
-      quote = this.priceState(state, menu, now, request.isFirstOrder);
+      quote = this.priceState(state, menu, now, request.isFirstOrder, now.toISOString());
     }
     const snapshot: OrderSnapshot = {
       id,
@@ -794,7 +796,13 @@ export class OrderService {
     if (reprice) {
       const menu = await this.menuFor(opts.repeated?.menuVersionId ?? current.menuVersionId);
       if (state.fulfillment.type === 'DELIVERY') {
-        const resolved = await this.resolveDelivery(state, menu, current.id, current.revision);
+        const resolved = await this.resolveDelivery(
+          state,
+          menu,
+          current.id,
+          current.revision,
+          current.createdAt,
+        );
         // A delivery draft may wait for its address, but a coupon the change made impossible
         // is refused at once, as for pickup (wave 20): never saved into the order's quote.
         // Without an address the delivery path makes no quote, so that check waits for one.
@@ -828,7 +836,7 @@ export class OrderService {
           events = [...events, event];
           state = fold(() => applyOrderEvents(state, [event]));
         }
-        quote = opts.repeated?.quote ?? this.priceState(state, menu, now, false);
+        quote = opts.repeated?.quote ?? this.priceState(state, menu, now, false, current.createdAt);
       }
       pricedAt = now.toISOString();
     }
@@ -895,6 +903,8 @@ export class OrderService {
     menu: PublishedMenu,
     id: string,
     revision: number,
+    /** When the order was started: the combo window is judged then (see priceState). */
+    startedAt: string,
   ): Promise<{ delivery: DeliveryResolution; quote: QuoteResult }> {
     const checkCustomer = async () => {
       if (!state.customer) return;
@@ -918,6 +928,7 @@ export class OrderService {
         menu,
         clock: this.deps.clock,
         timeZone: this.deps.location.timeZone,
+        comboWindowAt: this.comboWindowAt(state, startedAt, this.deps.clock.now()),
         locate:
           this.deps.locateDelivery ??
           (() => Promise.resolve({ status: 'UNRESOLVED', reason: 'NOT_CONFIGURED' })),
@@ -1101,13 +1112,38 @@ export class OrderService {
     );
   }
 
+  /**
+   * When an order's combos are judged (wave 21, `comboWindowAt` in @cassidys/domain): an
+   * order for later at its scheduled time, else its start time while still the same business
+   * date, else now. Every repricing path uses this one rule.
+   */
+  comboWindowAt(
+    state: Pick<OrderState, 'fulfillment'>,
+    startedAt: string | undefined,
+    now: Date,
+  ): string {
+    return comboWindowAt({
+      now,
+      startedAt,
+      scheduledAt: state.fulfillment.scheduledAt,
+      timeZone: this.deps.location.timeZone,
+      cutoff: this.deps.location.businessDayCutoff,
+    });
+  }
+
   private priceState(
     state: OrderState,
     menu: PublishedMenu,
     now: Date,
     isFirstOrder: boolean,
+    /**
+     * When the order was started (wave 21): a combo's days and hours are judged then, so a lunch
+     * special rung up at 3:58 is still one when the order is sent at 4:01 or changed later.
+     */
+    startedAt: string,
   ): OrderSnapshot['quote'] {
     const ctx = PricingContextSchema.parse({
+      comboWindowAt: this.comboWindowAt(state, startedAt, now),
       ...(state.customer ? { customerId: state.customer.customerId } : {}),
       locationId: this.deps.locationId,
       at: now.toISOString(),

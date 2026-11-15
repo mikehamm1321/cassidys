@@ -1,5 +1,6 @@
 import type { OrderSnapshot, OrderTenders } from '@cassidys/contracts';
 import { appendText, printable, validateColumns, type TicketDocument } from './document';
+import { groupedBySpecial, specialHeading, specialName } from './kitchen';
 
 export type ReceiptOrder = Pick<
   OrderSnapshot,
@@ -105,6 +106,34 @@ function amountRow(
 const portionText = (portion: string): string =>
   portion.replace(/^T([123])$/, 'THIRD $1').replace(/^Q([1234])$/, 'QUARTER $1');
 
+/**
+ * The order's lines with their amounts. A special (a COMBO adjustment): its name, its lines
+ * together, then the hub's saving under them, as sent. `details` prints a line's choices.
+ */
+function specialRows(
+  doc: TicketDocument,
+  quote: Extract<OrderSnapshot['quote'], { ok: true }>,
+  details: (line: Extract<OrderSnapshot['quote'], { ok: true }>['lines'][number]) => void,
+): void {
+  const combos = quote.adjustments.filter((a) => a.kind === 'COMBO');
+  const specials = combos.map((a) => ({ name: specialName(a.label), lineIds: a.lineIds }));
+  const lines = groupedBySpecial(quote.lines, specials);
+  const specialOf = (lineId: string | undefined) =>
+    lineId === undefined ? -1 : combos.findIndex((a) => a.lineIds.includes(lineId));
+  lines.forEach((line, i) => {
+    if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
+      throw new RangeError('Invalid receipt quantity');
+    const index = specialOf(line.lineId);
+    if (index >= 0 && specialOf(lines[i - 1]?.lineId) !== index)
+      appendText(doc, specialHeading(specials[index]?.name ?? ''), { bold: true });
+    amountRow(doc, `${String(line.quantity)}x ${line.kitchen.name}`, line.extendedCents, true);
+    details(line);
+    const combo = combos[index];
+    if (combo !== undefined && specialOf(lines[i + 1]?.lineId) !== index)
+      amountRow(doc, 'Special saving', combo.cents, false, true, '  ');
+  });
+}
+
 export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): TicketDocument {
   if (!order.quote.ok) throw new RangeError('A priced order is required');
   validateColumns(options.columns);
@@ -168,14 +197,12 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
   add(`ORDERED ${dateTime(order.submittedAt)}`);
   if (options.promisedAt) add(`PROMISED ${dateTime(options.promisedAt)}`, true);
   add('-'.repeat(doc.columns));
-  for (const line of order.quote.lines) {
-    if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
-      throw new RangeError('Invalid receipt quantity');
-    amount(`${line.quantity}x ${line.kitchen.name}`, line.extendedCents, true);
+  // A special (a COMBO adjustment): its name, its lines, then the hub's saving under them.
+  specialRows(doc, order.quote, (line) => {
     for (const modifier of line.kitchen.modifiers)
       appendText(doc, `${portionText(modifier.portion)}: ${modifier.label}`, {}, '  ');
     if (line.kitchen.note) appendText(doc, `NOTE: ${line.kitchen.note}`, {}, '  ');
-  }
+  });
   for (const free of order.quote.complimentary) {
     if (!free.declined && free.quantity > 0) {
       if (!Number.isSafeInteger(free.quantity))
@@ -185,10 +212,9 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
   }
   if (order.quote.adjustments.length || order.quote.fees.length || order.quote.taxes.length)
     add('PRICING DETAILS');
-  if (order.quote.adjustments.length) {
-    for (const adjustment of order.quote.adjustments)
-      amount(adjustment.label, adjustment.cents, false, true);
-  }
+  // A special's saving is printed in its group above, once.
+  for (const adjustment of order.quote.adjustments)
+    if (adjustment.kind !== 'COMBO') amount(adjustment.label, adjustment.cents, false, true);
   for (const fee of order.quote.fees) amount(fee.label, fee.cents);
   for (const tax of order.quote.taxes) amount(`Tax: ${tax.taxCategoryId}`, tax.taxCents);
   add('-'.repeat(doc.columns));
@@ -360,14 +386,12 @@ export function driverReceipt(
   }
 
   rule();
-  for (const line of order.quote.lines) {
-    if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
-      throw new RangeError('Invalid receipt quantity');
-    amountRow(doc, `${String(line.quantity)}x ${line.kitchen.name}`, line.extendedCents, true);
+  // Wave 21: a special's name above its lines and the hub's saving under them, as on the receipt.
+  specialRows(doc, order.quote, (line) => {
     for (const modifier of line.kitchen.modifiers)
       add(`${portionText(modifier.portion)}: ${modifier.label}`, false, '  ');
     if (line.kitchen.note) add(`NOTE: ${line.kitchen.note}`, false, '  ');
-  }
+  });
   for (const free of order.quote.complimentary)
     if (!free.declined && free.quantity > 0) {
       if (!Number.isSafeInteger(free.quantity))

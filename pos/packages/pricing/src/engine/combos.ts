@@ -38,7 +38,7 @@ export function validateCombos(
 ): ComboGroup[] {
   const groups = new Map<string, ComboGroup>();
   const reported = new Set<string>();
-  const local = localParts(ctx.at, ctx.timeZone);
+  const local = windowParts(ctx);
 
   // Problems with the combo itself are reported once per instance, not once per line.
   const once = (
@@ -245,8 +245,23 @@ export function priceCombos(
     };
     applyDiscountToLines(lines, adjustment, covered);
     adjustments.push(adjustment);
+    // A slot's `lineName` ("Single serving salad" for the menu's Salad in a lunch special) is
+    // what its line is called, so the ticket, the KDS, the kitchen and the receipt read it.
+    for (const slot of group.combo.slots) {
+      const r = group.bySlot.get(slot.id);
+      const line = r === undefined ? undefined : byLineId.get(r.lineId);
+      if (line !== undefined && slot.lineName !== undefined) line.kitchen.name = slot.lineName;
+    }
   }
   return { adjustments, warnings };
+}
+
+/**
+ * The moment a combo's days and hours are judged at: when the order was started, when the
+ * hub says so (`comboWindowAt`, wave 21), else the time of pricing.
+ */
+function windowParts(ctx: PricingContext) {
+  return localParts(ctx.comboWindowAt ?? ctx.at, ctx.timeZone);
 }
 
 /**
@@ -260,7 +275,7 @@ export function suggestCombos(
   index: MenuIndex,
   ctx: PricingContext,
 ): ComboSuggestion[] {
-  const local = localParts(ctx.at, ctx.timeZone);
+  const local = windowParts(ctx);
   const byLineId = new Map(lines.map((l) => [l.lineId, l]));
   const free = resolved.filter((r) => r.line.combo === undefined && r.line.quantity === 1);
   const suggestions: ComboSuggestion[] = [];

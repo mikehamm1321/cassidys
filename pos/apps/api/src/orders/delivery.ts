@@ -16,6 +16,8 @@ export async function prepareDeliveryPreview(input: {
   menu: PublishedMenu;
   clock: Clock;
   timeZone: string;
+  /** When the order was started: a combo's window is judged then (wave 21); absent, now. */
+  comboWindowAt?: string;
   locate: (address: GeocodingAddress) => Promise<AddressLocation>;
 }): Promise<DeliveryPreview> {
   const { order, menu, clock, timeZone } = input;
@@ -75,6 +77,7 @@ export async function prepareDeliveryPreview(input: {
   const context = PricingContextSchema.parse({
     locationId: order.locationId,
     at: clock.now().toISOString(),
+    ...(input.comboWindowAt === undefined ? {} : { comboWindowAt: input.comboWindowAt }),
     timeZone,
     channel: order.channel,
     fulfillmentType: 'DELIVERY',

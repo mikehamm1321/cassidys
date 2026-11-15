@@ -218,6 +218,12 @@ export const ComboSlotSchema = z.object({
   sizeKeys: z.array(MenuIdSchema).optional(),
   /** Toppings included at no charge on a pizza slot. */
   includedToppingCount: z.number().int().min(0).default(0),
+  /**
+   * What a line filling this slot is called on the ticket, the kitchen ticket and the receipt
+   * ("Single serving salad" for the menu's Salad in a lunch special). Absent: the item's own
+   * name. Names have no limit elsewhere; 60 keeps it to two printed lines at 42 columns.
+   */
+  lineName: z.string().trim().min(1).max(60).optional(),
   upgrades: z
     .array(
       z.object({

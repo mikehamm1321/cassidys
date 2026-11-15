@@ -69,6 +69,8 @@ export const deliveryRoutes: FastifyPluginCallback<{ provider?: Geocoder | undef
           menu,
           clock: app.clock,
           timeZone: app.location.timeZone,
+          // The same rule as saving the order (wave 21): a special is judged at its start.
+          comboWindowAt: orders.comboWindowAt(order, order.createdAt, app.clock.now()),
           locate: (address) => geocoding.locate(address),
         });
         // External lookup can outlive a customer edit or another terminal's order revision.

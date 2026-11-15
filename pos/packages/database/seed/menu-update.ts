@@ -28,6 +28,11 @@ import { OVERWRITES, runMenuUpdate } from '../src/menu/menu-update';
  * zone's fee to $7.00 only while it is still the $3.00 placeholder; any other fee is kept and
  * named in the notes (!). Minimum orders, shapes and "fee not taxed" stay.
  *
+ * Wave 21 adds the four lunch specials from the shop's flyer (Personal pizza and soda $8.99,
+ * Sandwich and soda $11.49, Personal pizza, salad and soda $13.99, Sandwich, salad and soda
+ * $14.59; pastrami $1.00 more; Monday to Friday 11:00 until 16:00, counter and phone). A combo
+ * already on the menu by id is left as it is; one whose items the menu lacks is skipped (!).
+ *
  *   pnpm --filter @cassidys/database exec tsx --env-file-if-exists=../../.env seed/menu-update.ts
  *   ... seed/menu-update.ts --apply             save the merged draft
  *   ... seed/menu-update.ts --apply --publish   and publish exactly that revision

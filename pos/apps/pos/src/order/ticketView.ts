@@ -350,6 +350,55 @@ export function ticketLines(order: LocalOrder, view: MenuView): TicketLineView[]
   });
 }
 
+/** A special on the ticket (a lunch special): its lines grouped under its name. */
+export interface TicketSpecial {
+  /** The combo and its instance (one per special on the order). */
+  key: string;
+  comboId: string;
+  instance: string;
+  /** The special's name from the menu ("Lunch special: Personal pizza and soda"). */
+  name: string;
+  /** Its lines, in ticket order. */
+  lineIds: string[];
+  /** The hub's saving for it (its COMBO adjustment); absent until the hub has priced it. */
+  saving?: { id: string; cents: number } | undefined;
+}
+
+/**
+ * The specials on the order, in the order their first line is on the ticket. The saving is
+ * exactly the hub's adjustment, shown only while the hub's snapshot is the order on screen
+ * (as a line's price is); nothing is added up here.
+ */
+export function ticketSpecials(order: LocalOrder, view: MenuView): TicketSpecial[] {
+  const quote = order.snapshot?.quote;
+  const priced = isConfirmed(order) && quote?.ok === true ? quote : undefined;
+  const specials = new Map<string, TicketSpecial>();
+  for (const line of order.cart.lines) {
+    const tag = line.combo;
+    if (tag === undefined) continue;
+    const key = `${tag.comboId}\u0000${tag.instance}`;
+    let special = specials.get(key);
+    if (special === undefined) {
+      const adjustment = priced?.adjustments.find(
+        (a) => a.kind === 'COMBO' && a.id === `combo:${tag.comboId}:${tag.instance}`,
+      );
+      special = {
+        key,
+        comboId: tag.comboId,
+        instance: tag.instance,
+        name: view.menu.combos.find((c) => c.id === tag.comboId)?.name ?? tag.comboId,
+        lineIds: [],
+        ...(adjustment === undefined
+          ? {}
+          : { saving: { id: adjustment.id, cents: adjustment.cents } }),
+      };
+      specials.set(key, special);
+    }
+    special.lineIds.push(line.lineId ?? '');
+  }
+  return [...specials.values()];
+}
+
 /**
  * The line being built (the pizza on the work area, POS_LAYOUT.md), named exactly as it
  * will be once added: from the hub's pricing of it when that has arrived, else the menu.

@@ -23,6 +23,8 @@ export interface OrderActionsProps {
   onRefundCard?: (() => void) | undefined;
   /** Opens the Discounts sheet (owner, 2026-11-14); absent where the screen has none. */
   onDiscounts?: (() => void) | undefined;
+  /** Opens the Lunch specials sheet (owner, 2026-11-14); absent where the menu has none. */
+  onLunchSpecials?: (() => void) | undefined;
   onDone: () => void;
   onDiscard: () => void;
   onCancelOrder: () => void;
@@ -47,6 +49,7 @@ export function OrderActions({
   onPaymentRecord,
   onRefundCard,
   onDiscounts,
+  onLunchSpecials,
   onDone,
   onDiscard,
   onCancelOrder,
@@ -54,16 +57,33 @@ export function OrderActions({
   className = 'pos-ticket-actions',
 }: OrderActionsProps) {
   const esc = escTaken ? undefined : 'Esc';
-  const discounts = onDiscounts && (
-    <Button
-      size="lg"
-      variant="secondary"
-      className="pos-ticket-wide pos-corner-discounts"
-      disabled={busy}
-      onClick={onDiscounts}
-    >
-      Discounts
-    </Button>
+  // "There should be a button for coupons/% discounts ... then there should be a button for
+  // lunch specials" (owner, 2026-11-14): side by side.
+  const discounts = (
+    <>
+      {onDiscounts && (
+        <Button
+          size="lg"
+          variant="secondary"
+          className="pos-ticket-wide pos-corner-discounts"
+          disabled={busy}
+          onClick={onDiscounts}
+        >
+          Discounts
+        </Button>
+      )}
+      {onLunchSpecials && (
+        <Button
+          size="lg"
+          variant="secondary"
+          className="pos-ticket-wide pos-corner-lunch"
+          disabled={busy}
+          onClick={onLunchSpecials}
+        >
+          Lunch specials
+        </Button>
+      )}
+    </>
   );
   return (
     <div className={className} role="group" aria-label="Order actions">

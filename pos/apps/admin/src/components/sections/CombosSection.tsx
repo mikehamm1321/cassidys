@@ -191,6 +191,16 @@ export function CombosSection({ doc, onChange, issues }: SectionProps) {
                       setSlot({ ...slot, id: v });
                     }}
                   />
+                  {/* Wave 21: "Single serving salad" for the Salad in a lunch special. */}
+                  <TextField
+                    label="Name on tickets (optional)"
+                    hint="Empty: the item's own name"
+                    value={slot.lineName ?? ''}
+                    onChange={(v) => {
+                      const { lineName: _old, ...rest } = slot;
+                      setSlot(v.trim() === '' ? rest : { ...rest, lineName: v });
+                    }}
+                  />
                 </div>
                 <MultiPick
                   label="Eligible items"

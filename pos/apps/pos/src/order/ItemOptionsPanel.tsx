@@ -28,6 +28,11 @@ export interface ItemOptionsPanelProps {
   /** Editing a line: Remove takes it off (the caller asks the hub, as LineSheet did). */
   onRemove?: (() => void) | undefined;
   onClose: () => void;
+  /**
+   * Filling a combo's slot (a lunch special, wave 21): one each, so no − and + (the hub
+   * refuses any other quantity in a combo).
+   */
+  oneEach?: boolean | undefined;
 }
 
 const MAX_QUANTITY = 99;
@@ -49,6 +54,7 @@ export function ItemOptionsPanel({
   onAdd,
   onRemove,
   onClose,
+  oneEach = false,
 }: ItemOptionsPanelProps) {
   const {
     variants,
@@ -97,7 +103,7 @@ export function ItemOptionsPanel({
   };
 
   const add = () => {
-    if (missing.length === 0) onAdd(line(quantity));
+    if (missing.length === 0) onAdd(line(oneEach ? 1 : quantity));
   };
   /** The primary button and Enter: the next step, or add on the last one. */
   const primary = () => {
@@ -369,24 +375,28 @@ export function ItemOptionsPanel({
         >
           {note.trim() === '' ? 'Item note' : 'Item note ✓'}
         </Button>
-        <Button
-          aria-label="Fewer"
-          disabled={quantity <= 1}
-          onClick={() => {
-            setQuantity((q) => Math.max(1, q - 1));
-          }}
-        >
-          −
-        </Button>
-        <Button
-          aria-label={`One more (now ${String(quantity)})`}
-          disabled={quantity >= MAX_QUANTITY}
-          onClick={() => {
-            setQuantity((q) => Math.min(MAX_QUANTITY, q + 1));
-          }}
-        >
-          +
-        </Button>
+        {!oneEach && (
+          <>
+            <Button
+              aria-label="Fewer"
+              disabled={quantity <= 1}
+              onClick={() => {
+                setQuantity((q) => Math.max(1, q - 1));
+              }}
+            >
+              −
+            </Button>
+            <Button
+              aria-label={`One more (now ${String(quantity)})`}
+              disabled={quantity >= MAX_QUANTITY}
+              onClick={() => {
+                setQuantity((q) => Math.min(MAX_QUANTITY, q + 1));
+              }}
+            >
+              +
+            </Button>
+          </>
+        )}
         <Button
           variant="primary"
           shortcut="Enter"

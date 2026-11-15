@@ -96,6 +96,10 @@ export interface ModifierOptions extends ToppingOptions {
 export interface ComboOptions {
   name?: string;
   channels?: ComboInput['channels'];
+  /** The combo's window (a lunch special: MON to FRI, 11:00 until 16:00). */
+  days?: ComboInput['days'];
+  startTime?: string;
+  endTime?: string;
   autoSuggest?: boolean;
   active?: boolean;
 }
@@ -284,6 +288,9 @@ export class MenuBuilder {
   combo(id: string, priceCents: number, slots: ComboSlotInput[], opts: ComboOptions = {}): this {
     const c: ComboInput = { id, name: opts.name ?? humanize(id), priceCents, slots: [...slots] };
     if (opts.channels !== undefined) c.channels = opts.channels;
+    if (opts.days !== undefined) c.days = [...opts.days];
+    if (opts.startTime !== undefined) c.startTime = opts.startTime;
+    if (opts.endTime !== undefined) c.endTime = opts.endTime;
     if (opts.autoSuggest !== undefined) c.autoSuggest = opts.autoSuggest;
     if (opts.active !== undefined) c.active = opts.active;
     this.combos.push(c);

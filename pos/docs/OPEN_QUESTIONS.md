@@ -1138,8 +1138,22 @@ Built from Q-73, each changeable:
    **Yours:** two customers each with a "$3 off XL" coupon on one order get $3 off in all
    today; say if each pizza should be able to take its own coupon. Staff cannot put the
    percent discounts on a website or phone-assistant order; say if they should.
-2. **Lunch specials button (Q-05, Q-32): not built.** We do not know what the specials are.
-   **Needed:** each special's items, sizes, price, and the days and hours it runs.
+2. **Lunch specials (Q-05, Q-32): built 2026-11-14 from your trifold flyer.** Monday to
+   Friday, 11am until 4pm, at the counter and for staff phone orders: Personal one-topping
+   pizza and soda $8.99; Sandwich and soda $11.49 (pastrami +$1.00); Personal pizza, single
+   serving salad and soda $13.99; Sandwich, single serving salad and soda $14.59. A special
+   counts when its order was started inside those hours the same day (rung up at 3:58, sent
+   at 4:01 is fine); an order for a later time is judged at that time. **Yours:**
+   (a) "one soda" is the 16 oz bottle or a fountain soda, not the 2 liter: right?
+   (b) the "single serving salad" is the menu's Salad, named "Single serving salad" on the
+   tickets; the customer pays the flyer price either way. Is it a smaller salad the kitchen
+   should know about, and is it sold by itself at a price?
+   (c) any of the six sandwiches, the Pizza Sandwich included: right?
+   (d) the pizza is a build-your-own Personal with one topping; a second topping, pan crust
+   or extra cheese is charged on top. Half toppings are allowed on it. Right?
+   (e) a coupon or % discount on an order with a special comes off the other items only.
+   Should a special and a discount be allowed on the same order at all?
+   (f) not offered on the website or by the phone assistant yet. Should they be?
 3. **Manager (Q-07):** No sale, voiding a sent item, and adding or changing an item once the
    kitchen has the order each need a manager's PIN (a manager signed in needs none). One PIN
    approves one change. A manual dollar discount over $5 still asks too.
