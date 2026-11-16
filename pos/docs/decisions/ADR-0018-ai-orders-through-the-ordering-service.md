@@ -1,7 +1,7 @@
 # ADR-0018: The AI phone agent reaches the hub through the hosted ordering service
 
 - **Status:** Accepted (owner, 2026-11-16: "go with your recommendations", on the three routes
-  laid out in the phone repository's `docs/POS_INTEGRATION.md` §2). Not built yet.
+  laid out in the phone repository's `docs/POS_INTEGRATION.md` §2). Built 2026-11-16 (M7-T13), off by default, not deployed.
 - **Date:** 2026-11-16
 - **Related tasks:** M7-T09, new M7-T13; ADR-0004, ADR-0008, ADR-0015; owner question Q-12
 
