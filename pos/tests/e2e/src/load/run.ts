@@ -6,6 +6,9 @@
  *
  *   pnpm --filter @cassidys/test-e2e load                     (TEST_DATABASE_URL must be set)
  *   pnpm --filter @cassidys/test-e2e load -- --seed 20261115 --real-minutes 6
+ *   pnpm --filter @cassidys/test-e2e load -- --support off|normal|flood|stop-midway
+ *     (the screens' support reporting alongside the rush: support-traffic.ts; without the
+ *     flag the rush is unchanged)
  *
  * The seed is printed first; the same seed replays the same plan (plan.ts). The rush runs on a
  * shop clock the hub is given (sim-clock.ts), `--minutes` of shop time (90) in
@@ -15,7 +18,7 @@
  * is written from them by hand, with the machine and the commit.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { cpus, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,7 +47,16 @@ import {
 } from './rush';
 import { seedShop, PEOPLE, type DeviceName, type Person, type SeededShop } from './seed';
 import { SimClock } from './sim-clock';
-import { measureRows, measureTable } from './stats';
+import { measureRows, measureTable, type MeasureRow } from './stats';
+import {
+  marginChecks,
+  parseSupportMode,
+  summarize,
+  supportChecks,
+  supportFacts,
+  supportLines,
+  SupportTraffic,
+} from './support-traffic';
 import { nextFriday } from './when';
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -298,6 +310,9 @@ async function main(): Promise<number> {
   const realMinutes = Number(arg('real-minutes') ?? '6');
   const orderCount = Number(arg('orders') ?? '250');
   if (!Number.isInteger(seed)) throw new Error('--seed must be a whole number');
+  // Support S0 traffic beside the rush (support-traffic.ts); absent: the rush as before.
+  const supportMode = parseSupportMode(process.argv);
+  if (supportMode !== undefined) console.info(`[load] support traffic: ${supportMode}`);
   console.info(`[load] seed ${String(seed)} (replay with --seed ${String(seed)})`);
   const plan = makePlan(seed, { orders: orderCount, minutes });
   const counts = planCounts(plan);
@@ -495,6 +510,19 @@ async function main(): Promise<number> {
         ws = await listen(api, hub, watch, topic, ledger, rec);
       },
     };
+    const support =
+      supportMode === undefined
+        ? undefined
+        : new SupportTraffic({
+            mode: supportMode,
+            hubUrl: () => hub.url,
+            clock,
+            seed,
+            startMs: rushStartMs,
+            minutes,
+            tokens: shop.devices,
+          });
+    support?.start();
     const rushWallStart = Date.now();
     console.info(
       `[load] rush: ${String(plan.orders.length)} orders over ${String(minutes)} shop minutes from 3 terminals`,
@@ -524,6 +552,7 @@ async function main(): Promise<number> {
     ctx.ordersDone = true;
     await Promise.all(actors);
     const rushSeconds = (Date.now() - rushWallStart) / 1000;
+    await support?.stop();
     console.info(`[load] every order flow finished after ${rushSeconds.toFixed(0)} s`);
 
     // Closing: the last tickets, the drivers' cash, then the day.
@@ -680,7 +709,26 @@ async function main(): Promise<number> {
     const checks = checkBooks(facts, runner);
     const rows = measureRows(rec.samples);
     const perfPass = rows.every((r) => r.pass !== false);
-    const pass = checks.every((c) => c.pass) && perfPass && setupProblems === 0;
+    let supportSummary: ReturnType<typeof summarize> | undefined;
+    const supportResult: typeof checks = [];
+    if (support !== undefined && supportMode !== undefined) {
+      supportSummary = summarize(support, supportMode, await supportFacts(db, shop.locationId));
+      supportResult.push(...supportChecks(supportSummary, support));
+      if (supportMode !== 'off') {
+        const file =
+          arg('support-baseline') ?? join(LOGS, `load-report-support-off-${String(seed)}.json`);
+        const baseline = await readFile(file, 'utf8')
+          .then((t) => (JSON.parse(t) as { performance: MeasureRow[] }).performance)
+          .catch(() => undefined);
+        console.info(`[load] support baseline: ${baseline === undefined ? 'none' : file}`);
+        supportResult.push(...marginChecks(rows, baseline));
+      }
+    }
+    const pass =
+      checks.every((c) => c.pass) &&
+      perfPass &&
+      setupProblems === 0 &&
+      supportResult.every((c) => c.pass);
 
     const outcome = outcomeCounts(facts, ledger);
     const cpu = cpus()[0]?.model.trim() ?? 'unknown CPU';
@@ -707,7 +755,15 @@ async function main(): Promise<number> {
       close: facts.close,
       unexpected: rec.unexpected,
       problems: ledger.problems,
+      ...(supportSummary === undefined
+        ? {}
+        : { support: { ...supportSummary, checks: supportResult } }),
     };
+    if (supportMode !== undefined)
+      await writeFile(
+        join(LOGS, `load-report-support-${supportMode}-${String(seed)}.json`),
+        JSON.stringify(summary, null, 2),
+      );
     await writeFile(
       join(LOGS, `load-report-${String(seed)}.json`),
       JSON.stringify(summary, null, 2),
@@ -722,6 +778,10 @@ async function main(): Promise<number> {
       `    peak outbox ${String(peakOutbox)}, replayed ${String(rec.replayed)}, hub rss ${String(Math.round((hubMemory?.rss ?? 0) / 1024 ** 2))} MB, rush ${rushSeconds.toFixed(0)} s`,
     );
     console.info(`    outcome ${JSON.stringify(outcome)}`);
+    for (const c of supportResult)
+      console.info(`    ${c.pass ? 'ok  ' : 'FAIL'} ${c.name}: ${c.detail}`);
+    if (supportSummary !== undefined)
+      for (const line of supportLines(supportSummary)) console.info(`    ${line}`);
     return pass ? 0 : 1;
   } finally {
     ws?.close();

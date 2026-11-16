@@ -31,6 +31,43 @@ replays the same plan. Results: `logs/load-report-<seed>.json`; the audit write-
 `docs/audits/LOAD_TEST_REPORT.md`. `node --import tsx src/load/peek.ts` shows where a stuck
 run's orders stand. Synthetic data only; no card processing (ADR-0014).
 
+### The rush with the screens' support reporting (S0-T09)
+
+`--support off|normal|flood|stop-midway` runs the screens' support traffic
+(`src/load/support-traffic.ts`; docs/specifications/SUPPORT_AGENTS.md "S0 as built", rule 1
+"Never in the way of an order") beside the same rush. Without the flag nothing changes.
+
+- `off`: nothing is sent; the hub's `GET /v1/health` is read every second for its event-loop
+  delay. This is the baseline: run it first, it writes `logs/load-report-support-off-<seed>.json`.
+- `normal`: each of the nine paired devices checks in every 30 shop seconds, sends 2 to 4
+  realistic error batches (1 to 3 entries) and one freeze pair (two FREEZE reports, one
+  `occurredAt`).
+- `flood`: normal, and T3 (a counter terminal that also rings orders) sends full 20-entry
+  batches at every contract maximum (500-character messages, two 4,000-character stacks,
+  count 1,000), adversarial text (digit groups, `a@a@`, `%2D`, `key=key=`), a new message every
+  time, and sends again at once after a 429. It runs in a worker thread, like a separate screen.
+- `stop-midway`: flood, and at shop minute 45 every reporter stops; the flood worker is
+  terminated mid-request.
+
+Support requests go through the rush's own HTTP helper with their own recorder: their answers
+and timings never count as order requests. Beside the rush's checks (unchanged), the run
+checks: the event-loop max under one second; every check-in and every other screen's report
+accepted; each accepted report counted exactly once on its incident (a freeze pair once); the
+flood refused, at most 20 new incidents from it in any shop hour and the rest on the one
+overflow incident; and the order-path latencies (menu, quote, create, submit, send, update,
+print, payment) within a margin of the `off` run read from
+`logs/load-report-support-off-<seed>.json` (or `--support-baseline <file>`): p50 and p95 at
+most 1.5 times or 20 ms over, p99 at most 2 times or 50 ms over. The load hub runs on the
+shop clock, and so do the hub's support limits (a "minute" is 4 wall seconds at 15x), so the
+schedule is in shop time. Results: `docs/audits/RUSH_WITH_SUPPORT_2026-11-16.md`.
+
+```sh
+pnpm --filter @cassidys/test-e2e load -- --seed 20261115 --support off
+pnpm --filter @cassidys/test-e2e load -- --seed 20261115 --support normal
+pnpm --filter @cassidys/test-e2e load -- --seed 20261115 --support flood
+pnpm --filter @cassidys/test-e2e load -- --seed 20261115 --support stop-midway
+```
+
 ## Customer and repeat-order live check (M5-T02/T04)
 
 Uses pinned Playwright Core 1.65.0 and the already installed Microsoft Edge browser,
