@@ -1271,7 +1271,7 @@ order that is not finished yet. Nothing about orders, payments or reports change
 
 **Yours:** switch it on at 30 days, another number, or leave it off?
 
-## Q-78 — Support agents: a watch agent at the shop and a support line (open; plan only, nothing built)
+## Q-78 — Support agents: a watch agent at the shop and a support line (open; step S0 built 2026-11-16, the rest is plan only)
 
 Added 2026-11-16 at your request. The plan is `docs/specifications/SUPPORT_AGENTS.md`. Nothing
 is built and nothing changes at the shop until you answer. What only you can decide:
@@ -1279,6 +1279,9 @@ is built and nothing changes at the shop until you answer. What only you can dec
 1. **Go ahead with the first step?** Today a crash or a freeze on a screen leaves no trace.
    Step S0 makes every screen report errors and freezes to the hub, keeps a list of problems
    and shows it in the back office. No AI, no cost. **Recommendation: yes.**
+   **Answered 2026-11-16: "go ahead with S0".** Built the same day; what it does and how to
+   try it is in the plan under "S0 as built", and the steps for a manager are in
+   `docs/runbooks/support-tab.md`. Nothing leaves the shop and nothing in it can act on the shop.
 2. **May a cleaned summary of a problem be sent to an AI model outside the shop to explain
    it?** It holds no customer names, phones, addresses, notes, card data, PINs or keys, and a
    test proves that. Without it you get today's alerts, unexplained.
@@ -1301,3 +1304,13 @@ is built and nothing changes at the shop until you answer. What only you can dec
    **Recommendation: yes.**
 8. **Support calls:** no audio is kept; a short written summary is kept with the problem.
    Say if you want fuller transcripts, or none.
+9. **Screens switched off at closing (new with S0).** A screen that stops without its page
+   being closed looks the same as a frozen one, so switching a kitchen screen off at the wall
+   at night sends your phone a warning a few minutes later; it clears by itself the next day.
+   **Default now:** staff close the page (or sign out) before switching a screen off; it is on
+   the manager's card. **Recommendation:** once the real opening hours are in (Q-27), the
+   check should only run while the shop is open. Say if the warning should wait until then.
+10. **A name in an error message (new with S0).** The cleaning removes phone numbers, emails,
+    addresses, card numbers and keys from every stored text, but it cannot tell a person's
+    name from an ordinary word when nothing marks it as a name. The review judged it unlikely
+    here and it stays on the hub. It must be settled before step S1 sends anything outside.

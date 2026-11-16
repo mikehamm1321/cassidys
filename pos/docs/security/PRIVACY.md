@@ -27,6 +27,7 @@ records the controls, not legal advice. Design: ADR-0013.
 | Audit trail | `audit_logs` | customer id only (no names or numbers) | kept | kept |
 | Backups | `backups/*.dump`, off-site copies | — | re-applied after a restore (`privacy_erasures`) | 288 local, 30 off-site |
 | Hub logs | log files | — | — | customer, caller, phone, address, note, notes and instructions keys are redacted before writing |
+| Screen error reports and support incidents (meant to hold no customer data; cleaned before storing, see below) | `support_incidents`, `support_incident_events`, `support_incident_devices`, `screen_check_ins` | device, not customer | nothing (not linked to a customer) | incidents deleted by the sweep 90 days after they were resolved; one check-in row per screen, overwritten, not deleted |
 
 Not on the hub: a terminal's unsent customer save or open order (browser storage) until it
 is sent; paper tickets.
@@ -154,6 +155,97 @@ runs out, and when the hub stops in the middle of a send: the unfinished row is 
 with `OUTCOME_UNKNOWN` two minutes later and is never sent. The customer may get no text;
 their order page still shows the answer. Only texts Twilio plainly refused for a busy moment
 (rate limit, server error) are tried again, up to the 15 minutes.
+
+## Screen error reports and support incidents (support step S0)
+
+Owner's go-ahead 2026-11-16 (Q-78 item 1). What is built and its limits:
+`docs/specifications/SUPPORT_AGENTS.md` ("S0 as built").
+
+**What is collected.** When a hub screen (the order screen, the kitchen screen, the back
+office, the driver page) crashes, hits an error nobody caught, or freezes for 10 seconds or
+more, it sends the hub a report of what the program did:
+
+- which app and its version, and which screen in the app's own short words ("order",
+  "board"), never a web address;
+- the kind (crash, error, unhandled promise, freeze), the error's own message (at most 500
+  characters) and its stack (at most 4,000), how long a freeze lasted, how many times;
+- the time on the device. The hub adds which paired device sent it (from its pairing) and
+  when it arrived.
+
+Every 30 seconds each screen also says "I am running" (its app and version), and says so when
+it is closed on purpose. The hub keeps one row per paired screen with the last check-in.
+
+**Why.** Today a crash or a freeze at the counter leaves no trace. The manager and the owner
+see what went wrong, how often and where; a developer gets the evidence to fix it.
+
+**Deliberately not collected.** What is on the order, what anyone typed, form values, full web
+addresses or anything after `?` in them, customer names, phones, addresses or notes, staff
+PINs, card data. The screens are built not to send these (the contract refuses unknown fields
+and limits every size); the hub's cleaning is the second guard, not the only one.
+
+**Cleaning before storing.** Every text the hub stores from a report (the message and both
+stacks), and a manager's note on **Mark as seen** or **Mark as fixed**, goes through
+`redactTechnicalText` (`packages/domain/src/support/redaction.ts`) before it is matched or
+written. It removes emails, phone numbers in many written shapes, card numbers, street
+addresses and PO boxes, PIN and token values, keys and bearer tokens, the origin and the query
+of web addresses, and in text that looks like JSON the values of name, phone, email, address
+and note keys. Each is replaced by a marker such as `[phone removed]`. It keeps what a
+developer needs: file names with line and column, versions, ids and times.
+
+**Known gap.** A person's name written as plain text with no key in front of it ("No customer
+Dana Smith") is not removed, nor is an email spelled out in words. The review judged it
+unlikely here: screen errors in this code do not put customer data in their messages. If it
+happened, the name would stay on the hub until the incident is deleted (below); in S0 it never
+leaves the hub.
+
+**Who can see it.** In the back office **Support** tab: managers and the owner (the device
+management permission, `DEVICE_REGISTER`). The list shows plain words, counts and screen
+names; the stacks only in the folded **For the developer** part. Cashiers, cooks and drivers
+do not see the tab. Marking an incident is kept in its own history with the person's name and
+the note; it is not written to the audit log. Anyone with the hub's database password or
+administrator access to the hub PC can read the tables, as for everything else on the hub.
+
+**How long it is kept.** The daily retention sweep deletes an incident 90 days after it was
+resolved, with its history and its list of devices. An open or seen incident stays until
+someone marks it as fixed or its monitor check clears; seen again after being fixed, it is
+reopened and kept. Check-ins are one row per paired screen, overwritten every 30 seconds; the
+sweep does not delete them (they hold no personal data: the app, its version and two times).
+The tables are in the hub's backups like the rest of the database, including the sealed
+off-site copy.
+
+**Not covered by export or erasure.** Incidents are not linked to a customer, so **Download
+their data** and **Erase customer** do not look in them.
+
+**The evidence bundle.** `pnpm hub:diagnose -- <incident id>` writes one file for one
+incident: the incident, its history, the stacks, the last release before it, the hub's
+health, the monitor's state and the hub's log lines from 2 minutes either side (logs are
+already redacted, see "Hub logs" above; log entries are read through a fixed list of fields).
+It cleans everything again, then checks every line for anything that still looks like
+personal data or a secret. If it finds any, it refuses and writes nothing, and says only which
+sections, never the text. The file is `<HUB_DATA_DIR>\logs\support\incident-<id>.txt`; on the
+shop hub that is under `C:\CassidysHub\logs`, the folder the installer limits to SYSTEM and
+Administrators (hub-install.md). The `support` folder inside it is made by the command and is expected to
+keep those limits (lead to confirm on the shop hub).
+
+**It never leaves the hub in S0.** Nothing in S0 sends a report, an incident or a bundle to
+any outside service, model or repository. The owner may hand a bundle to the developer by
+hand.
+
+**Before S1 may send a cleaned bundle to an AI model**, this section must first be changed, in
+the same change as the code, to say:
+
+1. the owner's answer to Q-78 item 2 (may a cleaned summary leave the shop) and the monthly
+   spending cap (H-SPEND);
+2. the company that receives it, and what it does with it and for how long (from its own
+   terms; no number of days is written here without them);
+3. exactly which fields of the bundle are sent, and which are never sent;
+4. the test that plants customer data and a secret in every source of the bundle and proves
+   none of it is in what is sent (`SUPPORT_AGENTS.md` §3 rule 5), and what is done about the
+   known gap above (plain names);
+5. what happens with the model unreachable or over the cap (the incident keeps its plain text).
+
+Until this document says all five, sending is not allowed. A change that sends anything
+outside the hub without it is a defect, and the reviewer refuses it.
 
 ## Retention sweep
 

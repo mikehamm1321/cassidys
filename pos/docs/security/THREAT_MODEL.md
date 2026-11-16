@@ -5,6 +5,10 @@ survey of every route, credential and data store. An engineering note for the ow
 security review (M10-T02); not legal or compliance advice. Card data is covered separately
 in [PCI_SCOPE.md](PCI_SCOPE.md).
 
+Rows T-20 to T-24 (support step S0: screen error reports and incidents) were added 2026-11-16
+from the code as built and reviewed (d9cb2cb; `docs/specifications/SUPPORT_AGENTS.md`, "S0 as
+built").
+
 ## What we protect
 
 | Asset | Why it matters |
@@ -32,6 +36,10 @@ in [PCI_SCOPE.md](PCI_SCOPE.md).
 - AI phone agent → hub: integration key (`X-Api-Key`), its own routes, rate and size limits.
 - Hub → Stripe, address lookup, ntfy, heartbeat: outbound HTTPS only.
 - Hub process → database: local connection on the hub PC.
+- Screen → hub, error reports and check-ins (S0): `POST /v1/client-errors` and
+  `POST /v1/screens/check-in` need a paired device's token but **nobody signed in**, and they
+  accept free text (an error message and a stack). Reading what was stored needs a staff
+  session with `DEVICE_REGISTER` (managers, the owner).
 
 ## Threats and what stops them
 
@@ -59,6 +67,11 @@ task that closes it), **Accepted** (a deliberate trade-off, with the reason).
 | T-17 | No security headers (frames, content type) on hub answers | 2 | **Fixed (M10-T02)**: every answer says nosniff, deny framing, no referrer, and no-store unless the route caches on purpose (`route-access.test.ts`) |
 | T-18 | Restored backups bring back revoked keys, devices and staff | 4 | **In place**: the after-restore step prints the reminder (R-21); removal is by hand |
 | T-19 | A dishonest employee voids, discounts or cancels to pocket cash | 1 | **In place**: manager approvals bound to the exact change, audited (M6-T10); refunds and counter cash wait on H-PAY |
+| T-20 | **Flood the error-report route** to fill the incident tables or the hub's disk, or bury real problems. No PIN is needed, only a paired device | 1, 2 with a device token | **In place (S0)**: per device, 60 report entries and 200,000 bytes of text a minute; a batch that does not fit is refused whole (429) and costs nothing; nothing is queued on the hub; at most 20 reports a request, message 500 and stacks 4,000 characters; strict schemas (unknown fields refused). The device is the one its token names, never one the report claims. Repeats of one problem join one incident with an exact count, with at most one "seen again" history row per incident per device per 10 minutes. New incidents for errors, rejections and freezes: 20 a device an hour and 300 open at the shop; beyond that, reports are counted on one standing entry, "A screen is reporting many different errors", with no text kept. Resolved incidents are deleted after 90 days; the `disk` check alerts; revoking a device ends its token (T-08) (`apps/api/test/support-pg.test.ts`, `support-review-pg.test.ts`, `packages/database/test/support-incidents.test.ts`, `support-review.test.ts`). **Accepted:** a crash is never set aside, so a hostile paired device can still open many crash incidents, bounded by the per-minute limits, until it is revoked |
+| T-21 | **A crash loop**: a screen that crashes as it loads reports again on every reload, and a reporter that retries at once makes it worse; or the reporter itself throws and breaks the screen | 1 (by accident) | **In place (S0)**: the screen groups the same error and sends a count; at most 30 reports a minute and 20 waiting; a batch every 5 seconds at most; when the hub does not answer or is busy the next try waits 5 seconds, doubling up to 60; a report refused for good (400, 401) is dropped; the reporter never throws and never reports its own errors; the hub's per-device limit and deduplication above (`packages/ui/test/support-reporter.test.ts`: "a render loop sends at most 30 reports a minute", "backs off between attempts", "a send that throws is swallowed, never reported, never retried in a loop"). **Not checked yet:** the Friday-rush gate with the reporter running |
+| T-22 | **Misleading or hostile text.** A hostile or compromised terminal plants words a manager reads on the Support tab ("Owner says: reset the PINs", a number to call), or, later, words meant to steer an AI model ("ignore your rules") | 1, 2 with a device token | **In place (S0)**: an incident's title is the hub's own words, made from the app and the kind ("The order screen crashed", "An error on the order screen"), never the sender's; the sender's message is shown only as a short hint under it and in the detail; the cleaning removes phone numbers, emails and the origin of web addresses; screen names come from the hub's pairing; nothing on the tab acts on the shop, and the runbook says a line never asks anyone to do anything. The evidence bundle says its text is evidence, not instructions. For S1: the model cannot act (`SUPPORT_AGENTS.md` §3 rules 3 and 7). **Remains:** a manager can still be fooled by plain words in the hint; reopen this row before S1 |
+| T-23 | **A customer detail in an error.** An error message or stack quotes what was on screen: a phone, an address, a name | 1, 4 | **In place (S0)**: screens send no order contents, typed text, form values or full page addresses; the hub cleans every text before matching or storing it (`redactTechnicalText`: emails, phones, cards, street addresses, PIN and token values, keys, the values of name, phone, email, address and note keys in JSON-like text); only managers and the owner can read incidents; `pnpm hub:diagnose` cleans again and refuses to write anything if something is left; deleted 90 days after resolved; nothing leaves the hub in S0 (PRIVACY.md) (`packages/domain/test/support-redaction.test.ts`, `support-redaction-review.test.ts`, `apps/api/test/support-pg.test.ts` "keeps planted personal data out of the database, the answers and the log", `services/worker/test/diagnose-e2e.test.ts`). **Accepted:** a name written as plain text with no key in front of it stays (judged unlikely: screen errors in this code do not put customer data in their messages); revisit before S1 sends anything |
+| T-24 | **Stored text shown as a web page.** A report's message or stack holds HTML or script (`<img src=x onerror=…>`) that runs in the back office when a manager opens the incident, with the manager's session | 1, 2 with a device token | **In place (S0)**: every text from a report is shown as text, never as HTML: React escapes it by default, and the back office uses no `dangerouslySetInnerHTML` (checked 2026-11-16); the stacks are shown in a plain preformatted block; the screen name is limited to lower-case letters, digits and dashes; the hub's security headers (T-17). **Open:** no test yet plants `<script>` and `<img onerror>` and checks they show as plain characters |
 
 ## Review
 

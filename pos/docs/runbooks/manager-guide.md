@@ -318,6 +318,32 @@ the **What** list leaves them out.
 
 **Cannot be undone:** nothing. The tab only reads the log; it changes nothing.
 
+## Support
+
+**What it is for:** what went wrong on the shop's screens (a crash, a freeze, a screen gone
+quiet) and what the hub's monitor found. Managers and the owner see this tab (under Shop). At
+the top it says how many problems are new ("2 new"). Added with support step S0 (2026-11-16).
+
+1. **Open** shows what still needs someone, **All** the fixed ones too. Each line says what
+   happened ("The order screen crashed"), how often and where ("3 times today on Counter 1"),
+   and its state: **New**, **Seen by …**, **Fixed by …** or **Cleared by itself**. With nothing
+   wrong: "Nothing needs attention. The screens and the hub have reported no problems."
+2. Do what [support-tab.md](support-tab.md) says for that kind of line. A crash: press
+   **Reload** on that screen, the order is kept. "A screen has stopped checking in": go and
+   look at it.
+3. Press the line, then **Mark as seen** when you have dealt with it but it could come back,
+   or **Mark as fixed** when the cause is gone. "Note (optional): what was done": a few words
+   ("reloaded the terminal"), never a customer's name or number. Your name and the note are
+   kept in the problem's own history.
+4. **For the developer** (folded) is the technical detail: leave it for the developer.
+
+Look at it at opening and at closing. A fixed problem that happens again comes back as **New**
+by itself. Lines from the hub's monitor go to **Cleared by itself** when the problem goes
+away. The tab holds no customer data.
+
+**Cannot be undone:** nothing to undo. The tab only records and shows: it cannot restart,
+reload or change anything at the shop.
+
 ---
 
 ## Not in the back office

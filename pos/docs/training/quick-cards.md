@@ -218,6 +218,9 @@ Too busy for web orders?
 - **Back office** (`https://<hub>/admin/`): see the manager guide (docs/runbooks/manager-guide.md).
   **Daily close** also shows **Tips by employee**, with **Download CSV**.
 - **Closing**: end-of-day.md. **Hub down / restore**: hub-failure.md, disaster-recovery.md.
+- **Support** (back office tab): at opening and closing, read what is new, then **Mark as
+  seen** or **Mark as fixed** (support-tab.md). A screen that says "Something went wrong":
+  press **Reload**, the order is kept.
 
 ## Manager: assigned delivery runs
 
