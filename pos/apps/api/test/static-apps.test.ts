@@ -88,15 +88,31 @@ describe('the hub serves the built apps (M10-T03)', () => {
     '/pos/%00secret.txt',
     '/pos/.env',
     '/pos/assets/%2e%2e/%2e%2e/%2e%2e/secret.txt',
-    // Windows short names (8.3) reach `.env` without a dot in the request (review finding).
-    '/pos/ENV~1',
-    '/pos/env~1',
   ])('never serves anything outside the app or hidden: %s', async (url) => {
     const res = await get(url);
     expect(res.body).not.toContain(OUTSIDE_TEXT);
     expect(res.body).not.toContain('NOT=public');
     expect([400, 404]).toContain(res.statusCode);
   });
+
+  // Windows short names (8.3) reach `.env` without a dot in the request (review finding).
+  // Only Windows has them: there the request must be refused. Anywhere else `ENV~1` is just
+  // a name that is not a file, which gets the app page like any other screen address, and
+  // the hidden file's text must still never come back (GitHub's check runs on Linux).
+  it.each(['/pos/ENV~1', '/pos/env~1'])(
+    'never serves a hidden file by its short name: %s',
+    async (url) => {
+      const res = await get(url);
+      expect(res.body).not.toContain(OUTSIDE_TEXT);
+      expect(res.body).not.toContain('NOT=public');
+      if (process.platform === 'win32') {
+        expect([400, 404]).toContain(res.statusCode);
+      } else {
+        expect([200, 400, 404]).toContain(res.statusCode);
+        if (res.statusCode === 200) expect(res.headers['content-type']).toMatch(/text\/html/);
+      }
+    },
+  );
 
   it('serves nothing for an app that was not built, and leaves the API alone', async () => {
     expect((await get('/kds/')).statusCode).toBe(404);
