@@ -131,7 +131,7 @@ export class DispatchStore {
         .selectFrom('locations')
         .select('id')
         .where('id', '=', locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
       const current = await readRun(trx, locationId, command.runId);
       if (command.type !== 'DEPART' && !current) throw new DispatchError('NOT_FOUND');

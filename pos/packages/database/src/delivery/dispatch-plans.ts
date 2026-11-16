@@ -470,12 +470,24 @@ async function lockOrders(
     .orderBy('id');
   await (mode === 'update' ? query.forUpdate() : query.forKeyShare()).execute();
 }
+/** Whether switching off has anything to clear: a plan with stops or a lock, or a hold. */
+async function hasPlansOrHolds(trx: Transaction<Database>, locationId: string) {
+  const row = await sql<{ any: boolean }>`
+    SELECT EXISTS (
+        SELECT 1 FROM delivery_plans
+        WHERE location_id = ${locationId} AND locked)
+      OR EXISTS (SELECT 1 FROM delivery_plan_stops WHERE location_id = ${locationId})
+      OR EXISTS (SELECT 1 FROM delivery_plan_holds WHERE location_id = ${locationId}) AS any`.execute(
+    trx,
+  );
+  return row.rows[0]?.any === true;
+}
 async function lockLocation(trx: Transaction<Database>, locationId: string) {
   const row = await trx
     .selectFrom('locations')
     .select('settings')
     .where('id', '=', locationId)
-    .forUpdate()
+    .forNoKeyUpdate()
     .executeTakeFirstOrThrow();
   return row.settings;
 }
@@ -533,6 +545,13 @@ export class DispatchPlanStore {
         ).settings,
         fallback,
       );
+      // Off (or no shop position) with nothing left to clear: the locked path below would
+      // write nothing either, so skip the shop lock. This runs on every nudge, and the lock
+      // would make every other dispatch write wait for nothing. This run then simply counts as
+      // one that finished before a switch-on or a new plan committed after these reads; the
+      // next run (the API's timer, or the next nudge) plans it, as it would have anyway.
+      if (first.status !== 'OK' && !(await hasPlansOrHolds(trx, locationId)))
+        return { status: first.status, changed: false };
       const preview =
         first.status === 'OK'
           ? await loadCandidates(trx, locationId, first.auto.kitchenMinutes, now)

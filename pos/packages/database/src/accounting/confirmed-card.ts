@@ -87,7 +87,7 @@ export class ConfirmedCardStore {
       .selectFrom('locations')
       .select('id')
       .where('id', '=', locationId)
-      .forUpdate()
+      .forNoKeyUpdate()
       .executeTakeFirstOrThrow();
     const prior = await trx
       .selectFrom('money_commands')

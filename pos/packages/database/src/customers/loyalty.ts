@@ -256,7 +256,7 @@ export class LoyaltyStore {
         .selectFrom('locations')
         .select('settings')
         .where('id', '=', locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
       const before = loyaltySettingsFrom(row.settings);
       if (before.enabled === value.enabled && before.pointsPerDollar === value.pointsPerDollar)

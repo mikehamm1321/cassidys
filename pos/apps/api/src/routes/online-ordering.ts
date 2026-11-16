@@ -65,7 +65,7 @@ export const onlineOrderingRoutes: FastifyPluginCallback = (app, _options, done)
           .selectFrom('locations')
           .select('settings')
           .where('id', '=', app.locationId)
-          .forUpdate()
+          .forNoKeyUpdate()
           .executeTakeFirstOrThrow();
         if ((row.settings[key] === true) === value) return;
         await trx

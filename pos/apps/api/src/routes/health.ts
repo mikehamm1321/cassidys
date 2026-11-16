@@ -1,8 +1,9 @@
 import type { FastifyPluginCallback } from 'fastify';
-import { ping } from '@cassidys/database';
+import { ping, type Db } from '@cassidys/database';
 
 export interface HealthResponse {
-  status: 'ok';
+  /** `degraded` (HTTP 503) while the database does not answer: the hub cannot save anything. */
+  status: 'ok' | 'degraded';
   service: 'cassidys-hub-api';
   version: string;
   locationId: string;
@@ -12,6 +13,12 @@ export interface HealthResponse {
   uptimeSeconds: number;
   /** Subsystem checks are added as they exist (DB in M1-T04, printers in M4, sync in M8). */
   checks: Record<string, 'ok' | 'degraded' | 'down' | 'not_configured'>;
+  /**
+   * How long the longest-waiting screen update or job has been due and not yet sent, in whole
+   * seconds; null when nothing is due (or there is no database to ask). A number that keeps
+   * growing means the outbox pump is stuck.
+   */
+  outboxOldestPendingSeconds: number | null;
   /** Card-present payments are configured on this hub (terminals show "Pay by card"). */
   cardPayments: boolean;
   /** This hub takes orders from the shop's website (terminals show the Web orders list). */
@@ -20,10 +27,30 @@ export interface HealthResponse {
   internet: 'up' | 'down' | 'unknown' | 'off';
 }
 
+/**
+ * The due outbox event that has waited longest. Reads one row through the pending partial
+ * index (`outbox_events_pending_idx` on available_at, created_at), never the whole table.
+ * Events due later (a scheduled order's fire time) are not waiting yet and are left out.
+ */
+async function oldestPendingSeconds(db: Db, now: Date): Promise<number | null> {
+  const row = await db
+    .selectFrom('outbox_events')
+    .select('available_at')
+    .where('published_at', 'is', null)
+    .where('dead_at', 'is', null)
+    .where('available_at', '<=', now)
+    .orderBy('available_at')
+    .limit(1)
+    .executeTakeFirst();
+  if (row === undefined) return null;
+  return Math.max(0, Math.floor((now.getTime() - row.available_at.getTime()) / 1000));
+}
+
 export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
-  app.get('/health', { config: { public: true } }, async (): Promise<HealthResponse> => {
+  app.get('/health', { config: { public: true } }, async (_request, reply) => {
     const now = app.clock.now();
     let database: HealthResponse['checks'][string] = 'not_configured';
+    let outboxOldestPendingSeconds: number | null = null;
     if (app.db !== undefined) {
       try {
         await ping(app.db);
@@ -32,9 +59,16 @@ export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
         app.log.warn({ err }, 'health: database check failed');
         database = 'down';
       }
+      if (database === 'ok') {
+        try {
+          outboxOldestPendingSeconds = await oldestPendingSeconds(app.db, now);
+        } catch (err) {
+          app.log.warn({ err }, 'health: outbox age unreadable');
+        }
+      }
     }
-    return {
-      status: 'ok',
+    const body: HealthResponse = {
+      status: database === 'down' ? 'degraded' : 'ok',
       service: 'cassidys-hub-api',
       version: app.config.APP_VERSION,
       locationId: app.config.LOCATION_ID,
@@ -42,10 +76,14 @@ export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
       time: now.toISOString(),
       uptimeSeconds: Math.max(0, Math.floor((now.getTime() - app.startedAt.getTime()) / 1000)),
       checks: { database },
+      outboxOldestPendingSeconds,
       cardPayments: app.cards !== undefined,
       onlineOrdering: app.onlineIntake !== undefined,
       internet: app.internet.state,
     };
+    // 503 so a load check, the upgrade script or the monitor sees a problem without reading
+    // the body; screens read the body either way.
+    return reply.status(database === 'down' ? 503 : 200).send(body);
   });
   done();
 };

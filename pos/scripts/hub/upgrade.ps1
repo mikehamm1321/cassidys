@@ -4,9 +4,11 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\hub\upgrade.ps1 -To v1.2.0 -Apply    # upgrade
 #
 # With -Apply, on the shop hub, outside busy hours (terminals queue orders meanwhile):
-#   1. a backup of the database now (scripts\backup\backup.mjs), named in the release log;
-#   2. the hub and the print service stop for real (the port must be free), and the monitor and
-#      backup schedules pause;
+#   1. a backup of the database now (scripts\backup\backup.mjs --label pre-upgrade, kept 30
+#      days), named in the release log;
+#   2. the hub is asked to stop cleanly (30 s, then by force; releases.log says which), the
+#      print service stops, the port must be free, and the monitor, backup and log schedules
+#      pause;
 #   3. the code switches to the release, installs, builds, and the database migrates (additive);
 #   4. the services start and the hub must answer its health check within 90 s.
 # If anything in 3 or 4 fails, the previous release's code is put back and started; the
@@ -37,16 +39,17 @@ if (-not $Apply) {
 
 $backups = Join-Path $Repo 'backups'
 Push-Location $Repo
-try { Invoke-Checked 'The backup' { node --env-file-if-exists=.env scripts\backup\backup.mjs } } finally { Pop-Location }
-$dump = Get-ChildItem -Path $backups -Filter '*.dump' | Sort-Object LastWriteTime | Select-Object -Last 1
+# Named pre-upgrade-<db>_<time>.dump: the retention tiers keep it 30 days.
+try { Invoke-Checked 'The backup' { node --env-file-if-exists=.env scripts\backup\backup.mjs --label pre-upgrade } } finally { Pop-Location }
+$dump = Get-ChildItem -Path $backups -Filter 'pre-upgrade-*.dump' | Sort-Object LastWriteTime | Select-Object -Last 1
 Say "ok    backup: $($dump.Name)"
 Write-ReleaseLog $DataDir "upgrade from $from to $target started (backup $($dump.Name))"
 
-Stop-HubServices $Repo -NoServices:$NoServices -PauseSchedules
+Stop-HubServices $Repo -DataDir $DataDir -NoServices:$NoServices -PauseSchedules
 $failure = $null
 try {
   Switch-Release $Repo $target -Migrate
-  Start-HubServices -NoServices:$NoServices
+  Start-HubServices -DataDir $DataDir -NoServices:$NoServices
   if (-not (Wait-HubHealthy $Repo -NoServices:$NoServices)) { throw 'The new release did not come up healthy' }
 } catch {
   $failure = $_.Exception.Message
@@ -65,13 +68,13 @@ Say "fail  $failure"
 Say "back  putting release $from back"
 $back = $false
 try {
-  Stop-HubServices $Repo -NoServices:$NoServices
+  Stop-HubServices $Repo -DataDir $DataDir -NoServices:$NoServices
   Switch-Release $Repo $from
 } catch {
   Say "fail  putting $from back: $($_.Exception.Message)"
 } finally {
   # Whatever happened, the shop gets its hub and schedules back.
-  Start-HubServices -NoServices:$NoServices -ResumeSchedules
+  Start-HubServices -DataDir $DataDir -NoServices:$NoServices -ResumeSchedules
   $back = Wait-HubHealthy $Repo -NoServices:$NoServices
   Write-ReleaseLog $DataDir "upgrade from $from to $target FAILED ($failure); back on $(Get-CurrentRelease $Repo) (healthy: $back)"
 }

@@ -6,7 +6,7 @@
   "license": "UNLICENSED",
   "packageManager": "pnpm@10.34.9",
   "engines": {
-    "node": ">=22",
+    "node": ">=26",
     "pnpm": ">=10"
   },
   "type": "module",
@@ -14,7 +14,7 @@
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "test": "node --test scripts/dev/check-pkg.test.mjs scripts/dev/hub-processes.test.mjs scripts/dev/ollama-draft.test.mjs scripts/backup/policy.test.mjs scripts/dev/text-guard.test.mjs scripts/dev/wave.test.mjs scripts/hub/install.test.mjs scripts/home/start.test.mjs && turbo run test",
+    "test": "node --test scripts/dev/check-pkg.test.mjs scripts/dev/hub-processes.test.mjs scripts/dev/ollama-draft.test.mjs scripts/backup/policy.test.mjs scripts/dev/text-guard.test.mjs scripts/dev/wave.test.mjs scripts/hub/install.test.mjs scripts/home/start.test.mjs scripts/backup/pg-tools.test.mjs scripts/backup/retention.test.mjs scripts/backup/restore-plan.test.mjs scripts/backup/restore.e2e.test.mjs scripts/hub/logs.test.mjs scripts/hub/prereqs.test.mjs scripts/hub/env-example.test.mjs && turbo run test",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm check:boundaries",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -29,6 +29,7 @@
     "db:backup-status": "node --env-file-if-exists=.env scripts/backup/status.mjs",
     "db:restore-drill": "node --env-file-if-exists=.env scripts/backup/drill.mjs",
     "db:offsite": "node --env-file-if-exists=.env scripts/backup/offsite.mjs",
+    "db:prune-backups": "node --env-file-if-exists=.env scripts/backup/prune.mjs",
     "test:pricing": "pnpm --filter @cassidys/test-pricing report",
     "test:cashier": "pnpm --filter @cassidys/test-e2e cashier",
     "test:reliability": "node scripts/dev/reliability.mjs",

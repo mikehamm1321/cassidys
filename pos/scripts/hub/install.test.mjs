@@ -21,6 +21,8 @@ test('the hub scripts parse', { skip: !windows }, () => {
     'release.ps1',
     'upgrade.ps1',
     'rollback.ps1',
+    'service.ps1',
+    '../backup/install-schedule.ps1',
   ]) {
     const r = ps([
       '-Command',
@@ -65,5 +67,98 @@ test('the service wrapper starts Node and logs it', { skip: !windows }, async ()
     assert.match(readFileSync(log, 'utf8'), /^v[0-9]+[.]/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Graceful stop: the program is told where its stop file is (HUB_STOP_FILE, next to its log),
+// and a stop file left from before is cleared, so it cannot stop the new program at once.
+test(
+  'the service wrapper gives the program its stop file and clears an old one',
+  { skip: !windows },
+  async () => {
+    const { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } =
+      await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'run-service-stop-'));
+    try {
+      const log = join(dir, 'hub.log');
+      const stop = join(dir, 'hub.stop');
+      writeFileSync(stop, '');
+      writeFileSync(join(dir, 'hub.hold'), '');
+      const program = join(dir, 'show-stop-file.mjs');
+      writeFileSync(
+        program,
+        "import { existsSync } from 'node:fs';\nconst f = process.env.HUB_STOP_FILE;\nconsole.log(`stop file: ${f} exists: ${String(existsSync(f))}`);\n",
+      );
+      const r = ps([
+        '-File',
+        here('run-service.ps1'),
+        '-Folder',
+        fileURLToPath(new URL('../../apps/api/', import.meta.url)),
+        '-Script',
+        program,
+        '-Log',
+        log,
+        '-Once',
+      ]);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(readFileSync(log, 'utf8').trim(), `stop file: ${stop} exists: false`);
+      assert.equal(existsSync(join(dir, 'hub.hold')), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+// release.ps1's graceful stop on a stand-in program (matched by a pattern only it has, so no
+// other program on this PC is waited for): it makes the stop file and the hold, and reports
+// "graceful" when the program exits in time, "forced" when it does not. It never kills.
+test('release.ps1 asks the hub to stop and waits for it', { skip: !windows }, async () => {
+  const { spawn } = await import('node:child_process');
+  const { existsSync, mkdirSync, mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const data = mkdtempSync(join(tmpdir(), 'release-stop-'));
+  mkdirSync(join(data, 'logs'));
+  const stop = join(data, 'logs', 'hub.stop');
+  const tag = `stand-in-hub-${String(process.pid)}-${String(Date.now())}`;
+  // Polls for the stop file like the hub; `obey` decides whether it then exits.
+  const standIn = (obey) =>
+    spawn(
+      process.execPath,
+      [
+        '-e',
+        `const fs=require('fs');setInterval(()=>{if(fs.existsSync(process.argv[1])){fs.rmSync(process.argv[1]);if(${String(obey)})process.exit(0)}},200);setTimeout(()=>process.exit(9),60000)`,
+        stop,
+        tag,
+      ],
+      { stdio: 'ignore' },
+    );
+  const stopHub = () =>
+    ps([
+      '-Command',
+      `. '${here('release.ps1')}'; Stop-HubGracefully -DataDir '${data}' -Seconds 5 -Match '${tag}'`,
+    ]);
+  try {
+    const good = standIn(true);
+    await new Promise((done) => setTimeout(done, 300));
+    const r = stopHub();
+    assert.match(r.stdout, /graceful/, r.stdout + r.stderr);
+    assert.equal(good.exitCode ?? (await new Promise((done) => good.on('exit', done))), 0);
+    assert.equal(existsSync(join(data, 'logs', 'hub.hold')), true);
+
+    const stubborn = standIn(false);
+    await new Promise((done) => setTimeout(done, 300));
+    const f = stopHub();
+    assert.match(f.stdout, /forced/, f.stdout + f.stderr);
+    assert.equal(stubborn.exitCode, null); // still running: the caller force-kills
+    stubborn.kill();
+    assert.equal(existsSync(stop), false); // a stop file nobody took is cleared
+
+    const none = stopHub();
+    assert.match(none.stdout, /not running/, none.stdout + none.stderr);
+  } finally {
+    rmSync(data, { recursive: true, force: true });
   }
 });

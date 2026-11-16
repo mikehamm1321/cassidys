@@ -34,6 +34,7 @@ import { isHubAway } from '../sync/orderClient';
 import { CardPaymentSheet } from './CardPaymentSheet';
 import { PaySheet } from './PaySheet';
 import { PaymentRecordSheet } from './PaymentRecordSheet';
+import { NotUpToDate, refreshBeforePaying, useOrderRefresh } from './useOrderRefresh';
 import { AiCallerCard } from './AiCallerCard';
 import { AllergyNotice } from './AllergyNotice';
 import { LastOrderBanner } from './LastOrderBanner';
@@ -143,6 +144,10 @@ export interface OrderEntryScreenProps {
    * are off, since an approval can only be given at the hub.
    */
   hubAway?: boolean | undefined;
+  /** Changes on each health probe the hub answered well: a "Not up to date" ticket retries. */
+  hubAnswered?: number | undefined;
+  /** Bumped when the live feed says this order moved on and it could not be fetched. */
+  hubMoved?: number | undefined;
   /** Every accepted or queued change (and every reload after a conflict) arrives here. */
   onOrderChanged: (order: LocalOrder) => void;
   /** The order was sent: to the kitchen, or into the queue when the hub is away. */
@@ -359,6 +364,8 @@ export function OrderEntryScreen({
   onMenuChanged,
   cardsOffline = false,
   hubAway = false,
+  hubAnswered,
+  hubMoved,
   onOrderChanged,
   onSent,
   onDone,
@@ -435,6 +442,9 @@ export function OrderEntryScreen({
   /** Each change of the order under an open sheet clears the choice (a fresh sheet). */
   const [payEpoch, setPayEpoch] = useState(0);
   const tenders = useTenderPress();
+  // Every "show the hub's order again" goes through one helper: a failed one marks the ticket.
+  const orderRefresh = useOrderRefresh({ client, order, onOrderChanged, hubAnswered, hubMoved });
+  const refresh = orderRefresh.refresh;
   /** The card sheet opened by Done saw the payment go through. */
   const cardPaid = useRef(false);
   const [quantity, setQuantity] = useState(1);
@@ -1252,7 +1262,7 @@ export function OrderEntryScreen({
       const saved = outcome.saved;
       const remaining = (saved as Partial<typeof saved>).remainingCents ?? 0;
       // Part of it on the card: the order stays here, sent, with Pay for the rest.
-      if (remaining > 0) void client.reload(sentOrder).then(onOrderChanged, () => undefined);
+      if (remaining > 0) void refresh(sentOrder);
       showResult(sentOrder, {
         kind: 'result',
         paid: saved.tender,
@@ -1492,7 +1502,7 @@ export function OrderEntryScreen({
     }
     setPayStage(null);
     // Sent already: show the hub's order (a payment may have been recorded meanwhile).
-    if (after) void client.reload(order).then(onOrderChanged, () => undefined);
+    if (after) void refresh(order);
   };
 
   /** Accepted but not fired: FIRE again, and only FIRE (never the submit, never a payment). */
@@ -1577,6 +1587,16 @@ export function OrderEntryScreen({
    */
   const requestFinish = () => {
     if (!canFinish || finish !== null || payStage !== null) return;
+    // A payment taken against an old balance is the one mistake this mark exists to stop.
+    if (orderRefresh.stale) {
+      toast.show({
+        kind: 'warning',
+        title: 'Refresh the ticket first',
+        message: refreshBeforePaying('Finish & pay'),
+        id: 'pos-ticket-stale',
+      });
+      return;
+    }
     setFinish({ step: 'next', deliveryReviewed: false, customerAsked: false });
   };
   // Worked out after each render, so the step sees the order the hub just answered with.
@@ -1691,6 +1711,16 @@ export function OrderEntryScreen({
     if (parked.current !== null && afterSend.current !== null) {
       setPayStage(parked.current);
       parked.current = null;
+      return;
+    }
+    // A new payment waits for the hub's balance (the same press above may always go again).
+    if (orderRefresh.stale) {
+      toast.show({
+        kind: 'warning',
+        title: 'Refresh the ticket first',
+        message: refreshBeforePaying('Pay'),
+        id: 'pos-ticket-stale',
+      });
       return;
     }
     if (recordsPayments) setSheet({ kind: 'pay', revision });
@@ -1934,6 +1964,14 @@ export function OrderEntryScreen({
         finishOpen={deliveryStuck}
         notice={
           <>
+            {orderRefresh.stale && (
+              <NotUpToDate
+                refreshing={orderRefresh.refreshing}
+                onRefresh={() => {
+                  void refresh();
+                }}
+              />
+            )}
             {!sent &&
               order.snapshot?.channel !== 'AI_PHONE' &&
               order.snapshot?.channel !== 'WEB' && (
@@ -2461,7 +2499,7 @@ export function OrderEntryScreen({
           }
           onPaid={() => {
             cardPaid.current = true;
-            void client.reload(order).then(onOrderChanged, () => undefined);
+            void refresh(order);
           }}
           onClose={() => {
             setSheet(null);
@@ -2473,7 +2511,7 @@ export function OrderEntryScreen({
             }
             // Not paid (or the payment may have finished while the sheet was closing): the
             // order stays here, sent, showing the hub's order.
-            void client.reload(order).then(onOrderChanged, () => undefined);
+            void refresh(order);
           }}
         />
       )}
@@ -2501,11 +2539,11 @@ export function OrderEntryScreen({
               : undefined
           }
           onPaid={() => {
-            void client.reload(order).then(onOrderChanged, () => undefined);
+            void refresh(order);
           }}
           onClose={() => {
             setSheet(null);
-            void client.reload(order).then(onOrderChanged, () => undefined);
+            void refresh(order);
           }}
         />
       )}
@@ -2517,11 +2555,11 @@ export function OrderEntryScreen({
           displayNumber={order.snapshot?.displayNumber ?? null}
           canRefund={canRefundPayment}
           onChanged={() => {
-            void client.reload(order).then(onOrderChanged, () => undefined);
+            void refresh(order);
           }}
           onClose={() => {
             setSheet(null);
-            void client.reload(order).then(onOrderChanged, () => undefined);
+            void refresh(order);
           }}
         />
       )}
@@ -2531,8 +2569,7 @@ export function OrderEntryScreen({
           displayNumber={order.snapshot?.displayNumber ?? null}
           initialReason={sheet.reason}
           onRefunded={() => {
-            if (sheet.afterCancel !== true)
-              void client.reload(order).then(onOrderChanged, () => undefined);
+            if (sheet.afterCancel !== true) void refresh(order);
           }}
           onClose={() => {
             setSheet(null);
@@ -2540,7 +2577,7 @@ export function OrderEntryScreen({
               onDiscarded();
               return;
             }
-            void client.reload(order).then(onOrderChanged, () => undefined);
+            void refresh(order);
           }}
         />
       )}

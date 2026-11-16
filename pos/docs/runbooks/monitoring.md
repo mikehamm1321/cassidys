@@ -8,7 +8,7 @@ installed by `scripts/backup/install-schedule.ps1`), so it can report the hub it
 
 | Check | Problem when | Severity |
 |---|---|---|
-| `hub` | `GET /v1/health` does not answer in 5 s, or reports its database down | critical |
+| `hub` | `GET /v1/health` does not answer in 5 s, or reports its database down (also as a 503 "degraded" answer) | critical |
 | `database` | the monitor cannot reach the hub database (the database checks below then keep their last state) | critical |
 | `outbox` | updates for terminals, kitchen screens or timed sends waiting 2 min (10 min) | warning (critical) |
 | `outbox` | an update failed for good in the last 24 hours | warning |
@@ -16,6 +16,7 @@ installed by `scripts/backup/install-schedule.ps1`), so it can report the hub it
 | `pins` | 15 wrong PINs or 3 terminal lockouts in an hour across the shop: someone may be guessing PINs (M10-T01) | warning |
 | `disk` | free space under 10% or 5 GB (5% or 2 GB) on the watched drives (risk R-12) | warning (critical) |
 | `backups` | no finished backup, or the newest is over 10 minutes old (on the hub; `MONITOR_BACKUP_DIR` elsewhere) | critical |
+| `restore-drill` | the last nightly restore drill failed, none has passed in 8 days, or none has run yet (`drill-log.jsonl` in the backups folder) | warning |
 
 Sync lag to the cloud is not checked yet: there is no cloud sync (ADR-0008, M8).
 
@@ -25,8 +26,11 @@ Sync lag to the cloud is not checked yet: there is no cloud sync (ADR-0008, M8).
 - It is sent once; **worse** is sent at once; a **critical** problem is reminded **every
   hour**; the **fix** is sent too.
 - An alert the phone did not get (no internet at the time) is sent again on the next run.
-- Every alert is also written to `logs/alerts.jsonl`; the state between runs is
-  `logs/monitor-state.json` (delete it to start fresh; at worst alerts repeat once).
+- Every alert is also written to `logs/alerts.jsonl` (the hourly "CassidysPOS Logs" task keeps
+  its last 5,000 lines); the state between runs is `logs/monitor-state.json` (delete it to
+  start fresh; at worst alerts repeat once).
+- Right after the install, `restore-drill` warns until the first nightly drill has passed; run
+  `pnpm db:restore-drill` once at the install to clear it.
 
 ## Channels (Q-48: ntfy and a heartbeat)
 

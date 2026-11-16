@@ -963,4 +963,73 @@ describe.skipIf(!base)('atomic production routing', () => {
       await db.deleteFrom('recipe_portions').where('location_id', '=', loc).execute();
     }
   });
+  it('the kitchen screen reads only open or recent tickets and shows the same as reading them all', async () => {
+    const kitchen = new KitchenStore(db, clock, systemIdGen);
+    const hoursAgo = (h: number) => new Date(clock.now().getTime() - h * 3600000);
+    const revise = (s: OrderSnapshot, quantity: number) =>
+      change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], {
+        quote: {
+          ...QuoteOkSchema.parse(s.quote),
+          lines: [{ ...QuoteOkSchema.parse(s.quote).lines[0]!, quantity }],
+        },
+      });
+    const atMake = async (id: string) => (await tickets(id)).filter((t) => t.station_id === make);
+    const set = (id: string, status: 'QUEUED' | 'DONE', updatedAt: Date) =>
+      db
+        .updateTable('production_tickets')
+        .set({ status, updated_at: updatedAt })
+        .where('id', '=', id)
+        .execute();
+    // A: old closed ticket, newer open revision: only the newer one shows.
+    const a = await fire();
+    await revise(a, 2);
+    const [aOld, aNew] = await atMake(a.id);
+    await set(aOld!.id, 'DONE', hoursAgo(30));
+    // B: the newest revision was closed long ago while an older one still looks open: the
+    // order shows nothing (bounding the latest-revision step itself would show the old one).
+    const b = await fire();
+    await revise(b, 3);
+    const [bOld, bNew] = await atMake(b.id);
+    await set(bOld!.id, 'QUEUED', clock.now());
+    await set(bNew!.id, 'DONE', hoursAgo(30));
+    // C: one ticket, closed long ago: gone. D: closed an hour ago: still shown.
+    const c = await fire();
+    await set((await atMake(c.id))[0]!.id, 'DONE', hoursAgo(25));
+    const d = await fire();
+    const dTicket = (await atMake(d.id))[0]!;
+    await set(dTicket.id, 'DONE', hoursAgo(1));
+
+    const shown = (await kitchen.queue(loc, make)).tickets.map((t) => t.id);
+    expect(shown).toContain(aNew!.id);
+    expect(shown).not.toContain(aOld!.id);
+    expect(shown).not.toContain(bOld!.id);
+    expect(shown).not.toContain(bNew!.id);
+    expect(shown.some((id) => id === dTicket.id)).toBe(true);
+    expect((await atMake(c.id)).some((t) => shown.includes(t.id))).toBe(false);
+    // The same set the old query found by reading every ticket the station ever had.
+    const reference = await db
+      .selectFrom('production_tickets as t')
+      .select('t.id')
+      .where(
+        't.id',
+        'in',
+        db
+          .selectFrom('production_tickets')
+          .select('id')
+          .distinctOn('order_id')
+          .where('location_id', '=', loc)
+          .where('station_id', '=', make)
+          .where('purpose', '=', 'PRODUCTION')
+          .orderBy('order_id')
+          .orderBy('order_revision', 'desc'),
+      )
+      .where((eb) =>
+        eb.or([
+          eb('t.status', 'in', ['QUEUED', 'IN_PROGRESS']),
+          eb('t.updated_at', '>=', hoursAgo(24)),
+        ]),
+      )
+      .execute();
+    expect([...shown].sort()).toEqual(reference.map((r) => r.id).sort());
+  });
 });

@@ -185,7 +185,7 @@ export class CardRefundStore {
         .selectFrom('locations')
         .select('id')
         .where('id', '=', locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
       const prior = await trx
         .selectFrom('card_refunds')
@@ -523,7 +523,7 @@ export class CardRefundStore {
         .selectFrom('locations')
         .select('id')
         .where('id', '=', locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
       const refund = await this.lock(trx, locationId, refundId);
       if (TERMINAL.includes(refund.state)) return this.view(trx, refund);

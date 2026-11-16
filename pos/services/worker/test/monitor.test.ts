@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CheckResult } from '@cassidys/domain';
-import { backupCheck, diskCheck, hubCheck } from '../src/monitor/checks';
+import {
+  backupCheck,
+  diskCheck,
+  drillCheck,
+  drillCheckFromLog,
+  hubCheck,
+} from '../src/monitor/checks';
 import { LogNotifier, newNtfyTopicUrl, NtfyNotifier } from '../src/monitor/notify';
 import { runMonitor, sendTestAlert } from '../src/monitor/run';
 
@@ -64,7 +70,14 @@ describe('hub monitor (M10-T07)', () => {
     });
     hub = await listen((req, res) => {
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ status: 'ok', checks: { database: hubDatabase } }));
+      // Wave 24: a hub whose database is down answers 503 `degraded`.
+      if (hubDatabase !== 'ok') res.statusCode = 503;
+      res.end(
+        JSON.stringify({
+          status: hubDatabase === 'ok' ? 'ok' : 'degraded',
+          checks: { database: hubDatabase },
+        }),
+      );
     });
   });
   afterAll(async () => {
@@ -255,6 +268,80 @@ describe('hub monitor (M10-T07)', () => {
       expect(backupCheck(join(backups, 'missing'), 'cassidys', now).severity).toBe('critical');
     } finally {
       rmSync(backups, { recursive: true, force: true });
+    }
+  });
+
+  // The hub answers 503 "degraded" when its database is down: that is the database alert,
+  // not "the hub does not answer".
+  it('reads a 503 health answer as the database being down', async () => {
+    const degraded = await listen((_req, res) => {
+      res.statusCode = 503;
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ status: 'degraded', checks: { database: 'down' } }));
+    });
+    const broken = await listen((_req, res) => {
+      res.statusCode = 503;
+      res.end('Service Unavailable');
+    });
+    try {
+      expect((await hubCheck(degraded.url)).summary).toMatch(/cannot reach its database/);
+      expect((await hubCheck(broken.url)).summary).toMatch(/^The hub does not answer/);
+    } finally {
+      await close(degraded.server);
+      await close(broken.server);
+    }
+  });
+});
+
+describe('restore drill check', () => {
+  const now = new Date('2026-11-15T12:00:00Z');
+  const line = (at: string, pass: boolean, problems: string[] = []) =>
+    JSON.stringify({ at, backup: 'cassidys_x.dump', elapsedMs: 4000, pass, problems });
+
+  it('is fine when the last drill passed within 8 days', () => {
+    const log = [line('2026-11-13T03:30:05Z', false, ['x']), line('2026-11-14T03:30:04Z', true)];
+    expect(drillCheckFromLog(log.join('\n'), now)).toEqual({
+      id: 'restore-drill',
+      severity: 'ok',
+      summary: 'The last restore drill passed',
+    });
+  });
+
+  it('warns when the last drill failed, with what went wrong', () => {
+    const log = [
+      line('2026-11-13T03:30:05Z', true),
+      line('2026-11-14T03:30:04Z', false, ['the dump does not match its checksum']),
+    ].join('\n');
+    const r = drillCheckFromLog(`${log}\n`, now);
+    expect(r.severity).toBe('warning');
+    expect(r.summary).toMatch(
+      /^The restore drill failed on 2026-11-14 \(the dump does not match its checksum\): a backup may not restore/,
+    );
+  });
+
+  it('warns when no drill has passed in 8 days, or none has run', () => {
+    const old = [line('2026-11-07T03:30:00Z', true)].join('\n'); // 8 days 8.5 hours ago
+    expect(drillCheckFromLog(old, now)).toMatchObject({ severity: 'warning' });
+    expect(drillCheckFromLog(old, now).summary).toMatch(
+      /No restore drill has passed in 8 days \(last pass 2026-11-07\)/,
+    );
+    const recent = [line('2026-11-07T13:00:00Z', true)].join('\n'); // just under 8 days
+    expect(drillCheckFromLog(recent, now).severity).toBe('ok');
+    expect(drillCheckFromLog('', now).summary).toMatch(/No restore drill has run yet/);
+  });
+
+  it('skips damaged lines, and a missing log counts as no drill', () => {
+    const log = ['{not json', line('2026-11-14T03:30:00Z', true), '{"pass":"yes"}', ''].join('\n');
+    expect(drillCheckFromLog(log, now).severity).toBe('ok');
+    const dir = mkdtempSync(join(tmpdir(), 'cassidys-drill-'));
+    try {
+      expect(drillCheck(join(dir, 'drill-log.jsonl'), now).summary).toMatch(
+        /No restore drill has run yet/,
+      );
+      writeFileSync(join(dir, 'drill-log.jsonl'), `${line('2026-11-15T03:30:00Z', true)}\n`);
+      expect(drillCheck(join(dir, 'drill-log.jsonl'), now).severity).toBe('ok');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

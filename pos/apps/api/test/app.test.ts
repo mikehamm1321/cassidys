@@ -116,7 +116,8 @@ describe('hub api skeleton', () => {
     expect(res.statusCode).toBe(500);
     const body = res.json<{ error: { code: string; message: string; retryable: boolean } }>();
     expect(body.error.code).toBe('INTERNAL_ERROR');
-    expect(body.error.retryable).toBe(true);
+    // A bug fails the same way on every retry (wave 24 review): a queue must not loop on it.
+    expect(body.error.retryable).toBe(false);
     expect(JSON.stringify(body)).not.toContain('hunter2');
   });
 

@@ -1,4 +1,4 @@
-import { readdirSync, statfsSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CheckResult } from '@cassidys/domain';
 
@@ -17,8 +17,11 @@ export async function hubCheck(
     const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/v1/health`, {
       signal: AbortSignal.timeout(options.timeoutMs ?? 5000),
     });
-    if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
+    // 503 is the hub answering `degraded` (its database is down): read why from the body.
+    if (!res.ok && res.status !== 503) throw new Error(`HTTP ${String(res.status)}`);
     const body = (await res.json()) as { checks?: Record<string, string> };
+    if (!res.ok && typeof body.checks?.['database'] !== 'string')
+      throw new Error(`HTTP ${String(res.status)}`);
     if (body.checks?.['database'] !== 'ok')
       return {
         id: 'hub',
@@ -107,4 +110,65 @@ export function backupCheck(dir: string, database: string, now: Date): CheckResu
       summary: `The newest backup is ${String(minutes)} minutes old: backups have stopped. Orders since then would be lost if the hub's disk failed.`,
     };
   return { id: 'backups', severity: 'ok', summary: 'Backups are running' };
+}
+
+/** A restore drill must have passed within this many days (it runs every night). */
+export const DRILL_MAX_AGE_DAYS = 8;
+
+/**
+ * The nightly restore drill (scripts/backup/drill.mjs) appends one JSON line per run to
+ * backups/drill-log.jsonl: { at, backup, elapsedMs, pass, problems }. A failed drill means a
+ * backup may not restore, which nobody notices until the day it is needed. Damaged lines are
+ * skipped.
+ */
+export function drillCheckFromLog(text: string, now: Date): CheckResult {
+  const runs: { at: number; pass: boolean; problems: string[] }[] = [];
+  for (const raw of text.split('\n')) {
+    if (raw.trim() === '') continue;
+    try {
+      const entry = JSON.parse(raw) as { at?: unknown; pass?: unknown; problems?: unknown };
+      const at = typeof entry.at === 'string' ? Date.parse(entry.at) : NaN;
+      if (Number.isNaN(at) || typeof entry.pass !== 'boolean') continue;
+      const problems = Array.isArray(entry.problems)
+        ? entry.problems.filter((p): p is string => typeof p === 'string')
+        : [];
+      runs.push({ at, pass: entry.pass, problems });
+    } catch {
+      // a line cut short (the PC lost power while writing): skip it
+    }
+  }
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const last = runs.at(-1);
+  if (last === undefined)
+    return {
+      id: 'restore-drill',
+      severity: 'warning',
+      summary:
+        'No restore drill has run yet: nobody knows the backups restore. It runs every night at 03:30; to run it now: pnpm db:restore-drill',
+    };
+  if (!last.pass)
+    return {
+      id: 'restore-drill',
+      severity: 'warning',
+      summary: `The restore drill failed on ${day(last.at)}${last.problems.length > 0 ? ` (${last.problems.join('; ')})` : ''}: a backup may not restore. See docs/runbooks/backup-restore.md.`,
+    };
+  const lastPass = runs.filter((r) => r.pass).at(-1);
+  if (lastPass === undefined || now.getTime() - lastPass.at > DRILL_MAX_AGE_DAYS * 86_400_000)
+    return {
+      id: 'restore-drill',
+      severity: 'warning',
+      summary: `No restore drill has passed in ${String(DRILL_MAX_AGE_DAYS)} days (last pass ${lastPass === undefined ? 'never' : day(lastPass.at)}): check the "CassidysPOS Restore drill" task.`,
+    };
+  return { id: 'restore-drill', severity: 'ok', summary: 'The last restore drill passed' };
+}
+
+/** drillCheckFromLog on the drill's log file; a missing file counts as no drill yet. */
+export function drillCheck(file: string, now: Date): CheckResult {
+  let text = '';
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    // no drill has written the log yet
+  }
+  return drillCheckFromLog(text, now);
 }

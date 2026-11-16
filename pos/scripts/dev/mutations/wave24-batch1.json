@@ -1,0 +1,74 @@
+[
+  {
+    "label": "B1 two retries after a lapsed claim both run the handler",
+    "dir": "apps/api",
+    "file": "src/idempotency/pg-store.ts",
+    "from": ".where('idempotency_keys.expires_at', '<=', now),",
+    "to": ".where('idempotency_keys.expires_at', '>', new Date(0)),",
+    "test": "test/idempotency-reclaim-pg.test.ts",
+    "pattern": "lapsed claim"
+  },
+  {
+    "label": "B2 health says ok with the database down",
+    "dir": "apps/api",
+    "file": "src/routes/health.ts",
+    "from": "status: database === 'down' ? 'degraded' : 'ok',",
+    "to": "status: 'ok',",
+    "test": "test/health-pg.test.ts",
+    "pattern": "answers 503 degraded"
+  },
+  {
+    "label": "B3 a production hub starts with migrations pending",
+    "dir": "apps/api",
+    "file": "src/lifecycle.ts",
+    "from": "      action: 'refuse',\n      message: `Refusing to start",
+    "to": "      action: 'warn',\n      message: `Refusing to start",
+    "test": "test/lifecycle.test.ts",
+    "pattern": "refuses in production"
+  },
+  {
+    "label": "B4 a hub call waits forever",
+    "dir": "apps/pos",
+    "file": "src/api/request.ts",
+    "from": "const limit = deadline(init.timeoutMs ?? REQUEST_TIMEOUT_MS);",
+    "to": "const limit = deadline(Infinity);",
+    "test": "test/hub-timeouts.test.tsx",
+    "pattern": "after 8 s"
+  },
+  {
+    "label": "B5 a slow statement is never cancelled",
+    "dir": "packages/database",
+    "file": "src/db.ts",
+    "from": "statement_timeout: options.statementTimeoutMillis ?? DB_DEFAULTS.statementTimeoutMillis,",
+    "to": "statement_timeout: 0,",
+    "test": "test/db-pool.test.ts",
+    "pattern": "cancels a statement"
+  },
+  {
+    "label": "B6 the order store takes the old shop-wide lock again",
+    "dir": "packages/database",
+    "file": "src/orders/store.ts",
+    "from": "      .forNoKeyUpdate()",
+    "to": "      .forUpdate()",
+    "test": "test/shop-lock.test.ts",
+    "pattern": "no store locks the locations row"
+  },
+  {
+    "label": "B7 a terminal reloads by itself while changes wait to be sent",
+    "dir": "apps/pos",
+    "file": "src/shell/useNewBuild.ts",
+    "from": "  return s.queued === 0 && !s.memoryOnly ? 'reload' : 'none';",
+    "to": "  return 'reload';",
+    "test": "test/new-build.test.tsx",
+    "pattern": "nobody signed in"
+  },
+  {
+    "label": "B8 Update now works in the middle of an order",
+    "dir": "apps/pos",
+    "file": "src/shell/useNewBuild.ts",
+    "from": "  return s.ready && !s.orderOpen && s.queued === 0 && !s.memoryOnly;",
+    "to": "  return s.ready && s.queued === 0 && !s.memoryOnly;",
+    "test": "test/new-build.test.tsx",
+    "pattern": "someone signed in"
+  }
+]

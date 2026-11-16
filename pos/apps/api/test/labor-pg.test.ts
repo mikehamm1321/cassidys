@@ -250,7 +250,7 @@ describe.skipIf(!base)('pay rates and labor % (M9-T09)', () => {
     const punch = await app.inject({
       method: 'POST',
       url: '/v1/time-clock/punch',
-      headers: { 'x-device-token': staff.deviceToken },
+      headers: { 'x-device-token': staff.deviceToken, 'idempotency-key': systemIdGen.next() },
       payload: { pin: PINS.cashier, action: 'CLOCK_IN' },
     });
     expect(punch.statusCode).toBe(200);

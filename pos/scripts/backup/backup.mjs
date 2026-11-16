@@ -1,21 +1,24 @@
 #!/usr/bin/env node
 // pg_dump the hub database to backups/<db>_<timestamp>.dump (custom format, compressed),
-// write a SHA-256 sidecar, and prune old backups.
-//   node --env-file-if-exists=.env scripts/backup/backup.mjs [--url <postgres url>] [--out backups] [--keep 288]
-// Runs pg_dump natively when available, else inside the dev Docker container (M1-T14).
-// Production scheduling (every 5 minutes + nightly off-site copy) is M10-T04.
-import { createHash } from 'node:crypto';
-import {
-  readdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+// write a SHA-256 sidecar, and prune old backups in tiers (retention.mjs).
+//   node --env-file-if-exists=.env scripts/backup/backup.mjs [--url <postgres url>] [--out backups]
+//     [--label pre-upgrade] [--keep-all-hours 48]
+// `--label pre-upgrade` names the dump pre-upgrade-<db>_<timestamp>.dump (upgrade.ps1): kept
+// 30 days whatever the tiers say. Finds pg_dump with pg-tools.mjs (PG_BIN, PATH, the Windows
+// PostgreSQL folders; the dev Docker container off production only).
 import { join, resolve } from 'node:path';
-import { arg, assertLocal, detectRunner, parseDbUrl, run, timestampForFile } from './lib.mjs';
-import { parseKeep } from './policy.mjs';
+import {
+  arg,
+  assertLocal,
+  detectRunner,
+  folderFs,
+  parseDbUrl,
+  timestampForFile,
+  writeDump,
+} from './lib.mjs';
+import { parseKeepAllHours, pruneBackups, RETENTION } from './retention.mjs';
+
+const LABELS = ['pre-upgrade'];
 
 const url = arg('url', process.env.DATABASE_URL);
 if (!url || url === true) {
@@ -23,54 +26,43 @@ if (!url || url === true) {
   process.exit(78);
 }
 const outDir = resolve(String(arg('out', 'backups')));
-const keepArg = arg('keep', undefined);
-const keep = parseKeep(typeof keepArg === 'string' ? keepArg : undefined, 288);
+const label = arg('label', undefined);
+if (label !== undefined && !LABELS.includes(String(label))) {
+  console.error(`backup: --label must be one of ${LABELS.join(', ')}`);
+  process.exit(2);
+}
+if (arg('keep', undefined) !== undefined)
+  // An old schedule may still pass --keep: never stop backing up over it.
+  console.error(
+    'backup: --keep is no longer used (backups are kept in tiers: docs/runbooks/backup-restore.md)',
+  );
+const keepAllArg = arg('keep-all-hours', undefined);
+const policy = {
+  ...RETENTION,
+  keepAllHours: parseKeepAllHours(typeof keepAllArg === 'string' ? keepAllArg : undefined),
+};
 const conn = parseDbUrl(url);
 assertLocal(conn, 'backup'); // the shop hub is backed up by its own scheduled job (M10-T04), not from a dev box
 const runner = detectRunner();
 
-// Written as .partial, given its sidecar, then renamed: readers only ever see finished dumps.
-const file = join(outDir, `${conn.database}_${timestampForFile()}.dump`);
-const partial = `${file}.partial`;
 const started = Date.now();
-try {
-  await run(runner, 'pg_dump', ['-d', conn.database, '-Fc', '--no-owner', '--no-acl'], conn, {
-    stdoutFile: partial,
-  });
-} catch (error) {
-  try {
-    unlinkSync(partial);
-  } catch {
-    /* nothing written */
-  }
-  throw error;
-}
-const bytes = statSync(partial).size;
-if (bytes === 0) {
-  unlinkSync(partial);
-  throw new Error('pg_dump produced an empty file');
-}
-const sha = createHash('sha256').update(readFileSync(partial)).digest('hex');
-writeFileSync(`${file}.sha256`, `${sha}  ${file.split(/[\\/]/).pop()}\n`);
-renameSync(partial, file);
+const prefix = label === undefined ? '' : `${String(label)}-`;
+const { file, bytes, sha } = await writeDump(
+  runner,
+  conn,
+  join(outDir, `${prefix}${conn.database}_${timestampForFile()}.dump`),
+);
 
-// Retention: keep the newest N dumps for this database.
-const dumps = readdirSync(outDir)
-  .filter((f) => f.startsWith(`${conn.database}_`) && f.endsWith('.dump'))
-  .sort()
-  .reverse();
-let pruned = 0;
-for (const old of dumps.slice(keep)) {
-  unlinkSync(join(outDir, old));
-  try {
-    unlinkSync(join(outDir, `${old}.sha256`));
-  } catch {
-    /* no sidecar */
-  }
-  pruned++;
-}
+const pruned = pruneBackups({
+  fs: folderFs(outDir),
+  database: conn.database,
+  nowMs: Date.now(),
+  policy,
+});
 
 console.log(`backup: ${conn.database} -> ${file}`);
 console.log(
-  `  ${(bytes / 1024).toFixed(1)} KiB, sha256 ${sha.slice(0, 12)}…, ${Date.now() - started} ms via ${runner.kind}; kept ${Math.min(dumps.length, keep)}, pruned ${pruned}`,
+  `  ${(bytes / 1024).toFixed(1)} KiB, sha256 ${sha.slice(0, 12)}…, ${Date.now() - started} ms via ${runner.kind}; kept ${String(pruned.keep.length)}, pruned ${String(pruned.delete.length - pruned.failed.length)}`,
 );
+if (pruned.held) console.log(`  retention: ${pruned.held}`);
+for (const f of pruned.failed) console.error(`backup: could not delete ${f}`);

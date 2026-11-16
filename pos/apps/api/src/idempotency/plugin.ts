@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Clock } from '@cassidys/domain';
 import { ApiError } from '../errors';
+import { classifyError } from '../error-mapping';
 import { requestFingerprint } from './hash';
 import type { IdempotencyStore } from './store';
 
@@ -26,6 +27,12 @@ export interface IdempotencyRouteConfig {
    * corrected request is processed instead of refused as a reused key.
    */
   retryableCodes?: readonly string[];
+  /**
+   * The part of the body the key is bound to; default the whole body. A body holding a PIN
+   * leaves it out: a plain hash of a four-digit PIN is undone in a moment, so it must never
+   * be stored. Such a route should scope its keys to the device that sent them.
+   */
+  fingerprintBody?: (body: unknown) => unknown;
 }
 
 export interface IdempotencyPluginOptions {
@@ -40,6 +47,8 @@ interface Claim {
   requestHash: string;
   /** How long the finished answer is kept. */
   ttlSeconds: number;
+  /** This claim's expiry, which identifies it on the row (see IdempotencyStore). */
+  token: Date;
 }
 
 const claimKey = Symbol('idempotencyClaim');
@@ -104,15 +113,17 @@ export function installIdempotency(app: FastifyInstance, opts: IdempotencyPlugin
       typeof cfg.scope === 'function'
         ? cfg.scope(request)
         : (cfg.scope ?? `${request.method} ${request.routeOptions.url ?? request.url}`);
-    const requestHash = requestFingerprint(request.method, request.url, request.body);
+    const requestHash = requestFingerprint(
+      request.method,
+      request.url,
+      cfg.fingerprintBody === undefined ? request.body : cfg.fingerprintBody(request.body),
+    );
     const now = clock.now();
     const expiresAt = new Date(now.getTime() + IN_FLIGHT_SECONDS * 1000);
 
-    let result = await store.claim({ scope, key, requestHash, expiresAt });
-    if (result.kind === 'existing' && result.record.expiresAt.getTime() <= now.getTime()) {
-      await store.release(scope, key);
-      result = await store.claim({ scope, key, requestHash, expiresAt });
-    }
+    // One atomic step claims a new key or takes over a lapsed one (a claim left by a hub that
+    // died mid-request): two retries arriving together can never both run the handler.
+    const result = await store.claim({ scope, key, requestHash, expiresAt, now });
 
     if (result.kind === 'claimed') {
       (request as WithClaim)[claimKey] = {
@@ -120,6 +131,7 @@ export function installIdempotency(app: FastifyInstance, opts: IdempotencyPlugin
         key,
         requestHash,
         ttlSeconds: cfg.ttlSeconds ?? DEFAULT_TTL_SECONDS,
+        token: expiresAt,
       };
       return;
     }
@@ -151,27 +163,30 @@ export function installIdempotency(app: FastifyInstance, opts: IdempotencyPlugin
     if (claim === undefined) return payload;
     const body = parseJson(payload);
     if (reply.statusCode >= 500 || retryable(request, reply.statusCode, body)) {
-      await store.release(claim.scope, claim.key);
+      await store.release(claim.scope, claim.key, claim.token);
       return payload;
     }
-    // A finished answer is kept for the full TTL from now.
+    // A finished answer is kept for the full TTL from now. Only this request's own claim is
+    // completed: if it ran so long that another took the key over, that one's answer counts.
     await store.complete(
       claim.scope,
       claim.key,
       reply.statusCode,
       body,
       new Date(clock.now().getTime() + claim.ttlSeconds * 1000),
+      claim.token,
     );
     return payload;
   });
 
   // A thrown error that never reached onSend (e.g. serializer failure) must not leave a stuck claim.
+  // The status is the one the error handler will answer (a ZodError is a 422 kept for the key).
   app.addHook('onError', async (request: FastifyRequest, _reply: FastifyReply, error: unknown) => {
     const claim = (request as WithClaim)[claimKey];
     if (claim === undefined) return;
-    const status = error instanceof ApiError ? error.statusCode : 500;
+    const status = classifyError(error)?.statusCode ?? 500;
     if (status >= 500) {
-      await store.release(claim.scope, claim.key);
+      await store.release(claim.scope, claim.key, claim.token);
       (request as WithClaim)[claimKey] = undefined;
     }
   });

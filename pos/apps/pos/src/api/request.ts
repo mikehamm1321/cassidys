@@ -33,6 +33,66 @@ export function idempotencyKey(): string {
   return crypto.randomUUID();
 }
 
+/** How long a command or a read waits for the hub before it counts as "no answer". */
+export const REQUEST_TIMEOUT_MS = 8_000;
+/** How long the health probe behind the Hub light waits. */
+export const HEALTH_TIMEOUT_MS = 5_000;
+
+export interface Deadline {
+  /** Aborts when the time is up, or on `abort()`. */
+  signal: AbortSignal;
+  /** True when it was the time limit that aborted. */
+  timedOut: () => boolean;
+  /** Stops the clock; call once the answer is in. */
+  done: () => void;
+  /** Gives up now (a screen that went away). */
+  abort: () => void;
+}
+
+/**
+ * A time limit for one hub call: the one helper behind every hub call's limit (request,
+ * the printer light). Plain timers, not `AbortSignal.timeout`, so tests drive it with
+ * fake timers.
+ */
+export function deadline(ms: number): Deadline {
+  const controller = new AbortController();
+  let expired = false;
+  const timer = Number.isFinite(ms)
+    ? setTimeout(() => {
+        expired = true;
+        controller.abort(new DOMException('The hub did not answer in time', 'TimeoutError'));
+      }, ms)
+    : undefined;
+  const done = () => {
+    if (timer !== undefined) clearTimeout(timer);
+  };
+  return {
+    signal: controller.signal,
+    timedOut: () => expired,
+    done,
+    abort: () => {
+      done();
+      controller.abort();
+    },
+  };
+}
+
+/** Rejects when `signal` aborts; never settles otherwise (for `Promise.race`). */
+function whenAborted(signal: AbortSignal): Promise<never> {
+  const settled = new Promise<never>((_resolve, reject) => {
+    signal.addEventListener(
+      'abort',
+      () => {
+        reject(signal.reason as Error);
+      },
+      { once: true },
+    );
+  });
+  // Raced, and once the answer is in nobody waits on it: no unhandled rejection.
+  settled.catch(() => undefined);
+  return settled;
+}
+
 export interface RequestInit {
   signal?: AbortSignal;
   /** Serialised as JSON. */
@@ -40,6 +100,23 @@ export interface RequestInit {
   /** Adds an `Idempotency-Key` header with a fresh UUID. */
   idempotent?: boolean;
   headers?: Record<string, string>;
+  /**
+   * How long to wait for the whole answer (default `REQUEST_TIMEOUT_MS`). Running out is
+   * reported exactly like a dead network (status 0, `NETWORK`): for a command that may have
+   * reached the hub that means "answer unknown", so callers resend with the same key.
+   */
+  timeoutMs?: number;
+}
+
+/** No answer: the network failed, or the hub took the call and never replied in time. */
+function noAnswer(cause: unknown, timedOut: boolean): ApiError {
+  return new ApiError(
+    0,
+    'NETWORK',
+    'Cannot reach the hub. Check the network and try again.',
+    { cause: String(cause), ...(timedOut ? { timedOut: true } : {}) },
+    true,
+  );
 }
 
 const ACCEPT_JSON = { accept: 'application/json' };
@@ -84,24 +161,31 @@ export async function request<T>(method: string, url: string, init: RequestInit 
     ...init.headers,
   };
   if (init.idempotent === true) headers['idempotency-key'] = idempotencyKey();
+  const limit = deadline(init.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  // A caller's own signal (a screen that may unmount) goes to fetch as it is; without one,
+  // running out of time also aborts the fetch. Either way the call stops waiting.
+  const expired = whenAborted(limit.signal);
   let response: Response;
+  let body: unknown;
   try {
-    response = await fetch(url, {
-      method,
-      ...(init.signal ? { signal: init.signal } : {}),
-      headers,
-      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-    });
-  } catch (cause) {
-    throw new ApiError(
-      0,
-      'NETWORK',
-      'Cannot reach the hub. Check the network and try again.',
-      { cause: String(cause) },
-      true,
-    );
+    // The limit covers the body too: a hub that sends headers and then stalls is no answer.
+    try {
+      response = await Promise.race([
+        fetch(url, {
+          method,
+          signal: init.signal ?? limit.signal,
+          headers,
+          ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+        }),
+        expired,
+      ]);
+      body = await Promise.race([parseBody(response), expired]);
+    } catch (cause) {
+      throw noAnswer(cause, limit.timedOut());
+    }
+  } finally {
+    limit.done();
   }
-  const body = await parseBody(response);
   if (!response.ok) {
     const error = toApiError(response, body);
     // PIN_INVALID is someone else's PIN typed wrong (a manager approving, the time clock):

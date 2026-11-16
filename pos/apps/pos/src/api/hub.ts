@@ -1,5 +1,5 @@
 import type { StatusState } from '@cassidys/ui';
-import { ApiError, request } from './request';
+import { ApiError, HEALTH_TIMEOUT_MS, request } from './request';
 
 /**
  * Hub-wide reads that are not about one order: the health probe behind the
@@ -7,7 +7,11 @@ import { ApiError, request } from './request';
  */
 
 export interface HubProbe {
-  /** ok → `ok`; any non-2xx → `degraded`; no answer at all → `down`. */
+  /**
+   * 200 with `status: "ok"` → `ok`; any other answer (a 503 "degraded" while its database
+   * is down, any non-2xx, a body that does not say ok) → `degraded`; no answer at all within
+   * `HEALTH_TIMEOUT_MS` → `down`.
+   */
   hub: StatusState;
   /**
    * The shop's internet as the hub sees it (BLUEPRINT §5.2): up → `ok`, down → `down`;
@@ -18,10 +22,14 @@ export interface HubProbe {
 
 export async function fetchHubStatus(): Promise<HubProbe> {
   try {
-    const res = await request<{ status: string; internet?: string }>('GET', '/v1/health');
+    const res = await request<{ status?: unknown; internet?: string } | undefined>(
+      'GET',
+      '/v1/health',
+      { timeoutMs: HEALTH_TIMEOUT_MS },
+    );
     const internet =
-      res.internet === 'up' ? 'ok' : res.internet === 'down' ? 'down' : ('unknown' as const);
-    return { hub: 'ok', internet };
+      res?.internet === 'up' ? 'ok' : res?.internet === 'down' ? 'down' : ('unknown' as const);
+    return { hub: res?.status === 'ok' ? 'ok' : 'degraded', internet };
   } catch (error) {
     return {
       hub: error instanceof ApiError && error.status === 0 ? 'down' : 'degraded',
@@ -49,7 +57,9 @@ export interface HubLocation {
 /** The shop (id for realtime topics, name for headers) from the hub's health probe. */
 export async function fetchLocation(): Promise<HubLocation | undefined> {
   try {
-    const res = await request<HealthResponse>('GET', '/v1/health');
+    const res = await request<HealthResponse>('GET', '/v1/health', {
+      timeoutMs: HEALTH_TIMEOUT_MS,
+    });
     if (res.location === undefined) return undefined;
     const name = res.location.name.trim();
     return {

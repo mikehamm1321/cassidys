@@ -263,7 +263,7 @@ export class StoreSettingsStore {
         .selectFrom('locations')
         .select('settings')
         .where('id', '=', locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
       check?.(row.settings);
       const before: unknown = row.settings[key] ?? null;

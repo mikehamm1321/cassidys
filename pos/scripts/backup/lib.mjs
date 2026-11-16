@@ -1,9 +1,21 @@
 // Shared helpers for the backup scripts: URL parsing, local-only safety, and
-// running pg_dump / pg_restore / psql either natively (if on PATH) or inside the
+// running pg_dump / pg_restore / psql either natively (found by pg-tools.mjs) or inside the
 // dev Docker container. Dependency-free.
-import { spawn, spawnSync } from 'node:child_process';
-import { createWriteStream, createReadStream, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  createWriteStream,
+  createReadStream,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { findPgToolsHere } from './pg-tools.mjs';
 
 export function parseDbUrl(url) {
   const u = new URL(url);
@@ -28,33 +40,24 @@ export function assertLocal(conn, what) {
   }
 }
 
-export function onPath(bin) {
-  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], {
-    encoding: 'utf8',
-  });
-  return r.status === 0;
-}
-
 /**
- * Decide how to run the Postgres client tools.
- * Native tools on PATH win; otherwise `docker exec` into the dev container.
+ * Decide how to run the Postgres client tools (pg-tools.mjs: PG_BIN, PATH, the Windows
+ * PostgreSQL folders, then the dev Docker container only off production).
  */
 export function detectRunner(container = process.env.PG_CONTAINER ?? 'cassidys-postgres') {
-  if (onPath('pg_dump') && onPath('pg_restore') && onPath('psql')) return { kind: 'native' };
-  const probe = spawnSync('docker', ['inspect', '-f', '{{.State.Running}}', container], {
-    encoding: 'utf8',
-  });
-  if (probe.status === 0 && probe.stdout.trim() === 'true') return { kind: 'docker', container };
-  throw new Error(
-    `Neither native pg_dump/pg_restore/psql on PATH nor a running Docker container "${container}". ` +
-      'Start it with: docker compose -f infra/local/docker-compose.yml up -d',
-  );
+  const runner = findPgToolsHere({ env: { ...process.env, PG_CONTAINER: container } });
+  if (runner.warning) console.error(`warning: ${runner.warning}`);
+  return runner;
 }
 
 /** Build argv for a client tool under the chosen runner. */
 function command(runner, tool, args, conn, stdinMode) {
   if (runner.kind === 'native') {
-    return { cmd: tool, args, env: { ...process.env, PGPASSWORD: conn.password } };
+    return {
+      cmd: runner.tools?.[tool] ?? tool,
+      args,
+      env: { ...process.env, PGPASSWORD: conn.password },
+    };
   }
   const dockerArgs = [
     'exec',
@@ -117,6 +120,51 @@ export function run(runner, tool, args, conn, { stdoutFile, stdinFile } = {}) {
 export async function psql(runner, conn, database, sqlText) {
   const { stdout } = await run(runner, 'psql', ['-d', database, '-tAc', sqlText], conn);
   return stdout.trim();
+}
+
+/**
+ * pg_dump `conn.database` to `file` (custom format) with a SHA-256 sidecar. Written as
+ * `<file>.partial`, given its sidecar, then renamed: readers only ever see finished dumps.
+ * Returns { file, bytes, sha }.
+ */
+export async function writeDump(runner, conn, file) {
+  const partial = `${file}.partial`;
+  try {
+    await run(runner, 'pg_dump', ['-d', conn.database, '-Fc', '--no-owner', '--no-acl'], conn, {
+      stdoutFile: partial,
+    });
+  } catch (error) {
+    try {
+      unlinkSync(partial);
+    } catch {
+      /* nothing written */
+    }
+    throw error;
+  }
+  const bytes = statSync(partial).size;
+  if (bytes === 0) {
+    unlinkSync(partial);
+    throw new Error('pg_dump produced an empty file');
+  }
+  const sha = createHash('sha256').update(readFileSync(partial)).digest('hex');
+  writeFileSync(`${file}.sha256`, `${sha}  ${basename(file)}\n`);
+  renameSync(partial, file);
+  return { file, bytes, sha };
+}
+
+/** The folder adapter retention.mjs uses: names, file dates and delete, inside `dir`. */
+export function folderFs(dir) {
+  return {
+    readdir: () => {
+      try {
+        return readdirSync(dir);
+      } catch {
+        return [];
+      }
+    },
+    mtimeMs: (name) => statSync(join(dir, name)).mtimeMs,
+    unlink: (name) => unlinkSync(join(dir, name)),
+  };
 }
 
 /** Exact row counts for every table in the public schema. */

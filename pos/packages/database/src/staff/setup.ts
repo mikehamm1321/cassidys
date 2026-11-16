@@ -117,7 +117,7 @@ export async function createFirstOwner(
       .selectFrom('locations')
       .select('id')
       .where('id', '=', input.locationId)
-      .forUpdate()
+      .forNoKeyUpdate()
       .executeTakeFirst();
     if (!location) throw new SetupError('NO_LOCATION', 'Create the location first');
     const owner = await trx

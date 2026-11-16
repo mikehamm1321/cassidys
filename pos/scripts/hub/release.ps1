@@ -33,18 +33,57 @@ function Resolve-Release([string]$Repo, [string]$Ref) {
 $HubTasks = @('CassidysPOS Hub', 'CassidysPOS Printing')
 # Paused during an upgrade: they run code from the release folder (locked files during the
 # install) and would alert about the planned stop. The backup is taken just before.
-$PausedTasks = @('CassidysPOS Monitor', 'CassidysPOS Backup', 'CassidysPOS Backup check')
+$PausedTasks = @('CassidysPOS Monitor', 'CassidysPOS Backup', 'CassidysPOS Backup check', 'CassidysPOS Logs')
+# The hub program's command line (the node.exe under run-service.ps1 and run-logged.mjs).
+$HubProgram = '--import tsx src\\server\.ts'
 
 function Get-HubPort([string]$Repo) {
   $port = Get-EnvValue $Repo 'PORT'
   if ($port) { [int]$port } else { 4000 }
 }
 
-# Stop the hub programs for real: the task, then each run-service wrapper with its whole process
-# tree (cmd and node), then any hub program left, then the port must be free. A healthy answer
-# after the restart can then only come from the new release (review finding).
-function Stop-HubServices([string]$Repo, [switch]$NoServices, [switch]$PauseSchedules) {
+# Ask the hub to stop cleanly (it finishes what it is doing and closes the database): hold its
+# run-service wrapper from starting it again, make the stop file run-service gave it
+# (HUB_STOP_FILE = <DataDir>\logs\hub.stop), and wait up to $Seconds for every hub program to
+# exit. Returns 'graceful', 'forced' (still running: the caller force-kills it) or 'not
+# running'. It never kills anything itself. -Match is for tests (a stand-in program).
+function Stop-HubGracefully([string]$DataDir, [int]$Seconds = 30, [string]$Match = $HubProgram) {
+  # @(...) around each call: one matching process comes back as a single object, whose
+  # .Count is empty in Windows PowerShell, and the wait would be skipped (found by the test).
+  $find = { @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -match $Match }) }
+  if (@(& $find).Count -eq 0) { return 'not running' }
+  $logDir = Join-Path $DataDir 'logs'
+  if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir | Out-Null }
+  $stop = Join-Path $logDir 'hub.stop'
+  Set-Content -Path (Join-Path $logDir 'hub.hold') -Value "$((Get-Date).ToString('s')) held by release.ps1"
+  Set-Content -Path $stop -Value "$((Get-Date).ToString('s')) stop requested by release.ps1"
+  $started = Get-Date
+  $until = $started.AddSeconds($Seconds)
+  while (@(& $find).Count -gt 0) {
+    if ((Get-Date) -gt $until) {
+      # Not taken: it must not stop the next hub the moment it starts.
+      Remove-Item -LiteralPath $stop -Force -ErrorAction SilentlyContinue
+      return 'forced'
+    }
+    Start-Sleep -Milliseconds 500
+  }
+  Remove-Item -LiteralPath $stop -Force -ErrorAction SilentlyContinue
+  return 'graceful'
+}
+
+# Stop the hub programs for real: first a clean stop (above, up to 30 s), then the task, then
+# each run-service wrapper with its whole process tree, then any hub program left, then the
+# port must be free. A healthy answer after the restart can then only come from the new
+# release (review finding). Which of clean or forced happened goes in releases.log.
+function Stop-HubServices([string]$Repo, [string]$DataDir = 'C:\CassidysHub', [switch]$NoServices, [switch]$PauseSchedules) {
   if ($NoServices) { Say 'skip  stopping services (-NoServices)'; return }
+  $how = Stop-HubGracefully $DataDir
+  switch ($how) {
+    'graceful' { Say 'stop  the hub stopped cleanly' }
+    'forced' { Say 'stop  the hub did not stop within 30 s: stopping it by force' }
+    default { Say 'stop  the hub was not running' }
+  }
+  Write-ReleaseLog $DataDir "hub stop: $how"
   foreach ($t in $HubTasks) { Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue; Say "stop  $t" }
   if ($PauseSchedules) {
     foreach ($t in $PausedTasks) { Disable-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue | Out-Null }
@@ -64,8 +103,10 @@ function Stop-HubServices([string]$Repo, [switch]$NoServices, [switch]$PauseSche
   }
 }
 
-function Start-HubServices([switch]$NoServices, [switch]$ResumeSchedules) {
+function Start-HubServices([string]$DataDir = 'C:\CassidysHub', [switch]$NoServices, [switch]$ResumeSchedules) {
   if ($NoServices) { Say 'skip  starting services (-NoServices)'; return }
+  # Lift the hold from Stop-HubGracefully (run-service clears it at its start too).
+  Remove-Item -Path (Join-Path $DataDir 'logs\*.hold') -Force -ErrorAction SilentlyContinue
   foreach ($t in $HubTasks) { Start-ScheduledTask -TaskName $t; Say "start $t" }
   if ($ResumeSchedules) {
     foreach ($t in $PausedTasks) { Enable-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue | Out-Null }
@@ -101,14 +142,19 @@ function Wait-HubHealthy([string]$Repo, [int]$Seconds = 90, [switch]$NoServices)
   $scheme = if (Get-EnvValue $Repo 'HTTPS_PFX_FILE') { 'https' } else { 'http' }
   $url = "${scheme}://localhost:$port/v1/health"
   $until = (Get-Date).AddSeconds($Seconds)
+  $last = ''
   while ((Get-Date) -lt $until) {
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
+    # Only "ok" counts: a hub whose database is down answers 503 with "degraded".
     try { $body = curl.exe --silent --insecure --max-time 5 $url } finally { $ErrorActionPreference = $previous }
     if ($LASTEXITCODE -eq 0 -and $body -match '"status"\s*:\s*"ok"') { Say "ok    $url answers"; return $true }
+    if ($body) { $last = [string]($body -join ' ') }
     Start-Sleep -Seconds 3
   }
-  Say "fail  $url did not answer in $Seconds s"
+  Say "fail  $url did not answer ok in $Seconds s"
+  if ($last) { Say "      its last answer: $($last.Substring(0, [Math]::Min(500, $last.Length)))" }
+  else { Say '      it gave no answer at all (not started, or not listening on that port)' }
   return $false
 }
 

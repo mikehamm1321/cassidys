@@ -3,6 +3,7 @@ import type { CartLine, MenuDocument, MenuItem, OrderSnapshot } from '@cassidys/
 import { Button, StatusHeader, useToast, type StatusLightProps } from '@cassidys/ui';
 import logoUrl from '../assets/cassidys-logo.svg';
 import {
+  ApiError,
   describeError,
   deviceToken,
   fetchLocation,
@@ -33,10 +34,11 @@ import { DispatchBoard } from '../dispatch/DispatchBoard';
 import { CallerInbox, type CallerReviewRequest } from '../customers/CallerInbox';
 import { createDrainer, memoryOutbox, openOutbox } from '../outbox';
 import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
-import { createOrderClient, deliver, localFromSnapshot } from '../sync';
+import { createOrderClient, deliver, isHubAway, localFromSnapshot } from '../sync';
 import { reconcileOrder } from '../sync/localOrder';
-import { openMenuFeed } from '../api/realtime';
-import { QueueBanner } from './QueueBanner';
+import { openMenuFeed, type OrdersFeedOptions } from '../api/realtime';
+import { QueueBanner, type LostOrder } from './QueueBanner';
+import { canUpdateNow, updateAction, useNewBuild, type UpdateSituation } from './useNewBuild';
 import { screenTitle, type ReturnScreen, type Screen } from './screens';
 import { useHubStatus } from './useHubStatus';
 import { useIdleTimeout } from './useIdleTimeout';
@@ -65,15 +67,33 @@ export type MenuFeedOpener = (options: { locationId: string; onChanged: () => vo
   close: () => void;
 };
 
+/** Opens the live order feed (M3-T12); tests hand in a fake. */
+export type OrdersFeedOpener = (
+  options: Pick<OrdersFeedOptions, 'locationId' | 'onEvent' | 'onResync'>,
+) => { close: () => void };
+
+/** How long opening the terminal's storage may take before the screen says it failed. */
+export const STORE_OPEN_LIMIT_MS = 10_000;
+
 export interface ShellProps {
   /** The terminal outbox; IndexedDB is opened when none is given (tests pass a memory store). */
   outbox?: OutboxStore | undefined;
+  /** Opens the terminal's own storage (IndexedDB when none is given; tests make it fail). */
+  openStore?: (() => Promise<OutboxStore>) | undefined;
   /**
    * The live menu feed. The hub's socket when none is given; unit tests, which script fetch
    * only, open none unless they pass one.
    */
   menuFeed?: MenuFeedOpener | undefined;
+  /** The live order feed, the same way. */
+  ordersFeed?: OrdersFeedOpener | undefined;
+  /** Loads the new build (tests watch it). */
+  reloadPage?: (() => void) | undefined;
 }
+
+const reloadThisPage = () => {
+  window.location.reload();
+};
 
 /**
  * The POS shell (M3-T06): status header on every screen plus the
@@ -82,7 +102,13 @@ export interface ShellProps {
  * hub call that could not be delivered waits in the queue, and the queue is
  * replayed in order each time the hub answers a health probe.
  */
-export function Shell({ outbox, menuFeed }: ShellProps) {
+export function Shell({
+  outbox,
+  openStore,
+  menuFeed,
+  ordersFeed,
+  reloadPage = reloadThisPage,
+}: ShellProps) {
   const toast = useToast();
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [session, setSession] = useState<StaffSession | null>(null);
@@ -111,34 +137,70 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
   screenRef.current = screen;
   // Bumped on every realtime order event; the open orders board refetches on it (M3-T14).
   const [boardVersion, setBoardVersion] = useState(0);
+  // Bumped only for events that may move the waiting AI and web counts (the hooks coalesce).
+  const [draftsVersion, setDraftsVersion] = useState(0);
+  // Bumped when the live feed says the order on screen moved on and it could not be fetched.
+  const [hubMoved, setHubMoved] = useState(0);
   // Asked on every signed-in screen: the header marker (w12) shows them everywhere.
-  const aiWatch = useDraftOrdersWatch('AI_PHONE', session !== null, boardVersion);
+  const aiWatch = useDraftOrdersWatch('AI_PHONE', session !== null, draftsVersion);
   const aiWaiting = aiWatch.count;
 
   // M8-T02b: orders from the shop's website wait for a person, like AI phone orders.
   const webWatch = useDraftOrdersWatch(
     'WEB',
     session !== null && location?.onlineOrdering === true,
-    boardVersion,
+    draftsVersion,
   );
   const webWaiting = webWatch.count;
 
   // The terminal outbox: IndexedDB on a terminal; unit tests hand in a memory store.
   const [store, setStore] = useState<OutboxStore | undefined>(
-    () => outbox ?? (import.meta.env.MODE === 'test' ? memoryOutbox() : undefined),
+    () =>
+      outbox ??
+      (openStore === undefined && import.meta.env.MODE === 'test' ? memoryOutbox() : undefined),
   );
   const storeRef = useRef(store);
   storeRef.current = store;
+  /** The storage did not open (full disk, a broken profile) or took too long. */
+  const [storeFailed, setStoreFailed] = useState(false);
+  /** Carrying on with the in-memory store: nothing here survives a reload. */
+  const [memoryOnly, setMemoryOnly] = useState(false);
+  const [storeAttempt, setStoreAttempt] = useState(0);
+  const openStoreRef = useRef(openStore);
+  openStoreRef.current = openStore;
   useEffect(() => {
     if (store !== undefined) return;
     let cancelled = false;
-    void openOutbox().then((opened) => {
-      if (!cancelled) setStore(opened);
-    });
+    const slow = setTimeout(() => {
+      if (!cancelled) setStoreFailed(true);
+    }, STORE_OPEN_LIMIT_MS);
+    (openStoreRef.current ?? openOutbox)().then(
+      (opened) => {
+        clearTimeout(slow);
+        // Late but open: take it, unless the cashier already chose to carry on without it.
+        if (cancelled) return;
+        setStoreFailed(false);
+        setStore(opened);
+      },
+      () => {
+        clearTimeout(slow);
+        if (!cancelled) setStoreFailed(true);
+      },
+    );
     return () => {
       cancelled = true;
+      clearTimeout(slow);
     };
-  }, [store]);
+  }, [store, storeAttempt]);
+  const retryStore = useCallback(() => {
+    setStoreFailed(false);
+    setStoreAttempt((n) => n + 1);
+  }, []);
+  const carryOnInMemory = useCallback(() => {
+    setMemoryOnly(true);
+    setStoreFailed(false);
+    setStore(memoryOutbox());
+  }, []);
   const client = useMemo(
     () => (store === undefined ? undefined : createOrderClient(store)),
     [store],
@@ -147,9 +209,15 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
     () => (store === undefined ? undefined : createDrainer(store, deliver)),
     [store],
   );
-  const [queue, setQueue] = useState<{ count: number; stuck: OutboxEntry[] }>({
+  const [queue, setQueue] = useState<{
+    count: number;
+    stuck: OutboxEntry[];
+    /** Per order: when its first waiting change was made, and how many wait. */
+    orders: Readonly<Record<string, { firstAt: string; changes: number }>>;
+  }>({
     count: 0,
     stuck: [],
+    orders: {},
   });
   const refreshQueue = useCallback(async () => {
     const current = storeRef.current;
@@ -157,13 +225,19 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
     const entries = await current.list();
     const stuck: OutboxEntry[] = [];
     const seen = new Set<string>();
+    const orders: Record<string, { firstAt: string; changes: number }> = {};
     for (const entry of entries) {
+      const known = orders[entry.orderId];
+      orders[entry.orderId] = {
+        firstAt: known?.firstAt ?? entry.createdAt,
+        changes: (known?.changes ?? 0) + 1,
+      };
       if (entry.lastError !== undefined && !seen.has(entry.orderId)) {
         seen.add(entry.orderId);
         stuck.push(entry);
       }
     }
-    setQueue({ count: entries.length, stuck });
+    setQueue({ count: entries.length, stuck, orders });
   }, []);
   useEffect(() => {
     void refreshQueue();
@@ -421,38 +495,68 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
   }, [drain, store, sessionId, hub, probes, queue.count, refreshQueue, showOrder, toast]);
 
   // Live order feed (M3-T12): when another terminal moves the order on this
-  // screen, refetch it. Skipped in unit tests, which script fetch only.
+  // screen, refetch it. Skipped in unit tests, which script fetch only, unless they pass one.
   const locationId = location?.id;
+  const openOrders = ordersFeed ?? (import.meta.env.MODE === 'test' ? undefined : openOrdersFeed);
   useEffect(() => {
-    if (sessionId === undefined || locationId === undefined || import.meta.env.MODE === 'test')
-      return;
-    const feed = openOrdersFeed({
+    if (sessionId === undefined || locationId === undefined || openOrders === undefined) return;
+    /**
+     * The order on screen from the hub, when it is newer than the one shown. Changes still
+     * waiting on this terminal are ahead of the hub: the order is left alone, and its next
+     * change meets the "changed on another terminal" handling as before.
+     */
+    const refetchOpenOrder = () => {
+      const current = screenRef.current;
+      if (current.kind !== 'order' || current.order.queued > 0) return;
+      if (current.order.snapshot === undefined) return; // the hub has not heard of it yet
+      const { id } = current.order;
+      void getOrder(id).then(
+        (fresh) => {
+          const latest = screenRef.current;
+          if (
+            latest.kind === 'order' &&
+            latest.order.id === fresh.id &&
+            latest.order.queued === 0 &&
+            fresh.revision > (latest.order.snapshot?.revision ?? 0)
+          ) {
+            showOrder(localFromSnapshot(fresh, latest.order));
+          }
+        },
+        () => {
+          // The ticket may now be behind the hub: say so on it (job 6).
+          const latest = screenRef.current;
+          if (latest.kind === 'order' && latest.order.id === id) setHubMoved((n) => n + 1);
+        },
+      );
+    };
+    const feed = openOrders({
       locationId,
       onEvent: (_event, payload) => {
         setBoardVersion((v) => v + 1);
+        // Only AI phone and web orders wait for a person; an event that names another channel
+        // cannot move those counts. Today's hub names none, so every event counts.
+        if (
+          payload.channel === undefined ||
+          payload.channel === 'AI_PHONE' ||
+          payload.channel === 'WEB'
+        )
+          setDraftsVersion((v) => v + 1);
         const current = screenRef.current;
         if (current.kind !== 'order' || current.order.id !== payload.orderId) return;
-        if (current.order.queued > 0) return; // this terminal is ahead of the hub
         if (payload.revision <= (current.order.snapshot?.revision ?? 0)) return;
-        void getOrder(payload.orderId).then(
-          (fresh) => {
-            const latest = screenRef.current;
-            if (
-              latest.kind === 'order' &&
-              latest.order.id === fresh.id &&
-              latest.order.queued === 0
-            ) {
-              showOrder(localFromSnapshot(fresh, latest.order));
-            }
-          },
-          () => undefined,
-        );
+        refetchOpenOrder();
+      },
+      // A Wi-Fi blip or a hub restart: events may have been missed. Everything is asked again.
+      onResync: () => {
+        setBoardVersion((v) => v + 1);
+        setDraftsVersion((v) => v + 1);
+        refetchOpenOrder();
       },
     });
     return () => {
       feed.close();
     };
-  }, [sessionId, locationId, showOrder]);
+  }, [sessionId, locationId, showOrder, openOrders]);
 
   // Live menu (M8-T08c): a Publish or a sold-out tap on any terminal or the admin console
   // reaches this one within seconds. Only the menu offered for new picks changes; an open
@@ -485,7 +589,78 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
 
   const signOut = async () => {
     await logout().catch(() => undefined);
+    // A waiting update installs now, from the sign-in screen (below).
     toLogin();
+  };
+
+  // Job 2 (w84): a new build on the hub. Nobody signed in: reload by itself. Someone signed
+  // in: a quiet notice, and the reload waits for the next sign-out. Never while an order is
+  // open or changes wait on this terminal.
+  const newBuild = useNewBuild({ hub });
+  const update: UpdateSituation = {
+    ready: newBuild,
+    signedIn: session !== null && !['login', 'pairing', 'checking'].includes(screen.kind),
+    orderOpen: screen.kind === 'order',
+    queued: queue.count,
+    memoryOnly,
+  };
+  const updateNow = updateAction(update);
+  const reloadRef = useRef(reloadPage);
+  reloadRef.current = reloadPage;
+  useEffect(() => {
+    if (updateNow === 'reload') reloadRef.current();
+  }, [updateNow]);
+
+  // Job 4 (w84): what "Remove from this terminal" would lose, named before it is pressed.
+  const lostOrder = (orderId: string): LostOrder | undefined => {
+    const waiting = queue.orders[orderId];
+    const shown = screen.kind === 'order' && screen.order.id === orderId ? screen.order : undefined;
+    const takenAt = shown?.startedAt ?? waiting?.firstAt;
+    if (takenAt === undefined) return undefined;
+    const items = shown?.cart.lines.map((line) => {
+      const name = menu?.items.find((item) => item.id === line.itemId)?.name ?? 'an item';
+      return line.quantity > 1 ? `${String(line.quantity)} × ${name}` : name;
+    });
+    return { takenAt, changes: waiting?.changes ?? 0, ...(items ? { items } : {}) };
+  };
+  /**
+   * Drops one order's waiting changes, then leaves the order on screen (when it is that one)
+   * consistent with the hub, so the next change is not refused: the hub's copy when it has
+   * one, else a fresh order of the same kind.
+   */
+  const removeQueuedOrder = async (orderId: string) => {
+    const current = storeRef.current;
+    if (current === undefined) return;
+    await current.removeOrder(orderId);
+    await refreshQueue();
+    const shown = screenRef.current;
+    if (shown.kind !== 'order' || shown.order.id !== orderId) return;
+    const order = shown.order;
+    const stillShown = () =>
+      screenRef.current.kind === 'order' && screenRef.current.order.id === orderId;
+    if (order.snapshot !== undefined) {
+      try {
+        const fresh = await getOrder(orderId);
+        if (stillShown()) showOrder(localFromSnapshot(fresh, order));
+        return;
+      } catch (error) {
+        if (isHubAway(error)) {
+          // No answer: the hub's last word, nothing queued. A change made on it that turns
+          // out to be behind meets the "changed on another terminal" reload.
+          if (stillShown()) showOrder(localFromSnapshot(order.snapshot, order));
+          return;
+        }
+        // The hub does not have it (or will not show it): a fresh order below.
+        if (error instanceof ApiError && error.status === 401) return;
+      }
+    }
+    if (!stillShown() || client === undefined) return;
+    try {
+      const fresh = await client.start(order.fulfillment);
+      if (stillShown()) showOrder(fresh);
+    } catch {
+      if (stillShown()) leaveOrder();
+    }
   };
 
   // F9 toggles the open orders board from the order-type screen (BLUEPRINT §13.4: every core action has a key).
@@ -566,6 +741,29 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
       Starting…
     </p>
   );
+  // Job 5 (w84): the terminal's own storage did not open; say so instead of "Starting…".
+  const startingOrStoreProblem =
+    storeFailed && store === undefined ? (
+      <div className="pos-storage-problem" role="alert">
+        <p className="pos-banner pos-banner-error">
+          This terminal could not open the storage it keeps orders in.
+        </p>
+        <p>
+          You can carry on without it while the hub answers, but if the hub goes away, orders taken
+          here cannot be kept.
+        </p>
+        <div className="pos-storage-problem-actions">
+          <Button variant="primary" onClick={retryStore}>
+            Try again
+          </Button>
+          <Button variant="secondary" onClick={carryOnInMemory}>
+            Carry on without saving on this terminal
+          </Button>
+        </div>
+      </div>
+    ) : (
+      starting
+    );
 
   const builderElement =
     builder !== null &&
@@ -642,7 +840,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
     case 'home':
       body =
         client === undefined ? (
-          starting
+          startingOrStoreProblem
         ) : (
           <>
             {aiWaiting > 0 && (
@@ -840,7 +1038,7 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
       break;
     case 'order': {
       if (client === undefined) {
-        body = starting;
+        body = startingOrStoreProblem;
         break;
       }
       if (menu === undefined) {
@@ -863,6 +1061,8 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
           order={screen.order}
           menu={menu}
           hubAway={hub === 'down'}
+          hubAnswered={hub === 'ok' ? probes : undefined}
+          hubMoved={hubMoved}
           client={client}
           initialCategoryId={startCategoryRef.current}
           sp1
@@ -979,13 +1179,36 @@ export function Shell({ outbox, menuFeed }: ShellProps) {
           {printerHealth.message}
         </div>
       )}
+      {memoryOnly && (
+        <p className="pos-banner pos-banner-warning pos-memory-only" role="status">
+          Not saving on this terminal. If the hub goes away, orders taken here cannot be kept.
+          Restart the terminal when you can.
+        </p>
+      )}
+      {session !== null && update.ready && updateNow === 'notice' && (
+        <div className="pos-banner pos-banner-info pos-update-ready" role="status">
+          <p className="pos-update-ready-text">
+            An update is ready. It installs when you sign out.
+          </p>
+          <Button
+            variant="secondary"
+            disabled={!canUpdateNow(update)}
+            onClick={() => {
+              if (canUpdateNow(update)) reloadPage();
+            }}
+          >
+            Update now
+          </Button>
+        </div>
+      )}
       {session !== null && (
         <QueueBanner
           hub={hub}
           count={queue.count}
           stuck={queue.stuck}
+          describeOrder={lostOrder}
           onRemoveOrder={(orderId) => {
-            void store?.removeOrder(orderId).then(() => refreshQueue());
+            void removeQueuedOrder(orderId);
           }}
         />
       )}

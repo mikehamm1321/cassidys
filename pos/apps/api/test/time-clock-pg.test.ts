@@ -23,7 +23,10 @@ describe.skipIf(!base)('time clock punches (M9-T08b)', () => {
     app.inject({
       method: 'POST',
       url,
-      headers: device ? { 'x-device-token': staff.deviceToken } : {},
+      // A fresh Idempotency-Key per call, as the terminal sends one per tap (wave 24).
+      headers: device
+        ? { 'x-device-token': staff.deviceToken, 'idempotency-key': systemIdGen.next() }
+        : {},
       payload,
     });
   const punch = (action: string, pin = PINS.cashier) =>

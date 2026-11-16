@@ -18,22 +18,88 @@ types.setTypeParser(types.builtins.INT8, (value: string): number => {
 });
 // NUMERIC (OID 1700) is not used for money; keep it as a string so nobody is tempted.
 
+export const DB_DEFAULTS = {
+  connectionTimeoutMillis: 5000,
+  statementTimeoutMillis: 15000,
+  idleInTransactionTimeoutMillis: 30000,
+} as const;
+
 export interface DbOptions {
   connectionString: string;
   /** Pool size; the hub serves a handful of terminals, so small is right. */
   max?: number;
   applicationName?: string;
+  /** Give up opening a connection after this long, so a hung server fails a request. */
+  connectionTimeoutMillis?: number;
+  /**
+   * The server cancels any one statement after this long. 0 leaves it to the server's own
+   * setting (no limit by default): the migration CLI uses that, since building an index on a
+   * large table can take longer than any request should.
+   */
+  statementTimeoutMillis?: number;
+  /** The server ends a session left idle inside an open transaction after this long. 0: none. */
+  idleInTransactionTimeoutMillis?: number;
+  /**
+   * An idle pooled connection failed (the PostgreSQL service restarted, the network dropped).
+   * The pool already threw that connection away and opens a new one on the next query; this
+   * only reports it. Without a listener Node would treat the error as unhandled and stop the hub.
+   */
+  onPoolError?: (error: Error) => void;
 }
 
 export type Db = Kysely<Database>;
+
+/** One line, the error code only: `detail` and the message can quote row data. */
+function reportPoolError(error: Error): void {
+  const code = (error as { code?: unknown }).code;
+  process.stderr.write(
+    `[db] idle connection error ${typeof code === 'string' ? code : 'UNKNOWN'}; the pool will reconnect\n`,
+  );
+}
+
+const pools = new WeakMap<Db, pg.Pool>();
 
 export function createDb(options: DbOptions): Db {
   const pool = new Pool({
     connectionString: options.connectionString,
     max: options.max ?? 10,
     application_name: options.applicationName ?? 'cassidys-hub',
+    connectionTimeoutMillis: options.connectionTimeoutMillis ?? DB_DEFAULTS.connectionTimeoutMillis,
+    // pg sends these as startup parameters, so every pooled connection carries them.
+    // A value of 0 is not sent at all (the server's setting applies).
+    statement_timeout: options.statementTimeoutMillis ?? DB_DEFAULTS.statementTimeoutMillis,
+    idle_in_transaction_session_timeout:
+      options.idleInTransactionTimeoutMillis ?? DB_DEFAULTS.idleInTransactionTimeoutMillis,
   });
-  return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
+  const onError = options.onPoolError ?? reportPoolError;
+  // An idle client's error reaches both listeners below; report it once.
+  const reported = new WeakSet<Error>();
+  const report = (error: Error) => {
+    if (reported.has(error)) return;
+    reported.add(error);
+    try {
+      onError(error);
+    } catch {
+      // A failing reporter must not turn a dropped connection into a crash either.
+    }
+  };
+  // Idle clients: the pool re-emits their errors here and drops them.
+  pool.on('error', report);
+  // Checked-out clients: the pool does not listen, so a connection the server ends between two
+  // statements of a transaction (idle_in_transaction_session_timeout, a restart) would be an
+  // unhandled 'error' and stop the process. The transaction's next statement fails instead, and
+  // the pool discards the broken client when it is released.
+  pool.on('connect', (client) => {
+    client.on('error', report);
+  });
+  const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
+  pools.set(db, pool);
+  return db;
+}
+
+/** The pool behind a database handle (tests check its options and listeners). */
+export function poolOf(db: Db): pg.Pool | undefined {
+  return pools.get(db);
 }
 
 /**

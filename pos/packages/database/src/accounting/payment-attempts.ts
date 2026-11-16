@@ -192,7 +192,7 @@ export class PaymentAttemptStore {
         .selectFrom('locations')
         .select('id')
         .where('id', '=', locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
       const prior = await trx
         .selectFrom('payment_attempts')
@@ -316,7 +316,7 @@ export class PaymentAttemptStore {
       .selectFrom('locations')
       .select('id')
       .where('id', '=', locationId)
-      .forUpdate()
+      .forNoKeyUpdate()
       .executeTakeFirstOrThrow();
     return trx
       .selectFrom('payment_attempts')

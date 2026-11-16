@@ -274,7 +274,7 @@ export class CashStore {
         .selectFrom('locations')
         .select('id')
         .where('id', '=', locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirst();
       if (!location) throw new CashError('NOT_FOUND');
       const shiftId = 'shiftId' in command ? command.shiftId : null;

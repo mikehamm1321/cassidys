@@ -1039,4 +1039,87 @@ describe.skipIf(!base)('automatic delivery assignment (hub store)', () => {
     });
     await nothingWritten();
   });
+
+  /** Hold the shop's row lock in another transaction until `release` is called. */
+  async function holdShopLock(location: string) {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const isLocked = new Promise<void>((resolve) => (locked = resolve));
+    const done = db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('locations')
+        .select('id')
+        .where('id', '=', location)
+        .forNoKeyUpdate()
+        .execute();
+      locked();
+      await released;
+    });
+    await isLocked;
+    return {
+      release: async () => {
+        release();
+        await done;
+      },
+    };
+  }
+  const settlesWithin = async <T>(work: Promise<T>, ms: number) =>
+    Promise.race([
+      work.then(() => true),
+      new Promise<boolean>((resolve) => {
+        setTimeout(() => {
+          resolve(false);
+        }, ms);
+      }),
+    ]);
+
+  it('switched off with nothing to clear, the planner does not wait for the shop lock', async () => {
+    const w = await world({
+      autoDispatch: { enabled: false },
+      routeSuggestions: { shop: grid(0, 0) },
+    });
+    await w.driver();
+    await w.order(1, grid(1, 0));
+    const lock = await holdShopLock(w.location);
+    try {
+      const run = w.store.plan(w.location);
+      expect(await settlesWithin(run, 2000)).toBe(true);
+      expect(await run).toEqual({ status: 'OFF', changed: false });
+    } finally {
+      await lock.release();
+    }
+  });
+
+  it('switched off with a hold left, the planner still takes the shop lock and clears it', async () => {
+    const w = await world();
+    await w.driver();
+    const a = await w.order(1, grid(1, 0));
+    await w.command({ type: 'HOLD', orderId: a.id });
+    await db
+      .updateTable('locations')
+      .set({
+        settings: JSON.stringify({
+          autoDispatch: { enabled: false },
+          routeSuggestions: { shop: grid(0, 0) },
+        }),
+      })
+      .where('id', '=', w.location)
+      .execute();
+    const lock = await holdShopLock(w.location);
+    const run = w.store.plan(w.location);
+    try {
+      expect(await settlesWithin(run, 300)).toBe(false);
+    } finally {
+      await lock.release();
+    }
+    expect(await run).toEqual({ status: 'OFF', changed: true });
+    expect(
+      await db
+        .selectFrom('delivery_plan_holds')
+        .select('order_id')
+        .where('location_id', '=', w.location)
+        .execute(),
+    ).toEqual([]);
+  });
 });

@@ -224,4 +224,58 @@ describe('orders feed (M3-T12 client)', () => {
     expect(onEvent.mock.calls.at(-1)?.[1]).toMatchObject({ orderId: 'draft', totalCents: null });
     feed.close();
   });
+
+  it('says to refetch after a reconnect or a missed-events signal, not on the first connection (w84)', async () => {
+    hub
+      .on('POST', '/v1/auth/ws-ticket', {
+        status: 201,
+        body: { ticket: 't1', expiresAt: 'x', path: '/v1/ws?ticket=t1' },
+      })
+      .install();
+    const sockets: FakeSocket[] = [];
+    const onResync = vi.fn();
+    const onEvent = vi.fn();
+    const feed = openOrdersFeed({
+      locationId: 'loc_hub',
+      origin: 'http://hub.local:4000',
+      onEvent,
+      onResync,
+      createSocket: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+    });
+    await vi.waitFor(() => {
+      expect(sockets).toHaveLength(1);
+    });
+    const first = sockets[0]!;
+    first.open();
+    first.message({ type: 'hello', epoch: 'e1', serverTime: '2026-11-15T19:00:00.000Z' });
+    first.message({ type: 'subscribed', topic: 'orders.loc_hub', epoch: 'e1', seq: 4 });
+    expect(onResync).not.toHaveBeenCalled();
+    // A gap in the sequence: events were missed.
+    first.message({
+      type: 'event',
+      topic: 'orders.loc_hub',
+      epoch: 'e1',
+      seq: 7,
+      eventType: 'order.revised',
+      payload: { orderId: 'o1', revision: 2, fulfillmentStatus: 'DRAFT', channel: 'COUNTER' },
+      ts: '2026-11-15T19:00:01.000Z',
+    });
+    expect(onResync).toHaveBeenCalledTimes(1);
+    expect(onEvent.mock.calls[0]?.[1]).toMatchObject({ orderId: 'o1', channel: 'COUNTER' });
+    // The Wi-Fi drops and the socket comes back.
+    first.close(1006, 'gone');
+    await vi.waitFor(
+      () => {
+        expect(sockets).toHaveLength(2);
+      },
+      { timeout: 3000 },
+    );
+    sockets[1]!.open();
+    expect(onResync).toHaveBeenCalledTimes(2);
+    feed.close();
+  });
 });

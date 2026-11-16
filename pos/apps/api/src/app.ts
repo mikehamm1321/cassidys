@@ -28,6 +28,8 @@ import {
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { AppConfig } from './config';
 import { ApiError, type ApiErrorBody } from './errors';
+import { classifyError } from './error-mapping';
+import { OutboxPump } from './outbox/worker';
 import {
   installIdempotency,
   MemoryIdempotencyStore,
@@ -217,18 +219,27 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
     return holdsLease;
   };
+  // The database package's worker handles each batch; the hub's own loop polls it, logging
+  // through the app logger and backing off while the database is away (wave 24).
   const outboxPump =
     outbox === undefined || deps.outbox?.enabled === false
       ? undefined
-      : new OutboxWorker({
-          queue: outbox,
+      : new OutboxPump({
+          worker: new OutboxWorker({
+            queue: outbox,
+            clock,
+            workerId: pumpId,
+            gate: pumpGate,
+            onError: ({ event, error, outcome }) => {
+              app.log.error(
+                { err: error, eventId: event.id, topic: event.topic, outcome },
+                'outbox',
+              );
+            },
+          }),
           clock,
-          workerId: pumpId,
-          gate: pumpGate,
+          log: app.log,
           pollMs: deps.outbox?.pollMs ?? 250,
-          onError: ({ event, error, outcome }) => {
-            app.log.error({ err: error, eventId: event.id, topic: event.topic, outcome }, 'outbox');
-          },
         });
   if (outboxPump !== undefined) {
     const toRealtime = (event: {
@@ -705,13 +716,33 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return;
     }
 
-    // Anything else is a bug or an outage: log it fully, tell the client nothing specific.
+    // A known kind of failure (invalid data, a database outage, a clash): answer honestly, so
+    // a terminal's queue retries only what can succeed later.
+    const known = classifyError(error);
+    if (known !== undefined) {
+      if (known.statusCode >= 500) request.log.warn({ err: error }, known.code);
+      else request.log.error({ err: error }, `unhandled ${known.code}`);
+      const body: ApiErrorBody = {
+        error: {
+          code: known.code,
+          message: known.message,
+          ...(known.details !== undefined ? { details: known.details } : {}),
+          retryable: known.retryable,
+          requestId: request.id,
+        },
+      };
+      void reply.status(known.statusCode).send(body);
+      return;
+    }
+
+    // Anything else is a bug: retrying the same request fails the same way. Log it fully,
+    // tell the client nothing specific.
     request.log.error({ err: error }, 'unhandled error');
     const body: ApiErrorBody = {
       error: {
         code: 'INTERNAL_ERROR',
-        message: 'Something went wrong on the server. The request may be retried.',
-        retryable: true,
+        message: 'Something went wrong on the server.',
+        retryable: false,
         requestId: request.id,
       },
     };
@@ -799,7 +830,7 @@ declare module 'fastify' {
     realtime: RealtimeHub;
     db: Db | undefined;
     outbox: OutboxQueue | undefined;
-    outboxPump: OutboxWorker | undefined;
+    outboxPump: OutboxPump | undefined;
     menuSource: MenuSource;
     menuStore: MenuStore | undefined;
     orders: OrderService | undefined;

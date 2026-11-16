@@ -36,12 +36,12 @@ if (-not $Apply) {
 $failure = $null
 $ok = $false
 try {
-  Stop-HubServices $Repo -NoServices:$NoServices -PauseSchedules
+  Stop-HubServices $Repo -DataDir $DataDir -NoServices:$NoServices -PauseSchedules
   Switch-Release $Repo $target
 } catch {
   $failure = $_.Exception.Message
 } finally {
-  Start-HubServices -NoServices:$NoServices -ResumeSchedules
+  Start-HubServices -DataDir $DataDir -NoServices:$NoServices -ResumeSchedules
   $ok = Wait-HubHealthy $Repo -NoServices:$NoServices
   $now = Get-CurrentRelease $Repo
   Write-ReleaseLog $DataDir "rollback from $current to $target $(if ($failure) { "FAILED ($failure)" } else { 'done' }); on $now (healthy: $ok)"

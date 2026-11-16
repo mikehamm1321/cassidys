@@ -26,6 +26,12 @@ export type RouteHandler = (call: RecordedCall) => FakeResponse;
 /** The hub is not answering at all. */
 export const DOWN: FakeResponse = { status: 0 };
 
+/**
+ * The hub took the connection and never answers: fetch stays pending until its signal
+ * aborts (then rejects as a browser does). The call may have reached the hub.
+ */
+export const HANG: FakeResponse = { status: -1 };
+
 export function envelope(
   status: number,
   code: string,
@@ -237,6 +243,13 @@ export class FakeHub {
           : handler(call);
         await Promise.resolve();
         if (res.status === 0) throw new TypeError('Failed to fetch');
+        if (res.status === -1)
+          return new Promise<Response>((_resolve, reject) => {
+            const signal = init?.signal;
+            signal?.addEventListener('abort', () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'));
+            });
+          });
         return new Response(res.body === undefined ? null : JSON.stringify(res.body), {
           status: res.status,
           headers: { 'content-type': 'application/json' },

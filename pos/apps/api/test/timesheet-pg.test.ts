@@ -27,7 +27,7 @@ describe.skipIf(!base)('timesheet, fixes and payroll (M9-T08c)', () => {
     app.inject({
       method: 'POST',
       url: '/v1/time-clock/punch',
-      headers: { 'x-device-token': staff.deviceToken },
+      headers: { 'x-device-token': staff.deviceToken, 'idempotency-key': systemIdGen.next() },
       payload: { pin: PINS.cashier, action },
     });
   const as = (

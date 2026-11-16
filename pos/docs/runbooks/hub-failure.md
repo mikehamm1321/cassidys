@@ -39,7 +39,7 @@ orders.
    until the replay; take the customer's name and settle when the ticket shows
    a price (M6 adds the proper flow).
 4. **If the hub cannot come back quickly** (disk failure), restore it from the
-   latest backup on spare hardware (`backup-restore.md`). Terminals keep their
+   latest backup on spare hardware (`disaster-recovery.md`, step by step). Terminals keep their
    queues until the hub answers again; a restored hub a few minutes old still
    accepts the queued calls, because every order carries the id the terminal
    gave it.

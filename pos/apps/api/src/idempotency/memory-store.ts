@@ -17,11 +17,25 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     key: string;
     requestHash: string;
     expiresAt: Date;
+    now?: Date;
   }): Promise<ClaimResult> {
     const id = MemoryIdempotencyStore.id(input.scope, input.key);
     const existing = this.rows.get(id);
-    if (existing !== undefined) return Promise.resolve({ kind: 'existing', record: existing });
-    this.rows.set(id, { ...input, responseStatus: null, responseBody: null });
+    // Check and take over in one synchronous step, like the Postgres store's single statement.
+    const lapsed =
+      existing !== undefined &&
+      input.now !== undefined &&
+      existing.expiresAt.getTime() <= input.now.getTime();
+    if (existing !== undefined && !lapsed)
+      return Promise.resolve({ kind: 'existing', record: existing });
+    this.rows.set(id, {
+      scope: input.scope,
+      key: input.key,
+      requestHash: input.requestHash,
+      expiresAt: input.expiresAt,
+      responseStatus: null,
+      responseBody: null,
+    });
     return Promise.resolve({ kind: 'claimed' });
   }
 
@@ -31,9 +45,10 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     status: number,
     body: unknown,
     expiresAt: Date,
+    claimExpiresAt?: Date,
   ): Promise<void> {
     const row = this.rows.get(MemoryIdempotencyStore.id(scope, key));
-    if (row !== undefined) {
+    if (row !== undefined && MemoryIdempotencyStore.holds(row, claimExpiresAt)) {
       row.responseStatus = status;
       row.responseBody = body;
       row.expiresAt = expiresAt;
@@ -41,9 +56,20 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     return Promise.resolve();
   }
 
-  release(scope: string, key: string): Promise<void> {
-    this.rows.delete(MemoryIdempotencyStore.id(scope, key));
+  release(scope: string, key: string, claimExpiresAt?: Date): Promise<void> {
+    const id = MemoryIdempotencyStore.id(scope, key);
+    const row = this.rows.get(id);
+    if (row !== undefined && MemoryIdempotencyStore.holds(row, claimExpiresAt))
+      this.rows.delete(id);
     return Promise.resolve();
+  }
+
+  /** The row is still the unfinished claim with this token (no token: any row). */
+  private static holds(row: IdempotencyRecord, claimExpiresAt: Date | undefined): boolean {
+    return (
+      claimExpiresAt === undefined ||
+      (row.responseStatus === null && row.expiresAt.getTime() === claimExpiresAt.getTime())
+    );
   }
 
   purgeExpired(now: Date): Promise<number> {

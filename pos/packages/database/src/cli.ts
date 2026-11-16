@@ -35,7 +35,13 @@ async function main(): Promise<number> {
     process.stderr.write('DATABASE_URL is not set. See docs/runbooks/dev-setup.md.\n');
     return 78;
   }
-  const db = createDb({ connectionString: url, max: 2, applicationName: 'cassidys-db-cli' });
+  // Operator commands (migrations build indexes on whole tables): no per-statement limit.
+  const db = createDb({
+    connectionString: url,
+    max: 2,
+    applicationName: 'cassidys-db-cli',
+    statementTimeoutMillis: 0,
+  });
   try {
     switch (command) {
       case 'migrate': {

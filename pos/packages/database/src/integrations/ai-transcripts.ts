@@ -142,7 +142,7 @@ export class AiTranscriptStore {
         .selectFrom('locations')
         .select('settings')
         .where('id', '=', locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
       // An unreadable stored value reads as the default (off), so it cannot be switched on.
       const before = transcriptSettingsFrom(row.settings);

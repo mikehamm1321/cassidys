@@ -50,7 +50,8 @@ Without these the POS runs on placeholders that must never reach a customer.
 
 - [ ] Hub PC set up: Windows updated, BitLocker on, the shop network set to Private.
       *needs the shop*
-- [ ] Node.js 22.9+, pnpm, PostgreSQL (Windows service), the database and its user, `.env`.
+- [ ] Node.js (the major in `.node-version`), Git, PostgreSQL (Windows service), the database
+      and its user, `.env`. The installer adds pnpm and `PG_BIN` itself.
       *needs the shop*
 - [ ] `scripts\hub\install.ps1` dry run clean, then `-Apply`; the root fingerprint written
       down. *needs the shop*

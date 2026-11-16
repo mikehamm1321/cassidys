@@ -7,19 +7,26 @@
 ## Commands
 
 ```bash
-pnpm db:backup                 # pg_dump DATABASE_URL -> backups/<db>_<utc timestamp>.dump (+ .sha256)
+pnpm db:backup                 # pg_dump DATABASE_URL -> backups/<db>_<utc timestamp>.dump (+ .sha256), then prune
 pnpm db:verify-backup          # backup, restore into <db>_restore_check, compare row counts, drop scratch
 pnpm db:restore -- --file backups/<file>.dump --url postgres://cassidys:cassidys@localhost:5432/<target> [--create]
+pnpm db:restore -- --hub --file backups\<file>.dump   # ON THE HUB ONLY: see "Restoring on the hub" below
+node scripts/backup/prune.mjs --dry-run                # what the retention tiers would delete now
 ```
 
-Options: `--url` overrides `DATABASE_URL`; `--out` changes the backup folder; `--keep N`
-keeps the newest N dumps per database (default 288 = 24 hours at 5-minute intervals).
-`backups/` is git-ignored.
+Options: `--url` overrides `DATABASE_URL`; `--out` changes the backup folder;
+`--keep-all-hours N` shortens the keep-everything window (default 48, see "Retention");
+`--label pre-upgrade` names the dump `pre-upgrade-<db>_<time>.dump` (the upgrade script does).
+`--keep` is no longer used (an old schedule passing it only gets a warning). `backups/` is
+git-ignored.
 
 ## How it runs
 
-- Uses native `pg_dump` / `pg_restore` / `psql` when they are on PATH; otherwise runs them
-  inside the dev Docker container (`cassidys-postgres`). No Postgres install needed on a dev PC.
+- Finds `pg_dump` / `pg_restore` / `psql` in this order: the folder in `PG_BIN` (the hub
+  installer writes it to `.env`); PATH; on Windows the PostgreSQL service's own `bin` folder,
+  then the newest `C:\Program Files\PostgreSQL\<version>\bin`; last, only when `NODE_ENV` is not
+  `production`, inside the dev Docker container (`cassidys-postgres`), so no Postgres install
+  is needed on a dev PC. If none works, the error lists every place it tried.
 - Dumps are PostgreSQL custom format (`-Fc`): compressed, restorable table-by-table with
   `pg_restore`, portable across minor versions.
 - Every dump gets a SHA-256 sidecar so a copied file can be checked before a restore.
@@ -29,10 +36,53 @@ keeps the newest N dumps per database (default 288 = 24 hours at 5-minute interv
 - `backup`, `restore` and `verify` refuse any host that is not local (`localhost`,
   `127.0.0.1`, `::1`, `*.localhost`, or the compose service names). The hub is never touched
   from a dev box.
-- `restore` refuses to run with `NODE_ENV=production` and wipes the **target** database
-  first (`--clean --if-exists`). Always restore into a scratch database name unless you are
-  deliberately replacing a dev database.
+- `restore` wipes the **target** database first (`--clean --if-exists`). Always restore into a
+  scratch database name unless you are deliberately replacing a dev database.
+- With `NODE_ENV=production` (the hub) `restore` refuses unless `--hub` is given, and the
+  refusal names that mode. Hub mode (any `NODE_ENV`) goes on only when all of these hold:
+  nothing answers on the hub's address (`HUB_URL` and `PORT`); the database name is typed at
+  the prompt, or given with `--confirm <name>`; the after-restore step runs
+  (`--no-after-restore` is refused). It first saves the current database as
+  `backups/pre-restore-<db>_<time>.dump`, unless the database does not exist yet or
+  `--no-safety-dump` is given because it cannot be read (both are said loudly).
 - `verify` creates and drops `<db>_restore_check`; it never writes to the source.
+
+## Restoring on the hub
+
+The full steps, with what to do when a step says something else, are in
+`disaster-recovery.md`, section 3. In short, in PowerShell as an administrator, in the
+release folder:
+
+1. `powershell -ExecutionPolicy Bypass -File scripts\hub\service.ps1 -Stop` (stops the hub
+   cleanly and pauses the backups and the monitor).
+2. `Get-ChildItem backups\*.dump | Sort-Object LastWriteTime -Descending | Select-Object -First 10 Name, LastWriteTime, Length`
+   and pick the backup.
+3. `pnpm db:restore -- --hub --file backups\<the file>.dump`, then type the database name it
+   shows. It saves the current database first, restores, runs the after-restore step and
+   prints the next steps.
+4. `pnpm db:migrate`
+5. `powershell -ExecutionPolicy Bypass -File scripts\hub\service.ps1 -Start` (waits until the
+   hub answers "ok").
+
+## Retention
+
+`backup` prunes after every dump (`prune.mjs --dry-run` shows the same list without deleting):
+
+- every dump from the last **48 hours** is kept;
+- then the newest dump of each hour, up to **7 days**;
+- then the newest dump of each day (UTC), up to **30 days**; older ones go;
+- `pre-upgrade-*` and `pre-restore-*` dumps are kept **30 days** whatever the tiers say;
+- the newest backup is never deleted, whatever its age;
+- nothing at all is deleted while the newest regular backup is over **24 hours** old (backups
+  have stopped: the old ones are the evidence and the only copies).
+
+**Disk use, honestly.** About 577 + 120 + 24 = 721 dumps are kept at any time. For a 200 MB
+dump that is about 115 GB for the 48 hours, 24 GB for the hourly week and 5 GB for the daily
+month: **about 145 GB**, plus a few pre-upgrade copies. Today's dumps are well under 1 MB, so
+this is years away, but it grows with the data: check `backups` once a quarter. With
+`--keep-all-hours 12` (in the "CassidysPOS Backup" task) a 200 MB dump needs about 65 GB.
+Retention never deletes more because a disk is filling: the monitor's **disk** alert (under
+10% or 5 GB free, critical under 5% or 2 GB) is what says so, well before the database stops.
 
 ## Evidence (2026-11-07, dev PC, Docker runner)
 
@@ -55,9 +105,10 @@ never run from a development PC):
 
 | Task | When | What |
 |---|---|---|
-| Backup | every 5 minutes | `pg_dump`, keeps 24 hours (288 dumps) |
-| Backup check | every 5 minutes, 2 minutes after the backup | `pnpm db:backup-status`: fails when the newest dump is over 10 minutes old or does not match its checksum (for the monitoring alert, M10-T07) |
-| Restore drill | nightly 03:30 | `pnpm db:restore-drill`: restores the newest **finished** dump into a scratch database (it runs `pg_restore` itself, so it works on the hub), checks every migration is present by name, the location and menu are there and the core tables read, times the restore against the 15-minute target, and logs every outcome, failures included, appends to `backups/drill-log.jsonl` |
+| Backup | every 5 minutes | `pg_dump`, then the retention tiers ("Retention" above) |
+| Backup check | every 5 minutes, 2 minutes after the backup | `pnpm db:backup-status`: prints the newest dump and its age; fails when it is over 10 minutes old or does not match its checksum (for the monitoring alert, M10-T07) |
+| Restore drill | nightly 03:30 | `pnpm db:restore-drill`: restores the newest **finished** dump into a scratch database (it runs `pg_restore` itself, so it works on the hub), checks every migration is present by name, the location and menu are there and the core tables read, times the restore against the 15-minute target, and appends every outcome, failures included, to `backups/drill-log.jsonl`. The monitor warns the owner when the last drill failed or none has passed in 8 days |
+| Logs | every hour | rotates `releases.log` at 20 MB (10 kept) and keeps the last 5,000 lines of `logs/alerts.jsonl` and `backups/drill-log.jsonl` |
 | Off-site copy | nightly 03:45 | `pnpm db:offsite -- --to <folder> --key <key file>`: seals the newest finished dump (AES-256-GCM, authenticated) into a folder that leaves the shop, only if it matches its checksum; keeps 30; installed only when a destination is given |
 
 **The key.** `node scripts/backup/seal.mjs --new-key <file>` writes a fresh 256-bit key (it
@@ -65,7 +116,7 @@ never overwrites one). Keep the key on the hub and a second copy somewhere safe 
 the backups: a sealed copy cannot be opened without it. To open one:
 `node scripts/backup/seal.mjs --key <file> --open <name>.dump.sealed --out <folder>` (a
 folder that holds no sealed copies, so a plain dump never lands in a synced off-site
-folder), then restore the `.dump` with `pnpm db:restore`.
+folder), then restore the `.dump` with `pnpm db:restore` (on the hub: "Restoring on the hub").
 
 **Off-site destination** (a cloud folder or a drive rotated home) is the owner's choice
 (Q-19, H-SPEND); until then the off-site task is not installed (the script installs it only
@@ -74,7 +125,8 @@ when `-OffsiteDir` and `-KeyFile` are given).
 **Finished dumps only.** `backup` writes `<name>.dump.partial`, waits for the file to be fully
 written, writes the checksum sidecar, then renames; the check, the drill and the off-site
 copy only use dumps that have a sidecar. The install script restricts `backups` and the key
-to SYSTEM and Administrators. SYSTEM's PATH must include the PostgreSQL `bin` folder.
+to SYSTEM and Administrators. The tasks find the PostgreSQL tools through `PG_BIN` in the
+hub's `.env` (the installer sets it), since SYSTEM's PATH does not have them.
 
 **What the drill measures** is restore time into a running PostgreSQL. A full recovery
 also opens a sealed copy or reinstalls and repoints the hub: the disaster-recovery
@@ -107,11 +159,12 @@ step** on the restored database before anyone takes orders:
   run the step by hand, or only the database's register is used.
 
 The backup time comes from the dump's name (`<db>_<UTC start>Z.dump`); for a renamed file pass
-`--backup-time <ISO ending in Z or an offset>`. Both are checked before anything is wiped. To
-run the step by hand (the hub runs with `NODE_ENV=production`, which `restore` refuses):
+`--backup-time <ISO ending in Z or an offset>`. Both are checked before anything is wiped. Hub
+mode always runs it. To run the step by hand (if it failed after a restore):
 `pnpm --filter @cassidys/database exec tsx src/cli.ts after-restore --backup-time <ISO> [--gap N]`
 with `DATABASE_URL` pointing at the restored database. Running it twice only makes the
-numbers bigger. `--no-after-restore` is only for a scratch copy (the row-for-row `verify`).
+numbers bigger. `--no-after-restore` is only for a scratch copy (the row-for-row `verify`) and
+is refused in hub mode.
 
 **Still by hand** (the step prints this list; the disaster-recovery runbook, M10-T09): card
 payments taken since the backup are only at the card provider (H-PAY); integration keys,

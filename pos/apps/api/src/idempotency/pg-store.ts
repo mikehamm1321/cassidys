@@ -10,9 +10,13 @@ export class PgIdempotencyStore implements IdempotencyStore {
     key: string;
     requestHash: string;
     expiresAt: Date;
+    now?: Date;
   }): Promise<ClaimResult> {
     // The primary key (scope, key) makes this race-safe: concurrent inserts for the
-    // same key all hit ON CONFLICT and exactly one returns a row.
+    // same key all hit ON CONFLICT and exactly one returns a row. Taking over an expired
+    // row is the same single statement: the conflicting row is locked, so a second
+    // concurrent takeover waits, then sees the fresh expiry and updates nothing.
+    const now = input.now;
     const inserted = await this.db
       .insertInto('idempotency_keys')
       .values({
@@ -23,7 +27,19 @@ export class PgIdempotencyStore implements IdempotencyStore {
         response_body: null,
         expires_at: input.expiresAt,
       })
-      .onConflict((oc) => oc.columns(['scope', 'key']).doNothing())
+      .onConflict((oc) =>
+        now === undefined
+          ? oc.columns(['scope', 'key']).doNothing()
+          : oc
+              .columns(['scope', 'key'])
+              .doUpdateSet((eb) => ({
+                request_hash: eb.ref('excluded.request_hash'),
+                response_status: null,
+                response_body: null,
+                expires_at: eb.ref('excluded.expires_at'),
+              }))
+              .where('idempotency_keys.expires_at', '<=', now),
+      )
       .returning('key')
       .executeTakeFirst();
     if (inserted !== undefined) return { kind: 'claimed' };
@@ -55,8 +71,9 @@ export class PgIdempotencyStore implements IdempotencyStore {
     status: number,
     body: unknown,
     expiresAt: Date,
+    claimExpiresAt?: Date,
   ): Promise<void> {
-    await this.db
+    let query = this.db
       .updateTable('idempotency_keys')
       .set({
         response_status: status,
@@ -64,16 +81,20 @@ export class PgIdempotencyStore implements IdempotencyStore {
         expires_at: expiresAt,
       })
       .where('scope', '=', scope)
-      .where('key', '=', key)
-      .execute();
+      .where('key', '=', key);
+    if (claimExpiresAt !== undefined)
+      query = query.where('response_status', 'is', null).where('expires_at', '=', claimExpiresAt);
+    await query.execute();
   }
 
-  async release(scope: string, key: string): Promise<void> {
-    await this.db
+  async release(scope: string, key: string, claimExpiresAt?: Date): Promise<void> {
+    let query = this.db
       .deleteFrom('idempotency_keys')
       .where('scope', '=', scope)
-      .where('key', '=', key)
-      .execute();
+      .where('key', '=', key);
+    if (claimExpiresAt !== undefined)
+      query = query.where('response_status', 'is', null).where('expires_at', '=', claimExpiresAt);
+    await query.execute();
   }
 
   async purgeExpired(now: Date): Promise<number> {

@@ -199,6 +199,11 @@ const BaseEnvSchema = z.object({
   MAPBOX_API_URL: z.url().optional(),
   /** The shop's phone number as customers should see it on the ordering site. */
   STORE_PHONE: z.string().trim().min(1).max(32).optional(),
+  /**
+   * Graceful stop for upgrades (wave 24): when this file appears the hub deletes it, finishes
+   * what it is doing and exits 0 (within about 25 s). Unset: no stop file is watched.
+   */
+  HUB_STOP_FILE: z.string().min(1).optional(),
   /** Pause between background checkout recovery passes (M6-T03a2b5b). */
   PAYMENT_RECOVERY_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
 });

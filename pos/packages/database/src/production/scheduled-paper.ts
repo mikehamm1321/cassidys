@@ -28,7 +28,7 @@ export async function enqueueScheduledPaper(
     .selectFrom('locations')
     .select('id')
     .where('id', '=', snapshot.locationId)
-    .forUpdate()
+    .forNoKeyUpdate()
     .executeTakeFirstOrThrow();
   await OutboxQueue.enqueue(trx, {
     id: ids.next(),
@@ -67,7 +67,7 @@ export class ScheduledPaperStore {
         .selectFrom('locations')
         .select(['timezone', 'business_day_cutoff'])
         .where('id', '=', locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
       const dayOf = shopDay(location);
       const now = this.clock.now(),

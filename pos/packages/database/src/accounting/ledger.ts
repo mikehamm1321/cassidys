@@ -70,7 +70,7 @@ export class LedgerStore {
       .selectFrom('locations')
       .select(['id', 'timezone', 'business_day_cutoff'])
       .where('id', '=', locationId)
-      .forUpdate()
+      .forNoKeyUpdate()
       .executeTakeFirst();
     if (!location) throw new LedgerError('NOT_FOUND');
     const prior = await trx

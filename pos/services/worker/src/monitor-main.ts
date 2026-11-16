@@ -10,16 +10,17 @@
  *                          `--new-topic` prints a fresh private one.
  *   MONITOR_HEARTBEAT_URL  pinged every run (e.g. a healthchecks.io check, Q-48); it alerts
  *                          the owner when the pings stop (hub PC off); unset = no heartbeat
- *   MONITOR_BACKUP_DIR     check backups are fresh; default backups/ on the hub (NODE_ENV=production),
+ *   MONITOR_BACKUP_DIR     check backups are fresh, and the restore drill in its drill-log.jsonl
+ *                          passed; default backups/ on the hub (NODE_ENV=production),
  *                          skipped elsewhere unless set
  *   MONITOR_DISK_PATHS     comma-separated folders on the drives to watch; default this folder
  *   MONITOR_STATE_FILE     default ../../logs/monitor-state.json
  *   MONITOR_ALERT_LOG      default ../../logs/alerts.jsonl
  */
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createDb, databaseChecks, ping } from '@cassidys/database';
 import { systemClock, systemIdGen, type CheckResult } from '@cassidys/domain';
-import { backupCheck, diskCheck, hubCheck } from './monitor/checks';
+import { backupCheck, diskCheck, drillCheck, hubCheck } from './monitor/checks';
 import { LogNotifier, newNtfyTopicUrl, NtfyNotifier, type Notifier } from './monitor/notify';
 import { runMonitor, sendTestAlert } from './monitor/run';
 
@@ -95,7 +96,11 @@ try {
       const backups =
         env['MONITOR_BACKUP_DIR'] ??
         (env['NODE_ENV'] === 'production' ? resolve(root, 'backups') : undefined);
-      if (backups) results.push(backupCheck(backups, database, systemClock.now()));
+      if (backups) {
+        results.push(backupCheck(backups, database, systemClock.now()));
+        // The nightly restore drill writes its result next to the backups.
+        results.push(drillCheck(join(backups, 'drill-log.jsonl'), systemClock.now()));
+      }
       return results;
     },
   });

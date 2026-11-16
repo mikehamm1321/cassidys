@@ -5,7 +5,7 @@
 // Checks: the dump matches its SHA-256 sidecar; the restored schema has exactly the
 // migrations in packages/database/migrations (by name); the location and menu are there;
 // core tables read. Every outcome, errors included, is appended to <out>/drill-log.jsonl.
-// Runs pg_restore itself (restore.mjs refuses NODE_ENV=production, which the hub uses).
+// Runs pg_restore itself: a scratch copy needs none of restore.mjs's hub-mode checks.
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';

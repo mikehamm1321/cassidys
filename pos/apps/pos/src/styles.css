@@ -653,6 +653,47 @@ code {
   color: var(--ui-warning);
 }
 
+/* w84: when things go wrong. Plain banners from the shared tokens; the restyle may move them. */
+.pos-ticket-stale,
+.pos-update-ready {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-gap);
+}
+.pos-ticket-stale-text,
+.pos-update-ready-text {
+  margin: 0;
+  flex: 1 1 12rem;
+}
+.pos-update-ready {
+  margin: var(--ui-space-xs) var(--ui-space-md) 0;
+  font-weight: 400;
+}
+.pos-storage-problem {
+  display: grid;
+  gap: var(--ui-space-md);
+  justify-items: center;
+  max-width: 40rem;
+  margin: var(--ui-space-xl) auto;
+  text-align: center;
+}
+.pos-storage-problem p {
+  margin: 0;
+}
+.pos-storage-problem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ui-gap);
+}
+.pos-memory-only {
+  margin: var(--ui-space-xs) var(--ui-space-md) 0;
+}
+.pos-remove-confirm p {
+  margin: 0 0 var(--ui-space-sm);
+}
+
 /* Open orders board (M3-T14). */
 .pos-board {
   max-width: 1100px;

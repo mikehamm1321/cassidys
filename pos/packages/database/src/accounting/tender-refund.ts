@@ -66,7 +66,7 @@ export class TenderRefundStore {
         .selectFrom('locations')
         .select('id')
         .where('id', '=', locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
       const saved = await trx
         .selectFrom('money_commands')

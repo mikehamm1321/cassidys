@@ -211,7 +211,7 @@ export class CustomerStore {
         .selectFrom('locations')
         .select('id')
         .where('id', '=', input.locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
       const prior = await trx
         .selectFrom('audit_logs')

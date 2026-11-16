@@ -139,7 +139,7 @@ export class DriverShiftStore {
         .selectFrom('locations')
         .select('id')
         .where('id', '=', locationId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
       const row = await trx
         .selectFrom('driver_shifts')

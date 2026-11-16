@@ -9,11 +9,21 @@ export interface OrderFeedPayload {
   fulfillmentStatus: string;
   totalCents: number | null;
   displayNumber: number | null;
+  /**
+   * The order's channel, only when the event says (`COUNTER`, `AI_PHONE`, `WEB`, ...).
+   * Today's hub does not send it; absent means "could be any".
+   */
+  channel?: string;
 }
 
 export interface OrdersFeedOptions {
   locationId: string;
   onEvent: (event: WsEvent, payload: OrderFeedPayload) => void;
+  /**
+   * Events may have been missed: the socket came back after a drop (Wi-Fi blip, hub
+   * restart), or the hub said to resync (a gap, a new epoch). Refetch over REST.
+   */
+  onResync?: () => void;
   onStatus?: (status: 'idle' | 'connecting' | 'open' | 'closed') => void;
   /** Tests inject a fake socket. */
   createSocket?: WebSocketFactory;
@@ -43,11 +53,21 @@ async function ticketedUrl(origin: string): Promise<string> {
  */
 export function openOrdersFeed(options: OrdersFeedOptions): RealtimeClient {
   const origin = options.origin ?? window.location.origin;
+  // The first connection follows a fresh load; every later one may have missed events.
+  let openedBefore = false;
   const client = new RealtimeClient({
     url: () => ticketedUrl(origin),
     reconnect: true,
     ...(options.createSocket === undefined ? {} : { createSocket: options.createSocket }),
-    ...(options.onStatus === undefined ? {} : { onStatus: options.onStatus }),
+    onStatus: (status) => {
+      options.onStatus?.(status);
+      if (status !== 'open') return;
+      if (openedBefore) options.onResync?.();
+      openedBefore = true;
+    },
+    onResync: () => {
+      options.onResync?.();
+    },
   });
   client.subscribe(`orders.${options.locationId}`, (event) => {
     const payload = event.payload as Partial<OrderFeedPayload> | undefined;
@@ -59,6 +79,7 @@ export function openOrdersFeed(options: OrdersFeedOptions): RealtimeClient {
         typeof payload.fulfillmentStatus === 'string' ? payload.fulfillmentStatus : 'UNKNOWN',
       totalCents: typeof payload.totalCents === 'number' ? payload.totalCents : null,
       displayNumber: typeof payload.displayNumber === 'number' ? payload.displayNumber : null,
+      ...(typeof payload.channel === 'string' ? { channel: payload.channel } : {}),
     });
   });
   client.connect();

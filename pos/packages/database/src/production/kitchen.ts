@@ -47,6 +47,21 @@ export class KitchenStore {
       .select('timezone')
       .where('id', '=', locationId)
       .executeTakeFirstOrThrow();
+    const since = new Date(this.clock.now().getTime() - 86400000);
+    // Only orders with a ticket the screen could show (open, or touched in the last day) are
+    // looked at, so the station's whole history is not read on every refresh. Each such order's
+    // latest revision is still taken from all of its tickets: bounding that step instead could
+    // show an older open revision of an order whose newest ticket was closed days ago. The
+    // outer filter then applies to the latest ticket exactly as before.
+    const recentOrders = this.db
+      .selectFrom('production_tickets')
+      .select('order_id')
+      .where('location_id', '=', locationId)
+      .where('station_id', '=', stationId)
+      .where('purpose', '=', 'PRODUCTION')
+      .where((eb) =>
+        eb.or([eb('status', 'in', ['QUEUED', 'IN_PROGRESS']), eb('updated_at', '>=', since)]),
+      );
     const latest = this.db
       .selectFrom('production_tickets')
       .select('id')
@@ -54,6 +69,7 @@ export class KitchenStore {
       .where('location_id', '=', locationId)
       .where('station_id', '=', stationId)
       .where('purpose', '=', 'PRODUCTION')
+      .where('order_id', 'in', recentOrders)
       .orderBy('order_id')
       .orderBy('order_revision', 'desc');
     const rows = await this.db
@@ -65,10 +81,7 @@ export class KitchenStore {
       .select('e.payload')
       .where('t.id', 'in', latest)
       .where((eb) =>
-        eb.or([
-          eb('t.status', 'in', ['QUEUED', 'IN_PROGRESS']),
-          eb('t.updated_at', '>=', new Date(this.clock.now().getTime() - 86400000)),
-        ]),
+        eb.or([eb('t.status', 'in', ['QUEUED', 'IN_PROGRESS']), eb('t.updated_at', '>=', since)]),
       )
       .orderBy((eb) => eb('t.status', 'in', ['QUEUED', 'IN_PROGRESS']), 'desc')
       .orderBy('t.fired_at')

@@ -1,4 +1,4 @@
-import type { FastifyPluginCallback } from 'fastify';
+import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   TimeClockStateSchema,
@@ -121,27 +121,43 @@ export const timeClockRoutes: FastifyPluginCallback = (app, _opts, done) => {
     return state(employee, await store.openShift(app.locationId, employee.id));
   });
 
-  app.post('/time-clock/punch', { config: { auth: { mode: 'device' } } }, async (request) => {
-    const body = parseWith(TimePunchRequestSchema, request.body, 'body');
-    const { auth, store } = deps();
-    const device = requireDevice(request);
-    const employee = await auth.identify(device, body, 'TIME_CLOCK');
-    const now = app.clock.now();
-    try {
-      const shift = await store.punch({
-        locationId: app.locationId,
-        employeeId: employee.id,
-        deviceId: device.id,
-        action: body.action,
-        now,
-        newId: () => app.idGen.next(),
-      });
-      return state(employee, shift, { action: body.action, at: now });
-    } catch (error) {
-      if (error instanceof TimePunchError) throw new ApiError(409, error.code, error.message);
-      throw error;
-    }
-  });
+  // A lost reply must not turn the terminal's retry into "already clocked in": the punch takes
+  // an Idempotency-Key. The key is bound to the device and the body without the PIN (a plain
+  // hash of a short PIN must never be stored); the device is checked before a replay.
+  const punchIdempotency = {
+    scope: (request: FastifyRequest) =>
+      `POST /v1/time-clock/punch device:${requireDevice(request).id}`,
+    fingerprintBody: (body: unknown) => {
+      if (typeof body !== 'object' || body === null) return body;
+      const { pin: _pin, ...rest } = body as Record<string, unknown>;
+      return rest;
+    },
+  };
+  app.post(
+    '/time-clock/punch',
+    { config: { auth: { mode: 'device' }, idempotency: punchIdempotency } },
+    async (request) => {
+      const body = parseWith(TimePunchRequestSchema, request.body, 'body');
+      const { auth, store } = deps();
+      const device = requireDevice(request);
+      const employee = await auth.identify(device, body, 'TIME_CLOCK');
+      const now = app.clock.now();
+      try {
+        const shift = await store.punch({
+          locationId: app.locationId,
+          employeeId: employee.id,
+          deviceId: device.id,
+          action: body.action,
+          now,
+          newId: () => app.idGen.next(),
+        });
+        return state(employee, shift, { action: body.action, at: now });
+      } catch (error) {
+        if (error instanceof TimePunchError) throw new ApiError(409, error.code, error.message);
+        throw error;
+      }
+    },
+  );
 
   // ---- M9-T08c: the manager's timesheet, fixes and payroll (TIME_MANAGE) ----------------
 

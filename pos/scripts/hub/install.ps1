@@ -8,6 +8,9 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\hub\install.ps1 -Apply          # install
 #
 # What -Apply does, in order (each step says so; a failed step stops the install):
+#   0. pnpm at the version in package.json (npm install -g pnpm@<it>), if missing or another
+#      major. The checks before it need Node.js (.node-version's major), Git and PostgreSQL's
+#      tools (their folder goes into .env as PG_BIN).
 #   1. Folders <DataDir>\cert and <DataDir>\logs (SYSTEM and Administrators only); the release
 #      folder read-only for other users, its .env SYSTEM and Administrators only.
 #   2. The hub certificate (once): a root "Cassidy's Hub Root" whose private key is deleted
@@ -27,7 +30,7 @@
 #   8. Firewall: the hub's port from the local subnet only, on Private and Domain networks.
 #   9. Backups and the monitor: scripts\backup\install-schedule.ps1.
 #  10. Starts both tasks (they wait, restarting, until `pnpm hub:setup location` has run).
-# Not done here: installing Node.js, pnpm or PostgreSQL (official installers), the database and
+# Not done here: installing Node.js, Git or PostgreSQL (official installers), the database and
 # its user (DATABASE_URL in .env), and the first-time setup (pnpm hub:setup; printed at the end).
 param(
   [string]$Repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
@@ -60,19 +63,51 @@ $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
   [Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { $problems.Add('Run as an administrator (needed for -Apply).') }
 
+# Node.js: at least the major in .node-version (the version the code is built and tested on).
+$wantNode = (Get-Content (Join-Path $Repo '.node-version') -Raw).Trim().TrimStart('v').Split('.')[0]
 $node = Get-Command node -ErrorAction SilentlyContinue
-if ($null -eq $node) { $problems.Add('Node.js is missing: install Node.js 22.9 LTS or newer.') }
+$nodeOk = $false
+if ($null -eq $node) { $problems.Add("Node.js is missing: install Node.js $wantNode LTS or newer from nodejs.org, then open a new PowerShell.") }
 else {
   $v = [version](& node --version).TrimStart('v')
-  # --env-file-if-exists needs Node 22.9.
-  if ($v -lt [version]'22.9.0') { $problems.Add("Node.js $v is too old: install 22.9 LTS or newer.") }
-  else { Say "ok    Node.js $v" }
+  if ($v.Major -lt [int]$wantNode) { $problems.Add("Node.js $v is too old: install Node.js $wantNode LTS or newer from nodejs.org (the version in .node-version).") }
+  else { Say "ok    Node.js $v"; $nodeOk = $true }
 }
-if ($null -eq (Get-Command pnpm -ErrorAction SilentlyContinue)) { $problems.Add('pnpm is missing: corepack enable, then corepack prepare pnpm@latest --activate.') }
-else { Say "ok    pnpm $(& pnpm --version)" }
+
+# pnpm: exactly the version in package.json's packageManager, from npm (Node 26 has no corepack).
+# Missing or another major: the install puts it in (step 1); nothing to fix by hand.
+$pnpmPlan = $null
+if ($nodeOk) {
+  $have = ''
+  if (Get-Command pnpm -ErrorAction SilentlyContinue) { $have = [string](& pnpm --version 2>$null) }
+  $pnpmPlan = (& node (Join-Path $Repo 'scripts\hub\prereqs.mjs') pnpm --installed "$have") | ConvertFrom-Json
+  if ($pnpmPlan.action -eq 'ok') { Say "ok    $($pnpmPlan.reason)" }
+  else { Say "note  $($pnpmPlan.reason): the install runs $($pnpmPlan.command)" }
+}
+
+# Git: upgrade.ps1 and rollback.ps1 switch releases with it.
+if ($null -eq (Get-Command git -ErrorAction SilentlyContinue)) {
+  $problems.Add('Git is missing: install Git for Windows (git-scm.com, the default choices), then open a new PowerShell. Upgrades and rollbacks need it.')
+} else { Say "ok    $(& git --version)" }
+
 $pg = Get-Service -Name 'postgresql*' -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($null -eq $pg) { $problems.Add('PostgreSQL is not installed as a Windows service.') }
 else { Say "ok    PostgreSQL service $($pg.Name) is $($pg.Status)" }
+
+# The PostgreSQL tools the backups use (pg_dump, pg_restore, psql). The scheduled tasks run as
+# SYSTEM, whose PATH does not have them: the folder found here goes into .env as PG_BIN.
+$pgBin = $null
+if ($nodeOk) {
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $found = & node --env-file-if-exists=$envFile (Join-Path $Repo 'scripts\backup\pg-tools.mjs') --print-bin --native-only 2>&1
+    $foundOk = $LASTEXITCODE -eq 0
+  } finally { $ErrorActionPreference = $previous }
+  $lines = @($found | ForEach-Object { [string]$_ })
+  if ($foundOk) { $pgBin = $lines[-1].Trim(); Say "ok    PostgreSQL tools in $pgBin" }
+  else { $problems.Add("The PostgreSQL tools were not found, so backups could not run. $($lines -join ' ')") }
+}
 
 # .env: only whether the keys are there, never their values. Read as UTF-8 (no byte-order mark).
 $envKeys = @{}
@@ -119,6 +154,17 @@ if ($problems.Count -gt 0) {
 
 # ---- install ------------------------------------------------------------------------------
 Say ''
+if ($null -ne $pnpmPlan -and $pnpmPlan.action -ne 'ok') {
+  Step "pnpm $($pnpmPlan.version): $($pnpmPlan.command)" {
+    Invoke-Checked 'npm install -g pnpm' { npm install -g "pnpm@$($pnpmPlan.version)" }
+    # npm's global folder joins PATH for new windows only: add it for the rest of this one.
+    $prefix = ([string](& npm prefix -g)).Trim()
+    $env:Path = "$prefix;$env:Path"
+    $now = [string](& pnpm --version)
+    if (-not $now.StartsWith("$($pnpmPlan.version.Split('.')[0]).")) { throw "pnpm $($pnpmPlan.version) did not install (pnpm --version says '$now')" }
+    Say "      pnpm $now"
+  }
+}
 Step "folders $certDir and $logDir (SYSTEM, Administrators); the release folder read-only for others, .env SYSTEM and Administrators only" {
   foreach ($dir in @($certDir, $logDir)) {
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
@@ -203,6 +249,8 @@ $settings = [ordered]@{
   LOG_LEVEL = 'warn'
   # The monitor checks the hub over HTTPS on its own name (on the certificate).
   HUB_URL = "https://localhost$portPart"
+  # The folder of pg_dump, pg_restore and psql, for the backups (SYSTEM's PATH lacks it).
+  PG_BIN = "$pgBin"
 }
 Step "settings in .env: $($settings.Keys -join ', ') (other lines kept); NODE_EXTRA_CA_CERTS for the hub's programs" {
   foreach ($k in $settings.Keys) { Set-EnvValue $k $settings[$k] }
@@ -210,7 +258,7 @@ Step "settings in .env: $($settings.Keys -join ', ') (other lines kept); NODE_EX
 }
 
 Step 'stop the hub and the print service if they run (a re-install), pause the schedules' {
-  Stop-HubServices $Repo -PauseSchedules
+  Stop-HubServices $Repo -DataDir $DataDir -PauseSchedules
 }
 
 Step 'pnpm install --frozen-lockfile; pnpm build; the printer helper' {
@@ -258,7 +306,7 @@ Step "firewall: TCP $Port from the local subnet only, on Private and Domain netw
 }
 
 Step 'backups and the monitor: scripts\backup\install-schedule.ps1' {
-  & (Join-Path $Repo 'scripts\backup\install-schedule.ps1') -Repo $Repo
+  & (Join-Path $Repo 'scripts\backup\install-schedule.ps1') -Repo $Repo -DataDir $DataDir
 }
 
 Step 'start the hub and the print service (they keep restarting until the shop is set up)' {

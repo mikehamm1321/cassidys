@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PrintingHealth } from '@cassidys/contracts';
 import { getPrintingHealth } from '../api/printing';
+import { HEALTH_TIMEOUT_MS, deadline, type Deadline } from '../api/request';
 
 type Status = Pick<PrintingHealth, 'state' | 'message' | 'queued' | 'attention'>;
 const unknown: Status = {
@@ -17,16 +18,13 @@ export function usePrinterHealth(active: boolean): Status {
       return;
     }
     let cancelled = false,
-      pending: AbortController | undefined;
+      pending: Deadline | undefined;
     const probe = async () => {
       if (pending) return;
-      const controller = new AbortController();
-      pending = controller;
-      const timeout = setTimeout(() => {
-        controller.abort();
-      }, 5000);
+      const limit = deadline(HEALTH_TIMEOUT_MS);
+      pending = limit;
       try {
-        const next = await getPrintingHealth(controller.signal);
+        const next = await getPrintingHealth(limit.signal);
         if (!cancelled) setStatus(next);
       } catch {
         if (!cancelled)
@@ -36,7 +34,7 @@ export function usePrinterHealth(active: boolean): Status {
             message: 'Printer status unavailable; check the hub connection',
           }));
       } finally {
-        clearTimeout(timeout);
+        limit.done();
         pending = undefined;
       }
     };

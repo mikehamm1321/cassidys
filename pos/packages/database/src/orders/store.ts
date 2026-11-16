@@ -280,7 +280,7 @@ export class OrderStore {
       .selectFrom('locations')
       .select('id')
       .where('id', '=', write.snapshot.locationId)
-      .forUpdate()
+      .forNoKeyUpdate()
       .executeTakeFirstOrThrow();
     const customer = await trx
       .selectFrom('customers')
