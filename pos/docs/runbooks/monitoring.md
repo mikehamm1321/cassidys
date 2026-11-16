@@ -17,8 +17,19 @@ installed by `scripts/backup/install-schedule.ps1`), so it can report the hub it
 | `disk` | free space under 10% or 5 GB (5% or 2 GB) on the watched drives (risk R-12) | warning (critical) |
 | `backups` | no finished backup, or the newest is over 10 minutes old (on the hub; `MONITOR_BACKUP_DIR` elsewhere) | critical |
 | `restore-drill` | the last nightly restore drill failed, none has passed in 8 days, or none has run yet (`drill-log.jsonl` in the backups folder) | warning |
+| `hub-loop` | the hub is held up: its slowest 1% of moments in the last minute ran 250 ms (1 s) late, or it stopped once for 5 seconds or more (`eventLoopDelayMs` in the same health answer as `hub`; an older hub without it is not an alert) | warning (critical) |
+| `database-queries` | a database request running 30 s (2 min), or waiting 10 s (1 min) for a lock another holds; only its kind ("UPDATE orders"), counts and times are shown, never its text | warning (critical) |
 
 Sync lag to the cloud is not checked yet: there is no cloud sync (ADR-0008, M8).
+
+## What to do
+
+- `hub-loop`: nothing, if it clears by itself. If it stays, restart the hub
+  (`powershell -ExecutionPolicy Bypass -File scripts\hub\service.ps1 -Stop`, then `-Start`, as
+  in [backup-restore.md](backup-restore.md)) and tell the developer when it happened.
+- `database-queries`: the same: nothing if it clears; if it stays, restart the hub with
+  `service.ps1 -Stop` then `-Start` and tell the developer. The nightly backup can cause a short
+  one that clears by itself.
 
 ## When it tells the owner
 

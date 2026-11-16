@@ -20,7 +20,7 @@
 import { join, resolve } from 'node:path';
 import { createDb, databaseChecks, ping } from '@cassidys/database';
 import { systemClock, systemIdGen, type CheckResult } from '@cassidys/domain';
-import { backupCheck, diskCheck, drillCheck, hubCheck } from './monitor/checks';
+import { backupCheck, diskCheck, drillCheck, hubChecks } from './monitor/checks';
 import { LogNotifier, newNtfyTopicUrl, NtfyNotifier, type Notifier } from './monitor/notify';
 import { runMonitor, sendTestAlert } from './monitor/run';
 
@@ -71,10 +71,12 @@ try {
         }
       : {}),
     collect: async () => {
-      const results: CheckResult[] = [await hubCheck(env['HUB_URL'] ?? 'http://127.0.0.1:4000')];
+      // `hub` and `hub-loop` (how late the hub runs) from one health answer.
+      const results: CheckResult[] = await hubChecks(env['HUB_URL'] ?? 'http://127.0.0.1:4000');
       try {
         await ping(db);
         results.push({ id: 'database', severity: 'ok', summary: 'The database is answering' });
+        // Includes `database-queries` (long-running and blocked requests, Support S0).
         results.push(
           ...(await databaseChecks(db, systemClock, systemIdGen, {
             requireKitchenStation: env['NODE_ENV'] === 'production',
