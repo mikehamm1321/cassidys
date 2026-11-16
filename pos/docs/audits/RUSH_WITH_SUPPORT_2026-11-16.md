@@ -211,3 +211,29 @@ checks were not involved.
   that "under a race the caps can be passed by the few reports in flight".
 - **Stop-midway on a quiet machine,** and a third `off` run as a quiet baseline: series 3 was
   stopped before either finished.
+
+## Quiet-machine re-run (lead, 2026-11-16 08:20–08:50 UTC)
+
+The two latency failures above were in runs made while other work loaded the machine. With
+nothing else running, the baseline (`--support off`) and the run that failed worst
+(`--support stop-midway`: flood and normal traffic, all reporters killed at shop minute 45)
+were run again, back to back, same seed.
+
+| | off | stop-midway |
+|---|---|---|
+| Rush checks, books to the cent | 40/40 | 40/40 |
+| Order create p50/p95/p99 | 23/43/2294 ms | 26/53/64 ms |
+| Order submit p50/p95/p99 | 32/78/212 ms | 38/82/135 ms |
+| Send to kitchen p50/p95/p99 | 31/73/135 ms | 40/80/95 ms |
+| Latency within the margin of off | baseline | **8 of 8** |
+| Event loop, highest p99 / max | 33/71 ms | 19/57 ms |
+| Flood batches sent / accepted / 429 | none | 66,517 / 45 / 66,472 |
+| Check-ins sent = accepted | none | 810 |
+
+- **Verdict:** the latency criterion passes for stop-midway on a quiet machine, so the earlier
+  failures were the shared machine, as suspected. Every support check passed.
+- **Honest limit:** the baseline itself had one slow tail on order create (p99 2,294 ms with
+  no support traffic at all; p95 was 43 ms), which makes the p99 margin for create loose in
+  this pair. The stop-midway run's own create p99 was 64 ms, so it does not lean on that.
+  This container's tail latency is noisy; the shop's hub PC is where these numbers count.
+
