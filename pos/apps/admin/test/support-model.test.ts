@@ -12,6 +12,8 @@ import {
   relativeTime,
   sortIncidents,
   statusText,
+  rowHint,
+  ROW_HINT_MAX,
   summaryLine,
   versionText,
 } from '../src/model/support';
@@ -242,5 +244,22 @@ describe('freezes, notes, order, developer text', () => {
     expect(text).toContain('app: POS  version: 1.4.2  screen: order');
     expect(text).toContain('Stack:\nTypeError');
     expect(text).toContain('Component stack:\n\n    at OrderLine');
+  });
+});
+
+describe('the hint that tells two errors on one screen apart', () => {
+  it('is the start of what the screen reported, on one line, cut with a mark', () => {
+    expect(rowHint(crash)).toBe(crash.detail);
+    const long = incident({ detail: `first line\n  ${'x'.repeat(200)}` });
+    const hint = rowHint(long);
+    expect(hint).toHaveLength(ROW_HINT_MAX);
+    expect(hint?.startsWith('first line x')).toBe(true);
+    expect(hint?.endsWith('…')).toBe(true);
+  });
+
+  it('is left out where the title already says it all', () => {
+    expect(rowHint(outbox)).toBeUndefined(); // a monitor check
+    expect(rowHint(freeze)).toBeUndefined(); // a freeze has no message
+    expect(rowHint(incident({ detail: '   ' }))).toBeUndefined();
   });
 });

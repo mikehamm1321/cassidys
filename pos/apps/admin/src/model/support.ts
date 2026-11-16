@@ -106,6 +106,21 @@ export function devicesText(
   return `on ${first} and ${plural(total - 1, 'other', 'others')}`;
 }
 
+export const ROW_HINT_MAX = 90;
+
+/**
+ * A short line of the error's own words under the title, so two different errors on one
+ * screen ("An error on the order screen", twice) can be told apart in the list. Only for
+ * what a screen reported: a monitor incident's title already says what it is, and a freeze
+ * has no message.
+ */
+export function rowHint(incident: SupportIncident): string | undefined {
+  if (incident.source !== 'SCREEN' || incident.kind === 'FREEZE') return undefined;
+  const text = incident.detail.replace(/\s+/g, ' ').trim();
+  if (text === '') return undefined;
+  return text.length <= ROW_HINT_MAX ? text : `${text.slice(0, ROW_HINT_MAX - 1).trimEnd()}…`;
+}
+
 /** The row's line under the title: "3 times today on Counter 1 and Counter 2". */
 export function summaryLine(incident: SupportIncident, now: Instant, timeZone: string): string {
   const count = countText(incident.count, incident.firstAt, now, timeZone);

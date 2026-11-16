@@ -120,8 +120,11 @@ describe('Support tab: the list', () => {
     expect(screen.getByRole('heading', { name: /Support/ }).textContent).toBe('Support2 new');
     const first = rowButton(/The order screen crashed/);
     expect(first.textContent).toBe(
-      'CriticalThe order screen crashed3 times today on Counter 1 and Counter 2 · last 5 minutes ago (6:37 PM) · POS version 1.4.2New',
+      "CriticalThe order screen crashedCannot read properties of undefined (reading 'priceCents')3 times today on Counter 1 and Counter 2 · last 5 minutes ago (6:37 PM) · POS version 1.4.2New",
     );
+    // The error's own words tell two errors on one screen apart; a monitor check has none.
+    expect(first.querySelector('.support-row-hint')?.textContent).toBe(crash.detail);
+    expect(rowButton(/Orders are waiting/).querySelector('.support-row-hint')).toBeNull();
     expect(first.querySelector('time')?.getAttribute('dateTime')).toBe(crash.lastAt);
     expect(first.querySelector('svg')).not.toBeNull();
     expect(rowButton(/Orders are waiting/).textContent).toBe(

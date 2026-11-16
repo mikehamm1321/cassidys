@@ -1345,6 +1345,12 @@ table.reports-table:not(.grid-table) tbody > tr > * {
   font-weight: var(--weight-label);
   overflow-wrap: anywhere;
 }
+.support-row-hint {
+  color: var(--ink-2);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-sm, 0.85rem);
+  overflow-wrap: anywhere;
+}
 .support-row-meta {
   color: var(--ink-2);
   font-size: var(--text-md);

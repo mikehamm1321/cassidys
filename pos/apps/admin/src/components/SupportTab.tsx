@@ -13,6 +13,7 @@ import { describeError } from '../state/useMenuEditor';
 import {
   exactTime,
   relativeTime,
+  rowHint,
   SEVERITY_WORD,
   sortIncidents,
   statusText,
@@ -223,6 +224,7 @@ function IncidentRow({
   const panelId = `support-detail-${incident.id}`;
   const version = versionText(incident);
   const status = statusText(incident);
+  const hint = rowHint(incident);
   const active = incident.status !== 'RESOLVED';
   return (
     <li
@@ -241,6 +243,7 @@ function IncidentRow({
         </span>
         <span className="support-row-body">
           <span className="support-row-title">{incident.title}</span>
+          {hint !== undefined && <span className="support-row-hint">{hint}</span>}
           <span className="support-row-meta">
             {summaryLine(incident, now, timeZone)}
             {' · '}
