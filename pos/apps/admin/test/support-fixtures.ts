@@ -120,3 +120,43 @@ export const list = (incidents: SupportIncident[], openCount?: number) => ({
   openCount: openCount ?? incidents.filter((i) => i.status === 'OPEN').length,
   truncated: false,
 });
+
+/**
+ * Text a hostile or broken terminal could send (THREAT_MODEL T-24). Every one must be shown
+ * on the Support tab as the exact characters, never turned into an element or a link.
+ */
+export const HOSTILE = {
+  script: '<script>window.__pwned = 1</script>',
+  img: '<img src=x onerror="window.__pwned = 1">',
+  link: '<a href="javascript:window.__pwned=1">click</a>',
+  markdown: '[link](javascript:alert(1))',
+};
+const hostileAll = (sep: string) => Object.values(HOSTILE).join(sep);
+export const HOSTILE_LINE = hostileAll(' ');
+export const HOSTILE_LINES = hostileAll('\n');
+
+export const hostile = incident({
+  id: '019a0000-0000-7000-8000-00000000a005',
+  status: 'ACKNOWLEDGED',
+  title: HOSTILE_LINE,
+  detail: HOSTILE_LINE,
+  count: 3,
+  devices: Object.values(HOSTILE).map((name, i) => ({
+    id: `019a0000-0000-7000-8000-00000000d10${String(i)}`,
+    name,
+  })),
+  deviceCount: 4,
+  acknowledgedAt: minutesBefore(30),
+  acknowledgedBy: HOSTILE_LINE,
+});
+
+export const hostileDetail: SupportIncidentDetail = {
+  ...hostile,
+  stack: HOSTILE_LINES,
+  componentStack: HOSTILE_LINES,
+  frozenMs: null,
+  history: [
+    { at: minutesBefore(30), type: 'ACKNOWLEDGED', by: HOSTILE_LINE, note: HOSTILE_LINE },
+    { at: minutesBefore(90), type: 'OPENED', by: HOSTILE.img, count: 1 },
+  ],
+};

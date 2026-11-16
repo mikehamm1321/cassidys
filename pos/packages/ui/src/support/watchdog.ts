@@ -21,6 +21,9 @@ export interface WorkerLike {
 /**
  * The real worker. Vite finds `new Worker(new URL(…, import.meta.url))` and builds the file
  * next to the app's own scripts (served by the hub from 'self', which the page policy allows).
+ * Known limit: it is a module worker. A browser without Worker gets undefined here, and one
+ * that cannot run module workers fails to load it (the 'error' listener below stops it); either
+ * way that screen has no freeze watcher, and the rest of the reporter works as before.
  */
 export function createFreezeWorker(): WorkerLike | undefined {
   if (typeof Worker === 'undefined') return undefined;

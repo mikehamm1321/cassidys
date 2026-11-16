@@ -10,7 +10,7 @@ import {
   type FreezeState,
 } from '../src/support/freezeWatch';
 import { runFreezeWorker, type FromWorker, type ToWorker } from '../src/support/freezeWorker';
-import { startWatchdog, type WorkerLike } from '../src/support/watchdog';
+import { createFreezeWorker, startWatchdog, type WorkerLike } from '../src/support/watchdog';
 
 /** Drives the pure machine: the worker's 1 s check from `from` to `to`, page ticks as given. */
 function run(
@@ -141,6 +141,33 @@ describe('freeze state machine', () => {
 
   it('nothing before the first tick', () => {
     expect(run(checks(0, 60_000)).actions).toEqual([]);
+  });
+});
+
+// The known limits written in freezeWatch.ts: the behaviour as it is, recorded so a change to
+// it is a decision, not an accident.
+describe('freeze state machine: known limits', () => {
+  it("a browser's blocking dialog left open 10 s or more is reported as a freeze", () => {
+    // window.confirm opens after the tick at 5 001 and is answered at 17 001; the worker keeps
+    // time throughout. Start at the first check 10 s or more after 5 001 (16 000: 10 999 ms).
+    const { actions } = run([...checks(0, 30_000), ...ticks(0, 5_000), ...ticks(17_000, 30_000)]);
+    expect(actions).toEqual([
+      { phase: 'start', since: 5_001, frozenMs: 10_999 },
+      { phase: 'end', since: 5_001, frozenMs: 12_000 },
+    ]);
+  });
+
+  it('a real freeze while the worker timer also runs late is not reported', () => {
+    // The page stops after 5 001 and answers at 20 001. With the worker on time that is a freeze
+    // (start at 16 000, 15 000 ms in all)...
+    const page = [...ticks(0, 5_000), ...ticks(20_000, 25_000)];
+    expect(run([...checks(0, 25_000), ...page]).actions).toEqual([
+      { phase: 'start', since: 5_001, frozenMs: 10_999 },
+      { phase: 'end', since: 5_001, frozenMs: 15_000 },
+    ]);
+    // ...but a busy processor delays the worker's check from 9 000 to 14 000 (6 s after the one
+    // at 8 000, more than 1 s + SLEEP_SLACK_MS): read as a sleep, the count restarts at 14 000.
+    expect(run([...checks(0, 8_000), ...checks(14_000, 25_000), ...page]).actions).toEqual([]);
   });
 });
 
@@ -372,5 +399,18 @@ describe('page side of the watchdog', () => {
 
   it('no worker: no watchdog', () => {
     expect(startWatchdog({ ...options(fake()), createWorker: () => undefined })).toBeUndefined();
+  });
+
+  it('known limit: a browser without Worker has no freeze watcher, and nothing else breaks', () => {
+    vi.stubGlobal('Worker', undefined);
+    try {
+      expect(createFreezeWorker()).toBeUndefined();
+      expect(
+        startWatchdog({ ...options(fake()), createWorker: createFreezeWorker }),
+      ).toBeUndefined();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

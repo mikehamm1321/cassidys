@@ -322,7 +322,7 @@
 - [x] S0-T06 — Back office Support tab
 - [x] S0-T07 — `pnpm hub:diagnose`: an evidence file for one incident, refused when personal data or a secret is left
 - [x] S0-T08 — Documents: "S0 as built", PRIVACY, THREAT_MODEL T-20 to T-24, support-tab runbook, manager guide, quick card, go-live checklist, risk register R-27 to R-30
-- [~] S0-T09 — Verification. Done: a real browser on a development hub (below), an independent review with its fixes, the full gate on the merge with main. Not done: anything on Windows or on the shop hub; real kitchen and driver screens; the Friday-rush gate with the reporter running and with it killed; a test that planted HTML shows as plain text on the Support tab
+- [~] S0-T09 — Verification. Done: a real browser on a development hub (below), an independent review with its fixes, the full gate on the merge with main. Not done: anything on Windows or on the shop hub; real kitchen and driver screens; the Friday-rush gate with the reporter running and with it killed
 - [ ] S1 to S5 — plan only; each waits for the owner (Q-78)
 
 ## Session log
@@ -335,7 +335,7 @@
 - **Found by integrating, not by any worker:** the transcript redaction removes every number, so it could not be used on stacks (a new technical cleaner was written); two workers' pieces disagreed on the shape of the hub's slowness figure; two tests held only against the other worker's old code; a timing test failed on a busy machine (now the best of nine runs, with the line between linear and quadratic; the planted quadratic pattern still fails it); the worker service's PostgreSQL tests were skipped without a word because it did not load `.env`; the secret scan refused made-up tokens in tests (marked the way the hook allows, never bypassed).
 - **Merged with main (ef19828):** main moved by wave 25 during the work. Four files conflicted and both sides are kept. Both sessions had added a Q-77: main's keeps the number, the support question is **Q-78**.
 - **Gate on the merged code:** lint, typecheck, the script tests, boundaries, build and format pass. Package tests on the merged code (4dbe77f): 34 of 35 packages pass (among them database 805, app-pos 1,776, domain 1,138, app-admin 470, service-worker 71); app-api passes 1,116 of 1,118. The two that fail are the Windows short-name cases in `apps/api/test/static-apps.test.ts` (`/pos/ENV~1`, `/pos/env~1`), which fail on this Linux container before and after this work.
-- **Not exercised:** see S0-T09. Also not built: an audit-log entry for marking an incident (its own history keeps the name and note); `HUB_DATA_DIR` in the hub installer's settings.
+- **Not exercised:** see S0-T09. Also not built: an audit-log entry for marking an incident (its own history keeps the name and note). The hub installer now writes `HUB_DATA_DIR`, but that script was changed and tested from Node only: it has not been run (Windows only, and never by an agent).
 - **For the owner: Q-78** items 2 to 10 (item 1 is answered).
 
 ### 2026-11-16 — the phone agent's adapter (M7-T09) and how it reaches the hub (ADR-0018)

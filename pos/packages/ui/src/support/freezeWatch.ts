@@ -13,6 +13,14 @@
  * - a page being closed (`pagehide`);
  * - a machine that slept (laptop lid, tablet off): the worker's own timer stops too, so when it
  *   runs again it is late by far more than a second. That gap is not counted.
+ *
+ * Known limits (behaviour as it is; support-freeze.test.ts "known limits"):
+ * - The browser's own blocking dialogs (window.confirm, alert, the print dialog) stop the
+ *   page's ticks while the worker keeps time, so one left open for FREEZE_AFTER_MS or more is
+ *   reported as a freeze. The back office's RecipesSection.tsx uses window.confirm.
+ * - When the machine's processor is fully busy the worker's own timer runs late too, and the
+ *   sleep rule above reads that as "the device slept", so a real freeze then can be missed.
+ * - Without module workers (an old browser) there is no watcher at all: see watchdog.ts.
  */
 
 /** No tick for this long while visible: the page is frozen. */
@@ -74,6 +82,8 @@ export function stepFreeze(
     const late = state.lastCheck !== null && at - state.lastCheck > TICK_MS + SLEEP_SLACK_MS;
     if (late) {
       // The machine slept: start counting again from now, and leave the sleep out.
+      // Known limit: a processor so busy that this timer itself runs late looks the same, so a
+      // freeze during it restarts the count and may never reach FREEZE_AFTER_MS.
       const slept = at - (state.lastCheck ?? at);
       return {
         state: {

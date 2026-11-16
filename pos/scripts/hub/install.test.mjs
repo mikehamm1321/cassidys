@@ -1,7 +1,9 @@
 // M10-T03c: the hub installer and the terminal trust script stay parseable, and the installer's
-// default is a dry run that changes nothing (it never reaches a "DO:" step). Windows only.
+// default is a dry run that changes nothing (it never reaches a "DO:" step). Windows only,
+// except the reading of the settings it writes, which runs anywhere.
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
@@ -30,6 +32,40 @@ test('the hub scripts parse', { skip: !windows }, () => {
     ]);
     assert.equal(r.stdout.trim(), '0', `${file}: ${r.stdout}${r.stderr}`);
   }
+});
+
+// The settings the installer writes to .env, read from its text (runs on any PC): the
+// `$settings = [ordered]@{ ... }` block, one `KEY = value` line each, comments skipped.
+function installerSettings() {
+  const text = readFileSync(here('install.ps1'), 'utf8');
+  const block = /^\$settings = \[ordered\]@\{\r?\n([\s\S]*?)^\}/m.exec(text);
+  assert.ok(block, 'install.ps1 has no $settings = [ordered]@{ ... } block');
+  const settings = new Map();
+  for (const line of block[1].split(/\r?\n/)) {
+    if (/^\s*(#|$)/.test(line)) continue;
+    const m = /^\s+([A-Z][A-Z0-9_]*) = (.+)$/.exec(line);
+    assert.ok(m, `not a setting line: ${line}`);
+    settings.set(m[1], m[2].trim());
+  }
+  return { text, settings };
+}
+
+// Support S0: pnpm hub:diagnose reads HUB_DATA_DIR (services/worker/src/diagnose/main.ts). An
+// install with another -DataDir must tell it, or it would look in C:\CassidysHub.
+test('the installer writes HUB_DATA_DIR from -DataDir into .env', () => {
+  const { text, settings } = installerSettings();
+  assert.ok(settings.has('PG_BIN') && settings.has('APPS_ROOT'), [...settings.keys()].join(' '));
+  assert.equal(settings.get('HUB_DATA_DIR'), '$DataDir');
+  // -DataDir is a parameter, defaulting to the folder hub:diagnose assumes in production.
+  assert.match(text, /^\s*\[string\]\$DataDir = 'C:\\CassidysHub',$/m);
+  const diagnose = readFileSync(here('../../services/worker/src/diagnose/main.ts'), 'utf8');
+  assert.match(diagnose, /env\['HUB_DATA_DIR'\]/);
+  assert.match(diagnose, /'C:\\\\CassidysHub'/);
+  // Every key in $settings is written to .env, so HUB_DATA_DIR is too.
+  assert.match(
+    text,
+    /foreach \(\$k in \$settings\.Keys\) \{ Set-EnvValue \$k \$settings\[\$k\] \}/,
+  );
 });
 
 test('the installer without -Apply only plans', { skip: !windows }, () => {
