@@ -16,7 +16,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The whole suite with its PostgreSQL tests takes a few minutes on a developer's PC and
+    # much longer on this two-core machine: 20 minutes cancelled the run (2026-11-15).
+    timeout-minutes: 75
 
     services:
       # Integration tests (from M1-T04 on) talk to this database through DATABASE_URL.
@@ -59,6 +61,8 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      # With CI set, the PostgreSQL suites use DATABASE_URL (packages/testing test-database.ts),
+      # so the money, order and payment tests do run here.
       - name: Test
         run: pnpm test
         env:
@@ -69,3 +73,6 @@ jobs:
 
       - name: Format
         run: pnpm format:check
+
+      - name: Build
+        run: pnpm build
