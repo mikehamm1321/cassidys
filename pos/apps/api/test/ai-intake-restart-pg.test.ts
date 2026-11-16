@@ -17,7 +17,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp, type AppDeps } from '../src/app';
 import { loadConfig } from '../src/config';
-import { aiRelayHub } from '../src/online/ai-intake';
+import { AI_RELAY_UNRECORDED_GRACE_MS, aiRelayHub } from '../src/online/ai-intake';
 import { httpAiRelayClient } from '../src/online/client';
 import { FakeOrderingService, fakeServiceKey } from './ai-intake-fake-service';
 
@@ -155,7 +155,9 @@ describe.skipIf(!base)('AI phone order intake across restarts and processes (M7-
     const waiting = service.receive(await phoneOrder(before));
     await before.close();
 
-    // The restarted hub.
+    // The restarted hub, later than the moment a record could still be on its way (a draft
+    // younger than that is left alone: test/ai-intake-two-hubs.test.ts).
+    clock.advance(AI_RELAY_UNRECORDED_GRACE_MS + 1_000);
     const after = await hub('after');
     expect(
       await until(() => [placed, dearer, unrecorded, waiting].every((e) => e.results.length > 0)),

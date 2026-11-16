@@ -164,6 +164,14 @@ const ExplainedSchema = z.object({
  * The definite refusal for an error `createAiOrder` threw, or undefined when the error says
  * nothing about whether an order was made (the database went away, a bug).
  */
+/**
+ * How long a relayed draft with no record of its call is left alone. The order and that
+ * record are two writes, so for a moment after the first a draft looks abandoned to another
+ * hub process (one that just started and took over). Far longer than the gap ever is; after
+ * it, a draft with no record really was left behind by a process that died, and is taken back.
+ */
+export const AI_RELAY_UNRECORDED_GRACE_MS = 60_000;
+
 export function refusalFor(error: unknown): AiRelayResult | undefined {
   if (dayClosed(error)) return refused('HUB_CANNOT_TAKE_IT', DAY_CLOSED);
   if (!(error instanceof ApiError) || error.statusCode >= 500) return undefined;
@@ -527,7 +535,10 @@ export class AiRelayIntake {
         throw new Error('made, but nothing can be answered for it', { cause: error });
       return answer;
     }
-    const answer = await this.judge(made.snapshot, order.externalOrderId, order.quotedTotalCents);
+    // Judged on the order as it is now, not as it was made: another hub process may have
+    // taken it back in between, and the caller must never hear "placed" about that.
+    const now = (await hub.get(order.id)) ?? made.snapshot;
+    const answer = await this.judge(now, order.externalOrderId, order.quotedTotalCents);
     if (answer === undefined) throw new Error('made, but nothing can be answered for it');
     return answer;
   }
@@ -585,6 +596,14 @@ export class AiRelayIntake {
     const snapshot = await hub.get(id);
     if (snapshot?.createdBy.deviceId !== AI_RELAY_ACTOR.deviceId) return undefined;
     const saved = await hub.request(id);
+    if (
+      saved === undefined &&
+      snapshot.fulfillmentStatus === 'DRAFT' &&
+      snapshot.revision === 1 &&
+      this.options.clock.nowMs() - Date.parse(snapshot.createdAt) < AI_RELAY_UNRECORDED_GRACE_MS
+    )
+      // Made moments ago by another process, perhaps: its record may still be on its way.
+      throw new Error('a draft too new to judge without the record of its call');
     return this.judge(snapshot, saved?.externalOrderId, saved?.quotedTotalCents ?? null);
   }
 

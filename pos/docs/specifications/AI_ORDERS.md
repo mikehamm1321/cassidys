@@ -45,7 +45,9 @@ service and gets the same bodies.
 **Key.** `X-Api-Key` with the service's own agent key (`ORDERING_AGENT_KEY`; never the hub's
 key). Missing: 401 `INTEGRATION_KEY_REQUIRED`; wrong: 401 `INTEGRATION_KEY_INVALID`. After 10
 failed checks from one address (an IPv6 /64) in a minute: 429 `TOO_MANY_REQUESTS` with
-`Retry-After`, before any key is compared. Unlike the hub's, the menu schema needs the key
+`Retry-After`. The right key always passes, so failures from the agent's own address (shared
+outbound addresses, or every client behind one proxy when `TRUST_PROXY` is unset) cannot lock
+the agent out; set `TRUST_PROXY` where the service is hosted so the limit is per caller. Unlike the hub's, the menu schema needs the key
 (the service is on the internet) and is sent `Cache-Control: private, no-cache`.
 
 **Same answers as the hub**, with these additions:
@@ -490,6 +492,14 @@ answered as the hub's own route answers it: 422 `ORDER_NOT_PRICEABLE` with the s
 and `details`; the finer code stays in the service's record. Both were found by the end-to-end
 test (`apps/api/test/ai-relay-e2e-pg.test.ts`), which runs the real ordering app against the
 real hub.
+
+**Two hub processes.** The hub writes the order and then the record of the call as two
+writes. A hub process that starts in between (it takes over and looks for unanswered orders
+at once) leaves a relayed draft with no record alone for 60 seconds
+(`AI_RELAY_UNRECORDED_GRACE_MS`); only after that is it a draft a dead process left behind,
+taken back and answered REFUSED. The process that made an order reads it again before it
+answers PLACED. Found by the independent review of 2026-11-16 and pinned in
+`apps/api/test/ai-intake-two-hubs.test.ts`.
 
 **The loop** (`apps/api/src/online/ai-intake.ts`) keeps one request open:
 `GET /v1/hub/ai-orders?hold=20` (the hub gives up after 25 s). For each order listed:

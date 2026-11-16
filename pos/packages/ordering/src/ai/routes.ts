@@ -198,10 +198,16 @@ export function installAiRelay(app: FastifyInstance, deps: AiRelayDeps): void {
       : createHmac('sha256', agentKey).update('ai-key-failures').digest();
   const failures = new MinuteLimiter(AI_KEY_FAILURES_PER_MINUTE, () => clock.nowMs());
   /**
-   * The agent's key, compared in constant time. An address that failed too often in the
-   * last minute is refused before anything is compared (ADR-0018 item 6).
+   * The agent's key, compared in constant time. The right key always passes: an address that
+   * failed too often in the last minute is refused only when it fails again (ADR-0018 item 6),
+   * so nobody without the key can lock the agent out by failing from its address.
    */
   const requireAgent = (request: FastifyRequest, reply: FastifyReply): void => {
+    const raw = request.headers['x-api-key'];
+    const presented = typeof raw === 'string' ? raw : '';
+    // Always compared, key or none, so the time taken says nothing.
+    const right = timingSafeEqual(sha256(presented), agentHash ?? sha256(''));
+    if (agentHash !== undefined && presented !== '' && right) return;
     const address = createHmac('sha256', failureKey)
       .update(deps.addressKey(request.ip))
       .digest('hex');
@@ -215,24 +221,18 @@ export function installAiRelay(app: FastifyInstance, deps: AiRelayDeps): void {
         { retryable: true, details: { retryAfterSeconds: wait } },
       );
     }
-    const raw = request.headers['x-api-key'];
-    const presented = typeof raw === 'string' ? raw : '';
-    if (presented === '') {
-      failures.add(address);
+    failures.add(address);
+    if (presented === '')
       throw new AiRelayError(
         401,
         'INTEGRATION_KEY_REQUIRED',
         'Send the integration key as X-Api-Key',
       );
-    }
-    if (agentHash === undefined || !timingSafeEqual(sha256(presented), agentHash)) {
-      failures.add(address);
-      throw new AiRelayError(
-        401,
-        'INTEGRATION_KEY_INVALID',
-        'This integration key is not valid here',
-      );
-    }
+    throw new AiRelayError(
+      401,
+      'INTEGRATION_KEY_INVALID',
+      'This integration key is not valid here',
+    );
   };
 
   // ---- The hub's rules, as its AI route applies them --------------------------------

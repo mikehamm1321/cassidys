@@ -24,7 +24,7 @@ import {
 
 /**
  * M7-T13 (ADR-0018): what keeps the AI relay safe on the internet. Its own agent key (never
- * the hub's), a limit on failed key checks per address before any comparison, the hub's
+ * the hub's), a limit on failed key checks per address (the right key always passes), the hub's
  * limits per key, a cap on orders waiting, phone orders paused with the hub, logs without
  * the caller or the cart, the caller forgotten after the order closes, and held hub requests
  * that never pile up.
@@ -234,26 +234,30 @@ describe('the AI relay`s guards (M7-T13)', () => {
         }
     });
 
-    it('refuses an address after too many failed checks, before comparing anything', async () => {
+    it('refuses more wrong keys from an address after too many, and never the right key', async () => {
       const ip = '192.0.2.50';
       for (let i = 0; i < AI_KEY_FAILURES_PER_MINUTE; i++)
         expect(
           (await quote(ip, { 'x-api-key': i % 2 === 0 ? `${AGENT_KEY}x` : '' })).statusCode,
         ).toBe(401);
-      // Even the right key waits: nothing is compared for this address now.
-      const blocked = await quote(ip);
+      const blocked = await quote(ip, { 'x-api-key': 'wrong' });
       expect(blocked.statusCode).toBe(429);
       expect(code(blocked)).toBe('TOO_MANY_REQUESTS');
       expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+      expect((await quote(ip, { 'x-api-key': '' })).statusCode).toBe(429);
+      // Review 2026-11-16: the agent itself is never locked out by failures from its address
+      // (shared outbound addresses, or every client behind one proxy).
+      expect((await quote(ip)).statusCode).toBe(200);
       // Another address is not held up; the same /64 is.
-      expect((await quote('192.0.2.51')).statusCode).toBe(200);
+      expect((await quote('192.0.2.51', { 'x-api-key': 'wrong' })).statusCode).toBe(401);
       const v6 = '2001:db8:1:2::';
       for (let i = 0; i < AI_KEY_FAILURES_PER_MINUTE; i++)
         await quote(`${v6}${String(i + 1)}`, { 'x-api-key': 'wrong' });
-      expect((await quote(`${v6}ff`)).statusCode).toBe(429);
+      expect((await quote(`${v6}ff`, { 'x-api-key': 'wrong' })).statusCode).toBe(429);
+      expect((await quote(`${v6}ff`)).statusCode).toBe(200);
       clock.advance(61_000);
       await heartbeat();
-      expect((await quote(ip)).statusCode).toBe(200);
+      expect((await quote(ip, { 'x-api-key': 'wrong' })).statusCode).toBe(401);
     });
 
     it('has no agent routes without an agent key, and refuses a weak or shared one', async () => {
