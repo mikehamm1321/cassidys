@@ -98,6 +98,14 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M3 12h4l2.5-6 4 12 2.5-6h5" />
     </>
   ),
+  support: (
+    <>
+      <path d="M4 13v-1a8 8 0 0 1 16 0v1" />
+      <rect x="3" y="13" width="4" height="6" rx="1.5" />
+      <rect x="17" y="13" width="4" height="6" rx="1.5" />
+      <path d="M19 19c0 1.5-1.5 2.5-4 2.5h-2" />
+    </>
+  ),
 };
 
 export function NavIcon({ id }: { id: string }) {

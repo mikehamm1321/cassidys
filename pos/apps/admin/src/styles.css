@@ -1231,3 +1231,294 @@ table.reports-table:not(.grid-table) tbody > tr > * {
 .modal-actions .btn-primary {
   flex: 1 1 auto;
 }
+
+/* ---- Support (S0): the problems the hub has recorded ---- */
+.support-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+.support-badge {
+  font-size: var(--text-sm);
+  letter-spacing: 0;
+}
+/* The Open / All choice, then when it was checked and Refresh at the right. Full touch size. */
+.reports > .support-bar > .btn:not(.btn-primary) {
+  min-height: var(--target);
+  min-width: 88px;
+}
+.support-checked {
+  margin-left: auto;
+  align-self: center;
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+.reports > .support-bar > .btn.support-refresh:not(.btn-primary) {
+  background: var(--panel);
+  border-color: var(--control-line);
+  color: var(--ink);
+}
+.reports > .support-bar > .btn.support-refresh:not(.btn-primary):hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--control-line-hover);
+}
+.reports > .support-bar > .btn.support-refresh:not(.btn-primary):disabled {
+  background: var(--disabled-bg);
+  border-color: var(--line);
+  color: var(--ink-3);
+}
+.support-list {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Shown while the hub cannot be reached: the last list, greyed but still readable. */
+.support-stale {
+  filter: grayscale(1);
+}
+.support-stale .support-row {
+  background: var(--sunken);
+}
+.support-row {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.support-row-open {
+  border-color: var(--control-line);
+}
+.support-row-main {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto 20px;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  width: 100%;
+  min-height: var(--target);
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  border-radius: var(--r-lg);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease-out);
+}
+.support-row-main:hover {
+  background: var(--hover);
+}
+.support-row-main:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.support-sev {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+}
+.support-sev-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.support-critical .support-sev {
+  color: var(--error);
+}
+.support-warning .support-sev {
+  color: var(--warn);
+}
+.support-row-done .support-sev {
+  color: var(--ink-2);
+}
+.support-row-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.support-row-title {
+  font-weight: var(--weight-label);
+  overflow-wrap: anywhere;
+}
+.support-row-meta {
+  color: var(--ink-2);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+.support-when {
+  white-space: nowrap;
+}
+.support-when time {
+  font-variant-numeric: tabular-nums;
+}
+/* The status is a word on a tint; the tint only repeats it. */
+.support-status {
+  justify-self: end;
+  padding: var(--s-1) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--sunken);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  white-space: nowrap;
+}
+.support-status-open {
+  background: var(--error-bg);
+  border-color: var(--error-line);
+  color: var(--error);
+}
+.support-status-acknowledged {
+  background: var(--warn-bg);
+  border-color: var(--warn-line);
+  color: var(--warn);
+}
+.support-status-resolved {
+  background: var(--ok-bg);
+  border-color: var(--ok-line);
+  color: var(--ok);
+}
+.support-chevron {
+  width: 10px;
+  height: 10px;
+  justify-self: center;
+  border-right: 2px solid var(--ink-3);
+  border-bottom: 2px solid var(--ink-3);
+  transform: translateY(-3px) rotate(45deg);
+  transition: transform var(--dur) var(--ease-out);
+}
+.support-row-open .support-chevron {
+  transform: translateY(3px) rotate(225deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .support-chevron,
+  .support-row-main {
+    transition: none;
+  }
+}
+.support-detail {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-4) var(--s-5);
+  border-top: 1px solid var(--line-soft);
+}
+.support-detail > * {
+  margin: 0;
+}
+.support-detail > h4 {
+  margin-top: var(--s-2);
+}
+.support-detail-text {
+  max-width: 75ch;
+  overflow-wrap: anywhere;
+}
+.support-facts,
+.support-dev-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: var(--s-2) var(--s-4);
+  margin: 0;
+}
+.support-facts dt,
+.support-dev-facts dt {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  color: var(--ink-2);
+}
+.support-facts dd,
+.support-dev-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.support-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  align-items: flex-start;
+}
+.support-action {
+  display: grid;
+  gap: var(--s-1);
+  max-width: 36ch;
+}
+.support-action-hint {
+  margin: 0;
+}
+.support-form {
+  display: grid;
+  gap: var(--s-2);
+  max-width: 640px;
+}
+.support-form .field,
+.support-form .banner {
+  margin: 0;
+}
+.support-form-actions,
+.support-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.support-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line-soft);
+}
+.support-history li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-4);
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--line-soft);
+  overflow-wrap: anywhere;
+}
+.support-history-when {
+  color: var(--ink-3);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.support-dev > summary {
+  min-height: var(--target-small);
+}
+.support-dev-facts {
+  margin: var(--s-2) 0 var(--s-3);
+}
+.support-stack {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0 0 var(--s-3);
+  padding: var(--s-3);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--leading);
+  white-space: pre;
+}
+.support-stack:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.support-copy .btn {
+  min-height: var(--target);
+}
+@media (max-width: 860px) {
+  .support-row-main {
+    grid-template-columns: minmax(0, 1fr) auto 20px;
+  }
+  .support-row-body {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
