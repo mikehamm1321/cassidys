@@ -29,8 +29,74 @@ XML until cutover).
 
 Decided 2026-11-16 (ADR-0018): through the hosted ordering service, which serves these same
 routes to the agent and hands each order to the hub when the hub asks, as it does for online
-orders. Not built yet (M7-T13). Everything below is hub-local; the relay answers the same
-contract.
+orders. The ordering service's side is built ("Through the ordering service", below); the
+hub's side follows. Everything below is hub-local; the relay answers the same contract.
+
+## Through the ordering service (M7-T13)
+
+Built 2026-11-16 (ADR-0018; contract `packages/contracts/src/ai-relay.ts`). The hosted ordering
+service (`packages/ordering/src/ai`, run by `apps/cloud-api`) answers the agent's four routes
+with the hub's paths, bodies and error codes, priced by the same pure functions
+(`buildAiMenu`, `price`, `clarifyForAgent`, `storeStatus`) on the menu the hub pushed. The agent
+changes its base URL and key only. A test replays the phone repository's recorded hub answers
+(menu schema and its ETag, status, every quote, clarification and refusal) against the
+service and gets the same bodies.
+
+**Key.** `X-Api-Key` with the service's own agent key (`ORDERING_AGENT_KEY`; never the hub's
+key). Missing: 401 `INTEGRATION_KEY_REQUIRED`; wrong: 401 `INTEGRATION_KEY_INVALID`. After 10
+failed checks from one address (an IPv6 /64) in a minute: 429 `TOO_MANY_REQUESTS` with
+`Retry-After`, before any key is compared. Unlike the hub's, the menu schema needs the key
+(the service is on the internet) and is sent `Cache-Control: private, no-cache`.
+
+**Same answers as the hub**, with these additions:
+
+| Answer | When |
+|---|---|
+| status `NOT_READY` (`acceptingOrders: false`, `retryAfterSeconds: 60`) | no menu, the hub silent for 60 s, or the hub's heartbeat says it is not accepting (the storefront's rule); `timeZone` is `UTC` while there is no menu |
+| 503 `AI_STORE_OFFLINE` (retryable) | quote or create while the hub is silent or paused, more than 10 phone orders waiting, or the hub answered `HUB_CANNOT_TAKE_IT`; nothing stored |
+| 503 `MENU_NOT_PUBLISHED` | quote or create before any menu (as the hub) |
+| 409 `AI_ORDER_NOT_PLACED` | the hub did not claim the order within the wait; it is withdrawn and can never be claimed: nothing was placed, for certain |
+| 504 `AI_ORDER_UNCONFIRMED` (retryable) | the hub claimed it and has not answered within the wait; it may be on the POS. Hand the caller to staff, or ask again with the same id and body: that waits again and answers the hub's result |
+| 409 `AI_ORDER_PRICE_CHANGED` | the hub priced it differently (its menu moved on); the message says so; quote again |
+| 501 `AI_NOT_AVAILABLE_HERE` | revise, cancel and transcript: not through the service yet (ADR-0018 item 7); the agent locks an order once it is submitted |
+
+**Create.** The hub's checks in the hub's order (`Idempotency-Key` equal to `externalOrderId`,
+strict body, pickup only, size, the note that must fit "AI phone order for <name> · <note>" in
+500, the price). A cart that cannot be priced is 422 `ORDER_NOT_PRICEABLE` with `errors` and
+`clarifications` and stores nothing. Otherwise the order is kept (RECEIVED, with its quoted
+total and menu version), a held hub request is woken, and the create waits up to 8 seconds
+(`AI_RELAY_CREATE_WAIT_MS`) for the hub: `PLACED` answers 201 with the hub's own order
+exactly; `REFUSED` answers what the hub's route would (422, 400 for `AI_NOTE_TOO_LONG`, 409
+for `PRICE_CHANGED`, 503 for `HUB_CANNOT_TAKE_IT`), with the hub's `details`.
+
+**One call id, one order.** Per (agent key, `externalOrderId`): the same body while the order
+waits or is claimed joins the wait (never a second order; two copies arriving together store
+one); once placed it answers the stored order again (201, `Idempotent-Replayed: true`, free of
+the rate limit); a different body while it waits, is claimed or placed is 422
+`IDEMPOTENCY_KEY_REUSED`. After a withdrawal or a refusal the same id may be sent again: a new
+try with a new order id (the hub never saw the old one, or refused it). A refused request that
+stored nothing (validation, size, note, price) stores nothing to replay: the next request under
+that id is judged afresh. The hub's limits apply per key (20 creates and 120 quotes a minute,
+429 `AI_RATE_LIMITED` with `Retry-After`).
+
+**The hub's side.** The hub keeps `GET /v1/hub/ai-orders?hold=25` open (the service holds at
+most 4 at once, answers at once when an order waits, lets go when the hub hangs up or the
+service stops), claims each order before it creates it, and posts its result. Order ids are
+UUIDs (version 8 layout) the hub creates its order with, so a retry never makes two.
+
+**Exactly once.** The end of the wait and a claim are one atomic step each on the order's
+status (RECEIVED -> WITHDRAWN or RECEIVED -> CLAIMED), so a claim racing the timeout ends as
+exactly one: a withdrawn order answers the claim 409 `AI_ORDER_WITHDRAWN`. One service
+instance wakes the waiting create the moment the result arrives; with several instances on
+one PostgreSQL database the waiting create also reads its order every 150 ms, and a held hub
+request looks for new orders every 250 ms.
+
+**Caller details.** Name and phone are kept with the order only until it is placed, refused or
+withdrawn plus the service's keeping time for closed orders (24 hours), then the row goes with
+the service's sweep (every hub heartbeat and every 10 minutes). An order left RECEIVED by a
+restart is withdrawn; one claimed and never answered is closed after 12 hours (it stays
+CLAIMED: nobody knows whether the hub made it) and forgotten a day later. Logs carry ids,
+codes and timings only: never the key, the caller, the note or the cart.
 
 ## Menu schema (M7-T01)
 

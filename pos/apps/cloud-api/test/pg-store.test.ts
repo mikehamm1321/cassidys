@@ -325,7 +325,8 @@ describe.skipIf(!base)('ordering service PostgreSQL store (M8-T01b)', () => {
     const versions = await pool.query<{ version: number }>(
       'SELECT version FROM ordering_schema ORDER BY version',
     );
-    expect(versions.rows.map((r) => r.version)).toEqual([1, 2, 3]);
+    // 4: AI phone orders (M7-T13).
+    expect(versions.rows.map((r) => r.version)).toEqual([1, 2, 3, 4]);
   });
 
   it('the whole service on it: an order the hub never answers is closed and a late answer is refused (w87)', async () => {
