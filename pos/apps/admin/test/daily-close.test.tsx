@@ -5,7 +5,7 @@ import { DailyCloseTab } from '../src/components/DailyCloseTab';
 import type { DailyClosePreview, BusinessDayReview } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem, queryNavItem } from './render';
 
 const zero = { receivedCents: 0, refundedCents: 0, netCents: 0, tipCents: 0 };
 const preview = (date = '2026-11-09'): DailyClosePreview => ({
@@ -169,7 +169,7 @@ it('removes financial details when close permission is refused', async () => {
     .on('POST', closeUrl, envelope(403, 'FORBIDDEN', 'Report access removed'))
     .install();
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await navItem('Daily close'));
   fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
   fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Confirm and close day' }));
@@ -181,14 +181,14 @@ it('removes financial details when close permission is refused', async () => {
 it('is hidden from staff without reports permission', async () => {
   hub(false).install();
   renderApp();
-  await screen.findByRole('tab', { name: 'Editor' });
-  expect(screen.queryByRole('tab', { name: 'Daily close' })).toBeNull();
+  await navItem('Editor');
+  expect(queryNavItem('Daily close')).toBeNull();
 });
 it('shows hub-chosen business date, separate tenders, test receipts and recorded cash movements as a preview', async () => {
   const server = hub().on('GET', reviewUrl, { status: 200, body: review() });
   server.install();
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await navItem('Daily close'));
   const page = await screen.findByRole('region', { name: 'Daily close preview' });
   const paymentTotals = await within(page).findByLabelText('Payment totals');
   expect(within(paymentTotals).getByText('$150.00')).toBeTruthy();
@@ -221,7 +221,7 @@ it('offers correction lookup only with both manager payment permissions', async 
     });
   server.install();
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await navItem('Daily close'));
   await screen.findByRole('button', { name: 'Review recorded payments' });
 });
 it('requests the chosen date and reports hub failure rather than displaying zero takings', async () => {
@@ -232,7 +232,7 @@ it('requests the chosen date and reports hub failure rather than displaying zero
   );
   server.install();
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await navItem('Daily close'));
   await screen.findByRole('table', { name: 'Payments recorded' });
   fireEvent.change(screen.getByLabelText('Business date'), { target: { value: '2026-11-08' } });
   expect((await screen.findByRole('alert')).textContent).toContain('Hub unavailable');
@@ -259,7 +259,7 @@ it('shows unfinished work and prevents close until it is resolved', async () => 
     })
     .install();
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await navItem('Daily close'));
   const button = await screen.findByRole('button', { name: 'Close day' });
   expect(button).toHaveProperty('disabled', true);
   expect(screen.getByText('2 unfinished orders')).toBeTruthy();
@@ -271,7 +271,7 @@ it('confirms the date and locking consequence, sends the reviewed token once, an
   const server = closeHub().on('POST', closeUrl, { status: 201, body: closed() });
   server.install();
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await navItem('Daily close'));
   fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
   expect(screen.getByText(/until the next business day/)).toBeTruthy();
   expect(screen.getByText(/2026-11-09/)).toBeTruthy();
@@ -296,7 +296,7 @@ it('keeps the exact close request for an uncertain reply and retries without a n
   );
   server.install();
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await navItem('Daily close'));
   fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
   fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Confirm and close day' }));
@@ -318,7 +318,7 @@ it('requires a fresh review after a known stale refusal', async () => {
   );
   server.install();
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await navItem('Daily close'));
   fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
   fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Confirm and close day' }));

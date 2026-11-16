@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Customer, CustomerExport } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem, queryNavItem } from './render';
 
 let hub: FakeHub;
 beforeEach(() => {
@@ -58,7 +58,7 @@ function install(principal = PRIVACY) {
 }
 async function openDana() {
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Customers' }));
+  fireEvent.click(await navItem('Customers'));
   fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '831555' } });
   fireEvent.click(screen.getByRole('button', { name: 'Find' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Dana Example' }));
@@ -70,8 +70,8 @@ describe('customer privacy in the admin (M10-T08)', () => {
     install(CASHIERISH);
     hub.install();
     renderApp();
-    await screen.findByRole('tab', { name: 'Editor' });
-    expect(screen.queryByRole('tab', { name: 'Customers' })).toBeNull();
+    await navItem('Editor');
+    expect(queryNavItem('Customers')).toBeNull();
   });
 
   it('downloads everything kept about the customer', async () => {

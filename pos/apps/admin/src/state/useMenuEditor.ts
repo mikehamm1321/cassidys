@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { menuEditorMoneyFields } from '../components/fields';
 import type { MenuDocument } from '@cassidys/contracts';
 import {
   ApiError,
@@ -120,12 +121,17 @@ export function useMenuEditor() {
   const reload = useCallback(async () => {
     setConflict(undefined);
     setNotice(undefined);
-    await queryClient.invalidateQueries({ queryKey: ['editor-source'] });
-    await queryClient.invalidateQueries({ queryKey: ['published-menu'] });
+    await reloadEditorQueries(queryClient);
   }, [queryClient]);
 
   const save = useCallback(async (): Promise<boolean> => {
     if (state === undefined || busy !== undefined) return false;
+    // What is typed, not only the model: a price field holding "1,2O4.50" or nothing keeps
+    // its last good value in the model, and saving that would save a number nobody sees.
+    if (!menuEditorMoneyFields.check()) {
+      setNotice({ tone: 'error', text: MONEY_FIELD_BLOCKED });
+      return false;
+    }
     const checked = validateDocument(state.document);
     if (!checked.ok) {
       setIssues(new IssueIndex(checked.issues));
@@ -178,12 +184,16 @@ export function useMenuEditor() {
   const publish = useCallback(
     async (notes: string): Promise<boolean> => {
       if (state === undefined || busy !== undefined) return false;
+      // The Changes tab shows this revision; the hub publishes it only if it is still the draft.
+      const reviewed = state.revision;
+      if (reviewed === undefined) return false;
       setBusy('publish');
       // One key per publish attempt; a retry after a network failure reuses it.
       publishKey.current ??= newIdempotencyKey();
       try {
-        const result = await publishMenu(notes, publishKey.current);
+        const result = await publishMenu(notes, reviewed, publishKey.current);
         publishKey.current = undefined;
+        queryClient.setQueryData(PUBLISH_CONFLICT_KEY, null);
         setLastPublished(result);
         setNotice({
           tone: 'ok',
@@ -195,6 +205,14 @@ export function useMenuEditor() {
       } catch (error) {
         if (!(error instanceof ApiError && error.code === 'NETWORK'))
           publishKey.current = undefined;
+        if (error instanceof ApiError && error.status === 409 && error.code === 'DRAFT_CHANGED') {
+          const d = error.details as { actualRevision?: number } | undefined;
+          queryClient.setQueryData<PublishConflict>(PUBLISH_CONFLICT_KEY, {
+            reviewedRevision: reviewed,
+            actualRevision: d?.actualRevision,
+          });
+          return false;
+        }
         setNotice({ tone: 'error', text: describeError(error) });
         return false;
       } finally {
@@ -237,6 +255,47 @@ export function useMenuEditor() {
     save,
     publish,
     reload,
+  };
+}
+
+export const MONEY_FIELD_BLOCKED =
+  'An amount is not filled in correctly. Fix the highlighted field, then save.';
+
+/** The hub refused a publish because the draft moved on from the revision on screen. */
+export interface PublishConflict {
+  reviewedRevision: number;
+  actualRevision: number | undefined;
+}
+
+/**
+ * Kept in the query cache rather than in the hook, so the Changes tab (which shows it beside
+ * the Publish button) can read it and reload without new props from the app shell.
+ */
+export const PUBLISH_CONFLICT_KEY = ['menu-publish-conflict'] as const;
+
+/** Load the draft and the live menu again; clears a publish conflict. */
+export async function reloadEditorQueries(client: QueryClient): Promise<void> {
+  await client.invalidateQueries({ queryKey: ['editor-source'] });
+  await client.invalidateQueries({ queryKey: ['published-menu'] });
+  await client.invalidateQueries({ queryKey: PUBLISH_CONFLICT_KEY });
+}
+
+/** For the Changes tab: the publish conflict, if any, and how to reload. */
+export function usePublishConflict(): {
+  conflict: PublishConflict | null;
+  reload: () => Promise<void>;
+} {
+  const client = useQueryClient();
+  const query = useQuery<PublishConflict | null>({
+    queryKey: PUBLISH_CONFLICT_KEY,
+    // Asked again only on reload, which clears it.
+    queryFn: () => null,
+    initialData: null,
+    staleTime: Infinity,
+  });
+  return {
+    conflict: query.data,
+    reload: () => reloadEditorQueries(client),
   };
 }
 

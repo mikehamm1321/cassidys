@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { cents as asCents, formatCents } from '@cassidys/domain';
 import './charts.css';
 
 /**
@@ -266,11 +267,9 @@ export function minutesText(minutes: number | null): string {
     : `${String(Math.floor(whole / 60))} h ${String(whole % 60).padStart(2, '0')}`;
 }
 
-/** Integer cents as "$1,234.56" (a minus sign for a negative amount). */
+/** Integer cents as "$1,234.56" ("-$5.00" when negative): `formatCents`, as everywhere else. */
 export function dollarsText(cents: number): string {
-  const abs = Math.abs(cents);
-  const text = `$${Math.trunc(abs / 100).toLocaleString('en-US')}.${String(abs % 100).padStart(2, '0')}`;
-  return cents < 0 ? `−${text}` : text;
+  return formatCents(asCents(cents));
 }
 
 /** Basis points as "12.4%"; a missing figure as a dash. */

@@ -180,19 +180,35 @@ export class MenuStore {
     });
   }
 
-  /** Freeze the current draft as the next published version. */
+  /**
+   * Freeze the current draft as the next published version.
+   *
+   * Pass `expectedRevision` (the revision the publisher reviewed) so a draft someone else
+   * saved in the meantime is never published unseen: it is compared under the same row lock
+   * that publishing holds, so nothing can slip in between the check and the publish. The back
+   * office always passes it; scripts and test fixtures that publish what they just saved may
+   * leave it out.
+   */
   async publish(
     locationId: string,
-    options: { publishedBy?: string | null; notes?: string } = {},
+    options: { publishedBy?: string | null; notes?: string; expectedRevision?: number } = {},
   ): Promise<PublishedMenu> {
     return this.db.transaction().execute(async (trx) => {
       const draft = await trx
         .selectFrom('menu_drafts')
-        .select('document')
+        .select(['document', 'revision'])
         .where('location_id', '=', locationId)
         .forUpdate()
         .executeTakeFirst();
-      if (draft === undefined) throw new Error(`No menu draft for location ${locationId}`);
+      if (draft === undefined) {
+        if (options.expectedRevision !== undefined) {
+          throw new MenuDraftConflictError(options.expectedRevision, 0);
+        }
+        throw new Error(`No menu draft for location ${locationId}`);
+      }
+      if (options.expectedRevision !== undefined && options.expectedRevision !== draft.revision) {
+        throw new MenuDraftConflictError(options.expectedRevision, draft.revision);
+      }
       const document = validateMenuDocument(draft.document);
       // Serialize publishes per location so version numbers never collide.
       const latest = await trx

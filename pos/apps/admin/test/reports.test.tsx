@@ -4,7 +4,7 @@ import type { SalesReport } from '@cassidys/contracts';
 import { addDays, businessDate } from '../src/api/reports';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem, queryNavItem, getNavItem } from './render';
 
 let hub: FakeHub;
 beforeEach(() => {
@@ -76,7 +76,7 @@ function withReports(orders = 3) {
 }
 
 async function openReports() {
-  fireEvent.click(await screen.findByRole('tab', { name: 'Reports' }));
+  fireEvent.click(await navItem('Reports'));
   return screen.findByRole('region', { name: 'Sales reports' });
 }
 
@@ -84,8 +84,8 @@ describe('sales reports (M9-T07b)', () => {
   it('is a tab only for staff who may read reports', async () => {
     hub.withDraft(smallMenu()).withPublished(smallMenu()).install();
     renderApp();
-    await screen.findByRole('tab', { name: 'Editor' });
-    expect(screen.queryByRole('tab', { name: 'Reports' })).toBeNull();
+    await navItem('Editor');
+    expect(queryNavItem('Reports')).toBeNull();
   });
 
   it('the back office opens on the numbers for someone who may read them, else on the menu', async () => {
@@ -93,15 +93,15 @@ describe('sales reports (M9-T07b)', () => {
     renderApp();
     // No click: Reports is the first view, chosen in the side menu under its group.
     expect(await screen.findByRole('region', { name: 'Sales reports' })).toBeTruthy();
-    const reports = screen.getByRole('tab', { name: 'Reports' });
-    expect(reports.getAttribute('aria-selected')).toBe('true');
-    const menu = screen.getByRole('tablist', { name: 'Back office views' });
-    expect(menu.getAttribute('aria-orientation')).toBe('vertical');
+    const reports = getNavItem('Reports');
+    expect(reports.getAttribute('aria-current')).toBe('page');
+    const menu = screen.getByRole('navigation', { name: 'Back office' });
+    expect(within(menu).getByRole('group', { name: 'Sales' })).toBeTruthy();
     expect(within(menu).getByText('Sales')).toBeTruthy();
     expect(within(menu).getByText('Menu')).toBeTruthy();
     // The menu draft's Save is not offered on a report while nothing is unsaved.
     expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Editor' }));
+    fireEvent.click(getNavItem('Editor'));
     expect(await screen.findByRole('button', { name: 'Save draft' })).toBeTruthy();
   });
 
@@ -145,18 +145,20 @@ describe('sales reports (M9-T07b)', () => {
     ).toContain('btn-csv');
   });
 
-  it("opens on today's business date with the totals and every section", async () => {
+  it("opens on today's business date with every section, the totals shown once", async () => {
     withReports().install();
     renderApp();
     const page = await openReports();
     const today = businessDate(new Date());
-    await within(page).findByText('$113.35');
+    await within(page).findByRole('region', { name: 'Product mix' });
     const last = hub.calls.filter((c) => c.url.startsWith('/v1/reports/sales')).at(-1);
     expect(last?.url).toBe(`/v1/reports/sales?from=${today}&to=${today}`);
-    const totals = within(page).getByLabelText('Totals');
-    expect(within(totals).getByText('Orders').nextSibling?.textContent).toBe('3');
-    // Average ticket: 113.35 / 3, rounded.
-    expect(within(totals).getByText('$37.78')).toBeTruthy();
+    // w89: the headline figures are the business summary's (the hub's, report-summary
+    // tests); the sales report does not repeat them or work out its own average
+    // (113.35 / 3 here, which could differ from the hub's by a cent).
+    expect(within(page).queryByLabelText('Totals')).toBeNull();
+    expect(within(page).queryByText('$37.78')).toBeNull();
+    expect(within(page).queryByText('$113.35')).toBeNull();
     const mix = within(page).getByRole('region', { name: 'Product mix' });
     expect(within(mix).getByRole('cell', { name: 'Combination' })).toBeTruthy();
     expect(within(mix).getByRole('cell', { name: '88.1%' })).toBeTruthy();
@@ -212,7 +214,7 @@ describe('sales reports (M9-T07b)', () => {
       .install();
     renderApp();
     const page = await openReports();
-    await within(page).findByText('$113.35');
+    await within(page).findByRole('region', { name: 'Product mix' });
     fireEvent.click(within(page).getByRole('button', { name: 'Download Product mix as CSV' }));
     const today = businessDate(new Date());
     await waitFor(() => {
@@ -304,8 +306,9 @@ describe('sales reports (M9-T07b)', () => {
   });
 
   it('counts the business day to 4 AM', () => {
-    expect(businessDate(new Date(2026, 10, 14, 1, 30))).toBe('2026-11-13');
-    expect(businessDate(new Date(2026, 10, 14, 4, 0))).toBe('2026-11-14');
+    // Instants, not this PC's clock: 1:30 and 4:00 AM in Los Angeles (PST, UTC-8).
+    expect(businessDate(new Date('2026-11-14T09:30:00Z'))).toBe('2026-11-13');
+    expect(businessDate(new Date('2026-11-14T12:00:00Z'))).toBe('2026-11-14');
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
   });
 });

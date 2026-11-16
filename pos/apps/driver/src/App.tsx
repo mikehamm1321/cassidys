@@ -3,6 +3,8 @@ import { takePairingCode } from '@cassidys/contracts';
 import { Button, PinPad } from '@cassidys/ui';
 import { DEVICE, STAFF, SIGNED_OUT, request, type Session } from './api';
 import { MyRun } from './MyRun';
+import { clearQueue, pendingPrefix } from './pending';
+import { hubAway } from './reach';
 import { MyCash } from './MyCash';
 import './driver.css';
 
@@ -18,8 +20,16 @@ export function App() {
     [error, setError] = useState('');
   const epoch = useRef(0),
     sending = useRef(false);
-  const lock = useCallback(() => {
+  const [discarded, setDiscarded] = useState(false);
+  const current = useRef<Session | undefined>(undefined);
+  current.current = session;
+  // The driver whose session ended without pressing Lock (idle, or the hub said the session
+  // is over). Their saved changes are sent only if the same driver signs in next.
+  const previous = useRef<Session | undefined>(undefined);
+  const end = useCallback((remember: boolean) => {
     epoch.current++;
+    previous.current = remember ? (current.current ?? previous.current) : undefined;
+    setDiscarded(false);
     setSession(undefined);
     setCashTab(false);
     setChecking(false);
@@ -29,6 +39,25 @@ export function App() {
       setError('Device storage is unavailable. Sign in again before continuing.');
     }
   }, []);
+  const lock = useCallback(() => {
+    end(true);
+  }, [end]);
+  /** A new sign-in: a different driver never sends, or sees, the last driver's saved taps. */
+  const admit = (principal: Session) => {
+    const before = previous.current;
+    if (before && before.employee.id !== principal.employee.id) {
+      try {
+        if (clearQueue(pendingPrefix(before.deviceId, before.employee.id)) > 0) setDiscarded(true);
+      } catch {
+        // Never hand the phone over with the last driver's taps still waiting to be sent.
+        lock();
+        setError('Device storage is unavailable. Sign in again before continuing.');
+        return;
+      }
+    }
+    previous.current = undefined;
+    setSession(principal);
+  };
   useEffect(() => {
     let alive = true;
     const version = epoch.current;
@@ -52,22 +81,34 @@ export function App() {
   }, [paired, lock]);
   useEffect(() => {
     if (!session) return;
+    const idle = session.idleTimeoutSeconds * 1000;
     let timer: ReturnType<typeof setTimeout>,
-      deadline = 0;
-    const arm = () => {
+      touched = Date.now();
+    // Signing in needs the hub, so off the shop's Wi-Fi the idle lock would shut the driver
+    // out of the run they are driving. While away it waits; the hub still ends the session
+    // itself, and the first request back answers 401 if it has. Back in reach, the next
+    // tap after 15 untouched minutes locks as before: waiting never counts as a touch.
+    const overdue = () => Date.now() - touched >= idle && !hubAway();
+    const wait = (ms: number) => {
       clearTimeout(timer);
-      deadline = Date.now() + session.idleTimeoutSeconds * 1000;
-      timer = setTimeout(lock, session.idleTimeoutSeconds * 1000);
+      timer = setTimeout(() => {
+        if (overdue()) lock();
+        else wait(Math.max(1000, touched + idle - Date.now()));
+      }, ms);
     };
     const activity = () => {
-      if (Date.now() >= deadline) lock();
-      else arm();
+      if (overdue()) {
+        lock();
+        return;
+      }
+      touched = Date.now();
+      wait(idle);
     };
     const visible = () => {
-      if (document.visibilityState === 'visible' && Date.now() >= deadline) lock();
+      if (document.visibilityState === 'visible' && overdue()) lock();
     };
     const events = ['pointerdown', 'keydown', 'touchstart'] as const;
-    arm();
+    wait(idle);
     for (const event of events) window.addEventListener(event, activity, { passive: true });
     document.addEventListener('visibilitychange', visible);
     return () => {
@@ -97,7 +138,7 @@ export function App() {
         if (epoch.current !== version) return;
         sessionStorage.setItem(STAFF, value.token);
         const principal = await request<Session>('GET', '/v1/auth/session');
-        if (epoch.current === version) setSession(principal);
+        if (epoch.current === version) admit(principal);
       }
     } catch (cause) {
       if (epoch.current === version) {
@@ -126,9 +167,10 @@ export function App() {
         {session && (
           <Button
             onClick={() => {
-              const end = request('POST', '/v1/auth/logout');
-              lock();
-              void end.catch(() => undefined);
+              const logout = request('POST', '/v1/auth/logout');
+              // The driver chose to sign out: their saved taps wait for them, as before.
+              end(false);
+              void logout.catch(() => undefined);
             }}
           >
             Lock
@@ -140,6 +182,12 @@ export function App() {
       ) : session ? (
         session.permissions.includes('DELIVERY_DISPATCH') ? (
           <div key={session.sessionId}>
+            {discarded && (
+              <p className="driver-main" role="alert">
+                The last driver’s run and saved changes were removed from this phone without being
+                sent. Tell a manager so they can check those stops.
+              </p>
+            )}
             {session.permissions.includes('CASH_COLLECT') && (
               <nav className="driver-tabs" aria-label="Driver workspace">
                 <Button

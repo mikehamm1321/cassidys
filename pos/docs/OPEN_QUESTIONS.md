@@ -1223,3 +1223,37 @@ vendor publishes theirs. Each can be changed in Back office → Settings.
 9. **For your attorney or accountant, not built either way:** nothing tracks a driver's
    location. If drivers use their own phones for work, California may require reimbursing
    part of the phone cost (Labor Code 2802).
+
+## Q-76 — The quality review of 2026-11-15: defaults built (open; none blocks use)
+
+The whole review and what is left is in `docs/audits/QUALITY_REVIEW_2026-11-15.md`. These are
+the places where a default was chosen for you. Each can be changed with a setting.
+
+1. **The kitchen screen stays signed in for a cook.** It used to lock itself to the PIN pad
+   after 2 minutes without a touch and hide the next ticket. Now a **cook** signed in on a
+   paired kitchen screen stays signed in for 12 hours (`SESSION_IDLE_SECONDS_KITCHEN_SCREEN`).
+   A manager, cashier or owner who signs in on the kitchen screen still gets 2 minutes, so a
+   screen left on the wall never carries manager rights. **Yours:** is 12 hours right, and
+   will the kitchen have a cook's PIN to sign the screen in with each morning?
+2. **Backups are kept longer.** Every 5-minute backup for 48 hours, then one an hour for
+   7 days, then one a day for 30 days (it was 24 hours in all). With today's small database
+   this is a few megabytes. If the database grows to 200 MB the 48-hour window alone would
+   need about 115 GB; the disk alert warns long before that, and `--keep-all-hours 12` cuts
+   it to about 30 GB. **Yours:** keep 48 hours, or less?
+3. **A price check before publishing the menu.** A price over $200, or more than 5 times or
+   less than a fifth of what it was, is listed under "Check these prices before you publish"
+   and needs a tick. Nothing is blocked. **Yours:** is $200 the right line?
+4. **A second website order from the same phone number is refused** while the first is still
+   waiting for the shop ("You already have an order waiting. Call the shop to change it.").
+   That tells anyone who types a number that it has an order waiting. **Yours:** fine, or
+   should it say something vaguer?
+5. **A website order the shop never answered** (the hub was off for 12 hours) is closed and
+   the customer's page says the shop has not confirmed it and to call. Its details are
+   forgotten 24 hours later, as for any closed order.
+6. **Away from the shop, the driver's phone keeps the run on screen** for at most 4 hours
+   and does not lock itself while it cannot reach the hub (it could not be unlocked there).
+   A phone found unlocked shows that one run's open stops, nothing else. **Yours:** is
+   4 hours right for your longest run?
+7. **The back office warns 30 seconds before it signs out** and keeps what was typed behind
+   a PIN prompt. The 2 minutes themselves were not changed. **Yours:** should the back
+   office, on the office PC, stay signed in longer than 2 minutes?

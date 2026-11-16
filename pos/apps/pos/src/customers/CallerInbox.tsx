@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { IncomingCall, IncomingCallDetails } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
+import { formatShopTime } from '../shell/shopTime';
+import { formatPhoneForDisplay } from '@cassidys/domain';
 import { getIncomingCall, recentCalls } from '../api/caller-id';
 import { openCallsFeed } from '../api/realtime';
 import { ApiError } from '../api/request';
@@ -18,7 +20,7 @@ export interface CallerReviewRequest extends CallerChoice {
 }
 const presentation = (call: IncomingCall) =>
   call.caller.kind === 'NUMBER'
-    ? call.caller.phone
+    ? formatPhoneForDisplay(call.caller.phone)
     : call.caller.kind === 'WITHHELD'
       ? 'Number withheld'
       : 'Number unavailable';
@@ -202,11 +204,7 @@ export function CallerInbox({
                   review(call.id);
                 }}
               >
-                {call.lineLabel} · {presentation(call)} ·{' '}
-                {new Date(call.occurredAt).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+                {call.lineLabel} · {presentation(call)} · {formatShopTime(call.occurredAt)}
               </Button>
             ))}
           </div>

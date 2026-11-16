@@ -7,6 +7,7 @@ import type {
   PlanWaitingReason,
   PlannedRun,
 } from '@cassidys/contracts';
+import { formatShopTime } from '../shell/shopTime';
 import { Button, Sheet } from '@cassidys/ui';
 import { ApiError, describeError } from '../api';
 import { getDispatchPlan, sendPlanCommand, type SavedPlanCommand } from '../api/dispatch-plan';
@@ -202,9 +203,7 @@ export function Assignments({
       <strong>{label(order)}</strong>
       {' · '}
       {order.customer?.address?.line1 ?? 'Address not recorded'}
-      {order.promisedAt
-        ? ` · Due ${new Date(order.promisedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
-        : ''}
+      {order.promisedAt ? ` · Due ${formatShopTime(order.promisedAt)}` : ''}
       {late(order) ? ' · Late' : ''}
       {ready ? '' : ' · Not marked ready'}
     </>

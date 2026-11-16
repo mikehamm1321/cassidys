@@ -56,6 +56,13 @@ body {
   gap: 16px;
 }
 .driver-stop,
+/* Off the shop's Wi-Fi: the driver must see at a glance that the run shown is the kept copy. */
+.driver-away {
+  padding: 12px 16px;
+  border: 2px solid var(--ui-line-strong);
+  border-radius: 8px;
+  font-weight: 700;
+}
 .driver-pending {
   padding: 16px;
   border: 2px solid var(--ui-line);

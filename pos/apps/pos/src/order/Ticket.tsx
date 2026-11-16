@@ -1,6 +1,8 @@
 import type { OrderSnapshot } from '@cassidys/contracts';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button } from '@cassidys/ui';
+import { formatPhoneForDisplay } from '@cassidys/domain';
+import { formatShopDateTime, rememberShopTimeZone } from '../shell/shopTime';
 import type { LocalOrder } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
 import { money } from './menuView';
@@ -132,6 +134,7 @@ export function Ticket({
 }: TicketProps) {
   const { fulfillment } = order;
   const confirmed = isConfirmed(order);
+  rememberShopTimeZone(order.snapshot?.promise?.timeZone);
   const quote = order.snapshot?.quote;
   const status = order.snapshot?.fulfillmentStatus;
   const payment = order.snapshot?.paymentStatus;
@@ -297,7 +300,7 @@ export function Ticket({
               <>
                 {order.customerSelectionPending && <small>Last confirmed details:</small>}
                 {order.snapshot.customer.phone && (
-                  <span>{order.snapshot.customer.phone.number}</span>
+                  <span>{formatPhoneForDisplay(order.snapshot.customer.phone.number)}</span>
                 )}
                 {order.snapshot.customer.address && (
                   <span>
@@ -326,13 +329,7 @@ export function Ticket({
         {confirmed && order.snapshot?.promise && (
           <p className="pos-ticket-note">
             {order.snapshot.promise.basis === 'SCHEDULED' ? 'Scheduled for:' : 'Estimated by:'}{' '}
-            {new Date(order.snapshot.promise.promisedAt).toLocaleString('en-US', {
-              timeZone: order.snapshot.promise.timeZone,
-              month: 'short',
-              day: 'numeric',
-              hour: 'numeric',
-              minute: '2-digit',
-            })}
+            {formatShopDateTime(order.snapshot.promise.promisedAt, order.snapshot.promise.timeZone)}
           </p>
         )}
         {orderNote !== '' && (

@@ -1,5 +1,5 @@
 import { MenuDocumentSchema, type MenuDocument } from '@cassidys/contracts';
-import { authHeaders, signalSignedOut } from './session';
+import { authHeaders, signalSignedOut, staffToken } from './session';
 
 /**
  * Typed client for the hub's menu endpoints (apps/api routes/admin-menu.ts and
@@ -119,6 +119,7 @@ export async function request<T>(
   init: { body?: string; headers?: Record<string, string> } = {},
 ): Promise<T> {
   let response: Response;
+  const sentToken = staffToken();
   try {
     response = await fetch(url, {
       ...init,
@@ -138,11 +139,14 @@ export async function request<T>(
   const body = await parseBody(response);
   if (!response.ok) {
     const error = toApiError(response, body);
-    // A session that ended (timeout, sign-out elsewhere, revoked device) sends the shell back to sign-in.
+    // A session that ended (timeout, sign-out elsewhere, revoked device) asks for the PIN: the
+    // shell shows its timed-out dialog over the work, or the sign-in screen if nobody was in.
+    // A late answer to a request sent before a new sign-in says nothing about the new one.
     if (
       response.status === 401 &&
       !url.startsWith('/v1/auth/pin') &&
-      !url.startsWith('/v1/devices/register')
+      !url.startsWith('/v1/devices/register') &&
+      sentToken === staffToken()
     ) {
       signalSignedOut(error.message);
     }
@@ -184,10 +188,23 @@ export async function saveDraft(
   });
 }
 
-export async function publishMenu(notes: string, idempotencyKey: string): Promise<PublishResponse> {
+/**
+ * Publish the draft at `expectedRevision`, the revision the manager reviewed. If someone saved
+ * the draft since, the hub refuses with 409 DRAFT_CHANGED and publishes nothing.
+ */
+export async function publishMenu(
+  notes: string,
+  expectedRevision: number,
+  idempotencyKey: string,
+): Promise<PublishResponse> {
+  // The shape of MenuPublishRequestSchema (@cassidys/contracts), which the hub checks strictly.
+  const body: { expectedRevision: number; notes?: string } = {
+    expectedRevision,
+    ...(notes.trim() === '' ? {} : { notes: notes.trim() }),
+  };
   return request<PublishResponse>('POST', '/v1/admin/menu/publish', {
     headers: { 'idempotency-key': idempotencyKey },
-    body: JSON.stringify(notes.trim() === '' ? {} : { notes: notes.trim() }),
+    body: JSON.stringify(body),
   });
 }
 

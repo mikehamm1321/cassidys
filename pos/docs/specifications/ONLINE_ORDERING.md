@@ -47,8 +47,15 @@ time). Customers present nothing but, for a status, the secret their order answe
   (same id, same status secret) whatever the shop's state is by then; the same key with
   another body is refused (422).
 - **Taken in five minutes or not at all.** An order the hub has not claimed five minutes
-  after it was received is `EXPIRED` for good and can never be claimed. A claimed order does
-  not expire: the hub has it and will answer. The hub claims before it creates its own order.
+  after it was received is `EXPIRED` for good and can never be claimed. A claimed order
+  the hub has not answered 12 hours after the claim (`CLAIMED_STALE_HOURS`; the hub was
+  switched off, replaced or restored) is closed too, so its personal data is forgotten on
+  the usual 24 hours instead of staying for ever (wave 24). The customer's page then says
+  the shop has not confirmed the order and to call; a late claim or answer from the hub
+  gets 409 `ORDER_CLOSED_UNANSWERED` and changes nothing. The hub claims before it creates
+  its own order.
+- **One order waiting per phone number**, and request limits per IPv6 /48 as well as /64,
+  so a handful of addresses cannot fill the shop-wide waiting limit (wave 24).
 - **One answer.** An answer needs a claim first; the same answer again is accepted (a lost
   reply); a different one never replaces it; an answered order cannot be claimed again.
 - **Limits.** Per address (an IPv6 address counts as its /64): 6 new orders and 60 quotes a

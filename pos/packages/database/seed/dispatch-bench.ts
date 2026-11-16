@@ -72,9 +72,10 @@ async function main() {
       SUN: range,
     };
     const menus = new MenuStore(db, systemClock, systemIdGen);
-    await menus.saveDraft(locationId, menu, { updatedBy: null });
+    const saved = await menus.saveDraft(locationId, menu, { updatedBy: null });
     const published = await menus.publish(locationId, {
       notes: 'Synthetic dispatch browser bench; every price is placeholder',
+      expectedRevision: saved.revision,
     });
     const staff = new StaffStore(db),
       employees = [];

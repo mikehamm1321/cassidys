@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getVersion, listVersions } from '../api/menu-admin';
 import { NO_ISSUES, type EditorSection } from '../model/issues';
 import { describeError } from '../state/useMenuEditor';
+import { formatShopDateTime } from '../model/shop-time';
+import { useShopTime } from '../api/reports';
 import { Editor } from './Editor';
 
 /** Published versions from the hub; pick one to read it (nothing here can be edited). */
@@ -10,6 +12,7 @@ export function VersionsTab() {
   const versions = useQuery({ queryKey: ['menu-versions'], queryFn: listVersions, retry: false });
   const [selected, setSelected] = useState<string | undefined>(undefined);
   const [section, setSection] = useState<EditorSection>('items');
+  const shop = useShopTime();
   const detail = useQuery({
     queryKey: ['menu-version', selected],
     queryFn: () => getVersion(selected ?? ''),
@@ -33,7 +36,7 @@ export function VersionsTab() {
           {detail.data !== undefined && (
             <h2>
               Version {detail.data.version} · published{' '}
-              {new Date(detail.data.publishedAt).toLocaleString()} · read only
+              {formatShopDateTime(detail.data.publishedAt, shop.timeZone)} · read only
             </h2>
           )}
         </div>
@@ -87,7 +90,7 @@ export function VersionsTab() {
                 <td>
                   <strong>v{v.version}</strong>
                 </td>
-                <td>{new Date(v.publishedAt).toLocaleString()}</td>
+                <td>{formatShopDateTime(v.publishedAt, shop.timeZone)}</td>
                 <td>{v.notes ?? <span className="muted">—</span>}</td>
                 <td>
                   <button

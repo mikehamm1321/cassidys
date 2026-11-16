@@ -6,7 +6,7 @@ import { dayHead } from '../src/api/shift-plan';
 import { weekStart } from '../src/api/time-clock';
 import { FakeHub, PRINCIPAL } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem } from './render';
 
 /**
  * M9-T11: the "How busy is it usually?" panel in the Schedule tab. Closed until opened (it
@@ -120,7 +120,7 @@ async function openSchedule() {
     .on('GET', STAFFING_URL, { status: 200, body: staffing })
     .install();
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Schedule' }));
+  fireEvent.click(await navItem('Schedule'));
   await screen.findByRole('table', { name: 'Shifts this week' });
 }
 

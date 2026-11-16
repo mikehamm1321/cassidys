@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { MenuDocument } from '@cassidys/contracts';
 import { envelope, FakeHub } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, getNavItem } from './render';
 import { rowDomId } from '../src/model/issues';
 
 let hub: FakeHub;
@@ -208,7 +208,7 @@ describe('changes and publishing', () => {
     hub.withDraft(draft, 3).withPublished(smallMenu(), 2).install();
     renderApp();
     await screen.findByText('Editing draft revision 3');
-    fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
+    fireEvent.click(getNavItem('Changes'));
     expect(await screen.findByText('Added item Garlic Knots')).toBeTruthy();
     expect(screen.getByText('Pepperoni large price $2.00 → $2.25')).toBeTruthy();
     expect(screen.getByText(/^Changes versus published version 2/)).toBeTruthy();
@@ -231,7 +231,7 @@ describe('changes and publishing', () => {
       .install();
     renderApp();
     await screen.findByText('Editing draft revision 3');
-    fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
+    fireEvent.click(getNavItem('Changes'));
     fireEvent.change(await screen.findByLabelText('Notes for this version (optional)'), {
       target: { value: 'Winter prices' },
     });
@@ -245,7 +245,8 @@ describe('changes and publishing', () => {
     const post = hub.callsTo('POST', '/v1/admin/menu/publish');
     expect(post).toHaveLength(1);
     expect(post[0]!.headers['idempotency-key']).toMatch(/^publish-[0-9a-f-]{32,36}$/);
-    expect(post[0]!.body).toEqual({ notes: 'Winter prices' });
+    // The revision on screen goes with it, so the hub publishes only what was reviewed.
+    expect(post[0]!.body).toEqual({ notes: 'Winter prices', expectedRevision: 3 });
   });
 
   it('will not publish while there are unsaved edits', async () => {
@@ -256,7 +257,7 @@ describe('changes and publishing', () => {
     fireEvent.change(await screen.findByLabelText('Breadsticks Regular price'), {
       target: { value: '6.49' },
     });
-    fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
+    fireEvent.click(getNavItem('Changes'));
     const button = await screen.findByRole('button', { name: 'Publish version 3' });
     expect(button.hasAttribute('disabled')).toBe(true);
     expect(screen.getByText('Save the draft first.')).toBeTruthy();

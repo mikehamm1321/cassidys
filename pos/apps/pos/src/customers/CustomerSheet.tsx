@@ -7,6 +7,7 @@ import {
   type OrderCustomer,
 } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
+import { formatPhoneForDisplay } from '@cassidys/domain';
 import { ApiError, describeError } from '../api';
 import { getCustomer, saveCustomer, searchCustomers, type CustomerCommand } from '../api/customers';
 import { CustomerEditor } from './CustomerEditor';
@@ -470,7 +471,9 @@ export function CustomerSheet({
                             <span>
                               {match.name}
                               <small>
-                                {match.phones.map((p) => p.number).join(' · ')}
+                                {match.phones
+                                  .map((p) => formatPhoneForDisplay(p.number))
+                                  .join(' · ')}
                                 {match.flags.length
                                   ? ` · ${match.flags.map((f) => (f === 'VIP' ? 'VIP' : 'No delivery')).join(', ')}`
                                   : ''}
@@ -530,7 +533,7 @@ export function CustomerSheet({
                               setPhoneId(p.id);
                             }}
                           />
-                          {p.label} {p.number}
+                          {p.label} {formatPhoneForDisplay(p.number)}
                         </label>
                       ))}
                     </fieldset>

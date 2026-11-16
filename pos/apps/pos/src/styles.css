@@ -206,7 +206,7 @@ code {
 }
 .pos-payrec-list > li {
   border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius);
+  border-radius: var(--ui-radius-md);
   padding: var(--ui-space-sm);
 }
 .pos-payrec-line {
@@ -242,11 +242,11 @@ code {
   gap: var(--ui-space-sm);
 }
 .pos-payrec-refund .ui-numpad-keys > button {
-  min-height: 52px;
-  height: 52px;
+  min-height: 56px;
+  height: 56px;
 }
 .pos-payrec-refund .pos-payrec-reasons > .ui-button {
-  min-height: 48px;
+  min-height: 56px;
 }
 .pos-payrec-refund .pos-payrec-help {
   min-height: 2lh;
@@ -707,9 +707,42 @@ code {
   justify-content: space-between;
   gap: 12px;
 }
+/* Status chips, then type and time beside each other: two rows at 1024 px, one on a wider
+   screen. Every chip keeps the kit's 56 px target. */
 .pos-board-filters {
-  display: grid;
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-lg);
+}
+.pos-board-filters-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-lg);
+}
+/* Orders from earlier business days: their own section, with the date easy to read. */
+.pos-board-group {
+  padding: var(--ui-space-sm) 0 0;
+}
+.pos-board-group-earlier {
+  margin-top: var(--ui-space-md);
+  padding-top: var(--ui-space-md);
+  border-top: 3px solid var(--ui-line-strong);
+}
+.pos-board-group-title {
+  margin: 0;
+  font-size: var(--ui-text-lg);
+}
+.pos-board-group p {
+  margin: var(--ui-space-xs) 0 0;
+}
+.pos-board-row-earlier {
+  border-left: 6px solid var(--ui-warning);
+}
+.pos-board-day {
+  display: block;
+  font-size: var(--ui-text-md);
 }
 /* Money still owed on an order (wave 18): "Unpaid" and "Partly paid", the word itself carries
    the meaning; the weight only makes it easy to spot down the list. */
@@ -722,7 +755,7 @@ code {
   gap: 8px;
 }
 .pos-chip {
-  border: 1px solid var(--ui-border, #c9c4bc);
+  border: 1px solid var(--ui-line);
   border-radius: 999px;
   background: var(--ui-surface, #fff);
   padding: 0 16px;
@@ -731,9 +764,9 @@ code {
 }
 .pos-chip[aria-pressed='true'],
 .pos-chip[aria-checked='true'] {
-  background: var(--ui-ink, #1b1b1b);
+  background: var(--ui-text);
   color: var(--ui-surface, #fff);
-  border-color: var(--ui-ink, #1b1b1b);
+  border-color: var(--ui-text);
 }
 .pos-board-list {
   list-style: none;
@@ -749,7 +782,7 @@ code {
   align-items: center;
   gap: 12px;
   text-align: left;
-  border: 1px solid var(--ui-border, #c9c4bc);
+  border: 1px solid var(--ui-line);
   border-radius: 12px;
   background: var(--ui-surface, #fff);
   padding: 0 16px;
@@ -845,7 +878,7 @@ code {
   width: 100%;
   font: inherit;
   padding: 8px;
-  border: 1px solid var(--ui-border, #c9c4bc);
+  border: 1px solid var(--ui-line);
   border-radius: 8px;
 }
 .pos-ticket-head {
@@ -1114,7 +1147,7 @@ code {
   padding: 8px;
   border: 2px solid var(--ui-line);
   border-radius: 8px;
-  background: var(--ui-bg);
+  background: var(--ui-surface);
   color: var(--ui-text);
 }
 .pos-dispatch-run li {
@@ -1510,9 +1543,9 @@ code {
   gap: 6px;
   margin: 0 0 10px;
   padding: 8px 12px;
-  border: 1px solid var(--pos-line, #d9d2cf);
+  border: 1px solid var(--ui-line);
   border-radius: 8px;
-  background: var(--pos-surface-2, #faf7f5);
+  background: var(--ui-surface-sunken);
 }
 .pos-dispatch-suggestions .pos-dispatch-actions {
   justify-content: space-between;
@@ -1634,20 +1667,20 @@ code {
   min-height: 56px;
   padding: var(--ui-space-xs) var(--ui-space-sm);
   border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius);
+  border-radius: var(--ui-radius-md);
 }
 .pos-soldout-row strong {
   margin-left: var(--ui-space-sm);
   padding: 2px var(--ui-space-sm);
   border: 2px solid currentColor;
-  border-radius: var(--ui-radius);
+  border-radius: var(--ui-radius-md);
   text-transform: uppercase;
 }
 .pos-sheet-note {
   margin: 0 0 var(--ui-space-md);
   padding: var(--ui-space-sm);
   border: 2px solid currentColor;
-  border-radius: var(--ui-radius);
+  border-radius: var(--ui-radius-md);
   font-weight: 600;
 }
 /* Split pay sheet: "Use this split" stays on one line at 1024 px wide. */

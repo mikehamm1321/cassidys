@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { OrderSnapshot } from '@cassidys/contracts';
 import { Button, Numpad, Sheet } from '@cassidys/ui';
+import { formatPhoneForDisplay } from '@cassidys/domain';
 import type { LocalOrder } from '../../outbox/types';
 import { isConfirmed } from '../../sync/localOrder';
 import { money } from '../menuView';
@@ -442,7 +443,7 @@ export function FinishPaySheet({
           {customer && (
             <p className="pos-finish-pay-customer">
               {customer.name}
-              {customer.phone && <span> · {customer.phone.number}</span>}
+              {customer.phone && <span> · {formatPhoneForDisplay(customer.phone.number)}</span>}
             </p>
           )}
           <ol className="pos-finish-pay-lines">

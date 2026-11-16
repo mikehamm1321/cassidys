@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DispatchBoard as Board, DispatchCommand, DispatchOrder } from '@cassidys/contracts';
+import { formatShopTime } from '../shell/shopTime';
 import { Button, Sheet } from '@cassidys/ui';
+import { formatPhoneForDisplay } from '@cassidys/domain';
 import { ApiError, describeError, staffToken } from '../api';
 import { getDispatchBoard, sendDispatchCommand, type SavedDispatchCommand } from '../api/dispatch';
 import { getDriverRoster } from '../api/driver-shifts';
@@ -322,9 +324,7 @@ export function DispatchBoard({
         <p>
           {order.zone?.name ?? 'Zone not recorded'}
           {late ? ' · Late' : ''}
-          {order.promisedAt
-            ? ` · Due ${new Date(order.promisedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
-            : ''}
+          {order.promisedAt ? ` · Due ${formatShopTime(order.promisedAt)}` : ''}
         </p>
         {address && (
           <p>
@@ -333,7 +333,7 @@ export function DispatchBoard({
             {address.instructions ? ` · ${address.instructions}` : ''}
           </p>
         )}
-        {order.customer?.phone && <p>{order.customer.phone.number}</p>}
+        {order.customer?.phone && <p>{formatPhoneForDisplay(order.customer.phone.number)}</p>}
         {order.note && <p>{order.note}</p>}
       </>
     );

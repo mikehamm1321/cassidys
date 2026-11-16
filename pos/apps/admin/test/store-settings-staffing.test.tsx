@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { StaffingSetting, StoreSettings } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem } from './render';
 
 let hub: FakeHub;
 beforeEach(() => {
@@ -47,7 +47,7 @@ function withSettings(settings: StoreSettings = both()) {
 }
 
 async function openTab() {
-  fireEvent.click(await screen.findByRole('tab', { name: 'Settings' }));
+  fireEvent.click(await navItem('Settings'));
   await screen.findByRole('heading', { name: 'Settings' });
 }
 const staffingForm = () => screen.findByRole('form', { name: 'Staffing suggestions' });

@@ -28,6 +28,8 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
   let menuVersionNow: string;
   let menu: typeof MENU;
   let statusAnswer: (() => Response) | null;
+  /** How many menu reads fail before one works (w87). */
+  let menuFails: number;
   const json = (body: unknown, code = 200) =>
     new Response(JSON.stringify(body), {
       status: code,
@@ -68,6 +70,7 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     menuVersionNow = 'v';
     menu = MENU;
     statusAnswer = null;
+    menuFails = 0;
     store = {
       name: "Cassidy's Pizza",
       phone: '555-0100',
@@ -97,6 +100,10 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
           key: headers.get('idempotency-key'),
         });
         if (input === '/v1/store') return Promise.resolve(json(store));
+        if (input === '/v1/menu' && menuFails > 0) {
+          menuFails -= 1;
+          return Promise.reject(new TypeError('Failed to fetch'));
+        }
         if (input === '/v1/menu')
           return Promise.resolve(
             json({
@@ -969,6 +976,92 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
         cart: { couponCodes: string[] };
       };
       expect(last.cart.couponCodes).toEqual([]);
+    });
+  });
+
+  describe('w87', () => {
+    it('says when the menu could not be loaded, and Try again reads it again', async () => {
+      menuFails = 1;
+      render(<App />);
+      expect(await screen.findByText('We could not load the menu.')).toBeTruthy();
+      expect(screen.queryByText('Loading the menu…')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByRole('heading', { name: 'Pizza' })).toBeTruthy();
+      expect(screen.queryByText('We could not load the menu.')).toBeNull();
+    });
+
+    it('a menu that could not be loaded is asked for again with the next store check', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        menuFails = 2;
+        render(<App />);
+        expect(await screen.findByText('We could not load the menu.')).toBeTruthy();
+        // Still down at the next check: still said so, still asked.
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(await screen.findByText('We could not load the menu.')).toBeTruthy();
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(await screen.findByRole('heading', { name: 'Pizza' })).toBeTruthy();
+        expect(calls.filter((c) => c.path === '/v1/menu')).toHaveLength(3);
+        // Once it is there, no more reads without a new version.
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(calls.filter((c) => c.path === '/v1/menu')).toHaveLength(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('focus goes back to the item that opened the sheet, on Close, on Escape and on Add', async () => {
+      render(<App />);
+      const combo = await screen.findByRole('button', { name: /Combination/ });
+      fireEvent.click(combo);
+      fireEvent.click(within(sheet()).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(combo);
+
+      const soda = screen.getByRole('button', { name: /Bottled Soda/ });
+      fireEvent.click(soda);
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(soda);
+
+      await addCombo();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /Combination/ }));
+    });
+
+    it('an order the shop took and never answered: not confirmed, and to call, nothing more', async () => {
+      localStorage.setItem(
+        'cassidys.order.placed',
+        JSON.stringify({ orderId: ORDER, statusToken: 't' }),
+      );
+      status = {
+        ...status,
+        status: 'EXPIRED',
+        displayNumber: null,
+        refusedReason: 'The shop has not confirmed this order.',
+      };
+      render(<App />);
+      expect(
+        await screen.findByRole('heading', { name: 'The shop has not confirmed this order' }),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('We cannot tell whether it is being made. Please call 555-0100.'),
+      ).toBeTruthy();
+      // Neither "accepted" nor "not ordered" nor "cancelled".
+      expect(screen.queryByText(/Nothing was ordered/)).toBeNull();
+      expect(screen.queryByText(/accepted|cancel/i)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Start a new order' })).toBeTruthy();
+    });
+
+    it('a second order while one waits is refused in the shop`s words, and nothing is kept', async () => {
+      const words = 'You already have an order waiting. Call the shop at 555-0100 to change it.';
+      orderAnswers = [() => refusal(409, 'ORDER_ALREADY_WAITING', words)];
+      render(<App />);
+      await addCombo();
+      await checkout();
+      fireEvent.click(await screen.findByRole('button', { name: /Place order · \$31\.00/ }));
+      expect(await screen.findByText(words)).toBeTruthy();
+      expect(localStorage.getItem('cassidys.order.press')).toBeNull();
     });
   });
 });

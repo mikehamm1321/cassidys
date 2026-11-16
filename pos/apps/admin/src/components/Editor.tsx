@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { MenuDocument } from '@cassidys/contracts';
 import { SECTION_LABELS, type EditorSection, type IssueIndex } from '../model/issues';
+import { useUnsavedWork } from '../state/unsaved';
 import { CategoriesSection } from './sections/CategoriesSection';
 import { CombosSection } from './sections/CombosSection';
 import { CouponsSection } from './sections/CouponsSection';
@@ -47,9 +48,22 @@ export function Editor(props: EditorProps) {
   // question Recipes asks before the editor leaves it with unsaved amounts.
   const [recipeKey, setRecipeKey] = useState<string | undefined>();
   const leaveGuard = useRef<(() => boolean) | undefined>(undefined);
+  // Recipes sets a guard only while it has unsaved amounts: the shell's side menu, Sign out
+  // and closing the page ask about them through the shared question (useUnsavedChanges).
+  const [recipeUnsaved, setRecipeUnsaved] = useState(false);
   const registerLeaveGuard = useCallback((guard: (() => boolean) | undefined) => {
     leaveGuard.current = guard;
+    setRecipeUnsaved(guard !== undefined);
   }, []);
+  const recipeItem =
+    recipeKey === undefined ? undefined : doc.items.find((i) => i.id === recipeKey)?.name;
+  useUnsavedWork(
+    recipeUnsaved && !readOnly
+      ? recipeItem === undefined
+        ? 'the recipe amounts'
+        : `the amounts for ${recipeItem}`
+      : undefined,
+  );
   const go = (next: EditorSection) => {
     if (next !== section && leaveGuard.current !== undefined && !leaveGuard.current()) return;
     onSectionChange(next);

@@ -1,7 +1,7 @@
 {
   "name": "Cassidy's Pizza",
   "short_name": "Cassidy's",
-  "description": "Order pickup from Cassidy's Pizza.",
+  "description": "Order pickup or delivery from Cassidy's Pizza.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

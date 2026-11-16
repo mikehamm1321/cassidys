@@ -564,7 +564,7 @@ export function PizzaBuilder({
               {state.notices[0]}
               <button
                 type="button"
-                className="pb-notice-ok"
+                className="pb-notice-ok ui-target"
                 onClick={() => {
                   dispatch({ type: 'dismissNotices' });
                 }}

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AiOrderRequestView } from '@cassidys/contracts';
+import { formatPhoneForDisplay } from '@cassidys/domain';
+import { money } from './menuView';
 import { ApiError, request } from '../api';
 
 /**
@@ -47,7 +49,10 @@ export function AiCallerCard({
       </p>
     );
   if (view === null) return null;
-  const who = [view.callerName, view.callerPhone].filter((s): s is string => s !== null);
+  const who = [
+    view.callerName,
+    view.callerPhone === null ? null : formatPhoneForDisplay(view.callerPhone),
+  ].filter((s): s is string => s !== null);
   // A delivery ordered on the website: the address as the customer typed it. It is not on
   // the order until a person attaches the customer and a saved address (the hub then checks
   // the delivery area), so the order cannot be sent before that.
@@ -60,7 +65,6 @@ export function AiCallerCard({
           .join(', ');
   const pays = to !== null ? 'They pay the driver.' : 'They pay at pickup.';
   const quoted = view.quotedTotalCents;
-  const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
   // The customer agreed to a total. If the shop's is higher now (a delivery fee they did not
   // pick, a price that changed), a person tells them before it is sent.
   const dearer =
@@ -82,7 +86,7 @@ export function AiCallerCard({
         <>
           <br />
           <strong role="alert">
-            The website quoted {dollars(quoted)}. The total is now {dollars(totalCents)}: call the
+            The website quoted {money(quoted)}. The total is now {money(totalCents)}: call the
             customer before sending.
           </strong>
         </>

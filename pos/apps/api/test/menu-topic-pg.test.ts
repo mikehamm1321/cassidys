@@ -125,11 +125,16 @@ describe.skipIf(baseUrl === undefined)('menu changes reach open terminals (M8-T0
         'sold-out event on both',
       );
 
+      const draft = await app.inject({
+        method: 'GET',
+        url: '/v1/admin/menu/draft',
+        headers: staff.owner.headers,
+      });
       const published = await app.inject({
         method: 'POST',
         url: '/v1/admin/menu/publish',
         headers: { ...staff.owner.headers, 'idempotency-key': `menu-${String(++keys)}` },
-        payload: {},
+        payload: { expectedRevision: draft.json<{ revision: number }>().revision },
       });
       expect(published.statusCode, published.body).toBe(201);
       const version = published.json<{ menuVersionId: string; version: number }>();

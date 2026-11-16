@@ -870,3 +870,22 @@ export const PublishedMenuSchema = z.object({
   document: MenuDocumentSchema,
 });
 export type PublishedMenu = z.infer<typeof PublishedMenuSchema>;
+
+/**
+ * POST /v1/admin/menu/publish (Idempotency-Key, MENU_PUBLISH).
+ *
+ * `expectedRevision` is the draft revision the manager reviewed on the Changes tab. The hub
+ * publishes only while the stored draft is still at that revision, checked under the same row
+ * lock that publishing takes, so a draft another manager saved in the meantime is never
+ * published unseen. Errors:
+ *  - 409 `NO_DRAFT`: nothing has been saved yet.
+ *  - 409 `DRAFT_CHANGED`: the draft is at another revision (`details.actualRevision`).
+ */
+export const MenuPublishRequestSchema = z
+  .object({
+    expectedRevision: z.number().int().min(1),
+    notes: z.string().max(500).optional(),
+  })
+  .strict();
+export type MenuPublishRequest = z.infer<typeof MenuPublishRequestSchema>;
+export const MENU_PUBLISH_ERROR_CODES = ['NO_DRAFT', 'DRAFT_CHANGED'] as const;

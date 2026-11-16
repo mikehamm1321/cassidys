@@ -1,62 +1,70 @@
 import { systemClock } from '@cassidys/domain';
 import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { buildOrderingApp, memoryOrderingStore } from '@cassidys/ordering';
+import { buildOrderingApp, memoryOrderingStore, sweepOrders } from '@cassidys/ordering';
+import { ConfigError, loadConfig, type CloudConfig } from './config';
 import { migrateOrdering, pgOrderingStore } from './pg-store';
 import { loadSite } from './site';
 
 /**
- * Runs the ordering service (M8, ADR-0015). Configuration comes from the environment (on
- * Replit: Secrets), never from a file in the repository:
- *   ORDERING_HUB_KEY        the secret shared with the shop's hub (32+ characters)
- *   ORDERING_STATUS_SECRET  optional: keeps customers' status links across a hub key change
- *   DATABASE_URL            PostgreSQL (or ORDERING_DATABASE_URL); unset: in memory
- *   STOREFRONT_DIR          the built customer pages (default: apps/ordering/dist)
- *   PORT, HOST              where to listen (default 127.0.0.1:4100; a host sets its own)
- *   TRUST_PROXY             the proxy's address or network, so limits see the customer
+ * Runs the ordering service (M8, ADR-0015). Settings come from the environment: see
+ * `config.ts` for each one.
  */
-const hubKey = process.env['ORDERING_HUB_KEY'];
-if (hubKey === undefined || hubKey.length < 32) {
-  console.error('ORDERING_HUB_KEY must be set (32 characters or more)');
+let config: CloudConfig;
+try {
+  config = loadConfig(process.env);
+} catch (error) {
+  // Our own words only: the message names the setting, never its value.
+  console.error(error instanceof ConfigError ? error.message : 'The settings could not be read');
   process.exit(1);
 }
-const statusSecret = process.env['ORDERING_STATUS_SECRET'];
-const trustProxy = process.env['TRUST_PROXY'];
 // With a database (on Replit: its PostgreSQL, DATABASE_URL) open orders and the menu
 // survive a restart or a deploy. Without one everything is in memory: fine on a
 // developer's PC, where the hub sends the menu again by itself.
-const databaseUrl = process.env['ORDERING_DATABASE_URL'] ?? process.env['DATABASE_URL'];
 let pool: pg.Pool | undefined;
-if (databaseUrl !== undefined) {
-  pool = new pg.Pool({ connectionString: databaseUrl, max: 5 });
+if (config.databaseUrl !== undefined) {
+  pool = new pg.Pool({ connectionString: config.databaseUrl, max: 5 });
   await migrateOrdering(pool);
 }
 // The customer pages: the built storefront (apps/ordering/dist), when it is there.
-const siteDir =
-  process.env['STOREFRONT_DIR'] ?? fileURLToPath(new URL('../../ordering/dist', import.meta.url));
-const site = existsSync(siteDir) ? loadSite(siteDir) : undefined;
+const site = existsSync(config.siteDir) ? loadSite(config.siteDir) : undefined;
+const store = pool === undefined ? memoryOrderingStore() : pgOrderingStore(pool);
 const app = buildOrderingApp({
   ...(site === undefined ? {} : { site }),
-  store: pool === undefined ? memoryOrderingStore() : pgOrderingStore(pool),
+  store,
   clock: systemClock,
-  hubKey,
-  ...(statusSecret === undefined ? {} : { statusSecret }),
-  ...(trustProxy === undefined ? {} : { trustProxy }),
-  logger: true,
+  hubKey: config.hubKey,
+  ...(config.statusSecret === undefined ? {} : { statusSecret: config.statusSecret }),
+  ...(config.trustProxy === undefined ? {} : { trustProxy: config.trustProxy }),
+  claimedStaleMs: config.claimedStaleMs,
+  // Without customer data, secrets or request bodies (packages/ordering/src/logging.ts).
+  logger: { level: config.logLevel },
 });
-const port = Number(process.env['PORT'] ?? 4100);
-await app.listen({ port, host: process.env['HOST'] ?? '127.0.0.1' });
-console.info(
-  JSON.stringify({
+await app.listen({ port: config.port, host: config.host });
+app.log.info(
+  {
     event: 'ordering_started',
-    port,
     store: pool === undefined ? 'memory' : 'postgres',
     pages: site?.size ?? 0,
-  }),
+  },
+  'ordering service started',
 );
+// The hub's heartbeat closes and forgets old orders; this does the same when the hub is
+// gone for good, so customer data never waits for a hub that is not coming back.
+const sweep = setInterval(() => {
+  sweepOrders(store, systemClock, { claimedStaleMs: config.claimedStaleMs }).then(
+    ({ closed, forgotten }) => {
+      if (closed + forgotten > 0) app.log.info({ closed, forgotten }, 'orders swept');
+    },
+    (error: unknown) => {
+      app.log.error({ err: error }, 'order sweep failed');
+    },
+  );
+}, config.sweepEveryMs);
+sweep.unref();
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => {
+    clearInterval(sweep);
     void app
       .close()
       .then(() => pool?.end())

@@ -28,11 +28,5 @@ export async function getLaborReport(from: string, to: string): Promise<LaborRep
   return LaborReportSchema.parse(await request<unknown>('GET', `/v1/reports/labor?${query}`));
 }
 
-/** "18.50" → 1850 cents, or undefined when it is not a plain amount of dollars and cents. */
-export function centsFromDollars(text: string): number | undefined {
-  const m = /^\s*\$?\s*(\d{1,4})(?:\.(\d{1,2}))?\s*$/.exec(text);
-  if (m === null) return undefined;
-  const dollars = Number(m[1]);
-  const cents = Number((m[2] ?? '0').padEnd(2, '0'));
-  return dollars * 100 + cents;
-}
+// Hourly rates are typed in a MoneyField and read by model/money.ts `parseMoney`, the one
+// parser for amounts in the back office (it used to have its own, which refused "1,000").

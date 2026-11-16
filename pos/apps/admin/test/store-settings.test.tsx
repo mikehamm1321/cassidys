@@ -4,7 +4,7 @@ import type { StoreSettings } from '@cassidys/contracts';
 import { kmToMeters, metersToKm, positionText } from '../src/api/store-settings';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem } from './render';
 
 let hub: FakeHub;
 beforeEach(() => {
@@ -47,7 +47,7 @@ function withSettings(settings: StoreSettings = stored()) {
 }
 
 async function openTab() {
-  fireEvent.click(await screen.findByRole('tab', { name: 'Settings' }));
+  fireEvent.click(await navItem('Settings'));
   return screen.findByRole('form', { name: 'Delivery route suggestions' });
 }
 
@@ -221,7 +221,7 @@ describe('Settings tab: delivery route suggestions', () => {
     });
     hub.install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Settings' }));
+    fireEvent.click(await navItem('Settings'));
     expect((await screen.findByRole('alert')).textContent).toMatch(/could not be loaded/);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByRole('form', { name: 'Delivery route suggestions' });

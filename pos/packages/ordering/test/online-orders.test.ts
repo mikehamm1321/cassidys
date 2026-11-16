@@ -48,6 +48,13 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
     expectedTotalCents: total,
     ...over,
   });
+  /**
+   * Another customer's number (w87: one order may wait per phone number). For tests that
+   * place several different orders and are about another rule.
+   */
+  const as = (n: number) => ({
+    customer: { name: 'Pat Example', phone: `+1503555${String(1000 + n)}` },
+  });
   const place = (
     payload: object = pickup(),
     key: string = systemIdGen.next(),
@@ -263,7 +270,7 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
     });
     expect((await view(order.orderId, order.statusToken)).scheduledAt).toBe(wanted);
     // As soon as possible says so by saying nothing.
-    const now = await placed(pickup(), undefined, '203.0.113.8');
+    const now = await placed(pickup(as(1)), undefined, '203.0.113.8');
     expect((await view(now.orderId, now.statusToken)).scheduledAt).toBeUndefined();
   });
 
@@ -311,7 +318,10 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
     expect(await pending()).toHaveLength(1);
     // Tomorrow 12:00 is fine tonight; tomorrow 22:00 is past Wednesday's limit.
     await placed(
-      pickup({ fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-11T20:00:00.000Z' } }),
+      pickup({
+        ...as(1),
+        fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-11T20:00:00.000Z' },
+      }),
       undefined,
       '203.0.113.22',
     );
@@ -335,7 +345,10 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
     const now = await place(pickup(), undefined, '203.0.113.24');
     expect([now.statusCode, code(now)]).toEqual([422, 'AFTER_LAST_ORDER']);
     await placed(
-      pickup({ fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-11T20:00:00.000Z' } }),
+      pickup({
+        ...as(2),
+        fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-11T20:00:00.000Z' },
+      }),
       undefined,
       '203.0.113.25',
     );
@@ -477,11 +490,11 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
       });
     const held: string[] = [];
     for (let i = 0; i < 55; i++)
-      held.push(OnlineOrderPlacedSchema.parse((await put(pickup())).json()).orderId);
+      held.push(OnlineOrderPlacedSchema.parse((await put(pickup(as(i)))).json()).orderId);
     for (const id of held)
       await tall.inject({ method: 'POST', url: `/v1/hub/orders/${id}/claim`, headers: hub });
     clock.advance(1_000);
-    const fresh = OnlineOrderPlacedSchema.parse((await put(pickup())).json()).orderId;
+    const fresh = OnlineOrderPlacedSchema.parse((await put(pickup(as(99)))).json()).orderId;
     const listed = (await pending()).map((o) => o.id);
     expect(listed).toContain(fresh);
     expect(listed[0]).toBe(fresh);
@@ -498,12 +511,13 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
       maxWaiting: 3,
     });
     await small.ready();
+    let n = 0;
     const put = () =>
       small.inject({
         method: 'POST',
         url: '/v1/orders',
         headers: { 'idempotency-key': systemIdGen.next() },
-        payload: pickup(),
+        payload: pickup(as((n += 1))),
       });
     for (let i = 0; i < 3; i++) expect((await put()).statusCode).toBe(201);
     const fourth = await put();
@@ -532,10 +546,11 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
     clock.advance(1_000);
     await tick();
     expect((await status(order.orderId, order.statusToken)).statusCode).toBe(404);
-    // An order still open is never forgotten, however old (a claimed one the hub still holds).
+    // An order still open is never forgotten while the hub may still answer it: until its
+    // stale time (w87: 12 hours after the claim; what happens then is tested below).
     const held = await placed();
     await claim(held.orderId);
-    clock.advance(3 * 24 * 60 * 60_000);
+    clock.advance(12 * 60 * 60_000 - 1);
     await tick();
     expect((await view(held.orderId, held.statusToken)).status).toBe('CLAIMED');
   });
@@ -544,18 +559,18 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
     const key = systemIdGen.next();
     await placed(pickup(), key, '198.51.100.20');
     for (let i = 0; i < 10; i++) await placed(pickup(), key, '198.51.100.20');
-    for (let i = 0; i < 5; i++) await placed(pickup(), systemIdGen.next(), '198.51.100.20');
-    expect((await place(pickup(), systemIdGen.next(), '198.51.100.20')).statusCode).toBe(429);
+    for (let i = 0; i < 5; i++) await placed(pickup(as(i)), systemIdGen.next(), '198.51.100.20');
+    expect((await place(pickup(as(9)), systemIdGen.next(), '198.51.100.20')).statusCode).toBe(429);
   });
 
   it('one address cannot flood the shop: the seventh order in a minute waits', async () => {
-    for (let i = 0; i < 6; i++) await placed(pickup(), systemIdGen.next(), '198.51.100.9');
-    const seventh = await place(pickup(), systemIdGen.next(), '198.51.100.9');
+    for (let i = 0; i < 6; i++) await placed(pickup(as(i)), systemIdGen.next(), '198.51.100.9');
+    const seventh = await place(pickup(as(6)), systemIdGen.next(), '198.51.100.9');
     expect(seventh.statusCode).toBe(429);
     // Nothing of the refused one is kept or handed to the shop.
     expect(await pending()).toHaveLength(6);
     // Someone else is not affected, and a minute later neither is the first.
-    await placed(pickup(), systemIdGen.next(), '198.51.100.10');
+    await placed(pickup(as(7)), systemIdGen.next(), '198.51.100.10');
     clock.advance(61_000);
     await app.inject({
       method: 'POST',
@@ -563,7 +578,7 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
       headers: hub,
       payload: { accepting: true },
     });
-    await placed(pickup(), systemIdGen.next(), '198.51.100.9');
+    await placed(pickup(as(8)), systemIdGen.next(), '198.51.100.9');
   });
 
   describe('order texts (M8-T07b)', () => {
@@ -590,9 +605,9 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
 
     it('the customer`s yes travels to the hub with the order; no answer travels as nothing', async () => {
       await beat({ accepting: true, texts: true });
-      await placed(pickup({ textOptIn: true }));
-      await placed(pickup());
-      await placed(pickup({ textOptIn: false }));
+      await placed(pickup({ ...as(1), textOptIn: true }));
+      await placed(pickup(as(2)));
+      await placed(pickup({ ...as(3), textOptIn: false }));
       expect((await pending()).map((o) => o.request.textOptIn)).toEqual([true, undefined, false]);
       // Only a yes or a no: anything else is not an order.
       expect((await place(pickup({ textOptIn: 'yes' }))).statusCode).toBe(400);

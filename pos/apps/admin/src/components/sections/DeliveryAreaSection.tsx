@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { MapConfigResponse, MenuDocument } from '@cassidys/contracts';
 import type { AreaMapLoader } from '../../maps/types';
 import { rowDomId } from '../../model/issues';
-import { MoneyField, RowIssues, TextField } from '../fields';
+import { MoneyField, MoneyFieldScope, RowIssues, TextField, useMoneyFieldGroup } from '../fields';
 import { withOverlapRule } from '../../model/deliveryArea';
 import { DeliveryShapesEditor } from './DeliveryShapesEditor';
 import type { SectionProps } from './types';
@@ -56,6 +56,9 @@ export function DeliveryAreaSection({
   );
   const [problems, setProblems] = useState<string[]>([]);
   const [done, setDone] = useState('');
+  // The radius tool's amounts reach the draft only through "Use this delivery radius", so
+  // they are checked there, not by the editor's Save.
+  const amounts = useMoneyFieldGroup();
   const others = zones.filter((z) => z.id !== RADIUS_ZONE_ID);
   /** Drawn shapes have their own editor; the rest (ZIP lists, descriptions) is shown as stored. */
   const stored = others.filter((z) => z.shape?.kind !== 'POLYGON');
@@ -78,6 +81,8 @@ export function DeliveryAreaSection({
       found.push(`Enter the radius in miles, more than 0 and at most ${String(MAX_RADIUS_MILES)}`);
     if (feeCents === undefined) found.push('Enter the delivery fee (0.00 for free delivery)');
     if (minimumCents === undefined) found.push('Enter the order minimum (0.00 for none)');
+    // What is typed: "7.O0" keeps the last fee that parsed, which must not be applied unseen.
+    if (!amounts.check()) found.push('Fix the highlighted amount: it is not dollars and cents');
     setProblems(found);
     setDone('');
     if (
@@ -168,13 +173,15 @@ export function DeliveryAreaSection({
         <TextField label="Radius in miles" value={miles} placeholder="5" onChange={setMiles} />
       </div>
       <div className="grid-3">
-        <MoneyField label="Delivery fee" cents={feeCents} allowBlank onChange={setFeeCents} />
-        <MoneyField
-          label="Order minimum for delivery"
-          cents={minimumCents}
-          allowBlank
-          onChange={setMinimumCents}
-        />
+        <MoneyFieldScope group={amounts}>
+          <MoneyField label="Delivery fee" cents={feeCents} allowBlank onChange={setFeeCents} />
+          <MoneyField
+            label="Order minimum for delivery"
+            cents={minimumCents}
+            allowBlank
+            onChange={setMinimumCents}
+          />
+        </MoneyFieldScope>
       </div>
       {problems.length > 0 && (
         <div className="banner banner-error" role="alert">

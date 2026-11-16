@@ -14,6 +14,8 @@ import {
   setLoyaltyMembership,
 } from '../api/loyalty';
 import { describeError } from '../state/useMenuEditor';
+import { formatShopDateTime } from '../model/shop-time';
+import { useShopTime } from '../api/reports';
 
 /**
  * M8-T10a loyalty points: the switch and rate, then a customer's balance and history, their
@@ -261,6 +263,7 @@ function CustomerPoints({
 }) {
   const [points, setPoints] = useState('');
   const [reason, setReason] = useState('');
+  const shop = useShopTime();
   // One key per correction typed: a retry of the same press is not counted twice.
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [error, setError] = useState<string | undefined>(undefined);
@@ -368,7 +371,7 @@ function CustomerPoints({
         {account.entries.map((e) => (
           <li key={e.id}>
             {signed(e.points)} · {entryText(e)}{' '}
-            <span className="muted">{new Date(e.at).toLocaleString()}</span>
+            <span className="muted">{formatShopDateTime(e.at, shop.timeZone)}</span>
           </li>
         ))}
       </ul>

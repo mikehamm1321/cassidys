@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@cassidys/ui';
+import { formatShopTime } from '../shell/shopTime';
 import {
   CARD_ATTENTION_LIMIT,
   CARD_ATTENTION_WAIT_MS,
@@ -71,8 +72,7 @@ const PHASE: Readonly<Record<CardAttentionItem['status']['phase'], string>> = {
   CANCELLED: 'cancelled',
 };
 
-const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const time = (iso: string) => formatShopTime(iso);
 
 /** A card refund still open or failed today (M6-T09), in a manager's words. */
 function refundText(refund: CardRefundStatus): { title: string; help: string } {

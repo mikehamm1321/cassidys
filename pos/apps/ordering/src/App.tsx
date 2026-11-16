@@ -198,6 +198,16 @@ export function App() {
     asPending(load(PRESS_KEY), Date.now()) !== null ? 'cart' : 'menu',
   );
   const [choosing, setChoosing] = useState<MenuItem | null>(null);
+  // The item button that opened the sheet: focus goes back to it when the sheet closes.
+  const opener = useRef<HTMLElement | null>(null);
+  const closeSheet = () => {
+    setChoosing(null);
+    opener.current?.focus();
+  };
+  // A menu that could not be read is said so, and asked for again with every store check
+  // (`menuAsk` goes up each time) or at once with Try again.
+  const [menuFailed, setMenuFailed] = useState(false);
+  const [menuAsk, setMenuAsk] = useState(0);
 
   const refreshStore = useCallback(async () => {
     try {
@@ -211,6 +221,7 @@ export function App() {
     void refreshStore();
     const timer = setInterval(() => {
       void refreshStore();
+      setMenuAsk((n) => n + 1);
     }, 30_000);
     return () => {
       clearInterval(timer);
@@ -232,14 +243,18 @@ export function App() {
         setMenu(m.document);
         setMenuVersion(m.versionId);
         setTimeZone(m.timeZone ?? null);
+        setMenuFailed(false);
       },
-      () => undefined,
+      () => {
+        if (!dropped) setMenuFailed(true);
+      },
     );
     return () => {
       dropped = true;
     };
-    // `shopVersion` so that each new version is asked for once, not on every render.
-  }, [hasMenu, stale, shopVersion]);
+    // `shopVersion` so that each new version is asked for once, not on every render;
+    // `menuAsk` so that a menu still missing is asked for again on the next store check.
+  }, [hasMenu, stale, shopVersion, menuAsk]);
   // A kept press that is too old or cannot be read is removed, with the name, number and
   // address in it: nothing personal stays on the phone for a press that will never be sent.
   useEffect(() => {
@@ -324,6 +339,20 @@ export function App() {
             setPlaced(done);
           }}
         />
+      ) : menu === null && menuFailed && hasMenu ? (
+        <div className="shop-banner shop-banner-warn" role="alert">
+          <p>We could not load the menu.</p>
+          <button
+            type="button"
+            className="shop-btn"
+            onClick={() => {
+              setMenuFailed(false);
+              setMenuAsk((n) => n + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
       ) : menu === null ? (
         <p className="shop-muted" role="status">
           {store === null ? 'Loading…' : store.reason === 'NO_MENU' ? '' : 'Loading the menu…'}
@@ -332,7 +361,8 @@ export function App() {
         <>
           <MenuView
             menu={menu}
-            onPick={(item) => {
+            onPick={(item, button) => {
+              opener.current = button;
               setChoosing(item);
             }}
           />
@@ -360,12 +390,10 @@ export function App() {
           menu={menu}
           item={choosing}
           open={open}
-          onClose={() => {
-            setChoosing(null);
-          }}
+          onClose={closeSheet}
           onAdd={(line) => {
             setSaved((s) => ({ ...s, lines: [...s.lines, line] }));
-            setChoosing(null);
+            closeSheet();
           }}
         />
       )}
@@ -373,7 +401,13 @@ export function App() {
   );
 }
 
-function MenuView({ menu, onPick }: { menu: Menu; onPick: (item: MenuItem) => void }) {
+function MenuView({
+  menu,
+  onPick,
+}: {
+  menu: Menu;
+  onPick: (item: MenuItem, button: HTMLElement) => void;
+}) {
   const groups = useMemo(() => sections(menu), [menu]);
   return (
     <main>
@@ -394,8 +428,8 @@ function MenuView({ menu, onPick }: { menu: Menu; onPick: (item: MenuItem) => vo
                   type="button"
                   className="shop-item"
                   disabled={!item.available}
-                  onClick={() => {
-                    onPick(item);
+                  onClick={(event) => {
+                    onPick(item, event.currentTarget);
                   }}
                 >
                   <span className="shop-item-name">{item.name}</span>
@@ -1390,6 +1424,13 @@ function StatusView({
         <>
           <h2>The shop could not take this order</h2>
           <p>{status.refusedReason ?? call}</p>
+        </>
+      ) : status.status === 'EXPIRED' && status.refusedReason !== null ? (
+        // The shop took it and never answered (its hub was away for hours): nobody knows
+        // whether it is being made, so the page says only that.
+        <>
+          <h2>The shop has not confirmed this order</h2>
+          <p>We cannot tell whether it is being made. {call}</p>
         </>
       ) : status.status === 'EXPIRED' ? (
         <>

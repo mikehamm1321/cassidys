@@ -37,7 +37,8 @@ export function screenTitle(screen: Screen): string {
     case 'home':
       return 'Main menu';
     case 'board':
-      return 'Open orders';
+      // The page's own heading says "Open orders"; the header has little room beside the lights.
+      return 'Orders';
     case 'printing':
       return 'Print manager';
     case 'cards':
@@ -50,12 +51,12 @@ export function screenTitle(screen: Screen): string {
       return 'My shifts';
     case 'order': {
       const { snapshot, queued } = screen.order;
-      const status =
-        snapshot === undefined
-          ? 'draft'
-          : snapshot.fulfillmentStatus.toLowerCase().replaceAll('_', ' ');
-      const number = snapshot?.displayNumber ?? '—';
-      return `Order #${String(number)} · ${status}${queued > 0 ? ' · waiting for hub' : ''}`;
+      const waiting = queued > 0 ? ' · waiting for hub' : '';
+      // No number yet (a new order the hub has not numbered): no filler, just "New order".
+      if (snapshot?.displayNumber === undefined || snapshot.displayNumber === null)
+        return `New order${waiting}`;
+      const status = snapshot.fulfillmentStatus.toLowerCase().replaceAll('_', ' ');
+      return `Order #${String(snapshot.displayNumber)} · ${status}${waiting}`;
     }
   }
 }

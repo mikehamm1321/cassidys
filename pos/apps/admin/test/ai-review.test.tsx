@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AiOrderReviewDetail, AiOrderReviewList } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem, queryNavItem } from './render';
 
 let hub: FakeHub;
 beforeEach(() => {
@@ -108,14 +108,14 @@ describe('AI calls tab (M7-T11)', () => {
   it('is a tab only for staff who see reports', async () => {
     hub.withDraft(smallMenu()).withPublished(smallMenu()).install();
     renderApp();
-    await screen.findByRole('tab', { name: 'Editor' });
-    expect(screen.queryByRole('tab', { name: 'AI calls' })).toBeNull();
+    await navItem('Editor');
+    expect(queryNavItem('AI calls')).toBeNull();
   });
 
   it('shows the counts and the orders, and one order’s changes and redacted transcript', async () => {
     install(REPORTS_ONLY).install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'AI calls' }));
+    fireEvent.click(await navItem('AI calls'));
     const counts = await screen.findByLabelText('AI order counts');
     expect(counts.textContent).toMatch(/Sent as taken1Sent with changes1Rejected2/);
     const table = await screen.findByRole('table', { name: 'AI orders' });
@@ -150,7 +150,7 @@ describe('AI calls tab (M7-T11)', () => {
       .on('PUT', '/v1/ai-transcripts/settings', (call) => ({ status: 200, body: call.body }))
       .install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'AI calls' }));
+    fireEvent.click(await navItem('AI calls'));
     fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
     const form = screen.getByRole('form', { name: 'Change the transcript setting' });
     fireEvent.click(within(form).getByLabelText('Keep call transcripts'));
@@ -186,7 +186,7 @@ describe('AI calls tab (M7-T11)', () => {
       )
       .install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'AI calls' }));
+    fireEvent.click(await navItem('AI calls'));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Choose at most 62 days/);
     expect((await screen.findByText(/kept for 30 days/)).textContent).toBeTruthy();
   });

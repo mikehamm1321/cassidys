@@ -7,7 +7,7 @@ import {
   type OnlineOrderRequest,
 } from '@cassidys/contracts';
 import { systemIdGen } from '@cassidys/domain';
-import { buildOrderingApp, type StoredOrder } from '@cassidys/ordering';
+import { buildOrderingApp, UNCONFIRMED_MESSAGE, type StoredOrder } from '@cassidys/ordering';
 import {
   ensureTestDatabase,
   fakeClock,
@@ -52,7 +52,9 @@ describe.skipIf(!base)('ordering service PostgreSQL store (M8-T01b)', () => {
     keyHash: systemIdGen.next(),
     bodyHash: 'b'.repeat(64),
     receivedAt: clock.now(),
+    claimedAt: null,
     closedAt: null,
+    phoneHash: null,
     status: 'RECEIVED',
     menuVersionId: '019a4b2c-0000-7000-8000-00000000aa01',
     quotedTotalCents: 500,
@@ -251,6 +253,146 @@ describe.skipIf(!base)('ordering service PostgreSQL store (M8-T01b)', () => {
     // No customer data is left behind for the forgotten order.
     const left = await pool.query('SELECT request::text AS r FROM ordering_orders');
     expect(left.rows).toHaveLength(1);
+  });
+
+  it('closes what can no longer be answered, in one step, and keeps when it was claimed (w87)', async () => {
+    const s = store();
+    const untaken = order({ receivedAt: new Date(clock.nowMs() - 5 * 60_000) });
+    const fresh = order();
+    const held = order();
+    await s.createOrder(untaken);
+    await s.createOrder(fresh);
+    await s.createOrder(held);
+    await s.claimOrder(held.id, cutoff(), clock.now());
+    // Read by key: reading by id would expire the untaken one on the way.
+    const claimedAt = (await s.orderByKey(held.keyHash))?.claimedAt;
+    expect(claimedAt).toEqual(clock.now());
+    const stale = (ms: number) => new Date(clock.nowMs() - ms);
+    expect(await s.closeOverdue(cutoff(), stale(12 * 60 * 60_000), clock.now())).toBe(1);
+    clock.advance(12 * 60 * 60_000 - 1);
+    expect(await s.closeOverdue(new Date(0), stale(12 * 60 * 60_000), clock.now())).toBe(0);
+    clock.advance(1);
+    expect(await s.closeOverdue(new Date(0), stale(12 * 60 * 60_000), clock.now())).toBe(1);
+    const closed = await s.order(held.id, new Date(0), clock.now());
+    expect(closed).toMatchObject({ status: 'EXPIRED', claimedAt, closedAt: clock.now() });
+    expect((await s.order(untaken.id, new Date(0), clock.now()))?.claimedAt).toBeNull();
+    // An answer after that changes nothing.
+    const late = await s.settleOrder(held.id, { outcome: 'REFUSED', reason: 'x' }, clock.now());
+    expect(late?.status).toBe('EXPIRED');
+    expect(late?.result).toBeNull();
+    // Forgotten on the usual schedule.
+    clock.advance(24 * 60 * 60_000);
+    expect(await s.purgeClosedBefore(stale(24 * 60 * 60_000))).toBe(2);
+    expect((await s.order(fresh.id, new Date(0), clock.now()))?.status).toBe('RECEIVED');
+  });
+
+  it('counts the orders waiting under one phone hash (w87)', async () => {
+    const s = store();
+    const mine = (over: Partial<StoredOrder> = {}) => order({ phoneHash: 'h1', ...over });
+    const waiting = mine();
+    const held = mine();
+    const old = mine({ receivedAt: new Date(clock.nowMs() - 5 * 60_000) });
+    const answered = mine();
+    for (const o of [waiting, held, old, answered, order({ phoneHash: 'h2' })])
+      await s.createOrder(o);
+    await s.claimOrder(held.id, cutoff(), clock.now());
+    await s.claimOrder(answered.id, cutoff(), clock.now());
+    await s.settleOrder(answered.id, { outcome: 'REFUSED', reason: 'x' }, clock.now());
+    expect(await s.waitingForPhone('h1', cutoff())).toBe(2);
+    expect(await s.waitingForPhone('h2', cutoff())).toBe(1);
+    expect(await s.waitingForPhone('h3', cutoff())).toBe(0);
+    expect((await s.orderByKey(waiting.keyHash))?.phoneHash).toBe('h1');
+  });
+
+  it('a database made before claim times gains them; an old claimed order counts from when it came in (w87)', async () => {
+    const s = store();
+    const held = order({ receivedAt: new Date(clock.nowMs() - 13 * 60 * 60_000) });
+    await s.createOrder(held);
+    await pool.query(
+      `UPDATE ordering_orders SET status = 'CLAIMED', claimed_at = NULL WHERE id = $1`,
+      [held.id],
+    );
+    await pool.query('ALTER TABLE ordering_orders DROP COLUMN phone_hash');
+    await migrateOrdering(pool);
+    expect(
+      await s.closeOverdue(new Date(0), new Date(clock.nowMs() - 12 * 60 * 60_000), clock.now()),
+    ).toBe(1);
+    expect(await s.order(held.id, new Date(0), clock.now())).toMatchObject({
+      status: 'EXPIRED',
+      claimedAt: held.receivedAt,
+      phoneHash: null,
+    });
+    const versions = await pool.query<{ version: number }>(
+      'SELECT version FROM ordering_schema ORDER BY version',
+    );
+    expect(versions.rows.map((r) => r.version)).toEqual([1, 2, 3]);
+  });
+
+  it('the whole service on it: an order the hub never answers is closed and a late answer is refused (w87)', async () => {
+    const app = buildOrderingApp({
+      store: pgOrderingStore(pool),
+      clock,
+      ids: systemIdGen,
+      hubKey: HUB_KEY,
+    });
+    await app.ready();
+    const hub = { authorization: `Bearer ${HUB_KEY}` };
+    await app.inject({ method: 'PUT', url: '/v1/hub/menu', headers: hub, payload: menu(1) });
+    await app.inject({
+      method: 'POST',
+      url: '/v1/hub/heartbeat',
+      headers: hub,
+      payload: { accepting: true },
+    });
+    const total = (
+      await app.inject({
+        method: 'POST',
+        url: '/v1/quote',
+        payload: { cart: request.cart, fulfillmentType: 'PICKUP' },
+      })
+    ).json<{ totalCents: number }>().totalCents;
+    const place = () =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/orders',
+        headers: { 'idempotency-key': systemIdGen.next() },
+        payload: { ...request, expectedTotalCents: total },
+      });
+    const placed = OnlineOrderPlacedSchema.parse((await place()).json());
+    // One order waiting per number, on this store too.
+    const second = await place();
+    expect(second.json<{ error: { code: string } }>().error.code).toBe('ORDER_ALREADY_WAITING');
+    await app.inject({
+      method: 'POST',
+      url: `/v1/hub/orders/${placed.orderId}/claim`,
+      headers: hub,
+    });
+    clock.advance(12 * 60 * 60_000);
+    const status = await app.inject({
+      method: 'GET',
+      url: `/v1/orders/${placed.orderId}`,
+      headers: { 'x-order-token': placed.statusToken },
+    });
+    expect(OnlineOrderStatusViewSchema.parse(status.json())).toMatchObject({
+      status: 'EXPIRED',
+      refusedReason: UNCONFIRMED_MESSAGE,
+    });
+    const late = await app.inject({
+      method: 'POST',
+      url: `/v1/hub/orders/${placed.orderId}/result`,
+      headers: hub,
+      payload: {
+        outcome: 'ACCEPTED',
+        hubOrderId: placed.orderId,
+        displayNumber: 7,
+        totalCents: total,
+      },
+    });
+    expect([late.statusCode, late.json<{ error: { code: string } }>().error.code]).toEqual([
+      409,
+      'ORDER_CLOSED_UNANSWERED',
+    ]);
+    await app.close();
   });
 
   it('the whole service runs on it: order, hub hand-off, status, and a restart in between', async () => {

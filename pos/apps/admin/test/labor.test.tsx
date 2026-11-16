@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { LaborReport, PayRates } from '@cassidys/contracts';
 import { businessDate } from '../src/api/reports';
-import { centsFromDollars } from '../src/api/labor';
+import { parseMoney } from '../src/model/money';
+import { MAX_HOURLY_CENTS } from '../src/components/PayRatesTab';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem, queryNavItem } from './render';
 
 let hub: FakeHub;
 beforeEach(() => {
@@ -80,8 +81,8 @@ describe('pay rates (M9-T09, the owner)', () => {
       .on('GET', '/v1/auth/session', { status: 200, body: MANAGER })
       .install();
     renderApp();
-    await screen.findByRole('tab', { name: 'Reports' });
-    expect(screen.queryByRole('tab', { name: 'Pay rates' })).toBeNull();
+    await navItem('Reports');
+    expect(queryNavItem('Pay rates')).toBeNull();
   });
 
   it('shows the rate today with its history, and adds a rate from a date with a reason', async () => {
@@ -101,7 +102,7 @@ describe('pay rates (M9-T09, the owner)', () => {
       }))
       .install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Pay rates' }));
+    fireEvent.click(await navItem('Pay rates'));
     const ana = await screen.findByRole('region', { name: 'Ana' });
     expect(within(ana).getByText('$18.00/h')).toBeTruthy();
     expect(within(ana).getByRole('list', { name: 'Rate history for Ana' }).textContent).toMatch(
@@ -138,17 +139,26 @@ describe('pay rates (M9-T09, the owner)', () => {
     });
   });
 
-  it('reads dollars typed the way people type them', () => {
-    expect(['18', '18.5', '18.50', '$18.50', ' 7.05 ', '0'].map(centsFromDollars)).toEqual([
-      1800, 1850, 1850, 1850, 705, 0,
+  it('reads dollars typed the way people type them (the shared parser, at most $1,000.00)', () => {
+    const rate = (text: string) => {
+      const r = parseMoney(text, { maxCents: MAX_HOURLY_CENTS });
+      return r.ok ? r.cents : undefined;
+    };
+    expect(['18', '18.5', '18.50', '$18.50', ' 7.05 ', '0', '1,000'].map(rate)).toEqual([
+      1800, 1850, 1850, 1850, 705, 0, 100_000,
     ]);
-    expect(['18.555', '-1', 'abc', '', '1,800'].map(centsFromDollars)).toEqual([
+    // "1,800" is read now (it was refused before) and then refused as over the most an hour.
+    expect(['18.555', '-1', 'abc', '', '1,800'].map(rate)).toEqual([
       undefined,
       undefined,
       undefined,
       undefined,
       undefined,
     ]);
+    expect(parseMoney('1,800', { maxCents: MAX_HOURLY_CENTS })).toEqual({
+      ok: false,
+      reason: 'Must be at most $1,000.00',
+    });
   });
 });
 
@@ -160,7 +170,7 @@ describe('labor % in the reports (M9-T09, the owner)', () => {
       .on('GET', '/v1/auth/session', { status: 200, body: MANAGER })
       .install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Reports' }));
+    fireEvent.click(await navItem('Reports'));
     await screen.findByRole('region', { name: 'Sales reports' });
     expect(screen.queryByRole('region', { name: 'Labor' })).toBeNull();
     expect(hub.calls.some((c) => c.url.startsWith('/v1/reports/labor'))).toBe(false);
@@ -178,7 +188,7 @@ describe('labor % in the reports (M9-T09, the owner)', () => {
       })
       .install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Reports' }));
+    fireEvent.click(await navItem('Reports'));
     const section = await screen.findByRole('region', { name: 'Labor' });
     const today = businessDate(new Date());
     const row = await within(section).findByRole('row', { name: new RegExp(`^${today}`) });
@@ -205,7 +215,7 @@ describe('labor % in the reports (M9-T09, the owner)', () => {
       )
       .install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Reports' }));
+    fireEvent.click(await navItem('Reports'));
     const section = await screen.findByRole('region', { name: 'Labor' });
     expect((await within(section).findByRole('alert')).textContent).toMatch(/at most 62 days/);
   });

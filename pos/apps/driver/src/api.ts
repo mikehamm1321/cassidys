@@ -7,6 +7,7 @@ import {
 } from '@cassidys/contracts';
 import { RealtimeClient } from '@cassidys/realtime';
 import type { SavedChange, SavedStart } from './pending';
+import { markHub } from './reach';
 
 export const DEVICE = 'cassidys.driver.device';
 export const STAFF = 'cassidys.driver.staff';
@@ -54,8 +55,11 @@ export async function request<T>(
       signal: AbortSignal.timeout(10000),
     });
   } catch {
+    // A network failure or the 10-second timeout: the phone is away from the shop's Wi-Fi.
+    markHub(false);
     throw new HubError(0, 'NETWORK', 'Cannot reach the hub. Reconnect and retry.', true);
   }
+  markHub(true);
   // Do not let an old request lock a different, newly signed-in staff member.
   if (
     [401, 403].includes(response.status) &&

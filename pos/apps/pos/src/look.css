@@ -31,6 +31,17 @@
   --pos-current-line: #d9b92e;
   --pos-off: #e4dbd5;
   --pos-off-ink: #85756f;
+  /* Colours used below, declared once so none is a raw hex in a rule (values unchanged). */
+  --pos-white: #ffffff; /* text and rings on a coloured button, and a picture's backing */
+  --pos-maroon-edge: #3d0c12; /* the dark lower edge of a maroon button */
+  --pos-none-red: #d0312d; /* the ring and slash on a topping that is left off */
+  --pos-ok-green: #2f8f4a; /* the dot on a topping that is on */
+  --pos-forced-bg: #f9d9d6; /* a band whose choice the item forces */
+  --pos-ink-edge: #2c1f1d; /* border and lower edge of a dark band title */
+  --pos-item-edge: #0d2b52; /* the dark lower edge of a blue item button */
+  --pos-gold-edge: #a98a35; /* the edge of a gold, switched-on button */
+  --pos-go-edge: #0c4324; /* the dark lower edge of a green money button */
+  --pos-totals-bg: #faf6f2; /* the ticket's totals strip */
 }
 
 /* The page is a warm stone, so white tiles and the white ticket stand off it. */
@@ -62,7 +73,7 @@
   border-color: var(--ui-brand);
   box-shadow:
     inset 0 -4px 0 var(--ui-gold),
-    0 1px 0 #3d0c12,
+    0 1px 0 var(--pos-maroon-edge),
     0 3px 7px rgba(86, 18, 25, 0.35);
 }
 .pos-app .ui-tile-disabled,
@@ -95,7 +106,7 @@
   display: block;
 }
 .pos-app .ui-tile-selected .ui-tile-icon {
-  background: #ffffff;
+  background: var(--pos-white);
 }
 .pos-size-pic {
   display: block;
@@ -115,7 +126,7 @@
   height: var(--food-photo);
   border-radius: 8px;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--pos-white);
   box-shadow: 0 0 0 1px rgba(69, 50, 47, 0.18);
 }
 .pos-app .food-photo img {
@@ -135,13 +146,13 @@
   content: '';
   position: absolute;
   inset: 8%;
-  border: 3px solid #d0312d;
+  border: 3px solid var(--pos-none-red);
   border-radius: 50%;
   background: linear-gradient(
     45deg,
     transparent calc(50% - 2px),
-    #d0312d calc(50% - 2px),
-    #d0312d calc(50% + 2px),
+    var(--pos-none-red) calc(50% - 2px),
+    var(--pos-none-red) calc(50% + 2px),
     transparent calc(50% + 2px)
   );
 }
@@ -153,9 +164,9 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #2f8f4a;
-  box-shadow: 0 0 0 2px #ffffff;
-  color: #ffffff;
+  background: var(--pos-ok-green);
+  box-shadow: 0 0 0 2px var(--pos-white);
+  color: var(--pos-white);
   font: 700 16px/18px var(--ui-font-sans, sans-serif);
   text-align: center;
 }
@@ -166,7 +177,7 @@
   box-shadow: none;
 }
 .pos-app .ui-tile-selected .food-photo {
-  box-shadow: 0 0 0 2px #ffffff;
+  box-shadow: 0 0 0 2px var(--pos-white);
 }
 /* The builder's bands (specialties, ingredients, an item's choices): a 68 px tile holds the
    photo, the price beside it and the name under it. The name takes the lines it needs and
@@ -255,7 +266,7 @@
 }
 /* A forced choice: the band itself turns to the warning colour until it is answered. */
 .pos-app .pb-band-wrap.pos-forced {
-  background: #f9d9d6;
+  background: var(--pos-forced-bg);
   box-shadow: inset 0 0 0 2px var(--ui-danger);
 }
 
@@ -353,10 +364,10 @@
 /* More and Back: plainly a different kind of button from the food around them. */
 .pos-app .ui-paged-arrow {
   background: var(--pos-band-ink);
-  border: 1px solid #2c1f1d;
-  color: #ffffff;
+  border: 1px solid var(--pos-ink-edge);
+  color: var(--pos-white);
   box-shadow:
-    0 1px 0 #2c1f1d,
+    0 1px 0 var(--pos-ink-edge),
     0 3px 6px rgba(36, 25, 26, 0.25);
 }
 .pos-app .ui-paged-arrow .ui-tile-icon {
@@ -423,7 +434,7 @@
 .pos-app .ui-button-primary {
   border-color: var(--ui-brand);
   box-shadow:
-    0 1px 0 #3d0c12,
+    0 1px 0 var(--pos-maroon-edge),
     0 3px 7px rgba(86, 18, 25, 0.35);
 }
 .pos-app .ui-button-danger {
@@ -451,17 +462,17 @@
 .pos-app .pb-corner .ui-button-primary:not(:disabled) {
   background: var(--pos-item);
   border-color: var(--pos-item-deep);
-  color: #ffffff;
+  color: var(--pos-white);
   box-shadow:
-    0 1px 0 #0d2b52,
+    0 1px 0 var(--pos-item-edge),
     0 3px 7px rgba(18, 58, 107, 0.4);
 }
 .pos-app .pb-corner .pb-mode-on:not(:disabled) {
   background: var(--ui-gold) !important;
-  border-color: #a98a35 !important;
+  border-color: var(--pos-gold-edge) !important;
   color: var(--ui-text) !important;
   box-shadow:
-    inset 0 -3px 0 #a98a35,
+    inset 0 -3px 0 var(--pos-gold-edge),
     0 2px 5px rgba(36, 25, 26, 0.2);
 }
 .pos-app .pos-corner-items .ui-button:not(:disabled) {
@@ -478,9 +489,9 @@
 .pos-app .pos-corner-pay:not(:disabled) {
   background: var(--pos-go);
   border-color: var(--pos-go-deep);
-  color: #ffffff;
+  color: var(--pos-white);
   box-shadow:
-    0 1px 0 #0c4324,
+    0 1px 0 var(--pos-go-edge),
     0 3px 7px rgba(18, 90, 49, 0.35);
 }
 .pos-app .pos-corner-main {
@@ -489,7 +500,7 @@
 .pos-app .pos-corner-main:not(.ui-button-primary):not(:disabled) {
   background: var(--ui-accent);
   border-color: var(--ui-brand);
-  color: #ffffff;
+  color: var(--pos-white);
 }
 
 /* ---- The ticket: white paper on the stone page, a maroon head naming the order type, and
@@ -504,12 +515,12 @@
 }
 .pos-app .pos-entry .pos-ticket-head {
   background: var(--ui-accent);
-  color: #ffffff;
+  color: var(--pos-white);
   border-bottom: 3px solid var(--ui-gold);
   padding: 2px var(--ui-space-sm);
 }
 .pos-app .pos-entry .pos-ticket-head .ui-button-ghost {
-  color: #ffffff;
+  color: var(--pos-white);
 }
 .pos-app .pos-entry .pos-ticket-head .ui-button-ghost:disabled {
   background: transparent;
@@ -534,7 +545,7 @@
   color: var(--ui-text);
 }
 .pos-app .pos-entry .pos-ticket-totals {
-  background: #faf6f2;
+  background: var(--pos-totals-bg);
 }
 .pos-app .pos-entry .pos-ticket-total {
   color: var(--ui-accent);
@@ -584,7 +595,7 @@
   height: 30px;
 }
 .pos-app .pb-band .ui-tile-selected .ui-tile-icon {
-  box-shadow: 0 0 0 2px #ffffff;
+  box-shadow: 0 0 0 2px var(--pos-white);
 }
 /* The ingredient grid (wave 18): a two-line name used to leave a 20 px photo at 1024 x 768.
    The photo keeps at least 32 px and the name is held to two tight lines under it; at 1024
@@ -771,7 +782,7 @@
 }
 .pos-app .pb-sp1 .pb-band-wrap.pos-forced,
 .pos-app .pos-sp1-options .pb-band-wrap.pb-band-grow.pos-forced {
-  background: #f9d9d6;
+  background: var(--pos-forced-bg);
 }
 
 /* What a sandwich comes with (wave 19): one row of included tiles under the extras. It keeps

@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import type { TimeClockState, TimePunchAction } from '@cassidys/contracts';
 import { Button, PinPad, useToast } from '@cassidys/ui';
 import { describeError } from '../api';
+import { formatShopTime } from '../shell/shopTime';
 import { timeClockPunch, timeClockStatus } from '../api/time-clock';
 
 /** Back to sign-in on its own if nobody taps for this long (the PIN is held only meanwhile). */
 const IDLE_MS = 30_000;
 
-const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const time = (iso: string) => formatShopTime(iso);
 const duration = (minutes: number) =>
   minutes < 60
     ? `${String(minutes)} min`

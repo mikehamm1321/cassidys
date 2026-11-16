@@ -46,6 +46,9 @@ describe('Windows RAW boundary', () => {
       );
       expect(native.stdout.trim()).toBe('8 native scenarios passed');
     },
+    // Two compiler runs and two programs, each allowed 15 s above: the default 5 s for the
+    // whole test timed out when the full check loaded the PC.
+    60_000,
   );
   it('passes bytes, queue and durable job ID as data', async () => {
     const requests: unknown[] = [];

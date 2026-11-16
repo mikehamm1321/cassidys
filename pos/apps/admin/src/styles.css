@@ -1143,3 +1143,91 @@ table.reports-table:not(.grid-table) tbody > tr > * {
 .section > h3:first-child {
   margin-top: 0;
 }
+
+/* ---- Shell: the view's heading, the idle notice and the two modal questions (wave 25) ---- */
+/* The crumbs are the view's heading: it takes focus when the view changes. */
+.crumbs-heading {
+  font-weight: var(--weight-body);
+  letter-spacing: normal;
+}
+.crumbs-heading:focus {
+  outline: none;
+}
+.crumbs-heading:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+  border-radius: var(--r-sm);
+}
+.view-only-note {
+  margin-top: 0;
+}
+/* Quiet, out of the way, above the page; says in words what will happen. */
+.idle-notice {
+  position: fixed;
+  right: var(--s-6);
+  bottom: var(--s-6);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  max-width: calc(100vw - 2 * var(--s-6));
+  padding: var(--s-3) var(--s-4);
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+}
+.modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: var(--s-6);
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
+}
+/* Timed out: the screen behind holds the day's figures; dim it nearly to black. */
+.modal-timed-out {
+  background: color-mix(in srgb, var(--ink) 94%, transparent);
+  backdrop-filter: blur(8px);
+}
+/* "Leave without saving?" sits above the timed-out dialog when both are open. */
+.modal-leave {
+  z-index: 40;
+}
+.modal-card {
+  width: min(440px, 100%);
+  max-height: calc(100vh - 2 * var(--s-6));
+  overflow-y: auto;
+  padding: var(--s-6);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+}
+.modal-card:focus {
+  outline: none;
+}
+.modal-title {
+  margin: 0 0 var(--s-2);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-title);
+  line-height: var(--leading-tight);
+}
+.modal-text {
+  margin: 0 0 var(--s-4);
+  color: var(--ink-2);
+}
+.timed-out-form .field {
+  margin-bottom: var(--s-3);
+}
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+}
+.modal-actions .btn-primary {
+  flex: 1 1 auto;
+}

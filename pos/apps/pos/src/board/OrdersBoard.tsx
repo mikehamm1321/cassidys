@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   FulfillmentAction,
   FulfillmentStatus,
@@ -13,6 +13,8 @@ import { kitchenText } from '../order/ticketView';
 import type { LocalOrder } from '../outbox/types';
 import { localFromSnapshot } from '../sync';
 import { EDITABLE_STATUSES } from '@cassidys/domain';
+import { formatShopTime, rememberShopTimeZone, shopTimeZone } from '../shell/shopTime';
+import { businessToday, formatBusinessDate, groupByBusinessDay } from './businessDay';
 import { STATUS_LABEL, TYPE_LABEL, boardActions, owedLabel } from './actions';
 import { PaymentRecordSheet } from '../order/PaymentRecordSheet';
 import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
@@ -82,24 +84,26 @@ const TIME_FILTERS: readonly { id: TimeFilter; label: string }[] = [
   { id: 'LATER', label: 'Scheduled' },
 ];
 
-const clock = (iso: string, timeZone?: string): string => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? ''
-    : d.toLocaleTimeString(undefined, {
-        hour: 'numeric',
-        minute: '2-digit',
-        ...(timeZone ? { timeZone } : {}),
-      });
-};
+/** An order in one of these is finished; the "never finished" note is about the others. */
+const FINISHED: readonly FulfillmentStatus[] = [
+  'PICKED_UP',
+  'SERVED',
+  'DELIVERED',
+  'COMPLETED',
+  'CANCELLED',
+];
+// Times follow the shop (shell/shopTime), whichever zone this terminal is set to.
+const clock = (iso: string, timeZone?: string): string => formatShopTime(iso, timeZone);
 const number = (n: number | null): string => (n === null ? '—' : `#${String(n)}`);
-const calendar = (iso: string, timeZone?: string): string =>
-  new Date(iso).toLocaleDateString('en-US', {
+const calendar = (iso: string, zone?: string): string => {
+  const timeZone = shopTimeZone(zone);
+  return new Date(iso).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-    ...(timeZone ? { timeZone } : {}),
+    ...(timeZone === undefined ? {} : { timeZone }),
   });
+};
 
 interface Detail {
   summary: OrderSummary;
@@ -131,6 +135,8 @@ export interface OrdersBoardProps {
   canPauseOnline?: boolean | undefined;
   /** DELIVERY_RUN_MANAGE: only a manager switches website delivery on or off. */
   canSwitchWebDelivery?: boolean | undefined;
+  /** The current time, for telling today from earlier days. Tests hand in a fixed one. */
+  now?: (() => Date) | undefined;
 }
 
 /**
@@ -151,6 +157,7 @@ export function OrdersBoard({
   onlineOrdering = false,
   canPauseOnline = false,
   canSwitchWebDelivery = false,
+  now = () => new Date(),
 }: OrdersBoardProps) {
   const toast = useToast();
   /** The completed order whose payment record is open (in place of its order sheet). */
@@ -178,6 +185,8 @@ export function OrdersBoard({
         ...(timeFilter === 'ALL' ? {} : { scheduled: timeFilter === 'LATER' ? 'ONLY' : 'NONE' }),
       });
       if (current !== generation.current) return;
+      // Every order carries the shop's zone: remember it for the screens that have none.
+      rememberShopTimeZone(result.find((o) => o.scheduleTimeZone !== undefined)?.scheduleTimeZone);
       setOrders(result);
       setError(undefined);
     } catch (e) {
@@ -207,6 +216,18 @@ export function OrdersBoard({
       ),
     [orders, channel, typeFilter, timeFilter],
   );
+
+  // Today's business day first, then the days before it (never hidden, never merged in).
+  const groups = groupByBusinessDay(
+    visible,
+    businessToday(now(), visible.find((o) => o.scheduleTimeZone !== undefined)?.scheduleTimeZone),
+  );
+
+  const entries = [
+    ...groups.today.map((o) => ({ o, earlier: false })),
+    ...groups.earlier.map((o) => ({ o, earlier: true })),
+  ];
+  const hasEarlier = groups.earlier.length > 0;
 
   const open = async (summary: OrderSummary) => {
     setDetail({ summary, busy: true });
@@ -299,8 +320,11 @@ export function OrdersBoard({
           statusFilter,
           setStatusFilter,
         )}
-        {chips('Type', TYPE_FILTERS, typeFilter, setTypeFilter)}
-        {chips('Time', TIME_FILTERS, timeFilter, setTimeFilter)}
+        {/* Type and time sit side by side, so the three groups take two rows at 1024 px, not three. */}
+        <div className="pos-board-filters-more">
+          {chips('Type', TYPE_FILTERS, typeFilter, setTypeFilter)}
+          {chips('Time', TIME_FILTERS, timeFilter, setTimeFilter)}
+        </div>
       </div>
       {onlineOrdering && statusFilter === 'WEB' && (
         <>
@@ -337,57 +361,82 @@ export function OrdersBoard({
         <p className="pos-muted">No orders match.</p>
       )}
       <ol className="pos-board-list" aria-label="Orders">
-        {visible.map((o) => (
-          <li key={o.id}>
-            <button
-              type="button"
-              className="pos-board-row ui-target"
-              aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${owedPart(o)}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
-              onClick={() => {
-                void open(o);
-              }}
-            >
-              <span className="pos-board-number">{number(o.displayNumber)}</span>
-              <span className="pos-board-type">
-                {TYPE_LABEL[o.fulfillmentType]}
-                {o.channel === 'AI_PHONE' && <small className="pos-board-ai"> · AI phone</small>}
-                {o.channel === 'WEB' && <small className="pos-board-ai"> · Web</small>}
-              </span>
-              <span className={`pos-board-status pos-status-${o.fulfillmentStatus.toLowerCase()}`}>
-                {STATUS_LABEL[o.fulfillmentStatus]}
-                <OwedWord label={owedLabel(o.fulfillmentStatus, o.paymentStatus)} kind="small" />
-              </span>
-              <span className="pos-board-time">
-                {o.scheduledAt === null
-                  ? clock(o.updatedAt)
-                  : `for ${clock(o.scheduledAt, o.scheduleTimeZone)} · ${calendar(o.scheduledAt, o.scheduleTimeZone)}`}
-                {o.scheduledFireAt && (
-                  <small className="pos-board-schedule">
-                    Kitchen start: {clock(o.scheduledFireAt, o.scheduleTimeZone)}
-                    {calendar(o.scheduledFireAt, o.scheduleTimeZone) !==
-                    calendar(o.scheduledAt ?? o.scheduledFireAt, o.scheduleTimeZone)
-                      ? ` · ${calendar(o.scheduledFireAt, o.scheduleTimeZone)}`
-                      : ''}
-                  </small>
+        {entries.map(({ o, earlier }, index) => (
+          <Fragment key={o.id}>
+            {hasEarlier && index === 0 && !earlier && (
+              <li className="pos-board-group">
+                <h2 className="pos-board-group-title">Today</h2>
+              </li>
+            )}
+            {earlier && index === groups.today.length && (
+              <li className="pos-board-group pos-board-group-earlier">
+                <h2 className="pos-board-group-title">From earlier days</h2>
+                {groups.earlier.some((e) => !FINISHED.includes(e.fulfillmentStatus)) && (
+                  <p className="pos-muted">
+                    These were never finished. Finish or cancel them so the day can be closed.
+                  </p>
                 )}
-                {o.scheduleIssue && (
-                  <strong className="pos-board-schedule">{o.scheduleIssue}</strong>
-                )}
-                {o.promisedAt && !o.scheduledAt && (
-                  <small className="pos-board-schedule">
-                    Estimated by: {clock(o.promisedAt, o.scheduleTimeZone)} ·{' '}
-                    {calendar(o.promisedAt, o.scheduleTimeZone)}
-                  </small>
-                )}
-              </span>
-              <span className="pos-board-lines">
-                {o.lineCount} {o.lineCount === 1 ? 'item' : 'items'}
-              </span>
-              <span className="pos-board-total">
-                {o.totalCents === null ? 'Price not ready' : money(o.totalCents)}
-              </span>
-            </button>
-          </li>
+              </li>
+            )}
+            <li>
+              <button
+                type="button"
+                className={`pos-board-row ui-target${earlier ? ' pos-board-row-earlier' : ''}`}
+                aria-describedby={earlier ? `pos-board-day-${o.id}` : undefined}
+                aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${owedPart(o)}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
+                onClick={() => {
+                  void open(o);
+                }}
+              >
+                <span className="pos-board-number">{number(o.displayNumber)}</span>
+                <span className="pos-board-type">
+                  {TYPE_LABEL[o.fulfillmentType]}
+                  {o.channel === 'AI_PHONE' && <small className="pos-board-ai"> · AI phone</small>}
+                  {o.channel === 'WEB' && <small className="pos-board-ai"> · Web</small>}
+                </span>
+                <span
+                  className={`pos-board-status pos-status-${o.fulfillmentStatus.toLowerCase()}`}
+                >
+                  {STATUS_LABEL[o.fulfillmentStatus]}
+                  <OwedWord label={owedLabel(o.fulfillmentStatus, o.paymentStatus)} kind="small" />
+                </span>
+                <span className="pos-board-time">
+                  {earlier && o.businessDate !== null && (
+                    <strong className="pos-board-day" id={`pos-board-day-${o.id}`}>
+                      {formatBusinessDate(o.businessDate)}
+                    </strong>
+                  )}
+                  {o.scheduledAt === null
+                    ? clock(o.updatedAt, o.scheduleTimeZone)
+                    : `for ${clock(o.scheduledAt, o.scheduleTimeZone)} · ${calendar(o.scheduledAt, o.scheduleTimeZone)}`}
+                  {o.scheduledFireAt && (
+                    <small className="pos-board-schedule">
+                      Kitchen start: {clock(o.scheduledFireAt, o.scheduleTimeZone)}
+                      {calendar(o.scheduledFireAt, o.scheduleTimeZone) !==
+                      calendar(o.scheduledAt ?? o.scheduledFireAt, o.scheduleTimeZone)
+                        ? ` · ${calendar(o.scheduledFireAt, o.scheduleTimeZone)}`
+                        : ''}
+                    </small>
+                  )}
+                  {o.scheduleIssue && (
+                    <strong className="pos-board-schedule">{o.scheduleIssue}</strong>
+                  )}
+                  {o.promisedAt && !o.scheduledAt && (
+                    <small className="pos-board-schedule">
+                      Estimated by: {clock(o.promisedAt, o.scheduleTimeZone)} ·{' '}
+                      {calendar(o.promisedAt, o.scheduleTimeZone)}
+                    </small>
+                  )}
+                </span>
+                <span className="pos-board-lines">
+                  {o.lineCount} {o.lineCount === 1 ? 'item' : 'items'}
+                </span>
+                <span className="pos-board-total">
+                  {o.totalCents === null ? 'Price not ready' : money(o.totalCents)}
+                </span>
+              </button>
+            </li>
+          </Fragment>
         ))}
       </ol>
 

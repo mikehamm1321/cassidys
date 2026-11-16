@@ -86,12 +86,14 @@ async function main(): Promise<number> {
       process.stdout.write('a verified menu is published; not overwriting with the placeholder\n');
       return 0;
     }
-    await store.saveDraft(location.id, document, {
+    const saved = await store.saveDraft(location.id, document, {
       ...(draft === undefined ? {} : { expectedRevision: draft.revision }),
       updatedBy: null,
     });
+    // Publish exactly the draft just saved, never one saved in the back office meanwhile.
     const published = await store.publish(location.id, {
       notes: "Cassidy's menu as supplied 2026-11-07 (pnpm db:seed)",
+      expectedRevision: saved.revision,
     });
     process.stdout.write(
       `published Cassidy's menu v${published.version} (${published.id}) for ${slug}\n`,

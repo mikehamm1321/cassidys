@@ -1,5 +1,15 @@
 import { SalesReportSchema, type SalesReport, type SalesReportSection } from '@cassidys/contracts';
+import { useSyncExternalStore } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { request } from './menu-admin';
+import {
+  addDaysTo,
+  businessDayOf,
+  getShopTime,
+  setShopTime,
+  subscribeShopTime,
+  type ShopTime,
+} from '../model/shop-time';
 
 /** The hub's sales report (M9-T07, REPORTS_VIEW) for business dates `from`–`to`. */
 export async function getSalesReport(from: string, to: string): Promise<SalesReport> {
@@ -54,23 +64,47 @@ export function saveCsv(text: string, fileName: string): void {
 }
 
 /**
- * Today's business date on this computer: the shop's day runs to 4 AM, so 1 AM on
- * Saturday is still Friday. (The back-office PC is in the shop's time zone.)
+ * The business date an instant belongs to, on the shop's clock and cutoff as the hub reported
+ * them (model/shop-time.ts): 1 AM on Saturday is still Friday, whatever zone this PC is set to.
  */
-export function businessDate(now: Date, cutoffHour = 4): string {
-  const shifted = new Date(now.getTime() - cutoffHour * 3_600_000);
-  return localDate(shifted);
-}
-
-/** YYYY-MM-DD in this computer's time zone. */
-export function localDate(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export function businessDate(now: Date, shop: ShopTime = getShopTime()): string {
+  return businessDayOf(now, shop.timeZone, shop.businessDayCutoff);
 }
 
 /** A business date `days` earlier or later (calendar arithmetic, no time zone involved). */
 export function addDays(date: string, days: number): string {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
+  return addDaysTo(date, days);
+}
+
+/**
+ * Read the shop's time zone and cutoff from the hub (GET /v1/health, public) into
+ * model/shop-time.ts. Until it answers, or if it cannot, the hub's own defaults stand.
+ */
+export async function loadShopTime(): Promise<ShopTime> {
+  const health = await request<unknown>('GET', '/v1/health');
+  const location =
+    typeof health === 'object' && health !== null && 'location' in health
+      ? (health.location as Record<string, unknown> | null)
+      : null;
+  if (location !== null && typeof location === 'object') {
+    setShopTime({
+      ...(typeof location['timeZone'] === 'string' ? { timeZone: location['timeZone'] } : {}),
+      ...(typeof location['businessDayCutoff'] === 'string'
+        ? { businessDayCutoff: location['businessDayCutoff'] }
+        : {}),
+      ...(typeof location['name'] === 'string' ? { name: location['name'] } : {}),
+    });
+  }
+  return getShopTime();
+}
+
+/** The shop's zone and cutoff for a screen; asks the hub once per session. */
+export function useShopTime(): ShopTime {
+  useQuery({
+    queryKey: ['shop-time'],
+    queryFn: loadShopTime,
+    staleTime: Infinity,
+    retry: false,
+  });
+  return useSyncExternalStore(subscribeShopTime, getShopTime, getShopTime);
 }

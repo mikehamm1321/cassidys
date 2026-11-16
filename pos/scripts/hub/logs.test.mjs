@@ -67,8 +67,10 @@ test('run-logged writes a running program to a rotating log on this PC, and pass
   const dir = mkdtempSync(join(tmpdir(), 'run-logged-'));
   try {
     const log = join(dir, 'hub.log');
+    // Two bursts with a pause between them, so the output reaches the log in at least two
+    // pieces however the pipe hands it over (one piece would be one write: no rotation).
     const program =
-      "for (let i = 0; i < 400; i++) console.log('line ' + String(i).padStart(4, '0')); console.error('to stderr'); process.exit(3)";
+      "const say = (from, to) => { for (let i = from; i < to; i++) console.log('line ' + String(i).padStart(4, '0')); }; say(0, 200); setTimeout(() => { say(200, 400); console.error('to stderr'); process.exitCode = 3; }, 400);";
     const r = spawnSync(
       process.execPath,
       [
@@ -87,16 +89,29 @@ test('run-logged writes a running program to a rotating log on this PC, and pass
       { encoding: 'utf8', timeout: 30_000 },
     );
     assert.equal(r.status, 3, r.stderr);
-    // 4,000 bytes at 1,000 a file: four or five files, none dropped with --keep 10.
+    // 4,000 bytes at 1,000 a file. How many files depends on how the pipe cuts the output
+    // (a piece bigger than the limit goes in whole), so the count is not fixed: at least one
+    // rotation happened while the program ran, and nothing was dropped with --keep 10.
     const files = readdirSync(dir).sort();
-    for (const f of ['hub.log', 'hub.log.1', 'hub.log.2', 'hub.log.3'])
-      assert.ok(files.includes(f), f);
+    for (const f of ['hub.log', 'hub.log.1']) assert.ok(files.includes(f), f);
     assert.ok(files.length <= 6, files.join(', '));
     for (const f of files) assert.ok(readFileSync(join(dir, f)).length <= 1000 + 4096, f); // one pipe chunk over at most
+    // Every line is there exactly once, in order, reading the files oldest first.
+    const oldestFirst = [...files].sort((a, b) => {
+      const n = (f) => (f === 'hub.log' ? 0 : Number(f.slice('hub.log.'.length)));
+      return n(b) - n(a);
+    });
+    const lines = oldestFirst
+      .map((f) => readFileSync(join(dir, f), 'utf8'))
+      .join('')
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith('line '));
+    assert.equal(lines.length, 400);
+    lines.forEach((l, i) => assert.equal(l, `line ${String(i).padStart(4, '0')}`));
     // stdout and stderr are two pipes: their order in the log is not guaranteed.
     const all = files.map((f) => readFileSync(join(dir, f), 'utf8')).join('');
     assert.match(all, /to stderr/);
-    assert.match(readFileSync(log, 'utf8') + readFileSync(`${log}.1`, 'utf8'), /line 0399/);
+    assert.match(all, /line 0399/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

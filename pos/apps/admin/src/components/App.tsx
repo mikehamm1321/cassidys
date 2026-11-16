@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { rowDomId, rowPathOf, sectionOf, type EditorSection } from '../model/issues';
 import { useMenuEditor, type Source } from '../state/useMenuEditor';
 import { useStaffSession } from '../state/useStaffSession';
+import { useIdleWatch } from '../state/useIdleWatch';
+import { idleTimes } from '../state/idle';
+import { UnsavedChangesProvider, useUnsavedChanges, useUnsavedWork } from '../state/unsaved';
 import type { StaffPrincipal } from '../api/auth';
 import { SignIn } from './SignIn';
+import { TimedOutDialog } from './TimedOutDialog';
 import { ChangesTab } from './ChangesTab';
 import { Editor } from './Editor';
 import { VersionsTab } from './VersionsTab';
@@ -51,16 +55,19 @@ const GROUPS: { title: string; ids: Tab[] }[] = [
   { title: 'Shop', ids: ['settings', 'activity'] },
 ];
 
-const MENU_TABS: { id: Tab; label: string }[] = [
-  { id: 'editor', label: 'Editor' },
-  { id: 'changes', label: 'Changes' },
-  { id: 'versions', label: 'Versions' },
-];
-/** Reports (M9-T07b), the time clock (M9-T08e) and pay rates (M9-T09) only for staff who may use them. */
+/**
+ * The views this person may use, from the session's permissions (the hub's route checks are
+ * the source; it still refuses anything not allowed, this only stops offering it):
+ * the menu editor for MENU_VIEW (read only without MENU_EDIT); Changes, whose one action is
+ * Publish, for MENU_PUBLISH; Versions for MENU_VIEW. Reports (M9-T07b), the time clock
+ * (M9-T08e) and pay rates (M9-T09) only for staff who may use them.
+ */
 function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
   const can = (p: string) => principal.permissions.includes(p);
   return [
-    ...MENU_TABS,
+    ...(can('MENU_VIEW') ? [{ id: 'editor' as const, label: 'Editor' }] : []),
+    ...(can('MENU_PUBLISH') ? [{ id: 'changes' as const, label: 'Changes' }] : []),
+    ...(can('MENU_VIEW') ? [{ id: 'versions' as const, label: 'Versions' }] : []),
     ...(can('REPORTS_VIEW') ? [{ id: 'reports' as const, label: 'Reports' }] : []),
     ...(can('REPORTS_VIEW') ? [{ id: 'daily-close' as const, label: 'Daily close' }] : []),
     ...(can('TIME_MANAGE') ? [{ id: 'time-clock' as const, label: 'Time clock' }] : []),
@@ -98,27 +105,104 @@ function sourceLabel(source: Source): string {
 
 /** Sign-in gate first (M3-T02); the editor only mounts once the hub knows who is here. */
 export function App() {
-  const auth = useStaffSession();
-  if (auth.gate.status !== 'ready') return <SignIn auth={auth} />;
   return (
-    <EditorApp
-      principal={auth.gate.principal}
-      onSignOut={() => {
-        void auth.signOut();
-      }}
-    />
+    <UnsavedChangesProvider>
+      <SignedIn />
+    </UnsavedChangesProvider>
+  );
+}
+
+function SignedIn() {
+  const auth = useStaffSession();
+  const unsaved = useUnsavedChanges();
+  const { gate } = auth;
+  const idle = useIdleWatch({
+    enabled: gate.status === 'ready',
+    idleSeconds: auth.idleSeconds,
+    keepAlive: auth.keepAlive,
+    onExpire: auth.timeOut,
+  });
+  if (gate.status !== 'ready' && gate.status !== 'timed-out') return <SignIn auth={auth} />;
+  const timedOut = gate.status === 'timed-out';
+  const signOut = () => {
+    unsaved.leave('app', () => {
+      void auth.signOut();
+    });
+  };
+  return (
+    <>
+      {/* Kept mounted while timed out, so every form keeps what was typed; unreachable behind
+          the dialog. */}
+      <div className="layer" inert={timedOut}>
+        <EditorApp key={auth.generation} principal={gate.principal} onSignOut={signOut} />
+      </div>
+      {idle.warning && !timedOut && (
+        <IdleNotice seconds={idleTimes(auth.idleSeconds).warnMs / 1000} onStay={idle.stay} />
+      )}
+      {timedOut && (
+        <TimedOutDialog
+          name={gate.principal.employee.displayName}
+          busy={auth.busy}
+          error={auth.error}
+          onPin={(pin) => {
+            void auth.resume(pin, () => unsaved.confirmLeave('app'));
+          }}
+          onSignOut={signOut}
+        />
+      )}
+    </>
+  );
+}
+
+function IdleNotice({ seconds, onStay }: { seconds: number; onStay: () => void }) {
+  return (
+    <div className="idle-notice" role="status">
+      <span>You will be signed out in {Math.round(seconds)} seconds.</span>
+      <button type="button" className="btn" onClick={onStay}>
+        Stay signed in
+      </button>
+    </div>
   );
 }
 
 function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSignOut: () => void }) {
   const editor = useMenuEditor();
+  const unsaved = useUnsavedChanges();
   const tabs = tabsFor(principal);
+  const can = (p: string) => principal.permissions.includes(p);
+  const canEdit = can('MENU_EDIT');
   // The back office opens on the numbers for anyone who may see them, else on the menu.
-  const [tab, setTab] = useState<Tab>(() =>
-    tabs.some((t) => t.id === 'reports') ? 'reports' : 'editor',
+  const [tab, setTab] = useState<Tab | undefined>(
+    () =>
+      tabs.find((t) => t.id === 'reports')?.id ??
+      tabs.find((t) => t.id === 'editor')?.id ??
+      tabs[0]?.id,
   );
+  const shown = tabs.find((t) => t.id === tab);
+  // Only a view this person may open is drawn (permissions can change at a new sign-in).
+  const view = shown?.id;
   const onMenu = tab === 'editor' || tab === 'changes' || tab === 'versions';
   const [section, setSection] = useState<EditorSection>('items');
+  // The menu draft lives here, above the views: changing view keeps it, signing out does not.
+  useUnsavedWork(editor.dirty ? 'the menu draft' : undefined, { keepsAcrossViews: true });
+
+  // A keyboard or screen-reader user lands on the new view's heading.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const firstView = useRef(true);
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false;
+      return;
+    }
+    heading.current?.focus({ preventScroll: true });
+  }, [tab]);
+
+  const go = (next: Tab) => {
+    if (next === tab) return;
+    unsaved.leave('view', () => {
+      setTab(next);
+    });
+  };
 
   // After a failed save, jump to the first problem.
   useEffect(() => {
@@ -136,18 +220,8 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
     };
   }, [editor.issues]);
 
-  useEffect(() => {
-    if (!editor.dirty) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-    };
-  }, [editor.dirty]);
-
   const { state } = editor;
+  const group = GROUPS.find((g) => tab !== undefined && g.ids.includes(tab))?.title;
 
   return (
     <div className="app shell">
@@ -160,29 +234,24 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
             Cassidy&rsquo;s Pizza <span>Back office</span>
           </h1>
         </div>
-        <nav
-          className="tabs side-nav"
-          role="tablist"
-          aria-orientation="vertical"
-          aria-label="Back office views"
-        >
-          {GROUPS.map((group) => {
-            const mine = group.ids.flatMap((id) => tabs.filter((t) => t.id === id));
+        {/* Plain navigation (not tabs): one button per view, the current one marked. */}
+        <nav className="tabs side-nav" aria-label="Back office">
+          {GROUPS.map((g) => {
+            const mine = g.ids.flatMap((id) => tabs.filter((t) => t.id === id));
             if (mine.length === 0) return null;
             return (
-              <div key={group.title} className="side-group" role="presentation">
-                <p className="side-group-title" role="presentation">
-                  {group.title}
+              <div key={g.title} className="side-group" role="group" aria-label={g.title}>
+                <p className="side-group-title" aria-hidden="true">
+                  {g.title}
                 </p>
                 {mine.map((t) => (
                   <button
                     key={t.id}
                     type="button"
-                    role="tab"
-                    aria-selected={tab === t.id}
+                    aria-current={tab === t.id ? 'page' : undefined}
                     className={`tab${tab === t.id ? ' tab-active' : ''}`}
                     onClick={() => {
-                      setTab(t.id);
+                      go(t.id);
                     }}
                   >
                     <NavIcon id={t.id} />
@@ -200,15 +269,20 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
           </button>
         </div>
       </aside>
-      <div className="shell-body">
+      <main className="shell-body">
         <header className="topbar">
           <div className="topbar-title">
-            {/* Where you are: the area, then the view. */}
-            <p className="crumbs">
-              <span>{GROUPS.find((g) => g.ids.includes(tab))?.title}</span>
+            {/* Where you are: the area, then the view. Focused when the view changes. */}
+            <h2
+              ref={heading}
+              className="crumbs crumbs-heading"
+              tabIndex={-1}
+              aria-label={shown === undefined ? undefined : `${group ?? ''}: ${shown.label}`}
+            >
+              <span>{group}</span>
               <span aria-hidden="true">/</span>
-              <strong>{tabs.find((t) => t.id === tab)?.label}</strong>
-            </p>
+              <strong>{shown?.label}</strong>
+            </h2>
             {onMenu && state !== undefined && (
               <span className="source">{sourceLabel(state.source)}</span>
             )}
@@ -219,14 +293,14 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
                 ● Unsaved changes
               </span>
             )}
-            {onMenu && !editor.dirty && state?.revision !== undefined && (
+            {onMenu && canEdit && !editor.dirty && state?.revision !== undefined && (
               <span className="saved-ok" role="status">
                 All changes saved
               </span>
             )}
             {/* The menu draft's Save belongs to the menu views; elsewhere it shows only while
               there is something unsaved, so it can never be forgotten. */}
-            {(onMenu || editor.dirty) && (
+            {canEdit && (onMenu || editor.dirty) && (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -273,11 +347,11 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
           </div>
         )}
 
-        <main className="main">
-          {(tab === 'editor' || tab === 'changes') && editor.loading && (
+        <div className="main">
+          {(view === 'editor' || view === 'changes') && editor.loading && (
             <p className="loading">Loading the menu from the hub…</p>
           )}
-          {(tab === 'editor' || tab === 'changes') && editor.loadError !== undefined && (
+          {(view === 'editor' || view === 'changes') && editor.loadError !== undefined && (
             <div className="banner banner-error" role="alert">
               Could not load the menu: {editor.loadError}
               <button type="button" className="btn" onClick={editor.retryLoad}>
@@ -285,16 +359,28 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
               </button>
             </div>
           )}
-          {state !== undefined && tab === 'editor' && (
+          {view === undefined && (
+            <p className="banner banner-info">
+              There is nothing in the back office for your role. Ask the owner if you need something
+              here.
+            </p>
+          )}
+          {state !== undefined && view === 'editor' && !canEdit && (
+            <p className="banner banner-info view-only-note">
+              You can look, but only a manager can change the menu.
+            </p>
+          )}
+          {state !== undefined && view === 'editor' && (
             <Editor
               doc={state.document}
               onChange={editor.setDocument}
               issues={editor.issues}
               section={section}
               onSectionChange={setSection}
+              readOnly={!canEdit}
             />
           )}
-          {state !== undefined && tab === 'changes' && (
+          {state !== undefined && view === 'changes' && (
             <ChangesTab
               draft={state.document}
               published={editor.published}
@@ -311,15 +397,15 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
               dirty={editor.dirty}
             />
           )}
-          {tab === 'versions' && <VersionsTab />}
-          {tab === 'reports' && (
+          {view === 'versions' && <VersionsTab />}
+          {view === 'reports' && (
             <ReportsTab
               showLabor={principal.permissions.includes('PAY_RATES_MANAGE')}
               showCustomers={principal.permissions.includes('CUSTOMER_VIEW')}
             />
           )}
-          {tab === 'time-clock' && <TimeClockTab />}
-          {tab === 'daily-close' && (
+          {view === 'time-clock' && <TimeClockTab />}
+          {view === 'daily-close' && (
             <DailyCloseTab
               canClose={principal.permissions.includes('DAY_CLOSE')}
               canCorrect={
@@ -328,25 +414,25 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
               }
             />
           )}
-          {tab === 'pay-rates' && <PayRatesTab />}
-          {tab === 'customers' && <CustomersTab />}
-          {tab === 'schedule' && <ShiftPlanTab />}
-          {tab === 'settlement' && (
+          {view === 'pay-rates' && <PayRatesTab />}
+          {view === 'customers' && <CustomersTab />}
+          {view === 'schedule' && <ShiftPlanTab />}
+          {view === 'settlement' && (
             <SettlementTab canEnter={principal.permissions.includes('DAY_CLOSE')} />
           )}
-          {tab === 'ai-calls' && (
+          {view === 'ai-calls' && (
             <AiReviewTab canChangeSettings={principal.permissions.includes('CUSTOMER_PRIVACY')} />
           )}
-          {tab === 'loyalty' && <LoyaltyTab />}
-          {tab === 'settings' && <StoreSettingsTab />}
-          {tab === 'staff' && <StaffTab selfId={principal.employee.id} />}
-          {tab === 'activity' && (
+          {view === 'loyalty' && <LoyaltyTab />}
+          {view === 'settings' && <StoreSettingsTab />}
+          {view === 'staff' && <StaffTab selfId={principal.employee.id} />}
+          {view === 'activity' && (
             // Staff, PIN and role entries are the owner's alone (the server decides; this only
             // keeps filters that would find nothing off a manager's screen).
             <ActivityTab canSeeStaff={principal.employee.roleId === 'OWNER'} />
           )}
-        </main>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }

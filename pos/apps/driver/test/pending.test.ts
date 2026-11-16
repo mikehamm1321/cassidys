@@ -1,9 +1,11 @@
 import { beforeEach, expect, it } from 'vitest';
 import {
   clearPending,
+  clearQueue,
   clearStart,
   pendingPrefix,
   readPending,
+  readQueue,
   readStart,
   savePending,
   saveStart,
@@ -97,4 +99,32 @@ it('never restores a manager resolution as a driver command', () => {
   );
   expect(() => readPending(prefix)).toThrow('Invalid driver command');
   expect(localStorage.length).toBe(1);
+});
+it('keeps saved changes in the order they were tapped, and a rewrite keeps its place', () => {
+  const prefix = pendingPrefix('device', 'driver');
+  const saved = [change(), change(), change()];
+  for (const entry of saved) savePending(prefix, entry);
+  expect(readQueue(prefix)).toEqual(saved);
+  const [first, second, third] = saved;
+  if (!first || !second || !third) throw new Error('Missing fixture');
+  const moved = { key: second.key, command: { ...second.command, expectedVersion: 2 } };
+  savePending(prefix, moved);
+  expect(readQueue(prefix)).toEqual([first, moved, third]);
+  clearPending(prefix, first.key);
+  savePending(prefix, first);
+  expect(readQueue(prefix)).toEqual([moved, third, first]);
+  expect(readPending(prefix)).toEqual(moved);
+});
+it('reads a change saved before the queue had an order, and clears only one driver', () => {
+  const prefix = pendingPrefix('device', 'driver'),
+    other = pendingPrefix('device', 'other'),
+    old = change(),
+    later = change();
+  localStorage.setItem(`${prefix}.${old.key}`, JSON.stringify(old));
+  savePending(prefix, later);
+  savePending(other, change());
+  expect(readQueue(prefix)).toEqual([old, later]);
+  expect(clearQueue(prefix)).toBe(2);
+  expect(readQueue(prefix)).toEqual([]);
+  expect(readQueue(other)).toHaveLength(1);
 });

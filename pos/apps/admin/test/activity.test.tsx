@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AuditLogDetail, AuditLogEntry, AuditLogPage } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem, queryNavItem } from './render';
 import { addDays, businessDate } from '../src/api/reports';
 
 let hub: FakeHub;
@@ -84,8 +84,8 @@ describe('Activity tab (M6-T10)', () => {
       .on('GET', '/v1/auth/session', { status: 200, body: REPORTS_ONLY })
       .install();
     renderApp();
-    await screen.findByRole('tab', { name: 'Editor' });
-    expect(screen.queryByRole('tab', { name: 'Activity' })).toBeNull();
+    await navItem('Editor');
+    expect(queryNavItem('Activity')).toBeNull();
   });
 
   it('lists who did what, loads more, and opens one entry’s details', async () => {
@@ -95,7 +95,7 @@ describe('Activity tab (M6-T10)', () => {
       'next-1': page([entry(60, { employeeId: null, employeeName: null, deviceName: null })], null),
     }).install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Activity' }));
+    fireEvent.click(await navItem('Activity'));
     const table = await screen.findByRole('table', { name: 'Activity' });
     const rows = () => within(table).getAllByRole('row');
     expect(rows()).toHaveLength(51);
@@ -128,7 +128,7 @@ describe('Activity tab (M6-T10)', () => {
   it('searches with the chosen filters; staff filters only for the owner', async () => {
     install(MANAGER, { '': page([REFUND], null) }).install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Activity' }));
+    fireEvent.click(await navItem('Activity'));
     await screen.findByRole('table', { name: 'Activity' });
     const form = screen.getByRole('form', { name: 'Search the activity' });
     const what = within(form).getByLabelText('What');
@@ -159,7 +159,7 @@ describe('Activity tab (M6-T10)', () => {
   it('refuses more than 62 days before asking the hub, and says why the hub refused', async () => {
     install(OWNER, {}).install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Activity' }));
+    fireEvent.click(await navItem('Activity'));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Start the search again/);
     const form = screen.getByRole('form', { name: 'Search the activity' });
     expect(within(within(form).getByLabelText('What')).getByText('All staff changes')).toBeTruthy();

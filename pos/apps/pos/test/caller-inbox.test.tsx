@@ -44,7 +44,7 @@ it('announces without opening a dialog and requires explicit shared-number revie
   const onChoose = vi.fn();
   render(<CallerInbox locationId={call.locationId} onChoose={onChoose} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Incoming calls (1)' }));
-  fireEvent.click(screen.getByRole('button', { name: /Line 1.*18315550188/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Line 1.*\(831\) 555-0188/ }));
   expect(onChoose).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole('button', { name: 'Review Housemate B' }));
   expect(onChoose).toHaveBeenCalledExactlyOnceWith({
@@ -84,7 +84,7 @@ it('shows withheld and unknown callers, with no invented customer or automatic a
   });
   render(<CallerInbox locationId={call.locationId} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Incoming calls (1)' }));
-  fireEvent.click(screen.getByRole('button', { name: /Line 1.*18315550188/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Line 1.*\(831\) 555-0188/ }));
   await screen.findByText('Number withheld');
   expect(screen.queryByRole('button', { name: 'Find or create customer' })).toBeNull();
   expect(screen.getByText(/Open an order to attach/)).toBeTruthy();
@@ -98,6 +98,7 @@ it('clears private data on read failure, and closes the feed on sign-out/unmount
   });
   await screen.findByRole('button', { name: 'Incoming calls unavailable' });
   expect(screen.queryByText('+18315550188')).toBeNull();
+  expect(screen.queryByText(/555-0188/)).toBeNull();
   view.unmount();
   expect(close).toHaveBeenCalledOnce();
 });
@@ -126,14 +127,14 @@ it('purges a late authorization denial even after the detail dialog was closed',
         reject = fail;
       }),
   );
-  fireEvent.click(screen.getByRole('button', { name: /Line 1.*18315550188/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Line 1.*\(831\) 555-0188/ }));
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
   await act(async () => {
     reject(new ApiError(403, 'PERMISSION_DENIED', 'Customer access denied'));
     await Promise.resolve();
   });
   expect(screen.getByRole('button', { name: 'Incoming calls unavailable' })).toBeTruthy();
-  expect(screen.queryByText(/18315550188/)).toBeNull();
+  expect(screen.queryByText(/555-0188/)).toBeNull();
 });
 it('purges phone data after denied detail reads and ignores an older pending list response', async () => {
   render(<CallerInbox locationId={call.locationId} />);
@@ -147,14 +148,15 @@ it('purges phone data after denied detail reads and ignores an older pending lis
   );
   fireEvent.click(button);
   vi.mocked(getIncomingCall).mockRejectedValueOnce(new Error('Customer access denied'));
-  fireEvent.click(screen.getByRole('button', { name: /Line 1.*18315550188/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Line 1.*\(831\) 555-0188/ }));
   await screen.findByRole('button', { name: 'Incoming calls unavailable' });
   expect(screen.queryByText('+18315550188')).toBeNull();
+  expect(screen.queryByText(/555-0188/)).toBeNull();
   await act(async () => {
     resolve({ calls: [call], truncated: false });
     await Promise.resolve();
   });
-  expect(screen.queryByRole('button', { name: /Line 1.*18315550188/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Line 1.*\(831\) 555-0188/ })).toBeNull();
   expect(screen.getByRole('button', { name: 'Incoming calls unavailable' })).toBeTruthy();
 });
 it('takes no room on the order screen until a call comes in (POS_LAYOUT)', async () => {

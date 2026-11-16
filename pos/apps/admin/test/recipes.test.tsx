@@ -11,6 +11,7 @@ import { Editor } from '../src/components/Editor';
 import { RECIPES_NOT_IN_DRAFT } from '../src/components/sections/RecipesSection';
 import { formatOunces, parseOunces, sizesFor } from '../src/components/sections/recipeModel';
 import { NO_ISSUES, type EditorSection } from '../src/model/issues';
+import { UnsavedChangesProvider, useUnsavedChanges } from '../src/state/unsaved';
 import { FakeHub, envelope } from './fake-hub';
 import { smallMenuInput } from './fixtures/menu';
 
@@ -371,6 +372,47 @@ describe('recipe amounts in the back office (wave 15)', () => {
     fireEvent.click(within(nav).getByRole('button', { name: /^Categories/ }));
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(section).toBe('categories');
+  });
+
+  // Wave 25: the shell's side menu, Sign out and closing the tab ask about them too.
+  it('puts unsaved amounts in the shared leave question, and takes them out on Discard', async () => {
+    hub.install();
+    function Probe() {
+      const { confirmLeave } = useUnsavedChanges();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            void confirmLeave('view');
+          }}
+        >
+          Go elsewhere
+        </button>
+      );
+    }
+    render(
+      <UnsavedChangesProvider>
+        <Harness />
+        <Probe />
+      </UnsavedChangesProvider>,
+    );
+    fireEvent.change(await screen.findByLabelText('Recipe'), { target: { value: 'pizza_combo' } });
+    await screen.findByRole('heading', { name: 'Combo' });
+    type('Cheese, Small, ounces', '4');
+    fireEvent.click(screen.getByRole('button', { name: 'Go elsewhere' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Leave without saving?' });
+    expect(
+      within(ask).getByText('Your changes to the amounts for Combo will be lost.'),
+    ).toBeTruthy();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Stay' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Go elsewhere' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('leaves when the manager agrees to drop the changes', async () => {

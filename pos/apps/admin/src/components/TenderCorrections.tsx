@@ -8,6 +8,8 @@ import {
 } from '../api/tender-corrections';
 import { ApiError } from '../api/menu-admin';
 import { dollars } from '../model/money';
+import { formatShopDateTime } from '../model/shop-time';
+import { useShopTime } from '../api/reports';
 import { describeError } from '../state/useMenuEditor';
 
 const tenderName = (tender: string) => (tender === 'CASH' ? 'Cash' : 'Credit');
@@ -188,6 +190,7 @@ function CorrectionForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [refused, setRefused] = useState(false);
+  const shop = useShopTime();
   const running = useRef(false);
   const history = useQuery({
     queryKey: ['payment-history', receipt.orderId],
@@ -269,7 +272,7 @@ function CorrectionForm({
           {payment.corrections.map((c) => (
             <li key={c.correctionId}>
               {tenderName(c.from)} → {tenderName(c.to)} · {dollars(c.amountCents)} · {c.reason} ·{' '}
-              {c.correctedBy ?? 'Staff'} · {new Date(c.correctedAt).toLocaleString()}
+              {c.correctedBy ?? 'Staff'} · {formatShopDateTime(c.correctedAt, shop.timeZone)}
             </li>
           ))}
         </ol>

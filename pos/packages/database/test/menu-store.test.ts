@@ -137,6 +137,62 @@ describe.skipIf(baseUrl === undefined)('MenuStore (M2-T01)', () => {
     );
   });
 
+  it('publishes only the draft revision the publisher reviewed', async () => {
+    const draft = await store.getDraft(locationId);
+    const reviewed = draft?.revision ?? 0;
+    await store.saveDraft(locationId, doc({ name: 'someone else' }), {
+      expectedRevision: reviewed,
+    });
+    const refused = store.publish(locationId, { expectedRevision: reviewed });
+    await expect(refused).rejects.toBeInstanceOf(MenuDraftConflictError);
+    await expect(refused).rejects.toMatchObject({
+      expectedRevision: reviewed,
+      actualRevision: reviewed + 1,
+    });
+    expect((await store.listVersions(locationId)).map((v) => v.version)).toEqual([2, 1]);
+
+    const published = await store.publish(locationId, { expectedRevision: reviewed + 1 });
+    expect(published.version).toBe(3);
+    expect(published.document.name).toBe('someone else');
+  });
+
+  it('checks the revision under the publishing lock: a save committing meanwhile is caught', async () => {
+    const reviewed = (await store.getDraft(locationId))?.revision ?? 0;
+    let releaseSave!: () => void;
+    const saveMayCommit = new Promise<void>((resolve) => (releaseSave = resolve));
+    let saveHoldsLock!: () => void;
+    const lockTaken = new Promise<void>((resolve) => (saveHoldsLock = resolve));
+    // Another manager's save holds the draft row and has bumped the revision, not yet committed.
+    const save = db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('menu_drafts')
+        .select('revision')
+        .where('location_id', '=', locationId)
+        .forUpdate()
+        .execute();
+      await trx
+        .updateTable('menu_drafts')
+        .set({ revision: reviewed + 1 })
+        .where('location_id', '=', locationId)
+        .execute();
+      saveHoldsLock();
+      await saveMayCommit;
+    });
+    await lockTaken;
+    const publish = store.publish(locationId, { expectedRevision: reviewed });
+    const settled = publish.then(
+      () => 'published',
+      () => 'refused',
+    );
+    // The publish waits on the row lock rather than reading the old revision.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    releaseSave();
+    await save;
+    expect(await settled).toBe('refused');
+    await expect(publish).rejects.toBeInstanceOf(MenuDraftConflictError);
+    expect((await store.listVersions(locationId))[0]?.version).toBe(3);
+  });
+
   it('checksum is independent of key order', () => {
     const d1 = { ...doc(), name: 'x' };
     const d2 = { name: 'x', ...doc() };

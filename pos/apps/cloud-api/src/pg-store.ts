@@ -51,7 +51,14 @@ export async function migrateOrdering(pool: pg.Pool): Promise<void> {
       ON ordering_orders (status, received_at) WHERE status IN ('RECEIVED','CLAIMED');
     CREATE INDEX IF NOT EXISTS ordering_orders_closed
       ON ordering_orders (closed_at) WHERE closed_at IS NOT NULL;
-    INSERT INTO ordering_schema (version) VALUES (1), (2) ON CONFLICT DO NOTHING;
+    -- 3 (w87): when the hub claimed an order, so one it took and never answered is closed
+    -- after a while and forgotten like any closed order; and a keyed hash of the customer's
+    -- phone, for "one waiting order per number". Older rows keep NULL in both.
+    ALTER TABLE ordering_orders ADD COLUMN IF NOT EXISTS claimed_at timestamptz;
+    ALTER TABLE ordering_orders ADD COLUMN IF NOT EXISTS phone_hash text;
+    CREATE INDEX IF NOT EXISTS ordering_orders_open_phone
+      ON ordering_orders (phone_hash) WHERE status IN ('RECEIVED','CLAIMED');
+    INSERT INTO ordering_schema (version) VALUES (1), (2), (3) ON CONFLICT DO NOTHING;
   `);
 }
 
@@ -60,7 +67,9 @@ interface OrderRow {
   key_hash: string;
   body_hash: string;
   received_at: Date;
+  claimed_at: Date | null;
   closed_at: Date | null;
+  phone_hash: string | null;
   status: OnlineOrderStatus;
   menu_version_id: string;
   quoted_total_cents: string;
@@ -73,7 +82,9 @@ const toOrder = (row: OrderRow): StoredOrder => ({
   keyHash: row.key_hash,
   bodyHash: row.body_hash,
   receivedAt: row.received_at,
+  claimedAt: row.claimed_at,
   closedAt: row.closed_at,
+  phoneHash: row.phone_hash,
   status: row.status,
   menuVersionId: row.menu_version_id,
   quotedTotalCents: Number(row.quoted_total_cents),
@@ -85,6 +96,19 @@ const toOrder = (row: OrderRow): StoredOrder => ({
 const EXPIRE = `
   UPDATE ordering_orders SET status = 'EXPIRED', closed_at = $2
   WHERE status = 'RECEIVED' AND received_at <= $1`;
+
+/**
+ * One statement closes both kinds of overdue order: never taken ($1), and taken but never
+ * answered ($2, counted from the claim; a row from before claimed_at counts from when it
+ * was received). The claim time is kept, so the status page can tell the two apart.
+ */
+const CLOSE_OVERDUE = `
+  UPDATE ordering_orders SET
+    status = 'EXPIRED',
+    closed_at = $3,
+    claimed_at = CASE WHEN status = 'CLAIMED' THEN COALESCE(claimed_at, received_at) ELSE claimed_at END
+  WHERE (status = 'RECEIVED' AND received_at <= $1)
+     OR (status = 'CLAIMED' AND COALESCE(claimed_at, received_at) <= $2)`;
 
 export function pgOrderingStore(pool: pg.Pool): OrderingStore {
   const one = async (sql: string, values: unknown[]): Promise<StoredOrder | undefined> => {
@@ -164,8 +188,8 @@ export function pgOrderingStore(pool: pg.Pool): OrderingStore {
       const made = await pool.query<OrderRow>(
         `INSERT INTO ordering_orders
            (id, key_hash, body_hash, received_at, closed_at, status, menu_version_id,
-            quoted_total_cents, request, result)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb)
+            quoted_total_cents, request, result, claimed_at, phone_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12)
          ON CONFLICT (key_hash) DO NOTHING
          RETURNING *`,
         [
@@ -179,6 +203,8 @@ export function pgOrderingStore(pool: pg.Pool): OrderingStore {
           order.quotedTotalCents,
           JSON.stringify(order.request),
           order.result === null ? null : JSON.stringify(order.result),
+          order.claimedAt,
+          order.phoneHash,
         ],
       );
       if (made.rows[0] !== undefined) return { order: toOrder(made.rows[0]), created: true };
@@ -201,6 +227,17 @@ export function pgOrderingStore(pool: pg.Pool): OrderingStore {
       );
       return Number(found.rows[0]?.n ?? 0);
     },
+    waitingForPhone: async (phoneHash, cutoff) => {
+      const found = await pool.query<{ n: string }>(
+        `SELECT count(*) AS n FROM ordering_orders
+         WHERE phone_hash = $1
+           AND (status = 'CLAIMED' OR (status = 'RECEIVED' AND received_at > $2))`,
+        [phoneHash, cutoff],
+      );
+      return Number(found.rows[0]?.n ?? 0);
+    },
+    closeOverdue: async (cutoff, staleBefore, now) =>
+      (await pool.query(CLOSE_OVERDUE, [cutoff, staleBefore, now])).rowCount ?? 0,
     openOrders: async (cutoff, now, limit) => {
       await pool.query(EXPIRE, [cutoff, now]);
       const of = async (status: OnlineOrderStatus) =>
@@ -219,7 +256,8 @@ export function pgOrderingStore(pool: pg.Pool): OrderingStore {
       (await one(
         `UPDATE ordering_orders SET
            status = CASE WHEN received_at > $2 THEN 'CLAIMED' ELSE 'EXPIRED' END,
-           closed_at = CASE WHEN received_at > $2 THEN NULL ELSE $3::timestamptz END
+           closed_at = CASE WHEN received_at > $2 THEN NULL ELSE $3::timestamptz END,
+           claimed_at = CASE WHEN received_at > $2 THEN $3::timestamptz ELSE NULL END
          WHERE id = $1 AND status = 'RECEIVED'
          RETURNING *`,
         [id, cutoff, now],

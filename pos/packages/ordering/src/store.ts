@@ -35,8 +35,18 @@ export interface StoredOrder {
   keyHash: string;
   bodyHash: string;
   receivedAt: Date;
+  /**
+   * When the hub claimed it. Kept after it closes: an EXPIRED order with a claim is one the
+   * hub took and never answered (closed after `claimedStaleMs`), not one it never took.
+   */
+  claimedAt: Date | null;
   /** When it stopped being open (answered or expired): what retention counts from. */
   closedAt: Date | null;
+  /**
+   * Keyed hash (HMAC) of the customer's phone number, so "one waiting order per number" is
+   * checked without searching or indexing the number itself. Null on orders from before it.
+   */
+  phoneHash: string | null;
   status: OnlineOrderStatus;
   menuVersionId: string;
   quotedTotalCents: number;
@@ -64,6 +74,19 @@ export interface OrderingStore {
   orderByKey(keyHash: string): Promise<StoredOrder | undefined>;
   /** How many orders wait for the shop (RECEIVED and not past `cutoff`). */
   waiting(cutoff: Date): Promise<number>;
+  /**
+   * How many orders under this phone hash the shop has not answered yet: RECEIVED and not
+   * past `cutoff`, or CLAIMED. (A claimed order past its stale time is closed first, by
+   * `closeOverdue`.)
+   */
+  waitingForPhone(phoneHash: string, cutoff: Date): Promise<number>;
+  /**
+   * Closes what can no longer be answered, in one step, so the purge can forget it on its
+   * usual schedule: RECEIVED at or past `cutoff` becomes EXPIRED (never taken), and CLAIMED
+   * with its claim at or past `staleBefore` becomes EXPIRED too (taken, never answered: a hub
+   * that crashed, was restored or switched off). `closedAt` is `now`. Returns how many.
+   */
+  closeOverdue(cutoff: Date, staleBefore: Date, now: Date): Promise<number>;
   /**
    * What the hub still has to do, each oldest first and capped on its own, so orders the
    * hub holds can never crowd out new ones: `received` to take, `claimed` to answer.
@@ -127,6 +150,29 @@ export function memoryOrderingStore(): OrderingStore {
           (o) => o.status === 'RECEIVED' && o.receivedAt.getTime() > cutoff.getTime(),
         ).length,
       ),
+    waitingForPhone: (phoneHash, cutoff) =>
+      Promise.resolve(
+        [...orders.values()].filter(
+          (o) =>
+            o.phoneHash === phoneHash &&
+            (o.status === 'CLAIMED' ||
+              (o.status === 'RECEIVED' && o.receivedAt.getTime() > cutoff.getTime())),
+        ).length,
+      ),
+    closeOverdue: (cutoff, staleBefore, now) => {
+      let closed = 0;
+      for (const [id, o] of orders) {
+        const claimed = o.claimedAt ?? o.receivedAt;
+        if (o.status === 'RECEIVED' && o.receivedAt.getTime() <= cutoff.getTime()) {
+          orders.set(id, { ...o, status: 'EXPIRED', closedAt: now });
+          closed += 1;
+        } else if (o.status === 'CLAIMED' && claimed.getTime() <= staleBefore.getTime()) {
+          orders.set(id, { ...o, status: 'EXPIRED', closedAt: now, claimedAt: claimed });
+          closed += 1;
+        }
+      }
+      return Promise.resolve(closed);
+    },
     openOrders: (cutoff, now, limit) => {
       expire(cutoff, now);
       const of = (status: StoredOrder['status']) =>
@@ -139,7 +185,7 @@ export function memoryOrderingStore(): OrderingStore {
     claimOrder: (id, cutoff, now) => {
       expire(cutoff, now);
       const o = orders.get(id);
-      if (o?.status === 'RECEIVED') orders.set(id, { ...o, status: 'CLAIMED' });
+      if (o?.status === 'RECEIVED') orders.set(id, { ...o, status: 'CLAIMED', claimedAt: now });
       return Promise.resolve(orders.get(id));
     },
     settleOrder: (id, result, now) => {

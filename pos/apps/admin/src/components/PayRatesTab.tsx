@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PayRates } from '@cassidys/contracts';
-import { addPayRate, centsFromDollars, getPayRates } from '../api/labor';
-import { dollars } from '../model/money';
+import { addPayRate, getPayRates } from '../api/labor';
+import { dollars, overMaxMessage } from '../model/money';
 import { describeError } from '../state/useMenuEditor';
+import { MoneyField, MoneyFieldScope, useMoneyFieldGroup } from './fields';
+
+/** The hub takes at most $1,000.00 an hour (PayRateAdd in @cassidys/contracts). */
+export const MAX_HOURLY_CENTS = 100_000;
+const MISSING = 'Enter the hourly rate in dollars (like 18.50), the start date and a reason';
 
 type Person = PayRates['employees'][number];
 
@@ -45,21 +50,26 @@ export function PayRatesTab() {
 function PersonRates({ person, today }: { person: Person; today: string }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState<number | undefined>(undefined);
   const [from, setFrom] = useState(today);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const amounts = useMoneyFieldGroup();
   const name = person.employee.displayName;
 
   const save = () => {
-    const cents = centsFromDollars(amount);
-    if (cents === undefined || from === '' || reason.trim() === '') {
-      setError('Enter the hourly rate in dollars (like 18.50), the start date and a reason');
+    if (!amounts.check()) {
+      setError(
+        amounts.firstReason() === overMaxMessage(MAX_HOURLY_CENTS)
+          ? `An hourly rate can be at most ${dollars(MAX_HOURLY_CENTS)}`
+          : MISSING,
+      );
       return;
     }
-    if (cents > 100_000) {
-      setError('An hourly rate can be at most $1,000.00');
+    const cents = amount;
+    if (cents === undefined || from === '' || reason.trim() === '') {
+      setError(MISSING);
       return;
     }
     setBusy(true);
@@ -72,7 +82,7 @@ function PersonRates({ person, today }: { person: Person; today: string }) {
       .then(async () => {
         await client.invalidateQueries({ queryKey: ['pay-rates'] });
         setOpen(false);
-        setAmount('');
+        setAmount(undefined);
         setReason('');
       })
       .catch((cause: unknown) => {
@@ -115,17 +125,14 @@ function PersonRates({ person, today }: { person: Person; today: string }) {
           }}
         >
           <div className="timeclock-editor-row">
-            <label className="reports-date">
-              Hourly rate ($)
-              <input
-                type="text"
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => {
-                  setAmount(e.target.value);
-                }}
+            <MoneyFieldScope group={amounts}>
+              <MoneyField
+                label="Hourly rate"
+                cents={amount}
+                max={MAX_HOURLY_CENTS}
+                onChange={setAmount}
               />
-            </label>
+            </MoneyFieldScope>
             <label className="reports-date">
               Starting
               <input

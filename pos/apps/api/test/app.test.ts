@@ -62,6 +62,16 @@ describe('hub api skeleton', () => {
     expect(body['uptimeSeconds']).toBe(1);
   });
 
+  it("GET /v1/health tells screens the shop's time zone and business-day cutoff", async () => {
+    const res = await app.inject({ method: 'GET', url: '/v1/health' });
+    expect(res.json<{ location: unknown }>().location).toEqual({
+      id: 'loc_test',
+      name: 'loc_test',
+      timeZone: 'America/Los_Angeles',
+      businessDayCutoff: '04:00',
+    });
+  });
+
   it('generates a request id and echoes it in the response header', async () => {
     const res = await app.inject({ method: 'GET', url: '/v1/health' });
     expect(res.headers['x-request-id']).toBe('req-generated');

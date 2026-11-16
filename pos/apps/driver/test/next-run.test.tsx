@@ -152,9 +152,9 @@ it('shows the next run: stops in drop order, what to collect, and the not-ready 
     '1 A&B Street, Unit 2, Test, CA, 95076, US',
   );
   expect(map.getAttribute('href')).not.toContain('Synthetic');
-  expect(within(second).getByRole('link', { name: 'Call +18315550111' }).getAttribute('href')).toBe(
-    'tel:+18315550111',
-  );
+  expect(
+    within(second).getByRole('link', { name: 'Call (831) 555-0111' }).getAttribute('href'),
+  ).toBe('tel:+18315550111');
   expect(screen.queryByText('No active run assigned.')).toBeNull();
 });
 

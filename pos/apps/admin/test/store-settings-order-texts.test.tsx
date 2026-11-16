@@ -3,7 +3,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import type { OrderTextsSetting, StoreSettings } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem } from './render';
 
 let hub: FakeHub;
 beforeEach(() => {
@@ -45,7 +45,7 @@ function withSettings(settings: StoreSettings) {
 }
 
 async function openSection() {
-  fireEvent.click(await screen.findByRole('tab', { name: 'Settings' }));
+  fireEvent.click(await navItem('Settings'));
   return screen.findByRole('form', { name: 'Order texts' });
 }
 
@@ -151,7 +151,7 @@ describe('Settings tab: order texts', () => {
     const { orderTexts: _texts, ...staffingOnly } = texts();
     withSettings(staffingOnly).install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Settings' }));
+    fireEvent.click(await navItem('Settings'));
     await screen.findByRole('form', { name: 'Staffing suggestions' });
     expect(screen.queryByRole('form', { name: 'Order texts' })).toBeNull();
   });

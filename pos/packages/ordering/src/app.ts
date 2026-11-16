@@ -20,6 +20,7 @@ import {
 } from '@cassidys/contracts';
 import { systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
 import { price, isStoreOpen, localParts, pastLastOrder, lastOrderMessage } from '@cassidys/pricing';
+import { orderingLoggerOptions, type OrderingLogOptions } from './logging';
 import type { OrderingStore, StoredMenu, StoredOrder } from './store';
 
 /**
@@ -50,13 +51,32 @@ export interface OrderingAppOptions {
   scheduleLeadMs?: number;
   /** ... and at most this far ahead. Default 48 hours (today or tomorrow). */
   scheduleAheadMs?: number;
-  /** New orders one address may place in a minute (default 6), and quotes (default 60). */
+  /**
+   * New orders one address may place in a minute (default 6), and quotes (default 60). An
+   * IPv6 address counts as its /64.
+   */
   ordersPerMinute?: number;
   quotesPerMinute?: number;
+  /**
+   * The same limits for a whole IPv6 /48 (default 12 orders and 120 quotes a minute), so a
+   * visitor holding many /64s of one network cannot multiply the limit above. Higher than
+   * the /64 limits: a phone network may put many customers in one /48. IPv4 is unaffected.
+   */
+  ordersPerMinutePer48?: number;
+  quotesPerMinutePer48?: number;
   /** The most orders that may wait for the shop at once; beyond it customers are asked to call. */
   maxWaiting?: number;
+  /** Orders one phone number may have waiting for the shop's answer at once. Default 1. */
+  maxWaitingPerPhone?: number;
   /** Closed orders (answered, expired) are forgotten after this long. Default 24 hours. */
   keepClosedMs?: number;
+  /**
+   * An order the hub claimed and has not answered after this long is closed (shown to the
+   * customer as not confirmed), so it is forgotten like any closed order. The hub answers
+   * every order it holds within 20 minutes while it runs; this is for a hub that crashed,
+   * was restored or was switched off. Default 12 hours.
+   */
+  claimedStaleMs?: number;
   /**
    * How to find the customer's address behind a proxy (Fastify `trustProxy`). Off by
    * default. Set it to the proxy's own address or network ("10.0.0.0/8"), never to `true`
@@ -69,7 +89,45 @@ export interface OrderingAppOptions {
    * from a request.
    */
   site?: ReadonlyMap<string, SiteFile>;
-  logger?: boolean;
+  /**
+   * Off by default. On: log lines without customer data or secrets (`logging.ts`); an
+   * object chooses the level and, for tests, the stream.
+   */
+  logger?: boolean | OrderingLogOptions;
+}
+
+/** What the sweep closes and forgets, and when (the same rules the routes apply). */
+export interface SweepOptions {
+  takeWithinMs?: number;
+  claimedStaleMs?: number;
+  keepClosedMs?: number;
+}
+
+export const DEFAULT_TAKE_WITHIN_MS = 5 * 60_000;
+export const DEFAULT_CLAIMED_STALE_MS = 12 * 60 * 60_000;
+export const DEFAULT_KEEP_CLOSED_MS = 24 * 60 * 60_000;
+
+/**
+ * Closes what can no longer be answered, then forgets every order closed longer ago than
+ * the keeping time: the customer's name, phone, email, address, note and cart go with the
+ * row. Run by every hub heartbeat, and by the service's own timer (`apps/cloud-api`), so
+ * a hub that never comes back cannot keep customer data in the service.
+ */
+export async function sweepOrders(
+  store: OrderingStore,
+  clock: Clock,
+  options: SweepOptions = {},
+): Promise<{ closed: number; forgotten: number }> {
+  const now = clock.nowMs();
+  const closed = await store.closeOverdue(
+    new Date(now - (options.takeWithinMs ?? DEFAULT_TAKE_WITHIN_MS)),
+    new Date(now - (options.claimedStaleMs ?? DEFAULT_CLAIMED_STALE_MS)),
+    new Date(now),
+  );
+  const forgotten = await store.purgeClosedBefore(
+    new Date(now - (options.keepClosedMs ?? DEFAULT_KEEP_CLOSED_MS)),
+  );
+  return { closed, forgotten };
 }
 
 export type StoreReason = 'OK' | 'NO_MENU' | 'HUB_SILENT' | 'PAUSED';
@@ -135,6 +193,10 @@ const PAUSED_MESSAGE: Record<Exclude<StoreReason, 'OK'>, string> = {
   PAUSED: 'The shop is not taking online orders right now. Please call.',
 };
 
+/** What the status page says of an order the shop took and never answered. */
+export const UNCONFIRMED_MESSAGE =
+  'The shop has not confirmed this order, so we cannot say whether it is being made. Please call the shop to check.';
+
 const STATUS_CODES: Record<number, [string, string]> = {
   400: ['VALIDATION_FAILED', 'The request is not valid'],
   404: ['NOT_FOUND', 'Not found'],
@@ -153,17 +215,36 @@ export function storefrontMenu(document: MenuDocument): StorefrontMenu {
   return shown;
 }
 
+/**
+ * An IPv4 address as a dual-stack listener reports it ("::ffff:203.0.113.7") is that IPv4
+ * address, not the network ::ffff/64 shared by every IPv4 visitor.
+ */
+const MAPPED_V4 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
+const ipv4Of = (ip: string): string => MAPPED_V4.exec(ip)?.[1] ?? ip;
+
 /** One address for limits: an IPv6 customer is their /64, whatever they put after it. */
 export function addressKey(ip: string): string {
-  if (!ip.includes(':')) return ip;
-  const head = ip.split('%')[0] ?? ip;
+  return ipv6Prefix(ip, 4) ?? ipv4Of(ip);
+}
+
+/**
+ * The network an IPv6 address belongs to, as its first `groups` groups of 16 bits (4: the
+ * /64, 3: the /48), written out in full and in lower case so every spelling of one address
+ * gives one key. Undefined for an IPv4 address.
+ */
+export function ipv6Prefix(ip: string, groups: number): string | undefined {
+  if (!ip.includes(':') || MAPPED_V4.test(ip)) return undefined;
+  const head = (ip.split('%')[0] ?? ip).toLowerCase();
   const [left = '', right = ''] = head.split('::');
   const first = left === '' ? [] : left.split(':');
   const last = right === '' ? [] : right.split(':');
-  const groups = head.includes('::')
+  const all = head.includes('::')
     ? [...first, ...Array<string>(Math.max(0, 8 - first.length - last.length)).fill('0'), ...last]
     : first;
-  return groups.slice(0, 4).join(':');
+  return all
+    .slice(0, groups)
+    .map((g) => g.replace(/^0+(?=.)/, ''))
+    .join(':');
 }
 
 export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
@@ -171,15 +252,26 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   const { store, clock } = options;
   const ids = options.ids ?? systemIdGen;
   const silentAfter = options.hubSilentAfterMs ?? 60_000;
-  const takeWithin = options.takeWithinMs ?? 5 * 60_000;
+  const takeWithin = options.takeWithinMs ?? DEFAULT_TAKE_WITHIN_MS;
   const maxWaiting = options.maxWaiting ?? 40;
-  const keepClosed = options.keepClosedMs ?? 24 * 60 * 60_000;
+  const maxWaitingPerPhone = options.maxWaitingPerPhone ?? 1;
+  const keepClosed = options.keepClosedMs ?? DEFAULT_KEEP_CLOSED_MS;
+  const claimedStale = options.claimedStaleMs ?? DEFAULT_CLAIMED_STALE_MS;
   const keyHash = createHash('sha256').update(options.hubKey).digest();
+  // Limits are kept under keyed hashes: neither a phone number nor an address is held as
+  // itself in the service's memory, and a key cannot be guessed from outside.
+  const limitKey = createHmac('sha256', options.hubKey).update('ordering-limits').digest();
+  const keyed = (value: string) => createHmac('sha256', limitKey).update(value).digest('hex');
+  const logger = options.logger ?? false;
   const app: FastifyInstance = Fastify({
-    logger: options.logger ?? false,
+    logger: logger === false ? false : orderingLoggerOptions(logger === true ? {} : logger),
     bodyLimit: 2 * 1024 * 1024,
     trustProxy: options.trustProxy ?? false,
   });
+
+  // JSON only: the storefront and the hub send nothing else, so plain text is refused
+  // (415) rather than read and then judged.
+  app.removeContentTypeParser('text/plain');
 
   app.setErrorHandler((error, request, reply) => {
     const known = error instanceof OrderingError;
@@ -297,17 +389,35 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   /** Requests per address in the last minute, per kind; swept as it grows. */
   const windows = new Map<string, number[]>();
   let sweptAt = 0;
-  const allow = (kind: 'order' | 'quote', ip: string, limit: number): boolean => {
+  /**
+   * One request against every network the address is counted in: its own address (IPv4) or
+   * /64, and for IPv6 also its /48. Counted only when every one has room, so a refused
+   * request uses up nothing.
+   */
+  const allow = (
+    kind: 'order' | 'quote',
+    ip: string,
+    limit: number,
+    limitPer48: number,
+  ): boolean => {
     const now = clock.nowMs(),
       since = now - 60_000;
     if (windows.size > 2_000 && now - sweptAt > 10_000) {
       sweptAt = now;
       for (const [k, v] of windows) if (v.every((t) => t <= since)) windows.delete(k);
     }
-    const key = `${kind}:${addressKey(ip)}`;
-    const times = (windows.get(key) ?? []).filter((t) => t > since);
-    const ok = times.length < limit;
-    windows.set(key, ok ? [...times, now] : times);
+    const wide = ipv6Prefix(ip, 3);
+    const checks: [string, number][] = [
+      [keyed(`${kind}:${addressKey(ip)}`), limit],
+      ...(wide === undefined
+        ? []
+        : [[keyed(`${kind}/48:${wide}`), limitPer48] as [string, number]]),
+    ];
+    const recent = checks.map(
+      ([key, max]) => [key, (windows.get(key) ?? []).filter((t) => t > since), max] as const,
+    );
+    const ok = recent.every(([, times, max]) => times.length < max);
+    for (const [key, times] of recent) windows.set(key, ok ? [...times, now] : times);
     return ok;
   };
   const tooMany = (what: string) =>
@@ -357,8 +467,13 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       delivery: body.delivery,
       texts: body.texts,
     });
-    // The hub's regular call is also the service's clock tick: old customer data goes.
-    await store.purgeClosedBefore(new Date(clock.nowMs() - keepClosed));
+    // The hub's regular call is also the service's clock tick: what can no longer be
+    // answered is closed, and old customer data goes.
+    await sweepOrders(store, clock, {
+      takeWithinMs: takeWithin,
+      claimedStaleMs: claimedStale,
+      keepClosedMs: keepClosed,
+    });
     // What menu this service holds: a hub that sees another (or none) sends its own again.
     return { receivedAt: clock.nowIso(), menuVersionId: (await store.menu())?.versionId ?? null };
   });
@@ -394,7 +509,15 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   });
 
   app.post('/v1/quote', async (request): Promise<QuoteResult & { menuVersionId?: string }> => {
-    if (!allow('quote', request.ip, options.quotesPerMinute ?? 60)) throw tooMany('requests');
+    if (
+      !allow(
+        'quote',
+        request.ip,
+        options.quotesPerMinute ?? 60,
+        options.quotesPerMinutePer48 ?? 120,
+      )
+    )
+      throw tooMany('requests');
     const body = parse(StorefrontQuoteSchema, request.body);
     const { menu } = await open();
     const result = quoteFor(body.cart, menu, body.fulfillmentType, body.deliveryZoneId);
@@ -412,6 +535,15 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   const tokenFor = (orderId: string) =>
     createHmac('sha256', statusSecret).update(orderId).digest('base64url');
   const cutoff = () => new Date(clock.nowMs() - takeWithin);
+  /**
+   * Closes, before an order is read or counted, a claimed one the hub has held past its
+   * stale time without answering: it is never shown as "the shop has your order" for longer,
+   * and a late answer finds it closed.
+   */
+  const closeOverdue = () =>
+    store.closeOverdue(cutoff(), new Date(clock.nowMs() - claimedStale), clock.now());
+  /** Taken by the hub and closed without its answer (see `claimedStaleMs`). */
+  const unanswered = (order: StoredOrder) => order.status === 'EXPIRED' && order.claimedAt !== null;
 
   app.post('/v1/orders', async (request, reply): Promise<OnlineOrderPlaced> => {
     const key = request.headers['idempotency-key'];
@@ -435,7 +567,10 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     const prior = await store.orderByKey(keyHashHex);
     if (prior !== undefined) return answer(prior);
     // Refused before any pricing work: an address over its limit costs the service nothing.
-    if (!allow('order', request.ip, options.ordersPerMinute ?? 6)) throw tooMany('orders');
+    if (
+      !allow('order', request.ip, options.ordersPerMinute ?? 6, options.ordersPerMinutePer48 ?? 12)
+    )
+      throw tooMany('orders');
     const { menu, delivery, texts } = await open();
     if (body.fulfillment.type === 'DELIVERY' && !delivery)
       throw new OrderingError(
@@ -503,6 +638,19 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
         false,
         { totalCents: quote.totalCents },
       );
+    // One order waiting per phone number: a second one from the same number is most often a
+    // change of mind, which the shop handles best on the phone; and junk orders cannot fill
+    // the shop's queue under one number.
+    await closeOverdue();
+    const phoneHash = keyed(`phone:${body.customer.phone}`);
+    if ((await store.waitingForPhone(phoneHash, cutoff())) >= maxWaitingPerPhone)
+      throw new OrderingError(
+        409,
+        'ORDER_ALREADY_WAITING',
+        menu.phone === null
+          ? 'You already have an order waiting. Call the shop to change it.'
+          : `You already have an order waiting. Call the shop at ${menu.phone} to change it.`,
+      );
     // The shop can only look at so many at once; past that a phone call is faster for everyone.
     if ((await store.waiting(cutoff())) >= maxWaiting)
       throw new OrderingError(
@@ -522,7 +670,9 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       keyHash: keyHashHex,
       bodyHash,
       receivedAt: clock.now(),
+      claimedAt: null,
       closedAt: null,
+      phoneHash,
       status: 'RECEIVED',
       menuVersionId: menu.versionId,
       quotedTotalCents: quote.totalCents,
@@ -539,9 +689,18 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     const given = Buffer.from(typeof presented === 'string' ? presented : '');
     // The secret is checked first, the same way for an id that exists and one that does not.
     const mine = given.length === expected.length && timingSafeEqual(given, expected);
+    if (mine) await closeOverdue();
     const order = mine ? await store.order(id, cutoff(), clock.now()) : undefined;
     if (order === undefined) throw new OrderingError(404, 'ORDER_NOT_FOUND', 'Order not found');
     const accepted = order.result?.outcome === 'ACCEPTED' ? order.result : null;
+    // Nobody knows whether the shop made an order it took and never answered: the page says
+    // only that, and to call. (The status stays EXPIRED; these words tell the two apart.)
+    const reason =
+      order.result?.outcome === 'REFUSED'
+        ? order.result.reason
+        : unanswered(order)
+          ? UNCONFIRMED_MESSAGE
+          : null;
     return {
       orderId: order.id,
       status: order.status,
@@ -551,7 +710,7 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
         : { scheduledAt: order.request.fulfillment.scheduledAt }),
       totalCents: accepted?.totalCents ?? order.quotedTotalCents,
       displayNumber: accepted?.displayNumber ?? null,
-      refusedReason: order.result?.outcome === 'REFUSED' ? order.result.reason : null,
+      refusedReason: reason,
     };
   });
 
@@ -559,6 +718,7 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   // The hub claims BEFORE it creates its own order: an order that expired is never made.
   app.get('/v1/hub/orders', async (request): Promise<{ orders: OnlineOrderForHub[] }> => {
     requireHub(request);
+    await closeOverdue();
     const { received, claimed } = await store.openOrders(cutoff(), clock.now(), 50);
     return {
       orders: [...received, ...claimed].map((o) => ({
@@ -572,6 +732,12 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     };
   });
 
+  const closedUnanswered = () =>
+    new OrderingError(
+      409,
+      'ORDER_CLOSED_UNANSWERED',
+      'This order was closed because the shop did not answer it in time',
+    );
   const found = (order: StoredOrder | undefined): StoredOrder => {
     if (order === undefined) throw new OrderingError(404, 'ORDER_NOT_FOUND', 'Order not found');
     return order;
@@ -587,7 +753,9 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   app.post('/v1/hub/orders/:id/claim', async (request) => {
     requireHub(request);
     const id = parse(IdParams, request.params).id.toLowerCase();
+    await closeOverdue();
     const order = found(await store.claimOrder(id, cutoff(), clock.now()));
+    if (unanswered(order)) throw closedUnanswered();
     if (order.status === 'EXPIRED')
       throw new OrderingError(409, 'ORDER_EXPIRED', 'This order was not taken in time');
     if (order.status !== 'CLAIMED')
@@ -599,15 +767,49 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     requireHub(request);
     const id = parse(IdParams, request.params).id.toLowerCase();
     const body = parse(OnlineOrderResultSchema, request.body);
+    await closeOverdue();
     const before = found(await store.order(id, cutoff(), clock.now()));
+    // A hub answering after the order was closed unanswered (it was away for hours) is told
+    // so, and nothing changes: the customer was already told to call, and is never told
+    // something else afterwards. The hub takes any 409 as "no longer wanted".
+    if (unanswered(before)) throw closedUnanswered();
     if (before.status === 'RECEIVED' || before.status === 'EXPIRED')
       throw new OrderingError(409, 'ORDER_NOT_CLAIMED', 'Claim the order before answering it');
     const order = found(await store.settleOrder(before.id, body, clock.now()));
+    // Closed by a sweep between the read and the answer: the same as above.
+    if (unanswered(order)) throw closedUnanswered();
     // The same answer again is fine (a lost reply); a different one never replaces it.
     if (!sameResult(order.result, body))
       throw new OrderingError(409, 'ORDER_SETTLED', 'This order was already answered');
     return { id: order.id, status: order.status };
   });
+
+  // A known address asked with a method it does not take: said plainly, with what it takes.
+  const ROUTES: Record<string, readonly string[]> = {
+    '/v1/hub/menu': ['PUT'],
+    '/v1/hub/heartbeat': ['POST'],
+    '/v1/hub/orders': ['GET'],
+    '/v1/hub/orders/:id/claim': ['POST'],
+    '/v1/hub/orders/:id/result': ['POST'],
+    '/v1/store': ['GET'],
+    '/v1/menu': ['GET'],
+    '/v1/quote': ['POST'],
+    '/v1/orders': ['POST'],
+    '/v1/orders/:id': ['GET'],
+  };
+  for (const [url, takes] of Object.entries(ROUTES)) {
+    const others = (['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).filter(
+      (m) => !takes.includes(m),
+    );
+    app.route({
+      method: others,
+      url,
+      handler: (_request, reply) => {
+        void reply.header('allow', (takes.includes('GET') ? [...takes, 'HEAD'] : takes).join(', '));
+        throw new OrderingError(405, 'METHOD_NOT_ALLOWED', 'This address does not take that');
+      },
+    });
+  }
 
   return app;
 }

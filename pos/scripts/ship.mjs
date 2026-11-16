@@ -6,7 +6,10 @@
 // On red prints the first failures and commits nothing. Never pushes.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { controlCharProblems } from './dev/text-guard.mjs';
+import { hasTestDatabase } from './dev/test-database-guard.mjs';
+import { readDotEnv } from './read-dotenv.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.indexOf(name);
@@ -47,6 +50,14 @@ if (hidden.length > 0) {
 }
 
 if (!skipCheck) {
+  // Without a test database about 150 PostgreSQL suites skip themselves and the check still
+  // says PASS: money, orders and payments would ship untested (quality review, 2026-11-15).
+  if (!hasTestDatabase(process.env, readDotEnv(resolve('.env')))) {
+    console.log(
+      'ship: TEST_DATABASE_URL is not set (environment or .env), so the database tests would be skipped. Nothing was committed. See docs/runbooks/dev-setup.md.',
+    );
+    process.exit(1);
+  }
   const check = sh('pnpm', ['check']);
   const out = strip(`${check.stdout ?? ''}\n${check.stderr ?? ''}`);
   writeFileSync('logs/ship-check.log', out);

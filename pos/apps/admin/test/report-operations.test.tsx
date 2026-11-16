@@ -3,7 +3,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import type { OperationsReport, SalesReport } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem } from './render';
 
 let hub: FakeHub;
 beforeEach(() => {
@@ -194,7 +194,7 @@ function withHub(empty = false) {
 }
 
 async function openReports() {
-  fireEvent.click(await screen.findByRole('tab', { name: 'Reports' }));
+  fireEvent.click(await navItem('Reports'));
   return screen.findByRole('region', { name: 'Sales reports' });
 }
 

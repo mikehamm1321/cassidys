@@ -4,7 +4,7 @@ import type { BusinessDayReview, DailyClosePreview, TipsReport } from '@cassidys
 import { tipsCsv } from '../src/api/tips';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem } from './render';
 
 const DAY = '2026-11-09';
 const zero = { receivedCents: 0, refundedCents: 0, netCents: 0, tipCents: 0 };
@@ -126,7 +126,7 @@ afterEach(() => {
 });
 async function openPanel() {
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Daily close' }));
+  fireEvent.click(await navItem('Daily close'));
   return screen.findByRole('region', { name: 'Tips by employee' });
 }
 

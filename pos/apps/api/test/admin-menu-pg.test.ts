@@ -63,7 +63,7 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
       method: 'POST',
       url: '/v1/admin/menu/publish',
       headers: { ...staff.manager.headers, 'idempotency-key': 'pub-m' },
-      payload: {},
+      payload: { expectedRevision: 1 },
     });
     expect(managerPublish.statusCode).toBe(409); // allowed (MENU_PUBLISH), just nothing to publish yet
   });
@@ -78,10 +78,28 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
       method: 'POST',
       url: '/v1/admin/menu/publish',
       headers: { 'idempotency-key': 'pub-0' },
-      payload: {},
+      payload: { expectedRevision: 1 },
     });
     expect(publish.statusCode).toBe(409);
     expect(publish.json<{ error: { code: string } }>().error.code).toBe('NO_DRAFT');
+  });
+
+  it('refuses a publish that does not say which draft revision was reviewed', async () => {
+    for (const [key, payload] of [
+      ['pub-norev-1', {}],
+      ['pub-norev-2', { notes: 'no revision' }],
+      ['pub-norev-3', { expectedRevision: 0 }],
+      ['pub-norev-4', { expectedRevision: 1, extra: true }],
+    ] as const) {
+      const res = await inject({
+        method: 'POST',
+        url: '/v1/admin/menu/publish',
+        headers: { 'idempotency-key': key },
+        payload,
+      });
+      expect(res.statusCode, key).toBe(400);
+      expect(res.json<{ error: { code: string } }>().error.code).toBe('VALIDATION_FAILED');
+    }
   });
 
   it('rejects an invalid draft with every issue and a path', async () => {
@@ -131,7 +149,7 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
       method: 'POST',
       url: '/v1/admin/menu/publish',
       headers: { 'idempotency-key': 'pub-1' },
-      payload: { notes: 'first publish' },
+      payload: { notes: 'first publish', expectedRevision: 2 },
     });
     expect(publish.statusCode).toBe(201);
     const { menuVersionId, version } = publish.json<{ menuVersionId: string; version: number }>();
@@ -142,7 +160,7 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
       method: 'POST',
       url: '/v1/admin/menu/publish',
       headers: { 'idempotency-key': 'pub-1' },
-      payload: { notes: 'first publish' },
+      payload: { notes: 'first publish', expectedRevision: 2 },
     });
     expect(replay.statusCode).toBe(201);
     expect(replay.headers['idempotent-replayed']).toBe('true');
@@ -158,7 +176,7 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
       method: 'POST',
       url: '/v1/admin/menu/publish',
       headers: { 'idempotency-key': 'pub-2' },
-      payload: {},
+      payload: { expectedRevision: 2 },
     });
     expect(again.json<{ version: number }>().version).toBe(2);
     const versions = await inject({ method: 'GET', url: '/v1/admin/menu/versions' });
@@ -186,5 +204,65 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
       .where('location_id', '=', locationId)
       .execute();
     expect(audit.map((a) => a.action)).toEqual(['MENU_PUBLISHED', 'MENU_PUBLISHED']);
+  });
+
+  it('does not publish a draft another manager saved after the publisher reviewed it', async () => {
+    // Manager A (the owner's session) opens the Changes tab.
+    const reviewed = (await inject({ method: 'GET', url: '/v1/admin/menu/draft' })).json<{
+      revision: number;
+    }>().revision;
+    // Manager B, in another session, saves new prices.
+    const bSave = await app.inject({
+      method: 'PUT',
+      url: '/v1/admin/menu/draft',
+      headers: staff.manager.headers,
+      payload: { document: { ...doc(), name: 'B prices' }, expectedRevision: reviewed },
+    });
+    expect(bSave.statusCode).toBe(200);
+    const bRevision = bSave.json<{ revision: number }>().revision;
+    expect(bRevision).toBe(reviewed + 1);
+    const versionsBefore = await db
+      .selectFrom('menu_versions')
+      .select('id')
+      .where('location_id', '=', locationId)
+      .execute();
+
+    // A presses Publish for what A reviewed: refused, nothing published or audited.
+    const stale = await inject({
+      method: 'POST',
+      url: '/v1/admin/menu/publish',
+      headers: { 'idempotency-key': 'pub-stale-a' },
+      payload: { notes: 'A reviewed this', expectedRevision: reviewed },
+    });
+    expect(stale.statusCode).toBe(409);
+    expect(
+      stale.json<{
+        error: { code: string; details: { expectedRevision: number; actualRevision: number } };
+      }>().error,
+    ).toMatchObject({
+      code: 'DRAFT_CHANGED',
+      details: { expectedRevision: reviewed, actualRevision: bRevision },
+    });
+    const versionsAfter = await db
+      .selectFrom('menu_versions')
+      .select('id')
+      .where('location_id', '=', locationId)
+      .execute();
+    expect(versionsAfter).toHaveLength(versionsBefore.length);
+    expect((await inject({ method: 'GET', url: '/v1/menu' })).json()).not.toMatchObject({
+      document: { name: 'B prices' },
+    });
+
+    // A reloads, sees B's draft, and publishes that revision.
+    const fresh = await inject({
+      method: 'POST',
+      url: '/v1/admin/menu/publish',
+      headers: { 'idempotency-key': 'pub-fresh-a' },
+      payload: { expectedRevision: bRevision },
+    });
+    expect(fresh.statusCode).toBe(201);
+    expect((await inject({ method: 'GET', url: '/v1/menu' })).json()).toMatchObject({
+      document: { name: 'B prices' },
+    });
   });
 });

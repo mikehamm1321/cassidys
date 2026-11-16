@@ -1,5 +1,6 @@
 import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
+import { MenuPublishRequestSchema } from '@cassidys/contracts';
 import { MenuDraftConflictError, MenuValidationError } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
@@ -15,7 +16,6 @@ const SaveDraftSchema = z.object({
   /** Revision the editor loaded; omit on first save. Mismatch → 409. */
   expectedRevision: z.number().int().min(0).optional(),
 });
-const PublishSchema = z.object({ notes: z.string().max(500).optional() });
 
 export const adminMenuRoutes: FastifyPluginCallback = (app, _opts, done) => {
   const store = (): NonNullable<typeof app.menuStore> => {
@@ -86,15 +86,36 @@ export const adminMenuRoutes: FastifyPluginCallback = (app, _opts, done) => {
       },
     },
     async (request, reply) => {
-      const body = parseWith(PublishSchema, request.body ?? {}, 'body');
+      const body = parseWith(MenuPublishRequestSchema, request.body ?? {}, 'body');
       const draft = await store().getDraft(app.locationId);
       if (draft === undefined) {
         throw ApiError.conflict('NO_DRAFT', 'Nothing to publish: save a draft first');
       }
-      const published = await store().publish(app.locationId, {
-        publishedBy: requireStaff(request).employee.id,
-        ...(body.notes === undefined ? {} : { notes: body.notes }),
-      });
+      let published;
+      try {
+        // The revision check runs inside the publishing transaction (MenuStore.publish), not
+        // against `draft` above: a save landing between the two reads must still be caught.
+        published = await store().publish(app.locationId, {
+          publishedBy: requireStaff(request).employee.id,
+          expectedRevision: body.expectedRevision,
+          ...(body.notes === undefined ? {} : { notes: body.notes }),
+        });
+      } catch (error) {
+        if (error instanceof MenuDraftConflictError) {
+          throw ApiError.conflict(
+            'DRAFT_CHANGED',
+            'The draft was changed after you reviewed it: reload it, then publish',
+            {
+              details: {
+                expectedRevision: error.expectedRevision,
+                actualRevision: error.actualRevision,
+              },
+              path: 'expectedRevision',
+            },
+          );
+        }
+        throw error;
+      }
       if (app.db !== undefined) {
         await app.db
           .insertInto('audit_logs')

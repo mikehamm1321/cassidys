@@ -373,7 +373,6 @@
 }
 .pb-notice-ok {
   margin-left: var(--ui-space-sm);
-  min-height: 32px;
   border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius-sm, 6px);
   background: var(--ui-surface-raised);

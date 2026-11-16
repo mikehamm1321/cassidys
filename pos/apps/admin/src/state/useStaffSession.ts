@@ -1,22 +1,48 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { currentSession, loginWithPin, logout, pairDevice, type StaffPrincipal } from '../api/auth';
 import { ApiError } from '../api/menu-admin';
 import { takePairingCode } from '@cassidys/contracts';
-import { deviceToken, onSignedOut, staffToken } from '../api/session';
+import { deviceToken, onSignedOut, signalSignedOut, staffToken } from '../api/session';
+import { DEFAULT_IDLE_SECONDS } from './idle';
 
 export type Gate =
   | { status: 'checking' }
   | { status: 'pair' }
   | { status: 'pin'; notice?: string }
-  | { status: 'ready'; principal: StaffPrincipal };
+  | { status: 'ready'; principal: StaffPrincipal }
+  /**
+   * The sign-in ran out while someone was working: the back office stays as it was behind
+   * the timed-out dialog until a PIN brings it back or the person signs out.
+   */
+  | { status: 'timed-out'; principal: StaffPrincipal };
 
 export interface StaffSession {
   gate: Gate;
   busy: boolean;
   error: string | undefined;
+  /** Bumped when a different person takes over after a time-out: the back office starts clean. */
+  generation: number;
+  /** The hub's idle limit for this session, in seconds. */
+  idleSeconds: number;
   pair(code: string, name: string): Promise<void>;
   login(pin: string, employeeId?: string): Promise<void>;
+  /**
+   * The timed-out dialog's PIN. The same employee carries on with everything as it was; a
+   * different one first gets `confirmLeave` (the unsaved-changes question): leave starts the
+   * back office clean for them, stay signs them out again and keeps the dialog.
+   */
+  resume: (pin: string, confirmLeave: () => Promise<boolean>) => Promise<void>;
+  /** Nobody touched the page for the idle time: time out here, before the hub does. */
+  timeOut: () => void;
+  /** One request the hub counts as activity (GET /v1/auth/session). */
+  keepAlive: () => Promise<void>;
   signOut(): Promise<void>;
+}
+
+/** The session check carries the idle limit (the hub's StaffPrincipal); older hubs may not. */
+function idleOf(principal: unknown): number | undefined {
+  const value = (principal as { idleTimeoutSeconds?: unknown } | null)?.idleTimeoutSeconds;
+  return typeof value === 'number' && value > 0 ? value : undefined;
 }
 
 function describe(error: unknown): string {
@@ -38,7 +64,8 @@ function describe(error: unknown): string {
 
 /**
  * The sign-in gate (M3-T02): pair this machine once, then sign in with a PIN
- * each session. A 401 from any later request drops back to the PIN screen.
+ * each session. A 401 from any later request, while someone was signed in, shows the
+ * timed-out dialog over the back office (nothing typed is lost); before that, the PIN screen.
  */
 /** What a computer paired from a link is called (the pairing form's own default). */
 const LINK_DEVICE_NAME = 'Office PC';
@@ -47,6 +74,10 @@ export function useStaffSession(): StaffSession {
   const [gate, setGate] = useState<Gate>({ status: 'checking' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
+  const [generation, setGeneration] = useState(0);
+  const [idleSeconds, setIdleSeconds] = useState(DEFAULT_IDLE_SECONDS);
+  const gateRef = useRef(gate);
+  gateRef.current = gate;
 
   useEffect(() => {
     let cancelled = false;
@@ -62,7 +93,9 @@ export function useStaffSession(): StaffSession {
       }
       currentSession().then(
         (principal) => {
-          if (!cancelled) setGate({ status: 'ready', principal });
+          if (cancelled) return;
+          setIdleSeconds(idleOf(principal) ?? DEFAULT_IDLE_SECONDS);
+          setGate({ status: 'ready', principal });
         },
         () => {
           if (!cancelled) setGate({ status: 'pin', notice: 'Your session ended. Sign in again.' });
@@ -89,7 +122,15 @@ export function useStaffSession(): StaffSession {
       }
     } else enter();
     const off = onSignedOut((reason) => {
-      setGate({ status: 'pin', notice: reason });
+      setError(undefined);
+      // Someone was working: keep their screen (behind the dialog) instead of dropping it.
+      setGate((current) =>
+        current.status === 'ready'
+          ? { status: 'timed-out', principal: current.principal }
+          : current.status === 'timed-out'
+            ? current
+            : { status: 'pin', notice: reason },
+      );
     });
     return () => {
       cancelled = true;
@@ -122,10 +163,48 @@ export function useStaffSession(): StaffSession {
     (pin: string, employeeId?: string) =>
       run(async () => {
         const principal = await loginWithPin(pin, employeeId);
+        setIdleSeconds(DEFAULT_IDLE_SECONDS);
         setGate({ status: 'ready', principal });
       }),
     [run],
   );
+
+  const resume = useCallback(
+    (pin: string, confirmLeave: () => Promise<boolean>) =>
+      run(async () => {
+        const before = gateRef.current;
+        if (before.status !== 'timed-out') return;
+        const principal = await loginWithPin(pin);
+        setIdleSeconds(DEFAULT_IDLE_SECONDS);
+        if (principal.employee.id === before.principal.employee.id) {
+          setGate({ status: 'ready', principal });
+          return;
+        }
+        if (await confirmLeave()) {
+          // Another person: what was on the screen is not theirs; start clean, as a sign-out would.
+          setGeneration((g) => g + 1);
+          setGate({ status: 'ready', principal });
+          return;
+        }
+        // "Stay": the work belongs to whoever timed out. End the new sign-in and keep waiting.
+        await logout().catch(() => undefined);
+      }),
+    [run],
+  );
+
+  const timeOut = useCallback(() => {
+    if (gateRef.current.status !== 'ready') return;
+    // Drops this tab's token and tells the listeners (above): the hub ends the session by
+    // itself once its own idle time is up; nothing here keeps it alive.
+    signalSignedOut('Your sign-in timed out.');
+  }, []);
+
+  const keepAlive = useCallback(async () => {
+    if (staffToken() === undefined) return;
+    const principal = await currentSession();
+    const idle = idleOf(principal);
+    if (idle !== undefined) setIdleSeconds(idle);
+  }, []);
 
   const signOut = useCallback(
     () =>
@@ -136,5 +215,17 @@ export function useStaffSession(): StaffSession {
     [run],
   );
 
-  return { gate, busy, error, pair, login, signOut };
+  return {
+    gate,
+    busy,
+    error,
+    generation,
+    idleSeconds,
+    pair,
+    login,
+    resume,
+    timeOut,
+    keepAlive,
+    signOut,
+  };
 }

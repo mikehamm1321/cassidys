@@ -6,7 +6,7 @@ import { clockLabel, dayHead } from '../src/api/shift-plan';
 import { weekStart } from '../src/api/time-clock';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem, queryNavItem } from './render';
 
 let hub: FakeHub;
 beforeEach(() => {
@@ -88,7 +88,7 @@ function withPlan(plan: ShiftPlanWeek = week()) {
 }
 
 async function openTab() {
-  fireEvent.click(await screen.findByRole('tab', { name: 'Schedule' }));
+  fireEvent.click(await navItem('Schedule'));
   return screen.findByRole('table', { name: 'Shifts this week' });
 }
 
@@ -96,8 +96,8 @@ describe('schedule for managers (M9-T09a)', () => {
   it('is a tab only for staff with TIME_MANAGE', async () => {
     hub.withDraft(smallMenu()).withPublished(smallMenu()).install();
     renderApp();
-    await screen.findByRole('tab', { name: 'Editor' });
-    expect(screen.queryByRole('tab', { name: 'Schedule' })).toBeNull();
+    await navItem('Editor');
+    expect(queryNavItem('Schedule')).toBeNull();
   });
 
   it('shows next week as a grid with drafts, overnight shifts and the warnings', async () => {

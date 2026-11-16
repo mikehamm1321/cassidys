@@ -29,8 +29,9 @@ export function navigation(order: DispatchOrder) {
 }
 /**
  * What the driver does about money at the door, from the hub's own total and payment state.
- * Only an unpaid order says "Collect" with the total: for a part-paid order the screen does
- * not know the balance, so it sends the driver to the counter rather than guess.
+ * Only an unpaid order says "Collect" with the total. For a part-paid (or refunded or
+ * disputed) order the screen does not know the balance, so it shows no amount at all: a
+ * total next to "part paid" invites collecting the whole total.
  */
 export function amount(order: DispatchOrder) {
   switch (order.paymentStatus) {
@@ -40,7 +41,25 @@ export function amount(order: DispatchOrder) {
       return `Collect ${money(order.totalCents)}`;
     case 'COMPED':
       return 'No charge';
-    default:
-      return `${money(order.totalCents)} · ${order.paymentStatus.toLowerCase().replaceAll('_', ' ')}: check what to collect at the counter`;
+    case 'PARTIALLY_PAID':
+      return 'Part paid: check with the shop what to collect';
+    case 'PARTIALLY_REFUNDED':
+      return 'Part refunded: check with the shop what to collect';
+    case 'REFUNDED':
+      return 'Refunded: check with the shop what to collect';
+    case 'DISPUTED':
+      return 'Payment disputed: check with the shop what to collect';
   }
 }
+/*
+ * The same two rules as formatPhoneForDisplay and phoneDialString in @cassidys/domain
+ * (customers/phone-display.ts). The driver app does not depend on that package, so they are
+ * repeated here; keep them in step.
+ */
+/** A stored +1 number as (831) 555-0100; anything else exactly as stored. */
+export function phoneForDisplay(stored: string) {
+  const match = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(stored.trim());
+  return match ? `(${match[1]}) ${match[2]}-${match[3]}` : stored;
+}
+/** The value for a `tel:` link: digits and a leading plus only. */
+export const dialString = (stored: string) => stored.replace(/[^\d+]/g, '');

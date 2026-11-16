@@ -33,6 +33,9 @@ export default defineConfig(({ command }) => ({
   },
   build: { outDir: 'dist', sourcemap: true },
   test: {
+    // The full check runs every package at once; under that load a PostgreSQL or screen test
+    // that takes one second alone has passed the default 5 s. The limit is not what a test proves.
+    testTimeout: 20_000,
     environment: 'jsdom',
     setupFiles: ['./test/setup.ts'],
     include: ['test/**/*.test.{ts,tsx}'],

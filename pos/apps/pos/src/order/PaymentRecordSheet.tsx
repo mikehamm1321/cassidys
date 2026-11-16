@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OrderTenders, TenderUndoReason } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
+import { formatShopTime } from '../shell/shopTime';
 import { ApiError, describeError, getOrderTenders, idempotencyKey, undoTender } from '../api';
 import { money } from './menuView';
 import { approvalChallenge, OverrideSheet, overridable } from './OverrideSheet';
@@ -46,8 +47,7 @@ const REASONS: readonly { reason: TenderUndoReason; label: string; help: string 
   },
 ];
 
-const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const time = (iso: string) => formatShopTime(iso);
 
 const HUB_AWAY =
   'The hub did not answer, so this may not be undone yet. Press Try again: it sends the same request and cannot undo twice. Or close this and look at the order.';

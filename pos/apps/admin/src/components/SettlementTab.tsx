@@ -16,7 +16,12 @@ import {
 import { ApiError } from '../api/menu-admin';
 import { dollars } from '../model/money';
 import { describeError } from '../state/useMenuEditor';
-import { MoneyField, NumberField, TextField } from './fields';
+import { formatShopDateTime } from '../model/shop-time';
+import { useShopTime } from '../api/reports';
+import { MoneyField, MoneyFieldScope, NumberField, TextField, useMoneyFieldGroup } from './fields';
+
+export const AMOUNT_NOT_VALID =
+  'An amount is not filled in correctly. Fix the highlighted field, then save.';
 
 /**
  * M6-T13: compare the card terminals' batch reports (and the bank deposit) with what the POS
@@ -280,6 +285,7 @@ function DayDetail({
 }
 
 function DayView({ day }: { day: SettlementDay }) {
+  const shop = useShopTime();
   const r = day.reconciliation,
     t = r.batchTotals;
   const rows: { label: string; pos: string; batch: string }[] = [
@@ -387,7 +393,8 @@ function DayView({ day }: { day: SettlementDay }) {
       )}
       {day.entry !== null && (
         <p className="muted">
-          Entered by {day.entry.employeeName} at {day.entry.enteredAt} (revision{' '}
+          Entered by {day.entry.employeeName} at{' '}
+          {formatShopDateTime(day.entry.enteredAt, shop.timeZone)} (revision{' '}
           {String(day.entry.revision)}, {day.entry.source === 'MANUAL' ? 'typed' : 'imported file'})
           {day.entry.reason === null ? '' : `: ${day.entry.reason}`}
         </p>
@@ -398,9 +405,9 @@ function DayView({ day }: { day: SettlementDay }) {
           <ul aria-label="Earlier entries">
             {day.history.map((h) => (
               <li key={h.id}>
-                Revision {String(h.revision)} by {h.employeeName} at {h.enteredAt}:{' '}
-                {String(h.batches.length)} batch(es),{' '}
-                {dollars(h.batches.reduce((s, b) => s + b.salesCents, 0))} sales
+                Revision {String(h.revision)} by {h.employeeName} at{' '}
+                {formatShopDateTime(h.enteredAt, shop.timeZone)}: {String(h.batches.length)}{' '}
+                batch(es), {dollars(h.batches.reduce((s, b) => s + b.salesCents, 0))} sales
                 {h.reason === null ? '' : `. ${h.reason}`}
               </li>
             ))}
@@ -431,11 +438,17 @@ function EntryForm({ day, onSaved }: { day: SettlementDay; onSaved: (d: Settleme
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const key = useKey();
+  const amounts = useMoneyFieldGroup();
   const edit = (i: number, change: Partial<Draft>) => {
     key.reset();
     setDrafts((list) => list.map((d, j) => (j === i ? { ...d, ...change } : d)));
   };
   const save = async () => {
+    // What is typed, not the last amount that parsed: a cleared total is not a $0 total.
+    if (!amounts.check()) {
+      setError(AMOUNT_NOT_VALID);
+      return;
+    }
     setBusy(true);
     setError(undefined);
     const body: EnterSettlementRequest = {
@@ -466,107 +479,109 @@ function EntryForm({ day, onSaved }: { day: SettlementDay; onSaved: (d: Settleme
         Type the totals from each terminal&rsquo;s batch report. Leave fees blank if you do not know
         them; they are never guessed.
       </p>
-      {drafts.map((d, i) => {
-        const n = `Batch ${String(i + 1)}`;
-        return (
-          <fieldset key={i} aria-label={n}>
-            <legend>{n}</legend>
-            <TextField
-              label={`${n} terminal`}
-              value={d.terminal}
-              onChange={(v) => {
-                edit(i, { terminal: v });
-              }}
-            />
-            <TextField
-              label={`${n} batch number`}
-              value={d.batchRef}
-              onChange={(v) => {
-                edit(i, { batchRef: v });
-              }}
-            />
-            <NumberField
-              label={`${n} sales count`}
-              value={d.salesCount}
-              min={0}
-              onChange={(v) => {
-                edit(i, { salesCount: v });
-              }}
-            />
-            <MoneyField
-              label={`${n} sales total`}
-              cents={d.salesCents}
-              onChange={(v) => {
-                edit(i, { salesCents: v });
-              }}
-            />
-            <NumberField
-              label={`${n} refunds count`}
-              value={d.refundsCount}
-              min={0}
-              onChange={(v) => {
-                edit(i, { refundsCount: v });
-              }}
-            />
-            <MoneyField
-              label={`${n} refunds total`}
-              cents={d.refundsCents}
-              onChange={(v) => {
-                edit(i, { refundsCents: v });
-              }}
-            />
-            <MoneyField
-              label={`${n} fees`}
-              cents={d.feesCents}
-              allowBlank
-              hint="Blank: not entered"
-              onChange={(v) => {
-                edit(i, { feesCents: v });
-              }}
-            />
-            <label className="field">
-              <span className="field-label">{n} deposit date</span>
-              <input
-                className="input"
-                type="date"
-                aria-label={`${n} deposit date`}
-                value={d.depositDate}
-                onChange={(e) => {
-                  edit(i, { depositDate: e.target.value });
+      <MoneyFieldScope group={amounts}>
+        {drafts.map((d, i) => {
+          const n = `Batch ${String(i + 1)}`;
+          return (
+            <fieldset key={i} aria-label={n}>
+              <legend>{n}</legend>
+              <TextField
+                label={`${n} terminal`}
+                value={d.terminal}
+                onChange={(v) => {
+                  edit(i, { terminal: v });
                 }}
               />
-            </label>
-            <MoneyField
-              label={`${n} deposit amount`}
-              cents={d.depositCents}
-              allowBlank
-              onChange={(v) => {
-                edit(i, { depositCents: v });
-              }}
-            />
-            <TextField
-              label={`${n} deposit reference`}
-              value={d.depositRef}
-              hint="The same reference on two days means one deposit for both"
-              onChange={(v) => {
-                edit(i, { depositRef: v });
-              }}
-            />
-            {drafts.length > 1 && (
-              <button
-                type="button"
-                className="btn btn-small"
-                onClick={() => {
-                  key.reset();
-                  setDrafts((list) => list.filter((_, j) => j !== i));
+              <TextField
+                label={`${n} batch number`}
+                value={d.batchRef}
+                onChange={(v) => {
+                  edit(i, { batchRef: v });
                 }}
-              >
-                Remove {n}
-              </button>
-            )}
-          </fieldset>
-        );
-      })}
+              />
+              <NumberField
+                label={`${n} sales count`}
+                value={d.salesCount}
+                min={0}
+                onChange={(v) => {
+                  edit(i, { salesCount: v });
+                }}
+              />
+              <MoneyField
+                label={`${n} sales total`}
+                cents={d.salesCents}
+                onChange={(v) => {
+                  edit(i, { salesCents: v });
+                }}
+              />
+              <NumberField
+                label={`${n} refunds count`}
+                value={d.refundsCount}
+                min={0}
+                onChange={(v) => {
+                  edit(i, { refundsCount: v });
+                }}
+              />
+              <MoneyField
+                label={`${n} refunds total`}
+                cents={d.refundsCents}
+                onChange={(v) => {
+                  edit(i, { refundsCents: v });
+                }}
+              />
+              <MoneyField
+                label={`${n} fees`}
+                cents={d.feesCents}
+                allowBlank
+                hint="Blank: not entered"
+                onChange={(v) => {
+                  edit(i, { feesCents: v });
+                }}
+              />
+              <label className="field">
+                <span className="field-label">{n} deposit date</span>
+                <input
+                  className="input"
+                  type="date"
+                  aria-label={`${n} deposit date`}
+                  value={d.depositDate}
+                  onChange={(e) => {
+                    edit(i, { depositDate: e.target.value });
+                  }}
+                />
+              </label>
+              <MoneyField
+                label={`${n} deposit amount`}
+                cents={d.depositCents}
+                allowBlank
+                onChange={(v) => {
+                  edit(i, { depositCents: v });
+                }}
+              />
+              <TextField
+                label={`${n} deposit reference`}
+                value={d.depositRef}
+                hint="The same reference on two days means one deposit for both"
+                onChange={(v) => {
+                  edit(i, { depositRef: v });
+                }}
+              />
+              {drafts.length > 1 && (
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  onClick={() => {
+                    key.reset();
+                    setDrafts((list) => list.filter((_, j) => j !== i));
+                  }}
+                >
+                  Remove {n}
+                </button>
+              )}
+            </fieldset>
+          );
+        })}
+      </MoneyFieldScope>
       <button
         type="button"
         className="btn"

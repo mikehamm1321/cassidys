@@ -3,7 +3,7 @@ import { fireEvent, screen, within, waitFor } from '@testing-library/react';
 import type { SettlementDay, SettlementRange } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem, queryNavItem } from './render';
 
 const DATE = '2026-11-02';
 const entry = (revision = 1) => ({
@@ -102,7 +102,7 @@ afterEach(() => {
 });
 const open = async () => {
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Card settlement' }));
+  fireEvent.click(await navItem('Card settlement'));
   fireEvent.click(await screen.findByRole('button', { name: `Open ${DATE}` }));
   return screen.findByRole('region', { name: `Settlement for ${DATE}` });
 };
@@ -110,8 +110,8 @@ const open = async () => {
 it('is hidden without report access', async () => {
   hub([]).install();
   renderApp();
-  await screen.findByRole('tab', { name: 'Editor' });
-  expect(screen.queryByRole('tab', { name: 'Card settlement' })).toBeNull();
+  await navItem('Editor');
+  expect(queryNavItem('Card settlement')).toBeNull();
 });
 
 it('lists days with status and shows both sides and every difference, read-only without day close', async () => {
@@ -120,7 +120,7 @@ it('lists days with status and shows both sides and every difference, read-only 
     .on('GET', `/v1/settlements/${DATE}`, { status: 200, body: day(true) })
     .install();
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Card settlement' }));
+  fireEvent.click(await navItem('Card settlement'));
   const table = await screen.findByRole('table', { name: 'Settlement days' });
   expect(within(table).getByRole('row', { name: new RegExp(DATE) }).textContent).toContain(
     'Differences',
@@ -247,7 +247,7 @@ it('shows a denial instead of any figures', async () => {
     .on('GET', '/v1/settlements', envelope(403, 'FORBIDDEN', 'Report access removed'))
     .install();
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Card settlement' }));
+  fireEvent.click(await navItem('Card settlement'));
   await screen.findByText(/Report access removed/);
   expect(screen.queryByRole('table', { name: 'Settlement days' })).toBeNull();
 });

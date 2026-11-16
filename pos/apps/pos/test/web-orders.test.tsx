@@ -141,7 +141,7 @@ describe('a web order in front of staff (M8-T02b)', () => {
     render(<AiCallerCard orderId={ORDER} source="WEB" />);
     const card = await screen.findByRole('region', { name: 'Web order customer' });
     expect(card.textContent).toMatch(/Web order · NOT PAID/);
-    expect(card.textContent).toMatch(/Pat Example · \+15035550100/);
+    expect(card.textContent).toMatch(/Pat Example · \(503\) 555-0100/);
     expect(card.textContent).toMatch(/Send it to the kitchen to accept it/);
     expect(card.textContent).toMatch(/cancel it \(the website tells them to call\)/);
     expect(card.textContent).not.toMatch(/AI phone/);

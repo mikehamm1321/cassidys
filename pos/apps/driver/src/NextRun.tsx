@@ -1,6 +1,6 @@
 import type { DispatchOrder, DriverAssignment, PlannedRun } from '@cassidys/contracts';
 import { Button } from '@cassidys/ui';
-import { amount, destination, navigation, number } from './format';
+import { amount, destination, dialString, navigation, number, phoneForDisplay } from './format';
 
 export const notReady = (run: PlannedRun | null) => run?.stops.filter((stop) => !stop.ready) ?? [];
 /** Which orders, in which drop order: a lock or a version bump alone is not news to a driver. */
@@ -82,11 +82,8 @@ export function NextRun({
                 </a>
               )}
               {order.customer?.phone && (
-                <a
-                  className="driver-link"
-                  href={`tel:${order.customer.phone.number.replace(/[^\d+]/g, '')}`}
-                >
-                  Call {order.customer.phone.number}
+                <a className="driver-link" href={`tel:${dialString(order.customer.phone.number)}`}>
+                  Call {phoneForDisplay(order.customer.phone.number)}
                 </a>
               )}
             </div>

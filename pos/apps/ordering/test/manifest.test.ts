@@ -33,6 +33,24 @@ describe('installable storefront', () => {
     expect(publicFiles).toContain(touch);
   });
 
+  it('describes the site honestly to search results and link previews (w87)', () => {
+    const meta = (attr: 'name' | 'property', key: string) =>
+      new RegExp(`<meta ${attr}="${key}" content="([^"]+)"`).exec(html)?.[1];
+    const words = "Order pickup or delivery from Cassidy's Pizza.";
+    expect(meta('name', 'description')).toBe(words);
+    expect(meta('property', 'og:description')).toBe(words);
+    expect(meta('property', 'og:title')).toBe(/<title>([^<]+)<\/title>/.exec(html)?.[1]);
+    expect(meta('property', 'og:type')).toBe('website');
+    // The shop's own icon, by a path on this site: no domain is assumed.
+    const image = meta('property', 'og:image') ?? '';
+    expect(image).toBe('/icons/icon-512.png');
+    expect(publicFiles).toContain(image);
+    expect(manifest['description']).toBe(words);
+    // Nothing invented: no address, phone number, hours or domain in the page head.
+    expect(html).not.toMatch(/https?:\/\//);
+    expect(html).not.toMatch(/\d{3}[-. )]\d{3,4}/);
+  });
+
   it('does not register a service worker (prices and menu always come from the shop)', () => {
     expect(html).not.toContain('serviceWorker');
     expect(publicFiles.some((f) => /(^|\/)(sw|service-worker)[^/]*\.js$/.test(f))).toBe(false);

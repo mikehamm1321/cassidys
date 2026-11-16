@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { LoyaltyAccount } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem, queryNavItem } from './render';
 
 let hub: FakeHub;
 beforeEach(() => {
@@ -95,7 +95,7 @@ function install(principal = MANAGER) {
 }
 async function openDana() {
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Loyalty' }));
+  fireEvent.click(await navItem('Loyalty'));
   fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '831555' } });
   fireEvent.click(screen.getByRole('button', { name: 'Find' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Dana Example' }));
@@ -107,7 +107,7 @@ describe('loyalty points in the admin (M8-T10a)', () => {
     install();
     hub.on('PUT', '/v1/loyalty/settings', (c) => ({ status: 200, body: c.body })).install();
     renderApp();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Loyalty' }));
+    fireEvent.click(await navItem('Loyalty'));
     const form = await screen.findByRole('form', { name: 'Loyalty settings' });
     const save = within(form).getByRole('button', { name: 'Save' });
     await waitFor(() => {
@@ -183,7 +183,7 @@ describe('loyalty points in the admin (M8-T10a)', () => {
     install({ ...PRINCIPAL, permissions: [...PRINCIPAL.permissions, 'CUSTOMER_VIEW'] });
     hub.install();
     renderApp();
-    await screen.findByRole('tab', { name: 'Editor' });
-    expect(screen.queryByRole('tab', { name: 'Loyalty' })).toBeNull();
+    await navItem('Editor');
+    expect(queryNavItem('Loyalty')).toBeNull();
   });
 });

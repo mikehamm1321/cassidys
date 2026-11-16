@@ -7,11 +7,22 @@ import {
   type Timesheet,
 } from '@cassidys/contracts';
 import { request } from './menu-admin';
+import {
+  getShopTime,
+  setShopTime,
+  shopWallTimeOf,
+  shopWallTimeToInstant,
+} from '../model/shop-time';
 
 /** The time clock for managers (M9-T08c, TIME_MANAGE). */
 export async function getTimesheet(from: string, to: string): Promise<Timesheet> {
   const query = new URLSearchParams({ from, to }).toString();
-  return TimesheetSchema.parse(await request<unknown>('GET', `/v1/time-clock/timesheet?${query}`));
+  const sheet = TimesheetSchema.parse(
+    await request<unknown>('GET', `/v1/time-clock/timesheet?${query}`),
+  );
+  // The hub says which zone its times are in; punch edits are typed in that zone.
+  setShopTime({ timeZone: sheet.timeZone });
+  return sheet;
 }
 
 export async function fixShift(id: string, fix: TimeShiftFix): Promise<TimeShift> {
@@ -42,14 +53,22 @@ export function weekStart(date: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** "2026-11-09T18:02:00Z" → "2026-11-09T10:02" for a datetime-local field (this PC's zone). */
-export function toLocalInput(iso: string): string {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/**
+ * "2026-11-09T18:02:00Z" → "2026-11-09T10:02" for a datetime-local field, on the shop's
+ * clock (not this PC's), so a punch is read and typed in the shop's time.
+ */
+export function toLocalInput(iso: string, timeZone: string = getShopTime().timeZone): string {
+  return shopWallTimeOf(iso, timeZone);
 }
 
-/** A datetime-local value (this PC's zone) as an instant. */
-export function fromLocalInput(value: string): string {
-  return new Date(value).toISOString();
+/**
+ * A datetime-local value typed on the shop's clock as an instant. On the night the clocks go
+ * back, a time that happens twice is the first one; on the night they go forward, a time
+ * that never happened (2:30) is read as the same distance past the jump (3:30).
+ */
+export function fromLocalInput(value: string, timeZone: string = getShopTime().timeZone): string {
+  const instant = shopWallTimeToInstant(value, timeZone);
+  // As before, text that is not a date and time is an error, not a guess.
+  if (instant === undefined) throw new RangeError(`Not a date and time: "${value}"`);
+  return instant;
 }

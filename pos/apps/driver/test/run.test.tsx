@@ -113,7 +113,7 @@ it('requires a failure reason and recovers the identical report after a lost rep
     target: { value: '  No answer at the door  ' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Confirm failure report' }));
-  await screen.findByText('Hub unreachable');
+  await screen.findByText('Saved on this phone. Sends when you are back at the shop.');
   const saved = vi.mocked(api.send).mock.calls[0]?.[0];
   expect(saved?.command).toEqual({
     type: 'REPORT_FAILURE',
@@ -124,8 +124,8 @@ it('requires a failure reason and recovers the identical report after a lost rep
     reason: 'No answer at the door',
   });
   first.unmount();
+  // Reopened in reach of the hub: the saved report goes by itself, identical.
   view();
-  fireEvent.click(await screen.findByRole('button', { name: 'Retry saved change' }));
   await waitFor(() => {
     expect(api.send).toHaveBeenCalledTimes(2);
   });
@@ -180,12 +180,15 @@ it('clears stale contacts before fallible cleanup when a report conflicts with m
   await screen.findByText('Could not update saved request. Keep it for recovery and retry.');
   expect(screen.queryByText('Synthetic Guest')).toBeNull();
   expect(screen.queryByRole('link', { name: 'Navigate in Google Maps' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Retry saved change' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Send now' })).toBeTruthy();
 });
 it('shows only my assigned contact, safe address navigation and hub money; return waits for delivery', async () => {
   view();
   await screen.findByText('Synthetic Guest');
-  expect(screen.getByText(/\$18.99.*unpaid/i)).toBeTruthy();
+  expect(screen.getByText('Collect $18.99')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Call (831) 555-0100' }).getAttribute('href')).toBe(
+    'tel:+18315550100',
+  );
   const href = screen.getByRole('link', { name: 'Navigate in Google Maps' }).getAttribute('href');
   expect(new URL(href ?? '').searchParams.get('destination')).toBe(
     '1 A&B Street, Unit 2, Test, CA, 95076, US',
@@ -204,7 +207,7 @@ it('requires explicit confirmation and preserves exact command after a lost resp
   await reviewDelivery();
   expect(api.send).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm delivery' }));
-  await screen.findByText('Hub unreachable');
+  await screen.findByText('Saved on this phone. Sends when you are back at the shop.');
   const saved = vi.mocked(api.send).mock.calls[0]?.[0];
   expect(saved?.command).toEqual({
     type: 'DELIVER',
@@ -215,9 +218,9 @@ it('requires explicit confirmation and preserves exact command after a lost resp
   });
   expect(JSON.stringify(localStorage)).not.toMatch(/Synthetic Guest|A&B Street|1831555/);
   first.unmount();
-  view();
   vi.mocked(api.mine).mockResolvedValue(assigned(detail(true)));
-  fireEvent.click(await screen.findByRole('button', { name: 'Retry saved change' }));
+  // Reopened in reach of the hub: the saved delivery goes by itself, identical.
+  view();
   await waitFor(() => {
     expect(api.send).toHaveBeenCalledTimes(2);
   });

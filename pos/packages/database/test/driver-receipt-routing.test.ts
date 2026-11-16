@@ -78,7 +78,15 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
     },
     flags: [],
   };
-  const PERSONAL = ['Dana', 'Driverson', '555', '0142', 'Main St', 'Gate code'];
+  const PERSONAL = ['Dana', 'Driverson', 'Main St', 'Gate code'];
+  // The phone, whole or in part. Plain '555' and '0142' also turned up by chance inside the
+  // random ids these payloads carry (about one run in twenty failed on that), so each part
+  // must stand alone: not inside a longer run of hex digits or dashes.
+  const PHONE_PARTS = [
+    /555\D{0,2}0142/,
+    /(?<![0-9a-f-])555(?![0-9a-f])/i,
+    /(?<![0-9a-f-])0142(?![0-9a-f])/i,
+  ];
   const menu2 = systemIdGen.next(),
     cashier = systemIdGen.next(),
     manager = systemIdGen.next();
@@ -456,8 +464,10 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
       expect(driver).toContain(part);
     // The customer's details are on this ticket only: not on a kitchen ticket, not stored
     // with the kitchen's copy of the order, never logged.
-    for (const text of [...of(rows, 'Make line'), ...of(rows, 'Appetizers')])
+    for (const text of [...of(rows, 'Make line'), ...of(rows, 'Appetizers')]) {
       for (const personal of PERSONAL) expect(text).not.toContain(personal);
+      for (const part of PHONE_PARTS) expect(text).not.toMatch(part);
+    }
     const kitchenCopies = await db
       .selectFrom('production_events as e')
       .innerJoin('production_tickets as t', 't.id', 'e.ticket_id')
@@ -465,7 +475,9 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
       .where('t.order_id', '=', s.id)
       .execute();
     for (const personal of PERSONAL) expect(JSON.stringify(kitchenCopies)).not.toContain(personal);
+    for (const part of PHONE_PARTS) expect(JSON.stringify(kitchenCopies)).not.toMatch(part);
     for (const personal of PERSONAL) expect(JSON.stringify(logged)).not.toContain(personal);
+    for (const part of PHONE_PARTS) expect(JSON.stringify(logged)).not.toMatch(part);
     // The same durable, idempotent queue as every ticket: one job per station and revision.
     const keys = await db
       .selectFrom('print_jobs as j')
@@ -503,6 +515,7 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
     expect(driver).toHaveLength(3);
     expect(driver[2]?.split('\n')[0]).toBe('*** CANCELLED: DO NOT DELIVER ***');
     for (const personal of PERSONAL) expect(driver[2]).not.toContain(personal);
+    for (const part of PHONE_PARTS) expect(driver[2]).not.toMatch(part);
   });
 
   it('tells the driver when a delivery becomes a pickup', async () => {
@@ -514,6 +527,7 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
     expect(driver).toHaveLength(2);
     expect(driver[1]?.split('\n')[0]).toBe('*** NO LONGER A DELIVERY ***');
     for (const personal of PERSONAL) expect(driver[1]).not.toContain(personal);
+    for (const part of PHONE_PARTS) expect(driver[1]).not.toMatch(part);
   });
 
   it('never stops an order for a line with no route: its category station, else the first', async () => {
@@ -980,6 +994,7 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
       .execute();
     expect(payloads).toHaveLength(3);
     for (const personal of PERSONAL) expect(JSON.stringify(payloads)).not.toContain(personal);
+    for (const part of PHONE_PARTS) expect(JSON.stringify(payloads)).not.toMatch(part);
   });
 
   // Second review, recommended: a slip that cannot be built never stops kitchen paper.
@@ -1022,6 +1037,7 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
         'COULD NOT BE PRINTED',
       );
       for (const personal of PERSONAL) expect(JSON.stringify(job.document)).not.toContain(personal);
+      for (const part of PHONE_PARTS) expect(JSON.stringify(job.document)).not.toMatch(part);
     }
     const status = await new PrinterHealthStore(db, clock, systemIdGen).summary(loc);
     expect(status.state).toBe('down');

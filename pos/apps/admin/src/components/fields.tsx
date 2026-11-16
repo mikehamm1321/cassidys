@@ -1,5 +1,19 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
-import { bpsToPercent, centsToDollars, dollarsToCents, percentToBps } from '../model/money';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  bpsToPercent,
+  centsToDollars,
+  parseMoney,
+  percentToBps,
+  type MoneyRules,
+} from '../model/money';
 import type { Issue } from '../model/issues';
 
 /**
@@ -133,7 +147,12 @@ interface MoneyFieldProps {
   /** Integer cents; `undefined` shows blank (only meaningful with `allowBlank`). */
   cents: number | undefined;
   onChange: (cents: number | undefined) => void;
+  /** Empty is allowed and reported as `undefined`; otherwise empty is an error. */
   allowBlank?: boolean;
+  /** Minus amounts are allowed. */
+  allowNegative?: boolean;
+  /** The largest amount, in cents; more shows "Must be at most $…". */
+  max?: number;
   placeholder?: string;
   hint?: string;
   compact?: boolean;
@@ -182,34 +201,184 @@ export function AliasesField(props: {
   );
 }
 
-/** Dollars typed as text ("12.50"), stored as integer cents. Never goes through a float. */
+/**
+ * Which money fields in a form hold text that is not a valid amount. Each MoneyField reports
+ * to the nearest group (context); a form asks `check()` before it saves, so a cleared price
+ * or "1,2O4.50" can never save the last value that happened to parse.
+ */
+export class MoneyFieldGroup {
+  private readonly fields = new Map<string, MoneyFieldEntry>();
+  private readonly listeners = new Set<() => void>();
+
+  /** @internal MoneyField registers itself while mounted. */
+  set(id: string, entry: MoneyFieldEntry): void {
+    this.fields.set(id, entry);
+  }
+  /** @internal */
+  delete(id: string): void {
+    this.fields.delete(id);
+  }
+
+  /** True while some field holds text that is not a valid amount. */
+  get hasInvalid(): boolean {
+    for (const f of this.fields.values()) if (f.invalid()) return true;
+    return false;
+  }
+
+  /**
+   * Before saving: true when every amount is valid. Otherwise every invalid field shows its
+   * message, the first one on the page gets the focus, and the save must not go ahead.
+   */
+  check(): boolean {
+    const bad = [...this.fields.values()].filter((f) => f.invalid());
+    if (bad.length === 0) return true;
+    for (const f of bad) f.reveal();
+    const inputs = bad.map((f) => f.input()).filter((i): i is HTMLInputElement => i !== null);
+    inputs.sort((a, b) =>
+      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+    );
+    inputs[0]?.focus();
+    for (const l of this.listeners) l();
+    return false;
+  }
+
+  /** The message of the first invalid field on the page, if any. */
+  firstReason(): string | undefined {
+    const bad = [...this.fields.values()].filter((f) => f.invalid());
+    bad.sort((a, b) => {
+      const x = a.input();
+      const y = b.input();
+      if (x === null || y === null) return 0;
+      return x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+    });
+    return bad[0]?.reason();
+  }
+
+  /** Called after a blocked `check()` (a form can say why nothing was saved). */
+  onBlocked(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+}
+
+interface MoneyFieldEntry {
+  invalid: () => boolean;
+  reason: () => string | undefined;
+  reveal: () => void;
+  input: () => HTMLInputElement | null;
+}
+
+const EMPTY_SLOT = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+} as const;
+
+/**
+ * The group a MoneyField reports to when no form put it in one: the menu editor, whose
+ * fields sit deep in sections and whose Save lives in the app header (useMenuEditor checks it).
+ */
+export const menuEditorMoneyFields = new MoneyFieldGroup();
+const MoneyFieldGroupContext = createContext<MoneyFieldGroup>(menuEditorMoneyFields);
+
+/** Puts every MoneyField inside into `group` (a form of its own, like the settlement entry). */
+export function MoneyFieldScope({
+  group,
+  children,
+}: {
+  group: MoneyFieldGroup;
+  children: ReactNode;
+}) {
+  return (
+    <MoneyFieldGroupContext.Provider value={group}>{children}</MoneyFieldGroupContext.Provider>
+  );
+}
+
+/** A group for one form, kept for the form's lifetime. */
+export function useMoneyFieldGroup(): MoneyFieldGroup {
+  const [group] = useState(() => new MoneyFieldGroup());
+  return group;
+}
+
+/**
+ * Dollars typed as text ("12.50"), stored as integer cents. Never goes through a float.
+ * While the text is not a valid amount the model keeps its last value, and the field tells
+ * its group so the form will not save; the message shows after leaving the field or after a
+ * blocked save, linked to the input and read out politely.
+ */
 export function MoneyField(props: MoneyFieldProps) {
-  const { label, cents, onChange, allowBlank = false, placeholder, hint, compact = false } = props;
+  const {
+    label,
+    cents,
+    onChange,
+    allowBlank = false,
+    allowNegative = false,
+    max,
+    placeholder,
+    hint,
+    compact = false,
+  } = props;
+  const rules: MoneyRules = {
+    required: !allowBlank,
+    allowNegative,
+    ...(max === undefined ? {} : { maxCents: max }),
+  };
   const [text, setText] = useState(cents === undefined ? '' : centsToDollars(cents));
-  const [error, setError] = useState<string | undefined>(undefined);
   const [touched, setTouched] = useState(false);
+  const parsed = parseMoney(text, rules);
+  const error = parsed.ok ? undefined : parsed.reason;
+  const shown = touched ? error : undefined;
+  const id = useId();
+  const errorId = `${id}-problem`;
+  const hintId = `${id}-hint`;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef(error);
+  errorRef.current = error;
+  const group = useContext(MoneyFieldGroupContext);
   useEffect(() => {
-    const parsed = dollarsToCents(text);
-    const current = parsed.ok ? parsed.cents : undefined;
+    group.set(id, {
+      invalid: () => errorRef.current !== undefined,
+      reason: () => errorRef.current,
+      reveal: () => {
+        setTouched(true);
+      },
+      input: () => inputRef.current,
+    });
+    return () => {
+      group.delete(id);
+    };
+  }, [group, id]);
+  useEffect(() => {
+    // A change from outside (undo, reload, another field) replaces the text.
+    const now = parseMoney(text, rules);
+    const current = now.ok ? now.cents : undefined;
     if (current !== cents) setText(cents === undefined ? '' : centsToDollars(cents));
   }, [cents]);
+  const describedBy = [hint === undefined ? '' : hintId, shown === undefined ? '' : errorId]
+    .filter(Boolean)
+    .join(' ');
   return (
-    <Field
-      label={label}
-      {...(hint === undefined ? {} : { hint })}
-      error={touched ? error : undefined}
-      compact={compact}
+    <label
+      className={`field${compact ? ' field-compact' : ''}${shown === undefined ? '' : ' field-error'}`}
     >
+      <span className="field-label">{label}</span>
       <span className="money-input">
         <span className="money-symbol" aria-hidden="true">
           $
         </span>
         <input
+          ref={inputRef}
           className="input input-money"
           type="text"
           inputMode="decimal"
           value={text}
           aria-label={label}
+          aria-invalid={shown === undefined ? undefined : true}
+          {...(describedBy === '' ? {} : { 'aria-describedby': describedBy })}
           {...(placeholder === undefined ? {} : { placeholder })}
           onBlur={() => {
             setTouched(true);
@@ -217,22 +386,26 @@ export function MoneyField(props: MoneyFieldProps) {
           onChange={(e) => {
             const next = e.target.value;
             setText(next);
-            if (next.trim() === '' && allowBlank) {
-              setError(undefined);
-              onChange(undefined);
-              return;
-            }
-            const parsed = dollarsToCents(next);
-            if (parsed.ok) {
-              setError(undefined);
-              onChange(parsed.cents);
-            } else {
-              setError(parsed.reason);
-            }
+            const result = parseMoney(next, rules);
+            if (result.ok) onChange(result.cents);
           }}
         />
       </span>
-    </Field>
+      {hint !== undefined && (
+        <span className="field-hint" id={hintId}>
+          {hint}
+        </span>
+      )}
+      {/* Always in the page, so a message appearing in it is announced; empty, it takes no room. */}
+      <span
+        id={errorId}
+        className={shown === undefined ? 'field-problem-slot' : 'field-problem'}
+        aria-live="polite"
+        {...(shown === undefined ? { style: EMPTY_SLOT } : {})}
+      >
+        {shown ?? ''}
+      </span>
+    </label>
   );
 }
 

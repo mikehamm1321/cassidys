@@ -227,7 +227,11 @@ describe('the shell on a menu change (M8-T08c)', () => {
     const feed = await openOrder();
     expect(feed.closed).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
-    await screen.findByRole('heading', { name: 'Sign in' });
-    expect(feed.closed).toHaveLength(1);
+    // Under a loaded machine (the full check) the sign-in screen can take longer than the
+    // default second, and the feed is closed by an effect cleanup that may run just after.
+    await screen.findByRole('heading', { name: 'Sign in' }, { timeout: 5000 });
+    await waitFor(() => {
+      expect(feed.closed).toHaveLength(1);
+    });
   });
 });

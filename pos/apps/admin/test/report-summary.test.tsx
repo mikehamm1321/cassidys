@@ -4,7 +4,7 @@ import type { SummaryChange, SummaryReport } from '@cassidys/contracts';
 import { addDays, businessDate } from '../src/api/reports';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem, queryNavItem } from './render';
 
 let hub: FakeHub;
 beforeEach(() => {
@@ -568,8 +568,8 @@ describe('business summary (wave 16)', () => {
   it('is not offered to staff who may not read reports', async () => {
     withSummary({ who: PRINCIPAL }).install();
     renderApp();
-    await screen.findByRole('tab', { name: 'Editor' });
-    expect(screen.queryByRole('tab', { name: 'Reports' })).toBeNull();
+    await navItem('Editor');
+    expect(queryNavItem('Reports')).toBeNull();
     expect(hub.calls.some((c) => c.url.startsWith('/v1/reports/summary'))).toBe(false);
   });
 });

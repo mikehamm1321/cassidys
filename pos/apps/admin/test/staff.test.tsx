@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Employee } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
-import { renderApp } from './render';
+import { renderApp, navItem, queryNavItem } from './render';
 let hub: FakeHub;
 beforeEach(() => {
   hub = new FakeHub();
@@ -51,7 +51,7 @@ function setup(principal: object = OWNER) {
 
 async function openStaff() {
   renderApp();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Staff' }));
+  fireEvent.click(await navItem('Staff'));
   return screen.findByRole('table', { name: 'Active staff' });
 }
 
@@ -85,8 +85,8 @@ describe('the Staff tab (w9, the owner)', () => {
   it('is a tab only for staff who may manage staff', async () => {
     setup(MANAGER).install();
     renderApp();
-    await screen.findByRole('tab', { name: 'Editor' });
-    expect(screen.queryByRole('tab', { name: 'Staff' })).toBeNull();
+    await navItem('Editor');
+    expect(queryNavItem('Staff')).toBeNull();
     expect(hub.calls.some((c) => c.url === '/v1/staff')).toBe(false);
   });
 

@@ -17,7 +17,10 @@ import {
   getSalesCsv,
   getSalesReport,
   saveCsv,
+  useShopTime,
 } from '../api/reports';
+import { formatCutoff, formatShopDayTime, getShopTime } from '../model/shop-time';
+import { PrintHeading } from './reports/PrintHeading';
 import { getLaborReport } from '../api/labor';
 import { describeError } from '../state/useMenuEditor';
 import { dollars } from '../model/money';
@@ -66,9 +69,19 @@ export function ReportsTab({
   /** Customer names in a report need the right to see customers (CUSTOMER_VIEW). */
   showCustomers?: boolean;
 }) {
-  const today = businessDate(now());
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(today);
+  // The shop's business day from the hub's zone and cutoff, the same day Daily close opens on.
+  const shop = useShopTime();
+  const today = businessDate(now(), shop);
+  // Until someone picks dates, the range follows today (it can move once the hub answers).
+  const [picked, setPicked] = useState<{ from: string; to: string } | undefined>(undefined);
+  const from = picked?.from ?? today;
+  const to = picked?.to ?? today;
+  const setFrom = (value: string) => {
+    setPicked({ from: value, to });
+  };
+  const setTo = (value: string) => {
+    setPicked({ from, to: value });
+  };
   const valid = from !== '' && to !== '' && from <= to;
   const pageRef = useRef<HTMLElement>(null);
   const report = useQuery({
@@ -89,10 +102,16 @@ export function ReportsTab({
       <div className="reports-head">
         <h2 id="reports-title">Sales reports</h2>
         <p className="muted">
-          Sent orders by business date (the day runs to 4 AM), cancelled orders left out. Net is
-          after discounts, before tax.
+          Sent orders by business date (the day runs to {formatCutoff(shop.businessDayCutoff)}),
+          cancelled orders left out. Net is after discounts, before tax.
         </p>
       </div>
+      <PrintHeading
+        report="Sales reports"
+        period={from === to ? from : `${from} to ${to}`}
+        shop={shop}
+        now={now}
+      />
       <div className="reports-range" role="group" aria-label="Dates">
         {presets.map((p) => (
           <button
@@ -101,8 +120,7 @@ export function ReportsTab({
             className={`btn${p.from === from && p.to === to ? ' btn-selected' : ''}`}
             aria-pressed={p.from === from && p.to === to}
             onClick={() => {
-              setFrom(p.from);
-              setTo(p.to);
+              setPicked({ from: p.from, to: p.to });
             }}
           >
             {p.label}
@@ -172,9 +190,9 @@ export function ReportsTab({
 }
 
 function ReportBody({ r }: { r: SalesReport }) {
-  const t = r.totals;
-  const average = t.orders === 0 ? 0 : Math.round(t.netCents / t.orders);
-  if (t.orders === 0)
+  // The headline figures are the business summary's, from the hub (SummarySection); they are
+  // not repeated here, and no average is worked out on this screen.
+  if (r.totals.orders === 0)
     return (
       <p className="reports-empty" role="status">
         No sent orders on these dates.
@@ -182,15 +200,6 @@ function ReportBody({ r }: { r: SalesReport }) {
     );
   return (
     <>
-      <dl className="reports-totals" aria-label="Totals">
-        <Figure label="Orders" value={String(t.orders)} />
-        <Figure label="Net sales" value={dollars(t.netCents)} strong />
-        <Figure label="Gross" value={dollars(t.grossCents)} />
-        <Figure label="Discounts" value={dollars(t.discountCents)} />
-        <Figure label="Tax" value={dollars(t.taxCents)} />
-        <Figure label="Average ticket" value={dollars(average)} />
-      </dl>
-
       <Section title="Product mix" section="product-mix" r={r}>
         <table className="grid-table reports-table">
           <thead>
@@ -397,8 +406,7 @@ function ExportDownload({
 const hoursText = (minutes: number) =>
   `${String(Math.floor(minutes / 60))}:${String(minutes % 60).padStart(2, '0')}`;
 const percentText = (bps: number | null) => (bps === null ? '—' : `${(bps / 100).toFixed(1)}%`);
-const clockText = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const clockText = (iso: string) => formatShopDayTime(iso, getShopTime().timeZone);
 
 /**
  * M9-T09: labor % by business day: time-clock hours at each person's rate (overtime 1.5×,
@@ -491,15 +499,6 @@ function LaborSection({ from, to }: { from: string; to: string }) {
         </>
       )}
     </section>
-  );
-}
-
-function Figure({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  return (
-    <div className={`reports-figure${strong === true ? ' reports-figure-strong' : ''}`}>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
   );
 }
 

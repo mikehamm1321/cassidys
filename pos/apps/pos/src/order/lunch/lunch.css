@@ -17,7 +17,7 @@
 /* A special on the ticket: its name, its lines a little in, then the hub's saving. */
 .pos-ticket-special {
   list-style: none;
-  border-left: 3px solid var(--ui-color-accent, currentColor);
+  border-left: 3px solid currentColor;
   margin: var(--ui-space-xs, 4px) 0;
 }
 .pos-ticket-special-head {
