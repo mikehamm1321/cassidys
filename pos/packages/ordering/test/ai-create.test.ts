@@ -241,13 +241,14 @@ describe('AI phone orders through the ordering service (M7-T13)', () => {
   it.each([
     ['PRICE_CHANGED', 409, 'AI_ORDER_PRICE_CHANGED', false],
     ['ORDER_NOT_PRICEABLE', 422, 'ORDER_NOT_PRICEABLE', false],
-    ['ITEM_UNAVAILABLE', 422, 'ITEM_UNAVAILABLE', false],
-    ['STORE_CLOSED', 422, 'STORE_CLOSED', false],
+    // As the hub's own route: one code, the reasons in `details` (found by the end-to-end test).
+    ['ITEM_UNAVAILABLE', 422, 'ORDER_NOT_PRICEABLE', false],
+    ['STORE_CLOSED', 422, 'ORDER_NOT_PRICEABLE', false],
     ['AI_ORDER_TOO_LARGE', 422, 'AI_ORDER_TOO_LARGE', false],
     ['AI_FULFILLMENT_NOT_SUPPORTED', 422, 'AI_FULFILLMENT_NOT_SUPPORTED', false],
     ['AI_NOTE_TOO_LONG', 400, 'AI_NOTE_TOO_LONG', false],
     ['HUB_CANNOT_TAKE_IT', 503, 'AI_STORE_OFFLINE', true],
-  ] as const)('answers a refusal %s as %i %s', async (code, status, agentCode, retryable) => {
+  ] as const)('answers the refusal %s as %i %s', async (code, status, agentCode, retryable) => {
     const pending = create(body(`call-${code}`));
     const o = await next();
     await claim(o.id);
@@ -260,7 +261,10 @@ describe('AI phone orders through the ordering service (M7-T13)', () => {
     expect(res.statusCode).toBe(status);
     expect(errorOf(res)).toEqual({
       code: agentCode,
-      message,
+      message:
+        code === 'ITEM_UNAVAILABLE' || code === 'STORE_CLOSED'
+          ? 'The order cannot be priced as it stands; fix the listed problems and retry'
+          : message,
       retryable,
       ...(status < 500 ? { details } : {}),
       requestId: expect.any(String) as string,

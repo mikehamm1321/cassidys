@@ -26,6 +26,8 @@ export interface StoredHeartbeat {
   delivery: boolean;
   /** The hub can text a customer about their order (M8-T07b). */
   texts: boolean;
+  /** M7-T13: the hub's word on AI phone orders, when it gives one (otherwise as `accepting`). */
+  phoneOrders?: boolean;
 }
 
 /** One online order as the service keeps it. The customer data is the least one order needs. */

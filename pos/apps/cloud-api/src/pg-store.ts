@@ -47,6 +47,7 @@ export async function migrateOrdering(pool: pg.Pool): Promise<void> {
     -- M8-T07b: whether the hub can text a customer about their order. A database made before
     -- it gains the column; no word from the hub yet means it cannot.
     ALTER TABLE ordering_heartbeat ADD COLUMN IF NOT EXISTS texts boolean NOT NULL DEFAULT false;
+    ALTER TABLE ordering_heartbeat ADD COLUMN IF NOT EXISTS phone_orders boolean;
     CREATE TABLE IF NOT EXISTS ordering_orders (
       id uuid PRIMARY KEY,
       key_hash text NOT NULL UNIQUE,
@@ -215,20 +216,28 @@ export function pgOrderingStore(pool: pg.Pool): OrderingStore {
         accepting: boolean;
         delivery: boolean;
         texts: boolean;
-      }>('SELECT at, accepting, delivery, texts FROM ordering_heartbeat');
+        phone_orders: boolean | null;
+      }>('SELECT at, accepting, delivery, texts, phone_orders FROM ordering_heartbeat');
       const row = found.rows[0];
       return row === undefined
         ? undefined
-        : { at: row.at, accepting: row.accepting, delivery: row.delivery, texts: row.texts };
+        : {
+            at: row.at,
+            accepting: row.accepting,
+            delivery: row.delivery,
+            texts: row.texts,
+            ...(row.phone_orders === null ? {} : { phoneOrders: row.phone_orders }),
+          };
     },
     saveHeartbeat: async (beat) => {
       await pool.query(
-        `INSERT INTO ordering_heartbeat (at, accepting, delivery, texts) VALUES ($1, $2, $3, $4)
+        `INSERT INTO ordering_heartbeat (at, accepting, delivery, texts, phone_orders)
+         VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (only_row) DO UPDATE SET
            at = EXCLUDED.at, accepting = EXCLUDED.accepting, delivery = EXCLUDED.delivery,
-           texts = EXCLUDED.texts
+           texts = EXCLUDED.texts, phone_orders = EXCLUDED.phone_orders
          WHERE EXCLUDED.at >= ordering_heartbeat.at`,
-        [beat.at, beat.accepting, beat.delivery, beat.texts],
+        [beat.at, beat.accepting, beat.delivery, beat.texts, beat.phoneOrders ?? null],
       );
     },
     createOrder: async (order) => {

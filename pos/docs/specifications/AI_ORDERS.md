@@ -480,6 +480,17 @@ out; nothing new listens at the shop.
 hub with no phone agent behind the service does nothing new. `ONLINE_ORDERING=paused` pauses
 web orders only. `GET /v1/health` is unchanged.
 
+The heartbeat therefore carries two words: `accepting` (the website) and `phoneOrders` (said
+only by a hub with this switched on). A hub with `ONLINE_ORDERING=paused` and phone orders on
+says `accepting: false, phoneOrders: true`: the website takes nothing and the agent is answered
+normally. A manager's pause (`PUT /v1/online-ordering`) and a closed business day stop both;
+whether staff get a separate switch for phone orders is the owner's call (Q-78 neighbour, see
+"scope question" above). Towards the agent, a `STORE_CLOSED` or `ITEM_UNAVAILABLE` refusal is
+answered as the hub's own route answers it: 422 `ORDER_NOT_PRICEABLE` with the same message
+and `details`; the finer code stays in the service's record. Both were found by the end-to-end
+test (`apps/api/test/ai-relay-e2e-pg.test.ts`), which runs the real ordering app against the
+real hub.
+
 **The loop** (`apps/api/src/online/ai-intake.ts`) keeps one request open:
 `GET /v1/hub/ai-orders?hold=20` (the hub gives up after 25 s). For each order listed:
 

@@ -204,6 +204,12 @@ const HeartbeatSchema = z
     delivery: z.boolean().default(false),
     /** M8-T07b: absent from a hub that predates order texts, which cannot send them. */
     texts: z.boolean().default(false),
+    /**
+     * M7-T13: the hub takes AI phone orders through this service right now. Said only by a hub
+     * with that switched on; it is separate from `accepting`, so a shop whose website is not
+     * open (ONLINE_ORDERING=paused) can still take phone orders. Absent: as `accepting`.
+     */
+    phoneOrders: z.boolean().optional(),
   })
   .strict();
 
@@ -508,6 +514,7 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       accepting: body.accepting,
       delivery: body.delivery,
       texts: body.texts,
+      ...(body.phoneOrders === undefined ? {} : { phoneOrders: body.phoneOrders }),
     });
     // The hub's regular call is also the service's clock tick: what can no longer be
     // answered is closed, and old customer data goes.
@@ -860,7 +867,13 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     aiStore,
     clock,
     settings: aiSettings,
-    state,
+    // Phone orders follow the hub's own word on them, where it gives one (not the website's).
+    state: async () => {
+      const { menu, reason } = await state();
+      if (menu === undefined || reason === 'HUB_SILENT') return { menu, reason };
+      const beat = await store.heartbeat();
+      return { menu, reason: (beat?.phoneOrders ?? beat?.accepting) === true ? 'OK' : 'PAUSED' };
+    },
     requireHub,
     addressKey,
   });

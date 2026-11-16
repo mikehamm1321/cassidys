@@ -569,6 +569,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         config.ONLINE_ORDERING === 'on' &&
         !(await onlineOrderingPaused(db, app.locationId)) &&
         !(await businessDayClosed(db, app.locationId, clock.now())),
+      // Phone orders through the service (M7-T13) do not follow ONLINE_ORDERING: the website
+      // may be closed while the agent takes orders. A manager's pause and a closed day stop both.
+      ...(config.AI_ORDERS_VIA_ORDERING_SERVICE === 'on'
+        ? {
+            phoneOrders: async () =>
+              !(await onlineOrderingPaused(db, app.locationId)) &&
+              !(await businessDayClosed(db, app.locationId, clock.now())),
+          }
+        : {}),
       onError: (err, orderId) => {
         // The error's own text only: never a request, a header or a customer.
         app.log.warn({ err, orderId }, 'online order intake');

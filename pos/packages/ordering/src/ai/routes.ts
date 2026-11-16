@@ -107,12 +107,16 @@ export interface AiRelayDeps {
   addressKey: (ip: string) => string;
 }
 
+const NOT_PRICEABLE = 'The order cannot be priced as it stands; fix the listed problems and retry';
+
 /** Where the hub's own AI route answers a refusal code (apps/api ai-orders.ts and its errors). */
 const REFUSAL: Record<AiRelayRefusalCode, { status: number; code: string; retryable: boolean }> = {
   PRICE_CHANGED: { status: 409, code: 'AI_ORDER_PRICE_CHANGED', retryable: false },
   ORDER_NOT_PRICEABLE: { status: 422, code: 'ORDER_NOT_PRICEABLE', retryable: false },
-  ITEM_UNAVAILABLE: { status: 422, code: 'ITEM_UNAVAILABLE', retryable: false },
-  STORE_CLOSED: { status: 422, code: 'STORE_CLOSED', retryable: false },
+  // The hub's route answers these two as ORDER_NOT_PRICEABLE with the reasons in `details`, so
+  // the agent is told the same here; the finer code stays in this service's own record.
+  ITEM_UNAVAILABLE: { status: 422, code: 'ORDER_NOT_PRICEABLE', retryable: false },
+  STORE_CLOSED: { status: 422, code: 'ORDER_NOT_PRICEABLE', retryable: false },
   AI_ORDER_TOO_LARGE: { status: 422, code: 'AI_ORDER_TOO_LARGE', retryable: false },
   AI_FULFILLMENT_NOT_SUPPORTED: {
     status: 422,
@@ -344,7 +348,11 @@ export function installAiRelay(app: FastifyInstance, deps: AiRelayDeps): void {
     );
   const refused = (result: Extract<AiRelayResult, { outcome: 'REFUSED' }>) => {
     const how = REFUSAL[result.code];
-    return new AiRelayError(how.status, how.code, result.message, {
+    const message =
+      result.code === 'ITEM_UNAVAILABLE' || result.code === 'STORE_CLOSED'
+        ? NOT_PRICEABLE
+        : result.message;
+    return new AiRelayError(how.status, how.code, message, {
       retryable: how.retryable,
       // The hub's own details (for ORDER_NOT_PRICEABLE: errors and clarifications) as given;
       // nothing of the hub's inner state when it could not take the order at all.
@@ -575,24 +583,19 @@ export function installAiRelay(app: FastifyInstance, deps: AiRelayDeps): void {
         if (!priced.ok)
           // Stores nothing: a corrected cart may follow under the same id. Explained against
           // the agent's own cart, as the hub's route does.
-          throw new AiRelayError(
-            422,
-            'ORDER_NOT_PRICEABLE',
-            'The order cannot be priced as it stands; fix the listed problems and retry',
-            {
-              details: sized.ok
-                ? { errors: priced.errors }
-                : {
-                    errors: sized.errors,
-                    clarifications: clarifyForAgent(
-                      sized.errors,
-                      body.cart,
-                      menu.document,
-                      when(menu),
-                    ),
-                  },
-            },
-          );
+          throw new AiRelayError(422, 'ORDER_NOT_PRICEABLE', NOT_PRICEABLE, {
+            details: sized.ok
+              ? { errors: priced.errors }
+              : {
+                  errors: sized.errors,
+                  clarifications: clarifyForAgent(
+                    sized.errors,
+                    body.cart,
+                    menu.document,
+                    when(menu),
+                  ),
+                },
+          });
         const now = clock.now();
         if (
           (await aiStore.waitingAiOrders(

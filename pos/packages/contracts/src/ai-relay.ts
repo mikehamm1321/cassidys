@@ -126,7 +126,9 @@ export type AiRelayResult = z.infer<typeof AiRelayResultSchema>;
  * - 503 `AI_STORE_OFFLINE` (quote and create): the hub has been silent, or the shop paused
  *   phone orders; nothing is stored.
  * A `REFUSED` result is answered with the status the hub's route uses for that code (422, or
- * 400 for AI_NOTE_TOO_LONG) and the same error body.
+ * 400 for AI_NOTE_TOO_LONG) and the same error body. `ITEM_UNAVAILABLE` and `STORE_CLOSED` are the
+ * hub telling the service why; the agent gets what the hub's route says for them, 422
+ * `ORDER_NOT_PRICEABLE` with the reasons in `details`.
  */
 export const AI_RELAY_AGENT_ERRORS = [
   'AI_ORDER_NOT_PLACED',
