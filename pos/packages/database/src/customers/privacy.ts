@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
-import { addressCacheKey, type Clock, type IdGen } from '@cassidys/domain';
+import { addressCacheKey, systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
 import { CUSTOMER_MESSAGE_RETENTION_DAYS, type CustomerExport } from '@cassidys/contracts';
 import type { Db } from '../db';
 import { OutboxQueue } from '../outbox/queue';
@@ -12,6 +12,7 @@ import {
   eraseCustomerMessagesFor,
   sweepCustomerMessages,
 } from '../messages/privacy';
+import { SupportIncidentStore } from '../support/store';
 
 /**
  * M10-T08 customer privacy (ADR-0013, docs/security/PRIVACY.md): export everything the hub
@@ -708,6 +709,8 @@ export interface PrivacySweepResult {
   customerMessagesDeleted: number;
   /** Shift-plan and time-off notes cleared `planningNoteRetentionDays` after they ended. */
   planningNotesCleared: number;
+  /** Support S0: resolved support incidents removed 90 days after they were resolved. */
+  supportIncidentsDeleted: number;
 }
 
 /** Staff planning notes are kept this long after the shift or time off ended. */
@@ -811,8 +814,10 @@ async function sweepCallers(trx: Db, before: Date): Promise<number> {
  * name, number and address together with what they typed into a closed order (`sweepCallers`),
  * stale map lookups for addresses no customer has any more, safe-retry answers once expired,
  * order-text queue rows after `messageRetentionDays` (30), and staff shift-plan and time-off
- * notes after `planningNoteRetentionDays` (90, `sweepPlanningNotes`). Never an order's lines,
- * money or status, nor a payment. Safe to run often and from two hubs at once.
+ * notes after `planningNoteRetentionDays` (90, `sweepPlanningNotes`), and support incidents
+ * resolved over 90 days ago (`SupportIncidentStore.pruneSupport`, operational data: open ones
+ * stay however old). Never an order's lines, money or status, nor a payment. Safe to run often
+ * and from two hubs at once.
  */
 export async function privacySweep(
   db: Db,
@@ -877,5 +882,9 @@ export async function privacySweep(
       db,
       new Date(options.now.getTime() - planningDays * 86_400_000),
     ),
+    // Pruning makes no ids; the generator is only there because the store takes one.
+    supportIncidentsDeleted: (
+      await new SupportIncidentStore(db, systemIdGen).pruneSupport(options.now)
+    ).incidents,
   };
 }

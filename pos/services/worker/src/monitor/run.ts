@@ -7,6 +7,7 @@ import {
   type AlertState,
   type CheckResult,
 } from '@cassidys/domain';
+import { INCIDENTS_NOTIFIER } from './incidents';
 import type { Notifier } from './notify';
 
 /**
@@ -64,6 +65,9 @@ async function deliver(
   return failures;
 }
 
+/** Channels on the hub itself: an alert only they took has not reached anyone's phone. */
+const LOCAL_CHANNELS: ReadonlySet<string> = new Set(['log', INCIDENTS_NOTIFIER]);
+
 export async function runMonitor(deps: {
   collect: () => Promise<CheckResult[]>;
   notifiers: readonly Notifier[];
@@ -79,10 +83,12 @@ export async function runMonitor(deps: {
   const previous = loadState(deps.stateFile);
   const { state, notifications } = evaluateAlerts(previous, checks, deps.now.toISOString());
   const failures = await deliver(notifications, deps.notifiers);
-  // An alert that reached no phone (only the log) is sent again on the next run.
-  const phones = deps.notifiers.filter((n) => n.name !== 'log').length;
+  // An alert that reached no phone (only the log, or the hub's own Support list) is sent
+  // again on the next run.
+  const phone = (name: string) => !LOCAL_CHANNELS.has(name);
+  const phones = deps.notifiers.filter((n) => phone(n.name)).length;
   for (const alert of notifications) {
-    const missed = failures.filter((f) => f.alert === alert && f.notifier !== 'log').length;
+    const missed = failures.filter((f) => f.alert === alert && phone(f.notifier)).length;
     const record = state.alerts[alert.checkId];
     if (phones > 0 && missed === phones && record !== undefined) {
       const before = previous.alerts[alert.checkId]?.notifiedAt;

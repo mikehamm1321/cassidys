@@ -1,7 +1,9 @@
 import { sql } from 'kysely';
+import { SCREEN_QUIET_AFTER_SECONDS, type SupportApp } from '@cassidys/contracts';
 import type { CheckResult, Clock, IdGen, Severity } from '@cassidys/domain';
 import type { Db } from '../db';
 import { PrinterHealthStore } from '../production/health';
+import { SupportIncidentStore, type QuietScreen } from '../support/store';
 
 /**
  * M10-T07: the monitor's checks that read the hub database. Each returns one result a phone
@@ -295,6 +297,68 @@ export async function databaseQueriesCheck(
   );
 }
 
+/**
+ * Support S0 "screens gone quiet": a screen whose last check-in is older than this was simply
+ * not used today (left off overnight without closing the page, a spare tablet), not frozen.
+ */
+export const SCREEN_UNUSED_AFTER_HOURS = 12;
+/** Quiet screens named in the sentence; the rest are counted ("and 2 more screens"). */
+export const SCREENS_NAMED_MAX = 3;
+
+const SCREEN_NOUN: Record<SupportApp, string> = {
+  POS: 'order terminal',
+  KDS: 'kitchen screen',
+  ADMIN: 'back-office screen',
+  DRIVER: 'driver screen',
+};
+
+/** The `screens` sentence for one location's quiet screens (pure; at least one screen). */
+export function quietScreensSentence(screens: readonly QuietScreen[]): string {
+  const named = screens
+    .slice(0, SCREENS_NAMED_MAX)
+    .map((s) => `the ${SCREEN_NOUN[s.app]} '${s.name.replace(/'/g, '’').trim()}'`);
+  const more = screens.length - named.length;
+  const list =
+    more > 0
+      ? `${named.join(', ')} and ${String(more)} more screen${more === 1 ? '' : 's'}`
+      : named.length === 1
+        ? (named[0] ?? '')
+        : `${named.slice(0, -1).join(', ')} and ${named.at(-1) ?? ''}`;
+  const one = screens.length === 1;
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} ${one ? 'has' : 'have'} stopped checking in. ${one ? 'It' : 'They'} may be frozen, switched off without closing, or off the network.`;
+}
+
+/**
+ * Support S0 (SUPPORT_AGENTS.md §4.1): paired screens silent for SCREEN_QUIET_AFTER_SECONDS
+ * that were not closed on purpose. One check for every screen, so one alert and one incident
+ * however many go quiet (the sentence changes as they come and go); never critical (a tablet
+ * with a flat battery is not an emergency). Screens last seen over SCREEN_UNUSED_AFTER_HOURS
+ * ago are left out here; closed screens and revoked devices by `SupportIncidentStore.quietScreens`.
+ */
+export async function quietScreensCheck(db: Db, clock: Clock, idGen: IdGen): Promise<CheckResult> {
+  const now = clock.now();
+  const unusedBefore = now.getTime() - SCREEN_UNUSED_AFTER_HOURS * 3_600_000;
+  const store = new SupportIncidentStore(db, idGen);
+  const locations = await db
+    .selectFrom('locations')
+    .select(['id', 'name'])
+    .orderBy('name')
+    .orderBy('id')
+    .execute();
+  const sentences: string[] = [];
+  for (const location of locations) {
+    const quiet = (await store.quietScreens(location.id, now, SCREEN_QUIET_AFTER_SECONDS)).filter(
+      (s) => Date.parse(s.lastAt) >= unusedBefore,
+    );
+    if (quiet.length === 0) continue;
+    const prefix = locations.length > 1 ? `${location.name}: ` : '';
+    sentences.push(`${prefix}${quietScreensSentence(quiet)}`);
+  }
+  if (sentences.length === 0)
+    return { id: 'screens', severity: 'ok', summary: 'Every screen in use is checking in' };
+  return { id: 'screens', severity: 'warning', summary: sentences.join(' ') };
+}
+
 export async function databaseChecks(
   db: Db,
   clock: Clock,
@@ -305,6 +369,7 @@ export async function databaseChecks(
     await outboxCheck(db, clock),
     await pinGuessCheck(db, clock),
     ...(await kitchenChecks(db, clock, idGen, options)),
+    await quietScreensCheck(db, clock, idGen),
     ...(await queriesCheckOrSkip(db, options.queryLimits)),
   ];
 }

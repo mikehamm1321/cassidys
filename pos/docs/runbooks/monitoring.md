@@ -19,6 +19,7 @@ installed by `scripts/backup/install-schedule.ps1`), so it can report the hub it
 | `restore-drill` | the last nightly restore drill failed, none has passed in 8 days, or none has run yet (`drill-log.jsonl` in the backups folder) | warning |
 | `hub-loop` | the hub is held up: its slowest 1% of moments in the last minute ran 250 ms (1 s) late, or it stopped once for 5 seconds or more (`eventLoopDelayMs` in the same health answer as `hub`; an older hub without it is not an alert) | warning (critical) |
 | `database-queries` | a database request running 30 s (2 min), or waiting 10 s (1 min) for a lock another holds; only its kind ("UPDATE orders"), counts and times are shown, never its text | warning (critical) |
+| `screens` | a paired screen (terminal, kitchen screen, back office, driver) has not checked in for 2 minutes and was not closed on purpose; one alert for all of them, naming up to three; a screen last seen over 12 hours ago (not used today) or unpaired is left out | warning |
 
 Sync lag to the cloud is not checked yet: there is no cloud sync (ADR-0008, M8).
 
@@ -30,6 +31,10 @@ Sync lag to the cloud is not checked yet: there is no cloud sync (ADR-0008, M8).
 - `database-queries`: the same: nothing if it clears; if it stays, restart the hub with
   `service.ps1 -Stop` then `-Start` and tell the developer. The nightly backup can cause a short
   one that clears by itself.
+- `screens`: go to the screen it names. Frozen: reload the page (or restart the tablet). Off
+  or flat: plug it in and open it again. Off the network: check its Wi-Fi. If nobody needs that
+  screen today, close the page on it (or switch it off after closing): a screen closed on
+  purpose is not an alert.
 
 ## When it tells the owner
 
