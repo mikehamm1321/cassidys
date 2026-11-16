@@ -1257,3 +1257,34 @@ the places where a default was chosen for you. Each can be changed with a settin
 7. **The back office warns 30 seconds before it signs out** and keeps what was typed behind
    a PIN prompt. The 2 minutes themselves were not changed. **Yours:** should the back
    office, on the office PC, stay signed in longer than 2 minutes?
+
+## Q-77 — Support agents: a watch agent at the shop and a support line (open; plan only, nothing built)
+
+Added 2026-11-16 at your request. The plan is `docs/specifications/SUPPORT_AGENTS.md`. Nothing
+is built and nothing changes at the shop until you answer. What only you can decide:
+
+1. **Go ahead with the first step?** Today a crash or a freeze on a screen leaves no trace.
+   Step S0 makes every screen report errors and freezes to the hub, keeps a list of problems
+   and shows it in the back office. No AI, no cost. **Recommendation: yes.**
+2. **May a cleaned summary of a problem be sent to an AI model outside the shop to explain
+   it?** It holds no customer names, phones, addresses, notes, card data, PINs or keys, and a
+   test proves that. Without it you get today's alerts, unexplained.
+   **Recommendation: yes, with a monthly spending cap you set.**
+3. **Who is told, and when?** Default: you, on the phone that gets alerts today, at any hour
+   for critical problems and in one morning summary for the rest. Say if a manager should get
+   them too, or if nights should wait until morning.
+4. **A support phone line for staff and for you?** It needs a second phone number and uses
+   the phone-ordering agent's service. **Recommendation: yes, after steps S0 to S3.**
+5. **How a caller proves who they are.** Recommendation: a 4-digit call code shown on the
+   POS to whoever is signed in (for staff at the shop), and for you away from the shop your
+   mobile number plus a spoken passcode that is not your POS PIN. Without proof a caller gets
+   how-to help only.
+6. **May the agents ask for a few small actions**, each confirmed by a tap on a shop screen:
+   a test page, a backup check, restarting the printing service? And one automatic rule: if
+   the hub hangs without stopping, restart it. **Recommendation: yes to both, last, after the
+   first steps have shown how often they would have been used.**
+7. **May a problem report be opened as an issue in the project's GitHub repository**, so the
+   next development session starts from the evidence? It holds the same cleaned summary.
+   **Recommendation: yes.**
+8. **Support calls:** no audio is kept; a short written summary is kept with the problem.
+   Say if you want fuller transcripts, or none.
