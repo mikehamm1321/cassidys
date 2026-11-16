@@ -5,6 +5,10 @@ import { DEVICE, STAFF, request, type Session } from './api';
 import { KitchenBoard } from './KitchenBoard';
 import './kds.css';
 
+/** Shown on the sign-in screen after the screen locked itself for lack of a touch. */
+export const IDLE_LOCK_MESSAGE =
+  'This screen signed out after no touch. Tickets are hidden until someone signs in.';
+
 export function App() {
   const [paired, setPaired] = useState(() => !!localStorage.getItem(DEVICE));
   // A one-time code from the launcher, after the # of the address: read once, taken out.
@@ -50,7 +54,11 @@ export function App() {
     let timer: ReturnType<typeof setTimeout>;
     const arm = () => {
       clearTimeout(timer);
-      timer = setTimeout(lock, session.idleTimeoutSeconds * 1000);
+      timer = setTimeout(() => {
+        lock();
+        // Say why the tickets went away: a blank PIN pad on the wall reads as "no orders".
+        setError(IDLE_LOCK_MESSAGE);
+      }, session.idleTimeoutSeconds * 1000);
     };
     const events = ['pointerdown', 'pointermove', 'keydown', 'touchstart'] as const;
     for (const event of events) window.addEventListener(event, arm, { passive: true });
@@ -94,7 +102,7 @@ export function App() {
     // Once, with the code the screen was opened with.
   }, []);
   return (
-    <div className="kds-app ui-app">
+    <div className="kds-app ui-app" data-theme="dark">
       <StatusHeader
         locationName="Cassidy's Pizza"
         employeeName={session?.employee.displayName}
@@ -120,7 +128,11 @@ export function App() {
       ) : (
         <main className="kds-login">
           <h1>{paired ? 'Sign in' : 'Pair kitchen display'}</h1>
-          <p>{paired ? 'Enter your staff PIN.' : 'Enter a pairing code from the hub.'}</p>
+          <p>
+            {paired
+              ? 'Enter your staff PIN. Sign in as a cook to keep this screen on for the shift.'
+              : 'Enter a pairing code from the hub.'}
+          </p>
           <PinPad
             key={paired ? 'pin' : 'pair'}
             autoFocus

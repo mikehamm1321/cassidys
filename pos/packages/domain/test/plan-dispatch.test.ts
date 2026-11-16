@@ -354,11 +354,131 @@ describe('automatic assignment fixtures (hand-worked)', () => {
     });
     expect(brief(result)).toEqual({
       runs: { a: [3] },
+      // 2 is still in the oven: that is why it waits, whether or not a driver is free (the
+      // reason is a fact about the order, so planning again names it the same way).
       waiting: [
         [1, 'NO_DRIVER'],
-        [2, 'NO_DRIVER'],
+        [2, 'NOT_READY'],
       ],
     });
+  });
+
+  it('25: an order still being made that got no driver waits as "not ready", on every pass', () => {
+    // The world the replan property found (seed 213821491), as it was shrunk: two drivers,
+    // two stops a run, seven orders promised now. 6 is a minute from ready, at the shop's
+    // own spot beside ready 7. The first pass called 6 "no driver", planning again from that
+    // answer called it "not ready".
+    const due = { promisedAt: time('20:00'), readySince: time('20:00') };
+    const oven = { ...baking(1), promisedAt: time('20:00') };
+    const input = {
+      orders: [
+        order(1, null, { ...due, promisedAt: time('20:01') }),
+        order(2, null, due),
+        order(3, null, oven),
+        order(4, null, due),
+        order(5, { latitude: 0, longitude: -0.0008993203637245379 }, due),
+        order(6, { latitude: 0, longitude: 0 }, oven),
+        order(7, { latitude: 0, longitude: 0 }, due),
+      ],
+      drivers: [driver('a', '19:50'), driver('b', '19:51')],
+      held: [4],
+      settings: { maxStops: 2 },
+    };
+    const first = plan(input);
+    const reasons = new Map(brief(first).waiting.map(([n, why]) => [n, why]));
+    expect(reasons.get(6)).toBe('NOT_READY');
+    expect(reasons.get(3)).toBe('NOT_READY');
+    expect(reasons.get(4)).toBe('HELD');
+    const again = plan({
+      ...input,
+      plans: first.runs.map((r) => ({
+        shiftId: r.shiftId,
+        orderIds: r.orderIds,
+        locked: r.locked,
+      })),
+    });
+    expect(brief(again)).toEqual(brief(first));
+  });
+
+  it('26: two orders still being made do not take a driver between them', () => {
+    // Found by the replan property (seed -1747255872): 2 is ready, 1 and 3 are a minute from
+    // ready, all at one spot, two stops a run, two drivers. The first pass left 1 and 3
+    // waiting; planning again paired them and sent the second driver to stand at the oven.
+    const due = { promisedAt: time('20:00'), readySince: time('20:00') };
+    const oven = { ...baking(1), promisedAt: time('20:00') };
+    const spot = { latitude: 0, longitude: 0 };
+    const input = {
+      orders: [order(1, spot, oven), order(2, spot, due), order(3, spot, oven)],
+      drivers: [driver('a', '19:50'), driver('b', '19:51')],
+      settings: { maxStops: 2 },
+    };
+    const first = plan(input);
+    expect(brief(first)).toEqual({
+      runs: { a: [2] },
+      waiting: [
+        [1, 'NOT_READY'],
+        [3, 'NOT_READY'],
+      ],
+    });
+    const again = plan({
+      ...input,
+      plans: first.runs.map((r) => ({
+        shiftId: r.shiftId,
+        orderIds: r.orderIds,
+        locked: r.locked,
+      })),
+    });
+    expect(brief(again)).toEqual(brief(first));
+    // With nothing ready at all, nobody is assigned.
+    expect(brief(plan({ ...input, orders: [order(1, spot, oven), order(3, spot, oven)] }))).toEqual(
+      {
+        runs: {},
+        waiting: [
+          [1, 'NOT_READY'],
+          [3, 'NOT_READY'],
+        ],
+      },
+    );
+  });
+
+  it('27: a planned run with nothing ready in it is given up; its stops wait as "not ready"', () => {
+    // Found by the stability property (seed -1688219169). B was shown 1, 2 (ready, 2 for six
+    // minutes) and 5 (a minute from ready); A was shown only 8, also a minute from ready.
+    // B cannot wait, so it lets 5 go. A had nothing ready, so A's run is given up, and 5
+    // does not hop onto it: both wait until something is ready.
+    const due = { promisedAt: time('20:00'), readySince: time('20:00') };
+    const oven = { ...baking(1), promisedAt: time('20:00') };
+    const spot = { latitude: 0, longitude: 0 };
+    const result = plan({
+      orders: [
+        order(1, null, due),
+        order(2, null, { ...due, readySince: time('19:54') }),
+        order(5, spot, oven),
+        order(8, spot, oven),
+      ],
+      drivers: [driver('a', '19:40'), driver('b', '19:41')],
+      plans: [
+        { shiftId: shift('b'), orderIds: [id(1), id(2), id(5)], locked: false },
+        { shiftId: shift('a'), orderIds: [id(8)], locked: false },
+      ],
+    });
+    const shown = brief(result);
+    expect(shown.runs['b']).toEqual(expect.arrayContaining([1, 2]));
+    expect(Object.values(shown.runs).flat()).not.toContain(5);
+    expect(Object.values(shown.runs).flat()).not.toContain(8);
+    expect(shown.waiting).toEqual(
+      expect.arrayContaining([
+        [5, 'NOT_READY'],
+        [8, 'NOT_READY'],
+      ]),
+    );
+    // A manager's locked run is left alone even with nothing ready in it.
+    const locked = plan({
+      orders: [order(8, spot, oven)],
+      drivers: [driver('a', '19:40')],
+      plans: [{ shiftId: shift('a'), orderIds: [id(8)], locked: true }],
+    });
+    expect(brief(locked).runs).toEqual({ a: [8] });
   });
 
   it('23: a full run takes no more, whatever comes up beside it', () => {
@@ -421,6 +541,11 @@ describe('automatic assignment fixtures (hand-worked)', () => {
 });
 
 describe('automatic assignment properties', () => {
+  // To replay a failure the full check printed: FC_SEED=<seed> FC_PATH=<path> on the test run.
+  const replay =
+    process.env['FC_SEED'] === undefined
+      ? {}
+      : { seed: Number(process.env['FC_SEED']), path: process.env['FC_PATH'] ?? '' };
   const position = fc.option(
     fc.record({
       north: fc.integer({ min: -40, max: 40 }),
@@ -505,7 +630,7 @@ describe('automatic assignment properties', () => {
         const held = new Set(input.held.map(id));
         for (const r of result.runs) for (const o of r.orderIds) expect(held.has(o)).toBe(false);
       }),
-      { numRuns: 300 },
+      { numRuns: 300, ...replay },
     );
   });
 
@@ -525,11 +650,14 @@ describe('automatic assignment properties', () => {
           expect(got?.orderIds ?? []).toEqual(expected);
         }
       }),
-      { numRuns: 300 },
+      { numRuns: 300, ...replay },
     );
   });
 
-  it('an order already shown to a driver never moves to another driver while both remain', () => {
+  // Ready food a driver has been shown stays with that driver. A stop still being made is
+  // different: a run whose ready food cannot wait lets it go (fixture 20), and it may then
+  // ride with whoever can wait for it (fixture 27).
+  it('ready food already shown to a driver never moves to another driver while both remain', () => {
     fc.assert(
       fc.property(world, (w) => {
         const input = build(w);
@@ -540,11 +668,12 @@ describe('automatic assignment properties', () => {
           if (!shifts.has(p.shiftId)) continue;
           for (const o of p.orderIds) {
             const at = where.get(o);
-            if (at !== undefined) expect(at).toBe(p.shiftId);
+            const ready = input.orders.find((x) => x.id === o)?.ready === true;
+            if (at !== undefined && ready) expect(at).toBe(p.shiftId);
           }
         }
       }),
-      { numRuns: 300 },
+      { numRuns: 300, ...replay },
     );
   });
 
@@ -570,7 +699,7 @@ describe('automatic assignment properties', () => {
         });
         expect(brief(shuffled)).toEqual(brief(first));
       }),
-      { numRuns: 300 },
+      { numRuns: 300, ...replay },
     );
   });
 
@@ -583,7 +712,7 @@ describe('automatic assignment properties', () => {
         const idle = input.drivers.some((d) => !busy.has(d.shiftId));
         if (idle) expect(result.waiting.some((x) => x.reason === 'NO_DRIVER')).toBe(false);
       }),
-      { numRuns: 300 },
+      { numRuns: 300, ...replay },
     );
   });
 });

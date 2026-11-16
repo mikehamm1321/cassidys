@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ErrorBoundary } from '@cassidys/ui/error-boundary';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from './components/App';
 // The typeface is bundled (OFL, Public Sans): the hub serves it, no font from another site.
@@ -18,7 +19,15 @@ if (root === null) throw new Error('index.html is missing <div id="root">');
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <App />
+      <ErrorBoundary
+        screen="the back office"
+        reassurance="Everything you saved is kept."
+        onError={(error, stack) => {
+          console.error('screen crashed', error, stack);
+        }}
+      >
+        <App />
+      </ErrorBoundary>
     </QueryClientProvider>
   </StrictMode>,
 );

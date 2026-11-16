@@ -93,7 +93,8 @@ export async function pendingMigrations(db: Db): Promise<string[]> {
  * `assertDevDatabase` first. Used by `pnpm db:reset` and the test harness.
  */
 export async function resetAndMigrate(db: Db): Promise<MigrationReport> {
-  await sql`DROP SCHEMA public CASCADE`.execute(db);
+  // IF EXISTS: a run stopped between the two statements must not break every later run.
+  await sql`DROP SCHEMA IF EXISTS public CASCADE`.execute(db);
   await sql`CREATE SCHEMA public`.execute(db);
   return migrateToLatest(db);
 }

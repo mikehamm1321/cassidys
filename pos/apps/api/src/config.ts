@@ -39,6 +39,13 @@ const BaseEnvSchema = z.object({
    * and keep the short time above.
    */
   SESSION_IDLE_SECONDS_DRIVER_PHONE: z.coerce.number().int().min(10).default(900),
+  /**
+   * A cook signed in on a paired kitchen screen. The screen hangs on the wall and is read far
+   * more than it is touched, so the terminal time would lock it between tickets. Twelve hours
+   * by default (a full shift; SESSION_MAX_SECONDS still ends any sign-in). Managers and
+   * everyone else on a kitchen screen keep the short time.
+   */
+  SESSION_IDLE_SECONDS_KITCHEN_SCREEN: z.coerce.number().int().min(10).default(43_200),
   SESSION_MAX_SECONDS: z.coerce.number().int().min(60).default(43_200),
   PIN_MAX_FAILURES: z.coerce.number().int().min(1).default(5),
   PIN_LOCKOUT_SECONDS: z.coerce.number().int().min(1).default(300),

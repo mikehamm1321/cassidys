@@ -18,7 +18,11 @@ const baseUrl = testDatabaseBaseUrl();
 const DRIVER_PIN = '4821';
 
 describe('which sessions get the driver phone idle time', () => {
-  const policy = { idleSeconds: 120, driverPhoneIdleSeconds: 900 };
+  const policy = {
+    idleSeconds: 120,
+    driverPhoneIdleSeconds: 900,
+    kitchenScreenIdleSeconds: 43_200,
+  };
   it.each([
     ['DISPATCH', 'DRIVER', 900],
     ['DISPATCH', 'MANAGER', 120],
@@ -26,13 +30,32 @@ describe('which sessions get the driver phone idle time', () => {
     ['DISPATCH', 'CASHIER', 120],
     ['TERMINAL', 'DRIVER', 120],
     ['KDS', 'DRIVER', 120],
+    ['KDS', 'COOK', 43_200],
+    ['KDS', 'MANAGER', 120],
+    ['KDS', 'OWNER', 120],
+    ['KDS', 'CASHIER', 120],
+    ['TERMINAL', 'COOK', 120],
+    ['DISPATCH', 'COOK', 120],
     ['HUB', 'DRIVER', 120],
   ])('%s device, %s: %i seconds', (kind, role, seconds) => {
     expect(idleSecondsFor(policy, kind, role)).toBe(seconds);
   });
   it('never makes a driver phone shorter than a shop terminal', () => {
     expect(
-      idleSecondsFor({ idleSeconds: 300, driverPhoneIdleSeconds: 60 }, 'DISPATCH', 'DRIVER'),
+      idleSecondsFor(
+        { idleSeconds: 300, driverPhoneIdleSeconds: 60, kitchenScreenIdleSeconds: 60 },
+        'DISPATCH',
+        'DRIVER',
+      ),
+    ).toBe(300);
+  });
+  it('never makes a kitchen screen shorter than a shop terminal', () => {
+    expect(
+      idleSecondsFor(
+        { idleSeconds: 300, driverPhoneIdleSeconds: 60, kitchenScreenIdleSeconds: 60 },
+        'KDS',
+        'COOK',
+      ),
     ).toBe(300);
   });
 });

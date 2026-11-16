@@ -4,7 +4,7 @@ import { hashPin } from '../src/staff/crypto';
 import { StaffStore } from '../src/staff/store';
 
 /**
- * Two dev drivers for a dev database that already has its menu and staff, so automatic
+ * Two dev drivers and a dev cook for a dev database that already has its menu and staff, so automatic
  * delivery assignment can be tried without running the whole seed again (which republishes
  * the menu). Adds each once; never touches anything else.
  *
@@ -13,8 +13,11 @@ import { StaffStore } from '../src/staff/store';
  * The PINs are placeholders for the dev database only, the same ones `seed/dev.ts` uses.
  */
 export const DEV_DRIVERS = [
-  ['Driver A (dev)', '4567'],
-  ['Driver B (dev)', '5678'],
+  ['Driver A (dev)', '4567', 'DRIVER'],
+  ['Driver B (dev)', '5678', 'DRIVER'],
+  // A cook, so the kitchen screen can be tried signed in the way the shop will use it
+  // (a cook on a paired kitchen screen stays signed in for the shift).
+  ['Cook (dev)', '6789', 'COOK'],
 ] as const;
 
 export async function addDevDrivers(
@@ -24,13 +27,13 @@ export async function addDevDrivers(
 ): Promise<string[]> {
   const added: string[] = [];
   const existing = await staff.listEmployees(locationId);
-  for (const [displayName, pin] of DEV_DRIVERS) {
+  for (const [displayName, pin, roleId] of DEV_DRIVERS) {
     if (existing.some((e) => e.displayName === displayName)) continue;
     await staff.createEmployee({
       id: systemIdGen.next(),
       locationId,
       displayName,
-      roleId: 'DRIVER',
+      roleId,
       pinHash: await hashPin(pin),
       now,
     });

@@ -9,6 +9,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./error-boundary": {
+      "types": "./src/error/ErrorBoundary.tsx",
+      "default": "./src/error/ErrorBoundary.tsx"
+    },
     "./tokens.css": "./src/tokens/tokens.css"
   },
   "scripts": {

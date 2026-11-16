@@ -80,6 +80,10 @@ it('locks on the hub-provided idle interval', async () => {
     expect(screen.getByText('Kitchen board')).toBeTruthy();
     await act(() => vi.advanceTimersByTime(20000));
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy();
+    // A blank PIN pad on the wall reads as "no orders": the screen says why it locked and
+    // how to keep it on.
+    expect(screen.getByText(/signed out after no touch/)).toBeTruthy();
+    expect(screen.getByText(/Sign in as a cook to keep this screen on/)).toBeTruthy();
   } finally {
     vi.useRealTimers();
   }

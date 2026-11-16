@@ -52,8 +52,10 @@ deterministic, straight-line distances only (it needs no internet and no map pro
    its own time on the rack plus the partner's remaining time stays within `maxWaitMinutes`
    (6). Food still being made never holds a driver by itself.
 6. **Drop order.** The shortest drive from the shop through the stops.
-7. **Stability.** A run a driver has been shown keeps its orders, its driver and its order
-   of drops. The planner only adds a new order that lies the same way (then re-sorts the
+7. **Stability.** A run a driver has been shown keeps its ready orders, its driver and its
+   order of drops. A stop still being made is let go when the run's ready food cannot wait
+   for it, and a planned run with nothing ready in it is given up (rule 5); such a stop may
+   then ride with a driver who can wait for it. The planner only adds a new order that lies the same way (then re-sorts the
    drops), removes an order that is gone, and gives the run up when its driver is no longer
    at the shop. An address with no known position is never grouped: it goes alone.
 8. **Hands off.** A run a manager changed is **locked**: the planner neither adds to it nor

@@ -181,7 +181,9 @@ export function planDispatch(input: {
         taken.add(id);
       }
     }
-    if (!plan.locked && !patient(members)) {
+    // Ready food that cannot wait lets go of the stops still being made; and a run with
+    // nothing ready in it is given up whole: food still being made never holds a driver.
+    if (!plan.locked && (!patient(members) || members.every((m) => !m.ready))) {
       for (const m of members) if (!m.ready) taken.delete(m.id);
       members = members.filter((m) => m.ready);
     }
@@ -256,9 +258,10 @@ export function planDispatch(input: {
         next.push(drop);
         members = members.filter((m) => m !== drop);
       }
-      if (members.length === 1 && members[0] && !members[0].ready) {
-        // Food still being made does not hold a driver by itself; it is planned once ready.
-        notReady.add(members[0].id);
+      if (members.every((m) => !m.ready)) {
+        // Food still being made does not hold a driver by itself, whether it is one order or
+        // several that would ride together; it is planned once something in it is ready.
+        for (const m of members) notReady.add(m.id);
         continue;
       }
       groups.push(members);
@@ -285,8 +288,14 @@ export function planDispatch(input: {
   //    moves, so planning again from this answer changes nothing.
   while (join());
   const waiting: DispatchPlan['waiting'] = [];
+  // The reason is a fact about the order, not about which group it happened to be tried in:
+  // food still being made is "not ready" whether or not a driver was free (a property test
+  // found the two passes of a replan naming it differently).
   for (const order of free())
-    waiting.push({ orderId: order.id, reason: notReady.has(order.id) ? 'NOT_READY' : 'NO_DRIVER' });
+    waiting.push({
+      orderId: order.id,
+      reason: notReady.has(order.id) || !order.ready ? 'NOT_READY' : 'NO_DRIVER',
+    });
   for (const order of input.orders)
     if (heldOrderIds.has(order.id)) waiting.push({ orderId: order.id, reason: 'HELD' });
   waiting.sort((a, b) => byUrgency(a.orderId, b.orderId));

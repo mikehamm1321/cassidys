@@ -1,14 +1,21 @@
+/*
+ * The kitchen screen uses the dark theme (App sets data-theme="dark"), and every colour
+ * below comes from packages/ui tokens. No colour here needed its own value, so there are
+ * no --kds-* colour variables. The one size no token covers is --kds-strip, below.
+ */
+.kds-app.ui-app {
+  --kds-strip: 56px; /* the "more tickets below" strip: the touch minimum */
+  min-height: 100dvh;
+  background: var(--ui-surface-sunken);
+}
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  background: #eef1f5;
-  color: #182335;
-  font-family: system-ui, sans-serif;
 }
 .kds-app main {
-  padding: 16px;
+  padding: 16px 16px calc(var(--kds-strip) + 16px);
 }
 .kds-login {
   max-width: 420px;
@@ -33,11 +40,25 @@ body {
   max-width: 240px;
   font: inherit;
   padding: 8px;
-  border: 2px solid #64748b;
+  color: var(--ui-text);
+  background: var(--ui-surface-raised);
+  border: 2px solid var(--ui-line-strong);
   border-radius: 8px;
 }
 .kds-help {
-  color: #46576e;
+  color: var(--ui-text-muted);
+}
+.kds-stale-banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: -16px -16px 12px;
+  padding: 16px;
+  background: var(--ui-danger);
+  color: var(--ui-danger-text);
+  font-size: var(--ui-text-xl);
+  font-weight: 800;
+  text-align: center;
 }
 .kds-tickets {
   display: grid;
@@ -45,13 +66,17 @@ body {
   align-items: start;
   gap: 16px;
 }
+/* Not updating: tickets stay readable and bumpable, just visibly not live. */
+.kds-stale {
+  opacity: 0.75;
+}
 .kds-ticket {
   display: flex;
   flex-direction: column;
   height: max(440px, calc(100dvh - 290px));
   padding: 16px;
-  background: white;
-  border: 3px solid #74849a;
+  background: var(--ui-surface-raised);
+  border: 3px solid var(--ui-line-strong);
   border-top-width: 10px;
   border-radius: 12px;
   overflow-wrap: anywhere;
@@ -63,6 +88,37 @@ body {
 .kds-ticket h2 .ui-button {
   width: 100%;
   font-size: 26px;
+}
+.kds-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+/* A word as well as a colour: the age and "Changed" read without telling colours apart. */
+.kds-badge {
+  padding: 4px 10px;
+  border: 2px solid currentColor;
+  border-radius: 6px;
+  font-size: 22px;
+  line-height: 1.2;
+}
+.kds-badge-changed {
+  background: var(--ui-warning);
+  border-color: var(--ui-warning);
+  color: var(--ui-warning-text);
+  font-size: 24px;
+}
+.kds-badge-fresh {
+  color: var(--ui-success);
+}
+.kds-badge-waiting {
+  color: var(--ui-warning);
+}
+.kds-badge-late {
+  background: var(--ui-danger);
+  border-color: var(--ui-danger);
+  color: var(--ui-danger-text);
 }
 .kds-details {
   overflow-y: auto;
@@ -87,21 +143,22 @@ body {
   line-height: 1.4;
 }
 .kds-fresh {
-  border-top-color: #19734b;
+  border-top-color: var(--ui-success);
 }
 .kds-waiting {
-  border-top-color: #966800;
+  border-top-color: var(--ui-warning);
 }
 .kds-late {
-  border-top-color: #b92727;
+  border-top-color: var(--ui-danger);
 }
 .kds-selected {
-  outline: 3px solid #154bac;
+  outline: 3px solid var(--ui-focus);
   outline-offset: 3px;
 }
 .kds-critical {
-  background: #192536;
-  color: white;
+  background: var(--ui-danger-soft);
+  color: var(--ui-text);
+  border-left: 6px solid var(--ui-danger);
   padding: 6px 8px;
   font-weight: 750;
   border-radius: 4px;
@@ -109,8 +166,9 @@ body {
 .kds-error,
 .kds-pending {
   padding: 12px;
-  background: #fff0cf;
-  border: 2px solid #966800;
+  background: var(--ui-warning-soft);
+  color: var(--ui-text);
+  border: 2px solid var(--ui-warning);
 }
 .kds-app aside {
   display: flex;
@@ -118,12 +176,12 @@ body {
   gap: 16px;
   padding: 14px;
   margin: 16px 0;
-  background: #fff;
+  background: var(--ui-surface-raised);
   border-radius: 8px;
   font-size: 18px;
 }
 .kds-ticket section {
-  border-top: 1px solid #ccd2db;
+  border-top: 1px solid var(--ui-line);
   margin-top: 12px;
 }
 .kds-actions {
@@ -132,8 +190,24 @@ body {
 .kds-actions > * {
   flex: 1;
 }
+.kds-below {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  padding: 0;
+}
+.kds-below .ui-button {
+  flex: 1;
+  min-height: var(--kds-strip);
+  border-radius: 0;
+  font-size: var(--ui-text-xl);
+  font-weight: 800;
+}
 :focus-visible {
-  outline: 3px solid #154bac;
+  outline: 3px solid var(--ui-focus);
   outline-offset: 3px;
 }
 @media (max-width: 650px) {

@@ -108,13 +108,14 @@ it('uses configurable aging thresholds with text and clamps clock skew', () => {
 });
 it('shows station-only instructions, removals, notes, modifiers and hub all-day counts', async () => {
   await open();
-  expect(screen.getByText('MODIFIED · revision 3')).toBeTruthy();
+  expect(screen.getByText('Changed')).toBeTruthy();
+  expect(screen.queryByText(/revision/)).toBeNull();
   // Each word once: "LEFT · NO NO ONION" was on screen before (found by hand).
-  expect(screen.getByText('LEFT · NO ONION')).toBeTruthy();
-  expect(screen.getByText('WHOLE · XTRA Pepperoni')).toBeTruthy();
-  expect(screen.getByText('REMOVE · 1 × Bread sticks')).toBeTruthy();
+  expect(screen.getByText('Left half: NO ONION')).toBeTruthy();
+  expect(screen.getByText('XTRA Pepperoni')).toBeTruthy();
+  expect(screen.getByText('Remove · 1 × Bread sticks')).toBeTruthy();
   expect(screen.getByText('ALLERGY: dairy')).toBeTruthy();
-  expect(screen.getByText('Late · 21 min')).toBeTruthy();
+  expect(screen.getByText('⚠ Late · 21 min')).toBeTruthy();
   expect(screen.getByLabelText('All-day counts').textContent).toContain('2 × Large pepperoni');
 });
 it('bumps with expected version and does not hide the ticket until the hub confirms', async () => {
@@ -249,7 +250,7 @@ it('keeps cancellation visible and disables action for read-only staff', async (
   firstTicket().kind = 'CANCELLED';
   queue.truncated = true;
   render(<KitchenBoard session={{ ...session, permissions: [] }} />);
-  await screen.findByText('CANCELLED · revision 3');
+  await screen.findByText('Cancelled');
   expect(screen.getByText(/Partial queue/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Bump #42' })).toBeNull();
   expect(screen.getByText(/Read only/)).toBeTruthy();

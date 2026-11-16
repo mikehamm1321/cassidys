@@ -42,6 +42,12 @@ export interface AuthPolicy {
    * cashier signing in on that phone, and a driver on a shop terminal, get `idleSeconds`.
    */
   driverPhoneIdleSeconds: number;
+  /**
+   * The idle time for a cook on a paired kitchen screen, and nobody else. A wall screen is
+   * read, not touched: at the terminal time it would lock itself in every quiet spell and
+   * hide the next ticket. A cook's rights are the menu and bumping tickets, nothing more.
+   */
+  kitchenScreenIdleSeconds: number;
   /** Session ends this many seconds after login no matter what. */
   maxSeconds: number;
   pinMaxFailures: number;
@@ -53,18 +59,21 @@ export interface AuthPolicy {
 }
 
 /**
- * How long a new session may sit idle. Only a driver on a device paired as a driver phone
- * (kind DISPATCH) gets the longer time: the role keeps manager rights off a phone left
- * unlocked, and the device kind keeps the shared shop terminals short for everyone.
+ * How long a new session may sit idle. Two pairs get a longer time, and only as a pair: a
+ * driver on a device paired as a driver phone (kind DISPATCH), and a cook on a device paired
+ * as a kitchen screen (kind KDS). The role keeps manager rights off a device left unlocked,
+ * and the device kind keeps the shared shop terminals short for everyone.
  */
 export function idleSecondsFor(
-  policy: Pick<AuthPolicy, 'idleSeconds' | 'driverPhoneIdleSeconds'>,
+  policy: Pick<AuthPolicy, 'idleSeconds' | 'driverPhoneIdleSeconds' | 'kitchenScreenIdleSeconds'>,
   deviceKind: string,
   roleId: string,
 ): number {
-  return deviceKind === 'DISPATCH' && roleId === 'DRIVER'
-    ? Math.max(policy.idleSeconds, policy.driverPhoneIdleSeconds)
-    : policy.idleSeconds;
+  if (deviceKind === 'DISPATCH' && roleId === 'DRIVER')
+    return Math.max(policy.idleSeconds, policy.driverPhoneIdleSeconds);
+  if (deviceKind === 'KDS' && roleId === 'COOK')
+    return Math.max(policy.idleSeconds, policy.kitchenScreenIdleSeconds);
+  return policy.idleSeconds;
 }
 
 /** Who is on the other end of a WebSocket (BLUEPRINT §11.3): a paired device, maybe with a signed-in employee. */

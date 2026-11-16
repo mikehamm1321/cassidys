@@ -50,6 +50,9 @@ export type {
 export { StatusHeader, StatusLight, STATUS_TEXT } from './status/StatusHeader';
 export type { StatusHeaderProps, StatusLightProps, StatusState } from './status/StatusHeader';
 
+export { ErrorBoundary } from './error/ErrorBoundary';
+export type { ErrorBoundaryProps } from './error/ErrorBoundary';
+
 export { Sheet } from './sheet/Sheet';
 export type { SheetProps, SheetSide, SheetSize } from './sheet/Sheet';
 export { CashWorkspace } from './cash/CashWorkspace';

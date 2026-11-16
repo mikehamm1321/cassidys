@@ -1,6 +1,15 @@
 import type { KitchenTicket } from '@cassidys/contracts';
 import { Button } from '@cassidys/ui';
 import { age, LATE_MINUTES, WARN_MINUTES } from './age';
+import {
+  ageText,
+  CHANGE_WORDS,
+  FULFILLMENT_WORDS,
+  MODIFIER_ACTION_DRAWN_AS_REMOVAL,
+  modifierText,
+  TICKET_KIND_WORDS,
+  TICKET_STATUS_WORDS,
+} from './wording';
 
 /** R-08: a change after the kitchen started is acknowledged ("Got it") before bumping. */
 export const needsAck = (t: Pick<KitchenTicket, 'kind' | 'status'>): boolean =>
@@ -15,9 +24,9 @@ function Instructions({
     <>
       <ul>
         {kitchen.modifiers.map((m, i) => (
-          <li key={i} className={m.action === 'REMOVE' ? 'kds-critical' : ''}>
+          <li key={i} className={MODIFIER_ACTION_DRAWN_AS_REMOVAL[m.action] ? 'kds-critical' : ''}>
             {/* The hub's label already says NO / XTRA / SUB, as the printed ticket does. */}
-            {`${m.portion} · ${m.label}`}
+            {modifierText(m.portion, m.label)}
           </li>
         ))}
       </ul>
@@ -61,21 +70,28 @@ export function Ticket({
           Order #{t.order.displayNumber}
         </Button>
       </h2>
+      {/* Outside the scrolling part: always seen from across the room. */}
+      <div className="kds-flags">
+        {TICKET_KIND_WORDS[t.kind] !== '' && t.status !== 'CANCELLED' && (
+          <strong className="kds-badge kds-badge-changed">{TICKET_KIND_WORDS[t.kind]}</strong>
+        )}
+        <strong className={`kds-badge ${terminal ? '' : `kds-badge-${aging.tone}`}`}>
+          {terminal
+            ? TICKET_STATUS_WORDS[t.status]
+            : `${aging.tone === 'late' ? '⚠ ' : ''}${aging.label} · ${ageText(aging.minutes)}`}
+        </strong>
+      </div>
       <div
         className="kds-details"
         role="region"
         aria-label={`Ticket details #${t.order.displayNumber}`}
         tabIndex={0}
       >
-        <p className={t.kind !== 'ORIGINAL' ? 'kds-critical' : ''}>
-          {t.kind} · revision {t.revision}
-        </p>
         <p>
-          {t.order.fulfillment.type.replaceAll('_', ' ')}
+          {FULFILLMENT_WORDS[t.order.fulfillment.type]}
           {t.order.fulfillment.tableNumber ? ` · Table ${t.order.fulfillment.tableNumber}` : ''}
         </p>
-        <strong>{terminal ? t.status : `${aging.label} · ${aging.minutes} min`}</strong>
-        {t.status === 'IN_PROGRESS' && <p>In progress</p>}
+        {t.status === 'IN_PROGRESS' && <p>{TICKET_STATUS_WORDS.IN_PROGRESS}</p>}
         {t.promisedAt && (
           <p>
             Promised{' '}
@@ -96,7 +112,7 @@ export function Ticket({
             {t.changes.map((line) => (
               <div key={line.lineId}>
                 <p className="kds-critical">
-                  {line.action} · {line.quantity} × {line.kitchen.name}
+                  {CHANGE_WORDS[line.action]} · {line.quantity} × {line.kitchen.name}
                 </p>
                 <Instructions kitchen={line.kitchen} />
               </div>
@@ -117,7 +133,7 @@ export function Ticket({
           {t.order.complimentary.map((line) => (
             <p key={line.ruleId}>
               {line.declined ? 'NO ' : ''}
-              {line.quantity} × {line.label} · order context
+              {line.quantity} × {line.label} (free with the order)
             </p>
           ))}
         </section>
