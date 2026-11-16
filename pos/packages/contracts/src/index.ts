@@ -57,3 +57,4 @@ export * from './recipe-admin';
 export * from './address-suggest';
 export * from './map-config';
 export * from './pairing-link';
+export * from './support';
