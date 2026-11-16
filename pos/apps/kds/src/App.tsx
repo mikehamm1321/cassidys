@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { takePairingCode } from '@cassidys/contracts';
-import { Button, PinPad, StatusHeader } from '@cassidys/ui';
+import { Button, PinPad, StatusHeader, VersionTag } from '@cassidys/ui';
 import { DEVICE, STAFF, request, type Session } from './api';
 import { KitchenBoard } from './KitchenBoard';
 import './kds.css';
@@ -146,6 +146,7 @@ export function App() {
               void submit(digits);
             }}
           />
+          <VersionTag />
         </main>
       )}
     </div>

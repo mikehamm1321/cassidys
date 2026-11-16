@@ -6,6 +6,7 @@ import { clockLabel, dayHead } from '../src/api/shift-plan';
 import { weekStart } from '../src/api/time-clock';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
+import { expectAskedAndStay, expectLeavesFreely } from './leave';
 import { renderApp, navItem, queryNavItem } from './render';
 
 let hub: FakeHub;
@@ -280,5 +281,85 @@ describe('schedule for managers (M9-T09a)', () => {
     expect(hub.callsTo('PUT', `/v1/shift-plan/availability/${BEN}`)[0]?.body).toEqual({
       unavailable: [{ weekday: 2, date: null, start: '09:00', end: '15:00', note: 'School' }],
     });
+  });
+
+  const closeButton = (grid: HTMLElement) =>
+    within(grid).getByRole('button', {
+      name: new RegExp(`^Ana ${dayHead(addDays(FROM, 5))} ${clockLabel('17:00')} to`),
+    });
+
+  // Backlog 9: a shift being changed joins the shared "Leave without saving?".
+  it('asks before leaving a changed shift; another shift asks too; Cancel asks nothing', async () => {
+    withPlan().install();
+    renderApp();
+    const grid = await openTab();
+    fireEvent.click(closeButton(grid));
+    const end = () =>
+      within(
+        screen.getByRole('form', { name: "Change Ana's shift" }),
+      ).getByLabelText<HTMLInputElement>(/^End/);
+    fireEvent.change(end(), { target: { value: '23:30' } });
+    await expectAskedAndStay('Editor', 'the shift for Ana on Fri');
+    expect(end().value).toBe('23:30');
+    // Opening the other shift in its place asks too.
+    fireEvent.click(within(grid).getByRole('button', { name: /^Ana .* 12 AM to 6 AM/ }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Leave without saving?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Stay' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(end().value).toBe('23:30');
+    // Typed back as it was: nothing to lose.
+    fireEvent.change(end(), { target: { value: '01:00' } });
+    await expectLeavesFreely('Editor', 'Menu: Editor');
+  });
+
+  // Backlog 10: deleting a shift is done on the hub at once, so it asks first.
+  it('Delete shift asks, naming the shift, with Cancel focused; Cancel keeps it', async () => {
+    withPlan().on('DELETE', `/v1/shift-plan/shifts/${CLOSE}`, { status: 204 });
+    hub.install();
+    renderApp();
+    const grid = await openTab();
+    fireEvent.click(closeButton(grid));
+    const form = screen.getByRole('form', { name: "Change Ana's shift" });
+    const remove = within(form).getByRole('button', { name: 'Delete shift' });
+    remove.focus();
+    fireEvent.click(remove);
+    const ask = await screen.findByRole('alertdialog', { name: 'Delete this shift?' });
+    expect(ask.textContent).toContain('Ana, Fri 5:00 PM to 1:00 AM');
+    expect(document.activeElement).toBe(within(ask).getByRole('button', { name: 'Cancel' }));
+    // Everything behind the question is out of reach while it is open.
+    expect(grid.closest('[inert]')).not.toBeNull();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(hub.calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
+    expect(grid.closest('[inert]')).toBeNull();
+    expect(document.activeElement).toBe(remove);
+
+    // Escape keeps it too.
+    fireEvent.click(remove);
+    fireEvent.keyDown(
+      within(await screen.findByRole('alertdialog', { name: 'Delete this shift?' })).getByRole(
+        'button',
+        { name: 'Cancel' },
+      ),
+      { key: 'Escape' },
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(screen.getByRole('form', { name: "Change Ana's shift" })).toBeTruthy();
+
+    fireEvent.click(remove);
+    const again = await screen.findByRole('alertdialog', { name: 'Delete this shift?' });
+    fireEvent.click(within(again).getByRole('button', { name: 'Delete shift' }));
+    await waitFor(() => {
+      expect(hub.calls.filter((c) => c.method === 'DELETE')).toHaveLength(1);
+    });
+    expect(hub.calls.find((c) => c.method === 'DELETE')?.url).toBe(
+      `/v1/shift-plan/shifts/${CLOSE}?expectedRevision=1`,
+    );
   });
 });

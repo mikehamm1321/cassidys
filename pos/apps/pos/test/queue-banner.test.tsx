@@ -47,4 +47,28 @@ describe('queue banner (M6-T05e)', () => {
     );
     expect(screen.getByText(/could not be sent: No such order/)).toBeTruthy();
   });
+
+  it('says plainly that the hub failed on an order three times, and that the rest go on (backlog 6)', () => {
+    const entry = stuck('INTERNAL_ERROR', 'Something went wrong on the server.');
+    const fault: OutboxEntry = {
+      ...entry,
+      attempts: 3,
+      lastError: {
+        status: 500,
+        code: 'INTERNAL_ERROR',
+        message: 'Something went wrong on the server.',
+        at: '2026-11-11T19:01:00.000Z',
+      },
+      serverFault: { count: 3, retryAt: '2026-11-11T19:01:00.000Z' },
+    };
+    render(<QueueBanner hub="ok" count={2} stuck={[fault]} onRemoveOrder={vi.fn()} />);
+    expect(
+      screen.getByText(
+        /could not be sent: the hub failed on it three times\. It is kept on this terminal, and the orders after it are being sent\. Tell a manager\./,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Something went wrong on the server/)).toBeNull();
+    // Kept: removing it is still the cashier's choice, behind the usual question.
+    expect(screen.getByRole('button', { name: 'Remove from this terminal' })).toBeTruthy();
+  });
 });

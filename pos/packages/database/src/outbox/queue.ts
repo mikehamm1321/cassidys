@@ -1,4 +1,4 @@
-import type { Kysely, Transaction } from 'kysely';
+import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Db } from '../db';
 import type { Database } from '../schema';
 
@@ -155,40 +155,38 @@ export class OutboxQueue {
     return dead ? 'dead' : 'retry';
   }
 
-  /** Counts for health and the manager console. */
+  /**
+   * Counts for health and the manager console. Reads pending rows through
+   * `outbox_events_pending_idx` and dead ones through `outbox_events_dead_idx`, never the
+   * published rows, which are nearly the whole table. Published rows are not counted: no
+   * caller shows them. `locked` keeps its old meaning (claimed and not published), so a dead
+   * row still holding a claim (one the restore step held) counts, found through the dead index.
+   */
   async stats(_now?: Date): Promise<{ pending: number; dead: number; locked: number }> {
-    const row = await this.db
-      .selectFrom('outbox_events')
-      .select(({ fn, eb }) => [
-        fn
-          .count<number>(
-            eb
-              .case()
-              .when(eb.and([eb('published_at', 'is', null), eb('dead_at', 'is', null)]))
-              .then(1)
-              .end(),
-          )
-          .as('pending'),
-        fn
-          .count<number>(
-            eb
-              .case()
-              .when(eb('dead_at', 'is not', null))
-              .then(1)
-              .end(),
-          )
-          .as('dead'),
-        fn
-          .count<number>(
-            eb
-              .case()
-              .when(eb.and([eb('locked_at', 'is not', null), eb('published_at', 'is', null)]))
-              .then(1)
-              .end(),
-          )
-          .as('locked'),
-      ])
-      .executeTakeFirstOrThrow();
-    return { pending: row.pending, dead: row.dead, locked: row.locked };
+    const result = await sql<{
+      pending: number;
+      locked_pending: number;
+      dead: number;
+      locked_dead: number;
+    }>`
+      SELECT p.pending, p.locked_pending, d.dead, d.locked_dead
+      FROM (
+        SELECT count(*)::int AS pending,
+               (count(*) FILTER (WHERE locked_at IS NOT NULL))::int AS locked_pending
+        FROM outbox_events WHERE published_at IS NULL AND dead_at IS NULL
+      ) p,
+      (
+        SELECT count(*)::int AS dead,
+               (count(*) FILTER (WHERE locked_at IS NOT NULL AND published_at IS NULL))::int
+                 AS locked_dead
+        FROM outbox_events WHERE dead_at IS NOT NULL
+      ) d`.execute(this.db);
+    const row = result.rows[0];
+    if (row === undefined) throw new Error('Outbox counts unreadable');
+    return {
+      pending: row.pending,
+      dead: row.dead,
+      locked: row.locked_pending + row.locked_dead,
+    };
   }
 }

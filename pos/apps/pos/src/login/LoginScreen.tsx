@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, PinPad, Tile, TileGrid, useToast } from '@cassidys/ui';
+import { Button, PinPad, Tile, TileGrid, useToast, VersionTag } from '@cassidys/ui';
 import { TimeClockPanel } from './TimeClockPanel';
 import {
   describeError,
@@ -115,6 +115,7 @@ export function LoginScreen({ notice, onSignedIn }: LoginScreenProps) {
           />
         </>
       )}
+      <VersionTag />
     </section>
   );
 }

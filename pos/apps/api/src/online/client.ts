@@ -34,14 +34,25 @@ export function httpOrderingClient(
     if (!res.ok) throw new Error(`ordering service answered ${String(res.status)} to ${path}`);
     return res;
   };
-  /** 409 and 404 mean the service no longer wants this order from the hub. */
+  /**
+   * 409 and 404 mean the service no longer wants this order from the hub. `CLOSED`: it
+   * closed the order because the hub never answered it (409 `ORDER_CLOSED_UNANSWERED`), or
+   * has forgotten it altogether (404 `ORDER_NOT_FOUND`): the customer was told to call.
+   * Only the code is read from the body; nothing else in it is kept.
+   */
   const settle = async <T extends string>(
     path: string,
     body: unknown,
     done: T,
-  ): Promise<T | 'GONE'> => {
+  ): Promise<T | 'GONE' | 'CLOSED'> => {
     const res = await send('POST', path, body);
-    if (res.status === 409 || res.status === 404) return 'GONE';
+    if (res.status === 409 || res.status === 404) {
+      const code = await errorCode(res);
+      if (res.status === 409 && code === 'ORDER_CLOSED_UNANSWERED') return 'CLOSED';
+      // A 404 with any other code (a missing route on a wrong address) proves nothing.
+      if (res.status === 404 && code === 'ORDER_NOT_FOUND') return 'CLOSED';
+      return 'GONE';
+    }
     if (!res.ok) throw new Error(`ordering service answered ${String(res.status)} to ${path}`);
     return done;
   };
@@ -68,6 +79,17 @@ export function httpOrderingClient(
     claim: (id) => settle(`/v1/hub/orders/${id}/claim`, {}, 'CLAIMED'),
     result: (id, result: OnlineOrderResult) => settle(`/v1/hub/orders/${id}/result`, result, 'OK'),
   };
+}
+
+/** The `error.code` of a refusal, or undefined: a body that is not the service's shape says nothing. */
+async function errorCode(res: Response): Promise<string | undefined> {
+  try {
+    const body = (await res.json()) as { error?: { code?: unknown } } | null;
+    const code = body?.error?.code;
+    return typeof code === 'string' ? code : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The hub's order service, as the intake uses it: create, read, and take back its own draft. */
@@ -99,6 +121,16 @@ export function intakeOrders(
         },
         clock.now(),
       ),
+    // Unsent WEB drafts this intake wrote (not one a person made under the channel).
+    heldDrafts: async () => {
+      const drafts = await service.list({ statuses: ['DRAFT'], channel: 'WEB', limit: 500 });
+      const held: string[] = [];
+      for (const draft of drafts) {
+        const order = await service.get(draft.id);
+        if (order?.createdBy.deviceId === ONLINE_ACTOR.deviceId) held.push(draft.id);
+      }
+      return held;
+    },
     cancelDraft: (id, expectedRevision, actor, reason, evenIfTouched) =>
       service.integrationChange(
         id,

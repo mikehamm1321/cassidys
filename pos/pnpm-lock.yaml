@@ -170,6 +170,9 @@ importers:
       '@cassidys/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@cassidys/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@cassidys/realtime':
         specifier: workspace:*
         version: link:../../packages/realtime
@@ -244,6 +247,9 @@ importers:
       '@cassidys/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@cassidys/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@cassidys/ui':
         specifier: workspace:*
         version: link:../../packages/ui

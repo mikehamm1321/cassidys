@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CartLine, OnlineOrderStatusView, QuoteResult } from '@cassidys/contracts';
+import { cents, formatCents } from '@cassidys/domain';
 import {
   getMenu,
   getOrder,
@@ -23,7 +24,6 @@ import {
   lastOrderSentence,
   lineTitle,
   missing,
-  money,
   optionsFor,
   sections,
   setPortion,
@@ -435,7 +435,7 @@ function MenuView({
                   <span className="shop-item-name">{item.name}</span>
                   <span className="shop-item-price">
                     {item.available
-                      ? `${item.variants.length > 1 ? 'from ' : ''}${money(fromCents(item))}`
+                      ? `${item.variants.length > 1 ? 'from ' : ''}${formatCents(cents(fromCents(item)))}`
                       : 'Sold out today'}
                   </span>
                   {item.description !== undefined && (
@@ -597,7 +597,7 @@ function ItemSheet({
                         }}
                       />
                       <span>
-                        {v.name} <small>{money(v.priceCents)}</small>
+                        {v.name} <small>{formatCents(cents(v.priceCents))}</small>
                       </span>
                     </label>
                   ))}
@@ -735,7 +735,7 @@ function ItemSheet({
             }}
           >
             {priced !== undefined
-              ? `Add to order · ${money(priced.extendedCents)}`
+              ? `Add to order · ${formatCents(cents(priced.extendedCents))}`
               : !open
                 ? 'Not taking orders now'
                 : open_.length > 0
@@ -966,7 +966,7 @@ function CartView({
                 <strong>
                   {line.quantity} × {menu === null ? 'Item' : lineTitle(menu, line)}
                 </strong>
-                <span>{priced !== undefined ? money(priced.extendedCents) : ''}</span>
+                <span>{priced !== undefined ? formatCents(cents(priced.extendedCents)) : ''}</span>
               </div>
               {menu !== null && describeChoices(menu, line) !== '' && (
                 <p className="shop-muted">{describeChoices(menu, line)}</p>
@@ -1002,21 +1002,21 @@ function CartView({
             ))}
           <div>
             <dt>Subtotal</dt>
-            <dd>{money(ok.subtotalCents)}</dd>
+            <dd>{formatCents(cents(ok.subtotalCents))}</dd>
           </div>
           {ok.adjustments.map((a) => (
             <div key={a.id}>
               <dt>{a.label}</dt>
-              <dd>{money(-Math.abs(a.cents))}</dd>
+              <dd>{formatCents(cents(-Math.abs(a.cents)))}</dd>
             </div>
           ))}
           <div>
             <dt>Tax</dt>
-            <dd>{money(ok.taxCents)}</dd>
+            <dd>{formatCents(cents(ok.taxCents))}</dd>
           </div>
           <div className="shop-total">
             <dt>{deliver ? 'Total, paid to the driver' : 'Total, paid at pickup'}</dt>
-            <dd>{money(ok.totalCents)}</dd>
+            <dd>{formatCents(cents(ok.totalCents))}</dd>
           </div>
         </dl>
       )}
@@ -1151,7 +1151,7 @@ function CartView({
                   <option value="">Choose your area</option>
                   {zones.map((z) => (
                     <option key={z.id} value={z.id}>
-                      {z.name} · delivery {money(z.feeCents)}
+                      {z.name} · delivery {formatCents(cents(z.feeCents))}
                     </option>
                   ))}
                 </select>
@@ -1336,7 +1336,7 @@ function CartView({
                 ? 'Not taking orders now'
                 : ok === null
                   ? 'Place order'
-                  : `Place order · ${money(ok.totalCents)} ${deliver ? 'to the driver' : 'at pickup'}`}
+                  : `Place order · ${formatCents(cents(ok.totalCents))} ${deliver ? 'to the driver' : 'at pickup'}`}
         </button>
         <p className="shop-muted">
           The shop confirms each order. You will see it here within a few minutes
@@ -1415,7 +1415,7 @@ function StatusView({
           </h2>
           <p>
             The shop is making it. Pay {status.fulfillmentType === 'DELIVERY' ? 'the driver ' : ''}
-            <strong>{money(status.totalCents)}</strong>
+            <strong>{formatCents(cents(status.totalCents))}</strong>
             {status.fulfillmentType === 'DELIVERY' ? '.' : ' when you pick it up.'}
             {forWhen}
           </p>
@@ -1446,7 +1446,7 @@ function StatusView({
           </h2>
           <p>
             Waiting for the shop to confirm it. Keep this page open; it updates by itself. Total{' '}
-            {money(status.totalCents)}, paid{' '}
+            {formatCents(cents(status.totalCents))}, paid{' '}
             {status.fulfillmentType === 'DELIVERY' ? 'to the driver' : 'at pickup'}.{forWhen}
           </p>
         </>

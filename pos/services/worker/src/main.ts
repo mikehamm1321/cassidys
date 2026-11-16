@@ -1,6 +1,8 @@
-import { createDb, OutboxQueue, OutboxWorker } from '@cassidys/database';
+import { createDb } from '@cassidys/database';
 import { systemClock, systemIdGen } from '@cassidys/domain';
 import { z } from 'zod';
+import { workerLogger } from './log';
+import { createOutboxRunner } from './runner';
 
 /**
  * Durable background job runner for the hub (BLUEPRINT §7, M1-T10 skeleton).
@@ -10,6 +12,9 @@ import { z } from 'zod';
  * owns everything else that must survive a crash: printing (M4), cloud sync
  * (M8), notifications (M8), and periodic maintenance such as purging expired
  * idempotency keys. Handlers are registered here as those milestones land.
+ *
+ * Logs go through the redacting logger (./log) and the outbox loop backs off while the
+ * database is away (./runner, backlog 7).
  */
 const Env = z.object({
   DATABASE_URL: z.string().min(1),
@@ -17,11 +22,15 @@ const Env = z.object({
   WORKER_BATCH_SIZE: z.coerce.number().int().positive().default(50),
 });
 
+const log = workerLogger();
+
 async function main(): Promise<void> {
   const env = Env.safeParse(process.env);
   if (!env.success) {
-    process.stderr.write(
-      `worker: invalid environment:\n${env.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n')}\n`,
+    // Setting names and zod's reasons only: never a value (the database URL holds a password).
+    log.error(
+      { settings: env.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) },
+      'worker: invalid environment',
     );
     process.exitCode = 78;
     return;
@@ -30,41 +39,26 @@ async function main(): Promise<void> {
     connectionString: env.data.DATABASE_URL,
     applicationName: 'cassidys-worker',
   });
-  const worker = new OutboxWorker({
-    queue: new OutboxQueue(db),
+  const pump = createOutboxRunner({
+    db,
     clock: systemClock,
+    log,
     workerId: `worker-${systemIdGen.next()}`,
     pollMs: env.data.WORKER_POLL_MS,
     batchSize: env.data.WORKER_BATCH_SIZE,
   });
 
-  // Realtime topics belong to the API's in-process pump; leave them alone here.
-  // Everything else is logged until its real handler exists (print: M4, cloud: M8).
-  worker.register('*', (event) => {
-    const realtimePrefixes = new Set(['orders', 'kitchen', 'dispatch', 'printers', 'system']);
-    const prefix = event.topic.split('.')[0] ?? '';
-    if (realtimePrefixes.has(prefix)) {
-      throw new Error(`topic ${event.topic} is handled by the API's realtime pump, not the worker`);
-    }
-    process.stdout.write(
-      `worker: no handler yet for ${event.topic}/${event.eventType} (${event.id})\n`,
-    );
-    throw new Error(`No handler registered for topic ${event.topic}`);
-  });
-
   const stop = (): void => {
-    void worker.stop().then(() => db.destroy());
+    void pump.stop().then(() => db.destroy());
   };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
 
-  process.stdout.write('worker: polling outbox\n');
-  await worker.start();
+  log.info({}, 'worker: polling outbox');
+  await pump.start();
 }
 
 main().catch((err: unknown) => {
-  process.stderr.write(
-    `worker fatal: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`,
-  );
+  log.error({ err }, 'worker fatal');
   process.exitCode = 1;
 });

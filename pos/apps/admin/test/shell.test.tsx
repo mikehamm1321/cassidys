@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { PUBLISH_NOT_YOURS } from '../src/components/ChangesTab';
 import { envelope, FakeHub, PRINCIPAL, type FakeResponse } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { getNavItem, navItem, queryNavItem, renderApp } from './render';
@@ -257,7 +258,8 @@ describe('the side menu follows the permissions (wave 25, job 2)', () => {
     ).toBe(true);
   });
 
-  it('an editor without MENU_PUBLISH saves but is not offered Changes and Publish', async () => {
+  // Wave 26: Changes is offered to an editor, to look over; only Publish needs MENU_PUBLISH.
+  it('an editor without MENU_PUBLISH saves and sees Changes, but is not offered Publish', async () => {
     hub.on('GET', '/v1/auth/session', {
       status: 200,
       body: { ...PRINCIPAL, permissions: ['MENU_VIEW', 'MENU_EDIT'] },
@@ -267,7 +269,11 @@ describe('the side menu follows the permissions (wave 25, job 2)', () => {
     await editPepperoni('2.25');
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeTruthy();
     expect(screen.queryByText('You can look, but only a manager can change the menu.')).toBeNull();
-    expect(queryNavItem('Changes')).toBeNull();
+    fireEvent.click(getNavItem('Changes'));
+    expect(await screen.findByText(/^Changes versus/)).toBeTruthy();
+    expect(screen.getByText(PUBLISH_NOT_YOURS)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Publish version/ })).toBeNull();
+    expect(screen.queryByLabelText('I checked these prices')).toBeNull();
   });
 });
 

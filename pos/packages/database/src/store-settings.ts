@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { sql, type RawBuilder } from 'kysely';
 import {
   AutoDispatchSettingsSchema,
@@ -33,17 +34,41 @@ export interface StoreSettingsActor {
   requestId: string | null;
 }
 
+/**
+ * A section's revision: a fingerprint of what is stored under its key, as stored (nothing
+ * stored and null are the same "never saved"). Worked out from the stored value rather than
+ * kept as a counter beside it, so it needs no new key, no migration and no writer's help:
+ * any change to the key, by any route or by hand, changes it. Two saves that happen to put
+ * back exactly what was loaded leave it as it was, and then nothing unseen would be lost.
+ */
+export function settingRevision(settings: Record<string, unknown>, key: string): string {
+  return createHash('sha256')
+    .update(canonical(settings[key] ?? null))
+    .digest('hex')
+    .slice(0, 20);
+}
+
+/** The keys inside `locations.settings` of each admin section, for its revision. */
+export const STORE_SETTING_KEYS = {
+  routeSuggestions: ROUTE_SUGGESTIONS_KEY,
+  autoDispatch: AUTO_DISPATCH_KEY,
+  staffing: STAFFING_SETTINGS_KEY,
+  orderTexts: CUSTOMER_MESSAGES_SETTINGS_KEY,
+} as const;
+export type StoreSettingSection = keyof typeof STORE_SETTING_KEYS;
+
 /** The route suggestion section, read the way the dispatch board reads it. */
 function routeSuggestionsFrom(settings: Record<string, unknown>): RouteSuggestionsSetting {
   const stored = settings[ROUTE_SUGGESTIONS_KEY];
+  const revision = settingRevision(settings, ROUTE_SUGGESTIONS_KEY);
   if (stored === undefined)
-    return { source: 'DEFAULT', value: RouteSuggestionSettingsSchema.parse({}) };
+    return { source: 'DEFAULT', revision, value: RouteSuggestionSettingsSchema.parse({}) };
   const parsed = RouteSuggestionSettingsSchema.safeParse(stored);
   // The dispatch board reads the same key the same way, so an unreadable value shows there
   // as "not configured"; the screen offers the defaults and a save repairs it.
   return parsed.success
-    ? { source: 'SAVED', value: parsed.data }
-    : { source: 'UNREADABLE', value: RouteSuggestionSettingsSchema.parse({}) };
+    ? { source: 'SAVED', revision, value: parsed.data }
+    : { source: 'UNREADABLE', revision, value: RouteSuggestionSettingsSchema.parse({}) };
 }
 
 /**
@@ -52,12 +77,13 @@ function routeSuggestionsFrom(settings: Record<string, unknown>): RouteSuggestio
  */
 function autoDispatchFrom(settings: Record<string, unknown>): AutoDispatchSetting {
   const stored = settings[AUTO_DISPATCH_KEY];
+  const revision = settingRevision(settings, AUTO_DISPATCH_KEY);
   if (stored === undefined || stored === null)
-    return { source: 'DEFAULT', value: AutoDispatchSettingsSchema.parse({}) };
+    return { source: 'DEFAULT', revision, value: AutoDispatchSettingsSchema.parse({}) };
   const parsed = AutoDispatchSettingsSchema.safeParse(stored);
   return parsed.success
-    ? { source: 'SAVED', value: parsed.data }
-    : { source: 'UNREADABLE', value: AutoDispatchSettingsSchema.parse({}) };
+    ? { source: 'SAVED', revision, value: parsed.data }
+    : { source: 'UNREADABLE', revision, value: AutoDispatchSettingsSchema.parse({}) };
 }
 
 /**
@@ -67,12 +93,13 @@ function autoDispatchFrom(settings: Record<string, unknown>): AutoDispatchSettin
  */
 function staffingFrom(settings: Record<string, unknown>): StaffingSetting {
   const stored = settings[STAFFING_SETTINGS_KEY];
+  const revision = settingRevision(settings, STAFFING_SETTINGS_KEY);
   if (stored === undefined || stored === null)
-    return { source: 'DEFAULT', value: { ...DEFAULT_STAFFING_SETTINGS } };
+    return { source: 'DEFAULT', revision, value: { ...DEFAULT_STAFFING_SETTINGS } };
   const parsed = StaffingSettingsSchema.safeParse(stored);
   return parsed.success
-    ? { source: 'SAVED', value: parsed.data }
-    : { source: 'UNREADABLE', value: { ...DEFAULT_STAFFING_SETTINGS } };
+    ? { source: 'SAVED', revision, value: parsed.data }
+    : { source: 'UNREADABLE', revision, value: { ...DEFAULT_STAFFING_SETTINGS } };
 }
 
 /**
@@ -82,12 +109,13 @@ function staffingFrom(settings: Record<string, unknown>): StaffingSetting {
  */
 function orderTextsFrom(settings: Record<string, unknown>): StoredStoreSettings['orderTexts'] {
   const stored = settings[CUSTOMER_MESSAGES_SETTINGS_KEY];
+  const revision = settingRevision(settings, CUSTOMER_MESSAGES_SETTINGS_KEY);
   if (stored === undefined || stored === null)
-    return { source: 'DEFAULT', value: { ...DEFAULT_CUSTOMER_MESSAGE_SETTINGS } };
+    return { source: 'DEFAULT', revision, value: { ...DEFAULT_CUSTOMER_MESSAGE_SETTINGS } };
   const parsed = CustomerMessageSettingsSchema.safeParse(stored);
   return parsed.success
-    ? { source: 'SAVED', value: parsed.data }
-    : { source: 'UNREADABLE', value: { ...DEFAULT_CUSTOMER_MESSAGE_SETTINGS } };
+    ? { source: 'SAVED', revision, value: parsed.data }
+    : { source: 'UNREADABLE', revision, value: { ...DEFAULT_CUSTOMER_MESSAGE_SETTINGS } };
 }
 
 /**
@@ -98,7 +126,7 @@ export interface StoredStoreSettings {
   routeSuggestions: RouteSuggestionsSetting;
   autoDispatch: AutoDispatchSetting;
   staffing: StaffingSetting;
-  orderTexts: Pick<OrderTextsSetting, 'source' | 'value'>;
+  orderTexts: Pick<OrderTextsSetting, 'source' | 'revision' | 'value'>;
 }
 
 /**
@@ -126,6 +154,26 @@ export class OrderTextsOwnerOnlyError extends Error {
 }
 
 /**
+ * Refused: the save was made from a section loaded at another revision (someone else saved
+ * it since). Thrown under the row lock, before anything is written.
+ */
+export class SettingsChangedError extends Error {
+  override readonly name = 'SettingsChangedError';
+  constructor(
+    readonly section: StoreSettingSection,
+    readonly actualRevision: string,
+  ) {
+    super('These settings were changed by someone else after they were loaded');
+  }
+}
+
+/** What a save may also carry: the revision of the section the screen loaded. */
+export interface StoreSettingsSaveOptions {
+  /** Left out: an older screen; saved without the check (the route logs it). */
+  expectedRevision?: string | undefined;
+}
+
+/**
  * Shop settings managers change from the admin. Each save rewrites one key inside
  * `locations.settings` with a jsonb merge (`settings || {key: value}`), under a row lock
  * taken in the same transaction as the audit entry: two saves of different keys, at the
@@ -149,6 +197,7 @@ export class StoreSettingsStore {
     next: RouteSuggestionSettings,
     actor: StoreSettingsActor,
     now: Date,
+    options: StoreSettingsSaveOptions = {},
   ): Promise<StoredStoreSettings> {
     const value = RouteSuggestionSettingsSchema.parse(next);
     return this.replaceKey(
@@ -161,6 +210,8 @@ export class StoreSettingsStore {
       {
         settings: sql`settings || ${JSON.stringify({ [ROUTE_SUGGESTIONS_KEY]: value })}::jsonb`,
       },
+      undefined,
+      { section: 'routeSuggestions', expectedRevision: options.expectedRevision },
     );
   }
 
@@ -170,6 +221,7 @@ export class StoreSettingsStore {
     next: AutoDispatchSettings,
     actor: StoreSettingsActor,
     now: Date,
+    options: StoreSettingsSaveOptions = {},
   ): Promise<StoredStoreSettings> {
     const value = AutoDispatchSettingsSchema.parse(next);
     return this.replaceKey(
@@ -182,6 +234,8 @@ export class StoreSettingsStore {
       {
         settings: sql`settings || ${JSON.stringify({ [AUTO_DISPATCH_KEY]: value })}::jsonb`,
       },
+      undefined,
+      { section: 'autoDispatch', expectedRevision: options.expectedRevision },
     );
   }
 
@@ -191,6 +245,7 @@ export class StoreSettingsStore {
     next: StaffingSettings,
     actor: StoreSettingsActor,
     now: Date,
+    options: StoreSettingsSaveOptions = {},
   ): Promise<StoredStoreSettings> {
     const value = StaffingSettingsSchema.parse(next);
     return this.replaceKey(
@@ -203,6 +258,8 @@ export class StoreSettingsStore {
       {
         settings: sql`settings || ${JSON.stringify({ [STAFFING_SETTINGS_KEY]: value })}::jsonb`,
       },
+      undefined,
+      { section: 'staffing', expectedRevision: options.expectedRevision },
     );
   }
 
@@ -217,7 +274,7 @@ export class StoreSettingsStore {
     next: CustomerMessageSettings,
     actor: StoreSettingsActor,
     now: Date,
-    options: { mayEnable: boolean },
+    options: { mayEnable: boolean } & StoreSettingsSaveOptions,
   ): Promise<StoredStoreSettings> {
     const value = CustomerMessageSettingsSchema.parse(next);
     return this.replaceKey(
@@ -237,6 +294,7 @@ export class StoreSettingsStore {
         );
         if (!(current.success && current.data.enabled)) throw new OrderTextsOwnerOnlyError();
       },
+      { section: 'orderTexts', expectedRevision: options.expectedRevision },
     );
   }
 
@@ -256,7 +314,10 @@ export class StoreSettingsStore {
     // the merge for one and must still compile, so its test can catch it).
     set: { settings: RawBuilder<string> | string },
     // Checks that must see the locked row (who may make this change); throws to refuse.
-    check?: (stored: Record<string, unknown>) => void,
+    check: ((stored: Record<string, unknown>) => void) | undefined,
+    // The section's revision the screen loaded; compared with the locked row, so a save
+    // made in between (which waits on the same lock) is always seen.
+    revision: { section: StoreSettingSection; expectedRevision: string | undefined },
   ): Promise<StoredStoreSettings> {
     return this.db.transaction().execute(async (trx) => {
       const row = await trx
@@ -265,6 +326,11 @@ export class StoreSettingsStore {
         .where('id', '=', locationId)
         .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
+      if (revision.expectedRevision !== undefined) {
+        const actual = settingRevision(row.settings, key);
+        if (actual !== revision.expectedRevision)
+          throw new SettingsChangedError(revision.section, actual);
+      }
       check?.(row.settings);
       const before: unknown = row.settings[key] ?? null;
       if (before !== null && canonical(before) === canonical(value))

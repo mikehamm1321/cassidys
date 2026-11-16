@@ -22,6 +22,17 @@ import type { Issue } from '../model/issues';
  * tap the label and tests can find the input by it.
  */
 
+/**
+ * The menu editor opened by someone who may look but not change it (no MENU_EDIT), or a
+ * published version. Rows still open and close and the search still finds; inside a row
+ * every control is disabled, and Add and Remove are not offered.
+ */
+const ReadOnlyContext = createContext(false);
+export const EditorReadOnly = ReadOnlyContext.Provider;
+export function useEditorReadOnly(): boolean {
+  return useContext(ReadOnlyContext);
+}
+
 interface LabelProps {
   label: string;
   hint?: string;
@@ -156,6 +167,11 @@ interface MoneyFieldProps {
   placeholder?: string;
   hint?: string;
   compact?: boolean;
+  /**
+   * Every keystroke's text, valid or not: a form that must know whether anything was typed
+   * (to ask before leaving) cannot tell from `cents`, which keeps its last good value.
+   */
+  onTextChange?: (text: string) => void;
 }
 
 /** "pep, roni" → ["pep", "roni"]: comma-separated, trimmed, empties dropped. */
@@ -261,6 +277,37 @@ export class MoneyFieldGroup {
       this.listeners.delete(listener);
     };
   }
+
+  private readonly validityListeners = new Set<() => void>();
+
+  /** Called whenever a field's text turns valid or not valid (after it has rendered). */
+  onValidity(listener: () => void): () => void {
+    this.validityListeners.add(listener);
+    return () => {
+      this.validityListeners.delete(listener);
+    };
+  }
+
+  /** @internal MoneyField says its validity may have changed. */
+  validityChanged(): void {
+    for (const l of this.validityListeners) l();
+  }
+}
+
+/**
+ * Whether some field in `group` holds text that is not a valid amount, kept up to date: a
+ * form whose model keeps the last good amount uses it to know something unsaved was typed.
+ */
+export function useInvalidAmounts(group: MoneyFieldGroup): boolean {
+  const [invalid, setInvalid] = useState(false);
+  useEffect(
+    () =>
+      group.onValidity(() => {
+        setInvalid(group.hasInvalid);
+      }),
+    [group],
+  );
+  return invalid;
 }
 
 interface MoneyFieldEntry {
@@ -321,6 +368,7 @@ export function MoneyField(props: MoneyFieldProps) {
     placeholder,
     hint,
     compact = false,
+    onTextChange,
   } = props;
   const rules: MoneyRules = {
     required: !allowBlank,
@@ -350,8 +398,12 @@ export function MoneyField(props: MoneyFieldProps) {
     });
     return () => {
       group.delete(id);
+      group.validityChanged();
     };
   }, [group, id]);
+  useEffect(() => {
+    group.validityChanged();
+  }, [group, error]);
   useEffect(() => {
     // A change from outside (undo, reload, another field) replaces the text.
     const now = parseMoney(text, rules);
@@ -386,6 +438,7 @@ export function MoneyField(props: MoneyFieldProps) {
           onChange={(e) => {
             const next = e.target.value;
             setText(next);
+            onTextChange?.(next);
             const result = parseMoney(next, rules);
             if (result.ok) onChange(result.cents);
           }}
@@ -594,6 +647,7 @@ export function RowCard(props: RowCardProps) {
   const { domId, title, subtitle, issues, onRemove, removeLabel, children } = props;
   const [open, setOpen] = useState(props.defaultOpen ?? false);
   const hasIssues = issues.length > 0;
+  const readOnly = useEditorReadOnly();
   return (
     <section
       id={domId}
@@ -614,7 +668,7 @@ export function RowCard(props: RowCardProps) {
           {subtitle !== undefined && <span className="row-card-sub">{subtitle}</span>}
           {hasIssues && <span className="badge badge-error">{issues.length} to fix</span>}
         </button>
-        {onRemove !== undefined && (
+        {onRemove !== undefined && !readOnly && (
           <button type="button" className="btn btn-danger btn-small" onClick={onRemove}>
             {removeLabel ?? 'Remove'}
           </button>
@@ -623,7 +677,10 @@ export function RowCard(props: RowCardProps) {
       {(open || hasIssues) && (
         <div className="row-card-body">
           <RowIssues issues={issues} />
-          {children}
+          {/* Read only: everything inside shows its value and cannot be changed. */}
+          <fieldset className="section-panel" disabled={readOnly}>
+            {children}
+          </fieldset>
         </div>
       )}
     </section>
@@ -631,6 +688,7 @@ export function RowCard(props: RowCardProps) {
 }
 
 export function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  if (useEditorReadOnly()) return null;
   return (
     <button type="button" className="btn btn-add" onClick={onClick}>
       + {label}

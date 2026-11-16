@@ -19,7 +19,10 @@ import {
   publishPlanWeek,
   setUnavailable,
 } from '../api/shift-plan';
+import { formatBusinessWeekday } from '../model/shop-time';
 import { describeError } from '../state/useMenuEditor';
+import { useUnsavedChanges, useUnsavedWork } from '../state/unsaved';
+import { ConfirmDialog } from './ConfirmDialog';
 import { StaffingSuggestions } from './StaffingSuggestions';
 
 type Person = ShiftPlanWeek['employees'][number];
@@ -27,6 +30,28 @@ type Editing =
   | { kind: 'new'; employeeId: string; date: string }
   | { kind: 'shift'; shift: PlannedShift }
   | { kind: 'unavailable'; person: Person };
+
+/** The open editor's unsaved work (one editor at a time), for the question when it is replaced. */
+const EDITOR = { group: 'schedule-editor' } as const;
+
+/** One editor per shift, per empty day and per person's times. */
+function editorKey(e: Editing): string {
+  switch (e.kind) {
+    case 'shift':
+      return e.shift.id;
+    case 'new':
+      return `${e.employeeId}-${e.date}`;
+    case 'unavailable':
+      return `unavailable-${e.person.id}`;
+  }
+}
+
+/** "16:00" → "4:00 PM" (minutes always shown, for a sentence that is read back). */
+function clockText(time: string): string {
+  const [h = 0, m = 0] = time.split(':').map(Number);
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  return `${String(hour)}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const newKey = () => crypto.randomUUID();
@@ -58,10 +83,21 @@ export function ShiftPlanTab({ now = () => new Date() }: { now?: () => Date }) {
     retry: false,
   });
   const [editing, setEditing] = useState<Editing | undefined>(undefined);
+  const unsaved = useUnsavedChanges();
   const days = Array.from({ length: 7 }, (_, i) => addDays(from, i));
+  // Another week or another shift replaces the editor that is open: what is typed in it
+  // asks first.
   const go = (start: string) => {
-    setEditing(undefined);
-    setFrom(start);
+    unsaved.leave(EDITOR, () => {
+      setEditing(undefined);
+      setFrom(start);
+    });
+  };
+  const edit = (next: Editing) => {
+    if (editing !== undefined && editorKey(editing) === editorKey(next)) return;
+    unsaved.leave(EDITOR, () => {
+      setEditing(next);
+    });
   };
 
   return (
@@ -130,13 +166,7 @@ export function ShiftPlanTab({ now = () => new Date() }: { now?: () => Date }) {
               </thead>
               <tbody>
                 {week.data.employees.map((p) => (
-                  <PersonRow
-                    key={p.id}
-                    person={p}
-                    days={days}
-                    week={week.data}
-                    onEdit={setEditing}
-                  />
+                  <PersonRow key={p.id} person={p} days={days} week={week.data} onEdit={edit} />
                 ))}
               </tbody>
             </table>
@@ -155,11 +185,7 @@ export function ShiftPlanTab({ now = () => new Date() }: { now?: () => Date }) {
           )}
           {editing !== undefined && editing.kind !== 'unavailable' && (
             <ShiftEditor
-              key={
-                editing.kind === 'shift'
-                  ? editing.shift.id
-                  : `${editing.employeeId}-${editing.date}`
-              }
+              key={editorKey(editing)}
               editing={editing}
               week={week.data}
               onClose={() => {
@@ -380,7 +406,7 @@ function ShiftEditor({
 }) {
   const client = useQueryClient();
   const shift = editing.kind === 'shift' ? editing.shift : undefined;
-  const [draft, setDraft] = useState(() => ({
+  const [opened] = useState(() => ({
     employeeId: shift?.employeeId ?? (editing.kind === 'new' ? editing.employeeId : ''),
     date: shift?.date ?? (editing.kind === 'new' ? editing.date : week.weekStart),
     start: shift?.start ?? '',
@@ -388,6 +414,8 @@ function ShiftEditor({
     role: shift?.role ?? '',
     note: shift?.note ?? '',
   }));
+  const [draft, setDraft] = useState(opened);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   // The same Save sent again (a double press, a retry) reuses its key, so it adds one shift.
   const sent = useRef<{ key: string; body: string } | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -395,6 +423,18 @@ function ShiftEditor({
   const days = Array.from({ length: 7 }, (_, i) => addDays(week.weekStart, i));
   const name = week.employees.find((e) => e.id === draft.employeeId)?.displayName ?? 'someone';
   const title = shift === undefined ? `Add a shift for ${name}` : `Change ${name}'s shift`;
+  const openedName =
+    week.employees.find((e) => e.id === opened.employeeId)?.displayName ?? 'someone';
+  // Changed from what was opened (typed and put back is not a change); saved or deleted
+  // closes the editor, Cancel throws it away.
+  useUnsavedWork(
+    JSON.stringify(draft) === JSON.stringify(opened)
+      ? undefined
+      : shift === undefined
+        ? `the new shift for ${openedName}`
+        : `the shift for ${openedName} on ${formatBusinessWeekday(opened.date)}`,
+    EDITOR,
+  );
   const set = (patch: Partial<typeof draft>) => {
     setDraft({ ...draft, ...patch });
   };
@@ -553,7 +593,7 @@ function ShiftEditor({
             className="btn btn-danger"
             disabled={busy}
             onClick={() => {
-              run(deletePlannedShift(shift.id, shift.revision));
+              setConfirmDelete(true);
             }}
           >
             Delete shift
@@ -563,9 +603,28 @@ function ShiftEditor({
           Cancel
         </button>
       </div>
+      {shift !== undefined && confirmDelete && (
+        // Deleted on the hub at once (no draft to undo it in), so it asks first; Cancel has
+        // the focus, so Enter keeps the shift.
+        <ConfirmDialog
+          title="Delete this shift?"
+          description={`${shiftOwner(week, shift)}, ${formatBusinessWeekday(shift.date)} ${clockText(shift.start)} to ${clockText(shift.end)}`}
+          confirmLabel="Delete shift"
+          onCancel={() => {
+            setConfirmDelete(false);
+          }}
+          onConfirm={() => {
+            setConfirmDelete(false);
+            run(deletePlannedShift(shift.id, shift.revision));
+          }}
+        />
+      )}
     </form>
   );
 }
+
+const shiftOwner = (week: ShiftPlanWeek, shift: PlannedShift): string =>
+  week.employees.find((e) => e.id === shift.employeeId)?.displayName ?? 'Someone';
 
 interface UnavailableDraft {
   repeat: 'WEEKLY' | 'DATE';
@@ -601,12 +660,17 @@ function UnavailableEditor({
   onClose: () => void;
 }) {
   const client = useQueryClient();
-  const [rows, setRows] = useState<UnavailableDraft[]>(() =>
-    current.map((u) => toDraft(u, weekFrom)),
-  );
+  const [opened] = useState<UnavailableDraft[]>(() => current.map((u) => toDraft(u, weekFrom)));
+  const [rows, setRows] = useState<UnavailableDraft[]>(opened);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const title = `When ${person.displayName} cannot work`;
+  useUnsavedWork(
+    JSON.stringify(rows) === JSON.stringify(opened)
+      ? undefined
+      : `the times ${person.displayName} cannot work`,
+    EDITOR,
+  );
   const setRow = (i: number, patch: Partial<UnavailableDraft>) => {
     setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   };

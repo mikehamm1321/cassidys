@@ -41,6 +41,21 @@ describe('IndexedDB outbox persistence', () => {
     second.close();
   });
 
+  it('keeps a hub fault count across close and reopen, so a reload does not reset it (backlog 6)', async () => {
+    const name = freshName();
+    const first = await openOutbox(name);
+    const a = await first.enqueue(newEntry({ orderId: 'ord_f' }));
+    await first.recordAttempt(a.id, undefined, { count: 2, retryAt: '2026-11-07T18:01:00.000Z' });
+    first.close();
+
+    const second = await openOutbox(name);
+    expect(await second.get(a.id)).toMatchObject({
+      attempts: 1,
+      serverFault: { count: 2, retryAt: '2026-11-07T18:01:00.000Z' },
+    });
+    second.close();
+  });
+
   it('continues the seq counter after reopen and never reuses a seq, even once the queue is empty', async () => {
     const name = freshName();
     const first = await openOutbox(name);

@@ -38,6 +38,7 @@ import { createOrderClient, deliver, isHubAway, localFromSnapshot } from '../syn
 import { reconcileOrder } from '../sync/localOrder';
 import { openMenuFeed, type OrdersFeedOptions } from '../api/realtime';
 import { QueueBanner, type LostOrder } from './QueueBanner';
+import { HubDownStart } from './HubDownStart';
 import { canUpdateNow, updateAction, useNewBuild, type UpdateSituation } from './useNewBuild';
 import { screenTitle, type ReturnScreen, type Screen } from './screens';
 import { useHubStatus } from './useHubStatus';
@@ -373,8 +374,12 @@ export function Shell({
           setSession(restored);
           void enter(restored);
         },
-        () => {
-          if (!cancelled) toLogin('Your session ended. Sign in again.');
+        (error: unknown) => {
+          if (cancelled) return;
+          // Backlog 3: no answer is not "ended". The PIN screen, under the hub-down notice;
+          // nobody gets a session until the hub checks it.
+          const noAnswer = error instanceof ApiError && (error.status === 0 || error.retryable);
+          toLogin(noAnswer ? undefined : 'Your session ended. Sign in again.');
         },
       );
     }
@@ -807,13 +812,25 @@ export function Shell({
       />
     ) : undefined;
 
+  // Backlog 3: opened with the hub down (a reboot or a reload during an outage): what this
+  // terminal holds, above the sign-in.
+  const hubDownStart =
+    hub === 'down' ? (
+      <HubDownStart
+        waitingOrders={store === undefined ? undefined : Object.keys(queue.orders).length}
+      />
+    ) : undefined;
+
   let body;
   switch (screen.kind) {
     case 'checking':
       body = (
-        <p className="pos-centered" role="status">
-          Checking your session…
-        </p>
+        <>
+          {hubDownStart}
+          <p className="pos-centered" role="status">
+            Checking your session…
+          </p>
+        </>
       );
       break;
     case 'pairing':
@@ -828,13 +845,16 @@ export function Shell({
       break;
     case 'login':
       body = (
-        <LoginScreen
-          notice={screen.notice}
-          onSignedIn={(signedIn) => {
-            setSession(signedIn);
-            void enter(signedIn);
-          }}
-        />
+        <>
+          {hubDownStart}
+          <LoginScreen
+            notice={screen.notice}
+            onSignedIn={(signedIn) => {
+              setSession(signedIn);
+              void enter(signedIn);
+            }}
+          />
+        </>
       );
       break;
     case 'home':

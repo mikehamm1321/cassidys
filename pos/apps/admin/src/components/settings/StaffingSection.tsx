@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { StaffingSetting, StaffingSettingsInput } from '@cassidys/contracts';
 import { saveStaffing } from '../../api/store-settings';
+import { useUnsavedWork } from '../../state/unsaved';
 import { Field } from '../fields';
+import { SettingsChanged, sameDraft } from './SettingsChanged';
 import { useSectionSave } from './useSectionSave';
 
-type Key = keyof StaffingSettingsInput;
+type Key = Exclude<keyof StaffingSettingsInput, 'expectedRevision'>;
 type Draft = Record<Key, string>;
 type Problems = Partial<Record<Key, string>>;
 
@@ -44,16 +46,22 @@ export function checkStaffingDraft(
 
 /** The numbers the Schedule tab's staffing suggestions are worked out with (M9-T11; TIME_MANAGE). */
 export function StaffingSection({ settings }: { settings: StaffingSetting }) {
+  // What the form was filled from: its revision goes with the save, and what is typed is
+  // compared with it (typed and put back is not a change).
+  const [loaded, setLoaded] = useState(settings);
   const [draft, setDraft] = useState(() => draftFrom(settings));
   const [problems, setProblems] = useState<Problems>({});
   const client = useQueryClient();
   const saving = useSectionSave('staffing', saveStaffing, (next) => {
+    setLoaded(next);
     setDraft(draftFrom(next));
+    setProblems({});
     // The Schedule tab's panel (StaffingSuggestions) asks again with the new numbers.
     void client.invalidateQueries({
       predicate: (q) => q.queryKey[0] === 'shift-plan' && q.queryKey[2] === 'staffing',
     });
   });
+  useUnsavedWork(sameDraft(draft, draftFrom(loaded)) ? undefined : 'the staffing settings');
 
   const save = () => {
     if (saving.isBusy()) return;
@@ -64,7 +72,7 @@ export function StaffingSection({ settings }: { settings: StaffingSetting }) {
       return;
     }
     setProblems({});
-    saving.save(checked.value);
+    saving.save(checked.value, loaded.revision);
   };
 
   return (
@@ -114,12 +122,13 @@ export function StaffingSection({ settings }: { settings: StaffingSetting }) {
           Not saved. {saving.error}
         </div>
       )}
+      {saving.changed && <SettingsChanged busy={saving.busy} onReload={saving.reload} />}
       {saving.saved && (
         <div className="banner banner-ok" role="status">
           Saved. The Schedule tab&apos;s staffing panel uses it from now on.
         </div>
       )}
-      <button type="submit" className="btn btn-primary" disabled={saving.busy}>
+      <button type="submit" className="btn btn-primary" disabled={saving.busy || saving.changed}>
         {saving.busy ? 'Saving…' : 'Save'}
       </button>
     </form>

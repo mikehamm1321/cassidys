@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { takePairingCode } from '@cassidys/contracts';
-import { Button, PinPad } from '@cassidys/ui';
+import { Button, PinPad, VersionTag } from '@cassidys/ui';
 import { DEVICE, STAFF, SIGNED_OUT, request, type Session } from './api';
 import { MyRun } from './MyRun';
 import { clearQueue, pendingPrefix } from './pending';
@@ -241,6 +241,7 @@ export function App() {
               void submit(digits);
             }}
           />
+          <VersionTag />
         </main>
       )}
     </div>

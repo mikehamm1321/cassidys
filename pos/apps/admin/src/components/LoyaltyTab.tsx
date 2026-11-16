@@ -14,8 +14,12 @@ import {
   setLoyaltyMembership,
 } from '../api/loyalty';
 import { describeError } from '../state/useMenuEditor';
+import { useUnsavedChanges, useUnsavedWork } from '../state/unsaved';
 import { formatShopDateTime } from '../model/shop-time';
 import { useShopTime } from '../api/reports';
+
+/** The open customer's points correction, for the question when it is closed. */
+const CUSTOMER = { group: 'loyalty-customer' } as const;
 
 /**
  * M8-T10a loyalty points: the switch and rate, then a customer's balance and history, their
@@ -30,8 +34,14 @@ export function LoyaltyTab() {
   );
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const unsaved = useUnsavedChanges();
 
+  // A new search or Back closes the customer, and with it a points correction being typed:
+  // that asks first (the settings form above stays open, so it is not asked about).
   const find = () => {
+    unsaved.leave(CUSTOMER, search);
+  };
+  const search = () => {
     setBusy(true);
     setError(undefined);
     setChosen(undefined);
@@ -123,7 +133,9 @@ export function LoyaltyTab() {
             setChosen({ name: chosen.name, account });
           }}
           onBack={() => {
-            setChosen(undefined);
+            unsaved.leave(CUSTOMER, () => {
+              setChosen(undefined);
+            });
           }}
         />
       )}
@@ -155,6 +167,8 @@ function LoyaltySettingsForm() {
   const valid = Number.isInteger(points) && points >= 1 && points <= 100;
   const changed =
     saved !== undefined && (saved.enabled !== enabled || saved.pointsPerDollar !== points);
+  // Compared with what the hub has, so switching back is not a change; a save updates it.
+  useUnsavedWork(changed ? 'the loyalty settings' : undefined);
   const save = () => {
     setBusy(true);
     setError(undefined);
@@ -268,6 +282,11 @@ function CustomerPoints({
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  // Cleared once the correction is saved.
+  useUnsavedWork(
+    points.trim() !== '' || reason.trim() !== '' ? `the points correction for ${name}` : undefined,
+    CUSTOMER,
+  );
 
   const run = (work: () => Promise<LoyaltyAccount>, after?: () => void) => {
     setBusy(true);

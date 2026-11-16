@@ -16,6 +16,9 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
  */
 export const SERVED_APPS = ['pos', 'kds', 'admin', 'driver'] as const;
 
+/** An app's service worker script, at the app root (the POS has one: backlog 3). */
+export const SERVICE_WORKER_FILE = 'sw.js';
+
 const TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -46,6 +49,11 @@ const TYPES: Readonly<Record<string, string>> = {
  * token) may also fetch Mapbox's style and map pictures and start the map's drawing worker,
  * which the library builds from a blob, and report map use to Mapbox (events.mapbox.com: its
  * terms count map starts; no customer data is in it). Scripts still come from the hub alone.
+ *
+ * Backlog 3: the POS registers a service worker from the hub (`/pos/sw.js`). CSP checks it
+ * against `worker-src`, which falls back to `child-src`, then `script-src`, then
+ * `default-src`: `script-src 'self'` allows it on every page, and the map pages' own
+ * `worker-src 'self' blob:` allows it there. No new directive is needed.
  */
 export function pagePolicy(map: boolean): string {
   return [
@@ -156,6 +164,10 @@ async function serve(
     return notFound();
   if (!sourceMaps && ext === '.map') return notFound();
   const isPage = file === index || ext === '.html';
+  // Backlog 3: an app's service worker at its root (`/pos/sw.js`) is asked again on every
+  // load, so a new build is seen at once. Its scope is its own folder, the app: no
+  // Service-Worker-Allowed header is needed.
+  const isWorker = parts.length === 1 && parts[0] === SERVICE_WORKER_FILE;
   if (isPage) reply.header('content-security-policy', policy);
   // Streamed, so many requests at once never hold whole files in memory.
   const body = createReadStream(file);
@@ -163,7 +175,7 @@ async function serve(
     .header('content-type', TYPES[ext] ?? 'application/octet-stream')
     .header(
       'cache-control',
-      isPage
+      isPage || isWorker
         ? 'no-cache'
         : parts[0] === 'assets'
           ? 'public, max-age=31536000, immutable'

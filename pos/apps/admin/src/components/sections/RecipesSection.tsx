@@ -7,6 +7,7 @@ import {
 } from '@cassidys/contracts';
 import { ApiError } from '../../api/menu-admin';
 import { listRecipes, newRecipeSaveKey, saveRecipe } from '../../api/recipes';
+import { useUnsavedChanges, useUnsavedWork } from '../../state/unsaved';
 import { SelectField, TextField } from '../fields';
 import {
   checkBaseName,
@@ -26,14 +27,21 @@ export interface RecipesSectionProps {
   /** The recipe open on the screen; the editor keeps it so "Edit amounts" can open one. */
   recipeKey: string | undefined;
   onRecipeKeyChange: (recipeKey: string) => void;
-  /**
-   * The editor asks this before leaving the section: false keeps the manager here. Set while
-   * the section is open, cleared when it closes.
-   */
-  registerLeaveGuard?: ((guard: (() => boolean) | undefined) => void) | undefined;
-  /** Viewing a published menu version: amounts are not part of it. */
+  /** Looking, not changing (no MENU_EDIT): the amounts are shown, nothing can be changed. */
   readOnly?: boolean;
+  /** Viewing a published menu version: amounts are not part of it. */
+  version?: boolean;
 }
+
+/**
+ * Unsaved amounts join the shared "Leave without saving?" question under this group, so
+ * leaving the section or choosing another recipe asks about them alone.
+ */
+export const RECIPE_WORK = { group: 'menu-recipe' } as const;
+
+export const RECIPES_NOT_IN_VERSION =
+  'Recipe amounts are not part of a menu version. The Recipes section of the Editor shows the amounts in use now.';
+export const RECIPES_VIEW_ONLY = 'Only a manager can change recipe amounts.';
 
 export const RECIPES_NOT_IN_DRAFT =
   'Amounts are used on kitchen tickets as soon as you save. They are not part of the menu draft.';
@@ -48,16 +56,14 @@ interface Open {
   baseline: WorkRow[];
 }
 
-const leaveText = (name: string) =>
-  `You have unsaved changes to the amounts for ${name}. Leave without saving them?`;
-
 /**
  * Wave 15: the ounces of each ingredient per size, one recipe at a time. Saved straight to
  * the hub's recipe table, not the menu draft; the hub checks every row against the published
  * menu and refuses a stale save (409) so two managers never overwrite each other unseen.
  */
 export function RecipesSection(props: RecipesSectionProps) {
-  const { doc, onRecipeKeyChange, registerLeaveGuard, readOnly = false } = props;
+  const { doc, onRecipeKeyChange, readOnly = false, version = false } = props;
+  const unsaved = useUnsavedChanges();
   const [recipes, setRecipes] = useState<Map<string, RecipeAdminRecipe> | undefined>();
   const [loadError, setLoadError] = useState<string | undefined>();
   const [open, setOpen] = useState<Open | undefined>();
@@ -115,9 +121,10 @@ export function RecipesSection(props: RecipesSectionProps) {
   }, []);
 
   useEffect(() => {
-    if (readOnly) return;
+    // A published version has no amounts of its own; reading them needs only MENU_VIEW.
+    if (version) return;
     void load();
-  }, [load, readOnly]);
+  }, [load, version]);
 
   // Open the chosen recipe once the list is here (and whenever another one is chosen).
   useEffect(() => {
@@ -130,32 +137,15 @@ export function RecipesSection(props: RecipesSectionProps) {
   const warnings = recipeWarnings(doc, recipeKey, work);
   const gone = ready ? hiddenSizes(open.stored, sizes) : [];
 
-  // Leaving with unsaved amounts asks first: another section, or closing the page.
-  useEffect(() => {
-    if (registerLeaveGuard === undefined) return;
-    registerLeaveGuard(dirty ? () => window.confirm(leaveText(recipeName)) : undefined);
-    return () => {
-      registerLeaveGuard(undefined);
-    };
-  }, [dirty, recipeName, registerLeaveGuard]);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-    };
-  }, [dirty]);
+  // Leaving with unsaved amounts asks first, in the one shared question: another section,
+  // another recipe, the side menu, Sign out, closing the page.
+  useUnsavedWork(dirty && !readOnly ? `the amounts for ${recipeName}` : undefined, RECIPE_WORK);
 
-  if (readOnly) {
+  if (version) {
     return (
       <div className="section">
         <h2>Recipes</h2>
-        <p className="banner banner-info">
-          Recipe amounts are not part of a menu version. Open the Editor to see and change them.
-        </p>
+        <p className="banner banner-info">{RECIPES_NOT_IN_VERSION}</p>
       </div>
     );
   }
@@ -188,9 +178,10 @@ export function RecipesSection(props: RecipesSectionProps) {
 
   const choose = (key: string) => {
     if (key === recipeKey) return;
-    if (dirty && !window.confirm(leaveText(recipeName))) return;
-    setDone(undefined);
-    onRecipeKeyChange(key);
+    unsaved.leave(RECIPE_WORK, () => {
+      setDone(undefined);
+      onRecipeKeyChange(key);
+    });
   };
 
   const reload = async () => {
@@ -264,8 +255,11 @@ export function RecipesSection(props: RecipesSectionProps) {
         <p className="loading">Loading the recipes from the hub…</p>
       )}
 
+      {readOnly && <p className="banner banner-info">{RECIPES_VIEW_ONLY}</p>}
+
       {ready && (
-        <>
+        // Read only: the amounts are shown, every box and button in them is disabled.
+        <fieldset className="section-panel" disabled={readOnly}>
           <h3>{recipeName}</h3>
           {recipeKey === BYO_RECIPE_KEY && (
             <p className="help">
@@ -386,127 +380,131 @@ export function RecipesSection(props: RecipesSectionProps) {
             </div>
           )}
 
-          <h3>Add an ingredient</h3>
-          <div className="grid-2">
-            <div>
-              <SelectField
-                label="A topping from the menu"
-                value={pick}
-                options={toppingOptions}
-                blankLabel="Pick a topping"
-                onChange={setPick}
-              />
-              <button
-                type="button"
-                className="btn"
-                disabled={pick === ''}
-                onClick={() => {
-                  add(pick);
-                  setPick('');
-                }}
-              >
-                Add topping
-              </button>
-            </div>
-            <div>
-              <TextField
-                label="Or a base ingredient by name"
-                value={baseText}
-                placeholder="Dough"
-                onChange={(text) => {
-                  setBaseText(text);
-                  setBaseProblem(undefined);
-                }}
-              />
-              {baseProblem !== undefined && (
-                <p className="field-problem" role="alert">
-                  {baseProblem}
+          {!readOnly && (
+            <>
+              <h3>Add an ingredient</h3>
+              <div className="grid-2">
+                <div>
+                  <SelectField
+                    label="A topping from the menu"
+                    value={pick}
+                    options={toppingOptions}
+                    blankLabel="Pick a topping"
+                    onChange={setPick}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={pick === ''}
+                    onClick={() => {
+                      add(pick);
+                      setPick('');
+                    }}
+                  >
+                    Add topping
+                  </button>
+                </div>
+                <div>
+                  <TextField
+                    label="Or a base ingredient by name"
+                    value={baseText}
+                    placeholder="Dough"
+                    onChange={(text) => {
+                      setBaseText(text);
+                      setBaseProblem(undefined);
+                    }}
+                  />
+                  {baseProblem !== undefined && (
+                    <p className="field-problem" role="alert">
+                      {baseProblem}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      const checked = checkBaseName(baseText, doc, work);
+                      if (!checked.ok) {
+                        setBaseProblem(checked.reason);
+                        return;
+                      }
+                      add(checked.name);
+                      setBaseText('');
+                    }}
+                  >
+                    Add base ingredient
+                  </button>
+                </div>
+              </div>
+
+              {problems.length > 0 && (
+                <div className="banner banner-error" role="alert">
+                  <p>Fix these before saving:</p>
+                  <ul>
+                    {problems.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {hubProblems.length > 0 && (
+                <div className="banner banner-error" role="alert">
+                  <p>The hub did not save this recipe:</p>
+                  <ul>
+                    {hubProblems.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {conflict && (
+                <div className="banner banner-error" role="alert">
+                  {RECIPE_CONFLICT_TEXT}
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      void reload();
+                    }}
+                  >
+                    Reload
+                  </button>
+                </div>
+              )}
+              {saveError !== undefined && (
+                <p className="banner banner-error" role="alert">
+                  Not saved: {saveError}
                 </p>
               )}
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  const checked = checkBaseName(baseText, doc, work);
-                  if (!checked.ok) {
-                    setBaseProblem(checked.reason);
-                    return;
-                  }
-                  add(checked.name);
-                  setBaseText('');
-                }}
-              >
-                Add base ingredient
-              </button>
-            </div>
-          </div>
+              {done !== undefined && (
+                <p className="banner banner-ok" role="status">
+                  {done}
+                </p>
+              )}
 
-          {problems.length > 0 && (
-            <div className="banner banner-error" role="alert">
-              <p>Fix these before saving:</p>
-              <ul>
-                {problems.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
-            </div>
+              <div className="recipes-actions">
+                {dirty && (
+                  <span className="unsaved" role="status">
+                    ● Unsaved changes to {recipeName}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!dirty || problems.length > 0 || busy}
+                  onClick={() => {
+                    void save();
+                  }}
+                >
+                  {busy ? 'Saving…' : 'Save amounts'}
+                </button>
+                <button type="button" className="btn" disabled={!dirty || busy} onClick={discard}>
+                  Discard changes
+                </button>
+              </div>
+            </>
           )}
-          {hubProblems.length > 0 && (
-            <div className="banner banner-error" role="alert">
-              <p>The hub did not save this recipe:</p>
-              <ul>
-                {hubProblems.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {conflict && (
-            <div className="banner banner-error" role="alert">
-              {RECIPE_CONFLICT_TEXT}
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  void reload();
-                }}
-              >
-                Reload
-              </button>
-            </div>
-          )}
-          {saveError !== undefined && (
-            <p className="banner banner-error" role="alert">
-              Not saved: {saveError}
-            </p>
-          )}
-          {done !== undefined && (
-            <p className="banner banner-ok" role="status">
-              {done}
-            </p>
-          )}
-
-          <div className="recipes-actions">
-            {dirty && (
-              <span className="unsaved" role="status">
-                ● Unsaved changes to {recipeName}
-              </span>
-            )}
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!dirty || problems.length > 0 || busy}
-              onClick={() => {
-                void save();
-              }}
-            >
-              {busy ? 'Saving…' : 'Save amounts'}
-            </button>
-            <button type="button" className="btn" disabled={!dirty || busy} onClick={discard}>
-              Discard changes
-            </button>
-          </div>
-        </>
+        </fieldset>
       )}
     </div>
   );

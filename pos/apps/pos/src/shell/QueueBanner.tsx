@@ -100,6 +100,13 @@ export function QueueBanner({ hub, count, stuck, onRemoveOrder, describeOrder }:
               payment holds its price. Finish or cancel an open card payment on that order, or ask a
               manager. Then remove this order&apos;s waiting changes and make them again.{' '}
             </>
+          ) : (entry.lastError?.status ?? 0) >= 500 ? (
+            // Backlog 6: the hub failed on it three times; the orders after it went on.
+            <>
+              An order started at {startedAt(entry.createdAt)} could not be sent: the hub failed on
+              it three times. It is kept on this terminal, and the orders after it are being sent.
+              Tell a manager.{' '}
+            </>
           ) : (
             <>
               An order started at {startedAt(entry.createdAt)} could not be sent:{' '}

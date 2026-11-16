@@ -8,6 +8,8 @@ import { TenderCorrections } from './TenderCorrections';
 import { CloseDayPanel } from './CloseDayPanel';
 import { ApiError } from '../api/menu-admin';
 import { TipsPanel } from './TipsPanel';
+import { PrintHeading } from './reports/PrintHeading';
+import { useShopTime } from '../api/reports';
 
 export function DailyCloseTab({
   canCorrect = false,
@@ -28,6 +30,7 @@ export function DailyCloseTab({
     };
   }, []);
   const client = useQueryClient();
+  const shop = useShopTime();
   const report = useQuery({
     queryKey: ['daily-close', date ?? 'today'],
     queryFn: async () => {
@@ -61,6 +64,10 @@ export function DailyCloseTab({
     return <p role="alert">{denied ?? accessError}. Sign in again to check report access.</p>;
   return (
     <section className="reports daily-close" aria-labelledby="daily-close-title">
+      {/* On paper only: the shop, "Daily close: <business day>", when it was printed. */}
+      {report.data !== undefined && (
+        <PrintHeading report="Daily close" period={report.data.report.businessDate} shop={shop} />
+      )}
       <div className="reports-head">
         <h2 id="daily-close-title">
           {report.data?.close ? 'Daily close report' : 'Daily close preview'}

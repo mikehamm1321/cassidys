@@ -15,6 +15,7 @@ import {
 import { addDays, businessDate } from '../api/reports';
 import { dollars } from '../model/money';
 import { describeError } from '../state/useMenuEditor';
+import { useUnsavedWork } from '../state/unsaved';
 
 const OUTCOME: Record<AiReviewOutcome, string> = {
   ACCEPTED_UNCHANGED: 'Sent as taken',
@@ -328,6 +329,15 @@ function TranscriptSettings({ canChange }: { canChange: boolean }) {
   const [days, setDays] = useState('30');
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  // Changed from what the hub has (switched back is not a change); Save and Cancel close it.
+  const loaded = settings.data;
+  useUnsavedWork(
+    editing &&
+      loaded !== undefined &&
+      (enabled !== loaded.enabled || days.trim() !== String(loaded.retentionDays))
+      ? 'the call transcript setting'
+      : undefined,
+  );
 
   if (settings.data === undefined)
     return settings.error === null ? null : (

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TenderCorrections } from '../src/components/TenderCorrections';
+import { UnsavedChangesProvider, useUnsavedChanges } from '../src/state/unsaved';
 import { FakeHub, envelope } from './fake-hub';
 
 const paymentId = '00000000-0000-4000-8000-000000000001',
@@ -285,4 +286,60 @@ it('requires reloading after a known refusal instead of retrying a stale correct
   fireEvent.click(screen.getByRole('button', { name: 'Back to payments' }));
   await screen.findByRole('table', { name: 'Completed counter payments' });
   expect(server.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+});
+// Backlog 9: a reason being written joins the shared "Leave without saving?".
+it('asks before leaving or going back with a reason written; after the correction nothing is asked', async () => {
+  const { server } = setup();
+  server.on('POST', correctionUrl, success);
+  server.install();
+  function Probe() {
+    const { leave } = useUnsavedChanges();
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          leave('view', () => undefined);
+        }}
+      >
+        Go elsewhere
+      </button>
+    );
+  }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  render(
+    <QueryClientProvider client={client}>
+      <UnsavedChangesProvider>
+        <TenderCorrections businessDate="2026-11-10" onChanged={() => undefined} />
+        <Probe />
+      </UnsavedChangesProvider>
+    </QueryClientProvider>,
+  );
+  await choose();
+  const reason = () => screen.getByLabelText<HTMLTextAreaElement>('Reason for correction');
+  fireEvent.change(reason(), { target: { value: 'Card slip' } });
+  const what = 'Your changes to the payment correction for order #17 will be lost.';
+  fireEvent.click(screen.getByRole('button', { name: 'Go elsewhere' }));
+  let ask = await screen.findByRole('alertdialog', { name: 'Leave without saving?' });
+  expect(ask.textContent).toContain(what);
+  fireEvent.click(within(ask).getByRole('button', { name: 'Stay' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+  expect(reason().value).toBe('Card slip');
+  // Back to payments asks too.
+  fireEvent.click(screen.getByRole('button', { name: 'Back to payments' }));
+  ask = await screen.findByRole('alertdialog', { name: 'Leave without saving?' });
+  expect(ask.textContent).toContain(what);
+  fireEvent.click(within(ask).getByRole('button', { name: 'Stay' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Record as Credit' });
+  await waitFor(() => {
+    expect(submit.disabled).toBe(false);
+  });
+  fireEvent.click(submit);
+  await screen.findByText('Payment record corrected. The order is still paid and completed.');
+  fireEvent.click(screen.getByRole('button', { name: 'Go elsewhere' }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
 });

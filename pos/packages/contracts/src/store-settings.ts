@@ -12,6 +12,26 @@ import { StaffingSettingsSchema } from './staffing-suggestion';
  * texts (CUSTOMER_PRIVACY; switching them on is the owner's alone).
  */
 
+/**
+ * A section's revision: a short fingerprint of what is stored for that section (nothing
+ * stored has one too). Every GET and every save answer carries it; a save sends back the one
+ * it was loaded with, and the hub refuses it with 409 SETTINGS_CHANGED when what is stored
+ * no longer matches, so two managers never overwrite each other unseen. Opaque to screens.
+ */
+export const StoreSettingRevisionSchema = z.string().min(1).max(64);
+
+/**
+ * On every save body: the revision the screen loaded. Left out only by a screen from before
+ * revisions existed (accepted, and logged, so an open page does not break on an upgrade).
+ */
+const expectedRevision = StoreSettingRevisionSchema.optional();
+
+/**
+ * 409 on a save whose `expectedRevision` is not the section's revision any more
+ * (`details.section`, `details.actualRevision`): reload, then make the change again.
+ */
+export const SETTINGS_CHANGED = 'SETTINGS_CHANGED';
+
 const route = RouteSuggestionSettingsSchema.shape;
 
 /**
@@ -27,6 +47,7 @@ export const RouteSuggestionSettingsInputSchema = z
     maxSpreadMeters: route.maxSpreadMeters.unwrap(),
     maxWaitMinutes: route.maxWaitMinutes.unwrap(),
     shop: route.shop,
+    expectedRevision,
   })
   .strict();
 export type RouteSuggestionSettingsInput = z.infer<typeof RouteSuggestionSettingsInputSchema>;
@@ -45,6 +66,7 @@ export const AutoDispatchSettingsInputSchema = z
     kitchenMinutes: auto.kitchenMinutes.unwrap(),
     averageSpeedKmh: auto.averageSpeedKmh.unwrap(),
     minutesPerStop: auto.minutesPerStop.unwrap(),
+    expectedRevision,
   })
   .strict();
 export type AutoDispatchSettingsInput = z.infer<typeof AutoDispatchSettingsInputSchema>;
@@ -61,6 +83,7 @@ export const StaffingSettingsInputSchema = z
     ordersPerPersonHour: staffing.ordersPerPersonHour.unwrap(),
     minimumStaff: staffing.minimumStaff.unwrap(),
     weeksOfHistory: staffing.weeksOfHistory.unwrap(),
+    expectedRevision,
   })
   .strict();
 export type StaffingSettingsInput = z.infer<typeof StaffingSettingsInputSchema>;
@@ -70,7 +93,9 @@ export type StaffingSettingsInput = z.infer<typeof StaffingSettingsInputSchema>;
  * `customerMessages` key the online intake reads). Only the owner may switch them on;
  * anyone with CUSTOMER_PRIVACY may switch them off.
  */
-export const OrderTextsSettingsInputSchema = z.object({ enabled: z.boolean() }).strict();
+export const OrderTextsSettingsInputSchema = z
+  .object({ enabled: z.boolean(), expectedRevision })
+  .strict();
 export type OrderTextsSettingsInput = z.infer<typeof OrderTextsSettingsInputSchema>;
 
 /**
@@ -93,12 +118,14 @@ export type StoreSettingSource = z.infer<typeof StoreSettingSourceSchema>;
 /**
  * GET /v1/store-settings, and the answer to every save. Each section is there only for
  * someone who has its right, so a person with one of the two rights sees one section.
+ * Each section carries its `revision`, to send back as `expectedRevision` on its save.
  */
 export const StoreSettingsSchema = z
   .object({
     routeSuggestions: z
       .object({
         source: StoreSettingSourceSchema,
+        revision: StoreSettingRevisionSchema,
         value: RouteSuggestionSettingsSchema,
       })
       .strict()
@@ -110,6 +137,7 @@ export const StoreSettingsSchema = z
     autoDispatch: z
       .object({
         source: StoreSettingSourceSchema,
+        revision: StoreSettingRevisionSchema,
         value: AutoDispatchSettingsSchema,
       })
       .strict()
@@ -117,6 +145,7 @@ export const StoreSettingsSchema = z
     staffing: z
       .object({
         source: StoreSettingSourceSchema,
+        revision: StoreSettingRevisionSchema,
         value: StaffingSettingsSchema,
       })
       .strict()
@@ -129,6 +158,7 @@ export const StoreSettingsSchema = z
     orderTexts: z
       .object({
         source: StoreSettingSourceSchema,
+        revision: StoreSettingRevisionSchema,
         value: CustomerMessageSettingsSchema,
         provider: OrderTextsProviderSchema,
         canSwitchOn: z.boolean(),

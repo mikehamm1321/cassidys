@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { VersionTag } from '@cassidys/ui/version-tag';
 
 interface SubmitLike {
   preventDefault(): void;
@@ -161,6 +162,7 @@ function PinForm({ auth, notice }: { auth: StaffSession; notice: string | undefi
           {auth.busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+      <VersionTag />
     </main>
   );
 }

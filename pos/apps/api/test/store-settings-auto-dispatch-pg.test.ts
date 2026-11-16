@@ -13,6 +13,9 @@ import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 
+/** Each shown section carries its revision (backlog 11); its value is the hub's own. */
+const ANY_REVISION: unknown = expect.any(String);
+
 /**
  * The admin Settings tab, automatic assignment section, through the hub: read and saved only
  * by people who manage delivery runs, a bad value refused, a save rewrites only its own key,
@@ -133,6 +136,7 @@ describe.skipIf(!base)('shop settings: automatic delivery assignment', () => {
     expect(res.statusCode, res.body).toBe(200);
     expect(StoreSettingsSchema.parse(res.json()).autoDispatch).toEqual({
       source: 'DEFAULT',
+      revision: ANY_REVISION,
       value: DEFAULTS,
     });
   });
@@ -145,6 +149,7 @@ describe.skipIf(!base)('shop settings: automatic delivery assignment', () => {
       .execute();
     expect(StoreSettingsSchema.parse((await get()).json()).autoDispatch).toEqual({
       source: 'UNREADABLE',
+      revision: ANY_REVISION,
       value: DEFAULTS,
     });
   });
@@ -173,6 +178,7 @@ describe.skipIf(!base)('shop settings: automatic delivery assignment', () => {
     expect(res.statusCode, res.body).toBe(200);
     expect(StoreSettingsSchema.parse(res.json()).autoDispatch).toEqual({
       source: 'SAVED',
+      revision: ANY_REVISION,
       value: VALID,
     });
     expect(await othersText()).toBe(before);

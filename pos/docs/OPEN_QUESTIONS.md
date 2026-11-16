@@ -1257,3 +1257,16 @@ the places where a default was chosen for you. Each can be changed with a settin
 7. **The back office warns 30 seconds before it signs out** and keeps what was typed behind
    a PIN prompt. The 2 minutes themselves were not changed. **Yours:** should the back
    office, on the office PC, stay signed in longer than 2 minutes?
+
+## Q-77 — Deleting finished background jobs (built on 2026-11-15, switched off)
+
+The hub keeps a record of every background job it has finished: screen updates, timed kitchen
+sends, morning paper releases, texts. They pile up for good; nothing deletes them, and over
+the years the table gets slow to read.
+
+**Built, and off until you say so:** the daily cleanup can delete finished jobs once they are
+older than a set number of days (`OUTBOX_RETENTION_DAYS`; we suggest 30). It never touches a
+job that failed for good (staff deal with those), a job still waiting, or the timed send of an
+order that is not finished yet. Nothing about orders, payments or reports changes.
+
+**Yours:** switch it on at 30 days, another number, or leave it off?

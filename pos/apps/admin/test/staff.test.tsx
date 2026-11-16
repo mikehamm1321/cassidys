@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Employee } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
+import { expectAskedAndStay, expectLeavesFreely } from './leave';
 import { renderApp, navItem, queryNavItem } from './render';
 let hub: FakeHub;
 beforeEach(() => {
@@ -386,5 +387,49 @@ describe('the Staff tab (w9, the owner)', () => {
       { pin: '90817' },
     ]);
     expectNoPinLeaked();
+  });
+
+  // Backlog 9: what is typed in a panel joins the shared "Leave without saving?".
+  it('asks before leaving with a person half added; another panel asks too; Cancel asks nothing', async () => {
+    setup().install();
+    await openStaff();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a person' }));
+    const name = () =>
+      within(screen.getByRole('form', { name: 'Add a person' })).getByLabelText<HTMLInputElement>(
+        'Name',
+      );
+    type(name(), 'Sam');
+    await expectAskedAndStay('Editor', 'the new staff member Sam');
+    expect(name().value).toBe('Sam');
+    // Opening another panel in its place asks the same question.
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Ana' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Leave without saving?' });
+    expect(ask.textContent).toContain('Your changes to the new staff member Sam will be lost.');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Stay' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(name().value).toBe('Sam');
+    // Cancel is the owner throwing it away: no question, and nothing left to lose.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await expectLeavesFreely('Editor', 'Menu: Editor');
+  });
+
+  it('a rename typed asks first; after it is saved nothing is asked', async () => {
+    setup()
+      .on('POST', `/v1/staff/${ANA}/name`, (call) => ({
+        status: 200,
+        body: person(ANA, (call.body as { displayName: string }).displayName, 'CASHIER'),
+      }))
+      .install();
+    await openStaff();
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Ana' }));
+    const form = screen.getByRole('form', { name: 'Rename Ana' });
+    type(within(form).getByLabelText('Name'), 'Ana Ruiz');
+    await expectAskedAndStay('Editor', 'the name of Ana');
+    fireEvent.click(within(form).getByRole('button', { name: 'Save name' }));
+    expect((await notice()).textContent).toBe('Ana is now called Ana Ruiz.');
+    await expectLeavesFreely('Editor', 'Menu: Editor');
   });
 });

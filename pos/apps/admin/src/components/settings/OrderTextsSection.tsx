@@ -1,5 +1,6 @@
 import type { OrderTextsProvider, OrderTextsSetting } from '@cassidys/contracts';
 import { saveOrderTexts } from '../../api/store-settings';
+import { SettingsChanged } from './SettingsChanged';
 import { useSectionSave } from './useSectionSave';
 
 /** The provider as the hub names it, in shop words. Never a key, an account or a number. */
@@ -21,7 +22,8 @@ export function OrderTextsSection({ settings }: { settings: OrderTextsSetting })
   const press = () => {
     if (saving.isBusy()) return;
     saving.reset();
-    saving.save({ enabled: !on });
+    // One press, nothing typed: the revision is the one of the state on the screen.
+    saving.save({ enabled: !on }, settings.revision);
   };
 
   return (
@@ -63,13 +65,18 @@ export function OrderTextsSection({ settings }: { settings: OrderTextsSetting })
           Not changed. {saving.error}
         </div>
       )}
+      {saving.changed && <SettingsChanged busy={saving.busy} onReload={saving.reload} />}
       {saving.saved && (
         <div className="banner banner-ok" role="status">
           Saved. Order texts are {on ? 'on' : 'off'}.
         </div>
       )}
       {on || settings.canSwitchOn ? (
-        <button type="submit" className={on ? 'btn' : 'btn btn-primary'} disabled={saving.busy}>
+        <button
+          type="submit"
+          className={on ? 'btn' : 'btn btn-primary'}
+          disabled={saving.busy || saving.changed}
+        >
           {saving.busy ? 'Saving…' : on ? 'Switch texts off' : 'Switch texts on'}
         </button>
       ) : (

@@ -13,6 +13,7 @@ import {
 } from '../api/staff';
 import { ApiError } from '../api/menu-admin';
 import { describeError } from '../state/useMenuEditor';
+import { useUnsavedChanges, useUnsavedWork } from '../state/unsaved';
 
 const ROLES: readonly RoleId[] = RoleIdSchema.options;
 
@@ -49,6 +50,9 @@ type Panel =
   | { kind: 'add' }
   | { kind: 'pin' | 'role' | 'rename' | 'deactivate' | 'reactivate'; person: Employee };
 
+/** The open panel's unsaved work (one panel at a time), for the question when it is replaced. */
+const PANEL = { group: 'staff-panel' } as const;
+
 /** The hub's limit for a name (POST /v1/staff/:id/name). */
 const NAME_MAX = 60;
 
@@ -62,13 +66,21 @@ export function StaffTab({ selfId }: { selfId: string }) {
   const client = useQueryClient();
   const [panel, setPanel] = useState<Panel | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  const unsaved = useUnsavedChanges();
 
-  const open = (next: Panel | undefined) => {
+  const show = (next: Panel | undefined) => {
     setPanel(next);
     setNotice(undefined);
   };
+  // Opening another panel replaces the one open: what is typed there asks first.
+  const open = (next: Panel) => {
+    unsaved.leave(PANEL, () => {
+      show(next);
+    });
+  };
+  // Cancel is the person saying "throw it away": no question.
   const close = () => {
-    open(undefined);
+    show(undefined);
   };
   const done = async (message: string) => {
     await client.invalidateQueries({ queryKey: ['staff'] });
@@ -100,7 +112,8 @@ export function StaffTab({ selfId }: { selfId: string }) {
           className="btn btn-primary"
           aria-expanded={panel?.kind === 'add'}
           onClick={() => {
-            open(panel?.kind === 'add' ? undefined : { kind: 'add' });
+            if (panel?.kind === 'add') close();
+            else open({ kind: 'add' });
           }}
         >
           {panel?.kind === 'add' ? 'Cancel' : 'Add a person'}
@@ -329,6 +342,16 @@ function AddPerson({ onDone }: { onDone: (name: string) => Promise<void> }) {
   const [pinAgain, setPinAgain] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
   const { busy, run } = useOnePress();
+  // Anything typed or picked is unsaved; a person added closes the panel.
+  const typed = name.trim();
+  useUnsavedWork(
+    typed !== '' || role !== 'CASHIER' || pin !== '' || pinAgain !== ''
+      ? typed === ''
+        ? 'the new staff member'
+        : `the new staff member ${typed}`
+      : undefined,
+    PANEL,
+  );
 
   const submit = () => {
     const displayName = name.trim();
@@ -469,6 +492,7 @@ function PersonPanel({
 }
 
 function PinForm({
+  person,
   title,
   action,
   busyLabel,
@@ -492,6 +516,10 @@ function PinForm({
   const [pinAgain, setPinAgain] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
   const { busy, run } = useOnePress();
+  useUnsavedWork(
+    pin !== '' || pinAgain !== '' ? `the new PIN for ${person.displayName}` : undefined,
+    PANEL,
+  );
 
   const submit = () => {
     const problem = pinProblem(pin, pinAgain);
@@ -560,6 +588,7 @@ function RoleForm({
   const [error, setError] = useState<string | undefined>(undefined);
   const { busy, run } = useOnePress();
   const name = person.displayName;
+  useUnsavedWork(role !== person.roleId ? `the role of ${name}` : undefined, PANEL);
 
   const submit = () => {
     if (role === person.roleId) {
@@ -622,6 +651,7 @@ function RenameForm({
   const [error, setError] = useState<string | undefined>(undefined);
   const { busy, run } = useOnePress();
   const old = person.displayName;
+  useUnsavedWork(name.trim() !== old ? `the name of ${old}` : undefined, PANEL);
 
   const submit = () => {
     const displayName = name.trim();

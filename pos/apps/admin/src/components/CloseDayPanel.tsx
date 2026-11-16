@@ -8,6 +8,8 @@ import { closeBusinessDay } from '../api/daily-close';
 import { ApiError } from '../api/menu-admin';
 import { describeError } from '../state/useMenuEditor';
 import { dollars } from '../model/money';
+import { formatBusinessDate } from '../model/shop-time';
+import { useUnsavedWork } from '../state/unsaved';
 
 /** Keep uncertain intent independent of a refreshed report; retry the exact accepted command. */
 export function CloseDayPanel({
@@ -34,6 +36,14 @@ export function CloseDayPanel({
     [error, setError] = useState<string>(),
     [refused, setRefused] = useState(false);
   const running = useRef(false);
+  // There is nothing to type here (no counted amounts: Q-40), but a ticked confirmation and,
+  // above all, a close whose answer never came (its retry key lives only here) are lost by
+  // leaving, so they join the shared question.
+  useUnsavedWork(
+    reviewed !== undefined && (confirmed || pending !== undefined)
+      ? `the daily close for ${formatBusinessDate(reviewed.report.businessDate)}`
+      : undefined,
+  );
   function reset() {
     setReviewed(undefined);
     setPending(undefined);

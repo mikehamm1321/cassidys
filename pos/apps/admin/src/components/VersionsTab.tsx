@@ -54,6 +54,7 @@ export function VersionsTab() {
             section={section}
             onSectionChange={setSection}
             readOnly
+            version
           />
         )}
       </div>

@@ -160,6 +160,20 @@ export function formatShopDayTime(instant: Instant, timeZone: string): string {
   );
 }
 
+/** "Nov 14" for a business date "2026-11-14" (a calendar date: no zone involved). */
+export function formatBusinessDate(date: string): string {
+  const ms = Date.parse(`${date}T12:00:00Z`);
+  if (Number.isNaN(ms)) return date;
+  return formatter('UTC', 'monthday', { month: 'short', day: 'numeric' }).format(ms);
+}
+
+/** "Fri" for a business date "2026-11-13". */
+export function formatBusinessWeekday(date: string): string {
+  const ms = Date.parse(`${date}T12:00:00Z`);
+  if (Number.isNaN(ms)) return date;
+  return formatter('UTC', 'weekday', { weekday: 'short' }).format(ms);
+}
+
 /** "4 AM", "4:30 AM", "12 PM" for a "HH:MM" cutoff. */
 export function formatCutoff(cutoff: string): string {
   const [h = 0, m = 0] = cutoff.split(':').map(Number);
@@ -239,6 +253,37 @@ export function shopWallTimeToInstant(wall: string, timeZone: string): string | 
     case 'invalid':
       return undefined;
   }
+}
+
+/**
+ * What to say under a typed wall-clock time when the clocks change that night, or nothing:
+ * - skipped (spring forward): "This time does not exist on this day: clocks went forward at
+ *   2:00 AM. It will be saved as 3:30 AM."
+ * - repeated (fall back): "This time happens twice on this day. It will be saved as the first
+ *   one."
+ * Says what `shopWallTimeToInstant` will do, so nothing is chosen silently.
+ */
+export function wallTimeNote(wall: string, timeZone: string): string | undefined {
+  const r = readShopWallTime(wall, timeZone);
+  if (r.kind === 'repeated')
+    return 'This time happens twice on this day. It will be saved as the first one.';
+  if (r.kind !== 'skipped') return undefined;
+  const after = Date.parse(r.after);
+  const newOffset = offsetAt(after, timeZone);
+  // The moment the clocks changed: the last instant still on the old offset, found by
+  // halving a day-long window (whole seconds; zone changes fall on whole minutes).
+  let lo = after - 24 * 3_600_000; // old offset
+  let hi = after; // new offset
+  if (offsetAt(lo, timeZone) === newOffset) return undefined;
+  while (hi - lo > 1000) {
+    const mid = lo + Math.floor((hi - lo) / 2000) * 1000;
+    if (offsetAt(mid, timeZone) === newOffset) hi = mid;
+    else lo = mid;
+  }
+  const oldOffset = offsetAt(lo, timeZone);
+  // The old clock's reading at the change ("2:00 AM"), and what will be saved ("3:30 AM").
+  const jumpedAt = formatShopTime(hi + oldOffset, 'UTC');
+  return `This time does not exist on this day: clocks went forward at ${jumpedAt}. It will be saved as ${formatShopTime(after, timeZone)}.`;
 }
 
 // ---- The shop's zone as the hub reported it -------------------------------------------

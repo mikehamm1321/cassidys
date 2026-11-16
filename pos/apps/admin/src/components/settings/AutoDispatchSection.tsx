@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import type { AutoDispatchSetting, AutoDispatchSettingsInput } from '@cassidys/contracts';
 import { saveAutoDispatch } from '../../api/store-settings';
+import { useUnsavedWork } from '../../state/unsaved';
 import { Field, Toggle } from '../fields';
+import { SettingsChanged, sameDraft } from './SettingsChanged';
 import { useSectionSave } from './useSectionSave';
 
-type Key = Exclude<keyof AutoDispatchSettingsInput, 'enabled'>;
+type Key = Exclude<keyof AutoDispatchSettingsInput, 'enabled' | 'expectedRevision'>;
 type Draft = Record<Key, string> & { enabled: boolean };
 type Problems = Partial<Record<Key, string>>;
 
@@ -69,11 +71,18 @@ export function checkAutoDispatchDraft(
  * ride together and how far apart is the route suggestion section above: the two share it.
  */
 export function AutoDispatchSection({ settings }: { settings: AutoDispatchSetting }) {
+  // What the form was filled from (its revision goes with the save).
+  const [loaded, setLoaded] = useState(settings);
   const [draft, setDraft] = useState(() => draftFrom(settings));
   const [problems, setProblems] = useState<Problems>({});
   const saving = useSectionSave('autoDispatch', saveAutoDispatch, (next) => {
+    setLoaded(next);
     setDraft(draftFrom(next));
+    setProblems({});
   });
+  useUnsavedWork(
+    sameDraft(draft, draftFrom(loaded)) ? undefined : 'the automatic assignment settings',
+  );
 
   const save = () => {
     if (saving.isBusy()) return;
@@ -84,7 +93,7 @@ export function AutoDispatchSection({ settings }: { settings: AutoDispatchSettin
       return;
     }
     setProblems({});
-    saving.save(checked.value);
+    saving.save(checked.value, loaded.revision);
   };
 
   return (
@@ -148,12 +157,13 @@ export function AutoDispatchSection({ settings }: { settings: AutoDispatchSettin
           Not saved. {saving.error}
         </div>
       )}
+      {saving.changed && <SettingsChanged busy={saving.busy} onReload={saving.reload} />}
       {saving.saved && (
         <div className="banner banner-ok" role="status">
           Saved. The hub uses it from the next delivery on.
         </div>
       )}
-      <button type="submit" className="btn btn-primary" disabled={saving.busy}>
+      <button type="submit" className="btn btn-primary" disabled={saving.busy || saving.changed}>
         {saving.busy ? 'Saving…' : 'Save'}
       </button>
     </form>

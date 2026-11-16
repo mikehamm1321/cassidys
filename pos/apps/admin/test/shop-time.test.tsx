@@ -9,6 +9,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
   addDaysTo,
   businessDayOf,
+  formatBusinessDate,
+  formatBusinessWeekday,
   formatCutoff,
   formatShopDateTime,
   formatShopDayTime,
@@ -17,6 +19,7 @@ import {
   resetShopTime,
   shopWallTimeOf,
   shopWallTimeToInstant,
+  wallTimeNote,
 } from '../src/model/shop-time';
 import { businessDate } from '../src/api/reports';
 import { fromLocalInput, toLocalInput } from '../src/api/time-clock';
@@ -229,5 +232,33 @@ describe('screens on a PC in another zone', () => {
     fireEvent.click(await navItem('Versions'));
     // 6:05 PM Friday in Los Angeles; this PC would have said 11:05 AM Saturday.
     expect(await screen.findByText('Nov 13, 2026, 6:05 PM')).toBeTruthy();
+  });
+});
+
+// Wave 24 leftover: what the time clock says under a punch typed on a clock-change night.
+describe('a typed time on the nights the clocks change (on this Tokyo PC)', () => {
+  const LOS_ANGELES = 'America/Los_Angeles';
+  it('the skipped hour: when the clocks went forward and what will be saved', () => {
+    expect(wallTimeNote('2026-03-08T02:30', LOS_ANGELES)).toBe(
+      'This time does not exist on this day: clocks went forward at 2:00 AM. It will be saved as 3:30 AM.',
+    );
+    expect(wallTimeNote('2026-03-08T02:00', LOS_ANGELES)).toBe(
+      'This time does not exist on this day: clocks went forward at 2:00 AM. It will be saved as 3:00 AM.',
+    );
+  });
+  it('the repeated hour: the first of the two', () => {
+    expect(wallTimeNote('2026-11-01T01:30', LOS_ANGELES)).toBe(
+      'This time happens twice on this day. It will be saved as the first one.',
+    );
+  });
+  it('any other time, or text that is not a time, says nothing', () => {
+    expect(wallTimeNote('2026-03-08T03:00', LOS_ANGELES)).toBeUndefined();
+    expect(wallTimeNote('2026-11-01T02:00', LOS_ANGELES)).toBeUndefined();
+    expect(wallTimeNote('2026-11-09T19:30', LOS_ANGELES)).toBeUndefined();
+    expect(wallTimeNote('not a time', LOS_ANGELES)).toBeUndefined();
+  });
+  it('names a business day without the PC zone moving it', () => {
+    expect(formatBusinessDate('2026-11-14')).toBe('Nov 14');
+    expect(formatBusinessWeekday('2026-11-13')).toBe('Fri');
   });
 });

@@ -13,6 +13,7 @@ import {
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
 import { commandContext } from '../orders/command-context';
+import { replanQuietly } from './dispatch-plan';
 
 /**
  * Orders (BLUEPRINT §11.2; M3-T01/T03/T04): create, read, list, revise,
@@ -46,6 +47,19 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     if (mayViewCustomer(request)) return snapshot;
     const { customer: _private, delivery: _privateLocation, ...publicSnapshot } = snapshot;
     return publicSnapshot;
+  };
+  /**
+   * Backlog 19: a command that can change whether an order is delivered, or when, runs the
+   * delivery planner at once (after its own write committed), so the board and the drivers'
+   * phones show the new plan now rather than at the next timer pass. A draft is never on a
+   * plan; a pickup or dine-in only matters when it was a delivery a moment ago, which a
+   * revise can do and the snapshot after it cannot show. `replanQuietly` never fails the
+   * command and logs only an error's name and code.
+   */
+  const kickPlanner = async (snapshot: OrderSnapshot, typeMayHaveChanged = false) => {
+    if (snapshot.fulfillmentStatus === 'DRAFT') return;
+    if (snapshot.fulfillment.type !== 'DELIVERY' && !typeMayHaveChanged) return;
+    await replanQuietly(app);
   };
   const service = (): NonNullable<typeof app.orders> => {
     if (app.orders === undefined) {
@@ -91,10 +105,17 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(ReviseOrderRequestSchema, request.body, 'body');
-      return visible(
-        await service().revise(id, body, requireStaff(request), commandContext(request)),
-        request,
+      const saved = await service().revise(
+        id,
+        body,
+        requireStaff(request),
+        commandContext(request),
       );
+      await kickPlanner(
+        saved,
+        body.events.some((e) => e.type === 'FulfillmentSet'),
+      );
+      return visible(saved, request);
     },
   );
 
@@ -104,10 +125,14 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(SubmitOrderRequestSchema, request.body, 'body');
-      return visible(
-        await service().submit(id, body, requireStaff(request), commandContext(request)),
-        request,
+      const saved = await service().submit(
+        id,
+        body,
+        requireStaff(request),
+        commandContext(request),
       );
+      await kickPlanner(saved);
+      return visible(saved, request);
     },
   );
 
@@ -117,10 +142,14 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(CancelOrderRequestSchema, request.body, 'body');
-      return visible(
-        await service().cancel(id, body, requireStaff(request), commandContext(request)),
-        request,
+      const saved = await service().cancel(
+        id,
+        body,
+        requireStaff(request),
+        commandContext(request),
       );
+      await kickPlanner(saved);
+      return visible(saved, request);
     },
   );
 
@@ -130,10 +159,14 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(FulfillmentActionRequestSchema, request.body, 'body');
-      return visible(
-        await service().fulfillment(id, body, requireStaff(request), commandContext(request)),
-        request,
+      const saved = await service().fulfillment(
+        id,
+        body,
+        requireStaff(request),
+        commandContext(request),
       );
+      await kickPlanner(saved);
+      return visible(saved, request);
     },
   );
 

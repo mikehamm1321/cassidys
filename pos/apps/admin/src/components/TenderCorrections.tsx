@@ -11,6 +11,10 @@ import { dollars } from '../model/money';
 import { formatShopDateTime } from '../model/shop-time';
 import { useShopTime } from '../api/reports';
 import { describeError } from '../state/useMenuEditor';
+import { useUnsavedChanges, useUnsavedWork } from '../state/unsaved';
+
+/** The correction being written, for the question when it is closed. */
+const CORRECTION = { group: 'tender-correction' } as const;
 
 const tenderName = (tender: string) => (tender === 'CASH' ? 'Cash' : 'Credit');
 const orderName = (receipt: CorrectableReceipt) =>
@@ -28,6 +32,7 @@ export function TenderCorrections({
   const [after, setAfter] = useState<string>();
   const [selected, setSelected] = useState<CorrectableReceipt>();
   const [success, setSuccess] = useState(false);
+  const unsaved = useUnsavedChanges();
   const list = useQuery({
     queryKey: ['correctable-payments', businessDate, after],
     queryFn: () => getCorrectablePayments(businessDate, after),
@@ -161,8 +166,11 @@ export function TenderCorrections({
           key={selected.paymentId}
           receipt={selected}
           onBack={() => {
-            setSelected(undefined);
-            void list.refetch();
+            // Back closes the correction: a reason written in it asks first.
+            unsaved.leave(CORRECTION, () => {
+              setSelected(undefined);
+              void list.refetch();
+            });
           }}
           onDone={() => {
             setSelected(undefined);
@@ -192,6 +200,14 @@ function CorrectionForm({
   const [refused, setRefused] = useState(false);
   const shop = useShopTime();
   const running = useRef(false);
+  // A reason written, or a correction whose answer never came (its retry key lives only
+  // here): leaving loses it. A refused one has nothing left to retry.
+  useUnsavedWork(
+    reason.trim() !== '' && !refused
+      ? `the payment correction for order ${orderName(receipt)}`
+      : undefined,
+    CORRECTION,
+  );
   const history = useQuery({
     queryKey: ['payment-history', receipt.orderId],
     queryFn: () => getPaymentHistory(receipt.orderId),

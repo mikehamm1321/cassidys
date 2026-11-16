@@ -19,14 +19,30 @@ import type {
  * order stuck, and the rest of that order's entries are skipped, but other
  * orders still go out; a stuck order waits for a person.
  *
+ * A fault of the hub's own (backlog 6): a 5xx whose answer says `retryable: false` will
+ * most likely fail the same way every time, so it must not hold the queue for ever. It is
+ * tried `SERVER_FAULT_TRIES` times in all, the queue waiting behind it in between (in case
+ * it was an upgrade in progress), and then that one order is stuck like a refusal. A 5xx
+ * that says `retryable: true`, a 5xx without the hub's answer in it, a timeout or no
+ * network at all is still "hub away": the queue waits, as long as it takes.
+ *
  * This module never computes money and never decides anything about an
  * order: it moves stored POSTs to the hub, with their original
  * Idempotency-Key, and records what the hub said.
  */
 
+/** Tries of one call that the hub fails with a fault of its own, before it is stuck. */
+export const SERVER_FAULT_TRIES = 3;
+/** The wait after the first and the second fault: three tries over about a minute. */
+export const SERVER_FAULT_WAITS_MS: readonly number[] = [15_000, 45_000];
+
 /** What a rejected `send` means for the drain. */
 type Verdict =
-  { kind: 'hubAway' } | { kind: 'alreadyApplied' } | { kind: 'refused'; error: OutboxError };
+  | { kind: 'hubAway' }
+  | { kind: 'alreadyApplied' }
+  | { kind: 'refused'; error: OutboxError }
+  /** The hub answered 5xx and said trying again will not help. */
+  | { kind: 'serverFault'; error: OutboxError };
 
 interface ApiErrorLike {
   status: number;
@@ -56,10 +72,15 @@ function judge(entry: OutboxEntry, rejection: unknown, at: string): Verdict {
       error: { status: -1, code: 'CLIENT_ERROR', message: describe(rejection), at },
     };
   }
-  if (api.status === 0 || api.status >= 500 || api.retryable === true) {
-    return { kind: 'hubAway' };
-  }
   const code = typeof api.code === 'string' ? api.code : 'UNKNOWN';
+  if (api.status === 0 || api.retryable === true) return { kind: 'hubAway' };
+  if (api.status >= 500) {
+    // Only the hub's own answer can say "this will fail again". The app's request helper
+    // names a 5xx without that answer (a proxy page, an empty body) `UNKNOWN`: hub away.
+    if (api.retryable !== false || code === 'UNKNOWN') return { kind: 'hubAway' };
+    const message = typeof api.message === 'string' ? api.message : describe(rejection);
+    return { kind: 'serverFault', error: { status: api.status, code, message, at } };
+  }
   if (api.status === 409 && code === 'ORDER_EXISTS' && entry.kind === 'create') {
     // The hub already has the order from an earlier attempt whose answer was lost.
     return { kind: 'alreadyApplied' };
@@ -72,6 +93,7 @@ async function runDrain(
   store: OutboxStore,
   send: OutboxSend,
   hooks: DrainHooks,
+  now: () => Date,
 ): Promise<DrainReport> {
   const report: DrainReport = { sent: [], stuck: [], hubAway: false };
   const stuckOrders = new Set<string>();
@@ -89,6 +111,15 @@ async function runDrain(
       // anything else for this order can go.
       stuckOrders.add(entry.orderId);
       continue;
+    }
+    if (
+      entry.serverFault !== undefined &&
+      Date.parse(entry.serverFault.retryAt) > now().getTime()
+    ) {
+      // The hub failed on this one a moment ago: wait before the next try, the queue with it.
+      report.hubAway = true;
+      report.retryAt = entry.serverFault.retryAt;
+      return report;
     }
 
     let outcome: { ok: true; body: unknown } | { ok: false; rejection: unknown };
@@ -116,8 +147,29 @@ async function runDrain(
       continue;
     }
 
-    const verdict = judge(entry, outcome.rejection, new Date().toISOString());
+    const at = now();
+    const verdict = judge(entry, outcome.rejection, at.toISOString());
     switch (verdict.kind) {
+      case 'serverFault': {
+        const count = (entry.serverFault?.count ?? 0) + 1;
+        if (count >= SERVER_FAULT_TRIES) {
+          // The last try: stuck like a refusal, kept on the terminal; the queue moves on.
+          await store.recordAttempt(entry.id, verdict.error, {
+            count,
+            retryAt: verdict.error.at,
+          });
+          stuckOrders.add(entry.orderId);
+          report.stuck.push(entry);
+          hooks.onStuck?.(entry, verdict.error);
+          break;
+        }
+        const wait = SERVER_FAULT_WAITS_MS[count - 1] ?? SERVER_FAULT_WAITS_MS.at(-1) ?? 0;
+        const retryAt = new Date(at.getTime() + wait).toISOString();
+        await store.recordAttempt(entry.id, undefined, { count, retryAt });
+        report.hubAway = true;
+        report.retryAt = retryAt;
+        return report;
+      }
       case 'hubAway':
         await store.recordAttempt(entry.id);
         report.hubAway = true;
@@ -145,11 +197,12 @@ async function runDrain(
 export function createDrainer(
   store: OutboxStore,
   send: OutboxSend,
+  now: () => Date = () => new Date(),
 ): (hooks?: DrainHooks) => Promise<DrainReport> {
   let running: Promise<DrainReport> | undefined;
   return (hooks = {}) => {
     if (running !== undefined) return running;
-    const drain = runDrain(store, send, hooks).finally(() => {
+    const drain = runDrain(store, send, hooks, now).finally(() => {
       running = undefined;
     });
     running = drain;

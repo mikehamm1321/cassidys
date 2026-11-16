@@ -19,7 +19,15 @@ interface Props {
   lastPublished: PublishResponse | undefined;
   onPublish: (notes: string) => void;
   onSave: () => void;
+  /**
+   * May put the menu live (MENU_PUBLISH). Without it the changes and the prices to check are
+   * shown, to look over before asking someone who may publish; there is no Publish button.
+   */
+  canPublish?: boolean;
 }
+
+export const PUBLISH_NOT_YOURS =
+  'Only someone who may publish can put these changes live. Save the draft and ask them to publish it.';
 
 const KIND_ICON: Record<MenuChange['kind'], string> = { added: '+', removed: '−', changed: '→' };
 
@@ -126,6 +134,7 @@ export function ChangesTab(props: Props) {
     onPublish,
     onSave,
   } = props;
+  const canPublish = props.canPublish ?? true;
   const [notes, setNotes] = useState('');
   const shop = useShopTime();
   const { conflict, reload } = usePublishConflict();
@@ -187,7 +196,8 @@ export function ChangesTab(props: Props) {
 
       <aside className="publish-panel">
         <h2>Publish</h2>
-        {conflict !== null && (
+        {!canPublish && <p className="banner banner-info">{PUBLISH_NOT_YOURS}</p>}
+        {canPublish && conflict !== null && (
           <div className="banner banner-error" role="alert">
             <p>
               The draft was changed by someone else after you opened it. Reload to see their
@@ -233,16 +243,19 @@ export function ChangesTab(props: Props) {
                 </li>
               ))}
             </ul>
-            <label className="price-check-ok">
-              <input
-                type="checkbox"
-                checked={pricesChecked}
-                onChange={(e) => {
-                  setCheckedFor(e.target.checked ? checkKey : undefined);
-                }}
-              />{' '}
-              I checked these prices
-            </label>
+            {/* The tick is what Publish waits for, so it goes with the Publish button. */}
+            {canPublish && (
+              <label className="price-check-ok">
+                <input
+                  type="checkbox"
+                  checked={pricesChecked}
+                  onChange={(e) => {
+                    setCheckedFor(e.target.checked ? checkKey : undefined);
+                  }}
+                />{' '}
+                I checked these prices
+              </label>
+            )}
           </section>
         )}
         {dirty && (
@@ -253,37 +266,41 @@ export function ChangesTab(props: Props) {
             </button>
           </p>
         )}
-        <label className="field">
-          <span className="field-label">Notes for this version (optional)</span>
-          <textarea
-            className="input"
-            rows={3}
-            value={notes}
-            placeholder="e.g. New topping prices from 1 Dec"
-            maxLength={500}
-            onChange={(e) => {
-              setNotes(e.target.value);
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          className="btn btn-primary btn-big"
-          disabled={publishBlocker !== undefined || busy || conflict !== null || !pricesChecked}
-          onClick={() => {
-            onPublish(notes);
-            setNotes('');
-          }}
-        >
-          {busy
-            ? 'Publishing…'
-            : published === undefined
-              ? 'Publish version 1'
-              : `Publish version ${published.version + 1}`}
-        </button>
-        {publishBlocker !== undefined && <p className="help">{publishBlocker}.</p>}
-        {publishBlocker === undefined && !pricesChecked && (
-          <p className="help">Tick “I checked these prices” to publish.</p>
+        {canPublish && (
+          <>
+            <label className="field">
+              <span className="field-label">Notes for this version (optional)</span>
+              <textarea
+                className="input"
+                rows={3}
+                value={notes}
+                placeholder="e.g. New topping prices from 1 Dec"
+                maxLength={500}
+                onChange={(e) => {
+                  setNotes(e.target.value);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn btn-primary btn-big"
+              disabled={publishBlocker !== undefined || busy || conflict !== null || !pricesChecked}
+              onClick={() => {
+                onPublish(notes);
+                setNotes('');
+              }}
+            >
+              {busy
+                ? 'Publishing…'
+                : published === undefined
+                  ? 'Publish version 1'
+                  : `Publish version ${published.version + 1}`}
+            </button>
+            {publishBlocker !== undefined && <p className="help">{publishBlocker}.</p>}
+            {publishBlocker === undefined && !pricesChecked && (
+              <p className="help">Tick “I checked these prices” to publish.</p>
+            )}
+          </>
         )}
         {lastPublished !== undefined && (
           <p className="published-ok" role="status">

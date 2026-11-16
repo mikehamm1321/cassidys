@@ -22,6 +22,12 @@ import {
   enqueueScheduledPaper,
   releaseAdvanceNotice,
 } from '../production/scheduled-paper';
+import { releaseFromPlans } from '../delivery/dispatch-plans';
+
+/** The statuses an order can wait on a planned run in (the planner's own list). */
+const PLANNABLE_STATUSES: ReadonlySet<string> = new Set(['IN_PRODUCTION', 'READY']);
+/** Steps that mean the food left the shop. */
+const HANDED_OVER_STATUSES: ReadonlySet<string> = new Set(['OUT_FOR_DELIVERY', 'DELIVERED']);
 
 export class OrderNotFoundError extends Error {
   override readonly name = 'OrderNotFoundError';
@@ -258,6 +264,18 @@ export class OrderStore {
     // After number allocation, lock location then customer, matching CRM saves.
     // Scheduled pickups also allocate before locking location for paper enqueue.
     await this.lockCustomer(trx, write);
+    // Backlog 19: a delivery marked out (or delivered) by hand from the open-orders board,
+    // outside any run, leaves its planned run in this same transaction: the food is gone
+    // with somebody, so no driver may be shown it. A run's own departure clears its plan
+    // itself. A cancel or a change to pickup keeps the planner's own rule (the stop stays
+    // hidden at the same version until the next planner run, which the order routes start
+    // at once), so a driver leaves with what the phone showed.
+    if (
+      options.dispatchRunId === undefined &&
+      PLANNABLE_STATUSES.has(current.fulfillment_status) &&
+      HANDED_OVER_STATUSES.has(write.snapshot.fulfillmentStatus)
+    )
+      await releaseFromPlans(trx, this.idGen, write.snapshot.locationId, orderId, this.clock.now());
     const last = await trx
       .selectFrom('order_events')
       .select(({ fn }) => fn.max<number | null>('seq').as('seq'))

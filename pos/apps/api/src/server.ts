@@ -3,6 +3,7 @@ import { createDb, pendingMigrations } from '@cassidys/database';
 import { buildApp } from './app';
 import { ConfigError, loadConfig } from './config';
 import { closeAndExit, migrationDecision, watchStopFile, type LifecycleLog } from './lifecycle';
+import { gitDescribe, resolveVersion } from './version';
 
 /** Entry point for the hub API process (run with `pnpm --filter @cassidys/app-api dev`). */
 async function main(): Promise<void> {
@@ -17,6 +18,12 @@ async function main(): Promise<void> {
     }
     throw error;
   }
+
+  // The build this hub is, for /v1/health and every screen's footer.
+  config = {
+    ...config,
+    APP_VERSION: resolveVersion(process.env['APP_VERSION'], () => gitDescribe(process.cwd())),
+  };
 
   const db =
     config.DATABASE_URL === undefined

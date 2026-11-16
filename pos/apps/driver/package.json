@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@cassidys/contracts": "workspace:*",
+    "@cassidys/domain": "workspace:*",
     "@cassidys/realtime": "workspace:*",
     "@cassidys/ui": "workspace:*",
     "react": "^19.3.1",

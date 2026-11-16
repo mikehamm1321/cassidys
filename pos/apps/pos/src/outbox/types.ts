@@ -40,9 +40,23 @@ export interface OutboxEntry {
   attempts: number;
   /** Present when the hub refused the call for good; the order is then "stuck" until a person acts. */
   lastError?: OutboxError;
+  /**
+   * The hub failed on this call with a fault of its own (5xx, `retryable: false`): how many
+   * times, and when to try again. Kept with the entry so a reload does not reset it; after
+   * the last try the entry is stuck (`lastError`) like a refusal. Absent: no such fault yet.
+   */
+  serverFault?: ServerFault;
 }
 
-export type NewOutboxEntry = Omit<OutboxEntry, 'seq' | 'attempts' | 'lastError'>;
+/** A hub fault on one queued call, tried again a few times in case it was a deploy. */
+export interface ServerFault {
+  /** Faults so far (1 after the first). */
+  count: number;
+  /** ISO time on the device clock before which it is not tried again. */
+  retryAt: string;
+}
+
+export type NewOutboxEntry = Omit<OutboxEntry, 'seq' | 'attempts' | 'lastError' | 'serverFault'>;
 
 /**
  * The order on this terminal's screen, confirmed by the hub or not. The cart
@@ -76,8 +90,12 @@ export interface OutboxStore {
   get(id: string): Promise<OutboxEntry | undefined>;
   /** Optional replacement is atomic and only applies to the matching saved order/revision. */
   remove(id: string, replacement?: { order: LocalOrder; expectedRevision: number }): Promise<void>;
-  /** Counts one more attempt; with `error`, also records the hub's final answer. */
-  recordAttempt(id: string, error?: OutboxError): Promise<void>;
+  /**
+   * Counts one more attempt; with `error`, also records the hub's final answer; with
+   * `fault`, records the hub fault count and the time of the next try (it replaces the
+   * previous one).
+   */
+  recordAttempt(id: string, error?: OutboxError, fault?: ServerFault): Promise<void>;
   /** Drops every entry of one order (a person gave up on it); returns how many went. */
   removeOrder(orderId: string): Promise<number>;
   /** The order open on this terminal, so a reload or a crash loses nothing. */
@@ -106,6 +124,11 @@ export interface DrainHooks {
 export interface DrainReport {
   sent: OutboxEntry[];
   stuck: OutboxEntry[];
-  /** True when the drain stopped because the hub did not answer (or asked to retry later). */
+  /**
+   * True when the drain stopped because the hub did not answer, asked to retry later, or
+   * failed on the first waiting call with a fault that is tried again later (`retryAt`).
+   */
   hubAway: boolean;
+  /** Set when the drain stopped at a call waiting to be tried again after a hub fault. */
+  retryAt?: string;
 }

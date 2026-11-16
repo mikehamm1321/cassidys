@@ -4,6 +4,7 @@ import type { PayRates } from '@cassidys/contracts';
 import { addPayRate, getPayRates } from '../api/labor';
 import { dollars, overMaxMessage } from '../model/money';
 import { describeError } from '../state/useMenuEditor';
+import { useUnsavedWork } from '../state/unsaved';
 import { MoneyField, MoneyFieldScope, useMoneyFieldGroup } from './fields';
 
 /** The hub takes at most $1,000.00 an hour (PayRateAdd in @cassidys/contracts). */
@@ -51,12 +52,24 @@ function PersonRates({ person, today }: { person: Person; today: string }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState<number | undefined>(undefined);
+  // What is typed in the rate box, valid or not (`amount` keeps only a valid one).
+  const [amountText, setAmountText] = useState('');
   const [from, setFrom] = useState(today);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const amounts = useMoneyFieldGroup();
   const name = person.employee.displayName;
+  // The new rate starts empty: anything typed (and not put back) is unsaved.
+  const dirty = open && (amountText.trim() !== '' || from !== today || reason.trim() !== '');
+  useUnsavedWork(dirty ? `the new pay rate for ${name}` : undefined);
+  const clear = () => {
+    setAmount(undefined);
+    setAmountText('');
+    setFrom(today);
+    setReason('');
+    setError(undefined);
+  };
 
   const save = () => {
     if (!amounts.check()) {
@@ -82,8 +95,7 @@ function PersonRates({ person, today }: { person: Person; today: string }) {
       .then(async () => {
         await client.invalidateQueries({ queryKey: ['pay-rates'] });
         setOpen(false);
-        setAmount(undefined);
-        setReason('');
+        clear();
       })
       .catch((cause: unknown) => {
         setError(describeError(cause));
@@ -108,6 +120,8 @@ function PersonRates({ person, today }: { person: Person; today: string }) {
           className="btn btn-small"
           aria-expanded={open}
           onClick={() => {
+            // Cancel puts the new rate away: nothing typed is kept for next time.
+            if (open) clear();
             setOpen(!open);
             setError(undefined);
           }}
@@ -131,6 +145,7 @@ function PersonRates({ person, today }: { person: Person; today: string }) {
                 cents={amount}
                 max={MAX_HOURLY_CENTS}
                 onChange={setAmount}
+                onTextChange={setAmountText}
               />
             </MoneyFieldScope>
             <label className="reports-date">

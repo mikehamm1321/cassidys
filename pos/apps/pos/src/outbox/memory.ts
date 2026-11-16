@@ -1,5 +1,12 @@
 import type { MenuDocument } from '@cassidys/contracts';
-import type { LocalOrder, NewOutboxEntry, OutboxEntry, OutboxError, OutboxStore } from './types';
+import type {
+  LocalOrder,
+  NewOutboxEntry,
+  OutboxEntry,
+  OutboxError,
+  OutboxStore,
+  ServerFault,
+} from './types';
 
 /**
  * The outbox in plain memory: the same contract as the IndexedDB store, for
@@ -52,11 +59,12 @@ export function memoryOutbox(): OutboxStore {
       entries.delete(id);
       return Promise.resolve();
     },
-    recordAttempt(id: string, error?: OutboxError): Promise<void> {
+    recordAttempt(id: string, error?: OutboxError, fault?: ServerFault): Promise<void> {
       const entry = entries.get(id);
       if (entry !== undefined) {
         entry.attempts += 1;
         if (error !== undefined) entry.lastError = structuredClone(error);
+        if (fault !== undefined) entry.serverFault = structuredClone(fault);
       }
       return Promise.resolve();
     },

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import type { AutoDispatchSetting, StoreSettings } from '@cassidys/contracts';
 import { checkAutoDispatchDraft } from '../src/components/settings/AutoDispatchSection';
-import { FakeHub, PRINCIPAL } from './fake-hub';
+import { FakeHub, PRINCIPAL, savedSection } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp, navItem } from './render';
 
@@ -23,6 +23,7 @@ const DOOR = 'Minutes at each door';
 
 const ROUTE: NonNullable<StoreSettings['routeSuggestions']> = {
   source: 'SAVED',
+  revision: 'r-route',
   value: { enabled: true, maxStops: 3, maxSpreadMeters: 2_000, maxWaitMinutes: 6 },
 };
 function both(auto: Partial<AutoDispatchSetting> = {}): StoreSettings {
@@ -30,6 +31,7 @@ function both(auto: Partial<AutoDispatchSetting> = {}): StoreSettings {
     routeSuggestions: ROUTE,
     autoDispatch: {
       source: 'SAVED',
+      revision: 'r-auto',
       value: { enabled: true, kitchenMinutes: 15, averageSpeedKmh: 30, minutesPerStop: 3 },
       ...auto,
     },
@@ -138,7 +140,7 @@ describe('Settings tab: automatic delivery assignment', () => {
     withSettings().on('PUT', PUT_URL, (call) => ({
       status: 200,
       body: {
-        autoDispatch: { source: 'SAVED', value: call.body as AutoDispatchSetting['value'] },
+        autoDispatch: savedSection(call.body as AutoDispatchSetting['value']),
       } satisfies StoreSettings,
     }));
     hub.install();
@@ -161,6 +163,8 @@ describe('Settings tab: automatic delivery assignment', () => {
       kitchenMinutes: 20,
       averageSpeedKmh: 30,
       minutesPerStop: 3,
+      // The revision the form was filled from.
+      expectedRevision: 'r-auto',
     });
     expect(
       within(form)
@@ -179,7 +183,7 @@ describe('Settings tab: automatic delivery assignment', () => {
         : {
             status: 200,
             body: {
-              autoDispatch: { source: 'SAVED', value: call.body as AutoDispatchSetting['value'] },
+              autoDispatch: savedSection(call.body as AutoDispatchSetting['value']),
             } satisfies StoreSettings,
           };
     });

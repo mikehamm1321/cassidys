@@ -2,30 +2,21 @@
  * Which orders on the board belong to today's business day and which are older.
  *
  * The hub stamps every order with its business date ("2026-11-13": the day the shop counts it
- * in, which runs to the cutoff, 4 AM by default). The hub does not tell the POS the cutoff or
- * today's business date, so the board works it out: the calendar date in the shop's time zone,
- * counted from the cutoff. If the shop's cutoff is changed on the hub this constant is the one
- * place to follow it. An order with no business date yet (a draft not yet sent) counts as today.
+ * in, which runs to the cutoff, 4 AM by default). The board works out today's the same way the
+ * hub does (`businessDate` in `@cassidys/domain`): the calendar date in the shop's time zone,
+ * where local times before the cutoff still belong to the day before. The zone and the cutoff
+ * are the ones the hub's health answer gave (backlog 14); 04:00 until it has answered. An order
+ * with no business date yet (a draft not yet sent) counts as today.
  */
 import type { OrderSummary } from '@cassidys/contracts';
-import { shopTimeZone } from '../shell/shopTime';
+import { businessDate } from '@cassidys/domain';
+import { shopBusinessDayCutoff, shopTimeZone } from '../shell/shopTime';
 
-/** The shop's default business-day cutoff (04:00). */
-export const BUSINESS_DAY_CUTOFF_HOURS = 4;
-
-/** Today's business date ("YYYY-MM-DD") for this instant, in the shop zone. */
-export function businessToday(now: Date, zone?: string): string {
-  const timeZone = shopTimeZone(zone);
-  const shifted = new Date(now.getTime() - BUSINESS_DAY_CUTOFF_HOURS * 3_600_000);
-  const parts = new Intl.DateTimeFormat('en-US', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    ...(timeZone === undefined ? {} : { timeZone }),
-  }).formatToParts(shifted);
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((p) => p.type === type)?.value ?? '';
-  return `${get('year')}-${get('month')}-${get('day')}`;
+/** Today's business date ("YYYY-MM-DD") for this instant, in the shop zone, from the shop's cutoff. */
+export function businessToday(now: Date, zone?: string, cutoff?: string): string {
+  // No zone from the hub yet: the device's own, as every other screen does.
+  const timeZone = shopTimeZone(zone) ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return businessDate(now, timeZone, cutoff ?? shopBusinessDayCutoff());
 }
 
 /** "Fri, Nov 13" for a business date. The date is a label, so no zone shifts it. */

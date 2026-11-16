@@ -45,8 +45,13 @@ export interface OrderingClient {
   }): Promise<void>;
   /** Rows as the service sent them: each is checked on its own before it is used. */
   orders(): Promise<unknown[]>;
-  claim(id: string): Promise<'CLAIMED' | 'GONE'>;
-  result(id: string, result: OnlineOrderResult): Promise<'OK' | 'GONE'>;
+  /**
+   * `CLOSED`: the service closed the order because the hub never answered it, or has
+   * forgotten it (wave 24, `ORDER_CLOSED_UNANSWERED` / 404): the customer was told to call.
+   * Claiming an order the hub already holds changes nothing on the service.
+   */
+  claim(id: string): Promise<'CLAIMED' | 'GONE' | 'CLOSED'>;
+  result(id: string, result: OnlineOrderResult): Promise<'OK' | 'GONE' | 'CLOSED'>;
 }
 
 /** What the intake needs of the hub's orders. */
@@ -87,6 +92,11 @@ export interface IntakeOrders {
    * other automatic process) cancelled this order. Only such a cancel is texted.
    */
   cancelledByPerson(id: string): Promise<boolean>;
+  /**
+   * Ids of the unsent drafts this intake wrote that are still waiting on the POS (any day).
+   * Absent: the hub does not look for drafts the website has stopped listing.
+   */
+  heldDrafts?(): Promise<string[]>;
 }
 
 export interface OnlineIntakeOptions {
@@ -127,6 +137,8 @@ export interface IntakePass {
   created: number;
   accepted: number;
   refused: number;
+  /** Drafts cancelled because the website closed their order unanswered. */
+  closed: number;
 }
 
 /** The hub writes online orders as this "device": never a person, never an integration key. */
@@ -135,6 +147,8 @@ export const ONLINE_ACTOR: OrderActor = {
   employeeId: null,
 };
 export const WEB_CANCEL_PREFIX = 'Online ordering: ';
+/** Why such a draft was cancelled, on its OrderCancelled event (staff read it in the history). */
+export const CLOSED_UNANSWERED_REASON = `${WEB_CANCEL_PREFIX}the website closed this order unanswered`;
 
 const CALL_US = 'Please call the shop.';
 const REFUSED = {
@@ -194,6 +208,14 @@ const LOST_TO_STAFF = new Set([
 export class OnlineIntake {
   /** When this process first saw each open order, on the hub's own clock. */
   private readonly firstSeen = new Map<string, number>();
+  /**
+   * Drafts of ours the service's list did not hold on the last pass that reached it. Only
+   * one missing on two passes in a row is asked about (a draft is never cancelled for
+   * missing from a single answer).
+   */
+  private unlisted = new Set<string>();
+  /** Drafts on a closed business day: the database refuses any change to them. */
+  private readonly cannotCancel = new Set<string>();
   /** When the ordering service last answered a heartbeat (for the staff's status line). */
   lastReachedAt: Date | undefined;
 
@@ -208,6 +230,7 @@ export class OnlineIntake {
       created: 0,
       accepted: 0,
       refused: 0,
+      closed: 0,
     };
     let rows: unknown[];
     try {
@@ -240,8 +263,10 @@ export class OnlineIntake {
       }
       rows = await o.client.orders();
     } catch (error) {
-      // The service is away: nothing to do until the next pass.
+      // The service is away: nothing to do until the next pass. A draft is counted as
+      // missing again only from lists the service gives once it is back.
       o.onError?.(error, null);
+      this.unlisted.clear();
       return pass;
     }
     const seen = new Set<string>();
@@ -264,7 +289,70 @@ export class OnlineIntake {
     }
     // Orders the service no longer lists are finished: forget when they were first seen.
     for (const id of this.firstSeen.keys()) if (!seen.has(id)) this.firstSeen.delete(id);
+    // Unread rows make the list incomplete: a draft missing from it proves nothing.
+    if (seen.size === rows.length) await this.sweepUnlisted(seen, pass);
+    else this.unlisted.clear();
     return pass;
+  }
+
+  /**
+   * A draft of ours whose order the service no longer lists (backlog 5): the service closes
+   * an order the hub never answered after 12 hours and drops it from the list, and the
+   * customer is told to call. Its draft must not stay on the POS where staff could still
+   * send it. Missing from one list is not enough (the list is capped and a pass may race a
+   * new order): only a draft missing on two passes in a row is asked about, by claiming it
+   * again, and only the service's own "closed unanswered" or "not found" cancels it. A
+   * service that does not answer, or still holds the order, changes nothing.
+   */
+  private async sweepUnlisted(listed: Set<string>, pass: IntakePass): Promise<void> {
+    const o = this.options;
+    if (o.orders.heldDrafts === undefined) return;
+    let held: string[];
+    try {
+      held = await o.orders.heldDrafts();
+    } catch (error) {
+      o.onError?.(error, null);
+      return;
+    }
+    const missing = new Set(held.filter((id) => !listed.has(id)));
+    const before = this.unlisted;
+    this.unlisted = missing;
+    for (const id of missing) {
+      if (!before.has(id) || this.cannotCancel.has(id)) continue;
+      try {
+        const said = await o.client.claim(id);
+        if (said === 'CLOSED') await this.closeUnanswered(id, pass);
+      } catch (error) {
+        // Unreachable now: asked again on the next pass that reaches the service.
+        o.onError?.(error, id);
+      }
+    }
+  }
+
+  /**
+   * Cancels our unsent draft for an order the service closed unanswered, through the same
+   * cancel as any hand-back. Nothing is answered (the service takes no answer any more) and
+   * nothing is texted. A draft a person sent, or one that is not ours, is left alone.
+   */
+  private async closeUnanswered(id: string, pass: IntakePass): Promise<void> {
+    const o = this.options;
+    const hub = await o.orders.get(id);
+    if (hub?.createdBy.deviceId !== ONLINE_ACTOR.deviceId) return;
+    if (hub.fulfillmentStatus !== 'DRAFT') return;
+    try {
+      await o.orders.cancelDraft(id, hub.revision, ONLINE_ACTOR, CLOSED_UNANSWERED_REASON, true);
+      pass.closed += 1;
+      this.unlisted.delete(id);
+    } catch (error) {
+      // A person is sending or changing it right now: the next pass looks again.
+      if (LOST_TO_STAFF.has(codeOf(error) ?? '')) return;
+      // Its business day is closed: nobody can send it any more. Not asked about again.
+      if (dayClosed(error)) {
+        this.cannotCancel.add(id);
+        return;
+      }
+      throw error;
+    }
   }
 
   /** Switched on by the shop, and the menu has a delivery area to price it with. */
@@ -308,7 +396,12 @@ export class OnlineIntake {
   private async advance(order: OnlineOrderForHub, pass: IntakePass): Promise<void> {
     const o = this.options;
     // Claim first: an order the service already let expire is never created here.
-    if (order.status === 'RECEIVED' && (await o.client.claim(order.id)) === 'GONE') return;
+    if (order.status === 'RECEIVED') {
+      const claimed = await o.client.claim(order.id);
+      // Closed unanswered in between: a draft of ours (a restored hub) must not stay.
+      if (claimed === 'CLOSED') await this.closeUnanswered(order.id, pass);
+      if (claimed !== 'CLAIMED') return;
+    }
     /**
      * Tell the service, then (M8-T07b) queue the text that says the same. `text`: what to
      * text, or `null` for none. Only an outcome a person at the shop caused is ever texted
@@ -325,6 +418,8 @@ export class OnlineIntake {
       if (result.outcome === 'ACCEPTED') pass.accepted += 1;
       else pass.refused += 1;
       if (taken === 'OK' && text !== null) await this.text(order, text);
+      // The service closed it unanswered: whatever draft of ours is still unsent goes too.
+      if (taken === 'CLOSED') await this.closeUnanswered(order.id, pass);
     };
     const wantsDelivery = order.request.fulfillment.type === 'DELIVERY';
     const contact = {

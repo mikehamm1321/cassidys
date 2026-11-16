@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Timesheet, TimeShift } from '@cassidys/contracts';
-import { addDays, businessDate, saveCsv } from '../api/reports';
+import { addDays, businessDate, saveCsv, useShopTime } from '../api/reports';
+import { wallTimeNote } from '../model/shop-time';
+import { useUnsavedChanges, useUnsavedWork } from '../state/unsaved';
 import {
   addShift,
   fixShift,
@@ -133,6 +135,14 @@ export function TimeClockTab({ now = () => new Date() }: { now?: () => Date }) {
 function PersonCard({ person, weekFrom }: { person: Person; weekFrom: string }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<TimeShift | 'new' | undefined>(undefined);
+  const unsaved = useUnsavedChanges();
+  // Opening another shift replaces the editor: what is typed in one open asks first.
+  const edit = (next: TimeShift | 'new') => {
+    if (next === editing) return;
+    unsaved.leave({ group: editorGroup(person) }, () => {
+      setEditing(next);
+    });
+  };
   const t = person.totals;
   const name = person.employee.displayName;
   return (
@@ -202,7 +212,7 @@ function PersonCard({ person, weekFrom }: { person: Person; weekFrom: string }) 
                   type="button"
                   className="btn btn-small"
                   onClick={() => {
-                    setEditing(s);
+                    edit(s);
                   }}
                 >
                   Fix
@@ -214,7 +224,7 @@ function PersonCard({ person, weekFrom }: { person: Person; weekFrom: string }) 
             type="button"
             className="btn btn-small"
             onClick={() => {
-              setEditing('new');
+              edit('new');
             }}
           >
             Add a shift
@@ -223,6 +233,8 @@ function PersonCard({ person, weekFrom }: { person: Person; weekFrom: string }) 
       )}
       {editing !== undefined && (
         <ShiftEditor
+          // A fresh editor for each shift: another one's times never carry over.
+          key={editing === 'new' ? 'new' : editing.id}
           person={person}
           shift={editing === 'new' ? undefined : editing}
           weekFrom={weekFrom}
@@ -232,6 +244,45 @@ function PersonCard({ person, weekFrom }: { person: Person; weekFrom: string }) 
         />
       )}
     </section>
+  );
+}
+
+/** A person's open shift editor (one per person), for the question when another replaces it. */
+const editorGroup = (person: Person) => `timeclock-${person.employee.id}`;
+
+/**
+ * A punch time on the shop's clock. On the nights the clocks change it says, under the
+ * field, what a time in the skipped or repeated hour will be saved as.
+ */
+function PunchInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const shop = useShopTime();
+  const noteId = useId();
+  const note = value === '' ? undefined : wallTimeNote(value, shop.timeZone);
+  return (
+    <label className="reports-date">
+      {label}
+      <input
+        type="datetime-local"
+        value={value}
+        {...(note === undefined ? {} : { 'aria-describedby': noteId })}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      />
+      {note !== undefined && (
+        <span id={noteId} className="field-hint" role="status">
+          {note}
+        </span>
+      )}
+    </label>
   );
 }
 
@@ -247,7 +298,7 @@ function ShiftEditor({
   onClose: () => void;
 }) {
   const client = useQueryClient();
-  const [draft, setDraft] = useState<Draft>(() => ({
+  const [opened] = useState<Draft>(() => ({
     clockInAt: shift === undefined ? '' : toLocalInput(shift.clockInAt),
     clockOutAt: shift?.clockOutAt == null ? '' : toLocalInput(shift.clockOutAt),
     breaks:
@@ -258,6 +309,18 @@ function ShiftEditor({
       })) ?? [],
     reason: '',
   }));
+  const [draft, setDraft] = useState<Draft>(opened);
+  const name = person.employee.displayName;
+  // Changed from what was opened (typed and put back is not a change); a save closes the
+  // editor, Cancel throws it away.
+  useUnsavedWork(
+    JSON.stringify(draft) === JSON.stringify(opened)
+      ? undefined
+      : shift === undefined
+        ? `the new shift for ${name}`
+        : `${name}'s shift`,
+    { group: editorGroup(person) },
+  );
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<Draft>) => {
@@ -318,26 +381,20 @@ function ShiftEditor({
     >
       <h4>{title}</h4>
       <div className="timeclock-editor-row">
-        <label className="reports-date">
-          Clock in
-          <input
-            type="datetime-local"
-            value={draft.clockInAt}
-            onChange={(e) => {
-              set({ clockInAt: e.target.value });
-            }}
-          />
-        </label>
-        <label className="reports-date">
-          Clock out (empty: still working)
-          <input
-            type="datetime-local"
-            value={draft.clockOutAt}
-            onChange={(e) => {
-              set({ clockOutAt: e.target.value });
-            }}
-          />
-        </label>
+        <PunchInput
+          label="Clock in"
+          value={draft.clockInAt}
+          onChange={(v) => {
+            set({ clockInAt: v });
+          }}
+        />
+        <PunchInput
+          label="Clock out (empty: still working)"
+          value={draft.clockOutAt}
+          onChange={(v) => {
+            set({ clockOutAt: v });
+          }}
+        />
       </div>
       {draft.breaks.map((b, i) => (
         <div
@@ -358,26 +415,20 @@ function ShiftEditor({
               <option value="REST">Rest (paid)</option>
             </select>
           </label>
-          <label className="reports-date">
-            Start
-            <input
-              type="datetime-local"
-              value={b.startAt}
-              onChange={(e) => {
-                setBreak(i, { startAt: e.target.value });
-              }}
-            />
-          </label>
-          <label className="reports-date">
-            End
-            <input
-              type="datetime-local"
-              value={b.endAt}
-              onChange={(e) => {
-                setBreak(i, { endAt: e.target.value });
-              }}
-            />
-          </label>
+          <PunchInput
+            label="Start"
+            value={b.startAt}
+            onChange={(v) => {
+              setBreak(i, { startAt: v });
+            }}
+          />
+          <PunchInput
+            label="End"
+            value={b.endAt}
+            onChange={(v) => {
+              setBreak(i, { endAt: v });
+            }}
+          />
           <button
             type="button"
             className="btn btn-small"

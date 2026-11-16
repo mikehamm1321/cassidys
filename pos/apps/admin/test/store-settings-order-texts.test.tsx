@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import type { OrderTextsSetting, StoreSettings } from '@cassidys/contracts';
-import { FakeHub, PRINCIPAL } from './fake-hub';
+import { FakeHub, PRINCIPAL, savedSection } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp, navItem } from './render';
 
@@ -24,10 +24,12 @@ function texts(over: Partial<OrderTextsSetting> = {}): StoreSettings {
   return {
     staffing: {
       source: 'DEFAULT',
+      revision: 'r-staffing',
       value: { ordersPerPersonHour: 8, minimumStaff: 2, weeksOfHistory: 6 },
     },
     orderTexts: {
       source: 'DEFAULT',
+      revision: 'r-texts',
       value: { enabled: false },
       provider: 'TWILIO',
       canSwitchOn: true,
@@ -79,8 +81,7 @@ describe('Settings tab: order texts', () => {
       status: 200,
       body: {
         orderTexts: {
-          source: 'SAVED',
-          value: call.body as OrderTextsSetting['value'],
+          ...savedSection(call.body as OrderTextsSetting['value']),
           provider: 'TWILIO',
           canSwitchOn: true,
         },
@@ -97,7 +98,7 @@ describe('Settings tab: order texts', () => {
     );
     const puts = hub.callsTo('PUT', PUT_URL);
     expect(puts).toHaveLength(1);
-    expect(puts[0]?.body).toEqual({ enabled: true });
+    expect(puts[0]?.body).toEqual({ enabled: true, expectedRevision: 'r-texts' });
     expect(puts[0]?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
     expect(within(form).getByText('Order texts are on.')).toBeTruthy();
     expect(within(form).getByRole('button', { name: 'Switch texts off' })).toBeTruthy();
@@ -120,6 +121,7 @@ describe('Settings tab: order texts', () => {
         body: {
           orderTexts: {
             source: 'SAVED',
+            revision: 'r-off',
             value: { enabled: false },
             provider: 'TWILIO',
             canSwitchOn: false,
@@ -134,7 +136,10 @@ describe('Settings tab: order texts', () => {
     expect((await within(form).findByRole('status')).textContent).toBe(
       'Saved. Order texts are off.',
     );
-    expect(hub.callsTo('PUT', PUT_URL)[0]?.body).toEqual({ enabled: false });
+    expect(hub.callsTo('PUT', PUT_URL)[0]?.body).toEqual({
+      enabled: false,
+      expectedRevision: 'r-texts',
+    });
     expect(form.textContent).toMatch(/Only the owner can switch order texts on\./);
   });
 

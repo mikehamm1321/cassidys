@@ -3,6 +3,7 @@ import { fireEvent, screen, within, waitFor } from '@testing-library/react';
 import type { SettlementDay, SettlementRange } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
+import { expectAskedAndStay, expectLeavesFreely } from './leave';
 import { renderApp, navItem, queryNavItem } from './render';
 
 const DATE = '2026-11-02';
@@ -250,4 +251,39 @@ it('shows a denial instead of any figures', async () => {
   fireEvent.click(await navItem('Card settlement'));
   await screen.findByText(/Report access removed/);
   expect(screen.queryByRole('table', { name: 'Settlement days' })).toBeNull();
+});
+
+// Backlog 9: what is typed in the batch report joins the shared "Leave without saving?".
+it('asks before leaving with batch totals typed; Stay keeps them; after Save it asks nothing', async () => {
+  hub(['REPORTS_VIEW', 'DAY_CLOSE'])
+    .on('GET', '/v1/settlements', { status: 200, body: range('NO_BATCH') })
+    .on('GET', `/v1/settlements/${DATE}`, { status: 200, body: day(false) })
+    .on('POST', `/v1/settlements/${DATE}`, { status: 201, body: day(true) })
+    .install();
+  const detail = await open();
+  const form = await within(detail).findByRole('form', { name: 'Enter batches' });
+  const total = () => within(form).getByLabelText<HTMLInputElement>('Batch 1 sales total');
+  // Text that is not an amount yet is still something typed.
+  fireEvent.change(total(), { target: { value: '247.6x' } });
+  await expectAskedAndStay('Editor', 'the card settlement for Nov 2');
+  expect(total().value).toBe('247.6x');
+  // Put back as loaded: nothing to lose.
+  fireEvent.change(total(), { target: { value: '0.00' } });
+  await expectLeavesFreely('Reports', 'Sales: Reports');
+});
+
+it('after the batches are saved, leaving asks nothing', async () => {
+  hub(['REPORTS_VIEW', 'DAY_CLOSE'])
+    .on('GET', '/v1/settlements', { status: 200, body: range('NO_BATCH') })
+    .on('GET', `/v1/settlements/${DATE}`, { status: 200, body: day(false) })
+    .on('POST', `/v1/settlements/${DATE}`, { status: 201, body: day(true) })
+    .install();
+  const detail = await open();
+  const form = await within(detail).findByRole('form', { name: 'Enter batches' });
+  fireEvent.change(within(form).getByLabelText('Batch 1 sales total'), {
+    target: { value: '247.64' },
+  });
+  fireEvent.click(within(form).getByRole('button', { name: 'Save batches' }));
+  await within(detail).findByRole('list', { name: 'Differences' });
+  await expectLeavesFreely('Reports', 'Sales: Reports');
 });
