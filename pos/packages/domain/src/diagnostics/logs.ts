@@ -1,9 +1,11 @@
 /**
  * Log lines for the evidence bundle. A pino JSON line becomes one compact line with a fixed
  * allowlist of fields; every other field is dropped, never dumped. Any other line is kept as
- * text, cut to a few hundred characters. All text goes through the injected cleaner.
+ * text, cut to a few hundred characters. All text goes through the injected cleaner, and only
+ * after it has been reshaped (one line, single spaces, cut): what is shown, and guarded, is
+ * exactly what the cleaner returned.
  */
-import { flatten, isRecord, iso, own, readEpochMs, readIsoTime, shorten, type Line } from './text';
+import { isRecord, iso, own, readEpochMs, readIsoTime, type Line } from './text';
 
 export type LogSource = 'hub' | 'printing';
 
@@ -45,8 +47,17 @@ export interface ParsedLogLine {
 
 export interface LogLineContext {
   source: LogSource;
-  /** Cleans one piece of free text (already stripped of control characters by the caller). */
+  /**
+   * Cleans one piece of free text, puts the answer in the shape it is shown in (one line,
+   * single spaces) and cleans that again until reshaping changes nothing. The result is shown
+   * as returned: nothing reshapes it after.
+   */
   clean: (text: string) => string;
+  /**
+   * Cuts a finished line to `max` characters, marked, and cleans the cut line again (a cut can
+   * make a new phone-like number at its edge). `full` is the uncut line, for the guard.
+   */
+  fit: (text: string, max: number) => Line;
   /** For plain text lines (characters). */
   textLineMax: number;
   /** For a rendered JSON line (characters). */
@@ -113,8 +124,23 @@ export function pathOnly(url: string): string {
   return cut === -1 ? url : url.slice(0, cut);
 }
 
+/** Double quotes become single quotes BEFORE cleaning, so quoting after it only adds a pair. */
+function unquote(value: string): string {
+  return value.replace(/"/g, "'");
+}
+
+/** The first lines of a stack on one line, joined by " | ". */
+function stackLine(stack: string): string {
+  return stack
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0)
+    .slice(0, ERR_STACK_LINES)
+    .join(' | ');
+}
+
 function quote(value: string): string {
-  return /^[^\s"=|]+$/.test(value) ? value : `"${value.replace(/"/g, "'")}"`;
+  return /^[^\s"=|]+$/.test(value) ? value : `"${value}"`;
 }
 
 function readLevel(value: unknown): number {
@@ -155,24 +181,22 @@ function renderJson(
       if (typeof value === 'number' && !Number.isFinite(value)) continue;
       fields.push(`${field.label}=${String(value)}`);
     } else if (typeof value === 'string') {
-      let text = value;
-      if (field.label === 'url') text = pathOnly(text);
-      if (field.label === 'err.stack')
-        text = text
-          .split('\n')
-          .map((l) => l.trim())
-          .filter((l) => l.length > 0)
-          .slice(0, ERR_STACK_LINES)
-          .join(' | ');
-      const cleaned = flatten(ctx.clean(text));
+      // Shaped before it is cleaned: the query goes, a stack becomes one line.
+      const shaped =
+        field.label === 'url'
+          ? pathOnly(value)
+          : field.label === 'err.stack'
+            ? stackLine(value)
+            : value;
+      const cleaned = ctx.clean(unquote(shaped));
       if (cleaned.length > 0) fields.push(`${field.label}=${quote(cleaned)}`);
     }
   }
   const msg = own(record, 'msg');
-  const message = typeof msg === 'string' ? flatten(ctx.clean(msg)) : '';
+  const message = typeof msg === 'string' ? ctx.clean(msg) : '';
   const head = `${iso(time)} ${ctx.source} ${levelName(level)}`;
   const text = `${head}${message.length > 0 ? ` ${message}` : ''}${fields.length > 0 ? ` | ${fields.join(' ')}` : ''}`;
-  return { time, level, source: ctx.source, line: shorten(text, ctx.jsonLineMax) };
+  return { time, level, source: ctx.source, line: ctx.fit(text, ctx.jsonLineMax) };
 }
 
 /**
@@ -198,16 +222,17 @@ export function readLogLine(raw: unknown, ctx: LogLineContext): ParsedLogLine | 
   if (m === null) return undefined;
   const time = readIsoTime(m[1], ctx.timeZone);
   if (time === undefined) return undefined;
-  const rest = flatten(ctx.clean(trimmed.slice(m[0].length)));
+  const rest = ctx.clean(trimmed.slice(m[0].length));
   const level = TEXT_PROBLEM.test(rest) ? WARN_LEVEL : 30;
-  const shown = shorten(rest, ctx.textLineMax);
+  const shown = ctx.fit(rest, ctx.textLineMax);
+  const head = `${iso(time)} ${ctx.source} `;
   return {
     time,
     level,
     source: ctx.source,
     line: {
-      text: `${iso(time)} ${ctx.source} ${shown.text}`,
-      ...(shown.full === undefined ? {} : { full: shown.full }),
+      text: `${head}${shown.text}`,
+      ...(shown.full === undefined ? {} : { full: `${head}${shown.full}` }),
     },
   };
 }

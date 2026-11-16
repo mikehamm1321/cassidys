@@ -249,22 +249,37 @@ describe.skipIf(!testBaseUrl)('hub:diagnose end to end', () => {
     expect(printed.out[0]).toBe(readFileSync(bundleFile(elsewhere), 'utf8').trimEnd());
   });
 
-  it('refuses, writes nothing and says why without the text, when a phone survives the cleaner', async () => {
-    // Two spaces between the groups: the cleaner reads no phone; the bundle then folds the
-    // spaces to one, and its last check finds "831 555 0142".
+  it('writes the bundle for a number with two spaces between its groups, without the number', async () => {
+    // S0i: the bundle used to clean, then fold the spaces to one, and its last check then
+    // found "831 555 0142" and refused every bundle for that time window. Now the text is
+    // reshaped first and cleaned after: the number is removed and the file is written.
+    writeHubFiles([pino(15, { msg: 'call back 831  555  0142' })]);
+    const folder = join(dir, 'two-spaces');
+    const { d, err } = deps({ out: folder });
+    expect(await runDiagnose(d)).toBe(DIAGNOSE_EXIT.ok);
+    const text = readFileSync(bundleFile(folder), 'utf8');
+    expect(text).toContain('call back [phone removed]');
+    expect(text).not.toMatch(/831|555|0142/);
+    expect(err.join('\n')).not.toMatch(/831|555|0142/);
+    writeHubFiles();
+  });
+
+  it('refuses, writes nothing and says why without the text, when the last check flags a log line', async () => {
     writeHubFiles([pino(15, { msg: 'call back 831  555  0142' })]);
     const folder = join(dir, 'refused');
-    const { d, out, err } = deps({ out: folder });
+    const { d, out, err } = deps(
+      { out: folder },
+      { hasPersonalData: (t) => t.includes('call back') },
+    );
     const code = await runDiagnose(d);
     expect(code).toBe(DIAGNOSE_EXIT.refused);
-    expect(code).not.toBe(0);
     expect(existsSync(folder)).toBe(false);
     expect(out).toEqual([]);
     const said = err.join('\n');
     expect(said).toMatch(/NOT written/);
     expect(said).toMatch(/personal data/);
     expect(said).toMatch(/Where: Logs/);
-    expect(said).not.toMatch(/831|555|0142/);
+    expect(said).not.toMatch(/831|555|0142|call back/);
     writeHubFiles();
   });
 

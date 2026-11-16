@@ -19,12 +19,18 @@
  *   LOCATION_ID            the location's slug (default loc_main), for the Support list
  * Every alert also goes to the back office's Support list (Support S0, monitor/incidents.ts)
  * when the database answers; when it does not, that channel fails and the others still go.
+ * Each run then reconciles the list with the monitor state, when the database answered.
  */
 import { join, resolve } from 'node:path';
 import { createDb, databaseChecks, ping, SupportIncidentStore } from '@cassidys/database';
 import { systemClock, systemIdGen, type CheckResult } from '@cassidys/domain';
 import { backupCheck, diskCheck, drillCheck, hubChecks } from './monitor/checks';
-import { DEFAULT_LOCATION_SLUG, IncidentNotifier, locationIdOnce } from './monitor/incidents';
+import {
+  DEFAULT_LOCATION_SLUG,
+  IncidentNotifier,
+  locationIdOnce,
+  reconcileMonitorIncidents,
+} from './monitor/incidents';
 import { LogNotifier, newNtfyTopicUrl, NtfyNotifier, type Notifier } from './monitor/notify';
 import { runMonitor, sendTestAlert } from './monitor/run';
 
@@ -64,19 +70,22 @@ const database = new URL(databaseUrl).pathname.replace(/^\//, '');
 // Set by this run's database check; the Support list channel does not wait on a dead database.
 let databaseUp = false;
 // Not part of `--test-alert` above: a test is never an incident.
+const store = new SupportIncidentStore(db, systemIdGen);
+const locationId = locationIdOnce(db, env['LOCATION_ID'] ?? DEFAULT_LOCATION_SLUG);
 const runNotifiers: Notifier[] = [
   ...notifiers,
-  new IncidentNotifier({
-    store: new SupportIncidentStore(db, systemIdGen),
-    locationId: locationIdOnce(db, env['LOCATION_ID'] ?? DEFAULT_LOCATION_SLUG),
-    databaseUp: () => databaseUp,
-  }),
+  new IncidentNotifier({ store, locationId, databaseUp: () => databaseUp }),
 ];
 try {
   const run = await runMonitor({
     now: systemClock.now(),
     stateFile: env['MONITOR_STATE_FILE'] ?? resolve(root, 'logs/monitor-state.json'),
     notifiers: runNotifiers,
+    // The Support list made to agree with the state, when the database answered this run.
+    reconcile: async (state, results) =>
+      databaseUp
+        ? reconcileMonitorIncidents({ store, locationId, state, results, now: systemClock.now() })
+        : { errors: [] },
     ...(heartbeatUrl
       ? {
           heartbeat: async () => {

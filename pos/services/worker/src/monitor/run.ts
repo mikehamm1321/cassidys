@@ -8,6 +8,9 @@ import {
   type CheckResult,
 } from '@cassidys/domain';
 import { INCIDENTS_NOTIFIER } from './incidents';
+
+/** How a reconcile failure is named among the run's failures. */
+export const RECONCILE_NOTIFIER = 'incidents-reconcile';
 import type { Notifier } from './notify';
 
 /**
@@ -78,6 +81,12 @@ export async function runMonitor(deps: {
    * (the hub PC lost power, or the monitor stopped), which nothing on the hub can do.
    */
   heartbeat?: () => Promise<void>;
+  /**
+   * Support S0i: after the channels, make the Support list agree with the state just kept
+   * (monitor/incidents.ts `reconcileMonitorIncidents`; the caller skips it when the database
+   * is down). Its errors, or a throw, are reported like a failing channel; never past the run.
+   */
+  reconcile?: (state: AlertState, checks: readonly CheckResult[]) => Promise<{ errors: string[] }>;
 }): Promise<MonitorRun> {
   const checks = await deps.collect();
   const previous = loadState(deps.stateFile);
@@ -98,6 +107,16 @@ export async function runMonitor(deps: {
   }
   saveState(deps.stateFile, state);
   const reported = failures.map(({ notifier, error }) => ({ notifier, error }));
+  if (deps.reconcile !== undefined)
+    try {
+      const { errors } = await deps.reconcile(state, checks);
+      for (const error of errors) reported.push({ notifier: RECONCILE_NOTIFIER, error });
+    } catch (error) {
+      reported.push({
+        notifier: RECONCILE_NOTIFIER,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   if (deps.heartbeat !== undefined)
     try {
       await deps.heartbeat();

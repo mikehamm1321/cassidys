@@ -12,7 +12,7 @@
  */
 import type { SupportIncidentDetail } from '@cassidys/contracts';
 import type { AlertNotification, AlertState } from '../monitoring/alerts';
-import { EvidenceBundleRefused, guardBundle, type GuardLine } from './guard';
+import { EvidenceBundleRefused, guardBundle, secretShapesIn, type GuardLine } from './guard';
 import { readLogLine, WARN_LEVEL, type LogSource, type ParsedLogLine } from './logs';
 import {
   compareStrings,
@@ -151,6 +151,31 @@ const SOURCE_WORDS: Record<string, string> = {
   SCREEN: 'reported by a screen',
   MONITOR: 'a monitor check',
 };
+/** Rounds of reshape-then-clean before giving up on a cleaner's odd answer. */
+const SETTLE_ROUNDS = 4;
+/** How every timeline and log line begins: what a line before one is joined with. */
+const NEXT_LINE_PROBE = '2026-01-01T00:00:00.000Z hub INFO';
+const END_MARK = ' (line end)';
+const NOT_SETTLED = '(text left out: it could not be cleaned into one shape)';
+/** One line: control characters out, line ends " / ", single spaces. */
+const oneLine = (text: string): string => flatten(stripControls(text));
+const cutTo =
+  (max: number) =>
+  (text: string): string =>
+    text.length <= max ? text : shorten(text, max).text;
+/**
+ * A stack: control characters out, blank lines and trailing spaces gone, runs of spaces after
+ * a line's indent made one (so "831  555  0142" is a number the cleaner can see).
+ */
+const stackBlock = (text: string): string =>
+  stripControls(text)
+    .split('\n')
+    .map((l) => {
+      const indent = /^ */.exec(l)?.[0] ?? '';
+      return indent + l.slice(indent.length).trimEnd().replace(/ {2,}/g, ' ');
+    })
+    .filter((l) => l.trim().length > 0)
+    .join('\n');
 const RELEASE = /\b(?:upgrade|rollback) from (\S+) to (\S+) done\b/;
 
 interface Rendered {
@@ -195,20 +220,79 @@ export function buildEvidenceBundle(
     throw new TypeError('the incident has no readable firstAt or lastAt');
 
   let section = 'Header';
-  const cleanText = (text: string): string => {
+  /** The injected cleaner, once. Its answer is used as it is. */
+  const cleanOnce = (text: string): string => {
     let out: unknown;
     try {
-      out = options.clean(stripControls(text));
+      out = options.clean(text);
     } catch {
       throw new CleanFailed(section);
     }
     if (typeof out !== 'string') throw new CleanFailed(section);
-    return stripControls(out);
+    return out;
   };
-  /** One line of free text, cleaned. */
+  /**
+   * Reshape, then clean (S0i), so the guard checks exactly what the cleaner returned. The
+   * cleaner first sees the text with only its control characters out (a phone number split
+   * over a line end or a tab is still whole for it); its answer is then put in the shape it is
+   * shown in (one line, single spaces, cut) and, if that changed anything, cleaned again, until
+   * reshaping changes nothing. Cleaning and THEN collapsing "831  555  0142" made a phone number
+   * the cleaner never saw, and the guard refused the whole bundle.
+   */
+  const settle = (
+    text: string,
+    reshape: (t: string) => string,
+    fallback: (lastCleaned: string) => string,
+  ): string => {
+    let cleaned = cleanOnce(text);
+    for (let round = 0; round < SETTLE_ROUNDS; round++) {
+      const again = reshape(cleaned);
+      if (again === cleaned) return cleaned;
+      cleaned = cleanOnce(again);
+    }
+    return reshape(cleaned) === cleaned ? cleaned : fallback(cleaned);
+  };
+  /** One line of free text: control characters out, cleaned, one line, cleaned again if needed. */
   const one = (value: unknown): string =>
-    typeof value === 'string' ? flatten(cleanText(flatten(stripControls(value)))) : '';
-  const line = (text: string): Line => shorten(text, lineMax);
+    typeof value === 'string' ? settle(stripControls(value), oneLine, () => NOT_SETTLED) : '';
+  /**
+   * A finished line cut to `max`, marked, then cleaned again: a cut can leave a new number at
+   * its edge. A cleaner that lengthens the cut line gets it cut again; after a few rounds the
+   * last cleaned answer stands even if a little long (it is clean, which is what matters).
+   */
+  const fit = (text: string, max: number): Line => {
+    if (text.length <= max) return { text };
+    const cut = cutTo(max);
+    return { text: settle(cut(text), cut, (last) => last), full: text };
+  };
+  const line = (text: string): Line => fit(text, lineMax);
+  /** What the guard would flag in one piece of text; a detector that throws is left to it. */
+  const flagged = (text: string): boolean => {
+    let personal: unknown = false;
+    try {
+      personal = options.hasPersonalData(text);
+    } catch {
+      // A detector that throws: the guard refuses the bundle for it.
+    }
+    return personal === true || secretShapesIn(text).length > 0;
+  };
+  /**
+   * Lines are joined by line ends, and timeline and log lines start with a time
+   * ("2026-11-16T…"): a log line ending "call 831 555" followed by one of them reads as a phone
+   * number in the whole text, and the guard would refuse the bundle for that join alone. Such a
+   * line gets an end mark (and is cleaned again if the mark is not enough), so the join cannot
+   * make anything. A line that is flagged on its own is left for the guard.
+   */
+  const endSafe = (given: Line): Line => {
+    const joins = (text: string) => flagged(`${text}\n${NEXT_LINE_PROBE}`);
+    if (!joins(given.text) || flagged(given.text)) return given;
+    let text = `${given.text}${END_MARK}`;
+    for (let round = 0; round < SETTLE_ROUNDS && joins(text); round++) {
+      text = cleanOnce(text);
+      if (!text.endsWith(END_MARK)) text = `${text}${END_MARK}`;
+    }
+    return { ...given, text };
+  };
 
   const windowMs = windowMinutes * 60_000;
   const windowStart = (lastAt - firstAt < windowMs ? firstAt : lastAt) - windowMs;
@@ -242,7 +326,7 @@ export function buildEvidenceBundle(
       const app = one(incident.app);
       const version = one(incident.appVersion);
       const names = (Array.isArray(incident.deviceNames) ? incident.deviceNames : [])
-        .map(one)
+        .map((v) => one(v))
         .filter((n) => n.length > 0)
         .sort(compareStrings);
       const deviceCount =
@@ -271,6 +355,8 @@ export function buildEvidenceBundle(
         line(`Count: ${typeof incident.count === 'number' ? String(incident.count) : '?'}`),
         line(`Devices: ${devices}`),
       );
+      // Known limit: a browser's own confirm dialog left open for 10 s or more stops the page
+      // just like a freeze, so a FREEZE may be one; a fully busy processor can hide a real one.
       if (typeof incident.frozenMs === 'number' && incident.frozenMs > 0)
         incidentLines.push(line(`Frozen for: ${String(Math.round(incident.frozenMs / 1000))} s`));
       const detail = one(incident.detail);
@@ -295,7 +381,7 @@ export function buildEvidenceBundle(
         .sort(
           (a, b) => (b.time ?? -Infinity) - (a.time ?? -Infinity) || compareStrings(a.text, b.text),
         );
-      for (const entry of entries) timelineLines.push(line(entry.text));
+      for (const entry of entries) timelineLines.push(endSafe(line(entry.text)));
       if (timelineLines.length === 0) timelineLines.push({ text: '(no history)' });
     }
 
@@ -303,11 +389,8 @@ export function buildEvidenceBundle(
     section = 'Stack';
     const stackPart = (value: unknown): Line[] => {
       if (typeof value !== 'string') return [];
-      return cleanText(stripControls(value))
-        .split('\n')
-        .map((l) => l.trimEnd())
-        .filter((l) => l.trim().length > 0)
-        .map(line);
+      const block = settle(stripControls(value), stackBlock, () => NOT_SETTLED);
+      return block.length === 0 ? [] : block.split('\n').map(line);
     };
     const jsStack = stackPart(incident.stack);
     const componentStack = stackPart(incident.componentStack);
@@ -416,7 +499,7 @@ export function buildEvidenceBundle(
             continue;
           }
           const parts = [own(alert, 'kind'), own(alert, 'checkId'), own(alert, 'severity')]
-            .map(one)
+            .map((v) => one(v))
             .filter((p) => p.length > 0);
           rows.push({
             time,
@@ -449,14 +532,15 @@ export function buildEvidenceBundle(
           logTotal += 1;
           const parsed = readLogLine(raw, {
             source: name,
-            clean: cleanText,
+            clean: one,
+            fit,
             textLineMax: textLogLineMax,
             jsonLineMax: lineMax,
             timeZone,
           });
           if (parsed === undefined) omitted.logLinesWithoutTime += 1;
           else if (!inWindow(parsed.time)) omitted.logLinesOutsideWindow += 1;
-          else candidates.push(parsed);
+          else candidates.push({ ...parsed, line: endSafe(parsed.line) });
         }
       }
     }
@@ -673,13 +757,31 @@ function renderHealth(health: unknown): Line[] {
       text: `Online ordering: ${typeof on === 'boolean' ? (on ? 'on' : 'off') : 'unreadable'}`,
     });
   }
-  if (Object.hasOwn(health, 'eventLoopDelayMs')) {
-    const delay = seconds(own(health, 'eventLoopDelayMs'));
-    out.push({
-      text: `Event-loop delay: ${delay === undefined ? 'unreadable' : `${String(delay)} ms`}`,
-    });
+  if (out.length === 0 && !Object.hasOwn(health, 'eventLoopDelayMs'))
+    return [{ text: 'Health answer: no known fields.' }];
+  out.push({ text: `Event-loop delay: ${eventLoopWords(own(health, 'eventLoopDelayMs'))}` });
+  return out;
+}
+
+/**
+ * The hub reports `{ p50, p99, max }` in whole milliseconds, or null before it has measured
+ * (apps/api/src/health/event-loop.ts); an older form was one number. Absent or null: "not
+ * reported"; anything else that is not one of those shapes: "unreadable".
+ */
+function eventLoopWords(value: unknown): string {
+  const ms = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : undefined;
+  if (value === undefined || value === null) return 'not reported';
+  if (typeof value === 'number') {
+    const plain = ms(value);
+    return plain === undefined ? 'unreadable' : `${String(plain)} ms`;
   }
-  return out.length === 0 ? [{ text: 'Health answer: no known fields.' }] : out;
+  if (!isRecord(value)) return 'unreadable';
+  const p50 = ms(own(value, 'p50'));
+  const p99 = ms(own(value, 'p99'));
+  const max = ms(own(value, 'max'));
+  if (p50 === undefined || p99 === undefined || max === undefined) return 'unreadable';
+  return `p50 ${String(p50)} ms, p99 ${String(p99)} ms, worst ${String(max)} ms`;
 }
 
 /** One line for a console: "bundle for incident <id>: 6 sections, 4,812 characters, …". */

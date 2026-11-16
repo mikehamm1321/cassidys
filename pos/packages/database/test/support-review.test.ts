@@ -154,7 +154,10 @@ describe.skipIf(!base)('support store after review (S0h)', () => {
     const reopened = await store.detail(location, id);
     expect(reopened).toMatchObject({ status: 'OPEN', detail: 'Cannot load order 12' });
     expect(reopened?.stack).not.toContain('Planted');
-    expect(JSON.stringify((await store.list(location, 'all')).incidents)).not.toContain('99');
+    // Only the texts: the ids and times beside them are random and may hold any digits.
+    const listed = (await store.list(location, 'all')).incidents;
+    for (const incident of listed)
+      expect(`${incident.title} ${incident.detail}`).not.toContain('99');
   });
 
   it('titles a monitor incident by its check and keeps the sentence as the detail', async () => {

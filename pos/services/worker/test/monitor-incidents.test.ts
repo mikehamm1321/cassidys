@@ -1,18 +1,25 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, SupportIncidentStore, type Db } from '@cassidys/database';
-import { systemIdGen, type AlertNotification, type CheckResult } from '@cassidys/domain';
+import {
+  systemIdGen,
+  type AlertNotification,
+  type AlertState,
+  type CheckResult,
+} from '@cassidys/domain';
 import {
   hubLocation,
   incidentSeverityFor,
   IncidentNotifier,
   locationIdOnce,
+  reconcileMonitorIncidents,
+  type MonitorIncidentLedger,
   type MonitorIncidentSink,
 } from '../src/monitor/incidents';
 import type { Notifier } from '../src/monitor/notify';
-import { runMonitor } from '../src/monitor/run';
+import { RECONCILE_NOTIFIER, runMonitor } from '../src/monitor/run';
 import { freshTestDatabase, insertLocation, testBaseUrl } from './helpers/test-database';
 
 /**
@@ -213,7 +220,8 @@ describe.skipIf(!testBaseUrl)('incident channel against the hub database', () =>
       kind: 'disk',
       severity: 'critical',
       status: 'OPEN',
-      title: 'Disk full',
+      // The list shows a short title by check; the monitor's sentence is the detail.
+      title: "The hub's disk is nearly full",
     });
     const id = incidents[0]?.id ?? '';
     // Resolved by hand while the check still fails: the next reminder brings it back.
@@ -303,6 +311,418 @@ describe.skipIf(!testBaseUrl)('incident channel against the hub database', () =>
     } finally {
       rmSync(dir, { recursive: true, force: true });
       await dead.destroy();
+    }
+  });
+});
+
+type SupportIncident = Awaited<ReturnType<MonitorIncidentLedger['list']>>['incidents'][number];
+
+/** An incident as the Support list shows it (for the fake ledger). */
+function listed(o: Partial<SupportIncident>): SupportIncident {
+  return {
+    id: systemIdGen.next(),
+    source: 'MONITOR',
+    kind: 'disk',
+    severity: 'warning',
+    status: 'OPEN',
+    title: 'Disk low',
+    detail: 'Disk low',
+    app: null,
+    appVersion: null,
+    screen: null,
+    firstAt: AT,
+    lastAt: AT,
+    count: 1,
+    devices: [],
+    deviceCount: 0,
+    acknowledgedAt: null,
+    acknowledgedBy: null,
+    resolvedAt: null,
+    resolvedBy: null,
+    ...o,
+  };
+}
+
+function fakeLedger(incidents: SupportIncident[], truncated = false) {
+  const calls: unknown[][] = [];
+  const store: MonitorIncidentLedger = {
+    list: () => Promise.resolve({ incidents, openCount: incidents.length, truncated }),
+    openFromMonitor: (...args) => {
+      calls.push(['open', ...args]);
+      return Promise.resolve({ id: 'x', opened: true, reopened: false });
+    },
+    resolveFromMonitor: (...args) => {
+      calls.push(['resolve', ...args]);
+      return Promise.resolve(true);
+    },
+  };
+  return { store, calls };
+}
+
+const told = (o: Partial<AlertState['alerts'][string]> = {}): AlertState['alerts'][string] => ({
+  severity: 'warning',
+  since: AT,
+  notifiedAt: AT,
+  summary: 'Disk low',
+  runs: 5,
+  ...o,
+});
+
+describe('reconcile: the Support list agrees with the monitor state (rules)', () => {
+  const now = new Date('2026-11-16T20:00:00.000Z');
+  const L = () => Promise.resolve('L');
+
+  it('never touches a SCREEN incident, even one whose kind looks like a check', async () => {
+    const { store, calls } = fakeLedger([
+      listed({ source: 'SCREEN', kind: 'disk', status: 'OPEN' }),
+      listed({ source: 'SCREEN', kind: 'outbox', status: 'ACKNOWLEDGED' }),
+    ]);
+    const outcome = await reconcileMonitorIncidents({
+      store,
+      locationId: L,
+      state: { alerts: { disk: told() } },
+      results: [
+        { id: 'disk', severity: 'warning', summary: 'Disk low' },
+        { id: 'outbox', severity: 'ok', summary: 'Updates are flowing' },
+      ],
+      now,
+    });
+    // `disk` has no MONITOR incident: one is opened; the screen's `outbox` stays as it is.
+    expect(calls).toEqual([['open', 'L', 'disk', 'warning', 'Disk low', now]]);
+    expect(outcome).toEqual({ opened: ['disk'], resolved: [], errors: [] });
+  });
+
+  it('opens nothing for a check not yet told to the owner, and leaves one a person resolved', async () => {
+    const { store, calls } = fakeLedger([
+      listed({
+        kind: 'pins',
+        status: 'RESOLVED',
+        resolvedAt: '2026-11-16T19:30:00.000Z',
+        resolvedBy: 'Sam',
+      }),
+      // Resolved by a person BEFORE this problem began: a new problem, opened again.
+      listed({
+        kind: 'backups',
+        status: 'RESOLVED',
+        resolvedAt: '2026-11-16T18:00:00.000Z',
+        resolvedBy: 'Sam',
+      }),
+      // Resolved by the monitor while the check still alerts (a RESOLVED then a missed FIRING).
+      listed({
+        kind: 'hub',
+        status: 'RESOLVED',
+        resolvedAt: '2026-11-16T19:30:00.000Z',
+        resolvedBy: null,
+      }),
+    ]);
+    const results: CheckResult[] = ['disk', 'pins', 'backups', 'hub'].map((id) => ({
+      id,
+      severity: 'critical',
+      summary: `${id} bad`,
+    }));
+    await reconcileMonitorIncidents({
+      store,
+      locationId: L,
+      state: {
+        alerts: {
+          disk: { severity: 'warning', since: AT, summary: 'Disk low', runs: 1 }, // not told yet
+          pins: told({ severity: 'critical', summary: 'pins bad' }),
+          backups: told({ severity: 'critical', summary: 'backups bad' }),
+          hub: told({ severity: 'critical', summary: 'hub bad' }),
+        },
+      },
+      results,
+      now,
+    });
+    expect(calls).toEqual([
+      ['open', 'L', 'backups', 'critical', 'backups bad', now],
+      ['open', 'L', 'hub', 'critical', 'hub bad', now],
+    ]);
+  });
+
+  it('resolves only checks that ran and are not alerting; one that did not run keeps its incident', async () => {
+    const { store, calls } = fakeLedger([
+      listed({ kind: 'outbox' }), // ran, ok
+      listed({ kind: 'pins', status: 'ACKNOWLEDGED' }), // ran, bad once, not in the state yet
+      listed({ kind: 'database-queries' }), // did not run (its read failed), still in the state
+      listed({ kind: 'kitchen:abc' }), // did not run (database down), not in the state
+      listed({ kind: 'disk' }), // ran, alerting
+    ]);
+    await reconcileMonitorIncidents({
+      store,
+      locationId: L,
+      state: { alerts: { 'database-queries': told(), disk: told() } },
+      results: [
+        { id: 'outbox', severity: 'ok', summary: 'fine' },
+        { id: 'pins', severity: 'warning', summary: 'guessing?' },
+        { id: 'disk', severity: 'warning', summary: 'Disk low' },
+      ],
+      now,
+    });
+    expect(calls).toEqual([
+      ['resolve', 'L', 'outbox', now],
+      ['resolve', 'L', 'pins', now],
+    ]);
+  });
+
+  it('a list cut at its limit opens nothing (it would count an open one twice), and says so', async () => {
+    const { store, calls } = fakeLedger([], true);
+    const outcome = await reconcileMonitorIncidents({
+      store,
+      locationId: L,
+      state: { alerts: { disk: told() } },
+      results: [{ id: 'disk', severity: 'warning', summary: 'Disk low' }],
+      now,
+    });
+    expect(calls).toEqual([]);
+    expect(outcome.errors).toEqual([
+      'the Support list is too long to check; disk was not added to it this run',
+    ]);
+  });
+
+  it('never throws: a failing list or store call is an error sentence', async () => {
+    const failing: MonitorIncidentLedger = {
+      list: () => Promise.reject(new Error('connection refused')),
+      openFromMonitor: () => Promise.reject(new Error('x')),
+      resolveFromMonitor: () => Promise.reject(new Error('x')),
+    };
+    const args = {
+      locationId: L,
+      state: { alerts: { disk: told() } },
+      results: [{ id: 'disk', severity: 'warning' as const, summary: 'Disk low' }],
+      now,
+    };
+    expect(await reconcileMonitorIncidents({ store: failing, ...args })).toEqual({
+      opened: [],
+      resolved: [],
+      errors: ['the Support list could not be read: connection refused'],
+    });
+    const { store } = fakeLedger([listed({ kind: 'outbox' })]);
+    const half: MonitorIncidentLedger = {
+      ...store,
+      openFromMonitor: () => Promise.reject(new Error('timeout')),
+      resolveFromMonitor: () => Promise.reject(new Error('timeout')),
+    };
+    const outcome = await reconcileMonitorIncidents({
+      store: half,
+      ...args,
+      results: [...args.results, { id: 'outbox', severity: 'ok', summary: 'fine' }],
+    });
+    expect(outcome.errors).toEqual([
+      'disk could not be added to the Support list: timeout',
+      'outbox could not be cleared in the Support list: timeout',
+    ]);
+  });
+
+  it('in a run: its errors and its throws are reported like a failing channel, and the run goes on', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cassidys-reconcile-'));
+    try {
+      const stateFile = join(dir, 'state.json');
+      const base = {
+        collect: () => Promise.resolve<CheckResult[]>([]),
+        notifiers: [],
+        stateFile,
+        now: new Date(AT),
+      };
+      const errors = await runMonitor({
+        ...base,
+        reconcile: () => Promise.resolve({ errors: ['the Support list could not be read: x'] }),
+      });
+      expect(errors.failures).toEqual([
+        { notifier: RECONCILE_NOTIFIER, error: 'the Support list could not be read: x' },
+      ]);
+      let beat = 0;
+      const thrown = await runMonitor({
+        ...base,
+        reconcile: () => Promise.reject(new Error('boom')),
+        heartbeat: () => {
+          beat += 1;
+          return Promise.resolve();
+        },
+      });
+      expect(thrown.failures).toEqual([{ notifier: RECONCILE_NOTIFIER, error: 'boom' }]);
+      expect(beat).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe.skipIf(!testBaseUrl)('reconcile against the hub database', () => {
+  let db: Db, store: SupportIncidentStore;
+  let dir: string;
+
+  beforeAll(async () => {
+    ({ db } = await freshTestDatabase('cassidys_test_worker_reconcile'));
+    store = new SupportIncidentStore(db, systemIdGen);
+    dir = mkdtempSync(join(tmpdir(), 'cassidys-reconcile-db-'));
+  });
+  afterAll(async () => {
+    rmSync(dir, { recursive: true, force: true });
+    await db.destroy();
+  });
+
+  /** A shop of its own per test, a state file, and a run like monitor-main's. */
+  async function shop(state?: AlertState) {
+    const loc = systemIdGen.next();
+    const slug = `shop_${loc.replace(/-/g, '').slice(0, 12)}`;
+    await insertLocation(db, { id: loc, slug });
+    const stateFile = join(dir, `${slug}.json`);
+    if (state !== undefined) writeFileSync(stateFile, JSON.stringify(state));
+    const phone: AlertNotification[] = [];
+    const locationId = locationIdOnce(db, slug);
+    let databaseUp = true;
+    const notifiers: Notifier[] = [
+      {
+        name: 'ntfy',
+        send: (a) => {
+          phone.push(a);
+          return Promise.resolve();
+        },
+      },
+      new IncidentNotifier({ store, locationId, databaseUp: () => databaseUp }),
+    ];
+    const run = (now: string, results: CheckResult[]) =>
+      runMonitor({
+        collect: () => Promise.resolve(results),
+        notifiers,
+        stateFile,
+        now: new Date(now),
+        reconcile: async (s, r) =>
+          databaseUp
+            ? reconcileMonitorIncidents({
+                store,
+                locationId,
+                state: s,
+                results: r,
+                now: new Date(now),
+              })
+            : { errors: [] },
+      });
+    const incidents = async () =>
+      (await store.list(loc, 'all')).incidents.map((i) => ({
+        kind: i.kind,
+        source: i.source,
+        status: i.status,
+        severity: i.severity,
+        title: i.title,
+        count: i.count,
+        resolvedBy: i.resolvedBy,
+      }));
+    return {
+      loc,
+      run,
+      phone,
+      incidents,
+      setDatabaseUp: (up: boolean) => {
+        databaseUp = up;
+      },
+    };
+  }
+
+  it('a warning already firing when this code was deployed appears in the list, with no alert sent', async () => {
+    const s = await shop({ alerts: { disk: told({ summary: 'Disk low (8% free)' }) } });
+    const disk: CheckResult = { id: 'disk', severity: 'warning', summary: 'Disk low (8% free)' };
+    const first = await s.run('2026-11-16T20:00:00Z', [disk]);
+    expect(first.sent).toEqual([]);
+    expect(first.failures).toEqual([]);
+    expect(s.phone).toEqual([]);
+    expect(await s.incidents()).toEqual([
+      {
+        kind: 'disk',
+        source: 'MONITOR',
+        status: 'OPEN',
+        severity: 'warning',
+        title: "The hub's disk is nearly full",
+        count: 1,
+        resolvedBy: null,
+      },
+    ]);
+  });
+
+  it('an alert that fired while the database was down is opened once the database is back', async () => {
+    const s = await shop();
+    const hub: CheckResult = {
+      id: 'hub',
+      severity: 'critical',
+      summary: 'The hub does not answer',
+    };
+    s.setDatabaseUp(false);
+    await s.run('2026-11-16T20:00:00Z', [hub]);
+    const fired = await s.run('2026-11-16T20:01:00Z', [hub]);
+    expect(fired.sent.map((a) => a.kind)).toEqual(['FIRING']);
+    expect(fired.failures.map((f) => f.notifier)).toEqual(['incidents']);
+    expect(await s.incidents()).toEqual([]);
+    s.setDatabaseUp(true);
+    const back = await s.run('2026-11-16T20:02:00Z', [hub]);
+    expect(back.sent).toEqual([]);
+    expect(await s.incidents()).toMatchObject([
+      { kind: 'hub', status: 'OPEN', severity: 'critical', title: 'The hub is not answering' },
+    ]);
+    expect(s.phone.map((a) => a.kind)).toEqual(['FIRING']);
+  });
+
+  it('an incident whose RESOLVED was missed is resolved by the monitor', async () => {
+    const s = await shop();
+    await store.openFromMonitor(s.loc, 'outbox', 'warning', 'Updates waiting', new Date(AT));
+    // The state no longer has `outbox` (its RESOLVED went out while the list was not reachable).
+    const run = await s.run('2026-11-16T20:00:00Z', [
+      { id: 'outbox', severity: 'ok', summary: 'Updates are flowing' },
+    ]);
+    expect(run.sent).toEqual([]);
+    expect(await s.incidents()).toMatchObject([
+      { kind: 'outbox', status: 'RESOLVED', resolvedBy: null },
+    ]);
+  });
+
+  it('a check that did not run keeps its incident open; only a later ok run clears it', async () => {
+    const s = await shop({ alerts: { 'database-queries': told({ summary: 'A request waits' }) } });
+    await store.openFromMonitor(
+      s.loc,
+      'database-queries',
+      'warning',
+      'A request waits',
+      new Date(AT),
+    );
+    await store.openFromMonitor(s.loc, 'backups', 'critical', 'No backup', new Date(AT));
+    // This run read nothing of either (pg_stat_activity unreadable; no backups folder here).
+    await s.run('2026-11-16T20:00:00Z', [{ id: 'disk', severity: 'ok', summary: 'fine' }]);
+    expect((await s.incidents()).map((i) => [i.kind, i.status])).toEqual([
+      ['backups', 'OPEN'],
+      ['database-queries', 'OPEN'],
+    ]);
+    await s.run('2026-11-16T20:01:00Z', [
+      { id: 'database-queries', severity: 'ok', summary: 'No database request is stuck' },
+    ]);
+    expect((await s.incidents()).map((i) => [i.kind, i.status])).toEqual([
+      ['backups', 'OPEN'],
+      ['database-queries', 'RESOLVED'],
+    ]);
+  });
+
+  it('is idempotent over three runs: one opening, nothing counted again, no alert', async () => {
+    const s = await shop({ alerts: { disk: told(), pins: told() } });
+    const results: CheckResult[] = [
+      { id: 'disk', severity: 'warning', summary: 'Disk low' },
+      { id: 'pins', severity: 'warning', summary: 'Disk low' },
+      { id: 'outbox', severity: 'ok', summary: 'fine' },
+    ];
+    await store.openFromMonitor(s.loc, 'outbox', 'warning', 'Updates waiting', new Date(AT));
+    const runs = [];
+    for (const minute of ['00', '01', '02'])
+      runs.push(await s.run(`2026-11-16T20:${minute}:00Z`, results));
+    expect(runs.flatMap((r) => r.sent)).toEqual([]);
+    expect(runs.flatMap((r) => r.failures)).toEqual([]);
+    const after = await s.incidents();
+    expect(after.map((i) => [i.kind, i.status, i.count]).sort()).toEqual([
+      ['disk', 'OPEN', 1],
+      ['outbox', 'RESOLVED', 1],
+      ['pins', 'OPEN', 1],
+    ]);
+    const list = (await store.list(s.loc, 'all')).incidents;
+    for (const incident of list) {
+      const history = (await store.detail(s.loc, incident.id))?.history.map((h) => h.type);
+      expect(history).toEqual(incident.kind === 'outbox' ? ['RESOLVED', 'OPENED'] : ['OPENED']);
     }
   });
 });

@@ -1,4 +1,7 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+// The real cleaner and detector, for these tests only: the function under test keeps them injected.
+import { hasPersonalData, redactTechnicalText } from '@cassidys/domain';
 import {
   buildEvidenceBundle,
   EvidenceBundleRefused,
@@ -286,6 +289,7 @@ describe('buildEvidenceBundle: the happy bundles', () => {
         'Outbox: oldest waiting 240 s',
         'Internet: up',
         'Online ordering: on',
+        'Event-loop delay: not reported',
         '',
         '== Monitor ==',
         'Alerting now:',
@@ -375,9 +379,44 @@ describe('buildEvidenceBundle: the happy bundles', () => {
     expect(lines).toContain('Detail: (none)');
   });
 
-  it('shows the event-loop delay when the health answer has it', () => {
+  it('shows the event-loop delay in the old plain-number form', () => {
     const result = build(fullInput({ health: { ...health, eventLoopDelayMs: 35.7 } }));
     expect(sectionOf(result.text, 'Hub now')).toContain('Event-loop delay: 35 ms');
+  });
+
+  it('shows the event-loop delay the hub reports: p50, p99 and the worst, in ms', () => {
+    const result = build(
+      fullInput({ health: { ...health, eventLoopDelayMs: { p50: 1, p99: 12, max: 240 } } }),
+    );
+    expect(sectionOf(result.text, 'Hub now')).toContain(
+      'Event-loop delay: p50 1 ms, p99 12 ms, worst 240 ms',
+    );
+  });
+
+  it.each([
+    { name: 'null (not measured yet)', value: null },
+    { name: 'absent (an older hub)', value: undefined },
+  ])('says the event-loop delay is not reported when it is $name', ({ value }) => {
+    const answer: Record<string, unknown> = { ...health };
+    if (value !== undefined) answer['eventLoopDelayMs'] = value;
+    expect(sectionOf(build(fullInput({ health: answer })).text, 'Hub now')).toContain(
+      'Event-loop delay: not reported',
+    );
+  });
+
+  it.each([
+    { p50: 1, p99: 12 },
+    { p50: 1, p99: '12', max: 240 },
+    { p50: -1, p99: 12, max: 240 },
+    { p50: 1, p99: Number.NaN, max: 240 },
+    'slow',
+    [1, 12, 240],
+  ])('says unreadable for a malformed event-loop delay: %j', (value) => {
+    const hub = sectionOf(
+      build(fullInput({ health: { ...health, eventLoopDelayMs: value } })).text,
+      'Hub now',
+    );
+    expect(hub).toContain('Event-loop delay: unreadable');
   });
 
   it('summarizes for a console with thousands separators', () => {
@@ -1409,5 +1448,178 @@ describe('buildEvidenceBundle: the built-in secret net', () => {
 
   it('builds a clean bundle with both checks on', () => {
     expect(() => build()).not.toThrow();
+  });
+});
+
+describe('buildEvidenceBundle: reshaped first, cleaned after (S0i)', () => {
+  const real: EvidenceBundleOptions = { clean: redactTechnicalText, hasPersonalData };
+  /** Every place one piece of free text can sit, each ending a line or inside one. */
+  const placements: { where: string; input: (value: string) => EvidenceBundleInput }[] = [
+    {
+      where: 'a plain text log line',
+      input: (v) =>
+        fullInput({
+          logs: [{ source: 'hub', lines: [...hubLogs(), `2026-11-16T19:04:30Z WARN ${v}`] }],
+        }),
+    },
+    {
+      where: 'a plain text log line between two others',
+      input: (v) =>
+        fullInput({
+          logs: [
+            {
+              source: 'hub',
+              lines: [
+                '2026-11-16T19:03:59Z WARN before',
+                `2026-11-16T19:04:00Z WARN ${v}`,
+                '2026-11-16T19:04:01Z WARN after',
+              ],
+            },
+          ],
+        }),
+    },
+    {
+      where: 'a JSON log message',
+      input: (v) =>
+        fullInput({
+          logs: [{ source: 'hub', lines: [pino({ time: ms('19:04:02'), msg: v, reqId: 'r-1' })] }],
+        }),
+    },
+    {
+      where: 'a JSON error message',
+      input: (v) =>
+        fullInput({
+          logs: [
+            {
+              source: 'printing',
+              lines: [pino({ time: ms('19:04:02'), level: 50, err: { message: v } })],
+            },
+          ],
+        }),
+    },
+    {
+      // Its first lines are joined by " | " before cleaning, so a number split over two of its
+      // lines stays split (and the guard, seeing the same, does not refuse).
+      where: 'a JSON error stack',
+      input: (v) =>
+        fullInput({
+          logs: [
+            {
+              source: 'printing',
+              lines: [pino({ time: ms('19:04:02'), level: 50, err: { stack: v } })],
+            },
+          ],
+        }),
+    },
+    { where: 'the title', input: (v) => fullInput({ incident: screenIncident({ title: v }) }) },
+    { where: 'the detail', input: (v) => fullInput({ incident: screenIncident({ detail: v }) }) },
+    {
+      where: 'a history note',
+      input: (v) =>
+        fullInput({
+          incident: screenIncident({
+            history: [
+              { at: at('19:04:00'), type: 'ACKNOWLEDGED', by: 'Sam', note: v },
+              { at: at('19:00:00'), type: 'OPENED', by: 'Front 1', count: 4 },
+            ],
+          }),
+        }),
+    },
+    {
+      where: 'the stack',
+      input: (v) =>
+        fullInput({ incident: screenIncident({ stack: `Error: ${v}\n    at x (a.js:1:2)` }) }),
+    },
+    {
+      where: 'an alert summary',
+      input: (v) =>
+        fullInput({
+          alerts: [{ ...alerts[0], summary: v }] as AlertNotification[],
+        }),
+    },
+  ];
+
+  const numbers = [
+    { name: 'two spaces between the groups', line: 'call back 831  555  0142' },
+    { name: 'tabs between the groups', line: 'call back 831\t555\t0142' },
+    { name: 'line ends between the groups', line: 'call back 831\n555\n0142' },
+  ];
+
+  for (const { name, line } of numbers)
+    it.each(placements.filter((p) => !(line.includes('\n') && p.where === 'a JSON error stack')))(
+      `produces the bundle without the number (${name}) in $where`,
+      (p) => {
+        const result = buildEvidenceBundle(p.input(line), real);
+        for (const digits of ['831', '555', '0142']) expect(result.text).not.toContain(digits);
+        expect(result.text).toContain('[phone removed]');
+      },
+    );
+
+  it('gives the cleaner the collapsed line, and shows exactly what it returned', () => {
+    // A cleaner that changes nothing shows what it is handed: the line in its shown shape.
+    // (The real cleaner now removes a double-spaced number before any reshaping, so it would
+    // never see the collapsed one.)
+    const seen: string[] = [];
+    buildEvidenceBundle(placements[0]!.input('call back 831  555  0142'), {
+      clean: (text: string) => {
+        seen.push(text);
+        return text;
+      },
+      hasPersonalData: () => false,
+    });
+    expect(seen).toContain('WARN call back 831 555 0142');
+    const result = buildEvidenceBundle(placements[0]!.input('call back 831  555  0142'), {
+      clean: redactTechnicalText,
+      hasPersonalData,
+    });
+    expect(sectionOf(result.text, 'Logs')).toContain(
+      '2026-11-16T19:04:30.000Z hub WARN call back [phone removed]',
+    );
+  });
+
+  it('cleans a line again after cutting it: a cut can leave a number at its edge', () => {
+    // 11 digits are not a phone number; cut after ten they would be.
+    const long = `${'x'.repeat(279)} 21255501423 and more`;
+    const result = buildEvidenceBundle(placements[0]!.input(long), real);
+    const cut = sectionOf(result.text, 'Logs').find((l) => l.includes('xxx'))!;
+    expect(cut).not.toMatch(/2125550142/);
+    expect(cut.endsWith(' (cut)')).toBe(true);
+  });
+
+  it('marks the end of a line that would join the next into a number, rather than refuse', () => {
+    const lines = [
+      '2026-11-16T19:03:00Z call 831 555',
+      '2026-11-16T19:03:10Z auth Bearer',
+      '2026-11-16T19:03:30Z next',
+    ];
+    const result = buildEvidenceBundle(fullInput({ logs: [{ source: 'hub', lines }] }), real);
+    expect(sectionOf(result.text, 'Logs')).toEqual(
+      expect.arrayContaining([
+        '2026-11-16T19:03:00.000Z hub call 831 555 (line end)',
+        '2026-11-16T19:03:10.000Z hub auth Bearer (line end)',
+        '2026-11-16T19:03:30.000Z hub next',
+      ]),
+    );
+  });
+
+  it('is never refused because of reshaping, for any free text the real cleaner cleaned', () => {
+    const piece = fc.oneof(
+      fc.stringMatching(/^[0-9]{1,4}$/),
+      fc.constantFrom(' ', '  ', '   ', '\t', '\t\t', '\n', '\r\n', ' \t ', '\u200b', '\u001b[31m'),
+      fc.constantFrom('(', ')', '-', '.', '+', '+1', '1', ',', ':', '/', '#', '%20', 'call ', 'x'),
+    );
+    const text = fc.array(piece, { minLength: 1, maxLength: 16 }).map((parts) => parts.join(''));
+    fc.assert(
+      fc.property(text, fc.nat({ max: placements.length - 1 }), (value, i) => {
+        let refused: unknown;
+        try {
+          buildEvidenceBundle(placements[i]!.input(value), real);
+        } catch (error) {
+          refused = error;
+        }
+        expect(refused).toBeUndefined();
+      }),
+      { numRuns: 600, seed: 20_261_116 },
+    );
   });
 });
