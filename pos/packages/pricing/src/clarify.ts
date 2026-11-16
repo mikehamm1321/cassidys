@@ -15,6 +15,7 @@ import {
   type Portion,
   type PricingError,
 } from '@cassidys/contracts';
+import { goesOnParts, optionActions } from './ai-menu';
 import { ErrorCollector, similarNames } from './engine/errors';
 import { indexMenu, type MenuIndex } from './engine/menu-index';
 import { tierRank, validateCart } from './engine/validate';
@@ -103,6 +104,20 @@ const ACTION_NAMES: Partial<Record<ModifierAction, string>> = {
   DOUBLE: 'double',
   REMOVE: 'none (take it off)',
 };
+
+/** How a refused amount reads ("Pan crust can't be ordered extra"). */
+const AMOUNT_WORDS: Partial<Record<ModifierAction, string>> = {
+  EXTRA: 'extra',
+  DOUBLE: 'double',
+  LIGHT: 'light',
+  ON_SIDE: 'on the side',
+  SUBSTITUTE: 'as a swap',
+};
+
+/** "a Large", "an Extra Large". */
+const a = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
+/** The same at the start of a sentence. */
+const A = (name: string) => `${/^[aeiou]/i.test(name) ? 'An' : 'A'} ${name}`;
 
 /** "A", "A or B", "A, B or C". */
 function either(names: readonly string[]): string {
@@ -393,11 +408,19 @@ class Clarifier {
       }
       case 'VARIANT_UNKNOWN': {
         if (item === undefined) return undefined;
-        const sizes = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
+        const sizes = [...item.variants].sort((x, y) => x.sortOrder - y.sortOrder);
         return {
           fix: 'replace',
           options: sizes.map(option),
-          ask: (names) => `What size ${item.name}: ${either(names)}?`,
+          // One size that fits: say so and ask yes or no, not "What size: Large?".
+          ask: (names) => {
+            const [only] = names;
+            if (names.length !== 1 || only === undefined)
+              return `What size ${item.name}: ${either(names)}?`;
+            return sizes.length === 1
+              ? `The ${item.name} only comes in ${only}. Would you like ${a(only)}?`
+              : `Only ${a(only)} ${item.name} fits this order. Would you like ${a(only)}?`;
+          },
         };
       }
       case 'MODIFIER_UNKNOWN':
@@ -450,14 +473,34 @@ class Clarifier {
             fallback: `${modifier.name} goes on the whole pizza, not one part. Should it go on the whole pizza?`,
           };
         const group = this.index.groupOfModifierForItem(item, modifier.id);
+        const variant =
+          line === undefined
+            ? undefined
+            : this.index.variants.get(line.itemId)?.get(line.variantId);
+        // The parts the AI menu offers for this option on this size (ai-menu.ts goesOnParts).
         const splittable =
           place.part === undefined &&
           selection.action !== 'SUBSTITUTE' &&
-          group?.portionable === true &&
-          modifier.allowsPortions;
+          group !== undefined &&
+          variant !== undefined &&
+          goesOnParts(item, group, modifier, [variant]);
         const portions: Portion[] = splittable
           ? ['WHOLE', ...this.index.menu.policies.portionModes.filter((p) => p !== 'WHOLE')]
           : ['WHOLE'];
+        // A soda or a sandwich has no parts: say so in its own word, not "the whole pizza".
+        if (item.kind !== 'PIZZA')
+          return {
+            fix: 'replace',
+            options: [{ id: 'WHOLE', name: `the whole ${item.name}` }],
+            ask: () =>
+              `${modifier.name} can't go on part of ${a(item.name)}. Is ${a(item.name)} with ${modifier.name} all right?`,
+          };
+        // A topping on a size that is made whole (a Personal): the size is the reason.
+        const madeWhole =
+          group?.portionable === true &&
+          modifier.allowsPortions &&
+          selection.action !== 'SUBSTITUTE' &&
+          variant?.allowsSections === false;
         return {
           fix: 'replace',
           options: portions
@@ -465,7 +508,7 @@ class Clarifier {
             .map((p) => ({ id: p, name: PORTION_NAMES[p] })),
           ask: (names) =>
             names.length === 1
-              ? `${modifier.name} goes on ${names[0] ?? ''}. Is that all right?`
+              ? `${madeWhole ? `${A(variant.name)} pizza is made whole, so ` : ''}${modifier.name} goes on ${names[0] ?? ''}. Is that all right?`
               : `Where should ${modifier.name} go: ${either(names)}?`,
         };
       }
@@ -487,28 +530,41 @@ class Clarifier {
             fix: 'replace',
             options: swappable.map(option),
             ask: (names) =>
-              `Which topping should ${modifier.name} replace on the ${item.name}: ${either(names)}?`,
+              names.length === 1
+                ? `${modifier.name} can replace ${names[0] ?? ''} on the ${item.name}. Should it replace ${names[0] ?? ''}?`
+                : `Which topping should ${modifier.name} replace on the ${item.name}: ${either(names)}?`,
             fallback: `${speak(error.message)} Should ${modifier.name} be added instead?`,
           };
         }
         if (field !== 'action') return undefined;
-        // The amounts the AI menu offers for this option on this item (ai-menu.ts).
         const group = this.index.groupOfModifierForItem(item, modifier.id);
-        const actions: ModifierAction[] = ['ADD', 'LIGHT', 'ON_SIDE'];
-        if (modifier.allowsExtra) actions.push('EXTRA', 'DOUBLE');
-        const isDefault = group?.defaultModifierIds.includes(modifier.id) === true;
+        if (group === undefined) return undefined;
+        // Taking off something the item does not come with: say so, and offer to add it.
         if (
-          included.has(modifier.id) ||
-          (isDefault && group.defaultModifierIds.length - 1 >= group.minSelect)
-        )
-          actions.push('REMOVE');
+          selection.action === 'REMOVE' &&
+          !included.has(modifier.id) &&
+          !group.defaultModifierIds.includes(modifier.id)
+        ) {
+          const lead = `The ${item.name} doesn't come with ${modifier.name}, so there is nothing to take off.`;
+          return {
+            fix: 'replace',
+            options: [{ id: 'ADD', name: ACTION_NAMES.ADD ?? 'regular' }],
+            ask: () => `${lead} Would you like to add it?`,
+            fallback: `${lead} Should we leave it off?`,
+          };
+        }
+        // The amounts the AI menu offers for this option on this item (ai-menu.ts).
+        const actions = optionActions(group, modifier, included.has(modifier.id));
+        const refused = AMOUNT_WORDS[selection.action] ?? selection.action.toLowerCase();
         return {
           fix: 'replace',
           options: actions
-            .filter((a) => a !== selection.action)
-            .map((a) => ({ id: a, name: ACTION_NAMES[a] ?? a.toLowerCase() })),
+            .filter((x) => x !== selection.action)
+            .map((x) => ({ id: x, name: ACTION_NAMES[x] ?? x.toLowerCase() })),
           ask: (names) =>
-            `How would you like ${modifier.name} on the ${item.name}: ${either(names)}?`,
+            names.length === 1 && names[0] === ACTION_NAMES.ADD
+              ? `${modifier.name} can't be ordered ${refused}. Would you like ${modifier.name} as it comes?`
+              : `How would you like ${modifier.name} on the ${item.name}: ${either(names)}?`,
         };
       }
       case 'REQUIRED_GROUP_MISSING': {
@@ -518,7 +574,10 @@ class Clarifier {
         return {
           fix: 'add',
           options: this.offered(item, sizeKey, group).map(option),
-          ask: (names) => `${item.name} needs a ${group.name.toLowerCase()}: ${either(names)}?`,
+          ask: (names) =>
+            names.length === 1
+              ? `The ${item.name} needs a ${group.name.toLowerCase()}, and ${names[0] ?? ''} is the one we have. Would you like ${names[0] ?? ''}?`
+              : `${item.name} needs a ${group.name.toLowerCase()}: ${either(names)}?`,
         };
       }
       case 'GROUP_NOT_APPLICABLE': {
@@ -567,15 +626,37 @@ class Clarifier {
         const styles = this.index.menu.policies.sectionStyles.map((s) =>
           s === 'HALVES' ? 'in half' : `in ${s.toLowerCase()}`,
         );
-        const whole =
-          item !== undefined && (item.kind !== 'PIZZA' || error.message.includes('whole only'));
+        const fallback = `How should the pizza be split: ${either(styles)}, with each part a pizza we make in that size?`;
+        if (item === undefined) return { fix: 'none', options: [], ask: () => '', fallback };
+        if (item.kind !== 'PIZZA')
+          return {
+            fix: 'none',
+            options: [],
+            ask: () => '',
+            fallback: `${item.name} can't be split. Would you like it whole?`,
+          };
+        // A size sold whole only (a Personal): name the size, and the larger sizes that can
+        // be split. Nothing to pick: the sections are the problem, not one field, and the
+        // clarification's path is the hub error's (lines.N.sections), so a size cannot be
+        // offered as a replace there.
+        const variant =
+          line === undefined
+            ? undefined
+            : this.index.variants.get(line.itemId)?.get(line.variantId);
+        if (variant === undefined || variant.allowsSections || place.part !== undefined)
+          return { fix: 'none', options: [], ask: () => '', fallback };
+        const larger = item.variants
+          .filter((v) => v.allowsSections && v.sortOrder > variant.sortOrder)
+          .sort((x, y) => x.sortOrder - y.sortOrder)
+          .map((v) => v.name);
         return {
           fix: 'none',
           options: [],
           ask: () => '',
-          fallback: whole
-            ? `${item.name} can't be split. Would you like it whole?`
-            : `How should the pizza be split: ${either(styles)}, with each part a pizza we make in that size?`,
+          fallback:
+            larger.length === 0
+              ? `${A(variant.name)} pizza can't be split. Would you like it whole?`
+              : `${A(variant.name)} pizza can't be split. Would you like it whole, or a larger size (${either(larger)})?`,
         };
       }
       case 'STORE_CLOSED':

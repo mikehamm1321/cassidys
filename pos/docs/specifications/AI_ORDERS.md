@@ -48,10 +48,26 @@ contract.
 - **Choices:** REMOVE is offered only where the choice keeps its minimum without that
   option. SUBSTITUTE is offered on topping choices only, with the included toppings it
   may replace (`replacesOptionIds`, honouring the substitution tier policy).
+- **Amounts** (`optionActions`, ai-menu.ts): LIGHT and ON_SIDE, and EXTRA and DOUBLE where
+  the option `allowsExtra`, are offered only where an amount means something: options of a
+  toppings choice, or an option marked `allowsExtra` in a choice that takes more than one
+  pick (the Pizza Sandwich's toppings). A single-pick choice (crust, sauce, cheese,
+  flavour, wing style, dressing, a sandwich's cheese or side) offers ADD only, plus REMOVE
+  where the option is a default or included topping that may come off: "light pan crust"
+  and "Coke on the side" are not offered, although the hub accepts them.
+- **Portions** (`goesOnParts`): parts of a pizza only for a topping on a pizza that comes
+  in a size that can be split; every other option, and every option of an item that is not
+  a pizza, lists `["WHOLE"]`. A size sold whole only (a Personal) cannot be marked per size
+  in the v1 contract, so a rule tells the agent to send WHOLE on a size with
+  `splittable: false`. Another rule: a topping goes on the whole pizza or on its parts,
+  never both; more on one part is EXTRA on that part (the hub accepts both forms and
+  prices them alike today; owner question pending).
 - **Agreement with the hub:** every action and portion the schema offers passes the
   hub's own validator: a test compares the line's errors with and without each offered
-selection, on the Cassidy's menu and on a strict variant with mixed tiers,
-  so an order built from the schema is never refused for an option the schema offered.
+  selection, on the Cassidy's menu, on a strict variant with mixed tiers and on a variant
+  with `allowsExtra` on every option, so an order built from the schema is never refused
+  for an option the schema offered. The agreement runs one way: offered implies accepted,
+  and the schema may offer less than the hub accepts.
 - **Prices:** for reading back only. The agent gets totals from the hub's quote before
   confirming with the caller.
 - **Caching:** the response carries an ETag (`"ai-menu-v1-<menu version id>-<checksum>"`,
@@ -78,11 +94,14 @@ editor, under an item's description and in the toppings table's "Other names" co
   or names another entry in scope. Inactive entries do not reserve names.
 - **Lookup:** `lookupSpokenName(menu, text, 'item' | 'option', { channel?, itemId? })`
   (pricing) tries names, then aliases, then joined words ("breadsticks" for "bread
-  sticks"). It returns the one match, or `ambiguous` with the competing names when a
-  phrase names more than one entry in scope, or none with close suggestions. It never
-  guesses; pass the item being ordered to scope options.
-- **Out of scope here:** number words ("two liter") and plurals belong to the
-  clarification work in M7-T04 (number words and plurals are still not matched).
+  sticks"), then, only when none of those matched, number words one to twelve for the
+  digits in a name, plurals (a trailing s or es) and "litre" for "liter": first word for
+  word ("two liters" = "2 Liter Soda"), then as some of an entry's words ("wings" names
+  both Buffalo Wings items, so it is ambiguous). It returns the one match, or `ambiguous`
+  with the competing names when a phrase names more than one entry in scope, or none with
+  close suggestions. It never guesses; pass the item being ordered to scope options.
+- **Not matched:** other languages. The menu has no Spanish names yet ("champiñones",
+  "piña", "grande" find nothing); the owner adds them as aliases in the menu editor.
 
 ## Integration API keys (M7-T03a)
 
@@ -232,8 +251,18 @@ one clarification per error, in the same order:
 - **Out of stock or not sold by phone:** up to three items from the same category; an
   option offers close options from the same choice, or the whole choice when it is small.
 - **Sizes, portions, amounts and swaps:** the item's sizes; the parts of the pizza the
-  option may go on (only the whole pizza inside a split section); the amounts the AI menu
-  offers for that option; for a swap, the toppings it may replace under the tier rule.
+  option may go on (only the whole pizza inside a split section or on a size sold whole);
+  the amounts the AI menu offers for that option; for a swap, the toppings it may replace
+  under the tier rule.
+- **Saying what is true:** one option that fits is said as a statement and a yes or no
+  ("The Strawberry Pizza only comes in Large. Would you like a Large?"), never as "What
+  size: Large?". Taking off what the item does not come with says so and offers to add it
+  ("The Combination doesn't come with Pineapple, so there is nothing to take off. Would you
+  like to add it?"). A part of an item that is not a pizza uses the item's word ("Coke
+  can't go on part of a 2 Liter Soda."), fixed to WHOLE. Splitting a size sold whole names
+  the size and the larger sizes that split ("A Personal pizza can't be split. Would you
+  like it whole, or a larger size (Small, Medium, Large or Extra Large)?"); nothing to pick,
+  since the clarification's `path` is the error's (the sections), where no size fits.
 - **Choices:** a missing required choice offers its options (`add`); too many offers the
   ones chosen (`keep`).
 - **Every option is checked by the hub's own validator** before it is offered: put into

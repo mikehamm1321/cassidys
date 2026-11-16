@@ -4,8 +4,10 @@ import {
   type AiMenuItem,
   type AiMenuSchema,
   type MenuDocument,
+  type MenuItem,
   type MenuModifier,
   type MenuModifierGroup,
+  type MenuVariant,
   type ModifierAction,
   type Portion,
   type SectionStyle,
@@ -20,13 +22,65 @@ export interface PublishedMenuMeta {
 
 const CHANNEL = 'AI_PHONE';
 
+/**
+ * The actions a caller may ask for with one option of one choice (shared with the
+ * clarifier, so a question about an amount offers what the schema offers).
+ *
+ * - ADD always.
+ * - Amounts (LIGHT, ON_SIDE, and EXTRA/DOUBLE where the option `allowsExtra`) only where
+ *   an amount means something: options of a toppings choice (`portionable`), or an option
+ *   the menu marks `allowsExtra` in a choice that takes more than one pick (the Pizza
+ *   Sandwich's toppings). A single pick (crust, sauce, flavour, wing style, dressing, a
+ *   sandwich's cheese or side) is a choice, not an amount: "light pan crust" or "Coke on
+ *   the side" mean nothing, so it offers ADD (and REMOVE below) only. The hub may accept
+ *   more; the schema promises only what makes sense and what the hub accepts.
+ * - REMOVE where the option is on the item and may come off: an included topping of a
+ *   specialty, or a default the choice keeps its minimum without.
+ */
+export function optionActions(
+  group: MenuModifierGroup,
+  modifier: MenuModifier,
+  isIncluded: boolean,
+): ModifierAction[] {
+  const actions: ModifierAction[] = ['ADD'];
+  const takesAmounts = group.portionable || (modifier.allowsExtra && group.maxSelect !== 1);
+  if (takesAmounts) actions.push('LIGHT', 'ON_SIDE');
+  if (takesAmounts && modifier.allowsExtra) actions.push('EXTRA', 'DOUBLE');
+  const isDefault = group.defaultModifierIds.includes(modifier.id);
+  if (isIncluded || (isDefault && group.defaultModifierIds.length - 1 >= group.minSelect))
+    actions.push('REMOVE');
+  return actions;
+}
+
+/**
+ * Whether an option may go on part of a pizza in one of these sizes: a topping (a
+ * `portionable` choice and an option that `allowsPortions`) on a pizza size that can be
+ * split. A Personal pizza is made whole, and a soda or a sandwich has no halves, so their
+ * options list ["WHOLE"] only (the hub accepts a half topping on a Personal today; the
+ * schema does not offer one).
+ */
+export function goesOnParts(
+  item: Pick<MenuItem, 'kind'>,
+  group: MenuModifierGroup,
+  modifier: MenuModifier,
+  sizes: readonly Pick<MenuVariant, 'allowsSections'>[],
+): boolean {
+  return (
+    item.kind === 'PIZZA' &&
+    group.portionable &&
+    modifier.allowsPortions &&
+    sizes.some((v) => v.allowsSections)
+  );
+}
+
 /** Plain code-unit order: the same on every machine (localeCompare depends on ICU). */
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * The published menu as the AI phone agent reads it (M7-T01). Pure and deterministic.
- * Actions and portions mirror what the hub's validator accepts (engine/validate.ts):
- * a single selection the schema offers never makes the hub refuse the line. Items for
+ * Actions and portions are what makes sense for the option (optionActions, goesOnParts)
+ * and pass the hub's validator (engine/validate.ts): a single selection the schema offers
+ * never makes the hub refuse the line. Offered implies accepted, not the other way round. Items for
  * other channels and inactive items, categories and options are left out; out-of-stock
  * ones stay in with `available: false` so the agent can say so.
  */
@@ -76,16 +130,7 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
               const sizes = variants.filter(
                 (v) => modifier.sizeKeys === undefined || modifier.sizeKeys.includes(v.sizeKey),
               );
-              const actions: ModifierAction[] = ['ADD', 'LIGHT', 'ON_SIDE'];
-              if (modifier.allowsExtra) actions.push('EXTRA', 'DOUBLE');
-              // A default may be removed only while the group keeps its minimum without it;
-              // a specialty pizza's included topping may always be removed.
-              const isDefault = group.defaultModifierIds.includes(modifier.id);
-              if (
-                included.includes(modifier.id) ||
-                (isDefault && group.defaultModifierIds.length - 1 >= group.minSelect)
-              )
-                actions.push('REMOVE');
+              const actions = optionActions(group, modifier, included.includes(modifier.id));
               // Substitutions swap one of the pizza's included toppings for this one.
               const replaces =
                 group.portionable && !included.includes(modifier.id)
@@ -99,10 +144,9 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
                     })
                   : [];
               if (replaces.length > 0) actions.push('SUBSTITUTE');
-              const portions: Portion[] =
-                group.portionable && modifier.allowsPortions
-                  ? ['WHOLE', ...policies.portionModes.filter((p) => p !== 'WHOLE')]
-                  : ['WHOLE'];
+              const portions: Portion[] = goesOnParts(item, group, modifier, sizes)
+                ? ['WHOLE', ...policies.portionModes.filter((p) => p !== 'WHOLE')]
+                : ['WHOLE'];
               return {
                 id: modifier.id,
                 name: modifier.name,
@@ -157,6 +201,8 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
     'A choice with requiresOptionIds is asked only when the line has one of those options (a sandwich asks the dressing only with a side salad): then its minSelect applies; otherwise do not ask it and send none of its options.',
     'REMOVE only the options that list it. SUBSTITUTE swaps an included topping for this option on the whole pizza: send the replaced option as replacesModifierId, one of replacesOptionIds.',
     `To split a pizza, use one style per pizza (${styles.map((s) => s.toLowerCase()).join(', ')}) and only sizes with splittable true. Every section's pizza must come in the same sizeKey; inside a section, toppings take portion WHOLE, and only choices with toppings true may go in a section. A specialty's own choice that the plain pizza does not have (such as Pesto Chicken's bacon) goes in that specialty's section, and a required one must be answered there.`,
+    'A size with splittable false is made whole: every option on it takes portion WHOLE, so do not put a topping on half of it.',
+    'Send each topping once per pizza: on the whole pizza or on its parts, never both. For more of a topping on one part, send it for each part with EXTRA on the part that gets more (Pepperoni EXTRA on LEFT and Pepperoni on RIGHT), not Pepperoni on the whole pizza and again on LEFT.',
     'Never ask for or repeat card numbers. Card payments happen on the shop reader or a hosted payment link.',
   ];
   if (menu.status === 'placeholder')

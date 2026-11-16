@@ -123,6 +123,17 @@ const CASES: Case[] = [
     ask: /What size.*Cheese Pizza/,
   },
   {
+    // G1 finding 4: one size fits, so say so and ask yes or no.
+    name: 'a size the item does not come in, when it comes in one size only',
+    code: 'VARIANT_UNKNOWN',
+    path: 'lines.0.variantId',
+    fix: 'replace',
+    lines: [{ itemId: 'pizza_strawberry', variantId: 'small' }],
+    options: ['large'],
+    exact: true,
+    ask: /^The Strawberry Pizza only comes in Large\. Would you like a Large\?$/,
+  },
+  {
     name: 'an option id the menu does not know',
     code: 'MODIFIER_UNKNOWN',
     path: 'lines.0.modifiers.0.modifierId',
@@ -183,7 +194,51 @@ const CASES: Case[] = [
     lines: [pizza('large', [{ modifierId: 'extra_sauce', portion: 'LEFT' }])],
     options: ['WHOLE'],
     exact: true,
-    ask: /Extra sauce/,
+    ask: /^Extra sauce goes on the whole pizza\. Is that all right\?$/,
+  },
+  {
+    // G1 finding 6: a soda is not a pizza; the question uses the item's own word.
+    name: 'a part of an item that is not a pizza',
+    code: 'INVALID_PORTION',
+    path: 'lines.0.modifiers.0.portion',
+    fix: 'replace',
+    lines: [
+      {
+        itemId: 'soda_2l',
+        variantId: 'regular',
+        modifiers: [{ modifierId: 'coke', portion: 'LEFT' }],
+      },
+    ],
+    options: ['WHOLE'],
+    exact: true,
+    ask: /^Coke can't go on part of a 2 Liter Soda\. Is a 2 Liter Soda with Coke all right\?$/,
+  },
+  {
+    // A Personal is made whole: no halves offered, and the size is the reason (G1 finding 8).
+    name: 'a part of a pizza that is made whole',
+    code: 'INVALID_PORTION',
+    path: 'lines.0.modifiers.0.portion',
+    fix: 'replace',
+    lines: [pizza('personal', [{ modifierId: 'pepperoni', portion: 'T1' }])],
+    menu: (m) => {
+      m.policies.portionModes = ['WHOLE', 'LEFT', 'RIGHT'];
+    },
+    options: ['WHOLE'],
+    exact: true,
+    ask: /^A Personal pizza is made whole, so Pepperoni goes on the whole pizza\. Is that all right\?$/,
+  },
+  {
+    name: 'a part of a pizza the shop does not offer, on a size that splits',
+    code: 'INVALID_PORTION',
+    path: 'lines.0.modifiers.0.portion',
+    fix: 'replace',
+    lines: [pizza('large', [{ modifierId: 'pepperoni', portion: 'T1' }])],
+    menu: (m) => {
+      m.policies.portionModes = ['WHOLE', 'LEFT', 'RIGHT'];
+    },
+    options: ['WHOLE', 'LEFT', 'RIGHT'],
+    exact: true,
+    ask: /^Where should Pepperoni go: the whole pizza, the left half or the right half\?$/,
   },
   {
     name: 'a portion inside a section of a split pizza',
@@ -236,9 +291,35 @@ const CASES: Case[] = [
     path: 'lines.0.modifiers.0.action',
     fix: 'replace',
     lines: [pizza('large', [{ modifierId: 'extra_sauce', action: 'EXTRA' }])],
+    // G1 finding 1: a sauce is a single pick, not an amount: no light or on the side.
+    options: ['ADD'],
+    exact: true,
+    never: ['LIGHT', 'ON_SIDE', 'EXTRA', 'DOUBLE', 'REMOVE'],
+    ask: /^Extra sauce can't be ordered extra\. Would you like Extra sauce as it comes\?$/,
+  },
+  {
+    name: 'an amount a crust does not come in',
+    code: 'INVALID_ACTION',
+    path: 'lines.0.modifiers.0.action',
+    fix: 'replace',
+    lines: [pizza('large', [{ modifierId: 'crust_pan', action: 'DOUBLE' }])],
+    options: ['ADD'],
+    exact: true,
+    ask: /^Pan crust can't be ordered double\. Would you like Pan crust as it comes\?$/,
+  },
+  {
+    name: 'an amount a topping does not come in offers the topping amounts',
+    code: 'INVALID_ACTION',
+    path: 'lines.0.modifiers.0.action',
+    fix: 'replace',
+    lines: [pizza('large', [{ modifierId: 'pepperoni', action: 'EXTRA' }])],
+    menu: (m) => {
+      const pep = m.modifiers.find((x) => x.id === 'pepperoni');
+      if (pep) pep.allowsExtra = false;
+    },
     options: ['ADD', 'LIGHT', 'ON_SIDE'],
     exact: true,
-    never: ['EXTRA', 'DOUBLE', 'REMOVE'],
+    ask: /^How would you like Pepperoni on the Cheese Pizza: regular, light or on the side\?$/,
   },
   {
     name: 'removing an option that is not on the item',
@@ -247,8 +328,26 @@ const CASES: Case[] = [
     fix: 'replace',
     lines: [pizza('large', [{ modifierId: 'pepperoni', action: 'REMOVE' }])],
     options: ['ADD'],
+    exact: true,
     never: ['REMOVE'],
-    ask: /Pepperoni.*Cheese Pizza/,
+    ask: /^The Cheese Pizza doesn't come with Pepperoni, so there is nothing to take off\. Would you like to add it\?$/,
+  },
+  {
+    // G1 finding 5: not "regular, light, on the side…" but what is true.
+    name: 'removing a topping a specialty does not come with',
+    code: 'INVALID_ACTION',
+    path: 'lines.0.modifiers.0.action',
+    fix: 'replace',
+    lines: [
+      {
+        itemId: 'pizza_combination',
+        variantId: 'large',
+        modifiers: [{ modifierId: 'pineapple', action: 'REMOVE' }],
+      },
+    ],
+    options: ['ADD'],
+    exact: true,
+    ask: /^The Combination doesn't come with Pineapple, so there is nothing to take off\. Would you like to add it\?$/,
   },
   {
     name: 'a swap without the topping it replaces',
@@ -367,6 +466,28 @@ const CASES: Case[] = [
         },
       },
     ],
+    ask: /^Garlic Bread can't be split\. Would you like it whole\?$/,
+  },
+  {
+    // G1 finding 3: the size is the reason, and a larger size can be split. Nothing to
+    // pick: the error's path is the sections, where no size can be put.
+    name: 'splitting a size sold whole only',
+    code: 'SECTIONS_INVALID',
+    path: 'lines.0.sections',
+    fix: 'none',
+    lines: [
+      {
+        ...pizza('personal'),
+        sections: {
+          style: 'HALVES',
+          parts: [
+            { portion: 'LEFT', itemId: 'pizza_cheese', modifiers: [{ modifierId: 'pepperoni' }] },
+            { portion: 'RIGHT', itemId: 'pizza_hawaiian' },
+          ],
+        },
+      },
+    ],
+    ask: /^A Personal pizza can't be split\. Would you like it whole, or a larger size \(Small, Medium, Large or Extra Large\)\?$/,
   },
   {
     name: 'a combo the menu does not have',
@@ -445,6 +566,42 @@ describe('clarifications for the AI agent (M7-T04)', () => {
       );
       expect(after, `${option.id}: ${JSON.stringify(after)}`).toEqual([]);
     }
+  });
+
+  it('never asks "which one" with a single option to pick (G1 finding 4)', () => {
+    let singles = 0;
+    for (const c of CASES) {
+      const menu = fixture();
+      c.menu?.(menu);
+      const cart = CartSchema.parse({ lines: c.lines });
+      for (const x of clarifyForAgent(errorsOf(cart, menu), cart, menu)) {
+        if (x.options.length !== 1) continue;
+        singles += 1;
+        // "What size Strawberry Pizza: Large?" lists one answer as if there were a choice.
+        expect(x.ask, c.name).not.toMatch(/: [^:?]+\?$/);
+      }
+    }
+    expect(singles).toBeGreaterThan(5);
+  });
+
+  it('says a lone fitting size fits, without claiming the item comes in one size only', () => {
+    const menu = fixture();
+    const cart = CartSchema.parse({ lines: [pizza('huge', [{ modifierId: 'strawberries' }])] });
+    const [c] = clarifyForAgent(errorsOf(cart, menu), cart, menu);
+    expect(c?.options.map((o) => o.id)).toEqual(['large']);
+    expect(c?.ask).toBe('Only a Large Cheese Pizza fits this order. Would you like a Large?');
+  });
+
+  it('asks a missing choice with one option left as a yes or no', () => {
+    const menu = fixture();
+    for (const m of menu.modifiers)
+      if (['coke', 'diet_coke', 'sprite', 'root_beer'].includes(m.id)) m.available = false;
+    const cart = CartSchema.parse({ lines: [{ itemId: 'soda_2l', variantId: 'regular' }] });
+    const [c] = clarifyForAgent(errorsOf(cart, menu), cart, menu);
+    expect([c?.fix, c?.options.map((o) => o.id)]).toEqual(['add', ['orange']]);
+    expect(c?.ask).toBe(
+      'The 2 Liter Soda needs a flavor, and Orange is the one we have. Would you like Orange?',
+    );
   });
 
   it('reads back a spoken name sent as an id, and both entries when it is ambiguous', () => {

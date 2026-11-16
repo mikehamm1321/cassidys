@@ -1314,3 +1314,24 @@ is built and nothing changes at the shop until you answer. What only you can dec
     addresses, card numbers and keys from every stored text, but it cannot tell a person's
     name from an ordinary word when nothing marks it as a name. The review judged it unlikely
     here and it stays on the hub. It must be settled before step S1 sends anything outside.
+
+## Q-79 — Three things the AI phone work turned up about the menu (open; defaults in effect)
+
+Added 2026-11-16 while fixing what the phone agent is offered and asked. None blocks anything.
+
+1. **The same topping on the whole pizza and again on one half.** The hub accepts "pepperoni
+   on the whole pizza, and pepperoni on the left half" and charges the topping plus a half
+   topping (on a Large: $3.10 + $1.55), which in effect is extra pepperoni on that half.
+   **Default now:** accepted and priced that way at the counter; the phone agent is told to
+   send it as "extra on the left half" instead, which costs the same. Is that the price you
+   want for extra on one half, and should the counter allow the first way at all?
+2. **A topping on half of a Personal pizza.** A Personal cannot be split into two kinds of
+   pizza, but the hub accepts a topping on half of one (a Personal with pepperoni on the left
+   half is $7.67). **Default now:** accepted at the counter; the phone agent no longer offers
+   it. **Recommendation:** refuse it everywhere, the same as splitting a Personal.
+3. **Spanish words for the menu.** The menu has no other names filled in at all, so a caller
+   saying "champiñones" or "piña" is not understood by the hub; the agent has to translate.
+   You can type other names for every item and topping in the menu editor (under an item's
+   description, and the "Other names" column of the toppings table). Sizes (Personal, Small,
+   Medium, Large, Extra Large) have no such field yet, so "grande" cannot be added today:
+   say if you want it and it will be built.
