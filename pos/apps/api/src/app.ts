@@ -45,6 +45,7 @@ import { ordersRoutes } from './routes/orders';
 import { printingRoutes } from './routes/printing';
 import { customerRoutes } from './routes/customers';
 import { callerIdRoutes } from './routes/caller-id';
+import { supportRoutes } from './routes/support';
 import { driverShiftRoutes } from './routes/driver-shifts';
 import { dispatchRoutes } from './routes/dispatch';
 import { dispatchPlanRoutes } from './routes/dispatch-plan';
@@ -808,6 +809,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(reportDeliveryRoutes, { prefix: '/v1' });
   void app.register(itemAvailabilityRoutes, { prefix: '/v1' });
   void app.register(auditRoutes, { prefix: '/v1' });
+  void app.register(supportRoutes, { prefix: '/v1' });
   const authService = app.auth;
   void app.register(realtimePlugin, {
     prefix: '/v1',
