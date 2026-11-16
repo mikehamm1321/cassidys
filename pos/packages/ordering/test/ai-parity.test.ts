@@ -191,7 +191,9 @@ describe('the AI relay answers as the hub does (M7-T13)', () => {
       timeZone: TIME_ZONE,
       status: 'OPEN',
       acceptingOrders: true,
-      message: storeMessage(storeStatus(document.hours, RECORDED_AT, TIME_ZONE)),
+      message: storeMessage(
+        storeStatus(document.hours, RECORDED_AT, TIME_ZONE, { lastOrder: document.lastOrder }),
+      ),
     });
 
     // Hours: Sunday 6 pm in the shop is after Sunday's close; Monday opens at 11.
@@ -220,6 +222,23 @@ describe('the AI relay answers as the hub does (M7-T13)', () => {
     expect(until.json<{ message: string }>().message).toBe(
       storeMessage(storeStatus(withHours.hours, clock.nowIso(), TIME_ZONE)),
     );
+  });
+
+  it('says orders have stopped after the last-order time, as storeStatus does (M7-T08)', async () => {
+    // Sunday 6 pm in the shop; orders stopped at 5:30 pm though the hours run on.
+    const limited = cassidysMenu(LOCATION);
+    limited.hours = {};
+    limited.lastOrder = { SUN: { allOrders: '17:30' } };
+    await push(limited, '01a1e215-2fd4-7391-a897-5d3bbc6d7a93', 4);
+    const res = await ask('GET', '/integrations/ai-orders/status');
+    const s = storeStatus(limited.hours, RECORDED_AT, TIME_ZONE, { lastOrder: limited.lastOrder });
+    expect(s.open).toBe(false);
+    expect(res.json()).toMatchObject({
+      status: 'CLOSED',
+      acceptingOrders: false,
+      message: storeMessage(s),
+    });
+    expect(res.json<{ message: string }>().message).toMatch(/^We've stopped taking orders/);
   });
 
   it('quotes as the engine prices, and explains a cart it cannot price', async () => {

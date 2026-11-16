@@ -70,7 +70,9 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
           retryAfterSeconds: 60,
           message: "We can't take phone orders right now. Please call back in a few minutes.",
         };
-      const s = storeStatus(published.document.hours, at, timeZone);
+      const s = storeStatus(published.document.hours, at, timeZone, {
+        lastOrder: published.document.lastOrder,
+      });
       return {
         ...base,
         status: s.open ? 'OPEN' : 'CLOSED',

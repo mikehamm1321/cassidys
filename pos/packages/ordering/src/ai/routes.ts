@@ -453,7 +453,9 @@ export function installAiRelay(app: FastifyInstance, deps: AiRelayDeps): void {
               retryAfterSeconds: 60,
               message: NOT_READY_MESSAGE,
             };
-          const s = storeStatus(menu.document.hours, at, menu.timeZone);
+          const s = storeStatus(menu.document.hours, at, menu.timeZone, {
+            lastOrder: menu.document.lastOrder,
+          });
           return {
             now: at,
             timeZone: menu.timeZone,

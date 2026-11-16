@@ -7,6 +7,7 @@ import {
   type CartLine,
   type CartModifier,
   type CartSection,
+  type FulfillmentType,
   type MenuDocument,
   type MenuItem,
   type MenuModifier,
@@ -26,6 +27,8 @@ export type Clarification = AiClarification;
 export interface ClarifyTime {
   at: string;
   timeZone: string;
+  /** The order type that was priced (default PICKUP): a delivery limit may be earlier. */
+  fulfillmentType?: FulfillmentType;
 }
 
 /** Fields of one selection (an option on a line or section). */
@@ -355,6 +358,22 @@ class Clarifier {
     };
   }
 
+  /** The sentence that is true for a STORE_CLOSED refusal at `when`; never "We're open." */
+  private closedSentence(error: PricingError): string {
+    const when = this.when;
+    if (when === undefined) return speak(error.message);
+    const { hours, lastOrder } = this.index.menu;
+    const status = (fulfillmentType: FulfillmentType) =>
+      storeStatus(hours, when.at, when.timeZone, { lastOrder, fulfillmentType, channel: CHANNEL });
+    // The order type the caller gave; else pickup, and a delivery-only limit after that.
+    const tried: FulfillmentType[] =
+      when.fulfillmentType === undefined ? ['PICKUP', 'DELIVERY'] : [when.fulfillmentType];
+    const closed = tried.map(status).find((s) => !s.open);
+    // Not closed by any reading here (the refusal was priced at another instant): the
+    // engine's own sentence, rather than telling a refused caller the shop is open.
+    return closed === undefined ? speak(error.message) : storeMessage(closed);
+  }
+
   private answer(
     error: PricingError,
     place: Place,
@@ -660,16 +679,10 @@ class Clarifier {
         };
       }
       case 'STORE_CLOSED':
-        // Say when the shop opens, as the status route does.
+        // Say when orders are taken again, as the status route does: the same hours, the same
+        // last-order times, this channel and the order type that was priced.
         if (this.when === undefined) return undefined;
-        return {
-          fix: 'none',
-          options: [],
-          ask: () => '',
-          fallback: storeMessage(
-            storeStatus(this.index.menu.hours, this.when.at, this.when.timeZone),
-          ),
-        };
+        return { fix: 'none', options: [], ask: () => '', fallback: this.closedSentence(error) };
       case 'QUANTITY_INVALID':
         return {
           fix: 'none',

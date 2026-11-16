@@ -351,17 +351,50 @@ call whether the shop takes phone orders now. The AI menu's rules say to ask it.
 
 | Field | Meaning |
 |---|---|
-| `status` | OPEN or CLOSED by the published hours; NOT_READY when no menu is published (with `retryAfterSeconds`) |
+| `status` | OPEN while orders are taken; CLOSED outside the hours **or past tonight's last-order time**; NOT_READY when no menu is published (with `retryAfterSeconds`) |
 | `acceptingOrders` | True only when OPEN |
-| `closesAt` / `opensAt` | While open, when the hours end ("HH:MM", after midnight for late nights); while closed, the next opening `{ day, time, inDays }` |
-| `message` | What to read: "We're open until 9:00 PM.", "We're closed right now. We open tomorrow at 11:00 AM." |
+| `closesAt` | While open, when the hours end ("HH:MM", after midnight for late nights). Never the last-order time (the contract says "when today's hours end"); that is in `message` only |
+| `opensAt` | While not open, the next opening by the hours at which orders are taken `{ day, time, inDays }`. Absent when the menu has no hours (no opening time is known) |
+| `message` | What to read to the caller (sentences below) |
 | `now`, `timeZone` | The hub's clock and the shop's time zone |
 
-- **Same rule as pricing:** the status uses the check the pricing engine refuses orders
-  with (`isStoreOpen`), tested at every half hour of a week; back-to-back ranges count as
-  one stretch, and hours past midnight stay open in the small hours.
-- **Closed carts:** a quote or order while closed answers `STORE_CLOSED` with the same
-  message as its clarification.
+**What the status takes into account** (`storeStatus(hours, at, timeZone, options?)` in
+`packages/pricing`): the hours (`isStoreOpen`) and, since the 2026-11-14 last-order rule,
+the menu's `lastOrder` for the channel and order type asked about (`options.lastOrder`,
+`options.fulfillmentType` default PICKUP, `options.channel` default AI_PHONE). It uses the
+engine's own `refusesAfterLastOrder` and `pastLastOrder`, so the counter and staff phone are
+never limited, a time before 04:00 belongs to the night before (00:30 after a 21:50 limit is
+still stopped; 04:00 takes orders again), and a limit written after midnight (01:00) allows
+00:30. Called with three arguments it knows only the hours (as before). Rule held, and
+tested at every 10 minutes of a week (and across both daylight-saving changes) on menus with
+hours and last orders, last orders only (the real menu), hours only and neither: for every
+channel and order type, the status is open exactly when the real `price` takes a one-item
+order without `STORE_CLOSED`; the next time it gives is the next moment `price` takes one.
+
+| Case | Sentence |
+|---|---|
+| Open, closing time and an earlier last-order time | "We're open until 10:00 PM. We take orders until 9:50 PM." |
+| Open, a delivery limit earlier (delivery asked) | "We're open until 10:00 PM. We take delivery orders until 9:00 PM." |
+| Open, last-order time only (the real menu today, Q-27) | "We're open. We take orders until 9:50 PM." |
+| Open, closing time only (or the limit is after closing) | "We're open until 10:00 PM." |
+| Open, neither | "We're open." |
+| Past last orders, next opening known | "We've stopped taking orders for tonight. We open tomorrow at 11:00 AM." |
+| Past last orders, no hours | "We've stopped taking orders for tonight. Please call back tomorrow." |
+| Past last orders inside hours that run through 04:00 | "We've stopped taking orders for tonight. We take orders again today at 4:00 AM." (no `opensAt`: it is not an opening) |
+| Closed by the hours (unchanged) | "We're closed right now. We open tomorrow at 11:00 AM." / "We're closed right now." |
+
+Delivery uses "delivery orders" in both stopped and open sentences. Closed by the hours wins
+over past last orders when both are true.
+
+- **Closed carts:** a quote or order refused with `STORE_CLOSED` gets a clarification whose
+  `ask` is the same sentence, from the same hours, last-order times, channel (AI_PHONE) and
+  order type (`ClarifyTime.fulfillmentType`; when not given, pickup, then delivery). It is
+  never "We're open."; if no reading at that moment is closed, the engine's own sentence is read.
+- **The website is separate:** the storefront's `accepting` flag (`GET /v1/store`) is the
+  hub's pause switch and heartbeat, not the time of day; its quotes ignore last-order times
+  on purpose so tomorrow's order can be built tonight, and the order route refuses an order
+  for now past the limit (`AFTER_LAST_ORDER`). The ordering page warns before checkout
+  ("We stop taking orders at 9:50 pm") and offers later times. Not changed here.
 - **Store offline:** any answer means the hub is up. No answer means the store is
   offline, and the agent tells the caller. Pausing online and phone ordering when the
   hub goes silent is the cloud relay's job (M8-T02, BLUEPRINT §5), after ADR-0008.
