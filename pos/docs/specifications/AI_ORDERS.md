@@ -29,8 +29,8 @@ XML until cutover).
 
 Decided 2026-11-16 (ADR-0018): through the hosted ordering service, which serves these same
 routes to the agent and hands each order to the hub when the hub asks, as it does for online
-orders. The ordering service's side is built ("Through the ordering service", below); the
-hub's side follows. Everything below is hub-local; the relay answers the same contract.
+orders. Both sides are built: "Through the ordering service" and "The hub's side", below.
+Switched off until `AI_ORDERS_VIA_ORDERING_SERVICE=on`. Everything below is hub-local; the relay answers the same contract.
 
 ## Through the ordering service (M7-T13)
 
@@ -435,3 +435,109 @@ were caught. One scenario was strengthened on the way (both halves had the same 
 **Limits.** These are the hub's half of a call: what the phone agent hears and how it
 turns speech into a cart is tested in the agent's own repository (M7-T09) and in
 supervised live calls before unattended use.
+
+## The hub's side (M7-T13)
+
+ADR-0018: the phone agent talks to the hosted ordering service, which holds each phone order
+until the hub takes it (contract `packages/contracts/src/ai-relay.ts`). The hub always calls
+out; nothing new listens at the shop.
+
+**Switched on** by `AI_ORDERS_VIA_ORDERING_SERVICE=on` together with the web-order settings
+`ONLINE_ORDERING_URL` and `ONLINE_ORDERING_KEY` (same service, same key). Off by default: a
+hub with no phone agent behind the service does nothing new. `ONLINE_ORDERING=paused` pauses
+web orders only. `GET /v1/health` is unchanged.
+
+**The loop** (`apps/api/src/online/ai-intake.ts`) keeps one request open:
+`GET /v1/hub/ai-orders?hold=20` (the hub gives up after 25 s). For each order listed:
+
+1. **Claim** (`POST …/:id/claim`, no body). `409 AI_ORDER_WITHDRAWN` (the agent's wait ran
+   out first), `409 AI_ORDER_SETTLED` (a result is already stored) or `404`: nothing is made
+   and nothing is answered. A claim whose reply was lost is asked again within seconds
+   (claiming twice is fine), for up to 10 minutes.
+2. **Make it** with `createAiOrder` (`apps/api/src/orders/ai-create.ts`), the same function
+   the hub's own `POST /v1/integrations/ai-orders` uses: pickup only, the agent's size limits
+   (Q-46), the note rule, priced by the hub with its own latest menu, an AI_PHONE **draft that
+   waits for a person** (Q-41), customer matching (M7-T06), the caller in `ai_order_requests`.
+   The order id is the ordering service's id, so it exists once; a second make with the same
+   id answers the stored order (the same request) or is refused (a different one).
+3. **Compare** the hub's total with `quotedTotalCents`, the total the caller was read. Equal:
+   `PLACED` with exactly what the hub's route would answer (`AiOrderResponse`, whose
+   `orderId` is the relay's id and `externalOrderId` the agent's, as the service checks:
+   `422 AI_RESULT_MISMATCH` otherwise). Different: the
+   draft is **cancelled first**, at the revision just made ("AI phone order taken back: the
+   shop's total $X is not the $Y the caller was read", on its history), then `REFUSED
+   PRICE_CHANGED` naming both totals. Staff never see it waiting.
+4. **Answer** (`POST …/:id/result`), well inside `AI_RELAY_CREATE_WAIT_MS` (8 s): claim and
+   result each give up after 2 s, nothing on this path sleeps. Measured locally with
+   PostgreSQL: about 20 ms from the order appearing at the service to the result arriving
+   (worst seen 130 ms).
+
+| What happened | Result |
+|---|---|
+| Made, the hub's total is the quoted one | `PLACED` |
+| The hub's total differs | draft taken back, `PRICE_CHANGED` |
+| A cart the hub cannot price | `ORDER_NOT_PRICEABLE`, `details { errors, clarifications }` exactly as the route's 422 |
+| Every pricing problem is the store's hours / an 86'd item or option | `STORE_CLOSED` (the clarification's words: "We're closed right now. We open tomorrow at 11:00 AM.") / `ITEM_UNAVAILABLE`, with the same `details` |
+| Too large, not pickup, note too long | `AI_ORDER_TOO_LARGE` (with `details { items, totalCents }`), `AI_FULFILLMENT_NOT_SUPPORTED`, `AI_NOTE_TOO_LONG` |
+| Anything else the hub's AI route refuses (a time already past) | `AI_FULFILLMENT_NOT_SUPPORTED` with the route's words |
+| Business day closed, database away, the id taken by another order, anything unexpected | `HUB_CANNOT_TAKE_IT` with a plain message the agent can pass on ("Sorry, the shop can't take this order by phone right now, so nothing was placed…"); the agent hears it as 503 `AI_STORE_OFFLINE`. Never an internal error text |
+
+`details` carry only what the hub's route would put there (`errors` and `clarifications`, or
+`items` and `totalCents` for a size refusal): the service passes them to the agent.
+
+**Exactly once.**
+- A result whose reply was lost is sent again (1 s, 2 s, 5 s, then every 10 s) until the
+  service answers; the service takes the same result twice. A result answered `409
+  AI_ORDER_SETTLED` (a different one is stored), any other 409 or 404, or `422
+  AI_RESULT_MISMATCH` is never sent again (one log line). A result that arrives after the
+  agent's 8 s wait is still sent: the agent heard 504 `AI_ORDER_UNCONFIRMED` and is answered
+  on its retry.
+- If the database went away while the order was being written, the hub does not guess: it
+  answers nothing until it can read the database again, then answers from what is there (the
+  agent meanwhile hears "could not be confirmed", 504 `AI_ORDER_UNCONFIRMED`).
+- **After a restart** an order the service still lists as RECEIVED is taken normally. The pull
+  lists only RECEIVED orders, so for an order the hub made but whose answer may not have
+  arrived, the durable note is the order itself (written by `integration:ai-relay`) and its
+  `ai_order_requests` row (the agent's call id and the quoted total). Whenever a hub process
+  starts taking phone orders it answers again every relayed order of the last 12 hours from
+  what the database holds: an untouched draft at the quoted price `PLACED`; one at another
+  price is taken back and `PRICE_CHANGED`; one it took back earlier the same refusal again;
+  one a person has (sent, cancelled or changed) `PLACED` as it stands. A draft whose request
+  row is missing (a crash between the two writes) is taken back and refused
+  `HUB_CANNOT_TAKE_IT`. No table was added.
+- A crash between the claim and the make leaves the order CLAIMED at the service and nothing
+  on the hub: the agent heard "could not be confirmed" and nothing is on the POS.
+
+**One process, quiet failures.** Only the hub process holding the `ai-relay` lease
+(`hub_leases`, the newest process takes it over at start, as for the outbox pump) holds the
+pull; another one looks again every 5 seconds. The loop backs off 1 s, 2 s, 5 s, then every
+10 s while the service cannot be reached, and an empty answer quicker than a second waits out
+the second (never a spin; the service answers a fifth held pull at once, empty). It logs one line when it starts failing, one when it is back, one
+when another process takes over: never one per attempt. The hub's shutdown aborts the held
+request at once and leaves no timer. The loop has its own client, lease and errors: web-order
+intake, ordering, printing and the kitchen neither wait on it nor affect it.
+
+**What staff see.** Exactly an AI phone order: the AI orders banner and tab
+(`GET /v1/orders?status=DRAFT&channel=AI_PHONE`), the ticket note "AI phone order for Dana",
+the caller card (`GET /v1/orders/:id/ai-request`) with name, phone and the customer match.
+Differences from an order made through the hub's route: the order history shows the device
+`integration:ai-relay` (not `integration:<key id>`); `ai_order_requests` has no key (as a web
+order) and keeps the quoted total, which the caller card's answer then includes
+(`quotedTotalCents`; the POS shows it only for web orders); a taken-back draft is CANCELLED
+with the reason above.
+
+**The agent's order lookup.** `GET /v1/integrations/ai-orders/:orderId` (scope `ai-orders`)
+answers the key's own order as it stands now: `AiOrderResponse` with status
+WAITING_FOR_STAFF, SENT or CANCELLED, the current revision and quote. Another key's order, a
+relayed or web order, or an unknown id: 404. It is on the hub only; the ordering service does
+not offer it in this step.
+
+**Tests.** `apps/api/test/ai-intake.test.ts` (loop, back-off on a fake clock, lease, refusal
+mapping, HTTP client), `ai-intake-pg.test.ts` and `ai-intake-restart-pg.test.ts` (a fake
+ordering service over HTTP with switches to drop replies, withdraw, be slow or down; restart,
+two processes, shutdown), and `ai-relay-harness-pg.test.ts`: the M7-T10 calls with every
+create through the relay, judged by the same rules (`test/ai-calls/judge.ts`). Calls with a
+revise or cancel, and calls of quotes only, are skipped by rule and counted:
+`[M7-T13] 101/101 correct, 0 silent wrong (13 skipped: 8 revise or cancel, 5 quote only)`.
+Planted bugs caught: create before claim, PLACED when the totals differ, the draft left
+waiting after PRICE_CHANGED, the relay skipping the size limit.

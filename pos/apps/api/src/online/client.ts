@@ -3,6 +3,7 @@ import type { OnlineOrderResult } from '@cassidys/contracts';
 import type { AiOrderRequestStore } from '@cassidys/database';
 import type { Clock } from '@cassidys/domain';
 import { ONLINE_ACTOR, type IntakeOrders, type OrderingClient } from './intake';
+import type { AiRelayClient } from './ai-intake';
 import type { OrderService } from '../orders/service';
 
 /**
@@ -78,6 +79,121 @@ export function httpOrderingClient(
     },
     claim: (id) => settle(`/v1/hub/orders/${id}/claim`, {}, 'CLAIMED'),
     result: (id, result: OnlineOrderResult) => settle(`/v1/hub/orders/${id}/result`, result, 'OK'),
+  };
+}
+
+/**
+ * M7-T13 (ADR-0018): the ordering service's phone-order routes, over HTTPS with the same
+ * key as web orders. The pull is held open by the service (`hold` seconds) and given a few
+ * seconds more here; claim and result are short, because a caller is waiting on the phone
+ * (`AI_RELAY_CREATE_WAIT_MS`). Every call also ends at once when `signal` aborts (the hub is
+ * stopping). Timers are cleared when each call ends, so none is left behind.
+ */
+export function httpAiRelayClient(
+  baseUrl: string,
+  key: string,
+  options: {
+    fetch?: typeof fetch;
+    /** Claim and result. Default 2 s: two of them and the create fit well inside the wait. */
+    callTimeoutMs?: number;
+    /** How much longer than the hold the pull may take. Default 5 s. */
+    holdSlackMs?: number;
+  } = {},
+): AiRelayClient {
+  const call = options.fetch ?? fetch;
+  const root = baseUrl.replace(/\/+$/, '');
+  const callTimeoutMs = options.callTimeoutMs ?? 2_000;
+  /** Runs one request under its own deadline and the caller's signal. */
+  const timed = async <T>(
+    ms: number,
+    outer: AbortSignal,
+    run: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => {
+      ctl.abort(new Error('the ordering service did not answer in time'));
+    }, ms);
+    const onAbort = () => {
+      ctl.abort(outer.reason);
+    };
+    if (outer.aborted) ctl.abort(outer.reason);
+    else outer.addEventListener('abort', onAbort, { once: true });
+    try {
+      return await run(ctl.signal);
+    } finally {
+      clearTimeout(timer);
+      outer.removeEventListener('abort', onAbort);
+    }
+  };
+  const send = (method: string, path: string, signal: AbortSignal, body?: unknown) =>
+    call(`${root}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${key}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      // Never follow a redirect: it would hand the key to wherever it points.
+      redirect: 'error',
+      signal,
+    });
+  /** Only the status ever leaves here: the answer's body may say things a log should not hold. */
+  const failed = (res: Response, path: string) =>
+    new Error(`ordering service answered ${String(res.status)} to ${path}`);
+  /** 404 or 409: the service no longer wants anything from the hub about this order. */
+  const settled = async (res: Response): Promise<string | undefined> =>
+    res.status === 404 || res.status === 409 ? ((await errorCode(res)) ?? '') : undefined;
+  return {
+    pull: (holdSeconds, signal) =>
+      timed(holdSeconds * 1_000 + (options.holdSlackMs ?? 5_000), signal, async (s) => {
+        const path = '/v1/hub/ai-orders';
+        const res = await send('GET', `${path}?hold=${String(holdSeconds)}`, s);
+        if (!res.ok) {
+          await res.body?.cancel();
+          throw failed(res, path);
+        }
+        const body = (await res.json()) as { orders?: unknown };
+        return Array.isArray(body.orders) ? (body.orders as unknown[]) : [];
+      }),
+    claim: (id, signal) =>
+      timed(callTimeoutMs, signal, async (s) => {
+        const path = `/v1/hub/ai-orders/${id}/claim`;
+        // The claim takes no body.
+        const res = await send('POST', path, s);
+        const code = await settled(res);
+        if (code !== undefined)
+          return code === 'AI_ORDER_WITHDRAWN'
+            ? 'WITHDRAWN'
+            : code === 'AI_ORDER_SETTLED'
+              ? 'SETTLED'
+              : 'GONE';
+        if (!res.ok) {
+          await res.body?.cancel();
+          throw failed(res, path);
+        }
+        await res.body?.cancel();
+        return 'CLAIMED';
+      }),
+    result: (id, result, signal) =>
+      timed(callTimeoutMs, signal, async (s) => {
+        const path = `/v1/hub/ai-orders/${id}/result`;
+        const res = await send('POST', path, s, result);
+        // A different result already there (409 AI_ORDER_SETTLED), an order no longer
+        // claimed or let go of: nothing the hub sends now changes what the agent was told.
+        if ((await settled(res)) !== undefined) return 'SETTLED';
+        // 400 or 422 (AI_RESULT_MISMATCH): the service will never take this body; sending it
+        // again changes nothing.
+        if (res.status === 400 || res.status === 422) {
+          await res.body?.cancel();
+          return 'REJECTED';
+        }
+        if (!res.ok) {
+          await res.body?.cancel();
+          throw failed(res, path);
+        }
+        await res.body?.cancel();
+        return 'OK';
+      }),
   };
 }
 

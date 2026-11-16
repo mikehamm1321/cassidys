@@ -78,6 +78,29 @@ describe('route access (M10-T02)', () => {
     await app.close();
   });
 
+  // M7-T13: the phone agent's routes take its key only (scope ai-orders), never a person's
+  // session; the order lookup for the agent's dashboard is one of them.
+  it('guards the AI order routes with the agent key', async () => {
+    const app = make();
+    await app.ready();
+    const ai = app.routeAccess
+      .filter((r) => r.url.startsWith('/v1/integrations/ai-orders'))
+      .map((r) => `${r.method} ${r.url} ${r.access}`)
+      .sort();
+    expect(ai).toEqual(
+      [
+        'GET /v1/integrations/ai-orders/status integration',
+        'POST /v1/integrations/ai-orders/quote integration',
+        'POST /v1/integrations/ai-orders integration',
+        'POST /v1/integrations/ai-orders/:orderId/revise integration',
+        'POST /v1/integrations/ai-orders/:orderId/cancel integration',
+        'GET /v1/integrations/ai-orders/:orderId integration',
+        'POST /v1/integrations/ai-orders/:orderId/transcript integration',
+      ].sort(),
+    );
+    await app.close();
+  });
+
   it('refuses to start with a route that declares neither auth nor public', async () => {
     const app = make();
     // Refused the moment it is registered, before the hub can serve anything.
