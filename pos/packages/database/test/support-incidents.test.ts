@@ -367,7 +367,8 @@ describe.skipIf(!base)('support incidents store (S0)', () => {
         'warning', 'OPEN', 'A check failed', '', ${T0}, ${T0}, 1
       FROM generate_series(1, ${SUPPORT_OPEN_INCIDENTS_MAX}) AS n
     `.execute(db);
-    await store.report(location, devices[0]!, [crash()], at(0));
+    // An error past the cap is set aside (a crash never is: support-review.test.ts).
+    await store.report(location, devices[0]!, [bug(0)], at(0));
     const rows = await db
       .selectFrom('support_incidents')
       .select(['kind', 'count'])
@@ -379,9 +380,9 @@ describe.skipIf(!base)('support incidents store (S0)', () => {
     await sql`UPDATE support_incidents SET status = 'RESOLVED', resolved_at = ${T0} WHERE location_id = ${location} AND fingerprint = 'monitor:check-1'`.execute(
       db,
     );
-    await store.report(location, devices[0]!, [crash()], at(1));
+    await store.report(location, devices[0]!, [bug(0)], at(1));
     const list = await store.list(location, 'all');
-    expect(list.incidents.find((i) => i.kind === 'CRASH')?.count).toBe(1);
+    expect(list.incidents.find((i) => i.detail === 'Bug aaa')?.count).toBe(1);
     expect(list.truncated).toBe(true);
   });
 
@@ -440,7 +441,8 @@ describe.skipIf(!base)('support incidents store (S0)', () => {
       kind: 'outbox',
       count: 2,
       severity: 'critical',
-      title: 'Still waiting',
+      title: 'Changes are waiting to be sent',
+      detail: 'Still waiting',
       app: null,
     });
     expect(await store.resolveFromMonitor(location, 'outbox', at(120))).toBe(true);

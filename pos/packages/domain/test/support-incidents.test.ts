@@ -99,8 +99,10 @@ describe('incidentFrames', () => {
       ['OrderTotals', 'div', 'loadMenu', 'Store', 'Object.handler'],
     ],
     ['no stack, no frames', '', []],
-  ])('%s', (_name, stack, expected) => {
-    expect(incidentFrames(stack)).toEqual(expected);
+  ])('%s', (name, stack, expected) => {
+    // React's component stack keeps its short element names (`div`).
+    const componentStack = name.startsWith("React's component stack");
+    expect(incidentFrames(stack, 5, componentStack)).toEqual(expected);
   });
 });
 

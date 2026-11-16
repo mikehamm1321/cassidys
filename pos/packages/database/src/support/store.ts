@@ -17,6 +17,7 @@ import {
   incidentFingerprint,
   incidentSeverity,
   incidentTitle,
+  monitorIncidentTitle,
   type IdGen,
 } from '@cassidys/domain';
 import { sql, type Selectable, type Transaction } from 'kysely';
@@ -143,6 +144,11 @@ export class SupportIncidentStore {
     let freeze: { at: Date; ms: number | null } | null = null;
     if (r.kind === 'FREEZE') {
       const at = new Date(r.occurredAt);
+      // A freeze's start and end reports can arrive at the same moment, before this device has
+      // a row to lock: this lock makes the second wait and then see the first.
+      await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`support-freeze:${locationId}:${fingerprint}:${device.id}`}, 0))`.execute(
+        trx,
+      );
       const previous = await trx
         .selectFrom('support_incident_devices as d')
         .innerJoin('support_incidents as i', 'i.id', 'd.incident_id')
@@ -166,6 +172,7 @@ export class SupportIncidentStore {
       device.id,
       fingerprint,
       now,
+      r.kind,
     ))
       ? {
           fingerprint,
@@ -362,7 +369,8 @@ export class SupportIncidentStore {
     now: Date,
   ): Promise<{ id: string; opened: boolean; reopened: boolean }> {
     const detail = cleanClientErrorText(sentence);
-    const title = detail.trim().slice(0, 200) || `A hub check failed: ${checkId}`.slice(0, 200);
+    // A short plain title per check; the sentence is the detail.
+    const title = monitorIncidentTitle(checkId);
     return this.db.transaction().execute(async (trx) => {
       const incident = await this.upsertIncident(trx, locationId, now, {
         fingerprint: `monitor:${checkId}`,
@@ -477,7 +485,10 @@ export class SupportIncidentStore {
     deviceId: string,
     fingerprint: string,
     now: Date,
+    kind: string,
   ): Promise<boolean> {
+    // A crash is what matters most: it always opens or joins its own incident.
+    if (kind === 'CRASH') return true;
     const existing = await trx
       .selectFrom('support_incidents')
       .select('id')
@@ -508,7 +519,8 @@ export class SupportIncidentStore {
    * The one statement that makes reports of one problem one row. The row lock taken by ON
    * CONFLICT decides every transition from the latest committed state: count adds up,
    * severity only rises, RESOLVED becomes OPEN (and `reopened_xact` says it happened here),
-   * ACKNOWLEDGED stays acknowledged, the latest cleaned text and version are kept.
+   * ACKNOWLEDGED stays acknowledged, the latest version, screen and freeze length are kept,
+   * and the detail and stacks stay those of the first report (reopened or not).
    */
   private async upsertIncident(
     trx: Trx,
@@ -529,13 +541,18 @@ export class SupportIncidentStore {
         count = i.count + ${v.count}::bigint,
         last_at = GREATEST(i.last_at, EXCLUDED.last_at),
         kind = EXCLUDED.kind,
-        title = EXCLUDED.title,
-        detail = EXCLUDED.detail,
+        -- A monitor incident keeps the title it was opened with; a screen's title follows the
+        -- latest freeze length.
+        title = CASE WHEN i.source = 'MONITOR' THEN i.title ELSE EXCLUDED.title END,
+        -- A report's text is kept from the one that opened it: a later report of the same
+        -- problem cannot replace it. The hub's own texts (monitor, overflow) stay current.
+        detail = CASE WHEN i.source = 'MONITOR' OR i.kind = 'OVERFLOW'
+          THEN EXCLUDED.detail ELSE i.detail END,
         app = EXCLUDED.app,
         app_version = EXCLUDED.app_version,
         screen = EXCLUDED.screen,
-        stack = EXCLUDED.stack,
-        component_stack = EXCLUDED.component_stack,
+        stack = i.stack,
+        component_stack = i.component_stack,
         frozen_ms = EXCLUDED.frozen_ms,
         severity = CASE WHEN i.severity = 'critical' OR EXCLUDED.severity = 'critical'
           THEN 'critical' ELSE 'warning' END,

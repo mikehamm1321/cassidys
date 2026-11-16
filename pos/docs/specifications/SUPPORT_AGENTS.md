@@ -88,7 +88,9 @@ signal -> incident (deduplicated) -> evidence bundle -> diagnosis -> the right p
 - **Incident.** One row per distinct problem, in a new append-only `support_incidents` table:
   opened, evidence added, diagnosed, people told, acknowledged, resolved. The same crash on
   five terminals is one incident with a count, matched by a fingerprint (the check, or the
-  error and where in the code it happened, plus the version).
+  error and where in the code it happened, never the version: the same bug in a new build,
+  with new build hashes and minified names, is still the same incident; the latest version
+  it was seen on is kept with it).
 - **Evidence bundle.** A script (`pnpm hub:diagnose <incident>`) collects, within a size
   limit: health now and at the time, the monitor's state, the matching log lines, the screen
   errors, versions, the last release and how long before the incident it went in, and which

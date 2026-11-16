@@ -5,7 +5,7 @@ import {
   type SupportApp,
   type SupportSeverity,
 } from '@cassidys/contracts';
-import { redactTechnicalText } from './redaction';
+import { dropCutNumber, redactTechnicalText } from './redaction';
 import { sha256Hex } from './sha256';
 
 /**
@@ -17,7 +17,10 @@ import { sha256Hex } from './sha256';
  *   numbers, secrets and URL queries while keeping file names and line:column numbers.
  * - `incidentFingerprint`: which incident a report belongs to: the app, the kind, the message
  *   with what varies taken out, and the top frames of the stack without line numbers or build
- *   hashes. Never the device, the time, the version or the count.
+ *   hashes. Minified function names (1 to 3 characters, or a letter-and-digit shape such as
+ *   `a1`) change with every build, so such a frame counts by its file name instead. Never the
+ *   device, the time, the version or the count.
+ * - Every step is linear in the text: it runs on the hub's event loop for every report.
  * - `incidentTitle` and `incidentSeverity`: the plain line staff see, and how urgent it is.
  */
 
@@ -37,16 +40,16 @@ export const FINGERPRINT_FRAMES = 5;
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 /** What the redaction leaves in place of what it removed. */
-const MARKER = /\[(?:card|phone|email|address|number|secret) removed\]/g;
+const MARKER = /\[(?:card|phone|email|address|number|secret) removed\]|\[removed\]/g;
 
 /** A message (or a monitor's sentence), cleaned and cut to the stored limit. */
 export function cleanClientErrorText(text: string, max = CLIENT_ERROR_MESSAGE_MAX): string {
-  return redactTechnicalText(text).slice(0, max);
+  return redactTechnicalText(dropCutNumber(text, max)).slice(0, max);
 }
 
 /** A JavaScript or React component stack, cleaned and cut to the stored limit. */
 export function cleanClientErrorStack(stack: string, max = CLIENT_ERROR_STACK_MAX): string {
-  return redactTechnicalText(stack).slice(0, max);
+  return redactTechnicalText(dropCutNumber(stack, max)).slice(0, max);
 }
 
 /** The report with every free text cleaned: what the hub stores and fingerprints. */
@@ -100,11 +103,22 @@ function hashLike(segment: string): boolean {
   );
 }
 
+/** `x.js:12:4)` -> `x.js`: the line, column (or what the redaction left) and `)` go. */
+function stripLineCol(location: string): string {
+  let e = location.length;
+  if (location[e - 1] === ')') e--;
+  for (;;) {
+    let d = e;
+    while (d > 0 && /[\d~]/.test(location[d - 1] ?? '')) d--;
+    if (d < e && d > 0 && location[d - 1] === ':') e = d - 1;
+    else break;
+  }
+  const q = location.indexOf('?');
+  return location.slice(0, q >= 0 && q < e ? q : e);
+}
+
 function fileOf(location: string): string | null {
-  const path = location
-    .replace(/(?::(?:\d+|~))+\)?$/, '')
-    .replace(/\?.*$/, '')
-    .trim();
+  const path = stripLineCol(location).trim();
   if (path === '') return null;
   const base = path.split(/[/\\]/).pop() ?? '';
   const ext = SCRIPT_EXT.exec(base)?.[0] ?? '';
@@ -114,44 +128,91 @@ function fileOf(location: string): string | null {
   return kept.join('-') + ext;
 }
 
-function fnOf(raw: string): string | null {
-  const fn = raw
-    .replace(/^async /, '')
-    .replace(/^new /, '')
-    .replace(/ \[as [^\]]*\]$/, '')
-    .trim();
+/** Elements React names in a component stack: short, but real names. */
+const HOST_TAGS = new Set([
+  'a',
+  'b',
+  'i',
+  'p',
+  'em',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'li',
+  'ol',
+  'ul',
+  'tr',
+  'td',
+  'th',
+  'dl',
+  'dt',
+  'dd',
+  'div',
+  'nav',
+  'img',
+  'svg',
+  'pre',
+  'col',
+]);
+
+/** A minifier's name: 1 to 3 characters, or a letter or two and a digit or few (`a1`, `Xe2`). */
+export function isMinifiedName(name: string, hostTagsAllowed = false): boolean {
+  const last = name.slice(name.lastIndexOf('.') + 1);
+  if (hostTagsAllowed && HOST_TAGS.has(last)) return false;
+  return last.length <= 3 || /^[A-Za-z_$]{1,2}\d{1,3}$/.test(last);
+}
+
+function fnOf(raw: string, componentStack: boolean): string | null {
+  let fn = raw.trim();
+  if (fn.startsWith('async ')) fn = fn.slice(6);
+  if (fn.startsWith('new ')) fn = fn.slice(4);
+  const as = fn.indexOf(' [as ');
+  if (as >= 0 && fn.endsWith(']')) fn = fn.slice(0, as);
+  fn = fn.trim();
   if (fn === '' || fn.includes('~') || /^(?:Object\.)?<anonymous>$/.test(fn)) return null;
-  return fn;
+  return isMinifiedName(fn, componentStack) ? null : fn;
 }
 
 function looksLikeLocation(text: string): boolean {
   return /[/\\]|:(?:\d+|~)|<anonymous>|native/.test(text);
 }
 
-function parseFrame(line: string): Frame | null {
-  const chrome = /^\s*at\s+(.*?)\s*$/.exec(line);
-  if (chrome !== null) {
-    const rest = chrome[1] ?? '';
-    const call = /^(.*?) \((.*)\)$/.exec(rest);
-    if (call !== null) return { fn: fnOf(call[1] ?? ''), file: fileOf(call[2] ?? '') };
+function parseFrame(line: string, componentStack: boolean): Frame | null {
+  const trimmed = line.trim();
+  if (/^at\s/.test(trimmed)) {
+    const rest = trimmed.slice(3).trim();
+    const open = rest.endsWith(')') ? rest.indexOf(' (') : -1;
+    if (open >= 0)
+      return {
+        fn: fnOf(rest.slice(0, open), componentStack),
+        file: fileOf(rest.slice(open + 2, -1)),
+      };
     if (looksLikeLocation(rest)) return { fn: null, file: fileOf(rest) };
-    return { fn: fnOf(rest), file: null };
+    return { fn: fnOf(rest, componentStack), file: null };
   }
-  const firefox = /^([^\s@]*)@(.*)$/.exec(line.trim());
-  if (firefox !== null && looksLikeLocation(firefox[2] ?? ''))
-    return { fn: fnOf(firefox[1] ?? ''), file: fileOf(firefox[2] ?? '') };
+  const at = trimmed.indexOf('@');
+  if (at >= 0 && !/\s/.test(trimmed.slice(0, at)) && looksLikeLocation(trimmed.slice(at + 1)))
+    return { fn: fnOf(trimmed.slice(0, at), componentStack), file: fileOf(trimmed.slice(at + 1)) };
   return null;
 }
 
 /**
- * The top frames, each as its function name, or (an anonymous frame, or a stack with no
- * names at all) its file name without the build hash. Line and column numbers never count.
+ * The top frames, each as its function name, or (an anonymous or minified one) its file name
+ * without the build hash. Line and column numbers never count. In a component stack, React's
+ * short element names (`div`, `li`) are real names.
  */
-export function incidentFrames(stack: string | undefined, max = FINGERPRINT_FRAMES): string[] {
+export function incidentFrames(
+  stack: string | undefined,
+  max = FINGERPRINT_FRAMES,
+  componentStack = false,
+): string[] {
   if (stack === undefined) return [];
   const frames: string[] = [];
   for (const line of stack.replace(MARKER, '~').split('\n')) {
-    const frame = parseFrame(line);
+    const frame = parseFrame(line, componentStack);
     const token = frame?.fn ?? frame?.file;
     if (token === undefined || token === null) continue;
     frames.push(token);
@@ -167,17 +228,43 @@ export function incidentFrames(stack: string | undefined, max = FINGERPRINT_FRAM
  */
 export function incidentFingerprint(report: SupportReportText): string {
   const key = [
-    'v1',
+    // v2: minified names count by their file (2026-11-16).
+    'v2',
     report.app,
     report.kind,
     normalizeIncidentMessage(report.message),
     incidentFrames(report.stack).join('|'),
-    incidentFrames(report.componentStack).join('|'),
+    incidentFrames(report.componentStack, FINGERPRINT_FRAMES, true).join('|'),
   ].join('\n');
   return `screen:${sha256Hex(key)}`;
 }
 
 // ---- title and severity ----------------------------------------------------------------
+
+/**
+ * A short plain title for one of the monitor's checks (services/worker/src/monitor/checks.ts,
+ * packages/database/src/monitoring/checks.ts). The check's own sentence, which can be long and
+ * quote numbers, is the incident's detail.
+ */
+const MONITOR_TITLES: Readonly<Record<string, string>> = {
+  hub: 'The hub is not answering',
+  'hub-loop': 'The hub is running slowly',
+  database: 'The database is not answering',
+  'database-queries': 'A database request is stuck',
+  outbox: 'Changes are waiting to be sent',
+  pins: 'Many wrong PINs',
+  disk: "The hub's disk is nearly full",
+  backups: 'Backups are behind',
+  'restore-drill': 'The nightly restore check failed',
+  screens: 'A screen has stopped checking in',
+};
+
+export function monitorIncidentTitle(checkId: string): string {
+  if (checkId.startsWith('kitchen:')) return 'A kitchen printer needs attention';
+  return Object.hasOwn(MONITOR_TITLES, checkId)
+    ? (MONITOR_TITLES[checkId] ?? 'A check on the hub is failing')
+    : 'A check on the hub is failing';
+}
 
 /** What staff call each app. */
 export const SUPPORT_APP_PLACES: Readonly<Record<SupportApp, string>> = {
