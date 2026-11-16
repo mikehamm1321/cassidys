@@ -27,9 +27,10 @@ XML until cutover).
 
 ## How the agent reaches the hub
 
-Not decided yet. Either a cloud relay or a LAN-reachable endpoint, decided with
-ADR-0008 (cloud) before the agent goes live. Everything below is hub-local and works
-the same either way.
+Decided 2026-11-16 (ADR-0018): through the hosted ordering service, which serves these same
+routes to the agent and hands each order to the hub when the hub asks, as it does for online
+orders. Not built yet (M7-T13). Everything below is hub-local; the relay answers the same
+contract.
 
 ## Menu schema (M7-T01)
 
