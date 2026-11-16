@@ -455,6 +455,93 @@ async function publish(
   });
 }
 
+/**
+ * Backlog 19: an order marked out for delivery (or delivered) by hand from the open-orders
+ * board, outside any run, leaves its planned run in the same transaction as the order's own
+ * change, so no phone or board is shown food that already left with somebody.
+ * Its hold goes too, as in a planner run. The plan's version moves (a driver holding the old
+ * one is told the run changed), the change is recorded and the board and phones are told.
+ *
+ * The caller holds the order's row lock; the location is locked next, the order every
+ * dispatch write keeps. No other order is locked or referenced: the stops left behind keep
+ * their positions (the next planner run renumbers them). Answers whether anything changed.
+ */
+export async function releaseFromPlans(
+  trx: Transaction<Database>,
+  ids: IdGen,
+  locationId: string,
+  orderId: string,
+  now: Date,
+): Promise<boolean> {
+  const stop = await trx
+    .selectFrom('delivery_plan_stops')
+    .select('shift_id')
+    .where('location_id', '=', locationId)
+    .where('order_id', '=', orderId)
+    .executeTakeFirst();
+  const hold = await trx
+    .selectFrom('delivery_plan_holds')
+    .select('order_id')
+    .where('location_id', '=', locationId)
+    .where('order_id', '=', orderId)
+    .executeTakeFirst();
+  if (!stop && !hold) return false;
+  await lockLocation(trx, locationId);
+  const released = (
+    await trx
+      .deleteFrom('delivery_plan_holds')
+      .where('location_id', '=', locationId)
+      .where('order_id', '=', orderId)
+      .returning('order_id')
+      .execute()
+  ).map((h) => h.order_id);
+  const changes: { shiftId: string; before: string[]; after: string[]; version: number }[] = [];
+  // Read again under the location lock: a planner run may have moved it meanwhile.
+  const still = await trx
+    .selectFrom('delivery_plan_stops')
+    .select('shift_id')
+    .where('location_id', '=', locationId)
+    .where('order_id', '=', orderId)
+    .executeTakeFirst();
+  const plan = still && (await loadPlans(trx, locationId, still.shift_id)).get(still.shift_id);
+  if (plan) {
+    const after = plan.orderIds.filter((id) => id !== orderId);
+    await removeStops(trx, locationId, plan.shiftId, [orderId]);
+    const version = plan.version + 1;
+    await trx
+      .updateTable('delivery_plans')
+      .set({
+        version,
+        updated_at: now,
+        // A plan left with nothing on it loses its lock and its note, as in `savePlan`.
+        ...(after.length ? {} : { locked: false, reason: '', wait_minutes: 0 }),
+      })
+      .where('location_id', '=', locationId)
+      .where('shift_id', '=', plan.shiftId)
+      .execute();
+    changes.push({ shiftId: plan.shiftId, before: plan.orderIds, after, version });
+  }
+  if (!changes.length && !released.length) return false;
+  await trx
+    .insertInto('delivery_plan_events')
+    .values({
+      id: ids.next(),
+      location_id: locationId,
+      event_type: 'PLANNED',
+      shift_id: null,
+      order_id: orderId,
+      command_key: null,
+      command_hash: null,
+      device_id: null,
+      employee_id: null,
+      detail: JSON.stringify({ changes, releasedHolds: released, orderLeft: orderId }),
+      recorded_at: now,
+    })
+    .execute();
+  await publish(trx, ids, locationId, now, { planned: true });
+  return true;
+}
+
 async function lockOrders(
   trx: Transaction<Database>,
   locationId: string,

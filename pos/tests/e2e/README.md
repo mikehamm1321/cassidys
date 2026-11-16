@@ -17,6 +17,20 @@ and immutable history, then corrects back to Cash. It verifies 56px controls, 10
 and cashier permission isolation. Run just this flow with `pnpm --filter @cassidys/test-e2e
 cashier -- --only daily-close-correction`; the fixture remains confined to the throwaway database.
 
+## Friday-rush release gate (load test, M10-T06)
+
+`pnpm --filter @cassidys/test-e2e load -- --seed 20261115` (with `TEST_DATABASE_URL` and
+`TEST_DATABASE_SUFFIX` set) plays a seeded Friday rush against its own hub process on a free
+port and its own database (`cassidys_e2e_load_<suffix>`): 250 orders from three terminals,
+the website (a fake ordering service on loopback) and the phone agent, a cook on the kitchen
+screen, three drivers with automatic assignment, and the faults (printer off, a dropped print,
+an item sold out mid-rush, a 10-minute internet cut, a hub crash). The hub runs on a shop clock
+`--minutes` (90) of shop time in `--real-minutes` (6). It then closes the day and checks the
+books to the cent (`src/load/books.ts`); any failed check exits 1. The seed is printed first and
+replays the same plan. Results: `logs/load-report-<seed>.json`; the audit write-up is
+`docs/audits/LOAD_TEST_REPORT.md`. `node --import tsx src/load/peek.ts` shows where a stuck
+run's orders stand. Synthetic data only; no card processing (ADR-0014).
+
 ## Customer and repeat-order live check (M5-T02/T04)
 
 Uses pinned Playwright Core 1.65.0 and the already installed Microsoft Edge browser,

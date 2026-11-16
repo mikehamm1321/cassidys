@@ -5,6 +5,7 @@ import { DailyCloseTab } from '../src/components/DailyCloseTab';
 import type { DailyClosePreview, BusinessDayReview } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
+import { expectAskedAndStay, expectLeavesFreely } from './leave';
 import { renderApp, navItem, queryNavItem } from './render';
 
 const zero = { receivedCents: 0, refundedCents: 0, netCents: 0, tipCents: 0 };
@@ -274,7 +275,10 @@ it('confirms the date and locking consequence, sends the reviewed token once, an
   fireEvent.click(await navItem('Daily close'));
   fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
   expect(screen.getByText(/until the next business day/)).toBeTruthy();
-  expect(screen.getByText(/2026-11-09/)).toBeTruthy();
+  // In the confirmation itself (the printed heading names the day too).
+  expect(
+    within(screen.getByRole('region', { name: 'Confirm daily close' })).getByText(/2026-11-09/),
+  ).toBeTruthy();
   const confirm = screen.getByRole('button', { name: 'Confirm and close day' });
   expect(confirm).toHaveProperty('disabled', true);
   fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
@@ -332,4 +336,38 @@ it('requires a fresh review after a known stale refusal', async () => {
     'disabled',
     false,
   );
+});
+// Backlog 9: a close confirmed but not sent, or sent with no answer yet, joins the shared question.
+it('asks before leaving a ticked close; Stay keeps it; Cancel close asks nothing', async () => {
+  closeHub().install();
+  renderApp();
+  fireEvent.click(await navItem('Daily close'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
+  // Opened but nothing ticked: nothing to lose.
+  fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
+  await expectAskedAndStay('Editor', 'the daily close for Nov 9');
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /reviewed/ }).checked).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel close' }));
+  await expectLeavesFreely('Editor', 'Menu: Editor');
+});
+it('after the day is closed, leaving asks nothing', async () => {
+  closeHub().on('POST', closeUrl, { status: 201, body: closed() }).install();
+  renderApp();
+  fireEvent.click(await navItem('Daily close'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close day' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /reviewed/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and close day' }));
+  await screen.findByRole('heading', { name: 'Day closed' });
+  await expectLeavesFreely('Editor', 'Menu: Editor');
+});
+// Wave 24 leftover: the printed page says whose, which day and when it was printed.
+it('prints with the heading: the report, the business day and when it was printed', async () => {
+  closeHub().install();
+  renderApp();
+  fireEvent.click(await navItem('Daily close'));
+  await screen.findByRole('button', { name: 'Close day' });
+  const heading = screen.getByTestId('print-heading');
+  expect(heading.textContent).toContain('Daily close: 2026-11-09');
+  expect(heading.textContent).toMatch(/Printed [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M/);
+  expect(heading.classList.contains('print-only')).toBe(true);
 });

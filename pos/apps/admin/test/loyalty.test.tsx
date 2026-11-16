@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { LoyaltyAccount } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
+import { expectAskedAndStay, expectLeavesFreely } from './leave';
 import { renderApp, navItem, queryNavItem } from './render';
 
 let hub: FakeHub;
@@ -177,6 +178,42 @@ describe('loyalty points in the admin (M8-T10a)', () => {
     fireEvent.change(within(form).getByLabelText('Reason'), { target: { value: 'Too many' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Correct' }));
     expect((await within(panel).findByRole('alert')).textContent).toContain('15 points');
+  });
+
+  // Backlog 9: the settings and a correction being typed join the shared question.
+  it('asks before leaving changed settings; switched back asks nothing', async () => {
+    install();
+    hub.install();
+    renderApp();
+    fireEvent.click(await navItem('Loyalty'));
+    const form = await screen.findByRole('form', { name: 'Loyalty settings' });
+    const rate = () => within(form).getByLabelText<HTMLInputElement>('Points per dollar');
+    await waitFor(() => {
+      expect(rate().disabled).toBe(false);
+    });
+    fireEvent.change(rate(), { target: { value: '3' } });
+    await expectAskedAndStay('Editor', 'the loyalty settings');
+    expect(rate().value).toBe('3');
+    fireEvent.change(rate(), { target: { value: '1' } });
+    await expectLeavesFreely('Editor', 'Menu: Editor');
+  });
+
+  it('a points correction typed asks before a new search or Back; the settings are not asked about', async () => {
+    install();
+    hub.install();
+    const panel = await openDana();
+    const form = within(panel).getByRole('form', { name: 'Correct points' });
+    fireEvent.change(within(form).getByLabelText('Reason'), { target: { value: 'Goodwill' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Back' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Leave without saving?' });
+    expect(ask.textContent).toBe(
+      'Leave without saving?Your changes to the points correction for Dana Example will be lost.StayLeave without saving',
+    );
+    fireEvent.click(within(ask).getByRole('button', { name: 'Leave without saving' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Dana Example' })).toBeNull();
+    });
+    await expectLeavesFreely('Editor', 'Menu: Editor');
   });
 
   it('is a tab only for staff who read customers and reports', async () => {

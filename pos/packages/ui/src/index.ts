@@ -53,6 +53,9 @@ export type { StatusHeaderProps, StatusLightProps, StatusState } from './status/
 export { ErrorBoundary } from './error/ErrorBoundary';
 export type { ErrorBoundaryProps } from './error/ErrorBoundary';
 
+export { VersionTag, loadHubVersion } from './version/VersionTag';
+export type { VersionTagProps } from './version/VersionTag';
+
 export { Sheet } from './sheet/Sheet';
 export type { SheetProps, SheetSide, SheetSize } from './sheet/Sheet';
 export { CashWorkspace } from './cash/CashWorkspace';

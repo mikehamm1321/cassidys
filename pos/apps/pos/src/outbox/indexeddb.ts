@@ -1,6 +1,13 @@
 import type { MenuDocument } from '@cassidys/contracts';
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { LocalOrder, NewOutboxEntry, OutboxEntry, OutboxError, OutboxStore } from './types';
+import type {
+  LocalOrder,
+  NewOutboxEntry,
+  OutboxEntry,
+  OutboxError,
+  OutboxStore,
+  ServerFault,
+} from './types';
 
 /**
  * The outbox on a real terminal: IndexedDB, so the open cart and every
@@ -89,12 +96,14 @@ export async function openOutbox(name = 'cassidys-pos'): Promise<OutboxStore> {
       await tx.objectStore('outbox').delete(id);
       await tx.done;
     },
-    async recordAttempt(id: string, error?: OutboxError): Promise<void> {
+    async recordAttempt(id: string, error?: OutboxError, fault?: ServerFault): Promise<void> {
       const tx = db.transaction('outbox', 'readwrite');
       const entry = await tx.store.get(id);
       if (entry !== undefined) {
         entry.attempts += 1;
         if (error !== undefined) entry.lastError = error;
+        // A new optional field on the stored entry: no schema change, no version bump.
+        if (fault !== undefined) entry.serverFault = fault;
         await tx.store.put(entry);
       }
       await tx.done;

@@ -55,10 +55,12 @@ function makeTicket(n: number): KitchenTicket {
 
 // A fake Web Audio: counts the notes started.
 let notes: number;
+let pitches: number[];
 let allowSound: boolean;
 let contexts: number;
 function installAudio() {
   notes = 0;
+  pitches = [];
   contexts = 0;
   allowSound = true;
   class FakeContext {
@@ -81,7 +83,11 @@ function installAudio() {
     createOscillator() {
       return {
         type: '',
-        frequency: { setValueAtTime: vi.fn() },
+        frequency: {
+          setValueAtTime: (hz: number) => {
+            pitches.push(hz);
+          },
+        },
         connect: vi.fn(),
         start: () => {
           notes++;
@@ -241,6 +247,90 @@ it('limits the chime to one a second', () => {
   expect(chimeAllowed(last, 5000)).toBe(true);
   expect(chimeAllowed(last, 5999)).toBe(false);
   expect(chimeAllowed(last, 6000)).toBe(true);
+});
+
+// The changed-ticket sound.
+const changed = (n: number, patch: Partial<KitchenTicket> = {}): KitchenTicket => ({
+  ...makeTicket(n),
+  kind: 'MODIFIED',
+  version: 2,
+  ...patch,
+});
+const replace = (n: number, ticket: KitchenTicket) => {
+  queue.tickets = queue.tickets.map((t) => (t.id === ticket.id ? ticket : t));
+  return n;
+};
+
+it('plays three higher notes for a ticket changed after the kitchen had it', async () => {
+  await open();
+  replace(1, changed(1));
+  await refresh();
+  expect(notes).toBe(3);
+  expect(pitches.every((hz) => hz > 880)).toBe(true);
+});
+
+it('plays the same three notes for a cancelled ticket', async () => {
+  await open();
+  replace(1, changed(1, { kind: 'CANCELLED', status: 'CANCELLED' }));
+  await refresh();
+  expect(notes).toBe(3);
+  expect(pitches.every((hz) => hz > 880)).toBe(true);
+});
+
+it('plays only the changed sound when a new ticket and a changed one arrive together', async () => {
+  await open();
+  replace(1, changed(1));
+  queue.tickets.push(makeTicket(2));
+  await refresh();
+  expect(notes).toBe(3);
+});
+
+it('does not repeat the changed sound for the same changed ticket, nor when it is started', async () => {
+  await open();
+  replace(1, changed(1));
+  await refresh();
+  await settle(2000);
+  await refresh();
+  expect(notes).toBe(3);
+  replace(1, changed(1, { status: 'IN_PROGRESS' }));
+  await settle(2000);
+  await refresh();
+  expect(notes).toBe(3);
+});
+
+it('does not play the changed sound on first load, or with sound off, and keeps to one a second', async () => {
+  queue.tickets = [changed(1)];
+  await open();
+  expect(notes).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Sound: on' }));
+  replace(1, changed(1, { version: 3 }));
+  await refresh();
+  expect(notes).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Sound: off' }));
+  replace(1, changed(1, { version: 4 }));
+  await refresh();
+  expect(notes).toBe(3);
+  replace(1, changed(1, { version: 5 }));
+  await refresh();
+  expect(notes).toBe(3);
+});
+
+it('keeps the held-bump message out of the dimmed tickets', async () => {
+  await open();
+  // The bump is pressed while the hub still answers reads, but the send is lost: it is held.
+  request.mockRejectedValueOnce(new api.HubError(0, 'NETWORK', 'Cannot reach the hub.'));
+  fireEvent.click(screen.getByRole('button', { name: 'Bump #1' }));
+  await settle();
+  hubDown = true;
+  await settle(10000);
+  const held = screen.getByRole('region', { name: 'Pending action' });
+  const dimmed = document.querySelector('.kds-stale');
+  expect(dimmed).not.toBeNull();
+  expect(held.className).toContain('kds-pending');
+  // Not inside the dimmed tickets, and no dimmed ancestor either.
+  expect(dimmed?.contains(held)).toBe(false);
+  expect(held.closest('.kds-stale')).toBeNull();
+  expect(held.parentElement?.className).not.toContain('kds-stale');
 });
 
 // Job 4 and 5 on the card.

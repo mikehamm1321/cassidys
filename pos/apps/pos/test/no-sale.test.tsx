@@ -19,6 +19,12 @@ const opened = {
   },
 };
 const CHALLENGE = 'c'.repeat(64);
+/**
+ * Backlog 17: the PIN test failed now and then (once in 20 runs alone). It raced the sheet
+ * opening (see the test). Its waits are also longer than the testing library's 1 s default,
+ * which the 20 s test limit does not lengthen, as menu-feed's are.
+ */
+const WAIT = { timeout: 5000 };
 const needsManager = () =>
   envelope(403, 'PERMISSION_DENIED', 'A manager needs to open the register', {
     details: { permission: 'NO_SALE', overridable: true, challenge: CHALLENGE },
@@ -48,7 +54,7 @@ describe('the No sale button (M6-T11)', () => {
     hub.on('POST', NO_SALE, () => opened).install();
     mount();
     fireEvent.click(button());
-    expect(await screen.findByText('No sale logged')).toBeTruthy();
+    expect(await screen.findByText('No sale logged', {}, WAIT)).toBeTruthy();
     expect(screen.getByText(/The register should open now/)).toBeTruthy();
     const calls = hub.callsTo('POST', NO_SALE);
     expect(calls).toHaveLength(1);
@@ -61,16 +67,16 @@ describe('the No sale button (M6-T11)', () => {
     mount();
     fireEvent.click(button());
     fireEvent.click(button());
-    await screen.findByText('No sale logged');
+    await screen.findByText('No sale logged', {}, WAIT);
     expect(hub.callsTo('POST', NO_SALE)).toHaveLength(1);
     // Afterwards it can be pressed again: a new press, a new key.
     await waitFor(() => {
       expect(button().disabled).toBe(false);
-    });
+    }, WAIT);
     fireEvent.click(button());
     await waitFor(() => {
       expect(hub.callsTo('POST', NO_SALE)).toHaveLength(2);
-    });
+    }, WAIT);
     const [first, second] = hub.callsTo('POST', NO_SALE);
     expect(second?.headers['idempotency-key']).not.toBe(first?.headers['idempotency-key']);
   });
@@ -95,13 +101,15 @@ describe('the No sale button (M6-T11)', () => {
       .install();
     mount();
     fireEvent.click(button());
-    expect(await screen.findByText('Manager approval needed')).toBeTruthy();
+    // The sheet's <dialog> opens in an effect after its text is on the page: until then the
+    // pad cannot be found by role. Wait for the open pad, not the title (backlog 17).
+    expect(await screen.findByRole('group', { name: 'Manager PIN' }, WAIT)).toBeTruthy();
+    expect(screen.getByText('Manager approval needed')).toBeTruthy();
     expect(screen.getByText(/A manager's PIN is needed to open the register/)).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Manager PIN' })).toBeTruthy();
     for (const digit of ['2', '2', '2', '2'])
       fireEvent.click(screen.getByRole('button', { name: digit }));
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
-    expect(await screen.findByText('No sale logged')).toBeTruthy();
+    expect(await screen.findByText('No sale logged', {}, WAIT)).toBeTruthy();
     expect(approved).toBe(true);
     expect(hub.callsTo('POST', OVERRIDE)[0]?.body).toMatchObject({
       permission: 'NO_SALE',
@@ -120,7 +128,7 @@ describe('the No sale button (M6-T11)', () => {
       .install();
     mount();
     fireEvent.click(button());
-    expect(await screen.findByText('The register did not open')).toBeTruthy();
+    expect(await screen.findByText('The register did not open', {}, WAIT)).toBeTruthy();
     expect(screen.getByText(/no cash drawer set up/)).toBeTruthy();
     expect(onUnavailable).toHaveBeenCalledTimes(1);
   });
@@ -135,13 +143,13 @@ describe('the No sale button (M6-T11)', () => {
         .install();
       mount();
       fireEvent.click(button());
-      expect(await screen.findByText('Check the register')).toBeTruthy();
+      expect(await screen.findByText('Check the register', {}, WAIT)).toBeTruthy();
       expect(screen.getByText(/The hub could not confirm whether it opened/)).toBeTruthy();
       expect(screen.getByText(/press No sale again/)).toBeTruthy();
       expect(screen.queryByText('No sale logged')).toBeNull();
       await waitFor(() => {
         expect(button().disabled).toBe(false);
-      });
+      }, WAIT);
     },
   );
 });

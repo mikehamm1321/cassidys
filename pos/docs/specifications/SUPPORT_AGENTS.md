@@ -1,6 +1,6 @@
 # Support agents: a watch agent at the shop and a support line to call
 
-Status: **plan only, nothing built** (owner request 2026-11-16). Decisions it needs are Q-77.
+Status: **plan only, nothing built** (owner request 2026-11-16). Decisions it needs are Q-78.
 It adds scope (H-SCOPE), a paid model and a phone number (H-SPEND) and software on the shop
 hub (H-PROD), so each phase waits for the owner's yes.
 
@@ -197,7 +197,7 @@ shop's internet or the hub is down, which is when it is needed. It then works fr
 
 No audio is kept. A short written summary of each call is kept with its incident. Staff are
 told the line is an automated assistant. Whether fuller transcripts are kept is the owner's
-choice (Q-77), under the same rule as the ordering agent's transcripts.
+choice (Q-78), under the same rule as the ordering agent's transcripts.
 
 ## 6. Phases
 

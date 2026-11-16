@@ -8,7 +8,9 @@ import {
   roundPosition,
   saveRouteSuggestions,
 } from '../../api/store-settings';
+import { useUnsavedWork } from '../../state/unsaved';
 import { Field, Toggle } from '../fields';
+import { SettingsChanged, sameDraft } from './SettingsChanged';
 import { useSectionSave } from './useSectionSave';
 
 interface Draft {
@@ -77,11 +79,16 @@ function checkRouteDraft(
 
 /** Delivery route suggestions on the dispatch board (M5-T13; DELIVERY_RUN_MANAGE). */
 export function RouteSuggestionsSection({ settings }: { settings: RouteSuggestionsSetting }) {
+  // What the form was filled from (its revision goes with the save).
+  const [loaded, setLoaded] = useState(settings);
   const [draft, setDraft] = useState(() => draftFrom(settings));
   const [problems, setProblems] = useState<Problems>({});
   const saving = useSectionSave('routeSuggestions', saveRouteSuggestions, (next) => {
+    setLoaded(next);
     setDraft(draftFrom(next));
+    setProblems({});
   });
+  useUnsavedWork(sameDraft(draft, draftFrom(loaded)) ? undefined : 'the route suggestion settings');
   const set = (patch: Partial<Draft>) => {
     setDraft({ ...draft, ...patch });
     saving.clearSaved();
@@ -96,7 +103,7 @@ export function RouteSuggestionsSection({ settings }: { settings: RouteSuggestio
       return;
     }
     setProblems({});
-    saving.save(checked.value);
+    saving.save(checked.value, loaded.revision);
   };
 
   const text = (key: 'latitude' | 'longitude' | 'spreadKm' | 'maxWaitMinutes', label: string) => (
@@ -181,12 +188,13 @@ export function RouteSuggestionsSection({ settings }: { settings: RouteSuggestio
           Not saved. {saving.error}
         </div>
       )}
+      {saving.changed && <SettingsChanged busy={saving.busy} onReload={saving.reload} />}
       {saving.saved && (
         <div className="banner banner-ok" role="status">
           Saved. The dispatch board uses it from its next refresh.
         </div>
       )}
-      <button type="submit" className="btn btn-primary" disabled={saving.busy}>
+      <button type="submit" className="btn btn-primary" disabled={saving.busy || saving.changed}>
         {saving.busy ? 'Saving…' : 'Save'}
       </button>
     </form>

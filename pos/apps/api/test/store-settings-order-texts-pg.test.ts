@@ -15,6 +15,9 @@ import { FakeMessageProvider } from '../src/messages';
 import type { OrderingClient } from '../src/online/intake';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 
+/** Each shown section carries its revision (backlog 11); its value is the hub's own. */
+const ANY_REVISION: unknown = expect.any(String);
+
 /**
  * The admin Settings tab, order texts section, through the hub: only the owner switches
  * texts on (STAFF_MANAGE), a manager with CUSTOMER_PRIVACY may switch them off, a cashier
@@ -156,6 +159,7 @@ describe.skipIf(!base)('shop settings: order texts (admin Settings tab)', () => 
       expect(res.statusCode, res.body).toBe(200);
       expect(StoreSettingsSchema.parse(res.json()).orderTexts).toEqual({
         source: 'DEFAULT',
+        revision: ANY_REVISION,
         value: OFF,
         provider: 'FAKE',
         canSwitchOn: true,
@@ -164,6 +168,7 @@ describe.skipIf(!base)('shop settings: order texts (admin Settings tab)', () => 
       expect(on.statusCode, on.body).toBe(200);
       expect(on.json<{ orderTexts: unknown }>().orderTexts).toEqual({
         source: 'SAVED',
+        revision: ANY_REVISION,
         value: ON,
         provider: 'FAKE',
         canSwitchOn: true,

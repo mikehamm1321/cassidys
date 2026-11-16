@@ -1,10 +1,11 @@
-import type { FastifyPluginCallback } from 'fastify';
+import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import {
   AutoDispatchSettingsInputSchema,
   AutoDispatchSettingsSchema,
   OrderTextsSettingsInputSchema,
   RouteSuggestionSettingsInputSchema,
   RouteSuggestionSettingsSchema,
+  SETTINGS_CHANGED,
   StaffingSettingsInputSchema,
   StaffingSettingsSchema,
   type Permission,
@@ -13,6 +14,7 @@ import {
 import type { MessageProvider } from '@cassidys/domain';
 import {
   OrderTextsOwnerOnlyError,
+  SettingsChangedError,
   StoreSettingsStore,
   type StoreSettingsActor,
   type StoredStoreSettings,
@@ -32,6 +34,12 @@ import { messageProviderName } from '../messages/provider';
  * - staffing suggestions (M9-T11): the right that plans the Schedule tab, where they show.
  * - order texts: the privacy right (customers' phone numbers go to the text provider), and
  *   switching them on is for the owner's role alone, as call transcripts are.
+ *
+ * Every save sends the section's `expectedRevision` (from the GET or the last save): when
+ * someone else saved that section since, it is refused with 409 SETTINGS_CHANGED, checked
+ * under the same row lock as the write. A save without one comes from a page opened before
+ * revisions existed; it is saved as before and counted in the hub log, so an open page does
+ * not break during an upgrade.
  */
 const SECTION_RIGHTS = {
   routeSuggestions: 'DELIVERY_RUN_MANAGE',
@@ -51,6 +59,14 @@ export interface StoreSettingsRouteOptions {
   messageProvider?: MessageProvider | null;
 }
 
+/** Split the revision off a save body; the rest is the setting itself. */
+function splitRevision<T extends { expectedRevision?: string | undefined }>(
+  input: T,
+): { expectedRevision: string | undefined; value: Omit<T, 'expectedRevision'> } {
+  const { expectedRevision, ...value } = input;
+  return { expectedRevision, value };
+}
+
 export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOptions> = (
   app,
   options,
@@ -67,6 +83,8 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
     deviceId: staff.deviceId,
     requestId,
   });
+  // Saves without a revision since the hub started (an older page still open), for the log.
+  let withoutRevision = 0;
 
   /** Only the sections this person has the right to; the others are left out, not refused. */
   function visibleTo(staff: StaffPrincipal, all: StoredStoreSettings): StoreSettings {
@@ -86,6 +104,37 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
           }
         : {}),
     };
+  }
+
+  /**
+   * One section's save: note a save with no revision in the log, and turn a stale revision
+   * into the 409 the screen shows ("Someone else changed these settings...").
+   */
+  async function saving(
+    request: FastifyRequest,
+    section: keyof StoreSettings,
+    expectedRevision: string | undefined,
+    write: () => Promise<StoredStoreSettings>,
+  ): Promise<StoreSettings> {
+    const staff = requireStaff(request);
+    if (expectedRevision === undefined) {
+      withoutRevision += 1;
+      request.log.info(
+        { section, savesWithoutRevision: withoutRevision },
+        'store settings saved without a revision (a page opened before the upgrade)',
+      );
+    }
+    try {
+      return visibleTo(staff, await write());
+    } catch (error) {
+      if (error instanceof SettingsChangedError)
+        throw ApiError.conflict(
+          SETTINGS_CHANGED,
+          'These settings were changed by someone else after you opened them',
+          { details: { section: error.section, actualRevision: error.actualRevision } },
+        );
+      throw error;
+    }
   }
 
   // Any signed-in person may ask; the answer holds only the sections they have the right
@@ -111,17 +160,19 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
     },
     async (request): Promise<StoreSettings> => {
       const staff = requireStaff(request);
-      const input = parseWith(RouteSuggestionSettingsInputSchema, request.body, 'body');
+      const input = splitRevision(
+        parseWith(RouteSuggestionSettingsInputSchema, request.body, 'body'),
+      );
       // The same check the dispatch board reads the setting with, so a saved value is one
       // the board can use.
-      const value = parseWith(RouteSuggestionSettingsSchema, input, 'body');
-      return visibleTo(
-        staff,
-        await store().saveRouteSuggestions(
+      const value = parseWith(RouteSuggestionSettingsSchema, input.value, 'body');
+      return saving(request, 'routeSuggestions', input.expectedRevision, () =>
+        store().saveRouteSuggestions(
           app.locationId,
           value,
           actor(staff, request.id),
           app.clock.now(),
+          { expectedRevision: input.expectedRevision },
         ),
       );
     },
@@ -138,17 +189,13 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
     },
     async (request): Promise<StoreSettings> => {
       const staff = requireStaff(request);
-      const input = parseWith(AutoDispatchSettingsInputSchema, request.body, 'body');
+      const input = splitRevision(parseWith(AutoDispatchSettingsInputSchema, request.body, 'body'));
       // The same check the planner reads the setting with.
-      const value = parseWith(AutoDispatchSettingsSchema, input, 'body');
-      return visibleTo(
-        staff,
-        await store().saveAutoDispatch(
-          app.locationId,
-          value,
-          actor(staff, request.id),
-          app.clock.now(),
-        ),
+      const value = parseWith(AutoDispatchSettingsSchema, input.value, 'body');
+      return saving(request, 'autoDispatch', input.expectedRevision, () =>
+        store().saveAutoDispatch(app.locationId, value, actor(staff, request.id), app.clock.now(), {
+          expectedRevision: input.expectedRevision,
+        }),
       );
     },
   );
@@ -164,17 +211,13 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
     },
     async (request): Promise<StoreSettings> => {
       const staff = requireStaff(request);
-      const input = parseWith(StaffingSettingsInputSchema, request.body, 'body');
+      const input = splitRevision(parseWith(StaffingSettingsInputSchema, request.body, 'body'));
       // The same check the Schedule tab reads the setting with.
-      const value = parseWith(StaffingSettingsSchema, input, 'body');
-      return visibleTo(
-        staff,
-        await store().saveStaffing(
-          app.locationId,
-          value,
-          actor(staff, request.id),
-          app.clock.now(),
-        ),
+      const value = parseWith(StaffingSettingsSchema, input.value, 'body');
+      return saving(request, 'staffing', input.expectedRevision, () =>
+        store().saveStaffing(app.locationId, value, actor(staff, request.id), app.clock.now(), {
+          expectedRevision: input.expectedRevision,
+        }),
       );
     },
   );
@@ -190,18 +233,17 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
     },
     async (request): Promise<StoreSettings> => {
       const staff = requireStaff(request);
-      const value = parseWith(OrderTextsSettingsInputSchema, request.body, 'body');
+      const input = splitRevision(parseWith(OrderTextsSettingsInputSchema, request.body, 'body'));
       // Texting customers is the owner's decision: only the owner switches texts on.
       // Anyone with the privacy right may switch them off. Checked under the row lock.
       try {
-        return visibleTo(
-          staff,
-          await store().saveOrderTexts(
+        return await saving(request, 'orderTexts', input.expectedRevision, () =>
+          store().saveOrderTexts(
             app.locationId,
-            value,
+            input.value,
             actor(staff, request.id),
             app.clock.now(),
-            { mayEnable: isOwner(staff) },
+            { mayEnable: isOwner(staff), expectedRevision: input.expectedRevision },
           ),
         );
       } catch (error) {

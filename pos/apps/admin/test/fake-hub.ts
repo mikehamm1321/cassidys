@@ -32,6 +32,18 @@ export function envelope(
   };
 }
 
+/**
+ * A settings section as the hub answers a save of `body`: what was sent, without the
+ * `expectedRevision` it came with, at a new revision.
+ */
+export function savedSection<V extends object>(
+  body: V,
+  revision = 'r-saved',
+): { source: 'SAVED'; revision: string; value: V } {
+  const { expectedRevision: _sent, ...value } = body as V & { expectedRevision?: string };
+  return { source: 'SAVED', revision, value: value as V };
+}
+
 /** The signed-in employee every test runs as unless it says otherwise. */
 export const PRINCIPAL = {
   sessionId: 's-test',

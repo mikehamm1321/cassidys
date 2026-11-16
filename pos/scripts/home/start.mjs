@@ -14,7 +14,7 @@
 // never reads the settings file (.env): Node hands that to the hub itself.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, openSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const DEFAULT_PORT = 4000;
@@ -69,13 +69,17 @@ export function pairingCode(text) {
 }
 
 export const SHORTCUT_NAME = "Cassidy's POS.lnk";
-/** The PowerShell that puts the shortcut on the desktop: starts minimized, asks nothing. */
+/**
+ * The PowerShell that puts the shortcut on the desktop: starts minimized, asks nothing.
+ * The shortcut is a Windows thing, so its path is joined the Windows way whatever system
+ * builds the text (the check on GitHub runs on Linux and failed on a forward slash).
+ */
 export function shortcutScript(folder) {
   const quoted = (text) => `'${text.replaceAll("'", "''")}'`;
   return [
     "$desktop = [Environment]::GetFolderPath('Desktop')",
     `$link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desktop ${quoted(SHORTCUT_NAME)}))`,
-    `$link.TargetPath = ${quoted(join(folder, 'Start-Cassidys-POS.cmd'))}`,
+    `$link.TargetPath = ${quoted(win32.join(folder, 'Start-Cassidys-POS.cmd'))}`,
     `$link.WorkingDirectory = ${quoted(folder)}`,
     '$link.WindowStyle = 7',
     "$link.Description = 'Turns the POS on and opens it'",

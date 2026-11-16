@@ -12,13 +12,17 @@ import { Modal } from '../components/Modal';
 
 /**
  * Where a leave would lose work: `view` is going to another part of the back office (the
- * view's forms unmount), `app` is signing out or closing the page (everything goes).
+ * view's forms unmount), `app` is signing out or closing the page (everything goes), and
+ * `{ group }` is a part of a view closing (another panel opened in its place, another
+ * recipe chosen): only what was registered with that group is lost.
  */
-export type LeaveScope = 'view' | 'app';
+export type LeaveScope = 'view' | 'app' | { group: string };
 
 export interface UnsavedOptions {
   /** Kept when the view changes (the menu draft lives above the views); lost on sign-out. */
   keepsAcrossViews?: boolean;
+  /** The part of the view it lives in, for a `{ group }` leave (see LeaveScope). */
+  group?: string;
 }
 
 export interface UnsavedChanges {
@@ -52,10 +56,11 @@ export function useUnsavedChanges(): UnsavedChanges {
 export function useUnsavedWork(what: string | undefined, options: UnsavedOptions = {}): void {
   const { register } = useUnsavedChanges();
   const keeps = options.keepsAcrossViews === true;
+  const group = options.group;
   useEffect(() => {
     if (what === undefined) return;
-    return register(what, { keepsAcrossViews: keeps });
-  }, [what, keeps, register]);
+    return register(what, { keepsAcrossViews: keeps, ...(group === undefined ? {} : { group }) });
+  }, [what, keeps, group, register]);
 }
 
 /** "a", "a and b", "a, b and c". */
@@ -72,6 +77,7 @@ export function leaveText(whats: readonly string[]): string {
 interface Entry {
   what: string;
   keepsAcrossViews: boolean;
+  group: string | undefined;
 }
 
 interface Asking {
@@ -92,7 +98,11 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback((what: string, options: UnsavedOptions = {}) => {
     const id = nextId.current++;
-    entries.current.set(id, { what, keepsAcrossViews: options.keepsAcrossViews === true });
+    entries.current.set(id, {
+      what,
+      keepsAcrossViews: options.keepsAcrossViews === true,
+      group: options.group,
+    });
     setSize(entries.current.size);
     return () => {
       entries.current.delete(id);
@@ -103,7 +113,9 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   const lostOn = useCallback(
     (scope: LeaveScope) =>
       [...entries.current.values()]
-        .filter((e) => scope === 'app' || !e.keepsAcrossViews)
+        .filter((e) =>
+          scope === 'app' ? true : scope === 'view' ? !e.keepsAcrossViews : e.group === scope.group,
+        )
         .map((e) => e.what),
     [],
   );

@@ -6,6 +6,7 @@ import { parseMoney } from '../src/model/money';
 import { MAX_HOURLY_CENTS } from '../src/components/PayRatesTab';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
+import { expectAskedAndStay, expectLeavesFreely } from './leave';
 import { renderApp, navItem, queryNavItem } from './render';
 
 let hub: FakeHub;
@@ -159,6 +160,52 @@ describe('pay rates (M9-T09, the owner)', () => {
       ok: false,
       reason: 'Must be at most $1,000.00',
     });
+  });
+
+  // Backlog 9: a new rate being typed joins the shared "Leave without saving?".
+  it('asks before leaving with a new rate typed; Stay keeps it; Cancel and Save ask nothing', async () => {
+    hub
+      .withDraft(smallMenu())
+      .withPublished(smallMenu())
+      .on('GET', '/v1/auth/session', { status: 200, body: OWNER })
+      .on('GET', '/v1/staff/pay-rates', { status: 200, body: rates })
+      .on('POST', `/v1/staff/${ANA}/pay-rates`, (call) => ({
+        status: 201,
+        body: {
+          ...rates.employees[0]?.history[0],
+          id: '019a0000-0000-7000-8000-0000000000c2',
+          ...(call.body as object),
+          setBy: 'Owner',
+        },
+      }))
+      .install();
+    renderApp();
+    fireEvent.click(await navItem('Pay rates'));
+    const ana = await screen.findByRole('region', { name: 'Ana' });
+    fireEvent.click(within(ana).getByRole('button', { name: 'New rate' }));
+    const rate = () =>
+      within(
+        within(ana).getByRole('form', { name: 'New rate for Ana' }),
+      ).getByLabelText<HTMLInputElement>(/^Hourly rate/);
+    // Not an amount yet, but typed all the same.
+    fireEvent.change(rate(), { target: { value: '19.5x' } });
+    await expectAskedAndStay('Reports', 'the new pay rate for Ana');
+    expect(rate().value).toBe('19.5x');
+    // Cancel puts it away: nothing to lose.
+    fireEvent.click(within(ana).getByRole('button', { name: 'Cancel' }));
+    await expectLeavesFreely('Reports', 'Sales: Reports');
+
+    fireEvent.click(await navItem('Pay rates'));
+    const again = await screen.findByRole('region', { name: 'Ana' });
+    fireEvent.click(within(again).getByRole('button', { name: 'New rate' }));
+    const form = within(again).getByRole('form', { name: 'New rate for Ana' });
+    fireEvent.change(within(form).getByLabelText(/^Hourly rate/), { target: { value: '19.50' } });
+    fireEvent.change(within(form).getByLabelText(/^Reason/), { target: { value: 'Raise' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save rate' }));
+    await waitFor(() => {
+      expect(within(again).queryByRole('form', { name: 'New rate for Ana' })).toBeNull();
+    });
+    await expectLeavesFreely('Reports', 'Sales: Reports');
   });
 });
 

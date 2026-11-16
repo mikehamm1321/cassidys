@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   EnterSettlementRequest,
@@ -16,9 +16,17 @@ import {
 import { ApiError } from '../api/menu-admin';
 import { dollars } from '../model/money';
 import { describeError } from '../state/useMenuEditor';
-import { formatShopDateTime } from '../model/shop-time';
+import { formatBusinessDate, formatShopDateTime } from '../model/shop-time';
 import { useShopTime } from '../api/reports';
-import { MoneyField, MoneyFieldScope, NumberField, TextField, useMoneyFieldGroup } from './fields';
+import { useUnsavedWork } from '../state/unsaved';
+import {
+  MoneyField,
+  MoneyFieldScope,
+  NumberField,
+  TextField,
+  useInvalidAmounts,
+  useMoneyFieldGroup,
+} from './fields';
 
 export const AMOUNT_NOT_VALID =
   'An amount is not filled in correctly. Fix the highlighted field, then save.';
@@ -431,14 +439,26 @@ function useKey() {
 
 function EntryForm({ day, onSaved }: { day: SettlementDay; onSaved: (d: SettlementDay) => void }) {
   const revision = day.entry?.revision ?? 0;
-  const [drafts, setDrafts] = useState<Draft[]>(
-    day.entry === null ? [emptyDraft(1)] : day.entry.batches.map(draftOf),
+  // What the hub has for the day (the saved entry once a save is in).
+  const loaded = useMemo<Draft[]>(
+    () => (day.entry === null ? [emptyDraft(1)] : day.entry.batches.map(draftOf)),
+    [day],
   );
+  const [drafts, setDrafts] = useState<Draft[]>(loaded);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const key = useKey();
   const amounts = useMoneyFieldGroup();
+  // Unsaved: the batches differ from what was loaded (typed and put back is not a change),
+  // a reason is written, or an amount box holds text that is not an amount yet. After a
+  // save the form shows what was saved, so it is clean again.
+  const badAmount = useInvalidAmounts(amounts);
+  const dirty =
+    badAmount || reason.trim() !== '' || JSON.stringify(drafts) !== JSON.stringify(loaded);
+  useUnsavedWork(
+    dirty ? `the card settlement for ${formatBusinessDate(day.businessDate)}` : undefined,
+  );
   const edit = (i: number, change: Partial<Draft>) => {
     key.reset();
     setDrafts((list) => list.map((d, j) => (j === i ? { ...d, ...change } : d)));
@@ -457,8 +477,11 @@ function EntryForm({ day, onSaved }: { day: SettlementDay; onSaved: (d: Settleme
       ...(revision > 0 ? { reason: reason.trim() } : {}),
     };
     try {
-      onSaved(await enterSettlement(day.businessDate, body, key.current()));
+      const saved = await enterSettlement(day.businessDate, body, key.current());
       key.reset();
+      if (saved.entry !== null) setDrafts(saved.entry.batches.map(draftOf));
+      setReason('');
+      onSaved(saved);
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -626,6 +649,12 @@ function ImportForm({ day, onSaved }: { day: SettlementDay; onSaved: (d: Settlem
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const key = useKey();
+  // An import that went through remounts this form (its key is the entry's revision).
+  useUnsavedWork(
+    csv.trim() !== '' || reason.trim() !== ''
+      ? `the batch file for ${formatBusinessDate(day.businessDate)}`
+      : undefined,
+  );
   const send = async () => {
     setBusy(true);
     setError(undefined);

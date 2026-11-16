@@ -13,6 +13,9 @@ import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 
+/** Each shown section carries its revision (backlog 11); its value is the hub's own. */
+const ANY_REVISION: unknown = expect.any(String);
+
 /**
  * The admin Settings tab through the hub: route suggestions are read and saved by people who
  * manage delivery runs, a bad value is refused with its field named, a save rewrites only its
@@ -139,22 +142,26 @@ describe.skipIf(!base)('shop settings: route suggestions (admin Settings tab)', 
     expect(StoreSettingsSchema.parse(res.json())).toEqual({
       routeSuggestions: {
         source: 'DEFAULT',
+        revision: ANY_REVISION,
         value: { enabled: true, maxStops: 3, maxSpreadMeters: 2_000, maxWaitMinutes: 6 },
       },
       // Automatic assignment needs the same right, so it comes with route suggestions.
       autoDispatch: {
         source: 'DEFAULT',
+        revision: ANY_REVISION,
         value: { enabled: true, kitchenMinutes: 15, averageSpeedKmh: 30, minutesPerStop: 3 },
       },
       // A manager also plans the schedule, so the staffing section comes with it.
       staffing: {
         source: 'DEFAULT',
+        revision: ANY_REVISION,
         value: { ordersPerPersonHour: 8, minimumStaff: 2, weeksOfHistory: 6 },
       },
       // And holds the privacy right, so order texts come too (off; only the owner may switch
       // them on; this hub has no text provider).
       orderTexts: {
         source: 'DEFAULT',
+        revision: ANY_REVISION,
         value: { enabled: false },
         provider: 'NONE',
         canSwitchOn: false,
@@ -213,6 +220,7 @@ describe.skipIf(!base)('shop settings: route suggestions (admin Settings tab)', 
     expect(res.statusCode, res.body).toBe(200);
     expect(StoreSettingsSchema.parse(res.json()).routeSuggestions).toEqual({
       source: 'SAVED',
+      revision: ANY_REVISION,
       value: VALID,
     });
     expect(await othersText()).toBe(before);

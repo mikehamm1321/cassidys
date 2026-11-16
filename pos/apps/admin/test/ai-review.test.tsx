@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AiOrderReviewDetail, AiOrderReviewList } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
+import { expectAskedAndStay, expectLeavesFreely } from './leave';
 import { renderApp, navItem, queryNavItem } from './render';
 
 let hub: FakeHub;
@@ -168,6 +169,31 @@ describe('AI calls tab (M7-T11)', () => {
         retentionDays: 14,
       });
     });
+  });
+
+  // Backlog 9: the transcript setting being changed joins the shared question.
+  it('asks before leaving a changed transcript setting; Cancel and Save ask nothing', async () => {
+    install(MANAGER)
+      .on('PUT', '/v1/ai-transcripts/settings', (call) => ({ status: 200, body: call.body }))
+      .install();
+    renderApp();
+    fireEvent.click(await navItem('AI calls'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    const form = () => screen.getByRole('form', { name: 'Change the transcript setting' });
+    fireEvent.change(within(form()).getByLabelText(/^Days to keep/), { target: { value: '14' } });
+    await expectAskedAndStay('Editor', 'the call transcript setting');
+    expect(within(form()).getByLabelText<HTMLInputElement>(/^Days to keep/).value).toBe('14');
+    fireEvent.click(within(form()).getByRole('button', { name: 'Cancel' }));
+    await expectLeavesFreely('Editor', 'Menu: Editor');
+
+    fireEvent.click(await navItem('AI calls'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    fireEvent.click(within(form()).getByLabelText('Keep call transcripts'));
+    fireEvent.click(within(form()).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('form', { name: 'Change the transcript setting' })).toBeNull();
+    });
+    await expectLeavesFreely('Editor', 'Menu: Editor');
   });
 
   it('says why the orders could not be loaded', async () => {

@@ -30,6 +30,7 @@ import type { AppConfig } from './config';
 import { ApiError, type ApiErrorBody } from './errors';
 import { classifyError } from './error-mapping';
 import { OutboxPump } from './outbox/worker';
+import { runOutboxRetention } from './outbox/retention';
 import {
   installIdempotency,
   MemoryIdempotencyStore,
@@ -602,6 +603,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   // M10-T08 retention sweep (docs/security/PRIVACY.md): a minute after start, then daily.
   // Idempotent, so two hub processes sweeping is harmless. Off in tests (they call it).
+  // Then the outbox retention run (backlog 4), off unless OUTBOX_RETENTION_DAYS is set.
   let sweepTimer: NodeJS.Timeout | undefined;
   const sweepDb = deps.db;
   if (sweepDb !== undefined && config.NODE_ENV !== 'test') {
@@ -615,7 +617,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         })
         .catch((error: unknown) => {
           app.log.error({ err: error }, 'privacy retention sweep failed');
-        });
+        })
+        .then(() =>
+          runOutboxRetention(sweepDb, {
+            clock,
+            retentionDays: config.OUTBOX_RETENTION_DAYS,
+            log: app.log,
+          }),
+        )
+        .catch(() => undefined);
     };
     app.addHook('onReady', (done) => {
       sweepTimer = setTimeout(function again() {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import {
@@ -8,7 +8,11 @@ import {
   type RecipeAdminRecipe,
 } from '@cassidys/contracts';
 import { Editor } from '../src/components/Editor';
-import { RECIPES_NOT_IN_DRAFT } from '../src/components/sections/RecipesSection';
+import {
+  RECIPES_NOT_IN_DRAFT,
+  RECIPES_NOT_IN_VERSION,
+  RECIPES_VIEW_ONLY,
+} from '../src/components/sections/RecipesSection';
 import { formatOunces, parseOunces, sizesFor } from '../src/components/sections/recipeModel';
 import { NO_ISSUES, type EditorSection } from '../src/model/issues';
 import { UnsavedChangesProvider, useUnsavedChanges } from '../src/state/unsaved';
@@ -61,7 +65,7 @@ const COMBO: RecipeAdminRecipe = {
 };
 
 let section: EditorSection = 'recipes';
-function Harness({ start = 'recipes' as EditorSection }) {
+function EditorHarness({ start, readOnly }: { start: EditorSection; readOnly: boolean }) {
   const [current, setCurrent] = useState<EditorSection>(start);
   section = current;
   return (
@@ -71,8 +75,39 @@ function Harness({ start = 'recipes' as EditorSection }) {
       issues={NO_ISSUES}
       section={current}
       onSectionChange={setCurrent}
+      readOnly={readOnly}
     />
   );
+}
+/** The editor inside the shared unsaved-changes question, as the app has it. */
+function Harness({
+  start = 'recipes',
+  readOnly = false,
+  children,
+}: {
+  start?: EditorSection;
+  readOnly?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <UnsavedChangesProvider>
+      <EditorHarness start={start} readOnly={readOnly} />
+      {children}
+    </UnsavedChangesProvider>
+  );
+}
+
+/** The shared question is up, naming `what`. */
+async function asked(what: string): Promise<HTMLElement> {
+  const ask = await screen.findByRole('alertdialog', { name: 'Leave without saving?' });
+  expect(within(ask).getByText(`Your changes to ${what} will be lost.`)).toBeTruthy();
+  return ask;
+}
+async function answer(ask: HTMLElement, button: 'Stay' | 'Leave without saving') {
+  fireEvent.click(within(ask).getByRole('button', { name: button }));
+  await waitFor(() => {
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
 }
 
 const box = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
@@ -282,9 +317,9 @@ describe('recipe amounts in the back office (wave 15)', () => {
     expect(notes()).toHaveLength(1);
     // Build your own has no specialty recipe: no warnings.
     fireEvent.change(screen.getByLabelText('Recipe'), { target: { value: 'byo' } });
-    expect(confirm).toHaveBeenCalled();
-    confirm.mockReturnValue(true);
+    await answer(await asked('the amounts for Combo'), 'Stay');
     fireEvent.change(screen.getByLabelText('Recipe'), { target: { value: 'byo' } });
+    await answer(await asked('the amounts for Combo'), 'Leave without saving');
     await screen.findByRole('heading', { name: 'Build your own' });
     expect(screen.queryAllByRole('note')).toEqual([]);
     expect(screen.getByText(/No amounts yet for Build your own/)).toBeTruthy();
@@ -354,24 +389,26 @@ describe('recipe amounts in the back office (wave 15)', () => {
     expect(box('Cheese, Small, ounces').value).toBe('4');
   });
 
+  // Wave 26 (backlog 9): another section asks the shared question, not the browser's confirm.
   it('asks before leaving with unsaved amounts, and Discard puts them back', async () => {
     await openCombo(hub);
     type('Cheese, Small, ounces', '4');
     const nav = screen.getByRole('navigation', { name: 'Menu sections' });
     fireEvent.click(within(nav).getByRole('button', { name: /^Categories/ }));
-    expect(confirm).toHaveBeenCalledTimes(1);
+    await answer(await asked('the amounts for Combo'), 'Stay');
     expect(section).toBe('recipes');
     expect(box('Cheese, Small, ounces').value).toBe('4');
     // Another recipe asks too.
     fireEvent.change(screen.getByLabelText('Recipe'), { target: { value: 'byo' } });
-    expect(confirm).toHaveBeenCalledTimes(2);
+    await answer(await asked('the amounts for Combo'), 'Stay');
     expect(screen.getByRole('heading', { name: 'Combo' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(box('Cheese, Small, ounces').value).toBe('3');
     fireEvent.click(within(nav).getByRole('button', { name: /^Categories/ }));
-    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(section).toBe('categories');
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   // Wave 25: the shell's side menu, Sign out and closing the tab ask about them too.
@@ -391,10 +428,9 @@ describe('recipe amounts in the back office (wave 15)', () => {
       );
     }
     render(
-      <UnsavedChangesProvider>
-        <Harness />
+      <Harness>
         <Probe />
-      </UnsavedChangesProvider>,
+      </Harness>,
     );
     fireEvent.change(await screen.findByLabelText('Recipe'), { target: { value: 'pizza_combo' } });
     await screen.findByRole('heading', { name: 'Combo' });
@@ -416,12 +452,46 @@ describe('recipe amounts in the back office (wave 15)', () => {
   });
 
   it('leaves when the manager agrees to drop the changes', async () => {
-    confirm.mockReturnValue(true);
     await openCombo(hub);
     type('Cheese, Small, ounces', '4');
     const nav = screen.getByRole('navigation', { name: 'Menu sections' });
     fireEvent.click(within(nav).getByRole('button', { name: /^Categories/ }));
+    await answer(await asked('the amounts for Combo'), 'Leave without saving');
     expect(section).toBe('categories');
+  });
+
+  it('after Save, another section asks nothing', async () => {
+    hub.on('PUT', '/v1/admin/recipes/pizza_combo', {
+      status: 200,
+      body: { recipeKey: 'pizza_combo', version: V2, rows: [r('Cheese', 'small', 0, 4000)] },
+    });
+    await openCombo(hub);
+    type('Cheese, Small, ounces', '4');
+    fireEvent.click(saveButton());
+    await screen.findByText(/^Saved\./);
+    const nav = screen.getByRole('navigation', { name: 'Menu sections' });
+    fireEvent.click(within(nav).getByRole('button', { name: /^Categories/ }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(section).toBe('categories');
+  });
+
+  it('read only (no right to change the menu): shows the amounts, nothing can be changed', async () => {
+    hub.install();
+    render(<Harness readOnly />);
+    fireEvent.change(await screen.findByLabelText('Recipe'), { target: { value: 'pizza_combo' } });
+    await screen.findByRole('heading', { name: 'Combo' });
+    expect(screen.getByText(RECIPES_VIEW_ONLY)).toBeTruthy();
+    expect(screen.queryByText(/Open the Editor/)).toBeNull();
+    expect(box('Pepperoni, Small, ounces').value).toBe('1.5');
+    // Disabled by the fieldset around them (what the browser goes by).
+    expect(box('Pepperoni, Small, ounces').closest('fieldset[disabled]')).not.toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Remove Cheese' }).closest('fieldset[disabled]'),
+    ).not.toBeNull();
+    // Choosing another recipe to look at still works.
+    expect(screen.getByLabelText('Recipe').closest('fieldset[disabled]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save amounts' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add base ingredient' })).toBeNull();
   });
 
   it('starts a new recipe from the empty version', async () => {
@@ -488,9 +558,14 @@ describe('recipe amounts in the back office (wave 15)', () => {
         section="recipes"
         onSectionChange={() => undefined}
         readOnly
+        version
       />,
     );
-    expect(screen.getByText(/not part of a menu version/)).toBeTruthy();
+    expect(screen.getByText(RECIPES_NOT_IN_VERSION)).toBeTruthy();
+    // True to where the person is: the Versions tab points at the Editor's Recipes section.
+    expect(RECIPES_NOT_IN_VERSION).toBe(
+      'Recipe amounts are not part of a menu version. The Recipes section of the Editor shows the amounts in use now.',
+    );
     expect(hub.callsTo('GET', '/v1/admin/recipes')).toEqual([]);
   });
 });

@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { MenuDocument } from '@cassidys/contracts';
 import { SECTION_LABELS, type EditorSection, type IssueIndex } from '../model/issues';
-import { useUnsavedWork } from '../state/unsaved';
+import { useUnsavedChanges } from '../state/unsaved';
+import { EditorReadOnly } from './fields';
 import { CategoriesSection } from './sections/CategoriesSection';
 import { CombosSection } from './sections/CombosSection';
 import { CouponsSection } from './sections/CouponsSection';
@@ -12,7 +13,7 @@ import { ModifierGroupsSection } from './sections/ModifierGroupsSection';
 import { ModifiersSection } from './sections/ModifiersSection';
 import { PoliciesSection } from './sections/PoliciesSection';
 import { ReadOnlySection } from './sections/ReadOnlySection';
-import { RecipesSection } from './sections/RecipesSection';
+import { RECIPE_WORK, RecipesSection } from './sections/RecipesSection';
 
 export const SECTIONS: EditorSection[] = [
   'categories',
@@ -36,37 +37,47 @@ interface EditorProps {
   issues: IssueIndex;
   section: EditorSection;
   onSectionChange: (section: EditorSection) => void;
-  /** Viewing a published version: every control is disabled. */
+  /**
+   * Looking, not changing (no MENU_EDIT, or a published version): sections and rows still
+   * open, every editing control is disabled, Add and Remove are not offered.
+   */
   readOnly?: boolean;
+  /** Showing a published version (Versions tab): recipe amounts are not part of it. */
+  version?: boolean;
 }
+
+/**
+ * Sections made of rows that open (and a search): read only, they stay usable so a person can
+ * look inside a row, and each row disables what is in it (RowCard). The others are one flat
+ * form with nothing to open, disabled as a whole.
+ */
+const BROWSABLE = new Set<EditorSection>([
+  'categories',
+  'items',
+  'recipes',
+  'modifierGroups',
+  'modifiers',
+  'combos',
+  'coupons',
+  'details',
+  'taxCategories',
+]);
 
 /** Left navigation of sections plus the active section's editor. */
 export function Editor(props: EditorProps) {
   const { doc, onChange, issues, section, onSectionChange, readOnly = false } = props;
+  const version = props.version === true;
   const sectionProps = { doc, onChange, issues };
-  // Wave 15: the recipe open in Recipes ("Edit amounts" on an item opens its one), and the
-  // question Recipes asks before the editor leaves it with unsaved amounts.
+  const unsaved = useUnsavedChanges();
+  // Wave 15: the recipe open in Recipes ("Edit amounts" on an item opens its one).
   const [recipeKey, setRecipeKey] = useState<string | undefined>();
-  const leaveGuard = useRef<(() => boolean) | undefined>(undefined);
-  // Recipes sets a guard only while it has unsaved amounts: the shell's side menu, Sign out
-  // and closing the page ask about them through the shared question (useUnsavedChanges).
-  const [recipeUnsaved, setRecipeUnsaved] = useState(false);
-  const registerLeaveGuard = useCallback((guard: (() => boolean) | undefined) => {
-    leaveGuard.current = guard;
-    setRecipeUnsaved(guard !== undefined);
-  }, []);
-  const recipeItem =
-    recipeKey === undefined ? undefined : doc.items.find((i) => i.id === recipeKey)?.name;
-  useUnsavedWork(
-    recipeUnsaved && !readOnly
-      ? recipeItem === undefined
-        ? 'the recipe amounts'
-        : `the amounts for ${recipeItem}`
-      : undefined,
-  );
+  // Recipes registers its unsaved amounts (RECIPE_WORK) with the shared question, so the
+  // side menu, Sign out, closing the page and another section here all ask the same way.
   const go = (next: EditorSection) => {
-    if (next !== section && leaveGuard.current !== undefined && !leaveGuard.current()) return;
-    onSectionChange(next);
+    if (next === section) return;
+    unsaved.leave(RECIPE_WORK, () => {
+      onSectionChange(next);
+    });
   };
   const counts: Record<string, number> = {
     categories: doc.categories.length,
@@ -106,8 +117,8 @@ export function Editor(props: EditorProps) {
           doc={doc}
           recipeKey={recipeKey}
           onRecipeKeyChange={setRecipeKey}
-          registerLeaveGuard={registerLeaveGuard}
           readOnly={readOnly}
+          version={version}
         />
       );
       break;
@@ -175,9 +186,14 @@ export function Editor(props: EditorProps) {
           );
         })}
       </nav>
-      <fieldset className={`section-panel${readOnly ? ' readonly' : ''}`} disabled={readOnly}>
-        {body}
-      </fieldset>
+      <EditorReadOnly value={readOnly}>
+        <fieldset
+          className={`section-panel${readOnly ? ' readonly' : ''}`}
+          disabled={readOnly && !BROWSABLE.has(section)}
+        >
+          {body}
+        </fieldset>
+      </EditorReadOnly>
     </div>
   );
 }

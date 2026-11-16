@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DispatchRunDetail, DriverAssignment, PlannedRun } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
 import { feed, HubError, mine, send, start, STAFF, type Session } from './api';
-import { amount, destination, dialString, navigation, number, phoneForDisplay } from './format';
+import { formatPhoneForDisplay, phoneDialString } from '@cassidys/domain';
+import { amount, destination, navigation, number } from './format';
 import { NextRun, notReady, signature } from './NextRun';
 import {
   clearPending,
@@ -698,8 +699,8 @@ export function MyRun({ session, now = Date.now }: { session: Session; now?: () 
                       <p>{savedLine}</p>
                       {queued.command.type !== 'DELIVER' && phone && (
                         <div className="driver-actions">
-                          <a className="driver-link" href={`tel:${dialString(phone)}`}>
-                            Call {phoneForDisplay(phone)}
+                          <a className="driver-link" href={`tel:${phoneDialString(phone)}`}>
+                            Call {formatPhoneForDisplay(phone)}
                           </a>
                         </div>
                       )}
@@ -718,8 +719,8 @@ export function MyRun({ session, now = Date.now }: { session: Session; now?: () 
                         </a>
                       )}
                       {phone && (
-                        <a className="driver-link" href={`tel:${dialString(phone)}`}>
-                          Call {phoneForDisplay(phone)}
+                        <a className="driver-link" href={`tel:${phoneDialString(phone)}`}>
+                          Call {formatPhoneForDisplay(phone)}
                         </a>
                       )}
                       <Button

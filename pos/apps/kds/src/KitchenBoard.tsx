@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { KitchenQueueSchema, type KitchenQueue, type KitchenTicket } from '@cassidys/contracts';
 import { Button } from '@cassidys/ui';
 import { feed, HubError, request, type Session } from './api';
-import { chimeAllowed, newTicketIds, playChime, SOUND_KEY, unlockAudio } from './chime';
+import { chimeAllowed, playChime, SOUND_KEY, ticketSound, ticketState, unlockAudio } from './chime';
 import { scrollToNextRow, ticketsBelow } from './layout';
 import { MoreBelow } from './MoreBelow';
 import { readPending, savePending, type Pending } from './pending';
@@ -51,7 +51,7 @@ export function KitchenBoard({ session }: { session: Session }) {
     generation = useRef(0),
     offset = useRef(0),
     wasLive = useRef(false),
-    seen = useRef<Set<string> | null>(null),
+    seen = useRef<Map<string, string> | null>(null),
     recalled = useRef(new Set<string>()),
     lastChime = useRef<{ at: number | null }>({ at: null }),
     ticketsEl = useRef<HTMLDivElement>(null);
@@ -141,9 +141,12 @@ export function KitchenBoard({ session }: { session: Session }) {
   // The sound for a ticket this screen has not seen before.
   useEffect(() => {
     if (!queue) return;
-    const fresh = newTicketIds(seen.current, queue.tickets, recalled.current);
-    seen.current = new Set([...(seen.current ?? []), ...queue.tickets.map((t) => t.id)]);
-    if (fresh.length > 0 && soundOn && chimeAllowed(lastChime.current, Date.now())) playChime();
+    const sound = ticketSound(seen.current, queue.tickets, recalled.current);
+    seen.current = new Map([
+      ...(seen.current ?? []),
+      ...queue.tickets.map((t): [string, string] => [t.id, ticketState(t)]),
+    ]);
+    if (sound !== null && soundOn && chimeAllowed(lastChime.current, Date.now())) playChime(sound);
     // Only a new queue should chime; turning sound on or off must not.
   }, [queue]);
   // Browsers keep audio off until a touch: try now, and again on the first touch or key.

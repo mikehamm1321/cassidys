@@ -11,11 +11,11 @@ import type {
 } from '@cassidys/contracts';
 import { comboWindowAt, OrderEventError } from '@cassidys/domain';
 import { Button, PagedGrid, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
-import { ApiError, describeError, fireOrder, getOrderTenders } from '../api';
+import { ApiError, describeError } from '../api';
 import { staffToken } from '../api/session';
 import type { LocalOrder } from '../outbox/types';
-import { isConfirmed, localFromSnapshot } from '../sync/localOrder';
-import type { OrderClient, SendResult } from '../sync/orderClient';
+import { isConfirmed } from '../sync/localOrder';
+import type { OrderClient } from '../sync/orderClient';
 import { LineSheet } from './LineSheet';
 import { NoteSheet } from './NoteSheet';
 import { OptionsSheet } from './OptionsSheet';
@@ -42,7 +42,7 @@ import { DeliverySheet } from './DeliverySheet';
 import { CustomerSheet } from '../customers/CustomerSheet';
 import type { CallerReviewRequest } from '../customers/CallerInbox';
 import { OrderHistorySheet } from '../customers/OrderHistorySheet';
-import { menuView, money, priceRange } from './menuView';
+import { menuView, priceRange } from './menuView';
 import { newLineId } from './lineId';
 import { draftLineView, ticketLines, ticketSpecials } from './ticketView';
 import { LunchSheet } from './lunch/LunchSheet';
@@ -60,21 +60,8 @@ import { ScheduleSheet } from '../orderType/ScheduleSheet';
 import { TableNumberSheet } from '../orderType/TableNumberSheet';
 import type { OrderTypeChoice } from '../orderType/TypeChoices';
 import { FinishOrderSheet } from './finish/FinishOrderSheet';
-import { CUSTOMER_REFUSALS, nextFinishStep, type FinishStep } from './finish/finishStep';
-import {
-  FinishPaySheet,
-  resultGoesOn,
-  type FinishChoice,
-  type FinishStage,
-  type Kitchen,
-} from './finish/FinishPaySheet';
-import {
-  deniedText,
-  newTenderPress,
-  refusalText,
-  useTenderPress,
-  type TenderPress,
-} from './finish/tenderPress';
+import { FinishPaySheet } from './finish/FinishPaySheet';
+import { payable, useFinishPay } from './finish/useFinishPay';
 
 /** Editing a line already on the ticket: the builder also offers Remove (wave 17). */
 export interface PizzaEdit {
@@ -165,16 +152,6 @@ export interface OrderEntryScreenProps {
   onOrderTypeChosen?: (() => void) | undefined;
 }
 
-/**
- * The Finish order step in progress (before the Finish & pay sheet): how far it has gone.
- */
-interface FinishState {
-  /** `next`: work out the next step on the next render, once the order on screen is current. */
-  step: FinishStep | 'next';
-  deliveryReviewed: boolean;
-  customerAsked: boolean;
-}
-
 type SheetState =
   /** With `lineId`: that ticket line's choices, open for a change (wave 17). */
   | { kind: 'options'; item: MenuItem; quantity: number; lineId?: string }
@@ -209,24 +186,6 @@ type SheetState =
   | null;
 
 /**
- * Card payments are offered for a sent, open order the hub has priced and that is not yet
- * fully paid. The hub decides the amount; the terminal only decides whether to show the
- * button. With changes still in this terminal's outbox the sheet can resume or cancel an
- * open card payment but not start one (the hub would refuse the stale revision).
- */
-function payable(order: LocalOrder): boolean {
-  const snapshot = order.snapshot;
-  return (
-    snapshot !== undefined &&
-    snapshot.quote.ok &&
-    snapshot.fulfillmentStatus !== 'DRAFT' &&
-    snapshot.fulfillmentStatus !== 'COMPLETED' &&
-    snapshot.fulfillmentStatus !== 'CANCELLED' &&
-    (snapshot.paymentStatus === 'UNPAID' || snapshot.paymentStatus === 'PARTIALLY_PAID')
-  );
-}
-
-/**
  * The payment record (M6-T06b) is offered on a sent order the hub has as paid or partly
  * paid and that is not completed: that is where a recorded payment can still be undone.
  */
@@ -252,69 +211,6 @@ function refundable(order: LocalOrder): boolean {
     (snapshot.paymentStatus === 'PAID' || snapshot.paymentStatus === 'PARTIALLY_REFUNDED')
   );
 }
-
-/** An order Done has sent, whose Cash or Credit is still to be recorded. */
-interface AfterSend {
-  choice: Extract<FinishChoice, { method: 'CASH' | 'CREDIT' }>;
-  /** The hub's total the cashier last confirmed on the sheet: the payment is for exactly that. */
-  shownTotal: number | null;
-  /** What the send did in the kitchen (fired, scheduled, or not fired). */
-  kitchen: Kitchen;
-  /** Made once the hub said what is due; sent again as it is after an unknown answer. */
-  press: TenderPress | null;
-  /** The press was sent and got no answer once: it may be recorded already. */
-  uncertain: boolean;
-  /** The hub said no (or the balance did not match): Record payment opens the pay sheet. */
-  refused: boolean;
-}
-
-/** The hub's total and revision on screen: what the cashier is choosing a payment for. */
-function confirmedOf(order: LocalOrder): { totalCents: number | null; revision: number | null } {
-  return {
-    totalCents:
-      isConfirmed(order) && order.snapshot?.quote.ok === true
-        ? order.snapshot.quote.totalCents
-        : null,
-    revision: order.snapshot?.revision ?? null,
-  };
-}
-
-/** When a scheduled order is for, as the ticket shows it. */
-function scheduledWhen(order: LocalOrder): string {
-  const at = order.fulfillment.scheduledAt;
-  if (at === undefined) return 'later';
-  const timeZone = order.snapshot?.promise?.timeZone;
-  return new Date(at).toLocaleString('en-US', {
-    ...(timeZone === undefined ? {} : { timeZone }),
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
-/** What a send did in the kitchen. */
-function kitchenOf(result: SendResult): Kitchen {
-  if (result.fireError !== undefined)
-    return { state: 'notFired', reason: describeError(result.fireError) };
-  if (result.order.fulfillment.scheduledAt !== undefined)
-    return { state: 'scheduled', at: scheduledWhen(result.order) };
-  return { state: 'fired' };
-}
-
-/** The first words of a "payment not recorded" message, by what the send did. */
-function sentWords(kitchen: Kitchen): string {
-  return kitchen.state === 'fired'
-    ? 'Sent to the kitchen'
-    : kitchen.state === 'scheduled'
-      ? `Scheduled for ${kitchen.at}`
-      : 'Saved, but not in the kitchen yet';
-}
-
-const recordUnknown = (kitchen: Kitchen) =>
-  `${sentWords(kitchen)}, but the payment is not recorded yet: the hub did not answer. Press Record payment: it sends the same record again and cannot record it twice.`;
-const balanceUnknown = (kitchen: Kitchen) =>
-  `${sentWords(kitchen)}, but the payment is not recorded yet: the hub did not say what is due. Press Record payment to ask again.`;
 
 /** A hub refusal a manager can lift: the PIN sheet, then the same call again with the approval. */
 interface PendingOverride {
@@ -375,9 +271,6 @@ export function OrderEntryScreen({
 }: OrderEntryScreenProps) {
   const toast = useToast();
   const [typeChosen, setTypeChosen] = useState(!askOrderType);
-  const [finish, setFinish] = useState<FinishState | null>(null);
-  /** The customer sheet in the Finish order step attached someone (it closes itself after). */
-  const finishSelected = useRef(false);
   const chooseType = () => {
     setTypeChosen(true);
     onOrderTypeChosen?.();
@@ -423,30 +316,9 @@ export function OrderEntryScreen({
    * only the current one may add a line or say the builder closed.
    */
   const buildSeq = useRef(0);
-  /** The Finish & pay sheet (wave 17): null while it is closed. */
-  const [payStage, setPayStage] = useState<FinishStage | null>(null);
-  /** Done was pressed: one Done at a time, whatever was tapped or typed twice. */
-  const finishing = useRef(false);
-  /**
-   * Sent by Done, its Cash or Credit still to be recorded: what was chosen, the total the
-   * cashier saw, and the press once it is made (a retry sends that same press again).
-   */
-  const afterSend = useRef<AfterSend | null>(null);
-  /** The order as Done's send left it (later: as the FIRE retry left it). */
-  const sentRef = useRef<LocalOrder | null>(null);
-  /**
-   * "Back to the order" after a payment with no answer: the sheet as it was, reopened by
-   * Pay so Record payment still sends that same press, until the order leaves the screen.
-   */
-  const parked = useRef<FinishStage | null>(null);
-  /** Each change of the order under an open sheet clears the choice (a fresh sheet). */
-  const [payEpoch, setPayEpoch] = useState(0);
-  const tenders = useTenderPress();
   // Every "show the hub's order again" goes through one helper: a failed one marks the ticket.
   const orderRefresh = useOrderRefresh({ client, order, onOrderChanged, hubAnswered, hubMoved });
   const refresh = orderRefresh.refresh;
-  /** The card sheet opened by Done saw the payment go through. */
-  const cardPaid = useRef(false);
   const [quantity, setQuantity] = useState(1);
   const reviewedCall = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -1105,466 +977,6 @@ export function OrderEntryScreen({
     });
   };
 
-  /**
-   * Send to the kitchen: submit, then FIRE (when the hub queues the kitchen tickets);
-   * scheduled orders skip FIRE; both calls queue when the hub is away. Says how it went and
-   * hands back the result, or undefined when nothing was sent (the order stays as it was).
-   */
-  const send = async (): Promise<SendResult | undefined> => {
-    if (busy || sent || lines.length === 0 || order.snapshot?.quote.ok === false) return undefined;
-    setBusy(true);
-    try {
-      const result = await client.send(order);
-      if (result.fireError !== undefined) {
-        toast.show({
-          kind: 'warning',
-          title: 'Accepted, but not fired to the kitchen',
-          message: describeError(result.fireError),
-        });
-      }
-      if (result.queued) {
-        toast.show({
-          kind: 'warning',
-          title: 'Saved on this terminal, not yet sent to the kitchen',
-          message: 'The hub is not answering. The order goes out the moment it is back.',
-        });
-      } else if (result.fireError === undefined) {
-        // Worded by what happened: in the kitchen now, or scheduled for later.
-        const number = `Order #${String(result.order.snapshot?.displayNumber ?? '—')}`;
-        const kitchen = kitchenOf(result);
-        toast.show({
-          kind: 'success',
-          title:
-            kitchen.state === 'scheduled'
-              ? `${number} scheduled for ${kitchen.at}; the kitchen gets it then`
-              : `${number} sent to the kitchen`,
-        });
-      }
-      return result;
-    } catch (error) {
-      setBusy(false);
-      // The hub wants a customer with a phone (Q-67): ask for one, then Finish & pay again.
-      if (
-        error instanceof ApiError &&
-        CUSTOMER_REFUSALS.has(error.code) &&
-        customerAccess !== undefined &&
-        mounted.current
-      ) {
-        toast.show({ kind: 'warning', title: 'Add the customer', message: describeError(error) });
-        finishSelected.current = false;
-        setPayStage(null);
-        setFinish({ step: 'customer', deliveryReviewed: false, customerAsked: false });
-        return undefined;
-      }
-      toast.show({
-        kind: 'error',
-        title: 'Could not send the order',
-        message: describeError(error),
-      });
-      return undefined;
-    }
-  };
-
-  /** Back to the next order, as a plain send always did. */
-  const leaveSent = (sentOrder: LocalOrder, queued: boolean) => {
-    afterSend.current = null;
-    parked.current = null;
-    sentRef.current = null;
-    setPayStage(null);
-    onSent(sentOrder, queued);
-  };
-
-  /** Sent, and something to read or do on the sheet; or nothing: on to the next order. */
-  const showResult = (sentOrder: LocalOrder, result: Extract<FinishStage, { kind: 'result' }>) => {
-    afterSend.current = null;
-    parked.current = null;
-    if (resultGoesOn(result) && !(result.paid === 'CASH' && result.changeCents > 0)) {
-      leaveSent(sentOrder, false);
-      return;
-    }
-    setPayStage(result);
-  };
-
-  /**
-   * Record the Cash or Credit chosen at Finish & pay, for an order Done has sent. The
-   * balance and revision come from the hub (as on the pay sheet); the payment is recorded
-   * only for exactly the total the cashier saw. After an unknown answer the same press goes
-   * again (same key, same record), so it can never be recorded twice; the order is never
-   * sent again from here.
-   */
-  const recordAfterSend = async () => {
-    const pending = afterSend.current;
-    if (pending === null || tenders.sending()) return;
-    setPayStage({ kind: 'working' });
-    let press = pending.press;
-    if (press === null) {
-      let due: number;
-      let revision: number;
-      try {
-        const list = await getOrderTenders(order.id);
-        const read = list as Partial<typeof list>;
-        if (
-          !Number.isSafeInteger(read.dueCents) ||
-          !Number.isSafeInteger(read.orderRevision) ||
-          list.dueCents < 0 ||
-          list.orderRevision <= 0
-        )
-          throw new Error('no balance');
-        due = list.dueCents;
-        revision = list.orderRevision;
-      } catch {
-        if (mounted.current)
-          setPayStage({
-            kind: 'unrecorded',
-            message: balanceUnknown(pending.kitchen),
-            kitchen: pending.kitchen,
-            canRecord: true,
-          });
-        return;
-      }
-      if (!mounted.current || afterSend.current !== pending) return;
-      const { choice, shownTotal } = pending;
-      // Only for exactly the total the cashier last confirmed (and charged on the terminal).
-      if (shownTotal === null || due !== shownTotal) {
-        pending.refused = true;
-        setPayStage({
-          kind: 'unrecorded',
-          message: `${sentWords(pending.kitchen)}. The payment is not recorded: the hub says ${money(due)} is due, not the ${shownTotal === null ? 'total' : money(shownTotal)} shown. Press Record payment to see what is due.`,
-          kitchen: pending.kitchen,
-          canRecord: true,
-        });
-        return;
-      }
-      press = newTenderPress(
-        choice.method === 'CASH'
-          ? {
-              orderId: order.id,
-              expectedRevision: revision,
-              tender: 'CASH',
-              amountCents: due,
-              tenderedCents: choice.tenderedCents,
-              dueCents: due,
-            }
-          : {
-              orderId: order.id,
-              expectedRevision: revision,
-              tender: 'CREDIT',
-              amountCents: choice.amountCents,
-              dueCents: due,
-            },
-      );
-      pending.press = press;
-    }
-    const outcome = await tenders.record(press);
-    if (outcome.kind === 'busy' || !mounted.current || afterSend.current !== pending) return;
-    const sentOrder = sentRef.current ?? order;
-    if (outcome.kind === 'recorded') {
-      const saved = outcome.saved;
-      const remaining = (saved as Partial<typeof saved>).remainingCents ?? 0;
-      // Part of it on the card: the order stays here, sent, with Pay for the rest.
-      if (remaining > 0) void refresh(sentOrder);
-      showResult(sentOrder, {
-        kind: 'result',
-        paid: saved.tender,
-        changeCents: saved.tender === 'CASH' ? saved.changeCents : 0,
-        remainingCents: remaining,
-        kitchen: pending.kitchen,
-      });
-      return;
-    }
-    if (outcome.kind === 'refused') {
-      pending.press = null;
-      pending.refused = true;
-      const closed = outcome.error.code === 'TENDER_ORDER_UNAVAILABLE';
-      setPayStage({
-        kind: 'unrecorded',
-        // Already paid or closed: nothing to record, so no Record payment either.
-        message: `${sentWords(pending.kitchen)}. The payment is not recorded: ${refusalText(outcome.error)}${closed ? '' : ' Press Record payment to see what is due.'}`,
-        kitchen: pending.kitchen,
-        canRecord: !closed,
-      });
-      return;
-    }
-    if (outcome.kind === 'denied' && !pending.uncertain) {
-      // Signed out or not allowed: this press recorded nothing. Pay (with the hub's
-      // balance) records it once someone who may is signed in.
-      pending.press = null;
-      pending.refused = true;
-      setPayStage({
-        kind: 'unrecorded',
-        message: `${sentWords(pending.kitchen)}. ${deniedText(outcome.error)}`,
-        kitchen: pending.kitchen,
-        canRecord: false,
-      });
-      return;
-    }
-    // No answer (or a sign-in that ended after a press with no answer): the record may
-    // exist. Only this same press can go again.
-    pending.uncertain = true;
-    setPayStage({
-      kind: 'unrecorded',
-      message:
-        outcome.kind === 'denied'
-          ? `${deniedText(outcome.error)} ${recordUnknown(pending.kitchen)}`
-          : recordUnknown(pending.kitchen),
-      kitchen: pending.kitchen,
-      canRecord: true,
-    });
-  };
-
-  /**
-   * Done on Finish & pay: send the order (submit and FIRE, so the kitchen tickets print
-   * now), then record Cash or Credit, or open the card reader; On hold sends it unpaid.
-   */
-  const finishAndPay = async (choice: FinishChoice) => {
-    if (finishing.current || payStage?.kind !== 'choosing') return;
-    // The order changed under the sheet since the cashier chose: clear it and ask again.
-    const now = confirmedOf(order);
-    if (
-      now.totalCents !== payStage.confirmed.totalCents ||
-      now.revision !== payStage.confirmed.revision
-    ) {
-      orderChangedUnderSheet();
-      return;
-    }
-    finishing.current = true;
-    const shownTotal = payStage.confirmed.totalCents;
-    const sessionAtStart = staffToken();
-    setPayStage({ kind: 'working' });
-    try {
-      const result = await send();
-      if (result === undefined) {
-        // Nothing was sent: back to the order exactly as it was (or on to the customer).
-        if (mounted.current) setPayStage(null);
-        return;
-      }
-      const here = mounted.current && staffToken() === sessionAtStart;
-      if (!here) {
-        if (choice.method !== 'HOLD')
-          toast.show({
-            kind: 'warning',
-            title: 'Payment NOT recorded',
-            message:
-              'Someone else is signed in on this terminal now. Record the payment from Orders (F9).',
-          });
-        leaveSent(result.order, result.queued);
-        return;
-      }
-      const kitchen = kitchenOf(result);
-      sentRef.current = result.order;
-      if (kitchen.state === 'notFired' && !result.queued) {
-        // Saved but not in the kitchen: the screen shows it as sent, the sheet says so.
-        setBusy(false);
-        onOrderChanged(result.order);
-      }
-      if (choice.method === 'HOLD') {
-        if (kitchen.state === 'notFired' && !result.queued)
-          showResult(result.order, {
-            kind: 'result',
-            paid: null,
-            changeCents: 0,
-            remainingCents: 0,
-            kitchen,
-          });
-        else leaveSent(result.order, result.queued);
-        return;
-      }
-      const revision = result.order.snapshot?.revision;
-      const status = result.order.snapshot?.paymentStatus;
-      const nothingDue = status === 'PAID' || status === 'COMPED';
-      if (choice.method === 'CARD') {
-        if (
-          !result.queued &&
-          result.fireError === undefined &&
-          payable(result.order) &&
-          revision !== undefined
-        ) {
-          // Fired to the kitchen and still owed: take the card now.
-          setBusy(false);
-          onOrderChanged(result.order);
-          setPayStage(null);
-          cardPaid.current = false;
-          setSheet({ kind: 'card', revision, afterFinish: true });
-          return;
-        }
-        toast.show({
-          kind: 'warning',
-          title: 'Card payment not started',
-          message: result.queued
-            ? 'Take cash, or open the order and pay by card once its changes reach the hub.'
-            : nothingDue
-              ? 'Nothing is left to pay on this order.'
-              : 'Open the order from Orders (F9) to take the card payment.',
-        });
-        if (kitchen.state === 'notFired' && !result.queued)
-          showResult(result.order, {
-            kind: 'result',
-            paid: null,
-            changeCents: 0,
-            remainingCents: 0,
-            kitchen,
-          });
-        else leaveSent(result.order, result.queued);
-        return;
-      }
-      if (result.queued || !payable(result.order) || revision === undefined) {
-        // The hub does not have the order yet (or nothing is owed): as the pay sheet does,
-        // nothing is recorded; the payment is recorded from Orders once the hub has it.
-        toast.show({
-          kind: 'warning',
-          title: 'Payment not recorded yet',
-          message: result.queued
-            ? 'Take the payment. Record it from Orders (F9) once the order has reached the hub.'
-            : nothingDue
-              ? 'Nothing is left to pay on this order.'
-              : 'Open the order from Orders (F9) to record the payment.',
-        });
-        if (kitchen.state === 'notFired' && !result.queued)
-          showResult(result.order, {
-            kind: 'result',
-            paid: null,
-            changeCents: 0,
-            remainingCents: 0,
-            kitchen,
-          });
-        else leaveSent(result.order, result.queued);
-        return;
-      }
-      // Sent: the screen shows it as sent from here, whatever the payment does. A FIRE that
-      // failed does not stop the payment (the customer has paid); the sheet then stays up
-      // saying the kitchen does not have the order, with Send to kitchen again.
-      setBusy(false);
-      onOrderChanged(result.order);
-      afterSend.current = {
-        choice,
-        shownTotal,
-        kitchen,
-        press: null,
-        uncertain: false,
-        refused: false,
-      };
-      await recordAfterSend();
-    } finally {
-      finishing.current = false;
-    }
-  };
-
-  /** Record payment, after the send: the same press again, or the pay sheet after a refusal. */
-  const recordAgain = () => {
-    const pending = afterSend.current;
-    if (pending === null) return;
-    if (!pending.refused) {
-      void recordAfterSend();
-      return;
-    }
-    warnNotFired(payStage);
-    afterSend.current = null;
-    parked.current = null;
-    setPayStage(null);
-    const revision = order.snapshot?.revision;
-    if (revision !== undefined) setSheet({ kind: 'pay', revision });
-  };
-
-  /** Leaving a sheet that says the kitchen does not have the order: say it once more. */
-  const warnNotFired = (stage: FinishStage | null) => {
-    if (
-      stage !== null &&
-      (stage.kind === 'result' || stage.kind === 'unrecorded') &&
-      stage.kitchen.state === 'notFired'
-    )
-      toast.show({
-        kind: 'warning',
-        title: 'The kitchen does not have this order yet',
-        message: 'Send it from Orders (F9) with Fire to kitchen.',
-      });
-  };
-
-  /**
-   * X, Escape, the backdrop on Finish & pay. Before Done the order is exactly as it was.
-   * After a final result it goes on to the next order, as Next order does.
-   */
-  const closeFinishPay = () => {
-    if (payStage === null || payStage.kind === 'working') return;
-    if (payStage.kind === 'result' && payStage.firing === true) return;
-    if (resultGoesOn(payStage)) {
-      leaveSent(sentRef.current ?? order, false);
-      return;
-    }
-    const after = payStage.kind !== 'choosing';
-    warnNotFired(payStage);
-    // A payment with no answer keeps its press: Pay reopens this sheet to send it again.
-    const pending = afterSend.current;
-    if (payStage.kind === 'unrecorded' && pending !== null && !pending.refused)
-      parked.current = payStage;
-    else {
-      afterSend.current = null;
-      parked.current = null;
-    }
-    setPayStage(null);
-    // Sent already: show the hub's order (a payment may have been recorded meanwhile).
-    if (after) void refresh(order);
-  };
-
-  /** Accepted but not fired: FIRE again, and only FIRE (never the submit, never a payment). */
-  const sendToKitchenAgain = async () => {
-    const stage = payStage;
-    if (
-      stage === null ||
-      (stage.kind !== 'result' && stage.kind !== 'unrecorded') ||
-      stage.kitchen.state !== 'notFired' ||
-      stage.firing === true
-    )
-      return;
-    const update = (change: Partial<{ firing: boolean; fireProblem: string; fired: boolean }>) => {
-      setPayStage((current) => {
-        if (current === null || (current.kind !== 'result' && current.kind !== 'unrecorded'))
-          return current;
-        const { fireProblem: _old, ...rest } = current;
-        return {
-          ...rest,
-          firing: change.firing ?? false,
-          ...(change.fireProblem === undefined ? {} : { fireProblem: change.fireProblem }),
-          ...(change.fired === true ? { kitchen: { state: 'fired' } as const } : {}),
-        };
-      });
-    };
-    update({ firing: true });
-    try {
-      const latest = await client.reload(sentRef.current ?? order);
-      const revision = latest.snapshot?.revision;
-      if (revision === undefined) throw new Error('The hub did not send the order.');
-      const fired = localFromSnapshot(await fireOrder(order.id, revision), latest);
-      if (!mounted.current) return;
-      sentRef.current = fired;
-      onOrderChanged(fired);
-      if (afterSend.current !== null) afterSend.current.kitchen = { state: 'fired' };
-      update({ fired: true });
-      toast.show({
-        kind: 'success',
-        title: `Order #${String(fired.snapshot?.displayNumber ?? '—')} sent to the kitchen`,
-      });
-    } catch (error) {
-      if (mounted.current) update({ fireProblem: describeError(error) });
-    }
-  };
-
-  /** The order changed under an open sheet: clear the choice and show the new order. */
-  const orderChangedUnderSheet = () => {
-    setPayEpoch((n) => n + 1);
-    setPayStage({ kind: 'choosing', confirmed: confirmedOf(order), changed: true });
-  };
-  // Another terminal, the live feed or the outbox replaced the order while the cashier was
-  // choosing: the chosen method and amount were for another total.
-  const shownNow = confirmedOf(order);
-  useEffect(() => {
-    if (payStage?.kind !== 'choosing') return;
-    if (
-      shownNow.totalCents !== payStage.confirmed.totalCents ||
-      shownNow.revision !== payStage.confirmed.revision
-    )
-      orderChangedUnderSheet();
-  });
-
   const canSend = !busy && !sent && lines.length > 0 && order.snapshot?.quote.ok !== false;
   /**
    * A delivery draft the hub cannot price yet (no address, or one the shop does not go to)
@@ -1581,48 +993,39 @@ export function OrderEntryScreen({
     order.snapshot?.quote.ok === false;
   const canFinish = canSend || deliveryStuck;
   /**
-   * Finish & pay (wave 17; Q-67): first the Finish order step asks what is missing (the
-   * type, then the customer or the delivery details); then the Finish & pay sheet opens.
-   * Nothing is sent before its Done.
+   * Finish & pay (wave 17; Q-67): the Finish order step, the sheet, the send and the Cash or
+   * Credit record after it. Its states and events are listed in finish/useFinishPay.ts.
    */
-  const requestFinish = () => {
-    if (!canFinish || finish !== null || payStage !== null) return;
-    // A payment taken against an old balance is the one mistake this mark exists to stop.
-    if (orderRefresh.stale) {
-      toast.show({
-        kind: 'warning',
-        title: 'Refresh the ticket first',
-        message: refreshBeforePaying('Finish & pay'),
-        id: 'pos-ticket-stale',
-      });
-      return;
-    }
-    setFinish({ step: 'next', deliveryReviewed: false, customerAsked: false });
-  };
-  // Worked out after each render, so the step sees the order the hub just answered with.
-  useEffect(() => {
-    if (finish?.step !== 'next' || busy) return;
-    if (sent) {
-      setFinish(null);
-      return;
-    }
-    const step = nextFinishStep(order, { typeChosen, ...finish });
-    // Without customer access the sheets cannot open: the hub decides, and says why.
-    if (step === 'go' || ((step === 'customer' || step === 'delivery') && !customerAccess)) {
-      // Everything it needs is asked: the order and how it is paid. Nothing is sent yet.
-      setFinish(null);
-      setPayStage({ kind: 'choosing', confirmed: confirmedOf(order) });
-      return;
-    }
-    if (step === 'customer') finishSelected.current = false;
-    setFinish({ ...finish, step });
+  const finishPay = useFinishPay({
+    order,
+    client,
+    lineCount: lines.length,
+    sent,
+    busy,
+    setBusy,
+    canFinish,
+    stale: orderRefresh.stale,
+    typeChosen,
+    hasCustomerAccess: customerAccess !== undefined,
+    mounted,
+    refresh,
+    onOrderChanged,
+    onSent,
+    openCard: (revision) => {
+      setSheet({ kind: 'card', revision, afterFinish: true });
+    },
+    openPay: (revision) => {
+      setSheet({ kind: 'pay', revision });
+    },
   });
+  const finish = finishPay.finish;
+  const payStage = finishPay.stage;
+  const payEpoch = finishPay.epoch;
+  const requestFinish = finishPay.request;
   const finishGoesOn = () => {
-    setFinish((current) => (current === null ? null : { ...current, step: 'next' }));
+    finishPay.toStep('next');
   };
-  const finishStops = () => {
-    setFinish(null);
-  };
+  const finishStops = finishPay.stop;
   /** Set the type as chosen at Finish order; the rest of the fulfillment (the note) stays. */
   const setType = async (next: Pick<Fulfillment, 'type' | 'tableNumber' | 'scheduledAt'>) => {
     const {
@@ -1656,10 +1059,10 @@ export function OrderEntryScreen({
         void setType({ type: 'DELIVERY' });
         break;
       case 'dineIn':
-        setFinish((current) => (current === null ? null : { ...current, step: 'table' }));
+        finishPay.toStep('table');
         break;
       case 'future':
-        setFinish((current) => (current === null ? null : { ...current, step: 'schedule' }));
+        finishPay.toStep('schedule');
         break;
     }
   };
@@ -1708,11 +1111,7 @@ export function OrderEntryScreen({
     const revision = order.snapshot?.revision;
     if (revision === undefined) return;
     // A Finish & pay payment that got no answer: back to it, so its same press goes again.
-    if (parked.current !== null && afterSend.current !== null) {
-      setPayStage(parked.current);
-      parked.current = null;
-      return;
-    }
+    if (finishPay.resume()) return;
     // A new payment waits for the hub's balance (the same press above may always go again).
     if (orderRefresh.stale) {
       toast.show({
@@ -2247,7 +1646,7 @@ export function OrderEntryScreen({
           busy={busy}
           enterLabel="Continue"
           onClose={() => {
-            setFinish((current) => (current === null ? null : { ...current, step: 'type' }));
+            finishPay.toStep('type');
           }}
           onSkip={() => {
             void setType({ type: 'DINE_IN' });
@@ -2263,7 +1662,7 @@ export function OrderEntryScreen({
           busy={busy}
           submitLabel="Continue"
           onClose={() => {
-            setFinish((current) => (current === null ? null : { ...current, step: 'type' }));
+            finishPay.toStep('type');
           }}
           onSubmit={(scheduledAt) => {
             void setType({ type: 'PICKUP', scheduledAt });
@@ -2276,13 +1675,7 @@ export function OrderEntryScreen({
           attached={order.snapshot?.customer}
           onClose={() => {
             // The sheet closes itself after a customer is attached: then the send goes on.
-            if (!finishSelected.current) {
-              finishStops();
-              return;
-            }
-            setFinish((current) =>
-              current === null ? null : { ...current, step: 'next', customerAsked: true },
-            );
+            finishPay.customerClosed();
           }}
           onSelect={async (selection) => {
             const accepted = await apply(
@@ -2290,7 +1683,7 @@ export function OrderEntryScreen({
               'select a customer',
             );
             // Removing the customer here does not finish the order.
-            finishSelected.current = accepted && selection !== null;
+            finishPay.customerPicked(accepted && selection !== null);
             return accepted;
           }}
         />
@@ -2302,14 +1695,12 @@ export function OrderEntryScreen({
           // Goes on to Finish & pay: nothing is sent from here.
           continueLabel="Continue"
           onContinue={() => {
-            setFinish((current) =>
-              current === null ? null : { ...current, step: 'next', deliveryReviewed: true },
-            );
+            finishPay.deliveryReviewed();
           }}
           onClose={finishStops}
           onCustomer={() => {
-            finishSelected.current = false;
-            setFinish((current) => (current === null ? null : { ...current, step: 'customer' }));
+            // Entering the customer step clears the customer picked there (the reducer).
+            finishPay.toStep('customer');
           }}
           onRecheck={() => {
             const { deliveryZoneId: _zone, ...fulfillment } = order.fulfillment;
@@ -2320,7 +1711,7 @@ export function OrderEntryScreen({
           }}
           onDineIn={() => {
             // Asks for the table as Finish order does; "No table number" sets the type too.
-            setFinish((current) => (current === null ? null : { ...current, step: 'table' }));
+            finishPay.toStep('table');
           }}
         />
       )}
@@ -2336,19 +1727,12 @@ export function OrderEntryScreen({
             card: canPayByCard && !cardsOffline && order.queued === 0,
           }}
           stage={payStage}
-          onDone={(choice) => {
-            void finishAndPay(choice);
-          }}
-          onRecordAgain={recordAgain}
-          onSendToKitchen={() => {
-            void sendToKitchenAgain();
-          }}
-          onNext={() => {
-            // Once: the second Enter of a double press finds nothing left to do.
-            const sentOrder = sentRef.current;
-            if (sentOrder !== null && resultGoesOn(payStage)) leaveSent(sentOrder, false);
-          }}
-          onClose={closeFinishPay}
+          onDone={finishPay.done}
+          onRecordAgain={finishPay.recordAgain}
+          onSendToKitchen={finishPay.sendToKitchen}
+          // Once: the second Enter of a double press finds nothing left to do.
+          onNext={finishPay.next}
+          onClose={finishPay.close}
         />
       )}
       {sheet?.kind === 'history' && customerAccess && order.snapshot?.customer && (
@@ -2498,14 +1882,13 @@ export function OrderEntryScreen({
                   : undefined
           }
           onPaid={() => {
-            cardPaid.current = true;
+            finishPay.cardPaid();
             void refresh(order);
           }}
           onClose={() => {
             setSheet(null);
-            if (sheet.afterFinish === true && cardPaid.current) {
+            if (sheet.afterFinish === true && finishPay.cardClosed()) {
               // Sent by Done and paid: on to the next order.
-              cardPaid.current = false;
               onSent(order, false);
               return;
             }

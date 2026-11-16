@@ -14,6 +14,7 @@ import {
 } from '../api/menu-admin';
 import { deepEqual, emptyDocument } from '../model/document';
 import { IssueIndex, NO_ISSUES, validateDocument } from '../model/issues';
+import { DraftHistory, removedText } from '../model/undo';
 
 /** Where the document being edited came from. */
 export type Source =
@@ -24,7 +25,12 @@ export type Source =
 export interface Notice {
   tone: 'ok' | 'error' | 'info';
   text: string;
+  /** "Removed Large Pepperoni.": shown with Undo, for UNDO_NOTICE_MS. */
+  undo?: boolean;
 }
+
+/** How long "Removed …" stays up with its Undo button. */
+export const UNDO_NOTICE_MS = 10_000;
 
 export interface Conflict {
   expectedRevision: number | undefined;
@@ -81,7 +87,19 @@ export function useMenuEditor() {
     retry: false,
   });
 
-  const [state, setState] = useState<EditorState | undefined>(undefined);
+  const [state, setStateOnly] = useState<EditorState | undefined>(undefined);
+  // The state as last set, for the changes that need what is on screen right now (undo).
+  const stateRef = useRef<EditorState | undefined>(undefined);
+  const setState = useCallback((next: EditorState | undefined) => {
+    stateRef.current = next;
+    setStateOnly(next);
+  }, []);
+  // Undo and redo for the draft (backlog 10); `historyVersion` redraws the buttons.
+  const history = useRef(new DraftHistory());
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const historyChanged = useCallback(() => {
+    setHistoryVersion(history.current.version);
+  }, []);
   const [issues, setIssues] = useState<IssueIndex>(NO_ISSUES);
   const [conflict, setConflict] = useState<Conflict | undefined>(undefined);
   const [notice, setNotice] = useState<Notice | undefined>(undefined);
@@ -103,7 +121,10 @@ export function useMenuEditor() {
     });
     setIssues(NO_ISSUES);
     setConflict(undefined);
-  }, [sourceQuery.data, sourceQuery.dataUpdatedAt]);
+    // A load (the first, or Reload) starts the steps again: undo never goes past it.
+    history.current.clear();
+    historyChanged();
+  }, [sourceQuery.data, sourceQuery.dataUpdatedAt, setState, historyChanged]);
 
   const document = state?.document;
   const dirty = state !== undefined && !deepEqual(state.document, state.baseline);
@@ -113,10 +134,56 @@ export function useMenuEditor() {
     return result.ok ? NO_ISSUES : new IssueIndex(result.issues);
   }, [document]);
 
-  const setDocument = useCallback((next: MenuDocument) => {
-    setState((prev) => (prev === undefined ? prev : { ...prev, document: next }));
+  const setDocument = useCallback(
+    (next: MenuDocument) => {
+      const current = stateRef.current;
+      if (current === undefined) return;
+      const change = history.current.record(current.document, next);
+      setState({ ...current, document: next });
+      historyChanged();
+      if (change.kind === 'none') return;
+      // A removal says so, with Undo; any other change puts the last message away (so an
+      // Undo on screen always undoes the removal it names).
+      setNotice(
+        change.kind === 'structure' && change.removed !== undefined
+          ? { tone: 'info', text: removedText(change.removed), undo: true }
+          : undefined,
+      );
+    },
+    [setState, historyChanged],
+  );
+
+  const undo = useCallback(() => {
+    const current = stateRef.current;
+    if (current === undefined) return;
+    const back = history.current.undo(current.document);
+    if (back === undefined) return;
+    setState({ ...current, document: back });
+    historyChanged();
     setNotice(undefined);
-  }, []);
+  }, [setState, historyChanged]);
+
+  const redo = useCallback(() => {
+    const current = stateRef.current;
+    if (current === undefined) return;
+    const forward = history.current.redo(current.document);
+    if (forward === undefined) return;
+    setState({ ...current, document: forward });
+    historyChanged();
+    setNotice(undefined);
+  }, [setState, historyChanged]);
+
+  // "Removed …" with Undo stays up for ten seconds, then goes.
+  useEffect(() => {
+    if (notice?.undo !== true) return;
+    const shown = notice;
+    const handle = window.setTimeout(() => {
+      setNotice((now) => (now === shown ? undefined : now));
+    }, UNDO_NOTICE_MS);
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [notice]);
 
   const reload = useCallback(async () => {
     setConflict(undefined);
@@ -152,6 +219,9 @@ export function useMenuEditor() {
       });
       setIssues(NO_ISSUES);
       setConflict(undefined);
+      // Saved: undo starts again from here.
+      history.current.clear();
+      historyChanged();
       setNotice({
         tone: 'ok',
         text: `Draft saved (revision ${saved.revision}). Not live until you publish.`,
@@ -179,7 +249,7 @@ export function useMenuEditor() {
     } finally {
       setBusy(undefined);
     }
-  }, [state, busy]);
+  }, [state, busy, setState, historyChanged]);
 
   const publish = useCallback(
     async (notes: string): Promise<boolean> => {
@@ -195,6 +265,8 @@ export function useMenuEditor() {
         publishKey.current = undefined;
         queryClient.setQueryData(PUBLISH_CONFLICT_KEY, null);
         setLastPublished(result);
+        history.current.clear();
+        historyChanged();
         setNotice({
           tone: 'ok',
           text: `Published version ${result.version}. Terminals pick it up on their next menu refresh.`,
@@ -219,7 +291,7 @@ export function useMenuEditor() {
         setBusy(undefined);
       }
     },
-    [state, busy, queryClient],
+    [state, busy, queryClient, historyChanged],
   );
 
   const publishBlocker: string | undefined =
@@ -255,6 +327,11 @@ export function useMenuEditor() {
     save,
     publish,
     reload,
+    undo,
+    redo,
+    // Read with the version, so a new step redraws the buttons.
+    canUndo: historyVersion >= 0 && history.current.canUndo,
+    canRedo: historyVersion >= 0 && history.current.canRedo,
   };
 }
 

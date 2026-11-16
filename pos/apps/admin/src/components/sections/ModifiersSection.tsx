@@ -11,6 +11,7 @@ import {
   SearchBox,
   SelectField,
   TextField,
+  useEditorReadOnly,
 } from '../fields';
 import type { SectionProps } from './types';
 
@@ -46,6 +47,7 @@ function Check({ label, checked, onChange }: CheckProps) {
  */
 export function ModifiersSection({ doc, onChange, issues }: SectionProps) {
   const [query, setQuery] = useState('');
+  const readOnly = useEditorReadOnly();
   const sizeKeys = sizeKeysOf(doc);
   const set = (i: number, next: MenuModifier) => {
     onChange({ ...doc, modifiers: replaceAt(doc.modifiers, i, next) });
@@ -69,179 +71,182 @@ export function ModifiersSection({ doc, onChange, issues }: SectionProps) {
         deals; tier decides free swaps on specialty pizzas (Q-04).
       </p>
       <SearchBox value={query} onChange={setQuery} placeholder="Find a topping or modifier" />
-      <div className="table-scroll">
-        <table className="grid-table price-grid">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Ticket label</th>
-              <th title="Other names callers use, comma separated">Other names</th>
-              <th>Tier</th>
-              <th>Default price</th>
-              {columns.map((k) => (
-                <th key={k} className={staleKeys.has(k) ? 'stale' : ''}>
-                  {k}
-                  {staleKeys.has(k) && <span className="th-note">no size uses this</span>}
-                </th>
-              ))}
-              <th title="Can go on half the pizza">Halves</th>
-              <th title="Extra / double allowed">Extra</th>
-              <th title="Counts as a topping">Topping</th>
-              <th>In stock</th>
-              <th>Active</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {doc.modifiers.map((m, i) => {
-              if (!matches(query, m.name, m.id, m.printLabel, ...m.aliases)) return null;
-              const rowIssues = issues.forRow(`modifiers.${i}`);
-              const rowId = rowDomId(`modifiers.${i}`);
-              return [
-                <tr
-                  key={m.id}
-                  id={rowId}
-                  data-testid={rowId}
-                  className={rowIssues.length > 0 ? 'tr-issues' : ''}
-                >
-                  <td>
-                    <TextField
-                      label={`${m.name} name`}
-                      compact
-                      value={m.name}
-                      onChange={(v) => {
-                        set(i, { ...m, name: v });
-                      }}
-                    />
-                    <span className="mono muted">{m.id}</span>
-                  </td>
-                  <td>
-                    <TextField
-                      label={`${m.name} ticket label`}
-                      compact
-                      value={m.printLabel ?? ''}
-                      placeholder={m.name.toUpperCase().slice(0, 10)}
-                      onChange={(v) => {
-                        set(i, setOpt(m, 'printLabel', v === '' ? undefined : v));
-                      }}
-                    />
-                  </td>
-                  <td>
-                    <AliasesField
-                      label={`${m.name} other names`}
-                      compact
-                      value={m.aliases}
-                      onChange={(aliases) => {
-                        set(i, { ...m, aliases });
-                      }}
-                    />
-                  </td>
-                  <td>
-                    <SelectField
-                      label={`${m.name} tier`}
-                      compact
-                      value={m.tier}
-                      options={TIER_OPTIONS}
-                      onChange={(v) => {
-                        const parsed = TierSchema.safeParse(v);
-                        if (parsed.success) set(i, { ...m, tier: parsed.data });
-                      }}
-                    />
-                  </td>
-                  <td>
-                    <MoneyField
-                      label={`${m.name} default price`}
-                      compact
-                      cents={m.defaultPriceCents}
-                      onChange={(c) => {
-                        set(i, { ...m, defaultPriceCents: c ?? 0 });
-                      }}
-                    />
-                  </td>
-                  {columns.map((k) => (
-                    <td key={k}>
-                      <MoneyField
-                        label={`${m.name} ${k} price`}
+      {/* Read only, the search still finds; every cell is disabled. */}
+      <fieldset className="section-panel" disabled={readOnly}>
+        <div className="table-scroll">
+          <table className="grid-table price-grid">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Ticket label</th>
+                <th title="Other names callers use, comma separated">Other names</th>
+                <th>Tier</th>
+                <th>Default price</th>
+                {columns.map((k) => (
+                  <th key={k} className={staleKeys.has(k) ? 'stale' : ''}>
+                    {k}
+                    {staleKeys.has(k) && <span className="th-note">no size uses this</span>}
+                  </th>
+                ))}
+                <th title="Can go on half the pizza">Halves</th>
+                <th title="Extra / double allowed">Extra</th>
+                <th title="Counts as a topping">Topping</th>
+                <th>In stock</th>
+                <th>Active</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {doc.modifiers.map((m, i) => {
+                if (!matches(query, m.name, m.id, m.printLabel, ...m.aliases)) return null;
+                const rowIssues = issues.forRow(`modifiers.${i}`);
+                const rowId = rowDomId(`modifiers.${i}`);
+                return [
+                  <tr
+                    key={m.id}
+                    id={rowId}
+                    data-testid={rowId}
+                    className={rowIssues.length > 0 ? 'tr-issues' : ''}
+                  >
+                    <td>
+                      <TextField
+                        label={`${m.name} name`}
                         compact
-                        allowBlank
-                        placeholder="default"
-                        cents={m.pricesBySize[k]}
-                        onChange={(c) => {
-                          setPrice(i, m, k, c);
+                        value={m.name}
+                        onChange={(v) => {
+                          set(i, { ...m, name: v });
+                        }}
+                      />
+                      <span className="mono muted">{m.id}</span>
+                    </td>
+                    <td>
+                      <TextField
+                        label={`${m.name} ticket label`}
+                        compact
+                        value={m.printLabel ?? ''}
+                        placeholder={m.name.toUpperCase().slice(0, 10)}
+                        onChange={(v) => {
+                          set(i, setOpt(m, 'printLabel', v === '' ? undefined : v));
                         }}
                       />
                     </td>
-                  ))}
-                  <td>
-                    <Check
-                      label={`${m.name} can go on half`}
-                      checked={m.allowsPortions}
-                      onChange={(v) => {
-                        set(i, { ...m, allowsPortions: v });
-                      }}
-                    />
-                  </td>
-                  <td>
-                    <Check
-                      label={`${m.name} allows extra`}
-                      checked={m.allowsExtra}
-                      onChange={(v) => {
-                        set(i, { ...m, allowsExtra: v });
-                      }}
-                    />
-                  </td>
-                  <td>
-                    <Check
-                      label={`${m.name} counts as a topping`}
-                      checked={m.countsAsTopping}
-                      onChange={(v) => {
-                        set(i, { ...m, countsAsTopping: v });
-                      }}
-                    />
-                  </td>
-                  <td>
-                    <Check
-                      label={`${m.name} in stock`}
-                      checked={m.available}
-                      onChange={(v) => {
-                        set(i, { ...m, available: v });
-                      }}
-                    />
-                  </td>
-                  <td>
-                    <Check
-                      label={`${m.name} active`}
-                      checked={m.active}
-                      onChange={(v) => {
-                        set(i, { ...m, active: v });
-                      }}
-                    />
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-small"
-                      aria-label={`Remove ${m.name}`}
-                      onClick={() => {
-                        onChange({ ...doc, modifiers: removeAt(doc.modifiers, i) });
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </td>
-                </tr>,
-                rowIssues.length > 0 ? (
-                  <tr key={`${m.id}-issues`} className="tr-issue-row">
-                    <td colSpan={columns.length + 10}>
-                      <RowIssues issues={rowIssues} />
+                    <td>
+                      <AliasesField
+                        label={`${m.name} other names`}
+                        compact
+                        value={m.aliases}
+                        onChange={(aliases) => {
+                          set(i, { ...m, aliases });
+                        }}
+                      />
                     </td>
-                  </tr>
-                ) : null,
-              ];
-            })}
-          </tbody>
-        </table>
-      </div>
+                    <td>
+                      <SelectField
+                        label={`${m.name} tier`}
+                        compact
+                        value={m.tier}
+                        options={TIER_OPTIONS}
+                        onChange={(v) => {
+                          const parsed = TierSchema.safeParse(v);
+                          if (parsed.success) set(i, { ...m, tier: parsed.data });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <MoneyField
+                        label={`${m.name} default price`}
+                        compact
+                        cents={m.defaultPriceCents}
+                        onChange={(c) => {
+                          set(i, { ...m, defaultPriceCents: c ?? 0 });
+                        }}
+                      />
+                    </td>
+                    {columns.map((k) => (
+                      <td key={k}>
+                        <MoneyField
+                          label={`${m.name} ${k} price`}
+                          compact
+                          allowBlank
+                          placeholder="default"
+                          cents={m.pricesBySize[k]}
+                          onChange={(c) => {
+                            setPrice(i, m, k, c);
+                          }}
+                        />
+                      </td>
+                    ))}
+                    <td>
+                      <Check
+                        label={`${m.name} can go on half`}
+                        checked={m.allowsPortions}
+                        onChange={(v) => {
+                          set(i, { ...m, allowsPortions: v });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <Check
+                        label={`${m.name} allows extra`}
+                        checked={m.allowsExtra}
+                        onChange={(v) => {
+                          set(i, { ...m, allowsExtra: v });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <Check
+                        label={`${m.name} counts as a topping`}
+                        checked={m.countsAsTopping}
+                        onChange={(v) => {
+                          set(i, { ...m, countsAsTopping: v });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <Check
+                        label={`${m.name} in stock`}
+                        checked={m.available}
+                        onChange={(v) => {
+                          set(i, { ...m, available: v });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <Check
+                        label={`${m.name} active`}
+                        checked={m.active}
+                        onChange={(v) => {
+                          set(i, { ...m, active: v });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-small"
+                        aria-label={`Remove ${m.name}`}
+                        onClick={() => {
+                          onChange({ ...doc, modifiers: removeAt(doc.modifiers, i) });
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>,
+                  rowIssues.length > 0 ? (
+                    <tr key={`${m.id}-issues`} className="tr-issue-row">
+                      <td colSpan={columns.length + 10}>
+                        <RowIssues issues={rowIssues} />
+                      </td>
+                    </tr>
+                  ) : null,
+                ];
+              })}
+            </tbody>
+          </table>
+        </div>
+      </fieldset>
       <AddButton
         label="Add topping or modifier"
         onClick={() => {

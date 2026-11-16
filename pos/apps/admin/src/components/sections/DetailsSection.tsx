@@ -1,7 +1,15 @@
 import { slugId } from '../../model/document';
 import { removeAt, replaceAt, setOpt } from '../../model/edit';
 import { rowDomId } from '../../model/issues';
-import { AddButton, Field, PercentField, RowCard, SelectField, TextField } from '../fields';
+import {
+  AddButton,
+  Field,
+  PercentField,
+  RowCard,
+  SelectField,
+  TextField,
+  useEditorReadOnly,
+} from '../fields';
 import type { SectionProps } from './types';
 
 const STATUS_OPTIONS = [
@@ -12,6 +20,7 @@ const STATUS_OPTIONS = [
 /** Menu name, status and notes, plus the tax categories items point at. */
 export function DetailsSection({ doc, onChange, issues }: SectionProps) {
   const rootIssues = issues.forRow('');
+  const readOnly = useEditorReadOnly();
   return (
     <div className="section">
       <h2>Menu details</h2>
@@ -24,35 +33,38 @@ export function DetailsSection({ doc, onChange, issues }: SectionProps) {
           ))}
         </ul>
       )}
-      <div className="grid-2">
+      {/* Read only, the menu's own fields are disabled; the tax rows below still open. */}
+      <fieldset className="section-panel" disabled={readOnly}>
+        <div className="grid-2">
+          <TextField
+            label="Menu name"
+            value={doc.name ?? ''}
+            onChange={(v) => {
+              onChange(setOpt(doc, 'name', v === '' ? undefined : v));
+            }}
+          />
+          <SelectField
+            label="Status"
+            value={doc.status}
+            options={STATUS_OPTIONS}
+            onChange={(v) => {
+              onChange({ ...doc, status: v === 'verified' ? 'verified' : 'placeholder' });
+            }}
+            hint="Mark verified only after the owner has checked every price (M2-T17)."
+          />
+        </div>
         <TextField
-          label="Menu name"
-          value={doc.name ?? ''}
+          label="Notes"
+          multiline
+          value={doc.notes ?? ''}
           onChange={(v) => {
-            onChange(setOpt(doc, 'name', v === '' ? undefined : v));
+            onChange(setOpt(doc, 'notes', v === '' ? undefined : v));
           }}
         />
-        <SelectField
-          label="Status"
-          value={doc.status}
-          options={STATUS_OPTIONS}
-          onChange={(v) => {
-            onChange({ ...doc, status: v === 'verified' ? 'verified' : 'placeholder' });
-          }}
-          hint="Mark verified only after the owner has checked every price (M2-T17)."
-        />
-      </div>
-      <TextField
-        label="Notes"
-        multiline
-        value={doc.notes ?? ''}
-        onChange={(v) => {
-          onChange(setOpt(doc, 'notes', v === '' ? undefined : v));
-        }}
-      />
-      <Field label="Location">
-        <span className="readonly-value mono">{doc.locationId}</span>
-      </Field>
+        <Field label="Location">
+          <span className="readonly-value mono">{doc.locationId}</span>
+        </Field>
+      </fieldset>
 
       <h2>Tax categories</h2>
       <p className="help">

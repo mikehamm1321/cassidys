@@ -90,45 +90,65 @@ Status: **done** (built, tested, committed in wave 24), **open** (not built: bac
 - **done** The commit script refuses to run when the database tests would be skipped; the
   check builds the apps; a root README.
 
-## Open (backlog, most valuable first)
+## The backlog after wave 25 (2026-11-15, the same day)
 
-1. **open** Friday-rush release gate not met: the load test (2026-11-09) was 147 pickup
-   orders on a dev PC, before waves 12 to 24. Extend `tests/e2e/src/load` to the full mix in
-   the pos-testing skill and rerun it on the hub hardware (M10, M11).
-2. **open** The hub scripts that need a real Windows service or scheduled task
-   (`install.ps1`, `upgrade.ps1`, `rollback.ps1`, `run-service.ps1`, `install-schedule.ps1`)
-   are parse-checked and unit-tested only. First real run is the shop install.
-3. **open** No service worker: a terminal that reboots while the hub is down cannot load the
-   POS, so the on-terminal queue cannot be reached (BLUEPRINT assumes a PWA). Large.
-4. **open** `outbox_events` is never pruned. Published rows are read by the open-orders list,
-   so retention needs a design, not a delete. Indexed for now.
-5. **open** The hub should cancel a web draft the website no longer lists (an order closed as
-   unanswered can still sit on the POS).
-6. **open** A 500 from a hub bug blocks that terminal's queue (the terminal treats any 5xx as
-   "hub away" whatever `retryable` says). Decide in the POS drain.
-7. **open** `services/worker` still logs every failed poll with `console.error`.
-8. **open** `OrderEntryScreen.tsx` is about 2,700 lines; Finish and pay runs on five refs and
-   fourteen state variables. Move it to a reducer with explicit states.
-9. **open** Back-office forms that do not yet join the unsaved-changes question: pay rates,
-   settlement, settings sections, staff, shift plan, time clock, close day, tender
-   corrections, loyalty, AI review settings.
-10. **open** One-tap removal in the menu editor (items, categories, coupons) has no undo;
-    deleting a shift has no confirmation.
-11. **open** Settings sections save with no version check (two managers, last one wins).
-12. **open** The back office does not use `packages/ui` (its own tokens, banners, dialogs).
-13. **open** No app shows its version; the hub reports `0.0.1`. Stamp the build.
-14. **open** The dispatch board, time clock and caller list learn the shop's time zone only
-    from the last order seen; put the zone on the session.
-15. **open** Kitchen screen: one chime for all tickets (none special for "Changed"); cards
-    below the first row on a 768 px screen are reached through the strip.
-16. **open** Driver page: `@cassidys/domain` is not a dependency, so it carries its own phone
-    and money formatters; same for the website's money formatter.
-17. **open** Known timing-sensitive tests: `kitchen-printer-fault-pg`, `tender-correction`
-    (5 s), `no-sale.test.tsx`. `menu-feed` "closes the feed on sign out" was fixed.
-18. **open** `PROMISE_CATERING_MINUTES` remains in the hub config though catering was removed.
-19. **open** Older gaps still standing: the open-orders board can mark a delivery "Out for
-    delivery" outside a run; cancel and change-to-pickup do not kick the delivery planner
-    themselves (the next command or the 15-second timer does).
+Owner: "now work through the backlog". The 19 items, with what happened to each.
+
+1. **done on a development PC; still open on the hub PC.** The load test is now the full
+   Friday rush: 250 orders from three terminals with delivery, splits, refunds, undos,
+   cancels, scheduled, website and phone-agent orders, a printer outage, an internet cut, a
+   hub restart, duplicate sends and two terminals on one order. Forty checks fail the run,
+   including the books to the cent. Three runs passed; no product fault found. Report:
+   `docs/audits/LOAD_TEST_REPORT.md`. **The gate still needs one run on the shop's hub PC.**
+2. **open (needs the shop).** The hub's Windows scripts have still never run against a real
+   service or scheduled task. First real run is the shop install.
+3. **done.** The POS has a service worker: it opens from its saved copy when the hub is down
+   and says the hub cannot be reached, with the count of orders waiting. Nobody can sign in
+   without the hub. Seen in a browser with the dev hub stopped.
+4. **done, switched off.** Finished queue jobs can be deleted after a number of days
+   (`OUTBOX_RETENTION_DAYS`; 0 = off, the default). Never a failed or waiting job, never the
+   timed send of an unfinished order. Q-77.
+5. **done.** The hub cancels a web draft the website closed unanswered (asked twice, only on
+   the website's own answer; never an order already sent to the kitchen).
+6. **done.** A hub bug (500, not retryable) is tried three times over a minute, then that
+   one order is marked stuck and kept, and the orders behind it go on.
+7. **done.** The worker service logs through a redacting logger with the same backoff as the
+   hub.
+8. **done.** Finish and pay is a reducer with an explicit state table
+   (`apps/pos/src/order/finish/useFinishPay.ts`); `OrderEntryScreen.tsx` went from 2,716 to
+   about 2,100 lines and no existing test changed. The new table tests found a real bug (a
+   payment press parked during a kitchen resend could never be sent again): fixed.
+   Still large: line editing, the lunch flow, the keyboard shortcuts and the sheet block.
+9. **done.** Every back-office form joins the "Leave without saving?" question.
+10. **done.** Undo and Redo in the menu editor (last 20 steps, "Removed ... Undo"); deleting
+    a shift asks first.
+11. **done.** Each settings section carries a revision; a stale save is refused with
+    "Someone else changed these settings".
+12. **not done, on purpose.** The back office keeps its own look (wave 16); moving it onto
+    the touch kit is a redesign, not a fix. Ask if wanted.
+13. **done.** The hub reports its real build (the git tag or commit) and every sign-in
+    screen shows "Version ...".
+14. **done.** The POS takes the shop's time zone and day cutoff from the health check.
+15. **done** for the sound (three higher notes for a changed or cancelled ticket). The
+    cards below the first row on a 768 px screen are still reached through the strip.
+16. **done.** The driver page and the website use the shared money and phone formatters.
+17. **done.** `kitchen-printer-fault-pg` and `no-sale` raced; both fixed and run 20 times.
+18. **not done, on purpose.** `PROMISE_CATERING_MINUTES` feeds the order-type table, which
+    still has CATERING in the wire contract; removing it is a contract change for no gain.
+19. **done** for the planner: cancel, a change of order type and a manual "Out for
+    delivery" update the delivery plan at once. The manual move is kept (a day with no
+    driver shifts needs it) and now takes the order off a planned run in the same step.
+
+### Left after wave 25
+
+- The load test and the install scripts on the real hub PC (items 1 and 2).
+- Kitchen-screen bumps do not kick the delivery planner themselves (the 15-second timer does).
+- A back-office tab left open across an upgrade shows a parse error on its next settings
+  save until it is reloaded (the save itself goes through).
+- The service worker was tried in one browser on the dev hub, not on a shop terminal.
+- `apps/api/src/logging.ts` keeps its own copy of the redaction list (a test fails if the
+  two differ); `pnpm privacy:sweep` does not run the queue retention.
+- The 5x peak phase of the load test (12 terminals) was last run on 2026-11-09.
 
 ## Owner
 
@@ -136,5 +156,6 @@ Status: **done** (built, tested, committed in wave 24), **open** (not built: bac
   `git fetch --tags`. The repository is now on GitHub (private); tagging and the hub's access
   to it are still to decide.
 - **owner** Off-site backups (Q-19): `pnpm db:offsite` is never installed by the installer.
+- **owner** Q-77: whether the hub may delete finished queue jobs after 30 days (built, off).
 - **owner** Q-76 (this wave's defaults): kitchen screen sign-in, backup window and disk use,
   the price-check threshold, what the website tells a second order from the same number.

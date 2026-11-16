@@ -132,6 +132,18 @@ const BaseEnvSchema = z.object({
   /** M10-T08 retention sweep (Q-52 default 90): caller-ID log and AI caller name and number. */
   PRIVACY_CALLER_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
   /**
+   * Backlog 4 (H-DATA, owner's call): days a delivered outbox row (screen update, timed send,
+   * paper release, text) is kept before the daily sweep deletes it. 0 or unset: off, nothing
+   * is deleted. At least 7 when on. Failed and waiting rows, and the jobs of orders still
+   * open, are kept whatever their age (packages/database/src/outbox/retention.ts).
+   */
+  OUTBOX_RETENTION_DAYS: z.coerce
+    .number()
+    .int()
+    .max(3650)
+    .refine((days) => days === 0 || days >= 7, 'OUTBOX_RETENTION_DAYS: 0 (off) or 7 to 3650')
+    .default(0),
+  /**
    * M8-T02 (ADR-0015): the hosted ordering service this hub calls out to. Both set: the hub
    * sends its heartbeat and menu there and takes online orders. Unset (the default): no
    * online ordering. The key is the shared secret of the two (32 characters or more).

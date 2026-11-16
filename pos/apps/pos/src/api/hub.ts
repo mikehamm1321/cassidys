@@ -1,5 +1,6 @@
 import type { StatusState } from '@cassidys/ui';
 import { ApiError, HEALTH_TIMEOUT_MS, request } from './request';
+import { rememberShopLocation } from '../shell/shopTime';
 
 /**
  * Hub-wide reads that are not about one order: the health probe behind the
@@ -22,11 +23,11 @@ export interface HubProbe {
 
 export async function fetchHubStatus(): Promise<HubProbe> {
   try {
-    const res = await request<{ status?: unknown; internet?: string } | undefined>(
-      'GET',
-      '/v1/health',
-      { timeoutMs: HEALTH_TIMEOUT_MS },
-    );
+    const res = await request<
+      { status?: unknown; internet?: string; location?: unknown } | undefined
+    >('GET', '/v1/health', { timeoutMs: HEALTH_TIMEOUT_MS });
+    // Backlog 14: every screen has the shop's zone and business-day cutoff from the first probe.
+    rememberShopLocation(res?.location);
     const internet =
       res?.internet === 'up' ? 'ok' : res?.internet === 'down' ? 'down' : ('unknown' as const);
     return { hub: res?.status === 'ok' ? 'ok' : 'degraded', internet };
@@ -61,6 +62,7 @@ export async function fetchLocation(): Promise<HubLocation | undefined> {
       timeoutMs: HEALTH_TIMEOUT_MS,
     });
     if (res.location === undefined) return undefined;
+    rememberShopLocation(res.location);
     const name = res.location.name.trim();
     return {
       id: res.location.id,

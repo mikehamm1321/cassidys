@@ -209,13 +209,13 @@ describe.skipIf(!base)('kitchen printer pulled during service, internet down', (
     await db.destroy();
   });
 
-  it('takes and sends the order, says the printer is retrying, and prints once when it is back', async () => {
-    const hardware = startHardware();
-    const headers = (key: string) => ({ ...staff.cashier.headers, 'idempotency-key': key });
+  const headers = (key: string) => ({ ...staff.cashier.headers, 'idempotency-key': key });
+  /** Ring up a large cheese pizza, submit it and send it to the kitchen. */
+  const sendOrder = async (key: string) => {
     const created = await app.inject({
       method: 'POST',
       url: '/v1/orders',
-      headers: headers('pf-create'),
+      headers: headers(`${key}-create`),
       payload: {
         channel: 'COUNTER',
         customer: await defaultCustomer(db, loc, staff),
@@ -239,40 +239,63 @@ describe.skipIf(!base)('kitchen printer pulled during service, internet down', (
     const submitted = await app.inject({
       method: 'POST',
       url: `/v1/orders/${order.id}/submit`,
-      headers: headers('pf-submit'),
+      headers: headers(`${key}-submit`),
       payload: { expectedRevision: 1 },
     });
     expect(submitted.statusCode).toBe(200);
     const fired = await app.inject({
       method: 'POST',
       url: `/v1/orders/${order.id}/fulfillment`,
-      headers: headers('pf-fire'),
+      headers: headers(`${key}-fire`),
       payload: { expectedRevision: 2, action: 'FIRE' },
     });
     expect(fired.statusCode).toBe(200);
     expect(fired.json<OrderSnapshot>().fulfillmentStatus).toBe('IN_PRODUCTION');
-    const displayNumber = submitted.json<OrderSnapshot>().displayNumber;
+    return { id: order.id, displayNumber: submitted.json<OrderSnapshot>().displayNumber };
+  };
+
+  it('takes and sends the order, says the printer is retrying, and prints once when it is back', async () => {
+    const hardware = startHardware();
+    const order = await sendOrder('pf');
 
     // The printer refuses the connection: nothing is written, the job waits and retries,
-    // and every terminal's printer light says so.
-    await until(async () => (await job(order.id))[0]?.attempts === 2, 'two failed attempts');
-    expect(await job(order.id)).toEqual([{ status: 'QUEUED', attempts: 2 }]);
-    const retrying = await health();
-    expect(retrying.state).toBe('degraded');
-    expect(retrying.message).toMatch(/retrying; check printer and paper/);
+    // and every terminal's printer light says so. The service counts an attempt when it
+    // claims the job (SENDING), so wait for the second attempt to have failed and settled,
+    // and check what was seen at that moment, not a later read the service may have moved
+    // on from (backlog 17: read as SENDING under load).
+    let waiting!: {
+      jobs: Awaited<ReturnType<typeof job>>;
+      light: Awaited<ReturnType<typeof health>>;
+    };
+    await until(async () => {
+      waiting = { jobs: await job(order.id), light: await health() };
+      return waiting.jobs[0]?.attempts === 2 && waiting.jobs[0].status !== 'SENDING';
+    }, 'two failed attempts');
+    expect(waiting.jobs).toEqual([{ status: 'QUEUED', attempts: 2 }]);
+    expect(waiting.light.state).toBe('degraded');
+    expect(waiting.light.message).toMatch(/retrying; check printer and paper/);
     expect(received).toHaveLength(0);
 
-    // Plugged back in: the next retry prints the ticket, once.
+    // Plugged back in (within the two seconds the service waits before its third attempt):
+    // the next retry prints the ticket, once.
     await plugIn();
     await until(async () => (await job(order.id))[0]?.status === 'SENT', 'ticket sent');
     await until(() => Promise.resolve(received.length === 1), 'bytes at the printer');
-    expect(received[0]?.toString('latin1')).toContain(String(displayNumber));
+    expect(received[0]?.toString('latin1')).toContain(String(order.displayNumber));
 
-    // The service restarts (a hub reboot): the ticket is not printed again.
+    // The service restarts (a hub reboot): the ticket is not printed again. The next order's
+    // ticket printing shows the restarted service is running its queue (in order, oldest
+    // first), so the first ticket had its chance to be printed twice and was not.
     await stop(hardware);
     startHardware();
-    await new Promise((r) => setTimeout(r, 3000));
-    expect(received).toHaveLength(1);
+    const next = await sendOrder('pf-next');
+    await until(
+      async () => received.length >= 2 && (await job(next.id))[0]?.status === 'SENT',
+      'next ticket sent and at the printer',
+    );
+    expect(await job(next.id)).toEqual([{ status: 'SENT', attempts: 1 }]);
+    expect(received).toHaveLength(2);
+    expect(received[1]?.toString('latin1')).toContain(String(next.displayNumber));
     expect(await job(order.id)).toEqual([{ status: 'SENT', attempts: 3 }]);
 
     // Nothing on the way from Send to the kitchen needed the internet.

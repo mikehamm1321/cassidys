@@ -1,10 +1,9 @@
 import type { DispatchOrder } from '@cassidys/contracts';
+import { cents, formatCents } from '@cassidys/domain';
 
 /** Shared by the run on the road and the run waiting at the shop, so both read the same. */
 export const number = (order: DispatchOrder) =>
   order.displayNumber === null ? `Order ${order.id.slice(-6)}` : `#${order.displayNumber}`;
-export const money = (cents: number) =>
-  `$${Math.trunc(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
 export function destination(order: DispatchOrder) {
   const address = order.customer?.address;
   return address
@@ -38,7 +37,7 @@ export function amount(order: DispatchOrder) {
     case 'PAID':
       return 'Paid';
     case 'UNPAID':
-      return `Collect ${money(order.totalCents)}`;
+      return `Collect ${formatCents(cents(order.totalCents))}`;
     case 'COMPED':
       return 'No charge';
     case 'PARTIALLY_PAID':
@@ -51,15 +50,3 @@ export function amount(order: DispatchOrder) {
       return 'Payment disputed: check with the shop what to collect';
   }
 }
-/*
- * The same two rules as formatPhoneForDisplay and phoneDialString in @cassidys/domain
- * (customers/phone-display.ts). The driver app does not depend on that package, so they are
- * repeated here; keep them in step.
- */
-/** A stored +1 number as (831) 555-0100; anything else exactly as stored. */
-export function phoneForDisplay(stored: string) {
-  const match = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(stored.trim());
-  return match ? `(${match[1]}) ${match[2]}-${match[3]}` : stored;
-}
-/** The value for a `tel:` link: digits and a leading plus only. */
-export const dialString = (stored: string) => stored.replace(/[^\d+]/g, '');

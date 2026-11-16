@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { pagePolicy } from '../src/routes/apps';
 
 /**
  * M10-T03: the hub serves the built POS, kitchen, admin and driver apps from its own address
@@ -199,4 +200,64 @@ describe('the hub serves the built apps (M10-T03)', () => {
       await prod.close();
     }
   });
+
+  describe('the POS service worker (backlog 3)', () => {
+    beforeAll(async () => {
+      const dist = join(root, 'apps', 'pos', 'dist');
+      await writeFile(join(dist, 'sw.js'), 'self.addEventListener("fetch", () => {});');
+      await mkdir(join(dist, 'icons'), { recursive: true });
+      await writeFile(join(dist, 'icons', 'icon.svg'), '<svg/>');
+      await writeFile(join(dist, 'assets', 'sw.js'), 'console.log(2)');
+    });
+
+    it('is served as a script and never kept by the browser, so a new build is seen at once', async () => {
+      const worker = await get('/pos/sw.js');
+      expect(worker.statusCode).toBe(200);
+      // Browsers refuse a service worker that is not served as JavaScript.
+      expect(worker.headers['content-type']).toMatch(/^text\/javascript/);
+      expect(worker.headers['cache-control']).toBe('no-cache');
+      // At the app root its scope is /pos/ by default: no Service-Worker-Allowed is sent.
+      expect(worker.headers['service-worker-allowed']).toBeUndefined();
+      // Only the root file: the other files keep their caching.
+      expect((await get('/pos/assets/sw.js')).headers['cache-control']).toBe(
+        'public, max-age=31536000, immutable',
+      );
+      expect((await get('/pos/icons/icon.svg')).headers['cache-control']).toBe(
+        'public, max-age=3600',
+      );
+      expect((await get('/pos/sw.js?v=2')).headers['cache-control']).toBe('no-cache');
+    });
+
+    it.each([
+      ['without a map token', false],
+      ['with a map token', true],
+    ])('the page policy lets the POS start its worker from the hub only (%s)', (_label, map) => {
+      const sources = workerSources(pagePolicy(map));
+      expect(sources).toContain("'self'");
+      expect(sources).not.toContain('*');
+      expect(sources.some((source) => source.startsWith('http'))).toBe(false);
+    });
+
+    it('the POS page carries that policy', async () => {
+      const policy = String((await get('/pos/')).headers['content-security-policy']);
+      expect(workerSources(policy)).toEqual(["'self'"]);
+    });
+  });
 });
+
+/**
+ * The sources a page may start a worker from, by the CSP fallback chain for workers
+ * (CSP level 3, "worker-src"): worker-src, else child-src, else script-src, else default-src.
+ */
+function workerSources(policy: string): string[] {
+  const directives = new Map<string, string[]>();
+  for (const part of policy.split(';')) {
+    const [name, ...values] = part.trim().split(/\s+/);
+    if (name !== undefined && name !== '' && !directives.has(name)) directives.set(name, values);
+  }
+  for (const name of ['worker-src', 'child-src', 'script-src', 'default-src']) {
+    const found = directives.get(name);
+    if (found !== undefined) return found;
+  }
+  return [];
+}

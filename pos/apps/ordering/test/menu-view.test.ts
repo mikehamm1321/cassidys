@@ -8,7 +8,6 @@ import {
   initialSelection,
   lineTitle,
   missing,
-  money,
   optionsFor,
   openAt,
   sections,
@@ -52,9 +51,6 @@ describe('the storefront menu (M8-T03b)', () => {
     // Counter-only and retired items are left out; a sold-out one stays, marked by the page.
     expect(shown[1]?.items.map((i) => i.id)).toEqual(['soda', 'water']);
     expect(fromCents(combo)).toBe(1000);
-    expect(money(1095)).toBe('$10.95');
-    expect(money(-500)).toBe('-$5.00');
-    expect(money(5)).toBe('$0.05');
   });
 
   it('starts on the first size with each group`s default, and names what is still to choose', () => {

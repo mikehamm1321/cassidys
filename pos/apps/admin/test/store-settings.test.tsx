@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { StoreSettings } from '@cassidys/contracts';
 import { kmToMeters, metersToKm, positionText } from '../src/api/store-settings';
-import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
+import { FakeHub, PRINCIPAL, envelope, savedSection } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp, navItem } from './render';
 
@@ -26,6 +26,7 @@ function stored(over: Partial<StoreSettings['routeSuggestions']> = {}): StoreSet
   return {
     routeSuggestions: {
       source: 'SAVED',
+      revision: 'r-route',
       value: {
         enabled: true,
         maxStops: 3,
@@ -133,10 +134,9 @@ describe('Settings tab: delivery route suggestions', () => {
     withSettings().on('PUT', PUT_URL, (call) => ({
       status: 200,
       body: {
-        routeSuggestions: {
-          source: 'SAVED',
-          value: call.body as NonNullable<StoreSettings['routeSuggestions']>['value'],
-        },
+        routeSuggestions: savedSection(
+          call.body as NonNullable<StoreSettings['routeSuggestions']>['value'],
+        ),
       } satisfies StoreSettings,
     }));
     hub.install();
@@ -166,6 +166,7 @@ describe('Settings tab: delivery route suggestions', () => {
       maxWaitMinutes: 6,
       // Rounded to 5 places before it is sent.
       shop: { latitude: 36.97412, longitude: -122.03079 },
+      expectedRevision: 'r-route',
     });
     const toggle = within(form).getByRole('switch', { name: SWITCH });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
@@ -189,7 +190,7 @@ describe('Settings tab: delivery route suggestions', () => {
     withSettings().on('PUT', PUT_URL, (call) => {
       n += 1;
       if (n === 1) return envelope(503, 'UNAVAILABLE', 'The hub database is not answering');
-      return { status: 200, body: { routeSuggestions: { source: 'SAVED', value: call.body } } };
+      return { status: 200, body: { routeSuggestions: savedSection(call.body as object) } };
     });
     hub.install();
     renderApp();
@@ -207,6 +208,7 @@ describe('Settings tab: delivery route suggestions', () => {
       maxStops: 3,
       maxSpreadMeters: 2_000,
       maxWaitMinutes: 6,
+      expectedRevision: 'r-route',
     });
     expect(puts[1]?.headers['idempotency-key']).toBe(puts[0]?.headers['idempotency-key']);
   });

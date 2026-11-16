@@ -5,6 +5,7 @@ import { addDays, businessDate } from '../src/api/reports';
 import { fromLocalInput, toLocalInput, weekStart } from '../src/api/time-clock';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
+import { expectAskedAndStay, expectLeavesFreely } from './leave';
 import { renderApp, navItem, queryNavItem } from './render';
 
 let hub: FakeHub;
@@ -239,6 +240,68 @@ describe('time clock for managers (M9-T08e)', () => {
     const week = weekStart(businessDate(new Date()));
     await waitFor(() => {
       expect(saved).toEqual([`payroll-${week}-to-${addDays(week, 6)}.csv`]);
+    });
+  });
+
+  // Backlog 9: a punch being fixed joins the shared "Leave without saving?".
+  it('asks before leaving a fix being typed; Stay keeps it; Cancel asks nothing', async () => {
+    withTimeClock().install();
+    renderApp();
+    const ana = await openTab();
+    fireEvent.click(within(ana).getByRole('button', { name: /^Shifts/ }));
+    fireEvent.click(within(ana).getByRole('button', { name: 'Fix' }));
+    const reason = () =>
+      within(
+        within(ana).getByRole('form', { name: "Fix Ana's shift" }),
+      ).getByLabelText<HTMLInputElement>(/^Reason/);
+    fireEvent.change(reason(), { target: { value: 'Left early' } });
+    await expectAskedAndStay('Editor', "Ana's shift");
+    expect(reason().value).toBe('Left early');
+    fireEvent.click(within(ana).getByRole('button', { name: 'Cancel' }));
+    await expectLeavesFreely('Editor', 'Menu: Editor');
+  });
+
+  // Wave 24 leftover: the hour the clocks skip or repeat is said under the field.
+  it('says what a time in the skipped or the repeated hour will be saved as', async () => {
+    withTimeClock().on('PUT', `/v1/time-clock/shifts/${SHIFT}`, () => ({
+      status: 200,
+      body: { ...sheet('', '').employees[0]?.shifts[0], edited: true, revision: 5 },
+    }));
+    hub.install();
+    renderApp();
+    const ana = await openTab();
+    fireEvent.click(within(ana).getByRole('button', { name: /^Shifts/ }));
+    fireEvent.click(within(ana).getByRole('button', { name: 'Fix' }));
+    const form = within(ana).getByRole('form', { name: "Fix Ana's shift" });
+    const out = within(form).getByLabelText<HTMLInputElement>(/^Clock out/);
+    expect(within(form).queryByRole('status')).toBeNull();
+    // 8 March 2026: the clocks go from 2:00 to 3:00 AM in Los Angeles.
+    fireEvent.change(out, { target: { value: '2026-03-08T02:30' } });
+    const skipped =
+      'This time does not exist on this day: clocks went forward at 2:00 AM. It will be saved as 3:30 AM.';
+    expect(within(form).getByText(skipped)).toBeTruthy();
+    expect(document.getElementById(out.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      skipped,
+    );
+    // 1 November 2026: 1:00 to 2:00 AM happens twice.
+    fireEvent.change(out, { target: { value: '2026-11-01T01:30' } });
+    expect(
+      within(form).getByText(
+        'This time happens twice on this day. It will be saved as the first one.',
+      ),
+    ).toBeTruthy();
+    // An ordinary time says nothing.
+    fireEvent.change(out, { target: { value: '2026-11-09T19:30' } });
+    expect(within(form).queryByRole('status')).toBeNull();
+    // What is saved is what it said: 1:30 AM PDT, the first of the two, is 08:30 UTC.
+    fireEvent.change(out, { target: { value: '2026-11-01T01:30' } });
+    fireEvent.change(within(form).getByLabelText(/^Reason/), { target: { value: 'Fixed' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(hub.callsTo('PUT', `/v1/time-clock/shifts/${SHIFT}`)).toHaveLength(1);
+    });
+    expect(hub.callsTo('PUT', `/v1/time-clock/shifts/${SHIFT}`)[0]?.body).toMatchObject({
+      clockOutAt: '2026-11-01T08:30:00.000Z',
     });
   });
 

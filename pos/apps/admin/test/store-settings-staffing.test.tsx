@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { StaffingSetting, StoreSettings } from '@cassidys/contracts';
-import { FakeHub, PRINCIPAL } from './fake-hub';
+import { FakeHub, PRINCIPAL, savedSection } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp, navItem } from './render';
 
@@ -25,6 +25,7 @@ const WEEKS = 'Weeks of history';
 
 const ROUTE: NonNullable<StoreSettings['routeSuggestions']> = {
   source: 'SAVED',
+  revision: 'r-route',
   value: { enabled: true, maxStops: 3, maxSpreadMeters: 2_000, maxWaitMinutes: 6 },
 };
 function both(staffing: Partial<StaffingSetting> = {}): StoreSettings {
@@ -32,6 +33,7 @@ function both(staffing: Partial<StaffingSetting> = {}): StoreSettings {
     routeSuggestions: ROUTE,
     staffing: {
       source: 'SAVED',
+      revision: 'r-staffing',
       value: { ordersPerPersonHour: 8, minimumStaff: 2, weeksOfHistory: 6 },
       ...staffing,
     },
@@ -115,7 +117,7 @@ describe('Settings tab: staffing suggestions', () => {
     withSettings().on('PUT', PUT_URL, (call) => ({
       status: 200,
       body: {
-        staffing: { source: 'SAVED', value: call.body as StaffingSetting['value'] },
+        staffing: savedSection(call.body as StaffingSetting['value']),
       } satisfies StoreSettings,
     }));
     hub.install();
@@ -133,7 +135,12 @@ describe('Settings tab: staffing suggestions', () => {
     const puts = hub.callsTo('PUT', PUT_URL);
     expect(puts).toHaveLength(1);
     expect(puts[0]?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
-    expect(puts[0]?.body).toEqual({ ordersPerPersonHour: 12, minimumStaff: 3, weeksOfHistory: 6 });
+    expect(puts[0]?.body).toEqual({
+      ordersPerPersonHour: 12,
+      minimumStaff: 3,
+      weeksOfHistory: 6,
+      expectedRevision: 'r-staffing',
+    });
     expect(within(form).getByLabelText<HTMLInputElement>(FEWEST).value).toBe('3');
     // Saving staffing did not touch the other section.
     expect(within(route).getByLabelText<HTMLInputElement>('Latitude').value).toBe('36.5');
@@ -148,6 +155,8 @@ describe('Settings tab: staffing suggestions', () => {
     expect(hub.callsTo('PUT', PUT_URL)[1]?.headers['idempotency-key']).not.toBe(
       puts[0]?.headers['idempotency-key'],
     );
+    // ...from the revision the first save answered with.
+    expect(hub.callsTo('PUT', PUT_URL)[1]?.body).toMatchObject({ expectedRevision: 'r-saved' });
   });
 });
 

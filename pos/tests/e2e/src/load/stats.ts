@@ -71,6 +71,84 @@ export function verdicts(phase: PhaseResult): MetricVerdict[] {
   });
 }
 
+/**
+ * Measures added for the full Friday rush (2026-11-15). BLUEPRINT §15.3 sets no target for
+ * these, so they are recorded without a pass line.
+ */
+export const UNTARGETED = {
+  payment: 'Payment record (POST /v1/tenders)',
+  kitchen: 'Kitchen screen read (GET /v1/kitchen/tickets)',
+  openOrders: 'Open-orders list (GET /v1/orders)',
+} as const;
+export type UntargetedMetric = keyof typeof UNTARGETED;
+
+/** The 2026-11-09 Friday-rush phase (docs/audits/LOAD_TEST_REPORT.md of that day), in ms. */
+export const BASELINE_2026_11_09: Partial<
+  Record<Metric, { p50: number; p95: number; max: number }>
+> = {
+  menu: { p50: 3, p95: 4, max: 9 },
+  quote: { p50: 2, p95: 3, max: 10 },
+  create: { p50: 12, p95: 15, max: 30 },
+  submit: { p50: 18, p95: 20, max: 31 },
+  fire: { p50: 19, p95: 21, max: 39 },
+  update: { p50: 22, p95: 24, max: 48 },
+  print: { p50: 151, p95: 273, max: 287 },
+};
+
+export interface MeasureRow {
+  metric: string;
+  label: string;
+  n: number;
+  p50: number | undefined;
+  p95: number | undefined;
+  p99: number | undefined;
+  max: number | undefined;
+  /** p95 target in ms; undefined: none set. */
+  target: number | undefined;
+  pass: boolean | undefined;
+  baseline: { p50: number; p95: number; max: number } | undefined;
+}
+
+/** Every measured metric, targeted or not, with p99 and the 2026-11-09 numbers beside it. */
+export function measureRows(samples: Readonly<Record<string, readonly number[]>>): MeasureRow[] {
+  const rows: MeasureRow[] = [];
+  const add = (metric: string, label: string, target: number | undefined) => {
+    const s = samples[metric] ?? [];
+    if (s.length === 0) return;
+    const p95 = percentile(s, 95);
+    rows.push({
+      metric,
+      label,
+      n: s.length,
+      p50: percentile(s, 50),
+      p95,
+      p99: percentile(s, 99),
+      max: Math.max(...s),
+      target,
+      pass: target === undefined ? undefined : p95 !== undefined && p95 < target,
+      baseline: BASELINE_2026_11_09[metric as Metric],
+    });
+  };
+  for (const m of Object.keys(TARGETS) as Metric[]) add(m, TARGETS[m].label, TARGETS[m].p95);
+  for (const m of Object.keys(UNTARGETED) as UntargetedMetric[]) add(m, UNTARGETED[m], undefined);
+  return rows;
+}
+
+export function measureTable(rows: readonly MeasureRow[]): string[] {
+  const base = (r: MeasureRow) =>
+    r.baseline === undefined
+      ? 'not measured'
+      : `${String(r.baseline.p50)} / ${String(r.baseline.p95)} / ${String(r.baseline.max)} ms`;
+  return [
+    '| Measure | Samples | p50 | p95 | p99 | Max | 2026-11-09 p50 / p95 / max | Target (p95) | Result |',
+    '|---|---|---|---|---|---|---|---|---|',
+    ...rows.map(
+      (r) =>
+        `| ${r.label} | ${String(r.n)} | ${ms(r.p50)} | ${ms(r.p95)} | ${ms(r.p99)} | ${ms(r.max)} | ${base(r)} | ${r.target === undefined ? 'none set' : `< ${String(r.target)} ms`} | ${r.pass === undefined ? 'recorded' : r.pass ? 'pass' : '**FAIL**'} |`,
+    ),
+  ];
+}
+
 /** Zero lost orders, zero duplicate numbers, every ticket printed once, no failed requests. */
 export function integrityProblems(phase: PhaseResult): string[] {
   const i = phase.integrity;

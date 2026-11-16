@@ -13,6 +13,9 @@ import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 
+/** Each shown section carries its revision (backlog 11); its value is the hub's own. */
+const ANY_REVISION: unknown = expect.any(String);
+
 /**
  * The admin Settings tab, staffing section, through the hub: the staffing suggestion numbers
  * are saved by people who plan the schedule (TIME_MANAGE), a bad value is refused with its
@@ -151,11 +154,13 @@ describe.skipIf(!base)('shop settings: staffing suggestions (admin Settings tab)
       const res = await get(staff.cashier.headers);
       expect(res.statusCode, res.body).toBe(200);
       expect(StoreSettingsSchema.parse(res.json())).toEqual({
-        staffing: { source: 'DEFAULT', value: DEFAULTS },
+        staffing: { source: 'DEFAULT', revision: ANY_REVISION, value: DEFAULTS },
       });
       const saved = await put(VALID, staff.cashier.headers);
       expect(saved.statusCode, saved.body).toBe(200);
-      expect(saved.json()).toEqual({ staffing: { source: 'SAVED', value: VALID } });
+      expect(saved.json()).toEqual({
+        staffing: { source: 'SAVED', revision: ANY_REVISION, value: VALID },
+      });
       const route = await app.inject({
         method: 'PUT',
         url: '/v1/store-settings/route-suggestions',
@@ -195,6 +200,7 @@ describe.skipIf(!base)('shop settings: staffing suggestions (admin Settings tab)
   it('shows the defaults until saved; a partly filled value is completed as the Schedule reads it', async () => {
     expect(StoreSettingsSchema.parse((await get()).json()).staffing).toEqual({
       source: 'DEFAULT',
+      revision: ANY_REVISION,
       value: DEFAULTS,
     });
     await db
@@ -204,6 +210,7 @@ describe.skipIf(!base)('shop settings: staffing suggestions (admin Settings tab)
       .execute();
     expect(StoreSettingsSchema.parse((await get()).json()).staffing).toEqual({
       source: 'SAVED',
+      revision: ANY_REVISION,
       value: { ...DEFAULTS, minimumStaff: 4 },
     });
   });
@@ -216,6 +223,7 @@ describe.skipIf(!base)('shop settings: staffing suggestions (admin Settings tab)
       .execute();
     expect(StoreSettingsSchema.parse((await get()).json()).staffing).toEqual({
       source: 'UNREADABLE',
+      revision: ANY_REVISION,
       value: DEFAULTS,
     });
   });
@@ -261,6 +269,7 @@ describe.skipIf(!base)('shop settings: staffing suggestions (admin Settings tab)
     expect(res.statusCode, res.body).toBe(200);
     expect(StoreSettingsSchema.parse(res.json()).staffing).toEqual({
       source: 'SAVED',
+      revision: ANY_REVISION,
       value: VALID,
     });
     expect(await othersText()).toBe(before);

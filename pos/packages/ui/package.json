@@ -17,6 +17,10 @@
       "types": "./src/support/index.ts",
       "default": "./src/support/index.ts"
     },
+    "./version-tag": {
+      "types": "./src/version/VersionTag.tsx",
+      "default": "./src/version/VersionTag.tsx"
+    },
     "./tokens.css": "./src/tokens/tokens.css"
   },
   "scripts": {

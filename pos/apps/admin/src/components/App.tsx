@@ -60,15 +60,18 @@ const GROUPS: { title: string; ids: Tab[] }[] = [
 /**
  * The views this person may use, from the session's permissions (the hub's route checks are
  * the source; it still refuses anything not allowed, this only stops offering it):
- * the menu editor for MENU_VIEW (read only without MENU_EDIT); Changes, whose one action is
- * Publish, for MENU_PUBLISH; Versions for MENU_VIEW. Reports (M9-T07b), the time clock
+ * the menu editor for MENU_VIEW (read only without MENU_EDIT); Changes for MENU_EDIT (its
+ * Publish button only with MENU_PUBLISH); Versions for MENU_VIEW. Reports (M9-T07b), the time clock
  * (M9-T08e) and pay rates (M9-T09) only for staff who may use them.
  */
 function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
   const can = (p: string) => principal.permissions.includes(p);
   return [
     ...(can('MENU_VIEW') ? [{ id: 'editor' as const, label: 'Editor' }] : []),
-    ...(can('MENU_PUBLISH') ? [{ id: 'changes' as const, label: 'Changes' }] : []),
+    // Changes is for anyone who edits the menu: the Publish button only with MENU_PUBLISH.
+    ...(can('MENU_EDIT') || can('MENU_PUBLISH')
+      ? [{ id: 'changes' as const, label: 'Changes' }]
+      : []),
     ...(can('MENU_VIEW') ? [{ id: 'versions' as const, label: 'Versions' }] : []),
     ...(can('REPORTS_VIEW') ? [{ id: 'reports' as const, label: 'Reports' }] : []),
     ...(can('REPORTS_VIEW') ? [{ id: 'daily-close' as const, label: 'Daily close' }] : []),
@@ -94,6 +97,17 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
     // Support S0: screen crashes and freezes, failing hub checks (staff who manage devices).
     ...(can('DEVICE_REGISTER') ? [{ id: 'support' as const, label: 'Support' }] : []),
   ];
+}
+
+/** Focus is in a box that takes typing: its own undo belongs to the browser. */
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+  if (!(target instanceof HTMLInputElement)) return false;
+  return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'].includes(
+    target.type,
+  );
 }
 
 function sourceLabel(source: Source): string {
@@ -201,6 +215,28 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
     heading.current?.focus({ preventScroll: true });
   }, [tab]);
 
+  // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) undo and redo the draft in the editor, except while
+  // typing in a box (the browser's own undo of the typing works there) or a question is up.
+  const { undo, redo } = editor;
+  useEffect(() => {
+    if (!canEdit || view !== 'editor') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented) return;
+      const key = event.key.toLowerCase();
+      const isUndo = key === 'z' && !event.shiftKey;
+      const isRedo = key === 'y' || (key === 'z' && event.shiftKey);
+      if (!isUndo && !isRedo) return;
+      if (isTyping(event.target) || document.querySelector('[aria-modal="true"]') !== null) return;
+      event.preventDefault();
+      if (isUndo) undo();
+      else redo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [canEdit, view, undo, redo]);
+
   const go = (next: Tab) => {
     if (next === tab) return;
     unsaved.leave('view', () => {
@@ -302,6 +338,31 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
                 All changes saved
               </span>
             )}
+            {/* Undo and Redo for the draft (Ctrl+Z, Ctrl+Y outside a text box). */}
+            {canEdit && view === 'editor' && (
+              <>
+                <button
+                  type="button"
+                  className="btn"
+                  aria-keyshortcuts="Control+Z"
+                  title="Undo (Ctrl+Z)"
+                  disabled={!editor.canUndo}
+                  onClick={editor.undo}
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  aria-keyshortcuts="Control+Y"
+                  title="Redo (Ctrl+Y)"
+                  disabled={!editor.canRedo}
+                  onClick={editor.redo}
+                >
+                  Redo
+                </button>
+              </>
+            )}
             {/* The menu draft's Save belongs to the menu views; elsewhere it shows only while
               there is something unsaved, so it can never be forgotten. */}
             {canEdit && (onMenu || editor.dirty) && (
@@ -340,6 +401,11 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
             role={editor.notice.tone === 'error' ? 'alert' : 'status'}
           >
             {editor.notice.text}
+            {editor.notice.undo === true && (
+              <button type="button" className="btn btn-small" onClick={editor.undo}>
+                Undo
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-small"
@@ -399,6 +465,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
                 void editor.save();
               }}
               dirty={editor.dirty}
+              canPublish={can('MENU_PUBLISH')}
             />
           )}
           {view === 'versions' && <VersionsTab />}

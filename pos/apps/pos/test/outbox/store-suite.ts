@@ -169,6 +169,32 @@ export function storeSuite(open: () => Promise<OutboxStore>): void {
       expect(loaded?.lastError).toEqual(later);
     });
 
+    it('recordAttempt keeps the hub fault count and next try, replacing the previous one (backlog 6)', async () => {
+      const entry = await store.enqueue(newEntry());
+      expect(entry.serverFault).toBeUndefined();
+
+      await store.recordAttempt(entry.id, undefined, {
+        count: 1,
+        retryAt: '2026-11-07T18:00:15.000Z',
+      });
+      let loaded = await store.get(entry.id);
+      expect(loaded?.attempts).toBe(1);
+      expect(loaded?.serverFault).toEqual({ count: 1, retryAt: '2026-11-07T18:00:15.000Z' });
+      expect(loaded?.lastError).toBeUndefined();
+
+      // A plain attempt (the hub away) leaves the count alone.
+      await store.recordAttempt(entry.id);
+      loaded = await store.get(entry.id);
+      expect(loaded?.serverFault).toEqual({ count: 1, retryAt: '2026-11-07T18:00:15.000Z' });
+
+      const error = refusal({ status: 500, code: 'INTERNAL_ERROR' });
+      await store.recordAttempt(entry.id, error, { count: 2, retryAt: error.at });
+      loaded = await store.get(entry.id);
+      expect(loaded?.attempts).toBe(3);
+      expect(loaded?.serverFault).toEqual({ count: 2, retryAt: error.at });
+      expect(loaded?.lastError).toEqual(error);
+    });
+
     it('recordAttempt on a missing id is a no-op', async () => {
       await store.recordAttempt('missing');
       await store.recordAttempt('missing', refusal());

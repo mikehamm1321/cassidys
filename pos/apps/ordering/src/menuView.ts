@@ -31,9 +31,6 @@ export interface Selection {
   note: string;
 }
 
-export const money = (cents: number): string =>
-  `${cents < 0 ? '-' : ''}$${String(Math.trunc(Math.abs(cents) / 100))}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
-
 /** Categories with what can be ordered online in each, in menu order; empty ones are left out. */
 export function sections(menu: Menu): { id: string; name: string; items: MenuItem[] }[] {
   return menu.categories
