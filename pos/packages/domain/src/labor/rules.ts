@@ -180,7 +180,12 @@ const minutes = (ms: number) => Math.round(ms / MINUTE);
 /** When a shift ends for counting: clock-out, or now (never before clock-in). */
 function shiftEnd(shift: Shift, now: Date): number {
   if (shift.clockOut !== null) return shift.clockOut.getTime();
-  return Math.max(now.getTime(), shift.clockIn.getTime());
+  // An open shift lasts at least to its last recorded moment (the hub clock may be behind).
+  return Math.max(
+    now.getTime(),
+    shift.clockIn.getTime(),
+    ...shift.breaks.flatMap((b) => [b.start.getTime(), b.end?.getTime() ?? 0]),
+  );
 }
 
 function check(shift: Shift, now: Date): void {
@@ -292,8 +297,14 @@ function addByWorkday(
   for (const span of spans) {
     let start = span.start;
     while (start < span.end) {
-      const day = businessDate(new Date(start), policy.timeZone, policy.workdayStart);
-      const next = zonedInstant(addDays(day, 1), policy.workdayStart, policy.timeZone).getTime();
+      let day = businessDate(new Date(start), policy.timeZone, policy.workdayStart);
+      let next = zonedInstant(addDays(day, 1), policy.workdayStart, policy.timeZone).getTime();
+      // A workday start inside the fall-back hour happens twice; the workday turned at the
+      // first one, so a span starting after it is on the new workday (never a negative span).
+      if (next <= start) {
+        day = addDays(day, 1);
+        next = zonedInstant(addDays(day, 1), policy.workdayStart, policy.timeZone).getTime();
+      }
       const end = Math.min(span.end, next);
       into.set(day, (into.get(day) ?? 0) + (end - start));
       start = end;

@@ -183,6 +183,9 @@ describe.skipIf(!base)('timesheet, fixes and payroll (M9-T08c)', () => {
   });
 
   it('adds a shift someone forgot to punch; never one that overlaps', async () => {
+    // Added after the shift ended (a time later than now is refused: audit A5-06).
+    clock.set('2026-11-10T23:00:00Z');
+    staff = await refreshLogins(app, staff);
     const add = {
       employeeId: staff.owner.employeeId,
       clockInAt: '2026-11-10T17:00:00.000Z',

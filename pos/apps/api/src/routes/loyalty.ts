@@ -169,7 +169,12 @@ export const loyaltyRoutes: FastifyPluginCallback = (app, _opts, done) => {
   const sweepDb = app.db;
   if (sweepDb !== undefined && app.config.NODE_ENV !== 'test') {
     let timer: NodeJS.Timeout | undefined;
+    // One sweep walks the whole window, which can take a while: never start a second
+    // while the first is still running.
+    let running = false;
     const sweep = () => {
+      if (running) return;
+      running = true;
       const now = app.clock.now();
       new LoyaltyStore(sweepDb, app.clock, app.idGen)
         .sweep(app.locationId, new Date(now.getTime() - SWEEP_WINDOW_MS))
@@ -178,6 +183,9 @@ export const loyaltyRoutes: FastifyPluginCallback = (app, _opts, done) => {
         })
         .catch((error: unknown) => {
           app.log.error({ err: error }, 'loyalty points sweep failed');
+        })
+        .finally(() => {
+          running = false;
         });
     };
     app.addHook('onReady', (ready) => {

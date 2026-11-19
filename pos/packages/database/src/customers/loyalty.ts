@@ -33,7 +33,7 @@ import type { Db } from '../db';
 
 /** The key in `locations.settings` that holds the loyalty switch and rate. */
 const SETTINGS_KEY = 'loyalty';
-/** Most orders one sweep settles; the next sweep takes the rest. */
+/** Rows the sweep reads per page; one sweep walks every page of its window. */
 const SWEEP_BATCH = 500;
 
 export class LoyaltyError extends Error {
@@ -676,15 +676,43 @@ export class LoyaltyStore {
    * Settle every order completed, or refunded, since `since` that may need it: orders with a
    * customer that completed in the window, and orders with an EARN that had a refund
    * recorded in the window. Safe to run often and from two hubs at once. With loyalty off,
-   * only refunds are looked at (nothing can be earned).
+   * only refunds are looked at (nothing can be earned). `batch` is the page size (tests).
    */
-  async sweep(locationId: string, since: Date): Promise<LoyaltySweepResult> {
+  async sweep(
+    locationId: string,
+    since: Date,
+    options: { batch?: number } = {},
+  ): Promise<LoyaltySweepResult> {
+    const batch = options.batch ?? SWEEP_BATCH;
     const settings = await this.settings(locationId);
-    const completed = settings.enabled
-      ? await this.db
+    const result: LoyaltySweepResult = { orders: 0, earned: 0, reversed: 0 };
+    const seen = new Set<string>();
+    const settleAll = async (ids: readonly string[]) => {
+      for (const id of ids) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        result.orders += 1;
+        try {
+          const settled = await this.settle(locationId, id);
+          result.earned += settled.written.filter((e) => e.kind === 'EARN').length;
+          result.reversed += settled.written.filter((e) => e.kind === 'REVERSE').length;
+        } catch (error) {
+          // One order that cannot be settled now (changed meanwhile) must not stop the
+          // rest; the next sweep tries it again.
+          if (!(error instanceof LoyaltyError)) throw error;
+        }
+      }
+    };
+
+    // Pages are walked by id (a cursor), not "the oldest N", so rows that settle to
+    // nothing can never fill every page and starve the newer ones behind them.
+    if (settings.enabled) {
+      let after: string | null = null;
+      for (;;) {
+        let query = this.db
           .selectFrom('order_events as e')
           .innerJoin('orders as o', 'o.id', 'e.order_id')
-          .select('o.id')
+          .select(['e.id as cursor', 'o.id'])
           .where('o.location_id', '=', locationId)
           .where('o.fulfillment_status', '=', 'COMPLETED')
           .where('o.customer_id', 'is not', null)
@@ -701,44 +729,65 @@ export class LoyaltyStore {
               ),
             ),
           )
-          .orderBy('e.occurred_at')
-          .limit(SWEEP_BATCH)
-          .execute()
-      : [];
-    const refunded = await this.db
-      .selectFrom('tender_refunds as r')
-      .select('r.order_id as id')
-      .where('r.location_id', '=', locationId)
-      .where('r.recorded_at', '>=', since)
-      .where((eb) =>
-        eb.exists(
-          eb
-            .selectFrom('loyalty_entries as l')
-            .select('l.id')
-            .whereRef('l.order_id', '=', 'r.order_id')
-            .where('l.kind', '=', 'EARN'),
-        ),
-      )
-      .where((eb) =>
-        eb.not(
+          // Skip what settle() would only answer NOT_JOINED or NOTHING_TO_EARN: a member
+          // now and when it completed (latest answer by seq, as memberAt reads it), and at
+          // least $1 after discounts (earnedPoints floors to whole dollars at >= 1 a dollar).
+          .where(
+            sql<boolean>`(SELECT m.action FROM loyalty_memberships m
+              WHERE m.location_id = o.location_id AND m.customer_id = o.customer_id
+              ORDER BY m.seq DESC LIMIT 1) = 'JOIN'`,
+          )
+          .where(
+            sql<boolean>`(SELECT m.action FROM loyalty_memberships m
+              WHERE m.location_id = o.location_id AND m.customer_id = o.customer_id
+                AND m.recorded_at <= e.occurred_at
+              ORDER BY m.seq DESC LIMIT 1) = 'JOIN'`,
+          )
+          .where(sql<boolean>`o.subtotal_cents - coalesce(o.discount_cents, 0) >= 100`);
+        if (after !== null) query = query.where('e.id', '>', after);
+        const page = await query.orderBy('e.id').limit(batch).execute();
+        await settleAll(page.map((r) => r.id));
+        const last = page.at(-1);
+        if (page.length < batch || last === undefined) break;
+        after = last.cursor;
+      }
+    }
+
+    // A refund that takes nothing back (the points were already gone) gets no REVERSE and
+    // is seen again on every sweep: the cursor walks past it.
+    let after: string | null = null;
+    for (;;) {
+      let query = this.db
+        .selectFrom('tender_refunds as r')
+        .select(['r.id as cursor', 'r.order_id as id'])
+        .where('r.location_id', '=', locationId)
+        .where('r.recorded_at', '>=', since)
+        .where((eb) =>
           eb.exists(
             eb
               .selectFrom('loyalty_entries as l')
               .select('l.id')
-              .whereRef('l.refund_id', '=', 'r.id')
-              .where('l.kind', '=', 'REVERSE'),
+              .whereRef('l.order_id', '=', 'r.order_id')
+              .where('l.kind', '=', 'EARN'),
           ),
-        ),
-      )
-      .orderBy('r.recorded_at')
-      .limit(SWEEP_BATCH)
-      .execute();
-    const ids = [...new Set([...completed, ...refunded].map((o) => o.id))];
-    const result: LoyaltySweepResult = { orders: ids.length, earned: 0, reversed: 0 };
-    for (const id of ids) {
-      const settled = await this.settle(locationId, id);
-      result.earned += settled.written.filter((e) => e.kind === 'EARN').length;
-      result.reversed += settled.written.filter((e) => e.kind === 'REVERSE').length;
+        )
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('loyalty_entries as l')
+                .select('l.id')
+                .whereRef('l.refund_id', '=', 'r.id')
+                .where('l.kind', '=', 'REVERSE'),
+            ),
+          ),
+        );
+      if (after !== null) query = query.where('r.id', '>', after);
+      const page = await query.orderBy('r.id').limit(batch).execute();
+      await settleAll(page.map((r) => r.id));
+      const last = page.at(-1);
+      if (page.length < batch || last === undefined) break;
+      after = last.cursor;
     }
     return result;
   }
