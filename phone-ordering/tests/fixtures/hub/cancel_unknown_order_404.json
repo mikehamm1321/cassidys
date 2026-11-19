@@ -1,0 +1,21 @@
+{
+ "body": {
+  "error": {
+   "code": "NOT_FOUND",
+   "message": "Order not found",
+   "requestId": "01a1e31c-bab4-7307-86b9-c6e2e8871ca1",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "expectedRevision": 1,
+   "reason": "x"
+  },
+  "idempotency_key": "fixture-247d1655-can2",
+  "method": "POST",
+  "path": "/integrations/ai-orders/d943454e-2fdf-45f1-a5c6-014675a014f0/cancel"
+ },
+ "status": 404
+}

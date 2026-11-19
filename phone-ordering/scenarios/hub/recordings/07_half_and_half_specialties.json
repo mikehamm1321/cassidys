@@ -1,0 +1,634 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-16T02:03:48.767Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a1e215-2fd4-7391-a897-5d3bbc6d7a90-8be9ebf3a0062f4cef96edf9b60ecaea074f482a6fdd0d7306bacd37ef6d1c7b\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_1a0c4845003b.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "sections": {
+        "parts": [
+         {
+          "itemId": "pizza_hawaiian",
+          "modifiers": [],
+          "portion": "LEFT"
+         },
+         {
+          "itemId": "pizza_bbq",
+          "modifiers": [],
+          "portion": "RIGHT"
+         }
+        ],
+        "style": "HALVES"
+       },
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large \u00bd Hawaiian / \u00bd BBQ $34.29",
+     "  priced as the most expensive section (\u00bd BBQ)",
+     "  Regular crust (default) no charge",
+     "Subtotal $34.29",
+     "Tax (Prepared food 9.75%) $3.34",
+     "Total $37.63",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "baseNote": "priced as the most expensive section (\u00bd BBQ)",
+      "components": [
+       {
+        "cents": 3429,
+        "kind": "BASE",
+        "label": "\u00bd Hawaiian / \u00bd BBQ (Large, priced as the \u00bd BBQ)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 3429,
+      "itemId": "pizza_cheese",
+      "itemName": "\u00bd Hawaiian / \u00bd BBQ",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large \u00bd Hawaiian / \u00bd BBQ"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 3429,
+      "toppingCount": 0,
+      "unitCents": 3429,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 3429,
+    "suggestions": [],
+    "taxCents": 334,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 334,
+      "taxableCents": 3429
+     }
+    ],
+    "totalCents": 3763,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "sections": {
+        "parts": [
+         {
+          "itemId": "pizza_hawaiian",
+          "modifiers": [],
+          "portion": "LEFT"
+         },
+         {
+          "itemId": "pizza_bbq",
+          "modifiers": [],
+          "portion": "RIGHT"
+         }
+        ],
+        "style": "HALVES"
+       },
+       "variantId": "large"
+      },
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "coke",
+         "portion": "LEFT"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "clarifications": [
+     {
+      "ask": "Coke can't go on part of a 2 Liter Soda. Is a 2 Liter Soda with Coke all right?",
+      "code": "INVALID_PORTION",
+      "fix": "replace",
+      "lineId": "line-2",
+      "message": "Coke can only go on the whole 2 Liter Soda",
+      "options": [
+       {
+        "id": "WHOLE",
+        "name": "the whole 2 Liter Soda"
+       }
+      ],
+      "path": "lines.1.modifiers.0.portion"
+     },
+     {
+      "ask": "2 Liter Soda needs a flavor: Coke, Diet Coke, Sprite, Root Beer or Orange?",
+      "code": "REQUIRED_GROUP_MISSING",
+      "fix": "add",
+      "lineId": "line-2",
+      "message": "2 Liter Soda needs a flavor choice",
+      "options": [
+       {
+        "id": "coke",
+        "name": "Coke"
+       },
+       {
+        "id": "diet_coke",
+        "name": "Diet Coke"
+       },
+       {
+        "id": "sprite",
+        "name": "Sprite"
+       },
+       {
+        "id": "root_beer",
+        "name": "Root Beer"
+       },
+       {
+        "id": "orange",
+        "name": "Orange"
+       }
+      ],
+      "path": "lines.1"
+     }
+    ],
+    "errors": [
+     {
+      "code": "INVALID_PORTION",
+      "lineId": "line-2",
+      "message": "Coke can only go on the whole 2 Liter Soda",
+      "path": "lines.1.modifiers.0.portion",
+      "suggestions": []
+     },
+     {
+      "code": "REQUIRED_GROUP_MISSING",
+      "groupId": "two_liter_flavor",
+      "lineId": "line-2",
+      "message": "2 Liter Soda needs a flavor choice",
+      "path": "lines.1",
+      "suggestions": [
+       "coke",
+       "diet_coke",
+       "sprite",
+       "root_beer",
+       "orange"
+      ]
+     }
+    ],
+    "ok": false
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "sections": {
+        "parts": [
+         {
+          "itemId": "pizza_hawaiian",
+          "modifiers": [],
+          "portion": "LEFT"
+         },
+         {
+          "itemId": "pizza_bbq",
+          "modifiers": [],
+          "portion": "RIGHT"
+         }
+        ],
+        "style": "HALVES"
+       },
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large \u00bd Hawaiian / \u00bd BBQ $34.29",
+     "  priced as the most expensive section (\u00bd BBQ)",
+     "  Regular crust (default) no charge",
+     "Subtotal $34.29",
+     "Tax (Prepared food 9.75%) $3.34",
+     "Total $37.63",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "baseNote": "priced as the most expensive section (\u00bd BBQ)",
+      "components": [
+       {
+        "cents": 3429,
+        "kind": "BASE",
+        "label": "\u00bd Hawaiian / \u00bd BBQ (Large, priced as the \u00bd BBQ)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 3429,
+      "itemId": "pizza_cheese",
+      "itemName": "\u00bd Hawaiian / \u00bd BBQ",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large \u00bd Hawaiian / \u00bd BBQ"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 3429,
+      "toppingCount": 0,
+      "unitCents": 3429,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 3429,
+    "suggestions": [],
+    "taxCents": 334,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 334,
+      "taxableCents": 3429
+     }
+    ],
+    "totalCents": 3763,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "sections": {
+        "parts": [
+         {
+          "itemId": "pizza_hawaiian",
+          "modifiers": [],
+          "portion": "LEFT"
+         },
+         {
+          "itemId": "pizza_bbq",
+          "modifiers": [],
+          "portion": "RIGHT"
+         }
+        ],
+        "style": "HALVES"
+       },
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large \u00bd Hawaiian / \u00bd BBQ $34.29",
+     "  priced as the most expensive section (\u00bd BBQ)",
+     "  Regular crust (default) no charge",
+     "Subtotal $34.29",
+     "Tax (Prepared food 9.75%) $3.34",
+     "Total $37.63",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "baseNote": "priced as the most expensive section (\u00bd BBQ)",
+      "components": [
+       {
+        "cents": 3429,
+        "kind": "BASE",
+        "label": "\u00bd Hawaiian / \u00bd BBQ (Large, priced as the \u00bd BBQ)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 3429,
+      "itemId": "pizza_cheese",
+      "itemName": "\u00bd Hawaiian / \u00bd BBQ",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large \u00bd Hawaiian / \u00bd BBQ"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 3429,
+      "toppingCount": 0,
+      "unitCents": 3429,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 3429,
+    "suggestions": [],
+    "taxCents": 334,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 334,
+      "taxableCents": 3429
+     }
+    ],
+    "totalCents": 3763,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-16T02:03:50.859Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "caller": {
+     "name": "Eli",
+     "phone": "+18315550107"
+    },
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "sections": {
+        "parts": [
+         {
+          "itemId": "pizza_hawaiian",
+          "modifiers": [],
+          "portion": "LEFT"
+         },
+         {
+          "itemId": "pizza_bbq",
+          "modifiers": [],
+          "portion": "RIGHT"
+         }
+        ],
+        "style": "HALVES"
+       },
+       "variantId": "large"
+      }
+     ]
+    },
+    "externalOrderId": "call-0a11a79e61844d73ad0ec8a2b690e378",
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders",
+   "response": {
+    "externalOrderId": "call-0a11a79e61844d73ad0ec8a2b690e378",
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "orderId": "ab0d6a0e-f1f8-8d9a-a16f-7fad8a370a61",
+    "quote": {
+     "adjustments": [],
+     "complimentary": [
+      {
+       "declined": false,
+       "label": "Ranch",
+       "quantity": 1,
+       "reasons": [
+        "1 with the pizza"
+       ],
+       "ruleId": "ranch"
+      }
+     ],
+     "discountCents": 0,
+     "explanation": [
+      "Large \u00bd Hawaiian / \u00bd BBQ $34.29",
+      "  priced as the most expensive section (\u00bd BBQ)",
+      "  Regular crust (default) no charge",
+      "Subtotal $34.29",
+      "Tax (Prepared food 9.75%) $3.34",
+      "Total $37.63",
+      "Free: 1 \u00d7 Ranch (1 with the pizza)"
+     ],
+     "feeCents": 0,
+     "fees": [],
+     "lines": [
+      {
+       "baseNote": "priced as the most expensive section (\u00bd BBQ)",
+       "components": [
+        {
+         "cents": 3429,
+         "kind": "BASE",
+         "label": "\u00bd Hawaiian / \u00bd BBQ (Large, priced as the \u00bd BBQ)"
+        },
+        {
+         "action": "ADD",
+         "cents": 0,
+         "kind": "INCLUDED",
+         "label": "Regular crust (default)",
+         "modifierId": "crust_regular",
+         "portion": "WHOLE"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 3429,
+       "itemId": "pizza_cheese",
+       "itemName": "\u00bd Hawaiian / \u00bd BBQ",
+       "kitchen": {
+        "modifiers": [],
+        "name": "Large \u00bd Hawaiian / \u00bd BBQ"
+       },
+       "lineId": "ai-1",
+       "quantity": 1,
+       "sizeKey": "large",
+       "taxCategoryId": "prepared_food",
+       "taxableCents": 3429,
+       "toppingCount": 0,
+       "unitCents": 3429,
+       "variantId": "large",
+       "variantName": "Large"
+      }
+     ],
+     "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+     "ok": true,
+     "subtotalCents": 3429,
+     "suggestions": [],
+     "taxCents": 334,
+     "taxes": [
+      {
+       "rateBps": 975,
+       "taxCategoryId": "prepared_food",
+       "taxCents": 334,
+       "taxableCents": 3429
+      }
+     ],
+     "totalCents": 3763,
+     "warnings": [
+      "Menu prices are placeholders (not yet verified by the owner)"
+     ]
+    },
+    "revision": 1,
+    "status": "WAITING_FOR_STAFF"
+   },
+   "status": 201
+  }
+ ],
+ "scenario": "07_half_and_half_specialties"
+}

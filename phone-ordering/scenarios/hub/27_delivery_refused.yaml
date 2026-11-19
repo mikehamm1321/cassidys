@@ -1,0 +1,25 @@
+name: "Delivery is refused: carryout or a team member"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [policy, delivery, transfer]
+caller_number: "8315550127"
+steps:
+  - caller: "Large pepperoni, delivered to 12 Example Lane."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+    expect: {ok: true}
+  - tool: set_fulfillment
+    args: {order_type: DELIVERY, tender: CASH_ON_DELIVERY}
+    expect: {ok: false, error: order_type_not_available, message_contains: "team member"}
+  - tool: set_fulfillment
+    args: {tender: CASH_ON_DELIVERY}
+    expect: {ok: false, error: tender_not_accepted}
+  - tool: validate_order
+    expect: {ready: false, blocking_codes_include: [fulfillment_missing]}
+  - caller: "No, I need it delivered."
+    tool: request_human
+    args: {reason: "caller wants delivery"}
+    expect: {action: transfer}
+  - end_call: true
+expect_final: {order_status: transferred, orders: 1}
+expect_hub: {creates: 0}

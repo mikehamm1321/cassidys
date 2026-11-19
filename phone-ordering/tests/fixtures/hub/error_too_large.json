@@ -1,0 +1,34 @@
+{
+ "body": {
+  "error": {
+   "code": "AI_ORDER_TOO_LARGE",
+   "details": {
+    "items": 20,
+    "totalCents": 91071
+   },
+   "message": "This order is larger than the phone agent may take (over 30 items or $300.00): transfer the caller to staff",
+   "requestId": "01a1e31c-b96f-75b3-b845-642a80e4d0c8",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_combination",
+      "quantity": 20,
+      "variantId": "xlarge"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 422
+}

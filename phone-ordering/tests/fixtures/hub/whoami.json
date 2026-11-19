@@ -1,0 +1,13 @@
+{
+ "body": {
+  "keyPrefix": "cpk_REDACTED",
+  "name": "Fixture agent 2",
+  "scope": "ai-orders"
+ },
+ "headers": {},
+ "request": {
+  "method": "GET",
+  "path": "/integrations/whoami"
+ },
+ "status": 200
+}

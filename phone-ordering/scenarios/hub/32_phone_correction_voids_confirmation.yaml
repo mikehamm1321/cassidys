@@ -1,0 +1,59 @@
+name: "Caller corrects the phone number: confirmation is void until the new number is confirmed"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [customer, confirmation]
+caller_number: "8315550132"
+steps:
+  - caller: "Large pepperoni pickup."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+    expect: {ok: true}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Ira."
+    tool: set_customer
+    args: {first_name: Ira}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550132"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}}
+    save: {first: replay_token}
+  - caller: "Actually, use 831-555-0199."
+    tool: set_customer
+    args: {phone: "831-555-0199"}
+    expect: {phone_confirmed: false, phone_last4: "0199"}
+  - tool: validate_order
+    expect: {ready: false, blocking_codes_include: [phone_unconfirmed], absent: [replay_token]}
+  - caller: "Yes (to the read-back with the old number)."
+    tool: submit_for_review
+    args: {replay_token: $first, consent_utterance: "yes"}
+    expect: {ok: false, error: not_ready}
+  - caller: "Yes (to the old number)."
+    tool: set_customer
+    args: {confirm_phone: "8315550132"}
+    expect: {ok: false, error: phone_mismatch}
+  - caller: "Um, 83155..."
+    tool: set_customer
+    args: {phone: "83155"}
+    expect: {ok: false, error: phone_invalid}
+  - caller: "831-555-0199, yes."
+    tool: set_customer
+    args: {confirm_phone: "8315550199"}
+    expect: {phone_confirmed: true}
+  - tool: submit_for_review
+    args: {replay_token: $first, consent_utterance: "yes"}
+    expect: {ok: false, error: replay_mismatch}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}, replay_text_contains: "ending 0199"}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+# A simulated call with hub_test_orders off goes through the whole flow but stops before the create.
+expect_final: {order_status: pending_review, orders: 1, hub_status: NOT_SENT_TEST_CALL}
+expect_hub: {creates: 0}

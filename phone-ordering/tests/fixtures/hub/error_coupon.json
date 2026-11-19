@@ -1,0 +1,47 @@
+{
+ "body": {
+  "error": {
+   "code": "VALIDATION_FAILED",
+   "details": {
+    "issues": [
+     {
+      "code": "unrecognized_keys",
+      "message": "Unrecognized key: \"couponCodes\"",
+      "path": "cart"
+     }
+    ]
+   },
+   "message": "Invalid body",
+   "path": "body",
+   "requestId": "01a1e31c-b96b-7796-a61e-8c8861aadf37",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "couponCodes": [
+     "LG2OFF"
+    ],
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "modifiers": [
+       {
+        "modifierId": "pepperoni"
+       }
+      ],
+      "variantId": "large"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 400
+}

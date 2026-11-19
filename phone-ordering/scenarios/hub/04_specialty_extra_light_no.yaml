@@ -1,0 +1,38 @@
+name: "Extra, light and no on a specialty; taking off something it does not come with is a question"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [toppings, actions]
+caller_number: "8315550104"
+steps:
+  - caller: "Large combination, no olives, pineapple off too."
+    tool: add_item
+    args: {item_id: pizza_combination, size_id: large, options: [{option_id: black_olives, action: REMOVE}, {option_id: pineapple, action: REMOVE}]}
+    # Pineapple is not on a combination: the hub asks instead of guessing, and the line is not kept.
+    expect: {ok: false, error: invalid_item, problems_codes_include: [INVALID_ACTION], problem_asks_include: "Pineapple"}
+  - tool: get_price_quote
+    expect: {status: unavailable}
+  - caller: "Oh. Then no olives, extra pepperoni and light on the mushrooms."
+    tool: add_item
+    args: {item_id: pizza_combination, size_id: large, options: [{option_id: pepperoni, action: EXTRA}, {option_id: mushroom, action: LIGHT}, {option_id: black_olives, action: REMOVE}]}
+    expect: {ok: true, items_count: 1, items_include: ["Large Combination", "XTRA Pepperoni", "LIGHT Mushroom", "NO BLACK OLIVES"]}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Kim."
+    tool: set_customer
+    args: {first_name: Kim}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550104"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}, replay_text_contains: ["extra Pepperoni", "light Mushroom", "no black olives"]}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+# A simulated call with hub_test_orders off goes through the whole flow but stops before the create.
+expect_final: {order_status: pending_review, orders: 1, hub_status: NOT_SENT_TEST_CALL}
+expect_hub: {creates: 0}

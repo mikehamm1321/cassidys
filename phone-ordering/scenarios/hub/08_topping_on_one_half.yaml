@@ -1,0 +1,31 @@
+name: "A topping on one half of a pizza that is not split"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [halves, toppings]
+caller_number: "8315550108"
+steps:
+  - caller: "Large pepperoni with mushrooms on just half."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}, {option_id: mushroom, portion: HALF.1}]}
+    expect: {ok: true, items_count: 1, items_include: ["Large Cheese Pizza", "Pepperoni", "Mushroom (LEFT)"]}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Mia."
+    tool: set_customer
+    args: {first_name: Mia}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550108"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}, replay_text_contains: ["Pepperoni", "Mushroom on the left half"]}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+# A simulated call with hub_test_orders off goes through the whole flow but stops before the create.
+expect_final: {order_status: pending_review, orders: 1, hub_status: NOT_SENT_TEST_CALL}
+expect_hub: {creates: 0}

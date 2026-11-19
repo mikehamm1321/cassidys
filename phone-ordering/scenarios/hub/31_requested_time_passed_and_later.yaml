@@ -1,0 +1,49 @@
+name: "Pickup time: a time already passed is refused, never moved to tomorrow; later today is accepted"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [time, validation]
+caller_number: "8315550131"
+steps:
+  - caller: "Large cheese for one minute past midnight."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large}
+    expect: {ok: true}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Val."
+    tool: set_customer
+    args: {first_name: Val}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550131"}
+    expect: {phone_confirmed: true}
+  # 00:01 has passed on any day the scenario is recorded (see README.md, "The clock").
+  - tool: set_fulfillment
+    args: {requested_time: "00:01"}
+    expect: {ok: false, error: bad_time, message_contains: "already passed"}
+  - caller: "Seven thirty."
+    tool: set_fulfillment
+    args: {requested_time: "7pm"}
+    expect: {ok: false, error: bad_time}
+  - tool: set_fulfillment
+    args: {requested_time: "tonight-ish"}
+    expect: {ok: false, error: invalid_arguments}
+  - tool: set_fulfillment
+    args: {requested_time: "25:00"}
+    expect: {ok: false, error: bad_time}
+  - caller: "Five to midnight then."
+    tool: set_fulfillment
+    args: {requested_time: "23:55"}
+    expect: {requested_time: "23:55"}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}, replay_text_contains: "Carryout at 11:55 PM"}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+# A simulated call with hub_test_orders off goes through the whole flow but stops before the create.
+expect_final: {order_status: pending_review, orders: 1, hub_status: NOT_SENT_TEST_CALL}
+expect_hub: {creates: 0}

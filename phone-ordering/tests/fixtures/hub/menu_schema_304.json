@@ -1,0 +1,11 @@
+{
+ "body": null,
+ "headers": {
+  "etag": "\"ai-menu-v1-01a1e215-2fd4-7391-a897-5d3bbc6d7a90-8be9ebf3a0062f4cef96edf9b60ecaea074f482a6fdd0d7306bacd37ef6d1c7b\""
+ },
+ "request": {
+  "method": "GET",
+  "path": "/integrations/ai/menu-schema"
+ },
+ "status": 304
+}

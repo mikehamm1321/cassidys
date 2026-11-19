@@ -1,0 +1,506 @@
+"""The call flow against the fake hub (recorded answers from a real hub).
+
+The scenario plays the LLM: it makes the tool calls a correct agent would, and the tests check
+what the backend does with the hub's answers. See docs/POS_INTEGRATION.md.
+"""
+from __future__ import annotations
+
+import copy
+
+import httpx
+import pytest
+
+from app.service import Runtime
+from tests.conftest import make_settings
+from tests.hub_fake import FakeHub
+
+KEY = "cpk_test_key_for_the_fake_hub"
+PEPPERONI = dict(item_id="pizza_cheese", size_id="large", options=[{"option_id": "pepperoni"}])
+
+
+@pytest.fixture
+def fake():
+    return FakeHub()
+
+
+def make_rt(tmp_path, fake, **over):
+    st = make_settings(tmp_path, hub_base_url="http://hub.test", hub_api_key=KEY, **over)
+    rt = Runtime(st, hub_transport=httpx.MockTransport(fake))
+    rt.hub.client._sleep = lambda _s: None  # no real waiting between retries
+    rt.create_schema()
+    rt.bootstrap()
+    return rt
+
+
+@pytest.fixture
+def rt(tmp_path, fake):
+    return make_rt(tmp_path, fake, hub_test_orders=True)
+
+
+def start(rt, number="+18315550100"):
+    sess = rt.create_session("phone", number)
+    assert "action" not in sess, sess
+    return sess["session_id"]
+
+
+def posts(fake, suffix):
+    return [r for r in fake.requests if r.method == "POST" and r.path.endswith(suffix)]
+
+
+def at_submit(fake, *then, quote="quote_ok_simple"):
+    """Queue what submit_for_review asks the hub: the quote, a fresh status, then `then`."""
+    if isinstance(quote, str):
+        fake.push_fixture(quote)
+    else:
+        fake.push(200, quote)
+    fake.push_fixture("status_open")
+    for item in then:
+        if isinstance(item, str):
+            fake.push_fixture(item)
+        elif isinstance(item, Exception):
+            fake.push_exception(item)
+        else:
+            fake.push(*item)
+
+
+def submit(rt, sid, v, words="yes please"):
+    return rt.run_tool(sid, "submit_for_review", {"replay_token": v["replay_token"], "consent_utterance": words})
+
+
+def stored_status(rt, sid):
+    return rt.run_tool(sid, "get_order_status", {})["status"]
+
+
+def stored(rt):
+    return rt.list_orders(statuses=None, limit=10)[0]
+
+
+def ready_order(rt, fake, sid):
+    """One large pepperoni, carryout, name and confirmed phone. Returns the validate answer."""
+    fake.push_fixture("quote_ok_simple")
+    assert rt.run_tool(sid, "add_item", PEPPERONI)["ok"]
+    assert rt.run_tool(sid, "set_fulfillment", {"order_type": "PICKUP", "tender": "PAY_AT_PICKUP"})["ok"]
+    assert rt.run_tool(sid, "set_customer", {"first_name": "Dana", "phone": "8315550100",
+                                              "confirm_phone": "8315550100"})["ok"]
+    fake.push_fixture("quote_ok_simple")
+    v = rt.run_tool(sid, "validate_order", {})
+    assert v["ready"], v
+    return v
+
+
+# ---------------------------------------------------------------- session start
+def test_session_uses_the_hub_menu_and_tools(rt, fake):
+    sess = rt.create_session("phone", "")
+    assert sess["mode"] != "disabled"
+    assert "pizza_combination" in sess["system_prompt"] and "G7" not in sess["system_prompt"]
+    add = next(t for t in sess["tools"] if t["name"] == "add_item")
+    assert "item_id" in add["input_schema"]["properties"]
+    assert "store_closed" not in sess
+
+
+def test_session_uses_the_hub_playbook_and_a_carryout_greeting(rt, fake):
+    sess = rt.create_session("phone", "")
+    assert "carryout" in sess["greeting"] and "dine in" not in sess["greeting"].lower()
+    prompt = sess["system_prompt"]
+    assert "section_items" in prompt and "section_specialties" not in prompt
+    assert "DINE_IN" not in prompt and "free_ranch" not in prompt
+    assert len(prompt) < 22_000  # read by the model on every turn: keep it lean
+
+
+def test_store_offline_at_call_start_transfers(tmp_path, fake):
+    rt = make_rt(tmp_path, fake)
+    for _ in range(6):
+        fake.push_exception(httpx.ConnectTimeout("no route"))
+    sess = rt.create_session("phone", "")
+    assert sess["action"] == "transfer" and sess["reason"] == "store_offline"
+
+
+def test_closed_shop_is_told_to_the_caller(rt, fake):
+    closed = {"now": "2026-11-16T07:00:00.000Z", "timeZone": "America/Los_Angeles", "status": "CLOSED",
+              "acceptingOrders": False, "message": "We're closed right now. We open today at 11:00 AM."}
+    fake.push(200, closed)
+    sess = rt.create_session("phone", "")
+    assert sess["store_closed"] is True
+    assert "ready to take your" not in sess["greeting"] and "We open today at 11:00 AM." in sess["greeting"]
+    assert "automated assistant" in sess["greeting"]
+    assert "We open today at 11:00 AM." in sess["system_prompt"]
+    assert "do not take an order" in sess["system_prompt"]
+
+
+def test_hub_mode_needs_hub_settings(tmp_path):
+    st = make_settings(tmp_path)
+    rt = Runtime(st)
+    rt.create_schema()
+    rt.bootstrap()
+    sess = rt.create_session("phone", "")
+    assert sess["action"] == "transfer" and sess["reason"] == "hub_not_configured"
+    r = rt.run_tool(sess["session_id"], "add_item", PEPPERONI)
+    assert r["error"] == "hub_not_configured" and r["action"] == "transfer"
+
+
+# ---------------------------------------------------------------- building the order
+def test_add_item_is_quoted_by_the_hub_and_carries_no_price(rt, fake):
+    sid = start(rt)
+    fake.push_fixture("quote_ok_simple")
+    r = rt.run_tool(sid, "add_item", PEPPERONI)
+    assert r["ok"] and r["items"][0]["description"] == "1x Large Cheese Pizza: Pepperoni"
+    assert r["free"] == ["1 Ranch"]
+    assert "total" not in r and "$" not in str(r)
+    sent = posts(fake, "/ai-orders/quote")[-1].json
+    assert sent["fulfillment"] == {"type": "PICKUP"}
+    assert sent["cart"]["lines"][0]["itemId"] == "pizza_cheese"
+    assert "price" not in str(sent).lower() and "discount" not in str(sent).lower()
+
+
+def test_a_missing_choice_becomes_a_question_and_the_line_is_not_kept(rt, fake):
+    sid = start(rt)
+    fake.push_fixture("clarify_missing_flavor")
+    r = rt.run_tool(sid, "add_item", {"item_id": "soda_2l", "size_id": "regular"})
+    assert not r["ok"] and r["error"] == "invalid_item"
+    p = r["problems"][0]
+    assert "needs a flavor" in p["ask"] and "Root Beer" in p["choices"] and "root_beer" in p["choice_ids"]
+    assert rt.run_tool(sid, "validate_order", {})["blocking"][0]["code"] == "empty_order"
+
+
+def test_a_problem_on_another_line_is_a_warning_not_a_refusal(rt, fake):
+    sid = start(rt)
+    fake.push_fixture("quote_ok_simple")
+    first = rt.run_tool(sid, "add_item", PEPPERONI)["line_id"]
+    # The hub now objects to line 0 (say it was 86'd meanwhile), not to the new line 1.
+    body = copy.deepcopy(fake.fixture("clarify_unknown_topping")["body"])
+    fake.push(200, body)
+    r = rt.run_tool(sid, "add_item", {"item_id": "breadsticks", "size_id": "regular"})
+    assert r["ok"] and r["warnings"][0]["line_id"] == first
+
+
+def test_old_pos_ids_are_refused(rt, fake):
+    sid = start(rt)
+    r = rt.run_tool(sid, "add_item", {"size_id": "G11", "specialty_id": "S23"})
+    assert r["error"] == "invalid_arguments" and not posts(fake, "/quote")
+
+
+def test_dine_in_and_delivery_are_refused_without_asking_the_hub(rt, fake):
+    sid = start(rt)
+    before = len(fake.requests)
+    for kind in ("DINE_IN", "DELIVERY"):
+        r = rt.run_tool(sid, "set_fulfillment", {"order_type": kind})
+        assert r["error"] == "order_type_not_available" and "carryout" in r["message"]
+    assert len(fake.requests) == before
+
+
+def test_too_large_for_the_agent_transfers(rt, fake):
+    sid = start(rt)
+    fake.push_fixture("error_too_large")
+    r = rt.run_tool(sid, "add_item", {"item_id": "pizza_combination", "size_id": "xlarge", "quantity": 8})
+    assert r["error"] == "large_order" and r["action"] == "transfer"
+
+
+def test_local_limits_still_apply(rt, fake):
+    sid = start(rt)
+    r = rt.run_tool(sid, "add_item", {**PEPPERONI, "quantity": 11})
+    assert r["error"] == "large_order" and r["action"] == "transfer"
+    assert not posts(fake, "/quote")
+
+
+def test_note_too_long_is_refused_never_cut(rt, fake):
+    sid = start(rt)
+    r = rt.run_tool(sid, "set_fulfillment", {"order_instructions": "x" * 490})
+    assert r["error"] == "note_too_long"
+
+
+def test_hub_offline_mid_call_transfers(rt, fake):
+    sid = start(rt)
+    for _ in range(2):
+        fake.push_exception(httpx.ReadTimeout("slow"))
+    r = rt.run_tool(sid, "add_item", PEPPERONI)
+    assert r["error"] == "store_offline" and r["action"] == "transfer"
+
+
+# ---------------------------------------------------------------- read-back and submit
+def test_read_back_uses_only_the_hub_total(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    total = fake.fixture("quote_ok_simple")["body"]["totalCents"]
+    spoken = f"${total // 100}.{total % 100:02d}"
+    assert spoken in v["replay_text"] and v["replay_text"].count("$") == 1
+    assert "estimated" in v["replay_text"]  # the hub menu is still a placeholder
+    assert v["price"] == {"status": "estimate", "total": spoken, "say": v["price"]["say"]}
+    assert "Dana" in v["replay_text"] and "0100" in v["replay_text"]
+
+
+def test_submit_creates_the_order_on_the_hub_once(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    at_submit(fake, "create_201")
+    r = submit(rt, sid, v)
+    assert r["ok"] and r["status"] == "pending_review"
+    assert "sent to the team for confirmation" in r["say"] and "confirmed in" not in r["say"]
+    [made] = posts(fake, "/integrations/ai-orders")
+    assert made.json["externalOrderId"] == f"call-{sid}"
+    assert made.headers["idempotency-key"] == made.json["externalOrderId"]
+    assert made.json["caller"] == {"name": "Dana", "phone": "+18315550100"}
+    assert set(made.json) == {"externalOrderId", "caller", "fulfillment", "cart"}
+    order = stored(rt)
+    assert order["hub"]["status"] == "WAITING_FOR_STAFF"
+    assert order["hub"]["order_id"] == fake.fixture("create_201")["body"]["orderId"]
+    assert order["manual_entry_required"] is False
+    assert order["draft"]["hub_items"][0]["hub_line_id"] == "ai-1"
+    # locked afterwards, as before
+    assert rt.run_tool(sid, "add_item", PEPPERONI)["error"] == "order_locked"
+    assert rt.run_tool(sid, "submit_to_pos", {})["error"] == "pos_disabled"
+
+
+def test_no_submit_without_the_read_back_token_or_consent(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    fake.push_fixture("quote_ok_simple")
+    assert rt.run_tool(sid, "submit_for_review", {"replay_token": "0" * 16, "consent_utterance": "yes"})[
+        "error"] == "replay_mismatch"
+    fake.push_fixture("quote_ok_simple")
+    assert rt.run_tool(sid, "submit_for_review", {"replay_token": v["replay_token"], "consent_utterance": "  "})[
+        "error"] in ("consent_missing", "invalid_arguments")
+    assert not posts(fake, "/integrations/ai-orders")
+
+
+def test_a_total_that_changed_since_the_read_back_voids_the_yes(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    dearer = copy.deepcopy(fake.fixture("quote_ok_simple")["body"])
+    dearer["totalCents"] += 100
+    fake.push(200, dearer)
+    r = rt.run_tool(sid, "submit_for_review", {"replay_token": v["replay_token"], "consent_utterance": "yes"})
+    assert r["error"] == "replay_mismatch" and not posts(fake, "/integrations/ai-orders")
+
+
+def test_a_republished_menu_since_the_read_back_voids_the_yes(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    newer = copy.deepcopy(fake.fixture("quote_ok_simple")["body"])
+    newer["menuVersionId"] = "01a1e215-0000-7000-8000-000000000000"
+    fake.push(200, newer)
+    r = rt.run_tool(sid, "submit_for_review", {"replay_token": v["replay_token"], "consent_utterance": "yes"})
+    assert r["error"] == "replay_mismatch"
+
+
+def test_any_change_after_the_read_back_needs_a_new_one(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    assert rt.run_tool(sid, "set_fulfillment", {"no_ranch": True})["ok"]
+    fake.push_fixture("quote_ok_no_ranch")
+    r = rt.run_tool(sid, "submit_for_review", {"replay_token": v["replay_token"], "consent_utterance": "yes"})
+    assert r["error"] == "replay_mismatch"
+
+
+def test_hub_offline_before_the_create_places_nothing(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    for _ in range(2):
+        fake.push_exception(httpx.ConnectError("down"))  # the quote: nothing was sent yet
+    r = submit(rt, sid, v)
+    assert r["error"] == "store_offline" and r["action"] == "transfer"
+    assert not posts(fake, "/integrations/ai-orders")
+    assert rt.run_tool(sid, "get_order_status", {})["status"] == "draft"
+    assert rt.end_session(sid)["order_status"] == "abandoned"  # staff can see it and call back
+
+
+@pytest.mark.parametrize("failure", ["timeout", "in_progress"])
+def test_no_answer_to_the_create_is_unknown_not_nothing_placed(rt, fake, failure):
+    """A create that got no answer may be on the hub. The caller is told neither "sent" nor
+    "nothing was placed"; the order is locked and marked for a person to check on the POS."""
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    if failure == "timeout":
+        lost = [httpx.ReadTimeout("slow")] * 2
+    else:
+        busy = {"error": {"code": "IDEMPOTENCY_IN_PROGRESS", "message": "still running", "retryable": True,
+                          "requestId": "r1"}}
+        lost = [(409, busy)] * 2
+    at_submit(fake, *lost)
+    r = submit(rt, sid, v)
+    assert r["ok"] is False and r["error"] == "order_needs_staff" and r["action"] == "transfer"
+    assert "nothing was placed" not in str(r) and "sent to the team" not in str(r)
+    assert "wasn't able to confirm" in r["say"]
+    keys = {p.headers["idempotency-key"] for p in posts(fake, "/integrations/ai-orders")}
+    assert keys == {f"call-{sid}"} and len(posts(fake, "/integrations/ai-orders")) == 2  # same key every try
+    order = stored(rt)
+    assert order["status"] == "pos_uncertain"
+    assert order["hub"]["status"] == "UNKNOWN"
+    assert order["draft"]["hub"]["external_id"] == f"call-{sid}"  # how staff find it on the POS
+    # locked: the same call id can never go out again with a different cart
+    assert rt.run_tool(sid, "add_item", PEPPERONI)["error"] == "order_locked"
+    before = len(posts(fake, "/integrations/ai-orders"))
+    assert submit(rt, sid, v)["error"] == "order_locked"
+    assert len(posts(fake, "/integrations/ai-orders")) == before
+    assert rt.end_session(sid)["order_status"] == "pos_uncertain"
+
+
+def test_an_order_the_hub_cannot_price_at_create_goes_back_to_the_caller(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    at_submit(fake, "create_not_priceable_422")
+    r = submit(rt, sid, v)
+    assert r["error"] == "not_ready" and r["blocking"]
+    assert rt.run_tool(sid, "get_order_status", {})["status"] == "draft"
+
+
+@pytest.mark.parametrize("answer", ["dearer", "sent_already", "unreadable"])
+def test_hub_order_that_differs_from_the_read_back_is_recorded_and_goes_to_a_person(rt, fake, answer):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    other = copy.deepcopy(fake.fixture("create_201")["body"])
+    if answer == "dearer":
+        other["quote"]["totalCents"] += 250
+    elif answer == "sent_already":
+        other["status"] = "SENT"
+    else:
+        other["quote"]["lines"] = []  # an answer we cannot line up with the order
+    at_submit(fake, (201, other))
+    r = submit(rt, sid, v)
+    assert r["error"] == "order_needs_staff" and r["action"] == "transfer"
+    assert "sent to the team" not in str(r) and "nothing was placed" not in str(r)
+    # The hub has an order: the trace of it must be stored, not rolled back with the error.
+    order = stored(rt)
+    assert order["status"] == "pos_uncertain"
+    assert order["hub"]["order_id"] == other["orderId"]
+    assert order["draft"]["hub"]["mismatch"] is True
+    assert rt.run_tool(sid, "add_item", PEPPERONI)["error"] == "order_locked"
+    assert len(posts(fake, "/integrations/ai-orders")) == 1
+
+
+def test_the_shop_closing_mid_call_is_caught_at_submit(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    fake.push_fixture("quote_ok_simple")
+    fake.push(200, {"now": "2026-11-16T06:00:00.000Z", "timeZone": "America/Los_Angeles", "status": "CLOSED",
+                    "acceptingOrders": False, "message": "We're closed right now. We open today at 11:00 AM."})
+    r = submit(rt, sid, v)
+    assert r["error"] == "store_closed" and "We open today" in r["say"]
+    assert not posts(fake, "/integrations/ai-orders")
+
+
+def test_a_time_that_already_passed_is_refused_when_given(rt, fake):
+    sid = start(rt)  # the recorded hub clock is 18:00 Pacific
+    assert rt.run_tool(sid, "set_fulfillment", {"requested_time": "17:00"})["error"] == "bad_time"
+    assert rt.run_tool(sid, "set_fulfillment", {"requested_time": "19:30"})["ok"]
+
+
+def test_hub_down_with_no_menu_in_this_process_is_a_transfer_not_a_crash(rt, fake, tmp_path):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    # A second server instance that has never fetched the menu, same database.
+    other = Runtime(rt.settings, hub_transport=httpx.MockTransport(fake))
+    other.hub.client._sleep = lambda _s: None
+    for _ in range(8):
+        fake.push_exception(httpx.ConnectError("down"))
+    r = other.run_tool(sid, "validate_order", {})
+    assert r["ok"] is False and r["error"] == "store_offline" and r["action"] == "transfer"
+    del v
+
+
+def test_test_and_shadow_calls_never_create_a_hub_order_by_default(tmp_path, fake):
+    rt = make_rt(tmp_path, fake)  # hub_test_orders off; ai_mode test_only
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    at_submit(fake)
+    r = submit(rt, sid, v)
+    assert r["ok"] and r["status"] == "pending_review"
+    assert not posts(fake, "/integrations/ai-orders")
+    order = rt.list_orders()[0]
+    assert order["hub"]["status"] == "NOT_SENT_TEST_CALL" and order["shadow"] is False
+
+
+def test_hang_up_before_yes_sends_nothing(rt, fake):
+    sid = start(rt)
+    ready_order(rt, fake, sid)
+    assert rt.end_session(sid)["order_status"] == "abandoned"
+    assert not posts(fake, "/integrations/ai-orders")
+
+
+def test_the_key_and_the_phone_never_reach_the_logs(rt, fake, caplog):
+    caplog.set_level("DEBUG")
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    at_submit(fake, "create_201")
+    assert submit(rt, sid, v)["ok"]
+    assert KEY not in caplog.text and "8315550100" not in caplog.text
+
+
+def test_asking_for_a_person_before_any_item_does_not_crash(rt, fake):
+    sid = start(rt)
+    r = rt.run_tool(sid, "request_human", {"reason": "caller asked for a person"})
+    assert r["ok"] and r["action"] == "transfer" and r["handoff_summary"] == {"items": [], "free": []}
+
+
+def test_the_order_note_is_read_back(rt, fake):
+    sid = start(rt)
+    fake.push_fixture("quote_ok_simple")
+    assert rt.run_tool(sid, "add_item", PEPPERONI)["ok"]
+    assert rt.run_tool(sid, "set_fulfillment", {"order_type": "PICKUP", "order_instructions": "peanut allergy"})["ok"]
+    assert rt.run_tool(sid, "set_customer", {"first_name": "Dana", "phone": "8315550100",
+                                              "confirm_phone": "8315550100"})["ok"]
+    fake.push_fixture("quote_ok_simple")
+    assert "peanut allergy" in rt.run_tool(sid, "validate_order", {})["replay_text"]
+
+
+def test_an_unconfirmed_order_is_never_called_sent_afterwards(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    at_submit(fake, httpx.ReadTimeout("slow"), httpx.ReadTimeout("slow"))
+    assert submit(rt, sid, v)["error"] == "order_needs_staff"
+    for answer in (rt.run_tool(sid, "get_order_status", {}), rt.run_tool(sid, "add_item", PEPPERONI)):
+        assert "sent to the team" not in answer["say"] and "wasn't able to confirm" in answer["say"]
+
+
+# ---------------------------------------------------------------- through the ordering service (the relay)
+def relay_error(status, code, retryable=False):
+    return (status, {"error": {"code": code, "message": code.lower(), "retryable": retryable, "requestId": "r1"}})
+
+
+def test_relay_withdrew_the_order_nothing_was_placed_and_it_can_be_tried_again(rt, fake):
+    """409 AI_ORDER_NOT_PLACED: the shop's hub never took it. Certain, so the order stays a draft."""
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    at_submit(fake, relay_error(409, "AI_ORDER_NOT_PLACED"))
+    r = submit(rt, sid, v)
+    assert r["error"] == "store_offline" and r["action"] == "transfer"
+    assert "nothing was placed" in r["message"] and "sent to the team" not in str(r)
+    assert len(posts(fake, "/integrations/ai-orders")) == 1  # a 409 is not retried
+    assert rt.run_tool(sid, "get_order_status", {})["status"] == "draft"
+
+
+def test_relay_says_the_shop_is_offline_at_create_nothing_was_placed(rt, fake):
+    """503 AI_STORE_OFFLINE on a create is definite, unlike any other 5xx."""
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    offline = relay_error(503, "AI_STORE_OFFLINE", retryable=True)
+    at_submit(fake, offline, offline)
+    r = submit(rt, sid, v)
+    assert r["error"] == "store_offline" and "nothing was placed" in r["message"]
+    assert stored_status(rt, sid) == "draft"
+
+
+def test_relay_could_not_confirm_is_unknown_not_nothing_placed(rt, fake):
+    """504 AI_ORDER_UNCONFIRMED: the hub claimed it and has not answered. It may be on the POS."""
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    late = relay_error(504, "AI_ORDER_UNCONFIRMED", retryable=True)
+    at_submit(fake, late, late)
+    r = submit(rt, sid, v)
+    assert r["error"] == "order_needs_staff" and r["action"] == "transfer"
+    assert "nothing was placed" not in str(r) and "sent to the team" not in str(r)
+    assert stored_status(rt, sid) == "pos_uncertain"
+
+
+def test_relay_price_changed_goes_back_to_a_new_read_back(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    at_submit(fake, relay_error(409, "AI_ORDER_PRICE_CHANGED"))
+    r = submit(rt, sid, v)
+    assert r["error"] == "replay_mismatch" and "action" not in r
+    assert stored_status(rt, sid) == "draft"
+
+
+def test_a_create_is_given_longer_than_the_quick_calls(tmp_path, fake):
+    rt = make_rt(tmp_path, fake)
+    assert rt.hub.client._create_timeout.read == 10.0
+    assert rt.hub.client._http.timeout.read == 4.0

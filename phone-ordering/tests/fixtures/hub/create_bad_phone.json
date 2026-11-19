@@ -1,0 +1,50 @@
+{
+ "body": {
+  "error": {
+   "code": "VALIDATION_FAILED",
+   "details": {
+    "issues": [
+     {
+      "code": "invalid_format",
+      "message": "a phone number",
+      "path": "caller.phone"
+     }
+    ]
+   },
+   "message": "Invalid body",
+   "path": "body",
+   "requestId": "01a1e31c-ba2a-7156-8dd8-5377dfd6bb90",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "caller": {
+    "name": "Dana",
+    "phone": "nope"
+   },
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "modifiers": [
+       {
+        "modifierId": "pepperoni"
+       }
+      ],
+      "variantId": "large"
+     }
+    ]
+   },
+   "externalOrderId": "fixture-247d1655-d",
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "idempotency_key": "fixture-247d1655-d",
+  "method": "POST",
+  "path": "/integrations/ai-orders"
+ },
+ "status": 400
+}

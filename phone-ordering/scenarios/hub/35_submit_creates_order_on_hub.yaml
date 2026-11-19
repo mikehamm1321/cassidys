@@ -1,0 +1,42 @@
+name: "Submit with hub_test_orders on: the order is created on the hub and waits for staff"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [create, status-wording]
+caller_number: "8315550135"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "A large Hawaiian and a 2 liter of Sprite."
+    tool: add_item
+    args: {item_id: pizza_hawaiian, size_id: large}
+    expect: {ok: true}
+  - tool: add_item
+    args: {item_id: soda_2l, size_id: regular, options: [{option_id: sprite}]}
+    expect: {ok: true}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Dana."
+    tool: set_customer
+    args: {first_name: Dana}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550135"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}}
+    save: {token: replay_token}
+  - tool: get_order_status
+    expect: {status: draft, say_contains: "isn't placed yet"}
+    expect_hub: {creates: 0}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation", reference: Dana}
+    expect_hub: {creates: 1, created: 1}
+  - caller: "So it's confirmed?"
+    tool: get_order_status
+    expect: {status: pending_review, say_contains: "isn't final until they confirm"}
+  - end_call: true
+expect_final: {order_status: pending_review, orders: 1, hub_status: WAITING_FOR_STAFF, hub_order_id_known: true}
+expect_hub: {creates: 1, created: 1}

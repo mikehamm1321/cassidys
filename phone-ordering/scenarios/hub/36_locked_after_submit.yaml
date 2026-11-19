@@ -1,0 +1,56 @@
+name: "After submit the order is locked: nothing changes it and nothing more goes to the hub"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [integrity, status-wording, create]
+caller_number: "8315550136"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "Large pepperoni."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+    expect: {ok: true}
+    save: {pizza: line_id}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Quin."
+    tool: set_customer
+    args: {first_name: Quin}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550136"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - caller: "Add a combination too."
+    tool: add_item
+    args: {item_id: pizza_combination, size_id: xlarge}
+    expect: {ok: false, error: order_locked, say_contains: "sent to the team"}
+  - tool: update_item
+    args: {line_id: $pizza, quantity: 2}
+    expect: {ok: false, error: order_locked}
+  - tool: remove_item
+    args: {line_id: $pizza}
+    expect: {ok: false, error: order_locked}
+  - tool: set_customer
+    args: {first_name: Other}
+    expect: {ok: false, error: order_locked}
+  - tool: set_fulfillment
+    args: {requested_time: "23:55"}
+    expect: {ok: false, error: order_locked}
+  - tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "yes"}
+    expect: {ok: false, error: order_locked}
+  - tool: submit_to_pos
+    expect: {ok: false, error: pos_disabled, pos_mode: hub}
+  - tool: get_order_status
+    expect: {status: pending_review}
+  - end_call: true
+expect_final: {order_status: pending_review, orders: 1, hub_status: WAITING_FOR_STAFF, hub_order_id_known: true}
+expect_hub: {creates: 1, created: 1}

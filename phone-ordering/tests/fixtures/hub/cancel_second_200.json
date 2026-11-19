@@ -1,0 +1,93 @@
+{
+ "body": {
+  "externalOrderId": "fixture-247d1655-b",
+  "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+  "orderId": "4f6cd636-60e1-8355-831b-7be17bfc6610",
+  "quote": {
+   "adjustments": [],
+   "complimentary": [],
+   "discountCents": 0,
+   "explanation": [
+    "Regular 2 Liter Soda $4.99",
+    "  Coke no charge",
+    "Subtotal $4.99",
+    "Tax (Beverage 9.75%) $0.49",
+    "Total $5.48"
+   ],
+   "feeCents": 0,
+   "fees": [],
+   "lines": [
+    {
+     "components": [
+      {
+       "cents": 499,
+       "kind": "BASE",
+       "label": "2 Liter Soda (Regular)"
+      },
+      {
+       "action": "ADD",
+       "cents": 0,
+       "kind": "MODIFIER",
+       "label": "Coke",
+       "modifierId": "coke",
+       "portion": "WHOLE"
+      }
+     ],
+     "discountCents": 0,
+     "extendedCents": 499,
+     "itemId": "soda_2l",
+     "itemName": "2 Liter Soda",
+     "kitchen": {
+      "modifiers": [
+       {
+        "action": "ADD",
+        "label": "Coke",
+        "portion": "WHOLE"
+       }
+      ],
+      "name": "2 Liter Soda"
+     },
+     "lineId": "ai-1",
+     "quantity": 1,
+     "sizeKey": "regular",
+     "taxCategoryId": "beverage",
+     "taxableCents": 499,
+     "toppingCount": 0,
+     "unitCents": 499,
+     "variantId": "regular",
+     "variantName": "Regular"
+    }
+   ],
+   "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+   "ok": true,
+   "subtotalCents": 499,
+   "suggestions": [],
+   "taxCents": 49,
+   "taxes": [
+    {
+     "rateBps": 975,
+     "taxCategoryId": "beverage",
+     "taxCents": 49,
+     "taxableCents": 499
+    }
+   ],
+   "totalCents": 548,
+   "warnings": [
+    "Menu prices are placeholders (not yet verified by the owner)"
+   ]
+  },
+  "revision": 2,
+  "status": "CANCELLED"
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "expectedRevision": 1,
+   "reason": "Fixture clean-up"
+  },
+  "idempotency_key": "fixture-247d1655-can3",
+  "method": "POST",
+  "path": "/integrations/ai-orders/4f6cd636-60e1-8355-831b-7be17bfc6610/cancel"
+ },
+ "status": 200
+}

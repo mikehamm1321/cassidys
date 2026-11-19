@@ -1,0 +1,46 @@
+name: "The create answers 500: the hub may or may not hold the order"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [hub-failure, create, transfer]
+caller_number: "8315550143"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "Large pepperoni for pickup."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+    expect: {ok: true}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Dana."
+    tool: set_customer
+    args: {first_name: Dana}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550143"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    hub_fault: {kind: http_500, at: create}   # 500 on both tries
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    # The hub may hold the order: never "nothing was placed", never "sent to the team".
+    expect: {ok: false, error: order_needs_staff, action: transfer, say_contains: "wasn't able to confirm", say_absent: ["sent to the team", "nothing was placed", "can't place"], message_lacks: "nothing was placed", absent: [status]}
+  - caller: "Then just take it again."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "yes"}
+    expect: {ok: false, error: order_locked}
+  - tool: add_item
+    args: {item_id: breadsticks, size_id: regular}
+    expect: {ok: false, error: order_locked}
+  - tool: request_human
+    args: {reason: "could not confirm the shop received the order"}
+    expect: {action: transfer}
+  - end_call: true
+    expect: {order_status: pos_uncertain}
+# Locked and flagged for staff; the same call id never goes out again (2 = one create, tried twice).
+expect_final: {order_status: pos_uncertain, orders: 1, hub_status: UNKNOWN}
+expect_hub: {creates: 2, created: 0}

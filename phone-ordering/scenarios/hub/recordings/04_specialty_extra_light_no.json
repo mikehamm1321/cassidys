@@ -1,0 +1,570 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-16T02:03:42.185Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a1e215-2fd4-7391-a897-5d3bbc6d7a90-8be9ebf3a0062f4cef96edf9b60ecaea074f482a6fdd0d7306bacd37ef6d1c7b\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_1a0c4845003b.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "modifiers": [
+        {
+         "action": "REMOVE",
+         "modifierId": "black_olives"
+        },
+        {
+         "action": "REMOVE",
+         "modifierId": "pineapple"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "clarifications": [
+     {
+      "ask": "The Combination doesn't come with Pineapple, so there is nothing to take off. Would you like to add it?",
+      "code": "INVALID_ACTION",
+      "fix": "replace",
+      "lineId": "line-1",
+      "message": "Pineapple is not on Combination by default, so there is nothing to remove",
+      "options": [
+       {
+        "id": "ADD",
+        "name": "regular"
+       }
+      ],
+      "path": "lines.0.modifiers.1.action"
+     }
+    ],
+    "errors": [
+     {
+      "code": "INVALID_ACTION",
+      "lineId": "line-1",
+      "message": "Pineapple is not on Combination by default, so there is nothing to remove",
+      "path": "lines.0.modifiers.1.action",
+      "suggestions": []
+     }
+    ],
+    "ok": false
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "modifiers": [
+        {
+         "action": "EXTRA",
+         "modifierId": "pepperoni"
+        },
+        {
+         "action": "LIGHT",
+         "modifierId": "mushroom"
+        },
+        {
+         "action": "REMOVE",
+         "modifierId": "black_olives"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Combination $37.39",
+     "  Regular crust (default) no charge",
+     "  Extra Pepperoni +$3.10",
+     "  Light Mushroom no charge",
+     "  No Black Olives no charge",
+     "Subtotal $37.39",
+     "Tax (Prepared food 9.75%) $3.65",
+     "Total $41.04",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 3429,
+        "kind": "BASE",
+        "label": "Combination (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "EXTRA",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Extra Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "LIGHT",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Light Mushroom",
+        "modifierId": "mushroom",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "REMOVE",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "No Black Olives",
+        "modifierId": "black_olives",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 3739,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "EXTRA",
+         "label": "XTRA Pepperoni",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "LIGHT",
+         "label": "LIGHT Mushroom",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "REMOVE",
+         "label": "NO BLACK OLIVES",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Combination"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 3739,
+      "toppingCount": 1,
+      "unitCents": 3739,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 3739,
+    "suggestions": [],
+    "taxCents": 365,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 365,
+      "taxableCents": 3739
+     }
+    ],
+    "totalCents": 4104,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "modifiers": [
+        {
+         "action": "EXTRA",
+         "modifierId": "pepperoni"
+        },
+        {
+         "action": "LIGHT",
+         "modifierId": "mushroom"
+        },
+        {
+         "action": "REMOVE",
+         "modifierId": "black_olives"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Combination $37.39",
+     "  Regular crust (default) no charge",
+     "  Extra Pepperoni +$3.10",
+     "  Light Mushroom no charge",
+     "  No Black Olives no charge",
+     "Subtotal $37.39",
+     "Tax (Prepared food 9.75%) $3.65",
+     "Total $41.04",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 3429,
+        "kind": "BASE",
+        "label": "Combination (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "EXTRA",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Extra Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "LIGHT",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Light Mushroom",
+        "modifierId": "mushroom",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "REMOVE",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "No Black Olives",
+        "modifierId": "black_olives",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 3739,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "EXTRA",
+         "label": "XTRA Pepperoni",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "LIGHT",
+         "label": "LIGHT Mushroom",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "REMOVE",
+         "label": "NO BLACK OLIVES",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Combination"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 3739,
+      "toppingCount": 1,
+      "unitCents": 3739,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 3739,
+    "suggestions": [],
+    "taxCents": 365,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 365,
+      "taxableCents": 3739
+     }
+    ],
+    "totalCents": 4104,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "modifiers": [
+        {
+         "action": "EXTRA",
+         "modifierId": "pepperoni"
+        },
+        {
+         "action": "LIGHT",
+         "modifierId": "mushroom"
+        },
+        {
+         "action": "REMOVE",
+         "modifierId": "black_olives"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Combination $37.39",
+     "  Regular crust (default) no charge",
+     "  Extra Pepperoni +$3.10",
+     "  Light Mushroom no charge",
+     "  No Black Olives no charge",
+     "Subtotal $37.39",
+     "Tax (Prepared food 9.75%) $3.65",
+     "Total $41.04",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 3429,
+        "kind": "BASE",
+        "label": "Combination (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "EXTRA",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Extra Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "LIGHT",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Light Mushroom",
+        "modifierId": "mushroom",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "REMOVE",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "No Black Olives",
+        "modifierId": "black_olives",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 3739,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "EXTRA",
+         "label": "XTRA Pepperoni",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "LIGHT",
+         "label": "LIGHT Mushroom",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "REMOVE",
+         "label": "NO BLACK OLIVES",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Combination"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 3739,
+      "toppingCount": 1,
+      "unitCents": 3739,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 3739,
+    "suggestions": [],
+    "taxCents": 365,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 365,
+      "taxableCents": 3739
+     }
+    ],
+    "totalCents": 4104,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-16T02:03:44.248Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  }
+ ],
+ "scenario": "04_specialty_extra_light_no"
+}

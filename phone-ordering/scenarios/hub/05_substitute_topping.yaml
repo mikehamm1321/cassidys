@@ -1,0 +1,35 @@
+name: "Substitute: bacon instead of ham on a Hawaiian; the hub asks which topping to replace"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [toppings, substitute]
+caller_number: "8315550105"
+steps:
+  - caller: "Large Hawaiian but swap in bacon."
+    tool: add_item
+    args: {item_id: pizza_hawaiian, size_id: large, options: [{option_id: bacon, action: SUBSTITUTE}]}
+    expect: {ok: false, error: invalid_item, problem_asks_include: "replace", problems_choices_include: [Ham, Pineapple]}
+  - caller: "Instead of the ham."
+    tool: add_item
+    args: {item_id: pizza_hawaiian, size_id: large, options: [{option_id: bacon, action: SUBSTITUTE, replaces_option_id: ham}]}
+    expect: {ok: true, items_count: 1, items_include: ["Large Hawaiian", "NO HAM", "SUB Bacon"]}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Ana."
+    tool: set_customer
+    args: {first_name: Ana}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550105"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}, replay_text_contains: ["Hawaiian", "Bacon"]}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+# A simulated call with hub_test_orders off goes through the whole flow but stops before the create.
+expect_final: {order_status: pending_review, orders: 1, hub_status: NOT_SENT_TEST_CALL}
+expect_hub: {creates: 0}

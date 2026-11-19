@@ -1,0 +1,566 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-16T02:04:24.121Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a1e215-2fd4-7391-a897-5d3bbc6d7a90-8be9ebf3a0062f4cef96edf9b60ecaea074f482a6fdd0d7306bacd37ef6d1c7b\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_1a0c4845003b.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $21.89",
+     "  Regular crust (default) no charge",
+     "Subtotal $21.89",
+     "Tax (Prepared food 9.75%) $2.13",
+     "Total $24.02",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2189,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2189,
+      "toppingCount": 0,
+      "unitCents": 2189,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 2189,
+    "suggestions": [],
+    "taxCents": 213,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 213,
+      "taxableCents": 2189
+     }
+    ],
+    "totalCents": 2402,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "variantId": "large"
+      },
+      {
+       "itemId": "breadsticks",
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $21.89",
+     "  Regular crust (default) no charge",
+     "Regular Bread Sticks $8.49",
+     "Subtotal $30.38",
+     "Tax (Prepared food 9.75%) $2.96",
+     "Total $33.34",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2189,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2189,
+      "toppingCount": 0,
+      "unitCents": 2189,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 849,
+        "kind": "BASE",
+        "label": "Bread Sticks (Regular)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 849,
+      "itemId": "breadsticks",
+      "itemName": "Bread Sticks",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Bread Sticks"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 849,
+      "toppingCount": 0,
+      "unitCents": 849,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 3038,
+    "suggestions": [],
+    "taxCents": 296,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 296,
+      "taxableCents": 3038
+     }
+    ],
+    "totalCents": 3334,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $21.89",
+     "  Regular crust (default) no charge",
+     "Subtotal $21.89",
+     "Tax (Prepared food 9.75%) $2.13",
+     "Total $24.02",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2189,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2189,
+      "toppingCount": 0,
+      "unitCents": 2189,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 2189,
+    "suggestions": [],
+    "taxCents": 213,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 213,
+      "taxableCents": 2189
+     }
+    ],
+    "totalCents": 2402,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $21.89",
+     "  Regular crust (default) no charge",
+     "Subtotal $21.89",
+     "Tax (Prepared food 9.75%) $2.13",
+     "Total $24.02",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2189,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2189,
+      "toppingCount": 0,
+      "unitCents": 2189,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 2189,
+    "suggestions": [],
+    "taxCents": 213,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 213,
+      "taxableCents": 2189
+     }
+    ],
+    "totalCents": 2402,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $21.89",
+     "  Regular crust (default) no charge",
+     "Subtotal $21.89",
+     "Tax (Prepared food 9.75%) $2.13",
+     "Total $24.02",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2189,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2189,
+      "toppingCount": 0,
+      "unitCents": 2189,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 2189,
+    "suggestions": [],
+    "taxCents": 213,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 213,
+      "taxableCents": 2189
+     }
+    ],
+    "totalCents": 2402,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-16T02:04:26.622Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  }
+ ],
+ "scenario": "21_remove_line"
+}

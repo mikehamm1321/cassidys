@@ -1,0 +1,479 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-16T02:03:54.270Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a1e215-2fd4-7391-a897-5d3bbc6d7a90-8be9ebf3a0062f4cef96edf9b60ecaea074f482a6fdd0d7306bacd37ef6d1c7b\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_1a0c4845003b.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "sections": {
+        "parts": [
+         {
+          "itemId": "pizza_combination",
+          "modifiers": [],
+          "portion": "Q1"
+         },
+         {
+          "itemId": "pizza_hawaiian",
+          "modifiers": [],
+          "portion": "Q2"
+         },
+         {
+          "itemId": "pizza_bbq",
+          "modifiers": [],
+          "portion": "Q3"
+         },
+         {
+          "itemId": "pizza_cheese",
+          "modifiers": [
+           {
+            "modifierId": "jalapeno"
+           }
+          ],
+          "portion": "Q4"
+         }
+        ],
+        "style": "QUARTERS"
+       },
+       "variantId": "xlarge"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Extra Large \u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza $41.49",
+     "  priced as the most expensive section (\u00bc Combination)",
+     "  Regular crust (default) no charge",
+     "  Jalape\u00f1o (quarter 4) (covered by the split price) no charge",
+     "Subtotal $41.49",
+     "Tax (Prepared food 9.75%) $4.05",
+     "Total $45.54",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "baseNote": "priced as the most expensive section (\u00bc Combination)",
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "\u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza (Extra Large, priced as the \u00bc Combination)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "countedTwelfths": 3,
+        "kind": "MODIFIER",
+        "label": "Jalape\u00f1o (quarter 4) (covered by the split price)",
+        "modifierId": "jalapeno",
+        "portion": "Q4"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_cheese",
+      "itemName": "\u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Jalape\u00f1o",
+         "portion": "Q4"
+        }
+       ],
+       "name": "Extra Large \u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0.25,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 4149,
+    "suggestions": [],
+    "taxCents": 405,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 405,
+      "taxableCents": 4149
+     }
+    ],
+    "totalCents": 4554,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "sections": {
+        "parts": [
+         {
+          "itemId": "pizza_combination",
+          "modifiers": [],
+          "portion": "Q1"
+         },
+         {
+          "itemId": "pizza_hawaiian",
+          "modifiers": [],
+          "portion": "Q2"
+         },
+         {
+          "itemId": "pizza_bbq",
+          "modifiers": [],
+          "portion": "Q3"
+         },
+         {
+          "itemId": "pizza_cheese",
+          "modifiers": [
+           {
+            "modifierId": "jalapeno"
+           }
+          ],
+          "portion": "Q4"
+         }
+        ],
+        "style": "QUARTERS"
+       },
+       "variantId": "xlarge"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Extra Large \u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza $41.49",
+     "  priced as the most expensive section (\u00bc Combination)",
+     "  Regular crust (default) no charge",
+     "  Jalape\u00f1o (quarter 4) (covered by the split price) no charge",
+     "Subtotal $41.49",
+     "Tax (Prepared food 9.75%) $4.05",
+     "Total $45.54",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "baseNote": "priced as the most expensive section (\u00bc Combination)",
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "\u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza (Extra Large, priced as the \u00bc Combination)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "countedTwelfths": 3,
+        "kind": "MODIFIER",
+        "label": "Jalape\u00f1o (quarter 4) (covered by the split price)",
+        "modifierId": "jalapeno",
+        "portion": "Q4"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_cheese",
+      "itemName": "\u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Jalape\u00f1o",
+         "portion": "Q4"
+        }
+       ],
+       "name": "Extra Large \u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0.25,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 4149,
+    "suggestions": [],
+    "taxCents": 405,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 405,
+      "taxableCents": 4149
+     }
+    ],
+    "totalCents": 4554,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "sections": {
+        "parts": [
+         {
+          "itemId": "pizza_combination",
+          "modifiers": [],
+          "portion": "Q1"
+         },
+         {
+          "itemId": "pizza_hawaiian",
+          "modifiers": [],
+          "portion": "Q2"
+         },
+         {
+          "itemId": "pizza_bbq",
+          "modifiers": [],
+          "portion": "Q3"
+         },
+         {
+          "itemId": "pizza_cheese",
+          "modifiers": [
+           {
+            "modifierId": "jalapeno"
+           }
+          ],
+          "portion": "Q4"
+         }
+        ],
+        "style": "QUARTERS"
+       },
+       "variantId": "xlarge"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Extra Large \u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza $41.49",
+     "  priced as the most expensive section (\u00bc Combination)",
+     "  Regular crust (default) no charge",
+     "  Jalape\u00f1o (quarter 4) (covered by the split price) no charge",
+     "Subtotal $41.49",
+     "Tax (Prepared food 9.75%) $4.05",
+     "Total $45.54",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "baseNote": "priced as the most expensive section (\u00bc Combination)",
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "\u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza (Extra Large, priced as the \u00bc Combination)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "countedTwelfths": 3,
+        "kind": "MODIFIER",
+        "label": "Jalape\u00f1o (quarter 4) (covered by the split price)",
+        "modifierId": "jalapeno",
+        "portion": "Q4"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_cheese",
+      "itemName": "\u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Jalape\u00f1o",
+         "portion": "Q4"
+        }
+       ],
+       "name": "Extra Large \u00bc Combination / \u00bc Hawaiian / \u00bc BBQ / \u00bc Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0.25,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 4149,
+    "suggestions": [],
+    "taxCents": 405,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 405,
+      "taxableCents": 4149
+     }
+    ],
+    "totalCents": 4554,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-16T02:03:55.805Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  }
+ ],
+ "scenario": "10_quarters"
+}

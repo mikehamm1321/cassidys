@@ -1,0 +1,16 @@
+{
+ "body": {
+  "error": {
+   "code": "INTEGRATION_KEY_REQUIRED",
+   "message": "Send the integration key as X-Api-Key",
+   "requestId": "01a1e31c-b868-7138-8dd4-1a7711a4aa08",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "method": "GET",
+  "path": "/integrations/whoami"
+ },
+ "status": 401
+}

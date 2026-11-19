@@ -1,0 +1,29 @@
+name: "The hub does not answer during add_item: store offline, transfer, the line is not kept"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [hub-failure, transfer]
+caller_number: "8315550140"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "Large pepperoni."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+    expect: {ok: true}
+  - caller: "And breadsticks."
+    hub_fault: timeout      # both tries of this quote get no answer
+    tool: add_item
+    args: {item_id: breadsticks, size_id: regular}
+    # Nothing was sent to the hub yet, so "can't place the order" is true here.
+    expect: {ok: false, error: store_offline, action: transfer, say_contains: "can't place the order", say_absent: "sent to the team", absent: [line_id]}
+  - caller: "And garlic bread."
+    hub_fault: http_500
+    tool: add_item
+    args: {item_id: garlic_bread, size_id: regular}
+    expect: {ok: false, error: store_offline, action: transfer}
+  - tool: request_human
+    args: {reason: "the shop's system can't be reached"}
+    expect: {action: transfer, handoff_summary: {items_count: 1}}
+  - end_call: true
+expect_final: {order_status: transferred, orders: 1}
+expect_hub: {creates: 0, quotes: 5}

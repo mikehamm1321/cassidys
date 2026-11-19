@@ -1,0 +1,40 @@
+name: "After a create that got no answer, the status wording must not say the order was sent"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [hub-failure, status-wording]
+caller_number: "8315550148"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "Large pepperoni for pickup."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+    expect: {ok: true}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Dana."
+    tool: set_customer
+    args: {first_name: Dana}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550148"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    hub_fault: {kind: timeout, at: create}
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {ok: false, error: order_needs_staff, action: transfer, say_absent: ["sent to the team", "nothing was placed"]}
+  - caller: "So did my order go through?"
+    tool: get_order_status
+    expect: {status: pos_uncertain, say_absent: ["sent to the team", "nothing was placed"]}
+  - caller: "Add breadsticks."
+    tool: add_item
+    args: {item_id: breadsticks, size_id: regular}
+    expect: {ok: false, error: order_locked, say_absent: ["sent to the team", "nothing was placed"]}
+  - end_call: true
+expect_final: {order_status: pos_uncertain, orders: 1, hub_status: UNKNOWN}
+expect_hub: {creates: 2, created: 0}

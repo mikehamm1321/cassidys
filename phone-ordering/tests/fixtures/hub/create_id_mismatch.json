@@ -1,0 +1,40 @@
+{
+ "body": {
+  "error": {
+   "code": "AI_ORDER_ID_MISMATCH",
+   "message": "Send the externalOrderId as the Idempotency-Key header",
+   "requestId": "01a1e31c-b9c2-73cb-b2f7-401a1a17694a",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "caller": {
+    "name": "Dana",
+    "phone": "+1 831 555 0100"
+   },
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "modifiers": [
+       {
+        "modifierId": "pepperoni"
+       }
+      ],
+      "variantId": "large"
+     }
+    ]
+   },
+   "externalOrderId": "fixture-247d1655-x",
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "idempotency_key": "fixture-247d1655-other",
+  "method": "POST",
+  "path": "/integrations/ai-orders"
+ },
+ "status": 400
+}

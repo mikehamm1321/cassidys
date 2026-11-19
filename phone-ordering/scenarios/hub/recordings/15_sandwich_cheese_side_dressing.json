@@ -1,0 +1,801 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-16T02:04:04.691Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a1e215-2fd4-7391-a897-5d3bbc6d7a90-8be9ebf3a0062f4cef96edf9b60ecaea074f482a6fdd0d7306bacd37ef6d1c7b\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_1a0c4845003b.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "sandwich_turkey",
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "clarifications": [
+     {
+      "ask": "Turkey Sandwich needs a cheese: American cheese, Swiss cheese or No cheese?",
+      "code": "REQUIRED_GROUP_MISSING",
+      "fix": "add",
+      "lineId": "line-1",
+      "message": "Turkey Sandwich needs a cheese choice",
+      "options": [
+       {
+        "id": "sw_american",
+        "name": "American cheese"
+       },
+       {
+        "id": "sw_swiss",
+        "name": "Swiss cheese"
+       },
+       {
+        "id": "sw_no_cheese",
+        "name": "No cheese"
+       }
+      ],
+      "path": "lines.0"
+     },
+     {
+      "ask": "Turkey Sandwich needs a side: Chips or Side green salad?",
+      "code": "REQUIRED_GROUP_MISSING",
+      "fix": "add",
+      "lineId": "line-1",
+      "message": "Turkey Sandwich needs a side choice",
+      "options": [
+       {
+        "id": "side_chips",
+        "name": "Chips"
+       },
+       {
+        "id": "side_salad",
+        "name": "Side green salad"
+       }
+      ],
+      "path": "lines.0"
+     }
+    ],
+    "errors": [
+     {
+      "code": "REQUIRED_GROUP_MISSING",
+      "groupId": "sandwich_cheese",
+      "lineId": "line-1",
+      "message": "Turkey Sandwich needs a cheese choice",
+      "path": "lines.0",
+      "suggestions": [
+       "sw_american",
+       "sw_swiss",
+       "sw_no_cheese"
+      ]
+     },
+     {
+      "code": "REQUIRED_GROUP_MISSING",
+      "groupId": "sandwich_side",
+      "lineId": "line-1",
+      "message": "Turkey Sandwich needs a side choice",
+      "path": "lines.0",
+      "suggestions": [
+       "side_chips",
+       "side_salad"
+      ]
+     }
+    ],
+    "ok": false
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "sandwich_turkey",
+       "modifiers": [
+        {
+         "modifierId": "sw_swiss"
+        },
+        {
+         "modifierId": "side_chips"
+        },
+        {
+         "modifierId": "italian_dressing"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "clarifications": [
+     {
+      "ask": "Italian comes only with Side green salad. Would you like Side green salad, or no dressing?",
+      "code": "GROUP_NOT_APPLICABLE",
+      "fix": "none",
+      "lineId": "line-1",
+      "message": "Italian goes with Side green salad only; choose that first or take Italian off",
+      "options": [],
+      "path": "lines.0.modifiers.2.modifierId"
+     }
+    ],
+    "errors": [
+     {
+      "code": "GROUP_NOT_APPLICABLE",
+      "groupId": "sandwich_salad_dressing",
+      "lineId": "line-1",
+      "message": "Italian goes with Side green salad only; choose that first or take Italian off",
+      "path": "lines.0.modifiers.2.modifierId",
+      "suggestions": [
+       "side_salad"
+      ]
+     }
+    ],
+    "ok": false
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "sandwich_turkey",
+       "modifiers": [
+        {
+         "modifierId": "sw_swiss"
+        },
+        {
+         "modifierId": "side_salad"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "clarifications": [
+     {
+      "ask": "Turkey Sandwich needs a dressing: Ranch, Thousand Island, Italian, Blue Cheese or No dressing?",
+      "code": "REQUIRED_GROUP_MISSING",
+      "fix": "add",
+      "lineId": "line-1",
+      "message": "Turkey Sandwich needs a dressing choice",
+      "options": [
+       {
+        "id": "ranch_dressing",
+        "name": "Ranch"
+       },
+       {
+        "id": "thousand_island",
+        "name": "Thousand Island"
+       },
+       {
+        "id": "italian_dressing",
+        "name": "Italian"
+       },
+       {
+        "id": "blue_cheese",
+        "name": "Blue Cheese"
+       },
+       {
+        "id": "no_dressing",
+        "name": "No dressing"
+       }
+      ],
+      "path": "lines.0"
+     }
+    ],
+    "errors": [
+     {
+      "code": "REQUIRED_GROUP_MISSING",
+      "groupId": "sandwich_salad_dressing",
+      "lineId": "line-1",
+      "message": "Turkey Sandwich needs a dressing choice",
+      "path": "lines.0",
+      "suggestions": [
+       "ranch_dressing",
+       "thousand_island",
+       "italian_dressing",
+       "blue_cheese",
+       "no_dressing"
+      ]
+     }
+    ],
+    "ok": false
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "sandwich_turkey",
+       "modifiers": [
+        {
+         "modifierId": "sw_swiss"
+        },
+        {
+         "modifierId": "side_salad"
+        },
+        {
+         "modifierId": "italian_dressing"
+        },
+        {
+         "action": "REMOVE",
+         "modifierId": "sw_mayo"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [],
+    "discountCents": 0,
+    "explanation": [
+     "Regular Turkey Sandwich $9.89",
+     "  Swiss cheese no charge",
+     "  Side green salad no charge",
+     "  Italian no charge",
+     "  Lettuce (default) no charge",
+     "  Tomato (default) no charge",
+     "  Mustard (default) no charge",
+     "  No Mayo no charge",
+     "Subtotal $9.89",
+     "Tax (Prepared food 9.75%) $0.96",
+     "Total $10.85"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 989,
+        "kind": "BASE",
+        "label": "Turkey Sandwich (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Swiss cheese",
+        "modifierId": "sw_swiss",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Side green salad",
+        "modifierId": "side_salad",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Italian",
+        "modifierId": "italian_dressing",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Lettuce (default)",
+        "modifierId": "sw_lettuce",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Tomato (default)",
+        "modifierId": "sw_tomato",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Mustard (default)",
+        "modifierId": "sw_mustard",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "REMOVE",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "No Mayo",
+        "modifierId": "sw_mayo",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 989,
+      "itemId": "sandwich_turkey",
+      "itemName": "Turkey Sandwich",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Swiss cheese",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "label": "Side green salad",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "label": "Italian",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "REMOVE",
+         "label": "NO MAYO",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Turkey Sandwich"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 989,
+      "toppingCount": 0,
+      "unitCents": 989,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 989,
+    "suggestions": [],
+    "taxCents": 96,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 96,
+      "taxableCents": 989
+     }
+    ],
+    "totalCents": 1085,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "sandwich_turkey",
+       "modifiers": [
+        {
+         "modifierId": "sw_swiss"
+        },
+        {
+         "modifierId": "side_salad"
+        },
+        {
+         "modifierId": "italian_dressing"
+        },
+        {
+         "action": "REMOVE",
+         "modifierId": "sw_mayo"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [],
+    "discountCents": 0,
+    "explanation": [
+     "Regular Turkey Sandwich $9.89",
+     "  Swiss cheese no charge",
+     "  Side green salad no charge",
+     "  Italian no charge",
+     "  Lettuce (default) no charge",
+     "  Tomato (default) no charge",
+     "  Mustard (default) no charge",
+     "  No Mayo no charge",
+     "Subtotal $9.89",
+     "Tax (Prepared food 9.75%) $0.96",
+     "Total $10.85"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 989,
+        "kind": "BASE",
+        "label": "Turkey Sandwich (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Swiss cheese",
+        "modifierId": "sw_swiss",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Side green salad",
+        "modifierId": "side_salad",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Italian",
+        "modifierId": "italian_dressing",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Lettuce (default)",
+        "modifierId": "sw_lettuce",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Tomato (default)",
+        "modifierId": "sw_tomato",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Mustard (default)",
+        "modifierId": "sw_mustard",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "REMOVE",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "No Mayo",
+        "modifierId": "sw_mayo",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 989,
+      "itemId": "sandwich_turkey",
+      "itemName": "Turkey Sandwich",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Swiss cheese",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "label": "Side green salad",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "label": "Italian",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "REMOVE",
+         "label": "NO MAYO",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Turkey Sandwich"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 989,
+      "toppingCount": 0,
+      "unitCents": 989,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 989,
+    "suggestions": [],
+    "taxCents": 96,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 96,
+      "taxableCents": 989
+     }
+    ],
+    "totalCents": 1085,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "sandwich_turkey",
+       "modifiers": [
+        {
+         "modifierId": "sw_swiss"
+        },
+        {
+         "modifierId": "side_salad"
+        },
+        {
+         "modifierId": "italian_dressing"
+        },
+        {
+         "action": "REMOVE",
+         "modifierId": "sw_mayo"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [],
+    "discountCents": 0,
+    "explanation": [
+     "Regular Turkey Sandwich $9.89",
+     "  Swiss cheese no charge",
+     "  Side green salad no charge",
+     "  Italian no charge",
+     "  Lettuce (default) no charge",
+     "  Tomato (default) no charge",
+     "  Mustard (default) no charge",
+     "  No Mayo no charge",
+     "Subtotal $9.89",
+     "Tax (Prepared food 9.75%) $0.96",
+     "Total $10.85"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 989,
+        "kind": "BASE",
+        "label": "Turkey Sandwich (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Swiss cheese",
+        "modifierId": "sw_swiss",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Side green salad",
+        "modifierId": "side_salad",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Italian",
+        "modifierId": "italian_dressing",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Lettuce (default)",
+        "modifierId": "sw_lettuce",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Tomato (default)",
+        "modifierId": "sw_tomato",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Mustard (default)",
+        "modifierId": "sw_mustard",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "REMOVE",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "No Mayo",
+        "modifierId": "sw_mayo",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 989,
+      "itemId": "sandwich_turkey",
+      "itemName": "Turkey Sandwich",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Swiss cheese",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "label": "Side green salad",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "label": "Italian",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "REMOVE",
+         "label": "NO MAYO",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Turkey Sandwich"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 989,
+      "toppingCount": 0,
+      "unitCents": 989,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "ok": true,
+    "subtotalCents": 989,
+    "suggestions": [],
+    "taxCents": 96,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 96,
+      "taxableCents": 989
+     }
+    ],
+    "totalCents": 1085,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-16T02:04:07.919Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  }
+ ],
+ "scenario": "15_sandwich_cheese_side_dressing"
+}

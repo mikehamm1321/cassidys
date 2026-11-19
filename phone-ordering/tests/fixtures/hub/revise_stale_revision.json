@@ -1,0 +1,40 @@
+{
+ "body": {
+  "error": {
+   "code": "ORDER_REVISION_CONFLICT",
+   "details": {
+    "actualRevision": 2,
+    "expectedRevision": 1
+   },
+   "message": "Order a6253882-a0bf-83a6-adee-17e34e002251 changed on another terminal (you have revision 1, current is 2); reload and reapply",
+   "requestId": "01a1e31c-ba6a-73e0-ae4a-6ea473c4d460",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "modifiers": [
+       {
+        "modifierId": "pepperoni"
+       }
+      ],
+      "variantId": "large"
+     }
+    ]
+   },
+   "expectedRevision": 1,
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "idempotency_key": "fixture-247d1655-rev2",
+  "method": "POST",
+  "path": "/integrations/ai-orders/a6253882-a0bf-83a6-adee-17e34e002251/revise"
+ },
+ "status": 409
+}

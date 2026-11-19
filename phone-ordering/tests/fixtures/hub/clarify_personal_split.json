@@ -1,0 +1,59 @@
+{
+ "body": {
+  "clarifications": [
+   {
+    "ask": "A Personal pizza can't be split. Would you like it whole, or a larger size (Small, Medium, Large or Extra Large)?",
+    "code": "SECTIONS_INVALID",
+    "fix": "none",
+    "lineId": "line-1",
+    "message": "Personal Cheese Pizza is sold whole only; it cannot be split",
+    "options": [],
+    "path": "lines.0.sections"
+   }
+  ],
+  "errors": [
+   {
+    "code": "SECTIONS_INVALID",
+    "lineId": "line-1",
+    "message": "Personal Cheese Pizza is sold whole only; it cannot be split",
+    "path": "lines.0.sections",
+    "suggestions": []
+   }
+  ],
+  "ok": false
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "sections": {
+       "parts": [
+        {
+         "itemId": "pizza_hawaiian",
+         "modifiers": [],
+         "portion": "LEFT"
+        },
+        {
+         "itemId": "pizza_bbq",
+         "modifiers": [],
+         "portion": "RIGHT"
+        }
+       ],
+       "style": "HALVES"
+      },
+      "variantId": "personal"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

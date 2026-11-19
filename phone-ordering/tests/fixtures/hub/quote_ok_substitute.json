@@ -1,0 +1,126 @@
+{
+ "body": {
+  "adjustments": [],
+  "complimentary": [
+   {
+    "declined": false,
+    "label": "Ranch",
+    "quantity": 1,
+    "reasons": [
+     "1 with the pizza"
+    ],
+    "ruleId": "ranch"
+   }
+  ],
+  "discountCents": 0,
+  "explanation": [
+   "Large Hawaiian $28.09",
+   "  Regular crust (default) no charge",
+   "  Substitute Bacon for Ham no charge",
+   "Subtotal $28.09",
+   "Tax (Prepared food 9.75%) $2.74",
+   "Total $30.83",
+   "Free: 1 × Ranch (1 with the pizza)"
+  ],
+  "feeCents": 0,
+  "fees": [],
+  "lines": [
+   {
+    "components": [
+     {
+      "cents": 2809,
+      "kind": "BASE",
+      "label": "Hawaiian (Large)"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "kind": "INCLUDED",
+      "label": "Regular crust (default)",
+      "modifierId": "crust_regular",
+      "portion": "WHOLE"
+     },
+     {
+      "action": "SUBSTITUTE",
+      "cents": 0,
+      "kind": "SUBSTITUTION",
+      "label": "Substitute Bacon for Ham",
+      "modifierId": "bacon",
+      "portion": "WHOLE"
+     }
+    ],
+    "discountCents": 0,
+    "extendedCents": 2809,
+    "itemId": "pizza_hawaiian",
+    "itemName": "Hawaiian",
+    "kitchen": {
+     "modifiers": [
+      {
+       "action": "REMOVE",
+       "label": "NO HAM",
+       "portion": "WHOLE"
+      },
+      {
+       "action": "SUBSTITUTE",
+       "label": "SUB Bacon",
+       "portion": "WHOLE"
+      }
+     ],
+     "name": "Large Hawaiian"
+    },
+    "lineId": "line-1",
+    "quantity": 1,
+    "sizeKey": "large",
+    "taxCategoryId": "prepared_food",
+    "taxableCents": 2809,
+    "toppingCount": 0,
+    "unitCents": 2809,
+    "variantId": "large",
+    "variantName": "Large"
+   }
+  ],
+  "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+  "ok": true,
+  "subtotalCents": 2809,
+  "suggestions": [],
+  "taxCents": 274,
+  "taxes": [
+   {
+    "rateBps": 975,
+    "taxCategoryId": "prepared_food",
+    "taxCents": 274,
+    "taxableCents": 2809
+   }
+  ],
+  "totalCents": 3083,
+  "warnings": [
+   "Menu prices are placeholders (not yet verified by the owner)"
+  ]
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_hawaiian",
+      "modifiers": [
+       {
+        "action": "SUBSTITUTE",
+        "modifierId": "bacon",
+        "replacesModifierId": "ham"
+       }
+      ],
+      "variantId": "large"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

@@ -1,0 +1,178 @@
+{
+ "body": {
+  "adjustments": [],
+  "complimentary": [],
+  "discountCents": 0,
+  "explanation": [
+   "Regular Turkey Sandwich $9.89",
+   "  Swiss cheese no charge",
+   "  Side green salad no charge",
+   "  Ranch no charge",
+   "  Lettuce (default) no charge",
+   "  Tomato (default) no charge",
+   "  Mustard (default) no charge",
+   "  No Mayo no charge",
+   "Subtotal $9.89",
+   "Tax (Prepared food 9.75%) $0.96",
+   "Total $10.85"
+  ],
+  "feeCents": 0,
+  "fees": [],
+  "lines": [
+   {
+    "components": [
+     {
+      "cents": 989,
+      "kind": "BASE",
+      "label": "Turkey Sandwich (Regular)"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "kind": "MODIFIER",
+      "label": "Swiss cheese",
+      "modifierId": "sw_swiss",
+      "portion": "WHOLE"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "kind": "MODIFIER",
+      "label": "Side green salad",
+      "modifierId": "side_salad",
+      "portion": "WHOLE"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "kind": "MODIFIER",
+      "label": "Ranch",
+      "modifierId": "ranch_dressing",
+      "portion": "WHOLE"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "kind": "INCLUDED",
+      "label": "Lettuce (default)",
+      "modifierId": "sw_lettuce",
+      "portion": "WHOLE"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "kind": "INCLUDED",
+      "label": "Tomato (default)",
+      "modifierId": "sw_tomato",
+      "portion": "WHOLE"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "kind": "INCLUDED",
+      "label": "Mustard (default)",
+      "modifierId": "sw_mustard",
+      "portion": "WHOLE"
+     },
+     {
+      "action": "REMOVE",
+      "cents": 0,
+      "kind": "MODIFIER",
+      "label": "No Mayo",
+      "modifierId": "sw_mayo",
+      "portion": "WHOLE"
+     }
+    ],
+    "discountCents": 0,
+    "extendedCents": 989,
+    "itemId": "sandwich_turkey",
+    "itemName": "Turkey Sandwich",
+    "kitchen": {
+     "modifiers": [
+      {
+       "action": "ADD",
+       "label": "Swiss cheese",
+       "portion": "WHOLE"
+      },
+      {
+       "action": "ADD",
+       "label": "Side green salad",
+       "portion": "WHOLE"
+      },
+      {
+       "action": "ADD",
+       "label": "Ranch",
+       "portion": "WHOLE"
+      },
+      {
+       "action": "REMOVE",
+       "label": "NO MAYO",
+       "portion": "WHOLE"
+      }
+     ],
+     "name": "Turkey Sandwich"
+    },
+    "lineId": "line-1",
+    "quantity": 1,
+    "sizeKey": "regular",
+    "taxCategoryId": "prepared_food",
+    "taxableCents": 989,
+    "toppingCount": 0,
+    "unitCents": 989,
+    "variantId": "regular",
+    "variantName": "Regular"
+   }
+  ],
+  "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+  "ok": true,
+  "subtotalCents": 989,
+  "suggestions": [],
+  "taxCents": 96,
+  "taxes": [
+   {
+    "rateBps": 975,
+    "taxCategoryId": "prepared_food",
+    "taxCents": 96,
+    "taxableCents": 989
+   }
+  ],
+  "totalCents": 1085,
+  "warnings": [
+   "Menu prices are placeholders (not yet verified by the owner)"
+  ]
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "sandwich_turkey",
+      "modifiers": [
+       {
+        "modifierId": "sw_swiss"
+       },
+       {
+        "modifierId": "side_salad"
+       },
+       {
+        "modifierId": "ranch_dressing"
+       },
+       {
+        "action": "REMOVE",
+        "modifierId": "sw_mayo"
+       }
+      ],
+      "variantId": "regular"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

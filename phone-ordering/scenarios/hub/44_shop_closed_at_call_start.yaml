@@ -1,0 +1,15 @@
+name: "The shop is closed when the call starts: the caller hears the hub's message and no order is taken"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [store-closed]
+caller_number: "8315550144"
+setup:
+  hub_fault: closed     # the status answer at call start says: not taking orders
+expect_session: {store_closed: true, store_message_contains: "closed", system_prompt_contains: ["The shop is not taking phone orders", "do not take an order"]}
+steps:
+  - caller: "Are you open? I wanted a pizza."
+    tool: get_order_status
+    expect: {status: draft, say_contains: "isn't placed yet"}
+  - end_call: true
+expect_final: {orders: 0}
+expect_hub: {creates: 0, quotes: 0}

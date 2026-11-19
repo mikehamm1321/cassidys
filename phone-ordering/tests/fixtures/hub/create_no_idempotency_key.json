@@ -1,0 +1,37 @@
+{
+ "body": {
+  "error": {
+   "code": "IDEMPOTENCY_KEY_REQUIRED",
+   "message": "This request needs an idempotency-key header so a retry can never run it twice",
+   "path": "idempotency-key",
+   "requestId": "01a1e31c-b9c9-71f1-b447-2e38ef5f3662",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "caller": {},
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "modifiers": [
+       {
+        "modifierId": "pepperoni"
+       }
+      ],
+      "variantId": "large"
+     }
+    ]
+   },
+   "externalOrderId": "fixture-247d1655-n",
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders"
+ },
+ "status": 400
+}

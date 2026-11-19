@@ -1,0 +1,91 @@
+{
+ "body": {
+  "clarifications": [
+   {
+    "ask": "Ham Sandwich needs a cheese: American cheese, Swiss cheese or No cheese?",
+    "code": "REQUIRED_GROUP_MISSING",
+    "fix": "add",
+    "lineId": "line-1",
+    "message": "Ham Sandwich needs a cheese choice",
+    "options": [
+     {
+      "id": "sw_american",
+      "name": "American cheese"
+     },
+     {
+      "id": "sw_swiss",
+      "name": "Swiss cheese"
+     },
+     {
+      "id": "sw_no_cheese",
+      "name": "No cheese"
+     }
+    ],
+    "path": "lines.0"
+   },
+   {
+    "ask": "Ham Sandwich needs a side: Chips or Side green salad?",
+    "code": "REQUIRED_GROUP_MISSING",
+    "fix": "add",
+    "lineId": "line-1",
+    "message": "Ham Sandwich needs a side choice",
+    "options": [
+     {
+      "id": "side_chips",
+      "name": "Chips"
+     },
+     {
+      "id": "side_salad",
+      "name": "Side green salad"
+     }
+    ],
+    "path": "lines.0"
+   }
+  ],
+  "errors": [
+   {
+    "code": "REQUIRED_GROUP_MISSING",
+    "groupId": "sandwich_cheese",
+    "lineId": "line-1",
+    "message": "Ham Sandwich needs a cheese choice",
+    "path": "lines.0",
+    "suggestions": [
+     "sw_american",
+     "sw_swiss",
+     "sw_no_cheese"
+    ]
+   },
+   {
+    "code": "REQUIRED_GROUP_MISSING",
+    "groupId": "sandwich_side",
+    "lineId": "line-1",
+    "message": "Ham Sandwich needs a side choice",
+    "path": "lines.0",
+    "suggestions": [
+     "side_chips",
+     "side_salad"
+    ]
+   }
+  ],
+  "ok": false
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "sandwich_ham",
+      "variantId": "regular"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

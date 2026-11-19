@@ -1,0 +1,35 @@
+.venv/
+.venv-voice/
+__pycache__/
+*.pyc
+.env
+data/private/
+data/*.db
+data/*.db-*
+logs/
+dashboard/node_modules/
+dashboard/dist/
+.pytest_cache/
+*.egg-info/
+.venv.nosync/
+.venv
+.DS_Store
+.venv-voice
+public/
+deploy/voice/app/
+deploy/voice/requirements.txt
+.env.*
+!.env.example
+.vercel
+.env*
+# Local files of the retired store bridge (its env file holds a token) and copies of the shop's
+# old point-of-sale data must never be committed
+bridge/
+Cassidys_Backup/
+*_forensics/
+*.mdb
+*.accdb
+*.dbf
+*.cdx
+*.fpt
+*.ldb
