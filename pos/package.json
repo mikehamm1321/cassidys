@@ -14,7 +14,7 @@
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "test": "node --test scripts/dev/check-pkg.test.mjs scripts/dev/hub-processes.test.mjs scripts/dev/ollama-draft.test.mjs scripts/backup/policy.test.mjs scripts/dev/text-guard.test.mjs scripts/dev/wave.test.mjs scripts/dev/test-database-guard.test.mjs scripts/hub/install.test.mjs scripts/home/start.test.mjs scripts/backup/pg-tools.test.mjs scripts/backup/retention.test.mjs scripts/backup/restore-plan.test.mjs scripts/backup/restore.e2e.test.mjs scripts/hub/logs.test.mjs scripts/hub/prereqs.test.mjs scripts/hub/env-example.test.mjs && turbo run test -- --testTimeout=20000",
+    "test": "node --test scripts/dev/check-pkg.test.mjs scripts/dev/hub-processes.test.mjs scripts/dev/ollama-draft.test.mjs scripts/backup/policy.test.mjs scripts/backup/lib.test.mjs scripts/dev/text-guard.test.mjs scripts/dev/wave.test.mjs scripts/dev/test-database-guard.test.mjs scripts/hub/install.test.mjs scripts/home/start.test.mjs scripts/backup/pg-tools.test.mjs scripts/backup/retention.test.mjs scripts/backup/restore-plan.test.mjs scripts/backup/restore.e2e.test.mjs scripts/hub/logs.test.mjs scripts/hub/prereqs.test.mjs scripts/hub/env-example.test.mjs && turbo run test -- --testTimeout=20000",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm check:boundaries && pnpm build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

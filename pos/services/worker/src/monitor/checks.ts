@@ -77,6 +77,8 @@ export function diskCheck(paths: readonly string[], statfs: StatFs = statfsSync)
 
 /** The newest finished backup (one with its checksum file) is at most this old. */
 export const BACKUP_MAX_AGE_MINUTES = 10;
+/** A newest backup dated further in the future than this means the clock moved. */
+export const CLOCK_SLACK_MINUTES = 5;
 
 export function backupCheck(dir: string, database: string, now: Date): CheckResult {
   let names: string[];
@@ -103,6 +105,13 @@ export function backupCheck(dir: string, database: string, now: Date): CheckResu
       summary: 'There is no backup of the hub database',
     };
   const minutes = Math.floor((now.getTime() - newest) / 60_000);
+  // Dated in the future: the clock was set back, so the age proves nothing (A8-10).
+  if (-minutes > CLOCK_SLACK_MINUTES)
+    return {
+      id: 'backups',
+      severity: 'warning',
+      summary: `The newest backup is dated ${String(-minutes)} minutes in the future: the clock moved. Check the hub PC's date and time; backups cannot be judged until it is right.`,
+    };
   if (minutes > BACKUP_MAX_AGE_MINUTES)
     return {
       id: 'backups',

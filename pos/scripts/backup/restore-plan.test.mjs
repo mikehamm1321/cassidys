@@ -5,6 +5,7 @@ import {
   describeDump,
   hubProbeTargets,
   nextSteps,
+  restoreNames,
   safetyDumpName,
 } from './restore-plan.mjs';
 
@@ -161,10 +162,28 @@ test('says what is restored: file, when it was taken, size', () => {
   assert.match(renamed.join('\n'), /2\.0 KB/);
 });
 
-test('the next steps are migrate, start the hub, check health, then the by-hand list', () => {
+test('the next steps: migrations already ran; start the hub, check health, the by-hand list', () => {
+  // A8-01: restore.mjs migrates the restored copy before the after-restore step and the swap.
   const steps = nextSteps({ HUB_URL: 'https://localhost' }).join('\n');
-  assert.match(steps, /1\. .*pnpm db:migrate/);
-  assert.match(steps, /2\. .*scripts\\hub\\service\.ps1 -Start/);
-  assert.match(steps, /3\. .*https:\/\/localhost\/v1\/health/);
-  assert.match(steps, /4\. .*disaster-recovery\.md/);
+  assert.match(steps, /already brought up to this release \(pnpm db:migrate ran\)/);
+  assert.match(steps, /1\. .*scripts\\hub\\service\.ps1 -Start/);
+  assert.match(steps, /2\. .*https:\/\/localhost\/v1\/health/);
+  assert.match(steps, /3\. .*disaster-recovery\.md/);
+  assert.doesNotMatch(steps, /^ {2}4\./m);
+  assert.match(steps, /3\. .*section 4\b/); // the by-hand list is section 4
+  const kept = nextSteps({}, 'cassidys_before_restore_20261119120000').join('\n');
+  assert.match(kept, /4\. The replaced database is kept as cassidys_before_restore_20261119120000/);
+});
+
+test('restores beside the live database: a scratch name and a name to keep the old one under', () => {
+  const at = new Date('2026-11-19T12:34:56.789Z');
+  assert.deepEqual(restoreNames('cassidys', at), {
+    scratch: 'cassidys_restoring',
+    kept: 'cassidys_before_restore_20261119123456',
+  });
+  // PostgreSQL would cut a longer name short; quotes and spaces are refused before anything.
+  assert.throws(() => restoreNames('a'.repeat(40), at), /too long.*nothing was changed/);
+  assert.equal(restoreNames('a'.repeat(25), at).kept.length, 55);
+  for (const bad of ['cas"sidys', "o'neil", 'two words', ''])
+    assert.throws(() => restoreNames(bad, at), /nothing was changed/, bad);
 });

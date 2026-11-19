@@ -22,6 +22,8 @@ const { database } = parseDbUrl(String(url));
 const r = pruneBackups({ fs: folderFs(dir), database, nowMs: Date.now(), dryRun, policy });
 for (const d of r.delete)
   console.log(`${dryRun ? 'would delete' : 'deleted'}  ${d.name}  (${d.reason})`);
+for (const name of r.partials)
+  console.log(`${dryRun ? 'would delete' : 'deleted'}  ${name}  (an unfinished dump)`);
 if (r.held) console.log(`prune: ${r.held}`);
 for (const f of r.failed) console.error(`prune: could not delete ${f}`);
 console.log(

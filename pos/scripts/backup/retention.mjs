@@ -1,8 +1,20 @@
 // Backup retention in tiers, pure and testable. A dump every 5 minutes is kept for 48 hours,
 // then one an hour to 7 days, then one a day to 30 days. Dumps taken before an upgrade or a
 // restore (`pre-upgrade-<db>_...`, `pre-restore-<db>_...`) are kept 30 days whatever the tiers
-// say. Two guards keep evidence when something is wrong: the newest backup is never deleted,
-// and nothing is deleted while the newest regular backup is over 24 hours old.
+// say. Guards keep evidence when something is wrong: the newest backup is never deleted, and
+// nothing is deleted while the newest regular backup is over 24 hours old, or while the
+// clock looks wrong (below).
+//
+// Clock guard (A8-04). A clock set 40 days ahead makes the dump just taken "fresh" and every
+// real dump 40 days old, so the tiers would delete nearly all of them. Nothing is deleted
+// while either holds:
+// - the newest regular dump is dated over 24 hours (staleHours) after now (clock set back);
+// - the regular dumps have a gap of over 24 hours, the dumps after it started under 48 hours
+//   (keepAllHours) ago, and before the gap backups were running (at least 12 dumps in the 24
+//   hours before it). A clock jump looks exactly like that; so does a hub that was off for
+//   over a day, whose old dumps are kept 48 hours longer.
+// With a dump every 5 minutes neither can happen: the gap is 5 minutes and dumps are not in
+// the future. After 48 hours the tiers apply again, so a real stop is not held for ever.
 //
 // Buckets are whole UTC hours and days of each dump's start time (from its name), so a run
 // never changes its mind about a file it kept: pruning twice deletes nothing the second time.
@@ -69,6 +81,18 @@ export function planRetention(entries, database, nowMs, policy = RETENTION) {
       `the newest backup ${newestRegular.name} is ${String(Math.floor(staleMs / HOUR))} hours old: backups have stopped, so nothing is deleted (evidence kept)`,
     );
 
+  const regular = items.filter((i) => i.kind === 'regular');
+  const aheadMs = newestRegular.at - nowMs;
+  if (aheadMs > policy.staleHours * HOUR)
+    return keepAll(
+      `the newest backup ${newestRegular.name} is dated ${String(Math.floor(aheadMs / HOUR))} hours in the future: the clock may have been set back, so nothing is deleted (check the PC's date and time)`,
+    );
+  const gap = clockJump(regular, nowMs, policy);
+  if (gap !== undefined)
+    return keepAll(
+      `backups jumped ${String(Math.floor(gap.ms / HOUR))} hours from ${gap.before.name} to ${gap.after.name}: the clock may have moved, or the hub was off; nothing is deleted until ${String(policy.keepAllHours)} hours after the jump (check the PC's date and time)`,
+    );
+
   const newestAll = items[0];
   const seenHours = new Set();
   const seenDays = new Set();
@@ -106,15 +130,75 @@ export function planRetention(entries, database, nowMs, policy = RETENTION) {
   return { keep, delete: remove, held: undefined };
 }
 
+/** Dumps in the day before a gap that show backups were running normally (see the top). */
+const RUNNING_DUMPS = 12;
+
+/**
+ * The newest gap of over staleHours between regular dumps (newest first), if it is under
+ * keepAllHours old and backups were running before it. Returns { before, after, ms }.
+ */
+function clockJump(regular, nowMs, policy) {
+  for (let i = 0; i + 1 < regular.length; i++) {
+    const after = regular[i];
+    if (nowMs - after.at > policy.keepAllHours * HOUR) return undefined;
+    const before = regular[i + 1];
+    const ms = after.at - before.at;
+    if (ms <= policy.staleHours * HOUR) continue;
+    const running = regular
+      .slice(i + 1)
+      .filter((r) => before.at - r.at < policy.staleHours * HOUR).length;
+    return running >= RUNNING_DUMPS ? { before, after, ms } : undefined;
+  }
+  return undefined;
+}
+
+/** A dump still being written updates its file at least this often (a lock wait aside). */
+export const PARTIAL_STALE_MS = 15 * 60_000;
+
+/**
+ * `<backup>.dump.partial` files of `database` not written to for PARTIAL_STALE_MS (three
+ * backup intervals): left by a dump cut off by a full disk or a power cut. Names, oldest first.
+ */
+export function stalePartials(entries, database, nowMs, maxAgeMs = PARTIAL_STALE_MS) {
+  return entries
+    .filter(
+      (e) =>
+        e.name.endsWith('.dump.partial') &&
+        backupKind(e.name.slice(0, -'.partial'.length), database) !== undefined &&
+        nowMs - e.mtimeMs > maxAgeMs,
+    )
+    .sort((a, b) => a.mtimeMs - b.mtimeMs)
+    .map((e) => e.name);
+}
+
+/** Delete stale .partial files (they are never evidence). Returns { removed, failed }. */
+export function removeStalePartials({ fs, database, nowMs, dryRun = false }) {
+  const entries = fs.readdir().map((name) => ({ name, mtimeMs: fs.mtimeMs(name) }));
+  const removed = [];
+  const failed = [];
+  for (const name of stalePartials(entries, database, nowMs)) {
+    try {
+      if (!dryRun) fs.unlink(name);
+      removed.push(name);
+    } catch (error) {
+      failed.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return { removed, failed };
+}
+
 /**
  * Apply the plan to a folder. `fs` is { readdir(): names, mtimeMs(name), unlink(name) }.
  * A dry run returns the same plan and deletes nothing. Each deleted dump's .sha256 sidecar
- * goes with it. A dump that cannot be deleted (held open) is listed in `failed`.
+ * goes with it. A dump that cannot be deleted (held open) is listed in `failed`. Stale
+ * `.partial` files (`partials`) are removed first, held or not.
  */
 export function pruneBackups({ fs, database, nowMs, dryRun = false, policy = RETENTION }) {
+  // Stale .partial files go even when pruning is held: a full disk must not stay full.
+  const partials = removeStalePartials({ fs, database, nowMs, dryRun });
   const entries = fs.readdir().map((name) => ({ name, mtimeMs: fs.mtimeMs(name) }));
   const plan = planRetention(entries, database, nowMs, policy);
-  const failed = [];
+  const failed = [...partials.failed];
   if (!dryRun)
     for (const d of plan.delete) {
       try {
@@ -129,5 +213,5 @@ export function pruneBackups({ fs, database, nowMs, dryRun = false, policy = RET
         /* no sidecar */
       }
     }
-  return { ...plan, failed };
+  return { ...plan, partials: partials.removed, failed };
 }

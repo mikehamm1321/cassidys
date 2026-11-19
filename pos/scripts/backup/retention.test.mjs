@@ -5,7 +5,9 @@ import {
   parseKeepAllHours,
   planRetention,
   pruneBackups,
+  removeStalePartials,
   RETENTION,
+  stalePartials,
 } from './retention.mjs';
 
 const MIN = 60_000;
@@ -232,4 +234,82 @@ test('a dump that cannot be deleted is reported and the rest go on', () => {
   assert.match(r.failed[0], /EBUSY/);
   assert.ok(!folder.files.has(dumpAt(41 * DAY).name));
   assert.ok(folder.files.has(locked));
+});
+
+// A8-04: the clock jumped 40 days ahead on a hub that had been backing up every 5 minutes.
+// Every real dump now looks 40 days old; before, all but the one just taken were deleted,
+// the pre-upgrade dump with them.
+test('a forward clock jump holds pruning instead of deleting every real backup', () => {
+  const real = Date.parse('2026-11-19T12:00:00Z');
+  const at = (ms, prefix = '') => ({
+    name: `${prefix}cassidys_${stamp(ms)}.dump`,
+    mtimeMs: ms,
+  });
+  const entries = [];
+  for (let m = 0; m < 30 * 24 * 60; m += 5) entries.push(at(real - m * MIN));
+  entries.push(at(real - 3 * DAY, 'pre-upgrade-'));
+  const jumped = real + 40 * DAY;
+  entries.push(at(jumped));
+  const plan = planRetention(entries, 'cassidys', jumped);
+  assert.equal(plan.delete.length, 0);
+  assert.match(plan.held, /clock/);
+  assert.match(plan.held, /960 hours/);
+  // Still held a day later (288 more dumps), so someone has time to see it.
+  for (let m = 5; m <= 24 * 60; m += 5) entries.push(at(jumped + m * MIN));
+  assert.equal(planRetention(entries, 'cassidys', jumped + DAY).delete.length, 0);
+  // After the keep-everything window (48 hours) the tiers apply again: a real stop of more
+  // than a day is not held for ever.
+  for (let m = 24 * 60 + 5; m <= 49 * 60; m += 5) entries.push(at(jumped + m * MIN));
+  const later = planRetention(entries, 'cassidys', jumped + 49 * HOUR);
+  assert.equal(later.held, undefined);
+  assert.ok(later.delete.length > 0);
+});
+
+test('normal running every 5 minutes never holds, whatever the time of day', () => {
+  const entries = [];
+  for (let age = 0; age <= 10 * DAY; age += 5 * MIN) entries.push(dumpAt(age));
+  for (let step = 0; step < 24; step++) {
+    const nowMs = now + step * HOUR;
+    const more = [];
+    for (let m = 5; m <= step * 60; m += 5) {
+      const ms = now + m * MIN;
+      more.push({ name: `cassidys_${stamp(ms)}.dump`, mtimeMs: ms });
+    }
+    assert.equal(planRetention([...entries, ...more], 'cassidys', nowMs).held, undefined);
+  }
+});
+
+test('a clock set far back (dumps dated over a day ahead) holds pruning too', () => {
+  const entries = [dumpAt(-2 * DAY), dumpAt(0), dumpAt(40 * DAY)];
+  const plan = planRetention(entries, 'cassidys', now);
+  assert.equal(plan.delete.length, 0);
+  assert.match(plan.held, /in the future.*clock/);
+});
+
+// A8-02: a dump cut off (full disk, power) leaves <name>.dump.partial behind.
+test('stale .partial files of this database are removed, even while pruning is held', () => {
+  const partial = (name, ageMs) => ({ name: `${name}.partial`, mtimeMs: now - ageMs });
+  const old = partial(dumpAt(2 * HOUR).name, 2 * HOUR);
+  const writing = partial(dumpAt(MIN).name, MIN);
+  const other = partial(`other_${stamp(now - 2 * HOUR)}.dump`, 2 * HOUR);
+  assert.deepEqual(stalePartials([old, writing, other, dumpAt(0)], 'cassidys', now), [old.name]);
+  // Held (the newest regular dump is 25 hours old) and still the partial goes.
+  const folder = fakeFolder([dumpAt(25 * HOUR), dumpAt(40 * DAY)]);
+  folder.files.set(old.name, old.mtimeMs);
+  folder.files.set(writing.name, writing.mtimeMs);
+  const r = pruneBackups({ fs: folder.fs, database: 'cassidys', nowMs: now });
+  assert.ok(r.held);
+  assert.deepEqual(r.partials, [old.name]);
+  assert.ok(!folder.files.has(old.name));
+  assert.ok(folder.files.has(writing.name));
+  // A dry run lists it and deletes nothing.
+  folder.files.set(old.name, old.mtimeMs);
+  const dry = pruneBackups({ fs: folder.fs, database: 'cassidys', nowMs: now, dryRun: true });
+  assert.deepEqual(dry.partials, [old.name]);
+  assert.ok(folder.files.has(old.name));
+  // removeStalePartials alone (backup.mjs runs it before every dump).
+  assert.deepEqual(removeStalePartials({ fs: folder.fs, database: 'cassidys', nowMs: now }), {
+    removed: [old.name],
+    failed: [],
+  });
 });

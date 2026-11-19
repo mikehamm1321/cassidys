@@ -28,9 +28,15 @@ orders.
 
 ## What to do
 
-1. **Check the hub PC**: power, network cable, the hub service running (see
-   `dev-setup.md` for the service name while in development).
-2. **Restart the hub service, or the PC.** Nothing needs to be done on the
+1. **Check the hub PC**: power, network cable, the hub running. The hub is the Windows
+   scheduled task **"CassidysPOS Hub"** (the print service is **"CassidysPOS Printing"**):
+   Start menu, **Task Scheduler**, **Task Scheduler Library**; its log is
+   `C:\CassidysHub\logs\hub.log`.
+2. **Restart the hub, or the PC.** In PowerShell as an administrator, in the release folder
+   (for example `cd C:\CassidysPOS`):
+   `powershell -ExecutionPolicy Bypass -File scripts\hub\service.ps1 -Stop`, then
+   `powershell -ExecutionPolicy Bypass -File scripts\hub\service.ps1 -Start` (it waits until
+   the hub answers). Restarting the PC also works: both tasks start at boot. Nothing needs to be done on the
    terminals. Within 10 seconds of the hub answering a health probe each
    terminal replays its queue **in order**: start order, each change, submit,
    fire. A toast names each order as it reaches the kitchen

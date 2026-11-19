@@ -5,7 +5,16 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { arg, assertLocal, detectRunner, parseDbUrl, psql, tableCounts } from './lib.mjs';
+import {
+  arg,
+  assertLocal,
+  assertScratchName,
+  detectRunner,
+  envDatabase,
+  parseDbUrl,
+  psql,
+  tableCounts,
+} from './lib.mjs';
 
 const url = arg('url', process.env.DATABASE_URL);
 if (!url || url === true) {
@@ -15,6 +24,7 @@ if (!url || url === true) {
 const source = parseDbUrl(url);
 assertLocal(source, 'verify');
 const scratchName = String(arg('scratch', `${source.database}_restore_check`));
+assertScratchName('verify', scratchName, [source.database, envDatabase()]);
 const runner = detectRunner();
 const outDir = resolve('backups');
 

@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -31,6 +31,32 @@ async function freePort() {
   const { port } = server.address();
   await new Promise((done) => server.close(done));
   return port;
+}
+function migrate(db) {
+  const r = spawnSync(
+    'pnpm',
+    ['--filter', '@cassidys/database', 'exec', 'tsx', 'src/cli.ts', 'migrate'],
+    {
+      cwd: repo,
+      env: { ...process.env, DATABASE_URL: urlFor(db) },
+      encoding: 'utf8',
+      shell: true,
+    },
+  );
+  assert.equal(r.status, 0, r.stderr);
+}
+/** Databases whose names start with `prefix` (the swap keeps the replaced one by name). */
+async function databasesLike(runner, conn, prefix) {
+  return (
+    await psql(
+      runner,
+      conn,
+      'postgres',
+      `select datname from pg_database where starts_with(datname, '${prefix}') order by 1`,
+    )
+  )
+    .split('\n')
+    .filter(Boolean);
 }
 function restore(args, env) {
   const r = spawnSync(process.execPath, [join(repo, 'scripts/backup/restore.mjs'), ...args], {
@@ -95,7 +121,9 @@ test(
       assert.match(first.out, /REPLACES the database/);
       assert.match(first.out, /does not exist yet/);
       assert.match(first.out, /restore: DONE/);
-      assert.match(first.out, /1\. Bring the database up to this release: pnpm db:migrate/);
+      // A8-01: migrated before the after-restore step, so the next steps no longer ask for it.
+      assert.match(first.out, /already brought up to this release \(pnpm db:migrate ran\)/);
+      assert.ok(first.out.indexOf('Database is up to date') < first.out.indexOf('after-restore ('));
       assert.match(first.out, /after-restore \(backup from/);
       assert.equal(await marker(target), 'from-the-backup');
       assert.equal(readdirSync(dir).filter((f) => f.startsWith('pre-restore-')).length, 0);
@@ -142,7 +170,7 @@ test(
       assert.match(noHub.out, /--hub --file <dump>/);
       assert.equal(await marker(target), 'untouched');
     } finally {
-      for (const db of [source, target])
+      for (const db of [source, ...(await databasesLike(runner, conn, target))])
         await psql(runner, conn, 'postgres', `drop database if exists "${db}"`).catch(() => {
           // left for the next run, which drops it first
         });
@@ -150,3 +178,163 @@ test(
     }
   },
 );
+
+// A8-01: a backup taken before an upgrade restores onto the upgraded hub (whose schema has
+// tables that depend on objects in the dump), and a restore that fails at any point leaves the
+// live database exactly as it was.
+test(
+  'an older backup restores onto a newer schema; a failed restore changes nothing',
+  { skip, timeout: 900_000 },
+  async () => {
+    const old = `cassidys_test_restoreold_${suffix}`;
+    const target = `cassidys_test_restorenew_${suffix}`;
+    const conn = parseDbUrl(baseUrl);
+    const runner = detectRunner();
+    const dir = mkdtempSync(join(tmpdir(), 'cassidys-restore-e2e-old-'));
+    const on = (db) => ({ ...conn, database: db });
+    const q = (db, text) => psql(runner, on(db), db, text);
+    const fingerprint = async (db) => ({
+      marker: await q(db, 'select v from restore_e2e_marker'),
+      tables: await q(
+        db,
+        "select string_agg(table_name, ',' order by table_name) from information_schema.tables where table_schema='public'",
+      ),
+      migrations: await q(db, "select string_agg(name, ',' order by name) from kysely_migration"),
+    });
+    const leftovers = async () =>
+      (await databasesLike(runner, conn, target)).filter(
+        (d) => d !== target && !d.startsWith(`${target}_before_restore_`),
+      );
+    try {
+      for (const db of [old, ...(await databasesLike(runner, conn, target))])
+        await psql(runner, conn, 'postgres', `drop database if exists "${db}"`);
+      for (const db of [old, target]) {
+        await psql(runner, conn, 'postgres', `create database "${db}"`);
+        migrate(db);
+      }
+      // The "old" hub: the last two migrations undone (delivery_plan_stops holds a foreign
+      // key on orders(location_id, id), so the newer schema cannot drop that key).
+      await q(
+        old,
+        `drop index if exists outbox_events_dead_idx, outbox_events_order_job_idx, production_tickets_recent_idx;
+         drop table delivery_plan_events, delivery_plan_holds, delivery_plan_stops, delivery_plans;
+         delete from kysely_migration where name in ('2026111403_dispatch_plans', '2026111501_quality_indexes');
+         create table restore_e2e_marker (v text); insert into restore_e2e_marker values ('from-the-old-backup')`,
+      );
+      const stamp = timestampForFile();
+      const { file: oldDump } = await writeDump(runner, on(old), join(dir, `${old}_${stamp}.dump`));
+      await q(
+        target,
+        "create table restore_e2e_marker (v text); insert into restore_e2e_marker values ('live')",
+      );
+
+      const port = await freePort();
+      const hubEnv = {
+        HUB_URL: `http://127.0.0.1:${String(port)}`,
+        PORT: String(port),
+        HTTPS_PFX_FILE: '',
+      };
+      const restoreHub = (dump) =>
+        restore(
+          ['--hub', '--file', dump, '--url', urlFor(target), '--out', dir, '--confirm', target],
+          hubEnv,
+        );
+
+      // (a) The older backup replaces the newer database and is brought up to this release.
+      const ok = restoreHub(oldDump);
+      assert.equal(ok.status, 0, ok.out);
+      assert.match(ok.out, /restore: DONE/);
+      const restored = await fingerprint(target);
+      assert.equal(restored.marker, 'from-the-old-backup');
+      const files = readdirSync(join(repo, 'packages/database/migrations'))
+        .filter((f) => /\.ts$/.test(f))
+        .map((f) => f.replace(/\.ts$/, ''))
+        .sort();
+      assert.equal(restored.migrations, files.join(','));
+      assert.match(restored.tables, /(^|,)delivery_plan_stops(,|$)/);
+      // Migrations ran before the after-restore step.
+      assert.ok(ok.out.indexOf('Applied 2 migration(s)') !== -1, ok.out);
+      assert.ok(ok.out.indexOf('Applied 2 migration(s)') < ok.out.indexOf('after-restore'), ok.out);
+      // The database it replaced is kept under another name, next to the safety dump.
+      const kept = (await databasesLike(runner, conn, `${target}_before_restore_`))[0];
+      assert.ok(kept !== undefined, ok.out);
+      assert.equal(await q(kept, 'select v from restore_e2e_marker'), 'live');
+      await psql(runner, conn, 'postgres', `drop database "${kept}"`);
+      assert.deepEqual(await leftovers(), []);
+
+      // (b) A dump cut short: pg_restore fails part way. The live database is untouched.
+      await q(target, "update restore_e2e_marker set v = 'untouched'");
+      const before = await fingerprint(target);
+      const whole = readFileSync(oldDump);
+      const cut = join(dir, `${old}_${timestampForFile(new Date(Date.now() + 1000))}.dump`);
+      writeFileSync(cut, whole.subarray(0, Math.floor(whole.length * 0.6)));
+      const broken = restoreHub(cut);
+      assert.equal(broken.status, 1, broken.out);
+      assert.match(broken.out, /pg_restore/);
+      assert.match(broken.out, new RegExp(`${target} was not changed`));
+      assert.deepEqual(await fingerprint(target), before);
+      assert.deepEqual(await leftovers(), []);
+      assert.deepEqual(await databasesLike(runner, conn, `${target}_before_restore_`), []);
+
+      // (c) A backup from a newer release than this code (it was rolled back): the migrations
+      // refuse, after the restore itself worked. Still nothing changes.
+      await q(
+        old,
+        "insert into kysely_migration (name, timestamp) values ('2099010101_from_a_newer_release', now())",
+      );
+      const { file: newer } = await writeDump(
+        runner,
+        on(old),
+        join(dir, `${old}_${timestampForFile(new Date(Date.now() + 2000))}.dump`),
+      );
+      const refused = restoreHub(newer);
+      assert.equal(refused.status, 1, refused.out);
+      assert.match(refused.out, /2099010101_from_a_newer_release/);
+      assert.match(refused.out, new RegExp(`${target} was not changed`));
+      assert.deepEqual(await fingerprint(target), before);
+      assert.deepEqual(await leftovers(), []);
+    } finally {
+      for (const db of [old, ...(await databasesLike(runner, conn, target))])
+        await psql(runner, conn, 'postgres', `drop database if exists "${db}"`).catch(() => {
+          // left for the next run, which drops it first
+        });
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+// A8-06: install.ps1 backs up before a re-install with --if-exists; on a first install the
+// database may not exist yet, which is not a failure.
+test('backup --if-exists skips a database that does not exist yet', { skip }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cassidys-backup-ifexists-'));
+  try {
+    const missing = `cassidys_test_nosuchdb_${suffix}`;
+    const r = spawnSync(
+      process.execPath,
+      [
+        join(repo, 'scripts/backup/backup.mjs'),
+        '--url',
+        urlFor(missing),
+        '--out',
+        dir,
+        '--label',
+        'pre-upgrade',
+        '--if-exists',
+      ],
+      { cwd: repo, encoding: 'utf8', timeout: 60_000 },
+    );
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, new RegExp(`no database ${missing} yet: nothing to back up`));
+    assert.deepEqual(readdirSync(dir), []);
+    // Without the flag a missing database is still an error.
+    const plain = spawnSync(
+      process.execPath,
+      [join(repo, 'scripts/backup/backup.mjs'), '--url', urlFor(missing), '--out', dir],
+      { cwd: repo, encoding: 'utf8', timeout: 60_000 },
+    );
+    assert.notEqual(plain.status, 0);
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

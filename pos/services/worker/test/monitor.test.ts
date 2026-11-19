@@ -271,6 +271,29 @@ describe('hub monitor (M10-T07)', () => {
     }
   });
 
+  // A8-10: the clock was set back, so the newest backup is dated in the future.
+  it('says the clock moved when the newest backup is over 5 minutes in the future', () => {
+    const backups = mkdtempSync(join(tmpdir(), 'cassidys-monitor-backups-'));
+    try {
+      const now = new Date();
+      const file = join(backups, 'cassidys_future.dump');
+      writeFileSync(file, 'PGDMP');
+      writeFileSync(`${file}.sha256`, 'x');
+      const set = (minutesAhead: number) => {
+        const at = new Date(now.getTime() + minutesAhead * 60_000);
+        utimesSync(file, at, at);
+      };
+      set(90);
+      const moved = backupCheck(backups, 'cassidys', now);
+      expect(moved.severity).toBe('warning');
+      expect(moved.summary).toMatch(/90 minutes in the future: the clock moved/);
+      set(4); // within 5 minutes: a clock a little out is not an alarm
+      expect(backupCheck(backups, 'cassidys', now).severity).toBe('ok');
+    } finally {
+      rmSync(backups, { recursive: true, force: true });
+    }
+  });
+
   // The hub answers 503 "degraded" when its database is down: that is the database alert,
   // not "the hub does not answer".
   it('reads a 503 health answer as the database being down', async () => {

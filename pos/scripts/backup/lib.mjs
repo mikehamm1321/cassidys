@@ -78,40 +78,83 @@ function hostArgs(runner, conn) {
     : ['-h', 'localhost', '-p', '5432', '-U', conn.user];
 }
 
-/** Run a tool, streaming stdout to a file (pg_dump) or stdin from a file (pg_restore). */
-export function run(runner, tool, args, conn, { stdoutFile, stdinFile } = {}) {
+/**
+ * Run a tool, streaming stdout to a file (pg_dump) or stdin from a file (pg_restore). Settles
+ * exactly once. A failing output file (a full disk) stops the tool and rejects with that
+ * error (A8-02); a tool that exits before reading all its input rejects with the tool's own
+ * error, not the broken pipe (A8-05). `createWriter(path)` replaces the file writer in tests.
+ */
+export function run(
+  runner,
+  tool,
+  args,
+  conn,
+  { stdoutFile, stdinFile, createWriter = createWriteStream } = {},
+) {
   const {
     cmd,
     args: argv,
     env,
   } = command(runner, tool, [...hostArgs(runner, conn), ...args], conn, Boolean(stdinFile));
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
     const child = spawn(cmd, argv, {
       env,
-      stdio: [stdinFile ? 'pipe' : 'ignore', stdoutFile ? 'pipe' : 'pipe', 'pipe'],
+      stdio: [stdinFile ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     });
     let stderr = '';
     let stdout = '';
+    let writeError;
+    let readError;
     child.stderr.on('data', (d) => (stderr += d.toString()));
     // With an output file, resolve only once the file is fully written (not just when the
     // tool exits), so a checksum never reads a short file (M10-T04 review).
     let written = Promise.resolve();
     if (stdoutFile) {
       mkdirSync(dirname(stdoutFile), { recursive: true });
-      const out = createWriteStream(stdoutFile);
-      written = new Promise((done, failed) => {
+      const out = createWriter(stdoutFile);
+      written = new Promise((done) => {
         out.on('finish', done);
-        out.on('error', failed);
+        out.on('close', done);
+      });
+      out.on('error', (error) => {
+        // Nothing reads the tool's output any more: stop it, or it waits for ever.
+        writeError = error;
+        child.kill();
+        fail(error);
       });
       child.stdout.pipe(out);
     } else {
       child.stdout.on('data', (d) => (stdout += d.toString()));
     }
-    if (stdinFile) createReadStream(stdinFile).pipe(child.stdin);
-    child.on('error', reject);
+    if (stdinFile) {
+      const input = createReadStream(stdinFile);
+      input.on('error', (error) => {
+        readError = error;
+        child.kill();
+        fail(error);
+      });
+      // EPIPE here means the tool stopped reading: its exit code and stderr say why.
+      child.stdin.on('error', () => undefined);
+      input.pipe(child.stdin);
+    }
+    child.on('error', fail);
     child.on('close', (code) => {
-      if (code === 0) written.then(() => resolve({ stdout, stderr }), reject);
-      else reject(new Error(`${tool} exited ${code}: ${stderr.trim() || stdout.trim()}`));
+      if (writeError ?? readError) return fail(writeError ?? readError);
+      if (code === 0)
+        written.then(() => {
+          if (writeError) fail(writeError);
+          else if (!settled) {
+            settled = true;
+            resolve({ stdout, stderr });
+          }
+        });
+      else fail(new Error(`${tool} exited ${code}: ${stderr.trim() || stdout.trim()}`));
     });
   });
 }
@@ -127,29 +170,30 @@ export async function psql(runner, conn, database, sqlText) {
  * `<file>.partial`, given its sidecar, then renamed: readers only ever see finished dumps.
  * Returns { file, bytes, sha }.
  */
-export async function writeDump(runner, conn, file) {
+export async function writeDump(runner, conn, file, { createWriter } = {}) {
   const partial = `${file}.partial`;
+  let done = false;
   try {
     await run(runner, 'pg_dump', ['-d', conn.database, '-Fc', '--no-owner', '--no-acl'], conn, {
       stdoutFile: partial,
+      createWriter,
     });
-  } catch (error) {
-    try {
-      unlinkSync(partial);
-    } catch {
-      /* nothing written */
-    }
-    throw error;
+    const bytes = statSync(partial).size;
+    if (bytes === 0) throw new Error('pg_dump produced an empty file');
+    const sha = createHash('sha256').update(readFileSync(partial)).digest('hex');
+    writeFileSync(`${file}.sha256`, `${sha}  ${basename(file)}\n`);
+    renameSync(partial, file);
+    done = true;
+    return { file, bytes, sha };
+  } finally {
+    // A failed dump must not keep its disk space (a full disk would stay full).
+    if (!done)
+      try {
+        unlinkSync(partial);
+      } catch {
+        /* nothing written */
+      }
   }
-  const bytes = statSync(partial).size;
-  if (bytes === 0) {
-    unlinkSync(partial);
-    throw new Error('pg_dump produced an empty file');
-  }
-  const sha = createHash('sha256').update(readFileSync(partial)).digest('hex');
-  writeFileSync(`${file}.sha256`, `${sha}  ${basename(file)}\n`);
-  renameSync(partial, file);
-  return { file, bytes, sha };
 }
 
 /** The folder adapter retention.mjs uses: names, file dates and delete, inside `dir`. */
@@ -183,6 +227,26 @@ export async function tableCounts(runner, conn, database) {
   for (const t of names)
     counts[t] = Number(await psql(runner, conn, database, `select count(*) from "${t}"`));
   return counts;
+}
+
+/**
+ * verify and drill drop and recreate their scratch database: refuse a name that is the
+ * database being checked (`live`, also DATABASE_URL's), postgres or a template.
+ */
+export function assertScratchName(what, scratch, live) {
+  const name = String(scratch);
+  const forbidden = ['postgres', 'template0', 'template1', ...live.filter(Boolean)];
+  if (name.trim() === '' || forbidden.some((f) => f.toLowerCase() === name.toLowerCase()))
+    throw new Error(`${what}: the scratch database cannot be ${name || '(empty)'}`);
+}
+
+/** The database name in DATABASE_URL, if it is set and readable. */
+export function envDatabase(env = process.env) {
+  try {
+    return env.DATABASE_URL ? parseDbUrl(env.DATABASE_URL).database : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function arg(name, fallback) {

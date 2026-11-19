@@ -12,10 +12,17 @@
 // On a dev PC:
 //   node scripts/backup/restore.mjs --file backups/x.dump --url postgres://u:p@localhost:5432/<target> [--create]
 //     [--backup-time <ISO>] [--no-after-restore]
-// After the restore it runs the after-restore step (M10-T05e): order numbers move on, sign-ins
-// end, approvals lapse. The backup time comes from the dump's name unless given.
-// Safety: refuses non-local hosts, and NODE_ENV=production without --hub. The target is wiped
-// first (--clean --if-exists). Use a scratch database name unless you mean it.
+//
+// How (A8-01): the dump goes into a fresh <db>_restoring, never into the live database. There
+// the migrations bring it up to this release, then the after-restore step (M10-T05e) runs:
+// order numbers move on, sign-ins end, approvals lapse. Only when all of that worked is it
+// swapped in by renaming, in one transaction; the replaced database is kept as
+// <db>_before_restore_<time> on the hub and dropped on a dev PC. Any failure before the swap
+// drops the scratch copy and leaves the live database exactly as it was. The backup time
+// comes from the dump's name unless given. --no-after-restore (a scratch copy compared row
+// for row) skips both the migrations and the after-restore step.
+// Safety: refuses non-local hosts, and NODE_ENV=production without --hub. Use a scratch
+// database name unless you mean it.
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -37,6 +44,7 @@ import {
   describeDump,
   hubProbeTargets,
   nextSteps,
+  restoreNames,
   safetyDumpName,
 } from './restore-plan.mjs';
 
@@ -65,6 +73,7 @@ if (!hub) {
 }
 const conn = parseDbUrl(String(url));
 assertLocal(conn, 'restore');
+const names = restoreNames(conn.database);
 
 // The after-restore step needs to know when the backup started: checked before anything is
 // wiped. From --backup-time (ISO with Z or an offset) or the dump's name.
@@ -105,15 +114,85 @@ function answers({ host, port }) {
   });
 }
 
-const databaseExists = async () =>
+const quoted = (name) => `'${name.replace(/'/g, "''")}'`;
+const databaseExists = async (name = conn.database) =>
   (await psql(
     runner,
     conn,
     'postgres',
-    `select 1 from pg_database where datname='${conn.database.replace(/'/g, "''")}'`,
+    `select 1 from pg_database where datname=${quoted(name)}`,
   )) === '1';
 
+/**
+ * The swap renames databases, which needs CREATEDB and ownership of the live one: checked
+ * before anything is changed. Returns a reason, or undefined when it may.
+ */
+async function cannotSwap(exists) {
+  const row = await psql(
+    runner,
+    conn,
+    'postgres',
+    `select r.rolsuper or r.rolcreatedb, r.rolsuper or coalesce((select d.datdba = r.oid from pg_database d where d.datname=${quoted(conn.database)}), true)
+       from pg_roles r where r.rolname = current_user`,
+  );
+  const [canCreate, owns] = row.split('|');
+  if (canCreate !== 't')
+    return `the user ${conn.user} may not create databases (ALTER ROLE ${conn.user} CREATEDB)`;
+  if (exists && owns !== 't')
+    return `the user ${conn.user} does not own the database ${conn.database} (ALTER DATABASE ${conn.database} OWNER TO ${conn.user})`;
+  return undefined;
+}
+
+/** The database CLI (packages/database) against `dbName`; true when it worked. */
+function databaseCli(args, dbName) {
+  const u = new URL(String(url));
+  u.pathname = `/${dbName}`;
+  const step = spawnSync(
+    'pnpm',
+    ['--filter', '@cassidys/database', 'exec', 'tsx', 'src/cli.ts', ...args],
+    {
+      cwd: resolve(import.meta.dirname, '../..'),
+      env: { ...process.env, DATABASE_URL: u.toString() },
+      stdio: 'inherit',
+      shell: true,
+    },
+  );
+  return step.status === 0;
+}
+
+const dropDatabase = (name) =>
+  psql(runner, conn, 'postgres', `drop database if exists "${name}" with (force)`);
+
+/**
+ * Rename the restored copy into place in one transaction, after ending other sessions on both
+ * (the hub is stopped; anything left is a stray tool). Either both renames happen or neither.
+ */
+async function swapIn(exists) {
+  const renames = [
+    ...(exists ? [`alter database "${conn.database}" rename to "${names.kept}"`] : []),
+    `alter database "${names.scratch}" rename to "${conn.database}"`,
+  ];
+  for (let attempt = 1; ; attempt++) {
+    await psql(
+      runner,
+      conn,
+      'postgres',
+      `select count(pg_terminate_backend(pid)) from pg_stat_activity where datname in (${quoted(conn.database)}, ${quoted(names.scratch)}) and pid <> pg_backend_pid()`,
+    );
+    try {
+      await psql(runner, conn, 'postgres', `begin; ${renames.join('; ')}; commit`);
+      return;
+    } catch (error) {
+      // A session that was just ending, or one that slipped in: try again shortly.
+      if (attempt >= 5 || !/being accessed by other users/.test(String(error?.message)))
+        throw error;
+      await new Promise((done) => setTimeout(done, 1000));
+    }
+  }
+}
+
 let safetyDumpFile;
+let exists;
 if (hub) {
   let hubAnswering = false;
   let hubAddress;
@@ -125,7 +204,6 @@ if (hub) {
       break;
     }
   }
-  let exists;
   try {
     exists = await databaseExists();
   } catch (error) {
@@ -164,6 +242,11 @@ if (hub) {
     console.error(d.message);
     process.exit(1);
   }
+  const why = await cannotSwap(exists);
+  if (why !== undefined) {
+    console.error(`restore: ${why}: nothing was changed.`);
+    process.exit(1);
+  }
   for (const w of d.warnings) console.log(`\n!!! ${w}\n`);
   if (d.safetyDump) {
     safetyDumpFile = join(
@@ -183,71 +266,87 @@ if (hub) {
       process.exit(1);
     }
   }
-  if (!exists) {
-    await psql(runner, conn, 'postgres', `create database "${conn.database}"`);
-    console.log(`restore: created database ${conn.database}`);
+} else {
+  exists = await databaseExists();
+  if (!exists && !arg('create', false)) {
+    console.error(
+      `restore: the database ${conn.database} does not exist: pass --create to create it. Nothing was changed.`,
+    );
+    process.exit(1);
   }
-} else if (arg('create', false)) {
-  if (!(await databaseExists())) {
-    await psql(runner, conn, 'postgres', `create database "${conn.database}"`);
-    console.log(`restore: created database ${conn.database}`);
+  const why = await cannotSwap(exists);
+  if (why !== undefined) {
+    console.error(`restore: ${why}: nothing was changed.`);
+    process.exit(1);
   }
 }
 
+/** Before the swap: drop the scratch copy, say the live database is as it was, exit. */
+async function failBeforeSwap(what) {
+  console.error(what);
+  try {
+    await dropDatabase(names.scratch);
+  } catch (error) {
+    console.error(
+      `restore: could not drop the scratch database ${names.scratch} (${error instanceof Error ? error.message : String(error)}); the next restore drops it first.`,
+    );
+  }
+  console.error(
+    `restore: FAILED: ${conn.database} was not changed (the backup went into ${names.scratch}, which is removed). ` +
+      (hub ? 'The hub can be started again as it was. ' : '') +
+      'See docs/runbooks/disaster-recovery.md for what the message above means.',
+  );
+  process.exit(1);
+}
+
 const started = Date.now();
+// A scratch copy left by a run that was cut off (power, Ctrl+C) is ours to drop.
+await dropDatabase(names.scratch);
+await psql(runner, conn, 'postgres', `create database "${names.scratch}"`);
 try {
   await run(
     runner,
     'pg_restore',
-    ['-d', conn.database, '--clean', '--if-exists', '--no-owner', '--no-acl', '--exit-on-error'],
-    conn,
+    ['-d', names.scratch, '--no-owner', '--no-acl', '--exit-on-error'],
+    { ...conn, database: names.scratch },
     { stdinFile: String(file) },
   );
 } catch (err) {
-  console.error(String(err.message));
-  if (hub)
-    console.error(
-      `restore: FAILED part way: the database ${conn.database} may be half restored. Do not start the hub. ` +
-        (safetyDumpFile ? `The database as it was is in ${safetyDumpFile}.` : ''),
-    );
-  process.exit(1);
+  await failBeforeSwap(err instanceof Error ? err.message : String(err));
 }
 console.log(
-  `restore: ${file} -> ${conn.database} in ${Date.now() - started} ms via ${runner.kind}`,
+  `restore: ${file} -> ${names.scratch} in ${Date.now() - started} ms via ${runner.kind}`,
 );
 
-// M10-T05e: before anyone takes orders on the restored database, move order numbers past
-// any already printed, end sign-ins and lapse approvals. Skip only for a scratch copy.
+// The after-restore step's queries are written for this release's schema, so the
+// migrations come first (an older backup is brought forward here, before anyone sees it).
 if (backupTakenAt !== undefined) {
-  const step = spawnSync(
-    'pnpm',
-    [
-      '--filter',
-      '@cassidys/database',
-      'exec',
-      'tsx',
-      'src/cli.ts',
-      'after-restore',
-      '--backup-time',
-      backupTakenAt,
-    ],
-    {
-      cwd: resolve(import.meta.dirname, '../..'),
-      env: { ...process.env, DATABASE_URL: String(url) },
-      stdio: 'inherit',
-      shell: true,
-    },
+  if (!databaseCli(['migrate'], names.scratch))
+    await failBeforeSwap(
+      'restore: the migrations failed on the restored copy. A message about a missing previously executed migration means the backup is from a newer release than this one.',
+    );
+  if (!databaseCli(['after-restore', '--backup-time', backupTakenAt], names.scratch))
+    await failBeforeSwap('restore: the after-restore step failed on the restored copy.');
+}
+
+try {
+  await swapIn(exists);
+} catch (err) {
+  await failBeforeSwap(
+    `restore: could not swap the restored copy in (${err instanceof Error ? err.message : String(err)}).`,
   );
-  if (step.status !== 0) {
-    console.error('restore: the after-restore step failed: do not take orders until it has run');
-    process.exit(1);
-  }
+}
+console.log(`restore: ${names.scratch} is now ${conn.database}`);
+if (exists && !hub) {
+  // A dev restore replaces its target, as it always has.
+  await dropDatabase(names.kept);
 }
 
 if (hub) {
   console.log(`\nrestore: DONE. The database "${conn.database}" now holds:`);
   for (const line of describeDump(dumpInfo(), Date.now())) console.log(line);
-  if (safetyDumpFile) console.log(`  the database as it was before: ${safetyDumpFile}`);
+  if (exists) console.log(`  the database as it was before is kept as: ${names.kept}`);
+  if (safetyDumpFile) console.log(`  and saved in: ${safetyDumpFile}`);
   console.log('');
-  for (const line of nextSteps(process.env)) console.log(line);
+  for (const line of nextSteps(process.env, exists ? names.kept : undefined)) console.log(line);
 }

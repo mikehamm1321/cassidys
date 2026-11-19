@@ -5,6 +5,11 @@
 // to the database being replaced), the operator typed the database name (or passed
 // `--confirm <name>`), and the after-restore step runs. It first saves the current database
 // as a `pre-restore-` dump, unless there is none or `--no-safety-dump` says it is unreadable.
+//
+// The dump never goes into the live database: it is restored into a fresh `<db>_restoring`,
+// migrated and given the after-restore step there, and only then swapped in by renaming (the
+// live one becomes `<db>_before_restore_<time>`). A failure at any step leaves the live
+// database as it was, and an older dump restores onto a newer schema (A8-01).
 import { basename } from 'node:path';
 import { backupTimeFromName } from './policy.mjs';
 
@@ -66,8 +71,8 @@ export function decideRestore(input) {
     );
   else if (input.noSafetyDump)
     warnings.push(
-      `NO SAFETY DUMP: --no-safety-dump was given, so the current database ${database} is wiped WITHOUT a copy. ` +
-        'Only do this when that database cannot be read.',
+      `NO SAFETY DUMP: --no-safety-dump was given, so no dump of the current database ${database} is taken: ` +
+        `it is kept only as the renamed database ${database}_before_restore_<time>. Only do this when that database cannot be read.`,
     );
   return {
     ok: true,
@@ -80,6 +85,35 @@ export function decideRestore(input) {
 /** The name of the copy taken just before a hub restore (kept 30 days by retention). */
 export function safetyDumpName(database, stamp) {
   return `pre-restore-${database}_${stamp}.dump`;
+}
+
+/** PostgreSQL cuts longer names short, which would make two names the same. */
+const MAX_NAME_BYTES = 63;
+
+/**
+ * The databases a restore uses besides the target: `scratch` (restored, migrated and checked
+ * there first) and `kept` (the name the replaced database is renamed to). Throws, before
+ * anything is changed, on a name these scripts would have to quote or that is too long.
+ */
+export function restoreNames(database, at = new Date()) {
+  if (!/^[A-Za-z0-9_]+$/.test(database))
+    throw new Error(
+      `restore: the database name "${database}" has characters other than letters, digits and _: nothing was changed.`,
+    );
+  const stamp = at
+    .toISOString()
+    .replace(/[^0-9]/g, '')
+    .slice(0, 14);
+  const names = {
+    scratch: `${database}_restoring`,
+    kept: `${database}_before_restore_${stamp}`,
+  };
+  for (const name of Object.values(names))
+    if (Buffer.byteLength(name) > MAX_NAME_BYTES)
+      throw new Error(
+        `restore: the database name "${database}" is too long to restore beside (${name} is over ${String(MAX_NAME_BYTES)} characters): nothing was changed.`,
+      );
+  return names;
 }
 
 /**
@@ -131,16 +165,24 @@ export function describeDump({ path, bytes, mtimeMs }, nowMs) {
   ];
 }
 
-/** Printed after a hub restore. */
-export function nextSteps(env) {
+/**
+ * Printed after a hub restore. The migrations and the after-restore step have already run;
+ * `kept` is the replaced database's new name (undefined when there was none).
+ */
+export function nextSteps(env, kept) {
   const health = env.HUB_URL
     ? `${env.HUB_URL.replace(/\/$/, '')}/v1/health`
     : hubProbeTargets(env)[0].url;
   return [
+    'The database is already brought up to this release (pnpm db:migrate ran) and the after-restore step ran.',
     'Next steps (PowerShell as an administrator, in the release folder):',
-    '  1. Bring the database up to this release: pnpm db:migrate',
-    `  2. Start the hub, the print service, the backups and the monitor again: ${START}`,
-    `  3. Check health: it waits for the hub to answer; or open ${health} and look for "status":"ok".`,
-    `  4. Do the checks a backup cannot do: ${RUNBOOK}, section 3.`,
+    `  1. Start the hub, the print service, the backups and the monitor again: ${START}`,
+    `  2. Check health: it waits for the hub to answer; or open ${health} and look for "status":"ok".`,
+    `  3. Do the checks a backup cannot do: ${RUNBOOK}, section 4.`,
+    ...(kept === undefined
+      ? []
+      : [
+          `  4. The replaced database is kept as ${kept}. Once the checks pass, free its disk space (${RUNBOOK}, section 5).`,
+        ]),
   ];
 }

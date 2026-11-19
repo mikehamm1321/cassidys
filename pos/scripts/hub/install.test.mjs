@@ -162,3 +162,53 @@ test('release.ps1 asks the hub to stop and waits for it', { skip: !windows }, as
     rmSync(data, { recursive: true, force: true });
   }
 });
+
+// A8-06, read from the script (it cannot run off Windows): a re-install backs the database up
+// before it stops anything or migrates, and whatever fails after the schedules were paused,
+// they are resumed (as upgrade.ps1 does), so backups and the monitor never stay off silently.
+test('a re-install backs up first and always resumes the schedules it paused', async () => {
+  const { readFileSync } = await import('node:fs');
+  const text = readFileSync(here('install.ps1'), 'utf8');
+  const code = text
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .join('\n');
+  const at = (re) => {
+    const m = re.exec(code);
+    assert.ok(m, `missing ${String(re)}`);
+    return m.index;
+  };
+  const backup = at(/scripts\\backup\\backup\.mjs --label pre-upgrade --if-exists/);
+  const pause = at(/Stop-HubServices \$Repo -DataDir \$DataDir -PauseSchedules/);
+  const install = at(/pnpm install --frozen-lockfile \}/);
+  const migrate = at(/\{ pnpm db:migrate \}/);
+  const tryAt = at(/\btry \{\s*\n\s*Step 'stop the hub/);
+  const finallyAt = at(/\} finally \{\s*\n\s*if \(\$paused -and -not \$installed\)/);
+  const done = at(/\$installed = \$true/);
+  assert.ok(
+    backup < pause && pause < install && install < migrate,
+    'backup, stop, install, migrate',
+  );
+  assert.ok(tryAt < pause && migrate < done && done < finallyAt, 'the try covers every later step');
+  // Everything up to the last step is inside the try: the schedules come back on any failure.
+  assert.ok(at(/install-schedule\.ps1/) < done);
+  assert.ok(at(/Start-ScheduledTask -TaskName 'CassidysPOS Printing'/) < done);
+  const resume = code.slice(finallyAt, finallyAt + 1200);
+  assert.match(resume, /Enable-ScheduledTask/);
+  assert.match(resume, /\$PausedTasks/);
+  assert.match(resume, /Start-ScheduledTask/);
+  // The flag is set just before stopping: a stop that fails after pausing still resumes.
+  const flag = at(/\$script:paused = \$true/);
+  assert.ok(tryAt < flag && flag < pause);
+});
+
+test('install.ps1 stays Windows PowerShell 5.1 syntax', async () => {
+  const { readFileSync } = await import('node:fs');
+  const code = readFileSync(here('install.ps1'), 'utf8')
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .join('\n');
+  // PowerShell 7 only: null-coalescing, null-conditional, ternary, pipeline chains.
+  for (const re of [/\?\?/, /\?\./, /\)\s*\?\s*\S[^\n]*\s:\s/, /\s(&&|\|\|)\s/])
+    assert.doesNotMatch(code, re);
+});
