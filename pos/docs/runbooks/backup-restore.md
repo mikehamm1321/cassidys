@@ -88,7 +88,11 @@ release folder:
   the future, or the dumps jump by over 24 hours after a run of normal backups, for the first
   **48 hours** after the jump. A clock set 40 days ahead would otherwise make every real dump
   look 40 days old. `backup` prints why ("retention: ... check the PC's date and time"); a hub
-  that was off for over a day keeps its older dumps 48 hours longer for the same reason;
+  that was off for over a day keeps its older dumps 48 hours longer for the same reason.
+  **After you put the clock right:** the dumps made while it was wrong carry dates in the
+  future, and clean-up stays on hold until the real date catches up with them (weeks, for a
+  clock that was 40 days ahead). Move those future-dated files out of the backups folder (keep
+  them somewhere until the next good backup is checked), and clean-up starts again;
 - an unfinished `*.dump.partial` (a dump cut off by a full disk or a power cut) not written to
   for 15 minutes is deleted by the next `backup` or `prune`, held or not.
 

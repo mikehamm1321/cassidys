@@ -136,4 +136,6 @@ export interface DrainReport {
    * (401, or a 403 about permissions): nothing is marked stuck, the next sign-in sends it.
    */
   signInNeeded?: true;
+  /** Orders whose next change the person signed in may not send, with the hub's reason. */
+  waiting?: { orderId: string; message: string }[];
 }

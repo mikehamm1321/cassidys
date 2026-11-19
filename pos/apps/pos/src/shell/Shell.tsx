@@ -510,7 +510,12 @@ export function Shell({
         toast.show({
           kind: 'info',
           title: 'Orders on this terminal are waiting',
-          message: 'They are sent when someone allowed to send them signs in.',
+          // A change this person may not send (a manager queued it) waits alone; the hub's
+          // own words say why. Other orders have already gone.
+          message:
+            report.waiting?.[0] !== undefined
+              ? `${String(report.waiting.length)} ${report.waiting.length === 1 ? 'order waits' : 'orders wait'} for someone allowed to send ${report.waiting.length === 1 ? 'it' : 'them'}: ${report.waiting[0].message}`
+              : 'They are sent when someone allowed to send them signs in.',
           id: 'pos-queue-sign-in',
         });
       }

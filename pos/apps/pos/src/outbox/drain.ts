@@ -43,6 +43,7 @@ type Verdict =
   | { kind: 'alreadyApplied' }
   /** The staff session ended or may not send this: the next sign-in tries again. */
   | { kind: 'signInNeeded' }
+  | { kind: 'notAllowed'; message: string }
   | { kind: 'refused'; error: OutboxError }
   /** The hub answered 5xx and said trying again will not help. */
   | { kind: 'serverFault'; error: OutboxError };
@@ -84,13 +85,17 @@ function judge(entry: OutboxEntry, rejection: unknown, at: string): Verdict {
     const message = typeof api.message === 'string' ? api.message : describe(rejection);
     return { kind: 'serverFault', error: { status: api.status, code, message, at } };
   }
-  // A session that ended while the hub was away is not the hub refusing the order (A7-01).
+  // A session that ended while the hub was away is not the hub refusing the order (A7-01):
+  // every entry would get the same answer, so the drain stops until someone signs in.
   // A wrong manager PIN or an approval that no longer holds is about this call: a refusal.
-  if (
-    (api.status === 401 && code !== 'PIN_INVALID') ||
-    (api.status === 403 && code !== 'APPROVAL_NOT_VALID' && code !== 'OVERRIDE_DENIED')
-  ) {
-    return { kind: 'signInNeeded' };
+  if (api.status === 401 && code !== 'PIN_INVALID') return { kind: 'signInNeeded' };
+  // This person may not send this change (a manager queued it). It waits for someone who
+  // may, and only it: the orders behind it are other customers' food (review, 2026-11-19).
+  if (api.status === 403 && code !== 'APPROVAL_NOT_VALID' && code !== 'OVERRIDE_DENIED') {
+    return {
+      kind: 'notAllowed',
+      message: typeof api.message === 'string' ? api.message : describe(rejection),
+    };
   }
   if (api.status === 409 && code === 'ORDER_EXISTS' && entry.kind === 'create') {
     // The hub already has the order from an earlier attempt whose answer was lost.
@@ -189,6 +194,13 @@ async function runDrain(
         // Nothing recorded on the entry: the shell drains again when the session changes.
         report.signInNeeded = true;
         return report;
+      case 'notAllowed':
+        // Nothing recorded either, so the next person's sign-in tries it again. The rest of
+        // this order waits behind it (its changes go in order); other orders go on.
+        stuckOrders.add(entry.orderId);
+        report.signInNeeded = true;
+        (report.waiting ??= []).push({ orderId: entry.orderId, message: verdict.message });
+        break;
       case 'alreadyApplied':
         await store.remove(entry.id);
         report.sent.push(entry);

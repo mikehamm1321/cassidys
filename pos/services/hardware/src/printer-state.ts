@@ -5,8 +5,15 @@ import type { PrinterHealth } from './status';
 type Printer = ClaimedPrintJob['printer'];
 export type HealthProbe = (printer: Printer) => Promise<PrinterHealth>;
 
-/** A probe slower than this is given up (A3-04: a hung Windows spooler took 15 s each). */
-export const PROBE_TIMEOUT_MS = 3000;
+/**
+ * A probe slower than this is given up (A3-04: a hung Windows spooler took 15 s each). It is
+ * longer than the Windows status helper's own limit (WINDOWS_STATUS_TIMEOUT_MS, 5 s), so a
+ * spooler that is only slow still gives its answer instead of being counted as hung (review
+ * of 2026-11-19). Probes run on their own task, one per printer, so this stalls no ticket.
+ */
+export const PROBE_TIMEOUT_MS = 5500;
+/** The longest a printer is left alone after probes that timed out. */
+export const PROBE_MAX_BACKOFF_MS = 60_000;
 /** States a ticket or drawer kick may be sent on. */
 export const SENDABLE: ReadonlySet<PrinterHealth> = new Set(['READY', 'QUEUE_READY', 'PAPER_LOW']);
 
@@ -94,7 +101,7 @@ export class PrinterStateCache {
         if (result === timedOut) {
           const timeouts = (this.entries.get(printer.id)?.timeouts ?? 0) + 1;
           const pause = Math.min(
-            o.maxBackoffMs ?? 300_000,
+            o.maxBackoffMs ?? PROBE_MAX_BACKOFF_MS,
             (o.backoffMs ?? 30_000) * 2 ** Math.min(16, timeouts - 1),
           );
           this.entries.set(printer.id, {

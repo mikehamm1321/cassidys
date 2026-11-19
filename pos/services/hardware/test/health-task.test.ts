@@ -9,7 +9,7 @@ import {
 } from '../src/runtime';
 import { PrinterStateCache, PROBE_TIMEOUT_MS } from '../src/printer-state';
 import type { PrinterHealth } from '../src/status';
-import type { WindowsRunner } from '../src/windows';
+import { WINDOWS_STATUS_TIMEOUT_MS, type WindowsRunner } from '../src/windows';
 
 /** Audit 2026-11-19 A3-04: printer health must never hold up tickets or the cash drawer. */
 type Printer = ClaimedPrintJob['printer'];
@@ -41,7 +41,10 @@ describe('printer state cache', () => {
         return never();
       },
     });
-    expect(PROBE_TIMEOUT_MS).toBeLessThanOrEqual(3000);
+    // Short enough not to matter to anyone waiting, longer than the Windows helper's own
+    // limit so a slow spooler answers for itself.
+    expect(PROBE_TIMEOUT_MS).toBeLessThanOrEqual(6000);
+    expect(PROBE_TIMEOUT_MS).toBeGreaterThan(WINDOWS_STATUS_TIMEOUT_MS);
     const first = cache.poll(windows('w1'));
     await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS);
     expect(await first).toBe('UNKNOWN');
