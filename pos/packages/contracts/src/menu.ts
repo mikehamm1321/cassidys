@@ -582,6 +582,14 @@ export const MenuDocumentSchema = z
       });
       if (g.maxSelect !== null && g.minSelect > g.maxSelect)
         issue(['modifierGroups', i, 'minSelect'], 'minSelect exceeds maxSelect');
+      // A9-06: the engine counts distinct choices, so this group could never be satisfied and
+      // every item asking it would show as available but never go through.
+      const offered = new Set(g.modifierIds).size;
+      if (g.minSelect > offered)
+        issue(
+          ['modifierGroups', i, 'minSelect'],
+          `${g.name} needs ${String(g.minSelect)} choices but offers only ${String(offered)}, so nothing with it could be ordered`,
+        );
       // A condition names choices of some other group: one of the group's own could never be
       // picked before the group is asked, and a loose modifier could never be picked at all.
       const listed = new Set<string>();
@@ -749,6 +757,11 @@ export const MenuDocumentSchema = z
         if (!sizeKeys.has(key))
           issue(['modifiers', i, 'pricesBySize', key], `no variant uses size key "${key}"`);
       }
+      // A9-06: a mistyped size would quietly hide the topping on that size.
+      m.sizeKeys?.forEach((key, j) => {
+        if (!sizeKeys.has(key))
+          issue(['modifiers', i, 'sizeKeys', j], `no variant uses size key "${key}"`);
+      });
     });
 
     const checkSelector = (
@@ -781,6 +794,10 @@ export const MenuDocumentSchema = z
           j,
           'eligible',
         ]);
+        s.sizeKeys?.forEach((key, k) => {
+          if (!sizeKeys.has(key))
+            issue(['combos', i, 'slots', j, 'sizeKeys', k], `no variant uses size key "${key}"`);
+        });
         s.upgrades.forEach((u, k) => {
           if (u.itemId !== undefined && !itemIds.has(u.itemId))
             issue(['combos', i, 'slots', j, 'upgrades', k, 'itemId'], `unknown item "${u.itemId}"`);
@@ -795,6 +812,15 @@ export const MenuDocumentSchema = z
               `unknown size key "${u.sizeKey}"`,
             );
         });
+      });
+    });
+
+    // A9-06: a free-item rule naming something the menu no longer has would never be given.
+    doc.complimentary.forEach((r, i) => {
+      if (r.itemId !== undefined && !itemIds.has(r.itemId))
+        issue(['complimentary', i, 'itemId'], `unknown item "${r.itemId}"`);
+      r.grants.forEach((g, k) => {
+        checkSelector(g.selector, ['complimentary', i, 'grants', k, 'selector']);
       });
     });
 

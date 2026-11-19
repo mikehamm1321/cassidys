@@ -18,7 +18,7 @@ import {
   runMenuUpdate,
   SANDWICH_ADD_ON_IDS,
 } from '../src/menu/menu-update';
-import { MenuDraftConflictError, MenuStore } from '../src/menu/store';
+import { MenuDraftConflictError, MenuIdReuseError, MenuStore } from '../src/menu/store';
 
 /**
  * Wave 17: a running hub's menu gets the poster's toppings and the sandwich sequence
@@ -896,6 +896,43 @@ describe.skipIf(baseUrl === undefined)('runMenuUpdate against the hub tables', (
     expect(await publishRevision(deps(), locationId, draft!.revision, { notes: 'ok' })).toBe(
       (versionBefore ?? 0) + 1,
     );
+  });
+
+  it('A9-02: does not publish a Sides item the owner removed coming back by its old id', async () => {
+    const loc = systemIdGen.next();
+    await db
+      .insertInto('locations')
+      .values({
+        id: loc,
+        slug: 'menu_update_reuse',
+        name: 'Menu Update Reuse',
+        timezone: 'America/Los_Angeles',
+        business_day_cutoff: '04:00',
+        currency: 'USD',
+        settings: JSON.stringify({}),
+      })
+      .execute();
+    const full = MenuDocumentSchema.parse(cassidysMenu(loc));
+    const side = full.items.find((i) => i.categoryId === 'sides')!;
+    await store.saveDraft(loc, full);
+    await store.publish(loc, { notes: 'with sides' });
+    const removed = { ...full, items: full.items.filter((i) => i.id !== side.id) };
+    await store.saveDraft(loc, removed);
+    const v2 = await store.publish(loc, { notes: 'owner removed a side' });
+
+    const r = await runMenuUpdate(deps(), loc, cassidysMenu(loc), { apply: true, publish: true });
+    expect(r).toMatchObject({ applied: true });
+    expect(r.publishedVersion).toBeUndefined();
+    expect(r.refused).toMatch(
+      new RegExp(
+        `used before for items that were removed: ${side.id}\\. Give the new items new ids`,
+      ),
+    );
+    expect((await store.getLatestPublished(loc))?.version).toBe(v2.version);
+    const draft = await store.getDraft(loc);
+    await expect(
+      publishRevision(deps(), loc, draft!.revision, { notes: 'direct' }),
+    ).rejects.toBeInstanceOf(MenuIdReuseError);
   });
 
   it('wave 18: adds the meat add-ons once (dry run lists them) and keeps an owner price', async () => {

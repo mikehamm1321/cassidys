@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { sql } from 'kysely';
 import {
   MENU_CHANGED_EVENT,
   MenuDocumentSchema,
@@ -51,6 +52,71 @@ export class MenuDraftConflictError extends Error {
     readonly actualRevision: number,
   ) {
     super(`Draft changed: expected revision ${expectedRevision}, found ${actualRevision}`);
+  }
+}
+
+/**
+ * A9-02: a publish would bring back an item id that an earlier version used and a later one
+ * removed. Recipe amounts, the ProfitPlus export and old orders are keyed by item id, so a
+ * returning id would hang the old item's history on a new item.
+ */
+export class MenuIdReuseError extends Error {
+  override readonly name = 'MenuIdReuseError';
+  readonly issues: { path: string; message: string }[];
+  constructor(
+    readonly itemIds: string[],
+    document: MenuDocument,
+  ) {
+    super(
+      `These ids were used before for items that were removed: ${itemIds.join(', ')}. Give the new items new ids.`,
+    );
+    this.issues = document.items.flatMap((item, index) =>
+      itemIds.includes(item.id)
+        ? [
+            {
+              path: `items.${String(index)}.id`,
+              message: `"${item.id}" was used before for an item that was removed. Give this item a new id.`,
+            },
+          ]
+        : [],
+    );
+  }
+}
+
+/**
+ * Refuse a publish whose document reuses a removed item id: one that an earlier published
+ * version of this location had and the latest one does not. Call inside the publishing
+ * transaction, after the draft row lock, so the versions read are the ones built on.
+ */
+export async function assertNoReturningItemIds(
+  trx: Executor,
+  locationId: string,
+  document: MenuDocument,
+): Promise<void> {
+  const ids = [...new Set(document.items.map((i) => i.id))];
+  if (ids.length === 0) return;
+  const result = await sql<{ id: string }>`
+    WITH latest AS (
+      SELECT document FROM menu_versions
+      WHERE location_id = ${locationId}
+      ORDER BY version DESC LIMIT 1
+    )
+    SELECT DISTINCT item->>'id' AS id
+    FROM menu_versions v
+    CROSS JOIN LATERAL jsonb_array_elements(v.document->'items') AS item
+    WHERE v.location_id = ${locationId}
+      AND item->>'id' = ANY(${ids}::text[])
+      AND NOT EXISTS (
+        SELECT 1 FROM latest
+        CROSS JOIN LATERAL jsonb_array_elements(latest.document->'items') AS live
+        WHERE live->>'id' = item->>'id'
+      )
+    ORDER BY id`.execute(trx);
+  if (result.rows.length > 0) {
+    throw new MenuIdReuseError(
+      result.rows.map((r) => r.id),
+      document,
+    );
   }
 }
 
@@ -210,6 +276,7 @@ export class MenuStore {
         throw new MenuDraftConflictError(options.expectedRevision, draft.revision);
       }
       const document = validateMenuDocument(draft.document);
+      await assertNoReturningItemIds(trx, locationId, document);
       // Serialize publishes per location so version numbers never collide.
       const latest = await trx
         .selectFrom('menu_versions')

@@ -11,6 +11,7 @@ import { createDb, type Db } from '../src/db';
 import { resetAndMigrate } from '../src/migrate';
 import {
   MenuDraftConflictError,
+  MenuIdReuseError,
   MenuStore,
   MenuValidationError,
   menuChecksum,
@@ -191,6 +192,55 @@ describe.skipIf(baseUrl === undefined)('MenuStore (M2-T01)', () => {
     expect(await settled).toBe('refused');
     await expect(publish).rejects.toBeInstanceOf(MenuDraftConflictError);
     expect((await store.listVersions(locationId))[0]?.version).toBe(3);
+  });
+
+  it('refuses to publish a removed item id coming back (A9-02); drafts and same ids are fine', async () => {
+    const loc = systemIdGen.next();
+    await db
+      .insertInto('locations')
+      .values({
+        id: loc,
+        slug: 'menu_ids',
+        name: 'Menu Ids',
+        timezone: 'America/Los_Angeles',
+        business_day_cutoff: '04:00',
+        currency: 'USD',
+        settings: JSON.stringify({}),
+      })
+      .execute();
+    const cheese = doc().items[0]!;
+    const pepperoni = { ...cheese, id: 'pizza_pepperoni', name: 'Pepperoni' };
+    const with_ = (items: (typeof cheese)[]) => ({ ...doc(), locationId: loc, items });
+
+    await store.saveDraft(loc, with_([cheese, pepperoni]));
+    await store.publish(loc); // v1: cheese + pepperoni
+    await store.publish(loc); // v2: the same ids again
+    await store.saveDraft(loc, with_([cheese]));
+    await store.publish(loc); // v3: pepperoni deleted
+
+    // A new item reusing the deleted id: the draft saves, the publish is refused.
+    const reused = { ...pepperoni, name: 'Veggie' };
+    const draft = await store.saveDraft(loc, with_([cheese, reused]));
+    const refused = store.publish(loc, { expectedRevision: draft.revision });
+    await expect(refused).rejects.toBeInstanceOf(MenuIdReuseError);
+    await expect(refused).rejects.toMatchObject({
+      itemIds: ['pizza_pepperoni'],
+      issues: [{ path: 'items.1.id' }],
+    });
+    await expect(refused).rejects.toThrow(
+      /These ids were used before for items that were removed: pizza_pepperoni\. Give the new items new ids\./,
+    );
+    expect((await store.listVersions(loc)).map((v) => v.version)).toEqual([3, 2, 1]);
+    const events = await db
+      .selectFrom('outbox_events')
+      .select('id')
+      .where('location_id', '=', loc)
+      .execute();
+    expect(events).toHaveLength(3);
+
+    // A new id publishes.
+    await store.saveDraft(loc, with_([cheese, { ...reused, id: 'pizza_veggie' }]));
+    expect((await store.publish(loc)).version).toBe(4);
   });
 
   it('checksum is independent of key order', () => {

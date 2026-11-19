@@ -2,6 +2,7 @@ export {
   MenuStore,
   MenuValidationError,
   MenuDraftConflictError,
+  MenuIdReuseError,
   validateMenuDocument,
   menuChecksum,
   type MenuDraft,

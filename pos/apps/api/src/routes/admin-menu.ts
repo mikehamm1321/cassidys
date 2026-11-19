@@ -1,7 +1,7 @@
 import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
 import { MenuPublishRequestSchema } from '@cassidys/contracts';
-import { MenuDraftConflictError, MenuValidationError } from '@cassidys/database';
+import { MenuDraftConflictError, MenuIdReuseError, MenuValidationError } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
 
@@ -113,6 +113,12 @@ export const adminMenuRoutes: FastifyPluginCallback = (app, _opts, done) => {
               path: 'expectedRevision',
             },
           );
+        }
+        // A9-02: a removed item's id coming back would inherit its recipe and sales history.
+        if (error instanceof MenuIdReuseError) {
+          throw ApiError.unprocessable('MENU_ID_REUSED', error.message, {
+            details: { itemIds: error.itemIds, issues: error.issues },
+          });
         }
         throw error;
       }

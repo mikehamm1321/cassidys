@@ -74,9 +74,11 @@ function localDayAndTime(at: Date, timeZone: string): { day: string; time: strin
 }
 
 /**
- * The engine's window rule (pricing time.ts `inDailyWindow`), for the display only: the
- * days, then the time from the start until the end, not at it; a window past midnight
- * belongs to the day it started. The hub decides again when the special is added.
+ * The engine's window rule (pricing time.ts `inDailyWindow`), mirrored for the display only
+ * (browser apps do not import the engine): the days, then the time from the start until the
+ * end, not at it. A window past midnight belongs to the day it started, and the small hours
+ * of a listed day are the night before (Friday 01:00 is Thursday night). The hub decides
+ * again when the special is added.
  */
 export function inSpecialWindow(combo: MenuCombo, at: Date, timeZone: string): boolean {
   const { day, time } = localDayAndTime(at, timeZone);
@@ -84,17 +86,15 @@ export function inSpecialWindow(combo: MenuCombo, at: Date, timeZone: string): b
     combo.days === undefined || combo.days.length === 0 || combo.days.includes(d as never);
   const start = combo.startTime;
   const end = combo.endTime;
-  const inTime = (): boolean => {
-    if (start === undefined && end === undefined) return true;
-    if (start !== undefined && end !== undefined && end < start) return time >= start || time < end;
-    if (start !== undefined && time < start) return false;
-    if (end !== undefined && time >= end) return false;
-    return true;
-  };
-  if (onDay(day) && inTime()) return true;
-  const overnight = start !== undefined && end !== undefined && end < start;
-  const before = DAY_ORDER[(DAY_ORDER.indexOf(day as (typeof DAY_ORDER)[number]) + 6) % 7] ?? day;
-  return overnight && onDay(before) && time < end;
+  if (start !== undefined && end !== undefined && end < start) {
+    if (time >= start) return onDay(day);
+    const before = DAY_ORDER[(DAY_ORDER.indexOf(day as (typeof DAY_ORDER)[number]) + 6) % 7] ?? day;
+    return time < end && onDay(before);
+  }
+  if (!onDay(day)) return false;
+  if (start !== undefined && time < start) return false;
+  if (end !== undefined && time >= end) return false;
+  return true;
 }
 
 /** "16:00" to "4pm", "11:30" to "11:30am". */

@@ -2,8 +2,10 @@ import type { MenuDocument, MenuItem, MenuModifier, MenuModifierGroup } from '@c
 import type { Clock, IdGen } from '@cassidys/domain';
 import type { Db } from '../db';
 import {
+  assertNoReturningItemIds,
   enqueueMenuChanged,
   MenuDraftConflictError,
+  MenuIdReuseError,
   MenuStore,
   menuChecksum,
   validateMenuDocument,
@@ -608,6 +610,14 @@ export async function runMenuUpdate(
       publishedVersion: version,
     };
   } catch (error) {
+    // The update brings back an item the owner removed: saved, not published, owner decides.
+    if (error instanceof MenuIdReuseError)
+      return {
+        ...result,
+        applied: true,
+        draftRevision: saved.revision,
+        refused: `${error.message} The update is saved as a draft but nothing was published. Check the Changes tab.`,
+      };
     if (!(error instanceof MenuDraftConflictError)) throw error;
     return {
       ...result,
@@ -640,6 +650,7 @@ export async function publishRevision(
     if (draft.revision !== expectedRevision)
       throw new MenuDraftConflictError(expectedRevision, draft.revision);
     const document = validateMenuDocument(draft.document);
+    await assertNoReturningItemIds(trx, locationId, document);
     const latest = await trx
       .selectFrom('menu_versions')
       .select(({ fn }) => fn.max<number | null>('version').as('v'))

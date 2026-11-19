@@ -24,6 +24,7 @@ import {
   lastOrderSentence,
   lineTitle,
   missing,
+  openAt,
   optionsFor,
   sections,
   setPortion,
@@ -388,6 +389,7 @@ export function App() {
           // fresh, never with the size and choices of the item before.
           key={choosing.id}
           menu={menu}
+          timeZone={timeZone}
           item={choosing}
           open={open}
           onClose={closeSheet}
@@ -458,9 +460,13 @@ function useQuote(
   again = 0,
   /** Delivery to this area; absent: pickup. */
   zoneId?: string,
+  /** The time chosen for an order for later (ISO); absent: as soon as possible. */
+  scheduledAt?: string,
 ): { quote: QuoteResult | null; error: string | null } {
   const empty = cart === null || cart.lines.length === 0;
-  const key = empty ? '' : `${String(again)}:${zoneId ?? ''}:${JSON.stringify(cart)}`;
+  const key = empty
+    ? ''
+    : `${String(again)}:${zoneId ?? ''}:${scheduledAt ?? ''}:${JSON.stringify(cart)}`;
   const [answer, setAnswer] = useState<{
     key: string;
     quote: QuoteResult | null;
@@ -470,7 +476,7 @@ function useQuote(
     if (cart === null || key === '') return;
     let stale = false;
     const timer = setTimeout(() => {
-      getQuote(cart, zoneId).then(
+      getQuote(cart, zoneId, scheduledAt).then(
         (quote) => {
           if (!stale) setAnswer({ key, quote, error: null });
         },
@@ -495,12 +501,14 @@ function useQuote(
 
 function ItemSheet({
   menu,
+  timeZone,
   item,
   open,
   onClose,
   onAdd,
 }: {
   menu: Menu;
+  timeZone: string | null;
   item: MenuItem;
   open: boolean;
   onClose: () => void;
@@ -514,11 +522,22 @@ function ItemSheet({
     [menu, item, selection, lineId],
   );
   const open_ = missing(menu, item, selection);
+  // While the shop is closed it is priced for the first time it is open again, so tonight's
+  // customer can still build tomorrow's order (the time is chosen at checkout).
+  const [laterAt] = useState(() => {
+    if (timeZone === null) return undefined;
+    const now = Date.now();
+    if (openAt(menu.hours, shopLocal(now, timeZone))) return undefined;
+    return timeSlots(now, menu.hours, timeZone)[0]?.iso;
+  });
   // Priced by the shop as it is built, once every required choice is made.
   const { quote, error } = useQuote(
     open && open_.length === 0
       ? { lines: [line], couponCodes: [], declinedComplimentary: [] }
       : null,
+    0,
+    undefined,
+    laterAt,
   );
   const priced = quote?.ok === true ? quote.lines[0] : undefined;
   const refusal = quote?.ok === false ? (quote.errors[0]?.message ?? null) : error;
@@ -853,8 +872,21 @@ function CartView({
       : slots.some((slot) => slot.iso === whenPick)
         ? whenPick
         : undefined;
-  // No price until the area is known: a delivery is never shown at the pickup price.
-  const { quote, error } = useQuote(deliver && zoneId === undefined ? null : shown, again, zoneId);
+  // Past the shop's hours "as soon as possible" cannot be ordered: say so, and ask for a time.
+  const closedNow =
+    pending === null &&
+    scheduledAt === undefined &&
+    menu !== null &&
+    timeZone !== null &&
+    !openAt(menu.hours, shopLocal(minute, timeZone));
+  // No price until the area is known: a delivery is never shown at the pickup price. Priced
+  // for the chosen time, if any: the shop judges its hours at that time.
+  const { quote, error } = useQuote(
+    deliver && zoneId === undefined ? null : shown,
+    again,
+    zoneId,
+    scheduledAt,
+  );
   const [name, setName] = useState(pending?.checkout.name ?? '');
   const [phoneText, setPhoneText] = useState(pending?.checkout.phone ?? '');
   const [note, setNote] = useState(pending?.checkout.note ?? '');
@@ -865,7 +897,11 @@ function CartView({
   const [problem, setProblem] = useState<string | null>(pending !== null ? UNSURE_WORDS : null);
   const e164 = toE164(phoneText);
   const ok = quote?.ok === true ? quote : null;
-  const cartErrors = quote?.ok === false ? quote.errors : [];
+  // While closed the banner below says it in plain words; the shop's own wording is not repeated.
+  const cartErrors =
+    quote?.ok === false
+      ? quote.errors.filter((e) => !(closedNow && e.code === 'STORE_CLOSED'))
+      : [];
   const set = (lines: CartLine[], couponCodes = shown.couponCodes) => {
     if (pending === null) onChange({ lines, couponCodes });
   };
@@ -1071,7 +1107,14 @@ function CartView({
           void submit();
         }}
       >
-        {tooLate !== undefined && scheduledAt === undefined && (
+        {closedNow && (
+          <p className="shop-banner shop-banner-warn" role="status">
+            {slots.length > 0
+              ? 'We are closed now. Choose a time to order for later.'
+              : `We are closed now. Please call ${phone ?? 'the shop'}.`}
+          </p>
+        )}
+        {!closedNow && tooLate !== undefined && scheduledAt === undefined && (
           <p className="shop-banner shop-banner-warn" role="status">
             {tooLate}. You can choose a time tomorrow, or call the shop.
           </p>

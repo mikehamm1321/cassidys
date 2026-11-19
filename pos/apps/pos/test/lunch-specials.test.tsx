@@ -15,6 +15,7 @@ import { OrderEntryScreen } from '../src/order/OrderEntryScreen';
 import {
   comboRefusal,
   fitsSlot,
+  inSpecialWindow,
   lunchTiles,
   removeSpecialEvents,
   slotChoices,
@@ -73,6 +74,24 @@ describe('which specials the sheet offers, and when (display only; the hub decid
   ])('at %s the tiles say %s', (at, reason) => {
     for (const tile of lunchTiles(menu, 'COUNTER', new Date(at), TZ))
       expect(tile.disabledReason).toBe(reason);
+  });
+
+  // The engine's rule since 108d14e: the small hours of a listed day are the night before.
+  it.each([
+    ['2026-11-20T23:00:00-08:00', true], // Friday 11pm
+    ['2026-11-21T01:00:00-08:00', true], // Saturday 1am: still Friday night
+    ['2026-11-21T02:00:00-08:00', false], // until 2am, not at it
+    ['2026-11-20T01:00:00-08:00', false], // Friday 1am is Thursday night
+    ['2026-11-19T23:00:00-08:00', false], // Thursday 11pm
+    ['2026-11-20T21:59:00-08:00', false],
+  ])('a Friday 10pm to 2am special at %s: %s', (at, inside) => {
+    const late = {
+      ...combo('lunch_pizza_soda'),
+      days: ['FRI' as const],
+      startTime: '22:00',
+      endTime: '02:00',
+    };
+    expect(inSpecialWindow(late, new Date(at), TZ)).toBe(inside);
   });
 
   it('none for a website order: the storefront has no combo flow yet', () => {

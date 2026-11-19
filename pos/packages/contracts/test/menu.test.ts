@@ -228,6 +228,64 @@ describe('MenuDocumentSchema', () => {
     expect(issues.some((i) => i.includes('default "sausage" is not in modifierIds'))).toBe(true);
   });
 
+  it('refuses a group that needs more choices than it offers (A9-06a)', () => {
+    const doc = tinyMenu();
+    doc.modifierGroups[0]!.minSelect = 4; // three toppings, no maximum
+    expect(issuesOf(doc)).toContain(
+      'modifierGroups.0.minSelect: Toppings needs 4 choices but offers only 3, so nothing with it could be ordered',
+    );
+    // A repeated choice is still one choice.
+    const repeated = tinyMenu();
+    repeated.modifierGroups[0]!.modifierIds = ['pepperoni', 'pepperoni'];
+    repeated.modifierGroups[0]!.minSelect = 2;
+    expect(issuesOf(repeated).some((i) => i.includes('offers only 1'))).toBe(true);
+    const exact = tinyMenu();
+    exact.modifierGroups[0]!.minSelect = 3;
+    expect(issuesOf(exact)).toEqual([]);
+  });
+
+  it('refuses size keys no item has on a topping or a combo slot (A9-06b)', () => {
+    const doc = tinyMenu();
+    doc.modifiers[0]!.sizeKeys = ['large', 'xlarge'];
+    doc.combos![0]!.slots[0]!.sizeKeys = ['family'];
+    expect(issuesOf(doc)).toEqual([
+      'modifiers.0.sizeKeys.1: no variant uses size key "xlarge"',
+      'combos.0.slots.0.sizeKeys.0: no variant uses size key "family"',
+    ]);
+  });
+
+  it('refuses free-item rules that name items or categories the menu does not have (A9-06c)', () => {
+    const doc = tinyMenu();
+    doc.complimentary = [
+      {
+        id: 'ranch',
+        label: 'Ranch',
+        itemId: 'side_ranch',
+        grants: [
+          {
+            kind: 'PER_UNIT',
+            selector: { itemIds: ['pizza_cheese', 'wings'], categoryIds: ['salads'] },
+            quantity: 1,
+          },
+        ],
+      },
+    ];
+    expect(issuesOf(doc)).toEqual([
+      'complimentary.0.itemId: unknown item "side_ranch"',
+      'complimentary.0.grants.0.selector.itemIds.1: unknown item "wings"',
+      'complimentary.0.grants.0.selector.categoryIds.0: unknown category "salads"',
+    ]);
+    const ok = tinyMenu();
+    ok.complimentary = [
+      {
+        id: 'ranch',
+        label: 'Ranch',
+        grants: [{ kind: 'PER_ORDER', selector: { categoryIds: ['pizza'] }, quantity: 1 }],
+      },
+    ];
+    expect(issuesOf(ok)).toEqual([]);
+  });
+
   it('enforces id, time and money formats', () => {
     const doc = tinyMenu();
     doc.categories[0]!.id = 'Pizza!';

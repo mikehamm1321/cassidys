@@ -265,4 +265,65 @@ describe.skipIf(baseUrl === undefined)('admin menu routes against Postgres', () 
       document: { name: 'B prices' },
     });
   });
+
+  it('refuses to publish a removed item id coming back for a new item (A9-02)', async () => {
+    const base = doc();
+    const special = { ...structuredClone(base.items[0]!), id: 'friday_special', name: 'Special' };
+    let n = 0;
+    const saveAndPublish = async (items: typeof base.items) => {
+      const current = (await inject({ method: 'GET', url: '/v1/admin/menu/draft' })).json<{
+        revision: number;
+      }>().revision;
+      const saved = await inject({
+        method: 'PUT',
+        url: '/v1/admin/menu/draft',
+        payload: { document: { ...base, items }, expectedRevision: current },
+      });
+      expect(saved.statusCode).toBe(200); // a draft may hold anything; only publishing checks
+      n += 1;
+      return inject({
+        method: 'POST',
+        url: '/v1/admin/menu/publish',
+        headers: { 'idempotency-key': `pub-reuse-${String(n)}` },
+        payload: { expectedRevision: saved.json<{ revision: number }>().revision },
+      });
+    };
+    expect((await saveAndPublish([...base.items, special])).statusCode).toBe(201);
+    expect((await saveAndPublish([...base.items, special])).statusCode).toBe(201); // same ids
+    expect((await saveAndPublish(base.items)).statusCode).toBe(201); // special removed
+    const before = await db
+      .selectFrom('menu_versions')
+      .select('id')
+      .where('location_id', '=', locationId)
+      .execute();
+
+    const reused = await saveAndPublish([...base.items, { ...special, name: 'New thing' }]);
+    expect(reused.statusCode).toBe(422);
+    const error = reused.json<{
+      error: {
+        code: string;
+        message: string;
+        details: { itemIds: string[]; issues: { path: string }[] };
+      };
+    }>().error;
+    expect(error).toMatchObject({
+      code: 'MENU_ID_REUSED',
+      details: {
+        itemIds: ['friday_special'],
+        issues: [{ path: `items.${String(base.items.length)}.id` }],
+      },
+    });
+    expect(error.message).toBe(
+      'These ids were used before for items that were removed: friday_special. Give the new items new ids.',
+    );
+    const after = await db
+      .selectFrom('menu_versions')
+      .select('id')
+      .where('location_id', '=', locationId)
+      .execute();
+    expect(after).toHaveLength(before.length);
+
+    const renamed = await saveAndPublish([...base.items, { ...special, id: 'new_thing' }]);
+    expect(renamed.statusCode).toBe(201);
+  });
 });
