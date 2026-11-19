@@ -454,8 +454,12 @@ export const CreateOrderRequestSchema = z.object({
   cart: CartSchema.default({ lines: [], couponCodes: [], declinedComplimentary: [] }),
   /** Device time of the action; the hub records its own time as well. */
   occurredAt: IsoDateTime.optional(),
-  /** Pin a menu version (re-keying an order from another system); default: latest published. */
+  /** A menu version; from staff only the latest published is accepted (A2-03). Default: latest. */
   menuVersionId: z.uuid().optional(),
+  /**
+   * Accepted and ignored, kept for older clients: the hub decides "first order" from the
+   * customer's history (audit 2026-11-19, A1-08).
+   */
   isFirstOrder: z.boolean().default(false),
   /**
    * Who the order is for, attached in the same write (staff with CUSTOMER_VIEW only). The

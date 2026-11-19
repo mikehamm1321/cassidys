@@ -24,6 +24,7 @@ import {
   type GeocodingAddress,
   type AddressLocation,
   type DeliveryResolution,
+  type Fulfillment,
   type QuoteResult,
 } from '@cassidys/contracts';
 import {
@@ -56,13 +57,14 @@ import {
   type OrderState,
 } from '@cassidys/domain';
 import { createHash } from 'node:crypto';
-import { price } from '@cassidys/pricing';
+import { isStoreOpen, lastOrderMessage, localParts, pastLastOrder, price } from '@cassidys/pricing';
 import type { StaffPrincipal } from '../auth';
 import { ApiError } from '../errors';
 import type { MenuSource } from '../menu/source';
 import { prepareRepeat } from './repeat';
 import { canonicalJson } from '../idempotency/hash';
 import { prepareDeliveryPreview } from './delivery';
+import type { FirstOrderCheck } from './first-order';
 
 export interface OrderServiceDeps {
   store: OrderStore;
@@ -82,6 +84,11 @@ export interface OrderServiceDeps {
    * require a customer with a phone on staff pickup and dine-in orders.
    */
   orderRules?: () => Promise<OrderRules>;
+  /**
+   * Is this the customer's first order here (A1-08)? The hub decides, never the request.
+   * Absent: no order counts as a first order, so a first-order coupon is never given.
+   */
+  isFirstOrder?: FirstOrderCheck;
 }
 
 /** Sentinel business date for continuous numbering: one counter row forever. */
@@ -169,6 +176,19 @@ export class OrderService {
     const actor = 'employee' in by ? actorOf(by) : by;
     const { clock, idGen, locationId } = this.deps;
     const menu = await this.menuFor(request.menuVersionId);
+    // A staff request prices at today's menu only (A2-03): an older version named in a create
+    // (a replay, a stale screen) would sell at its old prices. The hub's own callers may pin.
+    if (request.menuVersionId !== undefined && 'employee' in by) {
+      const latest = await this.menuFor(undefined);
+      if (latest.id !== menu.id)
+        throw ApiError.conflict(
+          'MENU_VERSION_STALE',
+          'The menu has changed. Reload and try again.',
+          {
+            details: { menuVersionId: latest.id },
+          },
+        );
+    }
     // Integrations never give discounts (their schema refuses them too); staff need a
     // manager above the limit.
     if (request.cart.manualDiscount !== undefined && !('employee' in by))
@@ -203,8 +223,18 @@ export class OrderService {
       state = fold(() => applyOrderEvents(state, [assigned]));
     }
     let quote: QuoteResult;
+    const priced = this.forSchedule(menu, state);
+    const firstOrder = await this.firstOrder(state, priced, { id, createdAt: now.toISOString() });
     if (state.fulfillment.type === 'DELIVERY') {
-      const resolved = await this.resolveDelivery(state, menu, id, 1, now.toISOString());
+      const resolved = await this.resolveDelivery(
+        state,
+        priced,
+        id,
+        1,
+        now.toISOString(),
+        undefined,
+        firstOrder,
+      );
       events.push({ type: 'DeliveryZoneResolved', delivery: resolved.delivery });
       state = fold(() => applyOrderEvents(state, events.slice(1)));
       quote = resolved.quote;
@@ -214,7 +244,8 @@ export class OrderService {
         events.push(clear);
         state = fold(() => applyOrderEvents(state, [clear]));
       }
-      quote = this.priceState(state, menu, now, request.isFirstOrder, now.toISOString());
+      // `request.isFirstOrder` is ignored: the hub decides from the customer's history (A1-08).
+      quote = this.priceState(state, priced, now, firstOrder, now.toISOString());
     }
     const snapshot: OrderSnapshot = {
       id,
@@ -310,9 +341,12 @@ export class OrderService {
       request.events.some((e) => e.type === 'LineVoided');
     // "Opening tickets after send to edit" needs a manager (owner, 2026-11-14, Q-73): adding
     // or changing a line once the kitchen has the order. Voiding one has its own permission.
+    // Changing the order type, table or time of a sent order is the same kind of change
+    // (A2-02); a note alone is not.
     const editsSentLine =
       SENT_STATUSES.includes(current.fulfillmentStatus) &&
-      request.events.some((e) => e.type === 'LineAdded' || e.type === 'LineChanged');
+      (request.events.some((e) => e.type === 'LineAdded' || e.type === 'LineChanged') ||
+        movesOrder(current.fulfillment, request.events));
     // A manual discount over the staff limit (Q-07 default 10% or $5) needs a manager, and so
     // does a percent coupon over the percent limit (owner, 2026-11-14: ">10% needs manager").
     const manual = request.events.flatMap((e) =>
@@ -744,11 +778,30 @@ export class OrderService {
     let state = fold(() => applyOrderEvents(stateOf(current), events));
     const now = this.deps.clock.now();
     const submitting = events.some((e) => e.type === 'OrderSubmitted');
+    // A new type or time needs a new promise, before the kitchen has it and after (A2-02).
     const retiming =
-      current.fulfillmentStatus === 'ACCEPTED' &&
+      (current.fulfillmentStatus === 'ACCEPTED' ||
+        SENT_STATUSES.includes(current.fulfillmentStatus)) &&
       (state.fulfillment.type !== current.fulfillment.type ||
-        state.fulfillment.scheduledAt !== current.fulfillment.scheduledAt);
+        !sameTime(state.fulfillment.scheduledAt, current.fulfillment.scheduledAt));
+    // An order for later whose time is cleared is now an order for now: it goes to the
+    // kitchen in this same write, as the terminal fires an order sent without a time. Its
+    // scheduled send belonged to the old revision and is skipped (A2-02).
+    const sendsNow =
+      current.fulfillmentStatus === 'ACCEPTED' &&
+      state.fulfillmentStatus === 'ACCEPTED' &&
+      current.fulfillment.scheduledAt !== undefined &&
+      state.fulfillment.scheduledAt === undefined;
+    // Food added or changed on a submitted order is judged against what is in stock now
+    // (A1-04); a draft is judged in full at Send.
+    const touched = changedLines(current.cart, state.cart);
     if (submitting) await this.refuseNewlyUnavailable(state.cart, current.menuVersionId);
+    else if (current.fulfillmentStatus !== 'DRAFT' && touched.length > 0)
+      await this.refuseNewlyUnavailable(
+        { ...state.cart, lines: touched },
+        current.menuVersionId,
+        'edit',
+      );
     // The website tells the customer what they chose (pay at pickup, or pay the driver). An
     // order that came from it keeps that choice: changing it would have the kitchen make one
     // thing while the customer waits for the other.
@@ -788,13 +841,29 @@ export class OrderService {
         : [...events, { type: 'PromiseEstimated', promise }];
       state = fold(() => applyOrderEvents(stateOf(current), events));
     }
+    if (sendsNow) {
+      const fired: OrderEventBody = { type: 'OrderFired' };
+      events = [...events, fired];
+      state = fold(() => applyOrderEvents(state, [fired]));
+    }
     // Re-price when the cart changed or at the moment of sale; later steps keep the quoted total.
     const reprice = events.some((e) => CART_EVENT_TYPES.has(e.type) || e.type === 'OrderSubmitted');
     let quote = opts.repeated?.quote ?? current.quote;
     let pricedAt = opts.repeated ? now.toISOString() : current.pricedAt;
     let customerGuard: { id: string; version: number } | undefined;
     if (reprice) {
-      const menu = await this.menuFor(opts.repeated?.menuVersionId ?? current.menuVersionId);
+      const at = this.pricedAt(current, now);
+      let menu = await this.menuFor(opts.repeated?.menuVersionId ?? current.menuVersionId);
+      // A repeat was previewed and priced at the latest menu; it is confirmed exactly as seen.
+      if (!opts.repeated) {
+        const untouched = new Set(touched.map((l) => l.lineId));
+        menu = await this.withLatestAvailability(
+          menu,
+          state.cart.lines.filter((l) => !untouched.has(l.lineId)),
+        );
+        menu = this.forSchedule(menu, state);
+      }
+      const firstOrder = await this.firstOrder(state, menu, current);
       if (state.fulfillment.type === 'DELIVERY') {
         const resolved = await this.resolveDelivery(
           state,
@@ -802,7 +871,8 @@ export class OrderService {
           current.id,
           current.revision,
           current.createdAt,
-          this.pricedAt(current, now),
+          at,
+          firstOrder,
         );
         // A delivery draft may wait for its address, but a coupon the change made impossible
         // is refused at once, as for pickup (wave 20): never saved into the order's quote.
@@ -839,7 +909,7 @@ export class OrderService {
         }
         quote =
           opts.repeated?.quote ??
-          this.priceState(state, menu, now, false, current.createdAt, this.pricedAt(current, now));
+          this.priceState(state, menu, now, firstOrder, current.createdAt, at);
       }
       pricedAt = now.toISOString();
     }
@@ -910,6 +980,8 @@ export class OrderService {
     startedAt: string,
     /** The moment its prices and the shop's hours are judged at; absent, now (see pricedAt). */
     pricedAt?: Date,
+    /** The hub's answer to "first order here" (see firstOrder); absent, no. */
+    isFirstOrder = false,
   ): Promise<{ delivery: DeliveryResolution; quote: QuoteResult }> {
     const checkCustomer = async () => {
       if (!state.customer) return;
@@ -935,6 +1007,7 @@ export class OrderService {
         timeZone: this.deps.location.timeZone,
         comboWindowAt: this.comboWindowAt(state, startedAt, this.deps.clock.now()),
         ...(pricedAt === undefined ? {} : { pricedAt: pricedAt.toISOString() }),
+        isFirstOrder,
         locate:
           this.deps.locateDelivery ??
           (() => Promise.resolve({ status: 'UNRESOLVED', reason: 'NOT_CONFIGURED' })),
@@ -1044,7 +1117,12 @@ export class OrderService {
    * removed) on the menu published since then is refused at Send, by name. Removing a
    * topping never counts.
    */
-  private async refuseNewlyUnavailable(cart: Cart, menuVersionId: string): Promise<void> {
+  private async refuseNewlyUnavailable(
+    cart: Cart,
+    menuVersionId: string,
+    /** `edit`: food added to or changed on an order already submitted (A1-04). */
+    when: 'send' | 'edit' = 'send',
+  ): Promise<void> {
     const latest = await this.deps.menuSource.latest(this.deps.locationId);
     if (latest === undefined || latest.id === menuVersionId) return;
     // Names come from the menu the order started on when the new one no longer has them.
@@ -1072,9 +1150,12 @@ export class OrderService {
     }
     if (out.size === 0) return;
     const names = [...out];
+    const verb = names.length === 1 ? 'is' : 'are';
     throw ApiError.unprocessable(
       'ITEM_UNAVAILABLE',
-      `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} no longer available (86'd since this order was started): remove ${names.length === 1 ? 'it' : 'them'} and send again`,
+      when === 'edit'
+        ? `${names.join(', ')} ${verb} not available right now (86'd): choose something else`
+        : `${names.join(', ')} ${verb} no longer available (86'd since this order was started): remove ${names.length === 1 ? 'it' : 'them'} and send again`,
       { details: { unavailable: names } },
     );
   }
@@ -1143,18 +1224,126 @@ export class OrderService {
    * voided line or an added side later must not end a timed price for food already sold, and
    * must still be possible after closing while the kitchen is making it. So a sent order is
    * always priced as at its sale. A web or phone-agent order waits for a person to send it;
-   * the customer placed it when it arrived, so it is judged then, not at the tap (one placed
-   * at 9:49 is not refused because the tap came at 9:52, after the last-order time). A
-   * counter order not yet sent is priced now.
+   * the customer placed it when it arrived, so that is its moment for good, before the tap
+   * and after it: one placed at 9:49 is not refused because the tap came at 9:52, after the
+   * last-order time, and a note added at 9:55 is not refused either (the tap's own time is
+   * past the limit too). A counter order not yet sent is priced now.
    */
   private pricedAt(
     current: Pick<OrderSnapshot, 'submittedAt' | 'createdAt' | 'channel'>,
     now: Date,
   ): Date {
-    if (current.submittedAt !== null) return new Date(current.submittedAt);
     if (current.channel === 'WEB' || current.channel === 'AI_PHONE')
       return new Date(current.createdAt);
+    if (current.submittedAt !== null) return new Date(current.submittedAt);
     return now;
+  }
+
+  /**
+   * The order's pinned menu with today's stock (A1-04): prices stay those the order started
+   * with, but what is 86'd, or back, is read from the latest published menu. An item or
+   * option the latest menu no longer has counts as out. Food already on the order and not
+   * touched by this change is never made unpriceable by it (Send names it separately).
+   */
+  private async withLatestAvailability(
+    pinned: PublishedMenu,
+    untouched: Cart['lines'],
+  ): Promise<PublishedMenu> {
+    const latest = await this.deps.menuSource.latest(this.deps.locationId);
+    if (latest === undefined || latest.id === pinned.id) return pinned;
+    const keptItems = new Set<string>();
+    const keptModifiers = new Set<string>();
+    for (const line of untouched) {
+      const parts = line.sections?.parts ?? [];
+      for (const id of [line.itemId, ...parts.map((p) => p.itemId)]) keptItems.add(id);
+      for (const sel of [...line.modifiers, ...parts.flatMap((p) => p.modifiers)])
+        keptModifiers.add(sel.modifierId);
+    }
+    const stock = <T extends { id: string; active: boolean; available: boolean }>(
+      entry: T,
+      now: { active: boolean; available: boolean } | undefined,
+      kept: boolean,
+    ): T => {
+      const active = now?.active ?? false;
+      const available = now?.available ?? false;
+      return kept
+        ? { ...entry, active: entry.active || active, available: entry.available || available }
+        : { ...entry, active, available };
+    };
+    const items = new Map(latest.document.items.map((i) => [i.id, i]));
+    const modifiers = new Map(latest.document.modifiers.map((m) => [m.id, m]));
+    return {
+      ...pinned,
+      document: {
+        ...pinned.document,
+        items: pinned.document.items.map((i) => stock(i, items.get(i.id), keptItems.has(i.id))),
+        modifiers: pinned.document.modifiers.map((m) =>
+          stock(m, modifiers.get(m.id), keptModifiers.has(m.id)),
+        ),
+      },
+    };
+  }
+
+  /**
+   * An order for later is judged by the shop's hours at its scheduled time, not at the
+   * moment it arrives (A6-04), as the website service does (`quoteFor`): a web order placed
+   * at 11 PM for lunch tomorrow is taken. The engine has no option to judge hours at another
+   * time, so after checking them here it prices without its "open now" and last-order
+   * checks. Staff orders for a time the shop is closed keep the old rule (open now). No
+   * hours on the menu means no limit (Q-27).
+   */
+  private forSchedule(menu: PublishedMenu, state: OrderState): PublishedMenu {
+    const scheduledAt = state.fulfillment.scheduledAt;
+    if (scheduledAt === undefined) return menu;
+    const doc = menu.document;
+    const local = localParts(scheduledAt, this.deps.location.timeZone);
+    const online = ONLINE_CHANNELS.has(state.channel);
+    const closed = (message: string) =>
+      ApiError.unprocessable(
+        'ORDER_NOT_PRICEABLE',
+        'The order cannot be priced as it stands; fix the listed problems and retry',
+        {
+          details: {
+            errors: [
+              { code: 'STORE_CLOSED', message, path: 'fulfillment.scheduledAt', suggestions: [] },
+            ],
+          },
+        },
+      );
+    if (!isStoreOpen(doc.hours, local)) {
+      if (!online) return menu;
+      throw closed('The shop is closed at the scheduled time. Choose another time.');
+    }
+    if (online) {
+      const passed = pastLastOrder(doc.lastOrder, local, state.fulfillment.type);
+      if (passed !== undefined)
+        throw closed(`${lastOrderMessage(passed)}. Choose an earlier time.`);
+    }
+    return { ...menu, document: { ...doc, hours: {}, lastOrder: {} } };
+  }
+
+  /**
+   * The hub's answer to "is this the customer's first order here" (A1-08): never the
+   * request's. No customer, or a menu with no first-order offer, is no without asking.
+   */
+  private async firstOrder(
+    state: OrderState,
+    menu: PublishedMenu,
+    order: { id: string; createdAt: string },
+  ): Promise<boolean> {
+    const check = this.deps.isFirstOrder;
+    if (check === undefined || !state.customer) return false;
+    if (!menu.document.coupons.some((c) => c.firstOrderOnly && c.active)) return false;
+    try {
+      return await check(state.customer.customerId, order);
+    } catch {
+      throw new ApiError(
+        503,
+        'CUSTOMERS_UNAVAILABLE',
+        'Customer records are temporarily unavailable',
+        { retryable: true },
+      );
+    }
   }
 
   private priceState(
@@ -1237,6 +1426,41 @@ function couponOverLimit(code: string, menu: MenuDocument): boolean {
     coupon?.type === 'PERCENT' &&
     (coupon.percentBps ?? 0) > menu.policies.managerDiscountThreshold.percentBps
   );
+}
+
+/** Channels the engine's last-order time refuses (`refusesAfterLastOrder` in @cassidys/pricing). */
+const ONLINE_CHANNELS: ReadonlySet<OrderSnapshot['channel']> = new Set([
+  'WEB',
+  'AI_PHONE',
+  'MARKETPLACE',
+]);
+
+/** The same moment, or both absent (an ISO time may be written more than one way). */
+function sameTime(a: string | undefined, b: string | undefined): boolean {
+  return a === undefined || b === undefined ? a === b : Date.parse(a) === Date.parse(b);
+}
+
+/** Does a batch change where or when an order is fulfilled (type, table, time; not a note)? */
+function movesOrder(from: Fulfillment, events: ReviseOrderRequest['events']): boolean {
+  let at = from;
+  for (const event of events) {
+    if (event.type !== 'FulfillmentSet') continue;
+    const next = event.fulfillment;
+    if (
+      next.type !== at.type ||
+      next.tableNumber !== at.tableNumber ||
+      !sameTime(next.scheduledAt, at.scheduledAt)
+    )
+      return true;
+    at = next;
+  }
+  return false;
+}
+
+/** Lines that are new, or differ from the same line before the change. */
+function changedLines(before: Cart, after: Cart): Cart['lines'] {
+  const old = new Map(before.lines.map((l) => [l.lineId, canonicalJson(l)]));
+  return after.lines.filter((l) => old.get(l.lineId) !== canonicalJson(l));
 }
 
 /** Changes to the food or the discount: the ones a coupon refusal is about. */

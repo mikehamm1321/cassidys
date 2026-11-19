@@ -77,6 +77,7 @@ import { authRoutes } from './routes/auth';
 import { devicesRoutes } from './routes/devices';
 import { staffRoutes } from './routes/staff';
 import { AuthService, installAuth } from './auth';
+import { firstOrderCheck } from './orders/first-order';
 import { OrderService } from './orders/service';
 import { GeocodingService } from './customers/geocoding';
 import { scheduledFireHandler } from './orders/scheduled';
@@ -303,6 +304,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           }),
           menuSource,
           customers: new CustomerStore(deps.db, clock, idGen),
+          // The hub, not the request, says whether this is a customer's first order (A1-08).
+          isFirstOrder: firstOrderCheck(deps.db, () => app.locationId),
           // Q-67: on unless the shop's settings say `orderRules.requireCustomer: false`.
           orderRules: async () => {
             const row = await deps.db

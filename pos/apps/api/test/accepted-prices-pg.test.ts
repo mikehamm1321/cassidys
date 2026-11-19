@@ -188,6 +188,16 @@ describe.skipIf(!base)('an order the shop has taken keeps its prices', () => {
     });
     expect(submit.statusCode, submit.body).toBe(200);
     expect(total(submit.json<OrderSnapshot>())).toBe(total(draft));
+    // Review of 2026-11-19: and it can still be changed after that (a note at 9:55). The
+    // tap at 9:52 is not the sale's time either: that is after the last-order time too.
+    const sentOrder = submit.json<OrderSnapshot>();
+    await at('2026-11-18T05:55:00Z');
+    const noted = await post(`/v1/orders/${sentOrder.id}/revise`, {
+      expectedRevision: sentOrder.revision,
+      events: [{ type: 'FulfillmentSet', fulfillment: { type: 'PICKUP', note: 'no onions' } }],
+    });
+    expect(noted.statusCode, noted.body).toBe(200);
+    expect(total(noted.json<OrderSnapshot>())).toBe(total(draft));
 
     // A web order that arrives after the time is still refused.
     const late = await post('/v1/orders', {

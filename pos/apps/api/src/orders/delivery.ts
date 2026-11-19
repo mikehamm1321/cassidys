@@ -23,6 +23,8 @@ export async function prepareDeliveryPreview(input: {
    * time of its sale, a web or phone-agent order the time it was placed (see OrderService).
    */
   pricedAt?: string;
+  /** The hub's answer to "first order here" (OrderService.firstOrder); absent, no. */
+  isFirstOrder?: boolean;
   locate: (address: GeocodingAddress) => Promise<AddressLocation>;
 }): Promise<DeliveryPreview> {
   const { order, menu, clock, timeZone } = input;
@@ -88,7 +90,7 @@ export async function prepareDeliveryPreview(input: {
     fulfillmentType: 'DELIVERY',
     deliveryZoneId: zone.id,
     customerId: customer.customerId,
-    isFirstOrder: false,
+    isFirstOrder: input.isFirstOrder ?? false,
   });
   const quote = price(order.cart, menu.document, context);
   return result(
