@@ -22,6 +22,16 @@ export function localFromSnapshot(snapshot: OrderSnapshot, previous?: LocalOrder
   };
 }
 
+/**
+ * The order as the hub shows it to someone without CUSTOMER_VIEW: no customer, no delivery
+ * address (A7-04). The copy saved on a terminal was seen by whoever signed in before.
+ */
+export function withoutCustomerDetails(order: LocalOrder): LocalOrder {
+  if (order.snapshot === undefined) return order;
+  const { customer: _customer, delivery: _delivery, ...rest } = order.snapshot;
+  return { ...order, snapshot: rest };
+}
+
 /** The drainer may confirm a selection before later cart calls. Track the remaining commands. */
 export function reconcileOrder(
   order: LocalOrder,

@@ -131,4 +131,9 @@ export interface DrainReport {
   hubAway: boolean;
   /** Set when the drain stopped at a call waiting to be tried again after a hub fault. */
   retryAt?: string;
+  /**
+   * Set when the drain stopped because the hub would not take the call from this session
+   * (401, or a 403 about permissions): nothing is marked stuck, the next sign-in sends it.
+   */
+  signInNeeded?: true;
 }

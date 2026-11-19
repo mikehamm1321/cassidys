@@ -19,6 +19,8 @@ export interface QueueBannerProps {
   count: number;
   /** Entries the hub refused for good, one per stuck order (the first refused entry). */
   stuck: OutboxEntry[];
+  /** Every refused entry, across all stuck orders (default: one per stuck order). */
+  refusedCount?: number | undefined;
   /** Called once the cashier has confirmed the removal. */
   onRemoveOrder: (orderId: string) => void;
   /** What a removal would lose (default: the time of the refused change only). */
@@ -56,7 +58,14 @@ export function lostOrderText(lost: LostOrder): string {
  * it from this terminal; nothing is dropped on its own, and dropping asks first,
  * naming what will be lost (job 4, w84): there is no undo.
  */
-export function QueueBanner({ hub, count, stuck, onRemoveOrder, describeOrder }: QueueBannerProps) {
+export function QueueBanner({
+  hub,
+  count,
+  stuck,
+  refusedCount = stuck.length,
+  onRemoveOrder,
+  describeOrder,
+}: QueueBannerProps) {
   const [confirming, setConfirming] = useState<{ orderId: string; lost: LostOrder } | null>(null);
   // The shared Button takes no ref: the sheet is handed one that finds "Keep it" by its id.
   const keepId = useId();
@@ -69,7 +78,8 @@ export function QueueBanner({ hub, count, stuck, onRemoveOrder, describeOrder }:
     [keepId],
   );
   if (hub !== 'down' && count === 0 && confirming === null) return null;
-  const waiting = count - stuck.length;
+  // An order can hold more than one refused change; none of them is on its way.
+  const waiting = count - refusedCount;
   const ask = (entry: OutboxEntry) => {
     setConfirming({
       orderId: entry.orderId,

@@ -17,7 +17,8 @@ import type {
  * so the moment the hub stops answering the whole drain stops and the rest of
  * the queue waits for the next drain. A real refusal (a 4xx) marks that one
  * order stuck, and the rest of that order's entries are skipped, but other
- * orders still go out; a stuck order waits for a person.
+ * orders still go out; a stuck order waits for a person. A 401/403 about the
+ * session stops the drain like "hub away": the next sign-in sends the queue.
  *
  * A fault of the hub's own (backlog 6): a 5xx whose answer says `retryable: false` will
  * most likely fail the same way every time, so it must not hold the queue for ever. It is
@@ -40,6 +41,8 @@ export const SERVER_FAULT_WAITS_MS: readonly number[] = [15_000, 45_000];
 type Verdict =
   | { kind: 'hubAway' }
   | { kind: 'alreadyApplied' }
+  /** The staff session ended or may not send this: the next sign-in tries again. */
+  | { kind: 'signInNeeded' }
   | { kind: 'refused'; error: OutboxError }
   /** The hub answered 5xx and said trying again will not help. */
   | { kind: 'serverFault'; error: OutboxError };
@@ -80,6 +83,14 @@ function judge(entry: OutboxEntry, rejection: unknown, at: string): Verdict {
     if (api.retryable !== false || code === 'UNKNOWN') return { kind: 'hubAway' };
     const message = typeof api.message === 'string' ? api.message : describe(rejection);
     return { kind: 'serverFault', error: { status: api.status, code, message, at } };
+  }
+  // A session that ended while the hub was away is not the hub refusing the order (A7-01).
+  // A wrong manager PIN or an approval that no longer holds is about this call: a refusal.
+  if (
+    (api.status === 401 && code !== 'PIN_INVALID') ||
+    (api.status === 403 && code !== 'APPROVAL_NOT_VALID' && code !== 'OVERRIDE_DENIED')
+  ) {
+    return { kind: 'signInNeeded' };
   }
   if (api.status === 409 && code === 'ORDER_EXISTS' && entry.kind === 'create') {
     // The hub already has the order from an earlier attempt whose answer was lost.
@@ -173,6 +184,10 @@ async function runDrain(
       case 'hubAway':
         await store.recordAttempt(entry.id);
         report.hubAway = true;
+        return report;
+      case 'signInNeeded':
+        // Nothing recorded on the entry: the shell drains again when the session changes.
+        report.signInNeeded = true;
         return report;
       case 'alreadyApplied':
         await store.remove(entry.id);

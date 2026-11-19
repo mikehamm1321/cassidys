@@ -176,7 +176,12 @@ type SheetState =
       offline?: boolean;
     }
   | { kind: 'pay'; revision: number }
-  | { kind: 'payment-record'; revision: number }
+  | {
+      kind: 'payment-record';
+      revision: number;
+      /** Opened right after cancelling a paid order (A4-01): closing it leaves the order. */
+      afterCancel?: boolean;
+    }
   | {
       kind: 'refund';
       reason?: RefundReason;
@@ -1079,6 +1084,31 @@ export function OrderEntryScreen({
         setSheet({ kind: 'refund', reason: 'ORDER_CANCELLED', afterCancel: true });
         return;
       }
+      // Cash or Credit recorded here (ADR-0014): the payment record is where the money given
+      // back is recorded (A4-01). It needs the cancelled order's revision from the hub.
+      const paid = ['PAID', 'PARTIALLY_PAID'].includes(order.snapshot?.paymentStatus ?? '');
+      if (sent && !canPayByCard && paid) {
+        const cancelled =
+          recordsPayments && order.queued === 0
+            ? (await client.reload(order).catch(() => undefined))?.snapshot
+            : undefined;
+        if (
+          cancelled?.fulfillmentStatus === 'CANCELLED' &&
+          ['PAID', 'PARTIALLY_PAID'].includes(cancelled.paymentStatus)
+        ) {
+          setBusy(false);
+          setSheet({ kind: 'payment-record', revision: cancelled.revision, afterCancel: true });
+          return;
+        }
+        toast.show({
+          kind: 'info',
+          title: 'This order was paid',
+          message: recordsPayments
+            ? 'Record the money given back: open the order from Orders and press Payment record.'
+            : 'Ask a manager to record the money given back.',
+          durationMs: 0,
+        });
+      }
       onDiscarded();
     } catch (error) {
       setBusy(false);
@@ -1934,14 +1964,22 @@ export function OrderEntryScreen({
         <PaymentRecordSheet
           key={order.id}
           orderId={order.id}
-          revision={order.snapshot?.revision ?? sheet.revision}
+          revision={
+            sheet.afterCancel === true
+              ? sheet.revision
+              : (order.snapshot?.revision ?? sheet.revision)
+          }
           displayNumber={order.snapshot?.displayNumber ?? null}
           canRefund={canRefundPayment}
           onChanged={() => {
-            void refresh(order);
+            if (sheet.afterCancel !== true) void refresh(order);
           }}
           onClose={() => {
             setSheet(null);
+            if (sheet.afterCancel === true) {
+              onDiscarded();
+              return;
+            }
             void refresh(order);
           }}
         />

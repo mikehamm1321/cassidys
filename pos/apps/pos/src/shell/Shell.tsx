@@ -35,7 +35,7 @@ import { CallerInbox, type CallerReviewRequest } from '../customers/CallerInbox'
 import { createDrainer, memoryOutbox, openOutbox } from '../outbox';
 import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
 import { createOrderClient, deliver, isHubAway, localFromSnapshot } from '../sync';
-import { reconcileOrder } from '../sync/localOrder';
+import { reconcileOrder, withoutCustomerDetails } from '../sync/localOrder';
 import { openMenuFeed, type OrdersFeedOptions } from '../api/realtime';
 import { QueueBanner, type LostOrder } from './QueueBanner';
 import { HubDownStart } from './HubDownStart';
@@ -213,11 +213,14 @@ export function Shell({
   const [queue, setQueue] = useState<{
     count: number;
     stuck: OutboxEntry[];
+    /** Entries the hub refused for good, every one of them. */
+    refused: number;
     /** Per order: when its first waiting change was made, and how many wait. */
     orders: Readonly<Record<string, { firstAt: string; changes: number }>>;
   }>({
     count: 0,
     stuck: [],
+    refused: 0,
     orders: {},
   });
   const refreshQueue = useCallback(async () => {
@@ -225,6 +228,7 @@ export function Shell({
     if (current === undefined) return;
     const entries = await current.list();
     const stuck: OutboxEntry[] = [];
+    let refused = 0;
     const seen = new Set<string>();
     const orders: Record<string, { firstAt: string; changes: number }> = {};
     for (const entry of entries) {
@@ -233,12 +237,13 @@ export function Shell({
         firstAt: known?.firstAt ?? entry.createdAt,
         changes: (known?.changes ?? 0) + 1,
       };
+      if (entry.lastError !== undefined) refused += 1;
       if (entry.lastError !== undefined && !seen.has(entry.orderId)) {
         seen.add(entry.orderId);
         stuck.push(entry);
       }
     }
-    setQueue({ count: entries.length, stuck, orders });
+    setQueue({ count: entries.length, stuck, refused, orders });
   }, []);
   useEffect(() => {
     void refreshQueue();
@@ -265,11 +270,23 @@ export function Shell({
     },
     [refreshQueue],
   );
-  const leaveOrder = useCallback(() => {
-    setScreen(returnRef.current);
-    returnRef.current = { kind: 'home' };
-    startCategoryRef.current = undefined;
-    void storeRef.current?.saveOpenOrder(undefined);
+  /**
+   * Leaves one order. An answer can arrive after Sign out or the idle lock (A7-02): then
+   * only the saved copy goes, and the PIN screen stays.
+   */
+  const leaveOrder = useCallback((orderId: string) => {
+    const current = screenRef.current;
+    if (current.kind === 'order' && current.order.id === orderId) {
+      setScreen(returnRef.current);
+      returnRef.current = { kind: 'home' };
+      startCategoryRef.current = undefined;
+      void storeRef.current?.saveOpenOrder(undefined);
+      return;
+    }
+    const saved = storeRef.current;
+    void saved?.loadOpenOrder().then((open) => {
+      if (open?.id === orderId) void saved.saveOpenOrder(undefined);
+    });
   }, []);
   /** After sign-in: back to the order this terminal had open, else a new order. */
   const enter = useCallback(async (signedIn: StaffSession) => {
@@ -280,7 +297,12 @@ export function Shell({
       setScreen({ kind: 'drivers' });
       return;
     }
-    const open = await storeRef.current?.loadOpenOrder();
+    const saved = await storeRef.current?.loadOpenOrder();
+    // Saved under whoever signed in before: the hub's privacy rule applies to this person too.
+    const open =
+      saved === undefined || signedIn.permissions.includes('CUSTOMER_VIEW')
+        ? saved
+        : withoutCustomerDetails(saved);
     setScreen(open === undefined ? { kind: 'home' } : { kind: 'order', order: open });
   }, []);
 
@@ -453,16 +475,22 @@ export function Shell({
     );
   }, []);
 
+  // What the hub confirmed during drains, newest per order. Shared by every run of the effect
+  // below: a re-run joins the running drain, whose hooks are the first run's (A7-03).
+  const confirmedRef = useRef(new Map<string, OrderSnapshot>());
   // Replay the outbox (M3-T13) whenever the hub answers a probe and something waits.
   useEffect(() => {
     if (drain === undefined || store === undefined || sessionId === undefined) return;
     if (hub === 'down' || queue.count === 0) return;
     let cancelled = false;
-    const confirmed = new Map<string, OrderSnapshot>();
+    const confirmed = confirmedRef.current;
     void drain({
       onSent: (entry, body) => {
         if (typeof body === 'object' && body !== null) {
-          confirmed.set(entry.orderId, body as OrderSnapshot);
+          const answer = body as OrderSnapshot;
+          const known = confirmed.get(entry.orderId);
+          if (known === undefined || answer.revision >= known.revision)
+            confirmed.set(entry.orderId, answer);
         }
         if (entry.kind === 'fire') {
           const number = (body as OrderSnapshot | undefined)?.displayNumber;
@@ -477,6 +505,15 @@ export function Shell({
       },
     }).then(async (report) => {
       if (cancelled) return;
+      // A 401 already signed this person out (and cancelled this run); a 403 keeps them in.
+      if (report.signInNeeded === true) {
+        toast.show({
+          kind: 'info',
+          title: 'Orders on this terminal are waiting',
+          message: 'They are sent when someone allowed to send them signs in.',
+          id: 'pos-queue-sign-in',
+        });
+      }
       await refreshQueue();
       // The order on screen: take what the hub confirmed and count what still waits.
       const current = screenRef.current;
@@ -488,7 +525,12 @@ export function Shell({
         report.stuck.some((e) => e.orderId === order.id);
       if (!touched) return;
       const remaining = (await store.list()).filter((e) => e.orderId === order.id);
-      const snapshot = confirmed.get(order.id) ?? order.snapshot;
+      const latest = confirmed.get(order.id);
+      confirmed.delete(order.id);
+      const snapshot =
+        latest !== undefined && latest.revision > (order.snapshot?.revision ?? 0)
+          ? latest
+          : order.snapshot;
       const next = reconcileOrder(order, snapshot, remaining);
       if (screenRef.current.kind === 'order' && screenRef.current.order.id === order.id) {
         showOrder(next);
@@ -582,6 +624,12 @@ export function Shell({
   }, [toLogin]);
   useIdleTimeout(session?.idleTimeoutSeconds, lock);
 
+  // Nobody signed in: only the sign-in screens show, whatever a late answer set (A7-02).
+  const signedOut = session === null && !['login', 'pairing', 'checking'].includes(screen.kind);
+  useEffect(() => {
+    if (signedOut) setScreen({ kind: 'login' });
+  }, [signedOut]);
+
   // My shifts opens from the header beside Sign out (the signed-in person's own things) on
   // every screen but an open order, and Back returns to the screen it was opened from.
   const shiftsBackRef = useRef<Screen>({ kind: 'home' });
@@ -664,7 +712,7 @@ export function Shell({
       const fresh = await client.start(order.fulfillment);
       if (stillShown()) showOrder(fresh);
     } catch {
-      if (stillShown()) leaveOrder();
+      if (stillShown()) leaveOrder(orderId);
     }
   };
 
@@ -821,6 +869,19 @@ export function Shell({
       />
     ) : undefined;
 
+  const loginBody = (notice: string | undefined) => (
+    <>
+      {hubDownStart}
+      <LoginScreen
+        notice={notice}
+        onSignedIn={(signedIn) => {
+          setSession(signedIn);
+          void enter(signedIn);
+        }}
+      />
+    </>
+  );
+
   let body;
   switch (screen.kind) {
     case 'checking':
@@ -844,18 +905,7 @@ export function Shell({
       );
       break;
     case 'login':
-      body = (
-        <>
-          {hubDownStart}
-          <LoginScreen
-            notice={screen.notice}
-            onSignedIn={(signedIn) => {
-              setSession(signedIn);
-              void enter(signedIn);
-            }}
-          />
-        </>
-      );
+      body = loginBody(screen.notice);
       break;
     case 'home':
       body =
@@ -1075,6 +1125,7 @@ export function Shell({
           );
         break;
       }
+      const shownId = screen.order.id;
       body = (
         <OrderEntryScreen
           key={screen.order.id}
@@ -1117,12 +1168,14 @@ export function Shell({
           }
           onOrderChanged={showOrder}
           onSent={() => {
-            leaveOrder();
+            leaveOrder(shownId);
             void refreshQueue();
           }}
-          onDone={leaveOrder}
+          onDone={() => {
+            leaveOrder(shownId);
+          }}
           onDiscarded={() => {
-            leaveOrder();
+            leaveOrder(shownId);
             void refreshQueue();
           }}
           askOrderType={typeUnchosen.current.has(screen.order.id)}
@@ -1134,6 +1187,8 @@ export function Shell({
       break;
     }
   }
+  // Nothing signed-in renders without a session, whatever the screen state says (A7-02).
+  if (signedOut) body = loginBody(undefined);
 
   return (
     <div className="pos-app ui-app">
@@ -1141,7 +1196,7 @@ export function Shell({
         logo={<img className="pos-logo" src={logoUrl} alt="Cassidy's Pizza" />}
         locationName={location?.name ?? DEFAULT_LOCATION_NAME}
         employeeName={session?.employee.displayName ?? null}
-        title={screenTitle(screen)}
+        title={screenTitle(signedOut ? { kind: 'login' } : screen)}
         lights={lights}
       >
         {session !== null && !['login', 'checking', 'pairing'].includes(screen.kind) && (
@@ -1226,6 +1281,7 @@ export function Shell({
           hub={hub}
           count={queue.count}
           stuck={queue.stuck}
+          refusedCount={queue.refused}
           describeOrder={lostOrder}
           onRemoveOrder={(orderId) => {
             void removeQueuedOrder(orderId);
