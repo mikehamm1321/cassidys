@@ -1,4 +1,5 @@
 import {
+  maskCardNumbers,
   OnlineOrderForHubSchema,
   type CreateOrderRequest,
   type CustomerMessageContent,
@@ -183,9 +184,10 @@ const dollars = (cents: number): string =>
 export function webOrderNote(order: OnlineOrderForHub): string {
   const { customer, payment, fulfillment } = order.request;
   const pay = payment === 'AT_PICKUP' ? 'NOT PAID: pays at pickup' : 'NOT PAID: pays the driver';
-  const own = plain(fulfillment.note ?? '', 300);
+  // Masked again after the tidying above joined what the customer split over lines.
+  const own = maskCardNumbers(plain(fulfillment.note ?? '', 300));
   const kind = fulfillment.type === 'DELIVERY' ? 'WEB ORDER · DELIVERY' : 'WEB ORDER';
-  return `${kind} · ${pay} · quoted ${dollars(order.quotedTotalCents)} · for ${plain(customer.name, 60)}${own === '' ? '' : ` · note: ${own}`}`;
+  return `${kind} · ${pay} · quoted ${dollars(order.quotedTotalCents)} · for ${maskCardNumbers(plain(customer.name, 60))}${own === '' ? '' : ` · note: ${own}`}`;
 }
 
 const statusOf = (error: unknown): number | undefined =>

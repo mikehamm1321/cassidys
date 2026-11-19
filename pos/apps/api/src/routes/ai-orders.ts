@@ -226,8 +226,20 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
     );
   };
   /** An order bigger than the agent may take is for staff: the caller is transferred. */
-  const withinSize = (cart: { lines: readonly { quantity?: number }[] }, totalCents: number) => {
-    const items = cart.lines.reduce((n, l) => n + (l.quantity ?? 1), 0);
+  interface SizedCart {
+    lines: readonly { quantity?: number }[];
+  }
+  const itemsIn = (cart: SizedCart) => cart.lines.reduce((n, l) => n + (l.quantity ?? 1), 0);
+  /**
+   * The item limit needs no price, so it is checked on every cart, priced or not: a cart the
+   * hub cannot price right now (the last-order time has passed, an item left the menu) must
+   * not slip past it (review of 2026-11-19).
+   */
+  const withinItems = (cart: SizedCart) => {
+    withinSize(cart, 0);
+  };
+  const withinSize = (cart: SizedCart, totalCents: number) => {
+    const items = itemsIn(cart);
     if (items > app.config.AI_ORDER_MAX_ITEMS || totalCents > app.config.AI_ORDER_MAX_TOTAL_CENTS)
       throw ApiError.unprocessable(
         'AI_ORDER_TOO_LARGE',
@@ -276,6 +288,7 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
       throw new ApiError(503, 'MENU_NOT_PUBLISHED', 'No menu has been published yet', {
         retryable: true,
       });
+    withinItems(body.cart);
     const ctx = pricingContext(body.fulfillment.type);
     const result = price({ ...body.cart, couponCodes: [] }, published.document, ctx);
     if (result.ok) withinSize(body.cart, result.totalCents);
@@ -313,8 +326,11 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
           'Send the externalOrderId as the Idempotency-Key header',
         );
       pickupOnly(body.fulfillment.type);
+      withinItems(body.cart);
       const latest = await app.menuSource.latest(app.locationId);
       if (latest !== undefined) {
+        // The same menu and moment the order is about to be priced with: a cart this cannot
+        // price is refused by the order service too, so nothing unpriced gets past the limit.
         const sized = price(
           { ...body.cart, couponCodes: [] },
           latest.document,
@@ -430,13 +446,19 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
       const { orderId, saved, actor } = await mine(request);
       const body = parseWith(AiOrderReviseRequestSchema, request.body, 'body');
       pickupOnly(body.fulfillment.type);
-      const latest = await app.menuSource.latest(app.locationId);
-      if (latest !== undefined) {
-        const sized = price(
-          { ...body.cart, couponCodes: [] },
-          latest.document,
-          pricingContext(body.fulfillment.type),
-        );
+      withinItems(body.cart);
+      // Priced as the order service will price the change: on the order's own menu version
+      // and as at the time the order was placed. Pricing it on today's menu at this minute
+      // let a change through whenever that failed (after the last-order time, say) while the
+      // order itself could still be priced.
+      const draft = await orders().get(orderId);
+      const pinned =
+        draft === undefined ? undefined : await app.menuSource.byId(draft.menuVersionId);
+      if (draft !== undefined && pinned !== undefined) {
+        const sized = price({ ...body.cart, couponCodes: [] }, pinned.document, {
+          ...pricingContext(body.fulfillment.type),
+          at: draft.createdAt,
+        });
         if (sized.ok) withinSize(body.cart, sized.totalCents);
       }
       const note = orderNote(saved.callerName ?? undefined, body.fulfillment);

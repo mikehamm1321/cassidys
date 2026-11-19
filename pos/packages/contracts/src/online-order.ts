@@ -68,7 +68,7 @@ export const OnlinePaymentChoiceSchema = z.enum(['AT_PICKUP', 'TO_DRIVER']);
 /** The least the shop needs to make and hand over one order. */
 export const OnlineCustomerSchema = z
   .object({
-    name: text(80),
+    name: text(80).transform(maskCardNumbers),
     /** E.164, e.g. +15035550100: the shop calls this number if something is wrong. */
     phone: z.string().regex(/^\+[1-9]\d{7,14}$/),
     email: z.email().max(200).optional(),

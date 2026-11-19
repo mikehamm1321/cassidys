@@ -121,6 +121,9 @@ describe.skipIf(!base)('AI phone order limits (R-13)', () => {
     // Three breadsticks (17.97) are under $20 but over 2 items: refused by items alone.
     const threeSticks = await quote(sizeKey, 3);
     expect([threeSticks.statusCode, code(threeSticks)]).toEqual([422, 'AI_ORDER_TOO_LARGE']);
+    // The item limit needs no price: a cart the hub cannot price is still held to it.
+    const unpriced = await quote(sizeKey, 3, 'no_such_item');
+    expect([unpriced.statusCode, code(unpriced)]).toEqual([422, 'AI_ORDER_TOO_LARGE']);
     const tooMany = await create(sizeKey, 'big-1', 3);
     expect([tooMany.statusCode, code(tooMany)]).toEqual([422, 'AI_ORDER_TOO_LARGE']);
     // Nothing was stored: the agent may send a smaller order under the same call id.

@@ -45,6 +45,40 @@ describe('card numbers never rest in a note (audit 2026-11-19, A6-02)', () => {
     }
   });
 
+  it('finds a number split by dots, slashes, new lines, several spaces or written full-width', () => {
+    for (const typed of [
+      '4111.1111.1111.1111',
+      '4111/1111/1111/1111',
+      '4111_1111_1111_1111',
+      '4111  1111  1111  1111',
+      '4111\n1111\n1111\n1111',
+      '4111·1111·1111·1111',
+      '4111 - 1111 - 1111 - 1111',
+      '４１１１１１１１１１１１１１１１',
+    ]) {
+      expect(maskCardNumbers(`card ${typed} ok`), typed).toBe(`card ${CARD_NUMBER_MARK} ok`);
+    }
+    // The security code typed straight after the number, with nothing between.
+    expect(maskCardNumbers('4111111111111111123')).toBe(`${CARD_NUMBER_MARK}123`);
+  });
+
+  it('does not take phone numbers side by side, or long numbers that no card starts like, for a card', () => {
+    for (const text of [
+      '5595550142 5595550143',
+      '559-555-0142 559-555-0143',
+      'call 559 555 0142 or 559 555 0143',
+      'tracking 9400111899223100012', // 19 digits, no card network starts with 9
+      'ref 1234 5678 9012 3452', // passes the check digit, but no card starts with 1
+    ]) {
+      expect(maskCardNumbers(text), text).toBe(text);
+    }
+  });
+
+  it('masking twice changes nothing', () => {
+    const once = maskCardNumbers(`a ${VISA} b ${AMEX}`);
+    expect(maskCardNumbers(once)).toBe(once);
+  });
+
   it('never makes a text longer, so a masked note still fits where it is stored', () => {
     const note = `${'x'.repeat(480)} ${AMEX}`.slice(0, 500);
     expect(maskCardNumbers(note).length).toBeLessThanOrEqual(note.length);
@@ -67,7 +101,7 @@ describe('card numbers never rest in a note (audit 2026-11-19, A6-02)', () => {
         lines: [{ itemId: 'pizza_cheese', variantId: 'large', quantity: 1, note: VISA }],
       },
       fulfillment: { type: 'DELIVERY', note: `use ${AMEX}` },
-      customer: { name: 'Dana', phone: '+15595550142' },
+      customer: { name: `Dana ${VISA}`, phone: '+15595550142' },
       address: {
         line1: '1 Main St',
         city: 'Fresno',
@@ -78,6 +112,7 @@ describe('card numbers never rest in a note (audit 2026-11-19, A6-02)', () => {
       payment: 'TO_DRIVER',
       expectedTotalCents: 1599,
     });
+    expect(web.customer.name).toBe(`Dana ${CARD_NUMBER_MARK}`);
     expect(web.cart.lines[0]?.note).toBe(CARD_NUMBER_MARK);
     expect(web.fulfillment.note).toBe(`use ${CARD_NUMBER_MARK}`);
     expect(web.address?.instructions).toBe(`card ${CARD_NUMBER_MARK} is under the mat`);
