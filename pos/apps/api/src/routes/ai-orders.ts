@@ -415,17 +415,30 @@ export const aiOrderRoutes: FastifyPluginCallback = (app, _opts, done) => {
   const scopedIdempotency = (action: 'revise' | 'cancel') => ({
     scope: (request: FastifyRequest) =>
       `ai-orders:${requireIntegration(request).keyId}:${action}:${String((request.params as { orderId?: unknown }).orderId)}`,
-    // A revised cart the hub could not price changed nothing; a corrected one may follow.
-    retryableCodes: ['ORDER_NOT_PRICEABLE'],
+    // A revised cart the hub could not price, or would not take, changed nothing; a corrected
+    // one may follow under the same key.
+    retryableCodes: ['ORDER_NOT_PRICEABLE', 'AI_ORDER_TOO_LARGE', 'AI_RATE_LIMITED'],
   });
 
   app.post(
     '/integrations/ai-orders/:orderId/revise',
     { config: { auth, idempotency: scopedIdempotency('revise') } },
-    async (request) => {
+    async (request, reply) => {
+      // A change is a write like a new order: the same pace and the same size limits, or a
+      // small order could be made and then grown past them (audit 2026-11-19, A6-01).
+      paced(createLimit, requireIntegration(request).keyId, reply);
       const { orderId, saved, actor } = await mine(request);
       const body = parseWith(AiOrderReviseRequestSchema, request.body, 'body');
       pickupOnly(body.fulfillment.type);
+      const latest = await app.menuSource.latest(app.locationId);
+      if (latest !== undefined) {
+        const sized = price(
+          { ...body.cart, couponCodes: [] },
+          latest.document,
+          pricingContext(body.fulfillment.type),
+        );
+        if (sized.ok) withinSize(body.cart, sized.totalCents);
+      }
       const note = orderNote(saved.callerName ?? undefined, body.fulfillment);
       try {
         const snapshot = await orders().integrationChange(

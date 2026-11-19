@@ -145,6 +145,34 @@ describe.skipIf(!base)('AI phone order limits (R-13)', () => {
     expect((await create(paceKey, 'p-4')).statusCode).toBe(201);
   });
 
+  // Audit 2026-11-19, A6-01 (playbook CH-18): the limits used to be checked when an order
+  // was made and never when it was changed, so a small order could be grown past them.
+  it('refuses a change that grows an order past what the agent may take, and paces changes', async () => {
+    clock.advance(61_000);
+    const made = await create(sizeKey, 'grow-1', 1);
+    expect(made.statusCode, made.body).toBe(201);
+    const { orderId, revision } = made.json<{ orderId: string; revision: number }>();
+    const revise = (quantity: number, expectedRevision: number, key: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/v1/integrations/ai-orders/${orderId}/revise`,
+        headers: { 'x-api-key': sizeKey, 'idempotency-key': key },
+        payload: { expectedRevision, fulfillment: { type: 'PICKUP' }, cart: cart(quantity) },
+      });
+    const grown = await revise(3, revision, 'grow-1-a');
+    expect([grown.statusCode, code(grown)]).toEqual([422, 'AI_ORDER_TOO_LARGE']);
+    expect((await app.orders?.get(orderId))?.cart.lines.map((l) => l.quantity)).toEqual([1]);
+    // Nothing was stored for that key: a change within the limits goes through under it.
+    const fine = await revise(2, revision, 'grow-1-a');
+    expect(fine.statusCode, fine.body).toBe(200);
+    // Three tries to write this minute (the order, the refused change, the change): the
+    // limit here is three, and a refused try counts, so an agent cannot hammer the hub.
+    const next = fine.json<{ revision: number }>().revision;
+    const paced = await revise(1, next, 'grow-1-b');
+    expect([paced.statusCode, code(paced)]).toEqual([429, 'AI_RATE_LIMITED']);
+    expect(Number(paced.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
   it('paces quotes too', async () => {
     clock.advance(61_000);
     for (let i = 0; i < 5; i++) expect((await quote(paceKey)).statusCode).toBe(200);
