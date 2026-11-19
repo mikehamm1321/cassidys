@@ -369,6 +369,16 @@ const CASES: Case[] = [
     ],
   },
   {
+    name: 'two lines sent with the same id',
+    code: 'LINE_ID_DUPLICATE',
+    path: 'lines.1.lineId',
+    fix: 'none',
+    lines: [
+      { ...pizza('large'), lineId: 'a' },
+      { ...pizza('medium'), lineId: 'a' },
+    ],
+  },
+  {
     name: 'a combo the menu does not have',
     code: 'COMBO_INVALID',
     path: 'lines.0.combo.comboId',

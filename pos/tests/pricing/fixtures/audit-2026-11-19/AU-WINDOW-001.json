@@ -1,0 +1,117 @@
+{
+  "id": "AU-WINDOW-001",
+  "description": "A FRI/SAT 22:00–02:00 late-night price does not apply at Friday 01:30 (that is Thursday night; audit A1-06)",
+  "status": "placeholder",
+  "tags": ["rule:overnight-window"],
+  "notes": [
+    "2026-11-13 is a Friday. 01:30 is before the window's end, so it belongs to the night before; Thursday is not listed",
+    "Regular price 1599; tax 0; total 1599 (before the fix: 1299)"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_au_inline",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Audit 2026-11-19 inline menu (fake prices)",
+      "taxCategories": [
+        {
+          "id": "food",
+          "name": "Food",
+          "rateBps": 0
+        }
+      ],
+      "categories": [
+        {
+          "id": "pizza",
+          "name": "Pizza",
+          "sortOrder": 1
+        },
+        {
+          "id": "seasonal",
+          "name": "Seasonal",
+          "sortOrder": 2,
+          "active": false
+        }
+      ],
+      "items": [
+        {
+          "id": "pizza_cheese",
+          "categoryId": "pizza",
+          "name": "Cheese Pizza",
+          "kind": "PIZZA",
+          "taxCategoryId": "food",
+          "variants": [
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large",
+              "priceCents": 1599,
+              "sortOrder": 1
+            }
+          ]
+        },
+        {
+          "id": "pumpkin_pie",
+          "categoryId": "seasonal",
+          "name": "Pumpkin Pie",
+          "kind": "STANDARD",
+          "taxCategoryId": "food",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 500,
+              "sortOrder": 1
+            }
+          ]
+        }
+      ],
+      "priceRules": [
+        {
+          "id": "late_night",
+          "name": "Late night",
+          "days": ["FRI", "SAT"],
+          "startTime": "22:00",
+          "endTime": "02:00",
+          "overrides": [
+            {
+              "itemId": "pizza_cheese",
+              "variantId": "large",
+              "priceCents": 1299
+            }
+          ]
+        }
+      ],
+      "modifierGroups": [],
+      "modifiers": []
+    }
+  },
+  "context": {
+    "at": "2026-11-13T01:30:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "totalCents": 1599,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1599
+      }
+    ]
+  }
+}

@@ -236,6 +236,8 @@ interface Scope {
   included: ReadonlySet<string>;
   /** Inside a half: only portionable toppings, no explicit portion, no required-group rule. */
   half: boolean;
+  /** The whole of a split pizza under MAX_SECTION: swaps go in a section (audit A1-02). */
+  noSubstitute?: boolean;
 }
 
 function all<T>(arbs: readonly fc.Arbitrary<T>[]): fc.Arbitrary<T[]> {
@@ -261,7 +263,7 @@ function arbSelection(
           tierRank(m.tier) <= tierRank(old.tier)
         );
       });
-  if (replaceable.length > 0) actions.push('SUBSTITUTE');
+  if (replaceable.length > 0 && scope.noSubstitute !== true) actions.push('SUBSTITUTE');
   const portionable = !scope.half && group.portionable && m.allowsPortions;
   const portions: Portion[] = portionable ? ['WHOLE', ...policies.portionModes] : ['WHOLE'];
 
@@ -362,7 +364,11 @@ function arbHalfAndHalfLine(
     const whole: Scope = {
       included: new Set([...recipeOf(left.item), ...recipeOf(right.item)]),
       half: false,
+      noSubstitute: index.menu.policies.splitPricing === 'MAX_SECTION',
     };
+    // R-19: a topping the whole pizza already has is not picked again in a section.
+    const notOnWhole = (whole: CartModifier[], part: CartModifier[]): CartModifier[] =>
+      part.filter((m) => !whole.some((w) => w.modifierId === m.modifierId));
     const halfScope = (o: Orderable): Scope => ({ included: recipeOf(o.item), half: true });
     return fc
       .tuple(
@@ -379,8 +385,16 @@ function arbHalfAndHalfLine(
         sections: {
           style: 'HALVES' as const,
           parts: [
-            { portion: 'LEFT' as const, itemId: left.item.id, modifiers: leftMods },
-            { portion: 'RIGHT' as const, itemId: right.item.id, modifiers: rightMods },
+            {
+              portion: 'LEFT' as const,
+              itemId: left.item.id,
+              modifiers: notOnWhole(modifiers, leftMods),
+            },
+            {
+              portion: 'RIGHT' as const,
+              itemId: right.item.id,
+              modifiers: notOnWhole(modifiers, rightMods),
+            },
           ],
         },
       }));

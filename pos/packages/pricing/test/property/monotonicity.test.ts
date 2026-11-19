@@ -77,12 +77,14 @@ describe('monotonicity', () => {
                         .map((id) => fx.index.modifiers.get(id))
                         .filter((m) => m !== undefined && m.active && m.available),
                     )
-                    // One topping is listed once per pizza (R-04): add only one not on it yet.
+                    // One topping covers each part once (R-04, R-19): add only one that is
+                    // on no part of the pizza yet, sections included.
                     .filter(
                       (m) =>
-                        !line.modifiers.some(
-                          (s) => s.modifierId === m?.id && s.portion === 'WHOLE',
-                        ),
+                        ![
+                          ...line.modifiers,
+                          ...(line.sections?.parts.flatMap((p) => p.modifiers) ?? []),
+                        ].some((s) => s.modifierId === m?.id),
                     );
             const pick = open.length === 0 ? fc.constant(undefined) : fc.constantFrom(...open);
             return pick.map((topping) => ({ fx, ctx, line, topping }));

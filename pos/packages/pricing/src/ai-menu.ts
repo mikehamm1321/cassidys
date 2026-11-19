@@ -155,7 +155,7 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
     'Each choice needs at least minSelect options; when the caller picks none, the default options count. Choosing any option in a choice replaces its defaults.',
     'maxSelect limits the options added to one choice; removals do not count.',
     'A choice with requiresOptionIds is asked only when the line has one of those options (a sandwich asks the dressing only with a side salad): then its minSelect applies; otherwise do not ask it and send none of its options.',
-    'REMOVE only the options that list it. SUBSTITUTE swaps an included topping for this option on the whole pizza: send the replaced option as replacesModifierId, one of replacesOptionIds.',
+    'REMOVE only the options that list it. SUBSTITUTE swaps an included topping for this option: send the replaced option as replacesModifierId, one of replacesOptionIds. On a split pizza, send a swap in the section whose pizza has that topping, never on the whole pizza.',
     `To split a pizza, use one style per pizza (${styles.map((s) => s.toLowerCase()).join(', ')}) and only sizes with splittable true. Every section's pizza must come in the same sizeKey; inside a section, toppings take portion WHOLE, and only choices with toppings true may go in a section. A specialty's own choice that the plain pizza does not have (such as Pesto Chicken's bacon) goes in that specialty's section, and a required one must be answered there.`,
     'Never ask for or repeat card numbers. Card payments happen on the shop reader or a hosted payment link.',
   ];

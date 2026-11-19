@@ -826,6 +826,13 @@ export const MenuDocumentSchema = z
           break;
         case 'BOGO':
           need(c.bogo !== undefined, 'bogo');
+          // More than 100% off "the ones you get" took money off the rest of the order
+          // (audit 2026-11-19, A9-01); the engine caps it too.
+          if (c.bogo !== undefined && (c.bogo.discountBps <= 0 || c.bogo.discountBps > 10_000))
+            issue(
+              ['coupons', i, 'bogo', 'discountBps'],
+              'BOGO discount must be more than 0% and at most 100% (100 = free)',
+            );
           break;
         case 'FREE_DELIVERY':
           break;

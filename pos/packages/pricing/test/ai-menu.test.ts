@@ -251,4 +251,12 @@ describe('AI phone menu schema (M7-T01)', () => {
     // Every rule is a full sentence the agent can follow.
     for (const rule of schema.rules) expect(rule).toMatch(/\.$/);
   });
+
+  // Audit A1-02: the hub refuses a whole-pizza SUBSTITUTE on a split pizza (MAX_SECTION).
+  it('tells the agent a swap on a split pizza goes in the section that has the topping', () => {
+    const schema = buildAiMenu(menu(), META);
+    const swap = schema.rules.find((r) => r.includes('SUBSTITUTE swaps'));
+    expect(swap).toMatch(/split pizza.*section/i);
+    expect(swap).not.toMatch(/on the whole pizza:/);
+  });
 });

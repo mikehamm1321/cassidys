@@ -589,6 +589,14 @@ class Clarifier {
             storeStatus(this.index.menu.hours, this.when.at, this.when.timeZone),
           ),
         };
+      case 'LINE_ID_DUPLICATE':
+        // The agent's own mistake, not something to ask a caller about.
+        return {
+          fix: 'none',
+          options: [],
+          ask: () => '',
+          fallback: 'Give every line of the cart its own lineId and send it again.',
+        };
       case 'QUANTITY_INVALID':
         return {
           fix: 'none',

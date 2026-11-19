@@ -304,10 +304,14 @@ function computeDiscount(coupon: MenuCoupon, eligible: Candidate[]): Outcome {
       return { kind: 'free_delivery' };
 
     case 'PERCENT': {
+      // Capped at what the line still costs (A9-01: an old menu may carry > 100%).
       for (const c of eligible)
         credit(
           c.line.lineId,
-          percentOf(cents(c.line.taxableCents), coupon.percentBps ?? 0, 'HALF_UP'),
+          Math.min(
+            c.line.taxableCents,
+            percentOf(cents(c.line.taxableCents), coupon.percentBps ?? 0, 'HALF_UP'),
+          ),
         );
       return { kind: 'discount', total: total(), perLine };
     }
@@ -336,8 +340,12 @@ function computeDiscount(coupon: MenuCoupon, eligible: Candidate[]): Outcome {
       for (let start = 0; start + groupSize <= all.length; start += groupSize) {
         // Within each group the cheapest `get` units are discounted.
         const group = all.slice(start, start + groupSize);
+        // A unit is never credited more than it costs (A9-01: BOGO 200% on an old menu).
         for (const u of group.slice(bogo.buy))
-          credit(u.lineId, percentOf(cents(u.cents), bogo.discountBps, 'HALF_UP'));
+          credit(
+            u.lineId,
+            Math.min(u.cents, percentOf(cents(u.cents), bogo.discountBps, 'HALF_UP')),
+          );
       }
       if (all.length < groupSize) {
         return {

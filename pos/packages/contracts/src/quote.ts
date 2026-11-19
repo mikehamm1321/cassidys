@@ -135,6 +135,7 @@ export const PricingErrorCodeSchema = z.enum([
   'BELOW_DELIVERY_MINIMUM',
   'STORE_CLOSED',
   'QUANTITY_INVALID',
+  'LINE_ID_DUPLICATE',
 ]);
 export type PricingErrorCode = z.infer<typeof PricingErrorCodeSchema>;
 

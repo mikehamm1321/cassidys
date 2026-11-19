@@ -7,6 +7,7 @@ import {
 } from '@cassidys/contracts';
 import { menuBuilder } from '@cassidys/testing';
 import { price } from '../src/index';
+import { inDailyWindow, type LocalParts } from '../src/engine/time';
 
 function base() {
   return menuBuilder('loc_test')
@@ -89,6 +90,37 @@ describe('price rules (M2-T10)', () => {
     const m = withRules();
     expect(unitOf(m, ctxAt('2026-11-10T12:30:00-08:00', 'WEB'), 'medium')).toBe(899);
     expect(unitOf(m, ctxAt('2026-11-10T18:30:00-08:00', 'WEB'), 'medium')).toBe(899);
+  });
+
+  // Audit A1-06: Friday 01:30 is Thursday night; a FRI/SAT 22:00–02:00 rule must not apply.
+  it('an overnight window covers the small hours only of the day after a listed day', () => {
+    const m = withRules();
+    expect(unitOf(m, ctxAt('2026-11-13T01:30:00-08:00'), 'large')).toBe(1599); // Fri 01:30 (Thu night)
+    expect(unitOf(m, ctxAt('2026-11-13T23:00:00-08:00'), 'large')).toBe(1299); // Fri 23:00
+    expect(unitOf(m, ctxAt('2026-11-14T01:30:00-08:00'), 'large')).toBe(1299); // Sat 01:30 (Fri night)
+    expect(unitOf(m, ctxAt('2026-11-16T01:30:00-08:00'), 'large')).toBe(1599); // Mon 01:30 (Sun night)
+    expect(unitOf(m, ctxAt('2026-11-14T02:00:00-08:00'), 'large')).toBe(1599); // end is exclusive
+    expect(unitOf(m, ctxAt('2026-11-13T22:00:00-08:00'), 'large')).toBe(1299); // start is inclusive
+  });
+
+  it('inDailyWindow: same-day match needs time ≥ start; small hours go to the previous day', () => {
+    const at = (day: LocalParts['day'], time: string): LocalParts => ({
+      day,
+      time,
+      date: '2026-11-13',
+    });
+    const days = ['FRI', 'SAT'] as const;
+    expect(inDailyWindow(at('FRI', '01:00'), days, '22:00', '02:00')).toBe(false);
+    expect(inDailyWindow(at('SAT', '01:00'), days, '22:00', '02:00')).toBe(true);
+    expect(inDailyWindow(at('SUN', '01:00'), days, '22:00', '02:00')).toBe(true);
+    expect(inDailyWindow(at('SUN', '22:30'), days, '22:00', '02:00')).toBe(false);
+    expect(inDailyWindow(at('FRI', '12:00'), days, '22:00', '02:00')).toBe(false);
+    // Every day (no days listed): an overnight window is open every night.
+    expect(inDailyWindow(at('FRI', '01:00'), undefined, '22:00', '02:00')).toBe(true);
+    expect(inDailyWindow(at('FRI', '01:00'), [], '22:00', '02:00')).toBe(true);
+    // Same-day windows are unchanged.
+    expect(inDailyWindow(at('FRI', '11:00'), days, '11:00', '14:00')).toBe(true);
+    expect(inDailyWindow(at('THU', '11:00'), days, '11:00', '14:00')).toBe(false);
   });
 
   it('supports windows past midnight', () => {

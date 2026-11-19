@@ -92,6 +92,8 @@ export function previousDay(day: DayOfWeek): DayOfWeek {
  * Is the local moment inside a rule's days × time window? A window that
  * runs past midnight (22:00–02:00 on FRI/SAT) also covers the small hours
  * of the following day (Sunday 01:30), which is how pizza places think.
+ * The small hours of a listed day itself belong to the night before (Friday
+ * 01:00 is Thursday night), as in `isStoreOpen`.
  */
 export function inDailyWindow(
   local: LocalParts,
@@ -99,7 +101,8 @@ export function inDailyWindow(
   start?: string,
   end?: string,
 ): boolean {
-  if (onDay(local.day, days) && inTimeWindow(local.time, start, end)) return true;
   const overnight = start !== undefined && end !== undefined && end < start;
-  return overnight && onDay(previousDay(local.day), days) && local.time < end;
+  if (!overnight) return onDay(local.day, days) && inTimeWindow(local.time, start, end);
+  if (local.time >= start) return onDay(local.day, days);
+  return local.time < end && onDay(previousDay(local.day), days);
 }
