@@ -1325,3 +1325,51 @@ Three things the POS does not check today when a driver leaves:
 Changed on 2026-11-19: a driver who is out on a run can no longer clock out until the run is
 back. **Yours:** should leaving be refused without a bank, and without being clocked in? And
 should a planned stop show only the street and the number of items until the driver leaves?
+
+## Q-83 — A delivery marked "Out for delivery" by hand, and who may finish an order
+
+**Found on 2026-11-19, not changed.** A delivery can be marked "Out for delivery" and then
+"Delivered" by hand from the Orders board, by anyone signed in, without a driver's run. That
+is kept on purpose for a day with no driver shifts. But if the order is **not paid**, there
+is then no way to record its cash: the driver's phone has no stop for it, the counter refuses
+cash on a delivery ("the driver collects"), and it can no longer be cancelled. The order
+never reaches "Completed", it stays on the list of unfinished orders at the day close, and
+the cash is in nobody's count. The only way out today is to record it as Credit, which is
+wrong.
+
+**Yours, pick one:**
+1. An unpaid delivery cannot be marked out by hand: it goes on a driver's run, or it is paid
+   first. (Safest for the books; a day with no driver shifts then needs payment at the
+   counter or a driver shift.)
+2. The counter may take cash for a delivery that is not on any run.
+3. Leave it, and staff are told not to do it.
+
+Also: "Picked up", "Served" and "Completed" need only a sign-in, so a cook or a driver can
+finish a paid order from the board. **Yours:** should those steps need the right to edit
+orders?
+
+## Q-84 — Cancelled orders that still hold money, at the day close
+
+**Changed on 2026-11-19.** Cancelling an order does not undo a payment recorded on it. The
+terminal now opens the payment record after cancelling a paid order so the money returned is
+recorded, but staff can close it. The day-close review now lists "Cancelled orders that still
+hold money" with each amount, for the day and the week before.
+
+It does **not** stop the close, for two reasons: cash a driver collected cannot be undone in
+the POS yet (Q-81), and a shop may keep a payment on purpose (a deposit).
+
+**Yours:** should the day be impossible to close until each one is either undone or marked
+"the shop kept this money" by a manager? (That needs a small new step at the close.)
+
+## Q-85 — Two timing rules this audit settled the plain way; say if you want another
+
+1. **An order the shop has taken is one sale, priced at one time.** A side added to a sent
+   order an hour later gets the prices and the coupon dates of the moment the order was sent
+   (a lunch price stays a lunch price on that order). Before, every change priced the whole
+   order again at that minute, so the lunch price ended on food already sold. **Yours:** fine,
+   or should food added later be priced at the time it is added?
+2. **An order for later, taken by staff while the shop is closed** (prep time before
+   opening) is accepted if the shop is open at the chosen time. A staff order for a time
+   when the shop is closed keeps the old rule: it is accepted only while the shop is open now.
+   Web and phone-agent orders are refused for a time when the shop is closed. Store hours
+   themselves are still Q-27.

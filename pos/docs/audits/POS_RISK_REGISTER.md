@@ -48,3 +48,84 @@ and are not defects in what is built.
 | G-06 | SelbySoft history import | MG-06 | Q-11 |
 | G-07 | Delivery-fee tax and the tax rounding rule | PZ-19, PM-14 | Q-06, accountant |
 | G-08 | Store hours (closing time checks for scheduled orders) | FT-09 | Q-27 |
+
+## Second audit, 2026-11-19
+
+Nine read-only reviewers, one per area, went through the playbook against the code as it
+stands after wave 25; the lead reproduced what they found, and eleven workers and the lead
+fixed it test-first; two independent reviewers then read the fixes and their findings were
+fixed too. No S0 was found: no path loses an accepted order, charges twice, or exposes card
+data. "Fixed" below means a test failed before the change and passes after; the commit is on
+branch `claude/cassdys-pos-audit-debug-gng0x8`. Statuses that changed in the tables above:
+**R-19 is fixed (R-39), R-18 is fixed for items and toppings (R-67), R-16 is still open (Q-82), G-01 and G-02
+are out of date** (split tender, counter cash, the drawer and the daily close are built; only
+the counted register close still waits on Q-40).
+
+### Fixed
+
+| # | Risk | IDs | Sev | Fix and test |
+|---|---|---|---|---|
+| R-27 | Every change to a sent order priced the whole order again at that minute: a timed price ended for food already sold (a 5.00 lunch pizza became 7.19 when a note was added at 4:30), and after closing the change was refused while the kitchen was still making the order. A web or phone-agent order placed before the last-order time was refused when staff tapped Send after it | PZ-13, invariant 3, CH-01 | S1 | A sent order is priced as at its sale, a web or phone-agent order as at the time it was placed; `accepted-prices-pg.test.ts` |
+| R-28 | A payment or dispatch step on a future order moved its kitchen send to 15 minutes before the time, whatever the shop's lead time | FT-01, FT-08 | S2 | The order keeps the lead it was scheduled with; `schedule-lead-pg.test.ts` |
+| R-29 | The phone agent's pace and size limits were not applied to changes: a one-item order could be revised to 99 pizzas ($2,176); and they were skipped whenever today's menu could not price the cart | CH-18 (R-13 was half fixed) | S1 | Same limits on changes; the item limit needs no price; `ai-limits-pg.test.ts` |
+| R-30 | A card number typed into an order note, a line note, delivery instructions or a name was stored for good, kept in the cloud for a day, printed on the kitchen ticket | §9 S0 policy, §14.1 | S1 | Every free-text field read from outside masks what reads as a card number; `card-numbers.test.ts` |
+| R-31 | The website service would not start with the setting its runbook gives (`TRUST_PROXY=true`); without it every visitor shared one rate limit | §14.1 | S2 | `trust-proxy.test.ts`, `config.test.ts` |
+| R-32 | An order for later placed while the shop is closed now was refused by the website service, by the hub, and the website could not even price it | CH-11 | S2 | Hours are checked at the chosen time; `audit-a6.test.ts`, `order-scheduled-hours-audit-pg.test.ts`, `apps/ordering/test/app.test.tsx` |
+| R-33 | Two website orders from one phone arriving together both got in | CH-06 | S2 | Counted and saved in one step; `pg-store.test.ts` |
+| R-34 | A BOGO coupon above 100% took money off the rest of the order (total 11.65 for 21.65) | PZ-14, PZ-16 | S1 | Schema caps BOGO at 100%, the engine never credits more than a unit costs; `coupon-over-credit.test.ts`, property test `discount-identity.test.ts` |
+| R-35 | Menu item and size ids could be edited and were reused; recipe ounces on tickets and the ProfitPlus file follow the id | PZ-11 | S1 | Live ids are read-only in the editor and new ids never repeat; the hub refuses a removed id coming back; `menu-ids.test.tsx`, `menu-store.test.ts`, `admin-menu-pg.test.ts` |
+| R-36 | Adding a size made every topping free on that size | MG-03 | S2 | Publish is blocked until the toppings have a price for it; `size-topping-prices.test.tsx` |
+| R-37 | A percent typed wrongly (tax rate "9.725") saved the last value that parsed | §4.2 | S2 | The percent field blocks Save like a money field; `money-fields.test.tsx`. Still open: a field that is no longer on screen is not checked |
+| R-38 | A swap sent on the whole of a half-and-half pizza was charged as a full-price extra and the kitchen never saw "NO" (37.39 for 34.29) | PZ-07 | S1 | Refused, naming the half; `split-substitute.test.ts`, fixtures AU-SPLITSUB-* |
+| R-39 | The same topping on the whole pizza and on a half was charged twice (was R-19) | PZ-09 | S2 | Refused in the engine; the builder moves the topping instead; `duplicate-modifiers.test.ts`, `builder/state.test.ts` |
+| R-40 | Two cart lines with one id credited a percent coupon twice | PZ-14 | S2 | `LINE_ID_DUPLICATE`; `line-ids.test.ts` |
+| R-41 | An overnight time window matched the small hours of the listed day itself | §4.2 | S2 | `rules-hours.test.ts`, fixtures AU-WINDOW-* (the terminal's lunch window too) |
+| R-42 | An item in a hidden category was still accepted from a cached website or agent cart | PZ-10 | S2 | `hidden-category.test.ts` |
+| R-43 | An edit to an order in the kitchen sent it behind newer orders on the kitchen screen with its age back at zero | KT-11 | S1 | Sorted and aged by first send; `production-routing.test.ts`, `apps/kds/test/board.test.tsx` |
+| R-44 | A delivery-zone change or a recipe edit printed a MODIFIED ticket with nothing on it, after the food was done | KT-05 | S2 | Only what a station's cooks see makes a new ticket; `production-routing.test.ts` |
+| R-45 | A free item printed on every station's ticket (packed twice) | KT-02 | S2 | Printed where it is made; **changes paper: Q-78** |
+| R-46 | A hung Windows print spooler stalled every printer and the cash drawer (the health check ran inside the print loop) | HW-01 | S1 | Health is its own task; `health-task.test.ts`. Timings unproven on hardware (Q-08) |
+| R-47 | A printer that stalled turned its whole queue into "uncertain" tickets, and other printers waited behind it | KT-07, KT-08 | S1 | The printer pauses after an uncertain send; next printer by oldest ticket; `print-queue-recovery.test.ts` |
+| R-48 | A one-minute paper change failed about four tickets for good; Retry got one try | KT-08 | S2 | A failure before any byte was written keeps trying; `print-recovery.test.ts` |
+| R-49 | A ticket cancelled while being made jumped to the end of the list and could not be cleared | KT-06 | S2 | It stays put, reads STOP, and has "Got it"; `kitchen-pg.test.ts`, KDS tests |
+| R-50 | Rerouting a wide slip to a narrower printer answered 500 | KT-09 | S3 | `print-queue-recovery.test.ts` |
+| R-51 | After an outage longer than the 2-minute session, every queued order on a terminal was marked refused for good; then (first fix) one refused change held every other order | OF-03 | S1 | A 401 stops the replay with nothing marked; a 403 holds only that order; `drain-session.test.ts` |
+| R-52 | A late answer after Sign out replaced the PIN screen; with the hub down an order could be started with nobody signed in | OR-06 | S1 | `shell-signed-out.test.tsx` |
+| R-53 | A change made while the queue was being sent rebuilt the ticket from a stale copy; the next tap was refused and stuck | OF-03, OR-02 | S1 | `shell-drain-reconcile.test.tsx` |
+| R-54 | The next person to sign in saw the previous person's open order with the customer's phone and address, without the right to see customers | CH-08, OR-06 | S2 | `shell-next-employee.test.tsx` |
+| R-55 | A scheduled time typed in the spring-forward hour was saved an hour early; the device's time zone was used, not the shop's | FT-03, FT-04 | S2 | Refused with a plain message; first of the repeated hour, said; `local-iso.test.ts` (checked by the reviewer over 16,896 times in 11 zones) |
+| R-56 | Cancelling a paid order left its Cash or Credit recorded with nothing shown; the day closed "ready" with the drawer short | PM-18, PM-19 | S1 | The terminal opens the payment record after such a cancel; the day-close review lists them (`cancel-paid-order.test.tsx`, `business-day.test.ts`). It does not block the close: Q-84 |
+| R-57 | The loyalty sweep starved after about a week: members' orders never earned | §12.3 | S2 | `loyalty-sweep.test.ts` |
+| R-58 | Time clock: a shift added into the future plus a punch paid 4.5 hours twice; a driver out on a run could clock out; a hub clock set back made clock-out answer 500; a cutoff in the repeated hour credited negative time | §12.2, OF-10 | S2 | `time-clock-audit.test.ts`, `time-clock-audit-pg.test.ts`, `labor-dst.test.ts` |
+| R-59 | Hub restore put the dump into the live database: an older backup could not replace a newer schema and each failed try left the live database more broken | OF-13, MG-05 | S1 | The dump goes into a copy, is migrated there and swapped in by rename; a failure changes nothing; `restore.e2e.test.mjs` |
+| R-60 | A disk that filled during a backup stayed full (the partial file was never removed) | OF-09 (R-12 was half fixed) | S1 | `lib.test.mjs`, `retention.test.mjs` |
+| R-61 | A clock that jumped forward made clean-up delete all but one backup | HW-09 | S2 | Clean-up is held and the monitor says so; `retention.test.mjs`, `monitor.test.ts` |
+| R-62 | A failed restore printed only "write EPIPE"; `verify --scratch` dropped any database it was given; a clock set back read as "backups are running" | OF-13 | S2 | `lib.test.mjs`, `policy.test.mjs` |
+| R-63 | A re-install that failed part way left backups and the monitor switched off, and took no backup first | MG-01, MG-05 | S2 | Fixed by reading (`install.test.mjs`); **not yet run on Windows** |
+| R-64 | With the printing service hung, the monitor said "ok" while tickets sat queued | KT-01, §11.4 | S1 | A ticket waiting 30 s warns, 2 min is critical; `printer-health.test.ts`, `monitoring-checks.test.ts` |
+| R-65 | A cashier could change the type, table or time of an order the kitchen had, without a manager; clearing the time of an accepted order sent nothing to the kitchen | OR-09 | S2 | `order-edits-audit-pg.test.ts` |
+| R-66 | An order could be created on any old published menu version, at its prices | PZ-12 | S2 | `MENU_VERSION_STALE`; same file |
+| R-67 | Sold-out was read from the menu the order started on (R-18 for items and toppings) | PZ-10, CH-03 | S2 | Stock is read from today's menu, on drafts and on changes to sent orders; same file. Sizes still have no sold-out flag (Q-80) |
+| R-68 | "First order" was whatever the request said | §14.1 | S3 | The hub decides from its records; same file |
+| R-69 | A live connection survived its terminal being revoked or its person signing out | §14.1 | S3 | `ws-revoke-pg.test.ts` |
+| R-70 | Setting a PIN told the caller, without limit, whether someone else had it | §14.1 | S3 | Spends the terminal's PIN budget, audited; `pin-guessing-pg.test.ts` |
+| R-71 | The menu schema accepted a group needing more choices than it has, and names of sizes and items that do not exist | MG-03 | S3 | `menu.test.ts` |
+
+### Open (found, not fixed)
+
+| # | Risk | IDs | Sev | Why open |
+|---|---|---|---|---|
+| R-72 | An unpaid delivery marked "Out for delivery" by hand can never have its cash recorded or be completed; and anyone signed in can finish an order from the board | DL-05, DL-06 | S1 | Existing tests keep the hand path on purpose (a day with no driver shifts). Owner: Q-83 |
+| R-73 | Cash a driver collected cannot be undone or refunded in the POS | PM-09 | S2 | Refund logic is behind the payments gate. Owner: Q-81 |
+| R-74 | A cash refund recorded on a finished order does not open the drawer | HW-04 | S3 | Same gate |
+| R-75 | An order taken ahead takes its number and sales day when taken; two "#57" on one day | FT-02 | S2 | Owner: Q-79 |
+| R-76 | Cash or Credit taken at Finish and pay while the order is still queued (hub away) is announced only by a toast; nothing lasting says "payment taken, not recorded" | §13.2 | S2 | Needs a small design (a marker on the terminal and the board); not started |
+| R-77 | No one-tap sold out for a topping or a size | PZ-20, CH-09 | S2 | Owner: Q-80 |
+| R-78 | A planned run shows the driver every stop's phone, address and gate code before leaving; a driver can leave without a bank or without being clocked in (R-16) | DL-04, DL-09 | S3 | Owner: Q-82 |
+| R-79 | An invalid amount, percent or id in the menu editor is not checked once its field is off screen | §4.2 | S3 | Needs the guard to remember fields, or to stop leaving a section |
+| R-80 | Emoji and other non-Latin text in a note print as "?" ("Allergy: ? peanuts") | KT-T10 | S3 | Low; a small word table would do |
+| R-81 | `services/worker` has a `start` entry that would fail and dead-letter every job if anyone ran it | MG-09 | S2, latent | Nothing starts it; remove or gate it |
+| R-82 | On Windows, stopping the hub task by force may count as a failure and restart it a minute later, in the middle of a restore | MG-02 | S2, unverified | Needs the real hub PC |
+| R-83 | CI has no secret scan and no dependency audit; the scripts folder is not linted; the restore test is skipped unless a database suffix is set (it broke on 2026-11-19 and nothing showed it) | §16.5 | S3 | See `POS_ARCHITECTURE_GAPS.md` §3 |
+| R-84 | Two tests fail on a loaded machine and pass alone (`order-entry.test.tsx` "edits a sent order…", `online-texts-pg.test.ts` "a started hub sends on its own…") | §16.5 | S3 | Real time in a test |
+| R-85 | From the review, not changed: two printing services on one hub could each send a job to the same printer (only one runs); a printer reading is stamped when written, not when taken; a restore whose connection drops after the swap prints "nothing changed" (no data is lost) | KT-04, OF-13 | S3 | Recorded |

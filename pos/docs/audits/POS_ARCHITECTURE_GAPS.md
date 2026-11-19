@@ -29,7 +29,7 @@ transaction as the change, and are delivered at least once to handlers that igno
 |---|---|---|---|
 | The hub PC | Every terminal: no sign-in, no new orders reach the kitchen (terminals keep taking and queueing orders already signed in) | Backups every 5 minutes, a timed restore drill, a disaster-recovery runbook, paper fallback in the outage runbook | No standby PC is kept ready. The restore has only been run on a development PC; the time to recover on a spare PC at the shop has never been measured (M11) |
 | The hub PC's disk | The database and the backups folder are on the same disk | Disk-space alarm; a full disk during a backup no longer stays full (fixed 2026-11-19) | Off-site copies are built but not installed (Q-19). Until then a dead disk loses everything since the last copy someone took away by hand |
-| The printing service | Every kitchen ticket and the cash drawer | Jobs stay queued and are never lost; a job that waits is now an alarm (wave 2 of this audit) | One process for all printers. A hang shows as an alarm, not as a restart: nothing restarts it but the scheduled task's own retry |
+| The printing service | Every kitchen ticket and the cash drawer | Jobs stay queued and are never lost; a job that waits 30 seconds is an alarm (R-64) | One process for all printers. A hang shows as an alarm, not as a restart: nothing restarts it but the scheduled task's own retry |
 | The LAN switch or Wi-Fi | Terminals cannot reach the hub; printers cannot be reached | Terminals queue; printers' jobs wait | No second path; the runbook is paper |
 | The shop's internet | Website orders, texts, address lookup | The counter, the kitchen and cash are unaffected; the website stops promising orders the shop has not taken | The website tells the customer to call |
 | The outbox pump | Timed kitchen sends, screen updates | One pump at a time by lease, takeover within seconds, a dead-letter list, an alarm on the oldest waiting job | None known |
@@ -81,6 +81,6 @@ Nothing found in this audit needed a destructive migration, and none was written
 
 Store hours (Q-27), delivery fees and area fees (Q-06), tax rounding (Q-01), printer models
 (Q-08), the off-site backup destination (Q-19), where releases live (Q-58), online payment
-(Q-57), the texting account (Q-65), and the questions this audit added (Q-78 to Q-82 in
+(Q-57), the texting account (Q-65), and the questions this audit added (Q-78 to Q-85 in
 `docs/OPEN_QUESTIONS.md`). Each has a configurable default in the code; none ships as the
 shop's real policy without an answer.
