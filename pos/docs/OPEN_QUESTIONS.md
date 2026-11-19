@@ -1270,3 +1270,58 @@ job that failed for good (staff deal with those), a job still waiting, or the ti
 order that is not finished yet. Nothing about orders, payments or reports changes.
 
 **Yours:** switch it on at 30 days, another number, or leave it off?
+
+## Q-78 — Where a free item prints in the kitchen (changed on 2026-11-19; say if you want it back)
+
+A free item that comes with an order (the ranch with wings, for example) used to print on
+every kitchen station's ticket. With two stations, two people could each pack it.
+
+**Changed:** a free item now prints only at the station that makes that item, when that
+station has food on the order. If it does not, the free item prints on every ticket, as
+before, so it is never missed.
+
+**Yours:** keep this, or put free items back on every ticket?
+
+## Q-79 — The order number of an order taken ahead
+
+An order for Saturday at 6 PM taken on Thursday gets Thursday's next order number (say #57)
+and counts in Thursday's sales. Numbers start again at 1 each day, so on Saturday the counter
+also hands out #57: two tickets "#57" can be on Saturday's make line and shelf, and the money
+taken on Saturday is reported against a sale dated Thursday.
+
+Nothing was changed. **Yours:** (a) leave it; (b) give an order taken ahead its number and
+its sales day on the day it is made; or (c) keep the number and print it with a mark on the
+ticket and the screens (for example "A57" for "ahead").
+
+## Q-80 — Marking a topping or a size sold out in one tap
+
+An item can be marked sold out in one tap, and that reaches the terminals, the website and
+the phone agent. A topping cannot: it needs the menu editor and a publish, and a publish also
+sends out every other change waiting in the draft. A size ("no more Large dough") cannot be
+marked at all.
+
+Not built. **Yours:** build one-tap sold out for toppings, for sizes, or both?
+
+## Q-81 — Giving money back on a delivery the driver was paid for in cash
+
+Cash a driver collected is recorded on the driver's shift. Once it is, the POS will not undo
+it or refund it: not when the delivery is cancelled after the money was taken, and not for a
+partial refund after a complaint. Staff hand the money back and the books do not show it, so
+the drawer is short by that amount on the daily close.
+
+This is refund logic, which is not changed without your say (the payments gate). **Yours:**
+may refunds and undo be allowed on driver cash once the driver's shift is settled, taken from
+the register drawer like any other cash refund?
+
+## Q-82 — Rules for a driver leaving on a run
+
+Three things the POS does not check today when a driver leaves:
+1. That the driver was given a cash bank (they can leave without one being recorded).
+2. That the driver is clocked in (a manager can send out someone who never punched in).
+3. Before leaving, the driver's phone shows each planned stop with the customer's phone,
+   address and delivery notes (gate codes). The plan changes every 15 seconds, so a driver
+   can see details for a stop that is then given to someone else.
+
+Changed on 2026-11-19: a driver who is out on a run can no longer clock out until the run is
+back. **Yours:** should leaving be refused without a bank, and without being clocked in? And
+should a planned stop show only the street and the number of items until the driver leaves?
