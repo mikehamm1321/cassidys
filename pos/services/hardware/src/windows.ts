@@ -9,9 +9,12 @@ export interface WindowsRequest {
   bytes?: string;
   jobId?: string;
 }
-export type WindowsRunner = (request: WindowsRequest) => Promise<unknown>;
+/** `timeoutMs` (default 15 s) is when a hung helper is killed. */
+export type WindowsRunner = (request: WindowsRequest, timeoutMs?: number) => Promise<unknown>;
+/** A status check gives up long before a send would (A3-04: a hung spooler held all printing). */
+export const WINDOWS_STATUS_TIMEOUT_MS = 5000;
 /** Fixed code path, payload on stdin. No command string, shell or execution-policy override. */
-export const runWindowsHelper: WindowsRunner = (request) =>
+export const runWindowsHelper: WindowsRunner = (request, timeoutMs = 15000) =>
   new Promise((resolve, reject) => {
     if (process.platform !== 'win32') {
       reject(new DeliveryError('before-write', 'WINDOWS_REQUIRED'));
@@ -42,7 +45,7 @@ export const runWindowsHelper: WindowsRunner = (request) =>
     };
     const timer = setTimeout(() => {
       finish(new DeliveryError('after-write', 'WINDOWS_TIMEOUT'));
-    }, 15000);
+    }, timeoutMs);
     child.on('spawn', () => {
       started = true;
     });
@@ -103,10 +106,11 @@ export function createWindowsSender(run: WindowsRunner = runWindowsHelper): Prin
 export async function queryWindowsStatus(
   printer: ClaimedPrintJob['printer'],
   run: WindowsRunner = runWindowsHelper,
+  timeoutMs = WINDOWS_STATUS_TIMEOUT_MS,
 ): Promise<PrinterHealth> {
   if (printer.transport !== 'WINDOWS' || !printer.queue_name) return 'UNKNOWN';
   try {
-    const result = record(await run({ mode: 'status', queue: printer.queue_name }));
+    const result = record(await run({ mode: 'status', queue: printer.queue_name }, timeoutMs));
     const flags = result['status'];
     if (
       result['ok'] !== true ||

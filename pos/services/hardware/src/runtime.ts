@@ -2,9 +2,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Clock } from '@cassidys/domain';
 import type { ClaimedPrintJob } from '@cassidys/database';
 import { sendTcp, DeliveryError, checkSendDeadline, type PrintSender } from './transport';
-import { createWindowsSender, queryWindowsStatus } from './windows';
-import { queryEscposStatus, type PrinterHealth } from './status';
-type Printer = ClaimedPrintJob['printer'];
+import {
+  createWindowsSender,
+  queryWindowsStatus,
+  runWindowsHelper,
+  type WindowsRunner,
+} from './windows';
+import { queryEscposStatus } from './status';
+import { SENDABLE, type HealthProbe, type PrinterStateCache } from './printer-state';
+export type { HealthProbe } from './printer-state';
 /** A drawer fault must not stop kitchen tickets; neither queue starves the other. */
 export async function runHardwareTurn(options: {
   drawer: () => Promise<boolean>;
@@ -38,10 +44,12 @@ export function hardwareConfig(env: Record<string, string | undefined>) {
     throw new Error('Invalid status printer IDs');
   return { databaseUrl, location, escposStatusIds: new Set(ids) };
 }
-export type HealthProbe = (printer: Printer) => Promise<PrinterHealth>;
-export function createHealthProbe(escposStatusIds: ReadonlySet<string>): HealthProbe {
+export function createHealthProbe(
+  escposStatusIds: ReadonlySet<string>,
+  windowsRunner: WindowsRunner = runWindowsHelper,
+): HealthProbe {
   return (printer) => {
-    if (printer.transport === 'WINDOWS') return queryWindowsStatus(printer);
+    if (printer.transport === 'WINDOWS') return queryWindowsStatus(printer, windowsRunner);
     if (escposStatusIds.has(printer.id) && printer.profile === 'escpos' && printer.host)
       return queryEscposStatus(printer.host, printer.port);
     return Promise.resolve('UNKNOWN');
@@ -50,12 +58,18 @@ export function createHealthProbe(escposStatusIds: ReadonlySet<string>): HealthP
 export function createHardwareSender(options: {
   escposStatusIds: ReadonlySet<string>;
   probe?: HealthProbe;
+  /** The service's shared cache (A3-04): reuse fresh readings, time out and back off. */
+  states?: PrinterStateCache;
   tcp?: PrintSender;
   windows?: PrintSender;
 }): PrintSender {
   const probe = options.probe ?? createHealthProbe(options.escposStatusIds);
+  const states = options.states;
+  const check = states
+    ? (printer: ClaimedPrintJob['printer']) => states.beforeSend(printer)
+    : probe;
   const windows = options.windows ?? createWindowsSender();
-  return async (printer, bytes, jobId, deadline) => {
+  const send: PrintSender = async (printer, bytes, jobId, deadline) => {
     checkSendDeadline(deadline);
     if (
       options.escposStatusIds.has(printer.id) &&
@@ -63,9 +77,8 @@ export function createHardwareSender(options: {
     )
       throw new DeliveryError('before-write', 'STATUS_PROFILE_MISMATCH');
     if (printer.transport === 'WINDOWS' || options.escposStatusIds.has(printer.id)) {
-      const state = await probe(printer);
-      if (!['READY', 'QUEUE_READY', 'PAPER_LOW'].includes(state))
-        throw new DeliveryError('before-write', `PRINTER_${state}`);
+      const state = await check(printer);
+      if (!SENDABLE.has(state)) throw new DeliveryError('before-write', `PRINTER_${state}`);
     }
     checkSendDeadline(deadline);
     await (printer.transport === 'WINDOWS' ? windows : (options.tcp ?? sendTcp))(
@@ -75,28 +88,40 @@ export function createHardwareSender(options: {
       deadline,
     );
   };
+  return states
+    ? (printer, bytes, jobId, deadline) =>
+        states.sending(printer.id, () => send(printer, bytes, jobId, deadline))
+    : send;
 }
+const abortableDelay = (ms: number, signal: AbortSignal) =>
+  delay(ms, undefined, { signal }).catch(() => undefined);
+/**
+ * Prints and opens drawers. `poll`, if given, runs between turns (the development bench);
+ * the service runs printer health as its own task instead (runHealthLoop, A3-04).
+ */
 export async function runWorkerLoop(options: {
   signal: AbortSignal;
   clock: Clock;
   runOnce: () => Promise<boolean>;
-  poll: () => Promise<void>;
+  poll?: () => Promise<void>;
   onError: () => void;
   pause?: () => Promise<void>;
 }): Promise<void> {
   let nextPoll = 0;
   const stopped = () => options.signal.aborted;
-  const pause =
-    options.pause ??
-    (() => delay(250, undefined, { signal: options.signal }).catch(() => undefined));
+  const pause = options.pause ?? (() => abortableDelay(250, options.signal));
   while (!stopped()) {
     // M10-T06: print queued jobs back to back; pause only when there was nothing to print
     // (or an error), never between jobs: a burst of tickets drains at printer speed.
     let printed = false;
     try {
-      if (options.clock.nowMs() >= nextPoll) {
-        nextPoll = options.clock.nowMs() + 10000;
-        await options.poll();
+      if (options.poll && options.clock.nowMs() >= nextPoll) {
+        try {
+          await options.poll();
+        } finally {
+          // From when the poll finished: a slow poll must not run again after one ticket.
+          nextPoll = options.clock.nowMs() + 10000;
+        }
       }
       if (stopped()) break;
       printed = await options.runOnce();
@@ -104,5 +129,30 @@ export async function runWorkerLoop(options: {
       options.onError();
     }
     if (!stopped() && !printed) await pause();
+  }
+}
+/**
+ * A3-04: printer health on its own task, so a slow or hung probe never holds a ticket or a
+ * drawer kick. The next poll is scheduled from when the last one finished. Stops with the
+ * signal once the poll in progress returns (probes time out in seconds).
+ */
+export async function runHealthLoop(options: {
+  signal: AbortSignal;
+  poll: () => Promise<void>;
+  onError: (error: unknown) => void;
+  intervalMs?: number;
+  pause?: (ms: number) => Promise<void>;
+}): Promise<void> {
+  const interval = options.intervalMs ?? 10000;
+  const pause = options.pause ?? ((ms: number) => abortableDelay(ms, options.signal));
+  const stopped = () => options.signal.aborted;
+  while (!stopped()) {
+    try {
+      await options.poll();
+    } catch (error) {
+      options.onError(error);
+    }
+    if (stopped()) break;
+    await pause(interval);
   }
 }

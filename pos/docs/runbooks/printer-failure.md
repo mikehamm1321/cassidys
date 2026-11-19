@@ -17,13 +17,21 @@ so the kitchen can keep cooking from the screen while a printer is fixed.
 ## What to do
 
 1. **Paper, cover, power, cable.** Fix the printer itself. Jobs that had not started printing
-   are retried by the hub on their own (up to 5 tries, a minute apart at most); the light turns
-   green when they go through.
+   are retried by the hub on their own, a minute apart at most, for as long as it takes (a
+   paper change no longer turns them failed); the light stays amber ("retrying") meanwhile and
+   turns green when they go through. A job only fails by itself when it can never print as set
+   up (a broken ticket or a printer set up wrong).
+   After an **uncertain** job the hub pauses that printer's queue for 15 seconds (longer if it
+   happens again, up to 2 minutes) instead of sending the next ticket into the same jam. Other
+   printers keep printing. The pause ends at once when the printer reports ready, when you use
+   any Print manager action on that printer (check, retry, reprint, test), or when a job is
+   moved to it with **Use backup**.
 2. **Open the Print manager** (managers and the owner): press the Printer light, or Print manager
    (F10) on the order-type screen. Every action asks for a reason.
    - **Test print** checks the printer.
-   - **Retry job** for a failed or waiting job.
-   - **Use backup** sends a waiting job to the backup printer, when one is set.
+   - **Retry job** for a failed or waiting job. It starts its tries again from the beginning.
+   - **Use backup** sends a waiting job to the backup printer, when one is set. Moving one job
+     does not end the pause on the jammed printer: move each waiting job, or fix that printer.
    - **Reprint with reason** for a job that was sent or is uncertain. The copy prints
      "** REPRINT **" and the reason, so the kitchen knows it is not a new order.
 3. **Uncertain jobs** ("Delivery may have succeeded"): the printer took part of the ticket and then

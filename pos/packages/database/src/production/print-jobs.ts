@@ -99,11 +99,7 @@ export class PrintJobStore {
       if (!backup) throw new PrintManagementError('CONFLICT', 'Configured backup is unavailable');
       const original = job.document as TicketDocument;
       validateDocument(original);
-      const document: TicketDocument = { ...original, columns: backup.columns, lines: [] };
-      for (const line of original.lines) {
-        const indent = /^ +/.exec(line.text)?.[0] ?? '';
-        appendText(document, line.text, line, indent);
-      }
+      const document = reflowDocument(original, backup.columns);
       validateDocument(document);
       await trx
         .updateTable('print_jobs')
@@ -113,9 +109,14 @@ export class PrintJobStore {
           available_at: input.now,
           updated_at: input.now,
           last_error: null,
+          // A3-06: the backup is a fresh start; it gets its full retries.
+          attempts: 0,
         })
         .where('id', '=', job.id)
         .execute();
+      // The manager chose the backup: a pause on it must not hold this ticket. The stalled
+      // source keeps its pause (its other tickets would go straight into the stall).
+      await releaseUncertainHold(trx, backup.id, input.now);
       await trx
         .insertInto('audit_logs')
         .values({
@@ -206,14 +207,24 @@ export class PrintJobStore {
         .where('status', '=', 'SENDING')
         .where('locked_at', '<', new Date(now.getTime() - leaseMs))
         .execute();
+      // A3-05b: the printer whose waiting head ticket is oldest goes first, so no printer
+      // starves behind a lower id. A3-05a: a printer is paused after an uncertain send (an
+      // UNKNOWN job's available_at is that printer's pause end) unless a READY reading came
+      // after it; releaseUncertainHold() ends it early.
       const candidate = await sql<{ id: string }>`
         SELECT p.id FROM printers p
-        WHERE p.location_id=${locationId} AND p.enabled
+        JOIN LATERAL (
+          SELECT j.id, j.created_at, j.available_at FROM print_jobs j
+          WHERE j.printer_id=p.id AND j.status='QUEUED'
+          ORDER BY j.created_at, j.id LIMIT 1
+        ) head ON true
+        WHERE p.location_id=${locationId} AND p.enabled AND head.available_at<=${now}
           AND NOT EXISTS(SELECT 1 FROM print_jobs active WHERE active.printer_id=p.id AND active.status='SENDING')
-          AND EXISTS(SELECT 1 FROM print_jobs j WHERE j.printer_id=p.id AND j.status='QUEUED' AND j.available_at<=${now}
-            AND NOT EXISTS(SELECT 1 FROM print_jobs older WHERE older.printer_id=p.id AND older.status='QUEUED'
-              AND (older.created_at,older.id)<(j.created_at,j.id)))
-        ORDER BY p.id FOR UPDATE OF p SKIP LOCKED LIMIT 1
+          AND NOT EXISTS(SELECT 1 FROM print_jobs u
+            WHERE u.location_id=${locationId} AND u.printer_id=p.id AND u.status='UNKNOWN' AND u.available_at>${now}
+              AND NOT EXISTS(SELECT 1 FROM printer_health h
+                WHERE h.printer_id=p.id AND h.health='READY' AND h.checked_at>u.updated_at))
+        ORDER BY head.created_at, head.id FOR UPDATE OF p SKIP LOCKED LIMIT 1
       `.execute(trx);
       const id = candidate.rows[0]?.id;
       if (!id) return null;
@@ -247,6 +258,10 @@ export class PrintJobStore {
       return { ...claimed, printer };
     });
   }
+  /**
+   * UNKNOWN ignores `availableAt`: it pauses the job's printer (A3-05a) for a time that grows
+   * with each uncertain send since its last good one. SENT ends any such pause.
+   */
   async settle(
     job: ClaimedPrintJob,
     status: 'SENT' | 'QUEUED' | 'FAILED' | 'UNKNOWN',
@@ -254,23 +269,112 @@ export class PrintJobStore {
     error: string | null = null,
     availableAt: Date = now,
   ): Promise<boolean> {
-    const result = await this.db
-      .updateTable('print_jobs')
-      .set({
-        status,
-        last_error: error?.slice(0, 2000) ?? null,
-        locked_by: null,
-        locked_at: null,
-        updated_at: now,
-        available_at: availableAt,
-        ...(status === 'SENT' ? { sent_at: now } : {}),
-      })
-      .where('id', '=', job.id)
-      .where('location_id', '=', job.location_id)
-      .where('status', '=', 'SENDING')
-      .where('locked_by', '=', job.locked_by)
-      .where('attempts', '=', job.attempts)
-      .executeTakeFirst();
-    return result.numUpdatedRows === 1n;
+    return this.db.transaction().execute(async (trx) => {
+      const until =
+        status === 'UNKNOWN' ? await uncertainHoldUntil(trx, job.printer_id, now) : availableAt;
+      const result = await trx
+        .updateTable('print_jobs')
+        .set({
+          status,
+          last_error: error?.slice(0, 2000) ?? null,
+          locked_by: null,
+          locked_at: null,
+          updated_at: now,
+          available_at: until,
+          ...(status === 'SENT' ? { sent_at: now } : {}),
+        })
+        .where('id', '=', job.id)
+        .where('location_id', '=', job.location_id)
+        .where('status', '=', 'SENDING')
+        .where('locked_by', '=', job.locked_by)
+        .where('attempts', '=', job.attempts)
+        .executeTakeFirst();
+      const settled = result.numUpdatedRows === 1n;
+      if (settled && status === 'SENT') await releaseUncertainHold(trx, job.printer_id, now);
+      return settled;
+    });
   }
+}
+
+/** First pause after an uncertain send; doubles per further one, up to the maximum. */
+export const UNKNOWN_HOLD_MS = 15_000;
+export const UNKNOWN_HOLD_MAX_MS = 120_000;
+/** Uncertain sends older than this no longer lengthen the pause. */
+const UNKNOWN_STREAK_WINDOW_MS = 30 * 60_000;
+
+async function uncertainHoldUntil(trx: Executor, printerId: string, now: Date): Promise<Date> {
+  // Earlier uncertain sends to this printer since its last good one, not yet checked by a
+  // person; an expired worker lease says nothing about the printer and is not counted.
+  const row = await sql<{ n: string }>`
+    SELECT count(*) AS n FROM print_jobs u
+    WHERE u.printer_id=${printerId} AND u.status='UNKNOWN' AND u.checked_at IS NULL
+      AND u.last_error IS DISTINCT FROM 'WORKER_LEASE_EXPIRED'
+      AND u.updated_at>${new Date(now.getTime() - UNKNOWN_STREAK_WINDOW_MS)}
+      AND u.updated_at>coalesce((SELECT max(s.sent_at) FROM print_jobs s
+        WHERE s.printer_id=${printerId} AND s.status='SENT'), '-infinity'::timestamptz)
+  `.execute(trx);
+  const streak = Math.min(16, Number(row.rows[0]?.n ?? 0));
+  return new Date(now.getTime() + Math.min(UNKNOWN_HOLD_MAX_MS, UNKNOWN_HOLD_MS * 2 ** streak));
+}
+
+/** Ends a printer's pause after an uncertain send (a good send, or a manager acted). */
+export async function releaseUncertainHold(
+  trx: Executor,
+  printerId: string,
+  now: Date,
+): Promise<void> {
+  await trx
+    .updateTable('print_jobs')
+    .set({ available_at: now })
+    .where('printer_id', '=', printerId)
+    .where('status', '=', 'UNKNOWN')
+    .where('available_at', '>', now)
+    .execute();
+}
+
+/**
+ * A3-08: fits a stored document to another paper width. Rows that already fit stay as they
+ * are; a padded row (label and right-aligned amount, or an amount alone) gives up padding
+ * first; anything else wraps with its indent capped so it can never leave no room.
+ */
+export function reflowDocument(original: TicketDocument, columns: number): TicketDocument {
+  const document: TicketDocument = { ...original, columns, lines: [] };
+  for (const { text, ...style } of original.lines) {
+    const width = Math.floor(columns / style.scale);
+    if (text.length <= width) {
+      document.lines.push({ ...style, text });
+      continue;
+    }
+    const squeezed = squeezePadding(text, width);
+    if (squeezed !== undefined) {
+      document.lines.push({ ...style, text: squeezed });
+      continue;
+    }
+    const indent = (/^ +/.exec(text)?.[0] ?? '').slice(0, Math.floor(width / 2));
+    appendText(document, text, style, indent);
+  }
+  return document;
+}
+
+/** Shortens the widest runs of padding until the row fits; undefined if it is not padded. */
+function squeezePadding(text: string, width: number): string | undefined {
+  const parts = text.split(/( {2,})/);
+  const leading = parts[0] === '' && parts.length > 1;
+  // Padded: a gap of two or more inside the row, or an indent past the middle (right-aligned).
+  const inner = parts.some((_, i) => i % 2 === 1 && !(leading && i === 1));
+  if (!inner && !(leading && (parts[1]?.length ?? 0) >= width / 2)) return undefined;
+  let excess = text.length - width;
+  while (excess > 0) {
+    let widest = -1;
+    for (let i = 1; i < parts.length; i += 2) {
+      const floor = leading && i === 1 ? 0 : 1;
+      const room = (parts[i]?.length ?? 0) - floor;
+      if (room > 0 && (widest < 0 || (parts[i]?.length ?? 0) > (parts[widest]?.length ?? 0)))
+        widest = i;
+    }
+    if (widest < 0) return undefined;
+    parts[widest] = (parts[widest] ?? '').slice(1);
+    excess -= 1;
+  }
+  return parts.join('');
 }

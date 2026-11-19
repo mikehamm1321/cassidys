@@ -11,7 +11,14 @@ import {
 import { systemClock, systemIdGen } from '@cassidys/domain';
 import { PrintSpooler } from './spooler';
 import { DrawerKicker } from './drawer';
-import { createHardwareSender, createHealthProbe, runWorkerLoop, runHardwareTurn } from './runtime';
+import {
+  createHardwareSender,
+  createHealthProbe,
+  runHealthLoop,
+  runWorkerLoop,
+  runHardwareTurn,
+} from './runtime';
+import { PrinterStateCache } from './printer-state';
 import { DeliveryError } from './transport';
 import { benchStatusReply, BenchDrawerCommand, type BenchMode } from './dev-bench-protocol';
 
@@ -125,15 +132,17 @@ try {
     .selectAll()
     .where('id', '=', id)
     .executeTakeFirstOrThrow();
-  const probe = createHealthProbe(new Set([id]));
+  const states = new PrinterStateCache({
+    probe: createHealthProbe(new Set([id])),
+    clock: systemClock,
+  });
   const health = new PrinterHealthStore(db, systemClock, systemIdGen);
-  const send = createHardwareSender({ escposStatusIds: new Set([id]) });
+  const send = createHardwareSender({ escposStatusIds: new Set([id]), states });
   const worker = new PrintSpooler({
     store: new PrintJobStore(db),
     clock: systemClock,
     locationId: location.id,
     workerId: `bench-${id}`,
-    maxAttempts: 2,
     send: async (target, bytes, jobId) => {
       if (target.id !== id || target.host !== '127.0.0.1' || target.port !== address.port)
         throw new DeliveryError('before-write', 'BENCH_REFUSES_OTHER_TARGET');
@@ -154,18 +163,26 @@ try {
   console.info(
     `Development loopback printer ${id}. Set logs/printer-bench-mode.txt; use stop for cleanup.`,
   );
-  await runWorkerLoop({
+  // Same shape as the service: health on its own task (A3-04).
+  const healthTask = runHealthLoop({
     signal: controller.signal,
-    clock: systemClock,
     onError: () => {
-      console.error('Bench iteration failed; check mode and local database');
+      console.error('Bench health check failed; check mode and local database');
     },
     poll: async () => {
       if (mode() === 'stop') {
         controller.abort();
         return;
       }
-      await health.record(location.id, id, await probe(printer), systemClock.now());
+      const state = await states.poll(printer);
+      if (state !== undefined) await health.record(location.id, id, state, systemClock.now());
+    },
+  });
+  await runWorkerLoop({
+    signal: controller.signal,
+    clock: systemClock,
+    onError: () => {
+      console.error('Bench iteration failed; check mode and local database');
     },
     runOnce: async () => {
       if (mode() === 'stop') {
@@ -181,6 +198,7 @@ try {
       });
     },
   });
+  await healthTask;
 } finally {
   if (printerId)
     await db

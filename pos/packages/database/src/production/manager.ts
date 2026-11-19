@@ -3,7 +3,7 @@ import type { OrderActor, PrintManagerSnapshot } from '@cassidys/contracts';
 import { appendText, validateDocument, type TicketDocument } from '@cassidys/printing';
 import { sql } from 'kysely';
 import type { Db } from '../db';
-import { PrintJobStore } from './print-jobs';
+import { PrintJobStore, releaseUncertainHold } from './print-jobs';
 import { PrintManagementError } from './errors';
 import { PrinterHealthStore } from './health';
 import { rebuildDriverSlip } from './driver-slip';
@@ -185,6 +185,8 @@ export class PrintManagerStore {
             available_at: now,
             updated_at: now,
             last_error: null,
+            // A3-06: a retried job gets its full retries, not one more try.
+            attempts: 0,
             checked_at: null,
             checked_outcome: null,
             checked_by_employee_id: null,
@@ -267,6 +269,8 @@ export class PrintManagerStore {
           trx,
         );
       }
+      // A3-05a: a person has looked at this printer; end its pause after an uncertain send.
+      await releaseUncertainHold(trx, printer.id, now);
       await trx
         .insertInto('audit_logs')
         .values({
