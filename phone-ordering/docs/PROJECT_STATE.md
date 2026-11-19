@@ -119,8 +119,8 @@ STT Deepgram nova-3 multilingual. TTS Cartesia by default, ElevenLabs with `TTS_
 - Deploy the relay; set the hosted backend to hub mode (§4, §5); raise the Vercel function limit.
 - Step P7: staging calls through the relay, with a real model and real speech, before any real
   caller. Then tick POS M7-T09 and answer POS Q-12 in the POS repo.
-- `scenarios/livekit/core.yaml` (LiveKit simulations) was written before hub mode; check its
-  expected totals against hub quotes before relying on it.
+- `scenarios/livekit/core.yaml` (LiveKit simulations) was checked against a development hub on
+  2026-11-19: its totals are the hub's, and the dine-in call now expects carryout to be offered.
 - Owner decisions: `docs/POS_INTEGRATION.md` §10 (dine in by phone, transcripts, lunch specials,
   when to switch) and the hub gaps in §9.
 - LiveKit plan: the free plan scales to zero (10 to 20 s cold start) and limits concurrency. Move to

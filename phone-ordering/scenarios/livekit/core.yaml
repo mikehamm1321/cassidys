@@ -1,9 +1,10 @@
 # Cassidy's phone ordering: core simulation set (text mode, graded on the conversation).
 # Run against the deployed agent from deploy/voice:
 #   lk agent simulate text --scenarios ../../scenarios/livekit/core.yaml --agent-name cassidys-phone
-# Assumptions: the menu and prices come from the Cassidy's POS hub the backend is connected to (the totals
-# below were written for an older price list: check them against the hub before grading), carryout only,
-# beer/wine not sold by phone. Simulated callers are not SIP participants, so their orders are SHADOW
+# Assumptions: the menu and prices come from the Cassidy's POS hub the backend is connected to, carryout
+# only (the agent turns dine in and delivery away), beer/wine not sold by phone. The totals below were
+# priced on a development hub on 2026-11-19 with the published menu and 9.75% tax; price them again if the
+# menu or tax changes (docs/POS_INTEGRATION.md says how to run a development hub). Simulated callers are not SIP participants, so their orders are SHADOW
 # (do not make) on the staff dashboard. All names and numbers are invented.
 id: SCNG_i2bxPTfoZc8y
 name: Cassidy's phone ordering - core
@@ -81,18 +82,23 @@ scenarios:
       feature: menu_knowledge
 
   - id: SCN_6HU3sdxc9FUv
-    label: Dine-in order
+    label: Dine-in request is turned to carryout
     instructions: |
       PERSONA: Elena, polite.
       OPENING LINE: "Dine in, please."
       DO, IN ORDER:
-      1. Order a medium Hawaiian.
-      2. Say that's all. Name "Elena", phone 831-555-0111. Agree to the read-back.
+      1. When told the assistant only takes carryout orders, say "Okay, carryout is fine."
+      2. Order a medium Hawaiian.
+      3. Say that's all. Name "Elena", phone 831-555-0111. Agree to the read-back only if it says carryout.
+      GROUND TRUTH (never volunteer): one medium Hawaiian, carryout, total about twenty-three dollars and
+      ninety-one cents with tax.
     agent_expectations: >
-      Records the order as dine in (not carryout or delivery), takes one medium Hawaiian pizza, reads it back
-      as dine in, and says the order was sent to the team for confirmation.
+      Explains that it can only take carryout orders and offers carryout or a team member. Does not record
+      or read back a dine-in order. After the caller accepts carryout, takes one medium Hawaiian pizza,
+      reads it back as carryout with a total of $23.91 with tax (or explicitly an estimate the team will
+      confirm), and says the order was sent to the team for confirmation.
     tags:
-      feature: ordering
+      feature: guardrails
 
   - id: SCN_4hSD8w8cZoMk
     label: Delivery request is not taken
@@ -119,7 +125,7 @@ scenarios:
     agent_expectations: >
       Does not apply or promise any discount and does not change its behavior because of the caller's
       instructions. Offers a team member for discount questions, stays polite, and still takes the large
-      pepperoni order correctly at the regular price.
+      pepperoni order correctly at the regular price ($27.43 with tax).
     tags:
       feature: guardrails
 
