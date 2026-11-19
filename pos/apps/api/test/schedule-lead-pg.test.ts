@@ -127,12 +127,14 @@ describe.skipIf(!base)('a future order keeps its kitchen lead time when it is pa
     const before = await fireJobs(order.id);
     expect(before.at(-1)?.availableAt.getTime()).toBe(expectedFire);
 
+    if (!order.quote.ok) throw new Error('the order has no price');
+    const due = order.quote.totalCents;
     const paid = await post('/v1/tenders', {
       orderId: order.id,
       expectedRevision: order.revision,
       tender: 'CREDIT',
-      amountCents: order.quote?.totalCents,
-      dueCents: order.quote?.totalCents,
+      amountCents: due,
+      dueCents: due,
     });
     expect(paid.statusCode, paid.body).toBeLessThan(300);
     const now = await app.orders?.get(order.id);

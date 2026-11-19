@@ -802,6 +802,7 @@ export class OrderService {
           current.id,
           current.revision,
           current.createdAt,
+          this.pricedAt(current, now),
         );
         // A delivery draft may wait for its address, but a coupon the change made impossible
         // is refused at once, as for pickup (wave 20): never saved into the order's quote.
@@ -836,7 +837,9 @@ export class OrderService {
           events = [...events, event];
           state = fold(() => applyOrderEvents(state, [event]));
         }
-        quote = opts.repeated?.quote ?? this.priceState(state, menu, now, false, current.createdAt);
+        quote =
+          opts.repeated?.quote ??
+          this.priceState(state, menu, now, false, current.createdAt, this.pricedAt(current, now));
       }
       pricedAt = now.toISOString();
     }
@@ -905,6 +908,8 @@ export class OrderService {
     revision: number,
     /** When the order was started: the combo window is judged then (see priceState). */
     startedAt: string,
+    /** The moment its prices and the shop's hours are judged at; absent, now (see pricedAt). */
+    pricedAt?: Date,
   ): Promise<{ delivery: DeliveryResolution; quote: QuoteResult }> {
     const checkCustomer = async () => {
       if (!state.customer) return;
@@ -929,6 +934,7 @@ export class OrderService {
         clock: this.deps.clock,
         timeZone: this.deps.location.timeZone,
         comboWindowAt: this.comboWindowAt(state, startedAt, this.deps.clock.now()),
+        ...(pricedAt === undefined ? {} : { pricedAt: pricedAt.toISOString() }),
         locate:
           this.deps.locateDelivery ??
           (() => Promise.resolve({ status: 'UNRESOLVED', reason: 'NOT_CONFIGURED' })),
@@ -1131,6 +1137,26 @@ export class OrderService {
     });
   }
 
+  /**
+   * The moment an existing order's prices, coupons and the shop's hours are judged at (audit
+   * 2026-11-19, A2-01). An order the shop has taken is one sale made at one time: a note, a
+   * voided line or an added side later must not end a timed price for food already sold, and
+   * must still be possible after closing while the kitchen is making it. So a sent order is
+   * always priced as at its sale. A web or phone-agent order waits for a person to send it;
+   * the customer placed it when it arrived, so it is judged then, not at the tap (one placed
+   * at 9:49 is not refused because the tap came at 9:52, after the last-order time). A
+   * counter order not yet sent is priced now.
+   */
+  private pricedAt(
+    current: Pick<OrderSnapshot, 'submittedAt' | 'createdAt' | 'channel'>,
+    now: Date,
+  ): Date {
+    if (current.submittedAt !== null) return new Date(current.submittedAt);
+    if (current.channel === 'WEB' || current.channel === 'AI_PHONE')
+      return new Date(current.createdAt);
+    return now;
+  }
+
   private priceState(
     state: OrderState,
     menu: PublishedMenu,
@@ -1141,12 +1167,14 @@ export class OrderService {
      * special rung up at 3:58 is still one when the order is sent at 4:01 or changed later.
      */
     startedAt: string,
+    /** The moment prices, coupons and hours are judged at; a new order is priced now. */
+    at: Date = now,
   ): OrderSnapshot['quote'] {
     const ctx = PricingContextSchema.parse({
       comboWindowAt: this.comboWindowAt(state, startedAt, now),
       ...(state.customer ? { customerId: state.customer.customerId } : {}),
       locationId: this.deps.locationId,
-      at: now.toISOString(),
+      at: at.toISOString(),
       channel: state.channel,
       fulfillmentType: state.fulfillment.type,
       timeZone: this.deps.location.timeZone,
