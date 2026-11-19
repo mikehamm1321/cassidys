@@ -6,7 +6,7 @@ import { chimeAllowed, playChime, SOUND_KEY, ticketSound, ticketState, unlockAud
 import { scrollToNextRow, ticketsBelow } from './layout';
 import { MoreBelow } from './MoreBelow';
 import { readPending, savePending, type Pending } from './pending';
-import { needsAck, Ticket } from './Ticket';
+import { cancelUnseen, firstFired, needsAck, Ticket } from './Ticket';
 import { ACTION_WORDS } from './wording';
 
 /** "6:42:10 PM", in the shop's time zone when the hub gave one, else this device's. */
@@ -214,8 +214,15 @@ export function KitchenBoard({ session }: { session: Session }) {
     },
     [online, pending, allowed, send, station],
   );
-  const visible =
-    queue?.tickets.filter((t) => (finished ? t.status === 'DONE' : t.status !== 'DONE')) ?? [];
+  // Finished: bumped, or cancelled and acknowledged. A cancelled ticket nobody has
+  // acknowledged stays in Active, in its place (A3-07).
+  const done = (t: KitchenTicket) =>
+    t.status === 'DONE' || (t.status === 'CANCELLED' && !cancelUnseen(t));
+  // Oldest first by first send, so an edited order keeps its place (A3-01). Stable: the hub's
+  // order breaks ties.
+  const visible = (queue?.tickets.filter((t) => done(t) === finished) ?? []).sort(
+    (a, b) => Date.parse(firstFired(a)) - Date.parse(firstFired(b)),
+  );
   const selectedId = visible.some((t) => t.id === selected) ? selected : visible[0]?.id;
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -237,13 +244,14 @@ export function KitchenBoard({ session }: { session: Session }) {
           setSelected(next.id);
           document.getElementById(`kds-${next.id}`)?.focus();
         }
-      } else if (event.key === 'Enter' && !finished && visible[index]?.status !== 'CANCELLED') {
+      } else if (event.key === 'Enter' && !finished && visible[index]) {
         if (event.target instanceof HTMLElement && event.target.closest('button')) return;
         event.preventDefault();
-        // A changed ticket is acknowledged first (R-08): Enter means "Got it" there.
+        // A changed (R-08) or cancelled ticket is acknowledged: Enter means "Got it" there.
         const current = visible[index];
-        if (current) act(current, needsAck(current) ? 'START' : 'BUMP');
-      } else if (event.key.toLowerCase() === 'r' && finished && visible[index]) {
+        if (needsAck(current) || cancelUnseen(current)) act(current, 'START');
+        else if (current.status !== 'CANCELLED') act(current, 'BUMP');
+      } else if (event.key.toLowerCase() === 'r' && finished && visible[index]?.status === 'DONE') {
         event.preventDefault();
         act(visible[index], 'RECALL');
       }
@@ -337,7 +345,8 @@ export function KitchenBoard({ session }: { session: Session }) {
         </span>
       </div>
       <p className="kds-help">
-        Arrows select · Enter bumps active ticket · R recalls selected finished ticket
+        Arrows select · Enter bumps, or Got it on a changed or cancelled ticket · R recalls selected
+        finished ticket
       </p>
       {!allowed && <p>Read only · your role cannot bump or recall tickets.</p>}
       {loadError && (

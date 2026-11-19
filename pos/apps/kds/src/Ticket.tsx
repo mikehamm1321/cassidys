@@ -15,6 +15,21 @@ import {
 export const needsAck = (t: Pick<KitchenTicket, 'kind' | 'status'>): boolean =>
   t.kind === 'MODIFIED' && t.status === 'QUEUED';
 
+/** A3-07: a cancelled ticket no cook has acknowledged yet stays in place and says STOP. */
+export const cancelUnseen = (t: Pick<KitchenTicket, 'status' | 'acknowledgedAt'>): boolean =>
+  t.status === 'CANCELLED' && !t.acknowledgedAt;
+
+/** A3-01: when the order first reached this station; an older hub sends only firedAt. */
+export const firstFired = (t: Pick<KitchenTicket, 'firedAt' | 'firstFiredAt'>): string =>
+  t.firstFiredAt ?? t.firedAt;
+
+const clock = (at: string, timeZone?: string) =>
+  new Date(at).toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(timeZone ? { timeZone } : {}),
+  });
+
 function Instructions({
   kitchen,
 }: {
@@ -51,11 +66,13 @@ export function Ticket({
   select: () => void;
   action: (name: 'START' | 'BUMP' | 'RECALL') => void;
 }) {
-  const aging = age(Date.parse(t.firedAt), now, WARN_MINUTES, LATE_MINUTES);
+  // An edited order keeps its real age: aged from its first send, not from the change.
+  const aging = age(Date.parse(firstFired(t)), now, WARN_MINUTES, LATE_MINUTES);
   const terminal = t.status === 'DONE' || t.status === 'CANCELLED';
+  const stop = cancelUnseen(t);
   return (
     <article
-      className={`kds-ticket ${terminal ? 'kds-finished' : `kds-${aging.tone}`} ${selected ? 'kds-selected' : ''}`}
+      className={`kds-ticket ${stop ? 'kds-cancelled' : terminal ? 'kds-finished' : `kds-${aging.tone}`} ${selected ? 'kds-selected' : ''}`}
       aria-label={`Order #${t.order.displayNumber}`}
       id={`kds-${t.id}`}
       tabIndex={-1}
@@ -72,6 +89,7 @@ export function Ticket({
       </h2>
       {/* Outside the scrolling part: always seen from across the room. */}
       <div className="kds-flags">
+        {stop && <strong className="kds-badge kds-badge-stop">STOP — CANCELLED</strong>}
         {TICKET_KIND_WORDS[t.kind] !== '' && t.status !== 'CANCELLED' && (
           <strong className="kds-badge kds-badge-changed">{TICKET_KIND_WORDS[t.kind]}</strong>
         )}
@@ -92,15 +110,9 @@ export function Ticket({
           {t.order.fulfillment.tableNumber ? ` · Table ${t.order.fulfillment.tableNumber}` : ''}
         </p>
         {t.status === 'IN_PROGRESS' && <p>{TICKET_STATUS_WORDS.IN_PROGRESS}</p>}
-        {t.promisedAt && (
-          <p>
-            Promised{' '}
-            {new Date(t.promisedAt).toLocaleTimeString([], {
-              hour: 'numeric',
-              minute: '2-digit',
-              ...(t.timeZone ? { timeZone: t.timeZone } : {}),
-            })}
-          </p>
+        {t.promisedAt && <p>Promised {clock(t.promisedAt, t.timeZone)}</p>}
+        {t.kind === 'MODIFIED' && firstFired(t) !== t.firedAt && (
+          <p>Changed at {clock(t.firedAt, t.timeZone)}</p>
         )}
         {t.order.fulfillment.note && <p className="kds-critical">{t.order.fulfillment.note}</p>}
         {t.kind === 'MODIFIED' && (
@@ -139,6 +151,21 @@ export function Ticket({
         </section>
       </div>
       <small>Scroll ticket for full instructions</small>
+      {allowed && stop && (
+        <div className="kds-actions">
+          <p className="kds-critical">Stop making it, then tap Got it</p>
+          <Button
+            variant="primary"
+            disabled={disabled}
+            onClick={() => {
+              action('START');
+            }}
+            aria-label={`Got it #${t.order.displayNumber}`}
+          >
+            Got it
+          </Button>
+        </div>
+      )}
       {allowed && t.status !== 'CANCELLED' && (
         <div className="kds-actions">
           {t.status === 'QUEUED' && (

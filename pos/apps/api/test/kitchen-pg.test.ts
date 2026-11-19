@@ -173,4 +173,33 @@ describe.skipIf(!base)('KDS API with two stations', () => {
     expect((await queue()).tickets.find((t) => t.id === a.id)?.status).toBe('QUEUED');
     expect((await post('/v1/kitchen/events', body)).statusCode).toBe(409);
   });
+  // A3-07: "Got it" on a cancelled ticket clears it from Active, once, recorded with who.
+  it('acknowledges a cancelled ticket with Got it and refuses a bump', async () => {
+    const id = await fire();
+    const cancel = await post(`/v1/orders/${id}/cancel`, {
+      expectedRevision: 3,
+      reason: 'Customer left',
+    });
+    expect(cancel.statusCode, cancel.body).toBe(200);
+    const shown = (await queue()).tickets.find((t) => t.orderId === id)!;
+    expect(shown).toMatchObject({ status: 'CANCELLED', acknowledgedAt: null });
+    expect(shown.firstFiredAt).toBeDefined();
+    const ack = { ticketId: shown.id, expectedVersion: shown.version, action: 'START' };
+    expect((await post('/v1/kitchen/events', { ...ack, action: 'BUMP' })).statusCode).toBe(409);
+    const first = await post('/v1/kitchen/events', ack);
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.json()).toMatchObject({ status: 'CANCELLED', version: shown.version + 1 });
+    // A second screen's tap at the same time: the same answer, nothing written twice.
+    expect((await post('/v1/kitchen/events', ack)).json()).toEqual(first.json());
+    expect((await queue()).tickets.find((t) => t.id === shown.id)?.acknowledgedAt).toEqual(
+      expect.any(String),
+    );
+    const acks = await db
+      .selectFrom('production_events')
+      .select(['type', 'employee_id'])
+      .where('ticket_id', '=', shown.id)
+      .where('type', '=', 'STARTED')
+      .execute();
+    expect(acks).toEqual([{ type: 'STARTED', employee_id: staff.owner.employeeId }]);
+  });
 });

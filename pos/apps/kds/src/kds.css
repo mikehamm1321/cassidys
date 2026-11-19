@@ -215,3 +215,15 @@ body {
     flex-wrap: wrap;
   }
 }
+/* A3-07: a cancelled order nobody has acknowledged yet: unmistakable from across the room. */
+.kds-cancelled {
+  border-color: var(--ui-danger);
+  border-width: 6px;
+}
+.kds-badge-stop {
+  background: var(--ui-danger);
+  border-color: var(--ui-danger);
+  color: var(--ui-danger-text);
+  font-size: 26px;
+  font-weight: 800;
+}

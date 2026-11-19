@@ -64,10 +64,49 @@ async function recipeContext(
   return parsed.success ? { table, menu: parsed.data } : undefined;
 }
 
+type KitchenLine = KitchenOrder['lines'][number];
+/** JSON as stored in the ticket's event (no undefined keys), in a fixed key order. */
+const stored = (value: unknown): string => stable(JSON.parse(JSON.stringify(value)));
+/** A line as the cook reads it: recipe ounces follow today's recipe table, not the order. */
+const lineSeen = ({ lineId, quantity, kitchen }: KitchenLine): KitchenLine => ({
+  lineId,
+  quantity,
+  kitchen,
+});
+const sameLineSeen = (a: KitchenLine, b: KitchenLine): boolean =>
+  stored(lineSeen(a)) === stored(lineSeen(b));
+/**
+ * What a station's cooks read off its ticket, to decide whether it changed. Not the delivery
+ * zone (on no ticket) and not recipe ounces (a recipe edit is not an order change, A3-02).
+ */
+function seenByCooks(order: KitchenOrder): string {
+  const { type, tableNumber, scheduledAt, note } = order.fulfillment;
+  return stored({
+    displayNumber: order.displayNumber,
+    fulfillment: { type, tableNumber, scheduledAt, note },
+    lines: order.lines.map(lineSeen),
+    complimentary: order.complimentary,
+    specials: order.specials,
+  });
+}
+/** A line the cooks see unchanged keeps the ounces its earlier ticket already printed. */
+function keepPrintedAmounts(order: KitchenOrder, previous: KitchenOrder): KitchenOrder {
+  return {
+    ...order,
+    lines: order.lines.map((line) => {
+      const old = previous.lines.find((l) => l.lineId === line.lineId);
+      if (!old || !sameLineSeen(old, line)) return line;
+      return { ...lineSeen(line), ...(old.amounts === undefined ? {} : { amounts: old.amounts }) };
+    }),
+  };
+}
+
 function kitchenOrder(
   snapshot: OrderSnapshot,
   lineIds: ReadonlySet<string>,
   recipes?: RecipeContext,
+  /** Which free items this station gets (by rule); absent: all of them. */
+  freeHere?: (ruleId: string) => boolean,
 ): KitchenOrder {
   if (!snapshot.quote.ok)
     throw new ProductionRoutingError('Kitchen routing requires a priced order');
@@ -94,12 +133,14 @@ function kitchenOrder(
               });
         return { lineId, quantity, kitchen, ...(amounts === undefined ? {} : { amounts }) };
       }),
-    complimentary: snapshot.quote.complimentary.map(({ ruleId, label, quantity, declined }) => ({
-      ruleId,
-      label,
-      quantity,
-      declined,
-    })),
+    complimentary: snapshot.quote.complimentary
+      .filter((c) => freeHere?.(c.ruleId) ?? true)
+      .map(({ ruleId, label, quantity, declined }) => ({
+        ruleId,
+        label,
+        quantity,
+        declined,
+      })),
     // Wave 21: a lunch special's name above its lines, on each station that gets one of them.
     // Only this ticket's lines, and only when there is one: a ticket printed before is
     // compared with this one (`stable`), and an order without a special must compare equal.
@@ -215,7 +256,7 @@ export async function routeProduction(
         recipes,
       );
       const after = kitchenOrder(s, new Set(s.quote.lines.map((l) => l.lineId)), recipes);
-      foodUnchanged = stable(before) === stable(after);
+      foodUnchanged = seenByCooks(before) === seenByCooks(after);
     }
   }
   // The wall copy has no driver's slip.
@@ -277,38 +318,48 @@ export async function routeProduction(
     destinations.set(stationId, ids);
   };
   const kitchenRules = rules.filter((rule) => kitchen.some((st) => st.id === rule.station_id));
-  if (!cancelling && !foodUnchanged)
-    for (const line of s.quote.lines) {
-      const categoryId = categories.get(line.itemId);
-      const matching = kitchen.filter((station) =>
-        kitchenRules.some(
-          (rule) =>
-            rule.station_id === station.id &&
-            (rule.target_type === 'ALL' ||
-              (rule.target_type === 'ITEM' && rule.target_id === line.itemId) ||
-              (rule.target_type === 'CATEGORY' && rule.target_id === categoryId)),
-        ),
+  /** The kitchen stations that make a menu item. */
+  const stationsFor = (itemId: string): typeof kitchen => {
+    const categoryId = categories.get(itemId);
+    const matching = kitchen.filter((station) =>
+      kitchenRules.some(
+        (rule) =>
+          rule.station_id === station.id &&
+          (rule.target_type === 'ALL' ||
+            (rule.target_type === 'ITEM' && rule.target_id === itemId) ||
+            (rule.target_type === 'CATEGORY' && rule.target_id === categoryId)),
+      ),
+    );
+    if (matching.length > 0) return matching;
+    // Owner 2026-11-14: a line with no route never stops an order. Only drinks (or a
+    // category explicitly marked receipt-only) print on the receipts alone; any other
+    // food goes to the station named by its category's kitchenStation, else the first
+    // station turned on (the printer file's first), so no food is sent nowhere. A blank
+    // kitchenStation is not a marker: the admin leaves it blank for a new category.
+    const wanted = categoryId === undefined ? '' : (categoryStation.get(categoryId) ?? '');
+    if (categoryId !== undefined && receiptOnlyCategory(categoryId, wanted)) return [];
+    const fallback = kitchen.find((st) => stationKey(st.name) === stationKey(wanted)) ?? kitchen[0];
+    return fallback === undefined ? [] : [fallback];
+  };
+  // Which stations get each free item (by rule id); a rule not listed goes on every ticket.
+  const freeAt = new Map<string, Set<string>>();
+  if (!cancelling && !foodUnchanged) {
+    if (s.quote.lines.length > 0 && kitchen.length > 0 && kitchenRules.length === 0)
+      // Routing never set up (no route on any station turned on): a configuration fault, not
+      // one unrouted line. Refused like a hub with no station (R-01) so it is seen and fixed.
+      throw new ProductionRoutingError(
+        'Kitchen routing is not set up: No kitchen station has a route. Load the printer file (hub:setup printers), then send again',
       );
-      if (matching.length === 0 && kitchen.length > 0 && kitchenRules.length === 0)
-        // Routing never set up (no route on any station turned on): a configuration fault, not
-        // one unrouted line. Refused like a hub with no station (R-01) so it is seen and fixed.
-        throw new ProductionRoutingError(
-          'Kitchen routing is not set up: No kitchen station has a route. Load the printer file (hub:setup printers), then send again',
-        );
-      if (matching.length === 0) {
-        // Owner 2026-11-14: a line with no route never stops an order. Only drinks (or a
-        // category explicitly marked receipt-only) print on the receipts alone; any other
-        // food goes to the station named by its category's kitchenStation, else the first
-        // station turned on (the printer file's first), so no food is sent nowhere. A blank
-        // kitchenStation is not a marker: the admin leaves it blank for a new category.
-        const wanted = categoryId === undefined ? '' : (categoryStation.get(categoryId) ?? '');
-        if (categoryId !== undefined && receiptOnlyCategory(categoryId, wanted)) continue;
-        const fallback =
-          kitchen.find((st) => stationKey(st.name) === stationKey(wanted)) ?? kitchen[0];
-        if (fallback !== undefined) matching.push(fallback);
-      }
-      for (const station of matching) routeTo(station.id, line.lineId);
+    for (const line of s.quote.lines)
+      for (const station of stationsFor(line.itemId)) routeTo(station.id, line.lineId);
+    // A free item that names a menu item goes where that item is made, when that station has
+    // food on this order; else (no item named, or that station has none here) on every ticket.
+    for (const free of s.quote.complimentary) {
+      if (free.itemId === undefined) continue;
+      const at = stationsFor(free.itemId).filter((st) => destinations.has(st.id));
+      if (at.length > 0) freeAt.set(free.ruleId, new Set(at.map((st) => st.id)));
     }
+  }
   // Every delivery order: the whole order, drinks too, on the driver's receipt.
   if (!cancelling && !advance && s.fulfillment.type === 'DELIVERY')
     for (const station of enabled.filter(isDriversStation))
@@ -355,10 +406,21 @@ export async function routeProduction(
     const previous = previousEvent
       ? (previousEvent.payload as { order: KitchenOrder }).order
       : undefined;
+    const fresh = () =>
+      drivers
+        ? kitchenOrder(s, lineIds ?? new Set())
+        : kitchenOrder(
+            s,
+            lineIds ?? new Set(),
+            recipes,
+            (ruleId) => freeAt.get(ruleId)?.has(station.id) ?? true,
+          );
     const order =
       cancelling && previous
         ? previous
-        : kitchenOrder(s, lineIds ?? new Set(), drivers ? undefined : recipes);
+        : previous && !drivers
+          ? keepPrintedAmounts(fresh(), previous)
+          : fresh();
     let driverDocument: TicketDocument | undefined;
     if (drivers) {
       const banner = cancelling
@@ -387,7 +449,7 @@ export async function routeProduction(
         if (printed && sameDriverReceipt(printed.document as TicketDocument, driverDocument))
           return;
       }
-    } else if (!cancelling && previous && stable(order) === stable(previous)) return;
+    } else if (!cancelling && previous && seenByCooks(order) === seenByCooks(previous)) return;
     const kind = cancelling ? 'CANCELLED' : previous ? 'MODIFIED' : 'ORIGINAL';
     const id = idGen.next(),
       key = `${s.id}/${station.id}/${advance ? 'advance/' : paper ? 'paper/' : ''}${s.revision}`;
@@ -420,7 +482,7 @@ export async function routeProduction(
           changes.push({ line: old, action: 'REMOVE' });
       for (const line of order.lines) {
         const old = previous?.lines.find((l) => l.lineId === line.lineId);
-        if (!old || stable(old) !== stable(line))
+        if (!old || !sameLineSeen(old, line))
           changes.push({ line, action: old ? 'CHANGE' : 'ADD' });
       }
     }

@@ -1032,4 +1032,348 @@ describe.skipIf(!base)('atomic production routing', () => {
       .execute();
     expect([...shown].sort()).toEqual(reference.map((r) => r.id).sort());
   });
+
+  /** Sends an order to the kitchen with its own lines or fulfillment. */
+  const fireWith = async (updates: Partial<OrderSnapshot>) => {
+    const s = await draft();
+    const accepted = await change(s, [{ type: 'OrderSubmitted' }], {
+      fulfillmentStatus: 'ACCEPTED',
+      displayNumber: displayNumber++,
+      businessDate: '2026-11-07',
+      ...updates,
+    });
+    return change(accepted, [{ type: 'OrderFired' }], { fulfillmentStatus: 'IN_PRODUCTION' });
+  };
+  const withLines = (s: OrderSnapshot, lines: PricedLine[]) => ({
+    quote: { ...QuoteOkSchema.parse(s.quote), lines },
+  });
+  const payloadOf = async (ticketId: string) =>
+    (
+      (
+        await db
+          .selectFrom('production_events')
+          .select('payload')
+          .where('ticket_id', '=', ticketId)
+          .where('seq', '=', 1)
+          .executeTakeFirstOrThrow()
+      ).payload as {
+        order: {
+          lines: {
+            lineId: string;
+            amounts?: { recipe: { label: string; milliOunces: number }[] };
+          }[];
+          complimentary: { ruleId: string; quantity: number }[];
+        };
+      }
+    ).order;
+
+  /** Make's paper for one revision (another test adds a second paper station). */
+  const makePaper = async (s: OrderSnapshot) => {
+    const job = (await jobs(s.id)).find((j) => j.job_key === `${s.id}/${make}/${s.revision}`);
+    if (!job) throw new Error('No paper at Make for this revision');
+    return textPreview(job.document as TicketDocument);
+  };
+
+  // A3-01: an order changed while in the kitchen keeps its place and its real age.
+  it('keeps an edited order in its place on the kitchen screen, aged from its first send', async () => {
+    const firstAt = clock.nowIso();
+    let a = await fire();
+    clock.advance(15 * 60000);
+    const b = await fire();
+    clock.advance(60000);
+    const editedAt = clock.nowIso();
+    a = await change(a, [{ type: 'FulfillmentSet', fulfillment: a.fulfillment }], {
+      quote: {
+        ...QuoteOkSchema.parse(a.quote),
+        lines: QuoteOkSchema.parse(a.quote).lines.map((l) =>
+          l.lineId === 'pizza' ? { ...l, quantity: 2 } : l,
+        ),
+      },
+    });
+    const shown = (await new KitchenStore(db, clock, systemIdGen).queue(loc, make)).tickets.filter(
+      (t) => t.orderId === a.id || t.orderId === b.id,
+    );
+    expect(shown.map((t) => t.orderId)).toEqual([a.id, b.id]);
+    expect(shown[0]).toMatchObject({ kind: 'MODIFIED', firedAt: editedAt, firstFiredAt: firstAt });
+    expect(shown[1]?.firstFiredAt).toBe(shown[1]?.firedAt);
+  });
+
+  // A3-02: a revision that changes nothing this station's cooks see makes no ticket and no paper.
+  it('makes no new ticket when only the delivery zone changes after the kitchen finished', async () => {
+    const zoneA = { type: 'DELIVERY' as const, deliveryZoneId: 'zone_a' };
+    let s = await fireWith({ fulfillment: zoneA });
+    const first = (await tickets(s.id)).find((t) => t.station_id === make)!;
+    await new KitchenStore(db, clock, systemIdGen).act({
+      locationId: loc,
+      ticketId: first.id,
+      action: 'BUMP',
+      expectedVersion: 1,
+      key: 'zone-bump',
+      actor,
+    });
+    const before = await tickets(s.id),
+      paperBefore = await jobs(s.id);
+    const zoneB = { type: 'DELIVERY' as const, deliveryZoneId: 'zone_b' };
+    s = await change(s, [{ type: 'FulfillmentSet', fulfillment: zoneB }], { fulfillment: zoneB });
+    expect(await tickets(s.id)).toEqual(before);
+    expect(await jobs(s.id)).toEqual(paperBefore);
+    // What the cooks do see still makes a changed ticket.
+    const note = { ...zoneB, note: 'Leave at the side door' };
+    s = await change(s, [{ type: 'FulfillmentSet', fulfillment: note }], { fulfillment: note });
+    expect(
+      (await tickets(s.id))
+        .filter((t) => t.order_revision === s.revision)
+        .map((t) => [t.station_id, t.kind]),
+    ).toEqual(expect.arrayContaining([[make, 'MODIFIED']]));
+  });
+
+  it('keeps printed recipe ounces on unchanged lines after a manager edits the recipe', async () => {
+    await db
+      .insertInto('recipe_portions')
+      .values([
+        {
+          location_id: loc,
+          recipe_key: 'byo',
+          ingredient_key: 'Cheese',
+          size_key: 'large',
+          position: 1,
+          milli_ounces: 6000,
+        },
+      ])
+      .execute();
+    try {
+      const cartLine = (lineId: string) => ({
+        lineId,
+        itemId: 'pizza_cheese',
+        variantId: 'large',
+        quantity: 1,
+        modifiers: [],
+      });
+      const d = await draft();
+      let s = await fireWith({
+        cart: {
+          lines: [cartLine('pizza'), cartLine('pizza2')],
+          couponCodes: [],
+          declinedComplimentary: [],
+        },
+        ...withLines(d, [
+          line('pizza', 'pizza_cheese', 'LG PIZZA'),
+          line('pizza2', 'pizza_cheese', 'LG PIZZA TWO'),
+        ]),
+      });
+      const before = await tickets(s.id),
+        paperBefore = await jobs(s.id);
+      expect(await makePaper(s)).toMatch(/6\.00 CHEESE/);
+      await db
+        .updateTable('recipe_portions')
+        .set({ milli_ounces: 9000 })
+        .where('location_id', '=', loc)
+        .execute();
+      // An unrelated revision: nothing the cooks see changed, so no ticket anywhere.
+      s = await change(s, [{ type: 'OrderReady' }], { fulfillmentStatus: 'READY' });
+      expect(await tickets(s.id)).toEqual(before);
+      expect(await jobs(s.id)).toEqual(paperBefore);
+      // A real change to one line: a changed ticket with that line only, at today's ounces;
+      // the other line keeps the ounces already printed.
+      s = await change(
+        s,
+        [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }],
+        withLines(s, [
+          line('pizza', 'pizza_cheese', 'LG PIZZA'),
+          { ...line('pizza2', 'pizza_cheese', 'LG PIZZA TWO'), quantity: 2 },
+        ]),
+      );
+      const changed = (await tickets(s.id)).find(
+        (t) => t.station_id === make && t.order_revision === s.revision,
+      )!;
+      expect(changed.kind).toBe('MODIFIED');
+      const order = await payloadOf(changed.id);
+      const cheese = (lineId: string) =>
+        order.lines
+          .find((l) => l.lineId === lineId)
+          ?.amounts?.recipe.find((r) => /cheese/i.test(r.label))?.milliOunces;
+      expect(cheese('pizza')).toBe(6000);
+      expect(cheese('pizza2')).toBe(9000);
+      const items = await db
+        .selectFrom('production_items')
+        .select(['line_id', 'action'])
+        .where('ticket_id', '=', changed.id)
+        .execute();
+      expect(items.map((i) => i.line_id).sort()).toEqual(['pizza2']);
+      const paper = await makePaper(s);
+      expect(paper).toContain('*** MODIFIED ***');
+      expect(paper).toContain('ADD 2x LG PIZZA TWO');
+      expect(paper).toMatch(/9\.00 CHEESE/);
+      expect(paper).not.toMatch(/x LG PIZZA$/m);
+    } finally {
+      await db.deleteFrom('recipe_portions').where('location_id', '=', loc).execute();
+    }
+  });
+
+  it("compares only this station's free items", async () => {
+    const free = (quantity: number, itemId?: string) => ({
+      ruleId: itemId ? 'wing_ranch' : 'house_mints',
+      label: itemId ? 'RANCH' : 'MINTS',
+      ...(itemId ? { itemId } : {}),
+      quantity,
+      declined: false,
+      reasons: [],
+    });
+    const d = await draft();
+    const quoteWith = (s: OrderSnapshot, ranch: number) => ({
+      quote: {
+        ...QuoteOkSchema.parse(s.quote),
+        complimentary: [free(ranch, 'wings'), free(1)],
+      },
+    });
+    let s = await fireWith(quoteWith(d, 1));
+    const fired = await tickets(s.id);
+    const at = (station: string) => fired.find((t) => t.station_id === station)!;
+    // Wings, and their ranch, are made at Expo here; mints name no item, so every station.
+    expect((await payloadOf(at(make).id)).complimentary.map((c) => c.ruleId)).toEqual([
+      'house_mints',
+    ]);
+    expect((await payloadOf(at(expo).id)).complimentary.map((c) => c.ruleId).sort()).toEqual([
+      'house_mints',
+      'wing_ranch',
+    ]);
+    s = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], quoteWith(s, 2));
+    // (Another test adds a station that takes everything: only Make and Expo are checked.)
+    const after = (await tickets(s.id)).filter((t) => t.order_revision === s.revision);
+    expect(after.map((t) => t.station_id).filter((id) => id === make || id === expo)).toEqual([
+      expo,
+    ]);
+  });
+
+  // A3-07: a cancelled card stays where the cook was looking until someone taps "Got it".
+  it('keeps a cancelled ticket in place until a cook acknowledges it, once, with who', async () => {
+    const firstAt = clock.nowIso();
+    const a = await fire();
+    clock.advance(60000);
+    const b = await fire();
+    clock.advance(60000);
+    await change(a, [{ type: 'OrderCancelled', reason: 'Customer left' }], {
+      fulfillmentStatus: 'CANCELLED',
+    });
+    const kitchen = new KitchenStore(db, clock, systemIdGen);
+    const mine = async () =>
+      (await kitchen.queue(loc, make)).tickets.filter(
+        (t) => t.orderId === a.id || t.orderId === b.id,
+      );
+    const shown = await mine();
+    expect(shown.map((t) => [t.orderId, t.status])).toEqual([
+      [a.id, 'CANCELLED'],
+      [b.id, 'QUEUED'],
+    ]);
+    const cancelled = shown[0]!;
+    expect(cancelled.firstFiredAt).toBe(firstAt);
+    expect(cancelled.acknowledgedAt).toBeNull();
+    const ack = {
+      locationId: loc,
+      ticketId: cancelled.id,
+      action: 'START' as const,
+      expectedVersion: cancelled.version,
+      key: 'ack-cancel',
+      actor,
+    };
+    await expect(kitchen.act({ ...ack, action: 'BUMP', key: 'bump-cancel' })).rejects.toThrow(
+      /cancelled/i,
+    );
+    const result = await kitchen.act(ack);
+    expect(result).toMatchObject({ status: 'CANCELLED', version: cancelled.version + 1 });
+    // The same tap replayed, and a second cook's tap at once: no second record.
+    expect(await kitchen.act(ack)).toEqual(result);
+    expect(await kitchen.act({ ...ack, key: 'ack-cancel-2' })).toEqual(result);
+    const events = await db
+      .selectFrom('production_events')
+      .select(['type', 'device_id'])
+      .where('ticket_id', '=', cancelled.id)
+      .orderBy('seq')
+      .execute();
+    expect(events).toEqual([
+      { type: 'CANCELLED', device_id: actor.deviceId },
+      { type: 'STARTED', device_id: actor.deviceId },
+    ]);
+    const after = await mine();
+    expect(after.map((t) => t.orderId)).toEqual([b.id, a.id]);
+    expect(after[1]?.acknowledgedAt).toBe(clock.nowIso());
+    expect(after[1]?.status).toBe('CANCELLED');
+  });
+
+  // Regression pins (audit 2026-11-19, item 4).
+  it('prints a topping moved from the left half to the right as removed LEFT, added RIGHT', async () => {
+    const pizza = (portion: 'LEFT' | 'RIGHT'): PricedLine => ({
+      ...line('pizza', 'pizza_cheese', 'LG PIZZA'),
+      kitchen: {
+        name: 'LG PIZZA',
+        modifiers: [{ label: 'MUSHROOM', portion, action: 'ADD' }],
+      },
+    });
+    const d = await draft();
+    let s = await fireWith(withLines(d, [pizza('LEFT')]));
+    s = await change(
+      s,
+      [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }],
+      withLines(s, [pizza('RIGHT')]),
+    );
+    const paper = await makePaper(s);
+    expect(paper).toContain('*** MODIFIED ***');
+    expect(paper).toMatch(/REMOVE 1x LG PIZZA\n\s+LEFT: MUSHROOM\n/);
+    expect(paper).toMatch(/ADD 1x LG PIZZA\n\s+RIGHT: MUSHROOM/);
+  });
+
+  it('makes one morning-paper ticket and one print job however often the release is delivered', async () => {
+    let s = await draft();
+    s = await change(s, [{ type: 'OrderSubmitted' }], {
+      fulfillment: { type: 'PICKUP', scheduledAt: clock.nowIso() },
+      fulfillmentStatus: 'ACCEPTED',
+      displayNumber: displayNumber++,
+      businessDate: '2026-11-07',
+    });
+    await store.openKitchenDay(loc, actor);
+    await Promise.all([1, 2, 3, 4, 5].map(() => store.releaseScheduledPaper(loc, s.id)));
+    for (let i = 0; i < 5; i++) await store.releaseScheduledPaper(loc, s.id);
+    const paper = (await tickets(s.id)).filter((t) => t.purpose === 'SCHEDULED_PAPER');
+    expect(paper.filter((t) => t.station_id === make)).toHaveLength(1);
+    // One job per paper ticket (another test adds a second paper station).
+    expect(new Set(paper.map((t) => t.station_id)).size).toBe(paper.length);
+    expect(await jobs(s.id)).toHaveLength(paper.length);
+  });
+
+  it('records one bump when two cooks bump the same ticket at once', async () => {
+    const other = { deviceId: systemIdGen.next(), employeeId: null };
+    await db
+      .insertInto('devices')
+      .values({
+        id: other.deviceId,
+        location_id: loc,
+        kind: 'TERMINAL',
+        name: 'Second screen',
+        token_hash: null,
+        last_seen_at: null,
+        revoked_at: null,
+        locked_until: null,
+      })
+      .execute();
+    const s = await fire();
+    const ticket = (await tickets(s.id)).find((t) => t.station_id === make)!;
+    const kitchen = new KitchenStore(db, clock, systemIdGen);
+    const bump = {
+      locationId: loc,
+      ticketId: ticket.id,
+      action: 'BUMP' as const,
+      expectedVersion: 1,
+    };
+    await Promise.allSettled([
+      kitchen.act({ ...bump, key: 'cook-a', actor }),
+      kitchen.act({ ...bump, key: 'cook-b', actor: other }),
+    ]);
+    const bumped = await db
+      .selectFrom('production_events')
+      .select('type')
+      .where('ticket_id', '=', ticket.id)
+      .where('type', '=', 'BUMPED')
+      .execute();
+    expect(bumped).toHaveLength(1);
+  });
 });
