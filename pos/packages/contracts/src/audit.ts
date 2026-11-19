@@ -98,6 +98,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   PAIRING_CODE_ISSUED: 'Pairing code made',
   DEVICE_REVOKED: 'Device removed',
   DEVICE_LOCKED: 'Terminal locked after wrong PINs',
+  TIME_PUNCH_CLAMPED: 'Time clock punch held at its start (the hub clock was behind)',
   PIN_REJECTED: 'Wrong PIN entered',
   // Manager approvals
   MANAGER_OVERRIDE: 'Manager approved',
