@@ -418,16 +418,58 @@ export class OrderStore {
     return added;
   }
 
+  /**
+   * How long before its scheduled time an order goes to the kitchen. The hub's own store is
+   * built with the shop's lead (SCHEDULE_PREP_LEAD_MINUTES). The stores that only pass a
+   * revision through (a payment, a refund, a dispatch step) are not, so they keep the lead
+   * of the send this order already has for the same scheduled time; a payment must never
+   * move the kitchen time (audit 2026-11-19, A5-03). Fifteen minutes only when neither is known.
+   */
+  private async scheduleLeadMs(
+    trx: Transaction<Database>,
+    snapshot: OrderSnapshot,
+  ): Promise<number> {
+    const configured = this.options.scheduleLeadMinutes;
+    if (configured !== undefined) {
+      if (!Number.isInteger(configured) || configured < 0 || configured > 360)
+        throw new Error('Invalid schedule lead minutes');
+      return configured * 60000;
+    }
+    const scheduledAt = snapshot.fulfillment.scheduledAt;
+    if (scheduledAt !== undefined) {
+      const earlier = await trx
+        .selectFrom('outbox_events')
+        .select('payload')
+        .where('location_id', '=', snapshot.locationId)
+        .where('event_type', '=', 'order.fire_due')
+        .where(sql<string>`payload->>'orderId'`, '=', snapshot.id)
+        .orderBy(sql`(payload->>'expectedRevision')::int`, 'desc')
+        .limit(1)
+        .executeTakeFirst();
+      const payload = earlier?.payload as { scheduledAt?: unknown; fireAt?: unknown } | undefined;
+      if (typeof payload?.scheduledAt === 'string' && typeof payload.fireAt === 'string') {
+        const lead = Date.parse(payload.scheduledAt) - Date.parse(payload.fireAt);
+        if (
+          Date.parse(payload.scheduledAt) === Date.parse(scheduledAt) &&
+          Number.isFinite(lead) &&
+          lead >= 0 &&
+          lead <= 360 * 60000
+        )
+          return lead;
+      }
+    }
+    return 15 * 60000;
+  }
+
   private async enqueueScheduled(
     trx: Transaction<Database>,
     snapshot: OrderSnapshot,
   ): Promise<void> {
     if (snapshot.fulfillmentStatus !== 'ACCEPTED' || snapshot.fulfillment.scheduledAt === undefined)
       return;
-    const lead = this.options.scheduleLeadMinutes ?? 15;
-    if (!Number.isInteger(lead) || lead < 0 || lead > 360)
-      throw new Error('Invalid schedule lead minutes');
-    const fireAt = new Date(Date.parse(snapshot.fulfillment.scheduledAt) - lead * 60000);
+    const fireAt = new Date(
+      Date.parse(snapshot.fulfillment.scheduledAt) - (await this.scheduleLeadMs(trx, snapshot)),
+    );
     await OutboxQueue.enqueue(trx, {
       id: this.idGen.next(),
       locationId: snapshot.locationId,
