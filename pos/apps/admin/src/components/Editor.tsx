@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { MenuDocument } from '@cassidys/contracts';
+import type { IdHistory } from '../model/document';
 import { SECTION_LABELS, type EditorSection, type IssueIndex } from '../model/issues';
 import { useUnsavedChanges } from '../state/unsaved';
 import { EditorReadOnly } from './fields';
@@ -44,6 +45,8 @@ interface EditorProps {
   readOnly?: boolean;
   /** Showing a published version (Versions tab): recipe amounts are not part of it. */
   version?: boolean;
+  /** Item and size ids on the live menu or used before (audit A9-02). */
+  ids?: IdHistory;
 }
 
 /**
@@ -104,6 +107,7 @@ export function Editor(props: EditorProps) {
       body = (
         <ItemsSection
           {...sectionProps}
+          {...(props.ids === undefined ? {} : { ids: props.ids })}
           onEditAmounts={(itemId) => {
             setRecipeKey(itemId);
             go('recipes');

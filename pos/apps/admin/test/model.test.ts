@@ -33,6 +33,11 @@ describe('money text ⇄ cents', () => {
     expect(bpsToPercent(1000)).toBe('10%');
     expect(bpsToPercent(1050)).toBe('10.5%');
   });
+
+  it('refuses a third decimal and four whole digits (audit 2026-11-19 regression)', () => {
+    expect(percentToBps('8.255')).toEqual({ ok: false, reason: 'Enter a percentage like 8.25' });
+    expect(percentToBps('1000')).toEqual({ ok: false, reason: 'Enter a percentage like 8.25' });
+  });
 });
 
 describe('diffMenus', () => {

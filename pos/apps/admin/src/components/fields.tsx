@@ -67,6 +67,8 @@ interface TextFieldProps {
   multiline?: boolean;
   compact?: boolean;
   mono?: boolean;
+  /** Shown but not editable (an id on the live menu). */
+  readOnly?: boolean;
 }
 
 export function TextField(props: TextFieldProps) {
@@ -89,6 +91,7 @@ export function TextField(props: TextFieldProps) {
           className={className}
           type="text"
           value={value}
+          readOnly={props.readOnly === true}
           {...(placeholder === undefined ? {} : { placeholder })}
           onChange={(e) => {
             onChange(e.target.value);
@@ -218,7 +221,8 @@ export function AliasesField(props: {
 }
 
 /**
- * Which money fields in a form hold text that is not a valid amount. Each MoneyField reports
+ * Which money fields in a form hold text that is not a valid amount. Each MoneyField (and
+ * PercentField, IdField) reports
  * to the nearest group (context); a form asks `check()` before it saves, so a cleared price
  * or "1,2O4.50" can never save the last value that happened to parse.
  */
@@ -270,6 +274,18 @@ export class MoneyFieldGroup {
     return bad[0]?.reason();
   }
 
+  /** The banner text of the first invalid field on the page that has its own, if any. */
+  firstNotice(): string | undefined {
+    const bad = [...this.fields.values()].filter((f) => f.invalid());
+    bad.sort((a, b) => {
+      const x = a.input();
+      const y = b.input();
+      if (x === null || y === null) return 0;
+      return x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+    });
+    return bad[0]?.notice;
+  }
+
   /** Called after a blocked `check()` (a form can say why nothing was saved). */
   onBlocked(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -315,6 +331,8 @@ interface MoneyFieldEntry {
   reason: () => string | undefined;
   reveal: () => void;
   input: () => HTMLInputElement | null;
+  /** The banner after a blocked save, when not the amount one (an id field). */
+  notice?: string;
 }
 
 const EMPTY_SLOT = {
@@ -470,37 +488,184 @@ interface PercentFieldProps {
   compact?: boolean;
 }
 
-/** Percent typed as text ("8.25"), stored as basis points (825). */
+/**
+ * Percent typed as text ("8.25"), stored as basis points (825). Like MoneyField it reports to
+ * the nearest group: a tax rate typed "9.725" or emptied keeps its last good value in the
+ * model, so Save must be held up until the field is fixed.
+ */
 export function PercentField({ label, bps, onChange, hint, compact = false }: PercentFieldProps) {
   const [text, setText] = useState(bpsToPercent(bps).replace('%', ''));
-  const [error, setError] = useState<string | undefined>(undefined);
+  // Shown as soon as something is typed (as before), or after a blocked save.
+  const [touched, setTouched] = useState(false);
+  const parsed = percentToBps(text);
+  const error = parsed.ok ? undefined : parsed.reason;
+  const shown = touched ? error : undefined;
+  const id = useId();
+  const errorId = `${id}-problem`;
+  const hintId = `${id}-hint`;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef(error);
+  errorRef.current = error;
+  const group = useContext(MoneyFieldGroupContext);
   useEffect(() => {
-    const parsed = percentToBps(text);
-    if (!parsed.ok || parsed.bps !== bps) setText(bpsToPercent(bps).replace('%', ''));
+    group.set(id, {
+      invalid: () => errorRef.current !== undefined,
+      reason: () => errorRef.current,
+      reveal: () => {
+        setTouched(true);
+      },
+      input: () => inputRef.current,
+    });
+    return () => {
+      group.delete(id);
+      group.validityChanged();
+    };
+  }, [group, id]);
+  useEffect(() => {
+    group.validityChanged();
+  }, [group, error]);
+  useEffect(() => {
+    // A change from outside (undo, reload) replaces the text.
+    const now = percentToBps(text);
+    if (!now.ok || now.bps !== bps) setText(bpsToPercent(bps).replace('%', ''));
   }, [bps]);
+  const describedBy = [hint === undefined ? '' : hintId, shown === undefined ? '' : errorId]
+    .filter(Boolean)
+    .join(' ');
   return (
-    <Field label={label} {...(hint === undefined ? {} : { hint })} error={error} compact={compact}>
+    <label
+      className={`field${compact ? ' field-compact' : ''}${shown === undefined ? '' : ' field-error'}`}
+    >
+      <span className="field-label">{label}</span>
       <span className="money-input">
         <input
+          ref={inputRef}
           className="input input-money"
           type="text"
           inputMode="decimal"
           value={text}
           aria-label={label}
+          aria-invalid={shown === undefined ? undefined : true}
+          {...(describedBy === '' ? {} : { 'aria-describedby': describedBy })}
           onChange={(e) => {
-            setText(e.target.value);
-            const parsed = percentToBps(e.target.value);
-            if (parsed.ok) {
-              setError(undefined);
-              onChange(parsed.bps);
-            } else setError(parsed.reason);
+            const next = e.target.value;
+            setText(next);
+            setTouched(true);
+            const result = percentToBps(next);
+            if (result.ok) onChange(result.bps);
           }}
         />
         <span className="money-symbol" aria-hidden="true">
           %
         </span>
       </span>
-    </Field>
+      {hint !== undefined && (
+        <span className="field-hint" id={hintId}>
+          {hint}
+        </span>
+      )}
+      <span
+        id={errorId}
+        className={shown === undefined ? 'field-problem-slot' : 'field-problem'}
+        aria-live="polite"
+        {...(shown === undefined ? { style: EMPTY_SLOT } : {})}
+      >
+        {shown ?? ''}
+      </span>
+    </label>
+  );
+}
+
+export const ID_FIELD_BLOCKED = 'An id cannot be used. Fix the highlighted field, then save.';
+
+/** Says why an id may not be used, or undefined when it may. */
+export type IdCheck = (id: string) => string | undefined;
+
+/**
+ * A menu id. Fixed (read only) once it is on the live menu; a new row's id is editable but an
+ * id used before is refused: the model keeps its last accepted id, and the field reports to
+ * the editor's group so Save is held up until it is fixed (audit A9-02).
+ */
+export function IdField(props: {
+  label: string;
+  value: string;
+  onChange: (id: string) => void;
+  fixed: boolean;
+  refuse: IdCheck;
+  compact?: boolean;
+  placeholder?: string;
+}) {
+  const { label, value, onChange, fixed, refuse, compact = false, placeholder } = props;
+  const [text, setText] = useState(value);
+  const error = fixed || text === value ? undefined : refuse(text);
+  const id = useId();
+  const errorId = `${id}-problem`;
+  const hintId = `${id}-hint`;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef(error);
+  errorRef.current = error;
+  const group = useContext(MoneyFieldGroupContext);
+  useEffect(() => {
+    group.set(id, {
+      invalid: () => errorRef.current !== undefined,
+      reason: () => errorRef.current,
+      reveal: () => undefined,
+      input: () => inputRef.current,
+      notice: ID_FIELD_BLOCKED,
+    });
+    return () => {
+      group.delete(id);
+      group.validityChanged();
+    };
+  }, [group, id]);
+  useEffect(() => {
+    group.validityChanged();
+  }, [group, error]);
+  useEffect(() => {
+    // A change from outside (undo, reload) replaces the text.
+    if (text !== value) setText(value);
+  }, [value]);
+  const hint = fixed
+    ? 'On the live menu, so it cannot change: recipes and exports use it.'
+    : undefined;
+  const describedBy = [hint === undefined ? '' : hintId, error === undefined ? '' : errorId]
+    .filter(Boolean)
+    .join(' ');
+  return (
+    <label
+      className={`field${compact ? ' field-compact' : ''}${error === undefined ? '' : ' field-error'}`}
+    >
+      <span className="field-label">{label}</span>
+      <input
+        ref={inputRef}
+        className="input mono"
+        type="text"
+        value={fixed ? value : text}
+        readOnly={fixed}
+        aria-label={label}
+        aria-invalid={error === undefined ? undefined : true}
+        {...(describedBy === '' ? {} : { 'aria-describedby': describedBy })}
+        {...(placeholder === undefined ? {} : { placeholder })}
+        onChange={(e) => {
+          const next = e.target.value;
+          setText(next);
+          if (next === value || refuse(next) === undefined) onChange(next);
+        }}
+      />
+      {hint !== undefined && (
+        <span className="field-hint" id={hintId}>
+          {hint}
+        </span>
+      )}
+      <span
+        id={errorId}
+        className={error === undefined ? 'field-problem-slot' : 'field-problem'}
+        aria-live="polite"
+        {...(error === undefined ? { style: EMPTY_SLOT } : {})}
+      >
+        {error ?? ''}
+      </span>
+    </label>
   );
 }
 

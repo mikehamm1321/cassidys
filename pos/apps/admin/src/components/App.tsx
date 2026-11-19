@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { IdHistory } from '../model/document';
 import { rowDomId, rowPathOf, sectionOf, type EditorSection } from '../model/issues';
 import { useMenuEditor, type Source } from '../state/useMenuEditor';
 import { useStaffSession } from '../state/useStaffSession';
@@ -257,6 +258,12 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
   }, [editor.issues]);
 
   const { state } = editor;
+  const livePublished = editor.published?.document;
+  const savedDraft = state?.baseline;
+  const ids = useMemo(
+    () => new IdHistory(livePublished, savedDraft, !editor.publishedKnown),
+    [livePublished, savedDraft, editor.publishedKnown],
+  );
   const group = GROUPS.find((g) => tab !== undefined && g.ids.includes(tab))?.title;
 
   return (
@@ -444,6 +451,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
               section={section}
               onSectionChange={setSection}
               readOnly={!canEdit}
+              ids={ids}
             />
           )}
           {state !== undefined && view === 'changes' && (

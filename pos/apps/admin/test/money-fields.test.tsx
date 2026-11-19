@@ -145,6 +145,41 @@ describe('menu editor: Save is blocked while a price holds text that is not an a
   });
 });
 
+describe('menu editor: a percent field holds up Save the same way (audit A9-04)', () => {
+  it('"9.725" and an emptied tax rate never save the last rate that parsed', async () => {
+    const hub = new FakeHub().withDraft(smallMenu(), 3).withPublished(smallMenu(), 2);
+    hub.install();
+    renderApp();
+    fireEvent.click(await screen.findByRole('button', { name: /^Tax categories/ }));
+    const row = await screen.findByTestId('row-taxCategories-0');
+    fireEvent.click(within(row).getByRole('button', { name: /^Prepared food/ }));
+    const rate = await screen.findByLabelText('Tax rate');
+    fireEvent.change(rate, { target: { value: '9.72' } });
+    fireEvent.change(rate, { target: { value: '9.725' } });
+    expect(menuEditorMoneyFields.hasInvalid).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(hub.callsTo('PUT', '/v1/admin/menu/draft')).toHaveLength(0);
+    expect(document.activeElement).toBe(rate);
+    expect(rate.getAttribute('aria-invalid')).toBe('true');
+    expect(messageOf(rate)?.textContent).toBe('Enter a percentage like 8.25');
+    expect(
+      await screen.findByText(
+        'An amount is not filled in correctly. Fix the highlighted field, then save.',
+      ),
+    ).toBeTruthy();
+
+    fireEvent.change(rate, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(hub.callsTo('PUT', '/v1/admin/menu/draft')).toHaveLength(0);
+    expect(menuEditorMoneyFields.hasInvalid).toBe(true);
+
+    // Fixed: the guard lets go.
+    fireEvent.change(rate, { target: { value: '9.25' } });
+    expect(menuEditorMoneyFields.hasInvalid).toBe(false);
+    expect(rate.getAttribute('aria-invalid')).toBeNull();
+  });
+});
+
 describe('delivery radius: "Use this delivery radius" checks what is typed', () => {
   it('does not apply the last fee that parsed when the fee field holds "7.O0"', () => {
     let latest: MenuDocument | undefined;

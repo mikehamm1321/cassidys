@@ -14,6 +14,7 @@ import {
 } from '../api/menu-admin';
 import { deepEqual, emptyDocument } from '../model/document';
 import { IssueIndex, NO_ISSUES, validateDocument } from '../model/issues';
+import { publishIssues } from '../model/publish-checks';
 import { DraftHistory, removedText } from '../model/undo';
 
 /** Where the document being edited came from. */
@@ -131,7 +132,10 @@ export function useMenuEditor() {
   const liveIssues = useMemo(() => {
     if (document === undefined) return NO_ISSUES;
     const result = validateDocument(document);
-    return result.ok ? NO_ISSUES : new IssueIndex(result.issues);
+    // Schema problems block Save and Publish; publish checks (a size whose toppings have no
+    // price) block Publish only.
+    const all = [...(result.ok ? [] : result.issues), ...publishIssues(document)];
+    return all.length === 0 ? NO_ISSUES : new IssueIndex(all);
   }, [document]);
 
   const setDocument = useCallback(
@@ -196,7 +200,10 @@ export function useMenuEditor() {
     // What is typed, not only the model: a price field holding "1,2O4.50" or nothing keeps
     // its last good value in the model, and saving that would save a number nobody sees.
     if (!menuEditorMoneyFields.check()) {
-      setNotice({ tone: 'error', text: MONEY_FIELD_BLOCKED });
+      setNotice({
+        tone: 'error',
+        text: menuEditorMoneyFields.firstNotice() ?? MONEY_FIELD_BLOCKED,
+      });
       return false;
     }
     const checked = validateDocument(state.document);
@@ -257,6 +264,14 @@ export function useMenuEditor() {
       // The Changes tab shows this revision; the hub publishes it only if it is still the draft.
       const reviewed = state.revision;
       if (reviewed === undefined) return false;
+      // Same guard as Save: a field still on screen holding "9.725" is not what gets published.
+      if (!menuEditorMoneyFields.check()) {
+        setNotice({
+          tone: 'error',
+          text: menuEditorMoneyFields.firstNotice() ?? MONEY_FIELD_BLOCKED,
+        });
+        return false;
+      }
       setBusy('publish');
       // One key per publish attempt; a retry after a network failure reuses it.
       publishKey.current ??= newIdempotencyKey();
@@ -321,6 +336,8 @@ export function useMenuEditor() {
     },
     busy,
     published: publishedQuery.data,
+    /** The live menu has loaded (or is known not to exist); until then ids stay fixed. */
+    publishedKnown: publishedQuery.isSuccess,
     lastPublished,
     publishBlocker,
     setDocument,

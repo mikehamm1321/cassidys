@@ -74,6 +74,19 @@ describe('parseMoney', () => {
     expect(parseMoney('90071992547409.92').ok).toBe(false);
   });
 
+  // Audit 2026-11-19 item 4: pins what works today (expected values by hand).
+  it.each<[string, ReturnType<typeof parseMoney>]>([
+    ['12.345', { ok: false, reason: MONEY_MESSAGES.decimals }],
+    ['1e2', { ok: false, reason: MONEY_MESSAGES.format }],
+    ['1,2,3', { ok: false, reason: MONEY_MESSAGES.format }],
+    ['-1', { ok: false, reason: MONEY_MESSAGES.negative }],
+    ['-0', { ok: false, reason: MONEY_MESSAGES.negative }],
+    ['.99', { ok: true, cents: 99 }],
+    ['', { ok: false, reason: MONEY_MESSAGES.empty }],
+  ])('audit regression: %j', (text, expected) => {
+    expect(parseMoney(text)).toEqual(expected);
+  });
+
   it('shows amounts the one way: formatCents', () => {
     expect(dollars(120_450)).toBe('$1,204.50');
     expect(dollars(5)).toBe('$0.05');
