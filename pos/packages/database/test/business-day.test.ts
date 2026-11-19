@@ -461,6 +461,68 @@ describe.skipIf(!base)('immutable business-day close', () => {
         .execute(),
     ).toHaveLength(0);
   });
+  // A4-01: cancelling a paid order does not undo its Cash/Credit. Closing "ready" with that
+  // money still recorded leaves the drawer short against the report and nobody told.
+  it('blocks close while a cancelled order still holds recorded money, until it is undone', async () => {
+    const f = await businessDayFixture(db),
+      order = await f.order(2189);
+    const payment = await f.record(order);
+    const paid = await f.orders.get(order.id);
+    if (!paid) throw new Error('Missing fixture');
+    const cancelled = await f.orders.revise(order.id, paid.revision, {
+      snapshot: { ...paid, fulfillmentStatus: 'CANCELLED', revision: paid.revision + 1 },
+      actor: f.actor,
+      occurredAt: f.clock.now(),
+      events: [{ type: 'OrderCancelled', reason: 'Customer left' }],
+    });
+    // A cancelled order whose money was never recorded blocks nothing.
+    const unpaid = await f.order(500);
+    await f.orders.revise(unpaid.id, unpaid.revision, {
+      snapshot: { ...unpaid, fulfillmentStatus: 'CANCELLED', revision: unpaid.revision + 1 },
+      actor: f.actor,
+      occurredAt: f.clock.now(),
+      events: [{ type: 'OrderCancelled', reason: 'Duplicate' }],
+    });
+    const view = await f.review();
+    // Listed for the manager, and the day can still be closed (Q-84): some recorded money
+    // cannot be undone in the POS, and a shop may keep a payment on purpose.
+    expect(view.readiness).toEqual({
+      ready: true,
+      openOrders: 0,
+      pendingPayments: 0,
+      pendingRefunds: 0,
+      unsettledDrivers: 0,
+      cancelledWithPayments: [
+        { orderId: order.id, displayNumber: cancelled.displayNumber, heldCents: 2189 },
+      ],
+    });
+    // The next day still sees it: an earlier day's order is not forgotten for a week.
+    f.clock.advanceMinutes(24 * 60);
+    expect((await f.review()).readiness.cancelledWithPayments).toHaveLength(1);
+    const nextDay = f.clock.now();
+    f.clock.advanceMinutes(7 * 24 * 60);
+    expect((await f.review()).readiness.cancelledWithPayments).toBeUndefined();
+    f.clock.set(nextDay);
+    await f.tenders.undo(
+      f.locationId,
+      {
+        paymentId: payment.paymentId,
+        orderId: order.id,
+        expectedRevision: cancelled.revision,
+        reason: 'WRONG_BUTTON',
+      },
+      { actor: f.actor, key: systemIdGen.next(), canRecord: true, canRefund: true },
+    );
+    const after = await f.review('2026-11-10');
+    expect(after.readiness).toEqual({
+      ready: true,
+      openOrders: 0,
+      pendingPayments: 0,
+      pendingRefunds: 0,
+      unsettledDrivers: 0,
+    });
+    expect((await f.close('2026-11-10')).businessDate).toBe('2026-11-10');
+  });
   it('requires funded driver shifts to settle without inventing a counted register or opening float', async () => {
     const f = await businessDayFixture(db),
       employeeId = systemIdGen.next(),

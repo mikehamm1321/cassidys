@@ -118,7 +118,40 @@ export function backupCheck(dir: string, database: string, now: Date): CheckResu
       severity: 'critical',
       summary: `The newest backup is ${String(minutes)} minutes old: backups have stopped. Orders since then would be lost if the hub's disk failed.`,
     };
+  const hold = retentionHold(dir, now);
+  if (hold !== undefined)
+    return {
+      id: 'backups',
+      severity: 'warning',
+      summary: `Backup clean-up is on hold: the clock looks wrong (${hold}). Check the PC's date and time.`,
+    };
   return { id: 'backups', severity: 'ok', summary: 'Backups are running' };
+}
+
+/** Written by backup clean-up next to the backups (scripts/backup/retention.mjs). */
+export const RETENTION_STATUS_FILE = 'retention-status.json';
+/** A status not rewritten for this long is left over, not current (clean-up runs every 5 minutes). */
+export const RETENTION_STATUS_MAX_AGE_MS = 24 * 3_600_000;
+
+/**
+ * Why clean-up is held because of the clock, if it is. Unnoticed, the hold ends after 48 hours
+ * and the old backups are deleted. Holds for other reasons (no backup, backups stopped) are
+ * already critical above. A missing or damaged file says nothing.
+ */
+function retentionHold(dir: string, now: Date): string | undefined {
+  let status: unknown;
+  try {
+    status = JSON.parse(readFileSync(join(dir, RETENTION_STATUS_FILE), 'utf8'));
+  } catch {
+    return undefined;
+  }
+  if (typeof status !== 'object' || status === null) return undefined;
+  const s = status as { held?: unknown; kind?: unknown; why?: unknown; checkedAt?: unknown };
+  if (s.held !== true || s.kind !== 'clock') return undefined;
+  const checked = typeof s.checkedAt === 'string' ? Date.parse(s.checkedAt) : NaN;
+  if (Number.isNaN(checked) || Math.abs(now.getTime() - checked) > RETENTION_STATUS_MAX_AGE_MS)
+    return undefined;
+  return typeof s.why === 'string' && s.why !== '' ? s.why : 'no reason given';
 }
 
 /** A restore drill must have passed within this many days (it runs every night). */

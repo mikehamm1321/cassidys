@@ -29,17 +29,20 @@ export class BusinessDayError extends Error {
       | 'NOT_READY'
       | 'ALREADY_CLOSED'
       | 'BUSY',
+    /** A specific reason, when the generic one would not tell the manager what to do. */
+    detail?: string,
   ) {
     super(
-      {
-        FORBIDDEN: 'A manager must close the business day',
-        NOT_FOUND: 'Location or staff not found',
-        KEY_REUSED: 'This request was already used for another close',
-        STALE_REVIEW: 'The totals or exceptions changed; review the day again',
-        NOT_READY: 'Resolve the unfinished work before closing this day',
-        ALREADY_CLOSED: 'This business day is already closed',
-        BUSY: 'The hub is finishing another change; retry this close',
-      }[kind],
+      detail ??
+        {
+          FORBIDDEN: 'A manager must close the business day',
+          NOT_FOUND: 'Location or staff not found',
+          KEY_REUSED: 'This request was already used for another close',
+          STALE_REVIEW: 'The totals or exceptions changed; review the day again',
+          NOT_READY: 'Resolve the unfinished work before closing this day',
+          ALREADY_CLOSED: 'This business day is already closed',
+          BUSY: 'The hub is finishing another change; retry this close',
+        }[kind],
     );
   }
 }
@@ -169,8 +172,29 @@ export class BusinessDayStore {
       pendingRefunds: Number(row.pendingRefunds),
       unsettledDrivers: Number(row.unsettledDrivers),
     };
+    // A4-01: cancelling does not undo recorded money. A cancelled order still holding it
+    // means the drawer is short against the report unless the money really was kept. Listed
+    // for the day being closed and the week before it; it does not stop the close (Q-84).
+    const held = await sql<{ orderId: string; displayNumber: number | null; held: string }>`
+      SELECT * FROM (SELECT o.id AS "orderId", o.display_number AS "displayNumber",
+        (COALESCE((SELECT sum(p.amount_cents) FROM payments p WHERE p.order_id=o.id),0)
+          - COALESCE((SELECT sum(r.amount_cents) FROM tender_refunds r WHERE r.order_id=o.id),0)
+          - COALESCE((SELECT sum(c.amount_cents) FROM card_refunds c WHERE c.order_id=o.id AND c.state='SUCCEEDED'),0)
+        )::text AS held, o.created_at
+      FROM orders o WHERE o.location_id=${locationId} AND o.fulfillment_status='CANCELLED'
+        AND o.business_date<=${report.businessDate}::date
+        AND o.business_date>${report.businessDate}::date - 7
+        AND EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id)) x
+      WHERE held<>'0' ORDER BY x.created_at, x."orderId"`.execute(trx);
+    const cancelledWithPayments = held.rows.map((r) => ({
+      orderId: r.orderId,
+      displayNumber: r.displayNumber,
+      heldCents: Number(r.held),
+    }));
     return DailyCloseReadinessSchema.parse({
       ...values,
+      // Only when there are some: a client built before this field still reads the rest.
+      ...(cancelledWithPayments.length > 0 ? { cancelledWithPayments } : {}),
       ready: Object.values(values).every((n) => n === 0),
     });
   }

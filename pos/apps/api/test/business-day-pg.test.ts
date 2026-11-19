@@ -205,6 +205,42 @@ describe.skipIf(!base)('daily close API', () => {
       ).json(),
     ).toMatchObject({ error: { code: 'BUSINESS_DAY_NOT_READY', retryable: false } });
   });
+  // A4-01: a paid order cancelled without undoing its payment must not close "ready".
+  it('lists a cancelled order still holding money and refuses the close with what to do', async () => {
+    const draft = await order();
+    const submitted = await post(`/v1/orders/${draft.id}/submit`, {
+      expectedRevision: draft.revision,
+    });
+    expect(submitted.statusCode).toBe(200);
+    const accepted = submitted.json<OrderSnapshot>();
+    const total = accepted.quote.ok ? accepted.quote.totalCents : 0;
+    const paid = await post('/v1/tenders', {
+      orderId: accepted.id,
+      expectedRevision: accepted.revision,
+      tender: 'CREDIT',
+      amountCents: total,
+    });
+    expect(paid.statusCode, paid.body).toBe(201);
+    const current = await db
+      .selectFrom('orders')
+      .select(['revision', 'display_number'])
+      .where('id', '=', accepted.id)
+      .executeTakeFirstOrThrow();
+    const cancelled = await post(`/v1/orders/${accepted.id}/cancel`, {
+      expectedRevision: current.revision,
+      reason: 'Customer left',
+    });
+    expect(cancelled.statusCode, cancelled.body).toBe(200);
+    const review = await view();
+    // Listed for the manager before closing; it does not stop the close (Q-84).
+    expect(review.readiness).toMatchObject({
+      ready: true,
+      openOrders: 0,
+      cancelledWithPayments: [
+        { orderId: accepted.id, displayNumber: current.display_number, heldCents: total },
+      ],
+    });
+  });
   it('returns a clear 409 for new orders, payments, cash movements and No sale after close; no write survives', async () => {
     const draft = await order('2026-11-13T20:00:00Z');
     const submitted = await post(`/v1/orders/${draft.id}/submit`, {

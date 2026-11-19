@@ -16,6 +16,13 @@ export const PRINTER_HEALTH_STALE_MS = 60_000;
 export const UNSENT_ORDER_ALERT_MS = 3 * 60_000;
 /** ...and is still alerted on for this long, within a shift, not forever. */
 export const UNSENT_ORDER_WINDOW_MS = 12 * 60 * 60_000;
+/**
+ * A ticket still waiting to print this long is a problem, whatever the readings say: a job
+ * that cannot reach its printer stays queued and retries, and a hung print service leaves
+ * every reading stale (A8-03). Measured from when the job was made, not its retry time.
+ */
+export const PRINT_WAIT_WARN_MS = 30_000;
+export const PRINT_WAIT_CRITICAL_MS = 2 * 60_000;
 const faults = new Set(['PAPER_OUT', 'COVER_OPEN', 'OFFLINE', 'PAUSED', 'ERROR']);
 
 export class PrinterHealthStore {
@@ -123,7 +130,7 @@ export class PrinterHealthStore {
       };
     const jobs = await this.db
       .selectFrom('print_jobs')
-      .select(['status', 'attempts', 'printer_id'])
+      .select(['status', 'attempts', 'printer_id', 'created_at'])
       .where('location_id', '=', locationId)
       .where('status', 'in', ['QUEUED', 'SENDING', 'FAILED', 'UNKNOWN'])
       // A job a manager has checked (printed, not needed, reprinted) no longer needs anyone.
@@ -166,6 +173,36 @@ export class PrinterHealthStore {
         ? `${unknown.name}: ${PRINTER_HEALTH_LABELS[unknown.health]}`
         : 'No enabled printers';
     }
+    // A8-03: tickets waiting too long. Grey readings alone stay "unknown"; grey readings with
+    // tickets stuck behind them mean the print service is not working.
+    const now = this.clock.now().getTime();
+    const healthOf = new Map(printers.map((p) => [p.id, p.health]));
+    const waiting = jobs.filter(
+      (j) =>
+        (j.status === 'QUEUED' || j.status === 'SENDING') &&
+        now - j.created_at.getTime() > PRINT_WAIT_WARN_MS,
+    );
+    let waitingUncounted = 0;
+    if (waiting.length > 0) {
+      const oldestMs = Math.max(...waiting.map((j) => now - j.created_at.getTime()));
+      const silent = waiting.some((j) =>
+        ['STALE', 'UNOBSERVED'].includes(healthOf.get(j.printer_id) ?? 'UNOBSERVED'),
+      );
+      const waitState: PrintingHealth['state'] =
+        oldestMs > PRINT_WAIT_CRITICAL_MS || silent ? 'down' : 'degraded';
+      const minutes = Math.floor(oldestMs / 60_000);
+      const n = waiting.length;
+      const waitMessage = `${String(n)} ticket${n === 1 ? '' : 's'} waiting to print, the oldest for ${minutes < 1 ? 'less than 1 minute' : `${String(minutes)} minute${minutes === 1 ? '' : 's'}`}${silent ? ', and the printers have stopped reporting' : ''}. Check the printer and its paper; if every printer is waiting, restart the printing service.`;
+      const rank = { ok: 0, unknown: 0, degraded: 1, down: 2 } as const;
+      if (rank[state] === 0) message = waitMessage;
+      else if (rank[waitState] > rank[state]) message = `${waitMessage} Also: ${message}`;
+      else message = `${message}. Also: ${waitMessage}`;
+      if (rank[waitState] >= rank[state]) state = waitState;
+      // Blocked and retrying jobs are already counted below.
+      waitingUncounted = waiting.filter(
+        (j) => enabledIds.has(j.printer_id) && !(j.status === 'QUEUED' && j.attempts >= 2),
+      ).length;
+    }
     // An order that never reached the kitchen is as urgent as a printer fault, and neither
     // hides the other (R-10).
     const unsent = await this.unsentOrders(locationId);
@@ -186,7 +223,7 @@ export class PrinterHealthStore {
       state,
       message,
       queued,
-      attention: failed + uncertain + retrying + blocked + unsent + noSlip,
+      attention: failed + uncertain + retrying + blocked + waitingUncounted + unsent + noSlip,
       printers,
       serverTime: this.clock.nowIso(),
     };

@@ -17,6 +17,24 @@ export const DailyCloseReadinessSchema = z
     pendingPayments: count,
     pendingRefunds: count,
     unsettledDrivers: count,
+    /**
+     * A4-01: cancelled orders still holding recorded money (never undone or refunded), so the
+     * drawer would be short against the report. Present only when there are some. Shown to
+     * the manager before closing; it does not stop the close, because some recorded money
+     * cannot be undone in the POS yet (a driver's cash) and a shop may keep a payment on
+     * purpose (Q-84).
+     */
+    cancelledWithPayments: z
+      .array(
+        z
+          .object({
+            orderId: uuid,
+            displayNumber: z.number().int().nonnegative().nullable(),
+            heldCents: z.number().int(),
+          })
+          .strict(),
+      )
+      .optional(),
   })
   .strict()
   .refine(

@@ -68,17 +68,27 @@ export function planRetention(entries, database, nowMs, policy = RETENTION) {
     }))
     .filter((i) => i.kind !== undefined)
     .sort(newer);
-  const keepAll = (reason) => ({
+  // `hold` is the short form the hub monitor shows ({ kind, brief }); see writeHoldStatus.
+  const keepAll = (reason, hold) => ({
     keep: items.map((i) => ({ name: i.name, reason })),
     delete: [],
     held: reason,
+    hold,
   });
   const newestRegular = items.find((i) => i.kind === 'regular');
-  if (newestRegular === undefined) return keepAll('there is no regular backup: nothing deleted');
+  if (newestRegular === undefined)
+    return keepAll('there is no regular backup: nothing deleted', {
+      kind: 'no-backup',
+      brief: 'there is no regular backup',
+    });
   const staleMs = nowMs - newestRegular.at;
   if (staleMs > policy.staleHours * HOUR)
     return keepAll(
       `the newest backup ${newestRegular.name} is ${String(Math.floor(staleMs / HOUR))} hours old: backups have stopped, so nothing is deleted (evidence kept)`,
+      {
+        kind: 'stopped',
+        brief: `the newest backup is ${String(Math.floor(staleMs / HOUR))} hours old`,
+      },
     );
 
   const regular = items.filter((i) => i.kind === 'regular');
@@ -86,11 +96,19 @@ export function planRetention(entries, database, nowMs, policy = RETENTION) {
   if (aheadMs > policy.staleHours * HOUR)
     return keepAll(
       `the newest backup ${newestRegular.name} is dated ${String(Math.floor(aheadMs / HOUR))} hours in the future: the clock may have been set back, so nothing is deleted (check the PC's date and time)`,
+      {
+        kind: 'clock',
+        brief: `the newest backup is dated ${String(Math.floor(aheadMs / HOUR))} hours in the future`,
+      },
     );
   const gap = clockJump(regular, nowMs, policy);
   if (gap !== undefined)
     return keepAll(
       `backups jumped ${String(Math.floor(gap.ms / HOUR))} hours from ${gap.before.name} to ${gap.after.name}: the clock may have moved, or the hub was off; nothing is deleted until ${String(policy.keepAllHours)} hours after the jump (check the PC's date and time)`,
+      {
+        kind: 'clock',
+        brief: `backups jumped ${String(Math.floor(gap.ms / HOUR))} hours; old backups are deleted from ${new Date(gap.after.at + policy.keepAllHours * HOUR).toISOString()}`,
+      },
     );
 
   const newestAll = items[0];
@@ -127,7 +145,7 @@ export function planRetention(entries, database, nowMs, policy = RETENTION) {
     }
     (kept ? keep : remove).push({ name: i.name, reason });
   }
-  return { keep, delete: remove, held: undefined };
+  return { keep, delete: remove, held: undefined, hold: undefined };
 }
 
 /** Dumps in the day before a gap that show backups were running normally (see the top). */
@@ -187,8 +205,48 @@ export function removeStalePartials({ fs, database, nowMs, dryRun = false }) {
   return { removed, failed };
 }
 
+/** Next to the backups: whether clean-up is on hold, so the hub monitor can say so. */
+export const HOLD_STATUS_FILE = 'retention-status.json';
+
 /**
- * Apply the plan to a folder. `fs` is { readdir(): names, mtimeMs(name), unlink(name) }.
+ * Record whether pruning is held (written to a temporary name, then renamed, so a reader
+ * never sees half a file). `since` is kept from the file while the same kind of hold goes on.
+ * Needs `fs.writeFile(name, text)`, `fs.rename(from, to)` and `fs.readFile(name)`; an
+ * adapter without them writes nothing. Returns the status written, or undefined.
+ */
+export function writeHoldStatus(fs, plan, nowMs) {
+  if (typeof fs.writeFile !== 'function' || typeof fs.rename !== 'function') return undefined;
+  let previous;
+  try {
+    previous = JSON.parse(fs.readFile?.(HOLD_STATUS_FILE) ?? 'null');
+  } catch {
+    previous = undefined; // missing or cut short: start again
+  }
+  const at = new Date(nowMs).toISOString();
+  const status =
+    plan.hold === undefined
+      ? { held: false, checkedAt: at }
+      : {
+          held: true,
+          kind: plan.hold.kind,
+          why: plan.hold.brief,
+          since:
+            previous?.held === true &&
+            previous.kind === plan.hold.kind &&
+            typeof previous.since === 'string'
+              ? previous.since
+              : at,
+          checkedAt: at,
+        };
+  const temporary = `${HOLD_STATUS_FILE}.tmp`;
+  fs.writeFile(temporary, `${JSON.stringify(status)}\n`);
+  fs.rename(temporary, HOLD_STATUS_FILE);
+  return status;
+}
+
+/**
+ * Apply the plan to a folder. `fs` is { readdir(): names, mtimeMs(name), unlink(name) },
+ * plus readFile/writeFile/rename for the hold status (writeHoldStatus).
  * A dry run returns the same plan and deletes nothing. Each deleted dump's .sha256 sidecar
  * goes with it. A dump that cannot be deleted (held open) is listed in `failed`. Stale
  * `.partial` files (`partials`) are removed first, held or not.
@@ -213,5 +271,14 @@ export function pruneBackups({ fs, database, nowMs, dryRun = false, policy = RET
         /* no sidecar */
       }
     }
-  return { ...plan, partials: partials.removed, failed };
+  // A hold nobody sees ends with old backups deleted 48 hours later: tell the monitor.
+  // A status that cannot be written must not stop the clean-up itself.
+  let statusError;
+  if (!dryRun)
+    try {
+      writeHoldStatus(fs, plan, nowMs);
+    } catch (error) {
+      statusError = `${HOLD_STATUS_FILE}: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  return { ...plan, partials: partials.removed, failed, statusError };
 }

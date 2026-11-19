@@ -212,13 +212,17 @@ test(
         await psql(runner, conn, 'postgres', `create database "${db}"`);
         migrate(db);
       }
-      // The "old" hub: the last two migrations undone (delivery_plan_stops holds a foreign
-      // key on orders(location_id, id), so the newer schema cannot drop that key).
+      // The "old" hub: every migration from 2026111403 on undone (delivery_plan_stops holds a
+      // foreign key on orders(location_id, id), so the newer schema cannot drop that key).
+      // Later migrations that only add indexes need no undo here: the row in
+      // kysely_migration is what makes the hub run them again, and they are IF NOT EXISTS.
+      // A later migration that adds a table or a column must be undone here too.
       await q(
         old,
         `drop index if exists outbox_events_dead_idx, outbox_events_order_job_idx, production_tickets_recent_idx;
+         drop index if exists print_jobs_sending_idx, print_jobs_sent_idx;
          drop table delivery_plan_events, delivery_plan_holds, delivery_plan_stops, delivery_plans;
-         delete from kysely_migration where name in ('2026111403_dispatch_plans', '2026111501_quality_indexes');
+         delete from kysely_migration where name >= '2026111403_dispatch_plans';
          create table restore_e2e_marker (v text); insert into restore_e2e_marker values ('from-the-old-backup')`,
       );
       const stamp = timestampForFile();
@@ -253,8 +257,10 @@ test(
       assert.equal(restored.migrations, files.join(','));
       assert.match(restored.tables, /(^|,)delivery_plan_stops(,|$)/);
       // Migrations ran before the after-restore step.
-      assert.ok(ok.out.indexOf('Applied 2 migration(s)') !== -1, ok.out);
-      assert.ok(ok.out.indexOf('Applied 2 migration(s)') < ok.out.indexOf('after-restore'), ok.out);
+      // However many this release has added since the backup's schema.
+      const applied = ok.out.search(/Applied [1-9]\d* migration\(s\)/);
+      assert.ok(applied !== -1, ok.out);
+      assert.ok(applied < ok.out.indexOf('after-restore'), ok.out);
       // The database it replaced is kept under another name, next to the safety dump.
       const kept = (await databasesLike(runner, conn, `${target}_before_restore_`))[0];
       assert.ok(kept !== undefined, ok.out);

@@ -2,6 +2,7 @@ import websocket from '@fastify/websocket';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { WebSocket } from 'ws';
 import { WsClientMessageSchema, type WsServerMessage } from '@cassidys/contracts';
+import { sql } from '@cassidys/database';
 import type { IdGen } from '@cassidys/domain';
 import type { WsPrincipal } from '../auth';
 import { ApiError } from '../errors';
@@ -43,7 +44,19 @@ export function topicAllowed(
 interface Connection extends Subscriber {
   socket: WebSocket;
   alive: boolean;
+  /** Who this socket was opened for; absent only without authentication (no database). */
+  principal: WsPrincipal | undefined;
+  /** Clock time (ms) the device and sign-in were last found still valid. */
+  checkedAt: number;
 }
+
+/**
+ * A socket's device and sign-in are checked again this often (A6-05): a revoked terminal,
+ * a sign-out or an expired session must not keep hearing orders and money.
+ */
+export const WS_RECHECK_MS = 30_000;
+/** Policy violation: the client should not reconnect with the same credentials. */
+export const WS_CLOSE_REVOKED = 1008;
 
 /**
  * GET /v1/ws?ticket=… — realtime channel for terminals, KDS and dispatch
@@ -60,6 +73,65 @@ export const realtimePlugin: FastifyPluginAsync<RealtimePluginOptions> = async (
 
   const connections = new Set<Connection>();
 
+  const closeDevice = (deviceId: string): number => {
+    let closed = 0;
+    const id = deviceId.toLowerCase();
+    for (const conn of connections)
+      if (conn.principal?.deviceId.toLowerCase() === id) {
+        conn.socket.close(WS_CLOSE_REVOKED, 'device removed');
+        closed++;
+      }
+    return closed;
+  };
+  const unregisterCloser = hub.setDeviceCloser(closeDevice);
+
+  let rechecking = false;
+  /** One query for every connection that is due; a database hiccup closes nothing. */
+  const recheck = async (): Promise<void> => {
+    const db = app.db;
+    if (db === undefined || rechecking) return;
+    const now = app.clock.now();
+    const due = [...connections].filter(
+      (c) => c.principal !== undefined && now.getTime() - c.checkedAt >= WS_RECHECK_MS,
+    );
+    if (due.length === 0) return;
+    rechecking = true;
+    try {
+      const devices = [...new Set(due.map((c) => c.principal?.deviceId ?? ''))];
+      const sessions = [
+        ...new Set(due.flatMap((c) => (c.principal?.sessionId ? [c.principal.sessionId] : []))),
+      ];
+      const live = await sql<{ kind: 'device' | 'session'; id: string }>`
+        SELECT 'device' AS kind, d.id::text AS id FROM devices d
+          WHERE d.id = ANY(${devices}::uuid[]) AND d.revoked_at IS NULL
+        UNION ALL
+        SELECT 'session' AS kind, s.id::text AS id FROM staff_sessions s
+          JOIN employees e ON e.id = s.employee_id
+          WHERE s.id = ANY(${sessions}::uuid[]) AND s.revoked_at IS NULL AND e.active
+            AND s.expires_at > ${now}
+            AND s.last_seen_at + make_interval(secs => s.idle_timeout_seconds) > ${now}`.execute(
+        db,
+      );
+      const liveDevices = new Set(live.rows.filter((r) => r.kind === 'device').map((r) => r.id));
+      const liveSessions = new Set(live.rows.filter((r) => r.kind === 'session').map((r) => r.id));
+      for (const conn of due) {
+        const p = conn.principal;
+        if (p === undefined || !connections.has(conn)) continue;
+        if (!liveDevices.has(p.deviceId.toLowerCase())) {
+          conn.socket.close(WS_CLOSE_REVOKED, 'device removed');
+        } else if (p.sessionId && !liveSessions.has(p.sessionId.toLowerCase())) {
+          conn.socket.close(WS_CLOSE_REVOKED, 'signed out');
+        } else {
+          conn.checkedAt = now.getTime();
+        }
+      }
+    } catch (err) {
+      app.log.warn({ err }, 'ws: could not recheck device and sign-in; will retry');
+    } finally {
+      rechecking = false;
+    }
+  };
+
   const heartbeat = setInterval(() => {
     for (const conn of connections) {
       if (!conn.alive) {
@@ -69,10 +141,12 @@ export const realtimePlugin: FastifyPluginAsync<RealtimePluginOptions> = async (
       conn.alive = false;
       conn.socket.ping();
     }
+    void recheck();
   }, heartbeatMs);
   heartbeat.unref();
   app.addHook('onClose', (_instance, done) => {
     clearInterval(heartbeat);
+    unregisterCloser();
     for (const conn of connections) conn.socket.close(1001, 'server shutting down');
     done();
   });
@@ -114,6 +188,8 @@ export const realtimePlugin: FastifyPluginAsync<RealtimePluginOptions> = async (
         id: idGen.next(),
         socket,
         alive: true,
+        principal,
+        checkedAt: app.clock.now().getTime(),
         send(message: WsServerMessage) {
           if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
         },

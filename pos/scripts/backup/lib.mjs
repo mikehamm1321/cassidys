@@ -208,6 +208,11 @@ export function folderFs(dir) {
     },
     mtimeMs: (name) => statSync(join(dir, name)).mtimeMs,
     unlink: (name) => unlinkSync(join(dir, name)),
+    // For the clean-up's hold status file (retention.mjs writeHoldStatus): the 5-minute
+    // backup prunes too, and the monitor reads what it wrote.
+    readFile: (name) => readFileSync(join(dir, name), 'utf8'),
+    writeFile: (name, text) => writeFileSync(join(dir, name), text),
+    rename: (from, to) => renameSync(join(dir, from), join(dir, to)),
   };
 }
 

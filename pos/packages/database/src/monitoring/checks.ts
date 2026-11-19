@@ -97,7 +97,8 @@ export async function kitchenChecks(
     const prefix = locations.length > 1 ? `${location.name}: ` : '';
     results.push({
       id: `kitchen:${location.id}`,
-      // "unknown" (no printer has reported yet) is what terminals show in grey, not an alarm.
+      // "unknown" (grey readings, nothing waiting) is not an alarm. Grey readings with tickets
+      // waiting are already "down" in the summary (A8-03), so they reach the owner as critical.
       severity:
         summary.state === 'down' ? 'critical' : summary.state === 'degraded' ? 'warning' : 'ok',
       summary: `${prefix}${summary.message}`,

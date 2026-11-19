@@ -193,6 +193,23 @@ export function CloseDayPanel({
         Finish due orders, resolve pending card operations, and settle driver cash before closing.
         Orders scheduled for later days and drafts do not block close.
       </p>
+      {(view.readiness.cancelledWithPayments ?? []).length > 0 && (
+        <div role="alert" className="reports-warning">
+          <p>
+            <strong>Cancelled orders that still hold money.</strong> If the money went back to the
+            customer, record it (Orders, the order, Payments, Undo, money returned), or the cash in
+            the drawer will be short against this report. This does not stop the close.
+          </p>
+          <ul>
+            {(view.readiness.cancelledWithPayments ?? []).map((held) => (
+              <li key={held.orderId}>
+                {held.displayNumber === null ? 'An order' : `Order #${String(held.displayNumber)}`}:{' '}
+                {dollars(held.heldCents)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {canClose && (
         <button
           type="button"

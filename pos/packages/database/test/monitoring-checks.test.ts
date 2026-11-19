@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { systemIdGen } from '@cassidys/domain';
 import { ensureTestDatabase, fakeClock, testDatabaseBaseUrl } from '@cassidys/testing';
 import { createDb, databaseChecks, OutboxQueue, resetAndMigrate, type Db } from '../src';
+import { PrinterHealthStore } from '../src/production/health';
+import { PrintJobStore } from '../src/production/print-jobs';
 
 /** M10-T07: what the monitor reads from the hub database for the owner's phone. */
 const base = testDatabaseBaseUrl();
@@ -139,5 +141,50 @@ describe.skipIf(!base)('monitoring checks against the hub database', () => {
     expect((await find('pins'))?.severity).toBe('ok');
     await audit('DEVICE_LOCKED', 1);
     expect((await find('pins'))?.severity).toBe('warning');
+  });
+
+  // A8-03: a hung print service leaves readings grey and tickets queued; grey alone is not an
+  // alarm, a ticket waiting behind it is.
+  it('warns when a ticket waits 30 seconds and is critical when the print service stopped', async () => {
+    const printerId = systemIdGen.next(),
+      health = new PrinterHealthStore(db, clock, systemIdGen);
+    await db
+      .insertInto('printers')
+      .values({
+        id: printerId,
+        location_id: loc,
+        name: 'Make line',
+        profile: 'escpos',
+        transport: 'TCP',
+        host: '127.0.0.1',
+        enabled: true,
+      })
+      .execute();
+    await health.record(loc, printerId, 'READY', clock.now());
+    const job = await new PrintJobStore(db).enqueue({
+      id: systemIdGen.next(),
+      locationId: loc,
+      printerId,
+      key: 'monitor-wait',
+      document: { version: 1, columns: 48, lines: [], feedLines: 4, cut: 'partial' },
+      now: clock.now(),
+    });
+    expect((await find(`kitchen:${loc}`))?.severity).toBe('ok');
+    clock.advanceSeconds(40);
+    await health.record(loc, printerId, 'READY', clock.now());
+    const waiting = await find(`kitchen:${loc}`);
+    expect(waiting?.severity).toBe('warning');
+    expect(waiting?.summary).toMatch(/^1 ticket waiting to print/);
+    clock.advanceSeconds(70); // no reading for 70 s: the print service stopped
+    const stopped = await find(`kitchen:${loc}`);
+    expect(stopped?.severity).toBe('critical');
+    expect(stopped?.summary).toContain('restart the printing service');
+    await db
+      .updateTable('print_jobs')
+      .set({ status: 'SENT', sent_at: clock.now() })
+      .where('id', '=', job)
+      .execute();
+    // Stale readings with nothing waiting: grey on the terminals, not an alarm.
+    expect((await find(`kitchen:${loc}`))?.severity).toBe('ok');
   });
 });

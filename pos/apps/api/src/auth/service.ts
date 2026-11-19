@@ -29,7 +29,7 @@ import type { Clock, IdGen } from '@cassidys/domain';
 import { ApiError } from '../errors';
 
 /** Where a PIN was typed, for the audit of wrong PINs. */
-export type PinSource = 'SIGN_IN' | 'TIME_CLOCK' | 'APPROVAL';
+export type PinSource = 'SIGN_IN' | 'TIME_CLOCK' | 'APPROVAL' | 'STAFF_PIN_SET';
 
 /** A terminal's PIN-try count restarts this long after the first try in its window (M10-T01). */
 export const PIN_WINDOW_SECONDS = 15 * 60;
@@ -82,6 +82,8 @@ export interface WsPrincipal {
   deviceId: string;
   employeeId: string | null;
   permissions?: readonly Permission[];
+  /** The staff session the ticket was issued under; null for a device-only screen (A6-05). */
+  sessionId?: string | null;
 }
 
 export interface StaffPrincipal {
@@ -162,6 +164,7 @@ export class AuthService {
         deviceId: device.id,
         employeeId: staff?.employee.id ?? null,
         permissions: staff?.permissions ?? [],
+        sessionId: staff?.sessionId ?? null,
       },
       expiresAt,
     });
@@ -568,7 +571,7 @@ export class AuthService {
   async createEmployee(by: StaffPrincipal, request: CreateEmployeeRequest): Promise<Employee> {
     const { store, clock, idGen, locationId } = this.deps;
     this.assertOwnerFor(by, request.roleId);
-    await this.assertPinUnused(request.pin);
+    await this.assertPinUnused(by, request.pin);
     const now = clock.now();
     const id = idGen.next();
     await store.createEmployee({
@@ -599,7 +602,7 @@ export class AuthService {
     const employee = await this.employeeOf(employeeId);
     // Setting someone's PIN is signing in as them: an owner's only by an owner.
     this.assertOwnerFor(by, employee.roleId);
-    await this.assertPinUnused(pin, employee.id);
+    await this.assertPinUnused(by, pin, employee.id);
     const now = clock.now();
     await store.setEmployeePin(employee.id, await hashPin(pin), now);
     await store.revokeEmployeeSessions(employee.id, now, 'pin changed');
@@ -708,7 +711,7 @@ export class AuthService {
       throw ApiError.conflict('EMPLOYEE_ACTIVE', 'This person is already active');
     }
     this.assertOwnerFor(by, employee.roleId);
-    await this.assertPinUnused(pin, employee.id);
+    await this.assertPinUnused(by, pin, employee.id);
     const now = clock.now();
     await store.setEmployeePin(employee.id, await hashPin(pin), now);
     await store.setEmployeeActive(employee.id, true, now);
@@ -764,17 +767,66 @@ export class AuthService {
     return employee;
   }
 
-  /** PIN-only login needs PINs unique per location. */
-  private async assertPinUnused(pin: string, exceptEmployeeId?: string): Promise<void> {
-    const employees = await this.deps.store.listEmployees(this.deps.locationId, {
-      activeOnly: true,
+  /**
+   * PIN-only login needs PINs unique per location. "Already in use" is a right guess at
+   * someone's PIN (A6-06), so it spends the terminal's PIN budget like a wrong sign-in and is
+   * recorded; a PIN nobody has gives its try back, as a right sign-in does.
+   */
+  private async assertPinUnused(
+    by: StaffPrincipal,
+    pin: string,
+    exceptEmployeeId?: string,
+  ): Promise<void> {
+    const { store, clock, idGen, locationId, policy } = this.deps;
+    const now = clock.now();
+    const claim = await store.claimDevicePinAttempt(by.deviceId, now, {
+      maxFailures: policy.pinMaxFailures,
+      lockoutSeconds: policy.pinLockoutSeconds,
+      windowSeconds: PIN_WINDOW_SECONDS,
     });
+    if (!claim.allowed) {
+      if (claim.lockedNow && claim.lockedUntil !== null)
+        await this.auditLockout(by.deviceId, claim.lockedUntil);
+      throw lockedError('DEVICE_LOCKED', claim.lockedUntil, now);
+    }
+    const employees = await store.listEmployees(locationId, { activeOnly: true });
     for (const e of employees) {
       if (e.id === exceptEmployeeId) continue;
       if (await verifyPin(pin, e.pinHash)) {
+        // Never the PIN itself, nor whose it is: the owner sees who tried, and for whom.
+        await store.audit({
+          id: idGen.next(),
+          locationId,
+          action: 'PIN_REJECTED',
+          deviceId: by.deviceId,
+          actorEmployeeId: by.employee.id,
+          details: {
+            source: 'STAFF_PIN_SET' satisfies PinSource,
+            reason: 'PIN_IN_USE',
+            tries: claim.attempts,
+            ...(exceptEmployeeId === undefined ? {} : { targetEmployeeId: exceptEmployeeId }),
+          },
+        });
+        if (claim.attempts >= policy.pinMaxFailures) {
+          const until = await store.lockDevicePins(by.deviceId, now, policy.pinLockoutSeconds);
+          await this.auditLockout(by.deviceId, until);
+          throw lockedError('DEVICE_LOCKED', until, now);
+        }
         throw ApiError.conflict('PIN_IN_USE', 'That PIN is already in use; choose another');
       }
     }
+    await store.refundDevicePinAttempt(by.deviceId, claim.windowStartedAt);
+  }
+
+  private async auditLockout(deviceId: string, until: Date): Promise<void> {
+    const { store, idGen, locationId, policy } = this.deps;
+    await store.audit({
+      id: idGen.next(),
+      locationId,
+      action: 'DEVICE_LOCKED',
+      deviceId,
+      details: { failures: policy.pinMaxFailures, until: until.toISOString() },
+    });
   }
 }
 
