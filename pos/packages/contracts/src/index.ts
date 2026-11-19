@@ -3,6 +3,7 @@ export const PACKAGE_NAME = '@cassidys/contracts' as const;
 
 export * from './ws';
 export * from './menu';
+export * from './card-numbers';
 export * from './cart';
 export * from './quote';
 export * from './order';

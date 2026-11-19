@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { maskCardNumbers } from './card-numbers';
 import {
   DayOfWeekSchema,
   ItemKindSchema,
@@ -129,7 +130,7 @@ export const AiExternalOrderIdSchema = z
 /** Who called, as the agent heard it; staff confirm it before the order is sent. */
 export const AiOrderCallerSchema = z
   .object({
-    name: z.string().trim().min(1).max(60).optional(),
+    name: z.string().trim().min(1).max(60).transform(maskCardNumbers).optional(),
     phone: z
       .string()
       .trim()

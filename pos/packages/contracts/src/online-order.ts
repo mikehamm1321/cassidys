@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { maskCardNumbers } from './card-numbers';
 import { CartModifierSchema, type Cart } from './cart';
 import { MenuIdSchema, PortionSchema, SectionStyleSchema } from './menu';
 
@@ -47,7 +48,7 @@ const StorefrontLineSchema = z
       .object({ comboId: MenuIdSchema, instance: z.string().min(1).max(64), slotId: MenuIdSchema })
       .strict()
       .optional(),
-    note: z.string().max(200).optional(),
+    note: z.string().max(200).transform(maskCardNumbers).optional(),
   })
   .strict();
 export const StorefrontCartSchema = z
@@ -81,7 +82,7 @@ export const OnlineAddressSchema = z
     city: text(100),
     region: text(100),
     postalCode: text(20),
-    instructions: z.string().trim().max(500).default(''),
+    instructions: z.string().trim().max(500).default('').transform(maskCardNumbers),
   })
   .strict();
 
@@ -99,7 +100,7 @@ export const OnlineOrderRequestSchema = z
          */
         scheduledAt: z.iso.datetime().optional(),
         deliveryZoneId: MenuIdSchema.optional(),
-        note: z.string().trim().max(500).optional(),
+        note: z.string().trim().max(500).transform(maskCardNumbers).optional(),
       })
       .strict(),
     customer: OnlineCustomerSchema,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { maskCardNumbers } from './card-numbers';
 import { CartLineSchema, CartSchema, PricingContextSchema } from './cart';
 import { MenuIdSchema } from './menu';
 import { QuoteResultSchema, type QuoteOk } from './quote';
@@ -57,7 +58,7 @@ export const FulfillmentSchema = z.object({
   deliveryZoneId: MenuIdSchema.optional(),
   tableNumber: z.string().min(1).max(16).optional(),
   /** Order-level note for the kitchen or the counter ("call on arrival"). */
-  note: z.string().max(500).optional(),
+  note: z.string().max(500).transform(maskCardNumbers).optional(),
 });
 export type Fulfillment = z.infer<typeof FulfillmentSchema>;
 
