@@ -21,7 +21,7 @@ import {
 import { systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
 import { price, isStoreOpen, localParts, pastLastOrder, lastOrderMessage } from '@cassidys/pricing';
 import { orderingLoggerOptions, type OrderingLogOptions } from './logging';
-import type { OrderingStore, StoredMenu, StoredOrder } from './store';
+import { PhoneLimitReached, type OrderingStore, type StoredMenu, type StoredOrder } from './store';
 
 /**
  * The hosted ordering service (ADR-0015, M8). It is the only part of the system on the
@@ -79,10 +79,11 @@ export interface OrderingAppOptions {
   claimedStaleMs?: number;
   /**
    * How to find the customer's address behind a proxy (Fastify `trustProxy`). Off by
-   * default. Set it to the proxy's own address or network ("10.0.0.0/8"), never to `true`
-   * on an open port, or anyone can choose their own address and step around the limits.
+   * default. The number of proxies in front (1 behind a host's proxy), or the proxy's own
+   * address or network ("10.0.0.0/8"). Never `true`: it believes the first forwarded
+   * address, which the customer writes, so anyone could step around the limits.
    */
-  trustProxy?: boolean | string;
+  trustProxy?: boolean | number | string;
   /**
    * The built storefront, by URL path ("/index.html", "/assets/app.js"): served to browsers
    * for anything that is not the API. Read once at start by the caller; never a file name
@@ -181,6 +182,8 @@ const StorefrontQuoteSchema = z
     cart: StorefrontCartSchema,
     fulfillmentType: z.enum(['PICKUP', 'DELIVERY']),
     deliveryZoneId: MenuIdSchema.optional(),
+    /** A6-04: the time chosen for an order for later; absent: as soon as possible. */
+    scheduledAt: z.iso.datetime().optional(),
   })
   .strict();
 
@@ -247,6 +250,20 @@ export function ipv6Prefix(ip: string, groups: number): string | undefined {
     .join(':');
 }
 
+/**
+ * Fastify (5.12.8 here) trusts nothing for a plain hop count (it cannot tell a proxy from a
+ * direct visitor), so a count becomes the rule itself: believe the last `hops` senders, the
+ * connection first. Each proxy appends what it saw, so the customer's own entries stay
+ * further left and are never read.
+ */
+export function trustProxyFor(
+  setting: boolean | number | string | undefined,
+): boolean | string | ((address: string, hop: number) => boolean) {
+  if (typeof setting !== 'number') return setting ?? false;
+  if (!Number.isInteger(setting) || setting < 0) throw new Error('trustProxy: a whole number');
+  return (_address, hop) => hop < setting;
+}
+
 export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   if (options.hubKey.length < 32) throw new Error('The hub key must be at least 32 characters');
   const { store, clock } = options;
@@ -266,7 +283,7 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   const app: FastifyInstance = Fastify({
     logger: logger === false ? false : orderingLoggerOptions(logger === true ? {} : logger),
     bodyLimit: 2 * 1024 * 1024,
-    trustProxy: options.trustProxy ?? false,
+    trustProxy: trustProxyFor(options.trustProxy),
   });
 
   // JSON only: the storefront and the hub send nothing else, so plain text is refused
@@ -433,19 +450,29 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     menu: StoredMenu,
     fulfillmentType: 'PICKUP' | 'DELIVERY',
     deliveryZoneId: string | undefined,
+    scheduledAt: string | undefined,
   ): QuoteResult => {
-    // The channel, the time and the shop are ours to say, never the customer's.
+    // The channel, the time and the shop are ours to say, never the customer's. Priced now,
+    // as the hub does; combos at the chosen time, as the hub judges them (`comboWindowAt`).
     const context = PricingContextSchema.parse({
       locationId: menu.document.locationId,
       at: clock.nowIso(),
       channel: 'WEB',
       fulfillmentType,
       timeZone: menu.timeZone,
+      ...(scheduledAt === undefined ? {} : { comboWindowAt: scheduledAt }),
       ...(deliveryZoneId === undefined ? {} : { deliveryZoneId }),
     });
     // A quote never judges the last-order time: only the order route does, at the scheduled
-    // time when there is one, so a customer can still build tomorrow's order tonight.
-    return price(asCart(cart), { ...menu.document, lastOrder: {} }, context);
+    // time when there is one, so a customer can still build tomorrow's order tonight. For
+    // an order for later the engine's "open now" check is off too (A6-04): the engine has no
+    // option to judge hours at another time, and the order route checks the hours at the
+    // chosen time itself.
+    const document =
+      scheduledAt === undefined
+        ? { ...menu.document, lastOrder: {} }
+        : { ...menu.document, lastOrder: {}, hours: {} };
+    return price(asCart(cart), document, context);
   };
 
   // ---- The hub's side --------------------------------------------------------------
@@ -520,7 +547,13 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       throw tooMany('requests');
     const body = parse(StorefrontQuoteSchema, request.body);
     const { menu } = await open();
-    const result = quoteFor(body.cart, menu, body.fulfillmentType, body.deliveryZoneId);
+    const result = quoteFor(
+      body.cart,
+      menu,
+      body.fulfillmentType,
+      body.deliveryZoneId,
+      body.scheduledAt,
+    );
     return result.ok ? { ...result, menuVersionId: menu.versionId } : result;
   });
 
@@ -619,7 +652,14 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
           ? `${lastOrderMessage(passed)}. You can choose a time tomorrow, or call the shop.`
           : `${lastOrderMessage(passed)}. Please choose an earlier time.`,
       );
-    const quote = quoteFor(body.cart, menu, body.fulfillment.type, body.fulfillment.deliveryZoneId);
+    // `wanted` was checked against the hours above, so the engine need not judge "open now".
+    const quote = quoteFor(
+      body.cart,
+      menu,
+      body.fulfillment.type,
+      body.fulfillment.deliveryZoneId,
+      wanted,
+    );
     if (!quote.ok)
       throw new OrderingError(
         422,
@@ -643,14 +683,17 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     // the shop's queue under one number.
     await closeOverdue();
     const phoneHash = keyed(`phone:${body.customer.phone}`);
-    if ((await store.waitingForPhone(phoneHash, cutoff())) >= maxWaitingPerPhone)
-      throw new OrderingError(
+    const alreadyWaiting = () =>
+      new OrderingError(
         409,
         'ORDER_ALREADY_WAITING',
         menu.phone === null
           ? 'You already have an order waiting. Call the shop to change it.'
           : `You already have an order waiting. Call the shop at ${menu.phone} to change it.`,
       );
+    // Checked here to refuse early, and again by the store as it saves (below).
+    if ((await store.waitingForPhone(phoneHash, cutoff())) >= maxWaitingPerPhone)
+      throw alreadyWaiting();
     // The shop can only look at so many at once; past that a phone call is faster for everyone.
     if ((await store.waiting(cutoff())) >= maxWaiting)
       throw new OrderingError(
@@ -664,21 +707,30 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     const { textOptIn, ...rest } = body;
     const kept: OnlineOrderRequest =
       texts && textOptIn !== undefined ? { ...rest, textOptIn } : rest;
-    // Two copies of one press arriving together: the store keeps one, both get it.
-    const saved = await store.createOrder({
-      id: ids.next(),
-      keyHash: keyHashHex,
-      bodyHash,
-      receivedAt: clock.now(),
-      claimedAt: null,
-      closedAt: null,
-      phoneHash,
-      status: 'RECEIVED',
-      menuVersionId: menu.versionId,
-      quotedTotalCents: quote.totalCents,
-      request: kept,
-      result: null,
-    });
+    // Two copies of one press arriving together: the store keeps one, both get it. Two
+    // different presses from one phone together: the store counts and saves in one step, so
+    // only one gets in (the check above alone would let both through).
+    const saved = await store
+      .createOrder(
+        {
+          id: ids.next(),
+          keyHash: keyHashHex,
+          bodyHash,
+          receivedAt: clock.now(),
+          claimedAt: null,
+          closedAt: null,
+          phoneHash,
+          status: 'RECEIVED',
+          menuVersionId: menu.versionId,
+          quotedTotalCents: quote.totalCents,
+          request: kept,
+          result: null,
+        },
+        { max: maxWaitingPerPhone, cutoff: cutoff() },
+      )
+      .catch((error: unknown) => {
+        throw error instanceof PhoneLimitReached ? alreadyWaiting() : error;
+      });
     return answer(saved.order);
   });
 

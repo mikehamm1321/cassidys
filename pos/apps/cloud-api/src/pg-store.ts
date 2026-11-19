@@ -1,6 +1,11 @@
 import type pg from 'pg';
 import type { OnlineOrderRequest, OnlineOrderResult, OnlineOrderStatus } from '@cassidys/contracts';
-import type { OrderingStore, StoredMenu, StoredOrder } from '@cassidys/ordering';
+import {
+  PhoneLimitReached,
+  type OrderingStore,
+  type StoredMenu,
+  type StoredOrder,
+} from '@cassidys/ordering';
 
 /**
  * M8-T01b: the ordering service's own small PostgreSQL store (ADR-0015). Three tables: the
@@ -110,6 +115,16 @@ const CLOSE_OVERDUE = `
   WHERE (status = 'RECEIVED' AND received_at <= $1)
      OR (status = 'CLAIMED' AND COALESCE(claimed_at, received_at) <= $2)`;
 
+const WAITING_FOR_PHONE = `
+  SELECT count(*) AS n FROM ordering_orders
+  WHERE phone_hash = $1
+    AND (status = 'CLAIMED' OR (status = 'RECEIVED' AND received_at > $2))`;
+
+/** First key of the per-phone advisory lock: keeps it apart from any other lock in the database. */
+const PHONE_LOCK = 0x0a6_03a;
+
+type Queryable = Pick<pg.Pool | pg.PoolClient, 'query'>;
+
 export function pgOrderingStore(pool: pg.Pool): OrderingStore {
   const one = async (sql: string, values: unknown[]): Promise<StoredOrder | undefined> => {
     const found = await pool.query<OrderRow>(sql, values);
@@ -184,36 +199,70 @@ export function pgOrderingStore(pool: pg.Pool): OrderingStore {
         [beat.at, beat.accepting, beat.delivery, beat.texts],
       );
     },
-    createOrder: async (order) => {
-      const made = await pool.query<OrderRow>(
-        `INSERT INTO ordering_orders
-           (id, key_hash, body_hash, received_at, closed_at, status, menu_version_id,
-            quoted_total_cents, request, result, claimed_at, phone_hash)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12)
-         ON CONFLICT (key_hash) DO NOTHING
-         RETURNING *`,
-        [
-          order.id,
-          order.keyHash,
-          order.bodyHash,
-          order.receivedAt,
-          order.closedAt,
-          order.status,
-          order.menuVersionId,
-          order.quotedTotalCents,
-          JSON.stringify(order.request),
-          order.result === null ? null : JSON.stringify(order.result),
-          order.claimedAt,
+    createOrder: async (order, phoneLimit) => {
+      const insert = (db: Queryable) =>
+        db.query<OrderRow>(
+          `INSERT INTO ordering_orders
+             (id, key_hash, body_hash, received_at, closed_at, status, menu_version_id,
+              quoted_total_cents, request, result, claimed_at, phone_hash)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12)
+           ON CONFLICT (key_hash) DO NOTHING
+           RETURNING *`,
+          [
+            order.id,
+            order.keyHash,
+            order.bodyHash,
+            order.receivedAt,
+            order.closedAt,
+            order.status,
+            order.menuVersionId,
+            order.quotedTotalCents,
+            JSON.stringify(order.request),
+            order.result === null ? null : JSON.stringify(order.result),
+            order.claimedAt,
+            order.phoneHash,
+          ],
+        );
+      const byKey = (db: Queryable) =>
+        db.query<OrderRow>('SELECT * FROM ordering_orders WHERE key_hash = $1', [order.keyHash]);
+      const settle = async (made: pg.QueryResult<OrderRow>, db: Queryable) => {
+        if (made.rows[0] !== undefined) return { order: toOrder(made.rows[0]), created: true };
+        // The key was taken by a copy of this press that got there first.
+        const existing = (await byKey(db)).rows[0];
+        if (existing === undefined) throw new Error('order vanished between insert and read');
+        return { order: toOrder(existing), created: false };
+      };
+      if (phoneLimit === undefined || order.phoneHash === null)
+        return settle(await insert(pool), pool);
+      // A6 3a: count and insert under one lock per phone hash, held to the commit, so two
+      // presses from one phone at once are counted one after the other. Read committed: each
+      // statement after the lock sees what the other press committed.
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [
+          PHONE_LOCK,
           order.phoneHash,
-        ],
-      );
-      if (made.rows[0] !== undefined) return { order: toOrder(made.rows[0]), created: true };
-      // The key was taken by a copy of this press that got there first.
-      const existing = await one('SELECT * FROM ordering_orders WHERE key_hash = $1', [
-        order.keyHash,
-      ]);
-      if (existing === undefined) throw new Error('order vanished between insert and read');
-      return { order: existing, created: false };
+        ]);
+        const prior = (await byKey(client)).rows[0];
+        if (prior !== undefined) {
+          await client.query('COMMIT');
+          return { order: toOrder(prior), created: false };
+        }
+        const counted = await client.query<{ n: string }>(WAITING_FOR_PHONE, [
+          order.phoneHash,
+          phoneLimit.cutoff,
+        ]);
+        if (Number(counted.rows[0]?.n ?? 0) >= phoneLimit.max) throw new PhoneLimitReached();
+        const made = await insert(client);
+        await client.query('COMMIT');
+        return await settle(made, pool);
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
     },
     order: async (id, cutoff, now) => {
       await pool.query(EXPIRE, [cutoff, now]);
@@ -228,12 +277,7 @@ export function pgOrderingStore(pool: pg.Pool): OrderingStore {
       return Number(found.rows[0]?.n ?? 0);
     },
     waitingForPhone: async (phoneHash, cutoff) => {
-      const found = await pool.query<{ n: string }>(
-        `SELECT count(*) AS n FROM ordering_orders
-         WHERE phone_hash = $1
-           AND (status = 'CLAIMED' OR (status = 'RECEIVED' AND received_at > $2))`,
-        [phoneHash, cutoff],
-      );
+      const found = await pool.query<{ n: string }>(WAITING_FOR_PHONE, [phoneHash, cutoff]);
       return Number(found.rows[0]?.n ?? 0);
     },
     closeOverdue: async (cutoff, staleBefore, now) =>

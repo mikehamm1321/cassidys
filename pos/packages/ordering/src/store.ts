@@ -54,6 +54,19 @@ export interface StoredOrder {
   result: OnlineOrderResult | null;
 }
 
+/** At most `max` orders waiting per phone hash; "waiting" as in `waitingForPhone`. */
+export interface PhoneLimit {
+  max: number;
+  cutoff: Date;
+}
+
+/** `createOrder` refused: the phone already has as many orders waiting as it may. */
+export class PhoneLimitReached extends Error {
+  constructor() {
+    super('This phone already has an order waiting');
+  }
+}
+
 /**
  * What the ordering service keeps (ADR-0015). Small on purpose: everything here can be
  * rebuilt from the hub, or is short-lived. A PostgreSQL store replaces the in-memory one
@@ -67,8 +80,16 @@ export interface OrderingStore {
   heartbeat(): Promise<StoredHeartbeat | undefined>;
   saveHeartbeat(beat: StoredHeartbeat): Promise<void>;
 
-  /** Stores a new order, or answers the one already stored under this key (`created` false). */
-  createOrder(order: StoredOrder): Promise<{ order: StoredOrder; created: boolean }>;
+  /**
+   * Stores a new order, or answers the one already stored under this key (`created` false).
+   * With `phoneLimit`, the count of orders waiting under the order's phone hash and the
+   * insert are one step (two presses at once cannot both get in): at the limit it throws
+   * `PhoneLimitReached` and stores nothing. A repeat of a stored key is answered first.
+   */
+  createOrder(
+    order: StoredOrder,
+    phoneLimit?: PhoneLimit,
+  ): Promise<{ order: StoredOrder; created: boolean }>;
   /** The order as it is at `now`: a RECEIVED order past `cutoff` is EXPIRED first. */
   order(id: string, cutoff: Date, now: Date): Promise<StoredOrder | undefined>;
   orderByKey(keyHash: string): Promise<StoredOrder | undefined>;
@@ -117,6 +138,13 @@ export function memoryOrderingStore(): OrderingStore {
       if (o.status === 'RECEIVED' && o.receivedAt.getTime() <= cutoff.getTime())
         orders.set(id, { ...o, status: 'EXPIRED', closedAt: now });
   };
+  const countForPhone = (phoneHash: string, cutoff: Date): number =>
+    [...orders.values()].filter(
+      (o) =>
+        o.phoneHash === phoneHash &&
+        (o.status === 'CLAIMED' ||
+          (o.status === 'RECEIVED' && o.receivedAt.getTime() > cutoff.getTime())),
+    ).length;
   const oldestFirst = (a: StoredOrder, b: StoredOrder) =>
     a.receivedAt.getTime() - b.receivedAt.getTime();
   return {
@@ -132,9 +160,16 @@ export function memoryOrderingStore(): OrderingStore {
       if (beat === undefined || next.at.getTime() >= beat.at.getTime()) beat = next;
       return Promise.resolve();
     },
-    createOrder: (order) => {
+    createOrder: (order, phoneLimit) => {
       const existing = orders.get(byKey.get(order.keyHash) ?? '');
       if (existing !== undefined) return Promise.resolve({ order: existing, created: false });
+      // Counted and stored without a pause in between: one step, as the method promises.
+      if (
+        phoneLimit !== undefined &&
+        order.phoneHash !== null &&
+        countForPhone(order.phoneHash, phoneLimit.cutoff) >= phoneLimit.max
+      )
+        return Promise.reject(new PhoneLimitReached());
       orders.set(order.id, order);
       byKey.set(order.keyHash, order.id);
       return Promise.resolve({ order, created: true });
@@ -150,15 +185,7 @@ export function memoryOrderingStore(): OrderingStore {
           (o) => o.status === 'RECEIVED' && o.receivedAt.getTime() > cutoff.getTime(),
         ).length,
       ),
-    waitingForPhone: (phoneHash, cutoff) =>
-      Promise.resolve(
-        [...orders.values()].filter(
-          (o) =>
-            o.phoneHash === phoneHash &&
-            (o.status === 'CLAIMED' ||
-              (o.status === 'RECEIVED' && o.receivedAt.getTime() > cutoff.getTime())),
-        ).length,
-      ),
+    waitingForPhone: (phoneHash, cutoff) => Promise.resolve(countForPhone(phoneHash, cutoff)),
     closeOverdue: (cutoff, staleBefore, now) => {
       let closed = 0;
       for (const [id, o] of orders) {

@@ -7,7 +7,12 @@ import {
   type OnlineOrderRequest,
 } from '@cassidys/contracts';
 import { systemIdGen } from '@cassidys/domain';
-import { buildOrderingApp, UNCONFIRMED_MESSAGE, type StoredOrder } from '@cassidys/ordering';
+import {
+  buildOrderingApp,
+  PhoneLimitReached,
+  UNCONFIRMED_MESSAGE,
+  type StoredOrder,
+} from '@cassidys/ordering';
 import {
   ensureTestDatabase,
   fakeClock,
@@ -302,6 +307,80 @@ describe.skipIf(!base)('ordering service PostgreSQL store (M8-T01b)', () => {
     expect(await s.waitingForPhone('h2', cutoff())).toBe(1);
     expect(await s.waitingForPhone('h3', cutoff())).toBe(0);
     expect((await s.orderByKey(waiting.keyHash))?.phoneHash).toBe('h1');
+  });
+
+  it('counts and saves in one step: two orders under one phone at once, one gets in (A6 3a)', async () => {
+    const s = store();
+    const limit = { max: 1, cutoff: cutoff() };
+    for (let round = 0; round < 10; round++) {
+      const phoneHash = `race-${String(round)}`;
+      const results = await Promise.allSettled([
+        s.createOrder(order({ phoneHash }), limit),
+        s.createOrder(order({ phoneHash }), limit),
+        s.createOrder(order({ phoneHash }), limit),
+      ]);
+      const made = results.filter((r) => r.status === 'fulfilled');
+      expect(made, `round ${String(round)}`).toHaveLength(1);
+      for (const r of results)
+        if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(PhoneLimitReached);
+      expect(await s.waitingForPhone(phoneHash, cutoff())).toBe(1);
+    }
+    // A repeat of a stored press is still answered, at the limit or not.
+    const first = order({ phoneHash: 'again' });
+    await s.createOrder(first, limit);
+    expect(await s.createOrder({ ...first, id: systemIdGen.next() }, limit)).toMatchObject({
+      created: false,
+      order: { id: first.id },
+    });
+    // A higher limit lets that many in; an order with no phone hash is never limited.
+    const two = { max: 2, cutoff: cutoff() };
+    const pair = await Promise.allSettled([
+      s.createOrder(order({ phoneHash: 'two' }), two),
+      s.createOrder(order({ phoneHash: 'two' }), two),
+      s.createOrder(order({ phoneHash: 'two' }), two),
+    ]);
+    expect(pair.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+    expect((await s.createOrder(order(), limit)).created).toBe(true);
+    expect((await s.createOrder(order(), limit)).created).toBe(true);
+  });
+
+  it('the whole service on it: two presses from one phone at once make one order (A6 3a)', async () => {
+    const app = buildOrderingApp({
+      store: pgOrderingStore(pool),
+      clock,
+      ids: systemIdGen,
+      hubKey: HUB_KEY,
+    });
+    await app.ready();
+    const hub = { authorization: `Bearer ${HUB_KEY}` };
+    await app.inject({ method: 'PUT', url: '/v1/hub/menu', headers: hub, payload: menu(1) });
+    await app.inject({
+      method: 'POST',
+      url: '/v1/hub/heartbeat',
+      headers: hub,
+      payload: { accepting: true },
+    });
+    const total = (
+      await app.inject({
+        method: 'POST',
+        url: '/v1/quote',
+        payload: { cart: request.cart, fulfillmentType: 'PICKUP' },
+      })
+    ).json<{ totalCents: number }>().totalCents;
+    for (let round = 0; round < 5; round++) {
+      const customer = { name: 'Pat Example', phone: `+1503555${String(4000 + round)}` };
+      const press = (ip: string) =>
+        app.inject({
+          method: 'POST',
+          url: '/v1/orders',
+          headers: { 'idempotency-key': systemIdGen.next() },
+          remoteAddress: ip,
+          payload: { ...request, customer, expectedTotalCents: total },
+        });
+      const both = await Promise.all([press('203.0.113.50'), press('203.0.113.51')]);
+      expect(both.map((r) => r.statusCode).sort(), `round ${String(round)}`).toEqual([201, 409]);
+    }
+    await app.close();
   });
 
   it('a database made before claim times gains them; an old claimed order counts from when it came in (w87)', async () => {
