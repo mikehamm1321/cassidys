@@ -16,6 +16,7 @@ import { LedgerStore } from '../src/accounting/ledger';
 import { TenderStore } from '../src/accounting/tender';
 import { PaymentAttemptStore } from '../src/accounting/payment-attempts';
 import { TenderRefundStore } from '../src/accounting/tender-refund';
+import { planFor } from './helpers/plan-stop';
 
 /**
  * M6-T07: one order paid by several recorded payments (a split check: two cards, part cash
@@ -312,8 +313,9 @@ describe.skipIf(!base)('split tenders: several recorded payments on one order', 
     }
   });
 
-  it('a delivery can be part credit at the counter; its cash stays the driver`s', async () => {
+  it('a delivery can be part credit at the counter; its cash stays the driver`s once planned (Q-83)', async () => {
     const orderId = await order(3000, 'DELIVERY');
+    await planFor(db, clock, location, orderId, actor);
     await expect(
       tenders.record(
         location,

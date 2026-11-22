@@ -23,6 +23,10 @@ import { RegisterStore, type HeldDrawer } from '../register/drawer';
 import { LedgerStore } from './ledger';
 import { reservedBase } from './payment-attempts';
 
+/** Q-81: driver cash is given back from the drawer, so only once the driver handed it in. */
+export const DRIVER_NOT_SETTLED_MESSAGE =
+  'This driver has not been cashed out yet. Cash the driver out first, then give the money back from the drawer.';
+
 export class TenderError extends Error {
   constructor(
     readonly kind:
@@ -36,6 +40,8 @@ export class TenderError extends Error {
       | 'CARD_PAYMENT_OPEN'
       | 'NOT_UNDOABLE'
       | 'DRIVER_SETTLED'
+      | 'DRIVER_NOT_SETTLED'
+      | 'DRIVER_CASH_RETURN_ONLY'
       | 'ALREADY_UNDONE'
       | 'APPROVAL_SPENT',
   ) {
@@ -47,17 +53,44 @@ export class TenderError extends Error {
         CONFLICT: 'The order changed; reload it and try again',
         ORDER_UNAVAILABLE: 'This order cannot take a payment now',
         AMOUNT_MISMATCH: 'The amount is not what is still due on this order; reload it',
-        DRIVER_COLLECTS: 'Cash for a delivery is collected by the driver, not at the counter',
+        DRIVER_COLLECTS:
+          "This delivery is out with a driver or planned for one, so the driver collects its cash. Take Credit here, or record the cash on the driver's stop",
         CARD_PAYMENT_OPEN: 'A card payment is open on this order; finish or cancel it first',
         NOT_UNDOABLE:
           'Only a payment recorded at the counter can be undone here, and not on a completed order',
         DRIVER_SETTLED:
           "This delivery's driver has already settled; a payment on it can no longer be undone",
+        DRIVER_NOT_SETTLED: DRIVER_NOT_SETTLED_MESSAGE,
+        DRIVER_CASH_RETURN_ONLY:
+          'Cash a driver collected is undone only as money given back from the drawer, on a cancelled order. To give back money on a finished order, complete it and record a refund.',
         ALREADY_UNDONE: 'This payment was already undone',
         APPROVAL_SPENT: 'The manager approval was used or has expired; ask again',
       }[kind],
     );
   }
+}
+
+/** Whether a delivery is on a run that is out or on a driver's plan (its cash is the driver's). */
+async function withDriver(
+  trx: Transaction<Database>,
+  locationId: string,
+  orderId: string,
+): Promise<boolean> {
+  const row = await sql<{ yes: boolean }>`SELECT
+      EXISTS(SELECT 1 FROM delivery_run_stops WHERE location_id=${locationId} AND order_id=${orderId} AND active)
+      OR EXISTS(SELECT 1 FROM delivery_plan_stops WHERE location_id=${locationId} AND order_id=${orderId})
+      AS yes`.execute(trx);
+  return row.rows[0]?.yes === true;
+}
+
+/** Whether a driver shift is cashed out: its cash is then in the register drawer. */
+export async function shiftSettled(trx: Db, shiftId: string): Promise<boolean> {
+  return !!(await trx
+    .selectFrom('driver_cash_states')
+    .select('shift_id')
+    .where('shift_id', '=', shiftId)
+    .where('settled_at', 'is not', null)
+    .executeTakeFirst());
 }
 
 /** Why an order may not be cancelled after the sale (Q-81); see TenderStore.cancelAfterSaleRefusal. */
@@ -161,7 +194,14 @@ export class TenderStore {
       !['UNPAID', 'PARTIALLY_PAID'].includes(order.paymentStatus)
     )
       throw new TenderError('ORDER_UNAVAILABLE');
-    if (request.tender === 'CASH' && order.fulfillment.type === 'DELIVERY')
+    // Q-83: delivery cash is the driver's only while the order is on a run that is out or on
+    // a driver's plan. Read under the order lock, which the planner and DEPART also take
+    // first, so a plan written meanwhile is seen here (and the database checks it at commit).
+    if (
+      request.tender === 'CASH' &&
+      order.fulfillment.type === 'DELIVERY' &&
+      (await withDriver(trx, locationId, order.id))
+    )
       throw new TenderError('DRIVER_COLLECTS');
     // A card payment the hub itself is running holds part of the balance: never beside it.
     if ((await reservedBase(trx, order.id)) > 0) throw new TenderError('CARD_PAYMENT_OPEN');
@@ -316,8 +356,9 @@ export class TenderStore {
    * session, or a manager's approval bound to exactly this undo, which is spent here.
    * Written like the payment itself: a reversal row (the same kind, amount negative), a
    * two-line journal, the order event and revision, the command and an audit row, in one
-   * transaction the database checks at commit. Never driver cash, never a card the hub's own
-   * reader took, never on a completed order.
+   * transaction the database checks at commit. Never a card the hub's own reader took, never
+   * on a completed order; driver cash only as money given back on a cancelled order once the
+   * driver is cashed out (Q-81).
    */
   async undo(
     locationId: string,
@@ -393,13 +434,27 @@ export class TenderStore {
         payment.reverses_payment_id === null &&
         payment.shift_id === null &&
         (payment.tender_type === 'CASH' || payment.tender_type === 'CARD_EXTERNAL');
+      const driverCash =
+        payment.reverses_payment_id === null &&
+        payment.shift_id !== null &&
+        payment.tender_type === 'CASH';
       if (
-        !counter ||
+        !(counter || driverCash) ||
         !order.quote.ok ||
         ['DRAFT', 'COMPLETED'].includes(order.fulfillmentStatus) ||
         !['PAID', 'PARTIALLY_PAID'].includes(order.paymentStatus)
       )
         throw new TenderError('NOT_UNDOABLE');
+      // Q-81: cash a driver collected comes back out of the register drawer, so only once the
+      // driver handed it in (cashed out), only as money given back (anything else would take
+      // handed-in cash out of the books), and only on a cancelled order (a finished one is
+      // refunded instead). The reversal is a register payout, like a counter undo.
+      if (driverCash) {
+        if (payment.shift_id === null || !(await shiftSettled(trx, payment.shift_id)))
+          throw new TenderError('DRIVER_NOT_SETTLED');
+        if (request.reason !== 'MONEY_RETURNED' || order.fulfillmentStatus !== 'CANCELLED')
+          throw new TenderError('DRIVER_CASH_RETURN_ONLY');
+      }
       // A delivery that owes money again is the driver's to collect. Once that driver has
       // settled, nobody could record the cash any more and the order could never be
       // completed: the undo is refused (a cancelled order needs no payment, so it may).
@@ -617,8 +672,9 @@ export class TenderStore {
    * Q-81: why an order that left the shop may not be re-opened and cancelled, or null. The
    * cancel moves no money; the payment record undoes each payment next, so every payment
    * still on the order must be one that can be undone there (a whole counter Cash or Credit
-   * record). Read-only; the cancel's own write is refused if anything changes meanwhile,
-   * because every money write revises the order.
+   * record, or driver cash of a driver already cashed out). Read-only; the cancel's own
+   * write is refused if anything changes meanwhile, because every money write revises the
+   * order (a shift once cashed out stays so).
    */
   async cancelAfterSaleRefusal(
     locationId: string,
@@ -654,8 +710,9 @@ export class TenderStore {
       .where('p.reverses_payment_id', 'is', null)
       .where(sql<boolean>`NOT EXISTS(SELECT 1 FROM payments r WHERE r.reverses_payment_id = p.id)`)
       .execute();
-    // Driver cash cannot be undone or refunded yet: the database refuses both (needs a migration).
-    if (live.some((p) => p.shift_id !== null)) return 'DRIVER_CASH';
+    // Driver cash is undone from the drawer, so only once its driver is cashed out (Q-81).
+    for (const p of live)
+      if (p.shift_id !== null && !(await shiftSettled(this.db, p.shift_id))) return 'DRIVER_CASH';
     if (live.some((p) => p.tender_type !== 'CASH' && p.tender_type !== 'CARD_EXTERNAL'))
       return 'CARD_READER';
     // Money already given back by refund can only be refunded further on a completed sale.
@@ -732,6 +789,10 @@ export class TenderStore {
         sql<boolean>`EXISTS(SELECT 1 FROM payments r WHERE r.reverses_payment_id=p.id)`.as(
           'undone',
         ),
+        // Driver cash: its driver is cashed out, so it is in the drawer (Q-81).
+        sql<boolean>`EXISTS(SELECT 1 FROM driver_cash_states d WHERE d.shift_id=p.shift_id AND d.settled_at IS NOT NULL)`.as(
+          'settled',
+        ),
       ])
       .where('p.location_id', '=', locationId)
       .where('p.order_id', '=', orderId)
@@ -777,13 +838,16 @@ export class TenderStore {
       .orderBy('t.order_revision')
       .execute();
     // The rules TenderRefundStore enforces, so the sheet offers only what the hub will take:
-    // a completed order whose payments were all recorded at the counter.
+    // a completed order whose payments were all recorded at the counter, or collected in cash
+    // by a driver already cashed out.
     const refundable =
       order.fulfillment_status === 'COMPLETED' &&
       ['PAID', 'PARTIALLY_REFUNDED'].includes(order.payment_status) &&
       rows.every(
         (r) =>
-          r.shift_id === null && (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL'),
+          (r.shift_id === null &&
+            (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL')) ||
+          (r.shift_id !== null && r.tender_type === 'CASH' && r.settled),
       );
     const owes =
       order.total_cents !== null &&
@@ -798,6 +862,12 @@ export class TenderStore {
       payments: rows.map((r) => {
         const counter =
           r.shift_id === null && (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL');
+        // TenderStore.undo's driver-cash rule: cashed out, on a cancelled order.
+        const driverUndo =
+          r.shift_id !== null &&
+          r.tender_type === 'CASH' &&
+          r.settled &&
+          order.fulfillment_status === 'CANCELLED';
         const history = corrections.filter((c) => c.payment_id === r.id);
         const returned = refunds.filter((x) => x.payment_id === r.id);
         const refundedCents = returned.reduce((n, x) => n + x.amount_cents, 0);
@@ -833,7 +903,7 @@ export class TenderStore {
           recordedAt: new Date(r.captured_at).toISOString(),
           recordedBy: r.display_name,
           undone: r.undone,
-          canUndo: counter && !r.undone && open && history.length === 0,
+          canUndo: (counter || driverUndo) && !r.undone && open && history.length === 0,
           refunds: returned.map((x) => ({
             refundId: x.id,
             amountCents: x.amount_cents,

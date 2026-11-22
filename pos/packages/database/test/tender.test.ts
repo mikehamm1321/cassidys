@@ -19,6 +19,7 @@ import { DispatchStore } from '../src/delivery/dispatch';
 import { PaymentAttemptStore } from '../src/accounting/payment-attempts';
 import { TenderError, TenderStore } from '../src/accounting/tender';
 import { movesOnlyMoney } from '../src/production/routing';
+import { planFor } from './helpers/plan-stop';
 
 /**
  * M6-T06 (ADR-0014): staff record how an order was paid, Cash at the counter or Credit on
@@ -248,8 +249,9 @@ describe.skipIf(!base)(
       }
     });
 
-    it('a delivery takes credit at the counter, but its cash is the driver`s', async () => {
+    it('a delivery takes credit at the counter; its cash is the driver`s once a driver has it (Q-83)', async () => {
       const orderId = await order(5120, 'DELIVERY');
+      await planFor(db, clock, location, orderId, actor);
       await expect(
         tenders.record(
           location,
@@ -264,6 +266,22 @@ describe.skipIf(!base)(
         context(),
       );
       expect(await status(orderId)).toBe('PAID');
+      // On no run and no driver's plan: the counter takes its cash ("take payment first").
+      const offRun = await order(3000, 'DELIVERY');
+      await expect(
+        tenders.record(
+          location,
+          {
+            orderId: offRun,
+            expectedRevision: 1,
+            tender: 'CASH',
+            amountCents: 3000,
+            tenderedCents: 3000,
+          },
+          context(),
+        ),
+      ).resolves.toMatchObject({ tender: 'CASH', changeCents: 0 });
+      expect(await status(offRun)).toBe('PAID');
     });
 
     it('a driver`s settlement shows credit card deliveries beside the cash, and owes only the cash', async () => {
@@ -527,14 +545,21 @@ describe.skipIf(!base)(
       await refused({ commandOrderId: fine }, /match its command/);
       await refused({ journalSourceId: systemIdGen.next() }, /match its journal/);
       await refused({ eventPaymentId: systemIdGen.next() }, /matching payment event/);
-      // Counter cash on a delivery, and a payment on an order that is closed.
-      await refused({ tender: 'CASH' }, /matching payment event/, 'DELIVERY');
+      // Counter cash on a delivery a driver has (Q-83: planned), and a payment on an order
+      // that is closed.
+      const planned = await order(2500, 'DELIVERY');
+      await planFor(db, clock, location, planned, actor);
+      await expect(forge(planned, { tender: 'CASH' })).rejects.toThrow(/matching payment event/);
+      expect(await status(planned)).toBe('UNPAID');
       await refused({}, /matching payment event/, 'PICKUP', 'CANCELLED');
       await refused({}, /matching payment event/, 'PICKUP', 'COMPLETED');
-      // Counter cash on a pickup order is fine by the same hand.
+      // Counter cash on a pickup order is fine by the same hand, and on a delivery on no run.
       const cashOrder = await order(2500);
       await forge(cashOrder, { tender: 'CASH' });
       expect(await status(cashOrder)).toBe('PAID');
+      const offRun = await order(2500, 'DELIVERY');
+      await forge(offRun, { tender: 'CASH' });
+      expect(await status(offRun)).toBe('PAID');
     });
 
     it('another employee or terminal using the same key gets nobody else`s record', async () => {

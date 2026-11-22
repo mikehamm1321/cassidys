@@ -38,7 +38,7 @@ const CANCEL_REFUSALS: Record<CancelAfterSaleRefusal, [string, string]> = {
   ],
   DRIVER_CASH: [
     'ORDER_HOLDS_DRIVER_CASH',
-    'A driver collected cash on this order. Giving driver cash back is not in the POS yet, so this order cannot be cancelled here. Tell the owner.',
+    'A driver collected cash on this order and has not been cashed out yet. Cash the driver out first, then cancel the order and give the money back from the drawer.',
   ],
   CARD_READER: [
     'ORDER_CARD_READER_PAYMENT',

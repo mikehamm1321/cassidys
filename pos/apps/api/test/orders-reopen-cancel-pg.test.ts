@@ -589,6 +589,135 @@ describe.skipIf(!base)('re-open and cancel after the sale; who finishes an order
     expect((await w.current(order.id)).fulfillmentStatus).toBe('DELIVERED');
   });
 
+  it('Q-81: once the driver is cashed out, a manager cancels and gives the driver cash back from the drawer', async () => {
+    const w = await world();
+    const actor = { employeeId: w.staff.manager.employeeId, deviceId: w.staff.deviceId };
+    const manage = () => ({ actor, key: systemIdGen.next(), canManage: true });
+    const cash = new CashStore(db, clock, systemIdGen);
+    const shiftId = systemIdGen.next(),
+      runId = systemIdGen.next(),
+      drawerId = systemIdGen.next();
+    await new DriverShiftStore(db, clock, systemIdGen).execute(
+      w.location,
+      { type: 'OPEN', shiftId, employeeId: w.driver.id, bankCents: 0 },
+      manage(),
+    );
+    const order = await w.fixture('DELIVERY', 'READY', 3000);
+    const dispatch = new DispatchStore(db, clock, systemIdGen);
+    await dispatch.execute(
+      w.location,
+      {
+        type: 'DEPART',
+        runId,
+        shiftId,
+        expectedShiftVersion: 1,
+        stops: [{ orderId: order.id, expectedRevision: 1 }],
+      },
+      manage(),
+    );
+    await dispatch.execute(
+      w.location,
+      { type: 'DELIVER', runId, expectedVersion: 1, orderId: order.id, expectedRevision: 2 },
+      manage(),
+    );
+    const { paymentId = '' } = await cash.execute(
+      w.location,
+      {
+        type: 'CAPTURE_CASH',
+        shiftId,
+        expectedVersion: 0,
+        orderId: order.id,
+        expectedRevision: 3,
+        amountCents: 3000,
+        tenderedCents: 3000,
+      },
+      {
+        actor: { employeeId: w.driver.id, deviceId: w.staff.deviceId },
+        key: systemIdGen.next(),
+        canManage: false,
+      },
+    );
+    await dispatch.execute(w.location, { type: 'RETURN', runId, expectedVersion: 2 }, manage());
+    // Not cashed out yet: the undo says what to do first.
+    const early = await w.post(
+      '/tenders/undo',
+      {
+        paymentId,
+        orderId: order.id,
+        expectedRevision: (await w.current(order.id)).revision,
+        reason: 'MONEY_RETURNED',
+      },
+      'manager',
+    );
+    expect(early.statusCode).toBe(409);
+    expect(early.json<ErrorBody>().error).toMatchObject({
+      code: 'TENDER_DRIVER_NOT_SETTLED',
+      message:
+        'This driver has not been cashed out yet. Cash the driver out first, then give the money back from the drawer.',
+    });
+    await cash.execute(
+      w.location,
+      { type: 'CREATE_DRAWER', drawerId, name: 'Register', openingCents: 0 },
+      manage(),
+    );
+    await cash.execute(
+      w.location,
+      {
+        type: 'HAND_IN',
+        shiftId,
+        expectedVersion: 1,
+        drawerId,
+        amountCents: 3000,
+        reason: 'End of run',
+      },
+      manage(),
+    );
+    await cash.execute(
+      w.location,
+      {
+        type: 'SETTLE',
+        shiftId,
+        expectedVersion: 2,
+        expectedBalanceCents: 0,
+        receiptsReceived: true,
+        allCashReceived: true,
+      },
+      manage(),
+    );
+    const cancelled = w.ok(await w.cancelAfterSale(await w.current(order.id)));
+    expect(cancelled).toMatchObject({ fulfillmentStatus: 'CANCELLED', paymentStatus: 'PAID' });
+    const list = OrderTendersSchema.parse(
+      (await w.get(`/orders/${order.id}/tenders`)).json(),
+    ).payments;
+    expect(list).toMatchObject([{ paymentId, tender: 'DRIVER_CASH', canUndo: true }]);
+    const body = { paymentId, orderId: order.id, expectedRevision: cancelled.revision };
+    // A cashier is asked for a manager, as for any undo.
+    expect(
+      (await w.post('/tenders/undo', { ...body, reason: 'MONEY_RETURNED' }, 'cashier')).statusCode,
+    ).toBe(403);
+    const wrong = await w.post('/tenders/undo', { ...body, reason: 'WRONG_BUTTON' }, 'manager');
+    expect(w.code(wrong)).toBe('TENDER_DRIVER_CASH_RETURN_ONLY');
+    const undone = await w.post('/tenders/undo', { ...body, reason: 'MONEY_RETURNED' }, 'manager');
+    expect(undone.statusCode, undone.body).toBe(201);
+    expect(await w.current(order.id)).toMatchObject({
+      fulfillmentStatus: 'CANCELLED',
+      paymentStatus: 'UNPAID',
+    });
+    // Nothing is left held: the day can close.
+    const review = BusinessDayReviewSchema.parse(
+      (await w.get('/business-days/review?date=2026-11-10', 'manager')).json(),
+    );
+    expect(review.readiness.cancelledWithPayments ?? []).toEqual([]);
+  });
+
+  it('Q-83: the counter takes cash for a delivery that is on no run', async () => {
+    const w = await world();
+    const order = await w.fixture('DELIVERY', 'READY', 2500);
+    const paid = await w.pay(order, 'CASH');
+    expect(paid).toMatchObject({ tender: 'CASH', amountCents: 2500 });
+    expect(await w.current(order.id)).toMatchObject({ paymentStatus: 'PAID' });
+  });
+
   it('Q-81: a sale on a closed business day is not cancelled; its refund is recorded on today', async () => {
     const w = await world();
     const { order, paymentId } = await w.completedPickup('CASH');

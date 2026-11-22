@@ -1,0 +1,857 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sql, type Transaction } from 'kysely';
+import {
+  RecordTenderRequestSchema,
+  type OrderEventBody,
+  type OrderSnapshot,
+  type RecordedTenderResult,
+} from '@cassidys/contracts';
+import { systemIdGen } from '@cassidys/domain';
+import {
+  ensureTestDatabase,
+  fakeClock,
+  placeholderMenuInput,
+  testDatabaseBaseUrl,
+} from '@cassidys/testing';
+import { createDb, type Db } from '../src/db';
+import type { Database } from '../src/schema';
+import { resetAndMigrate } from '../src/migrate';
+import { MenuStore } from '../src/menu/store';
+import { OrderStore } from '../src/orders/store';
+import { TenderStore, type TenderContext } from '../src/accounting/tender';
+import { TenderRefundStore } from '../src/accounting/tender-refund';
+import { CashStore } from '../src/accounting/cash';
+import { DriverShiftStore } from '../src/delivery/driver-shifts';
+import { DispatchStore } from '../src/delivery/dispatch';
+import { DispatchPlanStore } from '../src/delivery/dispatch-plans';
+import { DailyCloseStore } from '../src/reports/daily-close';
+import { SettlementStore } from '../src/reports/settlements';
+import { JournalExportStore } from '../src/reports/journal';
+import { BusinessDayStore } from '../src/reports/business-day';
+
+/**
+ * Owner, 2026-11-22 (Q-83, Q-81). Counter cash for a delivery that is on no run and on no
+ * planned run; and cash a driver collected, given back from the register drawer once the
+ * driver is cashed out. Worked by hand (a $30.00 order, the driver hands in all of it):
+ *   collected +3000 (driver), handed in +3000 (drawer), given back -3000 (register).
+ *   Same day: cash received 3000, given back 3000, net 0; driver cash 3000, counter -3000.
+ */
+const base = testDatabaseBaseUrl();
+const KM = (6371008.8 * Math.PI) / 180 / 1000;
+const TOTAL = 3000;
+
+/** TenderStore's own transaction body, to hold a payment open across a planner run. */
+interface Internal {
+  recordInTransaction: (
+    trx: Transaction<Database>,
+    locationId: string,
+    request: ReturnType<typeof RecordTenderRequestSchema.parse>,
+    context: TenderContext,
+  ) => Promise<RecordedTenderResult>;
+}
+
+describe.skipIf(!base)('counter cash off a run, and driver cash given back', () => {
+  let db: Db;
+  const clock = fakeClock('2026-11-10T20:00:00Z');
+  const ids = systemIdGen;
+  beforeAll(async () => {
+    db = createDb({
+      connectionString: await ensureTestDatabase(base ?? '', 'cassidys_test_driver_returns'),
+    });
+    await resetAndMigrate(db);
+  });
+  afterAll(async () => {
+    await db.destroy();
+  });
+
+  async function world() {
+    clock.set('2026-11-10T20:00:00Z');
+    const location = ids.next(),
+      deviceId = ids.next(),
+      cashier = ids.next(),
+      manager = ids.next(),
+      driver = ids.next(),
+      printer = ids.next(),
+      drawerId = ids.next();
+    await sql`INSERT INTO locations(id,slug,name,timezone,business_day_cutoff,currency,settings)
+      VALUES(${location},${location},'Synthetic','UTC','04:00','USD',${JSON.stringify({
+        routeSuggestions: { shop: { latitude: 0, longitude: 0 } },
+      })})`.execute(db);
+    await db
+      .insertInto('printers')
+      .values({
+        id: printer,
+        location_id: location,
+        name: 'Receipt',
+        profile: 'escpos',
+        transport: 'TCP',
+        host: '192.0.2.10',
+        port: 9100,
+        enabled: true,
+      })
+      .execute();
+    await db
+      .insertInto('devices')
+      .values({
+        id: deviceId,
+        location_id: location,
+        kind: 'TERMINAL',
+        name: 'Front',
+        token_hash: deviceId,
+        drawer_printer_id: printer,
+      })
+      .execute();
+    for (const [id, name, role] of [
+      [cashier, 'Sam', 'CASHIER'],
+      [manager, 'Riley', 'MANAGER'],
+      [driver, 'Dana', 'DRIVER'],
+    ] as const)
+      await db
+        .insertInto('employees')
+        .values({
+          id,
+          location_id: location,
+          display_name: name,
+          role_id: role,
+          pin_hash: 'x',
+          active: true,
+          failed_pin_attempts: 0,
+          locked_until: null,
+          created_at: clock.now(),
+          updated_at: clock.now(),
+        })
+        .execute();
+    const menus = new MenuStore(db, clock, ids);
+    await menus.saveDraft(location, placeholderMenuInput(location), { updatedBy: null });
+    const menuId = (await menus.publish(location)).id;
+    const orders = new OrderStore(db, clock, ids),
+      tenders = new TenderStore(db, clock, ids),
+      refunds = new TenderRefundStore(db, clock, ids),
+      cash = new CashStore(db, clock, ids),
+      dispatch = new DispatchStore(db, clock, ids),
+      plans = new DispatchPlanStore(db, clock, ids);
+    const asCashier = { employeeId: cashier, deviceId },
+      asManager = { employeeId: manager, deviceId },
+      asDriver = { employeeId: driver, deviceId };
+    const manage = () => ({ actor: asManager, key: ids.next(), canManage: true });
+    await cash.execute(
+      location,
+      { type: 'CREATE_DRAWER', drawerId, name: 'Register', openingCents: 0 },
+      manage(),
+    );
+    const shiftId = ids.next();
+    await new DriverShiftStore(db, clock, ids).execute(
+      location,
+      { type: 'OPEN', shiftId, employeeId: driver, bankCents: 0 },
+      manage(),
+    );
+
+    /** A READY delivery 1 km north of the shop, with one priced line (the journal reads it). */
+    const order = async (): Promise<OrderSnapshot> => {
+      const at = clock.nowIso();
+      const snapshot: OrderSnapshot = {
+        id: ids.next(),
+        locationId: location,
+        revision: 1,
+        channel: 'PHONE',
+        fulfillment: { type: 'DELIVERY' },
+        fulfillmentStatus: 'READY',
+        paymentStatus: 'UNPAID',
+        displayNumber: null,
+        businessDate: '2026-11-10',
+        cart: { lines: [], couponCodes: [], declinedComplimentary: [] },
+        menuVersionId: menuId,
+        pricedAt: at,
+        submittedAt: at,
+        createdBy: asCashier,
+        createdAt: at,
+        updatedAt: at,
+        customer: null,
+        delivery: {
+          menuVersionId: menuId,
+          checkedAt: at,
+          eligibility: { status: 'OUTSIDE' },
+          notices: [],
+          location: {
+            status: 'MATCH',
+            coordinates: { latitude: 1 / KM, longitude: 0 },
+            precision: 'ROOFTOP',
+            provider: 'synthetic',
+            lookedUpAt: at,
+            freshUntil: '2027-11-14T19:00:00.000Z',
+            source: 'CACHE',
+            stale: false,
+          },
+        },
+        quote: {
+          ok: true,
+          menuVersionId: menuId,
+          lines: [
+            {
+              lineId: 'l1',
+              itemId: 'synthetic',
+              itemName: 'Synthetic item',
+              variantId: 'regular',
+              variantName: 'Regular',
+              sizeKey: 'regular',
+              quantity: 1,
+              taxCategoryId: 'food',
+              components: [],
+              unitCents: TOTAL,
+              extendedCents: TOTAL,
+              discountCents: 0,
+              taxableCents: TOTAL,
+              toppingCount: 0,
+              kitchen: { name: 'Synthetic item', modifiers: [] },
+            },
+          ],
+          adjustments: [],
+          fees: [],
+          taxes: [],
+          subtotalCents: TOTAL,
+          discountCents: 0,
+          feeCents: 0,
+          taxCents: 0,
+          totalCents: TOTAL,
+          explanation: [],
+          complimentary: [],
+          suggestions: [],
+          warnings: [],
+        },
+      };
+      await orders.create({
+        snapshot,
+        events: [
+          {
+            type: 'OrderDrafted',
+            channel: snapshot.channel,
+            fulfillment: snapshot.fulfillment,
+            cart: snapshot.cart,
+          },
+        ],
+        actor: asCashier,
+        occurredAt: clock.now(),
+      });
+      return snapshot;
+    };
+    const current = async (id: string) => {
+      const o = await orders.get(id);
+      if (!o) throw new Error('missing order');
+      return o;
+    };
+    const step = async (id: string, event: OrderEventBody, patch: Partial<OrderSnapshot>) => {
+      const o = await current(id);
+      return orders.revise(id, o.revision, {
+        snapshot: { ...o, ...patch, revision: o.revision + 1, updatedAt: clock.nowIso() },
+        events: [event],
+        actor: asManager,
+        occurredAt: clock.now(),
+      });
+    };
+    const cashVersion = async () =>
+      (
+        await db
+          .selectFrom('driver_cash_states')
+          .select('version')
+          .where('shift_id', '=', shiftId)
+          .executeTakeFirst()
+      )?.version ?? 0;
+    const runId = ids.next();
+    const shiftVersion = async () =>
+      (
+        await db
+          .selectFrom('driver_shifts')
+          .select('version')
+          .where('id', '=', shiftId)
+          .executeTakeFirstOrThrow()
+      ).version;
+    /** Out on a run, delivered, the driver records the cash, back at the shop. */
+    const collected = async (orderId: string, collect = true) => {
+      const runId = ids.next();
+      await dispatch.execute(
+        location,
+        {
+          type: 'DEPART',
+          runId,
+          shiftId,
+          expectedShiftVersion: await shiftVersion(),
+          stops: [{ orderId, expectedRevision: (await current(orderId)).revision }],
+        },
+        manage(),
+      );
+      await dispatch.execute(
+        location,
+        {
+          type: 'DELIVER',
+          runId,
+          expectedVersion: 1,
+          orderId,
+          expectedRevision: (await current(orderId)).revision,
+        },
+        manage(),
+      );
+      const saved = collect
+        ? await cash.execute(
+            location,
+            {
+              type: 'CAPTURE_CASH',
+              shiftId,
+              expectedVersion: await cashVersion(),
+              orderId,
+              expectedRevision: (await current(orderId)).revision,
+              amountCents: TOTAL,
+              tenderedCents: TOTAL,
+            },
+            { actor: asDriver, key: ids.next(), canManage: false },
+          )
+        : undefined;
+      await dispatch.execute(location, { type: 'RETURN', runId, expectedVersion: 2 }, manage());
+      return saved?.paymentId ?? '';
+    };
+    /** The driver hands in what they hold and is cashed out. */
+    const cashOut = async (handInCents = TOTAL) => {
+      if (handInCents > 0)
+        await cash.execute(
+          location,
+          {
+            type: 'HAND_IN',
+            shiftId,
+            expectedVersion: await cashVersion(),
+            drawerId,
+            amountCents: handInCents,
+            reason: 'End of run',
+          },
+          manage(),
+        );
+      return cash.execute(
+        location,
+        {
+          type: 'SETTLE',
+          shiftId,
+          expectedVersion: await cashVersion(),
+          expectedBalanceCents: 0,
+          receiptsReceived: true,
+          allCashReceived: true,
+        },
+        manage(),
+      );
+    };
+    const complete = (id: string) =>
+      step(id, { type: 'OrderCompleted' }, { fulfillmentStatus: 'COMPLETED' });
+    const cancelAfterSale = (id: string) =>
+      step(
+        id,
+        {
+          type: 'OrderCancelledAfterSale',
+          reason: 'Customer complaint',
+          from: 'DELIVERED',
+          approvedBy: manager,
+        },
+        { fulfillmentStatus: 'CANCELLED' },
+      );
+    const payCash = async (orderId: string, key: string = ids.next()) =>
+      tenders.record(
+        location,
+        {
+          orderId,
+          expectedRevision: (await current(orderId)).revision,
+          tender: 'CASH',
+          amountCents: TOTAL,
+          tenderedCents: TOTAL,
+        },
+        { actor: asCashier, key, canRecord: true },
+      );
+    const undo = async (orderId: string, paymentId: string, reason = 'MONEY_RETURNED') =>
+      tenders.undo(
+        location,
+        {
+          paymentId,
+          orderId,
+          expectedRevision: (await current(orderId)).revision,
+          reason,
+        },
+        { actor: asManager, key: ids.next(), canRecord: true, canRefund: true },
+      );
+    const refund = async (orderId: string, paymentId: string, amountCents = TOTAL) =>
+      refunds.refund(
+        location,
+        {
+          paymentId,
+          orderId,
+          expectedRevision: (await current(orderId)).revision,
+          amountCents,
+          reason: 'Cold pizza',
+        },
+        { actor: asManager, key: ids.next(), canRefund: true },
+      );
+    const close = (date: string) =>
+      new DailyCloseStore(db).preview(location, date, clock.now()).then((p) => p.totals);
+    const settlement = (date: string) =>
+      new SettlementStore(db, clock, ids).day(location, date).then((d) => d.pos);
+    const journal = (date: string) =>
+      new JournalExportStore(db)
+        .export(location, { from: date, to: date }, new Date('2026-11-13T05:00:00Z'))
+        .then((j) => j.days.map((d) => d.entry.lines));
+    const opens = () =>
+      db
+        .selectFrom('drawer_opens')
+        .select(['reason', 'payment_id'])
+        .where('location_id', '=', location)
+        .orderBy('requested_at')
+        .execute();
+    const planStop = (orderId: string) =>
+      db
+        .selectFrom('delivery_plan_stops')
+        .select('shift_id')
+        .where('order_id', '=', orderId)
+        .executeTakeFirst();
+    return {
+      location,
+      deviceId,
+      manager,
+      driver,
+      shiftId,
+      runId,
+      drawerId,
+      orders,
+      tenders,
+      cash,
+      dispatch,
+      plans,
+      asCashier,
+      asManager,
+      manage,
+      order,
+      current,
+      collected,
+      cashOut,
+      complete,
+      cancelAfterSale,
+      payCash,
+      undo,
+      refund,
+      close,
+      settlement,
+      journal,
+      opens,
+      planStop,
+    };
+  }
+
+  /** Backends of this database waiting on a row lock (the interleaving tests' gate). */
+  const lockWaiters = async () =>
+    Number(
+      (
+        await sql<{ n: string }>`SELECT count(*)::text AS n FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`.execute(db)
+      ).rows[0]?.n ?? 0,
+    );
+  const waitFor = async (check: () => Promise<boolean>) => {
+    for (let i = 0; i < 200; i++) {
+      if (await check()) return;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    throw new Error('timed out waiting');
+  };
+  const settlesWithin = async <T>(work: Promise<T>, ms: number) =>
+    Promise.race([
+      work.then(
+        () => true,
+        () => true,
+      ),
+      new Promise<boolean>((resolve) => {
+        setTimeout(() => {
+          resolve(false);
+        }, ms);
+      }),
+    ]);
+  /** Hold the shop's row lock in another transaction until `release`. */
+  async function holdShopLock(location: string) {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const isLocked = new Promise<void>((resolve) => (locked = resolve));
+    const done = db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('locations')
+        .select('id')
+        .where('id', '=', location)
+        .forNoKeyUpdate()
+        .execute();
+      locked();
+      await released;
+    });
+    await isLocked;
+    return {
+      release: async () => {
+        release();
+        await done;
+      },
+    };
+  }
+
+  describe('Part A: counter cash for a delivery on no run (Q-83)', () => {
+    it('takes cash at the counter; the delivery goes out paid and the driver collects nothing', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paid = await w.payCash(o.id);
+      expect(paid).toMatchObject({ tender: 'CASH', amountCents: TOTAL, remainingCents: 0 });
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'PAID' });
+      // Cash goes in the register: its drawer opens.
+      expect(await w.opens()).toEqual([{ reason: 'CASH_PAYMENT', payment_id: paid.paymentId }]);
+      // It can still be planned; the planned stop says it is paid (the phone shows no "Collect").
+      await w.plans.plan(w.location);
+      expect(await w.planStop(o.id)).toEqual({ shift_id: w.shiftId });
+      const board = await w.plans.board(w.location);
+      const stop =
+        board.status === 'OK'
+          ? board.runs.flatMap((r) => r.stops).find((s) => s.order.id === o.id)
+          : undefined;
+      expect(stop?.order).toMatchObject({ paymentStatus: 'PAID' });
+      // Out and delivered: nothing to collect on the driver's cash screen.
+      await w.collected(o.id, false);
+      const view = await w.cash.view(w.location, w.shiftId);
+      expect(view?.orders).toMatchObject([
+        { orderId: o.id, dueCents: 0, collectible: false, paymentStatus: 'PAID' },
+      ]);
+      expect(view?.cash.projection.cashBalanceCents).toBe(0);
+      // The settlement expects no cash for it.
+      await w.cashOut(0);
+      const settled = await w.cash.get(w.location, w.shiftId);
+      expect(settled?.settlement).toMatchObject({ cashCapturedCents: 0, varianceCents: 0 });
+      const totals = await w.close('2026-11-10');
+      expect(totals.tenders).toMatchObject({ counterCashCents: TOTAL, driverCashCents: 0 });
+      expect(totals.register.movementCents).toBe(TOTAL);
+    });
+
+    it('refuses cash at the counter while the delivery is on a run that is out, or planned for a driver', async () => {
+      const w = await world();
+      const planned = await w.order();
+      await w.plans.plan(w.location);
+      expect(await w.planStop(planned.id)).toBeTruthy();
+      await expect(w.payCash(planned.id)).rejects.toMatchObject({ kind: 'DRIVER_COLLECTS' });
+      // Credit is still taken at the counter.
+      await expect(
+        w.tenders.record(
+          w.location,
+          {
+            orderId: planned.id,
+            expectedRevision: 1,
+            tender: 'CREDIT',
+            amountCents: 1000,
+            dueCents: TOTAL,
+          },
+          { actor: w.asCashier, key: systemIdGen.next(), canRecord: true },
+        ),
+      ).resolves.toMatchObject({ tender: 'CREDIT' });
+      // On a run that is out: the driver collects it.
+      const out = await w.order();
+      await w.dispatch.execute(
+        w.location,
+        {
+          type: 'DEPART',
+          runId: w.runId,
+          shiftId: w.shiftId,
+          expectedShiftVersion: 1,
+          stops: [{ orderId: out.id, expectedRevision: 1 }],
+        },
+        w.manage(),
+      );
+      await expect(w.payCash(out.id)).rejects.toMatchObject({ kind: 'DRIVER_COLLECTS' });
+      expect(await w.current(out.id)).toMatchObject({ paymentStatus: 'UNPAID' });
+    });
+
+    it('the database refuses counter cash on a delivery that is planned when the payment commits', async () => {
+      const w = await world();
+      const o = await w.order();
+      const request = RecordTenderRequestSchema.parse({
+        orderId: o.id,
+        expectedRevision: 1,
+        tender: 'CASH',
+        amountCents: TOTAL,
+        tenderedCents: TOTAL,
+      });
+      await expect(
+        db.transaction().execute(async (trx) => {
+          await (w.tenders as unknown as Internal).recordInTransaction(trx, w.location, request, {
+            actor: w.asCashier,
+            key: systemIdGen.next(),
+            canRecord: true,
+          });
+          // Code that forgot the rule: the order goes on a plan in the same transaction.
+          await trx
+            .insertInto('delivery_plans')
+            .values({
+              location_id: w.location,
+              shift_id: w.shiftId,
+              employee_id: w.driver,
+              version: 1,
+              updated_at: clock.now(),
+            })
+            .execute();
+          await trx
+            .insertInto('delivery_plan_stops')
+            .values({ location_id: w.location, shift_id: w.shiftId, order_id: o.id, position: 1 })
+            .execute();
+        }),
+      ).rejects.toThrow(/matching payment event/);
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'UNPAID' });
+    });
+
+    it('planner first: a payment waiting on the planner sees the plan and is refused', async () => {
+      const w = await world();
+      const o = await w.order();
+      // The planner takes the order's row (key share), then waits for the shop's row.
+      const shop = await holdShopLock(w.location);
+      const planning = w.plans.plan(w.location);
+      await waitFor(async () => (await lockWaiters()) >= 1);
+      // The payment locks the order row first: it waits behind the planner.
+      const paying = w.payCash(o.id);
+      await waitFor(async () => (await lockWaiters()) >= 2);
+      expect(await settlesWithin(paying, 300)).toBe(false);
+      await shop.release();
+      await planning;
+      expect(await w.planStop(o.id)).toBeTruthy();
+      await expect(paying).rejects.toMatchObject({ kind: 'DRIVER_COLLECTS' });
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'UNPAID' });
+    });
+
+    it('payment first: the planner waits, then plans a paid order with nothing to collect', async () => {
+      const w = await world();
+      const o = await w.order();
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let recorded!: () => void;
+      const isRecorded = new Promise<void>((resolve) => (recorded = resolve));
+      const paying = db.transaction().execute(async (trx) => {
+        const r = await (w.tenders as unknown as Internal).recordInTransaction(
+          trx,
+          w.location,
+          RecordTenderRequestSchema.parse({
+            orderId: o.id,
+            expectedRevision: 1,
+            tender: 'CASH',
+            amountCents: TOTAL,
+            tenderedCents: TOTAL,
+          }),
+          { actor: w.asCashier, key: systemIdGen.next(), canRecord: true },
+        );
+        recorded();
+        await released;
+        return r;
+      });
+      await isRecorded;
+      const planning = w.plans.plan(w.location);
+      await waitFor(async () => (await lockWaiters()) >= 1);
+      expect(await settlesWithin(planning, 300)).toBe(false);
+      release();
+      await paying;
+      await planning;
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'PAID' });
+      expect(await w.planStop(o.id)).toBeTruthy();
+      await w.collected(o.id, false);
+      const view = await w.cash.view(w.location, w.shiftId);
+      expect(view?.orders).toMatchObject([{ orderId: o.id, dueCents: 0, collectible: false }]);
+    });
+  });
+
+  describe('Part B: cash a driver collected, given back from the drawer (Q-81)', () => {
+    it('before the driver is cashed out: undo and refund are refused with what to do', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.complete(o.id);
+      const list = await w.tenders.forOrder(w.location, o.id);
+      expect(list?.payments).toMatchObject([
+        { paymentId, tender: 'DRIVER_CASH', canUndo: false, canRefund: false },
+      ]);
+      await expect(w.refund(o.id, paymentId)).rejects.toMatchObject({
+        kind: 'DRIVER_NOT_SETTLED',
+        message:
+          'This driver has not been cashed out yet. Cash the driver out first, then give the money back from the drawer.',
+      });
+      const other = await w.order();
+      await w.collected(other.id);
+      await expect(
+        w.tenders.cancelAfterSaleRefusal(w.location, other.id, '2026-11-10'),
+      ).resolves.toBe('DRIVER_CASH');
+    });
+
+    it('settled, refunded the same day: the close, the settlement guard and the journal tie', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.cashOut();
+      await w.complete(o.id);
+      expect((await w.tenders.forOrder(w.location, o.id))?.payments).toMatchObject([
+        { paymentId, tender: 'DRIVER_CASH', canUndo: false, canRefund: true },
+      ]);
+      const refunded = await w.refund(o.id, paymentId);
+      expect(refunded).toMatchObject({ tender: 'CASH', amountCents: TOTAL, remainingCents: 0 });
+      expect(await w.current(o.id)).toMatchObject({
+        fulfillmentStatus: 'COMPLETED',
+        paymentStatus: 'REFUNDED',
+      });
+      // The money comes out of the register: its drawer opens.
+      expect(await w.opens()).toEqual([{ reason: 'CASH_RETURNED', payment_id: paymentId }]);
+      const totals = await w.close('2026-11-10');
+      expect(totals.tenders.cash).toMatchObject({
+        receivedCents: TOTAL,
+        refundedCents: TOTAL,
+        netCents: 0,
+      });
+      expect(totals.tenders).toMatchObject({ driverCashCents: TOTAL, counterCashCents: -TOTAL });
+      expect(totals.register).toMatchObject({ movementCents: 0, handedInCents: TOTAL });
+      expect(totals.sales).toMatchObject({ orders: 1, totalCents: TOTAL });
+      // The Credit guard does not throw: no Credit moved.
+      expect(await w.settlement('2026-11-10')).toEqual({
+        salesCount: 0,
+        salesCents: 0,
+        refundsCount: 0,
+        refundsCents: 0,
+      });
+      // Journal: the sale and its refund; the cash nets to nothing.
+      expect(await w.journal('2026-11-10')).toEqual([
+        [
+          { account: 'REFUNDS', debitCents: TOTAL, creditCents: 0, memo: '1 order' },
+          {
+            account: 'SALES',
+            taxCategoryId: 'food',
+            debitCents: 0,
+            creditCents: TOTAL,
+            memo: '1 order',
+          },
+        ],
+      ]);
+    });
+
+    it('settled, refunded the next business day after the payment`s day closed', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.cashOut();
+      await w.complete(o.id);
+      const days = new BusinessDayStore(db, clock, systemIdGen);
+      const review = await days.review(w.location, '2026-11-10');
+      expect(review.readiness.ready).toBe(true);
+      const closed = await days.close(
+        w.location,
+        { businessDate: '2026-11-10', reviewToken: review.reviewToken },
+        { actor: w.asManager, key: systemIdGen.next(), canClose: true },
+      );
+      clock.set('2026-11-11T20:00:00Z');
+      await w.refund(o.id, paymentId, 1200);
+      // The closed day stays as it was closed.
+      expect((await days.review(w.location, '2026-11-10')).report).toEqual(closed.report);
+      const day1 = await w.close('2026-11-10');
+      expect(day1.tenders.cash).toMatchObject({ receivedCents: TOTAL, netCents: TOTAL });
+      expect(day1.tenders).toMatchObject({ driverCashCents: TOTAL, counterCashCents: 0 });
+      // Today: 1200 given back from the register.
+      const day2 = await w.close('2026-11-11');
+      expect(day2.tenders.cash).toMatchObject({
+        receivedCents: 0,
+        refundedCents: 1200,
+        netCents: -1200,
+      });
+      expect(day2.tenders).toMatchObject({ driverCashCents: 0, counterCashCents: -1200 });
+      expect(day2.register.movementCents).toBe(-1200);
+      expect(day2.sales.orders).toBe(0);
+      expect(day2.earlierOrderChanges.orders).toBe(0);
+      expect(await w.settlement('2026-11-11')).toMatchObject({ salesCents: 0, refundsCents: 0 });
+      expect(await w.journal('2026-11-10')).toEqual([
+        [
+          {
+            account: 'CASH',
+            debitCents: TOTAL,
+            creditCents: 0,
+            memo: '1 cash payment, 1 driver hand-in',
+          },
+          {
+            account: 'SALES',
+            taxCategoryId: 'food',
+            debitCents: 0,
+            creditCents: TOTAL,
+            memo: '1 order',
+          },
+        ],
+      ]);
+      expect(await w.journal('2026-11-11')).toEqual([
+        [
+          { account: 'CASH', debitCents: 0, creditCents: 1200, memo: '1 recorded refund' },
+          { account: 'REFUNDS', debitCents: 1200, creditCents: 0, memo: '1 order' },
+        ],
+      ]);
+      // What is left can still be refunded.
+      expect((await w.tenders.forOrder(w.location, o.id))?.payments).toMatchObject([
+        { refundedCents: 1200, canRefund: true },
+      ]);
+    });
+
+    it('settled, cancelled after the sale: the undo gives it back from the drawer and the day can close', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      // Not cashed out yet: the cancel is refused (the undo after it could not be recorded).
+      expect(await w.tenders.cancelAfterSaleRefusal(w.location, o.id, '2026-11-10')).toBe(
+        'DRIVER_CASH',
+      );
+      await expect(w.undo(o.id, paymentId)).rejects.toMatchObject({ kind: 'DRIVER_NOT_SETTLED' });
+      await w.cashOut();
+      expect(await w.tenders.cancelAfterSaleRefusal(w.location, o.id, '2026-11-10')).toBeNull();
+      await w.cancelAfterSale(o.id);
+      expect((await w.tenders.forOrder(w.location, o.id))?.payments).toMatchObject([
+        { paymentId, tender: 'DRIVER_CASH', canUndo: true, canRefund: false },
+      ]);
+      // Only money given back: a "wrong button" would take cash out of the books that the
+      // driver already handed in.
+      await expect(w.undo(o.id, paymentId, 'WRONG_BUTTON')).rejects.toMatchObject({
+        kind: 'DRIVER_CASH_RETURN_ONLY',
+      });
+      const undone = await w.undo(o.id, paymentId);
+      expect(undone).toMatchObject({ tender: 'CASH', amountCents: TOTAL });
+      expect(await w.current(o.id)).toMatchObject({
+        fulfillmentStatus: 'CANCELLED',
+        paymentStatus: 'UNPAID',
+      });
+      expect(await w.opens()).toEqual([{ reason: 'CASH_RETURNED', payment_id: undone.reversalId }]);
+      const reversal = await db
+        .selectFrom('payments')
+        .select(['shift_id', 'tender_type', 'amount_cents'])
+        .where('id', '=', undone.reversalId)
+        .executeTakeFirstOrThrow();
+      expect(reversal).toEqual({ shift_id: null, tender_type: 'CASH', amount_cents: -TOTAL });
+      const totals = await w.close('2026-11-10');
+      expect(totals.tenders.cash).toMatchObject({
+        receivedCents: TOTAL,
+        refundedCents: TOTAL,
+        netCents: 0,
+      });
+      expect(totals.tenders).toMatchObject({ driverCashCents: TOTAL, counterCashCents: -TOTAL });
+      expect(totals.register).toMatchObject({ movementCents: 0, handedInCents: TOTAL });
+      expect(totals.sales).toMatchObject({ orders: 0, voidedOrders: 1, voidedCents: TOTAL });
+      expect(await w.settlement('2026-11-10')).toMatchObject({ salesCents: 0, refundsCents: 0 });
+      // Sold and given back on one day: nothing for the bookkeeper.
+      expect(await w.journal('2026-11-10')).toEqual([]);
+      const review = await new BusinessDayStore(db, clock, systemIdGen).review(
+        w.location,
+        '2026-11-10',
+      );
+      expect(review.readiness.ready).toBe(true);
+    });
+
+    it('settled but not cancelled: an undo is refused; the order is completed and refunded instead', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.cashOut();
+      await expect(w.undo(o.id, paymentId)).rejects.toMatchObject({
+        kind: 'DRIVER_CASH_RETURN_ONLY',
+      });
+      expect((await w.tenders.forOrder(w.location, o.id))?.payments).toMatchObject([
+        { canUndo: false, canRefund: false },
+      ]);
+      await w.complete(o.id);
+      await expect(w.refund(o.id, paymentId, 500)).resolves.toMatchObject({ amountCents: 500 });
+    });
+  });
+});

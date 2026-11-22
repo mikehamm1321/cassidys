@@ -32,6 +32,21 @@ async function freePort() {
   await new Promise((done) => server.close(done));
   return port;
 }
+/**
+ * The SQL of a migration's down(), read from its file: a migration that only replaces
+ * functions or checks is undone exactly as it says (one sql`...` with no interpolation).
+ */
+function downSql(name) {
+  const text = readFileSync(join(repo, 'packages/database/migrations', `${name}.ts`), 'utf8');
+  const down = text.slice(text.indexOf('export async function down'));
+  const start = down.indexOf('sql`') + 4;
+  const body = down.slice(start, down.indexOf('`', start));
+  assert.ok(start > 3 && body.trim() && !body.includes('${'), `${name}: down() SQL not found`);
+  return body;
+}
+/** Whether the recorded-payment trigger knows driver plans (2026112201). */
+const PLAN_AWARE =
+  "select position('delivery_plan_stops' in prosrc) > 0 from pg_proc where proname = 'validate_recorded_tender'";
 function migrate(db) {
   const r = spawnSync(
     'pnpm',
@@ -216,7 +231,13 @@ test(
       // foreign key on orders(location_id, id), so the newer schema cannot drop that key).
       // Later migrations that only add indexes need no undo here: the row in
       // kysely_migration is what makes the hub run them again, and they are IF NOT EXISTS.
-      // A later migration that adds a table or a column must be undone here too.
+      // A later migration that adds a table or a column must be undone here too, and one
+      // that replaces a function or a check: those run their own down() SQL, newest first.
+      for (const name of [
+        '2026112202_settled_driver_cash_returns',
+        '2026112201_counter_cash_off_run',
+      ])
+        await q(old, downSql(name));
       await q(
         old,
         `drop index if exists outbox_events_dead_idx, outbox_events_order_job_idx, production_tickets_recent_idx;
@@ -225,6 +246,8 @@ test(
          delete from kysely_migration where name >= '2026111403_dispatch_plans';
          create table restore_e2e_marker (v text); insert into restore_e2e_marker values ('from-the-old-backup')`,
       );
+      // The old hub's trigger refuses any counter cash on a delivery (before Q-83).
+      assert.equal(await q(old, PLAN_AWARE), 'f');
       const stamp = timestampForFile();
       const { file: oldDump } = await writeDump(runner, on(old), join(dir, `${old}_${stamp}.dump`));
       await q(
@@ -256,6 +279,8 @@ test(
         .sort();
       assert.equal(restored.migrations, files.join(','));
       assert.match(restored.tables, /(^|,)delivery_plan_stops(,|$)/);
+      // ...and its functions are this release's again.
+      assert.equal(await q(target, PLAN_AWARE), 't');
       // Migrations ran before the after-restore step.
       // However many this release has added since the backup's schema.
       const applied = ok.out.search(/Applied [1-9]\d* migration\(s\)/);

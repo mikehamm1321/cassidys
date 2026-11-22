@@ -13,11 +13,18 @@ import { OrderStore } from '../orders/store';
 import { OutboxQueue } from '../outbox/queue';
 import { reservedBase } from './payment-attempts';
 import { RegisterStore } from '../register/drawer';
+import { DRIVER_NOT_SETTLED_MESSAGE, shiftSettled } from './tender';
 
 export class TenderRefundError extends Error {
   constructor(
     readonly kind:
-      'FORBIDDEN' | 'NOT_FOUND' | 'KEY_REUSED' | 'CONFLICT' | 'NOT_REFUNDABLE' | 'AMOUNT_EXCEEDED',
+      | 'FORBIDDEN'
+      | 'NOT_FOUND'
+      | 'KEY_REUSED'
+      | 'CONFLICT'
+      | 'NOT_REFUNDABLE'
+      | 'AMOUNT_EXCEEDED'
+      | 'DRIVER_NOT_SETTLED',
   ) {
     super(
       {
@@ -27,6 +34,7 @@ export class TenderRefundError extends Error {
         CONFLICT: 'The order changed; reload its payment record',
         NOT_REFUNDABLE: 'Only a completed recorded payment can be refunded here',
         AMOUNT_EXCEEDED: 'The refund exceeds what remains on this payment',
+        DRIVER_NOT_SETTLED: DRIVER_NOT_SETTLED_MESSAGE,
       }[kind],
     );
   }
@@ -97,20 +105,18 @@ export class TenderRefundStore {
         throw new TenderRefundError('NOT_REFUNDABLE');
       // The disabled reader's historical partial captures have their own refund lifecycle.
       // Do not combine that lifecycle with staff-recorded returns before a reviewed mixed flow.
-      if (
-        await trx
-          .selectFrom('payments')
-          .select('id')
-          .where('order_id', '=', order.id)
-          .where((eb) =>
-            eb.or([
-              eb('tender_type', 'not in', ['CASH', 'CARD_EXTERNAL']),
-              eb('shift_id', 'is not', null),
-            ]),
-          )
-          .executeTakeFirst()
-      )
+      const others = await trx
+        .selectFrom('payments')
+        .select(['tender_type', 'shift_id'])
+        .where('order_id', '=', order.id)
+        .execute();
+      if (others.some((p) => !['CASH', 'CARD_EXTERNAL'].includes(p.tender_type)))
         throw new TenderRefundError('NOT_REFUNDABLE');
+      // Q-81: cash a driver collected is given back from the drawer, so only once every driver
+      // on the order handed theirs in (cashed out); then it is register cash like any other.
+      for (const p of others)
+        if (p.shift_id !== null && !(await shiftSettled(trx, p.shift_id)))
+          throw new TenderRefundError('DRIVER_NOT_SETTLED');
       const payment = await trx
         .selectFrom('payments')
         .selectAll()
@@ -120,7 +126,7 @@ export class TenderRefundStore {
         .executeTakeFirst();
       if (!payment) throw new TenderRefundError('NOT_FOUND');
       if (
-        payment.shift_id !== null ||
+        (payment.shift_id !== null && payment.tender_type !== 'CASH') ||
         payment.reverses_payment_id !== null ||
         payment.tip_cents !== 0 ||
         !['CASH', 'CARD_EXTERNAL'].includes(payment.tender_type) ||
