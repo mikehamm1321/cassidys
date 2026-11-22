@@ -556,6 +556,57 @@ describe('Finish & pay: one button (wave 17)', () => {
     expect(group.getByRole('button', { name: /^On hold/ })).toBeTruthy();
   });
 
+  it('a delivery on no run: the hub says the counter may take its cash, so Cash is offered (Q-83)', async () => {
+    snapshot = startingOrder({ fulfillment: { type: 'DELIVERY' } });
+    install();
+    hub.on('GET', TENDERS, () => ({
+      status: 200,
+      body: {
+        payments: [],
+        dueCents: snapshot.quote.ok ? snapshot.quote.totalCents : 0,
+        orderRevision: snapshot.revision,
+        counterCashAllowed: true,
+      },
+    }));
+    const view = renderEntry();
+    fireEvent.click(finishButton());
+    await sheet();
+    await waitFor(() => {
+      expect(method('Cash')).toBeTruthy();
+    });
+    expect(screen.queryByText('The driver collects cash for this delivery.')).toBeNull();
+    fireEvent.click(method('Cash'));
+    fireEvent.click(doneButton());
+    await waitFor(() => {
+      expect(view.onSent).toHaveBeenCalledTimes(1);
+    });
+    expect(recordCalls()[0]?.body).toMatchObject({ tender: 'CASH', tenderedCents: 932 });
+  });
+
+  it('a delivery a driver has: the hub says no, so no Cash, with one plain line why', async () => {
+    snapshot = startingOrder({ fulfillment: { type: 'DELIVERY' } });
+    install();
+    hub.on('GET', TENDERS, () => ({
+      status: 200,
+      body: {
+        payments: [],
+        dueCents: 932,
+        orderRevision: snapshot.revision,
+        counterCashAllowed: false,
+      },
+    }));
+    renderEntry();
+    fireEvent.click(finishButton());
+    await sheet();
+    expect(await screen.findByText('The driver collects cash for this delivery.')).toBeTruthy();
+    const group = within(screen.getByRole('group', { name: 'How it is paid' }));
+    expect(group.queryByRole('button', { name: /^Cash/ })).toBeNull();
+    expect(group.getByRole('button', { name: /^Credit/ })).toBeTruthy();
+    // F1 does not choose Cash either.
+    fireEvent.keyDown(window, { key: 'F1' });
+    expect(doneButton().hasAttribute('disabled')).toBe(true);
+  });
+
   it('without the payment permission only On hold is offered', async () => {
     install();
     renderEntry({ canRecordPayment: false });

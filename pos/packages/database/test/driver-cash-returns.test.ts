@@ -656,6 +656,42 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
       const view = await w.cash.view(w.location, w.shiftId);
       expect(view?.orders).toMatchObject([{ orderId: o.id, dueCents: 0, collectible: false }]);
     });
+
+    it('the payment list says whether the counter may take cash, by the payment`s own check', async () => {
+      const w = await world();
+      const free = await w.order();
+      // On no run and no plan: yes, and the payment agrees.
+      expect(await w.tenders.forOrder(w.location, free.id)).toMatchObject({
+        counterCashAllowed: true,
+      });
+      // Planned for a driver: no, and the payment agrees.
+      await w.plans.plan(w.location);
+      expect(await w.planStop(free.id)).toBeTruthy();
+      expect(await w.tenders.forOrder(w.location, free.id)).toMatchObject({
+        counterCashAllowed: false,
+      });
+      await expect(w.payCash(free.id)).rejects.toMatchObject({ kind: 'DRIVER_COLLECTS' });
+      // On a run that is out: no.
+      const out = await w.order();
+      expect(await w.tenders.forOrder(w.location, out.id)).toMatchObject({
+        counterCashAllowed: true,
+      });
+      await w.dispatch.execute(
+        w.location,
+        {
+          type: 'DEPART',
+          runId: w.runId,
+          shiftId: w.shiftId,
+          expectedShiftVersion: 1,
+          stops: [{ orderId: out.id, expectedRevision: 1 }],
+        },
+        w.manage(),
+      );
+      expect(await w.tenders.forOrder(w.location, out.id)).toMatchObject({
+        counterCashAllowed: false,
+      });
+      await expect(w.payCash(out.id)).rejects.toMatchObject({ kind: 'DRIVER_COLLECTS' });
+    });
   });
 
   describe('Part B: cash a driver collected, given back from the drawer (Q-81)', () => {
@@ -855,6 +891,53 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
       ]);
       await w.complete(o.id);
       await expect(w.refund(o.id, paymentId, 500)).resolves.toMatchObject({ amountCents: 500 });
+    });
+
+    it('the payment list offers only the undo reasons the hub takes, and says when the driver must be cashed out first', async () => {
+      const w = await world();
+      // Counter cash on a delivery on no run: every reason, as for any counter payment.
+      const counter = await w.order();
+      await w.payCash(counter.id);
+      expect((await w.tenders.forOrder(w.location, counter.id))?.payments).toMatchObject([
+        {
+          tender: 'CASH',
+          canUndo: true,
+          undoReasons: ['WRONG_BUTTON', 'NOT_PAID', 'MONEY_RETURNED'],
+        },
+      ]);
+      expect(
+        (await w.tenders.forOrder(w.location, counter.id))?.payments[0]?.driverNotCashedOut,
+      ).not.toBe(true);
+      // Driver cash, the driver not cashed out: nothing yet, and the list says why.
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.complete(o.id);
+      expect((await w.tenders.forOrder(w.location, o.id))?.payments).toMatchObject([
+        { paymentId, canUndo: false, canRefund: false, undoReasons: [], driverNotCashedOut: true },
+      ]);
+      // Cashed out, cancelled after the sale: only money given back.
+      const c = await w.order();
+      const cashId = await w.collected(c.id);
+      await w.cashOut(TOTAL * 2);
+      expect((await w.tenders.forOrder(w.location, o.id))?.payments).toMatchObject([
+        { paymentId, driverNotCashedOut: false, canRefund: true, undoReasons: [] },
+      ]);
+      await w.cancelAfterSale(c.id);
+      expect((await w.tenders.forOrder(w.location, c.id))?.payments).toMatchObject([
+        {
+          paymentId: cashId,
+          canUndo: true,
+          undoReasons: ['MONEY_RETURNED'],
+          driverNotCashedOut: false,
+        },
+      ]);
+      // What the list offers is what the hub takes.
+      await expect(w.undo(c.id, cashId, 'NOT_PAID')).rejects.toMatchObject({
+        kind: 'DRIVER_CASH_RETURN_ONLY',
+      });
+      await expect(w.undo(c.id, cashId, 'MONEY_RETURNED')).resolves.toMatchObject({
+        amountCents: TOTAL,
+      });
     });
   });
 });

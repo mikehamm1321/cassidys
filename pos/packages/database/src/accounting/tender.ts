@@ -71,16 +71,26 @@ export class TenderError extends Error {
 }
 
 /** Whether a delivery is on a run that is out or on a driver's plan (its cash is the driver's). */
-async function withDriver(
-  trx: Transaction<Database>,
-  locationId: string,
-  orderId: string,
-): Promise<boolean> {
+async function withDriver(trx: Db, locationId: string, orderId: string): Promise<boolean> {
   const row = await sql<{ yes: boolean }>`SELECT
       EXISTS(SELECT 1 FROM delivery_run_stops WHERE location_id=${locationId} AND order_id=${orderId} AND active)
       OR EXISTS(SELECT 1 FROM delivery_plan_stops WHERE location_id=${locationId} AND order_id=${orderId})
       AS yes`.execute(trx);
   return row.rows[0]?.yes === true;
+}
+
+/**
+ * Q-83: counter cash is refused for a delivery a driver has (DRIVER_COLLECTS). One rule for
+ * the payment and for the pay sheet's `counterCashAllowed`, so the sheet never offers what
+ * the payment would refuse.
+ */
+async function driverCollects(
+  db: Db,
+  locationId: string,
+  orderId: string,
+  fulfillmentType: string,
+): Promise<boolean> {
+  return fulfillmentType === 'DELIVERY' && (await withDriver(db, locationId, orderId));
 }
 
 /** Whether a driver shift is cashed out: its cash is then in the register drawer. */
@@ -199,8 +209,7 @@ export class TenderStore {
     // first, so a plan written meanwhile is seen here (and the database checks it at commit).
     if (
       request.tender === 'CASH' &&
-      order.fulfillment.type === 'DELIVERY' &&
-      (await withDriver(trx, locationId, order.id))
+      (await driverCollects(trx, locationId, order.id, order.fulfillment.type))
     )
       throw new TenderError('DRIVER_COLLECTS');
     // A card payment the hub itself is running holds part of the balance: never beside it.
@@ -755,6 +764,7 @@ export class TenderStore {
     const order = await this.db
       .selectFrom('orders')
       .select([
+        'fulfillment_type',
         'fulfillment_status',
         'payment_status',
         'total_cents',
@@ -856,21 +866,26 @@ export class TenderStore {
     const dueCents = owes
       ? Math.max(0, Number(order.total_cents) - Number(order.captured) - Number(order.reserved))
       : 0;
+    const counterCashAllowed = !(await driverCollects(
+      this.db,
+      locationId,
+      orderId,
+      order.fulfillment_type,
+    ));
     return OrderTendersSchema.parse({
       dueCents,
       orderRevision: order.revision,
+      counterCashAllowed,
       payments: rows.map((r) => {
         const counter =
           r.shift_id === null && (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL');
+        const driverCash = r.shift_id !== null && r.tender_type === 'CASH';
         // TenderStore.undo's driver-cash rule: cashed out, on a cancelled order.
-        const driverUndo =
-          r.shift_id !== null &&
-          r.tender_type === 'CASH' &&
-          r.settled &&
-          order.fulfillment_status === 'CANCELLED';
+        const driverUndo = driverCash && r.settled && order.fulfillment_status === 'CANCELLED';
         const history = corrections.filter((c) => c.payment_id === r.id);
         const returned = refunds.filter((x) => x.payment_id === r.id);
         const refundedCents = returned.reduce((n, x) => n + x.amount_cents, 0);
+        const undoable = (counter || driverUndo) && !r.undone && open && history.length === 0;
         const originalTender =
           r.tender_type === 'CARD_PRESENT'
             ? 'CARD_READER'
@@ -903,7 +918,15 @@ export class TenderStore {
           recordedAt: new Date(r.captured_at).toISOString(),
           recordedBy: r.display_name,
           undone: r.undone,
-          canUndo: (counter || driverUndo) && !r.undone && open && history.length === 0,
+          canUndo: undoable,
+          // TenderStore.undo's reason rule: driver cash only as money given back (Q-81).
+          undoReasons: undoable
+            ? counter
+              ? ['WRONG_BUTTON', 'NOT_PAID', 'MONEY_RETURNED']
+              : ['MONEY_RETURNED']
+            : [],
+          // Undo and refund of driver cash both wait for the driver's cash-out (DRIVER_NOT_SETTLED).
+          driverNotCashedOut: driverCash && !r.undone && !r.settled,
           refunds: returned.map((x) => ({
             refundId: x.id,
             amountCents: x.amount_cents,

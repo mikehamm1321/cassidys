@@ -344,6 +344,18 @@ describe.skipIf(!base)('recording how an order was paid (M6-T06)', () => {
       .insertInto('delivery_plan_stops')
       .values({ location_id: location, shift_id: shiftId, order_id: delivery, position: 1 })
       .execute();
+    // The pay sheet is told the same before it offers Cash.
+    const cashAllowed = async (id: string) =>
+      OrderTendersSchema.parse(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/v1/orders/${id}/tenders`,
+            headers: staff.cashier.headers,
+          })
+        ).json(),
+      ).counterCashAllowed;
+    expect(await cashAllowed(delivery)).toBe(false);
     expect(
       await code({ orderId: delivery, tender: 'CASH', amountCents: 5120, tenderedCents: 6000 }),
     ).toBe('409 TENDER_DRIVER_COLLECTS');
@@ -351,6 +363,7 @@ describe.skipIf(!base)('recording how an order was paid (M6-T06)', () => {
     expect(await paymentStatus(delivery)).toBe('UNPAID');
     // On no run and no plan, the counter takes it ("take payment first").
     const offRun = await order(5120, 'DELIVERY');
+    expect(await cashAllowed(offRun)).toBe(true);
     const taken = await post({
       orderId: offRun,
       expectedRevision: 1,

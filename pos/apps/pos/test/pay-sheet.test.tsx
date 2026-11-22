@@ -166,6 +166,70 @@ describe('recording how an order was paid (M6-T06)', () => {
     expect(within(sheet).getByText(/Cash for a delivery is collected by the driver/)).toBeTruthy();
   });
 
+  it('a delivery on no run: the hub says the counter may take its cash, so Cash is offered (Q-83)', async () => {
+    hub
+      .on('GET', LIST, {
+        status: 200,
+        body: { payments: [], dueCents: 2189, orderRevision: 3, counterCashAllowed: true },
+      })
+      .on('POST', TENDERS, saved('CASH', 0))
+      .install();
+    const { sheet } = await renderSheet({ delivery: true });
+    expect(names(sheet)).toEqual([
+      '✕Close',
+      'Exact $21.89',
+      '$22.00',
+      '$25.00',
+      '$30.00',
+      '$40.00',
+      'Other amount',
+      'Credit',
+      'Split',
+      'Close',
+    ]);
+    expect(within(sheet).queryByText(/driver/)).toBeNull();
+    fireEvent.click(button(sheet, 'Exact $21.89'));
+    expect(await within(sheet).findByText('Paid in cash. Recorded.')).toBeTruthy();
+    expect(hub.callsTo('POST', TENDERS)[0]?.body).toMatchObject({ tender: 'CASH' });
+  });
+
+  it('a delivery a driver has: the hub says no, so Credit only, with one plain line why', async () => {
+    hub
+      .on('GET', LIST, {
+        status: 200,
+        body: { payments: [], dueCents: 2189, orderRevision: 3, counterCashAllowed: false },
+      })
+      .install();
+    const { sheet } = await renderSheet({ delivery: true });
+    expect(names(sheet)).toEqual(['✕Close', 'Credit', 'Split', 'Close']);
+    expect(within(sheet).getByText('The driver collects cash for this delivery.')).toBeTruthy();
+  });
+
+  it('the planner took the delivery meanwhile: the hub`s refusal is shown and Cash goes away', async () => {
+    const refusal =
+      "This delivery is out with a driver or planned for one, so the driver collects its cash. Take Credit here, or record the cash on the driver's stop";
+    hub
+      .on('GET', LIST, {
+        status: 200,
+        body: { payments: [], dueCents: 2189, orderRevision: 3, counterCashAllowed: true },
+      })
+      .on('POST', TENDERS, envelope(409, 'TENDER_DRIVER_COLLECTS', refusal))
+      .install();
+    const { sheet } = await renderSheet({ delivery: true });
+    hub.on('GET', LIST, {
+      status: 200,
+      body: { payments: [], dueCents: 2189, orderRevision: 3, counterCashAllowed: false },
+    });
+    fireEvent.click(button(sheet, 'Exact $21.89'));
+    expect(await within(sheet).findByText(refusal)).toBeTruthy();
+    await waitFor(() => {
+      expect(within(sheet).queryByRole('button', { name: 'Exact $21.89' })).toBeNull();
+    });
+    expect(hub.callsTo('GET', LIST)).toHaveLength(2);
+    expect(within(sheet).getByText('The driver collects cash for this delivery.')).toBeTruthy();
+    expect(button(sheet, 'Credit').disabled).toBe(false);
+  });
+
   it('after a lost reply only the same press can be sent again, and it records once', async () => {
     hub.on('POST', TENDERS, DOWN).install();
     const { onPaid, onClose, sheet } = await renderSheet();

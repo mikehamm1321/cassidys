@@ -21,7 +21,10 @@ export interface PaySheetProps {
    * the hub what is due. It only decides whether `lines` still describe the balance.
    */
   dueCents: number;
-  /** Delivery cash is collected by the driver: only Credit is offered here. */
+  /**
+   * A delivery's cash is the driver's while a driver has it (Q-83). The hub says whether the
+   * counter may take it (`counterCashAllowed`); a hub that does not say: Credit only.
+   */
   delivery: boolean;
   /** The order's lines, for a split by item. */
   lines?: readonly PayLine[] | undefined;
@@ -50,7 +53,14 @@ type Press = TenderPress;
  * order screen and never worked out here. `partPaid`: the hub has a payment on the order.
  */
 type Balance =
-  | { state: 'known'; dueCents: number; revision: number; partPaid: boolean }
+  | {
+      state: 'known';
+      dueCents: number;
+      revision: number;
+      partPaid: boolean;
+      /** The hub's `counterCashAllowed`; undefined when it did not say (an older hub). */
+      counterCash?: boolean | undefined;
+    }
   | { state: 'reading' }
   | { state: 'unknown' };
 
@@ -142,6 +152,10 @@ export function PaySheet({
                 dueCents: list.dueCents,
                 revision: list.orderRevision,
                 partPaid: list.payments.some((payment) => !payment.undone),
+                counterCash:
+                  typeof sent.counterCashAllowed === 'boolean'
+                    ? sent.counterCashAllowed
+                    : undefined,
               }
             : { state: 'unknown' },
         );
@@ -208,12 +222,14 @@ export function PaySheet({
       // sent again may be the one saved the first time, older than the order: ask the hub.
       if (again) readBalance();
       else
-        setBalance({
+        setBalance((before) => ({
           state: 'known',
           dueCents: leftAfter(saved),
           revision: saved.orderRevision,
           partPaid: true,
-        });
+          // A payment does not move the order onto or off a run.
+          counterCash: before.state === 'known' ? before.counterCash : undefined,
+        }));
       setPlan((current) => (current === null ? null : { ...current, next: current.next + 1 }));
       setLast(null);
       setResult(saved);
@@ -263,6 +279,9 @@ export function PaySheet({
   const title = displayNumber === null ? 'Payment' : `Payment · order #${String(displayNumber)}`;
   const otherCents = other === null || other === '' ? 0 : Number(other);
   const offering = balance.state === 'known' && due > 0 && result === null;
+  /** The hub's answer decides; without one, a delivery's cash is the driver's (as before). */
+  const hubSays = balance.state === 'known' ? balance.counterCash : undefined;
+  const cashOffered = hubSays ?? !delivery;
   const sentBody = press?.body;
 
   return (
@@ -472,7 +491,7 @@ export function PaySheet({
         </div>
       ) : (
         <>
-          {!delivery && (
+          {cashOffered && (
             <div className="pos-pay-group" role="group" aria-label="Cash handed over">
               <h3>Cash</h3>
               <div className="pos-pay-buttons">
@@ -519,7 +538,7 @@ export function PaySheet({
             <div className="pos-pay-buttons pos-pay-credit">
               <Button
                 size="lg"
-                variant={delivery ? 'primary' : 'secondary'}
+                variant={cashOffered ? 'secondary' : 'primary'}
                 disabled={locked}
                 loading={busy && sentBody?.tender === 'CREDIT'}
                 onClick={() => {
@@ -531,8 +550,13 @@ export function PaySheet({
             </div>
             <p className="pos-pay-hint">
               Charge {money(amount)} on the card terminal first, then press Credit.
-              {delivery ? ' Cash for a delivery is collected by the driver.' : ''}
+              {delivery && hubSays === undefined
+                ? ' Cash for a delivery is collected by the driver.'
+                : ''}
             </p>
+            {hubSays === false && (
+              <p className="pos-pay-hint">The driver collects cash for this delivery.</p>
+            )}
           </div>
           <div className="pos-pay-group" role="group" aria-label="Split the check">
             <div className="pos-pay-buttons pos-pay-credit">

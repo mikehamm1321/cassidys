@@ -226,15 +226,38 @@ describe.skipIf(!base)('loyalty points ledger (M8-T10a)', () => {
       );
       return { refundId: result.refundId, revision: result.orderRevision };
     }
+    /** A manager cancels the order after the sale (Q-81); returns the next revision. */
+    async function cancelAfterSale(orderId: string): Promise<number> {
+      const o = await orders.get(orderId);
+      if (!o) throw new Error('Missing fixture');
+      await orders.revise(orderId, o.revision, {
+        snapshot: { ...o, revision: o.revision + 1, fulfillmentStatus: 'CANCELLED' },
+        actor,
+        occurredAt: clock.now(),
+        events: [
+          {
+            type: 'OrderCancelledAfterSale',
+            reason: 'Customer complaint',
+            // Every order here is cancelled from COMPLETED (only a completed order earns).
+            from: 'COMPLETED',
+            approvedBy: actor.employeeId,
+          },
+        ],
+      });
+      return o.revision + 1;
+    }
     return {
       locationId,
       clock,
       actor,
       customerId,
       loyalty,
+      orders,
+      tenders,
       on,
       join,
       completedOrder,
+      cancelAfterSale,
       refund,
       balance: async () => (await loyalty.account(locationId, customerId))?.balance,
     };
@@ -677,5 +700,196 @@ describe.skipIf(!base)('loyalty points ledger (M8-T10a)', () => {
       reversed: 0,
     });
     expect(await money()).toEqual(before);
+  });
+
+  describe('an order cancelled after the sale gives its points back (Q-81)', () => {
+    const since = new Date('2026-11-10T00:00:00Z');
+    const cancelReversals = (orderId: string) =>
+      db
+        .selectFrom('loyalty_entries')
+        .select(['points', 'clamped_points', 'refund_id', 'reason'])
+        .where('order_id', '=', orderId)
+        .where('kind', '=', 'REVERSE')
+        .execute();
+
+    it('earn, cancel after the sale, sweep: the balance is back to before, and a second sweep writes nothing', async () => {
+      const s = await shop();
+      await s.on();
+      await s.join();
+      // An earlier order keeps its 15 points.
+      const kept = await s.completedOrder(1500);
+      await s.loyalty.settle(s.locationId, kept.orderId);
+      // $23.99 earns 23; then a manager cancels it and the cash is given back.
+      const order = await s.completedOrder(2399);
+      expect(await s.loyalty.sweep(s.locationId, since)).toMatchObject({ earned: 1 });
+      expect(await s.balance()).toBe(38);
+      s.clock.advance(60_000);
+      const revision = await s.cancelAfterSale(order.orderId);
+      await s.tenders.undo(
+        s.locationId,
+        {
+          paymentId: order.paymentId,
+          orderId: order.orderId,
+          expectedRevision: revision,
+          reason: 'MONEY_RETURNED',
+        },
+        { actor: s.actor, key: systemIdGen.next(), canRecord: true, canRefund: true },
+      );
+      expect(await s.loyalty.sweep(s.locationId, since)).toEqual({
+        orders: 1,
+        earned: 0,
+        reversed: 1,
+      });
+      expect(await s.balance()).toBe(15);
+      const account = await s.loyalty.account(s.locationId, s.customerId);
+      expect(account?.entries[0]).toMatchObject({
+        kind: 'REVERSE',
+        points: -23,
+        orderId: order.orderId,
+        refundId: null,
+        refundCents: null,
+        orderTotalCents: 2399,
+        clampedPoints: 0,
+        cause: 'ORDER_CANCELLED',
+        reason: null,
+      });
+      // Swept again, and settled by hand: still one entry.
+      expect(await s.loyalty.sweep(s.locationId, since)).toEqual({
+        orders: 0,
+        earned: 0,
+        reversed: 0,
+      });
+      expect(await s.loyalty.settle(s.locationId, order.orderId)).toMatchObject({
+        outcome: 'ALREADY_EARNED',
+        written: [],
+        balance: 15,
+      });
+      expect(await cancelReversals(order.orderId)).toEqual([
+        { points: -23, clamped_points: 0, refund_id: null, reason: 'ORDER_CANCELLED' },
+      ]);
+    });
+
+    it('settled by hand first, then swept: one entry; with loyalty switched off it is still taken back', async () => {
+      const s = await shop();
+      await s.on();
+      await s.join();
+      const order = await s.completedOrder(4210);
+      await s.loyalty.settle(s.locationId, order.orderId);
+      await s.cancelAfterSale(order.orderId);
+      await s.loyalty.saveSettings(s.locationId, { enabled: false, pointsPerDollar: 1 }, s.actor);
+      const settled = await s.loyalty.settle(s.locationId, order.orderId);
+      expect(settled).toMatchObject({ outcome: 'ALREADY_EARNED', balance: 0 });
+      expect(settled.written).toMatchObject([
+        { kind: 'REVERSE', points: -42, cause: 'ORDER_CANCELLED' },
+      ]);
+      expect(await s.loyalty.sweep(s.locationId, since)).toMatchObject({ reversed: 0 });
+      expect(await cancelReversals(order.orderId)).toHaveLength(1);
+    });
+
+    it('points already spent: the reversal is clamped at zero as a refund`s is', async () => {
+      const s = await shop();
+      await s.on();
+      await s.join();
+      // Earns 25 on $25.50 after the discount; a correction takes 21, leaving 4.
+      const order = await s.completedOrder(3000, 450, 188);
+      await s.loyalty.settle(s.locationId, order.orderId);
+      await s.loyalty.adjust(
+        s.locationId,
+        s.customerId,
+        { points: -21, reason: 'Entered twice by mistake' },
+        s.actor,
+        'adjust-cancel-1',
+      );
+      await s.cancelAfterSale(order.orderId);
+      const settled = await s.loyalty.settle(s.locationId, order.orderId);
+      expect(settled.written).toMatchObject([
+        { kind: 'REVERSE', points: -4, clampedPoints: 21, orderTotalCents: 2738 },
+      ]);
+      expect(settled.balance).toBe(0);
+      expect(await s.loyalty.sweep(s.locationId, since)).toMatchObject({ reversed: 0 });
+    });
+
+    it('an order cancelled before it was completed never earned and gets no entry', async () => {
+      const s = await shop();
+      await s.on();
+      await s.join();
+      const draft = await s.completedOrder(2399);
+      // A second order for the customer, cancelled while still in the kitchen.
+      const snapshot = await s.orders.get(draft.orderId);
+      if (!snapshot) throw new Error('Missing fixture');
+      const early = systemIdGen.next();
+      await s.orders.create({
+        snapshot: {
+          ...snapshot,
+          id: early,
+          revision: 1,
+          fulfillmentStatus: 'READY',
+          paymentStatus: 'UNPAID',
+        },
+        actor: s.actor,
+        occurredAt: s.clock.now(),
+        events: [
+          {
+            type: 'OrderDrafted',
+            channel: 'COUNTER',
+            fulfillment: snapshot.fulfillment,
+            cart: snapshot.cart,
+          },
+        ],
+      });
+      const o = await s.orders.get(early);
+      if (!o) throw new Error('Missing fixture');
+      await s.orders.revise(early, o.revision, {
+        snapshot: { ...o, revision: o.revision + 1, fulfillmentStatus: 'CANCELLED' },
+        actor: s.actor,
+        occurredAt: s.clock.now(),
+        events: [{ type: 'OrderCancelled', reason: 'Customer changed their mind' }],
+      });
+      await expect(s.loyalty.settle(s.locationId, early)).rejects.toMatchObject({
+        kind: 'NOT_COMPLETED',
+      });
+      await s.loyalty.sweep(s.locationId, since);
+      const rows = await db
+        .selectFrom('loyalty_entries')
+        .select('id')
+        .where('order_id', '=', early)
+        .execute();
+      expect(rows).toEqual([]);
+    });
+
+    it('a refunded order cannot be cancelled after the sale, so a refund and a cancel never meet', async () => {
+      const s = await shop();
+      const order = await s.completedOrder(3000);
+      await s.refund(order, order.revision, 1000);
+      expect(await s.tenders.cancelAfterSaleRefusal(s.locationId, order.orderId, null)).toBe(
+        'REFUNDED',
+      );
+    });
+
+    it('the database lets a reversal without a refund in only for a cancelled order that earned, once', async () => {
+      const s = await shop();
+      await s.on();
+      await s.join();
+      const order = await s.completedOrder(2399);
+      await s.loyalty.settle(s.locationId, order.orderId);
+      const raw = (points: number, reason: string | null = 'ORDER_CANCELLED', clamped = 0) =>
+        sql`INSERT INTO loyalty_entries (id, location_id, customer_id, kind, points, order_id,
+            reason, order_total_cents, clamped_points, created_at)
+          VALUES (${systemIdGen.next()}, ${s.locationId}, ${s.customerId}, 'REVERSE', ${points},
+            ${order.orderId}, ${reason}, 2399, ${clamped}, now())`.execute(db);
+      // Not cancelled: refused.
+      await expect(raw(-23)).rejects.toThrow(/only for a cancelled order/);
+      await s.cancelAfterSale(order.orderId);
+      // No refund and no ORDER_CANCELLED reason: the check refuses it.
+      await expect(raw(-23, null)).rejects.toThrow(/check/);
+      // More than was earned (taken back plus clamped): refused.
+      await expect(raw(-23, 'ORDER_CANCELLED', 1)).rejects.toThrow(/only for a cancelled order/);
+      await raw(-23);
+      // A second one: the unique index refuses it.
+      await expect(raw(0, 'ORDER_CANCELLED', 1)).rejects.toThrow(
+        /loyalty_one_cancel_reverse_per_order/,
+      );
+      expect(await s.balance()).toBe(0);
+    });
   });
 });

@@ -81,7 +81,12 @@ interface EntryRow {
   display_number: number | null;
 }
 
+/** The `reason` a REVERSE carries when it takes back an order cancelled after the sale. */
+const ORDER_CANCELLED = 'ORDER_CANCELLED';
+
 function toEntry(r: EntryRow): LoyaltyEntry {
+  // A cancelled order's reversal says so as its cause; `reason` stays a correction's text.
+  const cancelled = r.kind === 'REVERSE' && r.refund_id === null && r.reason === ORDER_CANCELLED;
   return {
     id: r.id,
     kind: r.kind,
@@ -89,13 +94,14 @@ function toEntry(r: EntryRow): LoyaltyEntry {
     orderId: r.order_id,
     orderNumber: r.display_number,
     refundId: r.refund_id,
-    reason: r.reason,
+    reason: cancelled ? null : r.reason,
     employeeId: r.employee_id,
     baseCents: r.base_cents,
     pointsPerDollar: r.points_per_dollar,
     refundCents: r.refund_cents,
     orderTotalCents: r.order_total_cents,
     clampedPoints: r.clamped_points,
+    ...(cancelled ? { cause: ORDER_CANCELLED } : {}),
     at: r.created_at.toISOString(),
   };
 }
@@ -467,6 +473,10 @@ export class LoyaltyStore {
    * with loyalty switched on: write its EARN once. Then, whenever the order has an EARN,
    * write one REVERSE for each recorded refund not yet reversed (also with loyalty off or the
    * customer gone from the programme: points for money given back are always taken back).
+   *
+   * For a CANCELLED order with an EARN (cancelled after the sale, Q-81: the money is undone,
+   * not refunded): one REVERSE for all the points not yet taken back, once. A cancelled order
+   * without an EARN never earned: NOT_COMPLETED, as before.
    */
   async settle(locationId: string, orderId: string): Promise<LoyaltySettleResult> {
     return this.db.transaction().execute(async (trx) => {
@@ -485,8 +495,6 @@ export class LoyaltyStore {
         .where('id', '=', orderId)
         .executeTakeFirst();
       if (!order) throw new LoyaltyError('ORDER_NOT_FOUND', 'Order not found');
-      if (order.fulfillment_status !== 'COMPLETED')
-        throw new LoyaltyError('NOT_COMPLETED', 'Points are settled only for completed orders');
       const earnOf = () =>
         trx
           .selectFrom('loyalty_entries')
@@ -494,9 +502,13 @@ export class LoyaltyStore {
           .where('order_id', '=', orderId)
           .where('kind', '=', 'EARN')
           .executeTakeFirst();
+      const cancelled = order.fulfillment_status === 'CANCELLED';
+      const earned = await earnOf();
+      if (order.fulfillment_status !== 'COMPLETED' && !(cancelled && earned !== undefined))
+        throw new LoyaltyError('NOT_COMPLETED', 'Points are settled only for completed orders');
       // Reversals follow the points: the customer who earned them, even if the order's
       // customer was changed afterwards.
-      const customerId = (await earnOf())?.customer_id ?? order.customer_id;
+      const customerId = earned?.customer_id ?? order.customer_id;
       const empty = (outcome: LoyaltySettleResult['outcome']): LoyaltySettleResult => ({
         orderId,
         customerId: null,
@@ -514,18 +526,36 @@ export class LoyaltyStore {
         throw new LoyaltyError('CONFLICT', 'The order changed while settling; try again');
       let outcome: LoyaltySettleResult['outcome'] = 'ALREADY_EARNED';
       if (earn === undefined) {
+        // Only a cancelled order that earned gets here (checked above), and the EARN was
+        // read before the lock: it cannot go away (append-only), so this is a changed order.
+        if (cancelled)
+          throw new LoyaltyError('CONFLICT', 'The order changed while settling; try again');
         outcome = await this.earn(trx, locationId, order, customerId);
         if (outcome === 'EARNED') {
           earn = await earnOf();
           if (earn) writtenIds.push(earn.id);
         }
       }
-      if (earn !== undefined)
+      if (earn !== undefined) {
         writtenIds.push(
           ...(await this.reverse(trx, locationId, orderId, customerId, earn.points, {
             totalCents: order.total_cents ?? 0,
           })),
         );
+        if (cancelled) {
+          const id = await this.reverseCancelled(
+            trx,
+            locationId,
+            orderId,
+            customerId,
+            earn.points,
+            {
+              totalCents: order.total_cents ?? 0,
+            },
+          );
+          if (id !== null) writtenIds.push(id);
+        }
+      }
       const account = await this.read(trx, locationId, customerId);
       return {
         orderId,
@@ -673,6 +703,70 @@ export class LoyaltyStore {
   }
 
   /**
+   * Q-81: the REVERSE of an order cancelled after the sale, for everything its EARN gave that
+   * refunds did not already take back (applied or clamped), clamped at zero as a refund's
+   * reversal is. At most one per order (unique index; a repeat writes nothing). Returns the
+   * id written, or null.
+   */
+  private async reverseCancelled(
+    trx: Db,
+    locationId: string,
+    orderId: string,
+    customerId: string,
+    earned: number,
+    order: { totalCents: number },
+  ): Promise<string | null> {
+    const prior = await trx
+      .selectFrom('loyalty_entries')
+      .select(['refund_id', 'points', 'clamped_points'])
+      .where('order_id', '=', orderId)
+      .where('kind', '=', 'REVERSE')
+      .execute();
+    if (prior.some((r) => r.refund_id === null)) return null;
+    const r = reversalFor({
+      earned,
+      orderTotalCents: order.totalCents,
+      // The whole order is given back.
+      refundedCents: order.totalCents,
+      alreadyRequested: prior.reduce((n, x) => n - x.points + x.clamped_points, 0),
+      balance: await balanceOf(trx, locationId, customerId),
+    });
+    if (r.requested === 0) return null;
+    const id = this.ids.next();
+    const inserted = await trx
+      .insertInto('loyalty_entries')
+      .values({
+        id,
+        location_id: locationId,
+        customer_id: customerId,
+        kind: 'REVERSE',
+        points: -r.applied,
+        order_id: orderId,
+        refund_id: null,
+        reason: ORDER_CANCELLED,
+        employee_id: null,
+        device_id: null,
+        base_cents: null,
+        points_per_dollar: null,
+        refund_cents: null,
+        order_total_cents: order.totalCents,
+        clamped_points: r.clamped,
+        request_key: null,
+        created_at: this.clock.now(),
+      })
+      .onConflict((oc) =>
+        oc
+          .column('order_id')
+          .where('kind', '=', 'REVERSE')
+          .where('refund_id', 'is', null)
+          .doNothing(),
+      )
+      .returning('id')
+      .executeTakeFirst();
+    return inserted === undefined ? null : id;
+  }
+
+  /**
    * Settle every order completed, or refunded, since `since` that may need it: orders with a
    * customer that completed in the window, and orders with an EARN that had a refund
    * recorded in the window. Safe to run often and from two hubs at once. With loyalty off,
@@ -744,6 +838,49 @@ export class LoyaltyStore {
               ORDER BY m.seq DESC LIMIT 1) = 'JOIN'`,
           )
           .where(sql<boolean>`o.subtotal_cents - coalesce(o.discount_cents, 0) >= 100`);
+        if (after !== null) query = query.where('e.id', '>', after);
+        const page = await query.orderBy('e.id').limit(batch).execute();
+        await settleAll(page.map((r) => r.id));
+        const last = page.at(-1);
+        if (page.length < batch || last === undefined) break;
+        after = last.cursor;
+      }
+    }
+
+    // Q-81: orders cancelled after the sale in the window that earned and have no
+    // cancellation REVERSE yet (also with loyalty off: those points are always taken back).
+    {
+      let after: string | null = null;
+      for (;;) {
+        let query = this.db
+          .selectFrom('order_events as e')
+          .innerJoin('orders as o', 'o.id', 'e.order_id')
+          .select(['e.id as cursor', 'o.id'])
+          .where('o.location_id', '=', locationId)
+          .where('o.fulfillment_status', '=', 'CANCELLED')
+          .where('e.type', '=', 'OrderCancelledAfterSale')
+          .where('e.occurred_at', '>=', since)
+          .where((eb) =>
+            eb.exists(
+              eb
+                .selectFrom('loyalty_entries as l')
+                .select('l.id')
+                .whereRef('l.order_id', '=', 'o.id')
+                .where('l.kind', '=', 'EARN'),
+            ),
+          )
+          .where((eb) =>
+            eb.not(
+              eb.exists(
+                eb
+                  .selectFrom('loyalty_entries as l')
+                  .select('l.id')
+                  .whereRef('l.order_id', '=', 'o.id')
+                  .where('l.kind', '=', 'REVERSE')
+                  .where('l.refund_id', 'is', null),
+              ),
+            ),
+          );
         if (after !== null) query = query.where('e.id', '>', after);
         const page = await query.orderBy('e.id').limit(batch).execute();
         await settleAll(page.map((r) => r.id));
