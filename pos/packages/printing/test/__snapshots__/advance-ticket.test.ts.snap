@@ -12,3 +12,16 @@ MAKE LINE
 ORDER NOTE: Birthday party
 Prints again on the day, at the first sign-in"
 `;
+
+exports[`advance order ticket (for the wall) > without a number yet: the day and time name it, the number comes on the day, no name 1`] = `
+"ADVANCE ORDER
+FRI NOV 13
+5:30 PM
+PICKUP - NUMBER GIVEN ON THE DAY
+MAKE LINE
+14 ITEMS
+10x LG PEPPERONI
+4x LG CHEESE
+ORDER NOTE: Birthday party
+Prints again on the day, at the first sign-in"
+`;

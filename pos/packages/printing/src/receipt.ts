@@ -134,13 +134,26 @@ function specialRows(
   });
 }
 
+/** "Order for Sat Nov 21, 6:00 PM", in the shop's time zone, plain ASCII spaces. */
+function orderFor(at: string, timeZone: string): string {
+  const when = new Date(at);
+  if (!Number.isFinite(when.getTime())) throw new Error('Invalid receipt time');
+  const part = (format: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { timeZone, ...format }).format(when).replace(/\s/gu, ' ');
+  return `Order for ${part({ weekday: 'short' })} ${part({ month: 'short' })} ${part({ day: 'numeric' })}, ${part({ hour: 'numeric', minute: '2-digit', hour12: true })}`;
+}
+
 export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): TicketDocument {
   if (!order.quote.ok) throw new RangeError('A priced order is required');
   validateColumns(options.columns);
+  // Q-79: an order taken for a later day is paid before it has a number; it is named by
+  // its day and time instead.
+  const ahead = order.displayNumber === null && order.fulfillment.scheduledAt !== undefined;
   if (
-    !Number.isSafeInteger(order.displayNumber) ||
-    order.displayNumber === null ||
-    order.displayNumber < 1 ||
+    (!ahead &&
+      (order.displayNumber === null ||
+        !Number.isSafeInteger(order.displayNumber) ||
+        order.displayNumber < 1)) ||
     !order.submittedAt
   )
     throw new RangeError('A submitted order is required');
@@ -193,7 +206,10 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
     order.fulfillment.type === 'DINE_IN' && order.fulfillment.tableNumber
       ? ` T${order.fulfillment.tableNumber}`
       : '';
-  add(`${type}${table} #${order.displayNumber}`, true);
+  if (order.displayNumber === null) {
+    add(`${type}${table}`, true);
+    add(orderFor(order.fulfillment.scheduledAt ?? '', options.timeZone), true);
+  } else add(`${type}${table} #${String(order.displayNumber)}`, true);
   add(`ORDERED ${dateTime(order.submittedAt)}`);
   if (options.promisedAt) add(`PROMISED ${dateTime(options.promisedAt)}`, true);
   add('-'.repeat(doc.columns));

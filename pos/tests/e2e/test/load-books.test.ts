@@ -226,6 +226,56 @@ describe('the Friday-rush books (books.ts)', () => {
     );
   });
 
+  // Q-79: an order for tomorrow paid today is tomorrow's sale; its money is "taken ahead".
+  const takenAhead = () => {
+    const { h, r } = day();
+    h.orders.push({
+      ...order('D', 'ACCEPTED', 'PAID', 1000, 90, 0),
+      businessDate: null,
+      displayNumber: null,
+      scheduledAt: '2026-11-21T19:00:00.000Z',
+    });
+    h.payments.push(pay('p5', 'D', 'CARD_EXTERNAL', 1090, null, null));
+    h.close.tenders.credit = {
+      receivedCents: 2180,
+      refundedCents: 1090,
+      netCents: 1090,
+      tipCents: 0,
+    };
+    h.close.tenders.shopNetCents += 1090;
+    r.orders.push({ id: 'D', expect: 'ACCEPTED', done: true, source: 'STAFF' });
+    r.tenders.push({
+      orderId: 'D',
+      paymentId: 'p5',
+      tender: 'CREDIT',
+      amountCents: 1090,
+      tenderedCents: 1090,
+      changeCents: 0,
+    });
+    return { h, r };
+  };
+
+  it('balances a day with money taken ahead for an order made tomorrow', () => {
+    const { h, r } = takenAhead();
+    expect(failing(h, r)).toEqual([]);
+    h.otherDays = {
+      takenAhead: { orders: 1, cents: 1090, cashCents: 0 },
+      paidEarlier: { orders: 0, cents: 0, cashCents: 0 },
+    };
+    expect(failing(h, r)).toEqual([]);
+    h.otherDays.takenAhead.cents = 1089;
+    expect(failing(h, r)).toEqual([
+      'Daily close: taken ahead for later days = payments on orders not sold today',
+    ]);
+  });
+
+  it("fails when an order taken ahead is counted as today's sale without being in the close", () => {
+    const { h, r } = takenAhead();
+    const d = h.orders.find((o) => o.id === 'D');
+    if (d) d.businessDate = '2026-11-20';
+    expect(failing(h, r)).toContain('Daily close: orders sold');
+  });
+
   it('fails when sales do not equal tenders + refunds + open balances', () => {
     const { h, r } = day();
     h.close.sales.totalCents += 100;

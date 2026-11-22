@@ -75,6 +75,25 @@ const options: ReceiptOptions = {
 };
 
 describe('customer receipt', () => {
+  // Q-79: paid before its day, an order taken ahead has no number yet.
+  it('an order taken for a later day prints its day and time where the number would be', () => {
+    const ahead = {
+      ...order,
+      displayNumber: null,
+      fulfillmentStatus: 'ACCEPTED' as const,
+      // Saturday 21 November 2026, 6:00 PM in Watsonville.
+      fulfillment: { type: 'PICKUP' as const, scheduledAt: '2026-11-22T02:00:00.000Z' },
+    };
+    const doc = receiptTicket(ahead, { ...options, columns: 42 });
+    const out = textPreview(doc);
+    expect(out).toContain('Order for Sat Nov 21, 6:00 PM');
+    expect(out).not.toContain('#');
+    expect(out).not.toContain('null');
+    expect(out).toMatchSnapshot();
+    expect(() => receiptTicket({ ...ahead, fulfillment: { type: 'PICKUP' } }, options)).toThrow(
+      'A submitted order is required',
+    );
+  });
   it('refuses a failed quote even if a caller supplies a display number', () => {
     expect(() =>
       receiptTicket(

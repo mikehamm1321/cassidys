@@ -10,6 +10,7 @@ import {
   KeepHeldMoneyRequestSchema,
   type BusinessDayClose,
   type BusinessDayReview,
+  type DailyCloseOtherDays,
   type DailyClosePreview,
   type DailyCloseReadiness,
   type HeldMoneyKept,
@@ -63,8 +64,13 @@ export interface CloseContext {
   canClose: boolean;
 }
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-function token(report: DailyClosePreview, readiness: DailyCloseReadiness): string {
+function token(
+  report: DailyClosePreview,
+  readiness: DailyCloseReadiness,
+  otherDays?: DailyCloseOtherDays,
+): string {
   return digest({
+    ...(otherDays === undefined ? {} : { otherDays }),
     businessDate: report.businessDate,
     timeZone: report.timeZone,
     cutoff: report.cutoff,
@@ -122,10 +128,16 @@ const ready = () =>
     pendingRefunds: 0,
     unsettledDrivers: 0,
   });
-function closedView(row: Closed, kept: HeldMoneyKept[]): BusinessDayReview {
+async function closedView(
+  trx: Trx,
+  row: Closed,
+  kept: HeldMoneyKept[],
+): Promise<BusinessDayReview> {
   const { report, ...close } = saved(row, kept),
     readiness = ready();
-  return { report, close, readiness, reviewToken: token(report, readiness) };
+  // Not in the saved report; worked out again from data that no longer changes (Q-79).
+  const otherDays = await new DailyCloseStore(trx).otherDays(trx, row.location_id, report);
+  return { report, close, readiness, otherDays, reviewToken: token(report, readiness, otherDays) };
 }
 
 export class BusinessDayStore {
@@ -155,7 +167,7 @@ export class BusinessDayStore {
           .where('location_id', '=', locationId)
           .where('business_date', '=', date)
           .executeTakeFirst();
-        if (row) return closedView(row, await savedKept(trx, row));
+        if (row) return closedView(trx, row, await savedKept(trx, row));
         return this.openView(trx, locationId, date, now);
       });
   }
@@ -173,10 +185,12 @@ export class BusinessDayStore {
       now,
     );
     const readiness = await this.readiness(trx, locationId, report);
+    const otherDays = await new DailyCloseStore(this.db).otherDays(trx, locationId, report);
     return BusinessDayReviewSchema.parse({
       report,
       readiness,
-      reviewToken: token(report, readiness),
+      otherDays,
+      reviewToken: token(report, readiness, otherDays),
       close: null,
     });
   }

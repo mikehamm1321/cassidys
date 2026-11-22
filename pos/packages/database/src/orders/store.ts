@@ -10,7 +10,7 @@ import {
   type OrderSummary,
   type QuoteOk,
 } from '@cassidys/contracts';
-import type { Clock, IdGen } from '@cassidys/domain';
+import { businessDate, type Clock, type IdGen } from '@cassidys/domain';
 import type { Insertable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { Db } from '../db';
@@ -110,6 +110,14 @@ export interface ReviseOptions {
    * (Q-15) uses one counter forever, but the order still keeps its real business date.
    */
   allocateDisplayNumber?: { businessDate: string; counterKey?: string };
+}
+
+/**
+ * How a release numbers an order taken ahead (Q-79): the counter to draw from. Absent
+ * `counterKey`, the release day's own counter (daily numbering, Q-15).
+ */
+export interface ReleaseNumbering {
+  counterKey?: string;
 }
 
 export interface ListOrdersOptions {
@@ -512,6 +520,10 @@ export class OrderStore {
         sql<number | null>`(SELECT jsonb_array_length(r.snapshot->'cart'->'lines')
           FROM order_revisions r
           WHERE r.order_id = orders.id AND r.revision = orders.revision)`.as('line_count'),
+        // What staff call an order that has no number yet (Q-79: "Sat 6:00 PM · Dana").
+        sql<string | null>`(SELECT r.snapshot->'customer'->>'name'
+          FROM order_revisions r
+          WHERE r.order_id = orders.id AND r.revision = orders.revision)`.as('customer_name'),
       ])
       .where('location_id', '=', locationId)
       .limit(Math.min(options.limit ?? 100, 500));
@@ -610,6 +622,7 @@ export class OrderStore {
       scheduleIssue: paperIssue.get(r.id) ?? timing.get(r.id)?.scheduleIssue ?? null,
       totalCents: r.total_cents,
       lineCount: r.line_count ?? 0,
+      customerName: r.customer_name,
       createdAt: r.created_at.toISOString(),
       updatedAt: r.updated_at.toISOString(),
     }));
@@ -666,8 +679,109 @@ export class OrderStore {
     return releaseAdvanceNotice(this.db, this.clock, this.idGen, locationId, orderId);
   }
 
-  releaseScheduledPaper(locationId: string, orderId: string): Promise<void> {
+  /**
+   * The morning paper of a scheduled order. With `numbering` (Q-79), an order taken on an
+   * earlier day takes its number first, so the paper prints it: this order and any other
+   * unnumbered order due today scheduled before it, in time order, one transaction each.
+   */
+  async releaseScheduledPaper(
+    locationId: string,
+    orderId: string,
+    numbering?: ReleaseNumbering,
+  ): Promise<void> {
+    if (numbering !== undefined) {
+      const target = await this.db
+        .selectFrom('orders')
+        .select(['scheduled_at', 'display_number'])
+        .where('id', '=', orderId)
+        .where('location_id', '=', locationId)
+        .executeTakeFirst();
+      if (target?.display_number === null && target.scheduled_at !== null) {
+        const scheduledAt = target.scheduled_at;
+        const earlier = await this.db
+          .selectFrom('orders')
+          .select('id')
+          .where('location_id', '=', locationId)
+          .where('display_number', 'is', null)
+          .where('fulfillment_status', 'in', ['ACCEPTED', 'IN_PRODUCTION', 'READY'])
+          .where('scheduled_at', 'is not', null)
+          .where((eb) =>
+            eb.or([
+              eb('scheduled_at', '<', scheduledAt),
+              eb.and([eb('scheduled_at', '=', scheduledAt), eb('id', '<', orderId)]),
+            ]),
+          )
+          .orderBy('scheduled_at')
+          .orderBy('id')
+          .execute();
+        for (const { id } of earlier) await this.numberForRelease(locationId, id, numbering);
+        await this.numberForRelease(locationId, orderId, numbering);
+      }
+    }
     return new ScheduledPaperStore(this.db, this.clock, this.idGen).release(locationId, orderId);
+  }
+
+  /**
+   * Give an order taken ahead its number, once, under its row lock and the counter's (Q-79):
+   * only while it has none, is sent and not cancelled, its day has come and that day's
+   * kitchen is open (the morning paper only prints then). A revision with no events; the
+   * fire job of the old revision is skipped and the new revision's job replaces it.
+   */
+  private async numberForRelease(
+    locationId: string,
+    orderId: string,
+    numbering: ReleaseNumbering,
+  ): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      const row = await trx
+        .selectFrom('orders as o')
+        .innerJoin('order_revisions as r', (join) =>
+          join.onRef('r.order_id', '=', 'o.id').onRef('r.revision', '=', 'o.revision'),
+        )
+        .innerJoin('locations as l', 'l.id', 'o.location_id')
+        .select(['r.snapshot', 'l.timezone', 'l.business_day_cutoff'])
+        .where('o.id', '=', orderId)
+        .where('o.location_id', '=', locationId)
+        .forUpdate('o')
+        .executeTakeFirst();
+      if (!row) return;
+      const snapshot = OrderSnapshotSchema.parse(row.snapshot);
+      const scheduledAt = snapshot.fulfillment.scheduledAt;
+      if (
+        snapshot.displayNumber !== null ||
+        !['ACCEPTED', 'IN_PRODUCTION', 'READY'].includes(snapshot.fulfillmentStatus) ||
+        scheduledAt === undefined
+      )
+        return;
+      const now = this.clock.now();
+      const today = businessDate(now, row.timezone, row.business_day_cutoff);
+      if (businessDate(new Date(scheduledAt), row.timezone, row.business_day_cutoff) > today)
+        return;
+      const opened = await trx
+        .selectFrom('kitchen_day_openings')
+        .select('calendar_date')
+        .where('location_id', '=', locationId)
+        .where('calendar_date', '=', today)
+        .executeTakeFirst();
+      if (!opened) return;
+      await this.reviseInTransaction(
+        trx,
+        orderId,
+        snapshot.revision,
+        {
+          snapshot: { ...snapshot, revision: snapshot.revision + 1, updatedAt: now.toISOString() },
+          events: [],
+          actor: { deviceId: 'hub-scheduler', employeeId: null },
+          occurredAt: now,
+        },
+        {
+          allocateDisplayNumber: {
+            businessDate: today,
+            ...(numbering.counterKey === undefined ? {} : { counterKey: numbering.counterKey }),
+          },
+        },
+      );
+    });
   }
 
   private async appendRevision(
@@ -716,24 +830,26 @@ export class OrderStore {
         })
         .execute();
     }
-    await trx
-      .insertInto('order_events')
-      .values(
-        events.map((event, i) => ({
-          id: this.idGen.next(),
-          order_id: snapshot.id,
-          location_id: snapshot.locationId,
-          revision: snapshot.revision,
-          seq: firstSeq + i,
-          type: event.type,
-          payload: JSON.stringify(event),
-          device_id: actor.deviceId,
-          employee_id: actor.employeeId,
-          occurred_at: write.occurredAt,
-          recorded_at: now,
-        })),
-      )
-      .execute();
+    // A numbering revision (Q-79) carries no event: only the hub's number and day changed.
+    if (events.length > 0)
+      await trx
+        .insertInto('order_events')
+        .values(
+          events.map((event, i) => ({
+            id: this.idGen.next(),
+            order_id: snapshot.id,
+            location_id: snapshot.locationId,
+            revision: snapshot.revision,
+            seq: firstSeq + i,
+            type: event.type,
+            payload: JSON.stringify(event),
+            device_id: actor.deviceId,
+            employee_id: actor.employeeId,
+            occurred_at: write.occurredAt,
+            recorded_at: now,
+          })),
+        )
+        .execute();
     await trx
       .insertInto('order_revisions')
       .values({

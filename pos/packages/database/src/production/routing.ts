@@ -110,8 +110,6 @@ function kitchenOrder(
 ): KitchenOrder {
   if (!snapshot.quote.ok)
     throw new ProductionRoutingError('Kitchen routing requires a priced order');
-  if (snapshot.displayNumber === null)
-    throw new ProductionRoutingError('Kitchen routing needs an order number');
   return {
     displayNumber: snapshot.displayNumber,
     fulfillment: snapshot.fulfillment,
@@ -231,6 +229,9 @@ export async function routeProduction(
     .orderBy('order_revision', 'desc')
     .execute();
   if (((!paper && !firing) || cancelling) && previousTickets.length === 0) return;
+  // Q-79: only the wall copy of an order taken ahead goes out before it has a number.
+  if (s.displayNumber === null && !advance)
+    throw new ProductionRoutingError('Kitchen routing needs an order number');
   // Morning paper already out and the food the same: no kitchen paper. The driver's slip is
   // still compared on its own (an address change, a switch to pickup).
   let foodUnchanged = false;

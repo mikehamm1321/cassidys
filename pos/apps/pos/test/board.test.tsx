@@ -328,6 +328,26 @@ describe('open orders board (M3-T14)', () => {
     expect(screen.getByText(/Nov 7, 2026/)).toBeTruthy();
     expect(screen.getByText('Kitchen send retrying')).toBeTruthy();
   });
+  // Q-79: an order taken for a later day has no number until its day.
+  it('names an order taken ahead by its day, time and customer until it has a number', async () => {
+    installList(hub, [
+      summary({
+        id: 'o-ahead',
+        displayNumber: null,
+        businessDate: null,
+        // Saturday 21 November 2026, 6:00 PM in Watsonville.
+        scheduledAt: '2026-11-22T02:00:00.000Z',
+        scheduleTimeZone: 'America/Los_Angeles',
+        customerName: 'Dana',
+      }),
+    ]);
+    hub.install();
+    renderBoard();
+    const row = await screen.findByText('Sat 6:00 PM · Dana');
+    expect(row.className).toContain('pos-board-number');
+    expect(screen.queryByText(/#null|#—/)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Order Sat 6:00 PM · Dana, Pickup/ })).toBeTruthy();
+  });
   it('starts on Open orders, asks the hub for those statuses, and filters by type and time on the terminal', async () => {
     installList(hub);
     hub.install();

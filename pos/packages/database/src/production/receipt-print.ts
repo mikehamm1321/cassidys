@@ -99,7 +99,8 @@ export class ReceiptPrintStore {
             'NOT_PRINTABLE',
             'This order was cancelled, so there is no receipt to print.',
           );
-        if (!order.quote.ok || order.displayNumber === null || !order.submittedAt)
+        // Q-79: an order taken for a later day has no number yet; its receipt names the day.
+        if (!order.quote.ok || !order.submittedAt)
           throw new ReceiptPrintError(
             'NOT_PRINTABLE',
             'This order has no price yet, so there is no receipt to print.',

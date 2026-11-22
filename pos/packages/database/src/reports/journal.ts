@@ -172,16 +172,19 @@ export class JournalExportStore {
   ): Promise<Map<string, Omit<OrderMoneyState, 'paidCents'>>> {
     if (ids.length === 0) return new Map();
     const rows = (
-      await sql<{ id: string; status: string; quote: unknown }>`
+      await sql<{ id: string; status: string; quote: unknown; day: string | null }>`
         SELECT DISTINCT ON (order_id) order_id AS id,
-               snapshot->>'fulfillmentStatus' AS status, snapshot->'quote' AS quote
+               snapshot->>'fulfillmentStatus' AS status, snapshot->'quote' AS quote,
+               snapshot->>'businessDate' AS day
         FROM order_revisions
         WHERE order_id IN (${sql.join(ids)}) AND created_at < ${at}
         ORDER BY order_id, revision DESC`.execute(this.db)
     ).rows;
     return new Map(
       rows.map((r): [string, Omit<OrderMoneyState, 'paidCents'>] => {
-        const counted = r.status !== 'DRAFT' && r.status !== 'CANCELLED';
+        // Q-79: an order taken for a later day is a sale on the day it is made (when it takes
+        // its business date); until then money paid on it is held as a customer credit.
+        const counted = r.status !== 'DRAFT' && r.status !== 'CANCELLED' && r.day !== null;
         if (!counted) return [r.id, { counted: false, quote: null }];
         const quote = QuoteResultSchema.parse(r.quote);
         return [r.id, { counted: true, quote: quote.ok ? quote : null }];

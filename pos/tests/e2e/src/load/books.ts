@@ -111,6 +111,11 @@ export interface HubFacts {
   duplicateNumbers: number;
   shifts: ShiftState[];
   webResults: { id: string; outcome: string; totalCents?: number }[];
+  /** Q-79: the review's "taken ahead" and "paid earlier" lines, when the runner read them. */
+  otherDays?: {
+    takenAhead: { orders: number; cents: number; cashCents: number };
+    paidEarlier: { orders: number; cents: number; cashCents: number };
+  };
 }
 
 export interface RunnerFacts {
@@ -409,16 +414,37 @@ export function checkBooks(h: HubFacts, r: RunnerFacts): Check[] {
   checks.push(eq('Daily close: voided orders', s.voidedOrders, voided.length));
 
   // The books balance: what was sold is what was paid, less what was given back, plus what is owed.
+  // Q-79: money taken today for an order made on a later day (no business date yet, or a
+  // later one) is in today's tenders but not in today's sales: "taken ahead".
+  const ahead = (orderId: string | undefined) => {
+    const o = orderId === undefined ? undefined : byId.get(orderId);
+    return o !== undefined && (o.businessDate === null || o.businessDate > h.businessDate);
+  };
+  const orderOfPayment = new Map(h.payments.map((p) => [p.id, p.orderId]));
+  const refundedAhead = sum(
+    r.refunds.filter((x) => ahead(orderOfPayment.get(x.paymentId))).map((x) => x.amountCents),
+  );
+  const takenAhead =
+    sum(h.payments.filter((p) => ahead(p.orderId)).map((p) => p.amountCents)) - refundedAhead;
   const owed = sum(sold.map((o) => o.dueCents));
-  const refunded = sum(r.refunds.map((x) => x.amountCents));
+  const refunded = sum(r.refunds.map((x) => x.amountCents)) - refundedAhead;
   checks.push(
     eq(
       'Books balance: sum of order totals = sum of tenders + refunds given back + open balances',
       s.totalCents,
-      close.tenders.shopNetCents + refunded + owed,
-      `tenders ${String(close.tenders.shopNetCents)} + refunds ${String(refunded)} + owed ${String(owed)}`,
+      close.tenders.shopNetCents - takenAhead + refunded + owed,
+      `tenders ${String(close.tenders.shopNetCents)} - taken ahead ${String(takenAhead)} + refunds ${String(refunded)} + owed ${String(owed)}`,
     ),
   );
+  if (h.otherDays !== undefined)
+    checks.push(
+      eq(
+        'Daily close: taken ahead for later days = payments on orders not sold today',
+        h.otherDays.takenAhead.cents,
+        takenAhead,
+        'cents',
+      ),
+    );
   const mine = runnerTenderNet(r);
   checks.push(
     eq(

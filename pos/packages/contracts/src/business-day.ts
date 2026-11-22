@@ -97,10 +97,27 @@ export const BusinessDayCloseSchema = BusinessDayCloseMetadataSchema.extend({
   report: DailyClosePreviewSchema,
 });
 export type BusinessDayClose = z.infer<typeof BusinessDayCloseSchema>;
+const money = z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
+/** Order money (payments less undos and refunds; no tips, no test cards) of other days' orders. */
+const otherDay = z.object({ orders: count, cents: money, cashCents: money }).strict();
+/**
+ * Q-79: an order for a later business day is that day's sale, so its money can come in on
+ * another day. `takenAhead` ("Taken ahead for later days"): recorded this day, in its tenders
+ * and drawer, for orders that are not its sale (made on a later day, not made yet, or
+ * cancelled before their day). `paidEarlier` ("Paid earlier"): recorded on earlier days for
+ * orders that are this day's sale. Recorded payments - taken ahead + paid earlier is what
+ * was paid on this day's own orders.
+ */
+export const DailyCloseOtherDaysSchema = z
+  .object({ takenAhead: otherDay, paidEarlier: otherDay })
+  .strict();
+export type DailyCloseOtherDays = z.infer<typeof DailyCloseOtherDaysSchema>;
 export const BusinessDayReviewSchema = z
   .object({
     report: DailyClosePreviewSchema,
     readiness: DailyCloseReadinessSchema,
+    /** Q-79; optional so a client built before it still reads the review. */
+    otherDays: DailyCloseOtherDaysSchema.optional(),
     reviewToken: z.string().regex(/^[a-f0-9]{64}$/),
     close: BusinessDayCloseMetadataSchema.nullable(),
   })

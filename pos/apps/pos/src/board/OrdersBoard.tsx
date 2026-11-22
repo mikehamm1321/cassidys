@@ -12,7 +12,7 @@ import { money } from '../order/menuView';
 import { kitchenText } from '../order/ticketView';
 import type { LocalOrder } from '../outbox/types';
 import { localFromSnapshot } from '../sync';
-import { EDITABLE_STATUSES } from '@cassidys/domain';
+import { EDITABLE_STATUSES, orderLabel } from '@cassidys/domain';
 import { formatShopTime, rememberShopTimeZone, shopTimeZone } from '../shell/shopTime';
 import { businessToday, formatBusinessDate, groupByBusinessDay } from './businessDay';
 import { STATUS_LABEL, TYPE_LABEL, boardActions, owedLabel } from './actions';
@@ -95,7 +95,21 @@ const FINISHED: readonly FulfillmentStatus[] = [
 ];
 // Times follow the shop (shell/shopTime), whichever zone this terminal is set to.
 const clock = (iso: string, timeZone?: string): string => formatShopTime(iso, timeZone);
-const number = (n: number | null): string => (n === null ? '—' : `#${String(n)}`);
+/** "#57", or before an order taken ahead has its number (Q-79): "Sat 6:00 PM · Dana". */
+const number = (o: OrderSummary): string =>
+  orderLabel(
+    { displayNumber: o.displayNumber, scheduledAt: o.scheduledAt, customerName: o.customerName },
+    { timeZone: shopTimeZone(o.scheduleTimeZone) },
+  );
+const snapshotLabel = (s: OrderSnapshot, zone?: string): string =>
+  orderLabel(
+    {
+      displayNumber: s.displayNumber,
+      scheduledAt: s.fulfillment.scheduledAt,
+      customerName: s.customer?.name,
+    },
+    { timeZone: shopTimeZone(zone) },
+  );
 const calendar = (iso: string, zone?: string): string => {
   const timeZone = shopTimeZone(zone);
   return new Date(iso).toLocaleDateString('en-US', {
@@ -246,7 +260,7 @@ export function OrdersBoard({
     try {
       const next = await fulfillmentAction(snapshot.id, snapshot.revision, action);
       setDetail((d) => (d === null ? d : { ...d, snapshot: next, busy: false }));
-      toast.show({ kind: 'success', title: `Order ${number(next.displayNumber)}: ${label}` });
+      toast.show({ kind: 'success', title: `Order ${snapshotLabel(next)}: ${label}` });
       void load();
     } catch (e) {
       // A stale revision means another terminal moved it: show the fresh state, keep the sheet.
@@ -384,12 +398,12 @@ export function OrdersBoard({
                 type="button"
                 className={`pos-board-row ui-target${earlier ? ' pos-board-row-earlier' : ''}`}
                 aria-describedby={earlier ? `pos-board-day-${o.id}` : undefined}
-                aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${owedPart(o)}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}${counterSpoken(o)}`}
+                aria-label={`Order ${number(o)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${owedPart(o)}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}${counterSpoken(o)}`}
                 onClick={() => {
                   void open(o);
                 }}
               >
-                <span className="pos-board-number">{number(o.displayNumber)}</span>
+                <span className="pos-board-number">{number(o)}</span>
                 <span className="pos-board-type">
                   {TYPE_LABEL[o.fulfillmentType]}
                   {o.channel === 'AI_PHONE' && <small className="pos-board-ai"> · AI phone</small>}
@@ -481,7 +495,7 @@ export function OrdersBoard({
           onClose={() => {
             setDetail(null);
           }}
-          title={`Order ${number(detail.summary.displayNumber)} · ${TYPE_LABEL[detail.summary.fulfillmentType]}`}
+          title={`Order ${number(detail.summary)} · ${TYPE_LABEL[detail.summary.fulfillmentType]}`}
           actions={
             <>
               {snapshot !== undefined && EDITABLE_STATUSES.includes(snapshot.fulfillmentStatus) && (

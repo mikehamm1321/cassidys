@@ -21,8 +21,9 @@ export function firstOrderCheck(db: Db, locationId: string | (() => string)): Fi
       .where('location_id', '=', typeof locationId === 'string' ? locationId : locationId())
       .where('customer_id', '=', customerId)
       .where('id', '!=', order.id)
-      .where('display_number', 'is not', null)
-      .where('fulfillment_status', '!=', 'CANCELLED')
+      // Sent and not cancelled. Not "has a number": an order taken for a later day has none
+      // until its day (Q-79) and is still an earlier order.
+      .where('fulfillment_status', 'not in', ['DRAFT', 'CANCELLED'])
       // Started before this one; ids (time-ordered) break a tie in the same millisecond.
       .where((eb) =>
         eb.or([

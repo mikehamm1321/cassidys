@@ -384,7 +384,11 @@ const OrderSnapshotBaseSchema = z.object({
   fulfillmentStatus: FulfillmentStatusSchema,
   /** Derived from payments (§8.4); UNPAID until M6. */
   paymentStatus: PaymentStatusSchema,
-  /** Allocated by the hub per business day (M3-T04); null until then. */
+  /**
+   * Allocated by the hub per business day (M3-T04); null until then. Q-79: null on a sent
+   * order taken for a later business day until its day's first release (morning paper or
+   * kitchen send); the business date is the day it is made on, null until then too.
+   */
   displayNumber: z.number().int().min(1).nullable(),
   businessDate: z.iso.date().nullable(),
   cart: CartSchema,
@@ -452,6 +456,11 @@ export const OrderSummarySchema = OrderSnapshotBaseSchema.pick({
       }),
     )
     .optional(),
+  /**
+   * The customer's name, if any. Q-79: an order taken for a later day has no number until
+   * its day, so staff name it by its day, time and customer ("Sat 6:00 PM · Dana").
+   */
+  customerName: z.string().nullable().optional(),
 });
 export type OrderSummary = z.infer<typeof OrderSummarySchema>;
 /** One entry of `OrderSummary.counterItems`. */

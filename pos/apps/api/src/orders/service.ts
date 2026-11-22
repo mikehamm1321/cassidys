@@ -49,6 +49,7 @@ import {
   applyOrderEvents,
   businessDate,
   comboWindowAt,
+  numberingDecision,
   initialOrderState,
   estimatePromise,
   type PromisePolicy,
@@ -508,7 +509,10 @@ export class OrderService {
     };
   }
 
-  /** DRAFT → ACCEPTED: the moment of sale. Re-prices and allocates the display number. */
+  /**
+   * DRAFT → ACCEPTED: the moment of sale. Re-prices and allocates the display number, unless
+   * the order is for a later business day (Q-79: numbered on the day it is made).
+   */
   submit(
     orderId: string,
     request: SubmitOrderRequest,
@@ -528,7 +532,6 @@ export class OrderService {
     return this.apply(current, [{ type: 'OrderSubmitted' }], actorOf(principal), {
       expectedRevision: request.expectedRevision,
       occurredAt: request.occurredAt,
-      allocate: true,
       submitted: true,
       ...keyOf(ctx),
     });
@@ -685,8 +688,13 @@ export class OrderService {
     return this.deps.store.releaseAdvanceNotice(this.deps.locationId, orderId);
   }
 
+  /** The morning paper; an order taken ahead takes its number first (Q-79). */
   releaseScheduledPaper(orderId: string): Promise<void> {
-    return this.deps.store.releaseScheduledPaper(this.deps.locationId, orderId);
+    return this.deps.store.releaseScheduledPaper(
+      this.deps.locationId,
+      orderId,
+      this.deps.numbering === 'CONTINUOUS' ? { counterKey: CONTINUOUS_KEY } : {},
+    );
   }
 
   async fireScheduled(command: ScheduledFireCommand, key: string): Promise<void> {
@@ -766,7 +774,6 @@ export class OrderService {
     opts: {
       expectedRevision: number;
       occurredAt: string | undefined;
-      allocate?: boolean;
       submitted?: boolean;
       repeated?: { menuVersionId: string; quote: OrderSnapshot['quote'] };
       /** A manager approval spent inside the write (M6-T10d). */
@@ -913,6 +920,19 @@ export class OrderService {
       }
       pricedAt = now.toISOString();
     }
+    // Q-79: the number and business day are the day the order is made on. Sent for a later
+    // day it has neither until its day's first release (this kitchen send, or the morning
+    // paper). A numbered order keeps both, even when moved to a later day: the database never
+    // lets an assigned business date change.
+    const numbering = numberingDecision(
+      {
+        fulfillmentStatus: state.fulfillmentStatus,
+        displayNumber: current.displayNumber,
+        scheduledAt: state.fulfillment.scheduledAt,
+      },
+      now,
+      { timeZone: this.deps.location.timeZone, cutoff: this.deps.location.businessDayCutoff },
+    );
     // Q-78: nothing for the kitchen to make (salads, sides, drinks only): ready for the
     // counter as soon as it is sent, never waiting on a bump that cannot come.
     const menuVersionId = opts.repeated?.menuVersionId ?? current.menuVersionId;
@@ -955,7 +975,7 @@ export class OrderService {
           actor,
           occurredAt: opts.occurredAt === undefined ? now : new Date(opts.occurredAt),
         },
-        opts.allocate === true ? { allocateDisplayNumber: this.numberingAt(now) } : {},
+        numbering.kind === 'NUMBER' ? { allocateDisplayNumber: this.numberingAt(now) } : {},
       );
     } catch (error) {
       if (error instanceof OrderApprovalSpentError)
