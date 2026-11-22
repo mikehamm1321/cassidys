@@ -129,3 +129,34 @@ the counted register close still waits on Q-40).
 | R-83 | CI has no secret scan and no dependency audit; the scripts folder is not linted; the restore test is skipped unless a database suffix is set (it broke on 2026-11-19 and nothing showed it) | §16.5 | S3 | See `POS_ARCHITECTURE_GAPS.md` §3 |
 | R-84 | Two tests fail on a loaded machine and pass alone (`order-entry.test.tsx` "edits a sent order…", `online-texts-pg.test.ts` "a started hub sends on its own…") | §16.5 | S3 | Real time in a test |
 | R-85 | From the review, not changed: two printing services on one hub could each send a job to the same printer (only one runs); a printer reading is stamped when written, not when taken; a restore whose connection drops after the swap prints "nothing changed" (no data is lost) | KT-04, OF-13 | S3 | Recorded |
+
+## After the owner's answers, 2026-11-22
+
+The owner answered Q-78 to Q-85 (`docs/OPEN_QUESTIONS.md`, "Owner's answers, 2026-11-22").
+Each answer was built test-first by a worker, an independent reviewer read the result (no
+blocker, four major findings, all at the seams between the pieces), and those were fixed.
+Three database migrations change trigger conditions or checks only (2026112201 to 2026112204;
+no table or column). What that does to the open rows above:
+
+| # | Was | Now |
+|---|---|---|
+| R-72 | Unpaid delivery marked out by hand; anyone can finish an order | **Fixed (Q-83).** The hand steps need the dispatch right; an order that owes money is refused (`DELIVERY_UNPAID_NEEDS_RUN`); the counter can take cash for a delivery that is on no run, and the pay screen offers it; "Picked up", "Served", "Completed" need the right to edit orders. `orders-reopen-cancel-pg.test.ts`, `driver-cash-returns.test.ts`, `pay-sheet.test.tsx` |
+| R-73 | Driver cash cannot be undone or refunded | **Fixed once the driver is cashed out (Q-81).** Refund on a completed order, or undo as money given back on an order a manager cancelled after the sale; from the drawer; the close, the settlement guard and the journal tie to the cent in tests. **Still open:** giving money back while the driver still holds it (refused with "cash the driver out first") |
+| R-74 | A cash refund does not open the drawer | **Fixed.** `tender-refund.test.ts` |
+| R-75 | An order taken ahead takes its number and sales day when taken | **Fixed (Q-79).** It has neither until its day's first release, then the next number of that day. Money taken earlier shows on its own lines at both closes. `number-on-the-day-pg.test.ts`. **Limit:** an order moved to another day after it was numbered keeps its number and day |
+| R-77 | No one-tap sold out for a topping or a size | **Fixed (Q-80), manager only.** Sizes that are not pizza sizes are refused. `item-availability-toppings-sizes-pg.test.ts`, `sold-out.test.ts`. Nothing clears a sold-out mark at the end of the day |
+| R-78 | Driver can leave without a bank or a clock-in; planned stops show details early | **Fixed for the first two (Q-82):** a run cannot start until the driver is clocked in and has a bank recorded ($0 counts). `dispatch-readiness.test.ts`. The phone keeps showing the whole delivery, by the owner's choice. R-16 is closed by this |
+| R-56 | Cancelled orders holding money listed at the close, not blocking | **Now blocks (Q-84)** until the money is recorded as returned or a manager marks it "the shop kept this money" with a reason; includes orders taken ahead and cancelled before their day. `business-day.test.ts`, `held-ahead-pg.test.ts` |
+| R-45 | Free items printed at one station (Q-78 asked) | **Settled (Q-78):** the kitchen prints only kitchen food. Salads, sides, drinks and free items that are not kitchen food are on the driver's slip, the receipt and the Orders board's "Add at the counter" list. An order with nothing for the kitchen is ready when sent. `kitchen-front-routing.test.ts`, `kitchen-front-only-pg.test.ts` |
+
+New with this work:
+
+| # | Item | Sev | State |
+|---|---|---|---|
+| R-86 | A manager can cancel an order after it has left or been finished (`cancel-after-sale`, its own event; no kitchen paper; loyalty points taken back; counted under its own label in the operations report) | n/a | Built (Q-81). Refused, with what to do instead, when the order's day is closed, its run is still out, the driver is not cashed out, a refund is already recorded on it, or a payment on it was corrected between Cash and Credit |
+| R-87 | On a hub that is already installed, salads and sides still print in the kitchen until two things are done: the printer file is reloaded without those two routes, and Salads and Sides get Kitchen station `none` in the back office (the menu update script that would do it refuses to run on a production hub) | S2 at go-live | Open: `docs/runbooks/hub-install.md`, "After upgrading". A fresh install needs neither |
+| R-88 | With automatic dispatch on, the planner plans every ready delivery, so "take cash at the counter first" is often refused because the order is already on a plan | S3 | Open: the owner may want paying at the counter to take the order off its plan |
+| R-89 | Turning a size back on turns it on for every item, including one set out on purpose in the back office (the confirm says so) | S3 | Open |
+| R-90 | Screens outside the terminal's order flow still name an order without a number poorly (back-office customers tab says "a draft"; dispatch and the driver page show a short id) | S3 | Open |
+| R-91 | One more test fails only on a loaded machine: `packages/database/test/checkout-presentation.test.ts` "reports the same request submitted twice at once…" (passes alone three times) | S3 | Open, with R-84 |
+| R-92 | None of the screens changed since 2026-11-19 has been looked at in a browser or on a terminal; all of it is covered by tests only | S2 for go-live | Open: the list is in `POS_RELEASE_GO_NO_GO.md` |

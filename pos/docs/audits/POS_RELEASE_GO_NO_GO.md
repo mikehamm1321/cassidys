@@ -8,6 +8,30 @@ it. The live shop stays a no-go until the gates marked NO below are met; several
 the real hub PC, the real printers or an answer from the owner, and no amount of code changes
 that. This is not a certificate: it records what was checked, by whom, and what was not.
 
+## Update, 2026-11-22: the owner's answers are built
+
+The owner answered Q-78 to Q-85 and each answer is built, reviewed and fixed (see "After the
+owner's answers" in `POS_RISK_REGISTER.md`). The recommendation is unchanged: **go for
+staging, no-go for the live shop**, but for fewer reasons:
+
+- **Gate 1 (no open S1) is now met in software.** The one open S1 (R-72, an unpaid delivery
+  marked out by hand) is fixed.
+- **Gate 4 is closer:** the day cannot close while a cancelled order holds money, driver cash
+  can be refunded once the driver is cashed out, and an order taken ahead counts on the day
+  it is made with the money shown at both closes. Still open in gate 4: "Credit" is not tied
+  to the Echelon batch, the counted register close (Q-40), and giving money back while a
+  driver still holds it.
+- Everything in the list "Needs the shop's hardware" and "Needs people" below still stands,
+  and one item is added: **on a hub that is already installed, do the two "After upgrading"
+  steps in `docs/runbooks/hub-install.md`** or salads and sides keep printing in the kitchen.
+- **Before staff use it, someone must look at the changed screens** (nothing since
+  2026-11-19 was seen in a browser): the Orders board (the "Add at the counter" list, an
+  order named by its day and time, "Cancel order (manager)", steps hidden by permission),
+  the sold-out sheet with its Sizes and Toppings tabs, the pay screen offering Cash on a
+  delivery, the payment record's undo choices, the day close's held-money list and
+  "The shop kept this money", the dispatch board and driver's phone saying what a driver
+  needs before leaving, the $0 bank question, and the website's sold-out sizes.
+
 ## How this was reached
 
 - The reliability playbook (`docs/CassidysPOSDebugReview`) was walked a second time by nine
