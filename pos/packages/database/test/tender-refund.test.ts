@@ -250,6 +250,66 @@ describe.skipIf(!base)('recorded tender refunds', () => {
     expect((await f.orders.get(f.request.orderId))?.paymentStatus).toBe('REFUNDED');
     expect(await f.payments()).toEqual(payments);
   });
+  it('a cash refund at the register`s terminal opens its drawer once; a credit refund does not (R-74)', async () => {
+    const opens = (locationId: string) =>
+      db
+        .selectFrom('drawer_opens')
+        .select(['reason', 'payment_id', 'employee_id', 'device_id', 'printer_id'])
+        .where('location_id', '=', locationId)
+        .where('reason', '=', 'CASH_RETURNED')
+        .execute();
+    const withDrawer = async (locationId: string, deviceId: string) => {
+      const printer = systemIdGen.next();
+      await db
+        .insertInto('printers')
+        .values({
+          id: printer,
+          location_id: locationId,
+          name: 'Receipt',
+          profile: 'escpos',
+          transport: 'TCP',
+          host: '192.0.2.10',
+          port: 9100,
+          enabled: true,
+        })
+        .execute();
+      await db
+        .updateTable('devices')
+        .set({ drawer_printer_id: printer })
+        .where('id', '=', deviceId)
+        .execute();
+      return printer;
+    };
+    const f = await fixture();
+    const printer = await withDrawer(f.locationId, f.actor.deviceId);
+    const saved = await f.refund();
+    const expected = [
+      {
+        reason: 'CASH_RETURNED',
+        payment_id: f.request.paymentId,
+        employee_id: f.actor.employeeId,
+        device_id: f.actor.deviceId,
+        printer_id: printer,
+      },
+    ];
+    expect(await opens(f.locationId)).toEqual(expected);
+    // The same press again is the same refund: no second opening.
+    expect(await f.refund()).toEqual(saved);
+    expect(await opens(f.locationId)).toEqual(expected);
+    // A second, partial cash refund opens it again: new money out of the register.
+    await f.store.refund(
+      f.locationId,
+      { ...f.request, expectedRevision: 4, amountCents: 100 },
+      { ...f.context, key: systemIdGen.next() },
+    );
+    expect(await opens(f.locationId)).toHaveLength(2);
+    // Credit goes back on the card terminal: the drawer stays shut.
+    const credit = await fixture('CREDIT');
+    await withDrawer(credit.locationId, credit.actor.deviceId);
+    await credit.refund();
+    expect(await opens(credit.locationId)).toEqual([]);
+  });
+
   it('the payment record lists each refund and what can still be refunded (M6-T06c2)', async () => {
     const f = await fixture();
     const tenders = new TenderStore(db, f.clock, systemIdGen);

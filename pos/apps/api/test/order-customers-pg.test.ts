@@ -327,6 +327,21 @@ describe.skipIf(!base)('order customer attachment', () => {
     );
     expect(ready.statusCode).toBe(200);
     expect(ready.json<OrderSnapshot>().customer).toBeDefined();
+    // A second order in the kitchen, for a step a cook may still take (Ready). Since Q-83
+    // (owner, 2026-11-22) "Picked up" needs the right to edit orders, which a cook lacks.
+    let other = await draft();
+    other = (
+      await select(other, { customerId: customer.id, customerVersion: customer.version })
+    ).json<OrderSnapshot>();
+    other = (
+      await post(`/v1/orders/${other.id}/submit`, { expectedRevision: other.revision })
+    ).json<OrderSnapshot>();
+    other = (
+      await post(`/v1/orders/${other.id}/fulfillment`, {
+        expectedRevision: other.revision,
+        action: 'FIRE',
+      })
+    ).json<OrderSnapshot>();
     await db
       .updateTable('employees')
       .set({ role_id: 'COOK' })
@@ -348,8 +363,8 @@ describe.skipIf(!base)('order customer attachment', () => {
     expect(replay.statusCode).toBe(409);
     expect(replay.body).not.toContain('Test Street');
     const recalled = await post(
-      `/v1/orders/${order.id}/fulfillment`,
-      { expectedRevision: ready.json<OrderSnapshot>().revision, action: 'PICKED_UP' },
+      `/v1/orders/${other.id}/fulfillment`,
+      { expectedRevision: other.revision, action: 'READY' },
       'cook-reply',
       staff.owner.headers,
     );

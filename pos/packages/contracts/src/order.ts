@@ -205,6 +205,27 @@ export const OrderDeliveryCancelledSchema = z.object({
   ...DeliveryExceptionFields,
 });
 export const OrderCompletedSchema = z.object({ type: z.literal('OrderCompleted') });
+/** Statuses an order has once its food left the shop (or the sale is done): Q-81. */
+export const AFTER_SALE_STATUSES = [
+  'PICKED_UP',
+  'SERVED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'COMPLETED',
+] as const;
+/**
+ * Q-81 (owner, 2026-11-22): a manager re-opens and cancels an order that has left or is
+ * completed. Its own event, so reports tell a void after the sale from a cancel before the
+ * food was made, and the kitchen is not sent a "cancelled" ticket for finished food.
+ */
+export const OrderCancelledAfterSaleSchema = z.object({
+  type: z.literal('OrderCancelledAfterSale'),
+  reason: z.string().trim().min(1).max(200),
+  /** The status the order was in when it was cancelled. */
+  from: z.enum(AFTER_SALE_STATUSES),
+  /** Who approved it: the manager's own session, or the manager whose PIN approved it. */
+  approvedBy: z.string().min(1),
+});
 
 /** Fulfillment steps (§8.3); the hub's lifecycle table decides which are legal (M3-T03). */
 export const OrderLifecycleEventSchema = z.discriminatedUnion('type', [
@@ -220,6 +241,7 @@ export const OrderLifecycleEventSchema = z.discriminatedUnion('type', [
   OrderDeliveryCancelledSchema,
   OrderCompletedSchema,
   OrderCancelledSchema,
+  OrderCancelledAfterSaleSchema,
 ]);
 export type OrderLifecycleEvent = z.infer<typeof OrderLifecycleEventSchema>;
 

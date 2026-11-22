@@ -526,9 +526,27 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     const ready = (await step(fired, 'READY', 'manager')).json<OrderSnapshot>();
     const notPickup = await step(ready, 'PICKED_UP');
     expect(notPickup.json<ErrorBody>().error.code).toBe('WRONG_FULFILLMENT_TYPE');
-    const out = (await step(ready, 'OUT_FOR_DELIVERY')).json<OrderSnapshot>();
+    // Owner, 2026-11-22 (Q-83): by hand only with the dispatch right, and only once paid (an
+    // unpaid one goes on a driver's run so its cash can be recorded).
+    const byCashier = await step(ready, 'OUT_FOR_DELIVERY');
+    expect(byCashier.statusCode).toBe(403);
+    expect(byCashier.json<ErrorBody>().error.details).toMatchObject({
+      permission: 'DELIVERY_DISPATCH',
+    });
+    const unpaid = await step(ready, 'OUT_FOR_DELIVERY', 'manager');
+    expect(unpaid.json<ErrorBody>().error.code).toBe('DELIVERY_UNPAID_NEEDS_RUN');
+    const paid = await post('/v1/tenders', {
+      orderId: ready.id,
+      expectedRevision: ready.revision,
+      tender: 'CREDIT',
+      amountCents: QuoteOkSchema.parse(ready.quote).totalCents,
+    });
+    expect(paid.statusCode, paid.body).toBe(201);
+    const out = (
+      await step({ ...ready, revision: ready.revision + 1 }, 'OUT_FOR_DELIVERY', 'manager')
+    ).json<OrderSnapshot>();
     expect(out.fulfillmentStatus).toBe('OUT_FOR_DELIVERY');
-    const delivered = (await step(out, 'DELIVERED')).json<OrderSnapshot>();
+    const delivered = (await step(out, 'DELIVERED', 'manager')).json<OrderSnapshot>();
     expect(delivered.fulfillmentStatus).toBe('DELIVERED');
     expect(QuoteOkSchema.parse(delivered.quote).fees.some((f) => f.kind === 'DELIVERY')).toBe(true);
   });

@@ -1,4 +1,5 @@
 import {
+  AFTER_SALE_STATUSES,
   PricingContextSchema,
   type CancelOrderRequest,
   type Cart,
@@ -107,11 +108,23 @@ const ACTION_EVENT = {
   COMPLETED: { type: 'OrderCompleted' },
 } as const satisfies Record<FulfillmentAction, OrderEventBody>;
 
-/** Who may take each step (Q-07 defaults); unlisted steps need only a session. */
-const ACTION_PERMISSION: Partial<Record<FulfillmentAction, Permission>> = {
+/**
+ * Who may take each step (Q-07 defaults). Owner, 2026-11-22 (Q-83): a delivery is marked out
+ * or delivered by hand only with the dispatch right (drivers, managers, owners), and finishing
+ * an order needs the right to edit orders (cashiers, managers, owners; not a cook or driver).
+ */
+const ACTION_PERMISSION: Record<FulfillmentAction, Permission> = {
   FIRE: 'ORDER_CREATE',
   READY: 'KITCHEN_BUMP',
+  PICKED_UP: 'ORDER_EDIT',
+  SERVED: 'ORDER_EDIT',
+  OUT_FOR_DELIVERY: 'DELIVERY_DISPATCH',
+  DELIVERED: 'DELIVERY_DISPATCH',
+  COMPLETED: 'ORDER_EDIT',
 };
+
+/** Statuses a manager may still cancel from once the food left (Q-81). */
+const AFTER_SALE: ReadonlySet<string> = new Set(AFTER_SALE_STATUSES);
 
 const LIFECYCLE_REFUSALS = new Set([
   'ILLEGAL_TRANSITION',
@@ -576,6 +589,74 @@ export class OrderService {
   }
 
   /**
+   * Q-81 (owner, 2026-11-22): a manager re-opens and cancels an order that has left the shop
+   * or is completed. Manager approval always: ORDER_CANCEL held, or a manager's PIN for exactly
+   * this order, revision and reason. `refuse` is the hub's money and day check (the route's),
+   * run before asking for a manager. Moves no money: the payment record does that next.
+   */
+  cancelAfterSale(
+    orderId: string,
+    request: CancelOrderRequest,
+    principal: StaffPrincipal,
+    ctx: OrderCommandContext = {},
+    hooks: CancelAfterSaleHooks = {},
+  ): Promise<OrderSnapshot> {
+    return this.once(orderId, ctx, () =>
+      this.cancelAfterSaleNow(orderId, request, principal, ctx, hooks),
+    );
+  }
+
+  private async cancelAfterSaleNow(
+    orderId: string,
+    request: CancelOrderRequest,
+    principal: StaffPrincipal,
+    ctx: OrderCommandContext,
+    hooks: CancelAfterSaleHooks,
+  ): Promise<OrderSnapshot> {
+    const current = await this.current(orderId, request.expectedRevision);
+    const from = current.fulfillmentStatus;
+    if (!AFTER_SALE.has(from))
+      throw ApiError.conflict(
+        'ORDER_NOT_FINISHED',
+        from === 'CANCELLED'
+          ? 'This order is already cancelled'
+          : 'This order has not left the shop yet: use Cancel order',
+      );
+    await hooks.refuse?.(current);
+    const approval = this.need(principal, 'ORDER_CANCEL', request.overrideId, {
+      orderId,
+      expectedRevision: request.expectedRevision,
+      cancelAfterSale: request.reason,
+    });
+    // Who approved, in the event itself: the manager whose PIN is spent in this write (the
+    // store refuses any other), or the manager's own session.
+    const approvedBy =
+      approval === undefined
+        ? principal.employee.id
+        : await hooks.approverOf?.(approval.overrideId);
+    if (approvedBy === undefined)
+      throw new ApiError(403, 'APPROVAL_NOT_VALID', 'The manager approval was used or has expired');
+    return this.apply(
+      current,
+      [
+        {
+          type: 'OrderCancelledAfterSale',
+          reason: request.reason,
+          from: from as (typeof AFTER_SALE_STATUSES)[number],
+          approvedBy,
+        },
+      ],
+      actorOf(principal),
+      {
+        expectedRevision: request.expectedRevision,
+        occurredAt: request.occurredAt,
+        ...(approval === undefined ? {} : { approval }),
+        ...keyOf(ctx),
+      },
+    );
+  }
+
+  /**
    * An integration changes or cancels its own AI draft (M7-T03b2). Never staff powers:
    * another creator's order is "not found" (checked before the revision, so nothing about
    * it leaks), a sent order is refused, and only line, note and cancel events pass.
@@ -652,8 +733,18 @@ export class OrderService {
     ctx: OrderCommandContext,
   ): Promise<OrderSnapshot> {
     const current = await this.current(orderId, request.expectedRevision);
-    const permission = ACTION_PERMISSION[request.action];
-    if (permission !== undefined) this.need(principal, permission, undefined);
+    this.need(principal, ACTION_PERMISSION[request.action], undefined);
+    // Q-83: an unpaid delivery sent out by hand has no stop on any driver's phone, so its
+    // cash could never be recorded. It goes on a run, or is paid first. $0 owes nothing.
+    if (
+      request.action === 'OUT_FOR_DELIVERY' &&
+      ['UNPAID', 'PARTIALLY_PAID'].includes(current.paymentStatus) &&
+      !(current.quote.ok && current.quote.totalCents === 0)
+    )
+      throw ApiError.conflict(
+        'DELIVERY_UNPAID_NEEDS_RUN',
+        "This order is not paid. Send it out on a driver's run so the driver can record the cash, or take payment first.",
+      );
     return this.apply(current, [ACTION_EVENT[request.action]], actorOf(principal), {
       expectedRevision: request.expectedRevision,
       occurredAt: request.occurredAt,
@@ -1530,6 +1621,14 @@ function settledFree(
   if (status === 'UNPAID' && live && owesNothing) return 'COMPED';
   if (status === 'COMPED' && !owesNothing) return 'UNPAID';
   return status;
+}
+
+/** What the cancel-after-sale route supplies: the hub's money/day refusal and an approver lookup. */
+export interface CancelAfterSaleHooks {
+  /** Throws an ApiError when the order's money or day forbids the cancel (Q-81). */
+  refuse?: (current: OrderSnapshot) => Promise<void>;
+  /** The manager who gave an unspent approval; undefined when there is none. */
+  approverOf?: (overrideId: string) => Promise<string | undefined>;
 }
 
 /** Per-request facts the commands need beyond the body: the idempotency key (R-10). */

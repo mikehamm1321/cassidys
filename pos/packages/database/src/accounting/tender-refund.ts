@@ -12,6 +12,7 @@ import { LedgerStore } from './ledger';
 import { OrderStore } from '../orders/store';
 import { OutboxQueue } from '../outbox/queue';
 import { reservedBase } from './payment-attempts';
+import { RegisterStore } from '../register/drawer';
 
 export class TenderRefundError extends Error {
   constructor(
@@ -61,7 +62,10 @@ export class TenderRefundStore {
         .forUpdate()
         .executeTakeFirst();
       if (!locked) throw new TenderRefundError('NOT_FOUND');
-      // Same order -> location lock ordering as every other money write. No drawer/printer lock.
+      // R-74: cash given back comes out of the register, so its drawer opens, as for an undo.
+      // The drawer's rows are held before the location lock (RegisterStore.hold); whether the
+      // refund is cash is only known later, and holding them for a credit refund costs nothing.
+      const drawer = await RegisterStore.hold(trx, locationId, actor);
       await trx
         .selectFrom('locations')
         .select('id')
@@ -264,6 +268,16 @@ export class TenderRefundStore {
           recorded_at: now,
         })
         .execute();
+      if (from === 'CASH')
+        await RegisterStore.requestOpen(trx, this.ids, {
+          locationId,
+          drawer,
+          actor,
+          reason: 'CASH_RETURNED',
+          paymentId: payment.id,
+          key: `refund:${id}`,
+          now,
+        });
       await trx
         .insertInto('audit_logs')
         .values({

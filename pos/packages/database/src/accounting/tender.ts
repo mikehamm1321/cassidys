@@ -60,6 +60,10 @@ export class TenderError extends Error {
   }
 }
 
+/** Why an order may not be cancelled after the sale (Q-81); see TenderStore.cancelAfterSaleRefusal. */
+export type CancelAfterSaleRefusal =
+  'DAY_CLOSED' | 'ON_RUN' | 'DRIVER_CASH' | 'CARD_READER' | 'REFUNDED' | 'CORRECTED';
+
 export interface TenderContext {
   actor: { employeeId: string; deviceId: string };
   /** One key per press, from the terminal; a repeat answers with the saved result. */
@@ -607,6 +611,76 @@ export class TenderStore {
       });
       return result;
     });
+  }
+
+  /**
+   * Q-81: why an order that left the shop may not be re-opened and cancelled, or null. The
+   * cancel moves no money; the payment record undoes each payment next, so every payment
+   * still on the order must be one that can be undone there (a whole counter Cash or Credit
+   * record). Read-only; the cancel's own write is refused if anything changes meanwhile,
+   * because every money write revises the order.
+   */
+  async cancelAfterSaleRefusal(
+    locationId: string,
+    orderId: string,
+    businessDate: string | null,
+  ): Promise<CancelAfterSaleRefusal | null> {
+    // A closed day's sales stay as closed; a refund there is recorded on today.
+    if (
+      businessDate !== null &&
+      (await this.db
+        .selectFrom('business_days')
+        .select('id')
+        .where('location_id', '=', locationId)
+        .where(sql<boolean>`business_date = ${businessDate}::date`)
+        .executeTakeFirst())
+    )
+      return 'DAY_CLOSED';
+    if (
+      await this.db
+        .selectFrom('delivery_run_stops')
+        .select('order_id')
+        .where('location_id', '=', locationId)
+        .where('order_id', '=', orderId)
+        .where('active', '=', true)
+        .executeTakeFirst()
+    )
+      return 'ON_RUN';
+    const live = await this.db
+      .selectFrom('payments as p')
+      .select(['p.id', 'p.shift_id', 'p.tender_type'])
+      .where('p.location_id', '=', locationId)
+      .where('p.order_id', '=', orderId)
+      .where('p.reverses_payment_id', 'is', null)
+      .where(sql<boolean>`NOT EXISTS(SELECT 1 FROM payments r WHERE r.reverses_payment_id = p.id)`)
+      .execute();
+    // Driver cash cannot be undone or refunded yet: the database refuses both (needs a migration).
+    if (live.some((p) => p.shift_id !== null)) return 'DRIVER_CASH';
+    if (live.some((p) => p.tender_type !== 'CASH' && p.tender_type !== 'CARD_EXTERNAL'))
+      return 'CARD_READER';
+    // Money already given back by refund can only be refunded further on a completed sale.
+    const refunded = await this.db
+      .selectFrom('tender_refunds')
+      .select('id')
+      .where('order_id', '=', orderId)
+      .unionAll(this.db.selectFrom('card_refunds').select('id').where('order_id', '=', orderId))
+      .executeTakeFirst();
+    if (refunded) return 'REFUNDED';
+    // An undo goes back through the payment's first tender; a corrected one would post wrong.
+    if (
+      live.length > 0 &&
+      (await this.db
+        .selectFrom('tender_corrections')
+        .select('id')
+        .where(
+          'payment_id',
+          'in',
+          live.map((p) => p.id),
+        )
+        .executeTakeFirst())
+    )
+      return 'CORRECTED';
+    return null;
   }
 
   /**

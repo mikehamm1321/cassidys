@@ -20,6 +20,7 @@ import { PaymentRecordSheet } from '../order/PaymentRecordSheet';
 import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 import { ReceiptButton } from '../printing/ReceiptButton';
 import { CounterRowLine, CounterSheetList, counterSpoken } from './CounterItems';
+import { CANCEL_AFTER_SALE_FROM, CancelAfterSale } from './CancelAfterSale';
 
 /** What the payment state of a finished order reads as on the board's order sheet. */
 const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
@@ -27,6 +28,10 @@ const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
   PARTIALLY_REFUNDED: 'Paid, part refunded',
   REFUNDED: 'Refunded',
 };
+
+/** A cancelled order that still holds recorded money: its payment record stays one tap away. */
+const holdsMoney = (s: OrderSnapshot): boolean =>
+  s.fulfillmentStatus === 'CANCELLED' && ['PAID', 'PARTIALLY_PAID'].includes(s.paymentStatus);
 
 /** "Unpaid" or "Partly paid" (owedLabel), one style family: `pos-board-owed`. */
 function OwedWord({ label, kind }: { label: string | null; kind: 'small' | 'span' }) {
@@ -177,6 +182,8 @@ export function OrdersBoard({
   const toast = useToast();
   /** The completed order whose payment record is open (in place of its order sheet). */
   const [paymentOf, setPaymentOf] = useState<OrderSnapshot | null>(null);
+  /** The order being cancelled after it left or was finished (Q-81): reason, then manager PIN. */
+  const [cancelOf, setCancelOf] = useState<OrderSnapshot | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilter);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('ALL');
@@ -277,6 +284,24 @@ export function OrdersBoard({
         message: describeError(e),
       });
     }
+  };
+
+  /** Cancelled after the sale: the money given back is recorded next, on the payment record. */
+  const cancelledAfterSale = (next: OrderSnapshot) => {
+    setCancelOf(null);
+    setDetail((d) => (d?.summary.id === next.id ? { ...d, snapshot: next, busy: false } : d));
+    toast.show({ kind: 'success', title: `Order ${snapshotLabel(next)} cancelled` });
+    if (holdsMoney(next)) {
+      if (canSeePayments) setPaymentOf(next);
+      else
+        toast.show({
+          kind: 'info',
+          title: 'This order was paid',
+          message: 'Ask a manager to record the money given back.',
+          durationMs: 0,
+        });
+    }
+    void load();
   };
 
   // Esc goes back to the order-type screen when no sheet is open (BLUEPRINT §13.4).
@@ -488,7 +513,25 @@ export function OrdersBoard({
           }}
         />
       )}
-      {detail !== null && paymentOf === null && (
+      {cancelOf !== null && (
+        <CancelAfterSale
+          key={cancelOf.id}
+          order={cancelOf}
+          onCancelled={cancelledAfterSale}
+          onClose={() => {
+            setCancelOf(null);
+            // Refused or closed: show the order as the hub has it now.
+            const id = cancelOf.id;
+            void getOrder(id).then(
+              (next) => {
+                setDetail((d) => (d?.summary.id === next.id ? { ...d, snapshot: next } : d));
+              },
+              () => undefined,
+            );
+          }}
+        />
+      )}
+      {detail !== null && paymentOf === null && cancelOf === null && (
         <Sheet
           open
           side="right"
@@ -525,8 +568,10 @@ export function OrdersBoard({
                   </Button>
                 ))}
               {canSeePayments &&
-                snapshot?.fulfillmentStatus === 'COMPLETED' &&
-                PAYMENT_LABEL[snapshot.paymentStatus] !== undefined && (
+                snapshot !== undefined &&
+                ((snapshot.fulfillmentStatus === 'COMPLETED' &&
+                  PAYMENT_LABEL[snapshot.paymentStatus] !== undefined) ||
+                  holdsMoney(snapshot)) && (
                   <Button
                     size="lg"
                     variant="secondary"
@@ -542,6 +587,19 @@ export function OrdersBoard({
                 snapshot.fulfillmentStatus !== 'DRAFT' &&
                 snapshot.fulfillmentStatus !== 'CANCELLED' && (
                   <ReceiptButton key={snapshot.id} orderId={snapshot.id} />
+                )}
+              {snapshot !== undefined &&
+                CANCEL_AFTER_SALE_FROM.includes(snapshot.fulfillmentStatus) && (
+                  <Button
+                    size="lg"
+                    variant="danger"
+                    disabled={detail.busy}
+                    onClick={() => {
+                      setCancelOf(snapshot);
+                    }}
+                  >
+                    Cancel order (manager)
+                  </Button>
                 )}
               <Button
                 size="lg"

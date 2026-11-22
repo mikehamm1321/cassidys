@@ -1,10 +1,17 @@
-import type { Fulfillment, FulfillmentStatus, PaymentStatus } from '@cassidys/contracts';
+import {
+  AFTER_SALE_STATUSES,
+  type Fulfillment,
+  type FulfillmentStatus,
+  type PaymentStatus,
+} from '@cassidys/contracts';
 
 /**
  * Fulfillment state machine (BLUEPRINT §8.3), as a table (M3-T03).
  *
  *   DRAFT ─submit─► ACCEPTED ─fire─► IN_PRODUCTION ─bump─► READY ─► PICKED_UP / SERVED / OUT_FOR_DELIVERY ─► DELIVERED ─► COMPLETED
  *   cancel from DRAFT…READY; COMPLETED needs payment settled: PAID, COMPED or refunded (§8.3).
+ *   After the food left (PICKED_UP…COMPLETED) a manager may still cancel (Q-81), with its own
+ *   event so reports and the kitchen can tell it from a cancel before the food was made.
  *
  * Payment is a separate machine (§8.4) derived from payments; this table only
  * reads it. Scheduled orders stay ACCEPTED until the worker fires them (M4-T10).
@@ -23,7 +30,8 @@ export type LifecycleEventType =
   | 'OrderDeliveryRetryAuthorized'
   | 'OrderDeliveryCancelled'
   | 'OrderCompleted'
-  | 'OrderCancelled';
+  | 'OrderCancelled'
+  | 'OrderCancelledAfterSale';
 
 interface Transition {
   from: readonly FulfillmentStatus[];
@@ -51,6 +59,7 @@ export const LIFECYCLE: Readonly<Record<LifecycleEventType, Transition>> = {
     requiresPayment: true,
   },
   OrderCancelled: { from: ['DRAFT', 'ACCEPTED', 'IN_PRODUCTION', 'READY'], to: 'CANCELLED' },
+  OrderCancelledAfterSale: { from: AFTER_SALE_STATUSES, to: 'CANCELLED' },
 };
 
 /** Statuses in which the cart may still change (revisions after sending create MODIFIED tickets, M4). */
