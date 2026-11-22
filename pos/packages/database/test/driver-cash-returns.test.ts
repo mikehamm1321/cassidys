@@ -23,6 +23,7 @@ import { TenderRefundStore } from '../src/accounting/tender-refund';
 import { CashStore } from '../src/accounting/cash';
 import { DriverShiftStore } from '../src/delivery/driver-shifts';
 import { DispatchStore } from '../src/delivery/dispatch';
+import { readyDriver } from './helpers/ready-driver';
 import { DispatchPlanStore } from '../src/delivery/dispatch-plans';
 import { DailyCloseStore } from '../src/reports/daily-close';
 import { SettlementStore } from '../src/reports/settlements';
@@ -145,6 +146,8 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
       { type: 'OPEN', shiftId, employeeId: driver, bankCents: 0 },
       manage(),
     );
+    // Q-82: a driver leaves only when clocked in and given a bank ($0 here: it moves no money).
+    await readyDriver(db, { locationId: location, shiftId, employeeId: driver, clock, ids });
 
     /** A READY delivery 1 km north of the shop, with one priced line (the journal reads it). */
     const order = async (): Promise<OrderSnapshot> => {

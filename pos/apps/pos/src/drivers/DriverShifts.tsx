@@ -12,6 +12,7 @@ import {
 import { openDispatchFeed } from '../api/realtime';
 import { formatCents } from '../builder/format';
 import { CashPanel } from './CashPanel';
+import { CLOCK_IN_HINT, needsText, rosterNeeds } from '../dispatch/needs';
 import {
   driverPendingKey,
   readDriverPending,
@@ -227,8 +228,10 @@ export function DriverShifts({
   const blocked = busy || pending !== undefined || recovery.failed || loading || !!readError;
   const eligible =
     roster?.drivers.find((driver) => driver.employeeId === selected?.employeeId)?.eligible === true;
-  const onRun = !!roster?.drivers.find((driver) => driver.employeeId === selected?.employeeId)
-    ?.shift?.activeRunId;
+  const selectedRow = roster?.drivers.find((driver) => driver.employeeId === selected?.employeeId);
+  const onRun = !!selectedRow?.shift?.activeRunId;
+  // Q-82: what this driver still needs before leaving on a run.
+  const selectedNeeds = selectedRow?.shift && !onRun ? rosterNeeds(selectedRow) : [];
   if (cashTarget)
     return (
       <section className="pos-screen pos-driver-shifts">
@@ -337,9 +340,11 @@ export function DriverShifts({
                     ? 'Not clocked in'
                     : driver.shift.activeRunId
                       ? 'On a delivery run'
-                      : driver.shift.availability === 'AVAILABLE'
-                        ? 'Available for dispatch'
-                        : 'Unavailable for dispatch'}
+                      : rosterNeeds(driver).length
+                        ? `Cannot leave on a run yet: ${needsText(rosterNeeds(driver)).toLowerCase()}`
+                        : driver.shift.availability === 'AVAILABLE'
+                          ? 'Available for dispatch'
+                          : 'Unavailable for dispatch'}
             </p>
             {(canManage || driver.employeeId === employeeId) && (
               <Button
@@ -410,6 +415,28 @@ export function DriverShifts({
             detail && (
               <>
                 <p>Declared starting bank: {formatCents(detail.bankCents)}</p>
+                {selectedNeeds.includes('CASH_BANK') && (
+                  <p role="status">
+                    {`No cash bank issued yet: ${selected.name} cannot leave on a run until it is.`}
+                    {cashAccess === 'MANAGE'
+                      ? ' Use Issue bank below.'
+                      : ' Ask a manager to issue it.'}
+                  </p>
+                )}
+                {selectedNeeds.includes('CLOCK_IN') && (
+                  <p role="status">{`${selected.name} is not clocked in. ${CLOCK_IN_HINT}`}</p>
+                )}
+                {selectedNeeds.includes('CASH_BANK') && cashAccess === 'MANAGE' && (
+                  <Button
+                    disabled={blocked}
+                    onClick={() => {
+                      setCashTarget(selected);
+                      close();
+                    }}
+                  >
+                    {`Issue bank for ${selected.name}`}
+                  </Button>
+                )}
                 {cashAccess !== 'NONE' &&
                   (cashAccess === 'MANAGE' || selected.employeeId === employeeId) && (
                     <Button

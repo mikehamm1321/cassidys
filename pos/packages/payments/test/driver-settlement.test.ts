@@ -333,3 +333,20 @@ describe('driver settlement projection — prepared for H-PAY review', () => {
     ).toThrow('REASON_REQUIRED');
   });
 });
+
+describe('a $0 bank (Q-82, owner 2026-11-22)', () => {
+  it('is a recorded bank that moves no cash; a $0 hand-in is still refused', () => {
+    const zero = entry({ type: 'BANK_ISSUED', drawerId: 'register', amountCents: 0 });
+    expect(projectDriverSettlement(scope, [zero, sale(1000)])).toMatchObject({
+      cashBalanceCents: 1000,
+    });
+    expect(() => projectDriverSettlement(scope, [zero, handIn(0)])).toThrow(
+      'POSITIVE_CENTS_REQUIRED',
+    );
+    expect(() =>
+      projectDriverSettlement(scope, [
+        entry({ type: 'BANK_ISSUED', drawerId: 'register', amountCents: -1 }),
+      ]),
+    ).toThrow('POSITIVE_CENTS_REQUIRED');
+  });
+});

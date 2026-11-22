@@ -3,6 +3,7 @@ import type {
   DispatchOrder,
   DispatchPlanCommand,
   DispatchPlanResponse,
+  DriverNeed,
   PlanDriver,
   PlanWaitingReason,
   PlannedRun,
@@ -10,6 +11,7 @@ import type {
 import { formatShopTime } from '../shell/shopTime';
 import { Button, Sheet } from '@cassidys/ui';
 import { ApiError, describeError } from '../api';
+import { CLOCK_IN_HINT, needsText, readinessRefusal } from './needs';
 import { getDispatchPlan, sendPlanCommand, type SavedPlanCommand } from '../api/dispatch-plan';
 import './assignments.css';
 
@@ -45,13 +47,15 @@ const STATE_ORDER: Record<PlanDriver['state'], number> = { AT_SHOP: 0, OUT: 1, U
 const placeInLine = (driver: PlanDriver) =>
   driver.state === 'OUT'
     ? 'On the road'
-    : driver.state === 'UNAVAILABLE'
-      ? 'Unavailable'
-      : driver.lineNumber === 1
-        ? 'Next up'
-        : driver.lineNumber === null
-          ? 'At the shop'
-          : `Number ${String(driver.lineNumber)} in line`;
+    : driver.needs?.length
+      ? needsText(driver.needs)
+      : driver.state === 'UNAVAILABLE'
+        ? 'Unavailable'
+        : driver.lineNumber === 1
+          ? 'Next up'
+          : driver.lineNumber === null
+            ? 'At the shop'
+            : `Number ${String(driver.lineNumber)} in line`;
 
 function LockMark() {
   return (
@@ -82,6 +86,7 @@ export function Assignments({
   hubNow,
   disabled,
   onChanged,
+  onIssueBank,
 }: {
   /** The board has data on screen; false after a purge, which also clears this panel. */
   loaded: boolean;
@@ -93,10 +98,14 @@ export function Assignments({
   disabled: boolean;
   /** Read the board again (which reads this panel again). */
   onChanged: () => void;
+  /** Q-82: open the issue-bank screen for a driver (only for someone who may issue it). */
+  onIssueBank?: ((driver: { shiftId: string; name: string }) => void) | undefined;
 }) {
   const [view, setView] = useState<View>({ kind: 'none' });
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState('');
+  // Q-82: a Start refused for a missing clock-in or bank keeps the hub's words and the fix.
+  const [refused, setRefused] = useState<{ need: DriverNeed; shiftId: string }>();
   const [retry, setRetry] = useState<SavedPlanCommand>();
   const [chooser, setChooser] = useState<Chooser>();
   const [foodCheck, setFoodCheck] = useState<PlannedRun>();
@@ -148,6 +157,7 @@ export function Assignments({
     lock.current = true;
     setSending(true);
     setMessage('');
+    setRefused(undefined);
     setRetry(undefined);
     setChooser(undefined);
     setFoodCheck(undefined);
@@ -155,8 +165,11 @@ export function Assignments({
       await sendPlanCommand(saved);
     } catch (cause) {
       if (!mounted()) return;
+      const need = readinessRefusal(cause);
+      const command = saved.command;
+      if (need && 'shiftId' in command) setRefused({ need, shiftId: command.shiftId });
       setMessage(
-        cause instanceof ApiError && cause.status === 409
+        cause instanceof ApiError && cause.status === 409 && !need
           ? 'The assigned runs changed while you were looking. The latest is shown: check it and try again.'
           : describeError(cause),
       );
@@ -317,6 +330,25 @@ export function Assignments({
     );
   };
   const targets = chooser ? inLine.filter((d) => d.shiftId !== chooser.fromShiftId) : [];
+  // Drivers on shift who cannot leave yet: the board says why no run is going to them.
+  const stuck = drivers.filter((d) => d.state !== 'OUT' && d.needs?.length);
+  const nameOf = (shiftId: string) =>
+    plan.drivers.find((d) => d.shiftId === shiftId)?.name ??
+    plan.runs.find((r) => r.shiftId === shiftId)?.driverName ??
+    'the driver';
+  const bankButton = (shiftId: string) =>
+    onIssueBank ? (
+      <Button
+        disabled={disabled || sending}
+        onClick={() => {
+          onIssueBank({ shiftId, name: nameOf(shiftId) });
+        }}
+      >
+        {`Issue bank for ${nameOf(shiftId)}`}
+      </Button>
+    ) : (
+      <p>Ask a manager to issue the cash bank (Drivers, Issue bank).</p>
+    );
   return (
     <section className="pos-assign" aria-labelledby="dispatch-assigned">
       <div className="pos-board-head">
@@ -334,6 +366,8 @@ export function Assignments({
       {message && (
         <div role="alert" className="pos-assign-alert">
           <p>{message}</p>
+          {refused?.need === 'CLOCK_IN' && <p>{CLOCK_IN_HINT}</p>}
+          {refused?.need === 'CASH_BANK' && bankButton(refused.shiftId)}
           {retry && (
             <Button
               disabled={disabled || sending}
@@ -356,6 +390,13 @@ export function Assignments({
             {run
               ? runFor(run, driver.name)
               : driver.state === 'AT_SHOP' && <p>{`No run for ${driver.name} yet.`}</p>}
+            {driver.state !== 'OUT' && driver.needs && (
+              <div className="pos-dispatch-actions">
+                <p>{`No run is planned for ${driver.name} until this is done.`}</p>
+                {driver.needs.includes('CLOCK_IN') && <p>{CLOCK_IN_HINT}</p>}
+                {driver.needs.includes('CASH_BANK') && bankButton(driver.shiftId)}
+              </div>
+            )}
           </article>
         );
       })}
@@ -367,6 +408,13 @@ export function Assignments({
       ))}
       <h3>Waiting</h3>
       {plan.waiting.length === 0 && <p>No orders waiting.</p>}
+      {inLine.length === 0 &&
+        stuck.length > 0 &&
+        plan.waiting.some((w) => w.reason === 'NO_DRIVER') && (
+          <p role="status">
+            {`No driver can leave yet: ${stuck.map((d) => `${d.name} (${needsText(d.needs ?? []).toLowerCase()})`).join(', ')}.`}
+          </p>
+        )}
       <ul className="pos-assign-waiting">
         {plan.waiting.map((item) => {
           const number = label(item.order);

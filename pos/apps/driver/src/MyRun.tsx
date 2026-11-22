@@ -71,7 +71,9 @@ function delivered(detail: DispatchRunDetail, queue: readonly SavedChange[]) {
 }
 const RETURN = 'return';
 const slot = (command: DriverCommand) => (command.type === 'RETURN' ? RETURN : command.orderId);
-type Plan = Pick<DriverAssignment, 'next' | 'line'>;
+type Plan = Pick<DriverAssignment, 'next' | 'line' | 'needs'>;
+/** Q-82: the hub refuses a start until the driver is clocked in and has a cash bank. */
+const READINESS = new Set(['DRIVER_NOT_CLOCKED_IN', 'DRIVER_BANK_NOT_ISSUED']);
 export function MyRun({ session, now = Date.now }: { session: Session; now?: () => number }) {
   const prefix = pendingPrefix(session.deviceId, session.employee.id);
   const [recovery] = useState(() => {
@@ -205,7 +207,11 @@ export function MyRun({ session, now = Date.now }: { session: Session; now?: () 
       // A planned run only matters while nothing is on the road.
       const next = current ? null : value.next;
       setDetail(current && forget(current, delivered(current, queueRef.current)));
-      setPlan({ next, line: current ? null : value.line });
+      setPlan({
+        next,
+        line: current ? null : value.line,
+        ...(current || !value.needs ? {} : { needs: value.needs }),
+      });
       keep(current || next ? now() : undefined);
       const saved = startRef.current;
       if (saved && current?.run.id === saved.command.runId) dropStart(saved.key);
@@ -487,6 +493,11 @@ export function MyRun({ session, now = Date.now }: { session: Session; now?: () 
       if (denied(cause)) {
         purge();
         setStartError(message(cause));
+      } else if (cause instanceof HubError && READINESS.has(cause.code)) {
+        // Not clocked in, or no cash bank yet: the hub's words say what to do. Nothing left.
+        dropStart(saved.key);
+        setStartError(message(cause));
+        await load();
       } else if (cause instanceof HubError && cause.status === 409) {
         dropStart(saved.key);
         setStartError('Your run changed. Check it again.');
@@ -638,6 +649,7 @@ export function MyRun({ session, now = Date.now }: { session: Session; now?: () 
         <NextRun
           run={plan.next}
           line={plan.line}
+          needs={plan.needs}
           disabled={startBlocked}
           unconfirmed={!!pendingStart}
           onStart={pressStart}

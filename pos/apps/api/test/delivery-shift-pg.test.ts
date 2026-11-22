@@ -35,6 +35,7 @@ import {
   staffHeaders,
   type StaffFixture,
 } from './helpers/staff';
+import { readyDriver } from './helpers/ready-driver';
 
 const base = testDatabaseBaseUrl();
 describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers', () => {
@@ -198,19 +199,27 @@ describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers',
         { type: 'OPEN', shiftId: shift, employeeId: id, bankCents: bank },
         drivers[index]!.headers,
       );
-      if (bank > 0)
-        await money().execute(
-          location,
-          {
-            type: 'ISSUE_BANK',
-            shiftId: shift,
-            expectedVersion: 0,
-            drawerId,
-            amountCents: bank,
-            reason: 'Actual synthetic starting bank',
-          },
-          cashContext(),
-        );
+      // Q-82: a driver leaves only clocked in (and with the bank issued below).
+      await readyDriver(db, {
+        locationId: location,
+        shiftId: shift,
+        employeeId: id,
+        clock,
+        bankCents: null,
+      });
+      // Q-82: a $0 bank is recorded too (driver 3 goes out with no cash).
+      await money().execute(
+        location,
+        {
+          type: 'ISSUE_BANK',
+          shiftId: shift,
+          expectedVersion: 0,
+          drawerId,
+          amountCents: bank,
+          reason: 'Actual synthetic starting bank',
+        },
+        cashContext(),
+      );
     }
   }, 20000);
   afterAll(async () => {

@@ -40,6 +40,7 @@ export function CashForm({
   blocked,
   onConfirm,
   makeId,
+  driverName,
 }: {
   selection: CashSelection;
   view: DriverCashView | null;
@@ -47,6 +48,8 @@ export function CashForm({
   blocked: boolean;
   onConfirm: (command: CashCommand) => void;
   makeId: () => string;
+  /** Named in the $0 bank question. */
+  driverName?: string | undefined;
 }) {
   const type = selection.type,
     cash = view?.cash;
@@ -67,6 +70,8 @@ export function CashForm({
   const [receipts, setReceipts] = useState(false),
     [allCash, setAllCash] = useState(false),
     [error, setError] = useState('');
+  // Q-82: a $0 bank is a real answer (a driver sent out with no cash), asked once in words.
+  const [noCash, setNoCash] = useState<CashCommand>();
   const needsDrawer = ['ISSUE_BANK', 'HAND_IN', 'PAY_CARD_TIPS'].includes(type);
   const moneyLabel =
     type === 'CREATE_DRAWER'
@@ -131,6 +136,10 @@ export function CashForm({
           'Check the amounts, drawer and required confirmations. Use dollars and cents, with no more than two decimal places.',
         );
       setError('');
+      if (result.data.type === 'ISSUE_BANK' && result.data.amountCents === 0) {
+        setNoCash(result.data);
+        return;
+      }
       onConfirm(result.data);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Check this cash action.');
@@ -192,6 +201,7 @@ export function CashForm({
             value={amount}
             onChange={(e) => {
               setAmount(e.target.value);
+              setNoCash(undefined);
             }}
           />
         </label>
@@ -283,6 +293,29 @@ export function CashForm({
         </>
       )}
       {error && <p role="alert">{error}</p>}
+      {noCash && (
+        <div role="alertdialog" aria-label="No cash bank">
+          <p>{`Send ${driverName ?? 'this driver'} out with no cash bank?`}</p>
+          <Button
+            variant="primary"
+            disabled={blocked}
+            onClick={() => {
+              setNoCash(undefined);
+              onConfirm(noCash);
+            }}
+          >
+            Yes, no cash bank
+          </Button>
+          <Button
+            disabled={blocked}
+            onClick={() => {
+              setNoCash(undefined);
+            }}
+          >
+            Change the amount
+          </Button>
+        </div>
+      )}
       <Button
         type="submit"
         variant="primary"

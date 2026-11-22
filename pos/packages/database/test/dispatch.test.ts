@@ -16,6 +16,7 @@ import { DriverShiftStore } from '../src/delivery/driver-shifts';
 import { DispatchStore } from '../src/delivery/dispatch';
 import { DispatchQueries } from '../src/delivery/dispatch-queries';
 import { OutboxQueue } from '../src/outbox/queue';
+import { readyDriver, settleDriverBank } from './helpers/ready-driver';
 
 const base = testDatabaseBaseUrl();
 describe.skipIf(!base)('atomic grouped dispatch', () => {
@@ -70,6 +71,13 @@ describe.skipIf(!base)('atomic grouped dispatch', () => {
       { type: 'OPEN', shiftId, employeeId, bankCents: 2005 },
       { actor, key: systemIdGen.next(), canManage: true },
     );
+    // Q-82: a driver leaves only clocked in and with a bank.
+    const { drawerId } = await readyDriver(db, {
+      locationId: location,
+      shiftId,
+      employeeId,
+      clock,
+    });
     const snapshots: OrderSnapshot[] = [];
     for (let i = 0; i < count; i++) {
       // Store-layer fixture: a confirmed, priced READY delivery. Lifecycle rules have separate exhaustive tests.
@@ -132,7 +140,7 @@ describe.skipIf(!base)('atomic grouped dispatch', () => {
       expectedShiftVersion: 1,
       stops: snapshots.map((s) => ({ orderId: s.id, expectedRevision: s.revision })),
     };
-    return { employeeId, shiftId, snapshots, depart };
+    return { employeeId, shiftId, drawerId, snapshots, depart };
   }
   it('holds failed stops for manager resolution, then retries in a different run without corrupting the old attempt', async () => {
     const f = await fixture(1),
@@ -555,6 +563,13 @@ describe.skipIf(!base)('atomic grouped dispatch', () => {
         .where('run_id', '=', f.depart.runId)
         .execute(),
     ).toEqual([{ active: false }]);
+    // Q-82: the shift had a bank, so it closes after settlement.
+    await settleDriverBank(db, {
+      locationId: location,
+      shiftId: f.shiftId,
+      clock,
+      drawerId: f.drawerId,
+    });
     await shifts.execute(
       location,
       { type: 'CLOSE', shiftId: f.shiftId, expectedVersion: 1 },

@@ -14,6 +14,7 @@ import { MenuStore } from '../src/menu/store';
 import { OrderStore } from '../src/orders/store';
 import { DriverShiftStore } from '../src/delivery/driver-shifts';
 import { DispatchPlanStore } from '../src/delivery/dispatch-plans';
+import { readyDriver } from './helpers/ready-driver';
 
 /**
  * Backlog 19: the open-orders board can mark a delivery "Out for delivery" (or delivered)
@@ -77,6 +78,8 @@ describe.skipIf(!base)('a delivery handed over by hand leaves its planned run (b
         { type: 'OPEN', shiftId, employeeId, bankCents: 0 },
         { actor, key: ids.next(), canManage: true },
       );
+      // Q-82: only a driver clocked in and given a bank stands in line.
+      await readyDriver(db, { locationId: location, shiftId, employeeId, clock, ids });
       clock.advanceMinutes(1);
       return { employeeId, shiftId };
     };

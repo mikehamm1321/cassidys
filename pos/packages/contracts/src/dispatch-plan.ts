@@ -60,6 +60,13 @@ export const PlannedRunSchema = z.object({
 });
 export type PlannedRun = z.infer<typeof PlannedRunSchema>;
 
+/**
+ * Q-82 (owner, 2026-11-22): what a driver on shift still needs before leaving on a run.
+ * Clock in (an open time-clock entry) and a cash bank issued for this driver shift.
+ */
+export const DriverNeedSchema = z.enum(['CLOCK_IN', 'CASH_BANK']);
+export type DriverNeed = z.infer<typeof DriverNeedSchema>;
+
 export const PlanDriverSchema = z.object({
   shiftId: z.uuid(),
   employeeId: z.uuid(),
@@ -68,6 +75,8 @@ export const PlanDriverSchema = z.object({
   state: z.enum(['AT_SHOP', 'OUT', 'UNAVAILABLE']),
   /** 1 is next; null when not in line. */
   lineNumber: z.number().int().positive().nullable(),
+  /** Available but kept out of line until these are done (state UNAVAILABLE). Absent: none. */
+  needs: z.array(DriverNeedSchema).min(1).max(2).optional(),
 });
 export type PlanDriver = z.infer<typeof PlanDriverSchema>;
 
@@ -107,6 +116,8 @@ export const DriverAssignmentSchema = z.object({
   line: z
     .object({ number: z.number().int().positive(), of: z.number().int().positive() })
     .nullable(),
+  /** Q-82: why this driver is not in line (no run is planned for them). Absent: nothing. */
+  needs: z.array(DriverNeedSchema).min(1).max(2).optional(),
 });
 export type DriverAssignment = z.infer<typeof DriverAssignmentSchema>;
 

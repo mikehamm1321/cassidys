@@ -437,24 +437,29 @@ export class CashStore {
           };
           const amount = cents(command.amountCents),
             driverDelta = command.type === 'ISSUE_BANK' ? amount : subtract(ZERO, amount);
-          const input: LedgerPost = {
-            sourceType: command.type === 'ISSUE_BANK' ? 'BANK_ISSUED' : 'CASH_HANDED_IN',
-            sourceId: commandId,
-            reason: command.reason,
-            postings: [
-              { account: { kind: 'DRIVER_CASH', shiftId: shift.id }, deltaCents: driverDelta },
-              {
-                account: { kind: 'DRAWER_CASH', drawerId: command.drawerId },
-                deltaCents: subtract(ZERO, driverDelta),
-              },
-            ],
-          };
-          journalId = (
-            await this.ledger.postInTransaction(trx, locationId, input, {
-              actor: context.actor,
-              key: `cash:${commandId}`,
-            })
-          ).transactionId;
+          // Q-82: a $0 bank moves no money, so it has no journal (zero postings are refused);
+          // the BANK_ISSUED fact and the version bump still record that a bank was given.
+          if (command.type === 'ISSUE_BANK' && amount === ZERO) journalId = null;
+          else {
+            const input: LedgerPost = {
+              sourceType: command.type === 'ISSUE_BANK' ? 'BANK_ISSUED' : 'CASH_HANDED_IN',
+              sourceId: commandId,
+              reason: command.reason,
+              postings: [
+                { account: { kind: 'DRIVER_CASH', shiftId: shift.id }, deltaCents: driverDelta },
+                {
+                  account: { kind: 'DRAWER_CASH', drawerId: command.drawerId },
+                  deltaCents: subtract(ZERO, driverDelta),
+                },
+              ],
+            };
+            journalId = (
+              await this.ledger.postInTransaction(trx, locationId, input, {
+                actor: context.actor,
+                key: `cash:${commandId}`,
+              })
+            ).transactionId;
+          }
         }
         if (!state)
           await trx

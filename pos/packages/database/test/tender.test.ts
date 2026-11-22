@@ -20,6 +20,7 @@ import { PaymentAttemptStore } from '../src/accounting/payment-attempts';
 import { TenderError, TenderStore } from '../src/accounting/tender';
 import { movesOnlyMoney } from '../src/production/routing';
 import { planFor } from './helpers/plan-stop';
+import { readyDriver } from './helpers/ready-driver';
 
 /**
  * M6-T06 (ADR-0014): staff record how an order was paid, Cash at the counter or Credit on
@@ -308,6 +309,8 @@ describe.skipIf(!base)(
         { type: 'OPEN', shiftId, employeeId: driver, bankCents: 2000 },
         manage,
       );
+      // Q-82: a driver leaves only clocked in and with a bank ($0: no cash moves).
+      await readyDriver(db, { locationId: location, shiftId, employeeId: driver, clock });
       // Two deliveries: one paid by card over the phone (keyed into the shop terminal), one cash.
       const credit = await order(5120, 'DELIVERY');
       const cashOrder = await order(3000, 'DELIVERY');

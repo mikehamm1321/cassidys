@@ -60,6 +60,12 @@ function positive(value: number): Cents {
   if (amount <= 0) fail('POSITIVE_CENTS_REQUIRED');
   return amount;
 }
+/** Q-82: a bank may be $0 (sent out with no cash); still a recorded bank. */
+function nonNegative(value: number): Cents {
+  const amount = cents(value);
+  if (amount < 0) fail('POSITIVE_CENTS_REQUIRED');
+  return amount;
+}
 
 /**
  * Pure projection of a single driver's ordered, committed ledger facts. It neither
@@ -97,7 +103,7 @@ export function projectDriverSettlement(
         break;
       }
       case 'BANK_ISSUED': {
-        const amount = signed(positive(move.amountCents));
+        const amount = signed(nonNegative(move.amountCents));
         cash = add(cash, amount);
         drawer(move.drawerId, subtract(ZERO, amount));
         break;

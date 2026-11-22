@@ -80,6 +80,7 @@ export async function cashSettlementLive({
     { cwd: root, encoding: 'utf8', shell: process.platform === 'win32', windowsHide: true },
   );
   const freshCard = await get(`/orders/${cardOrder.id}`);
+  // Q-82: the bank above is recorded and dispatch-live clocked the driver in, so they may leave.
   await post('/dispatch/commands', {
     type: 'DEPART',
     runId,

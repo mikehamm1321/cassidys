@@ -1,7 +1,7 @@
 import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
-import { DriverShiftCommandSchema } from '@cassidys/contracts';
-import { DriverShiftStore, DriverShiftError } from '@cassidys/database';
+import { DriverRosterSchema, DriverShiftCommandSchema } from '@cassidys/contracts';
+import { DriverShiftStore, DriverShiftError, driversReadiness } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
 import { replanQuietly } from './dispatch-plan';
@@ -38,7 +38,30 @@ export const driverShiftRoutes: FastifyPluginCallback = (app, _options, done) =>
     }
   };
   app.get('/drivers/roster', { config: { auth: { permission: 'DELIVERY_DISPATCH' } } }, () =>
-    safe(() => store().roster(app.locationId)),
+    safe(async () => {
+      const roster = await store().roster(app.locationId);
+      const db = app.db;
+      if (!db) throw ApiError.unavailable('Driver shifts need the hub database');
+      // Q-82: whether each driver is clocked in and has a bank, so the list and the dispatch
+      // board say why someone cannot leave. Display only: DEPART checks again.
+      const shifts = roster.drivers.flatMap((d) =>
+        d.shift ? [{ id: d.shift.id, employeeId: d.employeeId }] : [],
+      );
+      const ready = await driversReadiness(
+        db,
+        app.locationId,
+        shifts,
+        roster.drivers.map((d) => d.employeeId),
+      );
+      return DriverRosterSchema.parse({
+        ...roster,
+        drivers: roster.drivers.map((d) => ({
+          ...d,
+          clockedIn: ready.clockedIn.has(d.employeeId),
+          shift: d.shift && { ...d.shift, bankIssued: ready.banked.has(d.shift.id) },
+        })),
+      });
+    }),
   );
   app.get(
     '/driver-shifts/:id',

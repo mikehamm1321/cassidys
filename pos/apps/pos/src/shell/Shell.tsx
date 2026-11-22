@@ -1026,6 +1026,13 @@ export function Shell({
             employeeId={session.employee.id}
             deviceId={session.deviceId}
             locationId={location.id}
+            cashAccess={
+              session.permissions.includes('CASH_COLLECT')
+                ? session.permissions.includes('CASH_MANAGE')
+                  ? 'MANAGE'
+                  : 'OWN'
+                : 'NONE'
+            }
             onBack={() => {
               setScreen({ kind: 'home' });
             }}

@@ -58,7 +58,8 @@ export const CashCommandSchema = z.discriminatedUnion('type', [
       openingCents: amount,
     })
     .strict(),
-  z.object({ type: z.literal('ISSUE_BANK'), ...transfer }).strict(),
+  /** Q-82: a bank may be $0 (a driver sent out with no cash); it is still a recorded bank. */
+  z.object({ type: z.literal('ISSUE_BANK'), ...transfer, amountCents: amount }).strict(),
   z.object({ type: z.literal('HAND_IN'), ...transfer }).strict(),
   z.object({ type: z.literal('DECLARE_CASH_TIPS'), ...shift, amountCents: amount }).strict(),
 ]);
@@ -90,7 +91,7 @@ export const CashMovementSchema = z.discriminatedUnion('type', [
       amountCents: positive,
     })
     .strict(),
-  z.object({ type: z.literal('BANK_ISSUED'), drawerId: uuid, amountCents: positive }).strict(),
+  z.object({ type: z.literal('BANK_ISSUED'), drawerId: uuid, amountCents: amount }).strict(),
   z.object({ type: z.literal('CASH_HANDED_IN'), drawerId: uuid, amountCents: positive }).strict(),
   z.object({ type: z.literal('CASH_TIPS_DECLARED'), amountCents: positive }).strict(),
 ]);

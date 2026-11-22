@@ -234,6 +234,7 @@ test(
       // A later migration that adds a table or a column must be undone here too, and one
       // that replaces a function or a check: those run their own down() SQL, newest first.
       for (const name of [
+        '2026112203_zero_driver_bank',
         '2026112202_settled_driver_cash_returns',
         '2026112201_counter_cash_off_run',
       ])

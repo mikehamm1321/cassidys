@@ -472,6 +472,7 @@ export function CashWorkspace({
             blocked={blocked}
             onConfirm={commit}
             makeId={makeId}
+            driverName={driverName}
           />
         </Sheet>
       )}

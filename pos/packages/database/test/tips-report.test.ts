@@ -19,6 +19,7 @@ import { ConfirmedCardStore } from '../src/accounting/confirmed-card';
 import { DailyCloseStore } from '../src/reports/daily-close';
 import { TipsReportStore } from '../src/reports/tips';
 import { businessDayFixture } from './helpers/business-day-fixture';
+import { readyDriver } from './helpers/ready-driver';
 
 /** Every table a money read could touch by mistake; the report must leave each one alone. */
 const TABLES = [
@@ -141,6 +142,8 @@ describe.skipIf(!base)('tips by employee from recorded driver tips (M6-T12d)', (
         { type: 'OPEN', shiftId, employeeId: id, bankCents: 0 },
         manage(),
       );
+      // Q-82: a driver leaves only clocked in and with a bank.
+      await readyDriver(db, { locationId: location, shiftId, employeeId: id, clock });
       return { id, shiftId };
     }
     /** A delivery order paid by card with a tip; returns its id. */

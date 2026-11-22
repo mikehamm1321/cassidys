@@ -18,6 +18,7 @@ import { TenderStore } from '../src/accounting/tender';
 import { CashStore } from '../src/accounting/cash';
 import { DriverShiftStore } from '../src/delivery/driver-shifts';
 import { DispatchStore } from '../src/delivery/dispatch';
+import { readyDriver, settleDriverBank } from './helpers/ready-driver';
 
 /**
  * M6-T06b: a payment recorded at the counter can be taken back in full: the wrong button,
@@ -470,6 +471,13 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
       { type: 'OPEN', shiftId, employeeId: driver, bankCents: 2000 },
       manage(),
     );
+    // Q-82: a driver leaves only clocked in and with a bank.
+    const { drawerId } = await readyDriver(db, {
+      locationId: location,
+      shiftId,
+      employeeId: driver,
+      clock,
+    });
     const runId = systemIdGen.next();
     const dispatch = new DispatchStore(db, clock, systemIdGen);
     await dispatch.execute(
@@ -483,7 +491,7 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
       },
       manage(),
     );
-    return { driver, shiftId, runId, dispatch, manage };
+    return { driver, shiftId, runId, dispatch, manage, drawerId };
   }
 
   it('a delivery marked credit by mistake is undone, and the driver then collects its cash', async () => {
@@ -560,18 +568,13 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
       { type: 'RETURN', runId: road.runId, expectedVersion: 2 },
       road.manage(),
     );
-    await new CashStore(db, clock, systemIdGen).execute(
-      location,
-      {
-        type: 'SETTLE',
-        shiftId: road.shiftId,
-        expectedVersion: 0,
-        expectedBalanceCents: 0,
-        receiptsReceived: true,
-        allCashReceived: true,
-      },
-      road.manage(),
-    );
+    // Q-82: the bank goes back into its drawer, then the settlement with nothing owed.
+    await settleDriverBank(db, {
+      locationId: location,
+      shiftId: road.shiftId,
+      clock,
+      drawerId: road.drawerId,
+    });
     const current = await orders.get(f.orderId);
     await expect(
       tenders.undo(
@@ -721,6 +724,7 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
   }
 
   it('the database takes back a cashed-out driver`s cash only as money given back on a cancelled order (Q-81)', async () => {
+    // The cash versions below are one higher than the money moves: the $0 bank comes first (Q-82).
     const orderId = await order(3000, 'DELIVERY');
     const road = await onTheRoad(orderId, 1);
     const cash = new CashStore(db, clock, systemIdGen);
@@ -734,7 +738,7 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
       {
         type: 'CAPTURE_CASH',
         shiftId: road.shiftId,
-        expectedVersion: 0,
+        expectedVersion: 1,
         orderId,
         expectedRevision: 3,
         amountCents: 3000,
@@ -763,7 +767,7 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
       {
         type: 'HAND_IN',
         shiftId: road.shiftId,
-        expectedVersion: 1,
+        expectedVersion: 2,
         drawerId,
         amountCents: 3000,
         reason: 'End of run',
@@ -775,7 +779,7 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
       {
         type: 'SETTLE',
         shiftId: road.shiftId,
-        expectedVersion: 2,
+        expectedVersion: 3,
         expectedBalanceCents: 0,
         receiptsReceived: true,
         allCashReceived: true,

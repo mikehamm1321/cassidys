@@ -36,6 +36,7 @@ import {
   staffHeaders,
   type StaffFixture,
 } from './helpers/staff';
+import { readyDriver } from './helpers/ready-driver';
 
 /**
  * Owner decisions of 2026-11-22. Q-83: marking a delivery out or delivered by hand needs the
@@ -550,6 +551,13 @@ describe.skipIf(!base)('re-open and cancel after the sale; who finishes an order
       { type: 'OPEN', shiftId, employeeId: w.driver.id, bankCents: 0 },
       manage(),
     );
+    // Q-82: a driver leaves only clocked in and with a bank.
+    const bank = await readyDriver(db, {
+      locationId: w.location,
+      shiftId,
+      employeeId: w.driver.id,
+      clock,
+    });
     const order = await w.fixture('DELIVERY', 'READY', 3000);
     const dispatch = new DispatchStore(db, clock, systemIdGen);
     await dispatch.execute(
@@ -577,7 +585,7 @@ describe.skipIf(!base)('re-open and cancel after the sale; who finishes an order
       {
         type: 'CAPTURE_CASH',
         shiftId,
-        expectedVersion: 0,
+        expectedVersion: bank.version,
         orderId: order.id,
         expectedRevision: 3,
         amountCents: 3000,
@@ -613,6 +621,9 @@ describe.skipIf(!base)('re-open and cancel after the sale; who finishes an order
       { type: 'OPEN', shiftId, employeeId: w.driver.id, bankCents: 0 },
       manage(),
     );
+    // Q-82: a driver leaves only clocked in and with a bank ($0: it moves no money, and the
+    // cash versions below are one higher for it).
+    await readyDriver(db, { locationId: w.location, shiftId, employeeId: w.driver.id, clock });
     const order = await w.fixture('DELIVERY', 'READY', 3000);
     const dispatch = new DispatchStore(db, clock, systemIdGen);
     await dispatch.execute(
@@ -636,7 +647,7 @@ describe.skipIf(!base)('re-open and cancel after the sale; who finishes an order
       {
         type: 'CAPTURE_CASH',
         shiftId,
-        expectedVersion: 0,
+        expectedVersion: 1,
         orderId: order.id,
         expectedRevision: 3,
         amountCents: 3000,
@@ -676,7 +687,7 @@ describe.skipIf(!base)('re-open and cancel after the sale; who finishes an order
       {
         type: 'HAND_IN',
         shiftId,
-        expectedVersion: 1,
+        expectedVersion: 2,
         drawerId,
         amountCents: 3000,
         reason: 'End of run',
@@ -688,7 +699,7 @@ describe.skipIf(!base)('re-open and cancel after the sale; who finishes an order
       {
         type: 'SETTLE',
         shiftId,
-        expectedVersion: 2,
+        expectedVersion: 3,
         expectedBalanceCents: 0,
         receiptsReceived: true,
         allCashReceived: true,

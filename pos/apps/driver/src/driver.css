@@ -114,6 +114,15 @@ body {
   border-left: 6px solid var(--ui-danger);
   font-weight: 700;
 }
+/* Q-82: what is missing before a run can start (clock-in, cash bank). */
+.driver-needs {
+  padding: 8px 12px;
+  border-left: 6px solid var(--ui-danger);
+}
+.driver-needs p {
+  margin: 4px 0;
+  font-weight: 700;
+}
 /* Room under the last stop so the fixed Start run bar never covers it. */
 .driver-main-start {
   padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px));

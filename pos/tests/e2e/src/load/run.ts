@@ -396,6 +396,11 @@ async function main(): Promise<number> {
           reason: 'Starting bank',
         },
       });
+      // Q-82: a driver leaves only clocked in (and with the bank above): punch in on the phone.
+      await api.call(undefined, 'POST', '/time-clock/punch', {
+        headers: { 'x-device-token': dev(device) },
+        body: { pin: PEOPLE[person].pin, action: 'CLOCK_IN' },
+      });
       ledger.banks.push({ shiftId, amountCents: bankCents });
       sessions.drivers.push({ session, shiftId, bankCents });
     }

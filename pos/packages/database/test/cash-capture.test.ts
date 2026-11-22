@@ -20,6 +20,7 @@ import { OutboxQueue } from '../src/outbox/queue';
 import { PaymentAttemptStore } from '../src/accounting/payment-attempts';
 import { VerifiedCardInboxStore } from '../src/accounting/card-inbox';
 import { DailyCloseStore } from '../src/reports/daily-close';
+import { clockInDriver, issueDriverBank } from './helpers/ready-driver';
 const base = testDatabaseBaseUrl();
 describe.skipIf(!base)('authoritative driver cash collection', () => {
   let db: Db,
@@ -78,6 +79,8 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       { type: 'OPEN', shiftId, employeeId: driver, bankCents: 2000 },
       { actor, key: systemIdGen.next(), canManage: true },
     );
+    // Q-82: a driver leaves only clocked in (the bank each test issues itself).
+    await clockInDriver(db, { locationId: location, employeeId: driver, clock });
     const snapshot: OrderSnapshot = {
       id: orderId,
       locationId: location,
@@ -126,6 +129,10 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       actor,
       occurredAt: clock.now(),
     });
+    // Q-82: a run leaves only with a bank; fixture(false) leaves the bank to the test.
+    const bank = depart
+      ? await issueDriverBank(db, { locationId: location, shiftId, clock })
+      : undefined;
     if (depart)
       await manage({
         type: 'DEPART',
@@ -143,15 +150,25 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       amountCents: 3000,
       tenderedCents: 5000,
     };
+    if (bank) command.expectedVersion = bank.version;
     const context = {
       actor: { ...actor, employeeId: driver },
       key: systemIdGen.next() as string,
       canManage: false,
     };
-    return { driver, shiftId, orderId, runId, command, context };
+    // Leave later, e.g. once the test has issued the bank (Q-82: no bank, no departure).
+    const leave = () =>
+      manage({
+        type: 'DEPART',
+        runId,
+        shiftId,
+        expectedShiftVersion: 1,
+        stops: [{ orderId, expectedRevision: 1 }],
+      });
+    return { driver, shiftId, orderId, runId, command, context, leave };
   }
   it('daily close counts a driver collection once and treats bank and hand-in as register transfers', async () => {
-    const f = await fixture();
+    const f = await fixture(false);
     const close = new DailyCloseStore(db);
     const before = await close.preview(location, '2026-11-08', clock.now());
     const drawerId = systemIdGen.next();
@@ -173,6 +190,7 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       },
       context(),
     );
+    await f.leave();
     await cash.execute(location, { ...f.command, expectedVersion: 1 }, f.context);
     const collected = await close.preview(location, '2026-11-08', clock.now());
     expect(collected.totals.tenders.cash.netCents - before.totals.tenders.cash.netCents).toBe(3000);
@@ -337,9 +355,9 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
     expect(
       notifications.find((n) => (n.payload as { commandId?: string }).commandId === a.commandId)
         ?.payload,
-    ).toEqual({ commandId: a.commandId, shiftId: f.shiftId, version: 1 });
+    ).toEqual({ commandId: a.commandId, shiftId: f.shiftId, version: 2 });
     expect(a).toMatchObject({
-      version: 1,
+      version: 2,
       orderRevision: 3,
       changeCents: 2000,
       remainingCents: 5001,
@@ -361,7 +379,7 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       location,
       {
         ...f.command,
-        expectedVersion: 1,
+        expectedVersion: 2,
         expectedRevision: 4,
         amountCents: 5001,
         tenderedCents: 10000,
@@ -369,7 +387,7 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       { ...f.context, key: 'full' },
     );
     expect(full).toMatchObject({
-      version: 2,
+      version: 3,
       orderRevision: 5,
       changeCents: 4999,
       remainingCents: 0,
@@ -387,7 +405,7 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       await restarted.destroy();
     }
     expect(await cash.get(location, f.shiftId)).toMatchObject({
-      version: 2,
+      version: 3,
       projection: { cashBalanceCents: 8001, declaredCashTipsCents: 0 },
     });
     expect(
@@ -416,7 +434,7 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       cash.execute(location, { ...f.command, amountCents: 3001 }, f.context),
     ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
     expect(await cash.get(location, f.shiftId)).toMatchObject({
-      version: 1,
+      version: 2,
       projection: { cashBalanceCents: 3000 },
     });
   });
@@ -431,7 +449,7 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       { reason: { kind: 'CONFLICT' } },
     ]);
     expect(await cash.get(location, f.shiftId)).toMatchObject({
-      version: 1,
+      version: 2,
       projection: { cashBalanceCents: 3000 },
     });
     expect(
@@ -467,7 +485,7 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
     await expect(
       cash.execute(
         location,
-        { ...f.command, expectedVersion: 1, expectedRevision: 5 },
+        { ...f.command, expectedVersion: 2, expectedRevision: 5 },
         { ...f.context, key: 'after-cancel' },
       ),
     ).rejects.toMatchObject({ kind: 'ORDER_UNAVAILABLE' });
@@ -508,7 +526,7 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       cash.execute(location, { ...f.command, expectedRevision: 4 }, f.context),
     ).rejects.toMatchObject({ kind: 'ORDER_UNAVAILABLE' });
     expect(await cash.get(location, f.shiftId)).toMatchObject({
-      version: 0,
+      version: 1,
       projection: { cashBalanceCents: 0 },
     });
   });
@@ -532,8 +550,8 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
     expect(
       await db.selectFrom('payments').selectAll().where('order_id', '=', f.orderId).execute(),
     ).toEqual([]);
-    expect(await cash.get(location, f.shiftId)).toMatchObject({ version: 0 });
-    expect(await cash.execute(location, f.command, f.context)).toMatchObject({ version: 1 });
+    expect(await cash.get(location, f.shiftId)).toMatchObject({ version: 1 });
+    expect(await cash.execute(location, f.command, f.context)).toMatchObject({ version: 2 });
   });
   it('rejects a payment event and revision falsely claiming a partial capture fully paid the order', async () => {
     const f = await fixture(),
@@ -563,7 +581,7 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       spy.mockRestore();
     }
     expect(await orders.get(f.orderId)).toMatchObject({ revision: 2, paymentStatus: 'UNPAID' });
-    expect(await cash.get(location, f.shiftId)).toMatchObject({ version: 0 });
+    expect(await cash.get(location, f.shiftId)).toMatchObject({ version: 1 });
   });
   it('does not dispatch new work after cash settlement, and serializes concurrent departure against settlement', async () => {
     for (const concurrent of [false, true]) {
@@ -605,7 +623,7 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
     const settle = {
       type: 'SETTLE' as const,
       shiftId: f.shiftId,
-      expectedVersion: 0,
+      expectedVersion: 1,
       expectedBalanceCents: 0,
       receiptsReceived: true as const,
       allCashReceived: true as const,
@@ -648,14 +666,14 @@ describe.skipIf(!base)('authoritative driver cash collection', () => {
       {
         type: 'HAND_IN',
         shiftId: f.shiftId,
-        expectedVersion: 1,
+        expectedVersion: 2,
         drawerId,
         amountCents: 8001,
         reason: 'Actual cash and receipts received',
       },
       { ...context, key: 'settlement-hand-in' },
     );
-    await cash.execute(location, { ...settle, expectedVersion: 2 }, context);
+    await cash.execute(location, { ...settle, expectedVersion: 3 }, context);
     expect(await cash.get(location, f.shiftId)).toMatchObject({
       status: 'SETTLED',
       projection: { cashBalanceCents: 0 },

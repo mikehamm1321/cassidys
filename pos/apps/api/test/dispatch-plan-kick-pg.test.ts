@@ -26,6 +26,7 @@ import {
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { loginWithPin, seedStaff, staffHeaders, type StaffFixture } from './helpers/staff';
+import { readyDriver } from './helpers/ready-driver';
 
 /**
  * Backlog 19 (quality review 2026-11-15): cancelling a planned delivery, changing it to
@@ -109,6 +110,8 @@ describe.skipIf(!base)('order commands change the delivery plan at once (backlog
         { type: 'OPEN', shiftId, employeeId, bankCents: 0 },
         { actor, key: systemIdGen.next(), canManage: true },
       );
+      // Q-82: only a driver clocked in and given a bank stands in line.
+      await readyDriver(db, { locationId: location, shiftId, employeeId, clock });
       return { employeeId, shiftId, headers };
     };
     const order = async (

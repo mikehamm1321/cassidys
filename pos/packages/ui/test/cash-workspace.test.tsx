@@ -349,3 +349,39 @@ it('keeps the confirmed change instruction when a following refresh cannot reach
   expect(screen.queryByText('Cash to hand in: $20.00')).toBeNull();
   expect(localStorage.length).toBe(0);
 });
+it('issues a $0 bank only after the plain question (Q-82)', async () => {
+  render(
+    <CashWorkspace
+      scope={scope}
+      adapter={adapter}
+      canManage
+      shiftId={shiftId}
+      driverName="Driver One"
+      storage={() => localStorage}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Issue starting bank' }));
+  fireEvent.change(screen.getByLabelText('Bank cash handed to driver'), {
+    target: { value: '0.00' },
+  });
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'No cash tonight' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm bank issued' }));
+  expect(await screen.findByText('Send Driver One out with no cash bank?')).toBeTruthy();
+  expect(adapter.send).not.toHaveBeenCalled();
+  // Changing the amount drops the question; asked again, Yes sends it.
+  fireEvent.click(screen.getByRole('button', { name: 'Change the amount' }));
+  expect(screen.queryByText('Send Driver One out with no cash bank?')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm bank issued' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Yes, no cash bank' }));
+  await waitFor(() => {
+    expect(adapter.send).toHaveBeenCalledTimes(1);
+  });
+  expect(vi.mocked(adapter.send).mock.calls[0]?.[0].command).toEqual({
+    type: 'ISSUE_BANK',
+    shiftId,
+    expectedVersion: 1,
+    drawerId,
+    amountCents: 0,
+    reason: 'No cash tonight',
+  });
+});
