@@ -16,6 +16,8 @@ import { CashStore } from '../src/accounting/cash';
 import { DriverShiftStore } from '../src/delivery/driver-shifts';
 import { businessDayFixture } from './helpers/business-day-fixture';
 
+type Fixture = Awaited<ReturnType<typeof businessDayFixture>>;
+
 const base = testDatabaseBaseUrl();
 function signal() {
   let resolve: () => void = () => {
@@ -463,42 +465,57 @@ describe.skipIf(!base)('immutable business-day close', () => {
   });
   // A4-01: cancelling a paid order does not undo its Cash/Credit. Closing "ready" with that
   // money still recorded leaves the drawer short against the report and nobody told.
+  const cancel = async (f: Fixture, id: string, reason = 'Customer left') => {
+    const current = await f.orders.get(id);
+    if (!current) throw new Error('Missing fixture');
+    return f.orders.revise(id, current.revision, {
+      snapshot: { ...current, fulfillmentStatus: 'CANCELLED', revision: current.revision + 1 },
+      actor: f.actor,
+      occurredAt: f.clock.now(),
+      events: [{ type: 'OrderCancelled', reason }],
+    });
+  };
+  const holds = (n: number | null, amount: string) =>
+    `${n === null ? 'A cancelled order' : `Cancelled order #${String(n)}`} still holds ${amount}. If the money went back to the customer, record it: Orders, the order, Payments, Undo or Refund. If the shop kept it, mark it kept below.`;
+  // Q-84 (owner, 2026-11-22) reverses the earlier "listed, does not block": this test used to
+  // expect ready: true with the order listed. Now it blocks until undone or marked kept.
   it('blocks close while a cancelled order still holds recorded money, until it is undone', async () => {
     const f = await businessDayFixture(db),
       order = await f.order(2189);
     const payment = await f.record(order);
-    const paid = await f.orders.get(order.id);
-    if (!paid) throw new Error('Missing fixture');
-    const cancelled = await f.orders.revise(order.id, paid.revision, {
-      snapshot: { ...paid, fulfillmentStatus: 'CANCELLED', revision: paid.revision + 1 },
-      actor: f.actor,
-      occurredAt: f.clock.now(),
-      events: [{ type: 'OrderCancelled', reason: 'Customer left' }],
-    });
+    const cancelled = await cancel(f, order.id);
     // A cancelled order whose money was never recorded blocks nothing.
     const unpaid = await f.order(500);
-    await f.orders.revise(unpaid.id, unpaid.revision, {
-      snapshot: { ...unpaid, fulfillmentStatus: 'CANCELLED', revision: unpaid.revision + 1 },
-      actor: f.actor,
-      occurredAt: f.clock.now(),
-      events: [{ type: 'OrderCancelled', reason: 'Duplicate' }],
-    });
+    await cancel(f, unpaid.id, 'Duplicate');
     const view = await f.review();
-    // Listed for the manager, and the day can still be closed (Q-84): some recorded money
-    // cannot be undone in the POS, and a shop may keep a payment on purpose.
     expect(view.readiness).toEqual({
-      ready: true,
+      ready: false,
       openOrders: 0,
       pendingPayments: 0,
       pendingRefunds: 0,
       unsettledDrivers: 0,
       cancelledWithPayments: [
-        { orderId: order.id, displayNumber: cancelled.displayNumber, heldCents: 2189 },
+        {
+          orderId: order.id,
+          displayNumber: cancelled.displayNumber,
+          heldCents: 2189,
+          businessDate: '2026-11-10',
+          blocks: true,
+          dayClosed: false,
+        },
       ],
     });
-    // The next day still sees it: an earlier day's order is not forgotten for a week.
+    await expect(f.close()).rejects.toMatchObject({
+      kind: 'NOT_READY',
+      message: holds(cancelled.displayNumber, '$21.89'),
+    });
+    // The next day still sees it and is blocked too: its own day was never closed.
     f.clock.advanceMinutes(24 * 60);
-    expect((await f.review()).readiness.cancelledWithPayments).toHaveLength(1);
+    expect((await f.review()).readiness).toMatchObject({
+      ready: false,
+      cancelledWithPayments: [{ orderId: order.id, blocks: true }],
+    });
+    await expect(f.close()).rejects.toMatchObject({ kind: 'NOT_READY' });
     const nextDay = f.clock.now();
     f.clock.advanceMinutes(7 * 24 * 60);
     expect((await f.review()).readiness.cancelledWithPayments).toBeUndefined();
@@ -522,6 +539,239 @@ describe.skipIf(!base)('immutable business-day close', () => {
       unsettledDrivers: 0,
     });
     expect((await f.close('2026-11-10')).businessDate).toBe('2026-11-10');
+  });
+  it('a manager marks the exact amount kept: audited once, changes the review, and the saved close lists it', async () => {
+    const f = await businessDayFixture(db),
+      order = await f.order(2189);
+    await f.record(order);
+    const cancelled = await cancel(f, order.id, 'No-show');
+    const keep = (body: unknown, canKeep = true, id = order.id) =>
+      f.store.keepHeldMoney(f.locationId, id, body, { actor: f.actor, canKeep });
+    const before = await f.review();
+    expect(before.readiness.ready).toBe(false);
+    await expect(keep({ heldCents: 2189, reason: 'No-show charged' }, false)).rejects.toMatchObject(
+      { kind: 'FORBIDDEN' },
+    );
+    await expect(keep({ heldCents: 2000, reason: 'No-show charged' })).rejects.toMatchObject({
+      kind: 'STALE_REVIEW',
+    });
+    await expect(keep({ heldCents: 2189, reason: '   ' })).rejects.toThrow();
+    await expect(keep({ heldCents: 2189 })).rejects.toThrow();
+    await expect(
+      keep({ heldCents: 2189, reason: 'x' }, true, systemIdGen.next()),
+    ).rejects.toMatchObject({ kind: 'NOT_FOUND' });
+    const live = await f.order(1500);
+    await f.record(live);
+    await expect(keep({ heldCents: 1500, reason: 'x' }, true, live.id)).rejects.toMatchObject({
+      kind: 'NOTHING_HELD',
+    });
+    await f.complete(live.id);
+    // Only the dedicated action for this exact amount counts: not another action naming the
+    // order, nor a kept mark for a different amount.
+    for (const [action, heldCents] of [
+      ['MANAGER_OVERRIDE', 2189],
+      ['HELD_MONEY_KEPT', 100],
+    ] as const)
+      await db
+        .insertInto('audit_logs')
+        .values({
+          id: systemIdGen.next(),
+          location_id: f.locationId,
+          occurred_at: f.clock.now(),
+          actor_employee_id: f.actor.employeeId,
+          device_id: f.actor.deviceId,
+          action,
+          target_type: 'order',
+          target_id: order.id,
+          reason: 'Synthetic look-alike',
+          details: JSON.stringify({ heldCents }),
+          request_id: null,
+        })
+        .execute();
+    expect((await f.review()).readiness.ready).toBe(false);
+    f.clock.advanceMinutes(5);
+    const kept = await keep({ heldCents: 2189, reason: '  No-show charged  ' });
+    expect(kept).toEqual({
+      orderId: order.id,
+      displayNumber: cancelled.displayNumber,
+      businessDate: '2026-11-10',
+      heldCents: 2189,
+      reason: 'No-show charged',
+      employeeId: f.actor.employeeId,
+      employeeName: 'Synthetic manager',
+      keptAt: '2026-11-10T20:05:00.000Z',
+    });
+    f.clock.advanceMinutes(1);
+    expect(await keep({ heldCents: 2189, reason: 'Another reason' })).toEqual(kept);
+    const audits = await db
+      .selectFrom('audit_logs')
+      .select(['actor_employee_id', 'reason', 'details', 'target_id', 'device_id'])
+      .where('location_id', '=', f.locationId)
+      .where('action', '=', 'HELD_MONEY_KEPT')
+      .where(sql<boolean>`details->>'heldCents' = '2189'`)
+      .execute();
+    expect(audits).toEqual([
+      {
+        actor_employee_id: f.actor.employeeId,
+        device_id: f.actor.deviceId,
+        reason: 'No-show charged',
+        target_id: order.id,
+        details: {
+          heldCents: 2189,
+          displayNumber: cancelled.displayNumber,
+          businessDate: '2026-11-10',
+        },
+      },
+    ]);
+    const after = await f.review();
+    expect(after.reviewToken).not.toBe(before.reviewToken);
+    expect(after.readiness).toEqual({
+      ready: true,
+      openOrders: 0,
+      pendingPayments: 0,
+      pendingRefunds: 0,
+      unsettledDrivers: 0,
+      cancelledWithPayments: [
+        {
+          orderId: order.id,
+          displayNumber: cancelled.displayNumber,
+          heldCents: 2189,
+          businessDate: '2026-11-10',
+          blocks: false,
+          dayClosed: false,
+          kept: {
+            employeeId: f.actor.employeeId,
+            employeeName: 'Synthetic manager',
+            keptAt: kept.keptAt,
+            reason: 'No-show charged',
+          },
+        },
+      ],
+    });
+    // A review taken before the mark cannot close: the token covers it.
+    await expect(
+      f.store.close(
+        f.locationId,
+        { businessDate: '2026-11-10', reviewToken: before.reviewToken },
+        f.context,
+      ),
+    ).rejects.toMatchObject({ kind: 'STALE_REVIEW' });
+    const result = await f.close();
+    expect(result.keptMoney).toEqual([kept]);
+    expect((await f.review('2026-11-10')).close?.keptMoney).toEqual([kept]);
+    // Replay of the same command after a restart reads the same frozen record.
+    const replay = await new BusinessDayStore(db, f.clock, systemIdGen).close(
+      f.locationId,
+      { businessDate: '2026-11-10', reviewToken: after.reviewToken },
+      f.context,
+    );
+    expect(replay).toEqual(result);
+    // Undoing or refunding is the only way back; there is no "unkeep".
+    expect('unkeepHeldMoney' in f.store).toBe(false);
+  });
+  it('an order its own closed day already covered is listed, not blocking; one cancelled after that close blocks', async () => {
+    const f = await businessDayFixture(db),
+      a = await f.order(2189);
+    const first = await f.tenders.record(
+      f.locationId,
+      {
+        orderId: a.id,
+        expectedRevision: a.revision,
+        tender: 'CASH',
+        amountCents: 1000,
+        dueCents: 2189,
+        tenderedCents: 1000,
+      },
+      { actor: f.actor, key: systemIdGen.next(), canRecord: true },
+    );
+    await f.tenders.record(
+      f.locationId,
+      {
+        orderId: a.id,
+        expectedRevision: first.orderRevision,
+        tender: 'CREDIT',
+        amountCents: 1189,
+        dueCents: 1189,
+      },
+      { actor: f.actor, key: systemIdGen.next(), canRecord: true },
+    );
+    const cancelledA = await cancel(f, a.id);
+    await f.store.keepHeldMoney(
+      f.locationId,
+      a.id,
+      { heldCents: 2189, reason: 'Deposit kept' },
+      { actor: f.actor, canKeep: true },
+    );
+    // Paid today for a later day: not due, so it does not hold up today's close.
+    const b = await f.order(1500, 'ACCEPTED', '2026-11-13T20:00:00Z');
+    await f.record(b);
+    expect((await f.close()).keptMoney).toHaveLength(1);
+    f.clock.set('2026-11-11T20:00:00Z');
+    // Part returned today: the 11.89 left was never marked kept, but its day closed with it.
+    await f.tenders.undo(
+      f.locationId,
+      {
+        paymentId: first.paymentId,
+        orderId: a.id,
+        expectedRevision: cancelledA.revision,
+        reason: 'WRONG_BUTTON',
+      },
+      { actor: f.actor, key: systemIdGen.next(), canRecord: true, canRefund: true },
+    );
+    const cancelledB = await cancel(f, b.id);
+    const view = await f.review();
+    const closeToday = async () => {
+      const current = await f.review();
+      return f.store.close(
+        f.locationId,
+        { businessDate: current.report.businessDate, reviewToken: current.reviewToken },
+        { ...f.context, key: systemIdGen.next() },
+      );
+    };
+    expect(view.readiness).toMatchObject({
+      ready: false,
+      cancelledWithPayments: [
+        {
+          orderId: a.id,
+          heldCents: 1189,
+          businessDate: '2026-11-10',
+          blocks: false,
+          dayClosed: true,
+        },
+        {
+          orderId: b.id,
+          heldCents: 1500,
+          businessDate: '2026-11-10',
+          blocks: true,
+          dayClosed: false,
+        },
+      ],
+    });
+    expect(view.readiness.cancelledWithPayments?.[0]?.kept).toBeUndefined();
+    await expect(closeToday()).rejects.toMatchObject({
+      kind: 'NOT_READY',
+      message: holds(cancelledB.displayNumber, '$15.00'),
+    });
+    await f.store.keepHeldMoney(
+      f.locationId,
+      b.id,
+      { heldCents: 1500, reason: 'Late cancel fee' },
+      { actor: f.actor, canKeep: true },
+    );
+    const closed = await closeToday();
+    // Only what this close settled: the earlier day's order is not listed twice.
+    expect(closed.keptMoney?.map((k) => k.orderId)).toEqual([b.id]);
+  });
+  it('names the unfinished work and the held order together', async () => {
+    const f = await businessDayFixture(db),
+      order = await f.order(1000);
+    await f.record(order);
+    const cancelled = await cancel(f, order.id);
+    await f.order(2000, 'ACCEPTED');
+    await expect(f.close()).rejects.toMatchObject({
+      kind: 'NOT_READY',
+      message: `Resolve the unfinished work before closing this day. ${holds(cancelled.displayNumber, '$10.00')}`,
+    });
   });
   it('requires funded driver shifts to settle without inventing a counted register or opening float', async () => {
     const f = await businessDayFixture(db),

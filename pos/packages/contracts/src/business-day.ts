@@ -10,6 +10,32 @@ export const CloseBusinessDayRequestSchema = z
   })
   .strict();
 export type CloseBusinessDayRequest = z.infer<typeof CloseBusinessDayRequestSchema>;
+/** Q-84: who marked a cancelled order's money as kept by the shop, and why. */
+const KeptBySchema = z
+  .object({
+    employeeId: uuid,
+    employeeName: z.string().min(1),
+    keptAt: z.iso.datetime(),
+    reason: z.string().min(1),
+  })
+  .strict();
+/** POST /v1/business-days/held-payments/:orderId/acknowledge */
+export const KeepHeldMoneyRequestSchema = z
+  .object({
+    /** The amount the manager saw: a different amount on the hub is refused, not kept. */
+    heldCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    reason: z.string().trim().min(1).max(200),
+  })
+  .strict();
+export type KeepHeldMoneyRequest = z.infer<typeof KeepHeldMoneyRequestSchema>;
+/** One cancelled order's money kept by the shop: the answer to the route, and in a saved close. */
+export const HeldMoneyKeptSchema = KeptBySchema.extend({
+  orderId: uuid,
+  displayNumber: z.number().int().nonnegative().nullable(),
+  businessDate: z.iso.date(),
+  heldCents: z.number().int().positive(),
+});
+export type HeldMoneyKept = z.infer<typeof HeldMoneyKeptSchema>;
 export const DailyCloseReadinessSchema = z
   .object({
     ready: z.boolean(),
@@ -19,10 +45,9 @@ export const DailyCloseReadinessSchema = z
     unsettledDrivers: count,
     /**
      * A4-01: cancelled orders still holding recorded money (never undone or refunded), so the
-     * drawer would be short against the report. Present only when there are some. Shown to
-     * the manager before closing; it does not stop the close, because some recorded money
-     * cannot be undone in the POS yet (a driver's cash) and a shop may keep a payment on
-     * purpose (Q-84).
+     * drawer would be short against the report. Present only when there are some. Q-84 (owner,
+     * 2026-11-22): one that `blocks` stops the close until the money is recorded as returned
+     * or a manager marks it `kept`. `blocks` absent: an older hub that only listed them.
      */
     cancelledWithPayments: z
       .array(
@@ -31,6 +56,13 @@ export const DailyCloseReadinessSchema = z
             orderId: uuid,
             displayNumber: z.number().int().nonnegative().nullable(),
             heldCents: z.number().int(),
+            /** The order's business date. */
+            businessDate: z.iso.date().optional(),
+            blocks: z.boolean().optional(),
+            /** Its own day was already closed with it cancelled: listed, never blocks. */
+            dayClosed: z.boolean().optional(),
+            /** A manager marked this exact amount as kept by the shop. */
+            kept: KeptBySchema.optional(),
           })
           .strict(),
       )
@@ -40,7 +72,9 @@ export const DailyCloseReadinessSchema = z
   .refine(
     (v) =>
       v.ready ===
-      [v.openOrders, v.pendingPayments, v.pendingRefunds, v.unsettledDrivers].every((n) => n === 0),
+      ([v.openOrders, v.pendingPayments, v.pendingRefunds, v.unsettledDrivers].every(
+        (n) => n === 0,
+      ) && !(v.cancelledWithPayments ?? []).some((held) => held.blocks === true)),
     'Ready means no unresolved blocking work',
   );
 export type DailyCloseReadiness = z.infer<typeof DailyCloseReadinessSchema>;
@@ -52,6 +86,11 @@ export const BusinessDayCloseMetadataSchema = z
     closedAt: z.iso.datetime(),
     employeeId: uuid,
     employeeName: z.string().min(1),
+    /**
+     * Q-84: cancelled orders' money the shop kept, as marked when the day closed, so the
+     * bookkeeper sees why payments exceed sales. Absent when none (and on older closes).
+     */
+    keptMoney: z.array(HeldMoneyKeptSchema).optional(),
   })
   .strict();
 export const BusinessDayCloseSchema = BusinessDayCloseMetadataSchema.extend({

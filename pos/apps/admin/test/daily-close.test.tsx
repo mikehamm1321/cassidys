@@ -371,3 +371,168 @@ it('prints with the heading: the report, the business day and when it was printe
   expect(heading.textContent).toMatch(/Printed [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M/);
   expect(heading.classList.contains('print-only')).toBe(true);
 });
+// Q-84 (owner, 2026-11-22): a cancelled order still holding money blocks the close until the
+// money is recorded as returned or a manager marks it kept by the shop.
+const ORDER_A = '00000000-0000-7000-8000-0000000000a1';
+const ORDER_B = '00000000-0000-7000-8000-0000000000b2';
+const ORDER_C = '00000000-0000-7000-8000-0000000000c3';
+const manager = '00000000-0000-7000-8000-000000000013';
+const keptBy = {
+  employeeId: manager,
+  employeeName: 'Synthetic manager',
+  keptAt: '2026-11-10T02:00:00.000Z',
+  reason: 'Deposit kept',
+};
+const heldReview = (aKept = false): BusinessDayReview => ({
+  ...review(),
+  reviewToken: (aKept ? 'c' : 'b').repeat(64),
+  readiness: {
+    ready: aKept,
+    openOrders: 0,
+    pendingPayments: 0,
+    pendingRefunds: 0,
+    unsettledDrivers: 0,
+    cancelledWithPayments: [
+      {
+        orderId: ORDER_A,
+        displayNumber: 12,
+        heldCents: 2189,
+        businessDate: '2026-11-09',
+        blocks: !aKept,
+        dayClosed: false,
+        ...(aKept ? { kept: { ...keptBy, reason: 'No-show charged' } } : {}),
+      },
+      {
+        orderId: ORDER_B,
+        displayNumber: 7,
+        heldCents: 500,
+        businessDate: '2026-11-09',
+        blocks: false,
+        dayClosed: false,
+        kept: keptBy,
+      },
+      {
+        orderId: ORDER_C,
+        displayNumber: 3,
+        heldCents: 1000,
+        businessDate: '2026-11-08',
+        blocks: false,
+        dayClosed: true,
+      },
+    ],
+  },
+});
+const keepUrl = `/v1/business-days/held-payments/${ORDER_A}/acknowledge`;
+const keptA = {
+  orderId: ORDER_A,
+  displayNumber: 12,
+  businessDate: '2026-11-09',
+  heldCents: 2189,
+  ...keptBy,
+  reason: 'No-show charged',
+};
+it('lists held money with what blocks, keeps Close disabled, and marks one kept with a reason', async () => {
+  let marked = false;
+  const server = closeHub()
+    .on('GET', reviewUrl, () => ({ status: 200, body: heldReview(marked) }))
+    .on('POST', keepUrl, () => {
+      marked = true;
+      return { status: 201, body: keptA };
+    });
+  server.install();
+  renderApp();
+  fireEvent.click(await navItem('Daily close'));
+  expect(await screen.findByRole('button', { name: 'Close day' })).toHaveProperty('disabled', true);
+  expect(screen.getByText('1 cancelled order still holds money')).toBeTruthy();
+  const list = screen.getByLabelText('Cancelled orders that still hold money');
+  const rows = within(list).getAllByRole('listitem');
+  expect(rows[0]?.textContent).toContain('Order #12: $21.89');
+  expect(rows[0]?.textContent).toContain('Blocks the close.');
+  expect(rows[1]?.textContent).toContain('Order #7: $5.00');
+  expect(rows[1]?.textContent).toContain(
+    'Kept by the shop. Marked by Synthetic manager: Deposit kept',
+  );
+  expect(rows[2]?.textContent).toContain('Order #3 (Nov 8): $10.00');
+  expect(rows[2]?.textContent).toContain('does not block');
+  // Only the blocking one offers the mark.
+  const kept = within(list).getAllByRole('button', { name: 'The shop kept this money' });
+  expect(kept).toHaveLength(1);
+  const markA = kept[0];
+  if (!markA) throw new Error('Missing mark button');
+  fireEvent.click(markA);
+  const form = screen.getByRole('group', { name: 'Mark Order #12 kept' });
+  expect(form.textContent).toContain('Mark $21.89 on order #12 as kept by the shop?');
+  const mark = within(form).getByRole('button', { name: 'Mark kept' });
+  expect(mark).toHaveProperty('disabled', true);
+  fireEvent.change(within(form).getByLabelText('Why the shop kept it'), {
+    target: { value: '  No-show charged ' },
+  });
+  expect(mark).toHaveProperty('disabled', false);
+  fireEvent.click(mark);
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Close day' })).toHaveProperty('disabled', false);
+  });
+  const sent = server.calls.filter((c) => c.url === keepUrl);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.body).toEqual({ heldCents: 2189, reason: 'No-show charged' });
+  expect(sent[0]?.headers['idempotency-key']).toBeTruthy();
+  expect(
+    within(screen.getByLabelText('Cancelled orders that still hold money')).queryByRole('button', {
+      name: 'The shop kept this money',
+    }),
+  ).toBeNull();
+  expect(screen.getByText(/Marked by Synthetic manager: No-show charged/)).toBeTruthy();
+  // The confirmation says the payments include money kept.
+  fireEvent.click(screen.getByRole('button', { name: 'Close day' }));
+  expect(screen.getByText(/Payments include \$26\.89 the shop kept/)).toBeTruthy();
+});
+it('shows a refused mark and retries an unanswered one with the same key', async () => {
+  let sends = 0;
+  const server = closeHub()
+    .on('GET', reviewUrl, { status: 200, body: heldReview() })
+    .on('POST', keepUrl, () =>
+      ++sends === 1
+        ? envelope(503, 'UNAVAILABLE', 'Reply lost', { retryable: true })
+        : envelope(409, 'BUSINESS_DAY_STALE_REVIEW', 'This order now holds $10.00'),
+    );
+  server.install();
+  renderApp();
+  fireEvent.click(await navItem('Daily close'));
+  fireEvent.click(await screen.findByRole('button', { name: 'The shop kept this money' }));
+  fireEvent.change(screen.getByLabelText('Why the shop kept it'), {
+    target: { value: 'Deposit' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Mark kept' }));
+  expect((await screen.findByText(/Reply lost/)).getAttribute('role')).toBe('alert');
+  fireEvent.click(screen.getByRole('button', { name: 'Mark kept' }));
+  await screen.findByText(/This order now holds \$10\.00/);
+  const sent = server.calls.filter((c) => c.url === keepUrl);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]?.headers['idempotency-key']).toBe(sent[0]?.headers['idempotency-key']);
+  expect(screen.getByRole('button', { name: 'Close day' })).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByLabelText('Why the shop kept it')).toBeNull();
+});
+it('the saved close lists the money the shop kept, on screen and on paper', async () => {
+  const { report: savedReport, ...close } = closed();
+  closeHub()
+    .on('GET', reviewUrl, {
+      status: 200,
+      body: {
+        ...review(),
+        report: savedReport,
+        close: { ...close, keptMoney: [keptA] },
+      },
+    })
+    .install();
+  renderApp();
+  fireEvent.click(await navItem('Daily close'));
+  await screen.findByRole('heading', { name: 'Day closed' });
+  const kept = screen.getByLabelText('Money the shop kept');
+  expect(kept.textContent).toContain('Money the shop kept on cancelled orders: $21.89.');
+  expect(kept.textContent).toContain(
+    'Order #12 (Nov 9): $21.89. No-show charged. Marked by Synthetic manager.',
+  );
+  // print.css hides only controls and .reports-range; the list is not inside either.
+  expect(kept.closest('.reports-range, button')).toBeNull();
+});

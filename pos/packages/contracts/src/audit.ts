@@ -136,6 +136,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   REGISTER_DRAWER_SET: 'Cash drawer printer set',
   // End of day
   BUSINESS_DAY_CLOSED: 'Business day closed',
+  HELD_MONEY_KEPT: 'Money on a cancelled order marked kept by the shop',
   CARD_SETTLEMENT_ENTERED: 'Card settlement entered',
   CARD_SETTLEMENT_CORRECTED: 'Card settlement corrected',
   // Printing

@@ -1,5 +1,10 @@
 import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
-import { CloseBusinessDayRequestSchema, DailyCloseQuerySchema } from '@cassidys/contracts';
+import { z } from 'zod';
+import {
+  CloseBusinessDayRequestSchema,
+  DailyCloseQuerySchema,
+  KeepHeldMoneyRequestSchema,
+} from '@cassidys/contracts';
 import { BusinessDayError, BusinessDayStore, DailyCloseError } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
@@ -67,6 +72,37 @@ export const businessDayRoutes: FastifyPluginCallback = (app, _options, done) =>
           actor: { employeeId: staff.employee.id, deviceId: staff.deviceId },
           key: `${staff.deviceId}:${staff.employee.id}:${String(request.headers['idempotency-key'])}`,
           canClose:
+            staff.permissions.includes('DAY_CLOSE') && staff.permissions.includes('REPORTS_VIEW'),
+        }),
+      );
+      return reply.status(201).send(result);
+    },
+  );
+  // Q-84: "the shop kept this money" on a cancelled order, so it no longer blocks the close.
+  // The same permissions as closing the day; the hub also returns the first mark on a repeat.
+  app.post(
+    '/business-days/held-payments/:orderId/acknowledge',
+    {
+      config: {
+        auth: { permission: 'DAY_CLOSE' },
+        idempotency: {
+          scope: (request: FastifyRequest) => {
+            const staff = requireStaff(request);
+            if (!staff.permissions.includes('REPORTS_VIEW'))
+              throw ApiError.forbidden('Report access is required to mark money kept');
+            return `keep-held:${app.locationId}:${staff.deviceId}:${staff.employee.id}`;
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { orderId } = parseWith(z.object({ orderId: z.uuid() }), request.params, 'params');
+      const body = parseWith(KeepHeldMoneyRequestSchema, request.body, 'body'),
+        staff = requireStaff(request);
+      const result = await safe(() =>
+        store().keepHeldMoney(app.locationId, orderId, body, {
+          actor: { employeeId: staff.employee.id, deviceId: staff.deviceId },
+          canKeep:
             staff.permissions.includes('DAY_CLOSE') && staff.permissions.includes('REPORTS_VIEW'),
         }),
       );
