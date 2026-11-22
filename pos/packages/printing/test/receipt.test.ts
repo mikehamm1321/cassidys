@@ -375,4 +375,47 @@ describe('customer receipt payments block (split tenders)', () => {
     for (const row of doc.lines) expect(row.text.length * row.scale).toBeLessThanOrEqual(16);
     expect(textPreview(doc)).toContain('-$99999999.99');
   });
+
+  // Q-78: salads, sides, drinks and free items leave the kitchen ticket, never the receipt.
+  it('still lists the counter items, the free ranch and the discounts', () => {
+    const extra = (lineId: string, name: string, cents: number) => ({
+      ...quote.lines[0]!,
+      lineId,
+      itemId: lineId,
+      quantity: 1,
+      unitCents: cents,
+      extendedCents: cents,
+      discountCents: 0,
+      taxableCents: cents,
+      kitchen: { name, modifiers: [] },
+    });
+    const text = textPreview(
+      receiptTicket(
+        {
+          ...order,
+          quote: {
+            ...quote,
+            lines: [
+              ...quote.lines,
+              extra('salad', 'SALAD', 979),
+              extra('side', 'SIDE OF RANCH', 75),
+              extra('soda', '2 LITER SODA', 499),
+            ],
+          },
+        },
+        options,
+      ),
+    ).split('\n');
+    const row = (label: string, amount: string) => label.padEnd(48 - amount.length) + amount;
+    for (const expected of [
+      row('2x LG HALF COMBO / HALF CHEESE', '$41.98'),
+      row('1x SALAD', '$9.79'),
+      row('1x SIDE OF RANCH', '$0.75'),
+      row('1x 2 LITER SODA', '$4.99'),
+      '1x Ranch (FREE)',
+      row('Large pizza coupon', '-$3.00'),
+      row('Discounts', '-$3.00'),
+    ])
+      expect(text).toContain(expected);
+  });
 });

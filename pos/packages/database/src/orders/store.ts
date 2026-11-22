@@ -8,6 +8,7 @@ import {
   type OrderEventBody,
   type OrderSnapshot,
   type OrderSummary,
+  type QuoteOk,
 } from '@cassidys/contracts';
 import type { Clock, IdGen } from '@cassidys/domain';
 import type { Insertable, Transaction } from 'kysely';
@@ -16,6 +17,11 @@ import type { Db } from '../db';
 import { OutboxQueue } from '../outbox/queue';
 import type { Database } from '../schema';
 import { routeProduction } from '../production/routing';
+import {
+  COUNTER_LIST_STATUSES,
+  counterItemsFor,
+  orderHasKitchenFood,
+} from '../production/shop-stations';
 import {
   ScheduledPaperStore,
   enqueueAdvanceNotice,
@@ -581,7 +587,14 @@ export class OrderStore {
             : null,
       });
     }
+    // Q-78: what the counter adds to the bag, from the hub's own routing (shop-stations.ts).
+    const counter = await counterItemsFor(
+      this.db,
+      locationId,
+      rows.filter((r) => COUNTER_LIST_STATUSES.includes(r.fulfillment_status)).map((r) => r.id),
+    );
     return rows.map((r) => ({
+      ...(counter.has(r.id) ? { counterItems: counter.get(r.id) } : {}),
       id: r.id,
       revision: r.revision,
       channel: r.channel as OrderSummary['channel'],
@@ -600,6 +613,15 @@ export class OrderStore {
       createdAt: r.created_at.toISOString(),
       updatedAt: r.updated_at.toISOString(),
     }));
+  }
+
+  /** Q-78: false when no kitchen station makes anything on it (salads, sides, drinks only). */
+  hasKitchenFood(
+    locationId: string,
+    menuVersionId: string,
+    quote: Pick<QuoteOk, 'lines' | 'complimentary'>,
+  ): Promise<boolean> {
+    return orderHasKitchenFood(this.db, locationId, menuVersionId, quote);
   }
 
   openKitchenDay(locationId: string, actor: OrderActor): Promise<void> {

@@ -20,7 +20,7 @@ import type { OrderWrite } from '../orders/store';
 import { PrintJobStore } from './print-jobs';
 import { OutboxQueue } from '../outbox/queue';
 import { loadRecipeTable } from './recipe-portions';
-import { isDriversStation, receiptOnlyCategory, stationKey } from './shop-stations';
+import { hasKitchenFood, isDriversStation, stationRouting } from './shop-stations';
 import {
   driverSlip,
   driversStationIds,
@@ -280,21 +280,6 @@ export async function routeProduction(
   const enabled = stations.filter((station) => station.enabled);
   // The drivers station takes the driver's receipt, never kitchen work (shop-stations.ts).
   const kitchen = enabled.filter((station) => !isDriversStation(station));
-  if (kitchen.length === 0 && previousTickets.length === 0) {
-    // With no station turned on, development sends orders without tickets. A live hub
-    // refuses instead: food sent nowhere is an order the kitchen never sees (R-01).
-    // (Scheduled morning paper is called without requireStation: a background job must not
-    // throw forever; the timed kitchen fire is what is guarded.)
-    if (requireStation && firing)
-      throw new ProductionRoutingError(
-        'No kitchen station is turned on: turn one on in the admin Printing settings, then send again',
-      );
-    // No food station on: a delivery's driver's slip still prints when its station is on.
-    // (A delivery with no slip at all is shown on the printer status: health.ts.)
-    const driverSlipDue =
-      !advance && s.fulfillment.type === 'DELIVERY' && enabled.some(isDriversStation);
-    if (!driverSlipDue) return;
-  }
   const rules = await trx
     .selectFrom('routing_rules')
     .selectAll()
@@ -307,57 +292,59 @@ export async function routeProduction(
     .select('document')
     .where('id', '=', s.menuVersionId)
     .where('location_id', '=', s.locationId)
-    .executeTakeFirstOrThrow();
-  const menu = MenuDocumentSchema.parse(menuRow.document);
-  const categories = new Map(menu.items.map((item) => [item.id, item.categoryId]));
-  const categoryStation = new Map(menu.categories.map((c) => [c.id, c.kitchenStation]));
+    .executeTakeFirst();
+  const menu = menuRow === undefined ? undefined : MenuDocumentSchema.parse(menuRow.document);
+  const stationRoutes = { menu: menu ?? { items: [], categories: [] }, kitchen, rules };
+  const { stationsFor } = stationRouting(stationRoutes);
+  // Q-78: an order of salads, sides and drinks only has nothing for the kitchen to make.
+  // (No menu found: treated as food, as before.)
+  const kitchenFood = menu === undefined || hasKitchenFood(s.quote, stationRoutes);
+  if (kitchen.length === 0 && previousTickets.length === 0) {
+    // With no station turned on, development sends orders without tickets. A live hub
+    // refuses instead: food sent nowhere is an order the kitchen never sees (R-01).
+    // (Scheduled morning paper is called without requireStation: a background job must not
+    // throw forever; the timed kitchen fire is what is guarded.)
+    if (requireStation && firing && kitchenFood)
+      throw new ProductionRoutingError(
+        'No kitchen station is turned on: turn one on in the admin Printing settings, then send again',
+      );
+    // No food station on: a delivery's driver's slip still prints when its station is on.
+    // (A delivery with no slip at all is shown on the printer status: health.ts.)
+    const driverSlipDue =
+      !advance && s.fulfillment.type === 'DELIVERY' && enabled.some(isDriversStation);
+    if (!driverSlipDue) return;
+  }
+  if (menu === undefined)
+    throw new ProductionRoutingError('Kitchen routing has no menu for this order');
   const destinations = new Map<string, Set<string>>();
-  const routeTo = (stationId: string, lineId: string) => {
+  const routeTo = (stationId: string, lineId?: string) => {
     const ids = destinations.get(stationId) ?? new Set<string>();
-    ids.add(lineId);
+    if (lineId !== undefined) ids.add(lineId);
     destinations.set(stationId, ids);
   };
-  const kitchenRules = rules.filter((rule) => kitchen.some((st) => st.id === rule.station_id));
-  /** The kitchen stations that make a menu item. */
-  const stationsFor = (itemId: string): typeof kitchen => {
-    const categoryId = categories.get(itemId);
-    const matching = kitchen.filter((station) =>
-      kitchenRules.some(
-        (rule) =>
-          rule.station_id === station.id &&
-          (rule.target_type === 'ALL' ||
-            (rule.target_type === 'ITEM' && rule.target_id === itemId) ||
-            (rule.target_type === 'CATEGORY' && rule.target_id === categoryId)),
-      ),
-    );
-    if (matching.length > 0) return matching;
-    // Owner 2026-11-14: a line with no route never stops an order. Only drinks (or a
-    // category explicitly marked receipt-only) print on the receipts alone; any other
-    // food goes to the station named by its category's kitchenStation, else the first
-    // station turned on (the printer file's first), so no food is sent nowhere. A blank
-    // kitchenStation is not a marker: the admin leaves it blank for a new category.
-    const wanted = categoryId === undefined ? '' : (categoryStation.get(categoryId) ?? '');
-    if (categoryId !== undefined && receiptOnlyCategory(categoryId, wanted)) return [];
-    const fallback = kitchen.find((st) => stationKey(st.name) === stationKey(wanted)) ?? kitchen[0];
-    return fallback === undefined ? [] : [fallback];
-  };
-  // Which stations get each free item (by rule id); a rule not listed goes on every ticket.
+  const kitchenIds = new Set(kitchen.map((st) => st.id));
+  const kitchenRules = rules.filter((rule) => kitchenIds.has(rule.station_id));
+  // Which kitchen stations get each free item (by rule id); one not listed goes on none.
   const freeAt = new Map<string, Set<string>>();
   if (!cancelling && !foodUnchanged) {
-    if (s.quote.lines.length > 0 && kitchen.length > 0 && kitchenRules.length === 0)
+    if (kitchenFood && kitchen.length > 0 && kitchenRules.length === 0)
       // Routing never set up (no route on any station turned on): a configuration fault, not
       // one unrouted line. Refused like a hub with no station (R-01) so it is seen and fixed.
       throw new ProductionRoutingError(
         'Kitchen routing is not set up: No kitchen station has a route. Load the printer file (hub:setup printers), then send again',
       );
     for (const line of s.quote.lines)
-      for (const station of stationsFor(line.itemId)) routeTo(station.id, line.lineId);
-    // A free item that names a menu item goes where that item is made, when that station has
-    // food on this order; else (no item named, or that station has none here) on every ticket.
+      for (const stationId of stationsFor(line.itemId)) routeTo(stationId, line.lineId);
+    // Q-78: a free item that names a menu item is made where that item is made (a free side
+    // is added up front: no kitchen ticket); one naming no item is added up front too. The
+    // receipt, the driver's slip and the counter list always have it.
     for (const free of s.quote.complimentary) {
-      if (free.itemId === undefined) continue;
-      const at = stationsFor(free.itemId).filter((st) => destinations.has(st.id));
-      if (at.length > 0) freeAt.set(free.ruleId, new Set(at.map((st) => st.id)));
+      if (free.itemId === undefined || free.declined || free.quantity < 1) continue;
+      const at = stationsFor(free.itemId);
+      if (at.length === 0) continue;
+      freeAt.set(free.ruleId, new Set(at));
+      // The station that makes it gets a ticket, even with no other food on this order.
+      for (const stationId of at) routeTo(stationId);
     }
   }
   // Every delivery order: the whole order, drinks too, on the driver's receipt.
@@ -413,7 +400,7 @@ export async function routeProduction(
             s,
             lineIds ?? new Set(),
             recipes,
-            (ruleId) => freeAt.get(ruleId)?.has(station.id) ?? true,
+            (ruleId) => freeAt.get(ruleId)?.has(station.id) ?? false,
           );
     const order =
       cancelling && previous

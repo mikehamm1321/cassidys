@@ -436,8 +436,26 @@ export const OrderSummarySchema = OrderSnapshotBaseSchema.pick({
   scheduleIssue: z.string().nullable().optional(),
   totalCents: z.number().int().nullable(),
   lineCount: z.number().int().min(0),
+  /**
+   * Q-78 (owner 2026-11-22): what the counter adds to the bag for an order not yet finished:
+   * the lines no kitchen station makes (salads, sides, drinks) and every free item. The hub
+   * works it out from its own routing; absent when there is nothing.
+   */
+  counterItems: z
+    .array(
+      z.object({
+        quantity: z.number().int().min(1),
+        name: z.string().min(1),
+        /** The line's choices as printed ("Ranch dressing", "NO CROUTONS"). */
+        details: z.array(z.string()).optional(),
+        free: z.boolean().optional(),
+      }),
+    )
+    .optional(),
 });
 export type OrderSummary = z.infer<typeof OrderSummarySchema>;
+/** One entry of `OrderSummary.counterItems`. */
+export type CounterItem = NonNullable<OrderSummary['counterItems']>[number];
 
 // ---- API bodies -----------------------------------------------------------------
 

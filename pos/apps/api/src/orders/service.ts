@@ -913,6 +913,19 @@ export class OrderService {
       }
       pricedAt = now.toISOString();
     }
+    // Q-78: nothing for the kitchen to make (salads, sides, drinks only): ready for the
+    // counter as soon as it is sent, never waiting on a bump that cannot come.
+    const menuVersionId = opts.repeated?.menuVersionId ?? current.menuVersionId;
+    if (
+      state.fulfillmentStatus === 'IN_PRODUCTION' &&
+      events.some((e) => e.type === 'OrderFired') &&
+      quote.ok &&
+      !(await this.deps.store.hasKitchenFood(current.locationId, menuVersionId, quote))
+    ) {
+      const ready: OrderEventBody = { type: 'OrderReady' };
+      events = [...events, ready];
+      state = fold(() => applyOrderEvents(state, [ready]));
+    }
     const snapshot: OrderSnapshot = {
       ...current,
       ...(state.delivery !== undefined ? { delivery: state.delivery } : {}),

@@ -1229,12 +1229,10 @@ describe.skipIf(!base)('atomic production routing', () => {
     let s = await fireWith(quoteWith(d, 1));
     const fired = await tickets(s.id);
     const at = (station: string) => fired.find((t) => t.station_id === station)!;
-    // Wings, and their ranch, are made at Expo here; mints name no item, so every station.
-    expect((await payloadOf(at(make).id)).complimentary.map((c) => c.ruleId)).toEqual([
-      'house_mints',
-    ]);
+    // Wings, and their ranch, are made at Expo here. Q-78 (owner 2026-11-22): mints name no
+    // item, so they are added up front and go on no kitchen ticket (was: every station).
+    expect((await payloadOf(at(make).id)).complimentary.map((c) => c.ruleId)).toEqual([]);
     expect((await payloadOf(at(expo).id)).complimentary.map((c) => c.ruleId).sort()).toEqual([
-      'house_mints',
       'wing_ranch',
     ]);
     s = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], quoteWith(s, 2));

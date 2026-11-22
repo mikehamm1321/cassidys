@@ -19,6 +19,7 @@ import { STATUS_LABEL, TYPE_LABEL, boardActions, owedLabel } from './actions';
 import { PaymentRecordSheet } from '../order/PaymentRecordSheet';
 import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 import { ReceiptButton } from '../printing/ReceiptButton';
+import { CounterRowLine, CounterSheetList, counterSpoken } from './CounterItems';
 
 /** What the payment state of a finished order reads as on the board's order sheet. */
 const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
@@ -383,7 +384,7 @@ export function OrdersBoard({
                 type="button"
                 className={`pos-board-row ui-target${earlier ? ' pos-board-row-earlier' : ''}`}
                 aria-describedby={earlier ? `pos-board-day-${o.id}` : undefined}
-                aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${owedPart(o)}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
+                aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${owedPart(o)}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}${counterSpoken(o)}`}
                 onClick={() => {
                   void open(o);
                 }}
@@ -434,6 +435,7 @@ export function OrdersBoard({
                 <span className="pos-board-total">
                   {o.totalCents === null ? 'Price not ready' : money(o.totalCents)}
                 </span>
+                <CounterRowLine order={o} />
               </button>
             </li>
           </Fragment>
@@ -573,6 +575,13 @@ export function OrdersBoard({
                   <span> · {snapshot.fulfillment.note}</span>
                 )}
               </p>
+              {/* The board's latest row for it: the hub's list follows edits and steps. */}
+              <CounterSheetList
+                order={{
+                  ...(orders?.find((o) => o.id === detail.summary.id) ?? detail.summary),
+                  fulfillmentStatus: snapshot.fulfillmentStatus,
+                }}
+              />
               {snapshot.quote.ok ? (
                 <>
                   <ul className="pos-board-detail-lines">

@@ -347,12 +347,15 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         kitchenStation: 'make_line',
       },
       { id: 'appetizers', name: 'Appetizers', sortOrder: 3, kitchenStation: 'fryer' },
-      { id: 'salads', name: 'Salads', sortOrder: 4, kitchenStation: 'cold' },
+      // Owner 2026-11-22 (Q-78): salads, sides and drinks are added up front, never on a
+      // kitchen ticket. `none` is that marker (shop-stations.ts FRONT_OF_HOUSE_STATION).
+      { id: 'salads', name: 'Salads', sortOrder: 4, kitchenStation: 'none' },
       { id: 'sandwiches', name: 'Sandwiches', sortOrder: 5, kitchenStation: 'make_line' },
       { id: 'drinks', name: 'Beverages', sortOrder: 6 },
       // Owner, 2026-11-14: ranch, chips, jalapeños, BBQ sauce and anchovies by themselves.
-      // Cold items, like the salads; last, where the menu update appends it on a running hub.
-      { id: 'sides', name: 'Sides', sortOrder: 7, kitchenStation: 'cold' },
+      // Added up front like the salads (Q-78); last, where the menu update appends it on a
+      // running hub.
+      { id: 'sides', name: 'Sides', sortOrder: 7, kitchenStation: 'none' },
     ],
 
     items: [

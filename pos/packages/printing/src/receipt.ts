@@ -1,4 +1,4 @@
-import type { OrderSnapshot, OrderTenders } from '@cassidys/contracts';
+import type { CounterItem, OrderSnapshot, OrderTenders } from '@cassidys/contracts';
 import { appendText, printable, validateColumns, type TicketDocument } from './document';
 import { groupedBySpecial, specialHeading, specialName } from './kitchen';
 
@@ -286,7 +286,16 @@ export interface DriverReceiptOptions {
   /** The hub's payment list for the order (`receiptPayments`); without it nothing to collect is shown. */
   payments?: ReceiptPayments;
   banner?: DriverReceiptBanner;
+  /**
+   * Q-78: what the counter adds to the bag (the hub's `counterItems`: salads, sides, drinks,
+   * every free item). Given: printed under ADD AT COUNTER so the driver checks it is in the
+   * bag, and the free items print there only. Absent: the slip as before.
+   */
+  counter?: readonly CounterItem[];
 }
+
+/** The heading of the driver's grab list (Q-78). */
+export const ADD_AT_COUNTER = 'ADD AT COUNTER';
 
 const DRIVER_BANNERS: Record<DriverReceiptBanner, string> = {
   CHANGED: '*** CHANGED: USE THIS ONE ***',
@@ -392,12 +401,25 @@ export function driverReceipt(
       add(`${portionText(modifier.portion)}: ${modifier.label}`, false, '  ');
     if (line.kitchen.note) add(`NOTE: ${line.kitchen.note}`, false, '  ');
   });
-  for (const free of order.quote.complimentary)
-    if (!free.declined && free.quantity > 0) {
-      if (!Number.isSafeInteger(free.quantity))
-        throw new RangeError('Invalid complimentary quantity');
-      add(`${String(free.quantity)}x ${free.label} (FREE)`);
+  const counter = options.counter;
+  if (counter === undefined) {
+    for (const free of order.quote.complimentary)
+      if (!free.declined && free.quantity > 0) {
+        if (!Number.isSafeInteger(free.quantity))
+          throw new RangeError('Invalid complimentary quantity');
+        add(`${String(free.quantity)}x ${free.label} (FREE)`);
+      }
+  } else if (counter.length > 0) {
+    // Not made in the kitchen: the driver checks these are in the bag before leaving.
+    rule();
+    critical(ADD_AT_COUNTER);
+    for (const item of counter) {
+      if (!Number.isSafeInteger(item.quantity) || item.quantity < 1)
+        throw new RangeError('Invalid counter quantity');
+      add(`${String(item.quantity)}x ${item.name}${item.free === true ? ' (FREE)' : ''}`, true);
+      for (const detail of item.details ?? []) add(detail, false, '  ');
     }
+  }
 
   rule();
   // Every amount is the hub's own (validated by `money`); nothing is worked out here.

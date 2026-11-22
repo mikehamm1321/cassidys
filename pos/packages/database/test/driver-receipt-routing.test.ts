@@ -385,10 +385,12 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
     expect(rows.map((r) => r.station)).toEqual(['Appetizers', 'Make line']);
     const [appetizers] = of(rows, 'Appetizers');
     const [make] = of(rows, 'Make line');
-    for (const item of ['WINGS 5PC', 'SALAD', 'HAM SANDWICH']) {
+    for (const item of ['WINGS 5PC', 'HAM SANDWICH']) {
       expect(appetizers).toContain(item);
       expect(make).not.toContain(item);
     }
+    // Q-78 (owner 2026-11-22): a salad is added up front, never printed in the kitchen.
+    for (const text of [appetizers, make]) expect(text).not.toContain('SALAD');
     for (const item of ['LG CHEESE', 'LG HAWAIIAN']) {
       expect(make).toContain(item);
       expect(appetizers).not.toContain(item);
@@ -399,8 +401,9 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
   });
 
   it('names a lunch special above its lines on each station that gets one, and on the driver receipt', async () => {
-    // Wave 21: Personal pizza, salad and soda. The pizza goes to the make line, the salad to
-    // appetizers, the soda to no kitchen printer; the special's name heads each of them.
+    // Wave 21: Personal pizza, salad and soda. The pizza goes to the make line; the salad and
+    // the soda are added up front (Q-78, owner 2026-11-22) and print on no kitchen ticket.
+    // The special's name heads its lines wherever one prints.
     const lines = [
       priced('lz', 'pizza_cheese', 'Personal Cheese Pizza', 814),
       priced('ls', 'salad', 'Single serving salad', 979),
@@ -425,9 +428,11 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
     const [make] = of(rows, 'Make line');
     expect(after(make ?? '')).toBe('1x Personal Cheese Pizza');
     const [appetizers] = of(rows, 'Appetizers');
-    expect(after(appetizers ?? '')).toBe('1x Single serving salad');
-    // The garlic bread is not in the special: printed, but not under its name.
-    expect((appetizers ?? '').split('\n').filter((l) => l === heading)).toHaveLength(1);
+    // The garlic bread is not in the special and the salad is not kitchen food: the
+    // appetizers ticket has the bread and no special heading.
+    expect(appetizers).toContain('1x Garlic Bread');
+    expect(appetizers).not.toContain('salad');
+    expect((appetizers ?? '').split('\n').filter((l) => l === heading)).toHaveLength(0);
     const [driver] = of(rows, 'Drivers');
     expect(after(driver ?? '')).toMatch(/^1x Personal Cheese Pizza +\$8\.14$/);
     expect(driver).toMatch(/Special saving +-\$6\.63/);
@@ -532,7 +537,9 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
 
   it('never stops an order for a line with no route: its category station, else the first', async () => {
     // Sandwiches and salads lose their routes: a sandwich (kitchenStation make_line) goes to
-    // the make line; a salad (kitchenStation cold, no such station) to the first station.
+    // the make line. Q-78 (owner 2026-11-22): a salad (kitchenStation none) is added up front,
+    // so with no route it is on no kitchen ticket (was: the first station). The first-station
+    // fallback for other food: the blank-kitchenStation test below.
     await db
       .updateTable('routing_rules')
       .set({ enabled: false })
@@ -541,7 +548,7 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
     const s = await fire('PICKUP');
     const rows = await paper(s.id);
     expect(of(rows, 'Make line')[0]).toContain('HAM SANDWICH');
-    expect(of(rows, 'Appetizers')[0]).toContain('SALAD');
+    expect(rows.some((r) => r.text.includes('SALAD'))).toBe(false);
     expect(of(rows, 'Appetizers')[0]).not.toContain('HAM SANDWICH');
     // A drinks-only order goes to no kitchen printer and still goes through.
     const drinks = await fire('PICKUP', [priced('soda', 'soda_2l', '2L COKE', 499)]);
