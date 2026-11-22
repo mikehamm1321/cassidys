@@ -32,7 +32,8 @@ export type KeepHeldMoneyRequest = z.infer<typeof KeepHeldMoneyRequestSchema>;
 export const HeldMoneyKeptSchema = KeptBySchema.extend({
   orderId: uuid,
   displayNumber: z.number().int().nonnegative().nullable(),
-  businessDate: z.iso.date(),
+  /** Absent: taken ahead and cancelled before its day, so it never had one (Q-79). */
+  businessDate: z.iso.date().optional(),
   heldCents: z.number().int().positive(),
 });
 export type HeldMoneyKept = z.infer<typeof HeldMoneyKeptSchema>;
@@ -56,7 +57,7 @@ export const DailyCloseReadinessSchema = z
             orderId: uuid,
             displayNumber: z.number().int().nonnegative().nullable(),
             heldCents: z.number().int(),
-            /** The order's business date. */
+            /** The order's business date; absent when taken ahead and cancelled before its day. */
             businessDate: z.iso.date().optional(),
             blocks: z.boolean().optional(),
             /** Its own day was already closed with it cancelled: listed, never blocks. */

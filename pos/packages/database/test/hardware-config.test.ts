@@ -295,6 +295,56 @@ describe.skipIf(!base)('applying the printer file', () => {
     ]);
   });
 
+  it('Q-78 upgrade: loading the new example file switches off the old salads and sides routes', async () => {
+    const shop = (
+      await ensureLocation(db, {
+        slug: 'hw_upgrade',
+        name: 'Upgraded shop',
+        timeZone: 'America/Los_Angeles',
+        cutoff: '04:00',
+        ids: systemIdGen,
+      })
+    ).id;
+    const example = JSON.parse(
+      readFileSync(new URL('../seed/shop-hardware.example.json', import.meta.url), 'utf8'),
+    ) as { stations: { name: string; routes: { type: string; id?: string }[] }[] };
+    // The file as it was before Q-78: salads and sides went to the Appetizers printer.
+    const old = structuredClone(example);
+    const appetizers = old.stations.find((s) => s.name === 'Appetizers');
+    if (appetizers === undefined) throw new Error('no Appetizers station in the example');
+    appetizers.routes.push({ type: 'CATEGORY', id: 'salads' }, { type: 'CATEGORY', id: 'sides' });
+    const load = (file: unknown) =>
+      applyHardwareConfig(db, {
+        locationId: shop,
+        config: parseHardwareConfig(file),
+        ids: systemIdGen,
+        now,
+      });
+    const routes = () =>
+      db
+        .selectFrom('routing_rules as r')
+        .innerJoin('kitchen_stations as s', 's.id', 'r.station_id')
+        .select(['r.target_id', 'r.enabled'])
+        .where('s.location_id', '=', shop)
+        .where('s.name', '=', 'Appetizers')
+        .orderBy('r.target_id')
+        .execute();
+    await load(old);
+    expect((await routes()).filter((r) => r.enabled).map((r) => r.target_id)).toEqual([
+      'appetizers',
+      'salads',
+      'sandwiches',
+      'sides',
+    ]);
+    await load(example);
+    expect(await routes()).toEqual([
+      { target_id: 'appetizers', enabled: true },
+      { target_id: 'salads', enabled: false },
+      { target_id: 'sandwiches', enabled: true },
+      { target_id: 'sides', enabled: false },
+    ]);
+  });
+
   it('writes nothing when a station names a printer that does not exist', async () => {
     const before = await db.selectFrom('kitchen_stations').select('id').execute();
     await expect(

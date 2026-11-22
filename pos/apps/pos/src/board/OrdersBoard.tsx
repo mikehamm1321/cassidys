@@ -14,8 +14,8 @@ import type { LocalOrder } from '../outbox/types';
 import { localFromSnapshot } from '../sync';
 import { EDITABLE_STATUSES, orderLabel } from '@cassidys/domain';
 import { formatShopTime, rememberShopTimeZone, shopTimeZone } from '../shell/shopTime';
-import { businessToday, formatBusinessDate, groupByBusinessDay } from './businessDay';
-import { STATUS_LABEL, TYPE_LABEL, boardActions, owedLabel } from './actions';
+import { boardDay, businessToday, formatBusinessDate, groupByBusinessDay } from './businessDay';
+import { STATUS_LABEL, TYPE_LABEL, boardActions, owedLabel, stepsForOthers } from './actions';
 import { PaymentRecordSheet } from '../order/PaymentRecordSheet';
 import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 import { ReceiptButton } from '../printing/ReceiptButton';
@@ -155,6 +155,8 @@ export interface OrdersBoardProps {
   canPauseOnline?: boolean | undefined;
   /** DELIVERY_RUN_MANAGE: only a manager switches website delivery on or off. */
   canSwitchWebDelivery?: boolean | undefined;
+  /** The signed-in person's permissions: only the steps they may take are offered (Q-83). */
+  permissions?: readonly string[] | undefined;
   /** The current time, for telling today from earlier days. Tests hand in a fixed one. */
   now?: (() => Date) | undefined;
 }
@@ -177,6 +179,7 @@ export function OrdersBoard({
   onlineOrdering = false,
   canPauseOnline = false,
   canSwitchWebDelivery = false,
+  permissions,
   now = () => new Date(),
 }: OrdersBoardProps) {
   const toast = useToast();
@@ -240,10 +243,11 @@ export function OrdersBoard({
   );
 
   // Today's business day first, then the days before it (never hidden, never merged in).
-  const groups = groupByBusinessDay(
-    visible,
-    businessToday(now(), visible.find((o) => o.scheduleTimeZone !== undefined)?.scheduleTimeZone),
+  const today = businessToday(
+    now(),
+    visible.find((o) => o.scheduleTimeZone !== undefined)?.scheduleTimeZone,
   );
+  const groups = groupByBusinessDay(visible, today);
 
   const entries = [
     ...groups.today.map((o) => ({ o, earlier: false })),
@@ -441,9 +445,9 @@ export function OrdersBoard({
                   <OwedWord label={owedLabel(o.fulfillmentStatus, o.paymentStatus)} kind="small" />
                 </span>
                 <span className="pos-board-time">
-                  {earlier && o.businessDate !== null && (
+                  {earlier && (
                     <strong className="pos-board-day" id={`pos-board-day-${o.id}`}>
-                      {formatBusinessDate(o.businessDate)}
+                      {formatBusinessDate(boardDay(o, today))}
                     </strong>
                   )}
                   {o.scheduledAt === null
@@ -554,7 +558,11 @@ export function OrdersBoard({
                 </Button>
               )}
               {snapshot !== undefined &&
-                boardActions(snapshot.fulfillmentStatus, snapshot.fulfillment.type).map((step) => (
+                boardActions(
+                  snapshot.fulfillmentStatus,
+                  snapshot.fulfillment.type,
+                  permissions,
+                ).map((step) => (
                   <Button
                     key={step.action}
                     size="lg"
@@ -647,6 +655,15 @@ export function OrdersBoard({
                   <span> · {snapshot.fulfillment.note}</span>
                 )}
               </p>
+              {stepsForOthers(
+                snapshot.fulfillmentStatus,
+                snapshot.fulfillment.type,
+                permissions,
+              ).map((line) => (
+                <p key={line} className="pos-muted">
+                  {line}
+                </p>
+              ))}
               {/* The board's latest row for it: the hub's list follows edits and steps. */}
               <CounterSheetList
                 order={{

@@ -1227,7 +1227,12 @@ export class OrderService {
         : createHash('sha256').update(canonicalJson({ permission, change })).digest('hex');
     if (overrideId !== undefined && challenge !== undefined)
       return { overrideId, permission, sessionId: principal.sessionId, challenge };
-    throw new ApiError(403, 'PERMISSION_DENIED', 'A manager needs to approve this', {
+    // No approval can be named for this step (no PIN sheet): say who may do it instead.
+    const message =
+      challenge === undefined
+        ? 'You are not allowed to do this step. Ask a manager to sign in.'
+        : 'A manager needs to approve this';
+    throw new ApiError(403, 'PERMISSION_DENIED', message, {
       details: {
         permission,
         overridable: challenge !== undefined,

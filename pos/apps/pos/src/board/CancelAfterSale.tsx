@@ -4,6 +4,7 @@ import { useToast } from '@cassidys/ui';
 import { describeError, request } from '../api';
 import { approvalChallenge, OverrideSheet, overridable } from '../order/OverrideSheet';
 import { ReasonSheet } from '../order/ReasonSheet';
+import { snapshotOrderLabel } from './orderName';
 
 /** Statuses an order may be cancelled from by a manager once its food left (Q-81). */
 export const CANCEL_AFTER_SALE_FROM: readonly FulfillmentStatus[] = [
@@ -54,7 +55,7 @@ export function CancelAfterSale({ order, onCancelled, onClose }: CancelAfterSale
     reason: string;
     challenge: string | undefined;
   } | null>(null);
-  const label = `#${order.displayNumber === null ? '—' : String(order.displayNumber)}`;
+  const label = snapshotOrderLabel(order);
 
   const send = async (reason: string, overrideId?: string) => {
     setBusy(true);

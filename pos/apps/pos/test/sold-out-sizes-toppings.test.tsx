@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { MenuDocument } from '@cassidys/contracts';
+import { tappableSizeKeys, type MenuDocument } from '@cassidys/contracts';
 import { cassidysMenu } from '@cassidys/testing';
 import { PizzaBuilder } from '../src/builder';
 import { lunchTiles } from '../src/order/lunch/lunchSpecials';
@@ -68,6 +68,21 @@ describe('the sold out sheet: sizes and toppings (Q-80)', () => {
     const keys = sizeRows(menu).map((r) => r.sizeKey);
     expect(keys).toContain('large');
     expect(keys).not.toContain('regular');
+  });
+
+  it('lists exactly the sizes the hub accepts (one rule: a size some pizza comes in)', () => {
+    expect(new Set(sizeRows(menu).map((r) => r.sizeKey))).toEqual(tappableSizeKeys(menu));
+  });
+
+  it('warns that Back in stock turns the size on for every item, back-office marks too', () => {
+    render(<SoldOutSheet menu={menu} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sizes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Large sold out' }));
+    expect(
+      screen.getByText(
+        /Back in stock later turns Large back on for every item, including ones marked out in the back office\.$/,
+      ),
+    ).toBeTruthy();
   });
 
   it('says plainly what a size tap does, then marks it out through the hub', async () => {

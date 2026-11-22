@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import {
   MenuDocumentSchema,
+  tappableSizeKeys,
   variantAvailable,
   type MenuDocument,
   type SetItemAvailabilityResponse,
@@ -26,6 +27,7 @@ export class ItemAvailabilityError extends Error {
       | 'ITEM_NOT_FOUND'
       | 'MODIFIER_NOT_FOUND'
       | 'SIZE_NOT_FOUND'
+      | 'SIZE_NOT_PIZZA'
       | 'MENU_NOT_PUBLISHED'
       | 'APPROVAL_SPENT',
     message: string,
@@ -95,6 +97,8 @@ interface Target {
   /** Sets the flag in the raw draft; false when nothing there needed it. */
   applyDraft(raw: Raw, available: boolean): boolean;
   notFound(): ItemAvailabilityError;
+  /** A target that exists but may not be set this way. */
+  refuse?(doc: MenuDocument, available: boolean): ItemAvailabilityError | undefined;
 }
 
 interface Outcome {
@@ -205,6 +209,14 @@ function sizeTarget(sizeKey: string): Target {
         'SIZE_NOT_FOUND',
         `No item on the published menu comes in size "${sizeKey}"`,
       ),
+    // Only out is refused: an older mark on such a size can still be brought back.
+    refuse: (doc, available) =>
+      available || tappableSizeKeys(doc).has(sizeKey)
+        ? undefined
+        : new ItemAvailabilityError(
+            'SIZE_NOT_PIZZA',
+            `No pizza comes in size "${sizeKey}": mark the items sold out one by one instead`,
+          ),
   };
 }
 
@@ -243,6 +255,8 @@ function publishAvailability(
     const published = MenuDocumentSchema.parse(latest.document);
     const from = target.current(published);
     if (from === undefined) throw target.notFound();
+    const refused = target.refuse?.(published, available);
+    if (refused !== undefined) throw refused;
 
     const now = deps.clock.now();
     // A cashier's tap carries a manager's approval, spent here: a tap that rolls back keeps it.

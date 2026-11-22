@@ -173,7 +173,7 @@ export function PaymentRecordSheet({
     return (
       <OverrideSheet
         permission="REFUND"
-        what={`undo ${money(choosing.amountCents)} ${KIND[choosing.tender].toLowerCase()} on order #${String(displayNumber ?? '—')}`}
+        what={`undo ${money(choosing.amountCents)} ${KIND[choosing.tender].toLowerCase()} on ${displayNumber === null ? 'this order' : `order #${String(displayNumber)}`}`}
         challenge={approval.challenge}
         onApproved={(overrideId) => {
           setApproval(null);

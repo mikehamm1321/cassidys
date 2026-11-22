@@ -304,6 +304,14 @@ describe.skipIf(baseUrl === undefined)('topping and size one-tap sold out (Q-80)
       });
       await expect(set('jumbo', false)).rejects.toMatchObject({ kind: 'SIZE_NOT_FOUND' });
     });
+
+    it('refuses to mark out a size no pizza comes in (every drink and side), publishing nothing', async () => {
+      const before = (await versions()).length;
+      await expect(set('regular', false)).rejects.toMatchObject({ kind: 'SIZE_NOT_PIZZA' });
+      expect(await versions()).toHaveLength(before);
+      // Bringing one back is still accepted (an older mark can be undone); here: nothing to do.
+      expect((await set('regular', true)).changed).toBe(false);
+    });
   });
 
   describe("a manager's approval on a cashier's terminal", () => {

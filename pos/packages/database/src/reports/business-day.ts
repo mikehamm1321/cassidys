@@ -207,8 +207,11 @@ export class BusinessDayStore {
       pendingRefunds: string;
       unsettledDrivers: string;
     }>`SELECT
-      (SELECT count(*)::text FROM orders WHERE location_id=${locationId} AND business_date<=${report.businessDate}::date
-        AND fulfillment_status NOT IN ('DRAFT','CANCELLED','COMPLETED') AND (scheduled_at IS NULL OR scheduled_at<${end})) AS "openOrders",
+      (SELECT count(*)::text FROM orders WHERE location_id=${locationId}
+        AND fulfillment_status NOT IN ('DRAFT','CANCELLED','COMPLETED')
+        AND ((business_date<=${report.businessDate}::date AND (scheduled_at IS NULL OR scheduled_at<${end}))
+          -- Sent ahead, its time has come, but it was never numbered (its release failed).
+          OR (business_date IS NULL AND scheduled_at<${end}))) AS "openOrders",
       (SELECT count(*)::text FROM payment_attempts WHERE location_id=${locationId} AND state='RESERVED' AND created_at<${end}) AS "pendingPayments",
       (SELECT count(*)::text FROM card_refunds WHERE location_id=${locationId} AND state IN ('REQUESTED','PENDING') AND created_at<${end}) AS "pendingRefunds",
       (SELECT count(*)::text FROM driver_shifts s WHERE location_id=${locationId} AND status='OPEN' AND opened_at<${end}
@@ -230,12 +233,14 @@ export class BusinessDayStore {
     // the day being closed and the week before it. Q-84: one BLOCKS the close unless
     //  - a manager marked this exact amount kept (HELD_MONEY_KEPT; a changed amount needs a
     //    new mark), or
-    //  - its own business day is already closed and it was cancelled before that close (that
-    //    close covered it, under the old rule or kept). Cancelled after that close: blocks.
+    //  - its day is already closed and it was cancelled before that close (that close covered
+    //    it, under the old rule or kept). Cancelled after that close: blocks.
+    // Its day is its business day; an order taken ahead and cancelled before its day has none
+    // (Q-79), so its day is the business day it was cancelled on. Every kind of cancel counts.
     const held = await sql<{
       orderId: string;
       displayNumber: number | null;
-      businessDate: string;
+      businessDate: string | null;
       held: string;
       dayClosed: boolean;
       keptBy: string | null;
@@ -247,12 +252,16 @@ export class BusinessDayStore {
         k.occurred_at AS "keptAt", k.reason AS "keptReason"
       FROM (SELECT o.id AS "orderId", o.display_number AS "displayNumber",
         o.business_date::text AS "businessDate", ${heldSql('o.id')}::text AS held, o.created_at,
-        EXISTS(SELECT 1 FROM business_days b WHERE b.location_id=o.location_id AND b.business_date=o.business_date
-          AND b.closed_at>=(SELECT max(e.recorded_at) FROM order_events e WHERE e.order_id=o.id AND e.type='OrderCancelled')
-        ) AS "dayClosed"
-      FROM orders o WHERE o.location_id=${locationId} AND o.fulfillment_status='CANCELLED'
-        AND o.business_date<=${report.businessDate}::date
-        AND o.business_date>${report.businessDate}::date - 7
+        EXISTS(SELECT 1 FROM business_days b WHERE b.location_id=o.location_id AND b.business_date=d.day
+          AND b.closed_at>=c.at) AS "dayClosed"
+      FROM orders o JOIN locations l ON l.id=o.location_id
+      CROSS JOIN LATERAL (SELECT max(e.recorded_at) AS at FROM order_events e WHERE e.order_id=o.id
+        AND e.type IN ('OrderCancelled','OrderCancelledAfterSale','OrderDeliveryCancelled')) c
+      CROSS JOIN LATERAL (SELECT COALESCE(o.business_date,
+        ((c.at AT TIME ZONE l.timezone) - l.business_day_cutoff::text::interval)::date) AS day) d
+      WHERE o.location_id=${locationId} AND o.fulfillment_status='CANCELLED'
+        AND d.day<=${report.businessDate}::date
+        AND d.day>${report.businessDate}::date - 7
         AND EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id)) x
       LEFT JOIN LATERAL (SELECT l.actor_employee_id, e.display_name, l.occurred_at, l.reason
         FROM audit_logs l JOIN employees e ON e.id=l.actor_employee_id AND e.location_id=l.location_id
@@ -274,7 +283,7 @@ export class BusinessDayStore {
         orderId: r.orderId,
         displayNumber: r.displayNumber,
         heldCents: Number(r.held),
-        businessDate: r.businessDate,
+        ...(r.businessDate === null ? {} : { businessDate: r.businessDate }),
         blocks: !r.dayClosed && kept === undefined,
         dayClosed: r.dayClosed,
         ...(kept ? { kept } : {}),
@@ -332,7 +341,8 @@ export class BusinessDayStore {
         const found = order.rows[0];
         if (!found) throw new BusinessDayError('NOT_FOUND');
         const heldCents = Number(found.held);
-        if (found.status !== 'CANCELLED' || heldCents <= 0 || found.businessDate === null)
+        // No business date: taken ahead and cancelled before its day (Q-79); still keepable.
+        if (found.status !== 'CANCELLED' || heldCents <= 0)
           throw new BusinessDayError('NOTHING_HELD');
         if (heldCents !== request.heldCents)
           throw new BusinessDayError(
@@ -343,7 +353,7 @@ export class BusinessDayStore {
           HeldMoneyKeptSchema.parse({
             orderId,
             displayNumber: found.displayNumber,
-            businessDate: found.businessDate,
+            ...(found.businessDate === null ? {} : { businessDate: found.businessDate }),
             heldCents,
             reason,
             employeeId,
@@ -458,12 +468,12 @@ export class BusinessDayStore {
             }
             // What this close settled by "kept": not orders an earlier close already covered.
             const kept = listed.flatMap((h) =>
-              h.kept && h.dayClosed !== true && h.businessDate
+              h.kept && h.dayClosed !== true
                 ? [
                     HeldMoneyKeptSchema.parse({
                       orderId: h.orderId,
                       displayNumber: h.displayNumber,
-                      businessDate: h.businessDate,
+                      ...(h.businessDate === undefined ? {} : { businessDate: h.businessDate }),
                       heldCents: h.heldCents,
                       ...h.kept,
                     }),

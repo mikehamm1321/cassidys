@@ -738,6 +738,63 @@ describe('planMenuUpdate (pure)', () => {
   });
 });
 
+/** A hub loaded before Q-78: salads and sides on the old `cold` station (or blank). */
+function oldKitchenStations(
+  m: MenuDocument,
+  stations: { salads?: string; sides?: string } = { salads: 'cold', sides: 'cold' },
+): MenuDocument {
+  const d = structuredClone(m);
+  for (const c of d.categories)
+    if (c.id === 'salads' || c.id === 'sides') {
+      const value = stations[c.id];
+      if (value === undefined) delete c.kitchenStation;
+      else c.kitchenStation = value;
+    }
+  return MenuDocumentSchema.parse(d);
+}
+const station = (d: MenuDocument, id: string) =>
+  d.categories.find((c) => c.id === id)?.kitchenStation;
+
+describe('wave 22: salads and sides leave the kitchen tickets (Q-78)', () => {
+  it('turns the old cold station into none, says so, and then has nothing to do', () => {
+    const plan = planMenuUpdate(oldKitchenStations(cassidysMenu()), cassidysMenu());
+    expect(station(plan.document, 'salads')).toBe('none');
+    expect(station(plan.document, 'sides')).toBe('none');
+    expect(plan.changes).toEqual([
+      'Salads (salads): added at the counter, no longer printed in the kitchen (kitchen station cold → none)',
+      'Sides (sides): added at the counter, no longer printed in the kitchen (kitchen station cold → none)',
+    ]);
+    expect(plan.notes).toEqual([]);
+    // Nothing else moved.
+    expect(plan.document.items).toEqual(cassidysMenu().items);
+    expect(planMenuUpdate(plan.document, cassidysMenu()).changes).toEqual([]);
+  });
+
+  it('a blank station is replaced too; a station the owner typed stays, and the notes say so', () => {
+    const plan = planMenuUpdate(
+      oldKitchenStations(cassidysMenu(), { salads: 'make_line' }),
+      cassidysMenu(),
+    );
+    expect(station(plan.document, 'salads')).toBe('make_line');
+    expect(station(plan.document, 'sides')).toBe('none');
+    expect(plan.changes).toEqual([
+      'Sides (sides): added at the counter, no longer printed in the kitchen (kitchen station blank → none)',
+    ]);
+    expect(plan.notes).toEqual([
+      'Kept Salads (salads) at kitchen station make_line (set in the back office): they still print there. Set its kitchen station to none to add them at the counter.',
+    ]);
+  });
+
+  it('a hub loaded before the Sides gets them with none from the start', () => {
+    const plan = planMenuUpdate(
+      withoutSides(oldKitchenStations(cassidysMenu(), { salads: 'cold' })),
+      cassidysMenu(),
+    );
+    expect(station(plan.document, 'sides')).toBe('none');
+    expect(station(plan.document, 'salads')).toBe('none');
+  });
+});
+
 const baseUrl = testDatabaseBaseUrl();
 if (baseUrl === undefined) {
   console.warn('[database] TEST_DATABASE_URL not set: skipping menu update tests');

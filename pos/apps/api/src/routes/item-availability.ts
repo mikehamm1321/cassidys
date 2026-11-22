@@ -77,6 +77,13 @@ function refusal(error: unknown, kind: Kind): never {
       throw ApiError.conflict('MENU_NOT_PUBLISHED', 'There is no published menu yet');
     if (error.kind === 'APPROVAL_SPENT')
       throw new ApiError(403, 'APPROVAL_SPENT', 'The approval was used or has expired; ask again');
+    if (error.kind === 'SIZE_NOT_PIZZA')
+      throw new ApiError(
+        422,
+        'SIZE_NOT_PIZZA',
+        'Only a pizza size can be sold out in one tap. Mark the items sold out one by one.',
+        { path: PATH[kind] },
+      );
     throw new ApiError(404, error.kind, NOT_FOUND[error.kind], { path: PATH[kind] });
   }
   throw error;

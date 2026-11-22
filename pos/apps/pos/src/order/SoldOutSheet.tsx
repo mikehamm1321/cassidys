@@ -1,5 +1,10 @@
 import { useMemo, useState } from 'react';
-import type { MenuDocument, MenuItem, MenuModifier } from '@cassidys/contracts';
+import {
+  tappableSizeKeys,
+  type MenuDocument,
+  type MenuItem,
+  type MenuModifier,
+} from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
 import { setItemAvailability, setModifierAvailability, setSizeAvailability } from '../api/menu';
 import { ApiError } from '../api/request';
@@ -38,6 +43,8 @@ function refusal(error: unknown): string {
       return 'That topping is not on the published menu. Nothing was changed.';
     if (error.code === 'SIZE_NOT_FOUND')
       return 'Nothing on the published menu comes in that size. Nothing was changed.';
+    if (error.code === 'SIZE_NOT_PIZZA')
+      return 'Only a pizza size can be sold out in one tap. Mark the items sold out one by one. Nothing was changed.';
     if (error.code === 'MENU_NOT_PUBLISHED')
       return 'The shop has no published menu yet. Nothing was changed.';
   }
@@ -56,8 +63,9 @@ export interface SizeRow {
 }
 
 /**
- * Sizes worth a tap: a size key some item offers beside another size. "Regular" on every
- * one-size item is left out: marking it would sell out drinks and sides at once.
+ * Sizes worth a tap: a size some pizza comes in (`tappableSizeKeys`, the hub's own rule, so
+ * it refuses nothing listed here). "Regular" on every drink and side is left out: marking it
+ * would sell them all out at once.
  */
 export function sizeRows(menu: MenuDocument): SizeRow[] {
   const rows = new Map<string, SizeRow & { order: number }>();
@@ -79,9 +87,7 @@ export function sizeRows(menu: MenuDocument): SizeRow[] {
       else row.out = false;
       rows.set(v.sizeKey, row);
     }
-  const sized = new Set(
-    items.filter((i) => i.variants.length > 1).flatMap((i) => i.variants.map((v) => v.sizeKey)),
-  );
+  const sized = tappableSizeKeys(menu);
   return [...rows.values()]
     .filter((r) => sized.has(r.sizeKey))
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
@@ -379,7 +385,8 @@ function confirmText(pending: Pending, sizes: SizeRow[]): string {
   const size = sizes.find((s) => s.sizeKey === pending.id);
   const others = (size?.items ?? []).filter((i) => i.kind !== 'PIZZA').map((i) => i.name);
   const count = size?.items.length ?? 0;
+  // Back in stock clears the size on every item: one marked out in the back office too.
   return `${everywhere} That is ${String(count)} ${count === 1 ? 'item' : 'items'}${
     others.length === 0 ? '' : `, including ${others.join(', ')}`
-  }.`;
+  }. Back in stock later turns ${pending.name} back on for every item, including ones marked out in the back office.`;
 }

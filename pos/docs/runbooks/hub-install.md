@@ -176,6 +176,25 @@ powershell -ExecutionPolicy Bypass -File scripts\hub\rollback.ps1 -Apply        
   nothing taken since the upgrade is lost. Restoring a backup is a separate, destructive step
   (backup-restore.md).
 
+### After upgrading: salads and sides off the kitchen tickets (Q-78, 2026-11-22)
+
+An upgrade changes neither the hub's printer routes nor its menu, so on a hub set up before
+2026-11-22 salads and sides still print in the kitchen until both of these are done:
+
+1. **The printer file.** In the shop's own `printers.json`, delete the two routes
+   `{ "type": "CATEGORY", "id": "salads" }` and `{ "type": "CATEGORY", "id": "sides" }` (the
+   example, `packages\database\seed\shop-hardware.example.json`, no longer has them), then load
+   it again: `pnpm hub:setup printers --file printers.json`. Routes no longer in the file are
+   switched off.
+2. **The menu.** In the back office, Menu, Categories: set the kitchen station of Salads and of
+   Sides to `none`, then publish. (The menu update,
+   `pnpm --filter @cassidys/database exec tsx --env-file-if-exists=../../.env seed/menu-update.ts`
+   with `--apply --publish`, does the same while they still say `cold` or nothing, but it
+   refuses to run with the hub's `NODE_ENV=production`.)
+
+Check: send a test order with a salad; the kitchen ticket has no salad, and the Orders board
+shows "Add at the counter".
+
 **Rehearsed (2026-11-10)** on a copy of the repository and a scratch database (`-NoServices`):
 release 178227e upgraded to f30a4a0 (backup taken, build, one migration applied, data kept),
 rolled back (data and the newer migration kept), and the older release's hub answered healthy

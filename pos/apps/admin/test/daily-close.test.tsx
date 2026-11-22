@@ -536,3 +536,38 @@ it('the saved close lists the money the shop kept, on screen and on paper', asyn
   // print.css hides only controls and .reports-range; the list is not inside either.
   expect(kept.closest('.reports-range, button')).toBeNull();
 });
+it('an order taken ahead and cancelled before its day has no number or day: named plainly (Q-79)', async () => {
+  const { report: savedReport, ...close } = closed();
+  const ahead = { ...keptA, displayNumber: null };
+  delete (ahead as { businessDate?: string }).businessDate;
+  closeHub()
+    .on('GET', reviewUrl, {
+      status: 200,
+      body: { ...review(), report: savedReport, close: { ...close, keptMoney: [ahead] } },
+    })
+    .install();
+  renderApp();
+  fireEvent.click(await navItem('Daily close'));
+  await screen.findByRole('heading', { name: 'Day closed' });
+  expect(screen.getByLabelText('Money the shop kept').textContent).toContain(
+    'An order taken ahead: $21.89. No-show charged. Marked by Synthetic manager.',
+  );
+});
+it('lists a held order taken ahead with no day, and it blocks', async () => {
+  const base = heldReview();
+  const first = base.readiness.cancelledWithPayments?.[0];
+  if (!first) throw new Error('Missing held row');
+  const { businessDate: _day, ...aheadRow } = { ...first, displayNumber: null };
+  closeHub()
+    .on('GET', reviewUrl, {
+      status: 200,
+      body: { ...base, readiness: { ...base.readiness, cancelledWithPayments: [aheadRow] } },
+    })
+    .install();
+  renderApp();
+  fireEvent.click(await navItem('Daily close'));
+  const list = await screen.findByLabelText('Cancelled orders that still hold money');
+  const row = within(list).getByRole('listitem');
+  expect(row.textContent).toContain('An order taken ahead: $21.89');
+  expect(row.textContent).toContain('Blocks the close.');
+});

@@ -51,6 +51,7 @@ import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 import { NoSaleButton } from '../register/NoSaleButton';
 import { useRegisterDrawer } from '../register/useRegisterDrawer';
 import { MyShifts } from '../shifts/MyShifts';
+import { snapshotOrderLabel } from '../board/orderName';
 
 /** Shown in the header until the hub names the location. */
 const DEFAULT_LOCATION_NAME = "Cassidy's Pizza";
@@ -493,10 +494,9 @@ export function Shell({
             confirmed.set(entry.orderId, answer);
         }
         if (entry.kind === 'fire') {
-          const number = (body as OrderSnapshot | undefined)?.displayNumber;
           toast.show({
             kind: 'success',
-            title: `Order #${String(number ?? '—')} sent to the kitchen`,
+            title: `Order ${snapshotOrderLabel(body as OrderSnapshot | undefined)} sent to the kitchen`,
           });
         }
       },
@@ -1102,6 +1102,7 @@ export function Shell({
           onlineOrdering={location?.onlineOrdering === true}
           canPauseOnline={session?.permissions.includes('ORDER_EDIT') === true}
           canSwitchWebDelivery={session?.permissions.includes('DELIVERY_RUN_MANAGE') === true}
+          permissions={session?.permissions}
           onOpenOrder={(order, filter) => {
             showOrder(order, { kind: 'board', filter });
           }}

@@ -315,7 +315,12 @@ describe.skipIf(!base)('re-open and cancel after the sale; who finishes an order
     expect(byCashier.statusCode).toBe(403);
     expect(byCashier.json<ErrorBody>().error.details).toMatchObject({
       permission: 'DELIVERY_DISPATCH',
+      overridable: false,
     });
+    // No PIN sheet can approve it: the message must not promise one.
+    expect(byCashier.json<ErrorBody>().error.message).toBe(
+      'You are not allowed to do this step. Ask a manager to sign in.',
+    );
     // Unpaid: nobody could record its cash once it is gone without a run.
     const byManager = await w.step(unpaid, 'OUT_FOR_DELIVERY', 'manager');
     expect(byManager.statusCode).toBe(409);
@@ -360,7 +365,13 @@ describe.skipIf(!base)('re-open and cancel after the sale; who finishes an order
     const pickup = await w.fixture('PICKUP', 'READY', 1500, 'PAID');
     const byCook = await w.step(pickup, 'PICKED_UP', w.cook.headers);
     expect(byCook.statusCode).toBe(403);
-    expect(byCook.json<ErrorBody>().error.details).toMatchObject({ permission: 'ORDER_EDIT' });
+    expect(byCook.json<ErrorBody>().error.details).toMatchObject({
+      permission: 'ORDER_EDIT',
+      overridable: false,
+    });
+    expect(byCook.json<ErrorBody>().error.message).toBe(
+      'You are not allowed to do this step. Ask a manager to sign in.',
+    );
     const picked = w.ok(await w.step(pickup, 'PICKED_UP'));
     expect((await w.step(picked, 'COMPLETED', w.cook.headers)).statusCode).toBe(403);
     expect(w.ok(await w.step(picked, 'COMPLETED')).fulfillmentStatus).toBe('COMPLETED');

@@ -237,8 +237,7 @@ export function CloseDayPanel({
           </p>
           <ul>
             {held.map((h) => {
-              const name =
-                h.displayNumber === null ? 'An order' : `Order #${String(h.displayNumber)}`;
+              const name = heldName(h);
               const open = keeping?.orderId === h.orderId;
               return (
                 <li key={h.orderId}>
@@ -398,6 +397,15 @@ function KeepForm({
   );
 }
 
+/**
+ * "Order #57"; an order taken ahead and cancelled before its day has no number and no
+ * business day (Q-79): "An order taken ahead".
+ */
+function heldName(h: { displayNumber: number | null; businessDate?: string | undefined }): string {
+  if (h.displayNumber !== null) return `Order #${String(h.displayNumber)}`;
+  return h.businessDate === undefined ? 'An order taken ahead' : 'An order';
+}
+
 /** On the saved close and its printout: why payments exceed sales by these amounts. */
 function KeptList({ kept, total }: { kept: readonly HeldMoneyKept[]; total: number }) {
   return (
@@ -409,9 +417,9 @@ function KeptList({ kept, total }: { kept: readonly HeldMoneyKept[]; total: numb
       <ul>
         {kept.map((k) => (
           <li key={k.orderId}>
-            {k.displayNumber === null ? 'An order' : `Order #${String(k.displayNumber)}`} (
-            {formatBusinessDate(k.businessDate)}): {dollars(k.heldCents)}. {k.reason}. Marked by{' '}
-            {k.employeeName}.
+            {heldName(k)}
+            {k.businessDate === undefined ? '' : ` (${formatBusinessDate(k.businessDate)})`}:{' '}
+            {dollars(k.heldCents)}. {k.reason}. Marked by {k.employeeName}.
           </li>
         ))}
       </ul>

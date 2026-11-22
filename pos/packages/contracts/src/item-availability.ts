@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MenuIdSchema } from './menu';
+import { MenuIdSchema, type MenuDocument } from './menu';
 
 /**
  * M8-T08b: one tap marks an item sold out everywhere (POS, AI phone menu, website) and one
@@ -17,6 +17,8 @@ import { MenuIdSchema } from './menu';
  *  - 403 `PERMISSION_DENIED` (`details.overridable`, `details.challenge`): a manager is needed.
  *  - 403 `APPROVAL_SPENT`: the approval was used, expired, or is for another change.
  *  - 404 `ITEM_NOT_FOUND` / `MODIFIER_NOT_FOUND` / `SIZE_NOT_FOUND`: not in the published menu.
+ *  - 422 `SIZE_NOT_PIZZA`: marking out a size no pizza comes in (`regular`: every drink and
+ *    side). Bringing one back is still accepted, so an older mark can be undone.
  *  - 409 `MENU_NOT_PUBLISHED`: the shop has no published menu yet.
  */
 export const ItemAvailabilityParamsSchema = z.object({ itemId: MenuIdSchema }).strict();
@@ -71,10 +73,24 @@ export const SetSizeAvailabilityResponseSchema = z
   .strict();
 export type SetSizeAvailabilityResponse = z.infer<typeof SetSizeAvailabilityResponseSchema>;
 
+/**
+ * The sizes a one-tap sold out may name: one some active pizza comes in. The POS sheet lists
+ * these and the hub refuses any other, so a size marked out can always be brought back from
+ * the POS.
+ */
+export function tappableSizeKeys(menu: Pick<MenuDocument, 'items'>): Set<string> {
+  return new Set(
+    menu.items
+      .filter((i) => i.active && i.kind === 'PIZZA')
+      .flatMap((i) => i.variants.map((v) => v.sizeKey)),
+  );
+}
+
 export const ITEM_AVAILABILITY_ERROR_CODES = [
   'ITEM_NOT_FOUND',
   'MODIFIER_NOT_FOUND',
   'SIZE_NOT_FOUND',
+  'SIZE_NOT_PIZZA',
   'MENU_NOT_PUBLISHED',
   'APPROVAL_SPENT',
 ] as const;

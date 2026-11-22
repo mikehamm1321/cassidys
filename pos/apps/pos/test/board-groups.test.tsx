@@ -54,6 +54,25 @@ describe('business day helpers', () => {
     expect(groups.today.map((o) => o.id)).toEqual(['b', 'c']);
     expect(groups.earlier.map((o) => o.id)).toEqual(['a', 'd']);
   });
+
+  it('puts a sent order that was never numbered under its scheduled day, not today forever', () => {
+    const unnumbered = { displayNumber: null, businessDate: null } as const;
+    // Saturday 14th 6 PM: its day came and went without a number.
+    const missed = summary({ id: 'm', ...unnumbered, scheduledAt: '2026-11-15T02:00:00.000Z' });
+    // Tonight, and Tuesday: still today's board.
+    const tonight = summary({ id: 't', ...unnumbered, scheduledAt: '2026-11-16T02:00:00.000Z' });
+    const ahead = summary({ id: 'a', ...unnumbered, scheduledAt: '2026-11-18T02:00:00.000Z' });
+    // A draft has no day of its own yet.
+    const draft = summary({
+      id: 'd',
+      ...unnumbered,
+      fulfillmentStatus: 'DRAFT',
+      scheduledAt: '2026-11-15T02:00:00.000Z',
+    });
+    const groups = groupByBusinessDay([missed, tonight, ahead, draft], '2026-11-15');
+    expect(groups.earlier.map((o) => o.id)).toEqual(['m']);
+    expect(groups.today.map((o) => o.id)).toEqual(['t', 'a', 'd']);
+  });
 });
 
 describe('the orders board groups by business day', () => {

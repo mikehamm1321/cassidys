@@ -202,6 +202,12 @@ describe.skipIf(base === undefined)('topping and size sold out (Q-80)', () => {
       const bad = await post('/v1/menu/sizes/large/availability', { available: false, why: 1 });
       expect(bad.statusCode).toBe(400);
     });
+
+    it('answers 422 for a size no pizza comes in: the POS could never bring it back', async () => {
+      const r = await size('regular', false);
+      expect(r.statusCode, r.body).toBe(422);
+      expect(r.json<ErrorBody>().error.code).toBe('SIZE_NOT_PIZZA');
+    });
   });
 
   describe('a sold-out topping', () => {

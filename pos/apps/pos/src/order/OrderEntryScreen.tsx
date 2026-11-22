@@ -62,6 +62,7 @@ import type { OrderTypeChoice } from '../orderType/TypeChoices';
 import { FinishOrderSheet } from './finish/FinishOrderSheet';
 import { FinishPaySheet } from './finish/FinishPaySheet';
 import { payable, useFinishPay } from './finish/useFinishPay';
+import { snapshotOrderLabel } from '../board/orderName';
 
 /** Editing a line already on the ticket: the builder also offers Remove (wave 17). */
 export interface PizzaEdit {
@@ -1116,7 +1117,7 @@ export function OrderEntryScreen({
       if (permission !== undefined) {
         setOverride({
           permission,
-          what: `cancel order #${String(order.snapshot?.displayNumber ?? '—')}: ${reason}`,
+          what: `cancel order ${snapshotOrderLabel(order.snapshot)}: ${reason}`,
           challenge: approvalChallenge(error),
           retry: (id) => {
             void cancel(reason, id);
@@ -1883,7 +1884,7 @@ export function OrderEntryScreen({
       )}
       {sheet?.kind === 'cancel' && (
         <ReasonSheet
-          title={`Cancel order #${String(order.snapshot?.displayNumber ?? '—')}?`}
+          title={`Cancel order ${snapshotOrderLabel(order.snapshot)}?`}
           commitLabel="Cancel order"
           quickReasons={CANCEL_REASONS}
           busy={busy}

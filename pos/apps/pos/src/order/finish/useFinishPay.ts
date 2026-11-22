@@ -91,6 +91,7 @@ import { money } from '../menuView';
 import { refreshBeforePaying } from '../useOrderRefresh';
 import { CUSTOMER_REFUSALS, nextFinishStep, type FinishStep } from './finishStep';
 import { resultGoesOn, type FinishChoice, type FinishStage, type Kitchen } from './FinishPaySheet';
+import { snapshotOrderLabel } from '../../board/orderName';
 import {
   deniedText,
   newTenderPress,
@@ -808,7 +809,7 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
         });
       } else if (result.fireError === undefined) {
         // Worded by what happened: in the kitchen now, or scheduled for later.
-        const number = `Order #${String(result.order.snapshot?.displayNumber ?? '—')}`;
+        const number = `Order ${snapshotOrderLabel(result.order.snapshot)}`;
         const kitchen = kitchenOf(result);
         toast.show({
           kind: 'success',
@@ -1123,7 +1124,7 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
       dispatch({ type: 'FIRE_DONE', order: fired });
       toast.show({
         kind: 'success',
-        title: `Order #${String(fired.snapshot?.displayNumber ?? '—')} sent to the kitchen`,
+        title: `Order ${snapshotOrderLabel(fired.snapshot)} sent to the kitchen`,
       });
     } catch (error) {
       if (mounted.current) dispatch({ type: 'FIRE_FAILED', problem: describeError(error) });

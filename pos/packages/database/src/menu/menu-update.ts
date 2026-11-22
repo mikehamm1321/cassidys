@@ -51,6 +51,11 @@ import {
  * Wave 21 (owner, 2026-11-14, the trifold flyer): the four lunch specials
  * (`LUNCH_SPECIAL_IDS`) are added, never overwritten: a combo the hub already has by id is the
  * owner's, and one whose items the hub no longer has is left out (the notes say which).
+ *
+ * Wave 22 (owner, 2026-11-22, Q-78): salads and sides are added at the counter, never on a
+ * kitchen ticket. Their categories' kitchen station becomes the target's `none` only while it
+ * is still the old code's `cold` or blank; any other station is the owner's and stays (the
+ * notes say so).
  */
 
 export const OVERWRITES: readonly string[] = [
@@ -486,8 +491,31 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
       'A lunch special deleted in the back office is added again by a later run of this update: to stop offering one, switch it off (Active) instead of deleting it.',
     );
 
+  // 12. Wave 22: salads and sides leave the kitchen tickets (Q-78). Only the old code's value
+  // (`cold`) or none at all is replaced; a station the owner typed stays.
+  for (const id of FRONT_OF_HOUSE_CATEGORY_IDS) {
+    const category = doc.categories.find((c) => c.id === id);
+    const wanted = target.categories.find((c) => c.id === id)?.kitchenStation;
+    if (category === undefined || wanted === undefined || category.kitchenStation === wanted)
+      continue;
+    const was = category.kitchenStation?.trim() ?? '';
+    if (was === '' || was === OLD_COLD_STATION) {
+      category.kitchenStation = wanted;
+      changes.push(
+        `${category.name} (${id}): added at the counter, no longer printed in the kitchen (kitchen station ${was === '' ? 'blank' : was} → ${wanted})`,
+      );
+    } else
+      notes.push(
+        `Kept ${category.name} (${id}) at kitchen station ${was} (set in the back office): they still print there. Set its kitchen station to ${wanted} to add them at the counter.`,
+      );
+  }
+
   return { document: validateMenuDocument(doc), changes, notes };
 }
+
+/** Wave 22: the categories the owner adds at the counter, and the old code's station for them. */
+export const FRONT_OF_HOUSE_CATEGORY_IDS: readonly string[] = ['salads', SIDES_CATEGORY_ID];
+const OLD_COLD_STATION = 'cold';
 
 /** What the special's salad was first called, before the owner said it is the small one. */
 const FIRST_SALAD_NAME = 'Single serving salad';
@@ -601,7 +629,7 @@ export async function runMenuUpdate(
     const version = await publishRevision(deps, locationId, saved.revision, {
       notes:
         options.notes ??
-        'Poster toppings in the owner’s order, the sandwich sequence, the sandwich meat add-ons, what a sandwich comes with, the Sides, the $7.00 delivery fee and the lunch specials (menu update, waves 17 to 21)',
+        'Poster toppings in the owner’s order, the sandwich sequence, the sandwich meat add-ons, what a sandwich comes with, the Sides, the $7.00 delivery fee, the lunch specials, and salads and sides added at the counter (menu update, waves 17 to 22)',
     });
     return {
       ...result,
