@@ -14,6 +14,7 @@ import {
   type ModifierAction,
   type Portion,
   type PricingError,
+  variantAvailable,
 } from '@cassidys/contracts';
 import { ErrorCollector, similarNames } from './engine/errors';
 import { indexMenu, type MenuIndex } from './engine/menu-index';
@@ -224,7 +225,8 @@ class Clarifier {
       (item) =>
         this.sellable(item) &&
         (place.part === undefined ||
-          (item.kind === 'PIZZA' && item.variants.some((v) => v.sizeKey === sizeKey))),
+          (item.kind === 'PIZZA' &&
+            item.variants.some((v) => v.sizeKey === sizeKey && variantAvailable(v)))),
     );
   }
 
@@ -398,6 +400,30 @@ class Clarifier {
           fix: 'replace',
           options: sizes.map(option),
           ask: (names) => `What size ${item.name}: ${either(names)}?`,
+        };
+      }
+      case 'VARIANT_UNAVAILABLE': {
+        // Q-80: the size is sold out today. On the line, offer the sizes still in stock; in
+        // a section, other pizzas that are in stock in the line's size.
+        if (item === undefined || line === undefined) return undefined;
+        const sizeKey = this.sizeKeyOf(line);
+        const size = item.variants.find((v) => v.sizeKey === sizeKey)?.name ?? 'That size';
+        const why = `${size} ${item.name} is sold out right now`;
+        const options =
+          field === 'variantId'
+            ? item.variants
+                .filter(variantAvailable)
+                .sort((a, b) => a.sortOrder - b.sortOrder)
+                .map(option)
+            : this.itemsFor(place)
+                .filter((i) => i.id !== item.id)
+                .map(option);
+        return {
+          fix: 'replace',
+          options,
+          ...(field === 'variantId' ? {} : { limit: MAX_GUESSES }),
+          ask: (names) => `${why}. Would you like ${either(names)} instead?`,
+          fallback: `${why}. What would you like instead?`,
         };
       }
       case 'MODIFIER_UNKNOWN':

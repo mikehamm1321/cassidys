@@ -9,6 +9,11 @@ export {
 } from './store';
 export {
   setItemAvailability,
+  setModifierAvailability,
+  setSizeAvailability,
   ItemAvailabilityError,
+  type AvailabilityApproval,
   type SetItemAvailabilityInput,
+  type SetModifierAvailabilityInput,
+  type SetSizeAvailabilityInput,
 } from './availability';

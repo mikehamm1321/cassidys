@@ -21,6 +21,7 @@ const PERMISSION_LABEL: Partial<Record<Permission, string>> = {
   DISCOUNT_OVER_LIMIT: 'apply this discount',
   REFUND: 'refund',
   NO_SALE: 'open the register',
+  MENU_PUBLISH: 'mark this sold out or back in stock',
 };
 
 /**

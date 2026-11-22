@@ -160,7 +160,10 @@ export function initialState(view: MenuView, initial: CartLine | undefined): Bui
 
 function defaultSizeKey(view: MenuView, itemId: string): string {
   const item = itemOf(view, itemId);
-  const sorted = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
+  const all = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
+  // Q-80: start on a size that is in stock when there is one.
+  const inStock = all.filter((v) => v.available !== false);
+  const sorted = inStock.length > 0 ? inStock : all;
   const preferred = sorted.find((v) => v.sizeKey === 'large') ?? sorted[0];
   return preferred?.sizeKey ?? view.sizes[0]?.sizeKey ?? '';
 }

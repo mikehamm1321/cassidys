@@ -11,6 +11,7 @@ import {
   type Portion,
   type PricingContext,
   type SectionStyle,
+  variantAvailable,
 } from '@cassidys/contracts';
 import { similarNames, type ErrorCollector } from './errors';
 import type { MenuIndex } from './menu-index';
@@ -107,6 +108,15 @@ export function validateCart(
         path: `${path}.variantId`,
         lineId,
         suggestions: item.variants.map((v) => v.id),
+      });
+      return;
+    }
+    // Q-80: a size sold out today ("no more Large dough") is refused by name.
+    if (!variantAvailable(variant)) {
+      errors.add('VARIANT_UNAVAILABLE', `${variant.name} ${item.name} is sold out right now`, {
+        path: `${path}.variantId`,
+        lineId,
+        suggestions: item.variants.filter(variantAvailable).map((v) => v.id),
       });
       return;
     }
@@ -403,6 +413,14 @@ function resolveSection(
     );
     return undefined;
   }
+  if (!variantAvailable(variant)) {
+    errors.add(
+      'VARIANT_UNAVAILABLE',
+      `${variant.name} ${item.name} is sold out right now, so it cannot be part of one`,
+      { path: `${path}.itemId`, lineId },
+    );
+    return undefined;
+  }
   const before = errors.errors.length;
   const { selectionsByGroup, inapplicableGroupIds } = validateSelections(
     {
@@ -491,7 +509,8 @@ function validateSelections(
       );
       return;
     }
-    if (!modifier.active || !modifier.available) {
+    // Taking a sold-out topping off is always allowed (Q-80): it is what staff will say.
+    if (!modifier.active || (!modifier.available && sel.action !== 'REMOVE')) {
       errors.add('MODIFIER_UNAVAILABLE', `${modifier.name} is not available right now`, {
         path: `${selPath}.modifierId`,
         lineId,
@@ -694,15 +713,21 @@ function validateSelections(
       selections.filter((s) => s.modifier.action === 'REMOVE').map((s) => s.modifier.modifierId),
     );
     const distinctAdds = new Set(adds.map((s) => s.modifier.modifierId)).size;
+    // Q-80: a default sold out today is left off, so it never fills the minimum.
+    const outDefaults = group.defaultModifierIds.filter(
+      (d) => !removed.has(d) && index.modifiers.get(d)?.available === false,
+    );
     const effectiveCount =
       distinctAdds > 0
         ? distinctAdds
-        : group.defaultModifierIds.filter((d) => !removed.has(d)).length;
+        : group.defaultModifierIds.filter((d) => !removed.has(d) && !outDefaults.includes(d))
+            .length;
     const enforce = scope.enforceRequired || scope.ownGroupIds?.has(group.id) === true;
     if (enforce && effectiveCount < group.minSelect) {
+      const out = distinctAdds > 0 ? [] : outDefaults.map((d) => index.modifiers.get(d)?.name ?? d);
       errors.add(
         'REQUIRED_GROUP_MISSING',
-        `${item.name} needs ${group.minSelect === 1 ? 'a' : group.minSelect} ${group.name.toLowerCase()} choice`,
+        `${item.name} needs ${group.minSelect === 1 ? 'a' : group.minSelect} ${group.name.toLowerCase()} choice${out.length === 0 ? '' : ` (${out.join(', ')} ${out.length === 1 ? 'is' : 'are'} sold out today)`}`,
         {
           path: scope.basePath.replace(/\.modifiers$/, ''),
           lineId,

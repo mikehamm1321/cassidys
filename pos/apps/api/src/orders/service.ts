@@ -1239,7 +1239,9 @@ export class OrderService {
   /**
    * Risk R-03: the order keeps the prices it started with, but an item or option 86'd (or
    * removed) on the menu published since then is refused at Send, by name. Removing a
-   * topping never counts.
+   * topping never counts. Q-80 / R-18: so is a size 86'd since, and a topping the pizza has
+   * without asking (recipe, group default) that went out since: the order was priced with
+   * it on, so staff take it off by hand rather than the ticket changing silently.
    */
   private async refuseNewlyUnavailable(
     cart: Cart,
@@ -1257,19 +1259,71 @@ export class OrderService {
       id;
     const items = new Map(latest.document.items.map((i) => [i.id, i]));
     const modifiers = new Map(latest.document.modifiers.map((m) => [m.id, m]));
+    const pinnedItems = new Map((pinned?.document.items ?? []).map((i) => [i.id, i]));
+    const pinnedModifiers = new Map((pinned?.document.modifiers ?? []).map((m) => [m.id, m]));
+    const groups = new Map((pinned?.document.modifierGroups ?? []).map((g) => [g.id, g]));
     const out = new Set<string>();
     for (const line of cart.lines) {
       const parts = line.sections?.parts ?? [];
+      const outItems = new Set<string>();
       for (const id of [line.itemId, ...parts.map((p) => p.itemId)]) {
         const item = items.get(id);
-        if (item === undefined || !item.active || !item.available)
+        if (item === undefined || !item.active || !item.available) {
           out.add(item?.name ?? nameOf(id));
+          outItems.add(id);
+        }
       }
-      for (const sel of [...line.modifiers, ...parts.flatMap((p) => p.modifiers)]) {
+      // The size (absent flag = in stock), on the line's item and on each section's pizza.
+      const sizeKey = (items.get(line.itemId) ?? pinnedItems.get(line.itemId))?.variants.find(
+        (v) => v.id === line.variantId,
+      )?.sizeKey;
+      for (const id of [line.itemId, ...parts.map((p) => p.itemId)]) {
+        if (outItems.has(id)) continue;
+        const item = items.get(id);
+        const was = pinnedItems.get(id)?.variants.find((v) => v.sizeKey === sizeKey);
+        const now = item?.variants.find((v) =>
+          id === line.itemId ? v.id === line.variantId : v.sizeKey === sizeKey,
+        );
+        if (now === undefined || now.available === false)
+          out.add(`${(now ?? was)?.name ?? line.variantId} ${item?.name ?? nameOf(id)}`.trim());
+      }
+      const picks = [...line.modifiers, ...parts.flatMap((p) => p.modifiers)];
+      for (const sel of picks) {
         if (sel.action === 'REMOVE') continue;
         const modifier = modifiers.get(sel.modifierId);
         if (modifier === undefined || !modifier.active || !modifier.available)
           out.add(modifier?.name ?? nameOf(sel.modifierId));
+      }
+      // What the pizza has without asking: its recipe, and defaults of groups left alone
+      // (conditional groups aside). Only what was in stock when the order started.
+      const handled = new Set(
+        picks.flatMap((s) =>
+          s.action === 'REMOVE'
+            ? [s.modifierId]
+            : s.action === 'SUBSTITUTE' && s.replacesModifierId !== undefined
+              ? [s.replacesModifierId]
+              : [],
+        ),
+      );
+      for (const id of [line.itemId, ...parts.map((p) => p.itemId)]) {
+        const item = pinnedItems.get(id);
+        if (item === undefined || outItems.has(id)) continue;
+        const implicit = [...(item.recipe?.includedModifierIds ?? [])];
+        for (const groupId of item.modifierGroupIds) {
+          const group = groups.get(groupId);
+          if (group === undefined || group.requiresModifierIds !== undefined) continue;
+          if (picks.some((s) => s.action !== 'REMOVE' && group.modifierIds.includes(s.modifierId)))
+            continue;
+          implicit.push(...group.defaultModifierIds);
+        }
+        for (const modifierId of implicit) {
+          if (handled.has(modifierId)) continue;
+          const was = pinnedModifiers.get(modifierId);
+          if (was === undefined || !was.active || !was.available) continue;
+          const now = modifiers.get(modifierId);
+          if (now === undefined || !now.active || !now.available)
+            out.add(`${was.name} (on the ${item.name})`);
+        }
       }
     }
     if (out.size === 0) return;
@@ -1377,9 +1431,24 @@ export class OrderService {
     if (latest === undefined || latest.id === pinned.id) return pinned;
     const keptItems = new Set<string>();
     const keptModifiers = new Set<string>();
+    // Q-80: sizes (`itemId/sizeKey`), and the toppings a pizza has without asking (recipe,
+    // group defaults), so an untouched line is never left without one it was priced with.
+    const keptSizes = new Set<string>();
+    const pinnedItems = new Map(pinned.document.items.map((i) => [i.id, i]));
+    const pinnedGroups = new Map(pinned.document.modifierGroups.map((g) => [g.id, g]));
     for (const line of untouched) {
       const parts = line.sections?.parts ?? [];
-      for (const id of [line.itemId, ...parts.map((p) => p.itemId)]) keptItems.add(id);
+      const sizeKey = pinnedItems
+        .get(line.itemId)
+        ?.variants.find((v) => v.id === line.variantId)?.sizeKey;
+      for (const id of [line.itemId, ...parts.map((p) => p.itemId)]) {
+        keptItems.add(id);
+        if (sizeKey !== undefined) keptSizes.add(`${id}/${sizeKey}`);
+        const item = pinnedItems.get(id);
+        for (const m of item?.recipe?.includedModifierIds ?? []) keptModifiers.add(m);
+        for (const g of item?.modifierGroupIds ?? [])
+          for (const m of pinnedGroups.get(g)?.defaultModifierIds ?? []) keptModifiers.add(m);
+      }
       for (const sel of [...line.modifiers, ...parts.flatMap((p) => p.modifiers)])
         keptModifiers.add(sel.modifierId);
     }
@@ -1396,11 +1465,25 @@ export class OrderService {
     };
     const items = new Map(latest.document.items.map((i) => [i.id, i]));
     const modifiers = new Map(latest.document.modifiers.map((m) => [m.id, m]));
+    // A size's flag: absent = in stock; a size the latest item no longer has counts as out.
+    type Variant = PublishedMenu['document']['items'][number]['variants'][number];
+    const size = (itemId: string, v: Variant): Variant => {
+      const now = items.get(itemId)?.variants.find((x) => x.id === v.id);
+      const inStock =
+        (now !== undefined && now.available !== false) ||
+        (keptSizes.has(`${itemId}/${v.sizeKey}`) && v.available !== false);
+      if (!inStock) return { ...v, available: false };
+      const { available: _flag, ...rest } = v;
+      return rest;
+    };
     return {
       ...pinned,
       document: {
         ...pinned.document,
-        items: pinned.document.items.map((i) => stock(i, items.get(i.id), keptItems.has(i.id))),
+        items: pinned.document.items.map((i) => ({
+          ...stock(i, items.get(i.id), keptItems.has(i.id)),
+          variants: i.variants.map((v) => size(i.id, v)),
+        })),
         modifiers: pinned.document.modifiers.map((m) =>
           stock(m, modifiers.get(m.id), keptModifiers.has(m.id)),
         ),

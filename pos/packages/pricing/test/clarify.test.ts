@@ -369,6 +369,45 @@ const CASES: Case[] = [
     ],
   },
   {
+    name: 'a size that is sold out today (Q-80)',
+    code: 'VARIANT_UNAVAILABLE',
+    path: 'lines.0.variantId',
+    fix: 'replace',
+    lines: [pizza('large')],
+    menu: (m) => {
+      for (const item of m.items)
+        for (const v of item.variants) if (v.sizeKey === 'large') v.available = false;
+    },
+    never: ['large'],
+    options: ['personal', 'small', 'medium', 'xlarge'],
+    exact: true,
+    ask: /Large Cheese Pizza is sold out right now/,
+  },
+  {
+    name: 'a split pizza whose section is sold out in that size (Q-80)',
+    code: 'VARIANT_UNAVAILABLE',
+    path: 'lines.0.sections.parts.1.itemId',
+    fix: 'replace',
+    lines: [
+      {
+        ...pizza('large'),
+        sections: {
+          style: 'HALVES',
+          parts: [
+            { portion: 'LEFT', itemId: 'pizza_cheese' },
+            { portion: 'RIGHT', itemId: 'pizza_veggie_delight' },
+          ],
+        },
+      },
+    ],
+    menu: (m) => {
+      const veggie = m.items.find((i) => i.id === 'pizza_veggie_delight');
+      for (const v of veggie?.variants ?? []) if (v.sizeKey === 'large') v.available = false;
+    },
+    never: ['pizza_veggie_delight'],
+    ask: /sold out right now/,
+  },
+  {
     name: 'two lines sent with the same id',
     code: 'LINE_ID_DUPLICATE',
     path: 'lines.1.lineId',

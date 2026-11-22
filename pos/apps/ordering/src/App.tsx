@@ -21,6 +21,7 @@ import {
   groupHint,
   includedOf,
   initialSelection,
+  itemInStock,
   lastOrderSentence,
   lineTitle,
   missing,
@@ -29,7 +30,9 @@ import {
   sections,
   setPortion,
   shopLocal,
+  sizeInStock,
   slotLabel,
+  soldOutNotes,
   timeSlots,
   toCartLine,
   toE164,
@@ -429,14 +432,14 @@ function MenuView({
                 <button
                   type="button"
                   className="shop-item"
-                  disabled={!item.available}
+                  disabled={!itemInStock(item)}
                   onClick={(event) => {
                     onPick(item, event.currentTarget);
                   }}
                 >
                   <span className="shop-item-name">{item.name}</span>
                   <span className="shop-item-price">
-                    {item.available
+                    {itemInStock(item)
                       ? `${item.variants.length > 1 ? 'from ' : ''}${formatCents(cents(fromCents(item)))}`
                       : 'Sold out today'}
                   </span>
@@ -541,6 +544,8 @@ function ItemSheet({
   );
   const priced = quote?.ok === true ? quote.lines[0] : undefined;
   const refusal = quote?.ok === false ? (quote.errors[0]?.message ?? null) : error;
+  // Q-80: what the shop leaves off because it is sold out today, said before it is added.
+  const leftOff = quote?.ok === true ? soldOutNotes(quote.warnings) : [];
   const included = includedOf(menu, item);
   const closeRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -611,12 +616,17 @@ function ItemSheet({
                         type="radio"
                         name="size"
                         checked={v.id === variant.id}
+                        // Q-80: a size sold out today cannot be chosen.
+                        disabled={!sizeInStock(v)}
                         onChange={() => {
                           setSelection((s) => withVariant(menu, item, s, v.id));
                         }}
                       />
                       <span>
-                        {v.name} <small>{formatCents(cents(v.priceCents))}</small>
+                        {v.name}{' '}
+                        <small>
+                          {sizeInStock(v) ? formatCents(cents(v.priceCents)) : 'sold out today'}
+                        </small>
                       </span>
                     </label>
                   ))}
@@ -632,7 +642,9 @@ function ItemSheet({
                   <label key={m.id} className="shop-chip">
                     <input
                       type="checkbox"
-                      checked={!selection.removed.includes(m.id)}
+                      // Q-80: sold out today, so it is left off (the order says so).
+                      disabled={!m.available}
+                      checked={m.available && !selection.removed.includes(m.id)}
                       onChange={() => {
                         setSelection((s) => ({
                           ...s,
@@ -642,7 +654,10 @@ function ItemSheet({
                         }));
                       }}
                     />
-                    <span>{m.name}</span>
+                    <span>
+                      {m.name}
+                      {!m.available && <small> · out today, left off</small>}
+                    </span>
                   </label>
                 ))}
               </div>
@@ -720,6 +735,11 @@ function ItemSheet({
               }}
             />
           </label>
+          {leftOff.map((note) => (
+            <p key={note} className="shop-notice" role="status">
+              {note}
+            </p>
+          ))}
         </div>
         <footer className="shop-sheet-foot">
           <div className="shop-qty" role="group" aria-label="How many">
@@ -1024,6 +1044,12 @@ function CartView({
         })}
       </ul>
 
+      {ok !== null &&
+        soldOutNotes(ok.warnings).map((note) => (
+          <p key={note} className="shop-notice" role="status">
+            {note}
+          </p>
+        ))}
       {ok !== null && (
         <dl className="shop-totals">
           {ok.complimentary

@@ -34,7 +34,7 @@ const DYNAMIC: Record<string, { codes: string[]; literal: (code: string) => stri
     literal: (c) => `'${c}'`,
   },
   'packages/database/src/menu/availability.ts': {
-    codes: ['MENU_ITEM_AVAILABILITY'],
+    codes: ['MENU_ITEM_AVAILABILITY', 'MENU_MODIFIER_AVAILABILITY', 'MENU_SIZE_AVAILABILITY'],
     literal: (c) => `'${c}'`,
   },
   // `PRINT_${input.action}` over the input's action union.

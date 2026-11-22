@@ -260,3 +260,59 @@ describe('AI phone menu schema (M7-T01)', () => {
     expect(swap).not.toMatch(/on the whole pizza:/);
   });
 });
+
+describe('sold-out sizes and toppings in the AI menu (Q-80)', () => {
+  it('leaves an out size off every item and an out topping marked unavailable', () => {
+    const m = menu();
+    for (const item of m.items)
+      for (const v of item.variants) if (v.sizeKey === 'large') v.available = false;
+    const mushroom = m.modifiers.find((x) => x.id === 'mushroom');
+    if (mushroom === undefined) throw new Error('mushroom');
+    mushroom.available = false;
+    const schema = AiMenuSchemaSchema.parse(buildAiMenu(m, META));
+    const cheese = schema.items.find((i) => i.id === 'pizza_cheese');
+    expect(cheese?.available).toBe(true);
+    expect(cheese?.sizes.map((s) => s.id)).not.toContain('large');
+    expect(cheese?.sizes.length).toBeGreaterThan(0);
+    // An item that only comes in Large keeps its size and is unavailable instead.
+    for (const item of schema.items.filter((i) => i.available)) {
+      expect(item.sizes.some((s) => s.sizeKey === 'large')).toBe(false);
+      for (const c of item.choices)
+        for (const o of c.options) expect(Object.keys(o.priceCentsBySize)).not.toContain('large');
+    }
+    const option = schema.items
+      .flatMap((i) => i.choices.flatMap((c) => c.options))
+      .find((o) => o.id === 'mushroom');
+    expect(option?.available).toBe(false);
+    expect(schema.rules.some((r) => r.includes('Sizes that are out'))).toBe(true);
+  });
+
+  it('an item whose only size is out is unavailable, with its size still named', () => {
+    const m = menu();
+    const one = m.items.find((i) => i.variants.length === 1);
+    if (one === undefined) throw new Error('no single-size item');
+    for (const v of one.variants) v.available = false;
+    const schema = buildAiMenu(m, META);
+    const item = schema.items.find((i) => i.id === one.id);
+    if (item === undefined) return; // not sold by phone
+    expect(item.available).toBe(false);
+    expect(item.sizes).toHaveLength(1);
+  });
+
+  it('a default that is out is no longer listed as the default', () => {
+    const m = menu();
+    const crust = m.modifiers.find((x) => x.id === 'crust_regular');
+    if (crust === undefined) throw new Error('crust_regular');
+    crust.available = false;
+    const schema = buildAiMenu(m, META);
+    const group = schema.items
+      .find((i) => i.id === 'pizza_cheese')
+      ?.choices.find((c) => c.options.some((o) => o.id === 'crust_regular'));
+    expect(group?.defaultOptionIds).not.toContain('crust_regular');
+    expect(
+      buildAiMenu(menu(), META)
+        .items.find((i) => i.id === 'pizza_cheese')
+        ?.choices.some((c) => c.defaultOptionIds.includes('crust_regular')),
+    ).toBe(true);
+  });
+});

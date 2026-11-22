@@ -79,6 +79,17 @@ export function hasSize(item: MenuItem, sizeKey: string): boolean {
   return variantFor(item, sizeKey) !== undefined;
 }
 
+/** Q-80: the item comes in this size and it is not sold out today (absent flag = in stock). */
+export function sizeInStock(item: MenuItem, sizeKey: string): boolean {
+  const variant = variantFor(item, sizeKey);
+  return variant !== undefined && variant.available !== false;
+}
+
+/** The item comes in this size, but it is sold out today. */
+export function sizeSoldOut(item: MenuItem, sizeKey: string): boolean {
+  return variantFor(item, sizeKey)?.available === false;
+}
+
 /** Included toppings of a pizza (empty for build-your-own). */
 export function recipeOf(view: MenuView, itemId: string): ReadonlySet<string> {
   return new Set(itemOf(view, itemId).recipe?.includedModifierIds ?? []);

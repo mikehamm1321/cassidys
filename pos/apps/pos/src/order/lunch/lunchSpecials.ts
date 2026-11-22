@@ -149,9 +149,15 @@ export function slotChoices(menu: MenuDocument, slot: ComboSlot): MenuItem[] {
 /** The item as the slot takes it: only the sizes it allows (the lunch pizza: Personal). */
 export function forSlot(item: MenuItem, slot: ComboSlot): MenuItem {
   const keys = slot.sizeKeys;
-  return keys === undefined
-    ? item
-    : { ...item, variants: item.variants.filter((v) => keys.includes(v.sizeKey)) };
+  const taken =
+    keys === undefined
+      ? item
+      : { ...item, variants: item.variants.filter((v) => keys.includes(v.sizeKey)) };
+  // Q-80: with every size the slot takes sold out today, the choice is sold out too.
+  const inStock = taken.variants.some((v) => v.available !== false);
+  return taken.available && !inStock && taken.variants.length > 0
+    ? { ...taken, available: false }
+    : taken;
 }
 
 /** The menu's surcharge for this choice in the slot ("+$1.00" for the pastrami), if any. */

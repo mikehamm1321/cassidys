@@ -146,17 +146,32 @@ export function ToppingTile({
   });
   const shown = describeTopping(modifier.name, selection, isIncluded, scope);
   const price = formatAddOn(addOnCents(modifier, sizeKey));
-  const detail = shown.detail ?? (price === '' ? undefined : price);
+  // Q-80: sold out today. It cannot be added; one already on the pizza can still come off,
+  // and a recipe topping is left off by the hub (the ticket says so).
+  const soldOut = !modifier.available && selection?.action !== 'REMOVE';
+  const detail = soldOut
+    ? isIncluded
+      ? 'Sold out: left off'
+      : 'Sold out'
+    : (shown.detail ?? (price === '' ? undefined : price));
   return (
     <div className="pb-topping" data-modifier-id={modifier.id} {...longPress.handlers}>
       <Tile
         icon={pictureFor(modifier.name, 'topping', modifier.id)}
         label={modifier.name}
         detail={detail}
-        badge={shown.badge}
-        badgeTone={selection?.action === 'REMOVE' ? 'danger' : 'accent'}
-        selected={shown.selected}
-        aria-label={extra ? `More for ${modifier.name}` : shown.spoken}
+        badge={soldOut ? '86' : shown.badge}
+        badgeLabel={soldOut ? 'sold out' : undefined}
+        badgeTone={soldOut || selection?.action === 'REMOVE' ? 'danger' : 'accent'}
+        selected={shown.selected && !(soldOut && selection === undefined)}
+        disabled={soldOut && selection === undefined && !isIncluded}
+        aria-label={
+          extra
+            ? `More for ${modifier.name}`
+            : soldOut
+              ? `${modifier.name}, sold out`
+              : shown.spoken
+        }
         onPress={() => {
           if (longPress.consume()) return;
           if (extra) onMore(modifier.id);
@@ -166,6 +181,7 @@ export function ToppingTile({
       {!compact && (
         <button
           type="button"
+          disabled={soldOut}
           className="pb-more ui-target"
           aria-label={`More for ${modifier.name}`}
           onClick={() => {

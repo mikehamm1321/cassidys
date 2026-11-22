@@ -118,7 +118,17 @@ export const VariantSchema = z.object({
   sortOrder: z.number().int().default(0),
   /** False for sizes sold whole only (Cassidy's Personal pizzas; ADR-0011). */
   allowsSections: z.boolean().default(true),
+  /**
+   * Day-level 86 of this size (Q-80: "no more Large dough"). Absent = in stock: optional
+   * rather than defaulted so every stored version parses to exactly what it was.
+   */
+  available: z.boolean().optional(),
 });
+
+/** Whether a size can be ordered right now (absent flag = in stock). */
+export function variantAvailable(variant: { readonly available?: boolean | undefined }): boolean {
+  return variant.available !== false;
+}
 
 export const ItemKindSchema = z.enum(['PIZZA', 'STANDARD']);
 

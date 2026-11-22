@@ -115,6 +115,8 @@ export const PricingErrorCodeSchema = z.enum([
   'ITEM_UNAVAILABLE',
   'ITEM_NOT_ON_CHANNEL',
   'VARIANT_UNKNOWN',
+  /** The size is sold out right now (its `available` is false, Q-80). */
+  'VARIANT_UNAVAILABLE',
   'MODIFIER_UNKNOWN',
   'MODIFIER_NOT_ALLOWED',
   'MODIFIER_UNAVAILABLE',

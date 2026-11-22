@@ -1,8 +1,11 @@
 import { sql } from 'kysely';
 import {
   MenuDocumentSchema,
+  variantAvailable,
   type MenuDocument,
   type SetItemAvailabilityResponse,
+  type SetModifierAvailabilityResponse,
+  type SetSizeAvailabilityResponse,
 } from '@cassidys/contracts';
 import type { Clock, IdGen } from '@cassidys/domain';
 import type { Db } from '../db';
@@ -14,10 +17,17 @@ import { enqueueMenuChanged, menuChecksum, validateMenuDocument } from './store'
  * Staff tap it in a rush; whatever else a manager has half-edited in the draft must not go
  * live with it, so the new version is built from the latest published document, not the
  * draft. The draft gets the same flag so the editor's next Publish does not undo the tap.
+ * Q-80 (owner, 2026-11-22): the same for a topping and for a size (by size key, on every
+ * item that comes in it), manager only.
  */
 export class ItemAvailabilityError extends Error {
   constructor(
-    readonly kind: 'ITEM_NOT_FOUND' | 'MENU_NOT_PUBLISHED',
+    readonly kind:
+      | 'ITEM_NOT_FOUND'
+      | 'MODIFIER_NOT_FOUND'
+      | 'SIZE_NOT_FOUND'
+      | 'MENU_NOT_PUBLISHED'
+      | 'APPROVAL_SPENT',
     message: string,
   ) {
     super(message);
@@ -25,14 +35,36 @@ export class ItemAvailabilityError extends Error {
   }
 }
 
-export interface SetItemAvailabilityInput {
-  itemId: string;
-  available: boolean;
+/** A manager's PIN approval (MENU_PUBLISH) for a session that lacks the right itself. */
+export interface AvailabilityApproval {
+  overrideId: string;
+  /** The session that asked for it; nobody else may spend it. */
+  sessionId: string;
+  /** The change it was asked for (the route's hash); it is good for that change only. */
+  challenge: string;
+}
+
+interface AvailabilityActor {
   /** The employee who tapped. */
   actorId: string;
   deviceId?: string;
   /** The API request id, kept on the audit row. */
   requestId?: string;
+  /** Absent when the actor holds MENU_PUBLISH; spent in the same transaction otherwise. */
+  approval?: AvailabilityApproval;
+}
+
+export interface SetItemAvailabilityInput extends AvailabilityActor {
+  itemId: string;
+  available: boolean;
+}
+export interface SetModifierAvailabilityInput extends AvailabilityActor {
+  modifierId: string;
+  available: boolean;
+}
+export interface SetSizeAvailabilityInput extends AvailabilityActor {
+  sizeKey: string;
+  available: boolean;
 }
 
 export interface SetItemAvailabilityDeps {
@@ -41,13 +73,149 @@ export interface SetItemAvailabilityDeps {
 }
 
 export const MENU_ITEM_AVAILABILITY_ACTION = 'MENU_ITEM_AVAILABILITY';
+export const MENU_MODIFIER_AVAILABILITY_ACTION = 'MENU_MODIFIER_AVAILABILITY';
+export const MENU_SIZE_AVAILABILITY_ACTION = 'MENU_SIZE_AVAILABILITY';
 
-export function setItemAvailability(
+type Raw = Record<string, unknown>;
+const rawList = (doc: Raw, key: string): Raw[] =>
+  Array.isArray(doc[key]) ? (doc[key] as Raw[]) : [];
+
+/** What one tap changes, in the published document and in the raw draft. */
+interface Target {
+  action: string;
+  targetType: string;
+  /** The key the audit details name the target by (`itemId`, `modifierId`, `sizeKey`). */
+  detailKey: string;
+  targetId: string;
+  /** Shown in the version's notes ("Mushroom: sold out"). */
+  name(doc: MenuDocument): string;
+  /** Undefined when the published menu does not have it. */
+  current(doc: MenuDocument): boolean | undefined;
+  apply(doc: MenuDocument, available: boolean): MenuDocument;
+  /** Sets the flag in the raw draft; false when nothing there needed it. */
+  applyDraft(raw: Raw, available: boolean): boolean;
+  notFound(): ItemAvailabilityError;
+}
+
+interface Outcome {
+  available: boolean;
+  menuVersionId: string;
+  version: number;
+  changed: boolean;
+}
+
+function itemTarget(itemId: string): Target {
+  return {
+    action: MENU_ITEM_AVAILABILITY_ACTION,
+    targetType: 'menu_item',
+    detailKey: 'itemId',
+    targetId: itemId,
+    name: (doc) => doc.items.find((i) => i.id === itemId)?.name ?? itemId,
+    current: (doc) => doc.items.find((i) => i.id === itemId)?.available,
+    apply: (doc, available) => ({
+      ...doc,
+      items: doc.items.map((i) => (i.id === itemId ? { ...i, available } : i)),
+    }),
+    applyDraft: (raw, available) => {
+      const item = rawList(raw, 'items').find((i) => i['id'] === itemId);
+      // An absent flag means available (the schema default).
+      if (item === undefined || (item['available'] ?? true) === available) return false;
+      item['available'] = available;
+      return true;
+    },
+    notFound: () =>
+      new ItemAvailabilityError('ITEM_NOT_FOUND', `Item "${itemId}" is not on the published menu`),
+  };
+}
+
+function modifierTarget(modifierId: string): Target {
+  return {
+    action: MENU_MODIFIER_AVAILABILITY_ACTION,
+    targetType: 'menu_modifier',
+    detailKey: 'modifierId',
+    targetId: modifierId,
+    name: (doc) => doc.modifiers.find((m) => m.id === modifierId)?.name ?? modifierId,
+    current: (doc) => doc.modifiers.find((m) => m.id === modifierId)?.available,
+    apply: (doc, available) => ({
+      ...doc,
+      modifiers: doc.modifiers.map((m) => (m.id === modifierId ? { ...m, available } : m)),
+    }),
+    applyDraft: (raw, available) => {
+      const modifier = rawList(raw, 'modifiers').find((m) => m['id'] === modifierId);
+      if (modifier === undefined || (modifier['available'] ?? true) === available) return false;
+      modifier['available'] = available;
+      return true;
+    },
+    notFound: () =>
+      new ItemAvailabilityError(
+        'MODIFIER_NOT_FOUND',
+        `Topping "${modifierId}" is not on the published menu`,
+      ),
+  };
+}
+
+/**
+ * A size by its key: every variant with it, on every item. Out is `available: false`; back
+ * removes the flag, so the document returns to exactly what it was (absent = in stock).
+ */
+function sizeTarget(sizeKey: string): Target {
+  const variants = (doc: MenuDocument) =>
+    doc.items.flatMap((i) => i.variants.filter((v) => v.sizeKey === sizeKey));
+  const setFlag = <V extends { available?: boolean | undefined }>(v: V, available: boolean): V => {
+    if (!available) return { ...v, available: false };
+    const { available: _dropped, ...rest } = v;
+    return rest as V;
+  };
+  return {
+    action: MENU_SIZE_AVAILABILITY_ACTION,
+    targetType: 'menu_size',
+    detailKey: 'sizeKey',
+    targetId: sizeKey,
+    name: (doc) => variants(doc)[0]?.name ?? sizeKey,
+    current: (doc) => {
+      const all = variants(doc);
+      if (all.length === 0) return undefined;
+      // In stock only when every item has it in stock; one out means "back" has work to do.
+      return all.every(variantAvailable);
+    },
+    apply: (doc, available) => ({
+      ...doc,
+      items: doc.items.map((i) =>
+        i.variants.some((v) => v.sizeKey === sizeKey)
+          ? {
+              ...i,
+              variants: i.variants.map((v) => (v.sizeKey === sizeKey ? setFlag(v, available) : v)),
+            }
+          : i,
+      ),
+    }),
+    applyDraft: (raw, available) => {
+      let changed = false;
+      for (const item of rawList(raw, 'items'))
+        for (const v of rawList(item, 'variants')) {
+          if (v['sizeKey'] !== sizeKey || (v['available'] ?? true) === available) continue;
+          if (available) delete v['available'];
+          else v['available'] = false;
+          changed = true;
+        }
+      return changed;
+    },
+    notFound: () =>
+      new ItemAvailabilityError(
+        'SIZE_NOT_FOUND',
+        `No item on the published menu comes in size "${sizeKey}"`,
+      ),
+  };
+}
+
+function publishAvailability(
   db: Db,
   locationId: string,
-  input: SetItemAvailabilityInput,
+  target: Target,
+  available: boolean,
+  actor: AvailabilityActor,
   deps: SetItemAvailabilityDeps,
-): Promise<SetItemAvailabilityResponse> {
+): Promise<Outcome & { document: MenuDocument }> {
   return db.transaction().execute(async (trx) => {
     // Taps on a shop with no draft row still need to queue behind each other.
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`menu-publish:${locationId}`}, 0))`.execute(
@@ -73,32 +241,65 @@ export function setItemAvailability(
       throw new ItemAvailabilityError('MENU_NOT_PUBLISHED', 'The shop has no published menu yet');
     }
     const published = MenuDocumentSchema.parse(latest.document);
-    const item = published.items.find((i) => i.id === input.itemId);
-    if (item === undefined) {
-      throw new ItemAvailabilityError(
-        'ITEM_NOT_FOUND',
-        `Item "${input.itemId}" is not on the published menu`,
-      );
+    const from = target.current(published);
+    if (from === undefined) throw target.notFound();
+
+    const now = deps.clock.now();
+    // A cashier's tap carries a manager's approval, spent here: a tap that rolls back keeps it.
+    let approvedBy: string | null = null;
+    if (actor.approval !== undefined) {
+      const a = actor.approval;
+      const used = await trx
+        .updateTable('manager_overrides')
+        .set({ consumed_at: now })
+        .where('id', '=', a.overrideId)
+        .where('location_id', '=', locationId)
+        .where('permission', '=', 'MENU_PUBLISH')
+        .where('requested_by_session_id', '=', a.sessionId)
+        .where('challenge', '=', a.challenge)
+        .where('consumed_at', 'is', null)
+        .where('expires_at', '>', now)
+        .returning('approved_by_employee_id')
+        .executeTakeFirst();
+      if (used === undefined)
+        throw new ItemAvailabilityError(
+          'APPROVAL_SPENT',
+          'The approval was used or has expired; ask again',
+        );
+      approvedBy = used.approved_by_employee_id;
+      await trx
+        .insertInto('audit_logs')
+        .values({
+          id: deps.idGen.next(),
+          location_id: locationId,
+          occurred_at: now,
+          actor_employee_id: approvedBy,
+          device_id: actor.deviceId ?? null,
+          action: 'MANAGER_OVERRIDE_USED',
+          target_type: target.targetType,
+          target_id: target.targetId,
+          reason: null,
+          details: JSON.stringify({ overrideId: a.overrideId, permission: 'MENU_PUBLISH' }),
+          request_id: actor.requestId ?? null,
+        })
+        .execute();
     }
-    if (item.available === input.available) {
+
+    if (from === available) {
       return {
-        itemId: item.id,
-        available: item.available,
+        available: from,
         menuVersionId: latest.id,
         version: latest.version,
         changed: false,
+        document: published,
       };
     }
 
-    const document: MenuDocument = validateMenuDocument({
-      ...published,
-      items: published.items.map((i) =>
-        i.id === item.id ? { ...i, available: input.available } : i,
-      ),
-    });
+    const document: MenuDocument = validateMenuDocument(target.apply(published, available));
     const id = deps.idGen.next();
     const version = latest.version + 1;
-    const now = deps.clock.now();
+    // Whose right it is: the approving manager when a cashier tapped.
+    const by = approvedBy ?? actor.actorId;
     await trx
       .insertInto('menu_versions')
       .values({
@@ -108,22 +309,17 @@ export function setItemAvailability(
         document: JSON.stringify(document),
         checksum: menuChecksum(document),
         published_at: now,
-        published_by: input.actorId,
-        notes: `${item.name}: ${input.available ? 'back on' : 'sold out'}`,
+        published_by: by,
+        notes: `${target.name(published)}: ${available ? 'back on' : 'sold out'}`,
       })
       .execute();
     // Open terminals refresh their menu on this (M8-T08c); it commits or rolls back with the tap.
     await enqueueMenuChanged(trx, deps.idGen, locationId, { menuVersionId: id, version });
 
     if (draft !== undefined) {
-      // Only the flag on that one item; the rest of the draft is kept exactly as saved.
-      const raw = structuredClone(draft.document) as { items?: unknown };
-      const draftItem = Array.isArray(raw.items)
-        ? (raw.items as Record<string, unknown>[]).find((i) => i['id'] === item.id)
-        : undefined;
-      // An absent flag means available (the schema default).
-      if (draftItem !== undefined && (draftItem['available'] ?? true) !== input.available) {
-        draftItem['available'] = input.available;
+      // Only that flag; the rest of the draft is kept exactly as saved.
+      const raw = structuredClone(draft.document) as Raw;
+      if (target.applyDraft(raw, available)) {
         // A new revision: an editor still holding the old draft gets a conflict instead of
         // saving the old flag back over this one.
         await trx
@@ -132,7 +328,7 @@ export function setItemAvailability(
             document: JSON.stringify(raw),
             revision: draft.revision + 1,
             updated_at: now,
-            updated_by: input.actorId,
+            updated_by: by,
           })
           .where('location_id', '=', locationId)
           .execute();
@@ -145,29 +341,94 @@ export function setItemAvailability(
         id: deps.idGen.next(),
         location_id: locationId,
         occurred_at: now,
-        actor_employee_id: input.actorId,
-        device_id: input.deviceId ?? null,
-        action: MENU_ITEM_AVAILABILITY_ACTION,
-        target_type: 'menu_item',
-        target_id: item.id,
+        actor_employee_id: actor.actorId,
+        device_id: actor.deviceId ?? null,
+        action: target.action,
+        target_type: target.targetType,
+        target_id: target.targetId,
         reason: null,
         details: JSON.stringify({
-          itemId: item.id,
-          from: item.available,
-          to: input.available,
+          [target.detailKey]: target.targetId,
+          from,
+          to: available,
           menuVersionId: id,
           version,
+          ...(approvedBy === null
+            ? {}
+            : { approvedBy, overrideId: actor.approval?.overrideId ?? null }),
         }),
-        request_id: input.requestId ?? null,
+        request_id: actor.requestId ?? null,
       })
       .execute();
 
-    return {
-      itemId: item.id,
-      available: input.available,
-      menuVersionId: id,
-      version,
-      changed: true,
-    };
+    return { available, menuVersionId: id, version, changed: true, document };
   });
+}
+
+function actorOf(input: AvailabilityActor): AvailabilityActor {
+  return {
+    actorId: input.actorId,
+    ...(input.deviceId === undefined ? {} : { deviceId: input.deviceId }),
+    ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+    ...(input.approval === undefined ? {} : { approval: input.approval }),
+  };
+}
+
+export async function setItemAvailability(
+  db: Db,
+  locationId: string,
+  input: SetItemAvailabilityInput,
+  deps: SetItemAvailabilityDeps,
+): Promise<SetItemAvailabilityResponse> {
+  const { document: _document, ...outcome } = await publishAvailability(
+    db,
+    locationId,
+    itemTarget(input.itemId),
+    input.available,
+    actorOf(input),
+    deps,
+  );
+  return { itemId: input.itemId, ...outcome };
+}
+
+/** Q-80: one topping sold out (or back) everywhere, the same way as an item. */
+export async function setModifierAvailability(
+  db: Db,
+  locationId: string,
+  input: SetModifierAvailabilityInput,
+  deps: SetItemAvailabilityDeps,
+): Promise<SetModifierAvailabilityResponse> {
+  const { document: _document, ...outcome } = await publishAvailability(
+    db,
+    locationId,
+    modifierTarget(input.modifierId),
+    input.available,
+    actorOf(input),
+    deps,
+  );
+  return { modifierId: input.modifierId, ...outcome };
+}
+
+/** Q-80: one size ("Large") sold out (or back) on every item that comes in it. */
+export async function setSizeAvailability(
+  db: Db,
+  locationId: string,
+  input: SetSizeAvailabilityInput,
+  deps: SetItemAvailabilityDeps,
+): Promise<SetSizeAvailabilityResponse> {
+  const { document, ...outcome } = await publishAvailability(
+    db,
+    locationId,
+    sizeTarget(input.sizeKey),
+    input.available,
+    actorOf(input),
+    deps,
+  );
+  return {
+    sizeKey: input.sizeKey,
+    ...outcome,
+    itemIds: document.items
+      .filter((i) => i.variants.some((v) => v.sizeKey === input.sizeKey))
+      .map((i) => i.id),
+  };
 }

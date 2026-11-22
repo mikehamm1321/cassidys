@@ -1156,7 +1156,12 @@ export function Shell({
           }
           canRecordPayment={session?.permissions.includes('PAYMENT_RECORD') === true}
           canRefundPayment={session?.permissions.includes('REFUND') === true}
-          canSetSoldOut={session?.permissions.includes('MENU_PUBLISH') === true}
+          // Q-80: managers mark sold out themselves; a cashier's terminal gets the sheet too,
+          // and the hub asks for a manager's PIN there.
+          canSetSoldOut={
+            session?.permissions.includes('MENU_PUBLISH') === true ||
+            session?.permissions.includes('ORDER_CREATE') === true
+          }
           onMenuChanged={refreshMenu}
           cardsOffline={cardsOffline}
           onCallerReviewed={() => {

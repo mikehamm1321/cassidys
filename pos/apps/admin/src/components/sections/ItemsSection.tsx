@@ -188,6 +188,7 @@ export function ItemsSection({
                   <th>Size name</th>
                   <th>Size key</th>
                   <th>Price</th>
+                  <th>In stock</th>
                   <th />
                 </tr>
               </thead>
@@ -236,6 +237,18 @@ export function ItemsSection({
                           cents={variant.priceCents}
                           onChange={(c) => {
                             setVariant({ ...variant, priceCents: c ?? 0 });
+                          }}
+                        />
+                      </td>
+                      <td>
+                        {/* Q-80: a size 86'd today; absent means in stock, so "back" drops it. */}
+                        <Toggle
+                          label={`${item.name} ${variant.name} in stock`}
+                          offLabel="Sold out"
+                          checked={variant.available !== false}
+                          onChange={(on) => {
+                            const { available: _flag, ...rest } = variant;
+                            setVariant(on ? rest : { ...rest, available: false });
                           }}
                         />
                       </td>

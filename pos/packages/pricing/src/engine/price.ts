@@ -59,11 +59,12 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
   if (errors.hasErrors) return { ok: false, errors: errors.errors };
 
   const overrides = activePriceOverrides(menu, ctx, local);
-  const lines = resolved.map((r) => priceLine(r, index, overrides));
-  const subtotal = subtotalOf(lines);
-
   const adjustments: Adjustment[] = [];
   const warnings: string[] = [];
+  // Sold-out toppings left off a pizza come first: staff must tell the customer (Q-80).
+  const lines = resolved.map((r) => priceLine(r, index, overrides, warnings));
+  const subtotal = subtotalOf(lines);
+
   const combos = priceCombos(comboGroups, lines);
   adjustments.push(...combos.adjustments);
   warnings.push(...combos.warnings);

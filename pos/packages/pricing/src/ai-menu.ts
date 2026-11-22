@@ -9,6 +9,7 @@ import {
   type ModifierAction,
   type Portion,
   type SectionStyle,
+  variantAvailable,
 } from '@cassidys/contracts';
 import { tierRank } from './engine/validate';
 
@@ -52,7 +53,10 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
         byText(a.id, b.id),
     )
     .map((item) => {
-      const variants = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
+      const sorted = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
+      // Q-80: a size sold out today is left out; with every size out the item is unavailable.
+      const inStock = sorted.filter(variantAvailable);
+      const variants = inStock.length > 0 ? inStock : sorted;
       const included = (item.recipe?.includedModifierIds ?? []).filter((id) => modifiers.has(id));
       const choices = item.modifierGroupIds
         .map((id) => groups.get(id))
@@ -63,7 +67,10 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
           name: group.name,
           minSelect: group.minSelect,
           maxSelect: group.maxSelect,
-          defaultOptionIds: group.defaultModifierIds.filter((id) => modifiers.has(id)),
+          // A default sold out today is left off by the hub, so it is no default (Q-80).
+          defaultOptionIds: group.defaultModifierIds.filter(
+            (id) => modifiers.get(id)?.available === true,
+          ),
           toppings: group.portionable,
           // Asked only with one of these (groupApplies); the hub refuses its options otherwise.
           ...(group.requiresModifierIds === undefined
@@ -129,7 +136,7 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
         category: categories.get(item.categoryId)?.name ?? item.categoryId,
         kind: item.kind,
         ...(item.description === undefined ? {} : { description: item.description }),
-        available: item.available,
+        available: item.available && inStock.length > 0,
         sizes: variants.map((v) => ({
           id: v.id,
           sizeKey: v.sizeKey,
@@ -149,7 +156,8 @@ export function buildAiMenu(menu: MenuDocument, meta: PublishedMenuMeta): AiMenu
 
   const rules = [
     'The hub prices every order. Prices here are for reading back only; get the total from the hub quote before confirming with the caller.',
-    'Never order an item or option with available false; tell the caller it is out right now.',
+    'Never order an item or option with available false; tell the caller it is out right now. Sizes that are out right now are not listed.',
+    'An included topping or a default with available false is left off by the hub, and the quote warnings say so: tell the caller before confirming.',
     'Ask GET /v1/integrations/ai-orders/status at the start of each call and read its message; when acceptingOrders is false, tell the caller instead of ordering. No answer means the store is offline.',
     'The hub refuses orders while the store is closed; tell the caller instead of retrying.',
     'Each choice needs at least minSelect options; when the caller picks none, the default options count. Choosing any option in a choice replaces its defaults.',
