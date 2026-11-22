@@ -189,13 +189,13 @@ describe('cancel an order after it left or was finished (Q-81)', () => {
       envelope(
         409,
         'ORDER_HOLDS_DRIVER_CASH',
-        'A driver collected cash on this order. Giving driver cash back is not in the POS yet, so this order cannot be cancelled here. Tell the owner.',
+        'A driver collected cash on this order and has not been cashed out yet. Cash the driver out first, then cancel the order and give the money back from the drawer.',
       ),
     );
     const sheet = await openOrder();
     fireEvent.click(await within(sheet).findByRole('button', { name: 'Cancel order (manager)' }));
     await chooseReason('Wrong order');
-    expect(await screen.findByText(/Giving driver cash back is not in the POS yet/)).toBeTruthy();
+    expect(await screen.findByText(/has not been cashed out yet/)).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: /Payment record/ })).toBeNull();
     expect(screen.queryByRole('dialog', { name: /Manager approval needed/ })).toBeNull();
   });
