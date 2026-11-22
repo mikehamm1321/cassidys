@@ -1373,3 +1373,27 @@ the POS yet (Q-81), and a shop may keep a payment on purpose (a deposit).
    when the shop is closed keeps the old rule: it is accepted only while the shop is open now.
    Web and phone-agent orders are refused for a time when the shop is closed. Store hours
    themselves are still Q-27.
+
+## Owner's answers, 2026-11-22 (Q-78 to Q-85)
+
+- **Q-83:** "do what is best." Decided: an unpaid delivery cannot be marked out by hand (it goes
+  on a driver's run or is paid first, and the counter may take cash for a delivery that is on
+  no run); marking a delivery out or delivered by hand needs the dispatch right; "Picked up",
+  "Served" and "Completed" need the right to edit orders.
+- **Q-84:** the day cannot be closed while a cancelled order still holds money, unless a
+  manager marks it "the shop kept this money" with a reason.
+- **Q-81:** "tickets NEED to be able to be re-opened and cancelled with a manager password."
+  Decided: an order that has left or is completed can be cancelled by a manager with a reason;
+  cash a driver collected can be undone or refunded with a manager's approval (from the
+  drawer once the driver's shift is settled, else off what the driver owes).
+- **Q-79:** an order counts on the day it is made, and takes its number from that day in the
+  order its ticket first goes out ("if it is the first ticket printed out, it should read
+  ticket #1 for Thursday, and count towards Thursday's sales"). An order for a later day has
+  no number until that day.
+- **Q-78:** the kitchen prints only what the kitchen makes (pizza, wings, appetizers and the
+  like). Salads, sides, free items and anything about discounts are on the delivery slip, the
+  receipt and the front terminal's waiting orders, never on kitchen tickets.
+- **Q-80:** build both (toppings and sizes), manager only.
+- **Q-82:** not answered (the question was not clear); nothing changed. Asked again in plain
+  words.
+- **Q-85:** both fine as they are.
