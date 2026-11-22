@@ -1397,3 +1397,7 @@ the POS yet (Q-81), and a shop may keep a payment on purpose (a deposit).
 - **Q-82:** not answered (the question was not clear); nothing changed. Asked again in plain
   words.
 - **Q-85:** both fine as they are.
+- **Q-82 (answered later the same day):** 1. Yes: a driver cannot leave on a run until their
+  cash bank is recorded. 2. Yes: a driver cannot leave until they are clocked in. 3. The
+  driver's phone keeps showing everything for each delivery, like a normal delivery ticket;
+  nothing is hidden before the run starts.
