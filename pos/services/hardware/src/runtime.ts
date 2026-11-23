@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { readPrinterSettings } from '@cassidys/printing';
 import type { Clock } from '@cassidys/domain';
 import type { ClaimedPrintJob } from '@cassidys/database';
 import { sendTcp, DeliveryError, checkSendDeadline, type PrintSender } from './transport';
@@ -44,13 +45,26 @@ export function hardwareConfig(env: Record<string, string | undefined>) {
     throw new Error('Invalid status printer IDs');
   return { databaseUrl, location, escposStatusIds: new Set(ids) };
 }
+/**
+ * Is this printer asked for its status (paper, cover) before a send? Its own setting in the
+ * printers file (`"statusCheck": true`, since 2026-11-23), or the older list of ids in
+ * HARDWARE_ESCPOS_STATUS_IDS.
+ */
+export function asksStatus(
+  printer: { id: string; settings?: unknown },
+  escposStatusIds: ReadonlySet<string>,
+): boolean {
+  return (
+    escposStatusIds.has(printer.id) || readPrinterSettings(printer.settings).statusCheck === true
+  );
+}
 export function createHealthProbe(
   escposStatusIds: ReadonlySet<string>,
   windowsRunner: WindowsRunner = runWindowsHelper,
 ): HealthProbe {
   return (printer) => {
     if (printer.transport === 'WINDOWS') return queryWindowsStatus(printer, windowsRunner);
-    if (escposStatusIds.has(printer.id) && printer.profile === 'escpos' && printer.host)
+    if (asksStatus(printer, escposStatusIds) && printer.profile === 'escpos' && printer.host)
       return queryEscposStatus(printer.host, printer.port);
     return Promise.resolve('UNKNOWN');
   };
@@ -72,11 +86,11 @@ export function createHardwareSender(options: {
   const send: PrintSender = async (printer, bytes, jobId, deadline) => {
     checkSendDeadline(deadline);
     if (
-      options.escposStatusIds.has(printer.id) &&
+      asksStatus(printer, options.escposStatusIds) &&
       (printer.profile !== 'escpos' || printer.transport !== 'TCP')
     )
       throw new DeliveryError('before-write', 'STATUS_PROFILE_MISMATCH');
-    if (printer.transport === 'WINDOWS' || options.escposStatusIds.has(printer.id)) {
+    if (printer.transport === 'WINDOWS' || asksStatus(printer, options.escposStatusIds)) {
       const state = await check(printer);
       if (!SENDABLE.has(state)) throw new DeliveryError('before-write', `PRINTER_${state}`);
     }

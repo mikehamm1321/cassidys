@@ -50,6 +50,21 @@ was written.
 At the shop, the same file format is loaded once after the installer (hub-install runbook,
 "printers"), with one entry for each printer; `shop-hardware.example.json` is the shop's.
 
+## Settings to try when a step goes wrong
+
+These go in the printer's entry in the printers file (hub-install runbook has the full
+list). Load the file again after a change.
+
+- The paper is cut through the text, or with too much blank paper: `"feedLines"` (0 to 12;
+  the usual is 4).
+- The paper is not cut, or is cut right through when you want it to hang: `"cut": "full"`,
+  `"partial"` or `"none"`.
+- The drawer does not open (network cable only): `"drawer": { "pin": 5, "onMs": 50,
+  "offMs": 500 }` tries the other pin; the A11's manual says which pin and how long.
+- The terminal should say "out of paper" by itself (network cable only): `"statusCheck":
+  true`. If tickets then stop printing, the printer does not answer the question the way
+  Epson's do: take it out again and note it.
+
 ## The test, in order
 
 Write down the answer to each; a photo of the paper is the best record.

@@ -167,6 +167,26 @@ describe.skipIf(!base)('drawer kick with a fake TCP printer', () => {
     expect(received).toHaveLength(1);
   });
 
+  it('uses this printer’s own pin and pulse when its entry in the printers file sets them', async () => {
+    await db
+      .updateTable('printers')
+      .set({ settings: JSON.stringify({ drawer: { pin: 5, onMs: 120, offMs: 240 } }) })
+      .where('id', '=', printerId)
+      .execute();
+    try {
+      await noSale();
+      expect(await kicker().runOnce()).toBe(true);
+      // ESC p 1 60 120: pin 5, 120 ms on, 240 ms off.
+      expect(await arrived(1)).toEqual(['1b70013c78']);
+    } finally {
+      await db
+        .updateTable('printers')
+        .set({ settings: '{}' })
+        .where('id', '=', printerId)
+        .execute();
+    }
+  });
+
   it('a printer that refuses before anything is sent: the drawer stays shut, no second try', async () => {
     const open = await noSale();
     const seen: string[] = [];

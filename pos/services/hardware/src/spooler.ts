@@ -1,7 +1,12 @@
 import type { PrintJobStore } from '@cassidys/database';
 import { type ClaimedPrintJob } from '@cassidys/database';
 import type { Clock } from '@cassidys/domain';
-import { encodeTicket, type TicketDocument } from '@cassidys/printing';
+import {
+  encodeTicket,
+  readPrinterSettings,
+  withPrinterSettings,
+  type TicketDocument,
+} from '@cassidys/printing';
 import { DeliveryError, type PrintSender } from './transport';
 export interface SpoolerOptions {
   store: PrintJobStore;
@@ -38,7 +43,9 @@ export class PrintSpooler {
     if (!job) return false;
     let bytes: Uint8Array;
     try {
-      bytes = encodeTicket(job.document as TicketDocument, {
+      // This printer's own cut and feed, when its entry in the printers file sets them.
+      const settings = readPrinterSettings(job.printer.settings);
+      bytes = encodeTicket(withPrinterSettings(job.document as TicketDocument, settings), {
         profile: job.printer.profile,
         widthDots: job.printer.width_dots,
       });

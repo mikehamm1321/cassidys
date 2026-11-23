@@ -305,6 +305,8 @@ export interface PrintersTable {
   queue_name: string | null;
   columns: Generated<number>;
   width_dots: Generated<number>;
+  /** Per-printer drawer pulse, cut, feed and status check (`PrinterSettings`); {} = defaults. */
+  settings: ColumnType<unknown, string | undefined, string>;
   enabled: Generated<boolean>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;

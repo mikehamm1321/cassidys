@@ -67,6 +67,15 @@ pnpm hub:setup printers --file printers.json
 }
 ```
 
+  **What a printer's own manual decides** (each optional; left out, the usual Epson values):
+  `"drawer": { "pin": 2, "onMs": 50, "offMs": 500 }` (the cash drawer's connector pin, 2 or
+  5, and the pulse in milliseconds; `escpos` printers only: a Star printer's pulse is set in
+  the printer), `"cut": "partial"`, `"full"` or `"none"`, `"feedLines": 4` (blank lines before
+  the cut, 0 to 12), and `"statusCheck": true` (ask the printer about paper and cover before
+  each ticket; `escpos` on the network only). A setting the code could not honour on that
+  printer is refused when the file is loaded, never ignored. Taken out of the file and
+  loaded again, it is taken off the printer.
+
   Profiles: `escpos`, `star-line`, `starprnt`, `star-graphic`. Station modes: `PAPER`, `KDS`,
   `BOTH`. Routes: `ALL`, or `CATEGORY` / `ITEM` with the menu id. Run it again after a change:
   entries are matched by name, updated or added, never deleted; a station's routes become

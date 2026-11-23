@@ -156,6 +156,59 @@ describe('parsing the printer file', () => {
       expect(message).toContain(part);
   });
 
+  it('reads a printer’s own drawer pulse, cut, feed and status check, and refuses what the code could not honour', () => {
+    const base = { name: 'Counter', profile: 'escpos', transport: 'TCP', host: '192.168.1.50' };
+    const ok = parseHardwareConfig({
+      printers: [
+        {
+          ...base,
+          drawer: { pin: 5, onMs: 120, offMs: 240 },
+          cut: 'full',
+          feedLines: 3,
+          statusCheck: true,
+        },
+      ],
+      stations: [],
+    });
+    expect(ok.printers[0]).toMatchObject({
+      drawer: { pin: 5, onMs: 120, offMs: 240 },
+      cut: 'full',
+      feedLines: 3,
+      statusCheck: true,
+    });
+    const refused = (printer: object): string => {
+      try {
+        parseHardwareConfig({ printers: [printer], stations: [] });
+        return '';
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    expect(refused({ ...base, drawer: { pin: 3, onMs: 50, offMs: 500 } })).toContain(
+      'Counter: drawer is',
+    );
+    expect(refused({ ...base, cut: 'tear' })).toContain('Counter: cut is partial, full or none');
+    expect(refused({ ...base, feedLines: 40 })).toContain('Counter: feedLines is 0 to 12');
+    // A Star printer's pulse is set in the printer; a status check needs ESC/POS on the network.
+    expect(
+      refused({ ...base, profile: 'star-line', drawer: { pin: 2, onMs: 50, offMs: 500 } }),
+    ).toContain('Counter: drawer is for an escpos printer');
+    expect(
+      refused({
+        name: 'Counter',
+        profile: 'escpos',
+        transport: 'WINDOWS',
+        queueName: 'POSBANK A11',
+        statusCheck: true,
+      }),
+    ).toContain('Counter: statusCheck is for an escpos printer on the network (TCP)');
+    expect(refused({ ...base, profile: 'star-line', statusCheck: true })).toContain(
+      'statusCheck is for',
+    );
+    // Switched off is the same as not set, on any printer.
+    expect(refused({ ...base, profile: 'star-line', statusCheck: false })).toBe('');
+  });
+
   it('checks the one-printer file for a first test at home: the A11 on USB, 42 characters a line, the shop’s three stations on it', () => {
     const raw = JSON.parse(
       readFileSync(new URL('../seed/home-one-printer.example.json', import.meta.url), 'utf8'),
@@ -296,6 +349,41 @@ describe.skipIf(!base)('applying the printer file', () => {
       { target_id: 'salads', enabled: false },
       { target_id: 'wraps', enabled: true },
     ]);
+  });
+
+  it('stores a printer’s own settings, and takes them off again when the file no longer has them', async () => {
+    const entry = {
+      name: 'Settings test',
+      profile: 'escpos',
+      transport: 'TCP',
+      host: '192.168.1.77',
+    };
+    const load = (printer: object) =>
+      applyHardwareConfig(db, {
+        locationId,
+        config: parseHardwareConfig({ printers: [printer], stations: [] }),
+        ids: systemIdGen,
+        now,
+      });
+    const stored = async () =>
+      (
+        await db
+          .selectFrom('printers')
+          .select('settings')
+          .where('location_id', '=', locationId)
+          .where('name', '=', 'Settings test')
+          .executeTakeFirstOrThrow()
+      ).settings;
+    await load({ ...entry, drawer: { pin: 5, onMs: 120, offMs: 240 }, cut: 'full', feedLines: 2 });
+    expect(await stored()).toEqual({
+      drawer: { pin: 5, onMs: 120, offMs: 240 },
+      cut: 'full',
+      feedLines: 2,
+    });
+    await load({ ...entry, statusCheck: true });
+    expect(await stored()).toEqual({ statusCheck: true });
+    await load(entry);
+    expect(await stored()).toEqual({});
   });
 
   it("keeps the file's station order (the first takes food no route names)", async () => {
