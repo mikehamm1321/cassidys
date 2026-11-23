@@ -608,6 +608,105 @@ describe.skipIf(!base)('re-open and cancel after the sale; who finishes an order
     expect((await w.current(order.id)).fulfillmentStatus).toBe('DELIVERED');
   });
 
+  // Q-89 (owner, 2026-11-23): money back while the driver still holds the cash.
+  it('Q-89: before the driver is cashed out, a manager`s refund comes off what the driver hands in', async () => {
+    const w = await world();
+    const actor = { employeeId: w.staff.manager.employeeId, deviceId: w.staff.deviceId };
+    const manage = () => ({ actor, key: systemIdGen.next(), canManage: true });
+    const cash = new CashStore(db, clock, systemIdGen);
+    const shiftId = systemIdGen.next(),
+      runId = systemIdGen.next();
+    await new DriverShiftStore(db, clock, systemIdGen).execute(
+      w.location,
+      { type: 'OPEN', shiftId, employeeId: w.driver.id, bankCents: 0 },
+      manage(),
+    );
+    await readyDriver(db, { locationId: w.location, shiftId, employeeId: w.driver.id, clock });
+    const order = await w.fixture('DELIVERY', 'READY', 3000);
+    const dispatch = new DispatchStore(db, clock, systemIdGen);
+    await dispatch.execute(
+      w.location,
+      {
+        type: 'DEPART',
+        runId,
+        shiftId,
+        expectedShiftVersion: 1,
+        stops: [{ orderId: order.id, expectedRevision: 1 }],
+      },
+      manage(),
+    );
+    await dispatch.execute(
+      w.location,
+      { type: 'DELIVER', runId, expectedVersion: 1, orderId: order.id, expectedRevision: 2 },
+      manage(),
+    );
+    const { paymentId = '' } = await cash.execute(
+      w.location,
+      {
+        type: 'CAPTURE_CASH',
+        shiftId,
+        expectedVersion: 1,
+        orderId: order.id,
+        expectedRevision: 3,
+        amountCents: 3000,
+        tenderedCents: 3000,
+      },
+      {
+        actor: { employeeId: w.driver.id, deviceId: w.staff.deviceId },
+        key: systemIdGen.next(),
+        canManage: false,
+      },
+    );
+    await dispatch.execute(w.location, { type: 'RETURN', runId, expectedVersion: 2 }, manage());
+    const completed = await w.post(
+      `/orders/${order.id}/fulfillment`,
+      { expectedRevision: (await w.current(order.id)).revision, action: 'COMPLETED' },
+      'manager',
+    );
+    expect(completed.statusCode, completed.body).toBe(200);
+    // A cashier may not; a manager may, and it is said to come off the driver.
+    const body = async () => ({
+      paymentId,
+      orderId: order.id,
+      expectedRevision: (await w.current(order.id)).revision,
+      amountCents: 1200,
+      reason: 'Missing item',
+    });
+    expect((await w.post('/tenders/refund', await body(), 'cashier')).statusCode).toBe(403);
+    const refund = await w.post('/tenders/refund', await body(), 'manager');
+    expect(refund.statusCode, refund.body).toBe(201);
+    expect(refund.json()).toMatchObject({
+      tender: 'CASH',
+      amountCents: 1200,
+      remainingCents: 1800,
+    });
+    expect(await w.current(order.id)).toMatchObject({
+      fulfillmentStatus: 'COMPLETED',
+      paymentStatus: 'PARTIALLY_REFUNDED',
+    });
+    // The driver owes that much less, and no drawer was asked to open.
+    expect((await cash.view(w.location, shiftId))?.cash.projection.cashBalanceCents).toBe(1800);
+    expect((await cash.view(w.location, shiftId))?.returnedCents).toBe(1200);
+    expect(
+      await db
+        .selectFrom('drawer_opens')
+        .select('id')
+        .where('location_id', '=', w.location)
+        .execute(),
+    ).toEqual([]);
+    // Who did it is on record, against the payment.
+    const logged = await db
+      .selectFrom('audit_logs')
+      .select(['actor_employee_id', 'reason'])
+      .where('location_id', '=', w.location)
+      .where('action', '=', 'TENDER_REFUNDED')
+      .where('target_id', '=', paymentId)
+      .execute();
+    expect(logged).toEqual([
+      { actor_employee_id: w.staff.manager.employeeId, reason: 'Missing item' },
+    ]);
+  });
+
   it('Q-81: once the driver is cashed out, a manager cancels and gives the driver cash back from the drawer', async () => {
     const w = await world();
     const actor = { employeeId: w.staff.manager.employeeId, deviceId: w.staff.deviceId };
@@ -675,7 +774,7 @@ describe.skipIf(!base)('re-open and cancel after the sale; who finishes an order
     expect(early.json<ErrorBody>().error).toMatchObject({
       code: 'TENDER_DRIVER_NOT_SETTLED',
       message:
-        'This driver has not been cashed out yet. Cash the driver out first, then give the money back from the drawer.',
+        'A driver who collected cash on this order has not been cashed out yet. Cash the driver out first, then give the money back from the drawer.',
     });
     await cash.execute(
       w.location,

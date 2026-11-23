@@ -34,6 +34,7 @@ beforeEach(() => {
       },
     },
     activeRun: false,
+    returnedCents: 0,
     creditCents: 0,
     orders: [
       {
@@ -424,4 +425,48 @@ it('issues a $0 bank only after the plain question (Q-82)', async () => {
     amountCents: 0,
     reason: 'No cash tonight',
   });
+});
+
+// Q-89 (owner, 2026-11-23): money given back out of the cash the driver still holds.
+it('says how much the driver gave back to customers, so the collections and the hand-in add up', async () => {
+  const first = start(true);
+  await screen.findByText(/Cash to hand in:/);
+  // Nothing given back: nothing said.
+  expect(screen.queryByText(/Given back to customers/)).toBeNull();
+  first.unmount();
+  view = { ...view, returnedCents: 1000 };
+  start(true);
+  expect(
+    await screen.findByText('Given back to customers out of this cash (already taken off): $10.00'),
+  ).toBeTruthy();
+});
+it('a recorded settlement shows what the driver gave back, only when there was any', async () => {
+  const settlement = {
+    id: crypto.randomUUID(),
+    shiftId,
+    driverId: scope.employeeId,
+    approvedBy: crypto.randomUUID(),
+    settledAt: '2026-11-24T05:00:00.000Z',
+    bankIssuedCents: 2000,
+    cashCapturedCents: 3000,
+    cashHandedInCents: 4000,
+    cardTipsEarnedCents: 0,
+    cardTipsPaidCents: 0,
+    declaredCashTipsCents: 0,
+    varianceCents: 0,
+    varianceReason: null,
+    receiptsReceived: true as const,
+    allCashReceived: true as const,
+  };
+  view = { ...view, cash: { ...view.cash, status: 'SETTLED', settlement } };
+  const first = start(true);
+  await screen.findByText('Settlement recorded');
+  expect(screen.queryByText(/Given back to customers by the driver/)).toBeNull();
+  first.unmount();
+  view = {
+    ...view,
+    cash: { ...view.cash, settlement: { ...settlement, cashReturnedCents: 1000 } },
+  };
+  start(true);
+  expect(await screen.findByText('Given back to customers by the driver: $10.00')).toBeTruthy();
 });

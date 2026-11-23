@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { sql, type Transaction } from 'kysely';
 import {
   RecordTenderRequestSchema,
@@ -19,7 +19,9 @@ import { resetAndMigrate } from '../src/migrate';
 import { MenuStore } from '../src/menu/store';
 import { OrderStore } from '../src/orders/store';
 import { TenderStore, type TenderContext } from '../src/accounting/tender';
+import * as tenderRules from '../src/accounting/tender';
 import { TenderRefundStore } from '../src/accounting/tender-refund';
+import { LedgerStore } from '../src/accounting/ledger';
 import { CashStore } from '../src/accounting/cash';
 import { DriverShiftStore } from '../src/delivery/driver-shifts';
 import { DispatchStore } from '../src/delivery/dispatch';
@@ -269,7 +271,7 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
           .executeTakeFirstOrThrow()
       ).version;
     /** Out on a run, delivered, the driver records the cash, back at the shop. */
-    const collected = async (orderId: string, collect = true) => {
+    const collected = async (orderId: string, collect = true, amountCents = TOTAL) => {
       const runId = ids.next();
       await dispatch.execute(
         location,
@@ -302,8 +304,8 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
               expectedVersion: await cashVersion(),
               orderId,
               expectedRevision: (await current(orderId)).revision,
-              amountCents: TOTAL,
-              tenderedCents: TOTAL,
+              amountCents,
+              tenderedCents: amountCents,
             },
             { actor: asDriver, key: ids.next(), canManage: false },
           )
@@ -375,17 +377,22 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
         },
         { actor: asManager, key: ids.next(), canRecord: true, canRefund: true },
       );
-    const refund = async (orderId: string, paymentId: string, amountCents = TOTAL) =>
+    const refund = async (
+      orderId: string,
+      paymentId: string,
+      amountCents = TOTAL,
+      over: { key?: string; expectedRevision?: number } = {},
+    ) =>
       refunds.refund(
         location,
         {
           paymentId,
           orderId,
-          expectedRevision: (await current(orderId)).revision,
+          expectedRevision: over.expectedRevision ?? (await current(orderId)).revision,
           amountCents,
           reason: 'Cold pizza',
         },
-        { actor: asManager, key: ids.next(), canRefund: true },
+        { actor: asManager, key: over.key ?? ids.next(), canRefund: true },
       );
     const close = (date: string) =>
       new DailyCloseStore(db).preview(location, date, clock.now()).then((p) => p.totals);
@@ -760,25 +767,440 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
   });
 
   describe('Part B: cash a driver collected, given back from the drawer (Q-81)', () => {
-    it('before the driver is cashed out: undo and refund are refused with what to do', async () => {
+    // Q-89 (owner, 2026-11-23): money back while the driver still holds the cash comes off
+    // what the driver hands in. Before, the answer was "cash the driver out first".
+    it('before the driver is cashed out: a refund comes off what the driver hands in, and everything ties (Q-89)', async () => {
       const w = await world();
       const o = await w.order();
       const paymentId = await w.collected(o.id);
       await w.complete(o.id);
-      const list = await w.tenders.forOrder(w.location, o.id);
-      expect(list?.payments).toMatchObject([
-        { paymentId, tender: 'DRIVER_CASH', canUndo: false, canRefund: false },
+      expect((await w.tenders.forOrder(w.location, o.id))?.payments).toMatchObject([
+        {
+          paymentId,
+          tender: 'DRIVER_CASH',
+          canUndo: false,
+          canRefund: true,
+          refundFromDriver: true,
+          driverNotCashedOut: true,
+        },
       ]);
-      await expect(w.refund(o.id, paymentId)).rejects.toMatchObject({
-        kind: 'DRIVER_NOT_SETTLED',
-        message:
-          'This driver has not been cashed out yet. Cash the driver out first, then give the money back from the drawer.',
+      expect((await w.cash.view(w.location, w.shiftId))?.cash.projection.cashBalanceCents).toBe(
+        TOTAL,
+      );
+      const refunded = await w.refund(o.id, paymentId, 1000);
+      expect(refunded).toMatchObject({
+        tender: 'CASH',
+        amountCents: 1000,
+        remainingCents: TOTAL - 1000,
       });
-      const other = await w.order();
-      await w.collected(other.id);
+      expect(await w.current(o.id)).toMatchObject({
+        fulfillmentStatus: 'COMPLETED',
+        paymentStatus: 'PARTIALLY_REFUNDED',
+      });
+      // The money is in the driver's hand, not in the register: no drawer opens.
+      expect(await w.opens()).toEqual([]);
+      // The driver owes exactly that much less.
+      const view = await w.cash.view(w.location, w.shiftId);
+      expect(view?.cash.projection.cashBalanceCents).toBe(TOTAL - 1000);
+      // Handing in the full collection would now be an overage; what is left settles to zero.
+      await w.cashOut(TOTAL - 1000);
+      const settled = await w.cash.get(w.location, w.shiftId);
+      expect(settled?.settlement).toMatchObject({
+        cashCapturedCents: TOTAL,
+        cashReturnedCents: 1000,
+        cashHandedInCents: TOTAL - 1000,
+        varianceCents: 0,
+        varianceReason: null,
+      });
+      // The close: cash received, given back and kept; all of it the driver's, none the counter's.
+      const totals = await w.close('2026-11-10');
+      expect(totals.tenders.cash).toMatchObject({
+        receivedCents: TOTAL,
+        refundedCents: 1000,
+        netCents: TOTAL - 1000,
+      });
+      expect(totals.tenders).toMatchObject({
+        driverCashCents: TOTAL - 1000,
+        counterCashCents: 0,
+      });
+      // The register only ever saw what was handed in.
+      expect(totals.register).toMatchObject({
+        movementCents: TOTAL - 1000,
+        handedInCents: TOTAL - 1000,
+      });
+      expect(totals.sales).toMatchObject({ orders: 1, totalCents: TOTAL });
+      // The bookkeeper's journal for the day: the sale, what was given back, and the cash
+      // that was kept. Debits equal credits.
+      expect(await w.journal('2026-11-10')).toEqual([
+        [
+          {
+            account: 'CASH',
+            debitCents: TOTAL - 1000,
+            creditCents: 0,
+            memo: '1 cash payment, 1 driver hand-in, 1 recorded refund',
+          },
+          { account: 'REFUNDS', debitCents: 1000, creditCents: 0, memo: '1 order' },
+          {
+            account: 'SALES',
+            taxCategoryId: 'food',
+            debitCents: 0,
+            creditCents: TOTAL,
+            memo: '1 order',
+          },
+        ],
+      ]);
+      // Once cashed out, the rest of that payment is in the drawer: a further refund is a
+      // register refund, as before, and its drawer opens.
+      const later = await w.refund(o.id, paymentId, 500);
+      expect(later).toMatchObject({ amountCents: 500, remainingCents: TOTAL - 1500 });
+      expect(await w.opens()).toEqual([{ reason: 'CASH_RETURNED', payment_id: paymentId }]);
+      const after = await w.close('2026-11-10');
+      expect(after.tenders).toMatchObject({
+        driverCashCents: TOTAL - 1000,
+        counterCashCents: -500,
+      });
+      expect(after.register.movementCents).toBe(TOTAL - 1500);
+      // The driver's settled figures did not move.
+      expect((await w.cash.get(w.location, w.shiftId))?.settlement).toMatchObject({
+        cashReturnedCents: 1000,
+        varianceCents: 0,
+      });
+    });
+
+    it('a refund off the driver is held to what that payment brought in, and a stale settlement is refused (Q-89)', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.complete(o.id);
+      await expect(w.refund(o.id, paymentId, TOTAL + 1)).rejects.toMatchObject({
+        kind: 'AMOUNT_EXCEEDED',
+      });
+      const versionBefore = await w.cashVersion();
+      await w.refund(o.id, paymentId, TOTAL - 100);
+      await expect(w.refund(o.id, paymentId, 101)).rejects.toMatchObject({
+        kind: 'AMOUNT_EXCEEDED',
+      });
+      expect((await w.cash.view(w.location, w.shiftId))?.cash.projection.cashBalanceCents).toBe(
+        100,
+      );
+      // A hand-in or settlement worked out on the cash page as it was before the money was
+      // given back is refused as stale: the page has to be read again.
+      expect(await w.cashVersion()).toBe(versionBefore + 1);
       await expect(
-        w.tenders.cancelAfterSaleRefusal(w.location, other.id, '2026-11-10'),
-      ).resolves.toBe('DRIVER_CASH');
+        w.cash.execute(
+          w.location,
+          {
+            type: 'HAND_IN',
+            shiftId: w.shiftId,
+            expectedVersion: versionBefore,
+            drawerId: w.drawerId,
+            amountCents: TOTAL,
+            reason: 'End of run',
+          },
+          w.manage(),
+        ),
+      ).rejects.toMatchObject({ kind: 'CONFLICT' });
+      expect((await w.cash.get(w.location, w.shiftId))?.settlement ?? null).toBeNull();
+      // The whole of what is left: the payment is refunded in full and the driver owes nothing.
+      await w.refund(o.id, paymentId, 100);
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'REFUNDED' });
+      expect((await w.cash.view(w.location, w.shiftId))?.cash.projection.cashBalanceCents).toBe(0);
+    });
+
+    it('paid part at the counter and part to a driver: each part goes back from where its money is (Q-89)', async () => {
+      const w = await world();
+      const o = await w.order();
+      const card = await w.tenders.record(
+        w.location,
+        {
+          orderId: o.id,
+          expectedRevision: 1,
+          tender: 'CREDIT',
+          amountCents: 1000,
+          dueCents: TOTAL,
+        },
+        { actor: w.asCashier, key: systemIdGen.next(), canRecord: true },
+      );
+      const cashId = await w.collected(o.id, true, TOTAL - 1000);
+      await w.complete(o.id);
+      const list = await w.tenders.forOrder(w.location, o.id);
+      expect(list?.payments.find((p) => p.paymentId === card.paymentId)).toMatchObject({
+        tender: 'CREDIT',
+        canRefund: false,
+      });
+      expect(list?.payments.find((p) => p.paymentId === cashId)).toMatchObject({
+        tender: 'DRIVER_CASH',
+        canRefund: true,
+        refundFromDriver: true,
+      });
+      // The counter's part is a register refund: it still waits for the driver's cash-out.
+      await expect(w.refund(o.id, card.paymentId, 500)).rejects.toMatchObject({
+        kind: 'DRIVER_NOT_SETTLED',
+      });
+      // The driver's part comes off the driver.
+      await expect(w.refund(o.id, cashId, 700)).resolves.toMatchObject({
+        tender: 'CASH',
+        remainingCents: TOTAL - 1000 - 700,
+      });
+      expect((await w.cash.view(w.location, w.shiftId))?.cash.projection.cashBalanceCents).toBe(
+        TOTAL - 1000 - 700,
+      );
+      await w.cashOut(TOTAL - 1000 - 700);
+      // Cashed out: the counter's part can go back now, on the card terminal.
+      await expect(w.refund(o.id, card.paymentId, 500)).resolves.toMatchObject({
+        tender: 'CREDIT',
+        remainingCents: 500,
+      });
+      expect(await w.opens()).toEqual([]);
+    });
+
+    it('said twice under one key it is one refund: one entry, one step of the cash page, and the page is told to read again (Q-89)', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.complete(o.id);
+      const told = async () =>
+        (
+          await db
+            .selectFrom('outbox_events')
+            .select('id')
+            .where('location_id', '=', w.location)
+            .where('event_type', '=', 'cash.changed')
+            .execute()
+        ).length;
+      const before = { version: await w.cashVersion(), told: await told() };
+      const expectedRevision = (await w.current(o.id)).revision;
+      const first = await w.refund(o.id, paymentId, 1000, { key: 'one-press', expectedRevision });
+      // The driver's phone and the cash page are told the cash changed.
+      expect(await told()).toBe(before.told + 1);
+      expect(await w.cashVersion()).toBe(before.version + 1);
+      // The same press again (its answer was lost): the saved answer, and nothing more.
+      const again = await w.refund(o.id, paymentId, 1000, { key: 'one-press', expectedRevision });
+      expect(again).toEqual(first);
+      expect(await w.cashVersion()).toBe(before.version + 1);
+      expect(await told()).toBe(before.told + 1);
+      expect((await w.cash.view(w.location, w.shiftId))?.returnedCents).toBe(1000);
+      expect((await w.cash.view(w.location, w.shiftId))?.cash.projection.cashBalanceCents).toBe(
+        TOTAL - 1000,
+      );
+    });
+
+    it('the database refuses a register refund of cash the driver still holds, whatever the store believes (Q-89)', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.complete(o.id);
+      // Store code that is wrong about the cash-out: it writes a register refund (from
+      // REGISTER_CASH, no entry on the driver's page, no shift on its command).
+      const believed = vi.spyOn(tenderRules, 'shiftSettled').mockResolvedValue(true);
+      try {
+        await expect(w.refund(o.id, paymentId, 1000)).rejects.toThrow(
+          /A refund needs its matching money command/,
+        );
+      } finally {
+        believed.mockRestore();
+      }
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'PAID' });
+      expect(await w.opens()).toEqual([]);
+      expect((await w.cash.view(w.location, w.shiftId))?.cash.projection.cashBalanceCents).toBe(
+        TOTAL,
+      );
+    });
+
+    it('the database refuses a refund off the driver whose journal takes the money from the register (Q-89)', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.complete(o.id);
+      // Store code that posts to the wrong account: everything else of a refund off the
+      // driver is there (the shift on its command, the entry on the cash page).
+      // The real method, called below with the store's own `this`.
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const post = LedgerStore.prototype.postInTransaction;
+      const wrong = vi
+        .spyOn(LedgerStore.prototype, 'postInTransaction')
+        .mockImplementation(function (this: LedgerStore, trx, locationId, input, context) {
+          return post.call(
+            this,
+            trx,
+            locationId,
+            input.sourceType === 'TENDER_REFUNDED'
+              ? {
+                  ...input,
+                  postings: input.postings.map((posting) =>
+                    posting.account.kind === 'DRIVER_CASH'
+                      ? { ...posting, account: { kind: 'REGISTER_CASH' as const } }
+                      : posting,
+                  ),
+                }
+              : input,
+            context,
+          );
+        });
+      try {
+        await expect(w.refund(o.id, paymentId, 1000)).rejects.toThrow(
+          /A refund must return equal cents from the effective tender/,
+        );
+      } finally {
+        wrong.mockRestore();
+      }
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'PAID' });
+      expect((await w.cash.view(w.location, w.shiftId))?.cash.projection.cashBalanceCents).toBe(
+        TOTAL,
+      );
+    });
+
+    it('the database refuses a refund off the driver that leaves no entry on the driver`s cash page (Q-89)', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.complete(o.id);
+      // Store code that forgets the cash page: the journal already took the money from the
+      // driver's cash, so the driver would be asked to hand in what was given back.
+      const forgot = vi
+        .spyOn(
+          TenderRefundStore.prototype as unknown as { cashReturned: () => Promise<void> },
+          'cashReturned',
+        )
+        .mockResolvedValue(undefined);
+      try {
+        await expect(w.refund(o.id, paymentId, 1000)).rejects.toThrow(
+          /A refund off the driver needs its matching cash entry/,
+        );
+        expect(forgot).toHaveBeenCalledTimes(1);
+      } finally {
+        forgot.mockRestore();
+      }
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'PAID' });
+      expect((await w.cash.view(w.location, w.shiftId))?.cash.projection.cashBalanceCents).toBe(
+        TOTAL,
+      );
+    });
+
+    it('the database refuses an entry on the cash page that is not the refund`s own amount (Q-89)', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.complete(o.id);
+      type Write = (trx: unknown, input: { amountCents: number }) => Promise<void>;
+      const store = TenderRefundStore.prototype as unknown as { cashReturned: Write };
+      const write = store.cashReturned;
+      // Store code that takes a cent more off the driver than it gives the customer.
+      const wrong = vi.spyOn(store, 'cashReturned').mockImplementation(function (
+        this: unknown,
+        trx,
+        input,
+      ) {
+        return write.call(this, trx, { ...input, amountCents: input.amountCents + 1 });
+      });
+      try {
+        await expect(w.refund(o.id, paymentId, 1000)).rejects.toThrow(
+          /belongs to its refund|needs its matching cash entry/,
+        );
+      } finally {
+        wrong.mockRestore();
+      }
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'PAID' });
+      expect((await w.cash.view(w.location, w.shiftId))?.cash.projection.cashBalanceCents).toBe(
+        TOTAL,
+      );
+    });
+
+    it('the database refuses a refund off the driver of cash that driver has handed in (Q-89)', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.cashOut();
+      await w.complete(o.id);
+      // Store code that is wrong the other way: it writes an entry on a settled cash page.
+      const believed = vi.spyOn(tenderRules, 'shiftSettled').mockResolvedValue(false);
+      try {
+        await expect(w.refund(o.id, paymentId, 1000)).rejects.toThrow(
+          /Settled cash history cannot receive new movements/,
+        );
+      } finally {
+        believed.mockRestore();
+      }
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'PAID' });
+      const settled = await w.cash.get(w.location, w.shiftId);
+      expect(settled?.settlement).toMatchObject({ cashCapturedCents: TOTAL, varianceCents: 0 });
+      expect(settled?.settlement?.cashReturnedCents).toBeUndefined();
+      // Told the truth, the same refund is a register refund and its drawer opens.
+      await expect(w.refund(o.id, paymentId, 1000)).resolves.toMatchObject({ amountCents: 1000 });
+      expect(await w.opens()).toEqual([{ reason: 'CASH_RETURNED', payment_id: paymentId }]);
+    });
+
+    it('the database refuses a cash-returned entry that has no refund behind it (Q-89)', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      await w.complete(o.id);
+      const commandId = systemIdGen.next(),
+        journalId = (
+          await db
+            .selectFrom('payments')
+            .select('journal_id')
+            .where('id', '=', paymentId)
+            .executeTakeFirstOrThrow()
+        ).journal_id;
+      // Written by hand, as code that forgot the rule would: a command for the shift and an
+      // entry that lowers what the driver owes, with no refund of any payment.
+      await expect(
+        db.transaction().execute(async (trx) => {
+          await trx
+            .insertInto('money_commands')
+            .values({
+              id: commandId,
+              location_id: w.location,
+              shift_id: w.shiftId,
+              command_key: `forged:${commandId}`,
+              command_hash: 'a'.repeat(64),
+              type: 'REFUND_TENDER',
+              request: JSON.stringify({ type: 'REFUND_TENDER' }),
+              result: JSON.stringify({}),
+              actor_id: w.manager,
+              device_id: w.deviceId,
+              recorded_at: clock.now(),
+            })
+            .execute();
+          await trx
+            .insertInto('driver_cash_movements')
+            .values({
+              id: systemIdGen.next(),
+              location_id: w.location,
+              shift_id: w.shiftId,
+              driver_id: w.driver,
+              command_id: commandId,
+              payload: JSON.stringify({
+                type: 'CASH_RETURNED',
+                paymentId,
+                orderId: o.id,
+                amountCents: 1000,
+              }),
+              journal_id: journalId,
+              payment_id: null,
+              drawer_id: null,
+              recorded_at: clock.now(),
+            })
+            .execute();
+        }),
+      ).rejects.toThrow(/belongs to its refund/);
+      // Nothing changed: the driver still owes all of it.
+      expect((await w.cash.view(w.location, w.shiftId))?.cash.projection.cashBalanceCents).toBe(
+        TOTAL,
+      );
+    });
+
+    it('before the driver is cashed out an undo is still refused, and so is cancelling after the sale', async () => {
+      const w = await world();
+      const o = await w.order();
+      const paymentId = await w.collected(o.id);
+      expect((await w.tenders.forOrder(w.location, o.id))?.payments).toMatchObject([
+        { paymentId, tender: 'DRIVER_CASH', canUndo: false, driverNotCashedOut: true },
+      ]);
+      await expect(w.tenders.cancelAfterSaleRefusal(w.location, o.id, '2026-11-10')).resolves.toBe(
+        'DRIVER_CASH',
+      );
     });
 
     it('settled, refunded the same day: the close, the settlement guard and the journal tie', async () => {
@@ -973,20 +1395,31 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
       expect(
         (await w.tenders.forOrder(w.location, counter.id))?.payments[0]?.driverNotCashedOut,
       ).not.toBe(true);
-      // Driver cash, the driver not cashed out: nothing yet, and the list says why.
+      // Driver cash, the driver not cashed out: no undo yet, and the list says why; a refund
+      // is offered and said to come off the driver's hand-in (Q-89).
       const o = await w.order();
       const paymentId = await w.collected(o.id);
       await w.complete(o.id);
       expect((await w.tenders.forOrder(w.location, o.id))?.payments).toMatchObject([
-        { paymentId, canUndo: false, canRefund: false, undoReasons: [], driverNotCashedOut: true },
+        {
+          paymentId,
+          canUndo: false,
+          canRefund: true,
+          refundFromDriver: true,
+          undoReasons: [],
+          driverNotCashedOut: true,
+        },
       ]);
       // Cashed out, cancelled after the sale: only money given back.
       const c = await w.order();
       const cashId = await w.collected(c.id);
       await w.cashOut(TOTAL * 2);
-      expect((await w.tenders.forOrder(w.location, o.id))?.payments).toMatchObject([
+      const settledList = await w.tenders.forOrder(w.location, o.id);
+      expect(settledList?.payments).toMatchObject([
         { paymentId, driverNotCashedOut: false, canRefund: true, undoReasons: [] },
       ]);
+      // From the drawer now: the list no longer says "off the driver".
+      expect(settledList?.payments[0]?.refundFromDriver).toBeUndefined();
       await w.cancelAfterSale(c.id);
       expect((await w.tenders.forOrder(w.location, c.id))?.payments).toMatchObject([
         {

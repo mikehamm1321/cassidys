@@ -175,6 +175,15 @@ powershell -ExecutionPolicy Bypass -File scripts\hub\rollback.ps1 -Apply        
   owner's destructive-data approval), so the previous code runs on the newer database and
   nothing taken since the upgrade is lost. Restoring a backup is a separate, destructive step
   (backup-restore.md).
+  **One exception since 2026-11-23 (Q-89, migration `2026112303`):** a driver shift on which
+  money was given back off what the driver hands in holds a cash entry ("cash returned")
+  that a release from before that date does not know. On such a release that driver's cash
+  page and the counter's cash panel show an error for that shift, it cannot be settled or
+  have its card tips paid, and so it cannot be closed; and the daily close counts that refund
+  against the counter's cash instead of the driver's. **Before rolling back past it: cash out
+  every driver, and do not close a day that holds such a refund on the old release** (close
+  it before the rollback, or after upgrading again). A settled shift's page stays unreadable
+  on the old release until then; nothing else is affected.
 
 ### After upgrading: salads and sides off the kitchen tickets (Q-78, 2026-11-22)
 

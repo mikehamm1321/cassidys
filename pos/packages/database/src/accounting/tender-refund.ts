@@ -3,11 +3,14 @@ import {
   RefundTenderRequestSchema,
   RefundedTenderResultSchema,
   OrderSnapshotSchema,
+  type CashMovement,
   type RefundedTenderResult,
   type OrderEventBody,
 } from '@cassidys/contracts';
 import { add, cents, ZERO, applyOrderEvent, type Clock, type IdGen } from '@cassidys/domain';
+import type { Transaction } from 'kysely';
 import type { Db } from '../db';
+import type { Database } from '../schema';
 import { LedgerStore } from './ledger';
 import { OrderStore } from '../orders/store';
 import { OutboxQueue } from '../outbox/queue';
@@ -112,11 +115,6 @@ export class TenderRefundStore {
         .execute();
       if (others.some((p) => !['CASH', 'CARD_EXTERNAL'].includes(p.tender_type)))
         throw new TenderRefundError('NOT_REFUNDABLE');
-      // Q-81: cash a driver collected is given back from the drawer, so only once every driver
-      // on the order handed theirs in (cashed out); then it is register cash like any other.
-      for (const p of others)
-        if (p.shift_id !== null && !(await shiftSettled(trx, p.shift_id)))
-          throw new TenderRefundError('DRIVER_NOT_SETTLED');
       const payment = await trx
         .selectFrom('payments')
         .selectAll()
@@ -125,6 +123,29 @@ export class TenderRefundStore {
         .where('location_id', '=', locationId)
         .executeTakeFirst();
       if (!payment) throw new TenderRefundError('NOT_FOUND');
+      // Q-89: cash a driver collected and still holds (not cashed out) is given back out of
+      // the driver's hand: it comes off what that driver hands in, and no drawer opens.
+      // Lock order: the order, the shop, then the driver's shift (as the cash store does).
+      const driverShift =
+        payment.shift_id !== null && payment.tender_type === 'CASH'
+          ? await trx
+              .selectFrom('driver_shifts')
+              .select(['id', 'employee_id'])
+              .where('location_id', '=', locationId)
+              .where('id', '=', payment.shift_id)
+              .forUpdate()
+              .executeTakeFirst()
+          : undefined;
+      const fromDriver =
+        driverShift !== undefined && !(await shiftSettled(trx, driverShift.id))
+          ? driverShift
+          : undefined;
+      // Q-81: once cashed out, driver cash is in the drawer and is given back from it like any
+      // other register cash; a register refund waits for every driver on the order.
+      if (fromDriver === undefined)
+        for (const p of others)
+          if (p.shift_id !== null && !(await shiftSettled(trx, p.shift_id)))
+            throw new TenderRefundError('DRIVER_NOT_SETTLED');
       if (
         (payment.shift_id !== null && payment.tender_type !== 'CASH') ||
         payment.reverses_payment_id !== null ||
@@ -152,6 +173,9 @@ export class TenderRefundStore {
         .limit(1)
         .executeTakeFirst();
       const from = latest?.to_tender ?? (payment.tender_type === 'CASH' ? 'CASH' : 'CREDIT');
+      // Only cash can be in a driver's hand.
+      if (fromDriver !== undefined && from !== 'CASH')
+        throw new TenderRefundError('NOT_REFUNDABLE');
       const priorRefunds = await trx
         .selectFrom('tender_refunds')
         .select(['amount_cents', 'payment_id'])
@@ -198,7 +222,10 @@ export class TenderRefundStore {
           reason: request.reason,
           postings: [
             {
-              account: { kind: from === 'CASH' ? 'REGISTER_CASH' : 'EXTERNAL_CARD' },
+              account:
+                fromDriver !== undefined
+                  ? { kind: 'DRIVER_CASH', shiftId: fromDriver.id }
+                  : { kind: from === 'CASH' ? 'REGISTER_CASH' : 'EXTERNAL_CARD' },
               deltaCents: -request.amountCents,
             },
             {
@@ -248,7 +275,7 @@ export class TenderRefundStore {
         .values({
           id: commandId,
           location_id: locationId,
-          shift_id: null,
+          shift_id: fromDriver?.id ?? null,
           command_key: key,
           command_hash: hash,
           type: 'REFUND_TENDER',
@@ -274,7 +301,18 @@ export class TenderRefundStore {
           recorded_at: now,
         })
         .execute();
-      if (from === 'CASH')
+      if (fromDriver !== undefined) {
+        await this.cashReturned(trx, {
+          locationId,
+          shift: fromDriver,
+          commandId,
+          journalId: journal.transactionId,
+          paymentId: payment.id,
+          orderId: order.id,
+          amountCents: request.amountCents,
+          now,
+        });
+      } else if (from === 'CASH')
         await RegisterStore.requestOpen(trx, this.ids, {
           locationId,
           drawer,
@@ -308,6 +346,64 @@ export class TenderRefundStore {
         availableAt: now,
       });
       return result;
+    });
+  }
+
+  /**
+   * Q-89: the driver's cash page for a refund off the driver: one CASH_RETURNED entry, a new
+   * version (so a hand-in or settlement worked out before the money was given back is refused
+   * as stale), and word to the driver's phone and the cash page to read again. The database
+   * refuses the refund without this entry, and this entry without its refund.
+   */
+  private async cashReturned(
+    trx: Transaction<Database>,
+    input: {
+      locationId: string;
+      shift: { id: string; employee_id: string };
+      commandId: string;
+      journalId: string;
+      paymentId: string;
+      orderId: string;
+      amountCents: number;
+      now: Date;
+    },
+  ): Promise<void> {
+    const movement: CashMovement = {
+      type: 'CASH_RETURNED',
+      paymentId: input.paymentId,
+      orderId: input.orderId,
+      amountCents: input.amountCents,
+    };
+    await trx
+      .insertInto('driver_cash_movements')
+      .values({
+        id: this.ids.next(),
+        location_id: input.locationId,
+        shift_id: input.shift.id,
+        driver_id: input.shift.employee_id,
+        command_id: input.commandId,
+        payload: JSON.stringify(movement),
+        journal_id: input.journalId,
+        // The payment is named in the entry itself: this column marks a payment's one
+        // capture (a unique index), so a return leaves it empty.
+        payment_id: null,
+        drawer_id: null,
+        recorded_at: input.now,
+      })
+      .execute();
+    const state = await trx
+      .updateTable('driver_cash_states')
+      .set((eb) => ({ version: eb('version', '+', 1) }))
+      .where('shift_id', '=', input.shift.id)
+      .returning('version')
+      .executeTakeFirstOrThrow();
+    await OutboxQueue.enqueue(trx, {
+      id: this.ids.next(),
+      locationId: input.locationId,
+      topic: `money.${input.locationId}`,
+      eventType: 'cash.changed',
+      payload: { commandId: input.commandId, shiftId: input.shift.id, version: state.version },
+      availableAt: input.now,
     });
   }
 }

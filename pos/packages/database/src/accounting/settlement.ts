@@ -59,6 +59,7 @@ export async function settleDriverCash(
   let bank = ZERO,
     captured = ZERO,
     handed = ZERO,
+    returned = ZERO,
     tipsEarned = ZERO,
     tipsPaid = ZERO;
   for (const entry of entries) {
@@ -72,6 +73,9 @@ export async function settleDriverCash(
         break;
       case 'CASH_HANDED_IN':
         handed = add(handed, cents(m.amountCents));
+        break;
+      case 'CASH_RETURNED':
+        returned = add(returned, cents(m.amountCents));
         break;
       case 'CARD_TIP_EARNED':
         tipsEarned = add(tipsEarned, cents(m.amountCents));
@@ -94,6 +98,8 @@ export async function settleDriverCash(
     settledAt: now.toISOString(),
     bankIssuedCents: bank,
     cashCapturedCents: captured,
+    // Q-89: said only when there was any, so other settlements are stored as before.
+    ...(returned === ZERO ? {} : { cashReturnedCents: returned }),
     cashHandedInCents: handed,
     cardTipsEarnedCents: tipsEarned,
     cardTipsPaidCents: tipsPaid,

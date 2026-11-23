@@ -218,7 +218,21 @@ export class CashStore {
           };
         });
         const creditCents = orders.reduce((sum, o) => add(sum, o.creditCents), ZERO);
-        return DriverCashViewSchema.parse({ cash, activeRun, creditCents, orders });
+        // Q-89: what this driver gave back to customers out of the cash in hand.
+        const returned = await trx
+          .selectFrom('driver_cash_movements')
+          .select(sql<string>`COALESCE(sum((payload->>'amountCents')::numeric),0)::text`.as('sum'))
+          .where('location_id', '=', locationId)
+          .where('shift_id', '=', selected)
+          .where(sql<boolean>`payload->>'type' = 'CASH_RETURNED'`)
+          .executeTakeFirstOrThrow();
+        return DriverCashViewSchema.parse({
+          cash,
+          activeRun,
+          creditCents,
+          returnedCents: cents(Number(returned.sum)),
+          orders,
+        });
       });
   }
   async drawers(locationId: string) {

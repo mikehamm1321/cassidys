@@ -84,7 +84,10 @@ export function RecordRefund({
   const tooMuch = amountCents > leftCents;
   const ready = amountCents > 0 && !tooMuch && reason !== null;
   const locked = busy || press !== null;
-  const cash = payment.tender === 'CASH';
+  // Cash a driver collected is cash too: it was worded as a card refund before (Q-89 review).
+  const cash = payment.tender === 'CASH' || payment.tender === 'DRIVER_CASH';
+  // Q-89: the driver still holds it, so it comes off the driver's hand-in, not the register.
+  const fromDriver = payment.refundFromDriver === true;
 
   const send = async (next: Press) => {
     if (sending.current) return;
@@ -170,9 +173,11 @@ export function RecordRefund({
           ? `No more than ${money(leftCents)} is left on this payment.`
           : !ready
             ? 'Type the amount, then press what happened.'
-            : cash
-              ? `Give ${money(amountCents)} from the register, then record it.`
-              : `Refund ${money(amountCents)} on the card terminal first, then record it.`}
+            : fromDriver
+              ? `The driver gives ${money(amountCents)} back from the cash they hold: it comes off what the driver hands in, and the register does not open. Record it once the customer has the money.`
+              : cash
+                ? `Give ${money(amountCents)} from the register, then record it.`
+                : `Refund ${money(amountCents)} on the card terminal first, then record it.`}
       </p>
       <div className="pos-payrec-confirm">
         {press !== null && !busy ? (

@@ -62,6 +62,9 @@ function reasonsFor(p: Payment): typeof REASONS {
 
 const NOT_CASHED_OUT =
   'Cash this driver out first; then the money can be given back from the drawer.';
+/** Q-89: the hub takes a refund now, off what the driver hands in; an undo still waits. */
+const HELD_BY_DRIVER =
+  'The driver still holds this cash. A refund now comes off what the driver hands in; the register does not open.';
 
 const time = (iso: string) => formatShopTime(iso);
 
@@ -283,6 +286,8 @@ export function PaymentRecordSheet({
             setRefundedNote(
               `Refund recorded: ${money(result.amountCents)} ${
                 result.tender === 'CASH' ? 'cash' : 'credit card'
+              }${
+                refunding.refundFromDriver === true ? ', off what the driver hands in' : ''
               }. ${money(result.remainingCents)} is left on this payment.`,
             );
             setRefunding(null);
@@ -304,9 +309,14 @@ export function PaymentRecordSheet({
                 {time(p.recordedAt)}
                 {p.recordedBy === null ? '' : ` · ${p.recordedBy}`}
               </p>
-              {p.driverNotCashedOut === true && !p.undone && (
-                <p className="pos-pay-hint">{NOT_CASHED_OUT}</p>
-              )}
+              {p.driverNotCashedOut === true &&
+                !p.undone &&
+                // All of it given back already: there is nothing left to say where from.
+                p.refundedCents < p.amountCents && (
+                  <p className="pos-pay-hint">
+                    {p.refundFromDriver === true ? HELD_BY_DRIVER : NOT_CASHED_OUT}
+                  </p>
+                )}
               {p.canUndo && reasonsFor(p).length > 0 && (
                 <Button
                   variant="danger"

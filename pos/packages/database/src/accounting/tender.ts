@@ -25,7 +25,7 @@ import { reservedBase } from './payment-attempts';
 
 /** Q-81: driver cash is given back from the drawer, so only once the driver handed it in. */
 export const DRIVER_NOT_SETTLED_MESSAGE =
-  'This driver has not been cashed out yet. Cash the driver out first, then give the money back from the drawer.';
+  'A driver who collected cash on this order has not been cashed out yet. Cash the driver out first, then give the money back from the drawer.';
 
 export class TenderError extends Error {
   constructor(
@@ -851,17 +851,19 @@ export class TenderStore {
       .orderBy('t.order_revision')
       .execute();
     // The rules TenderRefundStore enforces, so the sheet offers only what the hub will take:
-    // a completed order whose payments were all recorded at the counter, or collected in cash
-    // by a driver already cashed out.
-    const refundable =
+    // a completed order whose payments were all recorded at the counter or collected in cash
+    // by a driver. Cash a driver still holds is given back off that driver's hand-in (Q-89);
+    // anything else comes from the register, once every driver on the order is cashed out.
+    const refundableSale =
       order.fulfillment_status === 'COMPLETED' &&
       ['PAID', 'PARTIALLY_REFUNDED'].includes(order.payment_status) &&
       rows.every(
         (r) =>
           (r.shift_id === null &&
             (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL')) ||
-          (r.shift_id !== null && r.tender_type === 'CASH' && r.settled),
+          (r.shift_id !== null && r.tender_type === 'CASH'),
       );
+    const allInTheDrawer = rows.every((r) => r.shift_id === null || r.settled);
     const owes =
       order.total_cents !== null &&
       !['DRAFT', 'CANCELLED', 'COMPLETED'].includes(order.fulfillment_status) &&
@@ -889,6 +891,15 @@ export class TenderStore {
         const returned = refunds.filter((x) => x.payment_id === r.id);
         const refundedCents = returned.reduce((n, x) => n + x.amount_cents, 0);
         const undoable = (counter || driverUndo) && !r.undone && open && history.length === 0;
+        // Cash still in the driver's hand: only as cash (a payment corrected to Credit is not).
+        const heldByDriver =
+          driverCash && !r.settled && (history.at(-1)?.to_tender ?? 'CASH') === 'CASH';
+        const canRefund =
+          refundableSale &&
+          (heldByDriver || allInTheDrawer) &&
+          !r.undone &&
+          refundedCents < r.amount_cents;
+        const refundsFromDriver = canRefund && heldByDriver;
         const originalTender =
           r.tender_type === 'CARD_PRESENT'
             ? 'CARD_READER'
@@ -928,8 +939,10 @@ export class TenderStore {
               ? ['WRONG_BUTTON', 'NOT_PAID', 'MONEY_RETURNED']
               : ['MONEY_RETURNED']
             : [],
-          // Undo and refund of driver cash both wait for the driver's cash-out (DRIVER_NOT_SETTLED).
+          // An undo of driver cash waits for the driver's cash-out (DRIVER_NOT_SETTLED); a
+          // refund before it comes off what the driver hands in (Q-89).
           driverNotCashedOut: driverCash && !r.undone && !r.settled,
+          ...(refundsFromDriver ? { refundFromDriver: true } : {}),
           refunds: returned.map((x) => ({
             refundId: x.id,
             amountCents: x.amount_cents,
@@ -938,7 +951,7 @@ export class TenderStore {
             refundedBy: x.display_name,
           })),
           refundedCents,
-          canRefund: refundable && !r.undone && refundedCents < r.amount_cents,
+          canRefund,
         };
       }),
     });

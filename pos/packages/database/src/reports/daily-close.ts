@@ -181,7 +181,8 @@ export class DailyCloseStore {
     const recordedRefunds = await trx
       .selectFrom('tender_refunds as r')
       .innerJoin('journal_transactions as j', 'j.id', 'r.journal_id')
-      .select(['r.tender', 'r.amount_cents'])
+      .innerJoin('money_commands as c', 'c.id', 'r.command_id')
+      .select(['r.tender', 'r.amount_cents', 'c.shift_id'])
       .where('r.location_id', '=', locationId)
       .where('j.business_date', '=', date)
       .where('j.recorded_at', '<=', asOf)
@@ -193,7 +194,9 @@ export class DailyCloseStore {
         amountCents: -r.amount_cents,
         returnedCents: r.amount_cents,
         tipCents: 0,
-        driver: false,
+        // Q-89: given back out of a driver's hand (the refund's command carries the shift):
+        // it comes off the driver's cash, never the counter's.
+        driver: r.shift_id !== null,
       });
     const refunds = await trx
       .selectFrom('card_refunds as r')

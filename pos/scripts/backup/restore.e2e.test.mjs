@@ -238,6 +238,8 @@ test(
       // A later migration that adds a table or a column must be undone here too, and one
       // that replaces a function or a check: those run their own down() SQL, newest first.
       for (const name of [
+        // Q-89's driver cash entry: its down() puts back the checks and functions before it.
+        '2026112303_cash_returned_by_driver',
         // Q-88's rule for counter cash: its down() puts back 2026112201's function.
         '2026112302_counter_cash_until_departure',
         // Support S0's tables (re-dated at the merge of 2026-11-23 so it runs after the

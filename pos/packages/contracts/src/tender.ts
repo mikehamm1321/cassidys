@@ -158,6 +158,11 @@ export const OrderTendersSchema = z
            */
           driverNotCashedOut: z.boolean().optional(),
           /**
+           * Q-89: a refund of this payment now comes off what its driver hands in (the driver
+           * still holds the cash): the drawer does not open. Absent from an older hub.
+           */
+          refundFromDriver: z.boolean().optional(),
+          /**
            * M6-T06c: money given back after the order was completed, recorded only (the
            * money moves from the register or on the card terminal). Oldest first.
            */

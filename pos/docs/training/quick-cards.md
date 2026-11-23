@@ -279,6 +279,15 @@ records it.
 The sale stays sold; the daily close shows the refund. Only a manager's sign-in shows the
 button.
 
+**Cash a driver collected and has not handed in yet** (the driver is not cashed out): the
+payment says **"The driver still holds this cash. A refund now comes off what the driver
+hands in; the register does not open."** The driver gives the customer the money (or it is
+left with the customer at the door); you record the refund the same way. The driver's cash
+page then shows that much less to hand in, with a line "Given back to customers out of this
+cash". Once the driver is cashed out, a refund of that payment is from the register as
+above. Cancelling such an order after the sale, and undoing the payment, still wait for the
+driver's cash-out: before it, refund the whole amount instead.
+
 ## Manager: website delivery on or off
 
 **Orders** (F9) → **Web orders**. "Delivery orders from the website: off (pickup only)." →

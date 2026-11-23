@@ -1479,7 +1479,7 @@ the cash, mark the delivery paid and tell the driver's phone "paid, collect noth
 driver has left with it, it stays refused. If you say no, nothing changes.
 This touches how a payment is recorded, so it waits for your yes (the payments gate).
 
-## Q-89 — Giving money back while the driver still holds the cash (open; rest of risk R-73)
+## Q-89 — Giving money back while the driver still holds the cash (answered 2026-11-23: yes; built for refunds; rest of risk R-73)
 
 Added 2026-11-23. Q-81 allowed refunds and undo on driver cash once the driver is cashed out.
 Before that the POS answers "cash the driver out first": a complaint at the door, or an order
@@ -1567,7 +1567,13 @@ touch payment code get an independent reviewer before they are committed.
   delivery that is planned for a driver; once the run is out it is refused as before. The
   rule is the same in the payment code and in the database's own check (a new migration),
   and the planned order stays on its plan with the driver's phone saying "Paid".
-- **Q-89:** yes, off what the driver owes, with a manager's PIN and a reason.
+- **Q-89:** yes, off what the driver owes, with a manager's PIN and a reason. Built
+  2026-11-23 for a **refund** (part or all of what the driver collected, on a finished
+  order): it comes off what the driver hands in, the register does not open, and the
+  driver's cash page, the settlement, the daily close and the bookkeeper's journal each show
+  it. **Not changed:** cancelling an order after the sale, and undoing the payment, still
+  wait for the driver's cash-out; until then a refund of the whole amount does the same for
+  the customer and the books. One thing to know before a rollback: `hub-install.md`.
 - **Q-90:** yes. Built 2026-11-23 (risk R-91).
 - **Q-91:** yes, when the last station bumps; a recall turns it back. Built 2026-11-23. One
   rule made explicit while building it: **every** kitchen ticket of the order must be bumped.

@@ -7,8 +7,8 @@ A short "yes", "no" or a number per line is enough. Nothing here has been bought
 
 ## Answered on 2026-11-23 ("for all the questions, do what is best") and built
 
-You answered Q-88 to Q-94 with one line. I took it as the recommended answer on each. Six are
-built, tested and on the pull request; nothing is merged or deployed.
+You answered Q-88 to Q-94 with one line. I took it as the recommended answer on each. All
+seven are built, tested and on the pull request; nothing is merged or deployed.
 
 | Q | What you agreed to | What is there now |
 |---|---|---|
@@ -18,7 +18,7 @@ built, tested and on the pull request; nothing is merged or deployed.
 | Q-91 | The kitchen's last bump marks the order Ready; a recall turns it back | Built. Every kitchen ticket of the order must be bumped; one left unbumped leaves it for the counter to mark. |
 | Q-92 | The eleven wording and layout changes | Built, each with a picture before and after: `docs/audits/UI_REVIEW_2026-11.md`, "Built from the owner's answer". |
 | Q-93 | Anyone may still remove a payment reminder after the question, and the removal is recorded | Built. The back office's activity log shows who, which terminal, which order and what the reminder said. |
-| Q-89 | A manager may give money back while the driver still holds the cash, off what the driver owes | **Not built yet.** See "Still to build" at the end of this page. |
+| Q-89 | A manager may give money back while the driver still holds the cash, off what the driver owes | Built for refunds. A manager records the refund as usual; it comes off what the driver hands in, the register does not open, and the driver's cash page, the settlement, the daily close and the bookkeeper's journal each show it. Cancelling the order after the sale still waits for the driver's cash-out: until then, refund the whole amount instead. |
 
 ## Blocks the pilot (the counter and the kitchen, with real customers)
 
@@ -75,13 +75,3 @@ built, tested and on the pull request; nothing is merged or deployed.
 - **The network.** The hub's fixed address, and a spare hub ready with the same address.
 - **SelbySoft.** Whether it can export customers, and in what file.
 - **People.** The first trained shift, a quiet night side by side with SelbySoft, then the pilot.
-
-## Still to build (you agreed; it is in hand)
-
-- **Q-89, money back while the driver still holds the cash.** It is the one piece of refund
-  logic left. It needs a new kind of entry on the driver's cash page ("cash returned", which
-  lowers what the driver hands in) and it reaches every check around driver cash, the
-  settlement, the daily close and the bookkeeper's journal, so it is being built on its own,
-  test-first, and read by a second reviewer before you see it. Until then the POS still
-  answers "cash the driver out first".
-
