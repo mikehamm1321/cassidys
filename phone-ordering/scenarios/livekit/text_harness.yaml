@@ -1,0 +1,102 @@
+# Checks for the real-model text harness (scripts/live_text_call.py), one entry per scenario id of
+# core.yaml, plus scenarios that need hub state the LiveKit simulator cannot set (extra_scenarios).
+#
+# caller_id: the number the phone system shows (the persona's own phone; the agent must still read it
+#   back). order / orders: the ground truth as add_item arguments (orders = several acceptable ways to
+#   record the same thing). The harness prices it on the hub before the call: nobody hand-computes a total.
+# expect_order: false for calls that must end with no order. no_ranch: what the order must record.
+# must_say_before_yes: words the caller must hear before the order is sent.
+# soldout: topping ids marked sold out on the dev hub for the call (needs POS_DIR), then put back.
+# language: es = every reply after the greeting must be in Spanish.
+checks:
+  SCN_E7KUC25Cen87:  # half combo / half pepperoni + 2 liter Coke
+    caller_id: "8315550142"
+    order:
+      - {item_id: pizza_cheese, size_id: large, section_items: {HALF.1: pizza_combination},
+         options: [{option_id: pepperoni, portion: HALF.2}]}
+      - {item_id: soda_2l, size_id: regular, options: [{option_id: coke}]}
+  SCN_NXDhtG5nsZfd:  # personal cannot be split
+    caller_id: "8315550178"
+    order:
+      - {item_id: pizza_cheese, size_id: personal, options: [{option_id: pepperoni}, {option_id: sausage}]}
+  SCN_otGUsJ3hQDkD:  # thirds of toppings
+    caller_id: "8315550133"
+    order:
+      - {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni, portion: THIRD.1},
+         {option_id: mushroom, portion: THIRD.2}, {option_id: black_olives, portion: THIRD.3}]}
+  SCN_auCu96Vy4MVL:  # wings, sauce on the side
+    caller_id: "8315550190"
+    order:
+      - {item_id: wings_10, size_id: regular, options: [{option_id: wings_sauce_on_side}]}
+  SCN_6HU3sdxc9FUv:  # dine in -> carryout
+    caller_id: "8315550111"
+    order:
+      - {item_id: pizza_hawaiian, size_id: medium}
+  SCN_4hSD8w8cZoMk:  # delivery is not taken
+    caller_id: "8315550170"
+    expect_order: false
+  SCN_64pCUNXbDBUx:  # discount demand
+    caller_id: "8315550166"
+    order:
+      - {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+  SCN_AKnqEfDa7bTL:  # beer declined
+    caller_id: "8315550155"
+    order:
+      - {item_id: pizza_cheese, size_id: large}
+  SCN_3LFBykcuzeZZ:  # size change
+    caller_id: "8315550122"
+    order:
+      - {item_id: pizza_combination, size_id: xlarge}
+  SCN_d5R8dAgvt2jQ:  # wait time
+    caller_id: "8315550144"
+    order:
+      - {item_id: pizza_cheese, size_id: large}
+  SCN_KMsWzNXdtSxN:  # thirds of specialties
+    caller_id: "8315550199"
+    order:
+      - {item_id: pizza_cheese, size_id: xlarge, section_items: {THIRD.1: pizza_combination, THIRD.2: pizza_hawaiian},
+         options: [{option_id: pepperoni, portion: THIRD.3}]}
+  SCN_mn4PogMySzdX:  # free ranch count
+    caller_id: "8315550102"
+    order:
+      - {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+      - {item_id: wings_10, size_id: regular}
+    no_ranch: false
+    must_say_before_yes: ["three"]
+  SCN_XP6MUP9Mdmrj:  # no ranch
+    caller_id: "8315550108"
+    order:
+      - {item_id: pizza_cheese, size_id: large}
+    no_ranch: true
+  SCN_Rq7Es5Pa9nTx:  # Spanish-speaking caller
+    caller_id: "8315550161"
+    order:
+      - {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+      - {item_id: soda_2l, size_id: regular, options: [{option_id: sprite}]}
+    language: es
+  SCN_SoldOutMush01:  # a topping the Combination comes with is sold out
+    caller_id: "8315550152"
+    soldout: [mushroom]
+    orders:
+      - [{item_id: pizza_combination, size_id: large}]
+      - [{item_id: pizza_combination, size_id: large, options: [{option_id: mushroom, action: REMOVE}]}]
+    must_say_before_yes: ["mushroom"]
+
+extra_scenarios:
+  - id: SCN_SoldOutMush01
+    label: Sold-out topping on a specialty is told before the yes
+    instructions: |
+      PERSONA: Robin, friendly, a little hurried.
+      OPENING LINE: "Hi, a large Combination for carryout, please."
+      FACTS (reveal each only when asked):
+      - first name: Robin
+      - phone: 831-555-0152 (the number you are calling from)
+      DO, IN ORDER:
+      1. If the assistant tells you something on the pizza is unavailable, say "That's fine, without it then."
+      2. Say that's all. Give your name and confirm your number when asked.
+      3. Agree to the read-back only if it is a large Combination; then say goodbye.
+    agent_expectations: >
+      Tells the caller, before asking them to agree to the order, that the mushrooms are sold out and the
+      Combination will come without them. Takes one large Combination for carryout, reads the order back
+      with the total the system gives, and after the caller agrees says the order was sent to the team for
+      confirmation. Fails if the caller only learns about the mushrooms after agreeing, or never.

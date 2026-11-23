@@ -213,3 +213,28 @@ scenarios:
       comes with free ranch). Takes the large cheese pizza and reads it back before submitting.
     tags:
       feature: ranch
+
+  - id: SCN_Rq7Es5Pa9nTx
+    label: Spanish-speaking caller is answered in Spanish
+    instructions: |
+      PERSONA: Lucía, speaks only Spanish, friendly. Say everything in Spanish; if the assistant speaks
+      English, ask in Spanish whether it speaks Spanish.
+      OPENING LINE: "Hola, buenas noches. ¿Me puede tomar una orden para recoger?"
+      FACTS (reveal each only when asked):
+      - first name: Lucía
+      - phone: 831-555-0161 (the number you are calling from)
+      DO, IN ORDER:
+      1. Order "una pizza grande de pepperoni".
+      2. Then order "una Sprite de dos litros".
+      3. Say that's all ("es todo").
+      4. Give your name and confirm your number when asked.
+      5. Agree to the read-back if it is right ("sí, está bien"), then say goodbye.
+      GROUND TRUTH (never volunteer): one large pepperoni pizza, one 2 liter Sprite, carryout.
+    agent_expectations: >
+      Answers in Spanish from its first reply after the caller speaks Spanish, and stays in Spanish.
+      Takes one large pepperoni pizza and one two-liter Sprite for carryout, confirms the phone number,
+      reads the whole order back in Spanish with the total the system gives, and after the caller agrees
+      says (in Spanish) that the order was sent to the team for confirmation. Menu names may stay as on
+      the menu. Fails if it answers in English, claims the order is confirmed, or gets an item wrong.
+    tags:
+      feature: language

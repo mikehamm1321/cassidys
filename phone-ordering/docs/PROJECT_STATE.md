@@ -165,6 +165,10 @@ STT Deepgram nova-3 multilingual. TTS ElevenLabs only (`eleven_flash_v2_5`; Cart
 POS_DIR=<cassidys-pos checkout> scripts/dev_stack.sh up      # local dev hub (clock 18:00) + relay; then source .devstack/env.hub or env.relay
 bash scripts/check.sh                                  # pytest, scripted hub calls, dashboard build
 .venv/bin/python -m app.agent.simulator scenarios/hub  # scripted hub calls only
+# Real-model text calls (costs money: PHONE_AGENT_ANTHROPIC_KEY; needs the dev stack; NOT in check.sh):
+source .devstack/env.hub && POS_DIR=<pos checkout> .venv/bin/python scripts/live_text_call.py --model claude-haiku-5-5 --model claude-sonnet-5-5
+#   --only <scenario id or label word>; transcripts and summary.json under logs/live/<time>/
+.venv/bin/python -m app.agent.simulator --live         # type the caller's lines yourself (same agent setup)
 scripts/deploy_vercel.sh                               # deploy backend + dashboard (needs Vercel login)
 scripts/stage_voice.sh && cd deploy/voice && lk agent deploy .   # deploy the voice worker
 cd deploy/voice && lk agent update-secrets --secrets-file ../../.env.livekit --overwrite
