@@ -763,3 +763,46 @@ def test_failing_tool_calls_count_toward_the_rate_limit(tmp_path, fake):
     sid = start(rt)
     errors = [rt.run_tool(sid, "remove_item", {"line_id": "nope"}, caller_turn=1)["error"] for _ in range(8)]
     assert errors[-1] == "rate_limited" and errors[0] != "rate_limited"
+
+
+def test_a_hang_up_between_the_lost_record_and_its_recovery_still_marks_the_order_for_a_person(rt, fake):
+    """The record of a sent order is lost, and before it is written again the caller hangs up on another
+    server (the order is abandoned there). Staff must still see that the shop may hold it."""
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    other = Runtime(rt.settings, hub_transport=httpx.MockTransport(fake))
+
+    def broken(*a, **k):
+        raise RuntimeError("database connection dropped")
+    rt._next_pos_order_id = broken
+    real = rt._record_sent_order
+
+    def hang_up_first(session_id, sent):
+        other.end_session(sid)
+        return real(session_id, sent)
+    rt._record_sent_order = hang_up_first
+    at_submit(fake, "create_201")
+    r = submit(rt, sid, v)
+    assert r["error"] == "order_needs_staff" and r["action"] == "transfer"
+    status, draft = _order_row(sid)
+    assert status == "pos_uncertain" and draft["hub"]["external_id"] == f"call-{sid}"
+
+
+def test_a_lost_record_of_an_order_that_differs_keeps_the_mismatch_flag(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    differs = copy.deepcopy(fake.fixture("create_201")["body"])
+    differs["quote"]["totalCents"] += 100  # stored on the hub, but not what the caller agreed to
+    seen = {}
+    real = rt._record_sent_order
+    rt._record_sent_order = lambda session_id, sent: seen.update(sent) or real(session_id, sent)
+    real_save = rt._save
+
+    def fail_last(s, order, draft, actor, role, action, data=None, to=None):
+        if action == "hub_order_differs":
+            raise RuntimeError("database connection dropped")
+        return real_save(s, order, draft, actor, role, action, data, to=to)
+    rt._save = fail_last
+    at_submit(fake, (201, differs))
+    r = submit(rt, sid, v)
+    assert r["error"] == "order_needs_staff" and seen.get("mismatch") is True

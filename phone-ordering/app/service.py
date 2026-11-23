@@ -403,15 +403,16 @@ class Runtime:
                     s.add(m.SessionEvent(session_id=sid, type=f"tool:{name}",
                                          data={"ok": result.get("ok", True), "error": result.get("error", "")}))
                     return {"ok": True, **result} if "ok" not in result else result
-            except ToolError as exc:
-                return _err(exc.code, exc.message, **exc.extra)
             except Exception as exc:
                 sent = self.hub.create_sent
                 if sent is not None:
-                    # The shop was sent this order, then recording it here failed and was rolled back.
-                    # The record must not be lost: note it in a fresh transaction and get a person.
-                    logger.error("recording a sent order failed: %s", type(exc).__name__)
+                    # The shop was sent this order, then recording it here failed and was rolled back
+                    # (whatever the error, a tool error included). The record must not be lost: note it
+                    # in a fresh transaction and get a person.
+                    logger.error("recording a sent order failed: %s", type(exc).__name__, exc_info=True)
                     return self._record_sent_order(sid, sent)
+                if isinstance(exc, ToolError):
+                    return _err(exc.code, exc.message, **exc.extra)
                 tool_error = self.hub.tool_error(exc)
                 if tool_error is None:
                     raise
@@ -431,7 +432,12 @@ class Runtime:
             if draft.status in (S.DRAFT, S.CUSTOMER_CONFIRMED):
                 return self.hub._needs_staff(s, order, draft, cs, consent, "hub_order_unrecorded", **sent)
             draft.hub.update(sent)
-            self._save(s, order, draft, "system", "system", "hub_order_unrecorded", dict(sent))
+            if draft.status == S.ABANDONED:  # the caller hung up meanwhile: still "the shop may have it"
+                self._save(s, order, draft, "system", "system", "hub_order_unrecorded", dict(sent),
+                           to=S.POS_UNCERTAIN)
+                cs.outcome = "needs_staff"
+            else:
+                self._save(s, order, draft, "system", "system", "hub_order_unrecorded", dict(sent))
             return {"ok": False, "error": "order_needs_staff", "action": "transfer", "say": UNSURE_SAY,
                     "say_es": UNSURE_SAY_ES, "message": "the shop may already have this order; transfer now"}
 

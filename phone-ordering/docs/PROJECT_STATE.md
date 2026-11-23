@@ -144,8 +144,13 @@ STT Deepgram nova-3 multilingual. TTS ElevenLabs only (`eleven_flash_v2_5`; Cart
   1.5 to 3 s of silence while an item is priced; only the submit is covered in code); prices stay on
   the menu card, marked not to be said; the owner has not read the new playbook text
   (`config/order_playbook_hub.md`, or the dashboard editor).
-- From the 2026-11-23 review, still not done: `end_session` can race a submit on two server
-  instances.
+- Fixed 2026-11-23 (system review): a hang-up during the send could leave the hub holding an order
+  this system recorded as abandoned (`end_session` raced the submit on two instances); any failure
+  after the hub stored the order lost its record; the rate limit ignored failing tool calls.
+- Open from the system review (`docs/research/2026-11-23-real-model-calls.md` §6): owner decision on
+  setting carryout automatically (saves a model request on most calls; scripted calls 26 and 27 pin
+  the explicit step today); a submit can take up to about 45 s of retries while the worker waits
+  25 s; the model's tools still work while a transfer rings; a stuck agent swap can leave silence.
 - Step P7: staging calls through the relay, with a real model and real speech, before any real
   caller. Then tick POS M7-T09 and answer POS Q-12 in the POS repo.
 - `scenarios/livekit/core.yaml` (LiveKit simulations) was checked against a development hub on

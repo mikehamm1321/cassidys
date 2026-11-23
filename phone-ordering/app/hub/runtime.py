@@ -561,6 +561,7 @@ class HubRuntime:
                 # Stored on the hub, but not what the caller agreed to (a replay of an older request, a
                 # total that moved between the quote and the create) or an answer we could not read.
                 logger.error("hub order needs a person: %s", type(exc).__name__)
+                self.create_sent = {**(self.create_sent or {}), "mismatch": True}
                 return self._needs_staff(s, order, draft, cs, consent, "hub_order_differs",
                                          external_id=external_id, order_id=str(made.get("orderId", "")),
                                          revision=made.get("revision"), status=str(made.get("status", "")),
