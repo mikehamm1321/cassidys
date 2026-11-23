@@ -30,8 +30,8 @@ An AI that answers Cassidy's Pizza phone orders (Watsonville, CA) alongside the 
 | Relay (the POS's hosted ordering service, POS task M7-T13) | Built in the POS repo, **not deployed** |
 | A call with a real model or real speech in hub mode | **Not run** |
 | Staging, step P7 of `docs/POS_INTEGRATION.md` §11 | **Not done**: hosted agent → relay → hub with a test key, test calls, POS banner and ticket checked |
-| Hosted backend on Vercel | Runs an older deployment. Its environment has no `POS_MODE` or `HUB_*` variables yet (checked 2026-11-19) |
-| Hosted voice worker on LiveKit Cloud | Deployed earlier; points at the hosted backend |
+| Hosted backend on Vercel | **Deployed 2026-11-23** from `main` (PR #1, merge `dde55c4`): the dashboard is served again and the database was migrated (`playbook_versions` created, stamped `a1c3e5b7d9f0`). Its environment still has no `POS_MODE` or `HUB_*` variables (the relay is not hosted), so `/api/health` says `ok: false` and every call is handed to a person |
+| Hosted voice worker on LiveKit Cloud | An **older** worker is deployed; it points at the hosted backend. The new worker (Sonnet, no thinking between tools, Spanish lines, caller-turn count, "One moment, please.") is NOT deployed: the cloud session could not get the LiveKit CLI. Until it is, the old worker sends no caller-turn count, so the new backend refuses its submits (`consent_missing`): deploy the worker before any hub-mode call |
 | Production phone number | Never re-routed. Only a test number reaches the AI |
 
 ## 3. Where it runs
