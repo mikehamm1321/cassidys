@@ -254,6 +254,11 @@ describe.skipIf(!base)('customer privacy: export and erase (M10-T08)', () => {
     );
     expect(response.statusCode).toBe(409);
     expect(response.json<{ error: { code: string } }>().error.code).toBe('CUSTOMER_ORDERS_OPEN');
+    // R-90: each open order comes with what names it (its number, or the time it is for).
+    const open = response.json<{
+      error: { details: { openOrders: { id: string; scheduledAt: string | null }[] } };
+    }>().error.details.openOrders;
+    expect(open.map((x) => [x.id, x.scheduledAt])).toEqual([[o.id, null]]);
     expect(await historyText(o.id)).toContain(PHONE);
 
     const cancelled = await cancel(o);

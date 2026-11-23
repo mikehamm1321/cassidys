@@ -21,6 +21,7 @@ import { CLOCK_IN_HINT, needsText, readinessRefusal, rosterNeeds } from './needs
 import type { DriverNeed } from '@cassidys/contracts';
 import { useMapConfig, usePublishedDeliveryArea } from '../api/maps';
 import { MapPanel } from '../maps/MapPanel';
+import { dispatchOrderLabel, dispatchOrderWithCustomer } from './orderLabel';
 import type { DeliveryZone, MapLoader, MapPin, NoDeliveryArea } from '../maps/types';
 
 type Roster = Awaited<ReturnType<typeof getDriverRoster>>;
@@ -35,8 +36,7 @@ interface Driver {
   name: string;
 }
 const denied = (error: unknown) => error instanceof ApiError && [401, 403].includes(error.status);
-const label = (order: DispatchOrder) =>
-  order.displayNumber === null ? `Order ${order.id.slice(-6)}` : `#${order.displayNumber}`;
+const label = (order: DispatchOrder) => dispatchOrderLabel(order);
 const STATE_WORDS: Partial<Record<DispatchOrder['fulfillmentStatus'], string>> = {
   READY: 'Ready',
   OUT_FOR_DELIVERY: 'On the road',
@@ -907,7 +907,7 @@ export function DispatchBoard({
                   return (
                     <li key={s.orderId}>
                       {order
-                        ? `${label(order)} · ${order.customer?.name ?? 'Customer'} · ${order.customer?.address?.line1 ?? 'Address not recorded'}`
+                        ? `${dispatchOrderWithCustomer(order)} · ${order.customer?.address?.line1 ?? 'Address not recorded'}`
                         : 'Order changed'}
                     </li>
                   );
@@ -922,7 +922,7 @@ export function DispatchBoard({
                 {confirm.type !== 'RETURN'
                   ? ` · ${confirmationRun?.orders
                       .filter((o) => o.id === confirm.orderId)
-                      .map((o) => `${label(o)} · ${o.customer?.name ?? 'Customer'}`)
+                      .map((o) => dispatchOrderWithCustomer(o))
                       .join('')}`
                   : ''}
               </p>

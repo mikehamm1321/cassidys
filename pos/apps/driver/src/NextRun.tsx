@@ -8,7 +8,7 @@ export const notReady = (run: PlannedRun | null) => run?.stops.filter((stop) => 
 export const signature = (run: PlannedRun | null) =>
   run ? `${run.shiftId}:${run.stops.map((stop) => stop.order.id).join(',')}` : null;
 const spoken = (order: DispatchOrder) =>
-  order.displayNumber === null ? `Order ${order.id.slice(-6)}` : `Order ${order.displayNumber}`;
+  order.displayNumber === null ? number(order) : `Order ${order.displayNumber}`;
 /** Q-82: what the driver still needs before a run can start, in their words. */
 export const NEED_LINES: Record<DriverNeed, string> = {
   CLOCK_IN: 'You are not clocked in. Clock in on the Time clock at the shop.',

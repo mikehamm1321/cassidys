@@ -13,6 +13,7 @@ import { Button, Sheet } from '@cassidys/ui';
 import { ApiError, describeError } from '../api';
 import { CLOCK_IN_HINT, needsText, readinessRefusal } from './needs';
 import { getDispatchPlan, sendPlanCommand, type SavedPlanCommand } from '../api/dispatch-plan';
+import { dispatchOrderLabel } from './orderLabel';
 import './assignments.css';
 
 type Plan = Extract<DispatchPlanResponse, { status: 'OK' }>;
@@ -32,8 +33,7 @@ interface Chooser {
 }
 
 const MAX_STOPS = 3;
-const label = (order: DispatchOrder) =>
-  order.displayNumber === null ? `Order ${order.id.slice(-6)}` : `#${String(order.displayNumber)}`;
+const label = (order: DispatchOrder) => dispatchOrderLabel(order);
 const denied = (error: unknown) => error instanceof ApiError && [401, 403].includes(error.status);
 /** The press may have reached the hub: offer the same press again, with the same key. */
 const uncertain = (error: unknown) =>

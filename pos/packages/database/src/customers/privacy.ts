@@ -26,7 +26,12 @@ export class PrivacyError extends Error {
   constructor(
     readonly kind: 'NOT_FOUND' | 'ORDERS_OPEN' | 'CONFLICT',
     message: string,
-    readonly openOrders: readonly { id: string; displayNumber: number | null }[] = [],
+    /** What names each open order: its number, or (R-90) the time it is for when it has none. */
+    readonly openOrders: readonly {
+      id: string;
+      displayNumber: number | null;
+      scheduledAt: string | null;
+    }[] = [],
   ) {
     super(message);
   }
@@ -154,13 +159,17 @@ export class PrivacyStore {
     if (orderIds.length === 0) return [];
     const rows = await db
       .selectFrom('orders')
-      .select(['id', 'display_number', 'fulfillment_status', 'payment_status'])
+      .select(['id', 'display_number', 'fulfillment_status', 'payment_status', 'scheduled_at'])
       .where('location_id', '=', locationId)
       .where('id', 'in', orderIds)
       .orderBy('created_at')
       .forUpdate()
       .execute();
-    return rows.filter(isOpen).map((o) => ({ id: o.id, displayNumber: o.display_number }));
+    return rows.filter(isOpen).map((o) => ({
+      id: o.id,
+      displayNumber: o.display_number,
+      scheduledAt: o.scheduled_at === null ? null : new Date(o.scheduled_at).toISOString(),
+    }));
   }
 
   private async phonesOf(db: Db, locationId: string, customerId: string): Promise<string[]> {

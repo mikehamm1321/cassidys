@@ -99,3 +99,44 @@ export function orderLabel(
   const label = [when, name === '' ? undefined : name].filter((p) => p !== undefined).join(' · ');
   return label === '' ? '—' : label;
 }
+
+/**
+ * R-90: what the dispatch board and the driver's phone call a delivery. Its number, as the
+ * terminal says it; before it has one, when it is promised and who it is for. Never a piece
+ * of its id: nobody can find "Order 3f9a2c" on a ticket.
+ */
+export function deliveryOrderLabel(
+  order: {
+    displayNumber: number | null;
+    promisedAt: string | null | undefined;
+    customer?: { name?: string | null | undefined } | null | undefined;
+  },
+  shop: { timeZone?: string | undefined },
+): string {
+  const label = orderLabel(
+    {
+      displayNumber: order.displayNumber,
+      scheduledAt: order.promisedAt,
+      customerName: order.customer?.name,
+    },
+    shop,
+  );
+  return label === '—' ? 'Order without a number' : label;
+}
+
+/**
+ * A promised time as a person reads it: "6:00 PM" when it is today (in the shop's zone, or
+ * this device's), "Sat 6:00 PM" when it is another day. Empty when it is not a time.
+ */
+export function promisedTime(
+  promisedAt: string,
+  now: Date,
+  shop: { timeZone?: string | undefined },
+): string {
+  const at = new Date(promisedAt);
+  if (!Number.isFinite(at.getTime())) return '';
+  const day = (d: Date) =>
+    parts(d, shop.timeZone, { year: 'numeric', month: 'numeric', day: 'numeric' });
+  const time = parts(at, shop.timeZone, { hour: 'numeric', minute: '2-digit', hour12: true });
+  return day(at) === day(now) ? time : `${parts(at, shop.timeZone, { weekday: 'short' })} ${time}`;
+}

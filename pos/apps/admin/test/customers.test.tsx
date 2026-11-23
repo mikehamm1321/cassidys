@@ -105,7 +105,14 @@ describe('customer privacy in the admin (M10-T08)', () => {
       .on('POST', `/v1/customers/${ID}/erase`, () =>
         refuse
           ? envelope(409, 'CUSTOMER_ORDERS_OPEN', 'Open orders', {
-              details: { openOrders: [{ id: 'o1', displayNumber: 42 }] },
+              details: {
+                openOrders: [
+                  { id: 'o1', displayNumber: 42 },
+                  // R-90: taken ahead, no number until its day; and one with nothing to name it.
+                  { id: 'o2', displayNumber: null, scheduledAt: '2026-11-22T02:00:00.000Z' },
+                  { id: 'o3', displayNumber: null, scheduledAt: null },
+                ],
+              },
             })
           : {
               status: 200,
@@ -130,7 +137,7 @@ describe('customer privacy in the admin (M10-T08)', () => {
     fireEvent.click(go);
     expect(await within(panel).findByRole('alert')).toHaveProperty(
       'textContent',
-      'Not erased: finish, settle or cancel their open order first (#42).',
+      'Not erased: finish, settle or cancel their open orders first (#42, the order for Sat 6:00 PM, an order with no number yet).',
     );
     refuse = false;
     fireEvent.click(go);

@@ -3,7 +3,7 @@ import type { DispatchRunDetail, DriverAssignment, PlannedRun } from '@cassidys/
 import { Button, Sheet } from '@cassidys/ui';
 import { feed, HubError, mine, send, start, STAFF, type Session } from './api';
 import { formatPhoneForDisplay, phoneDialString } from '@cassidys/domain';
-import { amount, destination, navigation, number } from './format';
+import { amount, destination, navigation, number, promised } from './format';
 import { NextRun, notReady, signature } from './NextRun';
 import {
   clearPending,
@@ -674,9 +674,7 @@ export function MyRun({ session, now = Date.now }: { session: Session; now?: () 
                     <>
                       <p>{order.customer?.name ?? 'Delivery customer'}</p>
                       <p className="driver-amount">{amount(order)}</p>
-                      {order.promisedAt && (
-                        <p>Promised {new Date(order.promisedAt).toLocaleString()}</p>
-                      )}
+                      {promised(order) !== undefined && <p>{promised(order)}</p>}
                       <p>{destination(order)}</p>
                       {order.customer?.address?.instructions && (
                         <p>{order.customer.address.instructions}</p>
