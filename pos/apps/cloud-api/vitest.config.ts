@@ -7,6 +7,10 @@ import { readDotEnv } from '../../scripts/read-dotenv.mjs';
 export default defineConfig({
   test: {
     testTimeout: 20_000,
+    // A hook that migrates a database and opens a shop is many tests' worth of work: the
+    // default 10 s was passed on GitHub's two cores (report-trend-pg, 2026-11-23) by a hook
+    // that takes three seconds alone. As above, the limit is not what a hook proves.
+    hookTimeout: 60_000,
     maxWorkers: 2,
     env: readDotEnv(resolve(import.meta.dirname, '../../.env')),
   },
