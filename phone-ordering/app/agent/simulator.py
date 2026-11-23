@@ -12,7 +12,7 @@ Each scenario plays the role of the LLM: it lists the caller's words and the too
 correct agent would make, then checks the backend's answers. That proves the backend
 enforces the rules no matter what the model does.
 
-Live mode (needs ANTHROPIC_API_KEY, and HUB_BASE_URL and HUB_API_KEY of a development hub): you
+Live mode (needs PHONE_AGENT_ANTHROPIC_KEY or ANTHROPIC_API_KEY, and HUB_BASE_URL and HUB_API_KEY of a development hub): you
 type as the caller, Claude runs the real system prompt and tools against an in-process backend.
 Text only; the phone path is app/voice.
     python -m app.agent.simulator --live
@@ -327,7 +327,11 @@ def live() -> None:  # pragma: no cover - interactive, needs an API key
     rt = fresh_runtime()
     session = rt.create_session("simulator", os.environ.get("SIM_CALLER", ""))
     sid = session["session_id"]
-    client = anthropic.Anthropic()
+    client = anthropic.Anthropic(
+        # The test key lives in PHONE_AGENT_ANTHROPIC_KEY (a cloud session keeps ANTHROPIC_API_KEY and
+        # ANTHROPIC_BASE_URL for itself); without it the SDK's own lookup applies.
+        api_key=os.environ.get("PHONE_AGENT_ANTHROPIC_KEY") or None,
+        **({"base_url": "https://api.anthropic.com"} if os.environ.get("PHONE_AGENT_ANTHROPIC_KEY") else {}))
     model = os.environ.get("LLM_MODEL", "claude-haiku-5-5")
     tools = session["tools"]
     print(f"[live simulator, model={model}] type 'quit' to hang up\nAGENT: {session['greeting']}")

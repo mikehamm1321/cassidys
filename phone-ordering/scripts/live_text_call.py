@@ -39,7 +39,11 @@ s = rt.create_session("simulator", "8315550142")
 if "action" in s:
     sys.exit(f"the call was refused: {s['reason']}")
 sid = s["session_id"]
-client = anthropic.Anthropic()
+client = anthropic.Anthropic(
+        # The test key lives in PHONE_AGENT_ANTHROPIC_KEY (a cloud session keeps ANTHROPIC_API_KEY and
+        # ANTHROPIC_BASE_URL for itself); without it the SDK's own lookup applies.
+        api_key=os.environ.get("PHONE_AGENT_ANTHROPIC_KEY") or None,
+        **({"base_url": "https://api.anthropic.com"} if os.environ.get("PHONE_AGENT_ANTHROPIC_KEY") else {}))
 model = os.environ.get("LLM_MODEL", "claude-sonnet-5-5")
 msgs = [{"role": "user", "content": "(call connected)"}, {"role": "assistant", "content": s["greeting"]}]
 print("AGENT:", s["greeting"])
