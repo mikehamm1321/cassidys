@@ -21,7 +21,8 @@ if config.config_file_name is not None:
 from app.config import get_settings  # noqa: E402
 from app.db.models import Base  # noqa: E402
 
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+# scripts/db_migrate.py passes the database it was asked to migrate; otherwise the configured one.
+config.set_main_option("sqlalchemy.url", config.attributes.get("database_url") or get_settings().database_url)
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,

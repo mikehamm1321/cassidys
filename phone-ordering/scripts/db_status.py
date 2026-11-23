@@ -8,31 +8,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sqlalchemy import create_engine, inspect, text  # noqa: E402
+import importlib.util  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
-from app.db.models import Base  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("db_migrate", Path(__file__).resolve().parent / "db_migrate.py")
+_db_migrate = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_db_migrate)
 
 
 def report() -> dict:
-    engine = create_engine(get_settings().database_url)
-    insp = inspect(engine)
-    tables = set(insp.get_table_names())
-    version = None
-    if "alembic_version" in tables:
-        with engine.connect() as c:
-            version = c.execute(text("select version_num from alembic_version")).scalar()
-    missing_tables, missing_columns = [], {}
-    for table in Base.metadata.sorted_tables:
-        if table.name not in tables:
-            missing_tables.append(table.name)
-            continue
-        have = {c["name"] for c in insp.get_columns(table.name)}
-        lacking = sorted(c.name for c in table.columns if c.name not in have)
-        if lacking:
-            missing_columns[table.name] = lacking
-    return {"dialect": engine.dialect.name, "alembic_version": version, "tables": sorted(tables),
-            "missing_tables": missing_tables, "missing_columns": missing_columns}
+    return _db_migrate.status(get_settings().database_url)
 
 
 if __name__ == "__main__":
