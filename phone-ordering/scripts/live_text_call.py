@@ -206,7 +206,7 @@ def main() -> int:
     ap.add_argument("--no-grade", action="store_true")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
-    models = args.model or [os.environ.get("LLM_MODEL", "claude-haiku-5-5")]
+    models = args.model or [os.environ.get("LLM_MODEL", "claude-sonnet-5-5")]
     scenarios = load()
     if args.only:
         scenarios = [s for s in scenarios if any(o == s["id"] or o.lower() in s["label"].lower() for o in args.only)]

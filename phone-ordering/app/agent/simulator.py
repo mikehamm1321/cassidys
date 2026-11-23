@@ -330,7 +330,7 @@ def live() -> None:  # pragma: no cover - interactive, needs an API key and a de
 
     async def talk() -> None:
         rt = fresh_runtime({"hub_test_orders": os.environ.get("HUB_TEST_ORDERS", "") == "true"})
-        model = os.environ.get("LLM_MODEL", "claude-haiku-5-5")
+        model = os.environ.get("LLM_MODEL", "claude-sonnet-5-5")
         call = AgentCall(rt, model=model, caller_number=os.environ.get("SIM_CALLER", ""))
         print(f"[live, model={model}] type 'quit' to hang up\nAGENT: {call.opening}")
         while True:

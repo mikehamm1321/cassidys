@@ -58,9 +58,12 @@ checks:
          options: [{option_id: pepperoni, portion: THIRD.3}]}
   SCN_mn4PogMySzdX:  # free ranch count
     caller_id: "8315550102"
-    order:
-      - {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
-      - {item_id: wings_10, size_id: regular}
+    orders:   # the caller names no wing style: any style the caller agreed to is right
+      - [{item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}, {item_id: wings_10, size_id: regular}]
+      - [{item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]},
+         {item_id: wings_10, size_id: regular, options: [{option_id: wings_sauce_on_side}]}]
+      - [{item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]},
+         {item_id: wings_10, size_id: regular, options: [{option_id: wings_no_sauce}]}]
     no_ranch: false
     must_say_before_yes: ["three"]
   SCN_XP6MUP9Mdmrj:  # no ranch

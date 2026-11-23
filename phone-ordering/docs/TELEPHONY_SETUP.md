@@ -17,7 +17,7 @@ For the owner/operator. You create every account yourself. Never paste API keys 
 | LiveKit Cloud | SIP endpoint + agent runtime | Build plan is free for testing. |
 | Deepgram | speech to text | API key. |
 | ElevenLabs | text to speech (the only voice) | API key with Text to Speech access; pick a voice and note its voice ID (optionally a second one for Spanish). |
-| Anthropic | LLM | API key; model `claude-haiku-5-5`. |
+| Anthropic | LLM | API key; model `claude-sonnet-5-5` (owner, 2026-11-23: quality first). |
 
 Put keys in `.env` (never commit it):
 
@@ -30,7 +30,7 @@ DEEPGRAM_API_KEY=...
 ELEVEN_API_KEY=...
 AGENT_API_TOKEN=<random string shared with the backend>
 BACKEND_URL=http://127.0.0.1:8000
-LLM_MODEL=claude-haiku-5-5
+LLM_MODEL=claude-sonnet-5-5
 LLM_FALLBACK_MODEL=
 ELEVEN_VOICE_ID=<elevenlabs voice id>
 ELEVEN_VOICE_ID_ES=            # optional: a second voice for Spanish

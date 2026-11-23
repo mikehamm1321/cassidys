@@ -142,7 +142,7 @@ class Config:
         return cls(
             backend_url=g("BACKEND_URL", "http://127.0.0.1:8000"),
             agent_api_token=g("AGENT_API_TOKEN", ""),
-            llm_model=g("LLM_MODEL", "claude-haiku-5-5"),
+            llm_model=g("LLM_MODEL", "claude-sonnet-5-5"),
             llm_fallback_model=g("LLM_FALLBACK_MODEL", ""),
             llm_effort=g("LLM_EFFORT", "low").strip().lower(),
             eleven_voice_id=g("ELEVEN_VOICE_ID", "").strip() or DEFAULT_ELEVEN_VOICE_ID,
