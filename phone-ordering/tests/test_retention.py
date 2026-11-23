@@ -136,7 +136,7 @@ def test_an_old_order_from_a_real_call_keeps_nothing_that_identifies_the_caller(
     assert rt.run_tool(sid, "set_customer", {"first_name": "Dana", "last_name": "Smith",
                                               "confirm_phone": PHONE})["ok"]
     fake.push_fixture("quote_ok_simple")
-    v = rt.run_tool(sid, "validate_order", {})
+    v = rt.run_tool(sid, "validate_order", {}, caller_turn=1)
     assert v["ready"], v
     at_submit(fake, "create_201")
     assert submit(rt, sid, v, words="yes Dana, that's right")["status"] == "pending_review"

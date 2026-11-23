@@ -63,8 +63,9 @@ def at_submit(fake, *then, quote="quote_ok_simple"):
             fake.push(*item)
 
 
-def submit(rt, sid, v, words="yes please"):
-    return rt.run_tool(sid, "submit_for_review", {"replay_token": v["replay_token"], "consent_utterance": words})
+def submit(rt, sid, v, words="yes please", turn=2):
+    return rt.run_tool(sid, "submit_for_review", {"replay_token": v["replay_token"], "consent_utterance": words},
+                       caller_turn=turn)
 
 
 def stored_status(rt, sid):
@@ -75,15 +76,16 @@ def stored(rt):
     return rt.list_orders(statuses=None, limit=10)[0]
 
 
-def ready_order(rt, fake, sid):
-    """One large pepperoni, carryout, name and confirmed phone. Returns the validate answer."""
+def ready_order(rt, fake, sid, turn=1):
+    """One large pepperoni, carryout, name and confirmed phone. Returns the validate answer.
+    turn: the worker's count of caller utterances at the read-back (None: a caller that counts none)."""
     fake.push_fixture("quote_ok_simple")
     assert rt.run_tool(sid, "add_item", PEPPERONI)["ok"]
     assert rt.run_tool(sid, "set_fulfillment", {"order_type": "PICKUP", "tender": "PAY_AT_PICKUP"})["ok"]
     assert rt.run_tool(sid, "set_customer", {"first_name": "Dana", "phone": "8315550100",
                                               "confirm_phone": "8315550100"})["ok"]
     fake.push_fixture("quote_ok_simple")
-    v = rt.run_tool(sid, "validate_order", {})
+    v = rt.run_tool(sid, "validate_order", {}, caller_turn=turn)
     assert v["ready"], v
     return v
 
@@ -592,14 +594,32 @@ def test_no_submit_when_the_caller_has_not_spoken_since_the_read_back(rt, fake):
     assert len(posts(fake, "/integrations/ai-orders")) == 1
 
 
-def test_validating_the_same_order_again_does_not_ask_the_caller_twice(rt, fake):
+def test_a_check_that_was_not_read_out_cannot_borrow_a_later_caller_turn(rt, fake):
     sid = start(rt)
-    v = ready_order_at(rt, fake, sid, 4)
+    v = ready_order_at(rt, fake, sid, 3)  # checked, but the model asked "anything else?" instead
     fake.push_fixture("quote_ok_simple")
-    again = rt.run_tool(sid, "validate_order", {}, caller_turn=5)  # after the yes, the model re-checks
+    again = rt.run_tool(sid, "validate_order", {}, caller_turn=4)  # caller: "no, that's it"
     assert again["replay_token"] == v["replay_token"]
+    fake.push_fixture("quote_ok_simple")
+    assert submit_at(rt, sid, again, 4)["error"] == "consent_missing"  # read back and sent in one step
+    assert not posts(fake, "/integrations/ai-orders")
     at_submit(fake, "create_201")
     assert submit_at(rt, sid, again, 5)["ok"]
+
+
+def test_a_real_phone_call_must_count_caller_turns(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid, turn=None)  # a worker that sends no count
+    fake.push_fixture("quote_ok_simple")
+    assert submit(rt, sid, v, turn=None)["error"] == "consent_missing"
+    assert not posts(fake, "/integrations/ai-orders")
+
+
+def test_a_scripted_test_call_that_counts_no_turns_can_still_submit(rt, fake):
+    sid = rt.create_session("simulator", "+18315550100")["session_id"]
+    v = ready_order(rt, fake, sid, turn=None)
+    at_submit(fake, "create_201")
+    assert submit(rt, sid, v, turn=None)["ok"]  # a test order (the hub marks it so), not a caller's
 
 
 def test_a_changed_order_needs_a_caller_turn_after_its_own_read_back(rt, fake):
@@ -615,7 +635,7 @@ def test_a_changed_order_needs_a_caller_turn_after_its_own_read_back(rt, fake):
 
 def test_a_worker_that_counts_turns_cannot_submit_a_read_back_made_without_a_count(rt, fake):
     sid = start(rt)
-    v = ready_order(rt, fake, sid)  # validated with no turn count
+    v = ready_order(rt, fake, sid, turn=None)  # validated with no turn count
     fake.push_fixture("quote_ok_simple")
     assert submit_at(rt, sid, v, 9)["error"] == "consent_missing"
     assert not posts(fake, "/integrations/ai-orders")
@@ -625,7 +645,7 @@ def test_a_submit_without_a_count_cannot_use_a_read_back_made_with_one(rt, fake)
     sid = start(rt)
     v = ready_order_at(rt, fake, sid, 4)
     fake.push_fixture("quote_ok_simple")
-    assert submit(rt, sid, v)["error"] == "consent_missing"
+    assert submit(rt, sid, v, turn=None)["error"] == "consent_missing"
     assert not posts(fake, "/integrations/ai-orders")
 
 
