@@ -11,6 +11,7 @@ price, and the order itself. Rules (docs/POS_INTEGRATION.md):
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from typing import TYPE_CHECKING
 
@@ -66,6 +67,17 @@ class HubRuntime:
         self.client = client
         self._menu: tuple[str, HubMenu] | None = None
         self._status: tuple[float, dict] | None = None
+        self._sent = threading.local()
+
+    @property
+    def create_sent(self) -> dict | None:
+        """What this thread's tool call has sent to the hub as a create (it may be stored there), until
+        the call's record of it is committed. Runtime.run_tool reads it when that record is lost."""
+        return getattr(self._sent, "info", None)
+
+    @create_sent.setter
+    def create_sent(self, info: dict | None) -> None:
+        self._sent.info = info
 
     # ------------------------------------------------------------------ hub reads
     def menu(self) -> HubMenu:
@@ -510,9 +522,11 @@ class HubRuntime:
             # From here on the hub may hold an order. Whatever happens next is RETURNED, not raised, so
             # the record of it is committed: an order on the hub always has its trace here, and the
             # order is locked so the same call id is never sent again with a different cart.
+            self.create_sent = {"external_id": external_id, "status": "UNKNOWN", "consent": consent}
             try:
                 made = self.client.create(external_id, caller, fulfillment, cart)
             except HubNotPriceable as exc:  # definite: the hub stored nothing
+                self.create_sent = None
                 raise _tool_error("not_ready", "the shop's system could not price the order as it stands",
                                   blocking=hub_cart.clarifications_for_agent(exc.clarifications, lines)) from exc
             except HubError as exc:
@@ -523,11 +537,15 @@ class HubRuntime:
                 unknown = (isinstance(exc, HubUnavailable) and code != "AI_STORE_OFFLINE") or code in (
                     "IDEMPOTENCY_IN_PROGRESS", "AI_ORDER_UNCONFIRMED")
                 if not unknown:  # a definite refusal: the hub stored nothing
+                    self.create_sent = None
                     raise self._as_tool_error(exc) from exc
                 # No answer to a create: the hub may or may not have the order. Never say "nothing was
                 # placed" and never say "sent": a person checks the POS.
                 return self._needs_staff(s, order, draft, cs, consent, "hub_create_unconfirmed",
                                          external_id=external_id, status="UNKNOWN")
+            self.create_sent = {"external_id": external_id, "order_id": str(made.get("orderId", "")),
+                                "revision": made.get("revision"), "status": str(made.get("status", "")),
+                                "consent": consent}
             try:
                 answered = made.get("quote") or {}
                 agreed = (made.get("status") == "WAITING_FOR_STAFF"

@@ -1187,3 +1187,32 @@ def test_the_sending_line_is_spoken_in_the_callers_language(monkeypatch: pytest.
     session.handlers["user_input_transcribed"](SimpleNamespace(is_final=True, transcript="sí", language="es"))
     given[0]()
     assert session.said[-1] == worker.LINES_ES[worker.SENDING_LINE]
+
+
+# ---- Thinking between tool calls can be switched off for Sonnet 5.5 (LLM_THINKING) ----------------
+
+def _extra_sent(model: Any) -> dict[str, Any]:
+    seen: dict[str, Any] = {}
+
+    def chat(self: Any, *, extra_kwargs: Any = None, **kwargs: Any) -> None:
+        seen.update(extra_kwargs or {})
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(worker.anthropic.LLM, "chat", chat)
+        model.chat(chat_ctx=None)
+    return seen
+
+
+@pytest.fixture
+def _fake_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
+
+
+def test_by_default_the_model_thinks_as_it_does_today(_fake_key: None) -> None:
+    assert _extra_sent(worker.build_llm(_cfg())) == {"output_config": {"effort": "low"}}
+
+
+def test_thinking_between_tools_is_sent_only_to_a_model_that_accepts_it(_fake_key: None) -> None:
+    sonnet = worker.build_llm(_cfg(llm_model="claude-sonnet-5-5", llm_thinking="between_tools"))
+    assert _extra_sent(sonnet) == {"output_config": {"effort": "low"}, "thinking": {"type": "between_tools"}}
+    haiku = worker.build_llm(_cfg(llm_model="claude-haiku-5-5", llm_thinking="between_tools"))
+    assert _extra_sent(haiku) == {"output_config": {"effort": "low"}}  # it would be refused there

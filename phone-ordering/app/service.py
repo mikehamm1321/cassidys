@@ -3,6 +3,7 @@ live on the Cassidy's POS hub (app/hub/runtime.py, docs/POS_INTEGRATION.md)."""
 
 from __future__ import annotations
 
+import logging
 import copy
 import re
 import weakref
@@ -44,6 +45,8 @@ class PlaybookRefused(Exception):
         self.problems = problems
 
 
+logger = logging.getLogger("cassidys.service")
+RATE_EVENT = "toolcall"  # one per tool call, written before the call runs (the rate limit counts these)
 REQUEST_HUMAN_SAY = "One moment, I'll get a team member for you."
 REQUEST_HUMAN_SAY_ES = "Un momento, le comunico con alguien del equipo."
 _DIGIT_NAMES = "zero one two three four five six seven eight nine".split()
@@ -321,21 +324,23 @@ class Runtime:
 
     def end_session(self, sid: str) -> dict:
         with self._session_lock(sid), db() as s:
-            cs = s.get(m.CallSession, sid)
+            # The order row is locked first, as in run_tool: a hang-up waits for a tool call still running
+            # on another server instance (a submit can take seconds), and the two can never deadlock.
+            order = s.scalar(select(m.Order).where(m.Order.session_id == sid).with_for_update())
+            cs = s.get(m.CallSession, sid, populate_existing=True)
             if cs is None:
                 raise ToolError("not_found", "no such session")
             if cs.ended_at is None:
                 cs.ended_at = datetime.now(STORE_TZ)
-            order = s.scalar(select(m.Order).where(m.Order.session_id == sid))
             result = {"session_id": sid, "order_status": order.status if order else None}
             if order and order.status == S.DRAFT.value:
                 draft = OrderDraft.model_validate(order.draft)
                 if draft.hub_items:
-                    # Never silently submit. Staff decide whether to call back.
-                    order.status = S.ABANDONED.value
-                    s.add(m.OrderEvent(order_id=order.id, actor="system", role="system", action="call_ended_incomplete",
-                                       from_status=S.DRAFT.value, to_status=S.ABANDONED.value,
-                                       data={"recoverable": bool(draft.customer.phone)}))
+                    # Never silently submit. Staff decide whether to call back. Saved through _save so
+                    # the order row and its stored draft agree (a later tool call sees it is not a draft).
+                    draft.status = S.DRAFT
+                    self._save(s, order, draft, "system", "system", "call_ended_incomplete",
+                               {"recoverable": bool(draft.customer.phone)}, to=S.ABANDONED)
                     cs.outcome = "abandoned"
                     result["order_status"] = S.ABANDONED.value
                 elif cs.outcome == "active":
@@ -349,7 +354,7 @@ class Runtime:
         since = datetime.now(timezone.utc) - timedelta(seconds=60)
         n = s.scalar(select(func.count()).select_from(m.SessionEvent)
                      .where(m.SessionEvent.session_id == sid, m.SessionEvent.at >= since,
-                            m.SessionEvent.type.like("tool:%")))
+                            m.SessionEvent.type == RATE_EVENT))
         return n < self.settings.tool_rate_limit_per_minute
 
     def run_tool(self, sid: str, name: str, args: dict, caller_turn: int | None = None) -> dict:
@@ -365,19 +370,30 @@ class Runtime:
         except ValidationError as exc:
             return _err("invalid_arguments", "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()[:5]))
         with self._session_lock(sid):
+            # Counted in its own short transaction, before anything else: a tool call that fails (and so
+            # rolls its work back) still counts toward the limit.
+            with db() as s:
+                cs = s.get(m.CallSession, sid)
+                if cs is None or cs.ended_at is not None:
+                    return _err("no_session", "session not found or ended")
+                if not self._rate_ok(s, sid):
+                    return _err("rate_limited", "too many requests; offer a team member", action="transfer")
+                s.add(m.SessionEvent(session_id=sid, type=RATE_EVENT, data={"tool": name}))
+            self.hub.create_sent = None
             try:
                 with db() as s:
-                    cs = s.get(m.CallSession, sid)
-                    if cs is None or cs.ended_at is not None:
-                        return _err("no_session", "session not found or ended")
-                    if not self._rate_ok(s, sid):
-                        return _err("rate_limited", "too many requests; offer a team member", action="transfer")
                     mode = s.get(m.Setting, "ai_mode")
                     if mode is not None and mode.value == AIMode.DISABLED.value:
                         return _err("ai_disabled", "AI answering was switched off; transfer now", action="transfer")
                     # Row lock: tool calls for one call never interleave, even across server instances.
                     order = s.scalar(select(m.Order).where(m.Order.session_id == sid).with_for_update())
+                    # Read under the lock: the call may have been ended by another instance meanwhile
+                    # (the caller hung up), and an ended call takes no more tool calls.
+                    cs = s.get(m.CallSession, sid, populate_existing=True)
+                    if cs is None or cs.ended_at is not None:
+                        return _err("no_session", "session not found or ended")
                     draft = OrderDraft.model_validate(order.draft)
+                    draft.status = S(order.status)  # the row decides, should an older record disagree
                     draft.confirmations.caller_turn = caller_turn
                     # The menu, item, price and submit tools are answered from the hub (app/hub/runtime.py).
                     handler = getattr(self.hub, f"t_{name}", None) or getattr(self, f"_t_{name}")
@@ -390,10 +406,34 @@ class Runtime:
             except ToolError as exc:
                 return _err(exc.code, exc.message, **exc.extra)
             except Exception as exc:
+                sent = self.hub.create_sent
+                if sent is not None:
+                    # The shop was sent this order, then recording it here failed and was rolled back.
+                    # The record must not be lost: note it in a fresh transaction and get a person.
+                    logger.error("recording a sent order failed: %s", type(exc).__name__)
+                    return self._record_sent_order(sid, sent)
                 tool_error = self.hub.tool_error(exc)
                 if tool_error is None:
                     raise
                 return _err(tool_error.code, tool_error.message, **tool_error.extra)
+            finally:
+                self.hub.create_sent = None
+
+    def _record_sent_order(self, sid: str, sent: dict) -> dict:
+        """The hub may hold this call's order but the transaction that recorded it was lost."""
+        from app.hub.runtime import UNSURE_SAY, UNSURE_SAY_ES
+        with db() as s:
+            order = s.scalar(select(m.Order).where(m.Order.session_id == sid).with_for_update())
+            cs = s.get(m.CallSession, sid, populate_existing=True)
+            draft = OrderDraft.model_validate(order.draft)
+            draft.status = S(order.status)
+            consent = sent.pop("consent", "")
+            if draft.status in (S.DRAFT, S.CUSTOMER_CONFIRMED):
+                return self.hub._needs_staff(s, order, draft, cs, consent, "hub_order_unrecorded", **sent)
+            draft.hub.update(sent)
+            self._save(s, order, draft, "system", "system", "hub_order_unrecorded", dict(sent))
+            return {"ok": False, "error": "order_needs_staff", "action": "transfer", "say": UNSURE_SAY,
+                    "say_es": UNSURE_SAY_ES, "message": "the shop may already have this order; transfer now"}
 
     def _save(self, s, order: m.Order, draft: OrderDraft, actor: str, role: str, action: str, data: dict | None = None,
               to: S | None = None) -> None:

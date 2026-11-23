@@ -140,6 +140,9 @@ class Config:
     human_transfer_number: str
     ai_mode: str
     opener_line: str = OPENER_LINE
+    # "" = the model's own default (it thinks before each step). "between_tools" (Claude Sonnet 5.5
+    # only) switches thinking off: a turn that needs a tool reaches the caller sooner.
+    llm_thinking: str = ""
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -156,6 +159,7 @@ class Config:
             human_transfer_number=normalize_e164(g("HUMAN_TRANSFER_NUMBER", "")),
             ai_mode="enabled" if g("VOICE_WORKER_ENABLED", "true").strip().lower() == "true" else "disabled",
             opener_line=g("OPENER_LINE", OPENER_LINE).strip(),
+            llm_thinking=g("LLM_THINKING", "").strip().lower(),
         )
     # LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET, ANTHROPIC_API_KEY,
     # DEEPGRAM_API_KEY and ELEVEN_API_KEY are read directly by the SDK/plugins
@@ -520,13 +524,18 @@ class VoiceLLM(anthropic.LLM):
     low effort keeps spoken replies quick, and max_tokens leaves room for that thinking.
     """
 
-    def __init__(self, *, effort: str, **kwargs: Any) -> None:
+    def __init__(self, *, effort: str, thinking: str = "", **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._effort = effort
+        # Only Claude Sonnet 5.5 accepts {"type": "between_tools"}; any other model would refuse it.
+        model = str(kwargs.get("model", ""))
+        self._thinking = thinking if thinking == "between_tools" and model.startswith("claude-sonnet-5-5") else ""
 
     def chat(self, *, extra_kwargs: Any = None, **kwargs: Any):  # type: ignore[override]
         extra = dict(extra_kwargs) if isinstance(extra_kwargs, dict) else {}
         extra.setdefault("output_config", {"effort": self._effort})
+        if self._thinking:
+            extra.setdefault("thinking", {"type": self._thinking})
         return super().chat(extra_kwargs=extra, **kwargs)
 
 
@@ -534,10 +543,10 @@ def build_llm(cfg: Config) -> llm.LLM:
     # caching: the playbook, menu sheet and tools are identical on every turn, so cache them.
     # One tool call at a time: a change (e.g. no ranch) must land before validate_order reads the order.
     primary = VoiceLLM(model=cfg.llm_model, max_tokens=2048, effort=cfg.llm_effort, caching="ephemeral",
-                       parallel_tool_calls=False)
+                       parallel_tool_calls=False, thinking=cfg.llm_thinking)
     if cfg.llm_fallback_model:
         fallback = VoiceLLM(model=cfg.llm_fallback_model, max_tokens=2048, effort=cfg.llm_effort,
-                            caching="ephemeral", parallel_tool_calls=False)
+                            caching="ephemeral", parallel_tool_calls=False, thinking=cfg.llm_thinking)
         return llm.FallbackAdapter([primary, fallback])
     return primary
 

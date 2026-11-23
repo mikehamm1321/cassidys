@@ -133,7 +133,7 @@ async def one_call(rt, sc: dict, model: str, effort: str, client, caller_model: 
         alts = spec.get("orders") or ([spec["order"]] if spec.get("order") else [])
         spec["orders"] = [truth(rt, a, spec.get("no_ranch", False)) for a in alts]
         call = lc.AgentCall(rt, model=model, effort=effort, caller_number=caller_number,
-                            language=spec.get("language", "en"))
+                            language=spec.get("language", "en"), thinking=os.environ.get("LLM_THINKING", ""))
         caller = lc.Caller(client, caller_model, sc["instructions"])
         agent_said = call.opening
         started = time.perf_counter()
@@ -174,7 +174,10 @@ async def one_call(rt, sc: dict, model: str, effort: str, client, caller_model: 
            "caller_cost": round(caller.usage.cost(caller_model), 4),
            "grader_cost": round(grader_usage.cost(grader_model or ""), 4),
            "first_request_cache_read": call.log.requests[0].usage.get("cache_read") if call.log.requests else None,
-           "latency": lc.latency_summary(call.log), "final": {k: v for k, v in final.items() if k != "canonical"}}
+           "latency": lc.latency_summary(call.log),
+           "requests": [{"ttft": r.ttft and round(r.ttft, 2), "seconds": round(r.seconds, 2),
+                         "output": r.usage.get("output")} for r in call.log.requests],
+           "first_word": [round(x, 2) for x in call.log.first_word], "final": {k: v for k, v in final.items() if k != "canonical"}}
     (out_dir / f"{model}__{sc['id']}.md").write_text(
         f"# {sc['label']} ({sc['id']}), {model}\n\nhard checks: {hard or 'all passed'}\n"
         f"grader: {verdict}\nfinal: {describe(final)}\nlatency: {row['latency']}\n"

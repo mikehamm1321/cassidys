@@ -249,7 +249,7 @@ class AgentCall:
     """One call to the ordering agent, built the way app/voice/worker.py builds it."""
 
     def __init__(self, rt, *, model: str, effort: str = "low", caller_number: str = "",
-                 opener: str | None = None, language: str = "en") -> None:
+                 opener: str | None = None, language: str = "en", thinking: str = "") -> None:
         """language: what speech-to-text would report for this caller (text has no audio to detect)."""
         from livekit.agents import llm
 
@@ -261,7 +261,8 @@ class AgentCall:
         cfg = worker.Config(backend_url="in-process", agent_api_token="", llm_model=model, llm_fallback_model="",
                             llm_effort=effort, eleven_voice_id="", eleven_voice_id_es="", eleven_model="",
                             human_transfer_number="", ai_mode="enabled",
-                            opener_line=worker.OPENER_LINE if opener is None else opener)
+                            opener_line=worker.OPENER_LINE if opener is None else opener,
+                            llm_thinking=thinking)
         self.model, self.cfg = model, cfg
         self.llm = worker.build_llm(cfg)
         self.rt = rt

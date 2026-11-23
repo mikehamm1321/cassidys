@@ -686,3 +686,80 @@ def test_a_shop_that_went_offline_before_the_submit_gives_the_spanish_line_too(r
     fake.push(200, {**fake.fixture("status_open")["body"], "status": "NOT_READY", "acceptingOrders": False})
     r = submit(rt, sid, v)
     assert r["error"] == "store_offline" and r["say"] == OFFLINE_SAY and r["say_es"] == OFFLINE_SAY_ES
+
+
+# ---------------------------------------------------------------- a hang-up during the submit
+def _order_row(sid):
+    from sqlalchemy import select
+
+    from app.db import models as m
+    from app.db.session import db
+    with db() as s:
+        o = s.scalar(select(m.Order).where(m.Order.session_id == sid))
+        return o.status, o.draft
+
+
+def test_ending_the_call_keeps_the_order_row_and_its_stored_draft_in_step(rt, fake):
+    sid = start(rt)
+    ready_order(rt, fake, sid)
+    assert rt.end_session(sid)["order_status"] == "abandoned"
+    status, draft = _order_row(sid)
+    assert status == "abandoned" and draft["status"] == "abandoned"
+
+
+def test_a_submit_that_arrives_as_the_call_ends_on_another_server_sends_nothing(rt, fake):
+    """Two server instances: the hang-up is committed by the other one after this one has seen the call
+    as live but before it holds the order. Nothing may go to the shop for an abandoned order."""
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    other = Runtime(rt.settings, hub_transport=httpx.MockTransport(fake))  # same database, own locks
+    real = rt._rate_ok
+
+    def hang_up_now(s, session_id):  # runs after the "is the call live" check, before the order lock
+        ok = real(s, session_id)
+        other.end_session(sid)
+        return ok
+    rt._rate_ok = hang_up_now
+    at_submit(fake, "create_201")
+    r = submit(rt, sid, v)
+    assert r["ok"] is False and r["error"] == "no_session"
+    assert not posts(fake, "/integrations/ai-orders")
+    assert _order_row(sid)[0] == "abandoned"
+
+
+def test_ending_the_call_after_the_order_was_sent_changes_nothing_about_the_order(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    at_submit(fake, "create_201")
+    assert submit(rt, sid, v)["ok"]
+    assert rt.end_session(sid)["order_status"] == "pending_review"
+    status, draft = _order_row(sid)
+    assert status == "pending_review" and draft["hub"]["order_id"]
+
+
+def test_a_failure_after_the_shop_stored_the_order_still_leaves_its_trace(rt, fake):
+    """The hub has the order, then recording it here fails (a dropped database connection, say). The
+    record must not be lost: a person checks the POS, and the caller is never told nothing was placed."""
+    from app.hub.runtime import UNSURE_SAY
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+
+    def broken(*a, **k):
+        raise RuntimeError("database connection dropped")
+    rt._next_pos_order_id = broken
+    at_submit(fake, "create_201")
+    r = submit(rt, sid, v)
+    assert r["ok"] is False and r["error"] == "order_needs_staff" and r["action"] == "transfer"
+    assert r["say"] == UNSURE_SAY and "nothing was placed" not in str(r).lower()
+    assert len(posts(fake, "/integrations/ai-orders")) == 1
+    status, draft = _order_row(sid)
+    assert status == "pos_uncertain" and draft["hub"]["external_id"] == f"call-{sid}"
+    # locked: the model cannot take or send the order again
+    assert rt.run_tool(sid, "add_item", PEPPERONI, caller_turn=3)["error"] == "order_locked"
+
+
+def test_failing_tool_calls_count_toward_the_rate_limit(tmp_path, fake):
+    rt = make_rt(tmp_path, fake, tool_rate_limit_per_minute=5)
+    sid = start(rt)
+    errors = [rt.run_tool(sid, "remove_item", {"line_id": "nope"}, caller_turn=1)["error"] for _ in range(8)]
+    assert errors[-1] == "rate_limited" and errors[0] != "rate_limited"
