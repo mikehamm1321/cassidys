@@ -13,12 +13,8 @@ import {
   parseHardwareConfig,
 } from './production/hardware-config';
 import { readSecret, secretLines } from './staff/prompt';
-import {
-  parsePrivacyRegister,
-  PrivacyStore,
-  privacySweep,
-  type RegisterEntry,
-} from './customers/privacy';
+import { parsePrivacyRegister, PrivacyStore, type RegisterEntry } from './customers/privacy';
+import { privacySweepCommand } from './customers/sweep-command';
 import { readFile } from 'node:fs/promises';
 import { MenuStore } from './menu/store';
 import { loadRecipePortions } from './production/recipe-portions';
@@ -310,21 +306,9 @@ async function main(): Promise<number> {
         return 2;
       }
       case 'privacy-sweep': {
-        // M10-T08: the hub runs this daily; by hand after changing the retention period.
-        const days = Number(process.env['PRIVACY_CALLER_RETENTION_DAYS'] ?? '90');
-        const result = await privacySweep(db, {
-          now: systemClock.now(),
-          callerRetentionDays: days,
-        });
-        process.stdout.write(
-          `privacy sweep (caller records older than ${String(days)} days): ` +
-            `${String(result.callerIdDeleted)} caller-ID entries deleted, ` +
-            `${String(result.aiCallersCleared)} AI callers cleared, ` +
-            `${String(result.geocodesDeleted)} stale map lookups and ` +
-            `${String(result.retryAnswersDeleted)} expired retry answers deleted, ` +
-            `${String(result.planningNotesCleared)} old shift-plan notes cleared, ` +
-            `${String(result.supportIncidentsDeleted)} old resolved support incidents deleted\n`,
-        );
+        // M10-T08: the hub runs this daily; by hand after changing a retention period. The
+        // queue retention with it, as on the hub.
+        process.stdout.write(await privacySweepCommand(db, process.env, systemClock));
         return 0;
       }
       case 'pair': {

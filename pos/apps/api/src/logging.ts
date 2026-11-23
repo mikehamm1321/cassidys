@@ -1,54 +1,13 @@
 import type { FastifyServerOptions } from 'fastify';
+import { HUB_SENSITIVE_LOG_KEYS } from '@cassidys/database';
 import type { AppConfig } from './config';
 
 /**
- * Keys that must never appear in logs. Card data never enters the system at all
- * (BLUEPRINT §4 principle 5); these paths are defence in depth for staff PINs,
- * tokens, and customer PII (BLUEPRINT §14.3). Matched exactly, so the usual variants of
- * the same idea are listed too (M10-T02). Plain `name` is not: item and staff names are
- * what make a log readable; a customer's name is logged under the names below.
+ * The keys that must never appear in logs live in one place, `HUB_SENSITIVE_LOG_KEYS`
+ * (packages/database, with the reasons): the worker service censors by the same list, and
+ * a key added there is censored here without a second edit.
  */
-const SENSITIVE_KEYS = [
-  'password',
-  'pin',
-  'pinCode',
-  'token',
-  'accessToken',
-  'secret',
-  'apiKey',
-  'api_key',
-  'card',
-  'pan',
-  'cvv',
-  'cvc',
-  'phone',
-  'phoneNumber',
-  'callerPhone',
-  'caller_phone',
-  'callerName',
-  'caller_name',
-  'customerName',
-  'customer_name',
-  'email',
-  'address',
-  'street',
-  'deliveryAddress',
-  'callerAddress',
-  'caller_address',
-  'line1',
-  'line2',
-  'postalCode',
-  // M10-T08: a whole customer or caller object, private notes and delivery instructions.
-  'customer',
-  'caller',
-  'note',
-  'notes',
-  'instructions',
-  // Q-65: the Twilio API key secret, under its setting's name and the provider's.
-  'TWILIO_API_KEY_SECRET',
-  'apiKeySecret',
-  'authorization',
-];
+const SENSITIVE_KEYS = HUB_SENSITIVE_LOG_KEYS;
 
 export const REDACT_PATHS: readonly string[] = [
   'req.headers.authorization',

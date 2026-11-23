@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -57,7 +58,10 @@ export function useUnsavedWork(what: string | undefined, options: UnsavedOptions
   const { register } = useUnsavedChanges();
   const keeps = options.keepsAcrossViews === true;
   const group = options.group;
-  useEffect(() => {
+  // With the paint, not a moment after it: once the screen says "Saved" a press on another
+  // section must not be asked about work that is saved, and a form drawn unsaved must be
+  // asked about from its first paint.
+  useLayoutEffect(() => {
     if (what === undefined) return;
     return register(what, { keepsAcrossViews: keeps, ...(group === undefined ? {} : { group }) });
   }, [what, keeps, group, register]);

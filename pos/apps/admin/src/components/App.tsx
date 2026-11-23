@@ -6,6 +6,7 @@ import { useStaffSession } from '../state/useStaffSession';
 import { useIdleWatch } from '../state/useIdleWatch';
 import { idleTimes } from '../state/idle';
 import { UnsavedChangesProvider, useUnsavedChanges, useUnsavedWork } from '../state/unsaved';
+import { page, usePageOutdated } from '../state/outdatedPage';
 import type { StaffPrincipal } from '../api/auth';
 import { SignIn } from './SignIn';
 import { TimedOutDialog } from './TimedOutDialog';
@@ -187,6 +188,7 @@ function IdleNotice({ seconds, onStay }: { seconds: number; onStay: () => void }
 function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSignOut: () => void }) {
   const editor = useMenuEditor();
   const unsaved = useUnsavedChanges();
+  const outdated = usePageOutdated();
   const tabs = tabsFor(principal);
   const can = (p: string) => principal.permissions.includes(p);
   const canEdit = can('MENU_EDIT');
@@ -387,6 +389,22 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
           </div>
         </header>
 
+        {outdated && (
+          <div className="banner banner-error" role="alert">
+            <strong>Saved, but this page is older than the hub.</strong> The hub was upgraded after
+            this page was opened, so the page cannot show what was saved. Reload it before you
+            change anything else.
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                page.reload();
+              }}
+            >
+              Reload this page
+            </button>
+          </div>
+        )}
         {editor.conflict !== undefined && (
           <div className="banner banner-error" role="alert">
             <strong>Someone else saved this menu.</strong> Reload to see their changes; your unsaved

@@ -1,7 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { KitchenQueue, OrderSnapshot } from '@cassidys/contracts';
-import { createDb, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
+import {
+  createDb,
+  DispatchPlanStore,
+  MenuStore,
+  resetAndMigrate,
+  type Db,
+} from '@cassidys/database';
 import { systemClock, systemIdGen } from '@cassidys/domain';
 import { ensureTestDatabase, placeholderMenuInput, testDatabaseBaseUrl } from '@cassidys/testing';
 import { buildApp } from '../src/app';
@@ -172,6 +178,32 @@ describe.skipIf(!base)('KDS API with two stations', () => {
     ).toBe(200);
     expect((await queue()).tickets.find((t) => t.id === a.id)?.status).toBe('QUEUED');
     expect((await post('/v1/kitchen/events', body)).statusCode).toBe(409);
+  });
+  it('a bump or a recall runs the delivery planner at once; nothing else does, and it cannot fail the bump', async () => {
+    const id = await fire();
+    const ticket = (await queue()).tickets.find((t) => t.orderId === id)!;
+    const act = (action: string, expectedVersion: number) =>
+      post('/v1/kitchen/events', { ticketId: ticket.id, expectedVersion, action });
+    const planner = vi.spyOn(DispatchPlanStore.prototype, 'plan');
+    try {
+      // The planner here has no timer: every run below is the bump's own.
+      expect((await act('START', 1)).statusCode).toBe(200);
+      expect(planner).toHaveBeenCalledTimes(0);
+      expect((await act('BUMP', 2)).statusCode).toBe(200);
+      expect(planner).toHaveBeenCalledTimes(1);
+      // A bump the hub refuses (the screen was behind) changed nothing: no run.
+      expect((await act('BUMP', 2)).statusCode).toBe(409);
+      expect(planner).toHaveBeenCalledTimes(1);
+      // The planner failing is the planner's problem: the recall is saved and answers 200.
+      planner.mockRejectedValueOnce(new Error('could not plan 77 Synthetic Lane'));
+      const recalled = await act('RECALL', 3);
+      expect(recalled.statusCode, recalled.body).toBe(200);
+      expect(recalled.body).not.toContain('Synthetic Lane');
+      expect(planner).toHaveBeenCalledTimes(2);
+      expect((await queue()).tickets.find((t) => t.id === ticket.id)?.status).toBe('QUEUED');
+    } finally {
+      planner.mockRestore();
+    }
   });
   // A3-07: "Got it" on a cancelled ticket clears it from Active, once, recorded with who.
   it('acknowledges a cancelled ticket with Got it and refuses a bump', async () => {

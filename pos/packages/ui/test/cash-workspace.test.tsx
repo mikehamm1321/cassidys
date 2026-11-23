@@ -349,6 +349,46 @@ it('keeps the confirmed change instruction when a following refresh cannot reach
   expect(screen.queryByText('Cash to hand in: $20.00')).toBeNull();
   expect(localStorage.length).toBe(0);
 });
+it('says what is wrong with a typed amount in plain words, never the parser`s own', async () => {
+  render(
+    <CashWorkspace
+      scope={scope}
+      adapter={adapter}
+      canManage
+      shiftId={shiftId}
+      driverName="Driver One"
+      storage={() => localStorage}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Issue starting bank' }));
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Start of shift' } });
+  const bank = screen.getByLabelText('Bank cash handed to driver');
+  const confirm = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm bank issued' }));
+  };
+  // Seen in the walk-through (2026-11-23): "Cannot parse as a decimal amount: no digits".
+  fireEvent.change(bank, { target: { value: '' } });
+  confirm();
+  expect(screen.getByText('Enter an amount in "Bank cash handed to driver".')).toBeTruthy();
+  fireEvent.change(bank, { target: { value: 'twenty' } });
+  confirm();
+  expect(
+    screen.getByText(
+      '"twenty" in "Bank cash handed to driver" is not an amount. Use dollars and cents, like 20.00.',
+    ),
+  ).toBeTruthy();
+  fireEvent.change(bank, { target: { value: '-5' } });
+  confirm();
+  expect(screen.getByText('"Bank cash handed to driver" cannot be less than zero.')).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/Cannot parse|decimal amount|no digits/);
+  expect(adapter.send).not.toHaveBeenCalled();
+  // A real amount still goes through.
+  fireEvent.change(bank, { target: { value: '20.00' } });
+  confirm();
+  await waitFor(() => {
+    expect(adapter.send).toHaveBeenCalledTimes(1);
+  });
+});
 it('issues a $0 bank only after the plain question (Q-82)', async () => {
   render(
     <CashWorkspace

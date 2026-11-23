@@ -4,6 +4,7 @@ import { SETTINGS_CHANGED, type StoreSettings } from '@cassidys/contracts';
 import { ApiError } from '../../api/menu-admin';
 import { getStoreSettings, STORE_SETTINGS_QUERY_KEY } from '../../api/store-settings';
 import { describeError } from '../../state/useMenuEditor';
+import { markPageOutdated, unreadableAnswer } from '../../state/outdatedPage';
 
 const newKey = () => crypto.randomUUID();
 
@@ -62,6 +63,14 @@ export function useSectionSave<Body, Section extends keyof StoreSettings>(
         if (cause instanceof ApiError && cause.status === 409 && cause.code === SETTINGS_CHANGED) {
           sent.current = undefined;
           setChanged(true);
+          return;
+        }
+        if (unreadableAnswer(cause)) {
+          // The hub took the save and said so; only this page, opened before an upgrade,
+          // cannot read what it sent back. Saved, and the shell says to reload.
+          sent.current = undefined;
+          setSaved(true);
+          markPageOutdated();
           return;
         }
         setError(describeError(cause));

@@ -4,6 +4,7 @@ import { KitchenActionSchema } from '@cassidys/contracts';
 import { KitchenError, KitchenStore } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
+import { replanQuietly } from './dispatch-plan';
 
 export const kitchenRoutes: FastifyPluginCallback = (app, _opts, done) => {
   const service = () => {
@@ -36,7 +37,7 @@ export const kitchenRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request) => {
       const body = parseWith(KitchenActionSchema, request.body, 'body');
       const staff = requireStaff(request);
-      return checked(() =>
+      const result = await checked(() =>
         service().act({
           ...body,
           locationId: app.locationId,
@@ -44,6 +45,11 @@ export const kitchenRoutes: FastifyPluginCallback = (app, _opts, done) => {
           actor: { deviceId: staff.deviceId, employeeId: staff.employee.id },
         }),
       );
+      // Food coming off the line (or going back on it) is when the delivery plan is worth
+      // another look: now, not at the planner's next timer pass. After the bump is saved,
+      // and never able to fail it (`replanQuietly`). "Got it" changes nothing a plan reads.
+      if (body.action !== 'START') await replanQuietly(app);
+      return result;
     },
   );
   done();

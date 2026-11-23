@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { menuEditorMoneyFields } from '../components/fields';
+import { UNREADABLE_ANSWER, unreadableAnswer } from './outdatedPage';
 import type { MenuDocument } from '@cassidys/contracts';
 import {
   ApiError,
@@ -401,6 +402,8 @@ export function describeError(error: unknown): string {
     if (error.status === 503) return `The hub cannot do that right now: ${error.message}`;
     return `${error.message} (${error.code})`;
   }
+  // Not the parse error itself: it means nothing to the person and hides what to do.
+  if (unreadableAnswer(error)) return UNREADABLE_ANSWER;
   if (error instanceof Error) return error.message;
   return 'Something went wrong';
 }

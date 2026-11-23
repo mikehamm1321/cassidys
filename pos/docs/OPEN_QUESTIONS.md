@@ -1465,3 +1465,79 @@ Added 2026-11-16 while fixing what the phone agent is offered and asked. None bl
    description, and the "Other names" column of the toppings table). Sizes (Personal, Small,
    Medium, Large, Extra Large) have no such field yet, so "grande" cannot be added today:
    say if you want it and it will be built.
+
+## Q-88 — Cash at the counter for a delivery that is already planned (open; risk R-88)
+
+Added 2026-11-23. With automatic delivery assignment on, the planner puts every ready delivery
+on a driver's plan within seconds. A customer who walks in to pay for that delivery in cash is
+then refused at the counter ("the order is on a plan"), because the driver's sheet already
+counts on collecting it.
+
+**Default now:** refused; the driver collects, or a manager takes the order off the plan first.
+**Recommendation: yes, allow it until the driver has left.** Paying at the counter would take
+the cash, mark the delivery paid and tell the driver's phone "paid, collect nothing". Once the
+driver has left with it, it stays refused. If you say no, nothing changes.
+This touches how a payment is recorded, so it waits for your yes (the payments gate).
+
+## Q-89 — Giving money back while the driver still holds the cash (open; rest of risk R-73)
+
+Added 2026-11-23. Q-81 allowed refunds and undo on driver cash once the driver is cashed out.
+Before that the POS answers "cash the driver out first": a complaint at the door, or an order
+cancelled while the driver is still out, cannot be put right in the books until the driver is
+back and settled.
+
+**Default now:** refused until the driver is cashed out.
+**Recommendation: yes, build "off what the driver owes".** A manager (PIN and a reason) takes
+the amount off what the driver must hand in, the customer keeps or is handed the money, and
+the driver's settlement, the day's close and the bookkeeper's journal all show it. It is refund
+logic, so it would be built test-first and read by a second reviewer before you see it. If you
+say no, the rule stays "cash the driver out first".
+
+## Q-90 — One small fault in the card-retry code, found by a test (open; risk R-91)
+
+Added 2026-11-23. Card payments through the POS are off (Q-56: the shop's Echelon terminals
+take the cards), so nothing in the shop runs this code today. The code is still in the
+project and one of its tests fails on GitHub's slower machine: when one press of **Retry**
+after a declined card reaches the hub twice at the same moment, the card is presented once
+(right), but one of the two answers can say "not retried".
+
+**Default now:** left as it is, and that one test keeps GitHub's check red.
+**Recommendation: yes, let it be fixed.** The change only makes the second answer look up
+whether its twin saved the request; no money moves and nothing a customer pays changes. It is
+payment code, so it waits for your yes and gets a second reviewer. If you say no, the test
+stays red until card payments are taken out or taken up again.
+
+## Q-91 — Should bumping an order on the kitchen screen mark it Ready? (open)
+
+Added 2026-11-23, from the browser walk-through. A cook's **Bump** clears the ticket from the
+kitchen screen, but the order stays "being made" on the Orders board and for the delivery
+planner until someone at the counter marks it Ready. (You have no kitchen screens for now,
+Q-08; this matters the day one is switched on.)
+
+**Default now:** bumping does not mark the order Ready.
+**Recommendation: yes, when the last station bumps it.** An order on two stations would turn
+Ready when both have bumped; a recall would turn it back. Drivers' phones and the board would
+then follow the kitchen without a second tap. If you say no, the counter keeps marking Ready.
+
+## Q-92 — Eleven changes to wording, layout and one shortcut (open; nothing is built)
+
+Added 2026-11-23, from the interface review. Each changes your wording, a layout from the
+order-screen rounds, or a shortcut, so none is built until you answer. The page with a picture
+of today's screen, a mock-up and a recommendation for each is
+`docs/audits/UI_REVIEW_2026-11.md`, "Decisions for the owner" (D-1 to D-11). The two that
+matter most on a busy night: the printer warning as one line with a Details button (D-1), and
+"driver shift" in place of "clocked in" on the dispatch board, where it means something else
+than the time clock (D-4).
+
+**Default now:** every screen stays as it is.
+
+## Q-93 — Removing a "payment taken, not recorded" reminder (open; risk R-76)
+
+Added 2026-11-23. When Cash or Credit is taken while the hub is away, the terminal now keeps a
+reminder on every screen until the payment is recorded. Anyone signed in at that terminal can
+remove the reminder after a "Remove this payment reminder?" question; the removal is not sent
+to the hub, so the activity log does not show who removed it.
+
+**Default now:** anyone at the terminal may remove it, after the question.
+**Recommendation: keep it, and record the removal on the hub** (who, when, which order), so a
+removed reminder can be traced. Stricter: ask for a manager's PIN to remove one. Say which.

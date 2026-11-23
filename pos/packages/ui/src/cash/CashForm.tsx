@@ -11,6 +11,7 @@ import {
   formatCents,
   parseDecimalToCents,
   subtract,
+  type Cents,
 } from '@cassidys/domain';
 import { Button } from '../button/Button';
 
@@ -85,6 +86,21 @@ export function CashForm({
             : type === 'DECLARE_CASH_TIPS'
               ? 'Additional cash tips kept by driver'
               : 'Amount applied to order';
+  /** A typed amount in cents, or a sentence a cashier can act on: never the parser's own. */
+  const typed = (text: string, label: string): Cents => {
+    let amountCents: Cents;
+    try {
+      amountCents = parseDecimalToCents(text);
+    } catch {
+      throw new Error(
+        text.trim() === ''
+          ? `Enter an amount in "${label}".`
+          : `"${text.trim()}" in "${label}" is not an amount. Use dollars and cents, like 20.00.`,
+      );
+    }
+    if (amountCents < 0) throw new Error(`"${label}" cannot be less than zero.`);
+    return amountCents;
+  };
   const submit = () => {
     try {
       const common = { shiftId: selection.shiftId, expectedVersion: selection.version };
@@ -99,7 +115,7 @@ export function CashForm({
           ...(reason.trim() ? { varianceReason: reason } : {}),
         };
       else {
-        const amountCents = parseDecimalToCents(amount);
+        const amountCents = typed(amount, moneyLabel);
         if (type === 'CREATE_DRAWER')
           raw = { type, drawerId: makeId(), name, openingCents: amountCents };
         else if (type === 'CAPTURE_CASH') {
@@ -111,7 +127,7 @@ export function CashForm({
             orderId: selection.orderId,
             expectedRevision: selection.revision,
             amountCents,
-            tenderedCents: parseDecimalToCents(tender),
+            tenderedCents: typed(tender, 'Cash received from customer'),
           };
         } else if (type === 'PAY_CARD_TIPS') {
           let remaining = amountCents;
