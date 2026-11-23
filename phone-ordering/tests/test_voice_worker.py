@@ -122,7 +122,8 @@ def test_config_defaults_to_the_flash_model_and_has_no_provider_switch(monkeypat
         monkeypatch.delenv(name, raising=False)
     cfg = worker.Config.from_env()
     assert cfg.eleven_model == "eleven_flash_v2_5"
-    assert cfg.eleven_voice_id == "" and cfg.eleven_voice_id_es == ""
+    assert cfg.eleven_voice_id == "ii0s2u4R3UFnxKL6DOrz"  # Maya, the owner's choice
+    assert cfg.eleven_voice_id_es == ""
     assert not hasattr(cfg, "tts_provider")
 
 

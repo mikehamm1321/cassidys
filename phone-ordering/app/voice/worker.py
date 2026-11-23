@@ -108,7 +108,7 @@ class Config:
             llm_model=g("LLM_MODEL", "claude-haiku-5-5"),
             llm_fallback_model=g("LLM_FALLBACK_MODEL", ""),
             llm_effort=g("LLM_EFFORT", "low").strip().lower(),
-            eleven_voice_id=g("ELEVEN_VOICE_ID", "").strip(),
+            eleven_voice_id=g("ELEVEN_VOICE_ID", "").strip() or DEFAULT_ELEVEN_VOICE_ID,
             eleven_voice_id_es=g("ELEVEN_VOICE_ID_ES", "").strip(),
             eleven_model=g("ELEVEN_MODEL", "").strip() or DEFAULT_ELEVEN_MODEL,
             human_transfer_number=normalize_e164(g("HUMAN_TRANSFER_NUMBER", "")),
@@ -121,6 +121,8 @@ class Config:
 
 # The voice is ElevenLabs only. These settings belonged to the removed Cartesia voice.
 LEGACY_TTS_SETTINGS = ("TTS_PROVIDER", "CARTESIA_API_KEY", "TTS_VOICE_EN", "TTS_VOICE_ES")
+# "Maya - Warm Californian", chosen by the owner on 2026-11-23 from phone-quality samples.
+DEFAULT_ELEVEN_VOICE_ID = "ii0s2u4R3UFnxKL6DOrz"
 DEFAULT_ELEVEN_MODEL = "eleven_flash_v2_5"  # ElevenLabs' low-latency multilingual model (English and Spanish)
 
 

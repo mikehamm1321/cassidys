@@ -140,8 +140,8 @@ STT Deepgram nova-3 multilingual. TTS ElevenLabs only (`eleven_flash_v2_5`; Cart
   a paid plan before real customers.
 - Phone routing: overflow forwarding needs the carrier checklist in `docs/TELEPHONY_SETUP.md` and
   owner approval.
-- Voice not chosen: `ELEVEN_VOICE_ID` (and optionally `ELEVEN_VOICE_ID_ES`). One multilingual voice
-  speaks both languages if no Spanish voice is set.
+- Voice: Maya (`ii0s2u4R3UFnxKL6DOrz`, the worker's default; owner, 2026-11-23), for English and
+  Spanish. The live worker's ElevenLabs key must be on the account that holds this voice.
 - Not built: revise or cancel after submit, warm transfer, reading an order's POS status back.
 
 ## 8. Commands
