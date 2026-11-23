@@ -186,3 +186,11 @@ def test_a_number_the_caller_gives_comes_back_spelled_out_for_the_read_back(rt):
     assert r["read_back"] == "eight three one, five five five, zero one zero eight" and not r["phone_confirmed"]
     done = rt.run_tool(sid, "set_customer", {"confirm_phone": "8315550108"}, caller_turn=2)
     assert done["phone_confirmed"] and "read_back" not in done
+
+
+def test_the_read_back_is_spelled_out_in_spanish_too(rt):
+    one = rt.create_session("phone", "+18315550161")
+    assert "ocho tres uno, cinco cinco cinco, cero uno seis uno" in one["call_context"]
+    sid = rt.create_session("phone", "")["session_id"]
+    r = rt.run_tool(sid, "set_customer", {"phone": "8315550161"}, caller_turn=1)
+    assert r["read_back_es"] == "ocho tres uno, cinco cinco cinco, cero uno seis uno"

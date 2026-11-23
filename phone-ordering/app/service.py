@@ -47,12 +47,14 @@ class PlaybookRefused(Exception):
 REQUEST_HUMAN_SAY = "One moment, I'll get a team member for you."
 REQUEST_HUMAN_SAY_ES = "Un momento, le comunico con alguien del equipo."
 _DIGIT_NAMES = "zero one two three four five six seven eight nine".split()
+_DIGIT_NAMES_ES = "cero uno dos tres cuatro cinco seis siete ocho nueve".split()
 
 
-def spoken_phone(digits: str) -> str:
+def spoken_phone(digits: str, spanish: bool = False) -> str:
     """A 10-digit number as the agent reads it back: "eight three one, five five five, zero one four two".
     The code spells it out so the model never turns digits into words itself (it gets them wrong)."""
-    words = [_DIGIT_NAMES[int(d)] for d in digits]
+    names = _DIGIT_NAMES_ES if spanish else _DIGIT_NAMES
+    words = [names[int(d)] for d in digits]
     return ", ".join(" ".join(g) for g in (words[:3], words[3:6], words[6:]))
 
 
@@ -296,7 +298,8 @@ class Runtime:
         if len(digits) >= 10:
             d = digits[-10:]
             call_context = (f"Caller ID shows {d[:3]}-{d[3:6]}-{d[6:]}. If they say this number is fine, read "
-                            f"it back exactly as \"{spoken_phone(d)}\", and after a yes call set_customer with "
+                            f"it back exactly as \"{spoken_phone(d)}\" (in Spanish: "
+                            f"\"{spoken_phone(d, spanish=True)}\"), and after a yes call set_customer with "
                             "confirm_phone.")
         greeting = self.setting("hub_greeting")
         if start.get("store_closed"):
@@ -457,6 +460,7 @@ class Runtime:
                "address_confirmed": conf.address_confirmed}
         if c.phone and not conf.phone_confirmed:
             out["read_back"] = spoken_phone(c.phone)  # say exactly this, then confirm_phone after a yes
+            out["read_back_es"] = spoken_phone(c.phone, spanish=True)  # the same, for a Spanish caller
         return out
 
     def _t_request_human(self, s, order, draft, a, cs) -> dict:
