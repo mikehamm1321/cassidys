@@ -80,11 +80,13 @@ class HubRuntime:
     def system_prompt(self) -> str:
         menu = self.menu()
 
+        version, playbook = self.rt.current_playbook()
+
         def build() -> str:
-            path = self.rt.settings.hub_playbook_path
-            playbook = path.read_text() if path.exists() else ""
-            return "\n\n".join(p for p in (playbook, menu.build_menu_card(), HUB_TOOL_RULES) if p)
-        return self.rt._cached(f"hub-prompt:{menu.version_id}", build)
+            # The published playbook (or the built-in one), the hub's menu, then the rules in code,
+            # which no playbook can remove.
+            return "\n\n".join(p for p in (playbook.strip(), menu.build_menu_card(), HUB_TOOL_RULES) if p)
+        return self.rt._cached(f"hub-prompt:{menu.version_id}:{version}", build)
 
     # ------------------------------------------------------------------ session
     def session_start(self) -> dict:

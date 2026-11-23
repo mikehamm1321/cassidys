@@ -44,7 +44,7 @@ def test_auth_boundaries(client):
 
 def test_session_payload_and_secret_hygiene(client):
     s = client.post("/api/sessions", json={"channel": "phone", "caller_number": "+18315550123"}, headers=H(AGENT)).json()
-    assert s["mode"] == "test_only" and len(s["tools"]) == 13 and s["greeting"].startswith("Thank you for choosing Cassidy")
+    assert s["mode"] == "test_only" and len(s["tools"]) == 12 and s["greeting"].startswith("Thank you for choosing Cassidy")
     body = str(s) + str(client.get("/api/health").json()) + str(client.get("/api/staff/health", headers=H(STAFF)).json())
     body += str(client.get("/api/admin/settings", headers=H(ADMIN)).json())
     assert HUB_KEY not in body

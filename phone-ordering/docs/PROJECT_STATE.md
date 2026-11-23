@@ -99,7 +99,9 @@ then redeploy.
   call back (owner, 2026-11-23). Closed for the night (`CLOSED`) still hears the hub's message.
 - **Staff confirmation.** Every AI order is a draft on the POS until a person sends it.
 - **Service style.** Polite; repeat back each detail as it is given; full read-back once at the end;
-  offer a team member when stuck. Playbook: `config/order_playbook_hub.md`.
+  offer a team member when stuck. The playbook is edited and published from the dashboard (admin;
+  versions, rollback, audit; `playbook_versions`); `config/order_playbook_hub.md` is the built-in text
+  used until something is published. The safety rules (`app/hub/prompts.py`) are code and follow it.
 - **Menu and prices** come only from the POS. Splits (halves, thirds, quarters; no splits on a
   personal), split pricing, free ranch and tax (9.75%) are the hub's. The agent says only numbers a
   quote gave it, as estimates while the hub menu is marked placeholder.

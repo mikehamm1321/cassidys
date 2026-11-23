@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.config import REPO_ROOT, Settings, get_settings
-from app.service import Runtime, ToolError
+from app.service import PlaybookRefused, Runtime, ToolError
 
 ROLE_RANK = {"agent": 0, "staff": 1, "admin": 2}
 MACHINE_ROLES = {"agent"}  # machine logins only reach their own endpoints
@@ -38,6 +38,18 @@ class StaffAction(BaseModel):
     action: str
     version: int
     note: str = Field(default="", max_length=500)
+
+
+class PlaybookDraftIn(BaseModel):
+    text: str = Field(max_length=100_000)
+
+
+class PlaybookNoteIn(BaseModel):
+    note: str = Field(default="", max_length=200)
+
+
+class PlaybookRollbackIn(PlaybookNoteIn):
+    version: int = Field(ge=1)
 
 
 class SettingIn(BaseModel):
@@ -163,6 +175,43 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     def put_setting(body: SettingIn, p: Principal = Depends(auth("admin"))):
         rt.set_setting(body.key, body.value, p.name, p.role)
         return {"ok": True}
+
+    # The playbook: how the assistant talks. Admin only; every change is audited.
+    def _refused(exc: PlaybookRefused) -> HTTPException:
+        return HTTPException(status_code=422, detail={"problems": exc.problems})
+
+    @app.get("/api/admin/playbook")
+    def playbook(p: Principal = Depends(auth("admin"))):
+        return rt.playbook_state()
+
+    @app.put("/api/admin/playbook/draft")
+    def playbook_draft(body: PlaybookDraftIn, p: Principal = Depends(auth("admin"))):
+        return rt.save_playbook_draft(body.text, p.name, p.role)
+
+    @app.delete("/api/admin/playbook/draft")
+    def playbook_discard(p: Principal = Depends(auth("admin"))):
+        return rt.discard_playbook_draft(p.name, p.role)
+
+    @app.post("/api/admin/playbook/publish")
+    def playbook_publish(body: PlaybookNoteIn, p: Principal = Depends(auth("admin"))):
+        try:
+            return rt.publish_playbook(body.note, p.name, p.role)
+        except PlaybookRefused as exc:
+            raise _refused(exc) from exc
+
+    @app.post("/api/admin/playbook/rollback")
+    def playbook_rollback(body: PlaybookRollbackIn, p: Principal = Depends(auth("admin"))):
+        try:
+            return rt.rollback_playbook(body.version, body.note, p.name, p.role)
+        except PlaybookRefused as exc:
+            raise _refused(exc) from exc
+
+    @app.get("/api/admin/playbook/versions/{version}")
+    def playbook_one(version: int, p: Principal = Depends(auth("admin"))):
+        found = rt.playbook_version(version)
+        if found is None:
+            raise HTTPException(status_code=404, detail="no such version")
+        return found
 
     @app.post("/api/staff/kill-switch")
     def kill_switch(p: Principal = Depends(auth("staff"))):

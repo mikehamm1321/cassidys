@@ -44,7 +44,8 @@ Dotted lines need owner and carrier action. During development a local hub on
 | `call_sessions`, `session_events` | One row per call: mode, caller's last 4 digits, outcome, tool counts and latency. Events cover tool calls, transfers and failures. |
 | `orders` | Draft JSON (including the hub order id, revision, status and quoted lines), status, optimistic `version`. |
 | `order_events` | Immutable audit of every change: actor, role, action, from → to. |
-| `settings`, `audit_log` | AI mode, POS mode, greeting; every admin action. |
+| `settings`, `audit_log` | AI mode, POS mode, greeting, the playbook draft; every admin action. |
+| `playbook_versions` | Each published playbook (how the assistant talks). The highest version is in use; rows are never changed. |
 
 The menu and prices are not stored here: the backend caches the hub's menu schema by ETag.
 
@@ -52,6 +53,24 @@ The menu and prices are not stored here: the backend caches the hub's menu schem
 (created on the hub, `WAITING_FOR_STAFF`). Side exits: `pos_uncertain` (the create got no clear
 answer; locked, staff check the POS), `abandoned`, `transferred`. Details:
 `docs/POS_INTEGRATION.md` §5.
+
+## 3a. What a call is made of
+
+Every call is a fresh session. When the phone is answered the worker asks the backend for it
+(`POST /api/sessions`) and gets, loaded whole at that moment:
+
+| Piece | From | Changed by |
+|---|---|---|
+| Playbook (how to talk) | `playbook_versions`, else the built-in file | Dashboard, admin: draft, publish, roll back |
+| Menu card, sold-out marks | The hub's menu schema (cached by ETag) | The POS |
+| Safety rules, tool list | Code (`app/hub/prompts.py`, `app/hub/tools.py`) | A deploy |
+| Greeting, AI mode | `settings` | Dashboard |
+| `call_context` (caller ID) | This call | — |
+
+The system prompt (the first three rows) is the same text for every call, so the model's prompt
+cache is shared across calls; what is true of one call only (`call_context`) is given to the model
+after it. Prices are never in the prompt: every change is priced by a hub quote. Nothing is fetched
+"as a skill" mid-call: a lookup is dead air on a phone line, and menu detail already comes from tools.
 
 ## 4. Concurrency
 

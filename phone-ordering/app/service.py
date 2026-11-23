@@ -36,6 +36,14 @@ class ToolError(Exception):
         self.code, self.message, self.extra = code, message, extra
 
 
+class PlaybookRefused(Exception):
+    """A playbook that cannot be published; `problems` are sentences for the person publishing."""
+
+    def __init__(self, problems: list[str]):
+        super().__init__("; ".join(problems))
+        self.problems = problems
+
+
 def _err(code: str, message: str, **extra) -> dict:
     return {"ok": False, "error": code, "message": message, **extra}
 
@@ -139,6 +147,113 @@ class Runtime:
             s.merge(row)
             s.add(m.AuditLog(actor=actor, role=role, action=f"set:{key}", data={"value": value}))
 
+    # --------------------------------------------------------------- playbook
+    # How the assistant talks. Drafted and published from the dashboard (admin), versioned, never a
+    # deploy. The safety rules (app/hub/prompts.py) are code and are added after it on every call.
+    PLAYBOOK_MIN_CHARS, PLAYBOOK_MAX_CHARS = 200, 20000
+    _DRAFT_KEY = "playbook_draft"
+
+    def _default_playbook(self) -> str:
+        path = self.settings.hub_playbook_path
+        return path.read_text() if path.exists() else ""
+
+    def playbook_problems(self, text: str) -> list[str]:
+        problems = []
+        n = len(text.strip())
+        if n < self.PLAYBOOK_MIN_CHARS:
+            problems.append(f"The text is too short ({n} characters; at least {self.PLAYBOOK_MIN_CHARS}).")
+        if n > self.PLAYBOOK_MAX_CHARS:
+            problems.append(f"The text is too long ({n} characters; at most {self.PLAYBOOK_MAX_CHARS}). "
+                            "A long text makes the assistant slower on every reply.")
+        if any(ord(c) < 32 and c not in "\n\t" or ord(c) == 127 for c in text.replace("\r\n", "\n")):
+            problems.append("The text holds a character that cannot be shown (a control character). "
+                            "Paste it again as plain text.")
+        return problems
+
+    def current_playbook(self) -> tuple[int, str]:
+        """(version, text) in use: the latest published one, else version 0, the built-in text."""
+        def load():
+            with db() as s:
+                row = s.scalar(select(m.PlaybookVersion).order_by(m.PlaybookVersion.version.desc()).limit(1))
+                return (row.version, row.text) if row else (0, self._default_playbook())
+        return self._cached("playbook", load)
+
+    @staticmethod
+    def _playbook_row(row: m.PlaybookVersion) -> dict:
+        return {"version": row.version, "text": row.text, "note": row.note, "published_by": row.published_by,
+                "published_at": row.published_at.isoformat()}
+
+    def playbook_state(self) -> dict:
+        with db() as s:
+            rows = list(s.scalars(select(m.PlaybookVersion).order_by(m.PlaybookVersion.version.desc()).limit(30)))
+            draft = s.get(m.Setting, self._DRAFT_KEY)
+            if rows:
+                published = {**self._playbook_row(rows[0]), "is_default": False}
+            else:
+                published = {"version": 0, "text": self._default_playbook(), "note": "", "published_by": "",
+                             "published_at": None, "is_default": True}
+            return {"published": published,
+                    "draft": None if draft is None else {"text": draft.value, "updated_by": draft.updated_by,
+                                                         "updated_at": draft.updated_at.isoformat()},
+                    "history": [{k: v for k, v in {**self._playbook_row(r), "chars": len(r.text)}.items()
+                                 if k != "text"} for r in rows],
+                    "limits": {"min_chars": self.PLAYBOOK_MIN_CHARS, "max_chars": self.PLAYBOOK_MAX_CHARS}}
+
+    def playbook_version(self, version: int) -> dict | None:
+        with db() as s:
+            row = s.get(m.PlaybookVersion, version)
+            return None if row is None else self._playbook_row(row)
+
+    def save_playbook_draft(self, text: str, actor: str, role: str) -> dict:
+        text = text.replace("\r\n", "\n")
+        with db() as s:
+            row = s.get(m.Setting, self._DRAFT_KEY) or m.Setting(key=self._DRAFT_KEY, value="")
+            row.value, row.updated_by = text, actor
+            row = s.merge(row)
+            s.add(m.AuditLog(actor=actor, role=role, action="playbook:draft", data={"chars": len(text)}))
+            s.flush()
+            s.refresh(row)
+            draft = {"text": row.value, "updated_by": row.updated_by, "updated_at": row.updated_at.isoformat()}
+        return {"ok": True, "draft": draft, "problems": self.playbook_problems(text)}
+
+    def discard_playbook_draft(self, actor: str, role: str) -> dict:
+        with db() as s:
+            row = s.get(m.Setting, self._DRAFT_KEY)
+            if row is not None:
+                s.delete(row)
+                s.add(m.AuditLog(actor=actor, role=role, action="playbook:discard_draft", data={}))
+        return {"ok": True}
+
+    def _publish(self, s, text: str, note: str, actor: str, role: str, action: str, **data) -> int:
+        problems = self.playbook_problems(text)
+        if problems:
+            raise PlaybookRefused(problems)
+        latest = s.scalar(select(func.max(m.PlaybookVersion.version))) or 0
+        version = latest + 1  # the primary key refuses two publishes of the same number
+        s.add(m.PlaybookVersion(version=version, text=text.strip(), note=note.strip()[:200], published_by=actor))
+        s.add(m.AuditLog(actor=actor, role=role, action=action, data={"version": version, **data}))
+        return version
+
+    def publish_playbook(self, note: str, actor: str, role: str) -> dict:
+        with db() as s:
+            draft = s.get(m.Setting, self._DRAFT_KEY)
+            if draft is None:
+                raise PlaybookRefused(["There is no draft to publish. Save a draft first."])
+            version = self._publish(s, draft.value, note, actor, role, "playbook:publish")
+            s.delete(draft)
+        self._cache.pop("playbook", None)
+        return {"ok": True, "version": version}
+
+    def rollback_playbook(self, version: int, note: str, actor: str, role: str) -> dict:
+        with db() as s:
+            old = s.get(m.PlaybookVersion, version)
+            if old is None:
+                raise PlaybookRefused([f"There is no version {version}."])
+            new = self._publish(s, old.text, note or f"Back to version {version}", actor, role,
+                                "playbook:rollback", from_version=version)
+        self._cache.pop("playbook", None)
+        return {"ok": True, "version": new}
+
     # --------------------------------------------------------------- sessions
     def create_session(self, channel: str, caller_number: str = "") -> dict:
         mode = self.setting("ai_mode")
@@ -161,12 +276,15 @@ class Runtime:
             if len(digits) >= 10:
                 draft.customer.phone = digits[-10:]  # caller ID is a hint; still must be read back
             s.add(m.Order(id=draft.id, session_id=sid, status=draft.status.value, draft=draft.model_dump(mode="json")))
+        # The system prompt is the same text for every call, so the model's prompt cache is shared
+        # across calls. What is true of this call only travels beside it (the worker gives it to the
+        # model as call context, after the cached part).
         prompt = start["system_prompt"]
+        call_context = ""
         if len(digits) >= 10:
-            # Last, so the cached playbook + menu card prefix stays identical across calls.
             d = digits[-10:]
-            prompt += (f"\n\n# This call\nCaller ID shows {d[:3]}-{d[3:6]}-{d[6:]}. If they say this number is "
-                       "fine, read it back digit by digit, and after a yes call set_customer with confirm_phone.")
+            call_context = (f"Caller ID shows {d[:3]}-{d[3:6]}-{d[6:]}. If they say this number is fine, read "
+                            "it back digit by digit, and after a yes call set_customer with confirm_phone.")
         greeting = self.setting("hub_greeting")
         if start.get("store_closed"):
             # Never open with "ready to take your order" when the shop is not taking orders.
@@ -174,7 +292,7 @@ class Runtime:
                         + start["store_message"])
         return {"session_id": sid, "mode": mode, "greeting": greeting,
                 "greeting_owner_approved": self.settings.greeting_owner_approved,
-                "system_prompt": prompt, "tools": start["tools"],
+                "system_prompt": prompt, "call_context": call_context, "tools": start["tools"],
                 **({"store_closed": True, "store_message": start["store_message"]} if start.get("store_closed") else {})}
 
     def add_session_event(self, sid: str, type_: str, data: dict) -> None:
