@@ -47,9 +47,14 @@ export function PinPad({
   const rootRef = useRef<HTMLDivElement>(null);
   const hasError = typeof error === 'string' && error !== '';
 
-  useEffect(() => {
+  // An error arriving clears the entry, in the render that shows it. (An effect cleared it a
+  // moment later: a digit pressed in that moment was wiped along with the old ones, the PIN
+  // came up one short, and the submit key stayed off.)
+  const [shownError, setShownError] = useState(error);
+  if (error !== shownError) {
+    setShownError(error);
     if (hasError) setPin('');
-  }, [hasError, error]);
+  }
 
   useEffect(() => {
     if (autoFocus) rootRef.current?.focus();

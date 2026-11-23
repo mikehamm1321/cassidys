@@ -20,6 +20,7 @@ export class FakeMessageProvider implements MessageProvider {
   readonly delivered = new Map<string, { to: string; body: string; providerMessageId: string }>();
   private readonly queue: Behaviour[] = [];
   private counter = 0;
+  private readonly waiters: (() => void)[] = [];
 
   /** The next `times` sends answer this failure. */
   failNext(code: string, options: { retryable: boolean; times?: number }): this {
@@ -65,6 +66,18 @@ export class FakeMessageProvider implements MessageProvider {
       body: message.body,
       providerMessageId,
     });
+    for (const waiter of this.waiters.splice(0)) waiter();
     return { ok: true, providerMessageId };
+  }
+
+  /**
+   * Resolves once `count` texts have reached the phone. For a test that waits for a sender
+   * running on its own: it goes on when the text is there, not when a clock says to look.
+   */
+  async whenDelivered(count: number): Promise<void> {
+    while (this.delivered.size < count)
+      await new Promise<void>((resolve) => {
+        this.waiters.push(resolve);
+      });
   }
 }

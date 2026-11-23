@@ -216,17 +216,37 @@ describe('linear time (review item 1)', () => {
     parens: (n) => ')'.repeat(n),
     mixed: (n) => 'x.js:1:2 4111 '.repeat(Math.floor(n / 14)),
   };
-  const time = (f: () => void) => {
-    let best = Infinity;
-    // The best of several runs: the full check runs every package at once, and a single
-    // run on a busy machine measures the machine, not the code.
-    for (let i = 0; i < 9; i++) {
-      const t = performance.now();
-      f();
-      best = Math.min(best, performance.now() - t);
-    }
-    return best;
+  /**
+   * Processor time this thread spent in `f`, in milliseconds. Not the clock on the wall: the
+   * full check runs every package at once, and on a busy two-core machine a 20 ms run is
+   * interrupted where a 0.5 ms run is not, so a stopwatch measured the machine, not the code
+   * (R-84; the first two checks of this branch on GitHub failed on exactly that).
+   */
+  const cpuMs = (f: () => void): number => {
+    const before = process.threadCpuUsage();
+    f();
+    const spent = process.threadCpuUsage(before);
+    return (spent.user + spent.system) / 1_000;
   };
+  /**
+   * Milliseconds of processor time for one run of `f`, measured over enough runs to use
+   * `FLOOR_MS` of it: Windows counts a thread's time in steps of about 16 ms, so a single
+   * short run reads as nothing at all.
+   */
+  const FLOOR_MS = 60;
+  const time = (f: () => void): number => {
+    let runs = 1;
+    for (;;) {
+      const count = runs;
+      const ms = cpuMs(() => {
+        for (let i = 0; i < count; i++) f();
+      });
+      if (ms >= FLOOR_MS) return ms / count;
+      runs = Math.ceil(runs * Math.min(16, Math.max(2, (FLOOR_MS * 1.2) / Math.max(ms, 0.001))));
+    }
+  };
+  /** The least of three single runs, for a budget ("under a quarter second"). */
+  const once = (f: () => void): number => Math.min(cpuMs(f), cpuMs(f), cpuMs(f));
   // Warm the code up first: the hub runs it warm.
   for (let i = 0; i < 20; i++)
     for (const make of Object.values(families)) redactTechnicalText(make(4_000));
@@ -237,14 +257,29 @@ describe('linear time (review item 1)', () => {
     const t4 = time(() => redactTechnicalText(small));
     const t40 = time(() => redactTechnicalText(large));
     // Ten times the text: linear work takes about 10 times as long, quadratic about 100. The
-    // line is drawn between them (40), so a busy machine does not fail linear code and a
-    // quadratic pattern still does. The 0.25 ms floor keeps timer noise out of a fast case.
-    expect(t40).toBeLessThan(40 * Math.max(t4, 0.25));
+    // line is drawn between them (40).
+    expect(t40).toBeLessThan(40 * t4);
     expect(t40).toBeLessThan(250);
     // Fingerprinting the same text stays cheap too.
     expect(
-      time(() => incidentFingerprint({ app: 'POS', kind: 'ERROR', message: large, stack: large })),
+      once(() => incidentFingerprint({ app: 'POS', kind: 'ERROR', message: large, stack: large })),
     ).toBeLessThan(250);
+  });
+
+  it('the measure itself tells linear work from quadratic, on this machine', () => {
+    // Without this, a measure that read every run as the same would pass everything above.
+    const linear = (n: number) => () => {
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += i % 7;
+      return sum;
+    };
+    const quadratic = (n: number) => () => {
+      let sum = 0;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j += 8) sum += (i ^ j) % 7;
+      return sum;
+    };
+    expect(time(linear(400_000))).toBeLessThan(40 * time(linear(40_000)));
+    expect(time(quadratic(4_000))).toBeGreaterThan(40 * time(quadratic(400)));
   });
 
   it('cleans and fingerprints a worst-case 20-entry batch in well under a quarter second', () => {
@@ -264,7 +299,7 @@ describe('linear time (review item 1)', () => {
           );
       };
       batch();
-      expect(time(batch)).toBeLessThan(150);
+      expect(once(batch)).toBeLessThan(150);
     }
   });
 });

@@ -64,6 +64,8 @@ export class CustomerMessageSender {
   private running = false;
   private current: Promise<void> | undefined;
   private wake: (() => void) | undefined;
+  /** A poke since the pass now running began: that pass may have looked too early. */
+  private poked = false;
 
   constructor(private readonly o: CustomerMessageSenderOptions) {
     this.batchSize = o.batchSize ?? 20;
@@ -165,8 +167,18 @@ export class CustomerMessageSender {
     await this.current;
   }
 
-  /** Poll now (e.g. right after an enqueue in this process). */
+  /** True from start() until the loop has ended; a stopped sender sends nothing more. */
+  get looping(): boolean {
+    return this.current !== undefined;
+  }
+
+  /**
+   * Look now instead of at the next poll (e.g. right after an enqueue). Never lost: a poke
+   * that lands while a pass is running, after that pass has read the queue, makes the loop
+   * run one more pass before it idles. A sender that was never started ignores it.
+   */
   poke(): void {
+    this.poked = true;
     this.wake?.();
   }
 
@@ -174,8 +186,14 @@ export class CustomerMessageSender {
     return !this.running;
   }
 
+  /** Read through a method: a poke can land during any of the pass's waits. */
+  private pokedSincePass(): boolean {
+    return this.poked;
+  }
+
   private async loop(): Promise<void> {
     while (!this.stopRequested()) {
+      this.poked = false;
       let claimed = 0;
       try {
         claimed = (await this.runOnce()).claimed;
@@ -187,7 +205,7 @@ export class CustomerMessageSender {
         );
       }
       if (this.stopRequested()) break;
-      if (claimed === 0)
+      if (claimed === 0 && !this.pokedSincePass())
         await new Promise<void>((resolve) => {
           const timer = setTimeout(() => {
             this.wake = undefined;

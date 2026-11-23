@@ -60,9 +60,11 @@ transaction as the change, and are delivered at least once to handlers that igno
    The POS cannot know a card was declined after the press, or charged twice on the standalone
    terminal. The daily close ties the POS's Credit total to itself, not to the Echelon batch;
    the manager compares the two by hand (end-of-day runbook).
-8. **Two tests depend on real time and fail on a loaded machine**: `apps/pos/test/order-entry.test.tsx`
-   "edits a sent order…" (a five-second screen lookup) and `apps/api/test/online-texts-pg.test.ts`
-   "a started hub sends on its own…". Both pass alone. They can turn a full run red without a fault.
+8. **Tests that depend on real time.** The two found on 2026-11-15 (`order-entry.test.tsx`
+   "edits a sent order…" and `online-texts-pg.test.ts` "a started hub sends on its own…") and a
+   third that turned GitHub's check red (`support-redaction-review.test.ts`) no longer hold a
+   clock (2026-11-23, risk R-84). About thirty stopwatch checks remain in the AI-order tests
+   (R-97), and one test fails on a busy machine for a real reason in card retry code (R-91).
 
 ## 4. Missing in the data model (no migration written yet)
 

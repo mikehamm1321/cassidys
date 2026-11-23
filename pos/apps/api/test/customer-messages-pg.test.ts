@@ -425,14 +425,76 @@ describe.skipIf(!base)('customer messages: queue and sender (M8-T07)', () => {
         clock,
         workerId: 'hub-loop',
         log,
-        pollMs: 5,
+        // An hour: nothing here may depend on the poll coming round (R-84).
+        pollMs: 3_600_000,
       });
+      expect(s.looping).toBe(false);
       const running = s.start();
-      for (let i = 0; i < 200 && (await stored(id))?.status !== 'SENT'; i++)
-        await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(s.looping).toBe(true);
+      // No clock: the test goes on when the text has reached the phone.
+      await provider.whenDelivered(1);
       await s.stop();
       await running;
+      expect(s.looping).toBe(false);
       expect((await stored(id))?.status).toBe('SENT');
+      // Stopped: a nudge wakes nothing.
+      s.poke();
+      expect(s.looping).toBe(false);
+    });
+
+    it('a nudge that lands while a pass is looking is not lost: the loop looks once more, then rests', async () => {
+      const provider = new FakeMessageProvider();
+      const real = new CustomerMessageStore(db);
+      // The real store, counting passes, with a moment to act in right after a pass has
+      // found nothing to send. (Earlier tests may have left rows; they are sent first.)
+      let passes = 0;
+      let id: string | undefined;
+      let passesAtRest: number | undefined;
+      let rested: () => void = () => undefined;
+      const rest = new Promise<void>((resolve) => {
+        rested = resolve;
+      });
+      const store = Object.create(real) as CustomerMessageStore;
+      store.failStale = (...args) => {
+        passes += 1;
+        return real.failStale(...args);
+      };
+      const s = new CustomerMessageSender({
+        store,
+        provider,
+        clock,
+        workerId: 'hub-nudge',
+        log,
+        pollMs: 3_600_000,
+      });
+      store.claimDue = async (...args) => {
+        const claims = await real.claimDue(...args);
+        if (claims.length > 0) return claims;
+        if (id === undefined) {
+          // Queued and nudged after the pass read the queue, before the loop goes idle.
+          id = await queue(provider);
+          s.poke();
+        } else if (provider.delivered.has(id) && passesAtRest === undefined) {
+          // The nudged pass sent it; this is the look after, which finds nothing.
+          passesAtRest = passes;
+          rested();
+        }
+        return claims;
+      };
+      const running = s.start();
+      try {
+        // With the nudge lost the loop would idle for its hour and this would never come.
+        await rest;
+        // One nudge is one extra look: once every step waiting on that last look has run,
+        // the loop is idle and no further pass has begun.
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(passes).toBe(passesAtRest);
+      } finally {
+        // Also when the check above fails: a loop left running would outlive the test.
+        await s.stop();
+        await running;
+      }
+      expect((await stored(id ?? ''))?.status).toBe('SENT');
     });
 
     it('refuses a claim shorter than a send', () => {
