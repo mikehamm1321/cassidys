@@ -9,7 +9,7 @@ flowchart TD
     Carrier -.->|busy / no-answer forward<br/>ONLY after owner approval| AINum[AI number: Twilio test number]
     TestPhone((Test caller)) --> AINum
     AINum -->|Elastic SIP trunk| LK[LiveKit SIP + room]
-    LK --> Worker[Voice worker, app/voice<br/>Deepgram STT, Claude, Cartesia or ElevenLabs TTS]
+    LK --> Worker[Voice worker, app/voice<br/>Deepgram STT, Claude, ElevenLabs TTS]
     Worker -->|POST /api/sessions, tool calls| API[FastAPI backend on Vercel<br/>sessions, consent, kill switch, app/hub]
     Worker -->|request_human / transfer| XFER[SIP transfer to a human number<br/>that never forwards back to the AI]
     XFER --> Handsets
