@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   tappableSizeKeys,
+  variantTappedOut,
   type MenuDocument,
   type MenuItem,
   type MenuModifier,
@@ -56,9 +57,9 @@ export interface SizeRow {
   sizeKey: string;
   name: string;
   items: MenuItem[];
-  /** Out on every item that has it. */
+  /** Sold out by the tap here on some item, or selling on none: "Back in stock" is offered. */
   out: boolean;
-  /** Out on some items only (an item-specific 86 from the menu editor). */
+  /** Selling, but off for some items in the back office (those stay off; R-89). */
   partly: boolean;
 }
 
@@ -68,7 +69,7 @@ export interface SizeRow {
  * would sell them all out at once.
  */
 export function sizeRows(menu: MenuDocument): SizeRow[] {
-  const rows = new Map<string, SizeRow & { order: number }>();
+  const rows = new Map<string, SizeRow & { order: number; tapped: boolean; selling: boolean }>();
   const items = menu.items.filter((i) => i.active);
   for (const item of items)
     for (const v of item.variants) {
@@ -76,22 +77,28 @@ export function sizeRows(menu: MenuDocument): SizeRow[] {
         sizeKey: v.sizeKey,
         name: v.name,
         items: [],
-        out: true,
+        out: false,
         partly: false,
+        tapped: false,
+        selling: false,
         order: v.sortOrder,
       };
       // A pizza's name for the size reads best ("Large", not "Large Twists").
       if (item.kind === 'PIZZA' && row.items.every((i) => i.kind !== 'PIZZA')) row.name = v.name;
       row.items.push(item);
-      if (v.available === false) row.partly = true;
-      else row.out = false;
+      if (variantTappedOut(v)) row.tapped = true;
+      else if (v.available === false) row.partly = true;
+      else row.selling = true;
       rows.set(v.sizeKey, row);
     }
   const sized = tappableSizeKeys(menu);
   return [...rows.values()]
     .filter((r) => sized.has(r.sizeKey))
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
-    .map(({ order: _order, ...r }) => ({ ...r, partly: r.partly && !r.out }));
+    .map(({ order: _order, tapped, selling, ...r }) => {
+      const out = tapped || !selling;
+      return { ...r, out, partly: r.partly && !out };
+    });
 }
 
 /** Toppings first, then other options, each once, under the first choice that lists it. */
@@ -179,7 +186,10 @@ export function SoldOutSheet({
       setMessage(
         res.available
           ? `${pending.name} is back in stock.`
-          : `${pending.name} is sold out. It is no longer offered.`,
+          : pending.available
+            ? // Asked back, still out: no item's size was turned off by a tap here.
+              `${pending.name} is turned off item by item in the back office. Turn it on there (Items & sizes).`
+            : `${pending.name} is sold out. It is no longer offered.`,
       );
     } catch (error) {
       // A cashier's terminal: a manager approves this one change with their PIN.
@@ -385,8 +395,8 @@ function confirmText(pending: Pending, sizes: SizeRow[]): string {
   const size = sizes.find((s) => s.sizeKey === pending.id);
   const others = (size?.items ?? []).filter((i) => i.kind !== 'PIZZA').map((i) => i.name);
   const count = size?.items.length ?? 0;
-  // Back in stock clears the size on every item: one marked out in the back office too.
+  // Back in stock undoes this tap only: an item's size turned off in the back office stays off.
   return `${everywhere} That is ${String(count)} ${count === 1 ? 'item' : 'items'}${
     others.length === 0 ? '' : `, including ${others.join(', ')}`
-  }. Back in stock later turns ${pending.name} back on for every item, including ones marked out in the back office.`;
+  }. Back in stock later turns ${pending.name} back on for the items this turns off; one turned off in the back office stays off.`;
 }

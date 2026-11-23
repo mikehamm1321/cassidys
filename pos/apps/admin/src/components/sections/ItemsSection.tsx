@@ -247,7 +247,9 @@ export function ItemsSection({
                           offLabel="Sold out"
                           checked={variant.available !== false}
                           onChange={(on) => {
-                            const { available: _flag, ...rest } = variant;
+                            // Set here on purpose: the one-tap mark goes, so "back in
+                            // stock" at the counter leaves this one as it is (R-89).
+                            const { available: _flag, soldOutByTap: _mark, ...rest } = variant;
                             setVariant(on ? rest : { ...rest, available: false });
                           }}
                         />

@@ -24,6 +24,7 @@ export const FIELD_LABELS: Record<string, string> = {
   discountBps: 'discount',
   serviceFeeBps: 'service fee',
   available: 'available (86)',
+  soldOutByTap: 'sold out at the counter',
   active: 'active',
   sortOrder: 'sort order',
   kitchenStation: 'kitchen station',

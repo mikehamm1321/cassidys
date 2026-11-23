@@ -3,6 +3,7 @@ import {
   MenuDocumentSchema,
   tappableSizeKeys,
   variantAvailable,
+  variantTappedOut,
   type MenuDocument,
   type SetItemAvailabilityResponse,
   type SetModifierAvailabilityResponse,
@@ -99,6 +100,11 @@ interface Target {
   notFound(): ItemAvailabilityError;
   /** A target that exists but may not be set this way. */
   refuse?(doc: MenuDocument, available: boolean): ItemAvailabilityError | undefined;
+  /**
+   * Whether a tap to `available` has anything to do. Absent: when `current` differs. A size
+   * can have work both ways at once (some items tapped out, some still selling).
+   */
+  pending?(doc: MenuDocument, available: boolean): boolean;
 }
 
 interface Outcome {
@@ -159,17 +165,26 @@ function modifierTarget(modifierId: string): Target {
 }
 
 /**
- * A size by its key: every variant with it, on every item. Out is `available: false`; back
- * removes the flag, so the document returns to exactly what it was (absent = in stock).
+ * A size by its key: every variant with it, on every item. Out is `available: false` with
+ * the mark `soldOutByTap`, on the variants that were selling; back removes both from the
+ * marked ones, so the document returns to exactly what it was (absent = in stock). A variant
+ * turned off for one item in the back office has no mark: neither tap touches it (R-89).
  */
 function sizeTarget(sizeKey: string): Target {
   const variants = (doc: MenuDocument) =>
     doc.items.flatMap((i) => i.variants.filter((v) => v.sizeKey === sizeKey));
-  const setFlag = <V extends { available?: boolean | undefined }>(v: V, available: boolean): V => {
-    if (!available) return { ...v, available: false };
-    const { available: _dropped, ...rest } = v;
+  interface Flags {
+    available?: boolean | undefined;
+    soldOutByTap?: true | undefined;
+  }
+  const setFlag = <V extends Flags>(v: V, available: boolean): V => {
+    if (!available) return variantAvailable(v) ? { ...v, available: false, soldOutByTap: true } : v;
+    if (!variantTappedOut(v)) return v;
+    const { available: _dropped, soldOutByTap: _mark, ...rest } = v;
     return rest as V;
   };
+  const pending = (doc: MenuDocument, available: boolean) =>
+    variants(doc).some(available ? variantTappedOut : variantAvailable);
   return {
     action: MENU_SIZE_AVAILABILITY_ACTION,
     targetType: 'menu_size',
@@ -179,9 +194,11 @@ function sizeTarget(sizeKey: string): Target {
     current: (doc) => {
       const all = variants(doc);
       if (all.length === 0) return undefined;
-      // In stock only when every item has it in stock; one out means "back" has work to do.
-      return all.every(variantAvailable);
+      // In stock: nothing is tapped out and some item sells it. (One item's size turned off
+      // in the back office does not make the size sold out.)
+      return !all.some(variantTappedOut) && all.some(variantAvailable);
     },
+    pending,
     apply: (doc, available) => ({
       ...doc,
       items: doc.items.map((i) =>
@@ -197,9 +214,18 @@ function sizeTarget(sizeKey: string): Target {
       let changed = false;
       for (const item of rawList(raw, 'items'))
         for (const v of rawList(item, 'variants')) {
-          if (v['sizeKey'] !== sizeKey || (v['available'] ?? true) === available) continue;
-          if (available) delete v['available'];
-          else v['available'] = false;
+          if (v['sizeKey'] !== sizeKey) continue;
+          const selling = (v['available'] ?? true) !== false;
+          if (available) {
+            // Only what a tap turned off; the draft's own "off for this item" stays.
+            if (selling || v['soldOutByTap'] !== true) continue;
+            delete v['available'];
+            delete v['soldOutByTap'];
+          } else {
+            if (!selling) continue;
+            v['available'] = false;
+            v['soldOutByTap'] = true;
+          }
           changed = true;
         }
       return changed;
@@ -299,7 +325,8 @@ function publishAvailability(
         .execute();
     }
 
-    if (from === available) {
+    // Nothing to do: already in that state (or, for a size, nothing a tap may change).
+    if (target.pending === undefined ? from === available : !target.pending(published, available)) {
       return {
         available: from,
         menuVersionId: latest.id,

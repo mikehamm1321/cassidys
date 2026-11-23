@@ -123,11 +123,25 @@ export const VariantSchema = z.object({
    * rather than defaulted so every stored version parses to exactly what it was.
    */
   available: z.boolean().optional(),
+  /**
+   * Set with `available: false` by the one-tap "size sold out" (R-89), and removed with it by
+   * "back in stock". A size turned off for one item in the back office has no mark, so
+   * bringing the size back leaves it off: that was done on purpose.
+   */
+  soldOutByTap: z.literal(true).optional(),
 });
 
 /** Whether a size can be ordered right now (absent flag = in stock). */
 export function variantAvailable(variant: { readonly available?: boolean | undefined }): boolean {
   return variant.available !== false;
+}
+
+/** Out because of the one-tap "size sold out": what "back in stock" brings back. */
+export function variantTappedOut(variant: {
+  readonly available?: boolean | undefined;
+  readonly soldOutByTap?: true | undefined;
+}): boolean {
+  return variant.available === false && variant.soldOutByTap === true;
 }
 
 export const ItemKindSchema = z.enum(['PIZZA', 'STANDARD']);

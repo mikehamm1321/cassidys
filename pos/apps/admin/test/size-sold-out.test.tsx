@@ -97,6 +97,39 @@ describe('a sold-out size in the menu editor (Q-80)', () => {
     ).toBeTruthy();
   });
 
+  it('a size the counter tapped out, switched here: the tap`s mark goes either way (R-89)', async () => {
+    const tappedOut = () => {
+      const doc = largeOut();
+      for (const i of doc.items)
+        for (const v of i.variants) if (v.sizeKey === 'large') v.soldOutByTap = true;
+      return doc;
+    };
+    const hub = new FakeHub()
+      .withDraft(tappedOut(), 3)
+      .withPublished(tappedOut(), 2)
+      .on('PUT', '/v1/admin/menu/draft', {
+        status: 200,
+        body: { revision: 4, updatedAt: '2026-11-22T11:00:00.000Z' },
+      })
+      .on('GET', '/v1/admin/menu/versions', { status: 200, body: { versions: [] } });
+    hub.install();
+    renderApp();
+    fireEvent.click(await screen.findByRole('button', { name: /^Items & sizes/ }));
+    const row = await screen.findByTestId('row-items-0');
+    fireEvent.click(within(row).getByRole('button', { name: /^Build Your Own Pizza/ }));
+    const toggle = () =>
+      within(row).getByRole('switch', { name: 'Build Your Own Pizza Large in stock' });
+    // On, then off again: now it is off on purpose, so "back in stock" at the counter
+    // would leave it off.
+    fireEvent.click(toggle());
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText(/Draft saved \(revision 4\)/);
+    const large = savedVariants(hub).find((v) => v.sizeKey === 'large');
+    expect(large?.available).toBe(false);
+    expect(large).not.toHaveProperty('soldOutByTap');
+  });
+
   it('the size toggle brings it back without leaving a stray flag', async () => {
     const hub = draftHub();
     renderApp();

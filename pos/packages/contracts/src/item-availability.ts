@@ -19,6 +19,9 @@ import { MenuIdSchema, type MenuDocument } from './menu';
  *  - 404 `ITEM_NOT_FOUND` / `MODIFIER_NOT_FOUND` / `SIZE_NOT_FOUND`: not in the published menu.
  *  - 422 `SIZE_NOT_PIZZA`: marking out a size no pizza comes in (`regular`: every drink and
  *    side). Bringing one back is still accepted, so an older mark can be undone.
+ *  A size tap marks what it turns off (`soldOutByTap`) and "back" brings back the marked ones
+ *  only (R-89): a size turned off for one item in the back office stays off. With nothing to
+ *  do the answer is `changed: false` and `available` is how the size stands.
  *  - 409 `MENU_NOT_PUBLISHED`: the shop has no published menu yet.
  */
 export const ItemAvailabilityParamsSchema = z.object({ itemId: MenuIdSchema }).strict();
@@ -67,7 +70,7 @@ export const SetSizeAvailabilityResponseSchema = z
   .object({
     sizeKey: MenuIdSchema,
     ...answer,
-    /** The items whose size this is (each got the flag). */
+    /** The items that come in this size (one turned off in the back office keeps its own setting; R-89). */
     itemIds: z.array(MenuIdSchema),
   })
   .strict();

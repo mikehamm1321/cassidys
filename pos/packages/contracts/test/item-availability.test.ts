@@ -10,6 +10,7 @@ import {
   SizeAvailabilityParamsSchema,
   VariantSchema,
   variantAvailable,
+  variantTappedOut,
 } from '../src';
 
 describe('item availability contract (M8-T08b)', () => {
@@ -94,6 +95,19 @@ describe('size flag on a menu variant (Q-80)', () => {
     const parsed = VariantSchema.parse(base);
     expect('available' in parsed).toBe(false);
     expect(variantAvailable(parsed)).toBe(true);
+  });
+
+  it('the one-tap mark: only with it is an out size the tap`s to bring back (R-89)', () => {
+    const tapped = VariantSchema.parse({ ...base, available: false, soldOutByTap: true });
+    expect(tapped.soldOutByTap).toBe(true);
+    expect(variantTappedOut(tapped)).toBe(true);
+    // Off in the back office: no mark.
+    expect(variantTappedOut(VariantSchema.parse({ ...base, available: false }))).toBe(false);
+    // A mark left on a size that is selling means nothing.
+    expect(variantTappedOut(VariantSchema.parse({ ...base, soldOutByTap: true }))).toBe(false);
+    expect(variantTappedOut(VariantSchema.parse(base))).toBe(false);
+    expect('soldOutByTap' in VariantSchema.parse(base)).toBe(false);
+    expect(VariantSchema.safeParse({ ...base, soldOutByTap: false }).success).toBe(false);
   });
 
   it('false means sold out; true is in stock', () => {

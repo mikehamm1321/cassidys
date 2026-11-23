@@ -279,17 +279,101 @@ describe.skipIf(baseUrl === undefined)('topping and size one-tap sold out (Q-80)
       expect(rawBack.items.every((i) => i.variants.every((v) => !('available' in v)))).toBe(true);
     });
 
-    it('brings back a size that is out on one item only', async () => {
+    /** Publishes the placeholder menu with Large turned off for these items, as the editor does. */
+    const largeOffInBackOffice = async (...itemIds: string[]) => {
       const draft = placeholderMenuInput(locationId);
+      for (const item of draft.items) {
+        if (itemIds.length > 0 && !itemIds.includes(item.id)) continue;
+        for (const v of item.variants) if (v.sizeKey === 'large') v.available = false;
+      }
+      await menus.saveDraft(locationId, draft, { expectedRevision: 1, updatedBy: null });
+      await menus.publish(locationId);
+      return latest();
+    };
+    const larges = (doc: MenuDocument) =>
+      doc.items.flatMap((i) =>
+        i.variants.filter((v) => v.sizeKey === 'large').map((v) => ({ item: i.id, ...v })),
+      );
+
+    it('a size turned off for one item in the back office stays off when the size comes back (R-89)', async () => {
+      const before = await largeOffInBackOffice('pizza_combination');
+      const out = await set('large', false);
+      expect(out).toMatchObject({ available: false, changed: true });
+      for (const v of larges(await latest())) {
+        expect(v.available, v.item).toBe(false);
+        // Only what the tap turned off carries its mark.
+        expect(v.soldOutByTap, v.item).toBe(v.item === 'pizza_combination' ? undefined : true);
+      }
+
+      const back = await set('large', true);
+      expect(back).toMatchObject({ available: true, changed: true });
+      // Exactly the menu from before the tap: the combination's Large is still off.
+      expect(await latest()).toEqual(before);
+      expect(
+        larges(await latest())
+          .filter((v) => v.available === false)
+          .map((v) => v.item),
+      ).toEqual(['pizza_combination']);
+      // The draft the same: its own "off for this item" is kept, the tap's marks are gone.
+      const raw = (await draftRow()).document as {
+        items: { id: string; variants: Record<string, unknown>[] }[];
+      };
+      for (const item of raw.items)
+        for (const v of item.variants) {
+          expect('soldOutByTap' in v, item.id).toBe(false);
+          if (v['sizeKey'] === 'large')
+            expect(v['available'], item.id).toBe(
+              item.id === 'pizza_combination' ? false : undefined,
+            );
+        }
+    });
+
+    it('a size selling on the other items counts as in stock: it can be marked out, and "back" with nothing marked does nothing', async () => {
+      await largeOffInBackOffice('pizza_combination');
+      const count = (await versions()).length;
+      // Nothing was tapped out: there is nothing to bring back, and nothing is published.
+      expect(await set('large', true)).toMatchObject({ available: true, changed: false });
+      expect(await versions()).toHaveLength(count);
+      expect(await audits('MENU_SIZE_AVAILABILITY')).toHaveLength(0);
+      // One item's Large being off does not stop the tap for the rest.
+      expect(await set('large', false)).toMatchObject({ available: false, changed: true });
+      expect(await versions()).toHaveLength(count + 1);
+      expect((await audits('MENU_SIZE_AVAILABILITY'))[0]?.details).toMatchObject({
+        from: true,
+        to: false,
+      });
+    });
+
+    it('a size turned off on every item in the back office is not the tap`s to change', async () => {
+      await largeOffInBackOffice();
+      const count = (await versions()).length;
+      // Still out after "back": the answer says so, and the terminal tells the manager where.
+      expect(await set('large', true)).toMatchObject({ available: false, changed: false });
+      expect(await set('large', false)).toMatchObject({ available: false, changed: false });
+      expect(await versions()).toHaveLength(count);
+      expect(larges(await latest()).every((v) => v.soldOutByTap === undefined)).toBe(true);
+    });
+
+    it('an item brought back in the editor while the size is out can be marked out again, and all come back together', async () => {
+      const before = await latest();
+      await set('large', false);
+      // The editor turns one item's Large back on and publishes (flag and mark both go).
+      const draft = structuredClone((await draftRow()).document) as MenuDocument;
       const combo = draft.items.find((i) => i.id === 'pizza_combination');
       const variant = combo?.variants.find((v) => v.sizeKey === 'large');
       if (variant === undefined) throw new Error('no large combination');
-      variant.available = false;
-      await menus.saveDraft(locationId, draft, { expectedRevision: 1, updatedBy: null });
+      delete variant.available;
+      delete variant.soldOutByTap;
+      await menus.saveDraft(locationId, draft, {
+        expectedRevision: (await draftRow()).revision,
+        updatedBy: null,
+      });
       await menus.publish(locationId);
-      const result = await set('large', true);
-      expect(result.changed).toBe(true);
-      expect((await latest()).items.every((i) => i.variants.every(variantAvailable))).toBe(true);
+      // Some tapped out, one selling: both taps have work to do.
+      expect(await set('large', false)).toMatchObject({ available: false, changed: true });
+      expect(larges(await latest()).every((v) => v.soldOutByTap === true)).toBe(true);
+      expect(await set('large', true)).toMatchObject({ available: true, changed: true });
+      expect(await latest()).toEqual(before);
     });
 
     it('audits the size with who, and refuses a size nobody has', async () => {

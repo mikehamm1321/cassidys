@@ -74,13 +74,13 @@ describe('the sold out sheet: sizes and toppings (Q-80)', () => {
     expect(new Set(sizeRows(menu).map((r) => r.sizeKey))).toEqual(tappableSizeKeys(menu));
   });
 
-  it('warns that Back in stock turns the size on for every item, back-office marks too', () => {
+  it('says that Back in stock undoes this tap only: a back-office mark stays (R-89)', () => {
     render(<SoldOutSheet menu={menu} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Sizes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Mark Large sold out' }));
     expect(
       screen.getByText(
-        /Back in stock later turns Large back on for every item, including ones marked out in the back office\.$/,
+        /Back in stock later turns Large back on for the items this turns off; one turned off in the back office stays off\.$/,
       ),
     ).toBeTruthy();
   });
@@ -167,16 +167,80 @@ describe('the sold out sheet: sizes and toppings (Q-80)', () => {
     expect(calls[1]?.body).toEqual({ available: false, overrideId: OVERRIDE_ID });
   });
 
-  it('a size out on some items only says so and can be brought back', () => {
+  const largeOf = (doc: MenuDocument, itemId: string) =>
+    doc.items.find((i) => i.id === itemId)?.variants.find((x) => x.sizeKey === 'large');
+
+  it('a size off for one item in the back office says so, and is still in stock to mark out', () => {
     const partial = withOut((doc) => {
-      const v = doc.items
-        .find((i) => i.id === 'pizza_cheese')
-        ?.variants.find((x) => x.sizeKey === 'large');
+      const v = largeOf(doc, 'pizza_cheese');
       if (v !== undefined) v.available = false;
+    });
+    expect(sizeRows(partial).find((r) => r.sizeKey === 'large')).toMatchObject({
+      out: false,
+      partly: true,
     });
     render(<SoldOutSheet menu={partial} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Sizes' }));
     expect(within(row('Large')).getByText('Out on some items')).toBeTruthy();
+    expect(within(row('Large')).getByRole('button', { name: 'Mark Large sold out' })).toBeTruthy();
+  });
+
+  it('a size the tap turned off is out, whatever one item has in the back office', () => {
+    const tapped = withOut((doc) => {
+      for (const i of doc.items)
+        for (const v of i.variants)
+          if (v.sizeKey === 'large') {
+            v.available = false;
+            if (i.id !== 'pizza_cheese') v.soldOutByTap = true;
+          }
+    });
+    expect(sizeRows(tapped).find((r) => r.sizeKey === 'large')).toMatchObject({
+      out: true,
+      partly: false,
+    });
+    render(<SoldOutSheet menu={tapped} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sizes' }));
+    expect(
+      within(row('Large')).getByRole('button', { name: 'Put Large back in stock' }),
+    ).toBeTruthy();
+    // Tapped out on one item while the others sell (the editor brought them back): the tap
+    // still has something to bring back, so the row offers it.
+    const mixed = withOut((doc) => {
+      const v = largeOf(doc, 'pizza_cheese');
+      if (v !== undefined) {
+        v.available = false;
+        v.soldOutByTap = true;
+      }
+    });
+    expect(sizeRows(mixed).find((r) => r.sizeKey === 'large')).toMatchObject({
+      out: true,
+      partly: false,
+    });
+  });
+
+  it('a size turned off item by item in the back office: Back in stock says where to turn it on', async () => {
+    // The hub changes nothing and answers that it is still out.
+    hub
+      .on('POST', SIZE_URL, () => ({
+        status: 200,
+        body: { ...sizeAnswer(false).body, changed: false },
+      }))
+      .install();
+    const onChanged = vi.fn();
+    render(<SoldOutSheet menu={withOut(largeOut)} onChanged={onChanged} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sizes' }));
+    fireEvent.click(within(row('Large')).getByRole('button', { name: 'Put Large back in stock' }));
+    expect(
+      await screen.findByText(
+        'Large is turned off item by item in the back office. Turn it on there (Items & sizes).',
+        {},
+        WAIT,
+      ),
+    ).toBeTruthy();
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(
+      within(row('Large')).getByRole('button', { name: 'Put Large back in stock' }),
+    ).toBeTruthy();
   });
 });
 
