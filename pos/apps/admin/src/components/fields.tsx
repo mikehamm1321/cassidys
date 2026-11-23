@@ -763,15 +763,18 @@ interface ToggleProps {
   onChange: (checked: boolean) => void;
   /** Shown when off, e.g. "Out of stock (86)". */
   offLabel?: string;
+  /** Shown as it is, not changeable (someone who may only look). */
+  disabled?: boolean;
 }
 
-export function Toggle({ label, checked, onChange, offLabel }: ToggleProps) {
+export function Toggle({ label, checked, onChange, offLabel, disabled = false }: ToggleProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       className={`toggle${checked ? ' toggle-on' : ''}`}
       onClick={() => {
         onChange(!checked);

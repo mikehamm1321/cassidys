@@ -1528,3 +1528,45 @@ table.reports-table:not(.grid-table) tbody > tr > * {
     grid-row: 2;
   }
 }
+
+/* Store hours (R-100): a day to a row; its openings and last orders side by side. */
+.hours-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3) var(--s-5);
+  margin: var(--s-3) 0;
+  padding: var(--s-2) var(--s-4) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.hours-day .field {
+  width: auto;
+  margin: 0;
+}
+.hours-day .row-issues {
+  flex-basis: 100%;
+}
+.hours-day legend {
+  padding: 0 var(--s-2);
+  font-weight: 700;
+}
+.hours-opening {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3);
+}
+.hours-notes {
+  margin: var(--s-2) 0;
+  padding: var(--s-2) var(--s-3) var(--s-2) var(--s-8);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.confirm-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  margin: var(--s-2) 0;
+}

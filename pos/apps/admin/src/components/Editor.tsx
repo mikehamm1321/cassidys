@@ -13,6 +13,7 @@ import { ItemsSection } from './sections/ItemsSection';
 import { ModifierGroupsSection } from './sections/ModifierGroupsSection';
 import { ModifiersSection } from './sections/ModifiersSection';
 import { PoliciesSection } from './sections/PoliciesSection';
+import { HoursSection } from './sections/HoursSection';
 import { ReadOnlySection } from './sections/ReadOnlySection';
 import { RECIPE_WORK, RecipesSection } from './sections/RecipesSection';
 
@@ -152,14 +153,7 @@ export function Editor(props: EditorProps) {
       );
       break;
     case 'hours':
-      body = (
-        <ReadOnlySection
-          {...sectionProps}
-          field="hours"
-          title="Store hours"
-          explanation="Opening hours by day (24-hour clock). An hours editor comes with Settings; shown as data for now."
-        />
-      );
+      body = <HoursSection {...sectionProps} />;
       break;
     case 'delivery':
       // Wave 11: the owner sets a radius around the shop; other zones show as stored data.
