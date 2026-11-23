@@ -86,6 +86,8 @@ const night = (t: string): string => (t < CUT_OFF ? `1${t}` : `0${t}`);
  * small hours of a range that ran past midnight; no hours at all means always open),
  * then, for WEB, AI_PHONE and MARKETPLACE, refusesAfterLastOrder and pastLastOrder.
  * Without `options` the last-order times are not known and only the hours count.
+ * For the counter and a staff phone order the engine refuses nothing (Q-27): asked for
+ * them, this is the shop's hours as they are, which is what a "closed now" notice needs.
  */
 export function storeStatus(
   hours: MenuDocument['hours'],

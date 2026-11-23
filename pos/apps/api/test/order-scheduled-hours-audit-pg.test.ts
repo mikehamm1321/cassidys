@@ -144,4 +144,38 @@ describe.skipIf(!base)('an order for later is judged at its scheduled time', () 
     const early = await order('COUNTER', '2026-11-19T17:00:00Z'); // Thu 9:00 AM
     expect(early.statusCode, early.body).toBe(201);
   });
+
+  // Q-27 (owner, 2026-11-23): the hours refuse the website and the phone agent only. The
+  // counter is never blocked: after closing, before opening, or for a time that is closed.
+  it('the counter takes and sends an order after closing and before opening', async () => {
+    for (const now of [
+      '2026-11-19T06:05:00Z', // Wed 10:05 PM, five minutes after closing
+      '2026-11-19T11:00:00Z', // Thu 3:00 AM
+      '2026-11-19T18:45:00Z', // Thu 10:45 AM, before opening
+    ]) {
+      await at(now);
+      const created = await order('COUNTER');
+      expect(created.statusCode, `${now}: ${created.body}`).toBe(201);
+      const draft = created.json<OrderSnapshot>();
+      expect(draft.quote.ok, now).toBe(true);
+      const sent = await post(`/v1/orders/${draft.id}/submit`, {
+        expectedRevision: draft.revision,
+      });
+      expect(sent.statusCode, `${now}: ${sent.body}`).toBe(200);
+      expect(sent.json<OrderSnapshot>().fulfillmentStatus, now).not.toBe('DRAFT');
+      // The website at the same moment is refused.
+      const web = await order('WEB');
+      expect(web.statusCode, now).toBe(422);
+      expect(closedReason(web)).toContain('STORE_CLOSED');
+    }
+  });
+
+  it('the counter takes an order for later while the shop is closed now', async () => {
+    await at('2026-11-19T18:45:00Z'); // Thu 10:45 AM, before opening
+    const lunch = await order('COUNTER', '2026-11-19T20:00:00Z'); // Thu noon
+    expect(lunch.statusCode, lunch.body).toBe(201);
+    expect(lunch.json<OrderSnapshot>().quote.ok).toBe(true);
+    const closedTime = await order('COUNTER', '2026-11-20T07:30:00Z'); // Thu 11:30 PM
+    expect(closedTime.statusCode, closedTime.body).toBe(201);
+  });
 });

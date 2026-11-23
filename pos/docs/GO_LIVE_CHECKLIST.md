@@ -26,11 +26,13 @@ Run it top to bottom. The pilot (section 9) starts only when sections 1 to 8 are
 
 Without these the POS runs on placeholders that must never reach a customer.
 
-- [ ] **Q-27** store hours (orders for later, the AI phone agent and the website use them).
-      *waits for Q-27*
-- [ ] **Q-06** delivery fees, zones and minimum (counter delivery and website delivery both
-      need a delivery area on the menu); **Q-17** any service fee or surcharge.
-      *waits for Q-06, Q-17*
+- [x] **Q-27** store hours (orders for later, the AI phone agent and the website use them).
+      *answered 2026-11-23 and in the shop's menu; getting that menu onto the shop's hub is
+      risk R-100 (no install step loads it yet)*
+- [ ] **Q-06** delivery fee, minimum and tax are answered (2026-11-14, 2026-11-23); the
+      delivery area is not (Q-69: counter delivery and website delivery both need one on
+      the menu); **Q-17** any service fee or surcharge.
+      *waits for the owner to draw the area, and Q-17*
 - [ ] **Q-26, Q-28, Q-29, Q-51** the last menu prices and builds (heart pizza, slice, pan
       specialties, sandwich extras, beer and wine). *waits for these*
 - [ ] **Q-08** the hardware list (terminals, printers with exact models, cash drawers) and

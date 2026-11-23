@@ -28,4 +28,5 @@ export {
   lastOrderMessage,
   pastLastOrder,
   refusesAfterLastOrder,
+  refusesWhenClosed,
 } from './engine/last-order';

@@ -18,7 +18,8 @@ to SP-1 never touches a card payment.
 Everything in `docs/GO_LIVE_CHECKLIST.md`, sections 1 to 8, ticked by a person with the date.
 Do not repeat it here; two parts matter most for this plan:
 
-- **Q-27 store hours, Q-08 hardware and Q-16 kitchen stations** answered, with real
+- **Q-08 hardware and Q-16 kitchen stations** answered (Q-27 store hours were, on
+  2026-11-23), with real
   printers and drawers working at the shop (checklist sections 1 and 4).
 - **A backup and a restore drill that passed, and the spare PC plan** (sections 2 and 3).
 

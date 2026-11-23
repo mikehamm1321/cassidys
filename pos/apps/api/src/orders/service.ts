@@ -62,7 +62,14 @@ import {
   type OrderState,
 } from '@cassidys/domain';
 import { createHash } from 'node:crypto';
-import { isStoreOpen, lastOrderMessage, localParts, pastLastOrder, price } from '@cassidys/pricing';
+import {
+  isStoreOpen,
+  lastOrderMessage,
+  localParts,
+  pastLastOrder,
+  price,
+  refusesWhenClosed,
+} from '@cassidys/pricing';
 import type { StaffPrincipal } from '../auth';
 import { ApiError } from '../errors';
 import type { MenuSource } from '../menu/source';
@@ -1601,15 +1608,16 @@ export class OrderService {
    * moment it arrives (A6-04), as the website service does (`quoteFor`): a web order placed
    * at 11 PM for lunch tomorrow is taken. The engine has no option to judge hours at another
    * time, so after checking them here it prices without its "open now" and last-order
-   * checks. Staff orders for a time the shop is closed keep the old rule (open now). No
-   * hours on the menu means no limit (Q-27).
+   * checks. Staff orders are never refused by the hours, now or at the scheduled time (the
+   * engine's rule since Q-27, 2026-11-23; the order screen warns). No hours on the menu
+   * means no limit.
    */
   private forSchedule(menu: PublishedMenu, state: OrderState): PublishedMenu {
     const scheduledAt = state.fulfillment.scheduledAt;
     if (scheduledAt === undefined) return menu;
     const doc = menu.document;
     const local = localParts(scheduledAt, this.deps.location.timeZone);
-    const online = ONLINE_CHANNELS.has(state.channel);
+    const online = refusesWhenClosed(state.channel);
     const closed = (message: string) =>
       ApiError.unprocessable(
         'ORDER_NOT_PRICEABLE',
@@ -1739,13 +1747,6 @@ function couponOverLimit(code: string, menu: MenuDocument): boolean {
     (coupon.percentBps ?? 0) > menu.policies.managerDiscountThreshold.percentBps
   );
 }
-
-/** Channels the engine's last-order time refuses (`refusesAfterLastOrder` in @cassidys/pricing). */
-const ONLINE_CHANNELS: ReadonlySet<OrderSnapshot['channel']> = new Set([
-  'WEB',
-  'AI_PHONE',
-  'MARKETPLACE',
-]);
 
 /** The same moment, or both absent (an ISO time may be written more than one way). */
 function sameTime(a: string | undefined, b: string | undefined): boolean {

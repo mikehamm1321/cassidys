@@ -1,0 +1,29 @@
+{
+  "id": "RF-HOURS-021",
+  "description": "The phone agent before opening (Monday 10:30) is refused like the website",
+  "status": "placeholder",
+  "tags": ["hours:closed"],
+  "notes": ["AI_PHONE is refused outside the hours, as WEB is (RF-HOURS-001)"],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-09T10:30:00-08:00",
+    "channel": "AI_PHONE",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["STORE_CLOSED"],
+    "messageIncludes": ["The store is open 11:00–22:00; it is 10:30 now"]
+  }
+}

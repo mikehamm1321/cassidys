@@ -5,7 +5,8 @@
   "tags": ["hours:closed", "hours:split"],
   "notes": [
     "Hours patched to WED 11:00–14:00 and 17:00–22:00",
-    "2026-11-11T15:00-08:00 is Wednesday 15:00 PST; 14:00 ≤ 15:00 < 17:00 → in the gap → STORE_CLOSED"
+    "2026-11-11T15:00-08:00 is Wednesday 15:00 PST; 14:00 ≤ 15:00 < 17:00 → in the gap → STORE_CLOSED",
+    "Channel WEB since Q-27 (owner, 2026-11-23): opening hours refuse the website and the phone agent only; the counter is never blocked (RF-HOURS-018 to 020)"
   ],
   "menu": {
     "kind": "placeholder",
@@ -26,7 +27,7 @@
   },
   "context": {
     "at": "2026-11-11T15:00:00-08:00",
-    "channel": "COUNTER",
+    "channel": "WEB",
     "fulfillmentType": "PICKUP"
   },
   "cart": {

@@ -377,7 +377,7 @@ order without `STORE_CLOSED`; the next time it gives is the next moment `price` 
 |---|---|
 | Open, closing time and an earlier last-order time | "We're open until 10:00 PM. We take orders until 9:50 PM." |
 | Open, a delivery limit earlier (delivery asked) | "We're open until 10:00 PM. We take delivery orders until 9:00 PM." |
-| Open, last-order time only (the real menu today, Q-27) | "We're open. We take orders until 9:50 PM." |
+| Open, last-order time only (the real menu before Q-27 was answered on 2026-11-23; today it has closing times, the first row) | "We're open. We take orders until 9:50 PM." |
 | Open, closing time only (or the limit is after closing) | "We're open until 10:00 PM." |
 | Open, neither | "We're open." |
 | Past last orders, next opening known | "We've stopped taking orders for tonight. We open tomorrow at 11:00 AM." |

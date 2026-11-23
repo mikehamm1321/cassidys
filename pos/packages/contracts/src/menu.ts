@@ -358,7 +358,10 @@ export const PriceRuleSchema = z.object({
 });
 
 export const HoursRangeSchema = z.object({ open: TimeOfDaySchema, close: TimeOfDaySchema });
-/** Per day, zero or more open ranges; `close` before `open` means past midnight. */
+/**
+ * Per day, zero or more open ranges; `close` before `open` means past midnight. Outside them
+ * the website and the phone agent are refused; the counter never is (a banner warns instead).
+ */
 export const HoursSchema = z.partialRecord(DayOfWeekSchema, z.array(HoursRangeSchema));
 
 /**
@@ -366,7 +369,8 @@ export const HoursSchema = z.partialRecord(DayOfWeekSchema, z.array(HoursRangeSc
  * started: a time before the 04:00 business-day cut-off counts as the night before. An
  * order is taken until the time, not at it. A day with no entry has no limit. Online orders
  * and the phone agent are refused after it; the counter never is (a banner warns instead).
- * Kept apart from `hours`: those refuse on every channel, this one never blocks the counter.
+ * Kept apart from `hours`, which are when the shop is open: both refuse the website and the
+ * phone agent only, and neither blocks the counter (Q-27, owner 2026-11-23).
  */
 export const LastOrderDaySchema = z
   .object({

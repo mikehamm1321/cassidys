@@ -11,6 +11,11 @@ screen (checked against the code 2026-11-11, after wave 5).
 **Sign in:** tap your name (or nobody), type your PIN. The POS signs you out after 2 minutes
 without a tap.
 
+**Before opening or after closing** (the shop is open 11 am to 10 pm Sunday to Thursday, 11 am
+to 11 pm Friday and Saturday) the order screen shows a warning line, "Outside opening hours:
+Monday 11:00 am to 10:00 pm". You can still take the order. The website and the phone agent
+take none then.
+
 **Take an order**
 1. On the start screen pick **Delivery** (F5), **Pickup** (F6), **Dine-in** (F7, asks for a
    table) or **Future** (F8, asks for a time). A pickup order can change to delivery with

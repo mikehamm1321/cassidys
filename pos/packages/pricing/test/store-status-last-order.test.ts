@@ -11,8 +11,10 @@ import {
 import { cassidysMenu, menuBuilder } from '@cassidys/testing';
 import {
   clarifyForAgent,
+  isStoreOpen,
   localParts,
   price,
+  refusesWhenClosed,
   storeMessage,
   storeStatus,
   type StoreStatus,
@@ -373,7 +375,16 @@ function disagreements(
   type: FulfillmentType,
 ): string[] {
   const out: string[] = [];
-  const taken = span.map((iso) => engineTakes(menu, iso, channel, type));
+  // Q-27 (owner, 2026-11-23): the engine never refuses the counter or a staff phone order.
+  // For them the status is the shop's hours as they are (for a banner), so it is checked
+  // against the hours, and the engine is checked to take the order at every instant.
+  const refused = refusesWhenClosed(channel);
+  const engine = span.map((iso) => engineTakes(menu, iso, channel, type));
+  const taken = refused ? engine : span.map((iso) => isStoreOpen(menu.hours, localParts(iso, TZ)));
+  if (!refused)
+    span.forEach((iso, i) => {
+      if (!engine[i]) out.push(`${iso}: the engine refused ${channel}`);
+    });
   const statuses = span.map((iso) =>
     storeStatus(menu.hours, iso, TZ, { lastOrder: menu.lastOrder, fulfillmentType: type, channel }),
   );
@@ -463,13 +474,42 @@ describe('the STORE_CLOSED clarification says what is true then (M7-T08 defect)'
       (c) => c.code === 'STORE_CLOSED',
     )?.ask;
 
-  it('the real menu at 22:19 and at 00:30', () => {
+  /** The real menu as it was until Q-27 (2026-11-23): last-order times, no opening hours. */
+  const lastOnly = (): MenuDocument => ({ ...real(), hours: {} });
+
+  it('a menu with last-order times only, at 22:19 and at 00:30', () => {
     const stopped = "We've stopped taking orders for tonight. Please call back tomorrow.";
-    expect(askFor(at('2026-11-09', '22:19'), real())).toBe(stopped);
-    expect(askFor(at('2026-11-10', '00:30'), real())).toBe(stopped);
+    expect(askFor(at('2026-11-09', '22:19'), lastOnly())).toBe(stopped);
+    expect(askFor(at('2026-11-10', '00:30'), lastOnly())).toBe(stopped);
     // The status route, given the same options, reads the same sentence.
     const s = storeStatus({}, at('2026-11-09', '22:19'), TZ, { lastOrder: real().lastOrder });
     expect(storeMessage(s)).toBe(stopped);
+  });
+
+  it('the real menu (hours since Q-27): every refusal names the next opening', () => {
+    // Monday 2026-11-09: open 11:00 to 22:00, last orders 21:50. Friday the 13th: until 23:00, 22:50.
+    const says = (day: string, time: string) => {
+      const iso = at(day, time);
+      const ask = askFor(iso, real());
+      // The status route reads the same sentence.
+      const status = storeStatus(real().hours, iso, TZ, { lastOrder: real().lastOrder });
+      expect(storeMessage(status), `${day} ${time}`).toBe(ask);
+      return ask;
+    };
+    expect(says('2026-11-09', '10:30')).toBe("We're closed right now. We open today at 11:00 AM.");
+    expect(says('2026-11-09', '21:55')).toBe(
+      "We've stopped taking orders for tonight. We open tomorrow at 11:00 AM.",
+    );
+    expect(says('2026-11-09', '22:19')).toBe(
+      "We're closed right now. We open tomorrow at 11:00 AM.",
+    );
+    expect(says('2026-11-10', '00:30')).toBe("We're closed right now. We open today at 11:00 AM.");
+    expect(says('2026-11-13', '22:55')).toBe(
+      "We've stopped taking orders for tonight. We open tomorrow at 11:00 AM.",
+    );
+    expect(says('2026-11-13', '23:10')).toBe(
+      "We're closed right now. We open tomorrow at 11:00 AM.",
+    );
   });
 
   it('with hours: the next opening; closed by hours: unchanged', () => {
@@ -482,28 +522,42 @@ describe('the STORE_CLOSED clarification says what is true then (M7-T08 defect)'
     );
   });
 
-  it('a delivery refused at 21:30 is never told "We\'re open."', () => {
-    const menu = real();
-    const errors = refusal(at('2026-11-09', '21:30'), menu, 'DELIVERY');
-    const ask = (when: Record<string, unknown>) =>
-      clarifyForAgent(errors, cart, menu, {
-        at: at('2026-11-09', '21:30'),
-        timeZone: TZ,
-        ...when,
-      }).find((c) => c.code === 'STORE_CLOSED')?.ask;
-    const delivery = "We've stopped taking delivery orders for tonight. Please call back tomorrow.";
-    expect(ask({ fulfillmentType: 'DELIVERY' })).toBe(delivery);
-    // The order type not passed: pickup is open then, so the delivery reading is the true one.
-    expect(ask({})).toBe(delivery);
-  });
+  it.each([
+    [
+      'last-order times only',
+      lastOnly,
+      "We've stopped taking delivery orders for tonight. Please call back tomorrow.",
+    ],
+    [
+      'the real menu',
+      real,
+      "We've stopped taking delivery orders for tonight. We open tomorrow at 11:00 AM.",
+    ],
+  ] as const)(
+    'a delivery refused at 21:30 is never told "We\'re open." (%s)',
+    (_name, make, delivery) => {
+      const menu = make();
+      const errors = refusal(at('2026-11-09', '21:30'), menu, 'DELIVERY');
+      const ask = (when: Record<string, unknown>) =>
+        clarifyForAgent(errors, cart, menu, {
+          at: at('2026-11-09', '21:30'),
+          timeZone: TZ,
+          ...when,
+        }).find((c) => c.code === 'STORE_CLOSED')?.ask;
+      expect(ask({ fulfillmentType: 'DELIVERY' })).toBe(delivery);
+      // The order type not passed: pickup is open then, so the delivery reading is the true one.
+      expect(ask({})).toBe(delivery);
+    },
+  );
 
   it('a refusal priced at another moment falls back to the engine sentence, not "open"', () => {
-    const menu = real();
-    const errors = refusal(at('2026-11-09', '22:19'), menu);
-    const ask = clarifyForAgent(errors, cart, menu, {
-      at: at('2026-11-09', '18:00'),
-      timeZone: TZ,
-    }).find((c) => c.code === 'STORE_CLOSED')?.ask;
-    expect(ask).toBe('We stop taking orders at 9:50 pm.');
+    const fallback = (menu: MenuDocument) =>
+      clarifyForAgent(refusal(at('2026-11-09', '22:19'), menu), cart, menu, {
+        at: at('2026-11-09', '18:00'),
+        timeZone: TZ,
+      }).find((c) => c.code === 'STORE_CLOSED')?.ask;
+    expect(fallback(lastOnly())).toBe('We stop taking orders at 9:50 pm.');
+    // The real menu is closed by its hours at 22:19 as well: the engine says that first.
+    expect(fallback(real())).toBe('The store is open 11:00–22:00; it is 22:19 now.');
   });
 });

@@ -216,7 +216,7 @@ Fees are their own lines, never menu items, and are added at §9.2 step 7 after 
 
 **Rounding.** For each tax category: taxable base = sum of that category's post-discount line totals (plus taxable fees, if any). Tax = base × rate, rounded **half-up once per category per order**. Order tax = sum of category taxes. The rates used are stored on the order revision.
 
-**Tips** are never part of pricing and never taxed (§9.2 step 9). Delivery fee taxability is a per-location flag (Q-06, default not taxed).
+**Tips** are never part of pricing and never taxed (§9.2 step 9). Delivery fee taxability is a per-location flag (Q-06: taxed at Cassidy's, owner 2026-11-23; the placeholder menu's default is not taxed).
 
 ---
 
@@ -358,8 +358,8 @@ Fill in `Chosen` from the owner's answers (M2-T18). Until then the engine uses t
 | Coupon stacking | one order coupon + line deals, no double discount **(default)** · no stacking at all · unlimited | | Q-05 |
 | Coupons on combos | not allowed · allowed (combo counts as a line) **(default)** | | Q-05 |
 | Delivery fee structure | flat 300 **(default placeholder)** · per zone (`delivery_zones.csv`) · by distance | | Q-06 |
-| Delivery minimum | 1500 **(default placeholder)** · per zone | | Q-06 |
-| Delivery fee taxed | no **(default)** · yes | | Q-06 |
+| Delivery minimum | 1500 **(default placeholder)** · per zone | **2500** (owner, 2026-11-23) | Q-06 |
+| Delivery fee taxed | no **(default)** · yes | **yes** (owner, 2026-11-23) | Q-06 |
 | Manual discount needing manager PIN | > 10% or > 500 **(default)** · other threshold | | Q-07 |
 | Business-day cutoff | 04:00 local **(default)** · other | | Q-14 |
 | Order numbers | reset daily, start at 1 **(default)** · continuous · other start | | Q-15 |

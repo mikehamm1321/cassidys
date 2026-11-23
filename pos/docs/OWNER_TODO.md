@@ -20,13 +20,25 @@ seven are built, tested and on the pull request; nothing is merged or deployed.
 | Q-93 | Anyone may still remove a payment reminder after the question, and the removal is recorded | Built. The back office's activity log shows who, which terminal, which order and what the reminder said. |
 | Q-89 | A manager may give money back while the driver still holds the cash, off what the driver owes | Built for refunds. A manager records the refund as usual; it comes off what the driver hands in, the register does not open, and the driver's cash page, the settlement, the daily close and the bookkeeper's journal each show it. Cancelling the order after the sale still waits for the driver's cash-out: until then, refund the whole amount instead. |
 
+## Answered on 2026-11-23 (hours, delivery minimum, tax on the fee) and built
+
+"Opening hours are 11 am-10 pm Sunday-Thurs, then 11-11 Fri-Sat. Minimum delivery is $25. Fee
+is taxed." All three are built, tested and on the pull request; nothing is merged or deployed.
+
+| Q | What you said | What is there now |
+|---|---|---|
+| Q-27 | 11 am to 10 pm Sunday to Thursday, 11 am to 11 pm Friday and Saturday | In the shop's menu. The website offers times inside the hours and the phone agent says when you open ("We're closed right now. We open tomorrow at 11:00 AM."); both are refused outside them. Last orders stay ten minutes before closing, as you set on 14 November. |
+| Q-06 | Minimum delivery $25 | $25.00 of food after discounts, before the fee and tax. A first delivery area drawn in the back office starts at $7.00 and $25.00. |
+| Q-06 | The delivery fee is taxed | Taxed at the food's rate, on every channel. A Medium Pesto Chicken delivered was $36.40 and is now $37.08 (68 cents more tax). |
+
+One thing I decided for you while building the hours (Q-95, under "Can wait"): outside opening
+hours the counter is **not** refused; the order screen shows a warning.
+
 ## Blocks the pilot (the counter and the kitchen, with real customers)
 
 | Q | The question | Until you answer | If you choose differently |
 |---|---|---|---|
-| Q-27 | What time do you open each day? | No opening times; the website would offer pickup from 4:00 am. | Your hours: scheduled orders, the website and the phone agent all follow them. |
-| Q-74 (5) | Are "weekends" Friday and Saturday (last orders 10:50 pm)? Does the business day end at 4:00 am? | Friday and Saturday; 4:00 am. | Other days or another hour: last-order warnings and the daily close move with it. |
-| Q-06 | What is the real minimum for a delivery, and is the $7.00 fee taxed? (ask the accountant) | $15.00 minimum; fee not taxed. | Another minimum is a setting. Taxing the fee changes every delivery total. |
+| Q-74 (5) | Does the business day end at 4:00 am? (Your hours settled the other half: the late nights are Friday and Saturday.) | 4:00 am. | Another hour: the daily close and "last night" move with it. |
 | Q-01 | Is anything on the menu not taxed, and how does the accountant want tax rounded? | Everything taxed at 9.75%, rounded half-up once per order. | Exempt items or another rounding change totals by cents: must be right before real sales. |
 | Q-69, Q-70 | Where do you really deliver? | A 2-mile circle around the shop; outside is refused. | You draw the real area in the back office; fees by distance are possible. |
 | Q-26, Q-29 | Prices for what is still unpriced: pizza sauce as a side, a small salad by itself, beer and wine. | Not on the menu, so they cannot be sold. | Each appears once it has a price. |
@@ -51,6 +63,7 @@ seven are built, tested and on the pull request; nothing is merged or deployed.
 
 | Q | The question | Until you answer |
 |---|---|---|
+| Q-95 | Outside opening hours, should the counter be refused (or need a manager's PIN)? As the code stood it would have been refused at 10:00 pm sharp. | The counter is never refused; the order screen says "Outside opening hours: Monday 11:00 am to 10:00 pm". The website and the phone agent are refused. |
 | Q-41, Q-42, Q-46 | Phone agent: may its orders ever skip the staff tap; a "Pause phone orders" switch; the largest order it may take. | Every order waits for a tap; no switch; $300 or 30 items. |
 | Q-87 | Phone agent and the menu: extra on one half, a half topping on a Personal, Spanish names for sizes. | Counter accepts both; the agent does not offer them; no Spanish size names. |
 | Q-86 | The watch agent and a support line: who is told, the monthly cap, the rest of the plan. | Step S0 only: the hub collects its own faults; nothing leaves the shop. |

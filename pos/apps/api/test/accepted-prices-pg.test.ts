@@ -160,14 +160,25 @@ describe.skipIf(!base)('an order the shop has taken keeps its prices', () => {
     expect(total(after)).toBeGreaterThan(total(order));
   });
 
-  it('a new order after closing is still refused, and one after the lunch window pays the full price', async () => {
+  it('a new website order after closing is still refused, the counter is not, and one after the lunch window pays the full price', async () => {
     await at('2026-11-17T00:30:00Z'); // Monday 4:30 PM, closed
+    // The hours still count for a new order (the audit's fix is for orders already taken).
+    // Since Q-27 (owner, 2026-11-23) they refuse the website and the phone agent only: the
+    // counter is never blocked (Q-95), so the same order keyed in by a cashier is taken.
     const closed = await post('/v1/orders', {
-      channel: 'COUNTER',
+      channel: 'WEB',
       fulfillment: { type: 'PICKUP' },
       cart: { lines: [pizza], couponCodes: [] },
     });
     expect(closed.statusCode, closed.body).toBe(422);
+    expect(closed.body).toContain('STORE_CLOSED');
+    const counter = await post('/v1/orders', {
+      channel: 'COUNTER',
+      fulfillment: { type: 'PICKUP' },
+      cart: { lines: [pizza], couponCodes: [] },
+    });
+    expect(counter.statusCode, counter.body).toBe(201);
+    expect(counter.json<OrderSnapshot>().quote.ok).toBe(true);
     await at('2026-11-18T01:00:00Z'); // Tuesday 5:00 PM, open, lunch price over
     const full = await sent();
     expect(unit(full, 'pz')).toBeGreaterThan(500);

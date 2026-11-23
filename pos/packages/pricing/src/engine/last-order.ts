@@ -16,6 +16,12 @@ const REFUSED_CHANNELS: ReadonlySet<Channel> = new Set(['WEB', 'AI_PHONE', 'MARK
 
 export const refusesAfterLastOrder = (channel: Channel): boolean => REFUSED_CHANNELS.has(channel);
 
+/**
+ * Who is refused outside the opening hours: the same channels (Q-27, owner 2026-11-23). One
+ * list on purpose, so the two rules cannot drift apart.
+ */
+export const refusesWhenClosed = refusesAfterLastOrder;
+
 export interface LastOrderLimit {
   /** The night the order belongs to. */
   day: DayOfWeek;

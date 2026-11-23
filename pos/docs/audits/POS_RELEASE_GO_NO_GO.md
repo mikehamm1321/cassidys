@@ -97,8 +97,9 @@ Needs the owner's answer:
    Q-81 (refunds on driver cash), Q-79 (order numbers for orders taken ahead), Q-78 (where a
    free item prints), Q-80 (one-tap sold out for toppings and sizes), Q-82 (rules for a driver
    leaving), Q-85 (two timing rules).
-2. The older gates: real prices and tax (M2-T18, Q-01), delivery fees (Q-06), store hours
-   (Q-27), printers (Q-08), off-site backups (Q-19), counted register close (Q-40).
+2. The older gates: real prices and tax (M2-T18, Q-01), the delivery area (Q-69; the fee,
+   minimum and tax of Q-06 and the store hours of Q-27 were answered and built on
+   2026-11-23), printers (Q-08), off-site backups (Q-19), counted register close (Q-40).
 
 Needs the shop's hardware:
 3. One Friday-rush load test on the hub PC, after these changes.

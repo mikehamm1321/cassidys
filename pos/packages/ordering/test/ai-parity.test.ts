@@ -58,6 +58,8 @@ const RECORDED_AT = existsSync(join(FIXTURES, 'status_open.json'))
       }
     ).body.now
   : '2026-11-16T02:01:19.645Z';
+/** A Sunday at 6:01 pm in the shop, for the cases that are about a Sunday evening. */
+const SUNDAY_EVENING = '2026-11-16T02:01:19.645Z';
 
 interface Fixture {
   status: number;
@@ -202,28 +204,36 @@ describe('the AI relay answers as the hub does (M7-T13)', () => {
   it('says open, and closed with the next opening, as storeStatus does', async () => {
     const open = await ask('GET', '/integrations/ai-orders/status');
     expect(open.statusCode).toBe(200);
+    // The shop's menu has its hours since Q-27 (2026-11-23): open comes with a closing time.
+    const now = storeStatus(document.hours, RECORDED_AT, TIME_ZONE, {
+      lastOrder: document.lastOrder,
+    });
+    expect(now).toMatchObject({ open: true, hoursKnown: true });
+    expect(now.closesAt).toMatch(/^2[23]:00$/);
     expect(AiStoreStatusSchema.parse(open.json())).toEqual({
       now: RECORDED_AT,
       timeZone: TIME_ZONE,
       status: 'OPEN',
       acceptingOrders: true,
-      message: storeMessage(
-        storeStatus(document.hours, RECORDED_AT, TIME_ZONE, { lastOrder: document.lastOrder }),
-      ),
+      closesAt: now.closesAt,
+      message: storeMessage(now),
     });
 
-    // Hours: Sunday 6 pm in the shop is after Sunday's close; Monday opens at 11.
+    // Hours: Sunday 6 pm in the shop is after Sunday's close; Monday opens at 11. Its own
+    // moment, not the recording's: a recording made on another day must not change this.
     const withHours = cassidysMenu(LOCATION);
     withHours.hours = {
       SUN: [{ open: '11:00', close: '17:00' }],
       MON: [{ open: '11:00', close: '21:00' }],
     };
     await push(withHours, '01a1e215-2fd4-7391-a897-5d3bbc6d7a92', 3);
+    clock.set(SUNDAY_EVENING);
+    await beat();
     const closed = await ask('GET', '/integrations/ai-orders/status');
-    const s = storeStatus(withHours.hours, RECORDED_AT, TIME_ZONE);
+    const s = storeStatus(withHours.hours, SUNDAY_EVENING, TIME_ZONE);
     expect(s.open).toBe(false);
     expect(closed.json()).toEqual({
-      now: RECORDED_AT,
+      now: SUNDAY_EVENING,
       timeZone: TIME_ZONE,
       status: 'CLOSED',
       acceptingOrders: false,
@@ -246,8 +256,12 @@ describe('the AI relay answers as the hub does (M7-T13)', () => {
     limited.hours = {};
     limited.lastOrder = { SUN: { allOrders: '17:30' } };
     await push(limited, '01a1e215-2fd4-7391-a897-5d3bbc6d7a93', 4);
+    clock.set(SUNDAY_EVENING);
+    await beat();
     const res = await ask('GET', '/integrations/ai-orders/status');
-    const s = storeStatus(limited.hours, RECORDED_AT, TIME_ZONE, { lastOrder: limited.lastOrder });
+    const s = storeStatus(limited.hours, SUNDAY_EVENING, TIME_ZONE, {
+      lastOrder: limited.lastOrder,
+    });
     expect(s.open).toBe(false);
     expect(res.json()).toMatchObject({
       status: 'CLOSED',

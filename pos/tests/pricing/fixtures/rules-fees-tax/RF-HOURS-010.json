@@ -6,7 +6,8 @@
   "notes": [
     "Hours patched to FRI/SAT 11:00–02:00",
     "2026-11-07T02:00-08:00 is Saturday 02:00 PST",
-    "Friday’s spill-over covers only times before 02:00; Saturday’s own range starts 11:00 → STORE_CLOSED"
+    "Friday’s spill-over covers only times before 02:00; Saturday’s own range starts 11:00 → STORE_CLOSED",
+    "Channel WEB since Q-27 (owner, 2026-11-23): opening hours refuse the website and the phone agent only; the counter is never blocked (RF-HOURS-018 to 020)"
   ],
   "menu": {
     "kind": "placeholder",
@@ -29,7 +30,7 @@
   },
   "context": {
     "at": "2026-11-07T02:00:00-08:00",
-    "channel": "COUNTER",
+    "channel": "WEB",
     "fulfillmentType": "PICKUP"
   },
   "cart": {

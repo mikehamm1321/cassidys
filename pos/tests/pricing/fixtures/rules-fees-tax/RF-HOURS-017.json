@@ -5,14 +5,15 @@
   "tags": ["hours:closed", "time:utc-conversion"],
   "notes": [
     "2026-11-10T06:30:00Z minus 8 hours (PST) = 2026-11-09 22:30, a Monday",
-    "Monday closes 22:00; 22:30 ≥ 22:00 → STORE_CLOSED (the error says Monday hours, not Tuesday)"
+    "Monday closes 22:00; 22:30 ≥ 22:00 → STORE_CLOSED (the error says Monday hours, not Tuesday)",
+    "Channel WEB since Q-27 (owner, 2026-11-23): opening hours refuse the website and the phone agent only; the counter is never blocked (RF-HOURS-018 to 020)"
   ],
   "menu": {
     "kind": "placeholder"
   },
   "context": {
     "at": "2026-11-10T06:30:00Z",
-    "channel": "COUNTER",
+    "channel": "WEB",
     "fulfillmentType": "PICKUP"
   },
   "cart": {

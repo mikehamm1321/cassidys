@@ -45,8 +45,8 @@ import {
  * Wave 20 (owner, 2026-11-14): the Sides category (Ranch, Chips, Jalapeños, BBQ Sauce,
  * Anchovies) is added, never overwritten: a category or item already there by id is the
  * owner's. A delivery zone whose fee is still the $3.00 placeholder is set to $7.00
- * (`DELIVERY_FEE_CENTS`); any other fee is the owner's, kept and named in the notes. Minimums,
- * shapes and whether the fee is taxed are left as they are.
+ * (`DELIVERY_FEE_CENTS`); any other fee is the owner's, kept and named in the notes. Shapes
+ * are left as they are (minimums and the tax on the fee: wave 23).
  *
  * Wave 21 (owner, 2026-11-14, the trifold flyer): the four lunch specials
  * (`LUNCH_SPECIAL_IDS`) are added, never overwritten: a combo the hub already has by id is the
@@ -56,6 +56,12 @@ import {
  * kitchen ticket. Their categories' kitchen station becomes the target's `none` only while it
  * is still the old code's `cold` or blank; any other station is the owner's and stays (the
  * notes say so).
+ *
+ * Wave 23 (owner, 2026-11-23, Q-27 and Q-06: "Opening hours are 11 am-10 pm Sunday-Thurs,
+ * then 11-11 Fri-Sat. Minimum delivery is $25. Fee is taxed."): the opening hours are set
+ * only while the hub has none; a zone's minimum order becomes $25.00 only while nobody chose
+ * it (the $15.00 placeholder, or the $0.00 a first shape used to start with; any other is
+ * kept and named); the delivery fee becomes taxed, which is an overwrite (`OVERWRITES`).
  */
 
 export const OVERWRITES: readonly string[] = [
@@ -63,6 +69,7 @@ export const OVERWRITES: readonly string[] = [
   'the sort order of the sandwich groups (cheese 1, side 2, salad dressing 3, extras or toppings 4, comes with 5)',
   'which groups each of the six sandwiches asks, and in what order (a group taken off one is put back; groups the owner added stay, after)',
   'the Pizza Sandwich toppings: the poster’s nineteen, then any the owner added',
+  'whether the delivery fee is taxed: it is (owner, 2026-11-23), even if it was switched off in the back office',
 ];
 
 export const REMOVED_TOPPING_IDS = ['beef', 'green_onion', 'spinach', 'black_beans'] as const;
@@ -123,6 +130,13 @@ const SIDES_CATEGORY_ID = 'sides';
 export const DELIVERY_FEE_CENTS = 700;
 /** The fee the dev hub's zone was given before the owner named one. */
 const PLACEHOLDER_FEE_CENTS = 300;
+/** Wave 23 (owner, 2026-11-23, Q-06): "Minimum delivery is $25." */
+export const DELIVERY_MINIMUM_CENTS = 2500;
+/**
+ * Minimums nobody chose: the $15.00 the dev hub's zone was given before the owner named
+ * one, and the $0.00 the back office started a first shape with until 2026-11-23.
+ */
+const PLACEHOLDER_MINIMUMS_CENTS: ReadonlySet<number> = new Set([1500, 0]);
 const SANDWICH_ITEM_IDS = [
   'sandwich_pastrami',
   'sandwich_salami',
@@ -387,26 +401,47 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
     changes.push(`Added side item ${item.name} (${item.id}), ${dollars(cents)}`);
   }
 
-  // 8. Wave 20: the delivery fee is $7.00 in every zone. Minimums, shapes, which zones are on
-  // and whether the fee is taxed are the owner's and stay; the notes list what stayed.
-  // Only the old 300 placeholder is replaced; any other fee is the owner's and is kept.
+  // 8. Wave 20: the delivery fee is $7.00 in every zone. Shapes and which zones are on are
+  // the owner's and stay. Only the old 300 placeholder is replaced; any other fee is the
+  // owner's, kept and named in the notes.
   const feeChanged = doc.delivery.zones.filter((z) => z.feeCents === PLACEHOLDER_FEE_CENTS);
   for (const zone of doc.delivery.zones)
     if (zone.feeCents !== PLACEHOLDER_FEE_CENTS && zone.feeCents !== DELIVERY_FEE_CENTS)
       notes.push(
-        `Delivery zone ${zone.name} (${zone.id}): kept its fee ${dollars(zone.feeCents)} (not the $3.00 placeholder); minimum order stays ${dollars(zone.minimumSubtotalCents)}.`,
+        `Delivery zone ${zone.name} (${zone.id}): kept its fee ${dollars(zone.feeCents)} (not the $3.00 placeholder).`,
       );
   for (const zone of feeChanged) {
     changes.push(
       `Delivery zone ${zone.name} (${zone.id}): fee ${dollars(zone.feeCents)} → ${dollars(DELIVERY_FEE_CENTS)}`,
     );
-    notes.push(
-      `Delivery zone ${zone.name} (${zone.id}): minimum order stays ${dollars(zone.minimumSubtotalCents)}.`,
-    );
     zone.feeCents = DELIVERY_FEE_CENTS;
   }
-  if (feeChanged.length > 0)
-    notes.push(`The delivery fee stays ${doc.delivery.feeTaxable ? 'taxed' : 'not taxed'}.`);
+
+  // 8b. Wave 23 (owner, 2026-11-23, Q-06): "Minimum delivery is $25." As with the fee, only
+  // a minimum nobody chose is replaced (the old 1500 placeholder, and a shape left at the
+  // back office's old starting 0); any other was typed in the back office, is kept, and is
+  // named so whoever runs this can ask.
+  for (const zone of doc.delivery.zones) {
+    if (PLACEHOLDER_MINIMUMS_CENTS.has(zone.minimumSubtotalCents)) {
+      changes.push(
+        `Delivery zone ${zone.name} (${zone.id}): minimum order ${dollars(zone.minimumSubtotalCents)} → ${dollars(DELIVERY_MINIMUM_CENTS)}`,
+      );
+      zone.minimumSubtotalCents = DELIVERY_MINIMUM_CENTS;
+    } else if (zone.minimumSubtotalCents !== DELIVERY_MINIMUM_CENTS) {
+      notes.push(
+        `Delivery zone ${zone.name} (${zone.id}): kept its minimum order ${dollars(zone.minimumSubtotalCents)} (typed in the back office; the owner’s is ${dollars(DELIVERY_MINIMUM_CENTS)}).`,
+      );
+    }
+  }
+
+  // 8c. Wave 23 (owner, 2026-11-23, Q-06): "Fee is taxed." An overwrite (`OVERWRITES`): not
+  // taxed was the placeholder, and a switch has no third value to tell his own choice by.
+  if (target.delivery.feeTaxable && !doc.delivery.feeTaxable) {
+    doc.delivery.feeTaxable = true;
+    changes.push(
+      'Delivery fee: not taxed → taxed (owner, 2026-11-23); every delivery total changes',
+    );
+  }
 
   // 9. Wave 20: last-order times (owner, 2026-11-14). Set only while the hub has none at all;
   // times the owner already has, for any day, are his and stay.
@@ -417,6 +452,33 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
         .map(([day, t]) => `${day} ${t.allOrders}${t.delivery ? ` (delivery ${t.delivery})` : ''}`)
         .join(', ')}`,
     );
+  }
+
+  // 9b. Wave 23 (owner, 2026-11-23, Q-27): the opening hours. Set only while the hub has none
+  // at all; hours already there, for any day, were typed in the back office and stay (named
+  // in the notes when they are not his).
+  // Always Sunday to Saturday: a stored menu comes back with its days in another order.
+  const hoursText = (hours: MenuDocument['hours']): string =>
+    (['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const)
+      .flatMap((day) => {
+        const ranges = hours[day];
+        if (ranges === undefined) return [];
+        return [
+          `${day} ${ranges.length === 0 ? 'closed' : ranges.map((r) => `${r.open}–${r.close}`).join(' and ')}`,
+        ];
+      })
+      .join(', ');
+  if (Object.keys(target.hours).length > 0) {
+    if (Object.keys(doc.hours).length === 0) {
+      doc.hours = structuredClone(target.hours);
+      changes.push(
+        `Opening hours: ${hoursText(doc.hours)} (the website and the phone agent are refused outside them; the counter never is)`,
+      );
+    } else if (hoursText(doc.hours) !== hoursText(target.hours)) {
+      notes.push(
+        `Opening hours: kept the hub’s own (${hoursText(doc.hours)}), not the owner’s of 2026-11-23.`,
+      );
+    }
   }
 
   // 10. Wave 20: "coupons do not get stacked ... it only applies once per pizza" (owner,
@@ -629,7 +691,7 @@ export async function runMenuUpdate(
     const version = await publishRevision(deps, locationId, saved.revision, {
       notes:
         options.notes ??
-        'Poster toppings in the owner’s order, the sandwich sequence, the sandwich meat add-ons, what a sandwich comes with, the Sides, the $7.00 delivery fee, the lunch specials, and salads and sides added at the counter (menu update, waves 17 to 22)',
+        'Poster toppings in the owner’s order, the sandwich sequence, the sandwich meat add-ons, what a sandwich comes with, the Sides, the $7.00 delivery fee, the lunch specials, salads and sides added at the counter, and the opening hours, the $25.00 delivery minimum and the taxed delivery fee (menu update, waves 17 to 23)',
     });
     return {
       ...result,

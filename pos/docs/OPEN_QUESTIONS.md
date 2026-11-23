@@ -12,7 +12,7 @@
 | Q-03 | Pricing | Half-and-half specialty pizzas: charge the higher-priced half, average both, or sum the halves? | Higher half | M2-T07 | Answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3.6: price each section as a whole pizza (its specialty price or the cheese price) plus its own half-price toppings; **the pizza costs the most expensive section**; whole-pizza toppings add full price. Engine: splitPricing MAX_SECTION (ADR-0011). |
 | Q-04 | Pricing | How do "N-topping" prices count toppings? Does double/extra count as 2? Credit for removing a specialty topping? Substitution rules? | Double = 2 toppings; no removal credit; 1-for-1 swap for equal/lower tier | M2-T05, M2-T06 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3.5: no N-topping price tiers at Cassidy's (every topping is a flat per-size add-on); leaving a topping off a specialty does not lower the price (no credit); adding a topping to a specialty costs the regular add-on; if the topping is already on it, ask whether they want extra. Still open: whether extra cheese and the alternative sauces (pesto, creamy, BBQ) cost an add-on (doc says "likely"), and substitution rules. |
 | Q-05 | Coupons | Can coupons be combined? With combo deals? List current coupons and specials | One order-level coupon + automatic line deals; no double discount on a line | M2-T09 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §12: discounts in use: $3 off an XL, $2 off a Large, $1 off a Medium, 15% business, 20% employee, 15% school, 10% other, manual %, gift certificate redemption; each needs an owner/manager approval rule. Still open: per-pizza vs per-order for the $ offs, and stacking. |
-| Q-06 | Delivery | Delivery fee(s), zones, minimum order, and is the delivery fee taxed? | Flat $3.00 placeholder, $15 minimum, fee not taxed | M2-T11, M5-T05 | Open (confirmed unknown) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §2: delivery fee, area and minimum are TO CONFIRM; the phone agent does not take delivery today. |
+| Q-06 | Delivery | Delivery fee(s), zones, minimum order, and is the delivery fee taxed? | Fee $7.00, minimum $25.00, fee taxed (the area: Q-69) | M2-T11, M5-T05 | **Answered** 2026-11-14 (fee) and 2026-11-23 (minimum, tax) | Owner, 2026-11-14: "only for delivery $7 fee". Owner, 2026-11-23: "Minimum delivery is $25. Fee is taxed." Built 2026-11-23: see "Owner's answer, 2026-11-23 (Q-27 and Q-06)". The area is still the 2-mile circle until he draws it (Q-69, Q-70). |
 | Q-07 | Permissions | Discount size that needs a manager PIN? Which actions need a manager? | > 10% or > $5 needs manager; voids after send, refunds, no-sale need manager | M3-T02, M6-T10 | Open | |
 | Q-08 | Hardware | Number of terminals (model/OS), kitchen printers (exact Star model, USB/LAN), cash drawers (how many, and what each is plugged into: a printer's drawer port, or the PC), network setup, KDS screens? | Assume 3 terminals, 2 kitchen + 1 receipt printer | M0-T05, M4 | Open | |
 | Q-09 | Payments | When the internet is down: cash only, or accept the risk of offline card payments? | Cash only | ADR-0009, M6 | Open | |
@@ -33,7 +33,7 @@
 | Q-24 | Gift cards | Do you sell gift cards today? Balances to carry over? | Defer gift cards to after go-live | M6-T14 | Closed: not built. The shop does not use gift cards (owner, scope review 2026-11-10) | |
 | Q-25 | Labor | Number of employees, current time clock/payroll provider, break tracking needs | Basic time clock; payroll export CSV | M9-T08 | Partly answered | 2026-11-09 owner chat, on the California time clock defaults and a manager fixing their own shift (logged under their name): "Yes that is fine." Both stay as built (specifications/TIME_CLOCK.md). Still open for M9-T09: pay rates for labor %. |
 | Q-26 | Menu | Prices for: heart-shaped pizza (Large only), a slice, pan specialty pizzas (likely specialty + pan add-on), fried mushrooms S/L, fries S/L, bottled water, large/to-go soda, coffee, apple juice, milk, sides (ranch, pizza sauce, jalapeños, chips, BBQ sauce, anchovies), extra ranch, salad bar single/all-you-can-eat, merchandise | Item absent from the published menu until priced | M2-T17 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §14 |
-| Q-27 | Menu | Store hours per day (the menu document has none) | Placeholder hours until answered; never shown as real | M2-T17, M3-T06 | Open | |
+| Q-27 | Menu | Store hours per day (the menu document has none) | 11:00 am to 10:00 pm Sunday to Thursday, 11:00 am to 11:00 pm Friday and Saturday | M2-T17, M3-T06 | **Answered** 2026-11-23 | Owner, 2026-11-23: "Opening hours are 11 am-10 pm Sunday-Thurs, then 11-11 Fri-Sat." Built 2026-11-23: see "Owner's answer, 2026-11-23 (Q-27 and Q-06)" and Q-95 (the counter is never blocked). |
 | Q-28 | Menu | Sandwich upcharges (cheese choices, extras) and the Pizza Sandwich build | Sandwiches at 9.89 with free options. Pizza Sandwich build answered 2026-11-09 (up to three toppings; forced side and cheese on sandwiches); toppings included in the price (owner, 2026-11-09); sauce choice open in Q-51 | M2-T17 | Partly answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §7 |
 | Q-29 | Beer & wine | Tap, bottle and house-wine prices; ID check flow at the counter | Not on the published menu until priced; AI agent never sells alcohol | M2-T17, M3-T07 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §9 |
 | Q-32 | Combos & deals | The menu document lists no combos or deals (family deal, pizza + wings + 2-liter, lunch special). Are there any? Items, sizes, price, days and hours, and whether the counter should offer them automatically when a cart qualifies | No combos published; the combo builder (M3-T09) waits for the first real deal | M3-T09 | Open | 2026-11-07 |
@@ -1602,3 +1602,46 @@ Not covered by that answer, because only the owner has the facts or it costs mon
 hours (Q-27), the delivery minimum and whether the fee is taxed (Q-06), tax-exempt items
 (Q-01), prices still missing (Q-26, Q-29), the real delivery area (Q-69), hosting and its
 monthly cost (Q-19, Q-58), and the rest of `docs/OWNER_TODO.md`. Their defaults stay.
+
+## Owner's answer, 2026-11-23 (Q-27 and Q-06)
+
+The owner wrote: **"Opening hours are 11 am-10 pm Sunday-Thurs, then 11-11 Fri-Sat. Minimum
+delivery is $25. Fee is taxed."** Each is built test-first on the pull request.
+
+- **Q-27, the hours.** In the shop's menu (`cassidysMenu`): 11:00 to 22:00 Sunday to
+  Thursday, 11:00 to 23:00 Friday and Saturday. The website offers times inside them, the
+  phone agent says when the shop opens, and both are refused outside them. The last-order
+  times of 2026-11-14 stay as they are (ten minutes before each night's closing), and his
+  hours settle the first half of Q-74 (5): the late nights are Friday and Saturday. The
+  business day still ends at 4:00 am (the default; the second half of Q-74 (5) is open).
+- **Q-06, the minimum.** $25.00 of food after discounts, before the fee and the tax. It sits
+  on each delivery shape: a first shape in the back office starts at $7.00 and $25.00, and
+  the menu update turns a minimum nobody chose into $25.00 (the old $15.00 placeholder, and
+  the $0.00 a first shape started with until today); any other amount was typed in the back
+  office, is kept, and is named for whoever runs the update.
+- **Q-06, the tax.** The delivery fee is taxed at the food's rate. A Medium Pesto Chicken
+  delivered was $26.79 + $7.00 + $2.61 tax = $36.40; it is $26.79 + $7.00 + $3.29 = $37.08.
+  The same on every channel. The menu update switches it on for a running hub and says so
+  (an overwrite: a switch has no third value to tell the owner's own "off" by).
+- **A running hub** gets all three from the menu update (wave 23); a dry run prints what
+  would change. The hours are set only while the hub has none of its own. Run on the
+  development hub on 2026-11-23: it set the hours, the tax and the practice area's minimum,
+  and a second run had nothing left to do.
+
+## Q-95 — Outside opening hours the counter is not refused; the screen warns (decided for you; say if you want otherwise)
+
+**What I found.** As the code stood, opening hours on the menu refused every order outside
+them, the counter included: at 10:00 pm sharp a cashier could not ring up the customer at
+the counter, and an order for right now could not be keyed in before 11:00 am. (An order
+for a later time inside the hours was always taken; that is unchanged.)
+
+**What is built (2026-11-23).** By your own rule of 2026-11-14 for last-order times ("the
+counter is never blocked"): outside the hours the website and the phone agent are refused;
+the counter and a staff-keyed phone order are not. The order screen shows "Outside opening
+hours: Monday 11:00 am to 10:00 pm" so the cashier knows (seen in a browser at 5:30 am shop
+time: `docs/audits/ui-review-2026-11/after-q27-outside-hours.png`). An order already sent
+could always be changed after closing (audit of 2026-11-19); that is unchanged.
+
+**Yours.** If you would rather the counter refuse (or ask for a manager's PIN) outside the
+hours, say so: it is a small change. Default: never blocked, a warning only.
+

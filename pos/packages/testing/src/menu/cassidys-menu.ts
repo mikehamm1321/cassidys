@@ -926,11 +926,22 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
     ],
 
     priceRules: [],
-    // Q-27: store hours are not in the document; empty means "always open" to the engine.
-    hours: {},
+    // Q-27 (owner, 2026-11-23): "Opening hours are 11 am-10 pm Sunday-Thurs, then 11-11
+    // Fri-Sat." Outside them the website and the phone agent are refused; the counter is
+    // never blocked (the order screen warns).
+    hours: {
+      SUN: [{ open: '11:00', close: '22:00' }],
+      MON: [{ open: '11:00', close: '22:00' }],
+      TUE: [{ open: '11:00', close: '22:00' }],
+      WED: [{ open: '11:00', close: '22:00' }],
+      THU: [{ open: '11:00', close: '22:00' }],
+      FRI: [{ open: '11:00', close: '23:00' }],
+      SAT: [{ open: '11:00', close: '23:00' }],
+    },
     // Owner, 2026-11-14: weekdays stop delivery at 9:00 pm and everything at 9:50 pm; Friday and
-    // Saturday nights (our reading of "weekends") 10:00 pm and 10:50 pm. Online and the phone
-    // agent only; the counter is never blocked. Separate from `hours` (Q-27 opening times unknown).
+    // Saturday nights 10:00 pm and 10:50 pm ("weekends": his hours of 2026-11-23 close an hour
+    // later on the same two nights). Online and the phone agent only; the counter is never
+    // blocked. Ten minutes before each night's closing time in `hours`.
     lastOrder: {
       SUN: { allOrders: '21:50', delivery: '21:00' },
       MON: { allOrders: '21:50', delivery: '21:00' },
@@ -940,8 +951,11 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
       FRI: { allOrders: '22:50', delivery: '22:00' },
       SAT: { allOrders: '22:50', delivery: '22:00' },
     },
-    // Q-06: delivery fee, area and minimum TO CONFIRM; no zones means delivery is refused.
-    delivery: { zones: [], feeTaxable: false },
+    // Q-06 (owner, 2026-11-23): "Minimum delivery is $25. Fee is taxed." The fee is $7.00
+    // (2026-11-14). Both amounts sit on a delivery shape: the back office starts a new one
+    // with them. The area itself is the owner's to draw (Q-69); no zones means delivery is
+    // refused until he has.
+    delivery: { zones: [], feeTaxable: true },
 
     policies: {
       // §3.6 (ADR-0011): sections priced as whole pizzas, the dearest wins; section toppings at half.

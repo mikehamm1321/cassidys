@@ -12,6 +12,7 @@ import { createDb, type Db } from '../src/db';
 import { resetAndMigrate } from '../src/migrate';
 import {
   DELIVERY_FEE_CENTS,
+  DELIVERY_MINIMUM_CENTS,
   OVERWRITES,
   planMenuUpdate,
   publishRevision,
@@ -253,10 +254,12 @@ describe('planMenuUpdate (pure)', () => {
   it('keeps every back-office edit and changes no price', () => {
     const old = ownerEdits(before());
     const { document: next } = planMenuUpdate(old, cassidysMenu());
-    // The zone's fee is now $7.00 (wave 20); its shape, minimum and tax setting are the owner's.
+    // The zone's shape, name and place stay; its $3.00 and $15.00 were the placeholders and
+    // become the owner's $7.00 and $25.00, and the fee is taxed (wave 23, 2026-11-23).
     expect(next.delivery).toEqual({
       ...old.delivery,
-      zones: old.delivery.zones.map((z) => ({ ...z, feeCents: 700 })),
+      feeTaxable: true,
+      zones: old.delivery.zones.map((z) => ({ ...z, feeCents: 700, minimumSubtotalCents: 2500 })),
     });
     expect(next.coupons).toEqual(old.coupons);
     expect(next.hours).toEqual(old.hours);
@@ -572,38 +575,119 @@ describe('planMenuUpdate (pure)', () => {
       feeTaxable: false,
     };
     const plan = planMenuUpdate(MenuDocumentSchema.parse(old), cassidysMenu());
-    // Only the $3.00 placeholder becomes $7.00; the owner's $5.00 stays $5.00.
+    // Only the $3.00 placeholder becomes $7.00; the owner's $5.00 stays $5.00. Wave 23 (owner,
+    // 2026-11-23): the $15.00 placeholder minimum becomes $25.00 and the fee is taxed.
     expect(plan.document.delivery).toEqual({
-      feeTaxable: false,
+      feeTaxable: true,
       zones: [
-        { ...old.delivery.zones[0], feeCents: 700 },
+        { ...old.delivery.zones[0], feeCents: 700, minimumSubtotalCents: 2500 },
         old.delivery.zones[1],
         old.delivery.zones[2],
       ],
     });
     expect(plan.changes.filter((c) => c.startsWith('Delivery'))).toEqual([
       'Delivery zone Town (town): fee $3.00 → $7.00',
+      'Delivery zone Town (town): minimum order $15.00 → $25.00',
+      'Delivery fee: not taxed → taxed (owner, 2026-11-23); every delivery total changes',
     ]);
     expect(plan.notes).toEqual([
-      'Delivery zone Far (mid): kept its fee $5.00 (not the $3.00 placeholder); minimum order stays $25.00.',
-      'Delivery zone Town (town): minimum order stays $15.00.',
-      'The delivery fee stays not taxed.',
+      'Delivery zone Far (mid): kept its fee $5.00 (not the $3.00 placeholder).',
     ]);
     const again = planMenuUpdate(plan.document, cassidysMenu());
     expect(again.changes).toEqual([]);
     expect(again.document).toEqual(plan.document);
   });
 
-  it('wave 20: no zones means no delivery change, and a taxed fee is reported as taxed', () => {
+  it('wave 20: no zones and a fee already taxed mean no delivery change', () => {
     const none = planMenuUpdate(withoutSides(cassidysMenu()), cassidysMenu());
-    expect(none.document.delivery).toEqual({ zones: [], feeTaxable: false });
+    expect(none.document.delivery).toEqual({ zones: [], feeTaxable: true });
     expect(none.changes.some((c) => c.startsWith('Delivery'))).toBe(false);
 
     const taxed = ownerEdits(withoutSides(cassidysMenu()));
     taxed.delivery.feeTaxable = true;
     const plan = planMenuUpdate(taxed, cassidysMenu());
     expect(plan.document.delivery.feeTaxable).toBe(true);
-    expect(plan.notes).toContain('The delivery fee stays taxed.');
+    expect(plan.changes.some((c) => c.startsWith('Delivery fee'))).toBe(false);
+  });
+
+  it('wave 23: the fee becomes taxed on a hub with no zone yet, once', () => {
+    const untaxed = cassidysMenu();
+    untaxed.delivery.feeTaxable = false;
+    const plan = planMenuUpdate(untaxed, cassidysMenu());
+    expect(plan.document.delivery).toEqual({ zones: [], feeTaxable: true });
+    expect(plan.changes).toEqual([
+      'Delivery fee: not taxed → taxed (owner, 2026-11-23); every delivery total changes',
+    ]);
+    expect(planMenuUpdate(plan.document, cassidysMenu()).changes).toEqual([]);
+  });
+
+  it('wave 23: the $15.00 placeholder and a shape left at the old $0.00 start become $25.00; any other minimum is kept and named', () => {
+    const hub = cassidysMenu();
+    const zone = (id: string, name: string, minimumSubtotalCents: number) => ({
+      id,
+      name,
+      feeCents: 700,
+      minimumSubtotalCents,
+      shape: {
+        kind: 'RADIUS_MILES' as const,
+        miles: 2,
+        center: { latitude: 36.91, longitude: -121.76 },
+      },
+      active: true,
+    });
+    hub.delivery.zones = [
+      zone('town', 'Town', 1500),
+      zone('hill', 'Hill', 2000),
+      zone('new', 'New', 0),
+      zone('far', 'Far', 2500),
+    ];
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(hub), cassidysMenu());
+    // Until 2026-11-23 the back office started a first shape with no minimum, so $0.00 is a
+    // shape nobody set an amount on; $20.00 is an amount somebody typed.
+    expect(plan.document.delivery.zones.map((z) => z.minimumSubtotalCents)).toEqual([
+      2500, 2000, 2500, 2500,
+    ]);
+    expect(plan.changes).toEqual([
+      'Delivery zone Town (town): minimum order $15.00 → $25.00',
+      'Delivery zone New (new): minimum order $0.00 → $25.00',
+    ]);
+    expect(plan.notes).toEqual([
+      'Delivery zone Hill (hill): kept its minimum order $20.00 (typed in the back office; the owner’s is $25.00).',
+    ]);
+    expect(DELIVERY_MINIMUM_CENTS).toBe(2500);
+    const again = planMenuUpdate(plan.document, cassidysMenu());
+    expect(again.changes).toEqual([]);
+    expect(again.document).toEqual(plan.document);
+  });
+
+  it('wave 23: sets the opening hours only while the hub has none', () => {
+    const none = { ...cassidysMenu(), hours: {} };
+    const plan = planMenuUpdate(none, cassidysMenu());
+    expect(plan.document.hours).toEqual(cassidysMenu().hours);
+    expect(plan.changes).toEqual([
+      'Opening hours: SUN 11:00–22:00, MON 11:00–22:00, TUE 11:00–22:00, WED 11:00–22:00, THU 11:00–22:00, FRI 11:00–23:00, SAT 11:00–23:00 (the website and the phone agent are refused outside them; the counter never is)',
+    ]);
+    expect(planMenuUpdate(plan.document, cassidysMenu()).changes).toEqual([]);
+
+    // The database hands the days back in its own order (MON before SUN, FRI first): the
+    // same hours in another order are the same hours, with nothing to change or to say.
+    const stored = cassidysMenu();
+    stored.hours = Object.fromEntries(
+      Object.entries(stored.hours).sort(([a], [b]) => a.localeCompare(b)),
+    );
+    expect(Object.keys(stored.hours)[0]).toBe('FRI');
+    const same = planMenuUpdate(stored, cassidysMenu());
+    expect(same.changes).toEqual([]);
+    expect(same.notes).toEqual([]);
+
+    // Hours the owner already typed in the back office, for any day, are his and stay.
+    const owners = { ...cassidysMenu(), hours: { MON: [{ open: '12:00', close: '20:00' }] } };
+    const kept = planMenuUpdate(owners, cassidysMenu());
+    expect(kept.document.hours).toEqual({ MON: [{ open: '12:00', close: '20:00' }] });
+    expect(kept.changes).toEqual([]);
+    expect(kept.notes).toEqual([
+      'Opening hours: kept the hub’s own (MON 12:00–20:00), not the owner’s of 2026-11-23.',
+    ]);
   });
 
   it('wave 20: sets the last-order times only while the hub has none', () => {
@@ -648,8 +732,10 @@ describe('planMenuUpdate (pure)', () => {
     expect(planMenuUpdate(plan.document, cassidysMenu()).changes).toEqual([]);
   });
 
-  it('wave 20: a fee other than the placeholder is not an overwrite', () => {
-    expect(OVERWRITES.join(' ')).not.toMatch(/delivery/i);
+  it('wave 20: a fee other than the placeholder is not an overwrite; wave 23: "taxed" is', () => {
+    expect(OVERWRITES.filter((o) => /delivery|fee|minimum|hours/i.test(o))).toEqual([
+      'whether the delivery fee is taxed: it is (owner, 2026-11-23), even if it was switched off in the back office',
+    ]);
     expect(DELIVERY_FEE_CENTS).toBe(700);
   });
 
@@ -856,7 +942,8 @@ describe.skipIf(baseUrl === undefined)('runMenuUpdate against the hub tables', (
     const live = await store.getLatestPublished(locationId);
     expect(live?.document.delivery).toEqual({
       ...old.delivery,
-      zones: old.delivery.zones.map((z) => ({ ...z, feeCents: 700 })),
+      feeTaxable: true,
+      zones: old.delivery.zones.map((z) => ({ ...z, feeCents: 700, minimumSubtotalCents: 2500 })),
     });
     expect(live?.document.categories.some((c) => c.id === 'sides')).toBe(true);
     expect(live?.document.items.filter((i) => i.categoryId === 'sides')).toHaveLength(5);

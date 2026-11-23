@@ -310,7 +310,7 @@ monitor incident's fingerprint is `monitor:<check id>`.
   takes the gap for a device that slept and a real freeze can go unreported.
 - The freeze watcher needs a fairly recent browser. On an old one it is simply absent; the
   other reports and the check-ins still work.
-- Store hours are placeholders (Q-27), so the plan's "during opening hours" for quiet screens
+- Store hours were placeholders when this was built (Q-27, answered 2026-11-23), so the plan's "during opening hours" for quiet screens
   is approximated by the 12-hour rule: a screen not seen for 12 hours is left out.
 - The cleaning does not remove a person's name written as plain text with no key in front of
   it ("No customer Dana Smith"). The review judged it unlikely here: screen errors in this code

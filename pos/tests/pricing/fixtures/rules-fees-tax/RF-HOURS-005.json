@@ -5,14 +5,15 @@
   "tags": ["hours:closed", "hours:per-day"],
   "notes": [
     "2026-11-08T11:30-08:00 is Sunday 11:30 PST",
-    "Sunday hours 12:00–21:00; 11:30 < 12:00 → STORE_CLOSED"
+    "Sunday hours 12:00–21:00; 11:30 < 12:00 → STORE_CLOSED",
+    "Channel WEB since Q-27 (owner, 2026-11-23): opening hours refuse the website and the phone agent only; the counter is never blocked (RF-HOURS-018 to 020)"
   ],
   "menu": {
     "kind": "placeholder"
   },
   "context": {
     "at": "2026-11-08T11:30:00-08:00",
-    "channel": "COUNTER",
+    "channel": "WEB",
     "fulfillmentType": "PICKUP"
   },
   "cart": {

@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import type { MenuDocument } from '@cassidys/contracts';
-import { DEFAULT_DELIVERY_FEE_CENTS, newShape } from '../src/model/deliveryArea';
+import {
+  DEFAULT_DELIVERY_FEE_CENTS,
+  DEFAULT_DELIVERY_MINIMUM_CENTS,
+  newShape,
+} from '../src/model/deliveryArea';
 
-// Owner, 2026-11-14: "only for delivery $7 fee".
+// Owner, 2026-11-14: "only for delivery $7 fee". Owner, 2026-11-23 (Q-06): "Minimum
+// delivery is $25."
 type Delivery = MenuDocument['delivery'];
 
 describe('the fee a new delivery shape starts with', () => {
-  it('is $7.00 when there is no zone yet, with no minimum', () => {
-    const delivery: Delivery = { zones: [], feeTaxable: false };
+  it('is $7.00 when there is no zone yet, with the $25.00 minimum', () => {
+    const delivery: Delivery = { zones: [], feeTaxable: true };
     expect(DEFAULT_DELIVERY_FEE_CENTS).toBe(700);
+    expect(DEFAULT_DELIVERY_MINIMUM_CENTS).toBe(2500);
     expect(newShape(delivery, 'DELIVERY', [])).toMatchObject({
       feeCents: 700,
-      minimumSubtotalCents: 0,
+      minimumSubtotalCents: 2500,
     });
   });
 

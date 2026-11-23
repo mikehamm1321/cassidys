@@ -123,6 +123,22 @@ describe('fees and tax (M2-T11)', () => {
     expect(r.explanation).toContain('Free delivery (saved $3.00)');
   });
 
+  it('a waived fee is not taxed where the fee is taxed (Cassidy’s since 2026-11-23, Q-06)', () => {
+    const taxed = menu({ feeTaxable: true });
+    // Charged: 8.25% of (1599 + 300) = 156.67 → 157. Waived: the fee is nothing, so the tax
+    // is on the food alone, 8.25% of 1599 = 131.92 → 132, and the total is as with no fee.
+    expect(ok(quote([PIZZA], delivery('zone_a'), taxed)).taxCents).toBe(157);
+    const r = ok(quote([PIZZA], delivery('zone_a'), taxed, ['FREEDELIV']));
+    expect(r.fees).toEqual([
+      { kind: 'DELIVERY', label: 'Delivery fee, Zone A (waived)', cents: 0, taxable: false },
+    ]);
+    expect(r.taxes).toEqual([
+      { taxCategoryId: 'food', rateBps: 825, taxableCents: 1599, taxCents: 132 },
+    ]);
+    expect(r.feeCents).toBe(0);
+    expect(r.totalCents).toBe(1599 + 132);
+  });
+
   it('adds a service fee percentage on the net when the policy sets one (Q-17)', () => {
     const r = ok(quote([PIZZA, SODA], pickup, menu({ policies: { serviceFeeBps: 300 } })));
     // 3% of 1948 = 58.44 → 58, untaxed

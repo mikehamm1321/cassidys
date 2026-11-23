@@ -304,7 +304,8 @@ transcripts, and the Stripe card reader code (the POS never charges cards).
 Open ones only, by number. Each has a default that is in use, so none stops the building.
 Details are in docs/OPEN_QUESTIONS.md.
 
-- **Before go-live:** Q-27 store hours; Q-06 delivery fee, area and minimum; Q-17 any service
+- **Before go-live:** the delivery area (Q-69; the hours, Q-27, and the delivery fee, minimum
+  and tax, Q-06, are answered); Q-17 any service
   fee; Q-26, Q-28, Q-29 and Q-51 last menu prices and builds; Q-08 hardware list and Q-16
   kitchen stations; Q-40 register float and counted close; Q-10 tips; Q-07 which actions need
   a manager PIN; Q-19 and Q-58 where the off-site backup and the website run, and the monthly

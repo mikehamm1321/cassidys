@@ -88,6 +88,29 @@ describe('delivery radius in the back office (wave 11, Q-67 item 6)', () => {
     expect(screen.getByText(/Publish the menu to start using this radius/)).toBeTruthy();
   });
 
+  it('a first radius on a menu with no zone starts with the owner’s $7.00 fee and $25.00 minimum', () => {
+    // Owner, 2026-11-14 ("only for delivery $7 fee") and 2026-11-23 ("Minimum delivery is $25").
+    const initial = smallMenu();
+    expect(initial.delivery.zones).toEqual([]);
+    render(<Harness initial={initial} />);
+    fill('36.925226', '-121.763197', '2');
+    fireEvent.click(screen.getByRole('button', { name: 'Use this delivery radius' }));
+    expect(latest?.delivery.zones).toEqual([
+      {
+        id: RADIUS_ZONE_ID,
+        name: 'Within 2 miles of the shop',
+        feeCents: 700,
+        minimumSubtotalCents: 2500,
+        shape: {
+          kind: 'RADIUS_MILES',
+          miles: 2,
+          center: { latitude: 36.925226, longitude: -121.763197 },
+        },
+        active: true,
+      },
+    ]);
+  });
+
   it('names every wrong entry and leaves the draft alone', () => {
     const initial = smallMenu();
     render(<Harness initial={initial} />);

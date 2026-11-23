@@ -3,7 +3,11 @@ import type { MapConfigResponse, MenuDocument } from '@cassidys/contracts';
 import type { AreaMapLoader } from '../../maps/types';
 import { rowDomId } from '../../model/issues';
 import { MoneyField, MoneyFieldScope, RowIssues, TextField, useMoneyFieldGroup } from '../fields';
-import { withOverlapRule } from '../../model/deliveryArea';
+import {
+  DEFAULT_DELIVERY_FEE_CENTS,
+  DEFAULT_DELIVERY_MINIMUM_CENTS,
+  withOverlapRule,
+} from '../../model/deliveryArea';
 import { DeliveryShapesEditor } from './DeliveryShapesEditor';
 import type { SectionProps } from './types';
 
@@ -50,9 +54,12 @@ export function DeliveryAreaSection({
   const [latitude, setLatitude] = useState(shape?.center ? String(shape.center.latitude) : '');
   const [longitude, setLongitude] = useState(shape?.center ? String(shape.center.longitude) : '');
   const [miles, setMiles] = useState(shape ? String(shape.miles) : '');
-  const [feeCents, setFeeCents] = useState<number | undefined>(template?.feeCents ?? 0);
+  // With no zone yet the amounts start at the owner's (the $7.00 fee, the $25.00 minimum).
+  const [feeCents, setFeeCents] = useState<number | undefined>(
+    template?.feeCents ?? DEFAULT_DELIVERY_FEE_CENTS,
+  );
   const [minimumCents, setMinimumCents] = useState<number | undefined>(
-    template?.minimumSubtotalCents ?? 0,
+    template?.minimumSubtotalCents ?? DEFAULT_DELIVERY_MINIMUM_CENTS,
   );
   const [problems, setProblems] = useState<string[]>([]);
   const [done, setDone] = useState('');

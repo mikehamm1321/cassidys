@@ -46,8 +46,9 @@ export function activePriceOverrides(
 }
 
 /**
- * Store hours (BLUEPRINT §9.2 step 1). No hours in the document means no
- * restriction. A day with no ranges is closed. A range whose close is before
+ * Store hours (BLUEPRINT §9.2 step 1). Asked for the channels that are refused when the
+ * shop is closed (`refusesWhenClosed`); the counter is never blocked. No hours in the
+ * document means no restriction. A day with no ranges is closed. A range whose close is before
  * its open runs past midnight and still counts in the small hours of the
  * next day (Sat 11:00–01:00 covers Sunday 00:30).
  */

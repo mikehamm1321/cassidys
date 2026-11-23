@@ -26,6 +26,11 @@ cards: docs/training/quick-cards.md.
    publish. Switch it back the same way.
 3. Change a price, then go to **Changes** to publish it. A red number beside a section is a
    problem to fix before publishing.
+4. **Store hours** shows the opening hours (11 am to 10 pm Sunday to Thursday, 11 am to 11 pm
+   Friday and Saturday); they cannot be changed here yet. Outside them the website and the
+   phone agent take no orders; the counter still does, with a warning line on the order screen.
+5. **Pricing policies** has "delivery fee is taxable": yes (the owner, 2026-11-23). A first
+   delivery area starts with the $7.00 fee and the $25.00 order minimum.
 
 **Drawing the delivery area.** Editor → **Delivery**. The map shows the shop and the area
 in use; the 2-mile circle is a dashed line.
