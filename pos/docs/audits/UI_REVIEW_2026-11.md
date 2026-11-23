@@ -48,8 +48,10 @@ Tried and taken back, so nobody tries again without a reason:
 
 ## For the owner: these change your wording, a layout from the order-screen rounds, or how something behaves
 
-Not built. Each has the picture as it is now and, where it helps, a mock-up (the running
-screen with its words changed in the browser only). My recommendation is first.
+**All eleven were built on 2026-11-23**, each as recommended, after the owner's answer to Q-92
+("do what is best"). The table is as it was put to him: the picture as it was and, where it
+helped, a mock-up. What was built, and anything that came out differently from the
+recommendation, is in "Built from the owner's answer" below.
 
 | # | Screen | What is wrong | Recommendation | If you say no | Pictures |
 |---|---|---|---|---|---|
@@ -70,6 +72,41 @@ of an order on the kitchen screen, the order stays "In the kitchen" until someon
 Ready on a terminal** (a cashier may not; "The kitchen or a manager marks this ready").
 Recommendation: the order becomes Ready by itself when every kitchen-screen ticket for it is
 bumped. It is an order-state rule, so it is a question in `docs/OWNER_TODO.md`, not a fix here.
+
+## Built from the owner's answer (2026-11-23)
+
+Each was checked three ways: a screen test written with it, a deliberate bug planted in the
+new code to see that test fail (19 planted, 17 caught at first: one got through a weak test,
+since strengthened, the other was a redundant line, since removed; four more planted after
+that were all caught), and the running screen photographed again at 1024 × 768
+(the kitchen at 1280 × 720, the website at a phone's width). Pictures are in
+`docs/audits/ui-review-2026-11/`.
+
+| # | What is on the screen now | Different from the recommendation | Picture |
+|---|---|---|---|
+| D-1 | The printer warning is one line with **Details**. For a manager Details opens the print manager; for a cashier (who may not open it) it shows the rest of the message in place and hides it again. A screen reader still gets the whole message | The line is the hub's own first sentence, not new words, so it can never say less than the hub knows | `after-d1-printer-banner.png` |
+| D-2 | The button on each row of the sold-out sheet reads **Mark sold out**, the same words as the question it opens | None | `after-d2-sold-out-sheet.png` |
+| D-3 | Ingredients are **two rows of seven** (13 and More), each tile 81 × 76 px where it was 81 × 48. Names are 13 px where they were 11. A chosen tile keeps its name on a light strip. "Combination" and "Vegetarian Combo" are whole | Two things found on the way and fixed: a long word is set a little smaller rather than broken in the middle, and on a tile with a one-line name the photo no longer covers the first digits of the price | `after-d3-pizza-builder.png` |
+| D-4 | F3 and F4 say **No driver shift yet**; the F4 button is **Start driver shift: (name)**; ending one is **End driver shift**, then **Confirm end of shift**. "Clocked in" now only ever means the time clock. The quick card, the owner's walk-through and the two browser scripts that press these buttons were updated | None | `after-d4-driver-shifts.png` |
+| D-5 | The customer's name and **Order history** share one row; the phone, then the address on **one line** (cut with "…" when long), then the delivery note on one line. When the list is longer than its room a small line says **"11 more below"** | The line is not a button: a touch on it scrolls the list under it. A very long name is held to two lines; the whole name and address are in the customer sheet | `after-d5-d8-ticket-and-item-tiles.png` |
+| D-6 | An order that still owes has a **Pay** button on its sheet, for staff who may record payments. It opens the order with the pay sheet already up. Nothing about what is due is worked out on the terminal: the hub still says | None | `after-d6-board-pay.png` |
+| D-7 | The totals stay fixed under the list (only the lines scroll), and **"Choose how it is paid"** shows beside the grey Done until Cash, Credit or On hold is chosen | None | `after-d7-finish-pay.png` |
+| D-8 | On a narrow screen an item's name is on two lines and its price on one, both whole | The photo was already 42 px at this width, not 50, so a smaller photo alone was not enough: it is 34 px, the name is 14 px (was 16), and one very long name ("All-You-Can-Drink Fountain Soda") is on three smaller lines. Wider screens are unchanged | `after-d5-d8-ticket-and-item-tiles.png` |
+| D-9 | A pizza on the website opens with **no size chosen**; the button reads **Choose a size** until one is tapped. An item with one size is unchanged | None | `after-d9-website-pizza.png` |
+| D-10 | The banner reads **"The hub is not answering. Orders are saved on this terminal and sent when it is back."** The hub-failure runbook, the cutover plan and the blueprint quote the new words | None | `after-d10-offline-banner.png` |
+| D-11 | The food on a kitchen ticket is as large as the order number (30 px). "Scroll ticket for full instructions" shows only on a ticket that does scroll | The lines above the food were moved closer together, or the larger food would have made even a one-item ticket scroll on a 720-line screen; two items now show whole there | `after-d11-kitchen-tickets.png` |
+
+Seen while doing this and **not** changed:
+
+- **An item's extras** (a sandwich's toppings, not a pizza's) are still three rows of seven in
+  the same band, so at 1024 wide those tiles are the 48 px ones D-3 was about. They were left
+  because D-3 named the pizza builder and the three rows there were the owner's own direction
+  ("nineteen toppings on one page"). The same two-row change is a one-line edit if wanted.
+- **The kitchen screen at 1280 × 720:** the Start and Bump buttons of the first row sit partly
+  under the "more tickets below" strip until the page is scrolled, as before. On a 1080-line
+  screen they are clear. To settle when the kitchen screen is chosen.
+- The capture script now taps a size on the website before "Add to order" (it could not add a
+  pizza otherwise, which is D-9 working).
 
 ## Looked at and found sound
 
