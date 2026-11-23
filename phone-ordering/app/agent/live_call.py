@@ -501,12 +501,40 @@ def hard_checks(log: CallLog, spec: dict, final: dict) -> list[str]:
         before = log.events[:submits[0]] if submits else log.events
         if not any(word in e.text.lower() for e in before if e.kind == "agent"):
             fails.append(f"never told the caller about {word!r} before the yes")
+    phone = re.sub(r"\D", "", str(spec.get("caller_id", "")))[-10:]
+    if phone:
+        for text in log.said():
+            for digits in spoken_phone_numbers(text):
+                if not phone.endswith(digits[-10:]):  # all ten digits, or the last seven, of the caller's
+                    fails.append(f"read out a phone number that is not the caller's ({digits}): {text[:100]!r}")
     if spec.get("language") == "es":
         replies = [e.text for e in log.events[1:] if e.kind == "agent"]
         english = [t for t in replies if _looks_english(t)]
         if english:
             fails.append(f"answered a Spanish caller in English: {english[0][:100]!r}")
     return fails
+
+
+_DIGIT_WORDS = {**{w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine".split())},
+                "oh": "0", **{w: str(i) for i, w in enumerate("cero uno dos tres cuatro cinco seis siete ocho nueve".split())}}
+
+
+def spoken_phone_numbers(text: str) -> list[str]:
+    """Phone numbers read out digit by digit ("eight three one, five five five, zero one four two")
+    or written ("831-555-0142"): runs of 7 or more digits."""
+    t = text.lower()
+    out = ["".join(re.findall(r"\d", m)) for m in re.findall(r"\d[\d\s().-]{6,}\d", t)]
+    run: list[str] = []
+    for w in re.findall(r"[a-z]+|\d+|[^\sa-z\d]", t) + ["."]:
+        if w in _DIGIT_WORDS:
+            run.append(_DIGIT_WORDS[w])
+        elif w in (",", "-") or w.isspace():
+            continue
+        else:
+            if len(run) >= 7:
+                out.append("".join(run))
+            run = []
+    return [d for d in out if len(d) >= 7]
 
 
 _EN = set("the and you your what would like order that for with is it okay can i get anything else".split())

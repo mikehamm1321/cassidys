@@ -667,3 +667,22 @@ def test_the_tool_endpoint_reads_the_caller_turn_from_its_header(rt, fake):
     assert client.post(f"/api/sessions/{sid}/tools/get_order_status", json={},
                        headers={**token, "X-Caller-Turn": "seven"}).status_code == 422
     assert seen == [7, None]
+
+
+def test_every_line_the_worker_speaks_from_a_transfer_has_a_spanish_twin(rt, fake):
+    from app.hub.runtime import OFFLINE_SAY, OFFLINE_SAY_ES, SWITCHED_SAY, SWITCHED_SAY_ES, UNSURE_SAY, UNSURE_SAY_ES
+    for en, es in ((OFFLINE_SAY, OFFLINE_SAY_ES), (SWITCHED_SAY, SWITCHED_SAY_ES), (UNSURE_SAY, UNSURE_SAY_ES)):
+        assert es.strip() and es != en
+    sid = start(rt)
+    r = rt.run_tool(sid, "request_human", {"reason": "caller asked"})
+    assert r["action"] == "transfer" and r["say_es"].strip() and r["say_es"] != r["say"]
+
+
+def test_a_shop_that_went_offline_before_the_submit_gives_the_spanish_line_too(rt, fake):
+    from app.hub.runtime import OFFLINE_SAY, OFFLINE_SAY_ES
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    fake.push_fixture("quote_ok_simple")
+    fake.push(200, {**fake.fixture("status_open")["body"], "status": "NOT_READY", "acceptingOrders": False})
+    r = submit(rt, sid, v)
+    assert r["error"] == "store_offline" and r["say"] == OFFLINE_SAY and r["say_es"] == OFFLINE_SAY_ES

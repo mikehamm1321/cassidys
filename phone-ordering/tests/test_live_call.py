@@ -89,3 +89,15 @@ def test_a_refused_call_must_not_send_an_order():
 def test_cost_uses_the_listed_prices():
     u = lc.Usage(input=1_000_000, output=1_000_000, cache_read=1_000_000, cache_write=1_000_000)
     assert u.cost("claude-haiku-5-5") == pytest.approx(0.735)
+
+
+def test_a_wrong_phone_number_read_back_fails():
+    log = _ok_call()
+    log.events.insert(2, Event("agent", "I have eight three one, five five five, zero one four two. Is that right?"))
+    spec = {**_spec(), "caller_id": "8315550152"}
+    assert any("not the caller's" in f for f in lc.hard_checks(log, spec, _final()))
+    log.events[2] = Event("agent", "I have eight three one, five five five, zero one five two. Is that right?")
+    assert lc.hard_checks(log, spec, _final()) == []
+    assert lc.spoken_phone_numbers("call 831-555-0152 or eight three one five five five oh one five two") == [
+        "8315550152", "8315550152"]
+    assert lc.spoken_phone_numbers("Ten wings and two larges") == []

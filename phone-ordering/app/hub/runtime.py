@@ -40,6 +40,12 @@ UNSURE_SAY = ("I wasn't able to confirm that the shop received your order. "
               "Let me get you a team member to check it with you.")
 SWITCHED_SAY = "I'm sorry, I can't place the order right now. Let me get you a team member."
 OFFLINE_SAY = "I'm having trouble reaching the shop's system, so I can't place the order. Let me get you a team member."
+# Spanish twins, spoken instead when the caller's last clear language is Spanish (the worker chooses).
+UNSURE_SAY_ES = ("No pude confirmar que la pizzería haya recibido su orden. "
+                 "Le comunico con alguien del equipo para que la revise con usted.")
+SWITCHED_SAY_ES = "Lo siento, no puedo enviar su orden en este momento. Le comunico con alguien del equipo."
+OFFLINE_SAY_ES = ("Tengo problemas para comunicarme con el sistema de la pizzería, así que no puedo enviar su "
+                  "orden. Le comunico con alguien del equipo.")
 PICKUP_ONLY = ("only carryout orders can be taken by the automated assistant; "
                "offer carryout or a team member")
 
@@ -153,13 +159,13 @@ class HubRuntime:
         # did not take the order in time and it was withdrawn. Nothing was placed: that is certain.
         if code in ("AI_ORDER_NOT_PLACED", "AI_STORE_OFFLINE"):
             return _tool_error("store_offline", "the shop's system did not take the order; nothing was placed",
-                               action="transfer", say=OFFLINE_SAY)
+                               action="transfer", say=OFFLINE_SAY, say_es=OFFLINE_SAY_ES)
         if code == "AI_ORDER_PRICE_CHANGED":
             return _tool_error("replay_mismatch", "the shop's price for this order changed; nothing was placed. "
                                                   "Call validate_order and read the new total back")
         if isinstance(exc, HubUnavailable):
             return _tool_error("store_offline", "the shop's system can't be reached; nothing was placed",
-                               action="transfer", say=OFFLINE_SAY)
+                               action="transfer", say=OFFLINE_SAY, say_es=OFFLINE_SAY_ES)
         if isinstance(exc, HubRateLimited):
             return _tool_error("busy", "the shop's system is busy; wait a moment and try once more, "
                                        "or offer a team member")
@@ -482,7 +488,7 @@ class HubRuntime:
         status = self.status(fresh=True)
         if status.get("status") == "NOT_READY":  # silent or paused, not closed: a person takes over
             raise _tool_error("store_offline", "the shop's system can't take the order; nothing was placed",
-                              action="transfer", say=OFFLINE_SAY)
+                              action="transfer", say=OFFLINE_SAY, say_es=OFFLINE_SAY_ES)
         if not status.get("acceptingOrders", False):
             message = str(status.get("message", "We can't take phone orders right now."))
             raise _tool_error("store_closed", "the shop is not taking phone orders right now; tell the caller",
@@ -498,7 +504,7 @@ class HubRuntime:
         if not send and cs.mode not in test_modes and cs.channel != "simulator":
             # A real caller on a call that began live: nothing will be sent, so never say "sent".
             raise _tool_error("ai_test_mode", "the AI was switched to a test mode; nothing was placed; "
-                                              "transfer to a team member", action="transfer", say=SWITCHED_SAY)
+                                              "transfer to a team member", action="transfer", say=SWITCHED_SAY, say_es=SWITCHED_SAY_ES)
         external_id = f"call-{cs.id}"
         if send:
             # From here on the hub may hold an order. Whatever happens next is RETURNED, not raised, so
@@ -570,6 +576,6 @@ class HubRuntime:
                       {"hub_order_id": draft.hub.get("order_id", ""), "external_id": draft.hub.get("external_id", "")},
                       to=S.POS_UNCERTAIN)
         cs.outcome = "needs_staff"
-        return {"ok": False, "error": "order_needs_staff", "action": "transfer", "say": UNSURE_SAY,
+        return {"ok": False, "error": "order_needs_staff", "action": "transfer", "say": UNSURE_SAY, "say_es": UNSURE_SAY_ES,
                 "message": "the shop may already have this order but it could not be confirmed; transfer to a "
                            "team member now and do not take the order again"}

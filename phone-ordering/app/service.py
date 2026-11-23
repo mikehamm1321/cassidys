@@ -44,6 +44,18 @@ class PlaybookRefused(Exception):
         self.problems = problems
 
 
+REQUEST_HUMAN_SAY = "One moment, I'll get a team member for you."
+REQUEST_HUMAN_SAY_ES = "Un momento, le comunico con alguien del equipo."
+_DIGIT_NAMES = "zero one two three four five six seven eight nine".split()
+
+
+def spoken_phone(digits: str) -> str:
+    """A 10-digit number as the agent reads it back: "eight three one, five five five, zero one four two".
+    The code spells it out so the model never turns digits into words itself (it gets them wrong)."""
+    words = [_DIGIT_NAMES[int(d)] for d in digits]
+    return ", ".join(" ".join(g) for g in (words[:3], words[3:6], words[6:]))
+
+
 def _err(code: str, message: str, **extra) -> dict:
     return {"ok": False, "error": code, "message": message, **extra}
 
@@ -284,7 +296,8 @@ class Runtime:
         if len(digits) >= 10:
             d = digits[-10:]
             call_context = (f"Caller ID shows {d[:3]}-{d[3:6]}-{d[6:]}. If they say this number is fine, read "
-                            "it back digit by digit, and after a yes call set_customer with confirm_phone.")
+                            f"it back exactly as \"{spoken_phone(d)}\", and after a yes call set_customer with "
+                            "confirm_phone.")
         greeting = self.setting("hub_greeting")
         if start.get("store_closed"):
             # Never open with "ready to take your order" when the shop is not taking orders.
@@ -440,14 +453,17 @@ class Runtime:
             conf.address_confirmed = True
         conf.replay_token = ""
         self._save(s, order, draft, "agent", "agent", "set_customer", {"fields": sorted(data)})
-        return {"phone_last4": c.phone[-4:] if c.phone else "", "phone_confirmed": conf.phone_confirmed,
-                "address_confirmed": conf.address_confirmed}
+        out = {"phone_last4": c.phone[-4:] if c.phone else "", "phone_confirmed": conf.phone_confirmed,
+               "address_confirmed": conf.address_confirmed}
+        if c.phone and not conf.phone_confirmed:
+            out["read_back"] = spoken_phone(c.phone)  # say exactly this, then confirm_phone after a yes
+        return out
 
     def _t_request_human(self, s, order, draft, a, cs) -> dict:
         s.add(m.SessionEvent(session_id=cs.id, type="transfer_requested", data={"reason": a.reason[:200]}))
         if draft.status == S.DRAFT and draft.hub_items:
             self._save(s, order, draft, "agent", "agent", "transfer", {"reason": a.reason[:200]}, to=S.TRANSFERRED)
-        return {"action": "transfer", "say": "One moment, I'll get a team member for you.",
+        return {"action": "transfer", "say": REQUEST_HUMAN_SAY, "say_es": REQUEST_HUMAN_SAY_ES,
                 "handoff_summary": self._summary(draft)}
 
     def _t_submit_to_pos(self, s, order, draft, a, cs) -> dict:

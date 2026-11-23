@@ -1019,3 +1019,127 @@ def test_build_tools_gives_every_tool_the_calls_turn_counter(monkeypatch: pytest
     turns = worker.CallerTurns()
     worker.build_tools([{"name": "validate_order"}, {"name": "submit_for_review"}], object(), "s1", None, None, turns)
     assert [a[0] for a in made] == ["validate_order", "submit_for_review"] and all(a[5] is turns for a in made)
+
+
+# ---- A Spanish-speaking caller hears the fixed lines in Spanish ----------------------------------
+
+def test_the_callers_last_clear_language_chooses_the_fixed_lines() -> None:
+    lang = worker.CallerLanguage()
+    assert lang.line(worker.HANDOFF_LINE) == worker.HANDOFF_LINE
+    lang.heard("es")
+    assert lang.line(worker.HANDOFF_LINE) == worker.LINES_ES[worker.HANDOFF_LINE]
+    lang.heard("multi")  # not sure: no change
+    lang.heard(None)
+    assert lang.current == "es"
+    lang.heard("en-US")
+    assert lang.line(worker.HANDOFF_LINE) == worker.HANDOFF_LINE
+
+
+def test_every_fixed_line_has_a_spanish_twin() -> None:
+    for line in (worker.HANDOFF_LINE, worker.FAIL_CLOSED_LINE, worker.TRANSFER_FAILED_LINE, worker.UNSURE_LINE,
+                 worker.TRANSFER_FAILED_UNSURE_LINE):
+        assert worker.LINES_ES.get(line, "").strip() and worker.LINES_ES[line] != line
+
+
+def test_the_worker_and_backend_say_the_same_spanish_unsure_line() -> None:
+    from app.hub.runtime import UNSURE_SAY, UNSURE_SAY_ES
+    assert worker.LINES_ES[worker.UNSURE_LINE] == UNSURE_SAY_ES and worker.UNSURE_LINE == UNSURE_SAY
+
+
+def test_a_spanish_caller_hears_the_backends_spanish_line_on_a_transfer() -> None:
+    ctx, session = FakeCtx(_participant()), FakeSession()
+    transfer = FakeTransfer(accepted=True)
+    lang = worker.CallerLanguage()
+    lang.heard("es")
+    control = worker.CallControl(ctx, _cfg(), session, transfer, lang)
+    asyncio.run(control.hand_off("store_offline", "English line", "Línea en español"))
+    assert transfer.calls == [("store_offline", "Línea en español")]
+
+
+def test_a_spanish_caller_without_a_backend_twin_hears_the_workers_spanish_handoff() -> None:
+    ctx, session = FakeCtx(_participant()), FakeSession()
+    transfer = FakeTransfer(accepted=True)
+    lang = worker.CallerLanguage()
+    lang.heard("es")
+    control = worker.CallControl(ctx, _cfg(), session, transfer, lang)
+    asyncio.run(control.hand_off("backend_unavailable"))
+    assert transfer.calls == [("backend_unavailable", worker.LINES_ES[worker.HANDOFF_LINE])]
+
+
+def test_a_spanish_caller_whose_transfer_fails_hears_the_apology_in_spanish() -> None:
+    ctx, session = FakeCtx(_participant()), FakeSession()
+    lang = worker.CallerLanguage()
+    lang.heard("es")
+    control = worker.CallControl(ctx, _cfg(), session, FakeTransfer(accepted=False), lang)
+    asyncio.run(control.hand_off("order_needs_staff", worker.UNSURE_LINE))
+    assert session.said == [worker.LINES_ES[worker.TRANSFER_FAILED_UNSURE_LINE]]
+    ctx2, session2 = FakeCtx(_participant()), FakeSession()
+    control2 = worker.CallControl(ctx2, _cfg(), session2, FakeTransfer(accepted=False), lang)
+    asyncio.run(control2.hand_off("requested"))
+    assert session2.said == [worker.LINES_ES[worker.TRANSFER_FAILED_LINE]]
+
+
+def test_an_english_caller_still_hears_the_english_lines() -> None:
+    ctx, session = FakeCtx(_participant()), FakeSession()
+    transfer = FakeTransfer(accepted=True)
+    control = worker.CallControl(ctx, _cfg(), session, transfer, worker.CallerLanguage())
+    asyncio.run(control.hand_off("store_offline", "English line", "Línea en español"))
+    assert transfer.calls == [("store_offline", "English line")]
+
+
+def test_the_tool_handler_passes_the_backends_spanish_line() -> None:
+    seen: list[tuple[Any, ...]] = []
+
+    async def hand_off(reason: str, say: str | None = None, say_es: str | None = None) -> None:
+        seen.append((reason, say, say_es))
+    backend = FakeBackend([{"ok": False, "error": "store_offline", "action": "transfer", "say": "x", "say_es": "y"}])
+    handler = worker.make_tool_handler("submit_for_review", backend, "s1", hand_off, worker.BackendFailures())
+    assert _run_tool(handler) is None
+    assert seen == [("store_offline", "x", "y")]
+
+
+def test_the_call_tracks_the_callers_language_from_final_transcripts(monkeypatch: pytest.MonkeyPatch) -> None:
+    made: list[Any] = []
+    real = worker.CallControl
+
+    def control(*a: Any, **k: Any) -> Any:
+        made.append(real(*a, **k))
+        return made[-1]
+    monkeypatch.setattr(worker, "CallControl", control)
+    _call(monkeypatch, _info())
+    heard = FakeSession.instances[0].handlers["user_input_transcribed"]
+    heard(SimpleNamespace(is_final=True, transcript="hola", language="es"))
+    assert made[0].language.current == "es"
+
+
+def test_a_spanish_caller_hears_the_unsure_line_in_spanish_when_a_submit_gets_no_answer() -> None:
+    ctx, session = FakeCtx(_participant()), FakeSession()
+    transfer = FakeTransfer(accepted=True)
+    lang = worker.CallerLanguage()
+    lang.heard("es")
+    control = worker.CallControl(ctx, _cfg(), session, transfer, lang)
+    asyncio.run(control.hand_off("order_needs_staff", worker.UNSURE_LINE))
+    assert transfer.calls == [("order_needs_staff", worker.LINES_ES[worker.UNSURE_LINE])]
+
+
+def test_the_worker_knows_every_backend_transfer_line_in_spanish_as_the_backend_does() -> None:
+    from app.hub.runtime import OFFLINE_SAY, OFFLINE_SAY_ES, SWITCHED_SAY, SWITCHED_SAY_ES, UNSURE_SAY, UNSURE_SAY_ES
+    from app.service import REQUEST_HUMAN_SAY, REQUEST_HUMAN_SAY_ES
+    for en, es in ((OFFLINE_SAY, OFFLINE_SAY_ES), (SWITCHED_SAY, SWITCHED_SAY_ES), (UNSURE_SAY, UNSURE_SAY_ES),
+                   (REQUEST_HUMAN_SAY, REQUEST_HUMAN_SAY_ES)):
+        assert worker.LINES_ES[en] == es
+
+
+def test_an_empty_final_transcript_does_not_change_the_language(monkeypatch: pytest.MonkeyPatch) -> None:
+    made: list[Any] = []
+    real = worker.CallControl
+
+    def control(*a: Any, **k: Any) -> Any:
+        made.append(real(*a, **k))
+        return made[-1]
+    monkeypatch.setattr(worker, "CallControl", control)
+    _call(monkeypatch, _info())
+    heard = FakeSession.instances[0].handlers["user_input_transcribed"]
+    heard(SimpleNamespace(is_final=True, transcript="hola", language="es"))
+    heard(SimpleNamespace(is_final=True, transcript=" ", language="en"))
+    assert made[0].language.current == "es"

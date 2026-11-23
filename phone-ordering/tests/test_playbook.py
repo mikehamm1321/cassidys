@@ -171,3 +171,18 @@ def test_the_backend_still_answers_what_the_model_is_no_longer_shown(rt, fake):
     sid = rt.create_session("phone", "")["session_id"]
     assert rt.run_tool(sid, "set_fulfillment", {"order_type": "DELIVERY"})["ok"] is False
     assert rt.run_tool(sid, "submit_to_pos", {})["error"] == "pos_disabled"
+
+
+# ---- the model reads the number back from words the code spelled out, never from its own digits ---
+
+def test_the_caller_id_comes_with_its_spoken_read_back(rt):
+    one = rt.create_session("phone", "+18315550152")
+    assert "eight three one, five five five, zero one five two" in one["call_context"]
+
+
+def test_a_number_the_caller_gives_comes_back_spelled_out_for_the_read_back(rt):
+    sid = rt.create_session("phone", "")["session_id"]
+    r = rt.run_tool(sid, "set_customer", {"first_name": "Omar", "phone": "(831) 555-0108"}, caller_turn=1)
+    assert r["read_back"] == "eight three one, five five five, zero one zero eight" and not r["phone_confirmed"]
+    done = rt.run_tool(sid, "set_customer", {"confirm_phone": "8315550108"}, caller_turn=2)
+    assert done["phone_confirmed"] and "read_back" not in done

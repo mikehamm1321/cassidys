@@ -73,6 +73,28 @@ TRANSFER_FAILED_UNSURE_LINE = (
     "I'm sorry, I couldn't reach a team member right now. Please call the shop back in a few "
     "minutes so the team can check your order. Thank you for calling Cassidy's."
 )
+# The same lines for a caller whose last clear language is Spanish (UNSURE_LINE's twin is the backend's
+# UNSURE_SAY_ES; tests/test_voice_worker.py keeps them equal).
+LINES_ES = {
+    HANDOFF_LINE: "Un momento, le comunico con alguien del equipo.",
+    FAIL_CLOSED_LINE: ("Lo siento, estoy teniendo problemas en este momento. Por favor, vuelva a llamar en unos "
+                       "minutos, o visítenos. Gracias por llamar a Cassidy's."),
+    TRANSFER_FAILED_LINE: ("Lo siento, no pude comunicarme con alguien del equipo en este momento. Puedo seguir "
+                           "ayudándole con su orden, o puede llamar de nuevo en un rato."),
+    UNSURE_LINE: ("No pude confirmar que la pizzería haya recibido su orden. "
+                  "Le comunico con alguien del equipo para que la revise con usted."),
+    TRANSFER_FAILED_UNSURE_LINE: ("Lo siento, no pude comunicarme con alguien del equipo en este momento. Por favor, "
+                                  "vuelva a llamar a la pizzería en unos minutos para que el equipo revise su orden. "
+                                  "Gracias por llamar a Cassidy's."),
+    # The backend's transfer lines, for a backend that does not send say_es yet (the worker can be
+    # deployed first); tests/test_voice_worker.py keeps them equal to the backend's own pairs.
+    "I'm sorry, I can't place the order right now. Let me get you a team member.":
+        "Lo siento, no puedo enviar su orden en este momento. Le comunico con alguien del equipo.",
+    "I'm having trouble reaching the shop's system, so I can't place the order. Let me get you a team member.":
+        ("Tengo problemas para comunicarme con el sistema de la pizzería, así que no puedo enviar su orden. "
+         "Le comunico con alguien del equipo."),
+    "One moment, I'll get a team member for you.": "Un momento, le comunico con alguien del equipo.",
+}
 # Only after these can the AI carry on if no person can be reached: the caller asked for a person, or
 # the order is too big for the AI. Every other reason (an order that may be at the shop, the shop's
 # system down, the AI switched off, any code the backend adds later) ends with an apology and a hang-up.
@@ -282,6 +304,30 @@ async def speak_with_fresh_voice(ctx: JobContext, cfg: Config, line: str) -> Non
         logger.warning("could not speak the fixed message", exc_info=True)
 
 
+class CallerLanguage:
+    """The caller's last clear language (from the speech-to-text language of each final transcript), which
+    chooses the fixed lines the worker speaks. Anything not clearly English or Spanish changes nothing."""
+
+    def __init__(self) -> None:
+        self.current = "en"
+
+    def heard(self, language: str | None) -> None:
+        code = str(language or "").lower()
+        if code.startswith("es"):
+            self.current = "es"
+        elif code.startswith("en"):
+            self.current = "en"
+
+    def line(self, english: str) -> str:
+        return LINES_ES.get(english, english) if self.current == "es" else english
+
+    def pick(self, say: str | None, say_es: str | None) -> str | None:
+        """A line the backend gave (in both languages, or one of the worker's own lines)."""
+        if self.current != "es" or not say:
+            return say
+        return say_es or LINES_ES.get(say, say)
+
+
 class CallControl:
     """Hands the caller to a person, once, and decides what happens when no person can be reached.
 
@@ -291,13 +337,14 @@ class CallControl:
     """
 
     def __init__(self, ctx: JobContext, cfg: Config, session: AgentSession | None,
-                 transfer: TransferController) -> None:
+                 transfer: TransferController, language: CallerLanguage | None = None) -> None:
         self.ctx, self.cfg, self.session, self._transfer = ctx, cfg, session, transfer
+        self.language = language or CallerLanguage()
         self.ending = False  # the caller left, was transferred, or is being hung up on
         self._busy = False
         self._graver: str | None = None  # a system reason that arrived while a transfer was ringing
 
-    async def hand_off(self, reason: str, say: str | None = None) -> None:
+    async def hand_off(self, reason: str, say: str | None = None, say_es: str | None = None) -> None:
         if self.ending:
             return
         if self._busy:
@@ -307,15 +354,17 @@ class CallControl:
             return
         self._busy = True
         try:
-            if await self._transfer.transfer(reason, say):
+            lang = self.language
+            spoken = lang.pick(say, say_es) if say else None
+            if await self._transfer.transfer(reason, spoken or lang.line(HANDOFF_LINE)):
                 self.ending = True
                 return
             reason = self._graver or reason
-            if reason in KEEP_HELPING_REASONS and await self._say(TRANSFER_FAILED_LINE):
+            if reason in KEEP_HELPING_REASONS and await self._say(lang.line(TRANSFER_FAILED_LINE)):
                 return
             # The AI cannot carry on (or cannot even speak): apologise and end the call.
             self.ending = True
-            line = TRANSFER_FAILED_UNSURE_LINE if reason == "order_needs_staff" else FAIL_CLOSED_LINE
+            line = lang.line(TRANSFER_FAILED_UNSURE_LINE if reason == "order_needs_staff" else FAIL_CLOSED_LINE)
             if reason in KEEP_HELPING_REASONS or not await self._say(line):
                 await speak_with_fresh_voice(self.ctx, self.cfg, line)
             await self.ctx.delete_room()
@@ -379,8 +428,11 @@ def make_tool_handler(tool_name: str, backend: BackendClient, session_id: str, h
             # the caller must hear. Run after this tool returns so speech and transfer are not
             # deadlocked inside the tool call. Returning None = no LLM reply for this call.
             reason = str(result.get("error") or result.get("reason") or "requested")
-            say = result.get("say")
-            spawn(hand_off(reason, str(say) if say else None))
+            say, say_es = result.get("say"), result.get("say_es")
+            if say_es:
+                spawn(hand_off(reason, str(say) if say else None, str(say_es)))
+            else:
+                spawn(hand_off(reason, str(say) if say else None))
             return None
         return to_llm_string(result)
     return handler
@@ -653,7 +705,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     session_id = info.session_id
     tc = TransferController(ctx, cfg, participant, session, backend, session_id)
-    control = CallControl(ctx, cfg, session, tc)
+    control = CallControl(ctx, cfg, session, tc, call.language)
     call.control = control
 
     ended = {"done": False}
@@ -714,6 +766,7 @@ class _CallState:
         self.early = asyncio.Event()
         self.early_reason = ""
         self.turns = CallerTurns()
+        self.language = CallerLanguage()
 
     def note_early(self, reason: str) -> None:
         if not self.early_reason:
@@ -747,6 +800,8 @@ def _watch_session(session: AgentSession, call: _CallState, cfg: Config, tts: An
         # TODO(verify): Deepgram "multi" reports a language per final utterance on phone audio.
         if ev.is_final:
             call.turns.heard(getattr(ev, "transcript", ""))
+            if (getattr(ev, "transcript", "") or "").strip():  # an empty final says nothing about language
+                call.language.heard(ev.language)
             spanish_voice.on_final_transcript(ev.language)
 
 
