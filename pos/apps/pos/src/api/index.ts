@@ -1,4 +1,5 @@
 export { ApiError, idempotencyKey, request } from './request';
+export { tellReminderRemoved } from './register';
 export { describeError } from './errors';
 export {
   deviceToken,

@@ -7,6 +7,7 @@ import type {
   OutboxError,
   OutboxStore,
   ServerFault,
+  RemovedReminder,
   TakenPayment,
 } from './types';
 
@@ -30,12 +31,15 @@ const SEQ_KEY = 'seq';
 const OPEN_ORDER_KEY = 'openOrder';
 const MENU_KEY = 'menu';
 const TAKEN_KEY = 'takenPayments';
+/** Q-93: removals the hub has still to be told of (another key in the same store). */
+const REMOVED_KEY = 'removedReminders';
 
 type KvRow =
   | { key: typeof SEQ_KEY; value: number }
   | { key: typeof OPEN_ORDER_KEY; value: LocalOrder }
   | { key: typeof MENU_KEY; value: MenuDocument }
-  | { key: typeof TAKEN_KEY; value: TakenPayment[] };
+  | { key: typeof TAKEN_KEY; value: TakenPayment[] }
+  | { key: typeof REMOVED_KEY; value: RemovedReminder[] };
 
 interface OutboxSchema extends DBSchema {
   outbox: {
@@ -145,14 +149,32 @@ export async function openOutbox(name = 'cassidys-pos'): Promise<OutboxStore> {
       });
       await tx.done;
     },
-    async clearTakenPayment(orderId: string): Promise<void> {
+    // One transaction: the note is never gone without its removal being kept.
+    async removeTakenPayment(reminder: RemovedReminder): Promise<void> {
       const tx = db.transaction('kv', 'readwrite');
-      const row = await tx.store.get(TAKEN_KEY);
-      if (row?.key === TAKEN_KEY)
+      const notes = await tx.store.get(TAKEN_KEY);
+      if (notes?.key === TAKEN_KEY)
         await tx.store.put({
           key: TAKEN_KEY,
-          value: row.value.filter((t) => t.orderId !== orderId),
+          value: notes.value.filter((t) => t.orderId !== reminder.orderId),
         });
+      const row = await tx.store.get(REMOVED_KEY);
+      const now = row?.key === REMOVED_KEY ? row.value : [];
+      await tx.store.put({
+        key: REMOVED_KEY,
+        value: [...now.filter((r) => r.id !== reminder.id), reminder],
+      });
+      await tx.done;
+    },
+    async listRemovedReminders(): Promise<RemovedReminder[]> {
+      const row = await db.get('kv', REMOVED_KEY);
+      return row?.key === REMOVED_KEY ? row.value : [];
+    },
+    async clearRemovedReminder(id: string): Promise<void> {
+      const tx = db.transaction('kv', 'readwrite');
+      const row = await tx.store.get(REMOVED_KEY);
+      if (row?.key === REMOVED_KEY)
+        await tx.store.put({ key: REMOVED_KEY, value: row.value.filter((r) => r.id !== id) });
       await tx.done;
     },
     async listTakenPayments(): Promise<TakenPayment[]> {

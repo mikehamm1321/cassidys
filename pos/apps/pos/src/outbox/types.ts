@@ -83,7 +83,8 @@ export interface LocalOrder {
 /**
  * R-76: a payment the cashier took at Finish & pay while the order could not reach the hub
  * (so nothing could be recorded). A reminder kept on this terminal until the payment is
- * recorded or a person says it was not taken; never money, never sent to the hub.
+ * recorded or a person says it was not taken; never money. The note itself is never sent to
+ * the hub; its removal by a person is (Q-93, `RemovedReminder`).
  */
 export interface TakenPayment {
   orderId: string;
@@ -99,6 +100,20 @@ export interface TakenPayment {
   takenBy: string;
   /** The ticket's items as the ticket names them: an order waiting has no number yet. */
   items: string[];
+}
+
+/**
+ * Q-93 (owner, 2026-11-23): a reminder a person removed, with who and when. Kept on the
+ * terminal until the hub has written the removal in its activity log, then forgotten.
+ */
+export interface RemovedReminder extends TakenPayment {
+  /** UUID made at the removal: the key the hub is told with, so it is written once. */
+  id: string;
+  /** ISO time on the device clock. */
+  removedAt: string;
+  /** Who was signed in at this terminal ('' when not known). */
+  removedBy: string;
+  removedByEmployeeId: string | null;
 }
 
 /** Durable storage behind the queue: IndexedDB on a terminal, memory in tests. */
@@ -126,13 +141,21 @@ export interface OutboxStore {
   saveMenu(menu: MenuDocument): Promise<void>;
   loadMenu(): Promise<MenuDocument | undefined>;
   /**
+   * Q-93: a person removed an order's reminder. In one step the note leaves the reminders
+   * and is kept as a removal the hub has still to be told of, so neither a reload nor a hub
+   * that is away loses who removed it. With no note for the order, only the removal is kept.
+   */
+  removeTakenPayment(removed: RemovedReminder): Promise<void>;
+  /** Removals the hub has not confirmed yet, oldest first. */
+  listRemovedReminders(): Promise<RemovedReminder[]>;
+  /** The hub wrote this removal down: forget it. A no-op when there is none. */
+  clearRemovedReminder(id: string): Promise<void>;
+  /**
    * R-76: notes a payment taken and not recorded (one per order: a second one for the same
    * order replaces the first). Kept apart from the queue, so removing an order's waiting
    * changes does not forget that money was taken for it.
    */
   noteTakenPayment(taken: TakenPayment): Promise<void>;
-  /** Forgets one order's note (recorded, or not taken after all); a no-op when there is none. */
-  clearTakenPayment(orderId: string): Promise<void>;
   /** Every note, in the order they were last noted. */
   listTakenPayments(): Promise<TakenPayment[]>;
   close(): void;

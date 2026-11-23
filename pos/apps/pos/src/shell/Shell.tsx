@@ -279,6 +279,9 @@ export function Shell({
     probes,
     waitingOrderIds,
     onStoreError: takenStoreFailed,
+    remover: session
+      ? { name: session.employee.displayName, employeeId: session.employee.id }
+      : undefined,
   });
   const takenSeen = takenPayments.seen;
   const refusedOrderIds = useMemo(

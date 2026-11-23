@@ -258,9 +258,30 @@ export function storeSuite(open: () => Promise<OutboxStore>): void {
       await store.enqueue(newEntry({ orderId: 'ord_1' }));
       await store.removeOrder('ord_1');
       expect((await store.listTakenPayments()).map((t) => t.orderId)).toEqual(['ord_2', 'ord_1']);
-      await store.clearTakenPayment('ord_2');
-      await store.clearTakenPayment('no-such-order');
+      // Q-93: a person removes one. The note goes and its removal is kept, in one step, until
+      // the hub has been told.
+      const removal = (orderId: string, id: string) => ({
+        ...taken(orderId),
+        id,
+        removedAt: '2026-11-07T19:05:00.000Z',
+        removedBy: 'Sam',
+        removedByEmployeeId: null,
+      });
+      expect(await store.listRemovedReminders()).toEqual([]);
+      await store.removeTakenPayment(removal('ord_2', 'rem_1'));
+      // Said twice (a double tap): still one.
+      await store.removeTakenPayment(removal('ord_2', 'rem_1'));
+      await store.removeTakenPayment(removal('no-such-order', 'rem_2'));
       expect((await store.listTakenPayments()).map((t) => t.orderId)).toEqual(['ord_1']);
+      expect(
+        (await store.listRemovedReminders()).map((r) => [r.id, r.orderId, r.removedBy]),
+      ).toEqual([
+        ['rem_1', 'ord_2', 'Sam'],
+        ['rem_2', 'no-such-order', 'Sam'],
+      ]);
+      await store.clearRemovedReminder('rem_2');
+      await store.clearRemovedReminder('no-such-removal');
+      expect((await store.listRemovedReminders()).map((r) => r.id)).toEqual(['rem_1']);
       // Copies: changing what was handed out does not change the store.
       const listed = await store.listTakenPayments();
       listed[0]!.items.push('changed');

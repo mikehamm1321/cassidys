@@ -136,6 +136,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   CARD_PAYMENT_CHECKED: 'Card payment checked',
   CARD_READER_CANCEL_STOPPED: 'Card reader cancel stopped',
   CARD_READER_RELEASED: 'Card reader released',
+  PAYMENT_REMINDER_REMOVED: 'Reminder of a payment taken, not recorded: removed at a terminal',
   NO_SALE: 'No sale (drawer opened)',
   REGISTER_DRAWER_SET: 'Cash drawer printer set',
   // End of day

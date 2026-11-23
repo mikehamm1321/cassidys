@@ -53,6 +53,7 @@ import { dispatchPlanRoutes } from './routes/dispatch-plan';
 import { cashRoutes } from './routes/cash';
 import { tenderRoutes } from './routes/tenders';
 import { registerRoutes } from './routes/register';
+import { paymentReminderRoutes } from './routes/payment-reminders';
 import {
   onlineDeliveryOn,
   onlineOrderingPaused,
@@ -857,6 +858,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(cashRoutes, { prefix: '/v1' });
   void app.register(tenderRoutes, { prefix: '/v1' });
   void app.register(registerRoutes, { prefix: '/v1' });
+  void app.register(paymentReminderRoutes, { prefix: '/v1' });
   void app.register(onlineOrderingRoutes, { prefix: '/v1' });
   void app.register(cardRoutes, { prefix: '/v1' });
   void app.register(cardRefundRoutes, { prefix: '/v1' });

@@ -124,7 +124,8 @@ export function TakenPaymentsBanner({
             <p>
               Remove it only when the payment is recorded on the order, or the customer did not pay,
               or the money was given back. If the shop has money that is not recorded, keep the
-              reminder. This cannot be undone and is not written down anywhere else.
+              reminder. This cannot be undone. Who removed it, and when, goes in the hub&apos;s
+              activity log.
             </p>
           </div>
         )}

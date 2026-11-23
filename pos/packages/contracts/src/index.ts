@@ -22,6 +22,7 @@ export * from './ledger';
 export * from './cash';
 export * from './tender';
 export * from './register';
+export * from './payment-reminder';
 export * from './online-order';
 export * from './daily-close';
 export * from './tender-correction';

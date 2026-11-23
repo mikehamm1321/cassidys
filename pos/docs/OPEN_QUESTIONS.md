@@ -1507,7 +1507,7 @@ whether its twin saved the request; no money moves and nothing a customer pays c
 payment code, so it waits for your yes and gets a second reviewer. If you say no, the test
 stays red until card payments are taken out or taken up again.
 
-## Q-91 — Should bumping an order on the kitchen screen mark it Ready? (open)
+## Q-91 — Should bumping an order on the kitchen screen mark it Ready? (answered 2026-11-23: yes; built)
 
 Added 2026-11-23, from the browser walk-through. A cook's **Bump** clears the ticket from the
 kitchen screen, but the order stays "being made" on the Orders board and for the delivery
@@ -1531,7 +1531,7 @@ than the time clock (D-4).
 
 **Default now:** every screen stays as it is.
 
-## Q-93 — Removing a "payment taken, not recorded" reminder (open; risk R-76)
+## Q-93 — Removing a "payment taken, not recorded" reminder (answered 2026-11-23: keep, and record it; built; risk R-76)
 
 Added 2026-11-23. When Cash or Credit is taken while the hub is away, the terminal now keeps a
 reminder on every screen until the payment is recorded. Anyone signed in at that terminal can
@@ -1566,9 +1566,19 @@ touch payment code get an independent reviewer before they are committed.
 - **Q-88:** yes, until the driver has left.
 - **Q-89:** yes, off what the driver owes, with a manager's PIN and a reason.
 - **Q-90:** yes. Built 2026-11-23 (risk R-91).
-- **Q-91:** yes, when the last station bumps; a recall turns it back.
-- **Q-92:** each of the eleven as recommended in `docs/audits/UI_REVIEW_2026-11.md`.
-- **Q-93:** keep "anyone at the terminal, after the question", and record the removal on the hub.
+- **Q-91:** yes, when the last station bumps; a recall turns it back. Built 2026-11-23. One
+  rule made explicit while building it: **every** kitchen ticket of the order must be bumped.
+  A ticket left unbumped (a station that prints and has no screen in front of it) leaves the
+  order for the counter to mark Ready, as before: a wrong "Ready" is worse than a missing
+  one. Seen working on the practice kitchen screen (bump, bump, Ready; recall, back).
+- **Q-92:** each of the eleven as recommended in `docs/audits/UI_REVIEW_2026-11.md`. Built
+  2026-11-23; what came out differently is in that document's "Built from the owner's answer".
+- **Q-93:** keep "anyone at the terminal, after the question", and record the removal on the
+  hub. Built 2026-11-23: the activity log (back office) shows "Reminder of a payment taken,
+  not recorded: removed at a terminal" with who, which terminal, which order, how it was
+  paid and how much. Removed while the hub is away, it is kept on the terminal and written
+  when the hub is back; if someone else is signed in by then, the entry says so and still
+  names who removed it.
 - **Q-94:** yes: a typed name and phone, sent through the terminal's queue ahead of the order.
 
 Not covered by that answer, because only the owner has the facts or it costs money: opening

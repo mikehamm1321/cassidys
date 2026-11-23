@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { OrderSnapshot } from '@cassidys/contracts';
+import type { OrderSnapshot, PaymentReminderRemoved } from '@cassidys/contracts';
 import type { StatusState } from '@cassidys/ui';
-import { ApiError, getOrder } from '../api';
-import type { OutboxStore, TakenPayment } from '../outbox/types';
+import { ApiError, getOrder, tellReminderRemoved } from '../api';
+import type { OutboxStore, RemovedReminder, TakenPayment } from '../outbox/types';
 import { mergeTaken, withTaken, withoutTaken, type HubView } from '../payments/takenPayments';
 
 /** An order is asked about again at most this often (another terminal may have changed it). */
@@ -20,8 +20,14 @@ export interface TakenPaymentsOptions {
   waitingOrderIds: ReadonlySet<string>;
   /** A note could not be saved or removed in the terminal's store: it will not survive a reload. */
   onStoreError?: ((what: 'save' | 'remove') => void) | undefined;
+  /** Who is signed in at this terminal: named on a removal (Q-93). */
+  remover?: { name: string; employeeId: string } | undefined;
   /** Reads one order from the hub (tests hand in their own). */
   read?: (orderId: string) => Promise<OrderSnapshot>;
+  /** Tells the hub of one removal, under the removal's own key (tests hand in their own). */
+  tell?: (report: PaymentReminderRemoved, key: string) => Promise<void>;
+  /** Makes a removal's id (tests hand in their own). */
+  newId?: () => string;
   /** The clock for the once-a-minute limit (tests hand in their own). */
   now?: () => number;
 }
@@ -33,13 +39,43 @@ export interface TakenPayments {
   /** Orders the hub answered "not found" for: it never took them. */
   unknownOrderIds: ReadonlySet<string>;
   note: (taken: TakenPayment) => void;
-  /** A person removed the reminder. Nothing else ever does. */
+  /**
+   * A person removed the reminder. Nothing else ever does. The removal (who, when, what the
+   * reminder said) is kept here until the hub has written it in its activity log (Q-93).
+   */
   remove: (orderId: string) => void;
+  /** Removals the hub has not confirmed yet. */
+  untold: readonly RemovedReminder[];
   /** The hub's word on an order this terminal just read or changed (no extra request). */
   seen: (snapshot: OrderSnapshot) => void;
 }
 
 const systemNow = () => Date.now();
+const systemId = () => crypto.randomUUID();
+
+/** What the hub is told of a removal: the reminder's words, never the order's items. */
+function reportOf(r: RemovedReminder): PaymentReminderRemoved {
+  return {
+    orderId: r.orderId,
+    method: r.method,
+    amountCents: r.amountCents,
+    takenAt: r.takenAt,
+    takenBy: r.takenBy,
+    removedAt: r.removedAt,
+    removedBy: r.removedBy,
+    removedByEmployeeId: r.removedByEmployeeId,
+  };
+}
+
+/** The hub answered and refused the report itself: saying it again at once changes nothing. */
+function refusedForGood(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    ![401, 408, 423, 429].includes(error.status)
+  );
+}
 
 /**
  * R-76: the payments taken on this terminal while the hub was away, kept in the terminal's
@@ -56,10 +92,18 @@ export function useTakenPayments({
   probes,
   waitingOrderIds,
   onStoreError,
+  remover,
   read = getOrder,
+  tell = tellReminderRemoved,
+  newId = systemId,
   now = systemNow,
 }: TakenPaymentsOptions): TakenPayments {
   const [taken, setTaken] = useState<readonly TakenPayment[]>([]);
+  const [untold, setUntold] = useState<readonly RemovedReminder[]>([]);
+  /** When the hub was last told of each removal. */
+  const toldAt = useRef(new Map<string, number>());
+  const removerRef = useRef(remover);
+  removerRef.current = remover;
   const [hubViews, setHubViews] = useState<ReadonlyMap<string, HubView>>(new Map());
   const [unknown, setUnknown] = useState<ReadonlySet<string>>(new Set());
   const storeRef = useRef(store);
@@ -83,6 +127,17 @@ export function useTakenPayments({
       (stored) => {
         // A note made while the store was being read stays (and the newer one of an order wins).
         if (!cancelled) setTaken((sinceLoad) => mergeTaken(stored, sinceLoad));
+      },
+      () => undefined,
+    );
+    void store.listRemovedReminders().then(
+      (stored) => {
+        // A removal made while the store was being read stays.
+        if (!cancelled)
+          setUntold((sinceLoad) => [
+            ...stored.filter((s) => !sinceLoad.some((r) => r.id === s.id)),
+            ...sinceLoad,
+          ]);
       },
       () => undefined,
     );
@@ -116,16 +171,55 @@ export function useTakenPayments({
       return next;
     });
   };
-  const remove = useCallback((orderId: string) => {
-    setTaken((list) => withoutTaken(list, orderId));
-    forget(orderId);
-    storeRef.current?.clearTakenPayment(orderId).catch(() => {
-      onStoreErrorRef.current?.('remove');
-    });
-  }, []);
-
   const takenRef = useRef(taken);
   takenRef.current = taken;
+  const remove = useCallback(
+    (orderId: string) => {
+      const note = takenRef.current.find((t) => t.orderId === orderId);
+      if (note === undefined) return;
+      const removed: RemovedReminder = {
+        ...note,
+        id: newId(),
+        removedAt: new Date(now()).toISOString(),
+        removedBy: removerRef.current?.name ?? '',
+        removedByEmployeeId: removerRef.current?.employeeId ?? null,
+      };
+      setTaken((list) => withoutTaken(list, orderId));
+      setUntold((list) => [...list, removed]);
+      forget(orderId);
+      const saved = storeRef.current?.removeTakenPayment(removed);
+      if (saved === undefined) onStoreErrorRef.current?.('remove');
+      else
+        saved.catch(() => {
+          onStoreErrorRef.current?.('remove');
+        });
+    },
+    [newId, now],
+  );
+
+  // Q-93: tell the hub of each removal until it answers that it is written down. A hub that
+  // is away is told at the next probe; one that refused the report, a minute later at most.
+  useEffect(() => {
+    if (sessionId === undefined || hub === 'down' || untold.length === 0) return;
+    const at = now();
+    for (const removed of untold) {
+      const last = toldAt.current.get(removed.id);
+      if (last !== undefined && at - last < TAKEN_RECHECK_MS) continue;
+      toldAt.current.set(removed.id, at);
+      void tell(reportOf(removed), removed.id).then(
+        () => {
+          toldAt.current.delete(removed.id);
+          if (mounted.current) setUntold((list) => list.filter((r) => r.id !== removed.id));
+          // Still in the store after a failed clear: told again after a reload, under the
+          // same key, and the hub writes nothing twice.
+          storeRef.current?.clearRemovedReminder(removed.id).catch(() => undefined);
+        },
+        (error: unknown) => {
+          if (!refusedForGood(error)) toldAt.current.delete(removed.id);
+        },
+      );
+    }
+  }, [untold, sessionId, hub, probes, tell, now]);
   const learn = useCallback((orderId: string, snapshot: OrderSnapshot) => {
     setHubViews((views) => {
       const known = views.get(orderId);
@@ -191,5 +285,5 @@ export function useTakenPayments({
     }
   }, [askable, sessionId, hub, probes, read, now, learn]);
 
-  return { taken, hubViews, unknownOrderIds: unknown, note, remove, seen };
+  return { taken, hubViews, unknownOrderIds: unknown, note, remove, untold, seen };
 }
