@@ -38,6 +38,7 @@ logger = logging.getLogger("cassidys.hub")
 STATUS_SECONDS = 30.0
 UNSURE_SAY = ("I wasn't able to confirm that the shop received your order. "
               "Let me get you a team member to check it with you.")
+SWITCHED_SAY = "I'm sorry, I can't place the order right now. Let me get you a team member."
 OFFLINE_SAY = "I'm having trouble reaching the shop's system, so I can't place the order. Let me get you a team member."
 PICKUP_ONLY = ("only carryout orders can be taken by the automated assistant; "
                "offer carryout or a team member")
@@ -479,6 +480,10 @@ class HubRuntime:
         test_call = (cs.mode in test_modes or cs.channel == "simulator"
                      or (live_mode is not None and live_mode.value in test_modes))
         send = not test_call or self.rt.settings.hub_test_orders
+        if not send and cs.mode not in test_modes and cs.channel != "simulator":
+            # A real caller on a call that began live: nothing will be sent, so never say "sent".
+            raise _tool_error("ai_test_mode", "the AI was switched to a test mode; nothing was placed; "
+                                              "transfer to a team member", action="transfer", say=SWITCHED_SAY)
         external_id = f"call-{cs.id}"
         if send:
             # From here on the hub may hold an order. Whatever happens next is RETURNED, not raised, so

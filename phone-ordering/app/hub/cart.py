@@ -247,7 +247,9 @@ def order_warnings(quote: dict) -> list[str]:
     out: list[str] = []
     for warning in quote.get("warnings") or []:
         text = str(warning).strip()
-        if not text or text.startswith(_PLACEHOLDER_NOTICE):
+        # Only what the hub left off is the caller's business; any other hub notice (the placeholder
+        # menu, a combo's pricing) is not read out or bound into the caller's yes.
+        if not text or text.startswith(_PLACEHOLDER_NOTICE) or "left off" not in text:
             continue
         for symbol, word in _SPOKEN_FRACTIONS.items():  # "Large ½ Combination / ½ Pepperoni"
             text = text.replace(symbol, word)

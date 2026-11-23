@@ -12,7 +12,7 @@ TIME_RE = re.compile(r"^(ASAP|([01]\d|2[0-3]):[0-5]\d)$")
 # parentheses between the digits are left out ("831 555-0199", "(831) 555.0199", "4111 1111 1111 1111").
 # Pizza notes keep their short numbers: "cut in 12", "2 liter", "ready at 5:30", "10 wings".
 # \d is any Unicode decimal digit (full-width too); dashes include the Unicode hyphens and dashes.
-_BETWEEN_DIGITS = r"\s\-\u2010-\u2015\u2212./()"
+_BETWEEN_DIGITS = r"\s\-\u2010-\u2015\u2212./(),_*+\u00b7"
 LONG_NUMBER = re.compile(rf"\d(?:[{_BETWEEN_DIGITS}]*\d){{6,}}")
 NOTE_HAS_NUMBER = ("a note cannot hold a phone or card number; leave the number out "
                    "(the phone is taken with set_customer)")

@@ -65,8 +65,11 @@ TRANSFER_FAILED_UNSURE_LINE = (
     "I'm sorry, I couldn't reach a team member right now. Please call the shop back in a few "
     "minutes so the team can check your order. Thank you for calling Cassidy's."
 )
-# After these the AI cannot carry on with the call: if no person can be reached, apologise and hang up.
-HANG_UP_REASONS = frozenset({"order_needs_staff", "ai_error", "backend_unavailable", "session_closed"})
+# Only after these can the AI carry on if no person can be reached: the caller asked for a person, or
+# the order is too big for the AI. Every other reason (an order that may be at the shop, the shop's
+# system down, the AI switched off, any code the backend adds later) ends with an apology and a hang-up.
+KEEP_HELPING_REASONS = frozenset({"requested", "large_order", "too_many_lines"})
+EVENT_TIMEOUT_SECONDS = 2.0  # a note to the backend never holds up a transfer or an apology
 # The order may already be on its way to the shop: the caller cannot cut it off by talking.
 UNINTERRUPTIBLE_TOOLS = frozenset({"submit_for_review"})
 MAX_BACKEND_FAILURES = 2  # unanswered tool calls in a row before a person takes over
@@ -164,7 +167,10 @@ class TransferController:
 
     async def _event(self, event: dict[str, Any]) -> None:
         if self.backend and self.session_id:
-            await self.backend.post_event(self.session_id, event)
+            try:
+                await asyncio.wait_for(self.backend.post_event(self.session_id, event), EVENT_TIMEOUT_SECONDS)
+            except Exception:  # the backend may be the thing that is down, or already closed
+                logger.warning("could not record %s", event.get("type"))
 
     async def transfer(self, reason: str, say: str | None = None) -> bool:
         """Return True if the REFER was accepted (caller leaves LiveKit), else False.
@@ -253,25 +259,33 @@ class CallControl:
         self.ctx, self.cfg, self.session, self._transfer = ctx, cfg, session, transfer
         self.ending = False  # the caller left, was transferred, or is being hung up on
         self._busy = False
+        self._graver: str | None = None  # a system reason that arrived while a transfer was ringing
 
     async def hand_off(self, reason: str, say: str | None = None) -> None:
-        if self.ending or self._busy:
+        if self.ending:
+            return
+        if self._busy:
+            # One transfer at a time; but if it fails, the gravest reason decides what happens next.
+            if reason not in KEEP_HELPING_REASONS and self._graver != "order_needs_staff":
+                self._graver = reason
             return
         self._busy = True
         try:
             if await self._transfer.transfer(reason, say):
                 self.ending = True
                 return
-            if reason in HANG_UP_REASONS:
-                self.ending = True
-                line = TRANSFER_FAILED_UNSURE_LINE if reason == "order_needs_staff" else FAIL_CLOSED_LINE
-                if not await self._say(line):
-                    await speak_with_fresh_voice(self.ctx, self.cfg, line)
-                await self.ctx.delete_room()
+            reason = self._graver or reason
+            if reason in KEEP_HELPING_REASONS and await self._say(TRANSFER_FAILED_LINE):
                 return
-            await self._say(TRANSFER_FAILED_LINE)
+            # The AI cannot carry on (or cannot even speak): apologise and end the call.
+            self.ending = True
+            line = TRANSFER_FAILED_UNSURE_LINE if reason == "order_needs_staff" else FAIL_CLOSED_LINE
+            if reason in KEEP_HELPING_REASONS or not await self._say(line):
+                await speak_with_fresh_voice(self.ctx, self.cfg, line)
+            await self.ctx.delete_room()
         finally:
             self._busy = False
+            self._graver = None
 
     async def _say(self, line: str) -> bool:
         if self.session is None:
@@ -377,7 +391,10 @@ class SpanishVoice:
     def on_final_transcript(self, language: str | None) -> None:
         if not self._es or not language:
             return
-        lang = "es" if str(language).lower().startswith("es") else "en"
+        code = str(language).lower()
+        if not code.startswith(("es", "en")):  # "multi" and the like: not sure, so no change
+            return
+        lang = "es" if code.startswith("es") else "en"
         if lang == self.current:
             return
         self.current = lang

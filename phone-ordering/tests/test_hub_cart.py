@@ -486,3 +486,8 @@ def test_a_topping_left_off_since_the_read_back_voids_the_yes():
     after = replay_token(cart, caller, ful, _quote_with_warnings(PLACEHOLDER, LEFT_OFF))
     assert before != after
     assert before == replay_token(cart, caller, ful, _quote_with_warnings(PLACEHOLDER))
+
+
+def test_only_what_the_hub_left_off_is_read_to_the_caller():
+    other = "Family Deal does not save anything on these items; priced à la carte"
+    assert order_warnings(_quote_with_warnings(PLACEHOLDER, other, LEFT_OFF)) == [LEFT_OFF]

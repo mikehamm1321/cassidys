@@ -389,3 +389,84 @@ def test_the_transfer_speaks_the_backends_line_instead_of_the_generic_one() -> N
 
 def test_a_five_item_order_in_one_breath_is_not_cut_off_by_the_tool_step_limit() -> None:
     assert worker.MAX_TOOL_STEPS >= 6
+
+
+# ---- 2026-11-23 review: system handoffs that fail never say "I can keep helping" -------------
+
+@pytest.mark.parametrize("reason", ["store_offline", "ai_disabled", "hub_not_configured", "shop_system_error",
+                                    "rate_limited", "order_locked", "ai_test_mode", "some_new_backend_code"])
+def test_a_failed_transfer_for_any_system_reason_apologises_and_hangs_up(reason: str) -> None:
+    ctx, session = FakeCtx(_participant()), FakeSession()
+    control = worker.CallControl(ctx, _cfg(), session, FakeTransfer(accepted=False))
+    asyncio.run(control.hand_off(reason))
+    assert session.said == [worker.FAIL_CLOSED_LINE]
+    assert control.ending and ctx.deleted
+
+
+@pytest.mark.parametrize("reason", ["requested", "large_order", "too_many_lines"])
+def test_only_a_handoff_the_order_can_survive_keeps_the_caller_with_the_ai(reason: str) -> None:
+    ctx, session = FakeCtx(_participant()), FakeSession()
+    control = worker.CallControl(ctx, _cfg(), session, FakeTransfer(accepted=False))
+    asyncio.run(control.hand_off(reason))
+    assert session.said == [worker.TRANSFER_FAILED_LINE] and not ctx.deleted
+
+
+class SlowTransfer(FakeTransfer):
+    async def transfer(self, reason: str, say: str | None = None) -> bool:
+        self.calls.append((reason, say))
+        await asyncio.sleep(0.05)
+        return False
+
+
+def test_a_graver_handoff_arriving_while_one_rings_decides_what_the_caller_hears() -> None:
+    ctx, session = FakeCtx(_participant()), FakeSession()
+    control = worker.CallControl(ctx, _cfg(), session, SlowTransfer(accepted=False))
+
+    async def go() -> None:
+        first = asyncio.ensure_future(control.hand_off("requested"))
+        await asyncio.sleep(0.01)
+        await control.hand_off("order_needs_staff", worker.UNSURE_LINE)  # arrives while ringing
+        await first
+    asyncio.run(go())
+    assert session.said == [worker.TRANSFER_FAILED_UNSURE_LINE]
+    assert control.ending and ctx.deleted
+
+
+def test_a_requested_handoff_on_a_broken_session_is_not_left_in_silence(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ELEVEN_API_KEY", "test-key-not-real")
+    ctx, session = FakeCtx(_participant()), BrokenSession()
+    FakeSession.instances.clear()
+    control = worker.CallControl(ctx, _cfg(), session, FakeTransfer(accepted=False))
+    asyncio.run(control.hand_off("requested"))
+    fresh = [s for s in FakeSession.instances if s is not session]
+    assert len(fresh) == 1 and fresh[0].said == [worker.FAIL_CLOSED_LINE] and ctx.deleted
+
+
+class HangingBackend:
+    async def post_event(self, session_id: str, event: dict[str, Any]) -> None:
+        await asyncio.sleep(30)
+
+
+def test_a_backend_that_does_not_answer_cannot_delay_the_transfer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(worker, "EVENT_TIMEOUT_SECONDS", 0.05)
+    ctx = FakeCtx(_participant())
+    tc = worker.TransferController(ctx, _cfg(), ctx.participant, None, HangingBackend(), "s1")
+
+    async def go() -> bool:
+        return await asyncio.wait_for(tc.transfer("backend_unavailable"), timeout=2)
+    assert asyncio.run(go()) is True and len(ctx.api.sip.requests) == 1
+
+
+def test_a_transcript_with_no_clear_language_does_not_switch_the_voice_back() -> None:
+    tts = FakeTTS()
+    voice = worker.SpanishVoice(_cfg(eleven_voice_id_es="voice_es_456"), tts)
+    voice.on_final_transcript("es")
+    voice.on_final_transcript("multi")  # Deepgram's word for "not sure"
+    voice.on_final_transcript("")
+    assert tts.updates == [{"voice_id": "voice_es_456"}]
+
+
+def test_the_session_is_built_with_the_raised_tool_step_limit() -> None:
+    source = (ROOT / "app/voice/worker.py").read_text()
+    assert "max_tool_steps=MAX_TOOL_STEPS" in source
+    assert '@session.on("close")' in source and '@session.on("error")' in source

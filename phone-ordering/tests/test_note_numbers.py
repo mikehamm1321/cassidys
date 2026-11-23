@@ -241,3 +241,16 @@ def test_line_breaks_in_a_note_become_spaces_so_it_prints_as_one_line(rt, fake):
     assert quotes(fake)[-1].json["fulfillment"]["note"] == "peanut allergy ring the bell"
     assert 'With the note: "peanut allergy ring the bell".' in v["replay_text"]
     assert "\n" not in str(quotes(fake)[-1].json)
+
+
+@pytest.mark.parametrize("text", ["831, 555, 0199", "4111, 1111, 1111, 1111", "8, 3, 1, 5, 5, 5, 0, 1, 9, 9",
+                                  "831_555_0199", "+1 831*555*0199", "831·555·0199"])
+def test_numbers_said_digit_by_digit_or_with_other_separators_are_caught(text):
+    from app.orders.checks import has_long_number
+    assert has_long_number(f"call me at {text} please")
+
+
+@pytest.mark.parametrize("text", ["2 large, 1 small", "cut in 12, well done", "10 wings, 2 ranch, 1 blue cheese"])
+def test_short_numbers_with_commas_still_pass(text):
+    from app.orders.checks import has_long_number
+    assert not has_long_number(text)
