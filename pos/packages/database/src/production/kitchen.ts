@@ -36,6 +36,41 @@ export class KitchenStore {
     private readonly clock: Clock,
     private readonly ids: IdGen,
   ) {}
+  /**
+   * Q-91: where an order stands with the kitchen, read from the newest ticket at each of
+   * its stations. `allBumped` is true when at least one is done and none is still to make:
+   * a ticket nobody bumps (a station that prints, with no screen in front of it) keeps it
+   * false, so such an order is marked Ready by hand, as before. A cancelled ticket is not
+   * waited for.
+   */
+  async orderProgress(
+    locationId: string,
+    ticketId: string,
+  ): Promise<{ orderId: string; allBumped: boolean } | undefined> {
+    const ticket = await this.db
+      .selectFrom('production_tickets')
+      .select('order_id')
+      .where('location_id', '=', locationId)
+      .where('id', '=', ticketId)
+      .executeTakeFirst();
+    if (!ticket) return undefined;
+    const newest = await this.db
+      .selectFrom('production_tickets')
+      .select(['station_id', 'status'])
+      .distinctOn('station_id')
+      .where('location_id', '=', locationId)
+      .where('order_id', '=', ticket.order_id)
+      .where('purpose', '=', 'PRODUCTION')
+      .orderBy('station_id')
+      .orderBy('order_revision', 'desc')
+      .execute();
+    return {
+      orderId: ticket.order_id,
+      allBumped:
+        newest.some((t) => t.status === 'DONE') &&
+        newest.every((t) => t.status === 'DONE' || t.status === 'CANCELLED'),
+    };
+  }
   async stations(locationId: string) {
     return this.db
       .selectFrom('kitchen_stations')

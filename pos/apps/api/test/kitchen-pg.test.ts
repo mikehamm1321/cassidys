@@ -12,6 +12,7 @@ import { systemClock, systemIdGen } from '@cassidys/domain';
 import { ensureTestDatabase, placeholderMenuInput, testDatabaseBaseUrl } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { ApiError } from '../src/errors';
 import { defaultCustomer } from './helpers/customer';
 import { seedStaff, type StaffFixture } from './helpers/staff';
 const base = testDatabaseBaseUrl();
@@ -204,6 +205,175 @@ describe.skipIf(!base)('KDS API with two stations', () => {
     } finally {
       planner.mockRestore();
     }
+  });
+  // Q-91 (owner, 2026-11-23): the kitchen's last bump is the order's Ready; a recall undoes it.
+  describe('the order follows the kitchen (Q-91)', () => {
+    const order = async (id: string) =>
+      (
+        await app.inject({ method: 'GET', url: `/v1/orders/${id}`, headers: staff.owner.headers })
+      ).json<OrderSnapshot>();
+    const ticketsOf = async (id: string) => ({
+      a: (await queue()).tickets.find((t) => t.orderId === id)!,
+      b: (await queue(expo)).tickets.find((t) => t.orderId === id)!,
+    });
+    const act = (ticketId: string, action: string, expectedVersion: number) =>
+      post('/v1/kitchen/events', { ticketId, expectedVersion, action });
+    const eventsOf = async (id: string, type: string) =>
+      db
+        .selectFrom('order_events')
+        .select(['type', 'employee_id'])
+        .where('order_id', '=', id)
+        .where('type', '=', type)
+        .execute();
+    const ticketCount = async (id: string) =>
+      (await db.selectFrom('production_tickets').select('id').where('order_id', '=', id).execute())
+        .length;
+
+    it('the last station to bump marks the order Ready, as the cook; a recall turns it back', async () => {
+      const id = await fire();
+      const { a, b } = await ticketsOf(id);
+      expect((await act(a.id, 'BUMP', 1)).statusCode).toBe(200);
+      // One station is still making it.
+      expect((await order(id)).fulfillmentStatus).toBe('IN_PRODUCTION');
+      expect((await act(b.id, 'BUMP', 1)).statusCode).toBe(200);
+      expect((await order(id)).fulfillmentStatus).toBe('READY');
+      expect(await eventsOf(id, 'OrderReady')).toEqual([
+        { type: 'OrderReady', employee_id: staff.owner.employeeId },
+      ]);
+      const tickets = await ticketCount(id);
+      // The cook takes one back: the order is being made again, and nothing new is routed.
+      expect((await act(b.id, 'RECALL', 2)).statusCode).toBe(200);
+      expect((await order(id)).fulfillmentStatus).toBe('IN_PRODUCTION');
+      expect(await eventsOf(id, 'OrderKitchenRecalled')).toEqual([
+        { type: 'OrderKitchenRecalled', employee_id: staff.owner.employeeId },
+      ]);
+      expect(await ticketCount(id)).toBe(tickets);
+      // Bumped again: Ready again.
+      expect((await act(b.id, 'BUMP', 3)).statusCode).toBe(200);
+      expect((await order(id)).fulfillmentStatus).toBe('READY');
+      expect(await eventsOf(id, 'OrderReady')).toHaveLength(2);
+    });
+
+    it('an order the counter already marked Ready is only bumped: no second Ready, no error', async () => {
+      const id = await fire();
+      const { a, b } = await ticketsOf(id);
+      expect(
+        (await post(`/v1/orders/${id}/fulfillment`, { expectedRevision: 3, action: 'READY' }))
+          .statusCode,
+      ).toBe(200);
+      const attempted = vi.spyOn(app.orders!, 'fulfillment');
+      try {
+        expect((await act(a.id, 'BUMP', 1)).statusCode).toBe(200);
+        expect((await act(b.id, 'BUMP', 1)).statusCode).toBe(200);
+        // Not tried and refused: not tried.
+        expect(attempted).not.toHaveBeenCalled();
+      } finally {
+        attempted.mockRestore();
+      }
+      const after = await order(id);
+      expect(after.fulfillmentStatus).toBe('READY');
+      expect(after.revision).toBe(4);
+      expect(await eventsOf(id, 'OrderReady')).toHaveLength(1);
+    });
+
+    it('a recall after the food has left changes the ticket and leaves the order alone', async () => {
+      const id = await fire();
+      const { a, b } = await ticketsOf(id);
+      expect((await act(a.id, 'BUMP', 1)).statusCode).toBe(200);
+      expect((await act(b.id, 'BUMP', 1)).statusCode).toBe(200);
+      const ready = await order(id);
+      expect(ready.fulfillmentStatus).toBe('READY');
+      expect(
+        (
+          await post(`/v1/orders/${id}/fulfillment`, {
+            expectedRevision: ready.revision,
+            action: 'PICKED_UP',
+          })
+        ).statusCode,
+      ).toBe(200);
+      const attempted = vi.spyOn(app.orders!, 'kitchenRecalled');
+      try {
+        const recalled = await act(a.id, 'RECALL', 2);
+        expect(recalled.statusCode, recalled.body).toBe(200);
+        expect(attempted).not.toHaveBeenCalled();
+      } finally {
+        attempted.mockRestore();
+      }
+      expect((await queue()).tickets.find((t) => t.id === a.id)?.status).toBe('QUEUED');
+      expect((await order(id)).fulfillmentStatus).toBe('PICKED_UP');
+      expect(await eventsOf(id, 'OrderKitchenRecalled')).toEqual([]);
+    });
+
+    it('an order changed after a bump waits for the changed tickets, not the old ones', async () => {
+      const id = await fire();
+      const first = await ticketsOf(id);
+      expect((await act(first.a.id, 'BUMP', 1)).statusCode).toBe(200);
+      const revised = await post(`/v1/orders/${id}/revise`, {
+        expectedRevision: 3,
+        events: [
+          {
+            type: 'LineAdded',
+            line: {
+              lineId: 'pizza2',
+              itemId: 'pizza_cheese',
+              variantId: 'large',
+              quantity: 1,
+              modifiers: [],
+            },
+          },
+        ],
+      });
+      expect(revised.statusCode, revised.body).toBe(200);
+      const changed = await ticketsOf(id);
+      expect(changed.a.id).not.toBe(first.a.id);
+      expect(changed.a).toMatchObject({ kind: 'MODIFIED', status: 'QUEUED' });
+      // Read the change ("Got it"), then bump, at each station.
+      expect((await act(changed.a.id, 'START', changed.a.version)).statusCode).toBe(200);
+      expect((await act(changed.a.id, 'BUMP', changed.a.version + 1)).statusCode).toBe(200);
+      expect((await order(id)).fulfillmentStatus).toBe('IN_PRODUCTION');
+      expect((await act(changed.b.id, 'START', changed.b.version)).statusCode).toBe(200);
+      expect((await act(changed.b.id, 'BUMP', changed.b.version + 1)).statusCode).toBe(200);
+      expect((await order(id)).fulfillmentStatus).toBe('READY');
+    });
+
+    it('a terminal changing the order at the same moment does not lose the Ready: it is tried again', async () => {
+      const id = await fire();
+      const { a, b } = await ticketsOf(id);
+      expect((await act(a.id, 'BUMP', 1)).statusCode).toBe(200);
+      const racing = vi
+        .spyOn(app.orders!, 'fulfillment')
+        .mockRejectedValueOnce(
+          ApiError.conflict('ORDER_REVISION_CONFLICT', 'changed on another terminal'),
+        );
+      try {
+        expect((await act(b.id, 'BUMP', 1)).statusCode).toBe(200);
+        expect(racing).toHaveBeenCalledTimes(2);
+      } finally {
+        racing.mockRestore();
+      }
+      expect((await order(id)).fulfillmentStatus).toBe('READY');
+    });
+
+    it('the order failing to follow never fails the bump', async () => {
+      const id = await fire();
+      const { a, b } = await ticketsOf(id);
+      expect((await act(a.id, 'BUMP', 1)).statusCode).toBe(200);
+      const orders = app.orders!;
+      const broken = vi
+        .spyOn(orders, 'fulfillment')
+        .mockRejectedValueOnce(new Error('could not save 77 Synthetic Lane'));
+      try {
+        const bumped = await act(b.id, 'BUMP', 1);
+        expect(bumped.statusCode, bumped.body).toBe(200);
+        expect(bumped.body).not.toContain('Synthetic Lane');
+        expect(broken).toHaveBeenCalledTimes(1);
+        expect((await queue(expo)).tickets.find((t) => t.id === b.id)?.status).toBe('DONE');
+        // The counter can still mark it Ready by hand, as before.
+        expect((await order(id)).fulfillmentStatus).toBe('IN_PRODUCTION');
+      } finally {
+        broken.mockRestore();
+      }
+    });
   });
   // A3-07: "Got it" on a cancelled ticket clears it from Active, once, recorded with who.
   it('acknowledges a cancelled ticket with Got it and refuses a bump', async () => {

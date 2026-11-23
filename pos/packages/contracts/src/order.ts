@@ -187,6 +187,12 @@ export const ScheduledFireCommandSchema = z
   .strict();
 export type ScheduledFireCommand = z.infer<typeof ScheduledFireCommandSchema>;
 export const OrderReadySchema = z.object({ type: z.literal('OrderReady') });
+/**
+ * Q-91 (owner, 2026-11-23): a cook recalled a bumped ticket of an order that was Ready, so
+ * the order is being made again. Written by the hub when the kitchen screen recalls; no
+ * screen sends it.
+ */
+export const OrderKitchenRecalledSchema = z.object({ type: z.literal('OrderKitchenRecalled') });
 export const OrderPickedUpSchema = z.object({ type: z.literal('OrderPickedUp') });
 export const OrderServedSchema = z.object({ type: z.literal('OrderServed') });
 export const OrderOutForDeliverySchema = z.object({ type: z.literal('OrderOutForDelivery') });
@@ -232,6 +238,7 @@ export const OrderLifecycleEventSchema = z.discriminatedUnion('type', [
   OrderSubmittedSchema,
   OrderFiredSchema,
   OrderReadySchema,
+  OrderKitchenRecalledSchema,
   OrderPickedUpSchema,
   OrderServedSchema,
   OrderOutForDeliverySchema,

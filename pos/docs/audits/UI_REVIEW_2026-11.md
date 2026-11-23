@@ -72,6 +72,9 @@ of an order on the kitchen screen, the order stays "In the kitchen" until someon
 Ready on a terminal** (a cashier may not; "The kitchen or a manager marks this ready").
 Recommendation: the order becomes Ready by itself when every kitchen-screen ticket for it is
 bumped. It is an order-state rule, so it is a question in `docs/OWNER_TODO.md`, not a fix here.
+**Built 2026-11-23 (Q-91, owner: yes):** the last bump marks the order Ready and a recall
+turns it back; every kitchen ticket of the order must be bumped, so one left unbumped still
+leaves the order to be marked by hand.
 
 ## Built from the owner's answer (2026-11-23)
 

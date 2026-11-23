@@ -168,6 +168,8 @@ Too busy for web orders?
 
 - Each new order appears as a ticket. **Start** when you begin, **Bump** when it is done.
 - **Recall** brings back a bumped ticket.
+- When every kitchen screen has bumped an order, the order turns **Ready** on the Orders
+  board by itself. A recall turns it back to "In the kitchen" while the food is still here.
 - A **changed** order shows what changed (added, removed) in its own colour: make the change,
   then **Got it**.
 - A cancelled order says **Stop making**.

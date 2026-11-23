@@ -10,6 +10,8 @@ import {
  *
  *   DRAFT ─submit─► ACCEPTED ─fire─► IN_PRODUCTION ─bump─► READY ─► PICKED_UP / SERVED / OUT_FOR_DELIVERY ─► DELIVERED ─► COMPLETED
  *   cancel from DRAFT…READY; COMPLETED needs payment settled: PAID, COMPED or refunded (§8.3).
+ *   The kitchen screen's last bump is the READY step, and its recall of a ticket takes a READY
+ *   order back to IN_PRODUCTION (Q-91); once the food has left, a recall changes nothing.
  *   After the food left (PICKED_UP…COMPLETED) a manager may still cancel (Q-81), with its own
  *   event so reports and the kitchen can tell it from a cancel before the food was made.
  *
@@ -22,6 +24,7 @@ export type LifecycleEventType =
   | 'OrderSubmitted'
   | 'OrderFired'
   | 'OrderReady'
+  | 'OrderKitchenRecalled'
   | 'OrderPickedUp'
   | 'OrderServed'
   | 'OrderOutForDelivery'
@@ -46,6 +49,8 @@ export const LIFECYCLE: Readonly<Record<LifecycleEventType, Transition>> = {
   OrderSubmitted: { from: ['DRAFT'], to: 'ACCEPTED' },
   OrderFired: { from: ['ACCEPTED'], to: 'IN_PRODUCTION' },
   OrderReady: { from: ['IN_PRODUCTION'], to: 'READY' },
+  // Q-91: the kitchen takes a bumped ticket back while the order is still in the shop.
+  OrderKitchenRecalled: { from: ['READY'], to: 'IN_PRODUCTION' },
   OrderPickedUp: { from: ['READY'], to: 'PICKED_UP', only: ['PICKUP', 'CATERING'] },
   OrderServed: { from: ['READY'], to: 'SERVED', only: ['DINE_IN'] },
   OrderOutForDelivery: { from: ['READY'], to: 'OUT_FOR_DELIVERY', only: ['DELIVERY'] },

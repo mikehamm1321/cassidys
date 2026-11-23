@@ -726,6 +726,23 @@ export class OrderService {
     return this.once(orderId, ctx, () => this.fulfillmentNow(orderId, request, principal, ctx));
   }
 
+  /**
+   * Q-91: the kitchen recalled a bumped ticket of an order that was Ready: it is being made
+   * again. The same permission as marking it Ready; the lifecycle refuses any other status.
+   */
+  async kitchenRecalled(
+    orderId: string,
+    expectedRevision: number,
+    principal: StaffPrincipal,
+  ): Promise<OrderSnapshot> {
+    const current = await this.current(orderId, expectedRevision);
+    this.need(principal, ACTION_PERMISSION.READY, undefined);
+    return this.apply(current, [{ type: 'OrderKitchenRecalled' }], actorOf(principal), {
+      expectedRevision,
+      occurredAt: undefined,
+    });
+  }
+
   private async fulfillmentNow(
     orderId: string,
     request: FulfillmentActionRequest,
