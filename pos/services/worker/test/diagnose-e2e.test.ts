@@ -35,6 +35,14 @@ const ms = (seconds: number) => T0.getTime() + seconds * 1000;
 
 // Planted. The key is put together at run time (the pre-commit secret scan).
 const PHONE = '831-555-0142';
+/**
+ * The text without its ids. A bundle names its incident by a made-up id, and the folder it is
+ * written to has one too; an id holds "555" (or "831", or "0142") by chance about once in
+ * forty runs, which failed a check that looks for any piece of the phone number (seen in a
+ * full check on 2026-11-23: incident 01a20804-c0bd-7555-...).
+ */
+const withoutIds = (text: string) =>
+  text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<id>');
 const PHONE_DIGITS = '8315550142';
 const EMAIL = 'maria.lopez@example.com';
 const STREET = '1234 Main Street';
@@ -259,8 +267,8 @@ describe.skipIf(!testBaseUrl)('hub:diagnose end to end', () => {
     expect(await runDiagnose(d)).toBe(DIAGNOSE_EXIT.ok);
     const text = readFileSync(bundleFile(folder), 'utf8');
     expect(text).toContain('call back [phone removed]');
-    expect(text).not.toMatch(/831|555|0142/);
-    expect(err.join('\n')).not.toMatch(/831|555|0142/);
+    expect(withoutIds(text)).not.toMatch(/831|555|0142/);
+    expect(withoutIds(err.join('\n'))).not.toMatch(/831|555|0142/);
     writeHubFiles();
   });
 
@@ -279,7 +287,7 @@ describe.skipIf(!testBaseUrl)('hub:diagnose end to end', () => {
     expect(said).toMatch(/NOT written/);
     expect(said).toMatch(/personal data/);
     expect(said).toMatch(/Where: Logs/);
-    expect(said).not.toMatch(/831|555|0142|call back/);
+    expect(withoutIds(said)).not.toMatch(/831|555|0142|call back/);
     writeHubFiles();
   });
 
