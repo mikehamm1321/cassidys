@@ -78,6 +78,7 @@ function day(): { h: HubFacts; r: RunnerFacts } {
       },
     ],
     firedOrderIds: ['A'],
+    kitchenOrderIds: ['A'],
     stationsPerFire: 1,
     duplicateNumbers: 0,
     shifts: [
@@ -314,6 +315,21 @@ describe('the Friday-rush books (books.ts)', () => {
     expect(failing(unknown.h, unknown.r)).toHaveLength(1);
     unknown.h.tickets[0]!.jobs[0]!.checkedOutcome = 'PRINTED';
     expect(failing(unknown.h, unknown.r)).toEqual([]);
+  });
+
+  it('an order sent with nothing for the kitchen needs no ticket; one with food and no ticket fails (Q-78)', () => {
+    // C was sent with drinks only: no ticket, and that is right.
+    const drinks = day();
+    drinks.h.firedOrderIds = ['A', 'C'];
+    expect(failing(drinks.h, drinks.r)).toEqual([]);
+    // The same order with kitchen food (garlic bread added after it was sent) and still no
+    // ticket: the kitchen never heard of it.
+    const food = day();
+    food.h.firedOrderIds = ['A', 'C'];
+    food.h.kitchenOrderIds = ['A', 'C'];
+    expect(failing(food.h, food.r)).toEqual([
+      'Every order sent with something for the kitchen to make has a ticket at every station',
+    ]);
   });
 
   it('fails a hub crash that no terminal command lived through (nothing was replayed)', () => {

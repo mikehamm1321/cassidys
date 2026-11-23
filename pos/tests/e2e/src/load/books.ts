@@ -107,6 +107,8 @@ export interface HubFacts {
   journal: { transactions: number; unbalanced: number; totalCents: number };
   tickets: PrintTicket[];
   firedOrderIds: string[];
+  /** Orders with something for the kitchen to make now (Q-78: not only drinks, salads, sides). */
+  kitchenOrderIds: string[];
   stationsPerFire: number;
   duplicateNumbers: number;
   shifts: ShiftState[];
@@ -608,11 +610,15 @@ export function checkBooks(h: HubFacts, r: RunnerFacts): Check[] {
   for (const t of h.tickets)
     if (t.purpose === 'PRODUCTION')
       ticketsByOrder.set(t.orderId, (ticketsByOrder.get(t.orderId) ?? 0) + 1);
+  // Q-78: an order of drinks, salads and sides only is ready as soon as it is sent and has no
+  // ticket. One that has kitchen food, whenever it was added, must have reached every station.
+  const withFood = new Set(h.kitchenOrderIds);
+  const sentWithFood = h.firedOrderIds.filter((id) => withFood.has(id));
   checks.push(
     list(
-      'Every order sent to the kitchen has a ticket at every station',
-      h.firedOrderIds.filter((id) => (ticketsByOrder.get(id) ?? 0) < h.stationsPerFire),
-      `${String(h.firedOrderIds.length)} orders`,
+      'Every order sent with something for the kitchen to make has a ticket at every station',
+      sentWithFood.filter((id) => (ticketsByOrder.get(id) ?? 0) < h.stationsPerFire),
+      `${String(sentWithFood.length)} orders with kitchen food; ${String(h.firedOrderIds.length - sentWithFood.length)} with nothing to make (drinks, salads, sides)`,
     ),
   );
 

@@ -179,6 +179,41 @@ describe.skipIf(!base)('an order with nothing for the kitchen', () => {
     expect(after?.counterItems).toBeUndefined();
   });
 
+  it('kitchen food added to an order that was sent with none reaches the kitchen', async () => {
+    // Found by the Friday-rush load test on 2026-11-23: two sodas were sent (nothing to
+    // make, so Ready and no ticket), garlic bread was added afterwards, and the kitchen
+    // never heard of it. "No ticket yet" had meant "not sent yet" until Q-78.
+    const sent = await send([SODA]);
+    expect(sent.fulfillmentStatus).toBe('READY');
+    expect(await tickets(sent.id)).toHaveLength(0);
+    // One more drink: still nothing for the kitchen, still no ticket.
+    const drink = await post(`/v1/orders/${sent.id}/revise`, {
+      expectedRevision: sent.revision,
+      events: [{ type: 'LineAdded', line: { ...SODA, lineId: 'soda2' } }],
+    });
+    expect(await tickets(sent.id)).toHaveLength(0);
+    // Wings: the kitchen's first sight of this order, with the wings and nothing else.
+    const food = await post(`/v1/orders/${sent.id}/revise`, {
+      expectedRevision: drink.revision,
+      events: [{ type: 'LineAdded', line: WINGS }],
+    });
+    expect(await tickets(sent.id)).toHaveLength(1);
+    const queue = await get<KitchenQueue>(`/v1/kitchen/tickets?station=${kitchen}`);
+    const ticket = queue.tickets.find((t) => t.orderId === sent.id);
+    expect(ticket).toMatchObject({ kind: 'ORIGINAL', status: 'QUEUED', revision: food.revision });
+    expect(ticket?.order.lines.map((l) => l.lineId)).toEqual(['wings']);
+    expect(JSON.stringify(ticket)).not.toMatch(/Soda|Coke/);
+    // A later change to that food is a change to the same ticket's order, not a second new one.
+    const more = await post(`/v1/orders/${sent.id}/revise`, {
+      expectedRevision: food.revision,
+      events: [{ type: 'LineAdded', line: { ...WINGS, lineId: 'wings2' } }],
+    });
+    const after = await get<KitchenQueue>(`/v1/kitchen/tickets?station=${kitchen}`);
+    const latest = after.tickets.find((t) => t.orderId === sent.id && t.revision === more.revision);
+    expect(latest?.kind).toBe('MODIFIED');
+    expect(latest?.order.lines.map((l) => l.lineId).sort()).toEqual(['wings', 'wings2']);
+  });
+
   it('an order with kitchen food still waits for the kitchen', async () => {
     const sent = await send([WINGS, SALADS]);
     expect(sent.fulfillmentStatus).toBe('IN_PRODUCTION');

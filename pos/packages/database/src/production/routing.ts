@@ -228,7 +228,24 @@ export async function routeProduction(
     .where('purpose', '=', purpose)
     .orderBy('order_revision', 'desc')
     .execute();
-  if (((!paper && !firing) || cancelling) && previousTickets.length === 0) return;
+  // Nothing was ever sent to a station: nothing to cancel there.
+  if (cancelling && previousTickets.length === 0) return;
+  // A change to an order with no ticket so far. Before Q-78 that meant "never sent to the
+  // kitchen" and nothing was routed. Since Q-78 an order can be sent with nothing to make
+  // (drinks and salads only: no ticket); food added to it afterwards is the kitchen's first
+  // sight of the order and must reach it. So: routed when the order was sent, by its own
+  // history, and left alone when it never was.
+  if (!paper && !firing && previousTickets.length === 0) {
+    const sent = await trx
+      .selectFrom('order_events')
+      .select('seq')
+      .where('order_id', '=', s.id)
+      .where('location_id', '=', s.locationId)
+      .where('type', '=', 'OrderFired')
+      .limit(1)
+      .executeTakeFirst();
+    if (sent === undefined) return;
+  }
   // Q-79: only the wall copy of an order taken ahead goes out before it has a number.
   if (s.displayNumber === null && !advance)
     throw new ProductionRoutingError('Kitchen routing needs an order number');

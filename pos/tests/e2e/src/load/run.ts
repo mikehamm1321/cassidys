@@ -205,6 +205,19 @@ async function collectFacts(
     .where('location_id', '=', loc)
     .where('type', '=', 'OrderFired')
     .execute();
+  // Q-78: an order of drinks, salads and sides only has nothing for the kitchen to make and
+  // gets no ticket. Worked out here from the menu, not asked of the hub: a line is kitchen
+  // food unless its category is Drinks or says kitchen station "none".
+  const kitchenOrders = await sql<{ order_id: string }>`
+    SELECT DISTINCT l.order_id
+    FROM order_lines l
+    JOIN orders o ON o.id = l.order_id
+    JOIN menu_versions v ON v.id = o.menu_version_id
+    JOIN LATERAL jsonb_array_elements(v.document->'items') i ON i->>'id' = l.menu_item_id
+    JOIN LATERAL jsonb_array_elements(v.document->'categories') c ON c->>'id' = i->>'categoryId'
+    WHERE o.location_id = ${loc}
+      AND c->>'id' <> 'drinks'
+      AND lower(btrim(coalesce(c->>'kitchenStation', ''))) <> 'none'`.execute(db);
   const dupes = await db
     .selectFrom('orders')
     .select(['business_date', 'display_number'])
@@ -292,6 +305,7 @@ async function collectFacts(
         })),
     })),
     firedOrderIds: fired.map((f) => f.order_id),
+    kitchenOrderIds: kitchenOrders.rows.map((k) => k.order_id),
     stationsPerFire: 2,
     duplicateNumbers: dupes.length,
     shifts,
