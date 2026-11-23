@@ -159,7 +159,9 @@ class Config:
             human_transfer_number=normalize_e164(g("HUMAN_TRANSFER_NUMBER", "")),
             ai_mode="enabled" if g("VOICE_WORKER_ENABLED", "true").strip().lower() == "true" else "disabled",
             opener_line=g("OPENER_LINE", OPENER_LINE).strip(),
-            llm_thinking=g("LLM_THINKING", "").strip().lower(),
+            # Measured 2026-11-23 on Sonnet 5.5: same accuracy (30/30 text calls), and turns with more
+            # than 2 s before the first word fell from 31% to 13%. LLM_THINKING=default restores thinking.
+            llm_thinking=g("LLM_THINKING", "between_tools").strip().lower(),
         )
     # LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET, ANTHROPIC_API_KEY,
     # DEEPGRAM_API_KEY and ELEVEN_API_KEY are read directly by the SDK/plugins

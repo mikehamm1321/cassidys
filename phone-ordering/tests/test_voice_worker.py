@@ -1216,3 +1216,13 @@ def test_thinking_between_tools_is_sent_only_to_a_model_that_accepts_it(_fake_ke
     assert _extra_sent(sonnet) == {"output_config": {"effort": "low"}, "thinking": {"type": "between_tools"}}
     haiku = worker.build_llm(_cfg(llm_model="claude-haiku-5-5", llm_thinking="between_tools"))
     assert _extra_sent(haiku) == {"output_config": {"effort": "low"}}  # it would be refused there
+
+
+def test_the_deployed_default_switches_thinking_off_between_tools_and_one_setting_restores_it(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LLM_THINKING", raising=False)
+    assert worker.Config.from_env().llm_thinking == "between_tools"
+    monkeypatch.setenv("LLM_THINKING", "default")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
+    cfg = worker.Config.from_env()
+    assert _extra_sent(worker.build_llm(cfg)) == {"output_config": {"effort": cfg.llm_effort}}

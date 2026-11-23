@@ -116,7 +116,8 @@ then redeploy.
   approved.
 
 **Models and voices:** worker default LLM `claude-sonnet-5-5` (`LLM_MODEL`; the owner chose Sonnet on
-2026-11-23, quality first; `docs/research/2026-11-23-real-model-calls.md`), effort `low`.
+2026-11-23, quality first; `docs/research/2026-11-23-real-model-calls.md`), effort `low`, no thinking
+between tool calls (`LLM_THINKING=between_tools`: fewer long silences at the same accuracy).
 STT Deepgram nova-3 multilingual. TTS ElevenLabs only (`eleven_flash_v2_5`; Cartesia removed
 2026-11-23). Without `ELEVEN_API_KEY` the worker hands every call to `HUMAN_TRANSFER_NUMBER`.
 

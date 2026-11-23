@@ -133,7 +133,7 @@ async def one_call(rt, sc: dict, model: str, effort: str, client, caller_model: 
         alts = spec.get("orders") or ([spec["order"]] if spec.get("order") else [])
         spec["orders"] = [truth(rt, a, spec.get("no_ranch", False)) for a in alts]
         call = lc.AgentCall(rt, model=model, effort=effort, caller_number=caller_number,
-                            language=spec.get("language", "en"), thinking=os.environ.get("LLM_THINKING", ""))
+                            language=spec.get("language", "en"), thinking=os.environ.get("LLM_THINKING", "between_tools"))
         caller = lc.Caller(client, caller_model, sc["instructions"])
         agent_said = call.opening
         started = time.perf_counter()

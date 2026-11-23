@@ -153,3 +153,50 @@ tokens, nearly all read from the prompt cache, and about 1,100 output tokens.
 Baseline $1.11, change 1 $0.83, change 2 $0.77 (plus about $0.10 for a run restarted after two calls),
 final $1.06, re-runs $0.20, first debug call $0.03: **about $4.10** of the Claude test key, estimated
 from token counts at list prices (agent, caller model and grader together).
+
+## 6. System review (same day): speed and bugs
+
+**Where the time goes.** Against the dev hub each backend tool takes 3 to 100 ms (one hub round trip per
+item, three on submit), so the silence before the agent speaks is model time: a turn that needs a tool
+is two model requests before the caller hears anything.
+
+**Thinking off between tool calls (`LLM_THINKING=between_tools`, Sonnet 5.5 only), now the default.**
+
+| Sonnet, all 15 scenarios | Pass | First word median | 90th percentile | Turns over 2 s | Agent $ per call |
+|---|---|---|---|---|---|
+| Thinking on (the final run of §3) | 14/15 (15/15 with re-runs) | 1.12 s | 2.61 s | 31% | 0.033 |
+| Thinking off, run 1 | 15/15 | 1.13 s | 2.29 s | 13% | 0.031 |
+| Thinking off, run 2 | 15/15 | 1.27 s | 2.11 s | 13% | about the same |
+
+With thinking off the model says a few words before most tool calls (its words between tool calls are
+ordinary text instead of hidden progress notes), which is what removes the long silences. The typical
+turn is not faster. `LLM_THINKING=default` restores thinking.
+
+**Bugs found by an independent read of the backend and worker, fixed test-first and reviewed:**
+
+- A hang-up while the order was being sent: `end_session` on a second server instance could deadlock
+  with the submit, or abandon the order just before it was sent. Either way the hub held an order this
+  system showed as abandoned with no link to it (a duplicate if staff re-entered it). Now both take the
+  order row lock first, and a tool call re-checks under the lock that the call has not ended.
+- Any failure after the hub stored the order (a dropped database connection, any exception) rolled the
+  record back. Now it is rewritten in a fresh transaction as "the shop may have it, a person checks",
+  even if the caller hung up meanwhile.
+- The rate limit counted only tool calls that succeeded. Now it counts every call.
+
+**Found and left for a decision or a later change:**
+
+- Carryout could be set automatically. The model makes a separate `set_fulfillment` call in nearly
+  every call (15 turns in 15 calls; in 8 it doubled the wait on the first item). Carryout is the only
+  order type and the read-back says it. Scripted calls 26 and 27 require the explicit step today, so
+  this is the owner's call.
+- A submit can spend up to about 45 s in retries (quote, menu, status, create) while the worker waits
+  25 s. The caller hears a true line and is transferred, and the order is recorded; a total budget of
+  about 22 s for a submit would be tidier.
+- While a transfer is ringing the model's tools still work; a stuck agent swap could leave the caller in
+  silence (the hand-off's own line has no time limit). Neither was seen; both are worker changes that
+  need a staging call to check.
+- The harness runs each scenario once per cell. Two thinking-off runs agreed, but a rare failure needs
+  repeats to see.
+
+Spend for this review: about $1.90 (three A/B calls each way, two full Sonnet runs). **Total for the
+day: about $6.00** of the $10 budget.
