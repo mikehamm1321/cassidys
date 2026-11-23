@@ -53,7 +53,7 @@
     ]
    },
    "message": "The order cannot be priced as it stands; fix the listed problems and retry",
-   "requestId": "01a1e31c-b9cd-7043-8baf-53574732e794",
+   "requestId": "01a2077e-045a-7354-8f3f-7e84c2d97b95",
    "retryable": false
   }
  },
@@ -72,12 +72,12 @@
      }
     ]
    },
-   "externalOrderId": "fixture-247d1655-b",
+   "externalOrderId": "fixture-bde45f08-b",
    "fulfillment": {
     "type": "PICKUP"
    }
   },
-  "idempotency_key": "fixture-247d1655-b",
+  "idempotency_key": "fixture-bde45f08-b",
   "method": "POST",
   "path": "/integrations/ai-orders"
  },

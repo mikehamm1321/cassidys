@@ -6,6 +6,10 @@ hub adapter in this repo (the POS calls that task **M7-T09**). The POS repo is t
 when this file and the POS disagree, the POS wins, so re-check the files in §13 before
 relying on a detail that matters.
 
+**2026-11-23:** checked against POS `integration/2026-11` (`94090ee`) with a local hub and relay
+(`scripts/dev_stack.sh`): the contract is unchanged except sold-out toppings (Q-80), now handled
+(quote warnings reach the model and the read-back). See §9 rows 15 and 16.
+
 **Status 2026-11-19:** steps P0 to P6 of §11 are built and tested (`POS_MODE=hub`, code in
 `app/hub/`). Hub mode is the only mode. The relay (§2, POS task M7-T13) is built in the POS
 repository and was run by hand with this backend: a scripted call went agent → ordering
@@ -424,6 +428,8 @@ Each is a POS-repo change or an owner decision. Do not work around them here.
 | 12 | No route for the agent to read an order's status later | The dashboard cannot show "sent to the kitchen" | POS (small: `GET /integrations/ai-orders/:id`) |
 | 13 | The AI menu lists LIGHT and ON_SIDE for every option (crusts, soda flavours); no alias is filled in, so Spanish words find nothing | The agent must translate itself; odd questions such as "Coke goes on the whole pizza" | POS menu data and `buildAiMenu` |
 | 14 | Some hub questions do not help the caller: a personal pizza "can't be split" (does not say a larger size can), a one-choice question for a size, removing a topping that is not on the pizza | The agent may ask a confusing question | POS `clarifyForAgent` |
+| 15 | The relay's status stays `OPEN` while the shop's hub is silent | The caller gives the whole order; the submit then waits 8 s and is told nothing was placed | POS M7-T13 (relay status should follow the hub's long poll) |
+| 16 | A sold-out topping left off a specialty pizza (Q-80) does not lower the price | The agent tells the caller (quote warnings, read-back) but the total is unchanged | owner (pricing) |
 
 POS question **Q-12** ("current agent stack and repo location") is still marked open in
 the POS repo. The answer is this repo: Claude + LiveKit Cloud + Twilio, backend on Vercel
@@ -478,7 +484,9 @@ When P7 passes, update the POS repo too: tick M7-T09 in `docs/PROGRESS.md`, answ
 - Hard-coding menu ids or prices. The owner edits the menu in the POS admin; the schema's
   ETag changes and the agent must follow.
 - Using the quote budget carelessly: 120 a minute is shared by all concurrent calls.
-- Putting the phone number in a note: it would print on a kitchen ticket.
+- Putting the phone number in a note: it would print on a kitchen ticket. A note with 7 or more
+  digits in a row (spaces, dashes, dots, slashes, parentheses ignored) is refused with
+  `note_has_number` (`app/orders/checks.py`); a first name with a digit with `invalid_name`.
 - Simulated callers creating orders on the shop's hub.
 
 ## 13. Where to look in the POS repo

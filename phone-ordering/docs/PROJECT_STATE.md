@@ -1,4 +1,4 @@
-# Project state (as of 2026-11-19)
+# Project state (as of 2026-11-23)
 
 The entry point for a new session: what the system is, what is live, how it is configured, where
 secrets live and what is still open. Read `docs/POS_INTEGRATION.md` next; it is the reference for
@@ -25,7 +25,8 @@ An AI that answers Cassidy's Pizza phone orders (Watsonville, CA) alongside the 
 | Piece | State |
 |---|---|
 | Hub mode (`app/hub/`, `config/order_playbook_hub.md`, dashboard hub screens) | Built and tested (`bash scripts/check.sh`) |
-| One scripted call through the relay to a development hub | Done by hand on 2026-11-16: the order arrived as an AI phone draft at the quoted total; with the hub stopped the caller was told nothing was placed |
+| Scripted calls through the relay to a development hub | 2026-11-23, all 51 through a local relay and hub on POS `integration/2026-11` (`94090ee`), `scripts/dev_stack.sh`: the 9 orders the scenarios place reached the hub as `AI_PHONE` drafts. With the hub stopped, nothing is placed: the submit waits 8 s and the caller is told and transferred (the relay still says OPEN; §7) |
+| Contract against the current POS | Re-recorded 2026-11-23 against `integration/2026-11`: no request, total or error changed. New: sold-out toppings (POS Q-80) are left off by the hub and told to the caller (scenario 52) |
 | Relay (the POS's hosted ordering service, POS task M7-T13) | Built in the POS repo, **not deployed** |
 | A call with a real model or real speech in hub mode | **Not run** |
 | Staging, step P7 of `docs/POS_INTEGRATION.md` §11 | **Not done**: hosted agent → relay → hub with a test key, test calls, POS banner and ticket checked |
@@ -42,7 +43,7 @@ An AI that answers Cassidy's Pizza phone orders (Watsonville, CA) alongside the 
 | Voice worker | LiveKit Cloud agent; ids in `deploy/voice/livekit.toml`. Build folder `deploy/voice/` |
 | Backend and dashboard | Vercel project `cassidys-phone-ordering` (`pyproject.toml` `[tool.vercel]`, entry `app/vercel_app.py`) |
 | Database | Neon Postgres through the Vercel Marketplace (`DATABASE_URL`) |
-| Daily retention job | Vercel cron `/api/cron/retention` at 11:00 UTC (`vercel.json`): erases customer details on finished orders after `DATA_RETENTION_DAYS` (180) |
+| Daily retention job | Vercel cron `/api/cron/retention` at 11:00 UTC (`vercel.json`): erases customer details, notes and the caller's words on every order not changed for `DATA_RETENTION_DAYS` (180), whatever its status |
 | Cassidy's POS hub | A PC in the shop. Never reachable from the internet; it calls out to the relay |
 
 Operations: `docs/HOSTING.md`. Staff runbook: `docs/OPERATOR_RUNBOOK.md`.
@@ -66,8 +67,8 @@ off, test, shadow and simulated calls run the whole flow, hub quotes included, a
 create.
 
 Before hosting: the submit tool can take about 20 seconds through the relay. The worker waits 25
-seconds for it (`app/voice/backend_client.py`). The Vercel function time limit must be 30 seconds
-or more. `vercel.json` does not set one today.
+seconds for it (`app/voice/backend_client.py`). The Vercel function time limit is set to 60 seconds
+(`vercel.json` `functions`, keyed by `app/vercel_app.py`; tests/test_vercel_config.py).
 
 ## 5. Secrets (names only)
 
@@ -77,7 +78,7 @@ or more. `vercel.json` does not set one today.
 | `.env.hosting` (owner's computer, gitignored) | The hosted role tokens and `CRON_SECRET`; `scripts/staff_login.py` edits it |
 | `.env.livekit` (owner's computer, gitignored) | The worker's secrets file, uploaded with `lk agent update-secrets` |
 | Vercel project environment | `AGENT_API_TOKENS`, `STAFF_API_TOKENS`, `ADMIN_API_TOKENS`, `CRON_SECRET`, `ENVIRONMENT`, `AI_MODE`, `SALES_TAX_PERCENT`, Neon's `DATABASE_URL` and `POSTGRES_*`/`PG*`. To add for hub mode: `POS_MODE`, `HUB_BASE_URL`, `HUB_API_KEY` |
-| LiveKit Cloud agent secrets | `BACKEND_URL`, `AGENT_API_TOKEN`, `ANTHROPIC_API_KEY`, `DEEPGRAM_API_KEY`, `CARTESIA_API_KEY` or `ELEVEN_API_KEY`, model and voice settings, `HUMAN_TRANSFER_NUMBER` |
+| LiveKit Cloud agent secrets | `BACKEND_URL`, `AGENT_API_TOKEN`, `ANTHROPIC_API_KEY`, `DEEPGRAM_API_KEY`, `ELEVEN_API_KEY`, `ELEVEN_VOICE_ID` (optional `ELEVEN_VOICE_ID_ES`, `ELEVEN_MODEL`), model settings, `HUMAN_TRANSFER_NUMBER` |
 
 The hosted Vercel environment still holds three variables of the removed build (checked
 2026-11-19). When hub mode is deployed, remove every application variable that `.env.example` no
@@ -112,11 +113,24 @@ then redeploy.
 
 **Models and voices:** worker default LLM `claude-haiku-5-5` (`LLM_MODEL`), effort `low`. The
 hosted worker was last recorded as set to `claude-sonnet-5-5` (the owner found Haiku robotic).
-STT Deepgram nova-3 multilingual. TTS Cartesia by default, ElevenLabs with `TTS_PROVIDER=elevenlabs`.
+STT Deepgram nova-3 multilingual. TTS ElevenLabs only (`eleven_flash_v2_5`; Cartesia removed
+2026-11-23). Without `ELEVEN_API_KEY` the worker hands every call to `HUMAN_TRANSFER_NUMBER`.
 
 ## 7. Open items
 
-- Deploy the relay; set the hosted backend to hub mode (§4, §5); raise the Vercel function limit.
+- Deploy the relay; set the hosted backend to hub mode (§4, §5). The function limit is set (60 s).
+- Redeploy the voice worker with ElevenLabs secrets in `.env.livekit` (`docs/HOSTING.md`): the new
+  worker has no Cartesia, so without `ELEVEN_API_KEY` it hands every call to a person.
+- POS relay (M7-T13): its status stays OPEN while the shop's hub is silent (checked 45 s after
+  stopping the hub), so a caller gives a whole order before hearing it cannot be placed. The relay
+  should answer `AI_STORE_OFFLINE` at call start once the hub's long poll has been silent a while.
+- Owner: a sold-out topping left off a specialty pizza does not lower its price (hub, Q-80).
+- From the 2026-11-23 review, not done: consent is still the model's word (nothing requires a caller
+  turn between the read-back and the submit); `end_session` can race a submit on two server
+  instances; the playbook does not say to answer in the caller's language and the fixed lines are
+  English only; menu facts repeated in the playbook (wings, 2-liter flavours) belong in the hub menu;
+  the per-call caller tail sits in the cached system block (each call's first turn pays a cache
+  write); no filler while a slow tool runs.
 - Step P7: staging calls through the relay, with a real model and real speech, before any real
   caller. Then tick POS M7-T09 and answer POS Q-12 in the POS repo.
 - `scenarios/livekit/core.yaml` (LiveKit simulations) was checked against a development hub on
@@ -127,12 +141,14 @@ STT Deepgram nova-3 multilingual. TTS Cartesia by default, ElevenLabs with `TTS_
   a paid plan before real customers.
 - Phone routing: overflow forwarding needs the carrier checklist in `docs/TELEPHONY_SETUP.md` and
   owner approval.
-- Spanish voice not chosen (`TTS_VOICE_ES`).
+- Voice not chosen: `ELEVEN_VOICE_ID` (and optionally `ELEVEN_VOICE_ID_ES`). One multilingual voice
+  speaks both languages if no Spanish voice is set.
 - Not built: revise or cancel after submit, warm transfer, reading an order's POS status back.
 
 ## 8. Commands
 
 ```bash
+POS_DIR=<cassidys-pos checkout> scripts/dev_stack.sh up      # local dev hub (clock 18:00) + relay; then source .devstack/env.hub or env.relay
 bash scripts/check.sh                                  # pytest, scripted hub calls, dashboard build
 .venv/bin/python -m app.agent.simulator scenarios/hub  # scripted hub calls only
 scripts/deploy_vercel.sh                               # deploy backend + dashboard (needs Vercel login)

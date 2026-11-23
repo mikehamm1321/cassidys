@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from pydantic import ValidationError
 
 from app.config import AIMode
+from app.db import models as m
 from app.hub import cart as hub_cart
 from app.hub.client import HubClient, HubError, HubNotPriceable, HubRateLimited, HubUnavailable
 from app.hub.menu import HubMenu
@@ -26,7 +27,8 @@ from app.hub.tools import hub_tool_specs
 from app.orders.models import OrderDraft
 from app.orders.models import OrderStatus as S
 from app.orders.state import customer_message
-from app.orders.checks import TIME_RE, check_text
+from app.orders.checks import (NAME_HAS_DIGIT, NOTE_HAS_NUMBER, TIME_RE, check_text, has_digit, has_long_number,
+                               one_line, redact_numbers)
 
 if TYPE_CHECKING:
     from app.service import Runtime
@@ -195,7 +197,11 @@ class HubRuntime:
         draft.hub.update(lines=described, free=self._free(quote), total_cents=quote.get("totalCents"),
                          subtotal_cents=quote.get("subtotalCents"), tax_cents=quote.get("taxCents"),
                          menu_version_id=quote.get("menuVersionId", ""))
-        return {"items": described, "free": self._free(quote)}
+        answer = {"items": described, "free": self._free(quote)}
+        left_off = hub_cart.order_warnings(quote)
+        if left_off:  # e.g. a sold-out topping the hub left off: tell the caller now
+            answer["quote_warnings"] = left_off
+        return answer
 
     def _local_limits(self, draft: OrderDraft, lines: list[HubLine], line: HubLine | None) -> None:
         st = self.rt.settings
@@ -208,6 +214,9 @@ class HubRuntime:
             problems = [f.as_dict() for f in check_text(line.instructions, "instructions", 140, line.line_id)]
             if problems:
                 raise _tool_error("invalid_item", "item not added", problems=problems)
+            # The note prints on the kitchen ticket: never a phone or card number (before any quote).
+            if has_long_number(line.instructions):
+                raise _tool_error("note_has_number", NOTE_HAS_NUMBER)
         menu = self.menu()
         pizzas = sum(x.quantity for x in lines if menu.is_pizza(x.item_id))
         if pizzas > st.max_pizzas_per_order:
@@ -252,7 +261,7 @@ class HubRuntime:
 
     def t_add_item(self, s, order, draft, a, cs) -> dict:
         self.rt._require_editable(draft)
-        line = HubLine(**a.model_dump())
+        line = HubLine(**{**a.model_dump(), "instructions": one_line(a.instructions)})
         lines = self.lines(draft) + [line]
         result = self._checked(draft, lines, line, "item not added")
         self._store(draft, lines)
@@ -267,6 +276,8 @@ class HubRuntime:
         if idx is None:
             raise _tool_error("unknown_line", f"no line {a.line_id}")
         changes = {k: v for k, v in a.model_dump(exclude={"line_id"}).items() if v is not None}
+        if "instructions" in changes:
+            changes["instructions"] = one_line(changes["instructions"])
         try:
             lines[idx] = HubLine.model_validate({**lines[idx].model_dump(), **changes})
         except ValidationError as exc:
@@ -322,7 +333,9 @@ class HubRuntime:
                 raise _tool_error("tender_not_accepted", "phone orders are paid at pickup")
             f.tender = a.tender
         if a.order_instructions is not None:
-            text = a.order_instructions.strip()
+            text = one_line(a.order_instructions)
+            if has_long_number(text):  # it prints on the kitchen ticket and is read back
+                raise _tool_error("note_has_number", NOTE_HAS_NUMBER)
             try:
                 hub_cart.check_note(draft.customer.first_name, text)
             except hub_cart.CartError as exc:
@@ -358,6 +371,11 @@ class HubRuntime:
             add("phone_unconfirmed", "read the phone number back and confirm it")
         for fld, val, mx in (("first name", cust.first_name, 40), ("order instructions", draft.order_instructions, 500)):
             out += [f.as_dict() for f in check_text(val, fld, mx)]
+        # Also caught when given; checked again for a draft saved before those checks existed.
+        if has_digit(cust.first_name):
+            add("invalid_name", NAME_HAS_DIGIT)
+        if has_long_number(draft.order_instructions) or any(has_long_number(x.instructions) for x in lines):
+            add("note_has_number", NOTE_HAS_NUMBER)
         try:
             hub_cart.check_note(cust.first_name, draft.order_instructions)
         except hub_cart.CartError as exc:
@@ -434,7 +452,8 @@ class HubRuntime:
         if not draft.confirmations.replay_token or a.replay_token != token or draft.confirmations.replay_token != token:
             raise _tool_error("replay_mismatch", "the order or its total changed, or it was not replayed; "
                                                  "validate and read it back again")
-        consent = a.consent_utterance.strip()
+        # Kept as the caller said it, except a phone or card number in it ("yes, my number is ...").
+        consent = redact_numbers(a.consent_utterance.strip())
         if len(consent) < 2:
             raise _tool_error("consent_missing", "record the caller's actual words of agreement")
 
@@ -445,7 +464,12 @@ class HubRuntime:
             raise _tool_error("store_closed", "the shop is not taking phone orders right now; tell the caller",
                               say=message)
 
-        test_call = cs.mode in (AIMode.SHADOW.value, AIMode.TEST_ONLY.value) or cs.channel == "simulator"
+        # A test call if the call began in a test mode, or the AI was switched to one since: an admin
+        # who turns on shadow or test-only mid-call must not get a real order from that call.
+        test_modes = (AIMode.SHADOW.value, AIMode.TEST_ONLY.value)
+        live_mode = s.get(m.Setting, "ai_mode")
+        test_call = (cs.mode in test_modes or cs.channel == "simulator"
+                     or (live_mode is not None and live_mode.value in test_modes))
         send = not test_call or self.rt.settings.hub_test_orders
         external_id = f"call-{cs.id}"
         if send:

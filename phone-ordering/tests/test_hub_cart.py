@@ -15,6 +15,7 @@ from app.hub.cart import (
     check_note,
     clarifications_for_agent,
     note_room,
+    order_warnings,
     replay_from_quote,
     replay_token,
     to_hub_caller,
@@ -447,3 +448,41 @@ def test_hub_line_ids_refuse_a_different_line_count_without_changing_anything():
         apply_hub_line_ids(lines, [{"lineId": "ai-1"}])
     assert e.value.code == "line_count_mismatch"
     assert [line.hub_line_id for line in lines] == ["", ""]
+
+
+# ---- sold out: what the hub left off must be told to the caller ----------------------------
+# POS Q-80 (2026-11-22): a topping that comes with a pizza and is sold out is left off by the hub,
+# and the quote's `warnings` say so (packages/pricing/src/engine/lines.ts). The menu-placeholder
+# notice is also a warning, but the read-back already calls the total an estimate.
+LEFT_OFF = "No Mushrooms today: it is sold out, so it is left off the Lg Combination"
+PLACEHOLDER = "Menu prices are placeholders (not yet verified by the owner)"
+
+
+def _quote_with_warnings(*warnings: str) -> dict:
+    quote = copy.deepcopy(fixture("quote_ok_simple")["body"])
+    quote["warnings"] = list(warnings)
+    return quote
+
+
+def test_order_warnings_keep_what_the_hub_left_off_and_drop_the_placeholder_notice():
+    assert order_warnings(_quote_with_warnings(PLACEHOLDER, LEFT_OFF)) == [LEFT_OFF]
+    assert order_warnings(_quote_with_warnings(PLACEHOLDER)) == []
+    assert order_warnings({"ok": True}) == []
+
+
+def test_replay_tells_the_caller_what_the_hub_left_off():
+    text = replay_from_quote(_quote_with_warnings(PLACEHOLDER, LEFT_OFF), order_type="PICKUP", requested_time="ASAP",
+                             first_name="Dana", phone_last4="0100", no_ranch=False, estimate=True)
+    assert LEFT_OFF in text
+    assert PLACEHOLDER not in text
+    plain = replay_from_quote(_quote_with_warnings(PLACEHOLDER), order_type="PICKUP", requested_time="ASAP",
+                              first_name="Dana", phone_last4="0100", no_ranch=False, estimate=True)
+    assert "sold out" not in plain
+
+
+def test_a_topping_left_off_since_the_read_back_voids_the_yes():
+    cart, caller, ful = {"lines": []}, {"name": "Dana"}, {"type": "PICKUP"}
+    before = replay_token(cart, caller, ful, _quote_with_warnings(PLACEHOLDER))
+    after = replay_token(cart, caller, ful, _quote_with_warnings(PLACEHOLDER, LEFT_OFF))
+    assert before != after
+    assert before == replay_token(cart, caller, ful, _quote_with_warnings(PLACEHOLDER))

@@ -58,7 +58,9 @@ offering it.
   refuse.
 - Transcripts and recordings are **off** until the owner and counsel approve California
   call-recording notices and a retention period.
-- Customer details are erased from this system 180 days after an order is finished.
+- Customer details (name, phone, address, notes and the caller's words) are erased from this
+  system 180 days after an order last changed, whatever its status. Staff notes are kept.
+- A note or a name with a phone or card number in it is refused, so it never prints on a ticket.
 - The owner reviews the **Audit** tab monthly: mode changes and settings changes.
 
 ## Start of shift

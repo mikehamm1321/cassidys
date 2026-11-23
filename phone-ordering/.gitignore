@@ -33,3 +33,6 @@ Cassidys_Backup/
 *.cdx
 *.fpt
 *.ldb
+
+# local development hub and relay (scripts/dev_stack.sh): keys, logs, Node
+.devstack/

@@ -8,7 +8,7 @@
    "response": {
     "acceptingOrders": true,
     "message": "We're open. We take orders until 9:50 PM.",
-    "now": "2026-11-16T02:04:00.331Z",
+    "now": "2026-11-24T02:11:37.894Z",
     "status": "OPEN",
     "timeZone": "America/Los_Angeles"
    },
@@ -17,12 +17,12 @@
   {
    "body": null,
    "headers": {
-    "etag": "\"ai-menu-v1-01a1e215-2fd4-7391-a897-5d3bbc6d7a90-8be9ebf3a0062f4cef96edf9b60ecaea074f482a6fdd0d7306bacd37ef6d1c7b\""
+    "etag": "\"ai-menu-v1-01a2076c-c2ad-71b4-85f4-1c070b49df59-5cdb35ea1009e466fdcbafa2c8c413d4e8aed9c91d8482adf58457fcb15566ef\""
    },
    "method": "GET",
    "path": "/integrations/ai/menu-schema",
    "response": null,
-   "response_ref": "_menu_1a0c4845003b.json",
+   "response_ref": "_menu_6a6165686ce3.json",
    "status": 200
   },
   {
@@ -114,7 +114,7 @@
       "variantName": "Regular"
      }
     ],
-    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
     "ok": true,
     "subtotalCents": 899,
     "suggestions": [],
@@ -276,7 +276,7 @@
       "variantName": "Regular"
      }
     ],
-    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
     "ok": true,
     "subtotalCents": 2598,
     "suggestions": [],
@@ -438,7 +438,7 @@
       "variantName": "Regular"
      }
     ],
-    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
     "ok": true,
     "subtotalCents": 2598,
     "suggestions": [],
@@ -600,7 +600,7 @@
       "variantName": "Regular"
      }
     ],
-    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
     "ok": true,
     "subtotalCents": 2598,
     "suggestions": [],
@@ -628,7 +628,7 @@
    "response": {
     "acceptingOrders": true,
     "message": "We're open. We take orders until 9:50 PM.",
-    "now": "2026-11-16T02:04:02.408Z",
+    "now": "2026-11-24T02:11:39.985Z",
     "status": "OPEN",
     "timeZone": "America/Los_Angeles"
    },

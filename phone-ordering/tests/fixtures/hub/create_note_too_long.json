@@ -3,7 +3,7 @@
   "error": {
    "code": "AI_NOTE_TOO_LONG",
    "message": "Keep the note to 474 characters or fewer",
-   "requestId": "01a1e31c-ba1f-761e-95d6-766025a27259",
+   "requestId": "01a2077e-0495-7522-bb55-a92a63ddd7d1",
    "retryable": false
   }
  },
@@ -27,13 +27,13 @@
      }
     ]
    },
-   "externalOrderId": "fixture-247d1655-c",
+   "externalOrderId": "fixture-bde45f08-c",
    "fulfillment": {
     "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "type": "PICKUP"
    }
   },
-  "idempotency_key": "fixture-247d1655-c",
+  "idempotency_key": "fixture-bde45f08-c",
   "method": "POST",
   "path": "/integrations/ai-orders"
  },

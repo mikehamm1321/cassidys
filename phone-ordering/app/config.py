@@ -76,8 +76,9 @@ class Settings(BaseSettings):
                 return "postgresql+psycopg://" + v[len(prefix):]
         return v
 
-    # Customer details (name, phone, address, call events) are erased after this many days; order
-    # contents and totals stay for reporting. Runs daily via /api/cron/retention.
+    # Customer details (name, phone, address, notes, words of consent, call events) are erased from every
+    # order not changed for this many days, whatever its status; order contents, totals and staff notes
+    # stay for reporting. Runs daily via /api/cron/retention.
     data_retention_days: int = 180
     cron_secret: str = Field(default="", repr=False)
 

@@ -4,7 +4,7 @@
    "code": "IDEMPOTENCY_KEY_REUSED",
    "message": "This Idempotency-Key was already used for a different request",
    "path": "idempotency-key",
-   "requestId": "01a1e31c-b9bc-76cb-b348-c3b948c1b7a4",
+   "requestId": "01a2077e-044d-712b-8b6e-03eff300941a",
    "retryable": false
   }
  },
@@ -75,12 +75,12 @@
      }
     ]
    },
-   "externalOrderId": "fixture-247d1655-a",
+   "externalOrderId": "fixture-bde45f08-a",
    "fulfillment": {
     "type": "PICKUP"
    }
   },
-  "idempotency_key": "fixture-247d1655-a",
+  "idempotency_key": "fixture-bde45f08-a",
   "method": "POST",
   "path": "/integrations/ai-orders"
  },

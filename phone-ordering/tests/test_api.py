@@ -111,7 +111,7 @@ def test_concurrent_callers_and_serialized_tool_calls(client):
     assert len(set(sids)) == 6
     sid = sids[0]
     with ThreadPoolExecutor(max_workers=6) as pool:
-        res = list(pool.map(lambda n: client.post(f"/api/sessions/{sid}/tools/set_customer", json={"first_name": f"Lee{n}"},
+        res = list(pool.map(lambda n: client.post(f"/api/sessions/{sid}/tools/set_customer", json={"first_name": f"Lee{'abcdef'[n]}"},
                                                   headers=H(AGENT)).json(), range(6)))
     assert all(r["ok"] for r in res)
     with db() as s:

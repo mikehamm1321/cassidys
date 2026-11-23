@@ -3,7 +3,7 @@
   "error": {
    "code": "AI_ORDER_ID_MISMATCH",
    "message": "Send the externalOrderId as the Idempotency-Key header",
-   "requestId": "01a1e31c-b9c2-73cb-b2f7-401a1a17694a",
+   "requestId": "01a2077e-0452-77ab-a7e9-49dea0bc285f",
    "retryable": false
   }
  },
@@ -27,12 +27,12 @@
      }
     ]
    },
-   "externalOrderId": "fixture-247d1655-x",
+   "externalOrderId": "fixture-bde45f08-x",
    "fulfillment": {
     "type": "PICKUP"
    }
   },
-  "idempotency_key": "fixture-247d1655-other",
+  "idempotency_key": "fixture-bde45f08-other",
   "method": "POST",
   "path": "/integrations/ai-orders"
  },

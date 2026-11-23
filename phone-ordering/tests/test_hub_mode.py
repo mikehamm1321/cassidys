@@ -409,6 +409,31 @@ def test_test_and_shadow_calls_never_create_a_hub_order_by_default(tmp_path, fak
     assert order["hub"]["status"] == "NOT_SENT_TEST_CALL" and order["shadow"] is False
 
 
+@pytest.mark.parametrize("switched_to", ["test_only", "shadow"])
+def test_switching_to_a_test_mode_mid_call_stops_the_create(tmp_path, fake, switched_to):
+    # The call starts live; an admin switches the AI to a test mode before the caller says yes.
+    rt = make_rt(tmp_path, fake)  # hub_test_orders off
+    rt.set_setting("ai_mode", "ai_first_with_transfer", "owner", "admin")
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    rt.set_setting("ai_mode", switched_to, "owner", "admin")
+    at_submit(fake)
+    r = submit(rt, sid, v)
+    assert r["ok"] and r["status"] == "pending_review"
+    assert not posts(fake, "/integrations/ai-orders")
+    assert rt.list_orders()[0]["hub"]["status"] == "NOT_SENT_TEST_CALL"
+
+
+def test_a_live_call_still_creates_the_order_when_the_mode_stays_live(tmp_path, fake):
+    rt = make_rt(tmp_path, fake)  # hub_test_orders off
+    rt.set_setting("ai_mode", "ai_first_with_transfer", "owner", "admin")
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    at_submit(fake, "create_201")
+    assert submit(rt, sid, v)["ok"]
+    assert len(posts(fake, "/integrations/ai-orders")) == 1
+
+
 def test_hang_up_before_yes_sends_nothing(rt, fake):
     sid = start(rt)
     ready_order(rt, fake, sid)

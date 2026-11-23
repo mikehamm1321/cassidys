@@ -1,7 +1,7 @@
 {
  "body": {
   "keyPrefix": "cpk_REDACTED",
-  "name": "Fixture agent 2",
+  "name": "devstack ai agent",
   "scope": "ai-orders"
  },
  "headers": {},

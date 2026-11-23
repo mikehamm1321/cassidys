@@ -4,7 +4,7 @@
    "code": "IDEMPOTENCY_KEY_REQUIRED",
    "message": "This request needs an idempotency-key header so a retry can never run it twice",
    "path": "idempotency-key",
-   "requestId": "01a1e31c-b9c9-71f1-b447-2e38ef5f3662",
+   "requestId": "01a2077e-0457-76e6-990c-548f7443842f",
    "retryable": false
   }
  },
@@ -25,7 +25,7 @@
      }
     ]
    },
-   "externalOrderId": "fixture-247d1655-n",
+   "externalOrderId": "fixture-bde45f08-n",
    "fulfillment": {
     "type": "PICKUP"
    }

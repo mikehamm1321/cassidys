@@ -54,6 +54,12 @@ def _parse_tokens(raw: str, role: str) -> list[tuple[str, str, str]]:
     return out
 
 
+def _same_token(given: str, expected: str) -> bool:
+    """Constant-time comparison of a presented token with a configured one, as UTF-8 bytes:
+    hmac.compare_digest raises TypeError for a str with non-ASCII characters (a 500, not a 401)."""
+    return hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8"))
+
+
 def create_app(settings: Settings | None = None, runtime: Runtime | None = None) -> FastAPI:
     settings = settings or get_settings()
     rt = runtime or Runtime(settings)
@@ -70,7 +76,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     def auth(min_role: str):
         def dep(authorization: str = Header(default="")) -> Principal:
             token = authorization.removeprefix("Bearer ").strip()
-            match = next(((n, r) for n, t, r in tokens if token and hmac.compare_digest(token, t)), None)
+            match = next(((n, r) for n, t, r in tokens if token and _same_token(token, t)), None)
             if match is None:
                 raise HTTPException(401, "not authorized")
             name, role = match
@@ -102,7 +108,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     def retention(authorization: str = Header(default="")):
         """Daily Vercel cron (vercel.json). Vercel sends 'Authorization: Bearer $CRON_SECRET'."""
         secret = settings.cron_secret
-        if not secret or not hmac.compare_digest(authorization.removeprefix("Bearer ").strip(), secret):
+        if not secret or not _same_token(authorization.removeprefix("Bearer ").strip(), secret):
             raise HTTPException(401, "not authorized")
         return rt.purge_personal_data(settings.data_retention_days)
 

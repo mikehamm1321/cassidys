@@ -3,6 +3,8 @@ live on the Cassidy's POS hub (app/hub/runtime.py, docs/POS_INTEGRATION.md)."""
 
 from __future__ import annotations
 
+import copy
+import re
 import weakref
 import threading
 import time
@@ -11,16 +13,21 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.config import AIMode, Settings
 from app.db import models as m
 from app.db.session import db, init_engine
 from app.hub.tools import HUB_TOOLS
-from app.orders.models import OrderDraft, OrderStatus as S
+from app.orders.checks import NAME_HAS_DIGIT, has_digit
+from app.orders.models import Customer, OrderDraft, OrderStatus as S
 from app.orders.state import EDITABLE_BY_AGENT, TERMINAL, TransitionError, check_transition, customer_message
 
 STORE_TZ = ZoneInfo("America/Los_Angeles")
+# The hub's description of a line ends with the line's note in brackets (HubRuntime._describe).
+_LINE_NOTE = re.compile(r" \[.*\]\Z", re.S)
+# Keys of an order event's data that hold the caller's own words (submit_for_review, request_human).
+_CALLER_WORDS = ("consent", "reason")
 
 
 class ToolError(Exception):
@@ -286,6 +293,8 @@ class Runtime:
         self._require_editable(draft)
         c, conf = draft.customer, draft.confirmations
         data = a.model_dump(exclude={"confirm_phone", "confirm_address"}, exclude_none=True)
+        if has_digit(data.get("first_name", "")):  # the first name prints on the kitchen ticket
+            raise ToolError("invalid_name", NAME_HAS_DIGIT)
         if "phone" in data:
             digits = "".join(ch for ch in data["phone"] if ch.isdigit())
             if len(digits) == 11 and digits.startswith("1"):
@@ -415,27 +424,58 @@ class Runtime:
             return self.order_view(o, s)
 
     # ---------------------------------------------------------------- retention
+    @staticmethod
+    def _without_caller(draft: dict) -> dict:
+        """A stored draft without what identifies the caller: name, phone, address, the words of consent
+        and every note (the order's, each line's, and the copy of a line's note in the hub's line
+        description). The order's contents, totals, hub order id and staff notes stay."""
+        d = copy.deepcopy(draft)
+        blank = Customer().model_dump()
+        if d.get("customer") != blank:
+            d["customer"] = blank
+        conf = d.get("confirmations")
+        if isinstance(conf, dict) and conf.get("consent_utterance"):
+            conf["consent_utterance"] = ""
+        if d.get("order_instructions"):
+            d["order_instructions"] = ""
+        for key in ("hub_items", "items"):  # "items": line items saved by an earlier build
+            for line in d.get(key) or []:
+                if isinstance(line, dict) and line.get("instructions"):
+                    line["instructions"] = ""
+        hub = d.get("hub")
+        for line in (hub.get("lines") or []) if isinstance(hub, dict) else []:
+            if isinstance(line, dict) and isinstance(line.get("description"), str):
+                line["description"] = _LINE_NOTE.sub("", line["description"])
+        return d
+
     def purge_personal_data(self, days: int) -> dict:
-        """Erase caller details older than `days`: customer fields on finished orders, call events and
-        caller digits. Open orders are never touched."""
+        """Erase what identifies a caller once an order has not changed for `days`, whatever its status:
+        on the order, the customer fields, notes and words of consent (_without_caller); in its audit
+        rows, the caller's words (the rows stay); on the call, its events, caller digits and transcript.
+        Idempotent: an order is counted only when something was still there to erase."""
         cutoff = datetime.now(timezone.utc) - timedelta(days=max(days, 1))
-        closed = [t.value for t in TERMINAL] + [S.ABANDONED.value, S.TRANSFERRED.value]
-        blank = OrderDraft(session_id="-").customer.model_dump()
-        redacted = 0
+        redacted: set[str] = set()
         with db() as s:
-            for o in s.scalars(select(m.Order).where(m.Order.updated_at < cutoff, m.Order.status.in_(closed))):
-                d = dict(o.draft)
-                if d.get("customer") != blank:
-                    d["customer"] = blank
-                    d["confirmations"] = {**d.get("confirmations", {}), "consent_utterance": "[erased]"}
+            # Audit rows first, picked by the same cutoff before the orders below are rewritten. Only rows
+            # that still hold words are read, so the work stays small as history grows.
+            old = select(m.Order.id).where(m.Order.updated_at < cutoff)
+            said = or_(*(m.OrderEvent.data[k].as_string() != "" for k in _CALLER_WORDS))
+            for e in s.scalars(select(m.OrderEvent).where(m.OrderEvent.order_id.in_(old), said)).all():
+                erased = {**e.data, **{k: "" for k in _CALLER_WORDS if e.data.get(k)}}
+                if erased != e.data:
+                    e.data = erased
+                    redacted.add(e.order_id)
+            for o in s.scalars(select(m.Order).where(m.Order.updated_at < cutoff)).all():
+                d = self._without_caller(o.draft)
+                if d != o.draft:
                     o.draft = d
-                    redacted += 1
+                    redacted.add(o.id)
             events = s.execute(m.SessionEvent.__table__.delete().where(m.SessionEvent.at < cutoff)).rowcount
             s.execute(m.CallSession.__table__.update().where(m.CallSession.started_at < cutoff)
                       .values(caller_last4="", transcript=None))
             s.add(m.AuditLog(actor="retention", role="system", action="purge_personal_data",
-                             data={"days": days, "orders_redacted": redacted, "events_deleted": events}))
-        return {"ok": True, "orders_redacted": redacted, "events_deleted": events}
+                             data={"days": days, "orders_redacted": len(redacted), "events_deleted": events}))
+        return {"ok": True, "orders_redacted": len(redacted), "events_deleted": events}
 
     # ---------------------------------------------------------------- metrics
     def metrics(self) -> dict:

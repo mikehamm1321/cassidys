@@ -1,0 +1,35 @@
+name: "A topping that comes with the pizza is sold out: the caller hears it before saying yes"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [specialty, sold_out, create]
+# Recorded with mushroom marked sold out on the development hub (POS Q-80, one-tap sold out):
+#   dev_stack.sh soldout mushroom on   ... record ...   dev_stack.sh soldout mushroom off
+# The hub leaves the mushrooms off the Combination and says so only in the quote's warnings.
+caller_number: "8315550152"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "A large combination for carryout, please."
+    tool: add_item
+    args: {item_id: pizza_combination, size_id: large}
+    expect: {ok: true, items_include: ["1x Large Combination"], quote_warnings_contains: "left off the Large Combination"}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "That's fine without mushrooms. It's Robin."
+    tool: set_customer
+    args: {first_name: Robin}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550152"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, replay_text_contains: "sold out, so it is left off the Large Combination"}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+expect_final: {order_status: pending_review, orders: 1, hub_status: WAITING_FOR_STAFF, hub_order_id_known: true}
+expect_hub: {creates: 1, created: 1}

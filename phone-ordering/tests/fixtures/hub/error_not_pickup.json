@@ -3,7 +3,7 @@
   "error": {
    "code": "AI_FULFILLMENT_NOT_SUPPORTED",
    "message": "AI phone orders are pickup only for now; delivery comes with address matching",
-   "requestId": "01a1e31c-b95c-76db-acc4-ee61dcf0f2d5",
+   "requestId": "01a2077e-0410-7063-bbfc-29a2da12003f",
    "retryable": false
   }
  },

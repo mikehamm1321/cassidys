@@ -232,6 +232,29 @@ def _say_time(requested_time: str) -> str:
     return f"at {hour % 12 or 12}:{minute} {'AM' if hour < 12 else 'PM'}"
 
 
+# The hub's notice that the menu is not verified yet: the read-back already calls the total an estimate.
+_PLACEHOLDER_NOTICE = "Menu prices are placeholders"
+_SPOKEN_FRACTIONS = {"½": "half", "⅓": "third", "¼": "quarter"}
+
+
+def order_warnings(quote: dict) -> list[str]:
+    """What the hub says about this order that the caller must hear before saying yes.
+
+    Since POS Q-80 (2026-11-22) a sold-out topping that comes with a pizza is left off by the hub,
+    and only the quote's warnings say so ("No Mushrooms today: it is sold out, so it is left off
+    the Large Combination Pizza"). Without this the caller would agree to a pizza they won't get.
+    """
+    out: list[str] = []
+    for warning in quote.get("warnings") or []:
+        text = str(warning).strip()
+        if not text or text.startswith(_PLACEHOLDER_NOTICE):
+            continue
+        for symbol, word in _SPOKEN_FRACTIONS.items():  # "Large ½ Combination / ½ Pepperoni"
+            text = text.replace(symbol, word)
+        out.append(text.replace(" / ", " and "))
+    return out
+
+
 def replay_from_quote(quote: dict, *, order_type: str | None, requested_time: str, first_name: str,
                       phone_last4: str, no_ranch: bool, estimate: bool = False) -> str:
     """The read-back the caller hears, from a successful hub quote and nothing else."""
@@ -244,6 +267,9 @@ def replay_from_quote(quote: dict, *, order_type: str | None, requested_time: st
     order = "; ".join(items)
     if free:
         order += "; comes with " + " and ".join(free)
+    notes = order_warnings(quote)
+    if notes:  # a topping the hub left off: said with the order, before the caller's yes
+        order += ". Please note: " + ". ".join(note.rstrip(".") for note in notes)
     where = {"PICKUP": "carryout", "DINE_IN": "dine in", "DELIVERY": "delivery"}.get(order_type or "", "")
     details = [f"{where} {_say_time(requested_time)}".strip()]
     if first_name.strip():
@@ -259,10 +285,11 @@ def replay_from_quote(quote: dict, *, order_type: str | None, requested_time: st
 # ---- 6. consent token ----------------------------------------------------------------------
 
 def replay_token(cart: dict, caller: dict, fulfillment: dict, quote: dict) -> str:
-    """Binds the caller's yes to this exact order, total and menu version."""
+    """Binds the caller's yes to this exact order, total, menu version and what the hub left off."""
     canonical = json.dumps(
         {"cart": cart, "caller": caller, "fulfillment": fulfillment,
-         "totalCents": quote.get("totalCents"), "menuVersionId": quote.get("menuVersionId")},
+         "totalCents": quote.get("totalCents"), "menuVersionId": quote.get("menuVersionId"),
+         "warnings": order_warnings(quote)},
         sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(canonical.encode()).hexdigest()[:16]
 
