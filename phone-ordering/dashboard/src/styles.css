@@ -94,3 +94,32 @@ textarea { min-height:70px; }
 .needsbar-go { margin-left:auto; border:2px solid #fff; border-radius:8px; padding:4px 12px; }
 .tab.attn { border-color:var(--red); color:var(--red); font-weight:800; }
 .tab.attn.on { background:var(--red); border-color:var(--red); color:#fff; }
+
+/* ---- how the assistant talks (playbook) ---- */
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.pb-sub { font-weight:400; text-transform:lowercase; }
+.pb-safety { margin:4px 0 8px; }
+.pb-live h3 { margin-top:0; }
+.pb-editor { width:100%; min-height:55vh; resize:vertical; font-size:1.05rem; line-height:1.5; padding:10px 12px; margin-top:6px; }
+.pb-count { margin-top:4px; color:var(--muted); }
+.pb-count.near { color:var(--amber); font-weight:700; }
+.pb-count.bad { color:var(--red); font-weight:700; }
+.pb-unsaved { color:var(--amber); }
+.pb-problems ul { margin:6px 0 0; padding-left:22px; }
+.pb-history { list-style:none; padding:0; margin:0; }
+.pb-history li { display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
+.pb-hinfo { flex:1 1 260px; min-width:0; overflow-wrap:anywhere; }
+.pb-hact { display:flex; flex-wrap:wrap; gap:8px; }
+.pb-livepill { margin-left:8px; background:#cfeedb; color:#14572a; }
+.modal.pb-wide { max-width:960px; }
+.pb-diff { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:8px; max-height:50vh; overflow:auto; font-size:.95rem; line-height:1.45; }
+.pb-line { display:flex; gap:8px; padding:1px 8px; }
+.pb-line.added { background:#e3f4e8; color:#0f4720; }
+.pb-line.removed { background:#fde7ea; color:#7a0d1c; text-decoration:line-through; text-decoration-color:rgba(122,13,28,.45); }
+.pb-mark { flex:none; width:1ch; font-weight:800; }
+.pb-text { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }
+.pb-fold { padding:3px 8px; background:#f4f1ec; color:var(--muted); font-style:italic; font-family:system-ui,sans-serif; }
+.pb-key { display:inline-block; padding:2px 8px; border-radius:8px; font-weight:700; }
+.pb-key.added { background:#e3f4e8; color:#0f4720; } .pb-key.removed { background:#fde7ea; color:#7a0d1c; }
+.pb-readonly { font-family:inherit; background:#f7f5f1; border:1px solid var(--line); border-radius:8px; padding:10px 12px; max-height:60vh; overflow:auto; font-size:1rem; line-height:1.5; }
+.pb-dialog p, .pb-dialog h3 { margin:0; }
