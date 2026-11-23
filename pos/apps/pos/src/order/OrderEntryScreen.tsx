@@ -13,7 +13,7 @@ import { comboWindowAt, OrderEventError } from '@cassidys/domain';
 import { Button, PagedGrid, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
 import { ApiError, describeError } from '../api';
 import { staffToken } from '../api/session';
-import type { LocalOrder } from '../outbox/types';
+import type { LocalOrder, TakenPayment } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
 import type { OrderClient } from '../sync/orderClient';
 import { LineSheet } from './LineSheet';
@@ -145,6 +145,13 @@ export interface OrderEntryScreenProps {
   /** The order was discarded (draft) or cancelled with a reason (sent). */
   onDiscarded: () => void;
   /**
+   * R-76: Cash or Credit was taken at Finish & pay while the order could only be queued, so
+   * no payment is recorded. The items name the order (it has no number yet).
+   */
+  onPaymentTaken?:
+    | ((taken: Pick<TakenPayment, 'orderId' | 'method' | 'amountCents' | 'items'>) => void)
+    | undefined;
+  /**
    * Q-67: started with "Take an order": the draft is pickup in its data, but the type is not
    * chosen yet, so Send asks it in the Finish order step.
    */
@@ -272,6 +279,7 @@ export function OrderEntryScreen({
   onSent,
   onDone,
   onDiscarded,
+  onPaymentTaken,
   askOrderType = false,
   onOrderTypeChosen,
 }: OrderEntryScreenProps) {
@@ -1002,6 +1010,10 @@ export function OrderEntryScreen({
    * Finish & pay (wave 17; Q-67): the Finish order step, the sheet, the send and the Cash or
    * Credit record after it. Its states and events are listed in finish/useFinishPay.ts.
    */
+  /** The ticket's items as the ticket names them: what a reminder (R-76) names an order by. */
+  const itemNames = lines.map((l) =>
+    l.quantity === 1 ? l.name : `${String(l.quantity)} × ${l.name}`,
+  );
   const finishPay = useFinishPay({
     order,
     client,
@@ -1022,6 +1034,9 @@ export function OrderEntryScreen({
     },
     openPay: (revision) => {
       setSheet({ kind: 'pay', revision });
+    },
+    onPaymentTaken: (taken) => {
+      onPaymentTaken?.({ orderId: order.id, ...taken, items: itemNames });
     },
   });
   const finish = finishPay.finish;
@@ -1951,6 +1966,19 @@ export function OrderEntryScreen({
             order.queued > 0
               ? 'This order has changes still waiting for the hub. Take the payment, and record it here once they are sent.'
               : undefined
+          }
+          onTaken={
+            onPaymentTaken === undefined
+              ? undefined
+              : (method) => {
+                  // No amount: with changes waiting, the sheet does not know what is due.
+                  onPaymentTaken({
+                    orderId: order.id,
+                    method,
+                    amountCents: null,
+                    items: itemNames,
+                  });
+                }
           }
           onPaid={() => {
             void refresh(order);

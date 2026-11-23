@@ -30,6 +30,12 @@ export interface PaySheetProps {
   lines?: readonly PayLine[] | undefined;
   /** Why no payment can be recorded right now (changes waiting for the hub). */
   blocked?: string | undefined;
+  /**
+   * R-76: while `blocked`, the cashier says what was taken, so the terminal can keep a
+   * reminder until it is recorded. Without it no "taken" button is offered. Nothing is
+   * recorded and no amount is passed: the sheet may not know what is due.
+   */
+  onTaken?: ((method: 'CASH' | 'CREDIT') => void) | undefined;
   /** The hub recorded a payment (the whole balance or one part); the caller reloads the order. */
   onPaid: (result: RecordedTenderResult) => void;
   onClose: () => void;
@@ -110,6 +116,7 @@ export function PaySheet({
   delivery,
   lines,
   blocked,
+  onTaken,
   onPaid,
   onClose,
 }: PaySheetProps) {
@@ -381,6 +388,28 @@ export function PaySheet({
         <p className="pos-banner pos-banner-warning" role="alert">
           {blocked}
         </p>
+      )}
+      {blocked !== undefined && result === null && onTaken !== undefined && (
+        <div className="pos-pay-taken" role="group" aria-label="Payment taken now">
+          <p className="pos-pay-hint">
+            If you take the payment now, press what you took. This terminal keeps a reminder until
+            it is recorded.
+          </p>
+          <div className="pos-pay-taken-buttons">
+            {(['CASH', 'CREDIT'] as const).map((method) => (
+              <Button
+                key={method}
+                variant="secondary"
+                onClick={() => {
+                  onTaken(method);
+                  onClose();
+                }}
+              >
+                {method === 'CASH' ? 'Cash taken' : 'Credit taken'}
+              </Button>
+            ))}
+          </div>
+        </div>
       )}
       {problem !== null && (
         <p className="pos-banner pos-banner-error" role="alert">

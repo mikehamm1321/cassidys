@@ -10,7 +10,8 @@ import { Button, Sheet, useToast } from '@cassidys/ui';
 import { ApiError, describeError, fulfillmentAction, getOrder, listOrders } from '../api';
 import { money } from '../order/menuView';
 import { kitchenText } from '../order/ticketView';
-import type { LocalOrder } from '../outbox/types';
+import type { LocalOrder, TakenPayment } from '../outbox/types';
+import { takenBadge, takenFor } from '../payments/takenPayments';
 import { localFromSnapshot } from '../sync';
 import { EDITABLE_STATUSES, orderLabel } from '@cassidys/domain';
 import { formatShopTime, rememberShopTimeZone, shopTimeZone } from '../shell/shopTime';
@@ -159,6 +160,8 @@ export interface OrdersBoardProps {
   permissions?: readonly string[] | undefined;
   /** The current time, for telling today from earlier days. Tests hand in a fixed one. */
   now?: (() => Date) | undefined;
+  /** R-76: payments taken on this terminal while the hub was away, not recorded yet. */
+  takenPayments?: readonly TakenPayment[] | undefined;
 }
 
 /**
@@ -181,7 +184,13 @@ export function OrdersBoard({
   canSwitchWebDelivery = false,
   permissions,
   now = () => new Date(),
+  takenPayments = [],
 }: OrdersBoardProps) {
+  /** "Cash taken, not recorded" for an order with such a note (R-76), else nothing. */
+  const takenWords = (orderId: string): string | undefined => {
+    const taken = takenFor(takenPayments, orderId);
+    return taken === undefined ? undefined : takenBadge(taken);
+  };
   const toast = useToast();
   /** The completed order whose payment record is open (in place of its order sheet). */
   const [paymentOf, setPaymentOf] = useState<OrderSnapshot | null>(null);
@@ -427,7 +436,7 @@ export function OrdersBoard({
                 type="button"
                 className={`pos-board-row ui-target${earlier ? ' pos-board-row-earlier' : ''}`}
                 aria-describedby={earlier ? `pos-board-day-${o.id}` : undefined}
-                aria-label={`Order ${number(o)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${owedPart(o)}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}${counterSpoken(o)}`}
+                aria-label={`Order ${number(o)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${owedPart(o)}${takenWords(o.id) === undefined ? '' : `${(takenWords(o.id) ?? '').toLowerCase()}, `}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}${counterSpoken(o)}`}
                 onClick={() => {
                   void open(o);
                 }}
@@ -443,6 +452,12 @@ export function OrdersBoard({
                 >
                   {STATUS_LABEL[o.fulfillmentStatus]}
                   <OwedWord label={owedLabel(o.fulfillmentStatus, o.paymentStatus)} kind="small" />
+                  {takenWords(o.id) !== undefined && (
+                    <small className="pos-board-owed pos-board-unpaid pos-board-taken">
+                      {' '}
+                      · {takenWords(o.id)}
+                    </small>
+                  )}
                 </span>
                 <span className="pos-board-time">
                   {earlier && (

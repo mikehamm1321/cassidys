@@ -648,6 +648,23 @@ code {
   justify-content: space-between;
   gap: 12px;
 }
+/* R-76: a payment taken and not recorded. The words beside its two actions (56 px, 8 px apart). */
+.pos-taken-line > p {
+  margin: 0;
+  flex: 1 1 auto;
+}
+.pos-taken-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--ui-space-sm);
+}
+/* The Pay sheet while changes wait for the hub: "Cash taken" and "Credit taken". */
+.pos-pay-taken-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ui-space-sm);
+  margin-top: var(--ui-space-sm);
+}
 .pos-ticket-pending {
   font-weight: 400;
   color: var(--ui-warning);

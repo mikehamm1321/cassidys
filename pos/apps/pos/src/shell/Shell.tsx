@@ -42,6 +42,8 @@ import { HubDownStart } from './HubDownStart';
 import { canUpdateNow, updateAction, useNewBuild, type UpdateSituation } from './useNewBuild';
 import { screenTitle, type ReturnScreen, type Screen } from './screens';
 import { useHubStatus } from './useHubStatus';
+import { useTakenPayments } from './useTakenPayments';
+import { TakenPaymentsBanner } from './TakenPaymentsBanner';
 import { useIdleTimeout } from './useIdleTimeout';
 import { usePrinterHealth } from './usePrinterHealth';
 import { useReaderHealth } from './useReaderHealth';
@@ -250,6 +252,39 @@ export function Shell({
     void refreshQueue();
   }, [refreshQueue, store]);
 
+  // R-76: payments taken while the hub was away, kept on this terminal until a person
+  // removes the reminder.
+  const waitingOrderIds = useMemo(() => new Set(Object.keys(queue.orders)), [queue.orders]);
+  const takenStoreFailed = useCallback(
+    (what: 'save' | 'remove') => {
+      toast.show({
+        kind: 'error',
+        title:
+          what === 'save'
+            ? 'The payment reminder could not be saved on this terminal'
+            : 'The payment reminder could not be removed from this terminal',
+        message:
+          what === 'save'
+            ? 'It stays on screen now, but will be gone after a reload. Write the payment down and tell a manager.'
+            : 'It may come back after a reload. Remove it again then.',
+      });
+    },
+    [toast],
+  );
+  const takenPayments = useTakenPayments({
+    store,
+    sessionId: session?.sessionId,
+    hub,
+    probes,
+    waitingOrderIds,
+    onStoreError: takenStoreFailed,
+  });
+  const takenSeen = takenPayments.seen;
+  const refusedOrderIds = useMemo(
+    () => new Set([...queue.stuck.map((e) => e.orderId), ...takenPayments.unknownOrderIds]),
+    [queue.stuck, takenPayments.unknownOrderIds],
+  );
+
   // The order on screen is saved on the device, so a reload or a lock loses nothing.
   // Leaving it returns to where it was opened from: the order-type screen, or the board
   // on the tab it was opened from (the AI orders tab while working through AI calls).
@@ -268,8 +303,10 @@ export function Shell({
       setScreen({ kind: 'order', order });
       void storeRef.current?.saveOpenOrder(order);
       void refreshQueue(); // a change may have been queued rather than delivered
+      // R-76: a payment recorded on this screen shows on the reminder at once, not a minute on.
+      if (order.snapshot !== undefined) takenSeen(order.snapshot);
     },
-    [refreshQueue],
+    [refreshQueue, takenSeen],
   );
   /**
    * Leaves one order. An answer can arrive after Sign out or the idle lock (A7-02): then
@@ -1110,6 +1147,7 @@ export function Shell({
           canPauseOnline={session?.permissions.includes('ORDER_EDIT') === true}
           canSwitchWebDelivery={session?.permissions.includes('DELIVERY_RUN_MANAGE') === true}
           permissions={session?.permissions}
+          takenPayments={takenPayments.taken}
           onOpenOrder={(order, filter) => {
             showOrder(order, { kind: 'board', filter });
           }}
@@ -1188,6 +1226,13 @@ export function Shell({
           onSent={() => {
             leaveOrder(shownId);
             void refreshQueue();
+          }}
+          onPaymentTaken={(taken) => {
+            takenPayments.note({
+              ...taken,
+              takenAt: new Date().toISOString(),
+              takenBy: session?.employee.displayName ?? '',
+            });
           }}
           onDone={() => {
             leaveOrder(shownId);
@@ -1304,6 +1349,29 @@ export function Shell({
           onRemoveOrder={(orderId) => {
             void removeQueuedOrder(orderId);
           }}
+        />
+      )}
+      {session !== null && (
+        <TakenPaymentsBanner
+          taken={takenPayments.taken}
+          waitingOrderIds={waitingOrderIds}
+          refusedOrderIds={refusedOrderIds}
+          hubViews={takenPayments.hubViews}
+          onOpen={(orderId) => {
+            getOrder(orderId).then(
+              (snapshot) => {
+                showOrder(localFromSnapshot(snapshot), { kind: 'home' });
+              },
+              (error: unknown) => {
+                toast.show({
+                  kind: 'error',
+                  title: 'Could not open the order',
+                  message: describeError(error),
+                });
+              },
+            );
+          }}
+          onRemove={takenPayments.remove}
         />
       )}
       {session?.permissions.includes('CUSTOMER_VIEW') && location && (

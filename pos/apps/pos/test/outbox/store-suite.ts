@@ -235,6 +235,38 @@ export function storeSuite(open: () => Promise<OutboxStore>): void {
       expect(await store.loadMenu()).toEqual(testMenu);
     });
 
+    // R-76: a payment taken while the order could not reach the hub is kept until recorded.
+    it('keeps payments taken and not recorded: one per order, oldest first, until cleared', async () => {
+      const taken = (orderId: string, method: 'CASH' | 'CREDIT' = 'CASH') => ({
+        orderId,
+        method,
+        amountCents: 932,
+        takenAt: '2026-11-07T18:42:00.000Z',
+        takenBy: 'Dana',
+        items: ['Bread Sticks'],
+      });
+      expect(await store.listTakenPayments()).toEqual([]);
+      await store.noteTakenPayment(taken('ord_1'));
+      await store.noteTakenPayment(taken('ord_2'));
+      // A second Done on the same order replaces the first; it does not make two.
+      await store.noteTakenPayment(taken('ord_1', 'CREDIT'));
+      expect((await store.listTakenPayments()).map((t) => [t.orderId, t.method])).toEqual([
+        ['ord_2', 'CASH'],
+        ['ord_1', 'CREDIT'],
+      ]);
+      // Removing an order's waiting changes does not forget that money was taken for it.
+      await store.enqueue(newEntry({ orderId: 'ord_1' }));
+      await store.removeOrder('ord_1');
+      expect((await store.listTakenPayments()).map((t) => t.orderId)).toEqual(['ord_2', 'ord_1']);
+      await store.clearTakenPayment('ord_2');
+      await store.clearTakenPayment('no-such-order');
+      expect((await store.listTakenPayments()).map((t) => t.orderId)).toEqual(['ord_1']);
+      // Copies: changing what was handed out does not change the store.
+      const listed = await store.listTakenPayments();
+      listed[0]!.items.push('changed');
+      expect((await store.listTakenPayments())[0]?.items).toEqual(['Bread Sticks']);
+    });
+
     it('hands out copies: mutating a returned entry does not change the store', async () => {
       const stored = await store.enqueue(newEntry({ body: { n: 1 } }));
       (stored.body as { n: number }).n = 99;

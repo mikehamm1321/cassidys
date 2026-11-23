@@ -355,5 +355,44 @@ describe('recording how an order was paid (M6-T06)', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Exact $21.89' }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Credit' }));
     expect(hub.callsTo('POST', TENDERS)).toHaveLength(0);
+    // Nobody to tell: no "taken" buttons without somewhere to keep the reminder.
+    expect(within(sheet).queryByRole('button', { name: 'Cash taken' })).toBeNull();
+  });
+
+  // R-76 (independent review, 2026-11-23): this is the common outage case. The sheet tells
+  // the cashier to take the payment and record it later; it now also lets them say so, so
+  // the terminal keeps a reminder. Nothing is recorded and no amount is made up.
+  it.each([
+    ['Cash taken', 'CASH'],
+    ['Credit taken', 'CREDIT'],
+  ] as const)(
+    'while changes wait for the hub, "%s" tells the terminal and closes the sheet',
+    async (button, method) => {
+      hub.install();
+      const onTaken = vi.fn();
+      const { sheet, onClose, onPaid } = await renderSheet({
+        blocked:
+          'This order has changes still waiting for the hub. Take the payment, and record it here once they are sent.',
+        onTaken,
+      });
+      expect(
+        within(sheet).getByText(
+          'If you take the payment now, press what you took. This terminal keeps a reminder until it is recorded.',
+        ),
+      ).toBeTruthy();
+      fireEvent.click(within(sheet).getByRole('button', { name: button }));
+      expect(onTaken).toHaveBeenCalledTimes(1);
+      expect(onTaken).toHaveBeenCalledWith(method);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onPaid).not.toHaveBeenCalled();
+      expect(hub.callsTo('POST', TENDERS)).toHaveLength(0);
+    },
+  );
+
+  it('offers no "taken" buttons when payments can be recorded', async () => {
+    hub.install();
+    const { sheet } = await renderSheet({ onTaken: vi.fn() });
+    expect(within(sheet).queryByRole('button', { name: 'Cash taken' })).toBeNull();
+    expect(within(sheet).queryByRole('button', { name: 'Credit taken' })).toBeNull();
   });
 });

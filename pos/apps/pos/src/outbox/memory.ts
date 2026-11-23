@@ -6,6 +6,7 @@ import type {
   OutboxError,
   OutboxStore,
   ServerFault,
+  TakenPayment,
 } from './types';
 
 /**
@@ -19,6 +20,7 @@ export function memoryOutbox(): OutboxStore {
   let seq = 0;
   let openOrder: LocalOrder | undefined;
   let menu: MenuDocument | undefined;
+  let taken: TakenPayment[] = [];
 
   const ordered = (): OutboxEntry[] => [...entries.values()].sort((a, b) => a.seq - b.seq);
 
@@ -91,6 +93,17 @@ export function memoryOutbox(): OutboxStore {
     },
     loadMenu(): Promise<MenuDocument | undefined> {
       return Promise.resolve(menu === undefined ? undefined : structuredClone(menu));
+    },
+    noteTakenPayment(payment: TakenPayment): Promise<void> {
+      taken = [...taken.filter((t) => t.orderId !== payment.orderId), structuredClone(payment)];
+      return Promise.resolve();
+    },
+    clearTakenPayment(orderId: string): Promise<void> {
+      taken = taken.filter((t) => t.orderId !== orderId);
+      return Promise.resolve();
+    },
+    listTakenPayments(): Promise<TakenPayment[]> {
+      return Promise.resolve(structuredClone(taken));
     },
     close(): void {
       // Nothing to release; the data lives as long as the closure does.

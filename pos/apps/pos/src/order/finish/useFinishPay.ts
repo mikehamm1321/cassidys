@@ -713,6 +713,15 @@ export interface FinishPayOptions {
   openCard: (revision: number) => void;
   /** Open the pay sheet (after a refusal, Record payment goes there). */
   openPay: (revision: number) => void;
+  /**
+   * R-76: Cash or Credit was chosen at Done and nothing could be recorded: the send only
+   * queued (the hub is away), or someone else was signed in by the time it answered. The
+   * money is taken; the terminal keeps a reminder (a toast used to be all there was).
+   * `amountCents` is what was entered against the hub's total on the sheet: that total for
+   * Cash (the change went back), the amount charged for Credit.
+   */
+  onPaymentTaken?:
+    ((taken: { method: 'CASH' | 'CREDIT'; amountCents: number | null }) => void) | undefined;
 }
 
 export interface FinishPay {
@@ -764,6 +773,7 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
     onSent,
     openCard,
     openPay,
+    onPaymentTaken,
   } = options;
   const toast = useToast();
   const tenders = useTenderPress();
@@ -967,6 +977,13 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
       if (mounted.current) dispatch({ type: 'NOTHING_SENT' });
       return;
     }
+    /** R-76: Cash for the hub's total shown (the change went back); Credit for what was charged. */
+    const noteTaken = (taken: CashOrCredit) => {
+      onPaymentTaken?.({
+        method: taken.method,
+        amountCents: taken.method === 'CREDIT' ? taken.amountCents : shownTotal,
+      });
+    };
     const here = mounted.current && staffToken() === sessionAtStart;
     if (!here) {
       if (choice.method !== 'HOLD')
@@ -976,6 +993,8 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
           message:
             'Someone else is signed in on this terminal now. Record the payment from Orders (F9).',
         });
+      // R-76: the money was taken all the same, whoever is signed in now.
+      if (choice.method === 'CASH' || choice.method === 'CREDIT') noteTaken(choice);
       leaveSent(result.order, result.queued);
       return;
     }
@@ -1039,6 +1058,8 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
             ? 'Nothing is left to pay on this order.'
             : 'Open the order from Orders (F9) to record the payment.',
       });
+      // R-76: the toast goes; the terminal keeps saying so until a person removes it.
+      if (result.queued) noteTaken(choice);
       if (kitchen.state === 'notFired' && !result.queued) showResult(result.order, unpaid);
       else leaveSent(result.order, result.queued);
       return;

@@ -173,3 +173,14 @@ New with this work:
 | R-90 | Screens outside the terminal's order flow still name an order without a number poorly (back-office customers tab says "a draft"; dispatch and the driver page show a short id) | S3 | Open |
 | R-91 | One more test fails only on a loaded machine: `packages/database/test/checkout-presentation.test.ts` "reports the same request submitted twice at once…" (passes alone three times) | S3 | Open, with R-84 |
 | R-92 | None of the screens changed since 2026-11-19 has been looked at in a browser or on a terminal; all of it is covered by tests only | S2 for go-live | Open: the list is in `POS_RELEASE_GO_NO_GO.md` |
+
+## The no-hardware sitting, 2026-11-23
+
+Work on `integration/2026-11` (the audit branch and the support and phone-relay branch joined;
+the support risks R-27 to R-30 of that branch are R-93 to R-96 here). What it does to the rows
+above, and what it found. Each fix has a test that failed first; "seen" means looked at in a
+real browser against a running hub, "tests only" means not.
+
+| # | Was | Now |
+|---|---|---|
+| R-76 | Cash or Credit taken while the order could not reach the hub was said once (a toast, or a line on the Pay sheet) | **Fixed, tests only.** The terminal keeps a reminder in its own store (it survives a reload) and shows it under the header on every screen and on the order's row of the Orders board: "Payment taken, not recorded yet", how it was paid, how much, when, by whom, the order, and what to do for the state the hub shows (still waiting, unpaid, part paid, paid, no charge, cancelled, refunded, never taken by the hub). It is made at Finish & pay when the send only queues or someone else is signed in by the time it answers, and from the Pay sheet on an order with changes waiting (two new buttons there, "Cash taken" and "Credit taken"). The terminal records nothing itself and never removes a reminder itself: an independent review showed that removing it when the hub says "paid" would hide a customer charged twice. `taken-payments*.test.*`, `finish-pay.test.tsx`, `pay-sheet.test.tsx`, `board.test.tsx`; 21 planted bugs, all caught. **Limits:** the reminder is on the terminal that took the money (another terminal shows the order unpaid); removing one is asked first but is not recorded anywhere and needs no manager; the hub's own card reader choice (switched off, ADR-0014) while queued still gives only its toast |

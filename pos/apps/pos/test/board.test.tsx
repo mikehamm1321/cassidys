@@ -662,3 +662,39 @@ describe('an order sent unpaid (On hold) says Unpaid on the board', () => {
     expect(row.getAttribute('aria-label')).not.toMatch(/unpaid/);
   });
 });
+
+// R-76: money taken for an order while the hub was away is said on its row, in words.
+describe('an order whose payment was taken and not recorded says so on its row (R-76)', () => {
+  it('shows "Cash taken, not recorded" on that row only, and in its spoken name', async () => {
+    installList(hub);
+    hub.install();
+    render(
+      <ToastProvider>
+        <OrdersBoard
+          refreshKey={0}
+          onOpenOrder={vi.fn()}
+          onBack={vi.fn()}
+          takenPayments={[
+            {
+              orderId: COOKING.id,
+              method: 'CASH',
+              amountCents: 2000,
+              takenAt: '2026-11-07T23:00:00.000Z',
+              takenBy: 'Dana',
+              items: ['Large Pepperoni'],
+            },
+          ]}
+        />
+      </ToastProvider>,
+    );
+    const row = await screen.findByRole('button', { name: /^Order #13,/ });
+    expect(within(row).getByText(/Cash taken, not recorded/)).toBeTruthy();
+    expect(row.getAttribute('aria-label')).toMatch(/cash taken, not recorded, /);
+    const others = rows().filter((r) => r !== row);
+    expect(others.length).toBeGreaterThan(0);
+    for (const other of others) {
+      expect(within(other).queryByText(/taken, not recorded/)).toBeNull();
+      expect(other.getAttribute('aria-label')).not.toMatch(/taken, not recorded/);
+    }
+  });
+});

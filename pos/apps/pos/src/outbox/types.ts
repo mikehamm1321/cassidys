@@ -80,6 +80,27 @@ export interface LocalOrder {
   startedAt: string;
 }
 
+/**
+ * R-76: a payment the cashier took at Finish & pay while the order could not reach the hub
+ * (so nothing could be recorded). A reminder kept on this terminal until the payment is
+ * recorded or a person says it was not taken; never money, never sent to the hub.
+ */
+export interface TakenPayment {
+  orderId: string;
+  method: 'CASH' | 'CREDIT';
+  /**
+   * What was taken, as entered on the sheet against the hub's total: the total for Cash (the
+   * change went back), the amount charged for Credit. Null when no amount was on the sheet.
+   */
+  amountCents: number | null;
+  /** ISO time on the device clock when it was taken. */
+  takenAt: string;
+  /** Who was signed in ('' when not known). */
+  takenBy: string;
+  /** The ticket's items as the ticket names them: an order waiting has no number yet. */
+  items: string[];
+}
+
 /** Durable storage behind the queue: IndexedDB on a terminal, memory in tests. */
 export interface OutboxStore {
   /** Appends at the end of the queue and returns the stored entry with its `seq`. */
@@ -104,6 +125,16 @@ export interface OutboxStore {
   /** The last published menu, so a reload while the hub is away still has one. */
   saveMenu(menu: MenuDocument): Promise<void>;
   loadMenu(): Promise<MenuDocument | undefined>;
+  /**
+   * R-76: notes a payment taken and not recorded (one per order: a second one for the same
+   * order replaces the first). Kept apart from the queue, so removing an order's waiting
+   * changes does not forget that money was taken for it.
+   */
+  noteTakenPayment(taken: TakenPayment): Promise<void>;
+  /** Forgets one order's note (recorded, or not taken after all); a no-op when there is none. */
+  clearTakenPayment(orderId: string): Promise<void>;
+  /** Every note, in the order they were last noted. */
+  listTakenPayments(): Promise<TakenPayment[]>;
   close(): void;
 }
 

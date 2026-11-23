@@ -7,6 +7,7 @@ import type {
   OutboxError,
   OutboxStore,
   ServerFault,
+  TakenPayment,
 } from './types';
 
 /**
@@ -16,7 +17,8 @@ import type {
  *
  * Two object stores. `outbox` holds the queue, keyed by entry id with a unique
  * `seq` index for replay order and an `orderId` index for per-order removal.
- * `kv` holds three slots: the seq counter, the open order and the last menu.
+ * `kv` holds four slots: the seq counter, the open order, the last menu and the payments
+ * taken and not recorded (R-76; a new key in an existing store, so no version bump).
  * The counter lives in the same transaction as every insert, so seqs are
  * strictly increasing for the life of the database and never reused, even
  * after the entries that carried them were removed.
@@ -27,11 +29,13 @@ const DB_VERSION = 1;
 const SEQ_KEY = 'seq';
 const OPEN_ORDER_KEY = 'openOrder';
 const MENU_KEY = 'menu';
+const TAKEN_KEY = 'takenPayments';
 
 type KvRow =
   | { key: typeof SEQ_KEY; value: number }
   | { key: typeof OPEN_ORDER_KEY; value: LocalOrder }
-  | { key: typeof MENU_KEY; value: MenuDocument };
+  | { key: typeof MENU_KEY; value: MenuDocument }
+  | { key: typeof TAKEN_KEY; value: TakenPayment[] };
 
 interface OutboxSchema extends DBSchema {
   outbox: {
@@ -129,6 +133,31 @@ export async function openOutbox(name = 'cassidys-pos'): Promise<OutboxStore> {
     async loadMenu(): Promise<MenuDocument | undefined> {
       const row = await db.get('kv', MENU_KEY);
       return row?.key === MENU_KEY ? row.value : undefined;
+    },
+    // Read and write in one transaction: two notes at once cannot lose one another.
+    async noteTakenPayment(payment: TakenPayment): Promise<void> {
+      const tx = db.transaction('kv', 'readwrite');
+      const row = await tx.store.get(TAKEN_KEY);
+      const now = row?.key === TAKEN_KEY ? row.value : [];
+      await tx.store.put({
+        key: TAKEN_KEY,
+        value: [...now.filter((t) => t.orderId !== payment.orderId), payment],
+      });
+      await tx.done;
+    },
+    async clearTakenPayment(orderId: string): Promise<void> {
+      const tx = db.transaction('kv', 'readwrite');
+      const row = await tx.store.get(TAKEN_KEY);
+      if (row?.key === TAKEN_KEY)
+        await tx.store.put({
+          key: TAKEN_KEY,
+          value: row.value.filter((t) => t.orderId !== orderId),
+        });
+      await tx.done;
+    },
+    async listTakenPayments(): Promise<TakenPayment[]> {
+      const row = await db.get('kv', TAKEN_KEY);
+      return row?.key === TAKEN_KEY ? row.value : [];
     },
     close(): void {
       db.close();
