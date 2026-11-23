@@ -21,6 +21,7 @@ from livekit.plugins import elevenlabs  # noqa: E402
 from app.voice import worker  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
+RealOrderingAgent = worker.OrderingAgent  # the fixture swaps it for FakeAgent in entrypoint tests
 TRANSFER = "+18315550100"
 DIALED = "+18315550199"
 
@@ -61,13 +62,30 @@ class FakeSip:
             raise RuntimeError("REFER refused")
 
 
+EVENTS: list[tuple[Any, ...]] = []  # what the call does, across all fakes, in order
+
+
+class FakeRoom:
+    def __init__(self) -> None:
+        self.name = "room-1"
+        self.handlers: dict[str, Any] = {}
+
+    def on(self, name: str, *args: Any) -> Any:
+        def register(fn: Any) -> Any:
+            self.handlers[name] = fn
+            return fn
+        return register
+
+
 class FakeCtx:
     def __init__(self, participant: Any, sip: FakeSip | None = None) -> None:
         self.participant = participant
         self.api = SimpleNamespace(sip=sip or FakeSip())
-        self.room = SimpleNamespace(name="room-1", on=lambda *a, **k: (lambda f: f))
+        self.room = FakeRoom()
         self.proc = SimpleNamespace(userdata={"vad": None})
         self.deleted = False
+        self.shutdown_callbacks: list[Any] = []
+        self.shutdowns: list[str] = []
 
     async def connect(self) -> None:
         return None
@@ -77,6 +95,50 @@ class FakeCtx:
 
     async def delete_room(self) -> None:
         self.deleted = True
+        EVENTS.append(("delete_room",))
+
+    def add_shutdown_callback(self, cb: Any) -> None:
+        self.shutdown_callbacks.append(cb)
+
+    def shutdown(self, reason: str = "") -> None:
+        self.shutdowns.append(reason)
+
+
+class FakeHandle:
+    """Like SpeechHandle: say() returns at once; awaiting the handle waits for the playout."""
+
+    def __init__(self, session: "FakeSession", text: str) -> None:
+        self.session, self.text = session, text
+
+    def __await__(self) -> Any:
+        async def playout() -> "FakeHandle":
+            await asyncio.sleep(0)
+            EVENTS.append(("played", self.text))
+            if self.session.on_played is not None:
+                self.session.on_played(self.text)
+            return self
+        return playout().__await__()
+
+
+class FakeInput:
+    def __init__(self) -> None:
+        self.audio_enabled = True
+
+    def set_audio_enabled(self, enabled: bool) -> None:
+        self.audio_enabled = enabled
+        EVENTS.append(("audio", enabled))
+
+
+class FakeAgent:
+    def __init__(self, **kwargs: Any) -> None:
+        self.kwargs = kwargs
+        for key, value in kwargs.items():
+            setattr(self, key, value)
+
+    async def on_enter(self) -> None:
+        entered = self.kwargs.get("entered")
+        if entered is not None:
+            await entered()
 
 
 class FakeSession:
@@ -85,25 +147,52 @@ class FakeSession:
     def __init__(self, **kwargs: Any) -> None:
         self.kwargs = kwargs
         self.said: list[str] = []
+        self.say_kwargs: list[dict[str, Any]] = []
+        self.started: list[Any] = []
+        self.agents: list[Any] = []
+        self.handlers: dict[str, Any] = {}
+        self.input = FakeInput()
+        self.on_played: Any = None
+        self.swap_works = True
+        self.tasks: list[asyncio.Future] = []
         FakeSession.instances.append(self)
 
-    async def start(self, *args: Any, **kwargs: Any) -> None:
-        return None
+    async def start(self, agent: Any = None, **kwargs: Any) -> None:
+        self.started.append(agent)
+        EVENTS.append(("start", agent))
 
-    async def say(self, text: str, **kwargs: Any) -> None:
+    def say(self, text: str, **kwargs: Any) -> FakeHandle:
         self.said.append(text)
+        self.say_kwargs.append(kwargs)
+        EVENTS.append(("say", text))
+        return FakeHandle(self, text)
+
+    def on(self, name: str, *args: Any) -> Any:
+        def register(fn: Any) -> Any:
+            self.handlers[name] = fn
+            return fn
+        return register
+
+    def update_agent(self, agent: Any) -> None:
+        # The SDK drains the old activity in a task, starts the new one, then runs its on_enter.
+        self.agents.append(agent)
+        EVENTS.append(("update_agent", agent))
+        if self.swap_works:
+            self.tasks.append(asyncio.ensure_future(agent.on_enter()))
 
 
 def _participant(dialed: str = DIALED) -> Any:
-    return SimpleNamespace(identity="caller", attributes={"sip.trunkPhoneNumber": dialed,
-                                                          "sip.phoneNumber": "+18315550142"})
+    return SimpleNamespace(identity="caller", kind=None,
+                           attributes={"sip.trunkPhoneNumber": dialed, "sip.phoneNumber": "+18315550142"})
 
 
 @pytest.fixture(autouse=True)
 def _no_real_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
     FakeSession.instances.clear()
+    EVENTS.clear()
     monkeypatch.setattr(worker, "AgentSession", FakeSession)
-    monkeypatch.setattr(worker, "Agent", lambda **kwargs: SimpleNamespace(**kwargs))
+    monkeypatch.setattr(worker, "Agent", FakeAgent)
+    monkeypatch.setattr(worker, "OrderingAgent", FakeAgent, raising=False)
 
 
 # ---- ElevenLabs is the voice ---------------------------------------------------------------
@@ -471,3 +560,402 @@ def test_the_session_is_built_with_the_raised_tool_step_limit() -> None:
     source = (ROOT / "app/voice/worker.py").read_text()
     assert "max_tool_steps=MAX_TOOL_STEPS" in source
     assert '@session.on("close")' in source and '@session.on("error")' in source
+
+
+# ---- 2026-11-23: the caller hears a voice at once, then the ordering agent takes over -------
+
+GREETING = ("Thank you for choosing Cassidy's Pizza, this is an automated assistant ready to take your "
+            "carryout order. What can I get started for you?")
+REST = "This is an automated assistant ready to take your carryout order. What can I get started for you?"
+CALL_CONTEXT = ("Caller ID shows 831-555-0142. If they say this number is fine, read it back digit by digit, "
+                "and after a yes call set_customer with confirm_phone.")
+TOOL_SPECS = [{"name": "add_item", "description": "Add an item.",
+               "input_schema": {"type": "object", "properties": {"item_id": {"type": "string"}}}}]
+
+
+def _info(**overrides: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {"session_id": "s1", "mode": "enabled", "greeting": GREETING,
+                            "system_prompt": "PLAYBOOK AND MENU", "tools": TOOL_SPECS,
+                            "call_context": CALL_CONTEXT}
+    base.update(overrides)
+    return base
+
+
+class FakeCreateBackend:
+    """The backend as the entrypoint sees it. `gate` holds the answer back until it is set."""
+
+    instances: list["FakeCreateBackend"] = []
+
+    def __init__(self, answer: Any, gate: asyncio.Event | None = None) -> None:
+        self.answer, self.gate = answer, gate
+        self.created: list[tuple[Any, str]] = []
+        self.ended: list[str] = []
+        self.events: list[dict[str, Any]] = []
+        self.closed = False
+
+    async def create_session(self, caller: Any, channel: str = "phone") -> dict[str, Any]:
+        self.created.append((caller, channel))
+        EVENTS.append(("create_session",))
+        if self.gate is not None:
+            await self.gate.wait()
+        await asyncio.sleep(0)
+        EVENTS.append(("backend_answered",))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+    async def post_event(self, session_id: str, event: dict[str, Any]) -> None:
+        self.events.append(event)
+
+    async def end_session(self, session_id: str) -> None:
+        self.ended.append(session_id)
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+def _call(monkeypatch: pytest.MonkeyPatch, answer: Any, *, opener: str | None = None,
+          sip: FakeSip | None = None, gate_on_opener: bool = False,
+          setup: Any = None) -> tuple[FakeCtx, FakeCreateBackend]:
+    """Run one call through the real entrypoint with fake LiveKit and backend."""
+    monkeypatch.setenv("ELEVEN_API_KEY", "test-key-not-real")
+    monkeypatch.setenv("VOICE_WORKER_ENABLED", "true")
+    monkeypatch.setenv("HUMAN_TRANSFER_NUMBER", TRANSFER)
+    if opener is None:
+        monkeypatch.delenv("OPENER_LINE", raising=False)
+    else:
+        monkeypatch.setenv("OPENER_LINE", opener)
+    ctx = FakeCtx(_participant(), sip)
+    holder: dict[str, FakeCreateBackend] = {}
+
+    async def go() -> None:
+        gate = asyncio.Event() if gate_on_opener else None
+        backend = FakeCreateBackend(answer, gate)
+        holder["backend"] = backend
+
+        def build_session(cfg: Any, ctx_: Any, tts: Any) -> FakeSession:
+            session = FakeSession(tts=tts)
+            if gate is not None:
+                session.on_played = lambda text: gate.set()
+            if setup is not None:
+                setup(session)
+            return session
+
+        monkeypatch.setattr(worker, "BackendClient", lambda *a, **k: backend)
+        monkeypatch.setattr(worker, "build_session", build_session)
+        await asyncio.wait_for(worker.entrypoint(ctx), timeout=3)
+        for s in FakeSession.instances:
+            await asyncio.gather(*s.tasks)
+        await asyncio.gather(*list(worker._background))
+    asyncio.run(go())
+    return ctx, holder["backend"]
+
+
+def _kinds() -> list[Any]:
+    return [e[0] if e[0] not in ("say", "played", "audio") else (e[0], e[1]) for e in EVENTS]
+
+
+def test_the_opener_line_and_its_switch(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert worker.OPENER_LINE == "Thank you for choosing Cassidy's Pizza."
+    monkeypatch.delenv("OPENER_LINE", raising=False)
+    assert worker.Config.from_env().opener_line == worker.OPENER_LINE
+    monkeypatch.setenv("OPENER_LINE", "Cassidy's Pizza, hello.")
+    assert worker.Config.from_env().opener_line == "Cassidy's Pizza, hello."
+    monkeypatch.setenv("OPENER_LINE", "")
+    assert worker.Config.from_env().opener_line == ""
+
+
+# 1. The opener is spoken at once, on the real session, with a holding agent and the caller's audio off.
+def test_the_opener_is_spoken_before_the_backend_answers_with_the_callers_audio_off(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    _call(monkeypatch, _info(), gate_on_opener=True)
+    assert len(FakeSession.instances) == 1
+    session = FakeSession.instances[0]
+    kinds = _kinds()
+    assert kinds.index(("audio", False)) < kinds.index("start") < kinds.index(("say", worker.OPENER_LINE))
+    assert kinds.index(("played", worker.OPENER_LINE)) < kinds.index("backend_answered")
+    holding = session.started[0]
+    assert holding.kwargs.get("tools") in (None, [])
+    assert holding.kwargs.get("llm", "missing") is None  # no model: it can never answer the caller
+    assert session.say_kwargs[0] == {"allow_interruptions": False}
+    assert isinstance(session.kwargs["tts"], elevenlabs.TTS)
+
+
+# 2. The backend is asked while the opener plays (the opener's end opens the backend's gate).
+def test_the_backend_is_asked_while_the_opener_plays(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx, backend = _call(monkeypatch, _info(), gate_on_opener=True)
+    kinds = _kinds()
+    assert kinds.index("create_session") < kinds.index(("played", worker.OPENER_LINE))
+    assert backend.created == [("+18315550142", "simulator")]
+
+
+# 3. After the opener: the real agent, then the caller's audio, then the rest of the greeting.
+def test_after_the_opener_the_ordering_agent_takes_over_and_says_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+    _call(monkeypatch, _info())
+    session = FakeSession.instances[0]
+    kinds = _kinds()
+    assert kinds.index(("played", worker.OPENER_LINE)) < kinds.index("update_agent")
+    assert kinds.index("update_agent") < kinds.index(("audio", True)) < kinds.index(("say", REST))
+    assert session.said == [worker.OPENER_LINE, REST]
+    assert len(session.agents) == 1 and session.agents[0] is not session.started[0]
+    agent = session.agents[0]
+    assert agent.kwargs["instructions"] == "PLAYBOOK AND MENU"
+    assert [t.info.name for t in agent.kwargs["tools"]] == ["add_item"]
+    assert session.input.audio_enabled
+
+
+def test_a_greeting_that_does_not_start_with_the_opener_is_spoken_whole(monkeypatch: pytest.MonkeyPatch) -> None:
+    other = "Thank you for calling Cassidy's Pizza, this is an automated assistant. We are closed."
+    _call(monkeypatch, _info(greeting=other))
+    assert FakeSession.instances[0].said == [worker.OPENER_LINE, other]
+
+
+@pytest.mark.parametrize(("greeting", "opener", "expected"), [
+    (GREETING, "Thank you for choosing Cassidy's Pizza.", REST),
+    ("THANK YOU FOR CHOOSING CASSIDY'S PIZZA. what can I get you?", "Thank you for choosing Cassidy's Pizza.",
+     "What can I get you?"),
+    ("Thank you for choosing Cassidy’s Pizza! Order?", "Thank you for choosing Cassidy's Pizza.", "Order?"),
+    ("Thank you for choosing Cassidy's Pizza.", "Thank you for choosing Cassidy's Pizza.", ""),
+    ("Thank you for choosing Cassidy's Pizzas today.", "Thank you for choosing Cassidy's Pizza.",
+     "Thank you for choosing Cassidy's Pizzas today."),
+    ("Hello there.", "Thank you for choosing Cassidy's Pizza.", "Hello there."),
+    ("Hi.", "", "Hi."),
+])
+def test_the_rest_of_the_greeting(greeting: str, opener: str, expected: str) -> None:
+    assert worker.greeting_after_opener(greeting, opener) == expected
+
+
+def test_an_empty_opener_restores_the_old_order_of_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    _call(monkeypatch, _info(), opener="")
+    session = FakeSession.instances[0]
+    kinds = _kinds()
+    assert kinds.index("backend_answered") < kinds.index("start")
+    assert session.said == [GREETING] and session.agents == []
+    assert session.started[0].kwargs["instructions"] == "PLAYBOOK AND MENU"
+    assert ("audio", False) not in EVENTS
+
+
+def test_the_real_agent_never_taking_over_hands_the_caller_to_a_person(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(worker, "AGENT_SWAP_TIMEOUT_SECONDS", 0.05)
+
+    def stuck(session: FakeSession) -> None:
+        session.swap_works = False
+    ctx, backend = _call(monkeypatch, _info(), setup=stuck)
+    assert len(ctx.api.sip.requests) == 1
+    assert {"type": "transfer_started", "reason": "agent_swap_failed"} in backend.events
+
+
+# 4. A backend failure after the opener goes the fail-closed way on the session already running.
+@pytest.mark.parametrize("answer", [
+    __import__("app.voice.backend_client", fromlist=["BackendError"]).BackendError("down"),
+    {"session_id": "s1", "mode": "disabled", "action": "transfer", "reason": "ai_disabled"},
+    {"session_id": "s1", "mode": "enabled", "action": "transfer", "reason": "store_offline"},
+])
+def test_a_failed_backend_after_the_opener_transfers(monkeypatch: pytest.MonkeyPatch, answer: Any) -> None:
+    ctx, backend = _call(monkeypatch, answer)
+    session = FakeSession.instances[0]
+    assert len(ctx.api.sip.requests) == 1 and not ctx.deleted
+    assert session.said == [worker.OPENER_LINE] and session.agents == []
+    assert len(FakeSession.instances) == 1 and backend.closed
+    assert not session.input.audio_enabled  # the caller is never heard by the holding agent
+
+
+def test_a_failed_backend_and_a_failed_transfer_apologise_on_the_running_session(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx, backend = _call(monkeypatch, __import__("app.voice.backend_client", fromlist=["x"]).BackendError("down"),
+                         sip=FakeSip(fail=True))
+    assert len(FakeSession.instances) == 1  # no second AgentSession in the room
+    assert FakeSession.instances[0].said == [worker.OPENER_LINE, worker.FAIL_CLOSED_LINE]
+    assert ctx.deleted
+
+
+def test_fail_closed_with_a_broken_running_session_still_apologises_in_a_fresh_voice(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ELEVEN_API_KEY", "test-key-not-real")
+    ctx, broken = FakeCtx(_participant(), FakeSip(fail=True)), BrokenSession()
+    asyncio.run(worker.fail_closed(ctx, _cfg(), ctx.participant, "backend_down", session=broken))
+    fresh = [s for s in FakeSession.instances if s is not broken]
+    assert len(fresh) == 1 and fresh[0].said == [worker.FAIL_CLOSED_LINE] and ctx.deleted
+
+
+def test_a_session_that_closes_on_an_error_during_the_opener_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    def close_with_error(session: FakeSession) -> None:
+        def on_played(text: str) -> None:
+            session.handlers["close"](SimpleNamespace(reason=worker.CloseReason.ERROR))
+        session.on_played = on_played
+    ctx, backend = _call(monkeypatch, _info(), setup=close_with_error, sip=FakeSip(fail=True))
+    session = FakeSession.instances[0]
+    assert session.agents == [] and ctx.deleted
+    assert session.said == [worker.OPENER_LINE, worker.FAIL_CLOSED_LINE]
+    assert backend.ended == ["s1"] and backend.closed
+
+
+# 5. What already existed still holds.
+def test_ai_switched_off_on_the_worker_fails_closed_before_any_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VOICE_WORKER_ENABLED", "false")
+    reasons: list[str] = []
+
+    async def fake_fail_closed(ctx: Any, cfg: Any, participant: Any, reason: str, *a: Any, **k: Any) -> None:
+        reasons.append(reason)
+    monkeypatch.setattr(worker, "fail_closed", fake_fail_closed)
+    asyncio.run(worker.entrypoint(FakeCtx(_participant())))
+    assert reasons == ["ai_mode_disabled"] and FakeSession.instances == []
+
+
+def test_the_call_ends_the_backend_session_on_shutdown_and_hangup(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx, backend = _call(monkeypatch, _info())
+    ctx.room.handlers["participant_disconnected"](SimpleNamespace(identity="caller"))
+    assert ctx.shutdowns == ["caller hung up"]
+    asyncio.run(ctx.shutdown_callbacks[0]())
+    asyncio.run(ctx.shutdown_callbacks[0]())  # once only
+    assert backend.ended == ["s1"] and backend.closed
+    assert "error" in FakeSession.instances[0].handlers and "user_input_transcribed" in FakeSession.instances[0].handlers
+
+
+def test_a_caller_who_hangs_up_during_the_opener_gets_no_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    def hang_up(session: FakeSession) -> None:
+        session.on_played = lambda text: ctx_ref["ctx"].room.handlers["participant_disconnected"](
+            SimpleNamespace(identity="caller"))
+    ctx_ref: dict[str, Any] = {}
+    orig = FakeCtx.__init__
+
+    def init(self: FakeCtx, *a: Any, **k: Any) -> None:
+        orig(self, *a, **k)
+        ctx_ref["ctx"] = self
+    monkeypatch.setattr(FakeCtx, "__init__", init)
+    ctx, backend = _call(monkeypatch, _info(), setup=hang_up)
+    assert FakeSession.instances[0].agents == [] and ctx.api.sip.requests == []
+    assert backend.ended == ["s1"] and backend.closed and ctx.shutdowns == ["caller hung up"]
+
+
+def test_an_error_after_the_takeover_still_hands_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx, backend = _call(monkeypatch, _info())
+    session = FakeSession.instances[0]
+
+    async def go() -> None:
+        session.handlers["error"](SimpleNamespace(error=SimpleNamespace(recoverable=False), source=object()))
+        await asyncio.gather(*list(worker._background))
+    asyncio.run(go())
+    assert {"type": "transfer_started", "reason": "ai_error"} in backend.events
+
+
+# ---- B. Per-call facts stay out of the cached system prompt -------------------------------------
+
+def test_the_instructions_are_the_backends_prompt_and_the_call_context_is_conversation(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    _call(monkeypatch, _info())
+    agent = FakeSession.instances[0].agents[0]
+    assert agent.kwargs["instructions"] == "PLAYBOOK AND MENU"
+    items = agent.kwargs["chat_ctx"].items
+    assert items[0].role == "user"
+    assert items[0].text_content == f"{worker.CALL_CONTEXT_LABEL} {CALL_CONTEXT}"
+    assert [(i.role, i.text_content) for i in items[1:]] == [("assistant", worker.OPENER_LINE)]
+
+
+def test_without_a_call_context_the_agent_is_built_as_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    info = _info()
+    del info["call_context"]
+    _call(monkeypatch, info, opener="")
+    agent = FakeSession.instances[0].started[0]
+    assert agent.kwargs["instructions"] == "PLAYBOOK AND MENU" and "chat_ctx" not in agent.kwargs
+
+
+def test_the_call_context_reaches_the_agent_when_the_opener_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    _call(monkeypatch, _info(), opener="")
+    items = FakeSession.instances[0].started[0].kwargs["chat_ctx"].items
+    assert [(i.role, i.text_content) for i in items] == [("user", f"{worker.CALL_CONTEXT_LABEL} {CALL_CONTEXT}")]
+
+
+def test_the_real_ordering_agent_runs_its_entry_step() -> None:
+    from livekit.agents import Agent as RealAgent
+    entered: list[bool] = []
+
+    async def step() -> None:
+        entered.append(True)
+    agent = RealOrderingAgent(instructions="P", tools=[], entered=step,
+                                 chat_ctx=worker.call_chat_ctx(CALL_CONTEXT, ""))
+    assert isinstance(agent, RealAgent) and agent.instructions == "P"
+    assert agent.chat_ctx.items[0].role == "user"
+    asyncio.run(agent.on_enter())
+    assert entered == [True]
+
+
+def _anthropic_request(monkeypatch: pytest.MonkeyPatch, call_context: str) -> dict[str, Any]:
+    """The exact Messages API request the plugin builds for the caller's first turn (no network)."""
+    from livekit.agents import APIConnectOptions
+    from livekit.agents import llm as lk_llm
+    from livekit.agents.voice.generation import update_instructions
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
+    model = worker.build_llm(_cfg())
+    agent = RealOrderingAgent(instructions="PLAYBOOK AND MENU", tools=[],
+                                 chat_ctx=worker.call_chat_ctx(call_context, worker.OPENER_LINE))
+    chat_ctx = agent.chat_ctx.copy()
+    # What AgentActivity._start_session does to the agent's context (agent_activity.py:1314, :1331).
+    update_instructions(chat_ctx, instructions="PLAYBOOK AND MENU", add_if_missing=True)
+    chat_ctx.insert(lk_llm.AgentConfigUpdate(instructions="PLAYBOOK AND MENU", tools_added=["add_item"]))
+    chat_ctx.add_message(role="assistant", content=REST)  # session.say adds the greeting
+    chat_ctx.add_message(role="user", content="a large pepperoni please")
+    tools = worker.build_tools(TOOL_SPECS, None, "s1", None)  # type: ignore[arg-type]
+    captured: dict[str, Any] = {}
+
+    class Captured(Exception):
+        pass
+
+    async def create(**kwargs: Any) -> Any:
+        captured.update(kwargs)
+        raise Captured()
+
+    async def go() -> None:
+        monkeypatch.setattr(model._client.messages, "create", create)
+        stream = model.chat(chat_ctx=chat_ctx, tools=tools, conn_options=APIConnectOptions(max_retry=0))
+        try:
+            async for _ in stream:
+                pass
+        except Exception:
+            pass
+        finally:
+            await stream.aclose()
+    asyncio.run(go())
+    assert captured, "the plugin did not build a request"
+    return captured
+
+
+def test_two_calls_with_different_caller_ids_send_identical_cached_system_blocks(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    first = _anthropic_request(monkeypatch, CALL_CONTEXT)
+    second = _anthropic_request(monkeypatch, CALL_CONTEXT.replace("831-555-0142", "408-555-0199"))
+    assert first["system"] == second["system"]
+    assert first["tools"] == second["tools"]
+    assert first["system"] == [{"type": "text", "text": "PLAYBOOK AND MENU",
+                                "cache_control": {"type": "ephemeral"}}]
+    for request, number in ((first, "831-555-0142"), (second, "408-555-0199")):
+        messages = request["messages"]
+        assert messages[0]["role"] == "user"  # a valid first turn: no "(empty)" stand-in needed
+        assert number in messages[0]["content"][0]["text"]
+        assert messages[0]["content"][0]["text"].startswith(worker.CALL_CONTEXT_LABEL)
+        assert [m["role"] for m in messages] == ["user", "assistant", "user"]
+        assert number not in str(request["system"])
+
+
+def test_an_unexpected_backend_error_after_the_opener_still_transfers(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx, backend = _call(monkeypatch, RuntimeError("bug"))
+    assert len(ctx.api.sip.requests) == 1 and backend.closed
+    assert FakeSession.instances[0].agents == []
+
+
+def test_a_closed_shop_greeting_continues_the_opener_instead_of_thanking_twice(tmp_path) -> None:
+    import httpx
+    from app.service import Runtime
+    from tests.conftest import make_settings
+    from tests.hub_fake import FakeHub
+    fake = FakeHub()
+    rt = Runtime(make_settings(tmp_path, hub_base_url="http://hub.test", hub_api_key="cpk_test_key_for_the_fake_hub_0001"),
+                 hub_transport=httpx.MockTransport(fake))
+    rt.create_schema(); rt.bootstrap()
+    fake.push(200, {"now": "2026-11-16T07:00:00.000Z", "timeZone": "America/Los_Angeles", "status": "CLOSED",
+                    "acceptingOrders": False, "message": "We're closed right now. We open today at 11:00 AM."})
+    greeting = rt.create_session("phone", "")["greeting"]
+    rest = worker.greeting_after_opener(greeting, worker.Config.from_env().opener_line)
+    assert rest.startswith("This is an automated assistant.") and "We open today at 11:00 AM." in rest
+    assert "Thank you" not in rest

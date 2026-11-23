@@ -144,6 +144,11 @@ STT Deepgram nova-3 multilingual. TTS ElevenLabs only (`eleven_flash_v2_5`; Cart
   owner approval.
 - Voice: Maya (`ii0s2u4R3UFnxKL6DOrz`, the worker's default; owner, 2026-11-23), for English and
   Spanish. The live worker's ElevenLabs key must be on the account that holds this voice.
+- Instant pickup (2026-11-23): the worker speaks "Thank you for choosing Cassidy's Pizza." at once and
+  loads the backend session meanwhile, then the ordering agent takes over and says the rest of the
+  greeting. Tested on fakes and on a real AgentSession without a room; to check on the first staging
+  call: no lost first words when the caller's audio comes on, the gap after the opener, and
+  `cache_read_input_tokens` above 0 on a second call's first turn. `OPENER_LINE=""` turns it off.
 - Not built: revise or cancel after submit, warm transfer, reading an order's POS status back.
 
 ## 8. Commands

@@ -8,6 +8,13 @@ Run (from repo root, with the .venv-voice venv and env vars set):
 
 Voice: ElevenLabs only (ELEVEN_API_KEY, ELEVEN_VOICE_ID, optional ELEVEN_VOICE_ID_ES, ELEVEN_MODEL).
 
+Call start ("instant pickup"): the caller hears OPENER_LINE at once, from the real session with a
+holding agent (no model, no tools, caller's audio off), while the backend session is being created.
+When the backend answers, the ordering agent takes over (AgentSession.update_agent), the caller's audio
+is switched on and the rest of the greeting is spoken. OPENER_LINE="" restores the old order.
+Per-call facts (call_context) go into the agent's chat context as a labelled user turn, never into the
+instructions, so the system prompt is byte-identical across calls and Anthropic's prompt cache hits.
+
 Safety model (fail closed):
   * backend unreachable / mode "disabled" / VOICE_WORKER_ENABLED=false  -> transfer to HUMAN_TRANSFER_NUMBER
   * ElevenLabs voice cannot be built (e.g. no ELEVEN_API_KEY)           -> transfer to HUMAN_TRANSFER_NUMBER
@@ -21,6 +28,7 @@ import asyncio
 import logging
 import os
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -74,6 +82,12 @@ EVENT_TIMEOUT_SECONDS = 2.0  # a note to the backend never holds up a transfer o
 UNINTERRUPTIBLE_TOOLS = frozenset({"submit_for_review"})
 MAX_BACKEND_FAILURES = 2  # unanswered tool calls in a row before a person takes over
 MAX_TOOL_STEPS = 8  # tool calls in one turn: "two larges, wings, a soda and twists" is five add_item calls
+# Spoken the moment the call is picked up, before the backend answers (env OPENER_LINE; "" turns it off).
+OPENER_LINE = "Thank you for choosing Cassidy's Pizza."
+# The ordering agent replaces the holding agent within this time, or a person takes the call.
+AGENT_SWAP_TIMEOUT_SECONDS = 10.0
+# Marks per-call facts in the conversation: the model must not take them for the caller's words.
+CALL_CONTEXT_LABEL = "[Call context from the phone system, not said by the caller]"
 
 _background: set[asyncio.Task] = set()
 
@@ -98,6 +112,7 @@ class Config:
     eleven_model: str
     human_transfer_number: str
     ai_mode: str
+    opener_line: str = OPENER_LINE
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -113,6 +128,7 @@ class Config:
             eleven_model=g("ELEVEN_MODEL", "").strip() or DEFAULT_ELEVEN_MODEL,
             human_transfer_number=normalize_e164(g("HUMAN_TRANSFER_NUMBER", "")),
             ai_mode="enabled" if g("VOICE_WORKER_ENABLED", "true").strip().lower() == "true" else "disabled",
+            opener_line=g("OPENER_LINE", OPENER_LINE).strip(),
         )
     # LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET, ANTHROPIC_API_KEY,
     # DEEPGRAM_API_KEY and ELEVEN_API_KEY are read directly by the SDK/plugins
@@ -228,14 +244,32 @@ class TransferController:
 
 
 async def fail_closed(ctx: JobContext, cfg: Config, participant: rtc.RemoteParticipant, reason: str,
-                      backend: BackendClient | None = None) -> None:
-    """No AI: send the caller to a human; if that is impossible, apologise and hang up."""
+                      backend: BackendClient | None = None, session: AgentSession | None = None) -> None:
+    """No AI: send the caller to a human; if that is impossible, apologise and hang up.
+
+    `session` is the call's running session (the one that spoke the opener): the apology is spoken on
+    it rather than on a second AgentSession in the same room. Without one, or if it cannot speak, the
+    apology comes from a fresh TTS-only session as before. The transfer itself stays silent, as before.
+    """
     logger.warning("failing closed: %s", reason)
     tc = TransferController(ctx, cfg, participant, None, backend, None)
     if await tc.transfer(reason):
         return
-    await speak_with_fresh_voice(ctx, cfg, FAIL_CLOSED_LINE)
+    if not await say_on(session, FAIL_CLOSED_LINE):
+        await speak_with_fresh_voice(ctx, cfg, FAIL_CLOSED_LINE)
     await ctx.delete_room()  # TODO(verify): ends the call for the SIP caller
+
+
+async def say_on(session: AgentSession | None, line: str) -> bool:
+    """Speak a fixed line on a running session; False if there is none or it cannot speak."""
+    if session is None:
+        return False
+    try:
+        await session.say(line, allow_interruptions=False)
+        return True
+    except Exception:  # a closed or broken session: the caller must still hear something
+        logger.warning("could not speak on the call's session", exc_info=True)
+        return False
 
 
 async def speak_with_fresh_voice(ctx: JobContext, cfg: Config, line: str) -> None:
@@ -290,14 +324,7 @@ class CallControl:
             self._graver = None
 
     async def _say(self, line: str) -> bool:
-        if self.session is None:
-            return False
-        try:
-            await self.session.say(line, allow_interruptions=False)
-            return True
-        except Exception:  # a closed or broken session: the caller must still hear something
-            logger.warning("could not speak on the call's session", exc_info=True)
-            return False
+        return await say_on(self.session, line)
 
 
 class BackendFailures:
@@ -432,6 +459,101 @@ def build_llm(cfg: Config) -> llm.LLM:
     return primary
 
 
+def greeting_after_opener(greeting: str, opener: str) -> str:
+    """What is left to say of the backend's greeting once the caller has heard the opener.
+
+    If the greeting begins with the opener's words (case-insensitive, ignoring the opener's final
+    punctuation, straight or curly apostrophes alike), only the remainder is returned, its first letter
+    capitalised; otherwise the whole greeting.
+    """
+    greeting = greeting.strip()
+    head = opener.strip().rstrip(".!?\u2026").rstrip()
+    if not head:
+        return greeting
+
+    def fold(text: str) -> str:
+        return text.replace("\u2019", "'").lower()
+
+    start = greeting[:len(head)]
+    after = greeting[len(head):]
+    if len(start) != len(head) or fold(start) != fold(head) or after[:1].isalnum():
+        return greeting
+    rest = after.lstrip(" \t,.;:!?\u2026-\u2013\u2014")
+    return rest[:1].upper() + rest[1:]
+
+
+def call_chat_ctx(call_context: str, opener: str) -> llm.ChatContext | None:
+    """The ordering agent's starting conversation, or None when there is nothing to seed.
+
+    The call context is a user-role message, labelled as coming from the phone system: the Anthropic
+    plugin sends system messages as `system` blocks with the cache breakpoint on the last one, so a
+    per-call system message would change the cached prefix on every call; a user message lands after
+    it, and makes the first request start with a user turn. The opener the caller already heard is
+    an assistant message, so the model knows what was said.
+    """
+    ctx = llm.ChatContext.empty()
+    if call_context:
+        ctx.add_message(role="user", content=f"{CALL_CONTEXT_LABEL} {call_context}")
+    if opener:
+        ctx.add_message(role="assistant", content=opener)
+    return ctx if ctx.items else None
+
+
+class OrderingAgent(Agent):
+    """The ordering agent. `entered` runs in its on_enter, once it is the session's active agent."""
+
+    def __init__(self, *, entered: Callable[[], Awaitable[None]] | None = None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._entered = entered
+
+    async def on_enter(self) -> None:
+        if self._entered is not None:
+            await self._entered()
+
+
+def build_session(cfg: Config, ctx: JobContext, tts: Any) -> AgentSession:
+    return AgentSession(
+        stt=deepgram.STT(model="nova-3", language="multi"),  # EN+ES code-switching
+        llm=build_llm(cfg),
+        tts=tts,
+        vad=ctx.proc.userdata["vad"],
+        turn_handling={
+            "turn_detection": inference.TurnDetector(),  # TODO(verify): LiveKit-hosted model; needs LiveKit creds
+            "interruption": {"enabled": True, "mode": "adaptive"},  # TODO(verify) option names/behavior on phone audio
+        },
+        max_tool_steps=MAX_TOOL_STEPS,
+    )
+
+
+@dataclass
+class BackendSession:
+    session_id: str
+    tool_specs: list[dict[str, Any]]
+    system_prompt: str
+    greeting: str
+    call_context: str
+
+
+async def open_backend_session(backend: BackendClient, caller: str | None, channel: str) -> BackendSession:
+    """Create the call's backend session. Raises BackendError/KeyError/TypeError/ValueError to fail closed."""
+    info = await backend.create_session(caller, channel)
+    session_id = str(info["session_id"])
+    if info.get("mode") == "disabled":
+        raise BackendError("mode disabled")
+    tool_specs = list(info.get("tools") or [])
+    system_prompt = str(info["system_prompt"])
+    greeting = str(info.get("greeting") or "")
+    if not tool_specs:
+        raise BackendError("no tools")
+    call_context = info.get("call_context")
+    # Optional (older backends do not send it); a malformed one is dropped, not fatal.
+    call_context = call_context.strip() if isinstance(call_context, str) else ""
+    return BackendSession(session_id, tool_specs, system_prompt, greeting, call_context)
+
+
+BACKEND_FAILURES = (BackendError, KeyError, TypeError, ValueError)
+
+
 @server.rtc_session(agent_name=AGENT_NAME)
 async def entrypoint(ctx: JobContext) -> None:
     cfg = Config.from_env()
@@ -457,61 +579,64 @@ async def entrypoint(ctx: JobContext) -> None:
         return
 
     backend = BackendClient(cfg.backend_url, cfg.agent_api_token)
-    try:
-        # Only real phone calls arrive as SIP participants. Simulations and test clients are "simulator",
-        # so the backend marks their orders SHADOW (do not make) in the staff queue.
-        channel = "phone" if participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP else "simulator"
-        info = await backend.create_session(caller, channel)
-        session_id = str(info["session_id"])
-        if info.get("mode") == "disabled":
-            raise BackendError("mode disabled")
-        tool_specs = list(info.get("tools") or [])
-        system_prompt = str(info["system_prompt"])
-        greeting = str(info.get("greeting") or "")
-        if not tool_specs:
-            raise BackendError("no tools")
-    except (BackendError, KeyError, TypeError, ValueError) as exc:
-        await fail_closed(ctx, cfg, participant, f"backend_{type(exc).__name__}", backend)
-        await backend.aclose()
-        return
+    # Only real phone calls arrive as SIP participants. Simulations and test clients are "simulator",
+    # so the backend marks their orders SHADOW (do not make) in the staff queue.
+    channel = "phone" if participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP else "simulator"
+    opener = cfg.opener_line
 
-    session = AgentSession(
-        stt=deepgram.STT(model="nova-3", language="multi"),  # EN+ES code-switching
-        llm=build_llm(cfg),
-        tts=tts,
-        vad=ctx.proc.userdata["vad"],
-        turn_handling={
-            "turn_detection": inference.TurnDetector(),  # TODO(verify): LiveKit-hosted model; needs LiveKit creds
-            "interruption": {"enabled": True, "mode": "adaptive"},  # TODO(verify) option names/behavior on phone audio
-        },
-        max_tool_steps=MAX_TOOL_STEPS,
-    )
+    call = _CallState()
+    session: AgentSession | None = None
+    if opener:
+        # Instant pickup: the real session starts now with a holding agent and speaks the opener while
+        # the backend session is created. The caller's audio is off until the ordering agent takes over
+        # (detached input drops frames, room_io/_input.py), and the holding agent has no model, so
+        # nothing the caller says before then can be answered.
+        session = build_session(cfg, ctx, tts)
+        _watch_session(session, call, cfg, tts)
+        _watch_caller(ctx, participant, call)
+        session.input.set_audio_enabled(False)
+        backend_task = asyncio.ensure_future(open_backend_session(backend, caller, channel))
+        try:
+            await session.start(Agent(instructions="Say nothing.", llm=None), room=ctx.room)
+            await session.say(opener, allow_interruptions=False)
+        except Exception:
+            logger.error("the opener could not be spoken", exc_info=True)
+            call.note_early("opener_failed")
+        early_wait = asyncio.ensure_future(call.early.wait())
+        await asyncio.wait({backend_task, early_wait}, return_when=asyncio.FIRST_COMPLETED)
+        early_wait.cancel()
+        if not backend_task.done():
+            # The session broke or the caller left while the backend was still answering.
+            await _end_early(ctx, cfg, participant, backend, session, call, backend_task)
+            return
+        exc = backend_task.exception()
+        if exc is not None:
+            if not isinstance(exc, BACKEND_FAILURES):
+                # The caller has heard the opener: an unexpected error must not leave them in silence.
+                logger.error("backend session failed unexpectedly", exc_info=exc)
+            if call.early_reason != "caller_gone":
+                await fail_closed(ctx, cfg, participant, f"backend_{type(exc).__name__}", backend, session)
+            await backend.aclose()
+            return
+        if call.early_reason:
+            await _end_early(ctx, cfg, participant, backend, session, call, backend_task)
+            return
+        info = backend_task.result()
+    else:
+        try:
+            info = await open_backend_session(backend, caller, channel)
+        except BACKEND_FAILURES as exc:
+            await fail_closed(ctx, cfg, participant, f"backend_{type(exc).__name__}", backend)
+            await backend.aclose()
+            return
+        session = build_session(cfg, ctx, tts)
+        _watch_session(session, call, cfg, tts)
+        _watch_caller(ctx, participant, call)
 
+    session_id = info.session_id
     tc = TransferController(ctx, cfg, participant, session, backend, session_id)
     control = CallControl(ctx, cfg, session, tc)
-    agent = Agent(instructions=system_prompt,
-                  tools=build_tools(tool_specs, backend, session_id, control.hand_off))
-
-    @session.on("error")
-    def _on_error(ev) -> None:
-        # An unrecoverable AI/voice error would leave the caller in silence: hand them to a person.
-        if not getattr(ev.error, "recoverable", True):
-            logger.error("unrecoverable %s error; transferring caller", type(ev.source).__name__)
-            spawn(control.hand_off("ai_error"))
-
-    @session.on("close")
-    def _on_close(ev) -> None:
-        # After repeated errors the session closes itself: the caller must not be left in silence.
-        if ev.reason == CloseReason.ERROR:
-            spawn(control.hand_off("session_closed"))
-
-    spanish_voice = SpanishVoice(cfg, tts)
-
-    @session.on("user_input_transcribed")
-    def _on_transcript(ev) -> None:
-        # TODO(verify): Deepgram "multi" reports a language per final utterance on phone audio.
-        if ev.is_final:
-            spanish_voice.on_final_transcript(ev.language)
+    call.control = control
 
     ended = {"done": False}
 
@@ -525,17 +650,109 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(on_shutdown)
 
+    tools = build_tools(info.tool_specs, backend, session_id, control.hand_off)
+    seed = call_chat_ctx(info.call_context, opener)
+    extra: dict[str, Any] = {"chat_ctx": seed} if seed is not None else {}
+
+    if not opener:
+        agent = OrderingAgent(instructions=info.system_prompt, tools=tools, **extra)
+        await session.start(agent, room=ctx.room)
+        if info.greeting:
+            await session.say(info.greeting)
+        return
+
+    rest = greeting_after_opener(info.greeting, opener)
+    entered = asyncio.Event()
+
+    async def take_over() -> None:
+        # Runs in the ordering agent's on_enter: its activity is the session's, so this speech is
+        # scheduled on it (AgentSession.say picks the running activity) and lands in its chat context.
+        entered.set()
+        if control.ending:
+            return
+        try:
+            session.input.set_audio_enabled(True)
+            if rest:
+                session.say(rest)  # not awaited: on_enter need not outlive the greeting
+        except Exception:  # a session that is closing: its close/error handlers hand the caller off
+            logger.warning("could not start the conversation", exc_info=True)
+
+    agent = OrderingAgent(instructions=info.system_prompt, tools=tools, entered=take_over, **extra)
+    # The opener has played out (awaited above). update_agent drains the holding agent's activity
+    # (waits for its speech), closes it and starts the ordering agent's, then runs its on_enter.
+    session.update_agent(agent)
+    try:
+        await asyncio.wait_for(entered.wait(), AGENT_SWAP_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError:
+        logger.error("the ordering agent did not take over; handing the caller to a person")
+        await control.hand_off("agent_swap_failed")
+
+
+class _CallState:
+    """What happened to the call before the ordering agent existed, and its CallControl once it does."""
+
+    def __init__(self) -> None:
+        self.control: CallControl | None = None
+        self.early = asyncio.Event()
+        self.early_reason = ""
+
+    def note_early(self, reason: str) -> None:
+        if not self.early_reason:
+            self.early_reason = reason
+        self.early.set()
+
+
+def _watch_session(session: AgentSession, call: _CallState, cfg: Config, tts: Any) -> None:
+    @session.on("error")
+    def _on_error(ev) -> None:
+        # An unrecoverable AI/voice error would leave the caller in silence: hand them to a person.
+        if not getattr(ev.error, "recoverable", True):
+            logger.error("unrecoverable %s error; transferring caller", type(ev.source).__name__)
+            if call.control is None:
+                call.note_early("ai_error")
+            else:
+                spawn(call.control.hand_off("ai_error"))
+
+    @session.on("close")
+    def _on_close(ev) -> None:
+        # After repeated errors the session closes itself: the caller must not be left in silence.
+        if call.control is None:
+            call.note_early("session_closed" if ev.reason == CloseReason.ERROR else "caller_gone")
+        elif ev.reason == CloseReason.ERROR:
+            spawn(call.control.hand_off("session_closed"))
+
+    spanish_voice = SpanishVoice(cfg, tts)
+
+    @session.on("user_input_transcribed")
+    def _on_transcript(ev) -> None:
+        # TODO(verify): Deepgram "multi" reports a language per final utterance on phone audio.
+        if ev.is_final:
+            spanish_voice.on_final_transcript(ev.language)
+
+
+def _watch_caller(ctx: JobContext, participant: rtc.RemoteParticipant, call: _CallState) -> None:
     @ctx.room.on("participant_disconnected")
     def _gone(p: rtc.RemoteParticipant) -> None:
         if p.identity == participant.identity:
-            control.ending = True  # nothing more to say to someone who has gone
+            if call.control is None:
+                call.note_early("caller_gone")
+            else:
+                call.control.ending = True  # nothing more to say to someone who has gone
             ctx.shutdown(reason="caller hung up")
 
-    await session.start(agent, room=ctx.room)
-    if greeting:
-        await session.say(greeting)
 
-
+async def _end_early(ctx: JobContext, cfg: Config, participant: rtc.RemoteParticipant, backend: BackendClient,
+                     session: AgentSession, call: _CallState, backend_task: asyncio.Future) -> None:
+    """The opener's session broke, or the caller left, before the ordering agent existed."""
+    if call.early_reason != "caller_gone":
+        await fail_closed(ctx, cfg, participant, call.early_reason, backend, session)
+    try:
+        info = await backend_task  # a backend session was (or is being) opened: close it
+    except Exception:
+        info = None
+    if info is not None:
+        await backend.end_session(info.session_id)
+    await backend.aclose()
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     cli.run_app(server)

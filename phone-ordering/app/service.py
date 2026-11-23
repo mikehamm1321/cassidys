@@ -288,7 +288,7 @@ class Runtime:
         greeting = self.setting("hub_greeting")
         if start.get("store_closed"):
             # Never open with "ready to take your order" when the shop is not taking orders.
-            greeting = ("Thank you for calling Cassidy's Pizza, this is an automated assistant. "
+            greeting = ("Thank you for choosing Cassidy's Pizza, this is an automated assistant. "
                         + start["store_message"])
         return {"session_id": sid, "mode": mode, "greeting": greeting,
                 "greeting_owner_approved": self.settings.greeting_owner_approved,
