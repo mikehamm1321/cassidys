@@ -274,10 +274,15 @@ class AgentCall:
         async def hand_off(reason: str, say: str | None = None, say_es: str | None = None) -> None:
             self.handoffs.append((reason, say))  # a text call has no speech language: the English line
 
+        def sending() -> None:  # the worker's own line while the order is sent
+            self.log.events.append(Event("agent", worker.SENDING_LINE, name="worker", caller_turn=self.turns.count))
+            self._worker_spoke = True
+
+        self._worker_spoke = False
         specs = self.session["tools"]
-        self.tools = worker.build_tools(specs, backend, self.sid, hand_off, failures, self.turns)
+        self.tools = worker.build_tools(specs, backend, self.sid, hand_off, failures, self.turns, sending)
         self.handlers = {s["name"]: worker.make_tool_handler(s["name"], backend, self.sid, hand_off, failures,
-                                                             self.turns) for s in specs}
+                                                             self.turns, sending) for s in specs}
         # The worker: Agent(instructions=system_prompt, chat_ctx=call_chat_ctx(...)); the opener, then
         # the rest of the greeting, spoken by the ordering agent.
         ctx = worker.call_chat_ctx(self.session["call_context"], cfg.opener_line) or llm.ChatContext.empty()
@@ -330,8 +335,14 @@ class AgentCall:
                 self.ctx.items.append(llm.FunctionCall(call_id=c.call_id, name=c.name, arguments=c.arguments))
                 args = json.loads(c.arguments or "{}")
                 handler = self.handlers.get(c.name)
+                t_call = time.perf_counter()
                 out = await handler(args, _RunContext()) if handler else json.dumps(
                     {"ok": False, "error": "unknown_tool"})
+                if self._worker_spoke:  # the caller heard the worker's line before the tool answered
+                    self._worker_spoke = False
+                    heard.append(worker.SENDING_LINE)
+                    if first_word is None:
+                        first_word = t_call - start
                 await asyncio.gather(*list(worker._background))
                 result = json.loads(out) if isinstance(out, str) else None
                 self.log.events.append(Event("tool", name=c.name, args=args, result=result,

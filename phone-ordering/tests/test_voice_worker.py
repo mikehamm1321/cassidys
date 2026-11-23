@@ -997,10 +997,9 @@ def test_only_a_final_transcript_with_words_counts_as_a_caller_turn(monkeypatch:
     given: list[Any] = []
     real = worker.build_tools
 
-    def build_tools(specs: Any, backend: Any, session_id: str, hand_off: Any, failures: Any = None,
-                    turns: Any = None) -> Any:
-        given.append(turns)
-        return real(specs, backend, session_id, hand_off, failures, turns)
+    def build_tools(*a: Any, **k: Any) -> Any:
+        given.append(a[5])
+        return real(*a, **k)
     monkeypatch.setattr(worker, "build_tools", build_tools)
     _call(monkeypatch, _info())
     [turns] = given  # the call's tools were built with the call's counter
@@ -1036,7 +1035,7 @@ def test_the_callers_last_clear_language_chooses_the_fixed_lines() -> None:
 
 
 def test_every_fixed_line_has_a_spanish_twin() -> None:
-    for line in (worker.HANDOFF_LINE, worker.FAIL_CLOSED_LINE, worker.TRANSFER_FAILED_LINE, worker.UNSURE_LINE,
+    for line in (worker.SENDING_LINE, worker.HANDOFF_LINE, worker.FAIL_CLOSED_LINE, worker.TRANSFER_FAILED_LINE, worker.UNSURE_LINE,
                  worker.TRANSFER_FAILED_UNSURE_LINE):
         assert worker.LINES_ES.get(line, "").strip() and worker.LINES_ES[line] != line
 
@@ -1143,3 +1142,46 @@ def test_an_empty_final_transcript_does_not_change_the_language(monkeypatch: pyt
     heard(SimpleNamespace(is_final=True, transcript="hola", language="es"))
     heard(SimpleNamespace(is_final=True, transcript=" ", language="en"))
     assert made[0].language.current == "es"
+
+
+# ---- No dead air while the order is sent: the worker says so itself ------------------------------
+
+def test_the_worker_says_one_moment_before_the_order_is_sent_and_only_then() -> None:
+    _, hand_off = _recorder()
+    spoken: list[str] = []
+    backend = FakeBackend([{"ok": True, "status": "pending_review"}, {"ok": True}])
+    submit = worker.make_tool_handler("submit_for_review", backend, "s1", hand_off, worker.BackendFailures(),
+                                      None, lambda: spoken.append("filler"))
+    add = worker.make_tool_handler("add_item", backend, "s1", hand_off, worker.BackendFailures(),
+                                   None, lambda: spoken.append("filler"))
+    assert _run_tool(submit) is not None and spoken == ["filler"]
+    assert _run_tool(add) is not None and spoken == ["filler"]  # ordinary tools stay quiet
+
+
+def test_a_filler_that_cannot_be_spoken_never_stops_the_order() -> None:
+    _, hand_off = _recorder()
+
+    def broken() -> None:
+        raise RuntimeError("session is closing")
+    backend = FakeBackend([{"ok": True, "status": "pending_review"}])
+    submit = worker.make_tool_handler("submit_for_review", backend, "s1", hand_off, worker.BackendFailures(),
+                                      None, broken)
+    assert "pending_review" in _run_tool(submit) and backend.calls == ["submit_for_review"]
+
+
+def test_the_sending_line_is_spoken_in_the_callers_language(monkeypatch: pytest.MonkeyPatch) -> None:
+    given: list[Any] = []
+    real = worker.build_tools
+
+    def build_tools(*a: Any, **k: Any) -> Any:
+        given.append(a[6] if len(a) > 6 else k.get("before_slow"))
+        return real(*a, **k)
+    monkeypatch.setattr(worker, "build_tools", build_tools)
+    _call(monkeypatch, _info())
+    session = FakeSession.instances[0]
+    before = list(session.said)
+    given[0]()
+    assert session.said[len(before):] == [worker.SENDING_LINE]
+    session.handlers["user_input_transcribed"](SimpleNamespace(is_final=True, transcript="sí", language="es"))
+    given[0]()
+    assert session.said[-1] == worker.LINES_ES[worker.SENDING_LINE]

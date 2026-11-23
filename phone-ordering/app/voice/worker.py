@@ -73,10 +73,14 @@ TRANSFER_FAILED_UNSURE_LINE = (
     "I'm sorry, I couldn't reach a team member right now. Please call the shop back in a few "
     "minutes so the team can check your order. Thank you for calling Cassidy's."
 )
+# Spoken by the worker itself the moment the order starts on its way to the shop (up to several
+# seconds through the relay): the caller is never left in silence wondering if the yes was heard.
+SENDING_LINE = "One moment while I send that to the team."
 # The same lines for a caller whose last clear language is Spanish (UNSURE_LINE's twin is the backend's
 # UNSURE_SAY_ES; tests/test_voice_worker.py keeps them equal).
 LINES_ES = {
     HANDOFF_LINE: "Un momento, le comunico con alguien del equipo.",
+    SENDING_LINE: "Un momento, la envío al equipo.",
     FAIL_CLOSED_LINE: ("Lo siento, estoy teniendo problemas en este momento. Por favor, vuelva a llamar en unos "
                        "minutos, o visítenos. Gracias por llamar a Cassidy's."),
     TRANSFER_FAILED_LINE: ("Lo siento, no pude comunicarme con alguien del equipo en este momento. Puedo seguir "
@@ -397,7 +401,9 @@ class CallerTurns:
 
 
 def make_tool_handler(tool_name: str, backend: BackendClient, session_id: str, hand_off,
-                      failures: BackendFailures, turns: CallerTurns | None = None):
+                      failures: BackendFailures, turns: CallerTurns | None = None,
+                      before_slow: Callable[[], Any] | None = None):
+    """before_slow: called just before a slow tool (sending the order) starts, to tell the caller."""
     turns = turns or CallerTurns()
 
     async def handler(raw_arguments: dict[str, object], context: RunContext):
@@ -406,6 +412,11 @@ def make_tool_handler(tool_name: str, backend: BackendClient, session_id: str, h
                 context.disallow_interruptions()
             except RuntimeError:  # already interrupted: the call goes on regardless
                 pass
+            if before_slow is not None:
+                try:
+                    before_slow()
+                except Exception:  # speech must never stop the order
+                    logger.warning("could not say the order is being sent", exc_info=True)
         try:
             result = await backend.call_tool(session_id, tool_name, dict(raw_arguments),
                                              caller_turn=turns.count)
@@ -440,7 +451,8 @@ def make_tool_handler(tool_name: str, backend: BackendClient, session_id: str, h
 
 def build_tools(specs: list[dict[str, Any]], backend: BackendClient, session_id: str,
                 hand_off, failures: BackendFailures | None = None,
-                turns: CallerTurns | None = None) -> list[llm.Tool]:
+                turns: CallerTurns | None = None,
+                before_slow: Callable[[], Any] | None = None) -> list[llm.Tool]:
     """One raw-schema function tool per backend tool spec (verified: function_tool(raw_schema=...))."""
     failures = failures or BackendFailures()
     turns = turns or CallerTurns()
@@ -448,7 +460,7 @@ def build_tools(specs: list[dict[str, Any]], backend: BackendClient, session_id:
     for spec in specs:
         name = spec["name"]
         tools.append(function_tool(
-            make_tool_handler(name, backend, session_id, hand_off, failures, turns),
+            make_tool_handler(name, backend, session_id, hand_off, failures, turns, before_slow),
             raw_schema={
                 "name": name,
                 "description": spec.get("description", ""),
@@ -720,7 +732,12 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(on_shutdown)
 
-    tools = build_tools(info.tool_specs, backend, session_id, control.hand_off, None, call.turns)
+    def sending() -> None:
+        # Not awaited: it plays while the backend sends the order. TODO(verify on a staging call):
+        # speech scheduled from inside a running tool call is played before the tool's reply.
+        session.say(call.language.line(SENDING_LINE), allow_interruptions=False)
+
+    tools = build_tools(info.tool_specs, backend, session_id, control.hand_off, None, call.turns, sending)
     seed = call_chat_ctx(info.call_context, opener)
     extra: dict[str, Any] = {"chat_ctx": seed} if seed is not None else {}
 
