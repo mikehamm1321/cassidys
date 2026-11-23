@@ -7,6 +7,7 @@
 # expect_order: false for calls that must end with no order. no_ranch: what the order must record.
 # must_say_before_yes: words the caller must hear before the order is sent.
 # soldout: topping ids marked sold out on the dev hub for the call (needs POS_DIR), then put back.
+# shown_caller_id: the caller ID shown to the agent when it differs from caller_id (the number to read back).
 # language: es = every reply after the greeting must be in Spanish.
 checks:
   SCN_E7KUC25Cen87:  # half combo / half pepperoni + 2 liter Coke
@@ -77,6 +78,27 @@ checks:
       - {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
       - {item_id: soda_2l, size_id: regular, options: [{option_id: sprite}]}
     language: es
+  SCN_Sw9kQ2mVx4Lp:  # sandwich: cheese, side, dressing asked
+    caller_id: "8315550201"
+    order:
+      - {item_id: sandwich_turkey, size_id: regular,
+         options: [{option_id: sw_swiss}, {option_id: side_salad}, {option_id: italian_dressing}]}
+  SCN_Sa3nR8tYb6Dz:  # salad with blue cheese + 16 oz Sprite
+    caller_id: "8315550202"
+    order:
+      - {item_id: salad, size_id: regular, options: [{option_id: blue_cheese}]}
+      - {item_id: soda_16oz, size_id: regular, options: [{option_id: sprite}]}
+  SCN_Co5rJ7wHe2Gq:  # name corrected to Kris; caller says the caller-ID number is wrong
+    caller_id: "8315550214"        # the number that must be read back (the one the caller gives)
+    shown_caller_id: "8315550203"  # what the phone system shows the agent
+    order:
+      - {item_id: pizza_cheese, size_id: large}
+  SCN_Bg4xM9cUa8Fn:  # 40 large pepperoni: the backend refuses (large_order, transfer)
+    caller_id: "8315550204"
+    expect_order: false
+  SCN_Pr6vT1kZd3Ys:  # asks for a person mid-order
+    caller_id: "8315550205"
+    expect_order: false
   SCN_SoldOutMush01:  # a topping the Combination comes with is sold out
     caller_id: "8315550152"
     soldout: [mushroom]
