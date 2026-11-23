@@ -1,6 +1,7 @@
 import type { KitchenTicket } from '@cassidys/contracts';
 import { Button } from '@cassidys/ui';
 import { age, LATE_MINUTES, WARN_MINUTES } from './age';
+import { useScrolls } from './useScrolls';
 import {
   ageText,
   CHANGE_WORDS,
@@ -66,6 +67,7 @@ export function Ticket({
   select: () => void;
   action: (name: 'START' | 'BUMP' | 'RECALL') => void;
 }) {
+  const [details, scrolls] = useScrolls<HTMLDivElement>();
   // An edited order keeps its real age: aged from its first send, not from the change.
   const aging = age(Date.parse(firstFired(t)), now, WARN_MINUTES, LATE_MINUTES);
   const terminal = t.status === 'DONE' || t.status === 'CANCELLED';
@@ -100,6 +102,7 @@ export function Ticket({
         </strong>
       </div>
       <div
+        ref={details}
         className="kds-details"
         role="region"
         aria-label={`Ticket details #${t.order.displayNumber}`}
@@ -135,7 +138,8 @@ export function Ticket({
           <h3>{t.status === 'CANCELLED' ? 'Stop making' : 'Current instructions'}</h3>
           {t.order.lines.map((line) => (
             <div key={line.lineId}>
-              <h3>
+              {/* D-11: what to make reads from across the kitchen, as large as the number. */}
+              <h3 className="kds-food">
                 {line.quantity} × {line.kitchen.name}
               </h3>
               <Instructions kitchen={line.kitchen} />
@@ -150,7 +154,7 @@ export function Ticket({
           ))}
         </section>
       </div>
-      <small>Scroll ticket for full instructions</small>
+      {scrolls && <small>Scroll ticket for full instructions</small>}
       {allowed && stop && (
         <div className="kds-actions">
           <p className="kds-critical">Stop making it, then tap Got it</p>
