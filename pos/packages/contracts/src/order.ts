@@ -87,6 +87,19 @@ export type CustomerSelection = z.infer<typeof CustomerSelectionSchema>;
 export const CustomerSelectedSchema = z
   .object({ type: z.literal('CustomerSelected'), selection: CustomerSelectionSchema })
   .strict();
+/**
+ * Q-94 (owner, 2026-11-23): with the hub away a customer can be neither looked up nor saved,
+ * so the cashier types a name and a phone and carries on. The terminal sends this with the
+ * order when the hub is back; the hub finds the customer on file (the phone belongs to one
+ * customer and the name fits) or makes a new one, and stores the resolved `CustomerAssigned`.
+ */
+export const CustomerTypedSchema = z
+  .object({
+    type: z.literal('CustomerTyped'),
+    name: z.string().trim().min(1).max(200),
+    phone: z.string().trim().min(1).max(40),
+  })
+  .strict();
 /** Internal only: the hub resolves and validates references before storing this event. */
 export const CustomerAssignedSchema = z
   .object({ type: z.literal('CustomerAssigned'), customer: OrderCustomerSchema.nullable() })
@@ -274,6 +287,7 @@ export const OrderEditEventSchema = z.discriminatedUnion('type', [
   ComplimentaryChangedSchema,
   FulfillmentSetSchema,
   CustomerSelectedSchema,
+  CustomerTypedSchema,
   PreviousOrderRepeatedSchema,
 ]);
 export type OrderEditEvent = z.infer<typeof OrderEditEventSchema>;

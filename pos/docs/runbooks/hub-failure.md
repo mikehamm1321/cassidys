@@ -18,25 +18,30 @@ staff see, what to do, and how the terminals catch up.
 - On the ticket, lines the hub has not priced show **—** instead of a price,
   and the totals block says the order is priced when the hub is back. Prices
   only ever come from the hub (ADR-0004); the terminal never guesses.
-- **Finish & pay** still works for an order that already has its customer on it
-  (chosen before the hub went away): pick **On hold**, or **Cash** or **Credit**
+- **Finish & pay** still works: pick **On hold**, or **Cash** or **Credit**
   if the money is taken, and **Done**. A warning says **"Saved on this terminal,
   not yet sent to the kitchen. The hub is not answering. The order goes out the
   moment it is back."** Nothing has reached the kitchen yet. Cash or Credit taken
   this way stays on every screen as "Payments taken, not recorded" until the hub
   has recorded it.
-- **A new customer cannot be looked up or saved while the hub is away**, and a
-  pickup, delivery or dine-in order needs one. The customer sheet says "Cannot
-  reach the hub" and keeps what was typed ("It is saved on this terminal for
-  this employee"; **Retry saved request** when the hub is back). The items stay
-  on the terminal meanwhile. Until the hub answers, write that order on paper as
-  well (walked in a browser on 2026-11-23; risk R-98, the owner's question Q-94).
+- **A customer cannot be looked up or saved while the hub is away**, and a pickup
+  or dine-in order needs one. So the customer sheet asks for two things instead:
+  **Name for the order** and **Phone**, then **Use for this order** (Q-94, owner
+  2026-11-23). The ticket shows the name as typed and "Customer change waiting for
+  the hub". When the hub is back it finds that customer's file (the phone is on a
+  file and the name fits it) or makes a new one, and the order goes out with it.
+  Walked in a browser on 2026-11-23: one order made the file, a second with the
+  same phone used it.
+- **A delivery cannot be finished while the hub is away**: its address has to be
+  checked by the hub. Take it as a pickup if the customer agrees, or write it on
+  paper until the hub answers.
 - The pizza builder still opens; its price panel says the hub is not answering
   and **Next** still adds the pizza.
 
-What keeps working: starting orders, adding and changing lines, finishing an
-order whose customer is already on it (into the queue), the saved menu. What
-does not: looking up or saving a customer, live prices and totals, printing,
+What keeps working: starting orders, adding and changing lines, finishing a
+pickup or dine-in order (into the queue) with its customer chosen earlier or
+typed now, the saved menu. What does not: looking up a customer or their
+address and history, finishing a delivery, live prices and totals, printing,
 the open orders board for other terminals' orders.
 
 ## What to do

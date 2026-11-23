@@ -411,6 +411,18 @@ describe('nextFinishStep', () => {
       }),
     ).toBe('go');
   });
+  it('goes on with a customer typed while the hub was away, without asking again (Q-94)', () => {
+    const typed: LocalOrder = {
+      ...local({}, 1),
+      customerSelectionPending: true,
+      typedCustomer: { name: 'Riley Example', phone: '8315550177' },
+    };
+    expect(nextFinishStep(typed, progress)).toBe('go');
+    // A delivery still needs its address looked at: typing a name is not enough for one.
+    expect(nextFinishStep({ ...typed, fulfillment: { type: 'DELIVERY' } }, progress)).toBe(
+      'delivery',
+    );
+  });
   it('does not ask again for a customer still waiting for the hub', () => {
     expect(nextFinishStep(local({}, 1), { ...progress, customerAsked: true })).toBe('go');
     expect(nextFinishStep(local({}, 1), progress)).toBe('customer');

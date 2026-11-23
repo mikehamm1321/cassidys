@@ -39,23 +39,52 @@ export function reconcileOrder(
   remaining: readonly OutboxEntry[],
 ): LocalOrder {
   if (snapshot && remaining.length === 0) return localFromSnapshot(snapshot, order);
-  const customerSelectionPending = remaining.some(({ body }) => {
-    if (!body || typeof body !== 'object' || !('events' in body) || !Array.isArray(body.events))
-      return false;
-    return body.events.some(
-      (event: unknown) =>
-        event !== null &&
-        typeof event === 'object' &&
-        'type' in event &&
-        event.type === 'CustomerSelected',
-    );
-  });
+  const waiting = customerWaiting(
+    remaining.flatMap(({ body }) =>
+      body && typeof body === 'object' && 'events' in body && Array.isArray(body.events)
+        ? (body.events as unknown[])
+        : [],
+    ),
+  );
+  const { typedCustomer: _typed, ...rest } = order;
   return {
-    ...order,
+    ...rest,
     ...(snapshot ? { snapshot, nextExpectedRevision: snapshot.revision + remaining.length } : {}),
     queued: remaining.length,
-    customerSelectionPending,
+    customerSelectionPending: waiting.pending,
+    ...(waiting.typed === undefined ? {} : { typedCustomer: waiting.typed }),
   };
+}
+
+/**
+ * What a run of queued events says about the order's customer: whether a choice is still
+ * waiting for the hub, and (Q-94) the name and phone typed while the hub was away, unless a
+ * later event chose or removed a customer. The events are as they were queued, so each is
+ * looked at as data.
+ */
+export function customerWaiting(events: readonly unknown[]): {
+  pending: boolean;
+  typed: { name: string; phone: string } | undefined;
+} {
+  let pending = false;
+  let typed: { name: string; phone: string } | undefined;
+  for (const event of events) {
+    if (event === null || typeof event !== 'object' || !('type' in event)) continue;
+    if (event.type === 'CustomerSelected') {
+      pending = true;
+      typed = undefined;
+    } else if (
+      event.type === 'CustomerTyped' &&
+      'name' in event &&
+      'phone' in event &&
+      typeof event.name === 'string' &&
+      typeof event.phone === 'string'
+    ) {
+      pending = true;
+      typed = { name: event.name, phone: event.phone };
+    }
+  }
+  return { pending, typed };
 }
 
 /** An order the hub has not heard of yet: its create call sits first in the queue. */
@@ -90,7 +119,7 @@ export function foldOrderEdits(
   // Selection references need the hub's CRM snapshot and do not change the local cart.
   const folded = applyOrderEvents(
     state,
-    events.filter((event) => event.type !== 'CustomerSelected'),
+    events.filter((event) => event.type !== 'CustomerSelected' && event.type !== 'CustomerTyped'),
   );
   return { cart: folded.cart, fulfillment: folded.fulfillment };
 }

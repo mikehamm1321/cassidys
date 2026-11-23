@@ -1118,6 +1118,20 @@ code {
 .pos-ticket-customer .ui-button {
   white-space: normal;
 }
+/* Q-94: the name and phone typed while the hub is away. */
+.pos-typed-customer {
+  display: grid;
+  gap: 12px;
+}
+.pos-typed-customer p,
+.pos-typed-customer-problems {
+  margin: 0;
+}
+.pos-typed-customer-problems {
+  padding-left: 20px;
+  color: var(--ui-danger);
+  font-weight: 700;
+}
 /* D-5: the name (it takes the room) and Order history side by side. */
 .pos-ticket-customer-row {
   display: flex;

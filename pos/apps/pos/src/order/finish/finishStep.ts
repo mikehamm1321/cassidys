@@ -35,6 +35,8 @@ export function nextFinishStep(order: LocalOrder, progress: FinishProgress): Fin
     case 'DINE_IN': {
       if (order.snapshot?.customer?.phone !== undefined && order.customerSelectionPending !== true)
         return 'go';
+      // Q-94: a name and phone typed while the hub was away are on the order, waiting with it.
+      if (order.typedCustomer !== undefined) return 'go';
       // A choice still waiting for the hub (hub away): the hub decides when it replays.
       const waiting = order.queued > 0 || order.customerSelectionPending === true;
       return waiting && progress.customerAsked ? 'go' : 'customer';

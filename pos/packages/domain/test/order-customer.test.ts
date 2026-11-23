@@ -28,4 +28,14 @@ describe('customer order events', () => {
       applyOrderEvent(initialOrderState(drafted), { type: 'CustomerSelected', selection: null }),
     ).toThrow('resolved by the hub');
   });
+  // Q-94: a typed name and phone are not a customer until the hub has found or made the file.
+  it('refuses a customer typed at a terminal: the hub resolves it, the reducer never stores it', () => {
+    expect(() =>
+      applyOrderEvent(initialOrderState(drafted), {
+        type: 'CustomerTyped',
+        name: 'Riley Example',
+        phone: '8315550177',
+      }),
+    ).toThrow('resolved by the hub');
+  });
 });

@@ -66,6 +66,11 @@ export type NewOutboxEntry = Omit<OutboxEntry, 'seq' | 'attempts' | 'lastError' 
 export interface LocalOrder {
   /** A queued selection is not yet a confirmed customer/address snapshot. */
   customerSelectionPending?: boolean;
+  /**
+   * Q-94: who the cashier typed while the hub was away, as typed. Shown on the ticket while
+   * the change waits; the hub finds or makes the customer's file when it has the order.
+   */
+  typedCustomer?: { name: string; phone: string };
   id: string;
   fulfillment: Fulfillment;
   /** Cart after every change the cashier made, delivered or queued. */

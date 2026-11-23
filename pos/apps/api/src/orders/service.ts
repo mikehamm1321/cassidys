@@ -18,6 +18,7 @@ import {
   type SubmitOrderRequest,
   type ScheduledFireCommand,
   type Customer,
+  type CustomerInput,
   type CustomerSelection,
   type OrderCustomer,
   type RepeatPreview,
@@ -44,7 +45,9 @@ import {
   CART_EVENT_TYPES,
   DEFAULT_ORDER_RULES,
   OrderEventError,
+  callerNameMatches,
   customerRequirement,
+  normalizeCustomerPhone,
   type OrderRules,
   SENT_STATUSES,
   applyOrderEvents,
@@ -70,7 +73,23 @@ import type { FirstOrderCheck } from './first-order';
 
 export interface OrderServiceDeps {
   store: OrderStore;
-  customers?: { get(locationId: string, id: string): Promise<Customer | undefined> };
+  customers?: {
+    get(locationId: string, id: string): Promise<Customer | undefined>;
+    /** Q-94: who has this phone, and saving a new file, for a customer typed at a terminal. */
+    phoneMatches?(
+      locationId: string,
+      phone: string,
+      limit?: number,
+    ): Promise<{ customerId: string; name: string; version: number; contactId: string }[]>;
+    save?(input: {
+      locationId: string;
+      id: string;
+      expectedVersion: number;
+      details: CustomerInput;
+      key: string;
+      actor: OrderActor;
+    }): Promise<unknown>;
+  };
   locateDelivery?: (address: GeocodingAddress) => Promise<AddressLocation>;
   menuSource: MenuSource;
   clock: Clock;
@@ -414,14 +433,22 @@ export class OrderService {
         : undefined);
     const events: OrderEventBody[] = [];
     for (const event of request.events) {
-      if (event.type !== 'CustomerSelected') events.push(event);
-      else {
+      if (event.type === 'CustomerSelected') {
         this.need(principal, 'CUSTOMER_VIEW', undefined);
         events.push({
           type: 'CustomerAssigned',
           customer: await this.resolveCustomer(event.selection),
         });
-      }
+      } else if (event.type === 'CustomerTyped') {
+        this.need(principal, 'CUSTOMER_VIEW', undefined);
+        this.need(principal, 'CUSTOMER_EDIT', undefined);
+        events.push({
+          type: 'CustomerAssigned',
+          customer: await this.resolveCustomer(
+            await this.typedCustomer(event.name, event.phone, principal, orderId),
+          ),
+        });
+      } else events.push(event);
     }
     return this.apply(current, events, actorOf(principal), {
       expectedRevision: request.expectedRevision,
@@ -470,6 +497,62 @@ export class OrderService {
         refusal,
         "Add a phone number to the customer's file before sending this order",
       );
+  }
+
+  /**
+   * Q-94: the customer a cashier typed while the hub was away. A file already here is used
+   * only when it has the phone and the typed name fits its name (the name rule for a phone
+   * caller, M7-T06): a shared phone must not put an order under another person's name. When
+   * several fit they are the same person filed twice, and the first is used. Otherwise a new
+   * file is made with the name and the phone, and found again by that same rule if this is
+   * said a second time, so a retry makes nobody twice.
+   */
+  private async typedCustomer(
+    name: string,
+    typedPhone: string,
+    principal: StaffPrincipal,
+    orderId: string,
+  ): Promise<NonNullable<CustomerSelection>> {
+    const customers = this.deps.customers;
+    if (customers?.phoneMatches === undefined || customers.save === undefined)
+      throw new ApiError(503, 'CUSTOMERS_UNAVAILABLE', 'Customer records are unavailable', {
+        retryable: true,
+      });
+    let phone: string;
+    try {
+      phone = normalizeCustomerPhone(typedPhone);
+    } catch {
+      throw ApiError.unprocessable(
+        'CUSTOMER_PHONE_INVALID',
+        'Enter a complete phone number with country or area code; extensions are not supported',
+      );
+    }
+    const fits = (await customers.phoneMatches(this.deps.locationId, phone, 10)).find((match) =>
+      callerNameMatches(name, match.name),
+    );
+    if (fits !== undefined)
+      return {
+        customerId: fits.customerId,
+        customerVersion: fits.version,
+        phoneId: fits.contactId,
+      };
+    const customerId = this.deps.idGen.next();
+    await customers.save({
+      locationId: this.deps.locationId,
+      id: customerId,
+      expectedVersion: 0,
+      details: {
+        name,
+        notes: '',
+        flags: [],
+        phones: [{ id: this.deps.idGen.next(), label: '', number: phone, primary: true }],
+        addresses: [],
+      },
+      key: `typed:${orderId}:${customerId}`,
+      actor: actorOf(principal),
+    });
+    // Its one phone is its primary one: the order takes it without being told which.
+    return { customerId, customerVersion: 1 };
   }
 
   private async resolveCustomer(selection: CustomerSelection): Promise<OrderCustomer | null> {

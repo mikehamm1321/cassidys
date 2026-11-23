@@ -290,14 +290,16 @@ export function Ticket({
                 disabled={busy}
                 onClick={onCustomer}
                 aria-label={
-                  order.snapshot?.customer
-                    ? `Customer: ${order.snapshot.customer.name}`
-                    : 'Add customer'
+                  order.typedCustomer
+                    ? `Customer: ${order.typedCustomer.name}`
+                    : order.snapshot?.customer
+                      ? `Customer: ${order.snapshot.customer.name}`
+                      : 'Add customer'
                 }
               >
                 {/* Two lines at most: a very long name is cut with "…", whole in the sheet. */}
                 <span className="pos-ticket-customer-name">
-                  {order.snapshot?.customer?.name ?? 'Add customer'}
+                  {order.typedCustomer?.name ?? order.snapshot?.customer?.name ?? 'Add customer'}
                 </span>
               </Button>
               {onHistory && (
@@ -310,10 +312,16 @@ export function Ticket({
                 </Button>
               )}
             </div>
+            {order.typedCustomer && (
+              // Q-94: typed while the hub was away. No file is shown: there is none yet.
+              <span className="pos-ticket-customer-line">
+                {order.typedCustomer.phone} · typed, the hub finds or makes the file
+              </span>
+            )}
             {order.customerSelectionPending && (
               <p role="status">Customer change waiting for the hub</p>
             )}
-            {order.snapshot?.customer && (
+            {order.snapshot?.customer && !order.typedCustomer && (
               <>
                 {order.customerSelectionPending && <small>Last confirmed details:</small>}
                 {order.snapshot.customer.phone && (

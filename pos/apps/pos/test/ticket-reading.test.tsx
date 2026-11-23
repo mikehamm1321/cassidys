@@ -33,6 +33,8 @@ const ADDRESS = {
   primary: true,
 };
 
+const PHONE = { id: '00000000-0000-7000-8000-00000000b001', number: '+15555550100' };
+
 function show(lines: TicketLineView[], withCustomer = true) {
   const snapshot = draftSnapshot({ type: 'DELIVERY' }, 2) as unknown as PricedOrderSnapshot;
   const order = localFromSnapshot(
@@ -42,7 +44,7 @@ function show(lines: TicketLineView[], withCustomer = true) {
           customer: {
             id: '00000000-0000-7000-8000-00000000c001',
             name: 'Synthetic Guest With A Long Name',
-            phone: { id: '00000000-0000-7000-8000-00000000b001', number: '+15555550100' },
+            phone: { ...PHONE },
             address: ADDRESS,
             flags: [],
           },
@@ -153,5 +155,51 @@ describe('the ticket reads at a glance (D-5)', () => {
       'pos-ticket-customer-line',
     );
     expect(ticket.getByText('(555) 555-0100')).toBeTruthy();
+  });
+
+  // Q-94: a customer typed while the hub was away takes the place of the one shown before.
+  it('shows a typed customer as typed, and none of the earlier customer`s details under it', () => {
+    const snapshot = draftSnapshot({ type: 'PICKUP' }, 2) as unknown as PricedOrderSnapshot;
+    const order = {
+      ...localFromSnapshot({
+        ...snapshot,
+        customer: {
+          customerId: '00000000-0000-7000-8000-00000000c001',
+          customerVersion: 1,
+          name: 'Earlier Customer',
+          phone: { ...PHONE },
+          address: ADDRESS,
+          flags: [],
+        },
+      } as unknown as PricedOrderSnapshot),
+      queued: 1,
+      customerSelectionPending: true,
+      typedCustomer: { name: 'Riley Example', phone: '(831) 555-0177' },
+    };
+    render(
+      <Ticket
+        order={order}
+        lines={[view(1)]}
+        busy={false}
+        sent={false}
+        onLine={noop}
+        onToggleComplimentary={noop}
+        onNote={noop}
+        onCustomer={noop}
+        onSend={noop}
+        onDone={noop}
+        onDiscard={noop}
+        onCancelOrder={noop}
+      />,
+    );
+    const ticket = within(screen.getByRole('complementary', { name: 'Ticket' }));
+    // In the words on the button too, not only in its spoken name.
+    expect(ticket.getByRole('button', { name: 'Customer: Riley Example' }).textContent).toBe(
+      'Riley Example',
+    );
+    expect(ticket.getByText(/\(831\) 555-0177 · typed/)).toBeTruthy();
+    expect(ticket.getByText('Customer change waiting for the hub')).toBeTruthy();
+    expect(ticket.queryByText(/Synthetic Boulevard/)).toBeNull();
+    expect(ticket.queryByText('(555) 555-0100')).toBeNull();
   });
 });

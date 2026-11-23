@@ -8,7 +8,13 @@ import type {
   OutboxKind,
   OutboxStore,
 } from '../outbox/types';
-import { foldOrderEdits, localFromSnapshot, newOrderId, startedLocally } from './localOrder';
+import {
+  customerWaiting,
+  foldOrderEdits,
+  localFromSnapshot,
+  newOrderId,
+  startedLocally,
+} from './localOrder';
 
 /**
  * The order screen's one way to the hub (M3-T13). Every call goes to the hub
@@ -68,6 +74,23 @@ export function deliver(
 
 const orderPath = (id: string, suffix = ''): string =>
   `/v1/orders/${encodeURIComponent(id)}${suffix}`;
+
+/**
+ * The local order after events were queued, as far as its customer goes: a choice now waits
+ * for the hub and, for a customer typed while the hub was away (Q-94), the name and phone
+ * are kept to show. A later choice replaces a typed one. Events that say nothing about the
+ * customer leave the order as it was.
+ */
+function withQueuedCustomer(order: LocalOrder, events: readonly OrderEditEvent[]): LocalOrder {
+  const waiting = customerWaiting(events);
+  if (!waiting.pending) return order;
+  const { typedCustomer: _typed, ...rest } = order;
+  return {
+    ...rest,
+    customerSelectionPending: true,
+    ...(waiting.typed === undefined ? {} : { typedCustomer: waiting.typed }),
+  };
+}
 
 export function createOrderClient(
   store: OutboxStore,
@@ -130,15 +153,15 @@ export function createOrderClient(
       });
       const queued = (): ApplyResult => ({
         kind: 'queued',
-        order: {
-          ...order,
-          ...edits,
-          ...(events.some((event) => event.type === 'CustomerSelected')
-            ? { customerSelectionPending: true }
-            : {}),
-          nextExpectedRevision: order.nextExpectedRevision + 1,
-          queued: order.queued + 1,
-        },
+        order: withQueuedCustomer(
+          {
+            ...order,
+            ...edits,
+            nextExpectedRevision: order.nextExpectedRevision + 1,
+            queued: order.queued + 1,
+          },
+          events,
+        ),
       });
       if (order.queued > 0) {
         await store.enqueue(entry, repeating ? queued().order : undefined);

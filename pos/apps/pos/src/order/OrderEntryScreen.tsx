@@ -40,6 +40,7 @@ import { AllergyNotice } from './AllergyNotice';
 import { LastOrderBanner } from './LastOrderBanner';
 import { DeliverySheet } from './DeliverySheet';
 import { CustomerSheet } from '../customers/CustomerSheet';
+import { TypedCustomerSheet } from '../customers/TypedCustomerSheet';
 import type { CallerReviewRequest } from '../customers/CallerInbox';
 import { OrderHistorySheet } from '../customers/OrderHistorySheet';
 import { menuView, priceRange } from './menuView';
@@ -1730,7 +1731,25 @@ export function OrderEntryScreen({
           }}
         />
       )}
-      {finish?.step === 'customer' && customerAccess && (
+      {finish?.step === 'customer' && customerAccess && hubAway && (
+        // Q-94: the customer list is on the hub. A name and a phone are typed instead.
+        <TypedCustomerSheet
+          canEdit={customerAccess.canEdit}
+          typed={order.typedCustomer}
+          onClose={() => {
+            finishPay.customerClosed();
+          }}
+          onUse={async (customer) => {
+            const accepted = await apply(
+              [{ type: 'CustomerTyped', ...customer }],
+              'add the customer',
+            );
+            finishPay.customerPicked(accepted);
+            return accepted;
+          }}
+        />
+      )}
+      {finish?.step === 'customer' && customerAccess && !hubAway && (
         <CustomerSheet
           {...customerAccess}
           attached={order.snapshot?.customer}
@@ -1810,7 +1829,17 @@ export function OrderEntryScreen({
           }}
         />
       )}
-      {sheet?.kind === 'customer' && customerAccess && (
+      {sheet?.kind === 'customer' && customerAccess && hubAway && (
+        <TypedCustomerSheet
+          canEdit={customerAccess.canEdit}
+          typed={order.typedCustomer}
+          onClose={() => {
+            setSheet(null);
+          }}
+          onUse={(customer) => apply([{ type: 'CustomerTyped', ...customer }], 'add the customer')}
+        />
+      )}
+      {sheet?.kind === 'customer' && customerAccess && !hubAway && (
         <CustomerSheet
           {...customerAccess}
           attached={order.snapshot?.customer}

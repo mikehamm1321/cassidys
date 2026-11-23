@@ -376,4 +376,194 @@ describe.skipIf(!base)('order customer attachment', () => {
       .where('id', '=', staff.owner.employeeId)
       .execute();
   });
+
+  // Q-94 (owner, 2026-11-23): with the hub away a cashier types a name and a phone and
+  // carries on; the terminal sends them with the order when the hub is back. The hub then
+  // finds the customer on file or makes one, and attaches it, in the order's own write.
+  describe('a customer typed while the hub was away (Q-94)', () => {
+    const typed = (
+      order: OrderSnapshot,
+      name: string,
+      phone: string,
+      key?: string,
+      headers?: Record<string, string>,
+    ) =>
+      post(
+        `/v1/orders/${order.id}/revise`,
+        { expectedRevision: order.revision, events: [{ type: 'CustomerTyped', name, phone }] },
+        key,
+        headers,
+      );
+    const onFile = (phone: string) => crm.phoneMatches(locationId, phone, 5);
+    // This block's own customer on file: the tests above change theirs.
+    let filed: Customer;
+    beforeAll(async () => {
+      const id = systemIdGen.next();
+      await crm.save({
+        id,
+        locationId,
+        expectedVersion: 0,
+        key: 'fixture-typed',
+        actor: { deviceId: staff.deviceId, employeeId: staff.owner.employeeId },
+        details: {
+          name: 'Morgan Onfile',
+          notes: '',
+          flags: [],
+          phones: [
+            { id: systemIdGen.next(), label: 'Home', number: '+18315550198', primary: true },
+            { id: systemIdGen.next(), label: 'Cell', number: '+18315550199', primary: false },
+          ],
+          addresses: [
+            {
+              id: systemIdGen.next(),
+              label: 'Home',
+              line1: '9 Example Court',
+              line2: '',
+              city: 'Testville',
+              region: 'CA',
+              postalCode: '95000',
+              country: 'US',
+              instructions: '',
+              primary: true,
+            },
+          ],
+        },
+      });
+      const loaded = await crm.get(locationId, id);
+      if (!loaded) throw new Error('Missing typed-customer fixture');
+      filed = loaded;
+    });
+
+    it('a phone on nobody`s file makes a new customer and attaches it, with its phone', async () => {
+      const order = await draft();
+      const res = await typed(order, '  Riley Example ', '(831) 555-0177');
+      expect(res.statusCode, res.body).toBe(200);
+      const after = res.json<OrderSnapshot>();
+      expect(after.customer).toMatchObject({
+        customerVersion: 1,
+        name: 'Riley Example',
+        phone: { number: '+18315550177', primary: true },
+        flags: [],
+      });
+      expect(after.customer?.address).toBeUndefined();
+      const made = await onFile('+18315550177');
+      expect(made).toHaveLength(1);
+      expect(made[0]).toMatchObject({
+        customerId: after.customer?.customerId,
+        name: 'Riley Example',
+      });
+      // What is stored is the hub's own resolved event, never the typed one.
+      const events = await db
+        .selectFrom('order_events')
+        .select('type')
+        .where('order_id', '=', order.id)
+        .execute();
+      expect(events.map((e) => e.type)).toContain('CustomerAssigned');
+      expect(events.map((e) => e.type)).not.toContain('CustomerTyped');
+      // The new file is on record as saved by the cashier whose order it was.
+      const saved = await db
+        .selectFrom('audit_logs')
+        .select(['actor_employee_id', 'target_id'])
+        .where('action', '=', 'CUSTOMER_SAVE')
+        .where('target_id', '=', after.customer?.customerId ?? '')
+        .execute();
+      expect(saved).toEqual([
+        { actor_employee_id: staff.cashier.employeeId, target_id: after.customer?.customerId },
+      ]);
+    });
+
+    it('the phone of one customer and a name that fits attaches that customer: nobody new', async () => {
+      const order = await draft();
+      const res = await typed(order, 'morgan', '831-555-0199');
+      expect(res.statusCode, res.body).toBe(200);
+      // The order gets the phone that was typed, not the file's first one.
+      expect(res.json<OrderSnapshot>().customer).toMatchObject({
+        customerId: filed.id,
+        name: 'Morgan Onfile',
+        phone: { number: '+18315550199', label: 'Cell' },
+      });
+      expect(await onFile('+18315550199')).toHaveLength(1);
+    });
+
+    it('the same phone under another name is another person: a new file, the first untouched', async () => {
+      const order = await draft();
+      const res = await typed(order, 'Jordan Other', '+18315550199');
+      expect(res.statusCode, res.body).toBe(200);
+      const attached = res.json<OrderSnapshot>().customer;
+      expect(attached?.customerId).not.toBe(filed.id);
+      expect(attached).toMatchObject({ name: 'Jordan Other', phone: { number: '+18315550199' } });
+      expect((await onFile('+18315550199')).map((m) => m.name).sort()).toEqual([
+        'Jordan Other',
+        'Morgan Onfile',
+      ]);
+      expect((await crm.get(locationId, filed.id))?.version).toBe(filed.version);
+      // Two people now share the phone: each is still found by their own name.
+      const again = await typed(await draft(), 'Morgan', '+18315550199');
+      expect(again.statusCode, again.body).toBe(200);
+      expect(again.json<OrderSnapshot>().customer?.customerId).toBe(filed.id);
+      const other = await typed(await draft(), 'jordan', '+18315550199');
+      expect(other.json<OrderSnapshot>().customer?.customerId).toBe(attached?.customerId);
+      expect(await onFile('+18315550199')).toHaveLength(2);
+    });
+
+    it('said twice under one key it is one revision; said again for another order it finds the file it made', async () => {
+      const order = await draft();
+      const first = await typed(order, 'Casey Twice', '8315550155', 'typed-replay');
+      expect(first.statusCode, first.body).toBe(200);
+      expect((await typed(order, 'Casey Twice', '8315550155', 'typed-replay')).json()).toEqual(
+        first.json(),
+      );
+      const other = await draft();
+      const again = await typed(other, 'Casey Twice', '(831) 555-0155');
+      expect(again.statusCode, again.body).toBe(200);
+      expect(again.json<OrderSnapshot>().customer?.customerId).toBe(
+        first.json<OrderSnapshot>().customer?.customerId,
+      );
+      expect(await onFile('+18315550155')).toHaveLength(1);
+    });
+
+    it('a phone that is not a phone is refused and nobody is made', async () => {
+      const order = await draft();
+      const before = (await db.selectFrom('customers').select('id').execute()).length;
+      const res = await typed(order, 'No Phone', '555-01');
+      expect(res.statusCode).toBe(422);
+      expect(res.json<{ error: { code: string } }>().error.code).toBe('CUSTOMER_PHONE_INVALID');
+      expect((await db.selectFrom('customers').select('id').execute()).length).toBe(before);
+      expect(
+        (
+          await post(`/v1/orders/${order.id}/revise`, {
+            expectedRevision: order.revision,
+            events: [{ type: 'CustomerTyped', name: '', phone: '8315550100' }],
+          })
+        ).statusCode,
+      ).toBe(400);
+    });
+
+    it('needs the right to save customers: staff without it are refused and nobody is made', async () => {
+      const order = await draft();
+      const role = await db
+        .selectFrom('roles')
+        .select('permissions')
+        .where('id', '=', 'CASHIER')
+        .executeTakeFirstOrThrow();
+      await db
+        .updateTable('roles')
+        .set({
+          permissions: JSON.stringify(role.permissions.filter((p) => p !== 'CUSTOMER_EDIT')),
+        })
+        .where('id', '=', 'CASHIER')
+        .execute();
+      try {
+        const res = await typed(order, 'Not Allowed', '8315550166');
+        expect(res.statusCode).toBe(403);
+        expect(await onFile('+18315550166')).toEqual([]);
+      } finally {
+        await db
+          .updateTable('roles')
+          .set({ permissions: JSON.stringify(role.permissions) })
+          .where('id', '=', 'CASHIER')
+          .execute();
+      }
+    });
+  });
 });

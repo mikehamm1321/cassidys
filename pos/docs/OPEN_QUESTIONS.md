@@ -1542,7 +1542,7 @@ to the hub, so the activity log does not show who removed it.
 **Recommendation: keep it, and record the removal on the hub** (who, when, which order), so a
 removed reminder can be traced. Stricter: ask for a manager's PIN to remove one. Say which.
 
-## Q-94 — Finishing a new order while the hub is away (open; risk R-98)
+## Q-94 — Finishing a new order while the hub is away (answered 2026-11-23: yes; built; risk R-98)
 
 Added 2026-11-23, from walking the hub-failure runbook in a browser. When the hub PC is down,
 a terminal keeps what is rung in and sends it when the hub is back. But every pickup, delivery
@@ -1579,7 +1579,15 @@ touch payment code get an independent reviewer before they are committed.
   paid and how much. Removed while the hub is away, it is kept on the terminal and written
   when the hub is back; if someone else is signed in by then, the entry says so and still
   names who removed it.
-- **Q-94:** yes: a typed name and phone, sent through the terminal's queue ahead of the order.
+- **Q-94:** yes: a typed name and phone. Built 2026-11-23, a little differently from the
+  words of the recommendation: the name and phone travel **with the order** (one of its own
+  queued changes), not as a separate customer file sent ahead of it, so the two can never
+  arrive out of step or one without the other. When the hub has the order it uses the file
+  already there if that file has the phone and the typed name fits its name (the rule already
+  used for phone callers, so a shared phone never puts an order under another person's
+  name); otherwise it makes a new file. Said twice, it finds the file it made. Pickup and
+  dine-in only: a delivery still needs the hub to check the address. The terminal makes up
+  nothing about a customer: no file, no address, no history is shown until the hub answers.
 
 Not covered by that answer, because only the owner has the facts or it costs money: opening
 hours (Q-27), the delivery minimum and whether the fee is taxed (Q-06), tax-exempt items

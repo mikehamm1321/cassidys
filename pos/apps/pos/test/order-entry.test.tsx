@@ -472,6 +472,47 @@ describe('customer attachment on the order screen', () => {
     expect(screen.queryByRole('button', { name: 'Customer: Synthetic Guest' })).toBeNull();
     expect(await outbox.count()).toBe(1);
   });
+  // Q-94 (owner, 2026-11-23): with the hub away the cashier types the customer and goes on.
+  it('with the hub away, Add customer asks for a name and a phone and puts them on the order to wait', async () => {
+    routes();
+    hub.on('POST', REVISE, DOWN);
+    renderEntry({ customerAccess: access, hubAway: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Add customer' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Customer' }));
+    // The lookup is not offered: it could only fail.
+    expect(sheet.queryByLabelText('Phone lookup')).toBeNull();
+    expect(sheet.getByRole('status').textContent).toMatch(/The hub is not answering/);
+    fireEvent.change(sheet.getByLabelText('Name for the order'), {
+      target: { value: 'Riley Example' },
+    });
+    fireEvent.change(sheet.getByLabelText('Phone'), { target: { value: '(831) 555-0177' } });
+    fireEvent.click(sheet.getByRole('button', { name: 'Use for this order' }));
+    // On the ticket as typed, and said to be waiting; no file, address or history is shown.
+    expect(await screen.findByRole('button', { name: 'Customer: Riley Example' })).toBeTruthy();
+    expect(screen.getByText('Customer change waiting for the hub')).toBeTruthy();
+    expect(screen.getByText(/\(831\) 555-0177 · typed/)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Customer' })).toBeNull();
+    });
+    const queued = await outbox.list();
+    expect(queued).toHaveLength(1);
+    expect(queued[0]?.body).toMatchObject({
+      events: [{ type: 'CustomerTyped', name: 'Riley Example', phone: '(831) 555-0177' }],
+    });
+    // Tapped again, it opens on what was typed, to change it.
+    fireEvent.click(screen.getByRole('button', { name: 'Customer: Riley Example' }));
+    const again = within(await screen.findByRole('dialog', { name: 'Customer' }));
+    expect(again.getByLabelText<HTMLInputElement>('Name for the order').value).toBe(
+      'Riley Example',
+    );
+  });
+  it('with the hub answering, the customer sheet is the lookup as before', async () => {
+    routes();
+    renderEntry({ customerAccess: access });
+    fireEvent.click(screen.getByRole('button', { name: 'Add customer' }));
+    expect(await screen.findByLabelText('Phone lookup')).toBeTruthy();
+    expect(screen.queryByLabelText('Name for the order')).toBeNull();
+  });
   it('keeps locally cached customer details off the screen for staff without CRM access', () => {
     orders.snapshot = { ...orders.snapshot, customer };
     orders.install();
