@@ -25,7 +25,7 @@ An AI that answers Cassidy's Pizza phone orders (Watsonville, CA) alongside the 
 | Piece | State |
 |---|---|
 | Hub mode (`app/hub/`, `config/order_playbook_hub.md`, dashboard hub screens) | Built and tested (`bash scripts/check.sh`) |
-| Scripted calls through the relay to a development hub | 2026-11-23, all 51 through a local relay and hub on POS `integration/2026-11` (`94090ee`), `scripts/dev_stack.sh`: the 9 orders the scenarios place reached the hub as `AI_PHONE` drafts. With the hub stopped, nothing is placed: the submit waits 8 s and the caller is told and transferred (the relay still says OPEN; §7) |
+| Scripted calls through the relay to a development hub | 2026-11-23, all 51 through a local relay and hub on POS `integration/2026-11` (`94090ee`), `scripts/dev_stack.sh`: the 9 orders the scenarios place reached the hub as `AI_PHONE` drafts. With the hub stopped, nothing is placed: inside the first 60 s the submit waits 8 s and the caller is told and transferred; after 60 s without a hub heartbeat the relay says `NOT_READY` and a new call hears "call back in a few minutes" |
 | Contract against the current POS | Re-recorded 2026-11-23 against `integration/2026-11`: no request, total or error changed. New: sold-out toppings (POS Q-80) are left off by the hub and told to the caller (scenario 52) |
 | Relay (the POS's hosted ordering service, POS task M7-T13) | Built in the POS repo, **not deployed** |
 | A call with a real model or real speech in hub mode | **Not run** |
@@ -121,9 +121,9 @@ STT Deepgram nova-3 multilingual. TTS ElevenLabs only (`eleven_flash_v2_5`; Cart
 - Deploy the relay; set the hosted backend to hub mode (§4, §5). The function limit is set (60 s).
 - Redeploy the voice worker with ElevenLabs secrets in `.env.livekit` (`docs/HOSTING.md`): the new
   worker has no Cartesia, so without `ELEVEN_API_KEY` it hands every call to a person.
-- POS relay (M7-T13): its status stays OPEN while the shop's hub is silent (checked 45 s after
-  stopping the hub), so a caller gives a whole order before hearing it cannot be placed. The relay
-  should answer `AI_STORE_OFFLINE` at call start once the hub's long poll has been silent a while.
+- Owner: with the shop's hub (or the shop's internet) down, the relay pauses phone orders 60 s after
+  the last heartbeat and a caller hears "call back in a few minutes". Decide whether they should be
+  transferred to staff instead (the shop may still be open and answering its phones).
 - Owner: a sold-out topping left off a specialty pizza does not lower its price (hub, Q-80).
 - From the 2026-11-23 review, not done: consent is still the model's word (nothing requires a caller
   turn between the read-back and the submit); `end_session` can race a submit on two server

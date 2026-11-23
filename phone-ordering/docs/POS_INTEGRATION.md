@@ -8,7 +8,8 @@ relying on a detail that matters.
 
 **2026-11-23:** checked against POS `integration/2026-11` (`94090ee`) with a local hub and relay
 (`scripts/dev_stack.sh`): the contract is unchanged except sold-out toppings (Q-80), now handled
-(quote warnings reach the model and the read-back). See §9 rows 15 and 16.
+(quote warnings reach the model and the read-back). With the hub stopped, the relay answers
+`NOT_READY` / `AI_STORE_OFFLINE` 60 s after the hub's last heartbeat. See §9 rows 15 and 16.
 
 **Status 2026-11-19:** steps P0 to P6 of §11 are built and tested (`POS_MODE=hub`, code in
 `app/hub/`). Hub mode is the only mode. The relay (§2, POS task M7-T13) is built in the POS
@@ -428,7 +429,7 @@ Each is a POS-repo change or an owner decision. Do not work around them here.
 | 12 | No route for the agent to read an order's status later | The dashboard cannot show "sent to the kitchen" | POS (small: `GET /integrations/ai-orders/:id`) |
 | 13 | The AI menu lists LIGHT and ON_SIDE for every option (crusts, soda flavours); no alias is filled in, so Spanish words find nothing | The agent must translate itself; odd questions such as "Coke goes on the whole pizza" | POS menu data and `buildAiMenu` |
 | 14 | Some hub questions do not help the caller: a personal pizza "can't be split" (does not say a larger size can), a one-choice question for a size, removing a topping that is not on the pizza | The agent may ask a confusing question | POS `clarifyForAgent` |
-| 15 | The relay's status stays `OPEN` while the shop's hub is silent | The caller gives the whole order; the submit then waits 8 s and is told nothing was placed | POS M7-T13 (relay status should follow the hub's long poll) |
+| 15 | The relay notices a silent hub only 60 s after its last heartbeat (POS local-first rule; `packages/ordering` `hubSilentAfterMs`, tested in `ai-guard.test.ts`) | Inside those 60 s a call is taken as usual and the submit waits 8 s, then the caller is told nothing was placed and transferred. After them, a new call hears "We can't take phone orders right now. Please call back in a few minutes." (checked 2026-11-23) | — (owner: whether a hub outage should transfer callers to staff instead of "call back") |
 | 16 | A sold-out topping left off a specialty pizza (Q-80) does not lower the price | The agent tells the caller (quote warnings, read-back) but the total is unchanged | owner (pricing) |
 
 POS question **Q-12** ("current agent stack and repo location") is still marked open in
