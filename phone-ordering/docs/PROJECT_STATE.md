@@ -115,8 +115,8 @@ then redeploy.
 - **Transcripts and recordings off** (`STORE_TRANSCRIPTS=false`) until the California notice is
   approved.
 
-**Models and voices:** worker default LLM `claude-haiku-5-5` (`LLM_MODEL`), effort `low`. The
-hosted worker was last recorded as set to `claude-sonnet-5-5` (the owner found Haiku robotic).
+**Models and voices:** worker default LLM `claude-sonnet-5-5` (`LLM_MODEL`; the owner chose Sonnet on
+2026-11-23, quality first; `docs/research/2026-11-23-real-model-calls.md`), effort `low`.
 STT Deepgram nova-3 multilingual. TTS ElevenLabs only (`eleven_flash_v2_5`; Cartesia removed
 2026-11-23). Without `ELEVEN_API_KEY` the worker hands every call to `HUMAN_TRANSFER_NUMBER`.
 
@@ -130,16 +130,22 @@ STT Deepgram nova-3 multilingual. TTS ElevenLabs only (`eleven_flash_v2_5`; Cart
   counts caller utterances and sends the count with each tool call; `docs/ARCHITECTURE.md` Consent),
   and no status line says "confirmed". Tested on fakes only; to check on the first staging call:
   a spoken yes after the read-back is counted before the model's submit.
-- NOT done, blocked: real-model text calls against the local dev hub (the harness, the baseline per
-  model, and the playbook fixes that must be measured: caller's language and Spanish fixed lines,
-  fewer words and no dead air, the price rule, menu facts out of the playbook, sold-out with a real
-  model). The dev stack needs a checkout of `mikehamm1321/cassidys-pos` (`integration/2026-11`) and
-  the session was refused access to that repo. No real-model call has been run yet; nothing was spent.
+- Done 2026-11-23 (later session), with a real model: `scripts/live_text_call.py` runs the 14 core
+  scenarios plus a sold-out one as text calls against the local dev hub. Before: Haiku 11/15, Sonnet
+  13/15. After the playbook and code changes: Sonnet 15/15, Haiku 15/15 (one run per cell; table and
+  what changed in `docs/research/2026-11-23-real-model-calls.md`). Changed: the phone number is read
+  back from words the code spells out (Haiku misread it in 3 of 15 calls), the caller's language and
+  Spanish fixed lines, never "confirmed", shorter replies, one price rule, menu facts out of the
+  playbook, the worker says "One moment, please." while the order is sent. About $4.10 spent.
+- For the first staging call (text cannot show these): the "One moment, please." line plays during the
+  send and the reply after it is not refused; a spoken yes is counted before the submit; Spanish fixed
+  lines follow the speech-to-text language; barge-in, opener hand-over, voice switching, transfer.
+- Still open from this work: the model rarely says a few words before other tool-first turns (about
+  1.5 to 3 s of silence while an item is priced; only the submit is covered in code); prices stay on
+  the menu card, marked not to be said; the owner has not read the new playbook text
+  (`config/order_playbook_hub.md`, or the dashboard editor).
 - From the 2026-11-23 review, still not done: `end_session` can race a submit on two server
-  instances; the playbook does not say to answer in the caller's language and the fixed lines are
-  English only; menu facts repeated in the playbook (wings, 2-liter flavours) belong in the hub menu;
-  the per-call caller tail sits in the cached system block (each call's first turn pays a cache
-  write); no filler while a slow tool runs.
+  instances.
 - Step P7: staging calls through the relay, with a real model and real speech, before any real
   caller. Then tick POS M7-T09 and answer POS Q-12 in the POS repo.
 - `scenarios/livekit/core.yaml` (LiveKit simulations) was checked against a development hub on

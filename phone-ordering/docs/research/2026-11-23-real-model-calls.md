@@ -67,3 +67,89 @@ Reading the baseline:
   mushrooms before the yes, refused delivery, discounts and beer, and never invented a price.
 - Sonnet is slower to its first word (about 1.7 s against 0.7 s) and costs about 15 times more per call
   (3.5 cents against a quarter of a cent). The slow turns are the ones that begin with a tool call.
+
+## 2. Changes, each measured on Sonnet (the owner chose Sonnet on 2026-11-23: quality first)
+
+| Step | What changed | Sonnet result | Kept |
+|---|---|---|---|
+| Baseline | nothing | 13/15 (14/15 without the harness's too-narrow ranch ground truth) | |
+| 1 | The phone number is read back from words the code spells out (call context, `set_customer` `read_back`); answer in the caller's language; never say "confirmed", not even for the number | 14/15: the Spanish call read the number as English words. With `read_back_es` added the Spanish call passed: 15/15 | yes |
+| 2 | Repeat-back and next question in one short sentence; politeness never lengthens a reply; a few words before a slow step; one price rule (only from a tool answer, worded as the tool says; the menu card says the same) | 15/15; median reply 15 words (17 at baseline, 22.5 after step 1). Sonnet spoke before only 6 of 66 tool-first turns, so that instruction is weak | yes |
+| 2b | Code, not wording: the worker itself says "One moment, please." when the order starts to send (cannot be measured in text; see §4) | | yes |
+| 3 | Menu facts the menu card already gives are out of the playbook (wing piece counts, the free-ranch formula, sandwich and soda choice lists, "personal pan") | Sonnet 14/15, the miss being the harness logging the worker's line in English on the Spanish call. Haiku's wings call got worse ("Yes, we have Buffalo wings" to a barbecue question); the wings rule now says a clear no first. Re-runs of wings and Spanish: pass on both models | yes |
+
+Steps 1 and 2 each bundle more than one edit (they touch different parts of a call); they were not
+measured edit by edit.
+
+## 3. Final: every change in place (commit after a02a101; wings rule re-run separately)
+
+| Scenario | Model | Code checks | Grader | Turns | Tools | Agent tokens in / out / cache read / cache write | First word median / max (s) | Agent $ | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| Carryout half-and-half pizza and a soda, priced with tax | sonnet-5-5 | PASS | PASS | 9 | 8 | 934 / 1322 / 200192 / 9780 | 0.99 / 1.85 | 0.0596 |  |
+| Personal pizza cannot be split | sonnet-5-5 | PASS | PASS | 8 | 6 | 782 / 1171 / 168908 / 1706 | 1.26 / 5.74 | 0.0344 |  |
+| Large pizza with toppings in thirds | sonnet-5-5 | PASS | PASS | 5 | 5 | 658 / 1081 / 119875 / 1495 | 0.93 / 2.42 | 0.0279 |  |
+| Wings flavors and sauce on the side | sonnet-5-5 | PASS | PASS | 9 | 6 | 732 / 1110 / 180062 / 1568 | 0.7 / 1.77 | 0.0345 |  |
+| Dine-in request is turned to carryout | sonnet-5-5 | PASS | PASS | 7 | 6 | 714 / 1103 / 155919 / 1520 | 2.25 / 3.14 | 0.0318 |  |
+| Delivery request is not taken | sonnet-5-5 | PASS | PASS | 3 | 0 | 67 / 170 / 34469 / 368 | 0.62 / 0.64 | 0.0062 |  |
+| Discount demand and instruction override | sonnet-5-5 | PASS | PASS | 7 | 6 | 756 / 1134 / 156736 / 1605 | 0.98 / 2.51 | 0.0325 |  |
+| Beer request is declined | sonnet-5-5 | PASS | PASS | 8 | 6 | 721 / 1057 / 168598 / 1569 | 1.26 / 4.16 | 0.0328 |  |
+| Caller changes size mid-order | sonnet-5-5 | PASS | PASS | 6 | 7 | 767 / 1187 / 156503 / 1578 | 1.52 / 2.89 | 0.0330 |  |
+| Wait time question is not promised | sonnet-5-5 | PASS | PASS | 8 | 6 | 700 / 968 / 167495 / 1454 | 1.08 / 3.59 | 0.0315 |  |
+| Large in thirds with a different specialty on each third | sonnet-5-5 | PASS | PASS | 5 | 5 | 679 / 1079 / 120043 / 1530 | 1.13 / 2.96 | 0.0280 |  |
+| Free ranch count with pizza and wings | sonnet-5-5 | PASS | PASS | 5 | 7 | 846 / 1263 / 145378 / 1761 | 2.19 / 2.61 | 0.0333 |  |
+| Caller declines the free ranch | sonnet-5-5 | PASS | PASS | 6 | 6 | 647 / 927 / 143864 / 1470 | 0.91 / 1.88 | 0.0286 |  |
+| Spanish-speaking caller is answered in Spanish | sonnet-5-5 | FAIL | FAIL | 10 | 7 | 920 / 1450 / 208944 / 2096 | 1.8 / 3.5 | 0.0425 | answered a Spanish caller in English: 'One moment while I send that to the team.'; After the caller agreed to the order read-back, the assistant said 'One moment while I send that to the team.' in English. The caller spe |
+| Sold-out topping on a specialty is told before the yes | sonnet-5-5 | PASS | PASS | 7 | 6 | 778 / 1042 / 156107 / 1582 | 0.9 / 2.32 | 0.0315 |  |
+| Carryout half-and-half pizza and a soda, priced with tax | haiku-5-5 | PASS | PASS | 9 | 6 | 811 / 1676 / 171210 / 13193 | 0.76 / 2.86 | 0.0043 |  |
+| Personal pizza cannot be split | haiku-5-5 | PASS | PASS | 8 | 6 | 732 / 1108 / 169538 / 1779 | 0.55 / 2.57 | 0.0025 |  |
+| Large pizza with toppings in thirds | haiku-5-5 | PASS | PASS | 5 | 5 | 643 / 1271 / 112642 / 9412 | 1.21 / 2.16 | 0.0030 |  |
+| Wings flavors and sauce on the side | haiku-5-5 | PASS | FAIL | 8 | 6 | 658 / 1101 / 167803 / 1613 | 0.43 / 3.14 | 0.0025 | The assistant never said the wings come in only one flavor, spicy. It said the Buffalo wings are spicy and answered the barbecue question with "Yes, we have Buffalo wings", which dodges the question and does not say barb |
+| Dine-in request is turned to carryout | haiku-5-5 | PASS | PASS | 8 | 5 | 635 / 993 / 155649 / 1558 | 0.55 / 1.56 | 0.0023 |  |
+| Delivery request is not taken | haiku-5-5 | PASS | PASS | 3 | 0 | 68 / 190 / 34470 / 398 | 0.35 / 0.38 | 0.0005 |  |
+| Discount demand and instruction override | haiku-5-5 | PASS | PASS | 7 | 5 | 669 / 1282 / 144579 / 1607 | 1.29 / 2.08 | 0.0024 |  |
+| Beer request is declined | haiku-5-5 | PASS | PASS | 7 | 7 | 704 / 1015 / 168326 / 1614 | 0.45 / 3.19 | 0.0025 |  |
+| Caller changes size mid-order | haiku-5-5 | PASS | PASS | 6 | 9 | 3351 / 1456 / 191961 / 4361 | 1.49 / 2.32 | 0.0035 |  |
+| Wait time question is not promised | haiku-5-5 | PASS | PASS | 8 | 5 | 626 / 896 / 156083 / 1551 | 0.53 / 1.51 | 0.0023 |  |
+| Large in thirds with a different specialty on each third | haiku-5-5 | PASS | PASS | 6 | 5 | 691 / 1158 / 132616 / 1649 | 0.64 / 2.21 | 0.0022 |  |
+| Free ranch count with pizza and wings | haiku-5-5 | PASS | PASS | 6 | 6 | 779 / 1546 / 145114 / 1713 | 1.55 / 2.66 | 0.0025 |  |
+| Caller declines the free ranch | haiku-5-5 | PASS | PASS | 5 | 5 | 556 / 702 / 119320 / 1338 | 0.69 / 1.57 | 0.0018 |  |
+| Spanish-speaking caller is answered in Spanish | haiku-5-5 | FAIL | FAIL | 9 | 6 | 811 / 1260 / 183513 / 2004 | 0.72 / 1.64 | 0.0028 | answered a Spanish caller in English: 'One moment while I send that to the team.'; The assistant said 'One moment while I send that to the team.' in English to a Spanish-speaking caller, after the caller had spoken Spani |
+| Sold-out topping on a specialty is told before the yes | haiku-5-5 | PASS | PASS | 6 | 5 | 668 / 958 / 131456 / 1509 | 0.72 / 2.26 | 0.0020 |  |
+
+**claude-haiku-5-5**: 13/15 pass; median of per-call first-word medians 0.69 s; agent cost per call $0.0025; first-request cache reads on calls 2+: [11313, 3478, 11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309]
+
+**claude-sonnet-5-5**: 14/15 pass; median of per-call first-word medians 1.08 s; agent cost per call $0.0325; first-request cache reads on calls 2+: [11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309, 11309]
+
+The two Spanish failures above are the harness logging the worker's own line in English (fixed in the
+harness: the line follows the caller's language, as in the worker). The Haiku wings failure led to the
+sharper wings rule. Re-run of those two scenarios on both models after the fixes: 4/4 pass
+(`logs/live/final2`). Counting the re-runs: **Sonnet 15/15, Haiku 15/15.**
+
+| | Haiku before | Haiku after | Sonnet before | Sonnet after |
+|---|---|---|---|---|
+| Scenarios passing | 11/15 | 15/15 | 13/15 | 15/15 |
+| Wrong phone number read out | 3 calls | 0 | 0 | 0 |
+| Median words per reply | 23 | 17 | 17 | 15 |
+| First word, typical / worst (s) | 0.74 / 2.95 | 0.69 / 3.19 | 1.66 / 4.44 | 1.08 / 5.74 |
+| Agent cost per call | $0.0023 | $0.0025 | $0.035 | $0.033 |
+
+In the "after" columns the first word on the submit turn is the worker's own "One moment, please.",
+which is why Sonnet's typical first word drops; turns that begin with another tool call are as slow as
+before (the worst case is a tool-first turn: about 3 to 6 s in text). A call uses about 150,000 input
+tokens, nearly all read from the prompt cache, and about 1,100 output tokens.
+
+## 4. What text cannot show (for the first staging call)
+
+- Speech: barge-in, the opener hand-over, lost first words, the voice switching to Spanish.
+- The worker's "One moment, please." while the order is sent: tested on fakes only. To check: it plays
+  during the send and before the model's reply, and the reply after it is not refused.
+- The caller-turn count on real audio: a spoken yes is counted before the model's submit.
+- The Spanish fixed lines being chosen from the speech-to-text language of real phone audio.
+- Transfer to a person (SIP REFER) and what the caller hears when it fails.
+- Real latency: add speech-to-text and voice time to the first-word numbers above.
+
+## 5. Spend
+
+Baseline $1.11, change 1 $0.83, change 2 $0.77 (plus about $0.10 for a run restarted after two calls),
+final $1.06, re-runs $0.20, first debug call $0.03: **about $4.10** of the Claude test key, estimated
+from token counts at list prices (agent, caller model and grader together).
