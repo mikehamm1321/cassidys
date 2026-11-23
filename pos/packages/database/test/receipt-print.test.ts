@@ -237,6 +237,136 @@ describe.skipIf(!base)('receipt print jobs', () => {
     expect(textPreview(row.document as TicketDocument)).toContain('** REPRINT **');
   });
 
+  describe('reprint traceability: a customer copy', () => {
+    // 2026-11-23T05:42Z is 9:42 PM on Nov 22 in Los Angeles (PST): the shop's date, not UTC's.
+    const copyClock = fakeClock('2026-11-23T05:42:00Z');
+    const copies = () => new ReceiptPrintStore(db, copyClock, systemIdGen);
+    const audits = (orderId: string) =>
+      db
+        .selectFrom('audit_logs')
+        .selectAll()
+        .where('location_id', '=', location)
+        .where('action', 'like', 'RECEIPT%')
+        .where('target_id', '=', orderId)
+        .execute();
+    const text = async (jobId: string) =>
+      textPreview((await job(jobId)).document as TicketDocument).split('\n');
+
+    it('the first receipt has no BY line and writes no audit row; a copy says who and when and writes one', async () => {
+      const orderId = await order(1500);
+      const first = await copies().request({
+        locationId: location,
+        orderId,
+        key: 'trace-first',
+        copy: false,
+        actor,
+      });
+      expect((await text(first.jobId)).some((l) => l.startsWith('BY:'))).toBe(false);
+      expect(await audits(orderId)).toHaveLength(0);
+      const copy = await copies().request({
+        locationId: location,
+        orderId,
+        key: 'trace-copy',
+        copy: true,
+        actor,
+      });
+      const lines = await text(copy.jobId);
+      const reason = lines.indexOf('REASON: Customer copy');
+      expect(lines[reason - 1]).toBe('** REPRINT **');
+      expect(lines[reason + 1]).toBe('BY: Riley 11/22 9:42 PM');
+      const rows = await audits(orderId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        action: 'RECEIPT_REPRINT',
+        actor_employee_id: actor.employeeId,
+        device_id: actor.deviceId,
+        target_type: 'order',
+        target_id: orderId,
+        reason: 'Customer copy',
+        details: { orderId, jobId: copy.jobId, reprintOf: first.jobId },
+        request_id: 'trace-copy',
+      });
+      expect(rows[0]?.occurred_at.toISOString()).toBe('2026-11-23T05:42:00.000Z');
+      // The same press again answers with its job and writes nothing more.
+      expect(
+        await copies().request({
+          locationId: location,
+          orderId,
+          key: 'trace-copy',
+          copy: true,
+          actor,
+        }),
+      ).toEqual(copy);
+      expect(await audits(orderId)).toHaveLength(1);
+      // Unchanged: the job row of a copy.
+      expect(await job(copy.jobId)).toMatchObject({
+        job_key: `receipt/${orderId}/trace-copy`,
+        status: 'QUEUED',
+        reprint_of: first.jobId,
+        reprint_reason: 'Customer copy',
+        requested_by_employee_id: actor.employeeId,
+        requested_by_device_id: actor.deviceId,
+      });
+    });
+
+    it('an employee who cannot be found prints "staff"; the copy is still made', async () => {
+      const orderId = await order(900);
+      const stranger = { ...actor, employeeId: systemIdGen.next() };
+      const copy = await copies().request({
+        locationId: location,
+        orderId,
+        key: 'trace-stranger',
+        copy: true,
+        actor: stranger,
+      });
+      expect(await text(copy.jobId)).toContain('BY: staff 11/22 9:42 PM');
+      expect(await audits(orderId)).toMatchObject([
+        { action: 'RECEIPT_REPRINT', actor_employee_id: stranger.employeeId },
+      ]);
+    });
+
+    it('the BY line wraps to the paper at 32, 42 and 48 columns', async () => {
+      const long = systemIdGen.next();
+      await db
+        .insertInto('employees')
+        .values({
+          id: long,
+          location_id: location,
+          display_name: 'Maximiliana Montgomery-Wolfe Jr.',
+          role_id: 'CASHIER',
+          pin_hash: 'x',
+          active: true,
+          failed_pin_attempts: 0,
+          locked_until: null,
+          created_at: clock.now(),
+          updated_at: clock.now(),
+        })
+        .execute();
+      try {
+        for (const columns of [32, 42, 48]) {
+          await db.updateTable('printers').set({ columns }).where('id', '=', printerId).execute();
+          const copy = await copies().request({
+            locationId: location,
+            orderId: await order(700),
+            key: `trace-wide-${String(columns)}`,
+            copy: true,
+            actor: { ...actor, employeeId: long },
+          });
+          const lines = await text(copy.jobId);
+          for (const line of lines) expect(line.length).toBeLessThanOrEqual(columns);
+          const start = lines.indexOf('REASON: Customer copy') + 1;
+          const by = lines.slice(
+            start,
+            lines.findIndex((l) => l.startsWith('PICKUP #')),
+          );
+          expect(by.join(' ')).toBe('BY: Maximiliana Montgomery-Wolfe Jr. 11/22 9:42 PM');
+        }
+      } finally {
+        await db.updateTable('printers').set({ columns: 42 }).where('id', '=', printerId).execute();
+      }
+    });
+  });
+
   it('refuses a disabled or missing receipt printer and an unknown order', async () => {
     const orderId = await order(1000);
     await expect(

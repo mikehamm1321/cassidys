@@ -60,6 +60,8 @@ export interface ReceiptOptions {
   timeZone: string;
   promisedAt?: string;
   reprintReason?: string;
+  /** With `reprintReason` only: the `reprintByText` line printed under the reason. */
+  reprintBy?: string;
   /** Blank handwriting space only; does not collect or calculate a tip. */
   tipLine?: boolean;
   footer?: string;
@@ -199,6 +201,7 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
   if (options.reprintReason !== undefined) {
     banner('** REPRINT **');
     add(`REASON: ${options.reprintReason}`);
+    if (options.reprintBy !== undefined) add(options.reprintBy);
   }
   if (order.fulfillmentStatus === 'CANCELLED') banner('*** CANCELLED ***');
   const type = order.fulfillment.type.replaceAll('_', '-');

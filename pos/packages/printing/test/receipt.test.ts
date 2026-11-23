@@ -3,6 +3,7 @@ import { OrderTendersSchema, type OrderTenders, type QuoteOk } from '@cassidys/c
 import {
   receiptPayments,
   receiptTicket,
+  reprintByText,
   textPreview,
   encodeTicket,
   type ReceiptOrder,
@@ -194,6 +195,37 @@ describe('customer receipt', () => {
       ),
     );
     expect(text).toContain('$90071992547409.91');
+  });
+  it('a reprint says who and when under its reason, in the shop`s time, 12-hour, no seconds', () => {
+    // 2026-11-24T05:42:30Z is 9:42 PM on Nov 23 in Los Angeles (PST).
+    const at = new Date('2026-11-24T05:42:30Z');
+    expect(reprintByText('Maria G.', at, 'America/Los_Angeles')).toBe('BY: Maria G. 11/23 9:42 PM');
+    expect(reprintByText('María “Mo” G.', at, 'America/Los_Angeles')).toBe(
+      'BY: Maria "Mo" G. 11/23 9:42 PM',
+    );
+    expect(reprintByText('Sam', new Date('2026-07-04T16:05:00Z'), 'America/New_York')).toBe(
+      'BY: Sam 7/4 12:05 PM',
+    );
+    for (const missing of [null, '', '  ', '\n'])
+      expect(reprintByText(missing, at, 'America/Los_Angeles')).toBe('BY: staff 11/23 9:42 PM');
+    expect(() => reprintByText('Sam', new Date(NaN), 'America/Los_Angeles')).toThrow();
+    const by = 'BY: Maria G. 11/23 9:42 PM';
+    const lines = textPreview(
+      receiptTicket(order, { ...options, reprintReason: 'Customer copy', reprintBy: by }),
+    ).split('\n');
+    expect(lines.slice(1, 4)).toEqual(['** REPRINT **', 'REASON: Customer copy', by]);
+    // Without the banner there is no BY line: a first receipt is not a reprint.
+    expect(textPreview(receiptTicket(order, { ...options, reprintBy: by }))).not.toContain('BY:');
+    const narrow = receiptTicket(order, {
+      ...options,
+      columns: 32,
+      reprintReason: 'Customer copy',
+      reprintBy: reprintByText('Maximiliana Montgomery-Wolfe Jr.', at, 'America/Los_Angeles'),
+    });
+    for (const line of narrow.lines) expect(line.text.length).toBeLessThanOrEqual(32);
+    expect(textPreview(narrow)).toContain(
+      'REASON: Customer copy\nBY: Maximiliana Montgomery-Wolfe\nJr. 11/23 9:42 PM\n',
+    );
   });
   it('rejects drafts, invalid money, dates, widths and empty reprint reasons', () => {
     expect(() => receiptTicket({ ...order, displayNumber: null }, options)).toThrow();

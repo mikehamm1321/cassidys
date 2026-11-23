@@ -150,6 +150,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   PRINT_REPRINT: 'Ticket reprinted',
   PRINT_CHECK: 'Printout checked',
   PRINT_REROUTED: 'Print sent to the backup printer',
+  RECEIPT_REPRINT: 'Receipt printed again',
   // Shop settings
   ONLINE_ORDERING_PAUSED: 'Online ordering paused',
   ONLINE_ORDERING_RESUMED: 'Online ordering resumed',

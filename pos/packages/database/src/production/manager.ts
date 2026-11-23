@@ -7,6 +7,7 @@ import { PrintJobStore, releaseUncertainHold } from './print-jobs';
 import { PrintManagementError } from './errors';
 import { PrinterHealthStore } from './health';
 import { rebuildDriverSlip } from './driver-slip';
+import { reprintByLine } from './reprint-by';
 export { PrintManagementError } from './errors';
 export * from './receipt-print';
 interface ActionInput {
@@ -239,6 +240,7 @@ export class PrintManagerStore {
               .execute();
           appendText(doc, '** REPRINT **', { bold: true, invert: true });
           appendText(doc, `REASON: ${input.reason}`);
+          appendText(doc, await reprintByLine(trx, input.locationId, input.actor.employeeId, now));
           doc.lines.push(...original.lines);
         } else {
           appendText(doc, 'TEST PRINT', { bold: true, invert: true });

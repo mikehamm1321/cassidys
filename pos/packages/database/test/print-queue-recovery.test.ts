@@ -474,4 +474,141 @@ describe.skipIf(!base)('print queue recovery', () => {
       expect(copies.map((c) => c.reprint_reason)).toEqual(['Reason 1', 'Reason 2', 'Reason 3']);
     });
   });
+
+  // Owner's printing checklist: an operator reprint says on the paper who asked and when.
+  describe('reprint traceability: the BY line', () => {
+    const maria = systemIdGen.next();
+    const longName = systemIdGen.next();
+    const employee = (id: string, name: string) =>
+      db
+        .insertInto('employees')
+        .values({
+          id,
+          location_id: loc,
+          display_name: name,
+          role_id: 'MANAGER',
+          pin_hash: 'x',
+          active: true,
+          failed_pin_attempts: 0,
+          locked_until: null,
+          created_at: clock.now(),
+          updated_at: clock.now(),
+        })
+        .execute();
+    beforeAll(async () => {
+      await employee(maria, 'María G.');
+      await employee(longName, 'Maximiliana Montgomery-Wolfe Jr.');
+    });
+    beforeEach(async () => {
+      await db
+        .updateTable('locations')
+        .set({ timezone: 'America/Los_Angeles' })
+        .where('id', '=', loc)
+        .execute();
+    });
+    afterAll(async () => {
+      await db.updateTable('locations').set({ timezone: 'UTC' }).where('id', '=', loc).execute();
+    });
+    /** A SENT job of `columns` width on the kitchen printer, set to the same width. */
+    const sentAt = async (columns = 48) => {
+      await db.updateTable('printers').set({ columns }).where('id', '=', kitchen).execute();
+      const id = await store.enqueue({
+        id: systemIdGen.next(),
+        locationId: loc,
+        printerId: kitchen,
+        key: systemIdGen.next(),
+        document: { ...doc(), columns },
+        now: clock.now(),
+      });
+      await db
+        .updateTable('print_jobs')
+        .set({ status: 'SENT', sent_at: clock.now() })
+        .where('id', '=', id)
+        .execute();
+      return id;
+    };
+    const reprint = (
+      targetId: string,
+      employeeId: string | null,
+      key: string = systemIdGen.next(),
+    ) =>
+      manager().act({
+        locationId: loc,
+        targetId,
+        key,
+        reason: 'Grease on ticket',
+        actor: { ...actor, employeeId },
+        action: 'REPRINT',
+      });
+    const lines = async (jobId: string) => ((await row(jobId)).document as TicketDocument).lines;
+
+    it('prints the name as stored (accents made plain) and the shop`s local time under the reason', async () => {
+      const original = await sentAt();
+      const { jobId } = await reprint(original, maria);
+      // 2026-11-19T18:00Z is 10:00 AM in Los Angeles (PST).
+      expect((await lines(jobId)).map((l) => l.text)).toEqual([
+        '** REPRINT **',
+        'REASON: Grease on ticket',
+        'BY: Maria G. 11/19 10:00 AM',
+        'TEST TICKET',
+      ]);
+      expect((await lines(jobId))[2]).toMatchObject({ bold: false, invert: false, scale: 1 });
+    });
+
+    it('an unknown or missing employee prints "staff" and the reprint still goes out', async () => {
+      const original = await sentAt();
+      const nobody = await reprint(original, null);
+      expect((await lines(nobody.jobId))[2]?.text).toBe('BY: staff 11/19 10:00 AM');
+      const gone = await reprint(original, systemIdGen.next());
+      expect((await lines(gone.jobId))[2]?.text).toBe('BY: staff 11/19 10:00 AM');
+      expect((await row(gone.jobId)).status).toBe('QUEUED');
+    });
+
+    it('the BY line wraps to the paper at 32, 42 and 48 columns', async () => {
+      for (const columns of [32, 42, 48]) {
+        const original = await sentAt(columns);
+        const { jobId } = await reprint(original, longName);
+        const printed = await lines(jobId);
+        for (const line of printed) expect(line.text.length).toBeLessThanOrEqual(columns);
+        const by = printed.slice(2, -1).map((l) => l.text);
+        expect(by[0]?.startsWith('BY: ')).toBe(true);
+        expect(by.join(' ')).toBe('BY: Maximiliana Montgomery-Wolfe Jr. 11/19 10:00 AM');
+        validateDocument({ ...((await row(jobId)).document as TicketDocument) });
+      }
+    });
+
+    it('unchanged: the reason line and the PRINT_REPRINT audit row', async () => {
+      const original = await sentAt();
+      const { jobId } = await reprint(original, maria, 'audit-press');
+      expect((await lines(jobId))[1]?.text).toBe('REASON: Grease on ticket');
+      expect(await row(jobId)).toMatchObject({
+        reprint_of: original,
+        reprint_reason: 'Grease on ticket',
+        job_key: `manager/REPRINT/${original}/audit-press`,
+      });
+      const audits = await db
+        .selectFrom('audit_logs')
+        .selectAll()
+        .where('location_id', '=', loc)
+        .where('request_id', '=', 'audit-press')
+        .execute();
+      expect(audits).toHaveLength(1);
+      expect(audits[0]).toMatchObject({
+        action: 'PRINT_REPRINT',
+        actor_employee_id: maria,
+        device_id: actor.deviceId,
+        target_type: 'print_job',
+        target_id: original,
+        reason: 'Grease on ticket',
+        details: { jobId },
+      });
+      expect(audits[0]?.occurred_at.toISOString()).toBe(clock.now().toISOString());
+    });
+
+    it('unchanged: a reprint after the printer`s width changed is refused', async () => {
+      const original = await sentAt(48);
+      await db.updateTable('printers').set({ columns: 42 }).where('id', '=', kitchen).execute();
+      await expect(reprint(original, maria)).rejects.toMatchObject({ kind: 'CONFLICT' });
+    });
+  });
 });

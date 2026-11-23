@@ -84,6 +84,9 @@ describe('audit action labels (M6-T10)', () => {
     expect(found.literal.size).toBeGreaterThan(30);
     expect(found.literal.has('STAFF_PIN_SET')).toBe(true);
     expect(found.literal.has('CARD_SETTLEMENT_CORRECTED')).toBe(true);
+    expect(found.literal.get('RECEIPT_REPRINT')).toMatch(
+      /^packages\/database\/src\/production\/receipt-print\.ts:/,
+    );
   });
 
   it('every action written with a literal code has a label', () => {
@@ -106,6 +109,7 @@ describe('audit action labels (M6-T10)', () => {
 
   it('an unknown action shows its code', () => {
     expect(auditActionLabel('NO_SALE')).toBe('No sale (drawer opened)');
+    expect(auditActionLabel('RECEIPT_REPRINT')).toBe('Receipt printed again');
     expect(auditActionLabel('SOMETHING_NEW')).toBe('SOMETHING_NEW');
   });
 

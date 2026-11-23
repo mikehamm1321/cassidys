@@ -5,6 +5,7 @@ import type { Db } from '../db';
 import { OrderStore } from '../orders/store';
 import { TenderStore } from '../accounting/tender';
 import { PrintJobStore } from './print-jobs';
+import { reprintByLine } from './reprint-by';
 
 /** What a deliberate second receipt says on the paper and on its job row. */
 export const RECEIPT_COPY_REASON = 'Customer copy';
@@ -125,29 +126,59 @@ export class ReceiptPrintStore {
               .orderBy('id', 'desc')
               .executeTakeFirst()
           : undefined;
+        const now = this.clock.now();
         const document = receiptTicket(order, {
           columns: printer.columns,
           storeName: location.name,
           timeZone: location.timezone,
           ...(order.promise ? { promisedAt: order.promise.promisedAt } : {}),
-          ...(input.copy ? { reprintReason: RECEIPT_COPY_REASON } : {}),
+          ...(input.copy
+            ? {
+                reprintReason: RECEIPT_COPY_REASON,
+                reprintBy: await reprintByLine(trx, input.locationId, input.actor.employeeId, now),
+              }
+            : {}),
           ...(payments ? { payments } : {}),
         });
         validateDocument(document);
+        const newJobId = this.ids.next();
         const jobId = await new PrintJobStore(this.db).enqueue(
           {
-            id: this.ids.next(),
+            id: newJobId,
             locationId: input.locationId,
             printerId: printer.id,
             key: jobKey,
             document,
-            now: this.clock.now(),
+            now,
             deviceId: input.actor.deviceId,
             ...(input.actor.employeeId ? { employeeId: input.actor.employeeId } : {}),
             ...(previous ? { reprintOf: previous.id, reprintReason: RECEIPT_COPY_REASON } : {}),
           },
           trx,
         );
+        // A deliberate extra copy is audited with its job, in the same transaction; the
+        // first receipt of an order is not, nor a press that found its job already made.
+        if (input.copy && jobId === newJobId)
+          await trx
+            .insertInto('audit_logs')
+            .values({
+              id: this.ids.next(),
+              location_id: input.locationId,
+              occurred_at: now,
+              actor_employee_id: input.actor.employeeId,
+              device_id: input.actor.deviceId,
+              action: 'RECEIPT_REPRINT',
+              target_type: 'order',
+              target_id: input.orderId,
+              reason: RECEIPT_COPY_REASON,
+              details: JSON.stringify({
+                orderId: input.orderId,
+                jobId,
+                reprintOf: previous?.id ?? null,
+              }),
+              request_id: input.key,
+            })
+            .execute();
         return { jobId, printerName: printer.name };
       });
   }

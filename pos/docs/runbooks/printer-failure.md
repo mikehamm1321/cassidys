@@ -42,7 +42,9 @@ so the kitchen can keep cooking from the screen while a printer is fixed.
    - **Use backup** sends a waiting job to the backup printer, when one is set. Moving one job
      does not end the pause on the jammed printer: move each waiting job, or fix that printer.
    - **Reprint with reason** for a job that was sent or is uncertain. The copy prints
-     "** REPRINT **" and the reason, so the kitchen knows it is not a new order.
+     "** REPRINT **", the reason, and who asked for it and when ("BY: Maria G. 11/23 9:42
+     PM"), so the kitchen knows it is not a new order. A second customer receipt is marked
+     the same way and is in the back office's activity log ("Receipt printed again").
 3. **Uncertain jobs** ("Delivery may have succeeded"): the printer took part of the ticket and then
    stopped answering. **Look at the paper first**: if the ticket is on the rail, press **It
    printed**; if it is not, **Reprint with reason**; if the order no longer needs it (cancelled,
