@@ -1466,7 +1466,7 @@ Added 2026-11-16 while fixing what the phone agent is offered and asked. None bl
    Medium, Large, Extra Large) have no such field yet, so "grande" cannot be added today:
    say if you want it and it will be built.
 
-## Q-88 — Cash at the counter for a delivery that is already planned (open; risk R-88)
+## Q-88 — Cash at the counter for a delivery that is already planned (answered 2026-11-23: yes, until the driver has left; built; risk R-88)
 
 Added 2026-11-23. With automatic delivery assignment on, the planner puts every ready delivery
 on a driver's plan within seconds. A customer who walks in to pay for that delivery in cash is
@@ -1563,7 +1563,10 @@ is best."** Read as: the recommended answer on each of Q-88 to Q-94, which for Q
 Q-90 is also the yes the payments gate asks for. Each is built test-first; the three that
 touch payment code get an independent reviewer before they are committed.
 
-- **Q-88:** yes, until the driver has left.
+- **Q-88:** yes, until the driver has left. Built 2026-11-23: the counter takes Cash for a
+  delivery that is planned for a driver; once the run is out it is refused as before. The
+  rule is the same in the payment code and in the database's own check (a new migration),
+  and the planned order stays on its plan with the driver's phone saying "Paid".
 - **Q-89:** yes, off what the driver owes, with a manager's PIN and a reason.
 - **Q-90:** yes. Built 2026-11-23 (risk R-91).
 - **Q-91:** yes, when the last station bumps; a recall turns it back. Built 2026-11-23. One

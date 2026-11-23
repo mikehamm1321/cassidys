@@ -423,6 +423,8 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
       plans,
       asCashier,
       asManager,
+      asDriver,
+      cashVersion,
       manage,
       order,
       current,
@@ -527,26 +529,18 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
       expect(totals.register.movementCents).toBe(TOTAL);
     });
 
-    it('refuses cash at the counter while the delivery is on a run that is out, or planned for a driver', async () => {
+    // Q-88 (owner, 2026-11-23): with automatic assignment every ready delivery is on a
+    // driver's plan within seconds, so "planned" refused nearly every walk-in payment.
+    it('takes cash at the counter for a delivery that is only planned; refuses it once the driver has left (Q-88)', async () => {
       const w = await world();
       const planned = await w.order();
       await w.plans.plan(w.location);
       expect(await w.planStop(planned.id)).toBeTruthy();
-      await expect(w.payCash(planned.id)).rejects.toMatchObject({ kind: 'DRIVER_COLLECTS' });
-      // Credit is still taken at the counter.
-      await expect(
-        w.tenders.record(
-          w.location,
-          {
-            orderId: planned.id,
-            expectedRevision: 1,
-            tender: 'CREDIT',
-            amountCents: 1000,
-            dueCents: TOTAL,
-          },
-          { actor: w.asCashier, key: systemIdGen.next(), canRecord: true },
-        ),
-      ).resolves.toMatchObject({ tender: 'CREDIT' });
+      await expect(w.payCash(planned.id)).resolves.toMatchObject({ tender: 'CASH' });
+      expect(await w.current(planned.id)).toMatchObject({ paymentStatus: 'PAID' });
+      // It stays on the driver's plan; what the driver is told to collect is read from the
+      // order, which is paid.
+      expect(await w.planStop(planned.id)).toBeTruthy();
       // On a run that is out: the driver collects it.
       const out = await w.order();
       await w.dispatch.execute(
@@ -564,7 +558,7 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
       expect(await w.current(out.id)).toMatchObject({ paymentStatus: 'UNPAID' });
     });
 
-    it('the database refuses counter cash on a delivery that is planned when the payment commits', async () => {
+    it('the database refuses counter cash on a delivery whose run is out when the payment commits', async () => {
       const w = await world();
       const o = await w.order();
       const request = RecordTenderRequestSchema.parse({
@@ -581,27 +575,37 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
             key: systemIdGen.next(),
             canRecord: true,
           });
-          // Code that forgot the rule: the order goes on a plan in the same transaction.
+          // Code that forgot the rule: the order leaves on a run in the same transaction.
           await trx
-            .insertInto('delivery_plans')
+            .insertInto('delivery_runs')
             .values({
+              id: w.runId,
               location_id: w.location,
               shift_id: w.shiftId,
               employee_id: w.driver,
               version: 1,
-              updated_at: clock.now(),
+              status: 'DEPARTED',
+              departed_at: clock.now(),
+              returned_at: null,
             })
             .execute();
           await trx
-            .insertInto('delivery_plan_stops')
-            .values({ location_id: w.location, shift_id: w.shiftId, order_id: o.id, position: 1 })
+            .insertInto('delivery_run_stops')
+            .values({
+              location_id: w.location,
+              run_id: w.runId,
+              order_id: o.id,
+              position: 1,
+              delivered_at: null,
+              active: true,
+            })
             .execute();
         }),
       ).rejects.toThrow(/matching payment event/);
       expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'UNPAID' });
     });
 
-    it('planner first: a payment waiting on the planner sees the plan and is refused', async () => {
+    it('planner first: a payment waiting on the planner is taken once the order is planned (Q-88)', async () => {
       const w = await world();
       const o = await w.order();
       // The planner takes the order's row (key share), then waits for the shop's row.
@@ -615,7 +619,68 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
       await shop.release();
       await planning;
       expect(await w.planStop(o.id)).toBeTruthy();
-      await expect(paying).rejects.toMatchObject({ kind: 'DRIVER_COLLECTS' });
+      await expect(paying).resolves.toMatchObject({ tender: 'CASH' });
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'PAID' });
+      expect(await w.planStop(o.id)).toBeTruthy();
+      // The driver then takes it out and delivers it with nothing to collect: the money is
+      // in the register, not in the driver's hand-in, and the books agree to the cent.
+      await w.collected(o.id, false);
+      // The same money cannot be taken twice: a driver who tries to record cash for it all
+      // the same (a phone that had not caught up) is refused, and owes nothing for it.
+      await expect(
+        w.cash.execute(
+          w.location,
+          {
+            type: 'CAPTURE_CASH',
+            shiftId: w.shiftId,
+            expectedVersion: await w.cashVersion(),
+            orderId: o.id,
+            expectedRevision: (await w.current(o.id)).revision,
+            amountCents: TOTAL,
+            tenderedCents: TOTAL,
+          },
+          { actor: w.asDriver, key: systemIdGen.next(), canManage: false },
+        ),
+      ).rejects.toMatchObject({ kind: 'ORDER_UNAVAILABLE' });
+      const view = await w.cash.view(w.location, w.shiftId);
+      expect(view?.orders).toMatchObject([{ orderId: o.id, dueCents: 0, collectible: false }]);
+      expect(view?.cash.projection.cashBalanceCents).toBe(0);
+      await w.cashOut(0);
+      const settled = await w.cash.get(w.location, w.shiftId);
+      expect(settled?.settlement).toMatchObject({ cashCapturedCents: 0, varianceCents: 0 });
+      const totals = await w.close('2026-11-10');
+      expect(totals.tenders).toMatchObject({ counterCashCents: TOTAL, driverCashCents: 0 });
+      expect(totals.register.movementCents).toBe(TOTAL);
+    });
+
+    it('departure first: a payment waiting on the departure sees the run and is refused (Q-88)', async () => {
+      const w = await world();
+      const o = await w.order();
+      // The departure takes the order's row, then waits for the shop's row.
+      const shop = await holdShopLock(w.location);
+      const leaving = w.dispatch.execute(
+        w.location,
+        {
+          type: 'DEPART',
+          runId: w.runId,
+          shiftId: w.shiftId,
+          expectedShiftVersion: 1,
+          stops: [{ orderId: o.id, expectedRevision: 1 }],
+        },
+        w.manage(),
+      );
+      await waitFor(async () => (await lockWaiters()) >= 1);
+      const paying = w.payCash(o.id);
+      await waitFor(async () => (await lockWaiters()) >= 2);
+      expect(await settlesWithin(paying, 300)).toBe(false);
+      await shop.release();
+      await leaving;
+      // The departure changed the order (it is out for delivery), so the payment made
+      // against the order as it was is refused as stale...
+      await expect(paying).rejects.toMatchObject({ kind: 'CONFLICT' });
+      expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'UNPAID' });
+      // ...and asked again against the order as it is now, it is refused by the rule itself.
+      await expect(w.payCash(o.id)).rejects.toMatchObject({ kind: 'DRIVER_COLLECTS' });
       expect(await w.current(o.id)).toMatchObject({ paymentStatus: 'UNPAID' });
     });
 
@@ -664,13 +729,13 @@ describe.skipIf(!base)('counter cash off a run, and driver cash given back', () 
       expect(await w.tenders.forOrder(w.location, free.id)).toMatchObject({
         counterCashAllowed: true,
       });
-      // Planned for a driver: no, and the payment agrees.
+      // Planned for a driver who has not left: still yes (Q-88), and the payment agrees.
       await w.plans.plan(w.location);
       expect(await w.planStop(free.id)).toBeTruthy();
       expect(await w.tenders.forOrder(w.location, free.id)).toMatchObject({
-        counterCashAllowed: false,
+        counterCashAllowed: true,
       });
-      await expect(w.payCash(free.id)).rejects.toMatchObject({ kind: 'DRIVER_COLLECTS' });
+      await expect(w.payCash(free.id)).resolves.toMatchObject({ tender: 'CASH' });
       // On a run that is out: no.
       const out = await w.order();
       expect(await w.tenders.forOrder(w.location, out.id)).toMatchObject({

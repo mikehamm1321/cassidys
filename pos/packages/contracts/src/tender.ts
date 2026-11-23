@@ -193,9 +193,10 @@ export const OrderTendersSchema = z
      */
     orderRevision: z.number().int().positive(),
     /**
-     * Q-83: whether the counter may take cash for this order now, by the same check the
-     * payment makes (a delivery on a run that is out or on a driver's plan: no, the driver
-     * collects). Absent from an older hub: a delivery is offered Credit only, as before.
+     * Q-83, Q-88: whether the counter may take cash for this order now, by the same check
+     * the payment makes (a delivery whose driver has left with it: no, the driver collects;
+     * one only planned for a driver: yes). Absent from an older hub: a delivery is offered
+     * Credit only, as before.
      */
     counterCashAllowed: z.boolean().optional(),
   })

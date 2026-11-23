@@ -683,7 +683,9 @@ describe('Finish & pay: one button (wave 17)', () => {
     await waitFor(() => {
       expect(method('Cash')).toBeTruthy();
     });
-    expect(screen.queryByText('The driver collects cash for this delivery.')).toBeNull();
+    expect(
+      screen.queryByText('This delivery has left with its driver, who collects its cash.'),
+    ).toBeNull();
     fireEvent.click(method('Cash'));
     fireEvent.click(doneButton());
     await waitFor(() => {
@@ -707,7 +709,9 @@ describe('Finish & pay: one button (wave 17)', () => {
     renderEntry();
     fireEvent.click(finishButton());
     await sheet();
-    expect(await screen.findByText('The driver collects cash for this delivery.')).toBeTruthy();
+    expect(
+      await screen.findByText('This delivery has left with its driver, who collects its cash.'),
+    ).toBeTruthy();
     const group = within(screen.getByRole('group', { name: 'How it is paid' }));
     expect(group.queryByRole('button', { name: /^Cash/ })).toBeNull();
     expect(group.getByRole('button', { name: /^Credit/ })).toBeTruthy();

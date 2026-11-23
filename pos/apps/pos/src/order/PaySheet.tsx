@@ -22,7 +22,7 @@ export interface PaySheetProps {
    */
   dueCents: number;
   /**
-   * A delivery's cash is the driver's while a driver has it (Q-83). The hub says whether the
+   * A delivery's cash is the driver's once the driver has left with it (Q-83, Q-88). The hub says whether the
    * counter may take it (`counterCashAllowed`); a hub that does not say: Credit only.
    */
   delivery: boolean;
@@ -584,7 +584,9 @@ export function PaySheet({
                 : ''}
             </p>
             {hubSays === false && (
-              <p className="pos-pay-hint">The driver collects cash for this delivery.</p>
+              <p className="pos-pay-hint">
+                This delivery has left with its driver, who collects its cash.
+              </p>
             )}
           </div>
           <div className="pos-pay-group" role="group" aria-label="Split the check">

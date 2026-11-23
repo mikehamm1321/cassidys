@@ -408,7 +408,9 @@ export function FinishPaySheet({
                 </Button>
               </div>
               {delivery && offers.cash && canPay && hubCash === false && (
-                <p className="pos-pay-hint">The driver collects cash for this delivery.</p>
+                <p className="pos-pay-hint">
+                  This delivery has left with its driver, who collects its cash.
+                </p>
               )}
               {(offers.cash || offers.credit) && !canPay && (
                 <p className="pos-pay-hint" role="status">

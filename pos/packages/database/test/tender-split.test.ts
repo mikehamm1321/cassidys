@@ -313,7 +313,7 @@ describe.skipIf(!base)('split tenders: several recorded payments on one order', 
     }
   });
 
-  it('a delivery can be part credit at the counter; its cash stays the driver`s once planned (Q-83)', async () => {
+  it('a planned delivery can be paid in parts at the counter, cash too, until the driver has left (Q-88)', async () => {
     const orderId = await order(3000, 'DELIVERY');
     await planFor(db, clock, location, orderId, actor);
     await expect(
@@ -329,10 +329,10 @@ describe.skipIf(!base)('split tenders: several recorded payments on one order', 
         },
         context(),
       ),
-    ).rejects.toMatchObject({ kind: 'DRIVER_COLLECTS' });
+    ).resolves.toMatchObject({ tender: 'CASH', remainingCents: 2000 });
     await tenders.record(
       location,
-      { orderId, expectedRevision: 1, tender: 'CREDIT', amountCents: 1000, dueCents: 3000 },
+      { orderId, expectedRevision: 2, tender: 'CREDIT', amountCents: 1000, dueCents: 2000 },
       context(),
     );
     expect(await status(orderId)).toBe('PARTIALLY_PAID');

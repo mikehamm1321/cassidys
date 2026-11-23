@@ -202,10 +202,12 @@ describe('recording how an order was paid (M6-T06)', () => {
       .install();
     const { sheet } = await renderSheet({ delivery: true });
     expect(names(sheet)).toEqual(['✕Close', 'Credit', 'Split', 'Close']);
-    expect(within(sheet).getByText('The driver collects cash for this delivery.')).toBeTruthy();
+    expect(
+      within(sheet).getByText('This delivery has left with its driver, who collects its cash.'),
+    ).toBeTruthy();
   });
 
-  it('the planner took the delivery meanwhile: the hub`s refusal is shown and Cash goes away', async () => {
+  it('the driver left with the delivery meanwhile: the hub`s refusal is shown and Cash goes away', async () => {
     const refusal =
       "This delivery is out with a driver or planned for one, so the driver collects its cash. Take Credit here, or record the cash on the driver's stop";
     hub
@@ -226,7 +228,9 @@ describe('recording how an order was paid (M6-T06)', () => {
       expect(within(sheet).queryByRole('button', { name: 'Exact $21.89' })).toBeNull();
     });
     expect(hub.callsTo('GET', LIST)).toHaveLength(2);
-    expect(within(sheet).getByText('The driver collects cash for this delivery.')).toBeTruthy();
+    expect(
+      within(sheet).getByText('This delivery has left with its driver, who collects its cash.'),
+    ).toBeTruthy();
     expect(button(sheet, 'Credit').disabled).toBe(false);
   });
 

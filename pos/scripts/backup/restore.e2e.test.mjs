@@ -44,9 +44,13 @@ function downSql(name) {
   assert.ok(start > 3 && body.trim() && !body.includes('${'), `${name}: down() SQL not found`);
   return body;
 }
-/** Whether the recorded-payment trigger knows driver plans (2026112201). */
-const PLAN_AWARE =
-  "select position('delivery_plan_stops' in prosrc) > 0 from pg_proc where proname = 'validate_recorded_tender'";
+/**
+ * Whether the recorded-payment trigger is this release's: it lets the counter take cash for
+ * a delivery until its run is out (2026112201, then 2026112302), so it reads the run stops.
+ * The old hub's refused any counter cash on a delivery and read none.
+ */
+const RUN_AWARE =
+  "select position('delivery_run_stops' in prosrc) > 0 from pg_proc where proname = 'validate_recorded_tender'";
 function migrate(db) {
   const r = spawnSync(
     'pnpm',
@@ -234,6 +238,8 @@ test(
       // A later migration that adds a table or a column must be undone here too, and one
       // that replaces a function or a check: those run their own down() SQL, newest first.
       for (const name of [
+        // Q-88's rule for counter cash: its down() puts back 2026112201's function.
+        '2026112302_counter_cash_until_departure',
         // Support S0's tables (re-dated at the merge of 2026-11-23 so it runs after the
         // audit's migrations): an old hub has none of them.
         '2026112301_support_incidents',
@@ -252,7 +258,7 @@ test(
          create table restore_e2e_marker (v text); insert into restore_e2e_marker values ('from-the-old-backup')`,
       );
       // The old hub's trigger refuses any counter cash on a delivery (before Q-83).
-      assert.equal(await q(old, PLAN_AWARE), 'f');
+      assert.equal(await q(old, RUN_AWARE), 'f');
       const stamp = timestampForFile();
       const { file: oldDump } = await writeDump(runner, on(old), join(dir, `${old}_${stamp}.dump`));
       await q(
@@ -285,7 +291,7 @@ test(
       assert.equal(restored.migrations, files.join(','));
       assert.match(restored.tables, /(^|,)delivery_plan_stops(,|$)/);
       // ...and its functions are this release's again.
-      assert.equal(await q(target, PLAN_AWARE), 't');
+      assert.equal(await q(target, RUN_AWARE), 't');
       // Migrations ran before the after-restore step.
       // However many this release has added since the backup's schema.
       const applied = ok.out.search(/Applied [1-9]\d* migration\(s\)/);

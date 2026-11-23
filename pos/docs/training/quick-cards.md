@@ -32,8 +32,8 @@ without a tap.
   The screen shows the **Change due**. Then **Done** (Enter).
 - **Credit**: charge the amount on the card terminal first, then tap **Credit**. Put the slip
   in the register.
-- **Delivery orders** show **Credit** only: cash is collected by the driver. A card given over
-  the phone is keyed into the card terminal, then **Credit**.
+- **Delivery orders** whose driver has already left show **Credit** only: the driver collects
+  the cash. A card given over the phone is keyed into the card terminal, then **Credit**.
 - **Two or more people paying (a split check)**: on the payment screen tap **Split**, then
   **2 ways**, **3 ways** or **4 ways**, or **An amount** (type what this person pays, then
   **Use this amount**), or **By item** (tap the guest number beside each line, then **Use this
@@ -47,6 +47,10 @@ without a tap.
   - "Not recorded. The order changed …": someone took a payment on this order at another
     screen. Nothing was recorded for your press. Read the new amount on the screen before
     you take any more money.
+- **A delivery paid at the counter** (the customer walks in, or pays ahead): **Cash** or
+  **Credit** like any order, until its driver has left with it. The driver's phone then says
+  **Paid** for that stop. Once the driver has left, the screen says **"This delivery has left
+  with its driver, who collects its cash"** and offers Credit only.
 - The payment screen first asks the hub what is due (a moment). If it says **"… cannot show
   what is still due"**, the hub is not answering: tap **Ask again**, or **Close** and check
   the Hub light. Do not charge a card until the screen shows the amount.
@@ -185,6 +189,9 @@ Too busy for web orders?
 
 - Sign in on the driver phone with your PIN. **My run** shows your deliveries in order, each with
   **Navigate in Google Maps**.
+- Each stop says **Collect $…** or **Paid**. A customer may have paid at the shop after your
+  run was planned: look at the stop again at the door, and collect nothing on one that says
+  **Paid** (the POS will not record cash for it).
 - At the shop, **My run** shows **Your next run** as soon as the system gives you one (the
   phone buzzes), or your place in line (**You are next**, **You are number 2 of 3 in line**).
   Bag the orders listed, then press **Start run**. If an order says **Not marked ready: check

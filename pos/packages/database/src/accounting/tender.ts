@@ -54,7 +54,7 @@ export class TenderError extends Error {
         ORDER_UNAVAILABLE: 'This order cannot take a payment now',
         AMOUNT_MISMATCH: 'The amount is not what is still due on this order; reload it',
         DRIVER_COLLECTS:
-          "This delivery is out with a driver or planned for one, so the driver collects its cash. Take Credit here, or record the cash on the driver's stop",
+          "This delivery has left with its driver, so the driver collects its cash. Take Credit here, or record the cash on the driver's stop",
         CARD_PAYMENT_OPEN: 'A card payment is open on this order; finish or cancel it first',
         NOT_UNDOABLE:
           'Only a payment recorded at the counter can be undone here, and not on a completed order',
@@ -70,19 +70,22 @@ export class TenderError extends Error {
   }
 }
 
-/** Whether a delivery is on a run that is out or on a driver's plan (its cash is the driver's). */
-async function withDriver(trx: Db, locationId: string, orderId: string): Promise<boolean> {
+/**
+ * Whether a delivery is on a run that is out: its driver has left with it, and its cash is
+ * the driver's. A delivery that is only planned for a driver has not left (Q-88).
+ */
+async function outWithDriver(trx: Db, locationId: string, orderId: string): Promise<boolean> {
   const row = await sql<{ yes: boolean }>`SELECT
       EXISTS(SELECT 1 FROM delivery_run_stops WHERE location_id=${locationId} AND order_id=${orderId} AND active)
-      OR EXISTS(SELECT 1 FROM delivery_plan_stops WHERE location_id=${locationId} AND order_id=${orderId})
       AS yes`.execute(trx);
   return row.rows[0]?.yes === true;
 }
 
 /**
- * Q-83: counter cash is refused for a delivery a driver has (DRIVER_COLLECTS). One rule for
- * the payment and for the pay sheet's `counterCashAllowed`, so the sheet never offers what
- * the payment would refuse.
+ * Q-83, Q-88: counter cash is refused for a delivery whose driver has left with it
+ * (DRIVER_COLLECTS); until then the counter may take it, planned for a driver or not. One
+ * rule for the payment and for the pay sheet's `counterCashAllowed`, so the sheet never
+ * offers what the payment would refuse.
  */
 async function driverCollects(
   db: Db,
@@ -90,7 +93,7 @@ async function driverCollects(
   orderId: string,
   fulfillmentType: string,
 ): Promise<boolean> {
-  return fulfillmentType === 'DELIVERY' && (await withDriver(db, locationId, orderId));
+  return fulfillmentType === 'DELIVERY' && (await outWithDriver(db, locationId, orderId));
 }
 
 /** Whether a driver shift is cashed out: its cash is then in the register drawer. */
@@ -204,9 +207,9 @@ export class TenderStore {
       !['UNPAID', 'PARTIALLY_PAID'].includes(order.paymentStatus)
     )
       throw new TenderError('ORDER_UNAVAILABLE');
-    // Q-83: delivery cash is the driver's only while the order is on a run that is out or on
-    // a driver's plan. Read under the order lock, which the planner and DEPART also take
-    // first, so a plan written meanwhile is seen here (and the database checks it at commit).
+    // Q-83, Q-88: delivery cash is the driver's only once the order is on a run that is out.
+    // Read under the order lock, which DEPART also takes first, so a departure written
+    // meanwhile is seen here (and the database checks it at commit).
     if (
       request.tender === 'CASH' &&
       (await driverCollects(trx, locationId, order.id, order.fulfillment.type))

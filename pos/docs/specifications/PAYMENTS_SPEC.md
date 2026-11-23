@@ -61,9 +61,12 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
   at most its own amount; a partly paid order is put right with an undo, not a refund. A
   Cash or Credit correction needs the order PAID. A delivery can take a Credit part at the
   counter; the driver collects the rest (`CAPTURE_CASH` already works on what is left).
-- **Cash for a delivery is the driver's.** It is collected on the driver's shift
-  (`CAPTURE_CASH`, unchanged) and never recorded at the counter. A delivery can be recorded as
-  Credit by the counter at any time after it is sent.
+- **Cash for a delivery is the driver's once the driver has left with it** (Q-83, then Q-88,
+  owner 2026-11-23). Until its run is out the counter may record its cash, planned for a
+  driver or not; from then on it is collected on the driver's shift (`CAPTURE_CASH`,
+  unchanged) and the counter is refused (`DRIVER_COLLECTS`). The hub will not let a driver
+  record cash for an order that is already paid. A delivery can be recorded as Credit by the
+  counter at any time after it is sent.
 - **Written once, checked by the database.** One transaction writes the money command
   (`RECORD_TENDER`, who and which terminal), a two-line journal (`REGISTER_CASH` or
   `EXTERNAL_CARD` plus, `ORDER_CLEARING` minus; sources `COUNTER_CASH_RECORDED`,
