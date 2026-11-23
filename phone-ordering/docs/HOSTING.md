@@ -28,7 +28,14 @@ Paste the `owner:` token (admin) or `frontcounter:` token (staff) at the login s
 
 ## Redeploy after a change
 
-Backend or dashboard:
+Backend or dashboard: **merge to `main`**. Vercel deploys `main` to production and builds a preview
+for every other branch. Every build runs `scripts/vercel_build.sh`: it builds the dashboard (the app
+serves it from `dashboard/dist`) and, on production builds only, runs `scripts/db_migrate.py`
+(additive; a failure fails the build, so production keeps the previous deployment). Preview builds
+print the hosted database's state (`DB_STATUS` lines in the build log) and change nothing; they use
+the same database as production.
+
+By hand, from a computer with the Vercel CLI logged in (the same build step runs):
 
 ```bash
 scripts/deploy_vercel.sh            # production

@@ -108,7 +108,22 @@ def final_state(rt: Runtime, sid: str) -> dict:
            "descriptions": [x.get("description", "") for x in d.hub.get("lines", [])],
            "hub_order_id": d.hub.get("order_id", ""), "hub_status": None, "hub_total_cents": None}
     if out["hub_order_id"]:
-        got = rt.hub.client._json("GET", f"/integrations/ai-orders/{out['hub_order_id']}")
+        # Through the relay the GET is not offered: VERIFY_HUB_BASE_URL / VERIFY_HUB_API_KEY name the hub
+        # to read the finished order back from (a separate client). Without them, the runtime's own client.
+        client = rt.hub.client
+        if os.environ.get("VERIFY_HUB_BASE_URL") and os.environ.get("VERIFY_HUB_API_KEY"):
+            from app.hub.client import HubClient
+            client = HubClient(os.environ["VERIFY_HUB_BASE_URL"], os.environ["VERIFY_HUB_API_KEY"], timeout=8.0, retries=1)
+        try:
+            got = client._json("GET", f"/integrations/ai-orders/{out['hub_order_id']}")
+        except Exception as exc:  # noqa: BLE001 - the relay's order id may not exist on the hub
+            # Through the relay the order has the relay's id, which the hub does not know. What is checked
+            # then is the answer the relay gave the backend when it took the order (the backend itself
+            # only says "sent" when that answer is WAITING_FOR_STAFF at the total the caller agreed to).
+            out["hub_read_note"] = (f"not read back from the hub ({type(exc).__name__}); status and total are "
+                                    "the relay's answer to the create")
+            out["hub_status"], out["hub_total_cents"] = d.hub.get("status"), d.hub.get("total_cents")
+            return out
         out["hub_status"] = got.get("status")
         out["hub_total_cents"] = (got.get("quote") or {}).get("totalCents", got.get("totalCents"))
         out["hub_lines"] = [ln.get("name") or ln.get("description") for ln in (got.get("quote") or {}).get("lines", [])]
@@ -120,7 +135,8 @@ def describe(final: dict) -> str:
         return f"No order on the shop's system (backend status {final['status']})."
     total = final["hub_total_cents"]
     return (f"Order {final['hub_status']}, total ${total / 100:.2f}" if total is not None else "total unknown") + \
-        f"; lines: {final['descriptions']}; no_ranch={final['no_ranch']}"
+        f"; lines: {final['descriptions']}; no_ranch={final['no_ranch']}" + \
+        (f" [{final['hub_read_note']}]" if final.get("hub_read_note") else "")
 
 
 async def one_call(rt, sc: dict, model: str, effort: str, client, caller_model: str, grader_model: str | None,
@@ -132,7 +148,7 @@ async def one_call(rt, sc: dict, model: str, effort: str, client, caller_model: 
             soldout(spec["soldout"], "on")
         alts = spec.get("orders") or ([spec["order"]] if spec.get("order") else [])
         spec["orders"] = [truth(rt, a, spec.get("no_ranch", False)) for a in alts]
-        call = lc.AgentCall(rt, model=model, effort=effort, caller_number=caller_number,
+        call = lc.AgentCall(rt, model=model, effort=effort, caller_number=spec.get("shown_caller_id", caller_number),
                             language=spec.get("language", "en"), thinking=os.environ.get("LLM_THINKING", "between_tools"))
         caller = lc.Caller(client, caller_model, sc["instructions"])
         agent_said = call.opening

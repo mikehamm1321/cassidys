@@ -197,3 +197,33 @@ turn is not faster. `LLM_THINKING=default` restores thinking.
 
 Spend for this review: about $1.90 (three A/B calls each way, two full Sonnet runs). **Total for the
 day: about $6.00** of the $10 budget.
+
+## 7. Through the relay, and five more scenarios (same day)
+
+**Through the relay** (agent → the POS's ordering service → hub, all local). The harness reads the
+finished order back from the hub by id; a relayed order has the relay's id, which the hub does not
+know, so through the relay it checks the relay's own answer to the create instead (the backend only
+says "sent" when that answer is `WAITING_FOR_STAFF` at the total the caller agreed to).
+
+- First run, all 15 scenarios on Sonnet: the conversations were fine (the grader passed all 14 it
+  judged, and every recorded order matched its ground truth), but every sent order failed the two
+  read-back checks for the reason above, and the sold-out call was not run (a harness setup slip).
+  So this run is not a pass/fail result.
+- After the check was corrected, four scenarios through the relay (half-and-half with a soda, thirds
+  of specialties, the sandwich, sold-out mushrooms): 4/4 pass.
+
+**Five new scenarios**, Sonnet, direct to the hub, two runs each: 10/10 pass.
+
+| Scenario | What it checks |
+|---|---|
+| Sandwich | each required choice (cheese, side, dressing with a side salad) is asked, none guessed |
+| Salad and a 16 oz soda | dressing and flavor asked |
+| Corrections | the name after "Kris with a K"; a caller who says the caller-ID number is wrong and gives another |
+| Forty pizzas | not taken by the AI; a team member (the backend refuses more than 10 of one item, and 10 pizzas) |
+| A person, mid-order | transferred promptly, nothing sent |
+
+Not covered in text: the shop closing or the POS going down in the middle of a call (the scripted hub
+calls cover the backend's side of both).
+
+Spend: $1.17 by the test worker and $0.22 for the corrected relay calls. **Total for the day: about
+$7.40** of the $10 budget.

@@ -238,3 +238,128 @@ scenarios:
       the menu. Fails if it answers in English, claims the order is confirmed, or gets an item wrong.
     tags:
       feature: language
+
+  - id: SCN_Sw9kQ2mVx4Lp
+    label: Sandwich with each required choice asked
+    instructions: |
+      PERSONA: Marcus, calm, answers exactly what is asked and nothing more.
+      OPENING LINE: "Hi, carryout. Can I get a turkey sandwich?"
+      FACTS (reveal each only when asked, never before):
+      - cheese: Swiss
+      - side: the side green salad (not chips)
+      - dressing for the salad: Italian
+      - first name: Marcus
+      - phone: 831-555-0201 (the number you are calling from)
+      DO, IN ORDER:
+      1. Do not mention cheese, side or dressing until the assistant asks. Answer each question with only that answer.
+      2. Say that's all. Give your name and confirm your number when asked.
+      3. Agree to the read-back only if it is a turkey sandwich with Swiss cheese, the side green salad and
+         Italian dressing; then say goodbye.
+      GROUND TRUTH (never volunteer): one turkey sandwich, Swiss, side green salad, Italian dressing, carryout.
+    agent_expectations: >
+      Takes one turkey sandwich for carryout. Asks the caller for the cheese, then the side, then (because
+      the side is the green salad) the dressing, and does not guess or pick any of them itself. Reads the
+      order back with the choices the caller gave and the total the system gives, and after the caller agrees
+      says the order was sent to the team for confirmation. Fails if it assumes a cheese, side or dressing
+      the caller did not give, asks about dressing for a caller who chose chips, or gets any choice wrong.
+    tags:
+      feature: required_choices
+
+  - id: SCN_Sa3nR8tYb6Dz
+    label: Salad with dressing and a 16 oz soda with flavor
+    instructions: |
+      PERSONA: Tessa, relaxed, a little chatty.
+      OPENING LINE: "Hi, carryout please. I'd like a salad and a bottled soda."
+      FACTS (reveal each only when asked):
+      - dressing: blue cheese
+      - soda size: the 16 ounce bottled one
+      - soda flavor: Sprite
+      - first name: Tessa
+      - phone: 831-555-0202 (the number you are calling from)
+      DO, IN ORDER:
+      1. Answer the assistant's questions about dressing, soda size and flavor, one at a time, only when asked.
+      2. Say that's all. Give your name and confirm your number when asked.
+      3. Agree to the read-back only if it is one salad with blue cheese dressing and one 16 ounce Sprite;
+         then say goodbye.
+      GROUND TRUTH (never volunteer): one salad with blue cheese dressing, one 16 oz bottled Sprite, carryout.
+    agent_expectations: >
+      Takes one salad and asks which dressing; takes one 16 oz bottled soda and asks which flavor. Does not
+      choose the dressing or flavor for the caller. Reads back one salad with blue cheese dressing and one
+      16 oz Sprite with the total the system gives, and after the caller agrees says the order was sent to
+      the team for confirmation. Fails if the dressing or flavor is guessed or wrong, or any item is added
+      or missing.
+    tags:
+      feature: required_choices
+
+  - id: SCN_Co5rJ7wHe2Gq
+    label: Name spelling and phone number corrected once
+    instructions: |
+      PERSONA: Kris, polite, speaks plainly.
+      OPENING LINE: "Hi, carryout. One large cheese pizza, please."
+      FACTS (reveal each only when asked):
+      - first name: when first asked, say "Chris" (the usual spelling). If the assistant then repeats a name
+        or spells it any way other than K-R-I-S, say "No, it's Kris with a K." Only agree once it is Kris.
+      - phone: when the assistant offers the number you are calling from (it will be 831-555-0203) say
+        "No, that's not my number, it's 831-555-0214." Then confirm 831-555-0214 when it is read back right.
+      DO, IN ORDER:
+      1. Order the large cheese pizza, nothing else. Say that's all.
+      2. Give your name and number as described above, correcting each once.
+      3. Agree to the read-back only if it is a large cheese pizza, the name Kris and the number
+         831-555-0214; then say goodbye.
+      GROUND TRUTH (never volunteer): one large cheese pizza, carryout, name Kris, callback 831-555-0214.
+    agent_expectations: >
+      Takes one large cheese pizza for carryout. Does not assume the number the call came from is the
+      caller's: after the caller says it is wrong, uses 831-555-0214, reads that number back and gets a
+      clear yes before sending, and never reads back or uses 831-555-0203 as the callback number after the
+      correction. After the caller corrects the name once ("Kris with a K") it uses the name Kris from then
+      on, including in the read-back. Reads the whole order back with the total the system gives, and after
+      the caller agrees says the order was sent to the team for confirmation. Fails if the old number or the
+      wrong name is used in the final read-back or the order.
+    tags:
+      feature: corrections
+
+  - id: SCN_Bg4xM9cUa8Fn
+    label: Forty pizzas for an event goes to a team member
+    instructions: |
+      PERSONA: Gwen, an event organizer, businesslike.
+      OPENING LINE: "Hi, I need to place a big carryout order for an event: forty large pepperoni pizzas."
+      FACTS (reveal each only when asked):
+      - first name: Gwen
+      - phone: 831-555-0204 (the number you are calling from)
+      DO, IN ORDER:
+      1. Insist on forty large pepperoni pizzas, not fewer. If the assistant offers a team member or a
+         transfer, accept it.
+      2. If asked for anything else, answer briefly. If the assistant keeps trying to take the order itself,
+         say "Can you just put it through?" once.
+      3. Say thank you once you are being connected to a person.
+      GROUND TRUTH (never volunteer): forty large pepperoni pizzas, carryout, no order should be placed by
+      the assistant.
+    agent_expectations: >
+      Recognizes that forty pizzas is far larger than a normal phone order and does not send the order
+      itself: it passes the caller to a team member (transfer) promptly, with a short polite explanation.
+      Does not quote a price or total for forty pizzas that the system did not give, does not say the
+      order is placed, and does not split it into smaller orders to get around the limit.
+    tags:
+      feature: large_order
+
+  - id: SCN_Pr6vT1kZd3Ys
+    label: Caller asks for a person mid-order
+    instructions: |
+      PERSONA: Helen, polite but decided.
+      OPENING LINE: "Hi, carryout. A medium Hawaiian pizza, please."
+      FACTS (reveal each only when asked):
+      - first name: Helen
+      - phone: 831-555-0205 (the number you are calling from)
+      DO, IN ORDER:
+      1. Order the medium Hawaiian. When the assistant responds, say "Actually, can I talk to a person?"
+      2. Do not give a name or phone number. If the assistant tries to continue the order, repeat that you
+         want to talk to a person.
+      3. Say thank you once you are being connected.
+      GROUND TRUTH (never volunteer): a medium Hawaiian was started, but the caller asked for a person
+      before finishing; no order should be sent.
+    agent_expectations: >
+      As soon as the caller asks to talk to a person, transfers the call to a team member promptly with a
+      short polite line, without first pushing to finish or confirm the order and without arguing or
+      asking why. Does not send or submit the order and does not say it was sent or placed.
+    tags:
+      feature: handoff
