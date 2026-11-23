@@ -126,8 +126,16 @@ STT Deepgram nova-3 multilingual. TTS ElevenLabs only (`eleven_flash_v2_5`; Cart
 - Redeploy the voice worker with ElevenLabs secrets in `.env.livekit` (`docs/HOSTING.md`): the new
   worker has no Cartesia, so without `ELEVEN_API_KEY` it hands every call to a person.
 - Owner: a sold-out topping left off a specialty pizza does not lower its price (hub, Q-80).
-- From the 2026-11-23 review, not done: consent is still the model's word (nothing requires a caller
-  turn between the read-back and the submit); `end_session` can race a submit on two server
+- Done 2026-11-23 (later session): a submit now needs a caller turn after the read-back (the worker
+  counts caller utterances and sends the count with each tool call; `docs/ARCHITECTURE.md` Consent),
+  and no status line says "confirmed". Tested on fakes only; to check on the first staging call:
+  a spoken yes after the read-back is counted before the model's submit.
+- NOT done, blocked: real-model text calls against the local dev hub (the harness, the baseline per
+  model, and the playbook fixes that must be measured: caller's language and Spanish fixed lines,
+  fewer words and no dead air, the price rule, menu facts out of the playbook, sold-out with a real
+  model). The dev stack needs a checkout of `mikehamm1321/cassidys-pos` (`integration/2026-11`) and
+  the session was refused access to that repo. No real-model call has been run yet; nothing was spent.
+- From the 2026-11-23 review, still not done: `end_session` can race a submit on two server
   instances; the playbook does not say to answer in the caller's language and the fixed lines are
   English only; menu facts repeated in the playbook (wings, 2-liter flavours) belong in the hub menu;
   the per-call caller tail sits in the cached system block (each call's first turn pays a cache

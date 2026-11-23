@@ -333,7 +333,8 @@ class FakeBackend:
         self.answers = list(answers)
         self.calls: list[str] = []
 
-    async def call_tool(self, session_id: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    async def call_tool(self, session_id: str, name: str, arguments: dict[str, Any],
+                        caller_turn: int | None = None) -> dict[str, Any]:
         self.calls.append(name)
         answer = self.answers.pop(0)
         if isinstance(answer, Exception):
@@ -959,3 +960,62 @@ def test_a_closed_shop_greeting_continues_the_opener_instead_of_thanking_twice(t
     rest = worker.greeting_after_opener(greeting, worker.Config.from_env().opener_line)
     assert rest.startswith("This is an automated assistant.") and "We open today at 11:00 AM." in rest
     assert "Thank you" not in rest
+
+
+# ---- The caller's yes: every tool call carries how many times the caller has spoken ------------
+
+class TurnBackend:
+    def __init__(self) -> None:
+        self.turns: list[Any] = []
+
+    async def call_tool(self, session_id: str, name: str, arguments: dict[str, Any],
+                        caller_turn: int | None = None) -> dict[str, Any]:
+        self.turns.append((name, dict(arguments), caller_turn))
+        return {"ok": True}
+
+
+def test_every_tool_call_carries_the_callers_turn_count_and_the_model_cannot_set_it() -> None:
+    _, hand_off = _recorder()
+    turns = worker.CallerTurns()
+    backend = TurnBackend()
+    validate = worker.make_tool_handler("validate_order", backend, "s1", hand_off, worker.BackendFailures(), turns)
+    submit = worker.make_tool_handler("submit_for_review", backend, "s1", hand_off, worker.BackendFailures(), turns)
+
+    async def go() -> None:
+        turns.heard("a large pepperoni")
+        await validate({}, FakeRunContext())
+        await submit({"replay_token": "t", "consent_utterance": "yes", "caller_turn": 99}, FakeRunContext())
+        turns.heard("yes please")
+        await submit({"replay_token": "t", "consent_utterance": "yes"}, FakeRunContext())
+    asyncio.run(go())
+    assert [t[2] for t in backend.turns] == [1, 1, 2]
+    # what the model wrote stays in the arguments, where the backend refuses unknown fields
+    assert backend.turns[1][1]["caller_turn"] == 99
+
+
+def test_only_a_final_transcript_with_words_counts_as_a_caller_turn(monkeypatch: pytest.MonkeyPatch) -> None:
+    given: list[Any] = []
+    real = worker.build_tools
+
+    def build_tools(specs: Any, backend: Any, session_id: str, hand_off: Any, failures: Any = None,
+                    turns: Any = None) -> Any:
+        given.append(turns)
+        return real(specs, backend, session_id, hand_off, failures, turns)
+    monkeypatch.setattr(worker, "build_tools", build_tools)
+    _call(monkeypatch, _info())
+    [turns] = given  # the call's tools were built with the call's counter
+    heard = FakeSession.instances[0].handlers["user_input_transcribed"]
+    heard(SimpleNamespace(is_final=False, transcript="ye", language="en"))
+    heard(SimpleNamespace(is_final=True, transcript="   ", language="en"))
+    assert turns.count == 0
+    heard(SimpleNamespace(is_final=True, transcript="yes", language="en"))
+    assert turns.count == 1
+
+
+def test_build_tools_gives_every_tool_the_calls_turn_counter(monkeypatch: pytest.MonkeyPatch) -> None:
+    made: list[Any] = []
+    monkeypatch.setattr(worker, "make_tool_handler", lambda *a: made.append(a) or (lambda *x: None))
+    monkeypatch.setattr(worker, "function_tool", lambda fn, raw_schema: raw_schema["name"])
+    turns = worker.CallerTurns()
+    worker.build_tools([{"name": "validate_order"}, {"name": "submit_for_review"}], object(), "s1", None, None, turns)
+    assert [a[0] for a in made] == ["validate_order", "submit_for_review"] and all(a[5] is turns for a in made)

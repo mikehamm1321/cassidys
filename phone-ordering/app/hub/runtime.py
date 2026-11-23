@@ -428,6 +428,10 @@ class HubRuntime:
         out["ready"] = True
         if draft.status == S.DRAFT:
             summary = self._remember(draft, lines, quote)
+            # The read-back happens after this call. Checking the same order again keeps the turn of
+            # its first read-back, so a caller who already said yes is not asked twice.
+            if draft.confirmations.replay_token != token or draft.confirmations.replay_turn is None:
+                draft.confirmations.replay_turn = draft.confirmations.caller_turn
             draft.confirmations.replay_token = token
             self.rt._save(s, order, draft, "agent", "agent", "validated", {"token": token})
             out.update(replay_text=text, replay_token=token, price=self._price(quote), free=summary["free"],
@@ -460,6 +464,14 @@ class HubRuntime:
         if not draft.confirmations.replay_token or a.replay_token != token or draft.confirmations.replay_token != token:
             raise _tool_error("replay_mismatch", "the order or its total changed, or it was not replayed; "
                                                  "validate and read it back again")
+        # The caller's yes must be a real caller turn: the voice worker counts caller utterances and
+        # sends the count with every tool call. With no utterance since the read-back was issued there
+        # is nothing the caller could have agreed to, whatever the model wrote as their words. (Whether
+        # the utterance was a yes is the model's judgement; scripted calls that count no turns skip this.)
+        now, at_replay = draft.confirmations.caller_turn, draft.confirmations.replay_turn
+        if (now is not None or at_replay is not None) and (now is None or at_replay is None or now <= at_replay):
+            raise _tool_error("consent_missing", "the caller has not answered since the read-back; call "
+                                                 "validate_order, read the order back, and wait for their yes")
         # Kept as the caller said it, except a phone or card number in it ("yes, my number is ...").
         consent = redact_numbers(a.consent_utterance.strip())
         if len(consent) < 2:

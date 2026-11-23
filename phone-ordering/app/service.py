@@ -336,7 +336,9 @@ class Runtime:
                             m.SessionEvent.type.like("tool:%")))
         return n < self.settings.tool_rate_limit_per_minute
 
-    def run_tool(self, sid: str, name: str, args: dict) -> dict:
+    def run_tool(self, sid: str, name: str, args: dict, caller_turn: int | None = None) -> dict:
+        """caller_turn: how many times the caller has spoken so far, as counted by the voice worker (not
+        by the model). None from callers that do not count turns (scripted test calls)."""
         started = time.perf_counter()
         if self.hub is None:
             return _err("hub_not_configured", "the shop's system is not set up", action="transfer")
@@ -360,6 +362,7 @@ class Runtime:
                     # Row lock: tool calls for one call never interleave, even across server instances.
                     order = s.scalar(select(m.Order).where(m.Order.session_id == sid).with_for_update())
                     draft = OrderDraft.model_validate(order.draft)
+                    draft.confirmations.caller_turn = caller_turn
                     # The menu, item, price and submit tools are answered from the hub (app/hub/runtime.py).
                     handler = getattr(self.hub, f"t_{name}", None) or getattr(self, f"_t_{name}")
                     result = handler(s, order, draft, parsed, cs)

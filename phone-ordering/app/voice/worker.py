@@ -334,8 +334,23 @@ class BackendFailures:
         self.count = 0
 
 
+class CallerTurns:
+    """How many times the caller has spoken (final transcripts with words). It travels with every tool
+    call, outside the model's arguments, so the backend can refuse to send an order when the caller has
+    said nothing since the read-back. Whether what they said was a yes is the model's to judge."""
+
+    def __init__(self) -> None:
+        self.count = 0
+
+    def heard(self, transcript: str | None) -> None:
+        if transcript and transcript.strip():
+            self.count += 1
+
+
 def make_tool_handler(tool_name: str, backend: BackendClient, session_id: str, hand_off,
-                      failures: BackendFailures):
+                      failures: BackendFailures, turns: CallerTurns | None = None):
+    turns = turns or CallerTurns()
+
     async def handler(raw_arguments: dict[str, object], context: RunContext):
         if tool_name in UNINTERRUPTIBLE_TOOLS:
             try:
@@ -343,7 +358,8 @@ def make_tool_handler(tool_name: str, backend: BackendClient, session_id: str, h
             except RuntimeError:  # already interrupted: the call goes on regardless
                 pass
         try:
-            result = await backend.call_tool(session_id, tool_name, dict(raw_arguments))
+            result = await backend.call_tool(session_id, tool_name, dict(raw_arguments),
+                                             caller_turn=turns.count)
         except BackendError:
             failures.count += 1
             if tool_name in UNINTERRUPTIBLE_TOOLS:
@@ -371,14 +387,16 @@ def make_tool_handler(tool_name: str, backend: BackendClient, session_id: str, h
 
 
 def build_tools(specs: list[dict[str, Any]], backend: BackendClient, session_id: str,
-                hand_off, failures: BackendFailures | None = None) -> list[llm.Tool]:
+                hand_off, failures: BackendFailures | None = None,
+                turns: CallerTurns | None = None) -> list[llm.Tool]:
     """One raw-schema function tool per backend tool spec (verified: function_tool(raw_schema=...))."""
     failures = failures or BackendFailures()
+    turns = turns or CallerTurns()
     tools: list[llm.Tool] = []
     for spec in specs:
         name = spec["name"]
         tools.append(function_tool(
-            make_tool_handler(name, backend, session_id, hand_off, failures),
+            make_tool_handler(name, backend, session_id, hand_off, failures, turns),
             raw_schema={
                 "name": name,
                 "description": spec.get("description", ""),
@@ -650,7 +668,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(on_shutdown)
 
-    tools = build_tools(info.tool_specs, backend, session_id, control.hand_off)
+    tools = build_tools(info.tool_specs, backend, session_id, control.hand_off, None, call.turns)
     seed = call_chat_ctx(info.call_context, opener)
     extra: dict[str, Any] = {"chat_ctx": seed} if seed is not None else {}
 
@@ -695,6 +713,7 @@ class _CallState:
         self.control: CallControl | None = None
         self.early = asyncio.Event()
         self.early_reason = ""
+        self.turns = CallerTurns()
 
     def note_early(self, reason: str) -> None:
         if not self.early_reason:
@@ -727,6 +746,7 @@ def _watch_session(session: AgentSession, call: _CallState, cfg: Config, tts: An
     def _on_transcript(ev) -> None:
         # TODO(verify): Deepgram "multi" reports a language per final utterance on phone audio.
         if ev.is_final:
+            call.turns.heard(getattr(ev, "transcript", ""))
             spanish_voice.on_final_transcript(ev.language)
 
 

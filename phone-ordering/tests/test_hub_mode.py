@@ -556,3 +556,94 @@ def test_a_create_is_given_longer_than_the_quick_calls(tmp_path, fake):
     rt = make_rt(tmp_path, fake)
     assert rt.hub.client._create_timeout.read == 10.0
     assert rt.hub.client._http.timeout.read == 4.0
+
+
+# ---------------------------------------------------------------- the caller's yes is a real caller turn
+def ready_order_at(rt, fake, sid, turn):
+    """ready_order, with the worker reporting how many times the caller has spoken so far."""
+    fake.push_fixture("quote_ok_simple")
+    assert rt.run_tool(sid, "add_item", PEPPERONI, caller_turn=turn)["ok"]
+    assert rt.run_tool(sid, "set_fulfillment", {"order_type": "PICKUP", "tender": "PAY_AT_PICKUP"},
+                       caller_turn=turn)["ok"]
+    assert rt.run_tool(sid, "set_customer", {"first_name": "Dana", "phone": "8315550100",
+                                              "confirm_phone": "8315550100"}, caller_turn=turn)["ok"]
+    fake.push_fixture("quote_ok_simple")
+    v = rt.run_tool(sid, "validate_order", {}, caller_turn=turn)
+    assert v["ready"], v
+    return v
+
+
+def submit_at(rt, sid, v, turn):
+    return rt.run_tool(sid, "submit_for_review", {"replay_token": v["replay_token"], "consent_utterance": "yes"},
+                       caller_turn=turn)
+
+
+def test_no_submit_when_the_caller_has_not_spoken_since_the_read_back(rt, fake):
+    sid = start(rt)
+    v = ready_order_at(rt, fake, sid, 4)
+    fake.push_fixture("quote_ok_simple")
+    r = submit_at(rt, sid, v, 4)  # the model went straight from the read-back to the submit
+    assert r["error"] == "consent_missing"
+    assert not posts(fake, "/integrations/ai-orders")
+    # once the caller has answered, the same read-back can be sent
+    at_submit(fake, "create_201")
+    r = submit_at(rt, sid, v, 5)
+    assert r["ok"] and r["status"] == "pending_review"
+    assert len(posts(fake, "/integrations/ai-orders")) == 1
+
+
+def test_validating_the_same_order_again_does_not_ask_the_caller_twice(rt, fake):
+    sid = start(rt)
+    v = ready_order_at(rt, fake, sid, 4)
+    fake.push_fixture("quote_ok_simple")
+    again = rt.run_tool(sid, "validate_order", {}, caller_turn=5)  # after the yes, the model re-checks
+    assert again["replay_token"] == v["replay_token"]
+    at_submit(fake, "create_201")
+    assert submit_at(rt, sid, again, 5)["ok"]
+
+
+def test_a_changed_order_needs_a_caller_turn_after_its_own_read_back(rt, fake):
+    sid = start(rt)
+    ready_order_at(rt, fake, sid, 4)
+    assert rt.run_tool(sid, "set_customer", {"first_name": "Dane"}, caller_turn=5)["ok"]  # caller: "it's Dane"
+    fake.push_fixture("quote_ok_simple")
+    v2 = rt.run_tool(sid, "validate_order", {}, caller_turn=5)
+    fake.push_fixture("quote_ok_simple")
+    assert submit_at(rt, sid, v2, 5)["error"] == "consent_missing"  # the new read-back has no yes yet
+    assert not posts(fake, "/integrations/ai-orders")
+
+
+def test_a_worker_that_counts_turns_cannot_submit_a_read_back_made_without_a_count(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)  # validated with no turn count
+    fake.push_fixture("quote_ok_simple")
+    assert submit_at(rt, sid, v, 9)["error"] == "consent_missing"
+    assert not posts(fake, "/integrations/ai-orders")
+
+
+def test_a_submit_without_a_count_cannot_use_a_read_back_made_with_one(rt, fake):
+    sid = start(rt)
+    v = ready_order_at(rt, fake, sid, 4)
+    fake.push_fixture("quote_ok_simple")
+    assert submit(rt, sid, v)["error"] == "consent_missing"
+    assert not posts(fake, "/integrations/ai-orders")
+
+
+def test_the_tool_endpoint_reads_the_caller_turn_from_its_header(rt, fake):
+    from fastapi.testclient import TestClient
+
+    from app.api.main import create_app
+    from tests.conftest import AGENT, H
+    seen = []
+    real = rt.run_tool
+    rt.run_tool = lambda sid, name, args, caller_turn=None: seen.append(caller_turn) or real(
+        sid, name, args, caller_turn=caller_turn)
+    sid = start(rt)
+    client = TestClient(create_app(rt.settings, rt))
+    token = H(AGENT)
+    assert client.post(f"/api/sessions/{sid}/tools/get_order_status", json={},
+                       headers={**token, "X-Caller-Turn": "7"}).status_code == 200
+    assert client.post(f"/api/sessions/{sid}/tools/get_order_status", json={}, headers=token).status_code == 200
+    assert client.post(f"/api/sessions/{sid}/tools/get_order_status", json={},
+                       headers={**token, "X-Caller-Turn": "seven"}).status_code == 422
+    assert seen == [7, None]

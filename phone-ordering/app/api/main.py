@@ -130,8 +130,10 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         return rt.create_session(body.channel, body.caller_number)
 
     @app.post("/api/sessions/{sid}/tools/{name}")
-    def tool(sid: str, name: str, body: dict | None = None, p: Principal = Depends(auth("agent"))):
-        return rt.run_tool(sid, name, body or {})
+    def tool(sid: str, name: str, body: dict | None = None, p: Principal = Depends(auth("agent")),
+             x_caller_turn: int | None = Header(default=None, ge=0, le=100000)):
+        # X-Caller-Turn: the voice worker's count of caller utterances, for the consent check on submit.
+        return rt.run_tool(sid, name, body or {}, caller_turn=x_caller_turn)
 
     @app.post("/api/sessions/{sid}/events")
     def session_event(sid: str, body: SessionEventIn, p: Principal = Depends(auth("agent"))):

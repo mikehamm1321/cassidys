@@ -28,6 +28,7 @@ class BackendError(Exception):
 # 10 s to take the order, and one retry (app/config.py hub_create_timeout_seconds). The default
 # 8 s would give up while the order may still be placed, so this tool waits for the real answer.
 SLOW_TOOL_TIMEOUT_SECONDS: dict[str, float] = {"submit_for_review": 25.0}
+CALLER_TURN_HEADER = "X-Caller-Turn"
 
 
 class BackendClient:
@@ -41,12 +42,15 @@ class BackendClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def _post(self, path: str, body: dict[str, Any], *, timeout: float | None = None) -> dict[str, Any]:
+    async def _post(self, path: str, body: dict[str, Any], *, timeout: float | None = None,
+                    headers: dict[str, str] | None = None) -> dict[str, Any]:
         try:
+            extra: dict[str, Any] = {"headers": headers} if headers else {}
             if timeout is None:
-                resp = await self._client.post(path, json=body)
+                resp = await self._client.post(path, json=body, **extra)
             else:
-                resp = await self._client.post(path, json=body, timeout=httpx.Timeout(timeout, connect=3.0))
+                resp = await self._client.post(path, json=body, timeout=httpx.Timeout(timeout, connect=3.0),
+                                               **extra)
             resp.raise_for_status()
             data = resp.json()
         except (httpx.HTTPError, ValueError) as exc:
@@ -63,9 +67,13 @@ class BackendClient:
             body["caller_number"] = caller_number
         return await self._post("/api/sessions", body)
 
-    async def call_tool(self, session_id: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    async def call_tool(self, session_id: str, name: str, arguments: dict[str, Any],
+                        caller_turn: int | None = None) -> dict[str, Any]:
+        """caller_turn: how many times the caller has spoken so far. Sent as a header, apart from the
+        model's arguments, so the model cannot write it."""
         return await self._post(
-            f"/api/sessions/{session_id}/tools/{name}", arguments, timeout=SLOW_TOOL_TIMEOUT_SECONDS.get(name)
+            f"/api/sessions/{session_id}/tools/{name}", arguments, timeout=SLOW_TOOL_TIMEOUT_SECONDS.get(name),
+            headers=None if caller_turn is None else {CALLER_TURN_HEADER: str(caller_turn)},
         )
 
     async def post_event(self, session_id: str, event: dict[str, Any]) -> None:

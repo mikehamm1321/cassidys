@@ -31,7 +31,7 @@ Dotted lines need owner and carrier action. During development a local hub on
 |---|---|
 | LLM ↔ order | The LLM only chooses tools and arguments. The tools are typed (`app/agent/tools.py`, `app/hub/tools.py`, `extra="forbid"`). The hub decides menu validity and prices; the backend checks limits, state transitions and consent. |
 | Prices | Only the hub prices. Every amount is the hub's integer cents; this repo only formats them for speech. |
-| Consent | `validate_order` returns `replay_text` and a `replay_token` (a hash of the cart, caller, fulfillment, the quoted total and the menu version). `submit_for_review` needs that exact token plus the caller's words. Any change voids it. |
+| Consent | `validate_order` returns `replay_text` and a `replay_token` (a hash of the cart, caller, fulfillment, the quoted total and the menu version). `submit_for_review` needs that exact token plus the caller's words, and a caller turn after the read-back: the voice worker counts the caller's final utterances and sends the count with every tool call (`X-Caller-Turn`, outside the model's arguments); the backend refuses a submit (`consent_missing`) when the count has not moved since the token was issued. Whether the utterance was a yes is the model's judgement. Any change voids the token. |
 | What the caller hears | Status wording comes only from `customer_message()` (`app/orders/state.py`) and the hub runtime's fixed lines. Nothing says "confirmed". |
 | Hub | Never reachable from the internet; the backend reaches it through the relay. The key is a secret in the host's environment, never logged. |
 | Test calls | Test, shadow and simulated calls stop before the create unless `HUB_TEST_ORDERS=true`. |

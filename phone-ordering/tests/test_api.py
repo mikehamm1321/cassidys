@@ -164,5 +164,8 @@ def test_state_machine_roles():
     with pytest.raises(TransitionError):
         check_transition(S.DRAFT, S.PENDING_REVIEW, "agent")  # must pass customer confirmation
     for st in S:
-        if st != S.POS_CONFIRMED:
-            assert "confirmed in" not in customer_message(st).lower()
+        # Nothing the caller can hear says "confirmed" as a fact: only staff sending the order to the
+        # kitchen confirms it, and that happens after the call. "for confirmation" / "confirming it"
+        # / "until they confirm it" describe what the team will do.
+        said = customer_message(st).lower()
+        assert "confirmed" not in said, (st, said)
