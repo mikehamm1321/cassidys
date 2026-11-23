@@ -29,3 +29,15 @@ def test_the_function_may_run_longer_than_the_worker_waits_for_a_submit() -> Non
     limit = json.loads((ROOT / "vercel.json").read_text())["functions"][_entrypoint_file()]["maxDuration"]
     assert limit >= 30
     assert limit > SLOW_TOOL_TIMEOUT_SECONDS["submit_for_review"]
+
+
+def test_every_hosted_build_builds_the_dashboard_and_only_production_migrates_the_database() -> None:
+    """A Git-triggered deployment once shipped with no dashboard and no migration: the build step owns both."""
+    command = json.loads((ROOT / "vercel.json").read_text())["buildCommand"]
+    script = ROOT / command.split()[-1]
+    text = script.read_text()
+    assert "vite build --outDir ../public" in text
+    assert 'if [ "${VERCEL_ENV:-}" = "production" ]; then\n  python3 -m alembic upgrade head' in text
+    assert "set -euo pipefail" in text  # a failed migration fails the build: production keeps the old version
+    ignored = (ROOT / ".vercelignore").read_text().splitlines()
+    assert "dashboard/" not in ignored  # the build needs the dashboard's source

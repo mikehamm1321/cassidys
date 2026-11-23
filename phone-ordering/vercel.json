@@ -1,7 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "bash scripts/vercel_build.sh",
   "functions": {
-    "app/vercel_app.py": { "maxDuration": 60 }
+    "app/vercel_app.py": {
+      "maxDuration": 60
+    }
   },
-  "crons": [{ "path": "/api/cron/retention", "schedule": "0 11 * * *" }]
+  "crons": [
+    {
+      "path": "/api/cron/retention",
+      "schedule": "0 11 * * *"
+    }
+  ]
 }
