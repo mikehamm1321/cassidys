@@ -156,6 +156,32 @@ describe('parsing the printer file', () => {
       expect(message).toContain(part);
   });
 
+  it('checks the one-printer file for a first test at home: the A11 on USB, 42 characters a line, the shop’s three stations on it', () => {
+    const raw = JSON.parse(
+      readFileSync(new URL('../seed/home-one-printer.example.json', import.meta.url), 'utf8'),
+    ) as unknown;
+    const config = parseHardwareConfig(raw);
+    // POSBANK's product page: 180 dpi, Font A 42 characters a line (not the default 48).
+    expect(config.printers).toEqual([
+      {
+        name: 'A11 (home test)',
+        profile: 'escpos',
+        transport: 'WINDOWS',
+        queueName: 'POSBANK A11',
+        columns: 42,
+        widthDots: 504,
+      },
+    ]);
+    // The shop's stations and routes, every one on the single printer and none with a backup.
+    expect(config.stations).toEqual(
+      shopStations({
+        makeLine: 'A11 (home test)',
+        appetizers: 'A11 (home test)',
+        drivers: 'A11 (home test)',
+      }).map(({ backup: _backup, ...station }) => station),
+    );
+  });
+
   it("checks the shop's example file: 5 Star printers, 3 paper stations, the default routes", () => {
     const raw = JSON.parse(
       readFileSync(new URL('../seed/shop-hardware.example.json', import.meta.url), 'utf8'),

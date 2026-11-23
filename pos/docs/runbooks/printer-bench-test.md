@@ -12,10 +12,13 @@ was written.
 
 ## What you need to know first
 
-- **Practice mode does not print.** `Start-Cassidys-POS.cmd` starts the hub and the screens,
-  with one printer that is switched off: tickets wait in the print queue. Printing needs the
-  print service, which the installer sets up (`scripts\hub\install.ps1`,
-  `docs/runbooks/hub-install.md`).
+- **Practice mode does not print by itself.** `Start-Cassidys-POS.cmd` starts the hub and the
+  screens, with one printer that is switched off: tickets wait in the print queue. Printing
+  needs the print service. At the shop the installer sets it up (`scripts\hub\install.ps1`,
+  `docs/runbooks/hub-install.md`); at home, start it by hand (below).
+- **The A11 prints 42 characters a line, not 48** (POSBANK's product page: 180 dpi, Font A 42
+  a line). Its entry in the printers file needs `"columns": 42, "widthDots": 504`, or every
+  full line wraps.
 - **USB works only on the hub PC**, through the printer's Windows queue. A printer on a network
   cable works from anywhere on the network, on port 9100.
 - **The cash drawer opens only on a network (Ethernet) printer.** On USB the system refuses to
@@ -27,31 +30,25 @@ was written.
   the printer is in another mode (some POSBANK models choose it by a switch on the bottom):
   write down what printed and stop.
 
-## The printers file
+## At home: the printer on the practice hub
 
-After the installer, the hub's printers come from one file (hub-install runbook, "printers").
-For one A11 on USB, where `POSBANK A11` is the queue's exact name in Windows, Printers &
-scanners:
+1. Start the practice hub as usual (`Start-Cassidys-POS.cmd`).
+2. Copy `packages\database\seed\home-one-printer.example.json` to `home-one-printer.json`
+   in the project folder. It has one printer, the A11, and points the shop's three stations
+   (Appetizers, Make line, Drivers) at it. **USB:** put the printer's exact name from Windows,
+   Printers & scanners, in `"queueName"`. **Network cable:** replace `"transport"` and
+   `"queueName"` with `"transport": "TCP", "host": "<the address on its self-test page>"`.
+3. In a command window in the project folder, load it:
+   `pnpm hub:setup printers --file home-one-printer.json`
+4. In the same window, start the print service and leave it running:
+   `pnpm --filter @cassidys/service-hardware start`
+   (the first time it builds a small Windows helper that hands the bytes to the printer's
+   queue; this has not been run on a real Windows PC with a real printer before).
+5. Tickets already waiting from earlier practice orders may print now. That is the queue
+   doing its job.
 
-```json
-{
-  "printers": [
-    { "name": "Counter", "profile": "escpos", "transport": "WINDOWS", "queueName": "POSBANK A11" }
-  ],
-  "stations": [
-    { "name": "Pizza line", "mode": "PAPER", "printer": "Counter", "routes": [{ "type": "ALL" }] }
-  ]
-}
-```
-
-For the same printer on a network cable, with the address printed on its self-test page:
-
-```json
-{ "name": "Counter", "profile": "escpos", "transport": "TCP", "host": "192.168.1.50" }
-```
-
-Load it with `pnpm hub:setup printers --file printers.json`. Load the menu first
-(`pnpm hub:setup menu`): the routes name its categories.
+At the shop, the same file format is loaded once after the installer (hub-install runbook,
+"printers"), with one entry for each printer; `shop-hardware.example.json` is the shop's.
 
 ## The test, in order
 

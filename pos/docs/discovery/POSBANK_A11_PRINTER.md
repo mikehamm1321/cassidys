@@ -2,6 +2,36 @@
 
 Date: 2026-11-23. Status: PARTIAL. I could not open any POSBANK manual page.
 
+## Confirmed from POSBANK's own product page (read by the lead, 2026-11-23)
+
+Source: https://posbank.com/trans_hardware/a11-pos-printer.php?trans=usa (the A11's page; the
+Prime shares its command manual with the A11 Standard). The page's specification table says:
+
+| Item | What the page says |
+|---|---|
+| Resolution | 180 dpi (7 dots/mm) |
+| Print width | 54 mm (58 mm paper), 74 mm (80 mm paper) |
+| Fonts | Font A 12 x 24 dots, Font B 9 x 17, Font C 9 x 24 |
+| **Characters per line** | **Font A 42**, Font B 56, Font C 56 |
+| Speed, method | 250 mm/s, direct thermal, auto cutter, drop-in paper |
+| Interfaces | Serial x 1 (RJ-45), USB 2.0 x 1, Ethernet x 1 (10/100M); Wi-Fi + Bluetooth is an option |
+| Drivers | Windows, OPOS, JPOS, Linux CUPS, Mac, "Virtual COM USB/Ethernet", a utility program |
+| Sensors | Paper end, cover open, black mark, partition |
+| Drawer | 1 port |
+| Power | Adapter 24 V, 2.5 A |
+
+**What this changes for the POS.** The POS assumes 48 characters per line and 576 dots (an
+Epson-style 203 dpi printer) unless a printer says otherwise. The A11 is **42 characters** and
+about **504 dots** (42 x 12; 74 mm x 7 dots is 518). So in the printers file the A11 needs
+`"columns": 42, "widthDots": 504`; with 48 every full line would wrap onto a second line.
+`packages/database/seed/home-one-printer.example.json` has them.
+
+**Still not known** (the manuals are behind a member login on POSBANK's download page, and the
+two manual sites refused or had no page): whether it takes Epson's commands as they are (the
+command set is not named on the page), the cut command, the drawer's pin and pulse, the
+status bytes, the Ethernet default address, and the Windows queue's name. The first test
+print settles the first; the owner's driver CD has both manuals.
+
 ## Read this first: why most answers are UNCONFIRMED
 
 - The research session could not reach posbank.com, manuals.online or manualmachine.com. Fetches failed with "host not allowed" (DNS failure).
