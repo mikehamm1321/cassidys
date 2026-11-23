@@ -1,0 +1,140 @@
+# Interface review, 2026-11-23
+
+What a cashier, a cook, a driver, a manager and a customer see on every screen, looked at in
+a real browser at the sizes they are used at, most harmful first. Reviewed and decided by the
+lead from the pictures; nothing here was judged by a helper.
+
+## How it was done
+
+- `pnpm --filter @cassidys/test-e2e capture` (new, `tests/e2e/src/ui-capture.mjs`,
+  `docs/runbooks/cashier-browser-tests.md`) took 66 pictures against one hub built from
+  `integration/2026-11` on a seeded practice database: the counter terminal at 1024×768
+  (BLUEPRINT §13), the same terminal with the hub away, the kitchen screen at 1280×720, the
+  driver's phone at 390×844, every back-office tab at 1280×800, the website at 390×844 and
+  1280×800. Long content was put in on purpose: a pizza with seven changes, a 12-line
+  ticket, a 40-letter customer name with a three-line address.
+- It also measures, on every picture, the things to tap that are under 56 px, and checks that
+  three buttons are wholly on screen. Those checks failed before the fixes and pass after.
+- The full sets are in `logs/ui/2026-11-23/before/` and `…/after/` (not in the repository;
+  each has an `index.md`). The pairs for what was fixed and the pictures for what waits on
+  the owner are in `docs/audits/ui-review-2026-11/`.
+- **Limits.** Chromium on Linux, not Edge on the shop's terminals; a mouse, not a finger; no
+  real kitchen wall, no sunlight. Sizes, clipping, order, wording and contrast can be judged
+  this way; glare, reach and the feel of a touch cannot.
+
+## Fixed (no decision needed)
+
+Each has a before and an after picture. The first three are checked by the capture run from
+now on.
+
+| # | Screen | What a person would get wrong or be slowed by | Fix | Pictures |
+|---|---|---|---|---|
+| U-01 | Sign in (terminal) | **The Sign in button ended 32 px below a 1024×768 screen**: only its top edge showed under the PIN pad. With the shop's thirty names the pad itself would be a screen further down | Names on the left, the PIN pad and its button on the right; the names scroll on their own when there are many. The time clock uses the same place | `before-pos-01-sign-in.png`, `after-pos-01-sign-in.png` |
+| U-08 | Order entry | **With the quantity stepper showing (after tapping any item that is not a pizza), Finish & pay was off the right edge of the screen**; "Lunch specials" was cut in half. The row needed 682 px and has 632. The capture script itself could not press the button | While the stepper shows, its two buttons and "86" are the target size (56 px) instead of wider, the count's box is narrower, and the four order buttons use 17 px words. No button may be narrower than its longest word, so labels cannot run into each other. Nothing changes when the stepper is not showing | `before-pos-09-ticket-12-items.png`, `after-pos-09-ticket-12-items.png` |
+| U-17 | Header, as a manager | With "Orders" and "My shifts" both showing, **"Sign out" was cut at the right edge** ("Sign o") | With U-03 | `before-pos-27-dispatch.png`, `after-pos-27-dispatch.png` |
+| U-03 | Header, everyone | The screen's title was cut to four letters: "Main …", "New …", "Orde…" | Below 1200 px wide the title in the band is kept for screen readers only (every screen has its own heading just under the band); the shop's name gives way before a button does | same pair |
+| U-07 | Order entry, pizza builder | The shortcut hints (Esc, Enter, Ctrl+S) sat on top of the first word of two-line labels: "Cancel item", "Finish & pay" | A button in those rows that carries a hint starts its words under it. No shortcut changed | `before-pos-07-pizza-every-modifier.png`, `after-pos-07-pizza-every-modifier.png` |
+| U-20 | Order entry, hub away | "1 change waiting for the hub" in the ticket's heading was dark orange on maroon, close to unreadable | Gold on the maroon, as the signed-in name is | `before-offline-01-order-entry.png`, `after-offline-01-order-entry.png` |
+| W-1 | Driver's phone | "Promised 11/23/2026, 4:08:07 AM" | "Promised 6:08 PM", with the day when it is not today (shipped with R-90) | walk-through |
+| W-2 | Every terminal, day close | "1 print jobs", "1 unsettled drivers", "1 pending payments" | Singular for one | walk-through |
+
+Tried and taken back, so nobody tries again without a reason:
+
+- **Toasts under the band** (they cover the status lights and Sign out for a few seconds).
+  Under the band the pairing notice covered the sign-in screen's Time clock button instead.
+  A toast covers something wherever it is; it goes by itself.
+- **The ticket's Remove button at 56 px wide** (it is 48×56). The extra 8 px wrapped "Large
+  Cheese Pizza" onto two lines on every ticket at 1024. Left at 48 wide, 56 tall.
+
+## For the owner: these change your wording, a layout from the order-screen rounds, or how something behaves
+
+Not built. Each has the picture as it is now and, where it helps, a mock-up (the running
+screen with its words changed in the browser only). My recommendation is first.
+
+| # | Screen | What is wrong | Recommendation | If you say no | Pictures |
+|---|---|---|---|---|---|
+| D-1 | Every terminal screen | While a printer is down the warning is three lines (about 95 px of 768) on every screen, all night. On the main menu it pushes "Start as" to the bottom edge | **One line, with a Details button** that opens the print manager: "24 print jobs waiting on disabled printers. The kitchen may not be getting tickets." It stays the same colour and stays on every screen | It stays three lines | `now-pos-03-home.png`, `mock-d1-printer-banner-one-line.png` |
+| D-2 | Sold out (86) sheet | Every row's button says "Sold out" in red. It is the action, but it reads as the state: at a glance every item looks sold out | **"Mark sold out"** on the button (an item that is out already says "SOLD OUT" with "Back in stock") | Wording stays | `now-pos-13-sold-out-sheet.png`, `mock-d2-sold-out-button-wording.png` |
+| D-3 | Pizza builder | The 22 ingredient tiles are **81×45 px**, under the 56 px rule; the third row is cut by the buttons under it; labels are cut ("reamy sauce", "Combinatior"); a chosen tile turns dark red and its name is hard to read. This is the layout from your order-screen rounds, with pictures | **Two full rows of 56 px tiles and "More", instead of two and a half rows of 45 px**, and the chosen tile keeps a light label strip. Fewer toppings show at once (14 instead of 21); "More" is already there | Tiles stay 45 px; I would still fix the cut labels and the chosen tile's label | `now-pos-06-pizza-builder.png` |
+| D-4 | Driver shifts (F4), Dispatch (F3), driver's phone | Two different things are called "clocked in". The dispatch board and F4 say "Not clocked in" when the driver has **no driver shift**; your rule from Q-82 is about the **time clock**, and the driver's phone says "Clock in on the Time clock at the shop". A driver who punched the time clock still reads "Not clocked in" | **"No driver shift yet"** on F3 and F4, and the F4 button "Start driver shift: Driver B" instead of "Clock in Driver B". "Clocked in" then only ever means the time clock | Both stay "clocked in"; staff learn the difference | `now-pos-28-driver-shifts.png`, `mock-d4-driver-shift-wording.png` |
+| D-5 | Ticket, with a customer | A long name and a three-line address take about 230 px of the ticket; with them a 12-line order shows **one item**. The 12-line ticket also gives no sign that more lines are below (the last one is cut in half) | **The address on one line** (the full address is in the customer sheet and on the delivery step), "Order history" beside the name, and a small "8 more below" line when the list scrolls | The ticket stays as it is | `now-pos-12-ticket-long-customer.png` |
+| D-6 | Orders board, an unpaid order's sheet | The sheet offers Edit order, Receipt, Close. Taking payment at pickup is Edit order, then Pay: two screens for the most common thing done from the board. Finish & pay's own words send the cashier here ("Take the payment later from Orders (F9)") | **A Pay button on the sheet** for an order that still owes, for staff who may record payments | Paying stays behind Edit order | `now-pos-23-board-order-sheet.png` |
+| D-7 | Finish & pay sheet | With a long order the summary on the right scrolls and **the total is not on screen** until it is scrolled; "Done" is grey with no word of why until a way to pay is chosen | **The totals fixed under the list**, and "Choose how it is paid" beside the grey Done. This is your wave 17 sheet, so I did not change it without asking | The sheet stays | `now-pos-17-finish-pay-sheet.png` |
+| D-8 | Item tiles (appetizers and other groups) | Names are cut at the top and prices at the bottom when a name needs three lines: "uffalo Wings, 5 pc" with "$8.99" half hidden | **A smaller picture on these tiles (40 px instead of 50) so a name fits in two lines** | Tiles stay; long names stay cut | `now-pos-12-ticket-long-customer.png` |
+| D-9 | Website, a pizza | The smallest size (Personal) is chosen already when a pizza opens. A customer who does not look adds a Personal | **No size chosen until the customer taps one** ("Add to order" says "Choose a size") | Personal stays chosen | `now-web-phone-02-pizza.png` |
+| D-10 | Offline words | The same thing is "Hub" on the status light and in the toast ("Hub not answering") and "Store server" in the banner ("Store server unreachable") | **One word. "Hub" is on the light, so "The hub is not answering. Orders are saved on this terminal and sent when it is back."** | Both words stay | `before-offline-01-order-entry.png` |
+| D-11 | Kitchen screen | Read from across a kitchen the order number and its age are the biggest things on a ticket; the food ("1 × Bread Sticks") is smaller than both. Every ticket also says "Scroll ticket for full instructions", including one with a single line | **The food as large as the order number; the scroll line only on a ticket that does scroll** | The kitchen screen stays | `now-kds-02-tickets.png` |
+
+Also from the walk-through, a rule rather than a look: **when the kitchen bumps the last ticket
+of an order on the kitchen screen, the order stays "In the kitchen" until someone presses
+Ready on a terminal** (a cashier may not; "The kitchen or a manager marks this ready").
+Recommendation: the order becomes Ready by itself when every kitchen-screen ticket for it is
+bumped. It is an order-state rule, so it is a question in `docs/OWNER_TODO.md`, not a fix here.
+
+## Looked at and found sound
+
+- **Empty, loading, disabled and error states say what happened and what to do.** "Nothing on
+  the ticket yet." "Choose a size first." "Tap an item. Its choices show here." "No orders
+  match." "No shifts published for you yet." The customer form names each missing part
+  ("Enter the city"). A wrong PIN says "Wrong PIN. Try again." and changes nothing.
+- **Hub away.** A toast, a red light with a cross, a banner, "—" where a price would be, and
+  under the ticket: "Totals come from the hub, which is not answering. The order is saved on
+  this terminal and priced when the hub is back." Nothing is carried by colour alone: every
+  status light has a tick, a cross or a question mark and a word.
+- **Selected states** are a filled maroon tile or a black chip against white ones: clear at
+  arm's length. The one that is not is the chosen ingredient (D-3).
+- **Sheets** (customer, sold out, pay, payment record, cancel, remove) open over a dimmed
+  screen with one obvious safe button; the screen tests already hold that focus goes to the
+  safe button and returns on close, and Escape closes.
+- **The driver's phone.** Every button measured is 56 px or more; the stop reads "Stop 1 · #6",
+  the customer, "Collect $5.95", the promised time, the address, then Navigate, Call, Mark
+  delivered. Dark text on white throughout.
+- **The website on a phone.** Landing to a placed order is: tap a pizza, Add to order, fill
+  name and phone, Place order. The total reads "Total, paid at pickup". Sold-out sizes say
+  "sold out today" and cannot be chosen. Its chips are 41 px high (the 56 px rule is the
+  terminal's); 44 px would be kinder and is a one-line change if wanted.
+- **The back office** at 1280: readable, consistent, nothing cut.
+- **Motion.** Nothing animated stands between a tap and the next one on order entry. Reduced
+  motion is honoured: the touch kit's token file switches transitions and animations off
+  under that setting for every screen built on it, and the terminal, the pizza builder, the
+  driver's phone and the back office's charts each carry the same rule for their own.
+
+## The two token files
+
+`apps/admin/src/tokens.css` (99 names, Public Sans, a desk density) sits beside
+`packages/ui/src/tokens/tokens.css` (47 names, the touch kit). They share no names. That is on
+purpose (the back-office look was its own piece of work, `DESIGN.md`), but the brand is one
+thing, so:
+
+- **Same idea, same value today, now held together by a test**
+  (`apps/admin/test/tokens-shared.test.ts`): the maroon (`--brand-maroon` = `--ui-accent`,
+  #7b1d27), the gold (#d8be72), the focus ring (#1f5fbf). Change one side and the test fails
+  until the other follows.
+- **Same idea, different value** (drift, listed, not changed, because either change repaints
+  screens you have approved):
+
+| Idea | Back office | Touch kit |
+|---|---|---|
+| Body text | #1c1819 | #24191a |
+| Secondary text | #5c5455 | #6b5d5c |
+| Lines | #e4e0dd | #ddd3cf |
+| Error | #a3192b | #c62828 |
+| Warning | #7a5200 | #9a5b00 |
+| Good | #1d6b3a | #2e7d32 |
+| Soft backgrounds (error, warning, good) | #fbeced, #fbf1dc, #e8f3ec | #fdecef, #fff1d6, #e7f3e8 |
+| Text sizes | 11 to 17 px | 14 to 22 px |
+
+  The back office's status colours are the darker ones and read better as small text. If you
+  want one set, mine is the back office's for both; the terminals' red, amber and green would
+  each get a shade darker. Say so and I will do it with the before and after pictures.
+- **Different on purpose:** the type scale and spacing (a desk and a mouse against a counter
+  and a finger), the typeface (Public Sans against Bahnschrift), the dark side menu.
+
+## Not reviewed
+
+- Edge and a real touch screen; the kitchen screen on its wall; the driver's phone outdoors.
+- A modified and a cancelled ticket on the kitchen screen (none was on screen in the capture;
+  the screen tests cover both).
+- A full Friday board: the board was seen with 12 orders, not 60.
+- Keyboard-only use end to end. The shortcuts are shown on the buttons and the screen tests
+  press them; nobody sat with only a keyboard.

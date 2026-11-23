@@ -69,3 +69,37 @@ cover the doubled kitchen words and the duplicate row found by hand the same nig
 unit tests guard those too. On its first run the random run's ticket check raised a false
 alarm: a line being changed still counts at its old price until Done. That state is now
 skipped.
+
+## Pictures of every screen (the UI capture)
+
+`tests/e2e/src/ui-capture.mjs` signs in and saves a picture of every screen and its main
+states: the counter terminal at 1024×768 (sign-in, time clock, main menu, order entry, the
+pizza builder with many toppings, a 12-line ticket, a long customer, the sold-out sheet,
+Finish & pay, the Orders board, the Pay sheet, dispatch, driver shifts, the print manager),
+the same terminal with the hub away, the kitchen screen, the driver's phone at 390×844, every
+back-office tab, and the ordering website at phone and desktop width. It is the before and
+after record for interface work.
+
+Unlike the cashier tests it does not start its own hub: start the practice hub first
+(`docs/runbooks/try-it.md`, "the easy way") on a seeded practice database, and for the website
+pictures the ordering service connected to it. It takes practice orders named "UI capture …"
+and never closes the day, refunds or marks anything sold out. It refuses a hub that is not on
+this PC.
+
+```bash
+pnpm --filter @cassidys/test-e2e capture --label before
+# ... change the interface, rebuild (start the hub again) ...
+pnpm --filter @cassidys/test-e2e capture --label after
+```
+
+Pictures and `index.md` go to `logs/ui/<date>/<label>/`. `index.md` lists each picture, what
+it shows, and the things to tap that are under 56 px on it. Options: `--only pos,offline,kds,
+driver,admin,web`, `--hub`, `--ordering` (`none` to skip the website), `--out`, `--browser
+<path>` (default: the installed Microsoft Edge). The driver's and the cook's pictures need
+`CAPTURE_DRIVER_PIN` and `CAPTURE_COOK_PIN`.
+
+It also checks three things a unit test cannot see and a cashier cannot work around: on a
+1024×768 screen the Sign in button, Finish & pay (with the quantity stepper showing) and a
+manager's Sign out must be wholly on screen. All three failed on 2026-11-23 and were fixed
+(`docs/audits/UI_REVIEW_2026-11.md`). The run exits 1 when a state could not be captured or a
+check fails.

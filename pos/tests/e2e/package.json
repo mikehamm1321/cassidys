@@ -21,6 +21,7 @@
     "smoke:delivery-failures": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --failures",
     "smoke:cash": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --cash",
     "cashier": "node --import tsx src/cashier/run.ts",
+    "capture": "node src/ui-capture.mjs",
     "load": "node --import tsx src/load/run.ts"
   },
   "devDependencies": {

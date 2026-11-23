@@ -795,3 +795,121 @@
   flex: 0 0 auto;
   height: clamp(72px, 16vh, 150px);
 }
+
+/* ---- UI review, 2026-11 (docs/audits/UI_REVIEW_2026-11.md). Each rule fixes something a
+   real browser showed at the terminal's 1024 by 768; `pnpm --filter @cassidys/test-e2e
+   capture` checks the three that cut a button off. No colour, component or shortcut is new. */
+
+/* U-01: the Sign in button under the PIN pad ended 32 px below the screen (and with thirty
+   names it would be a screen further down). Names on the left, the pad on the right; the
+   names scroll on their own if there are many, the pad and its button never move. */
+@media (min-width: 900px) {
+  .pos-app .pos-login {
+    max-width: 960px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-areas:
+      'head head'
+      'note note'
+      'who pad'
+      'version version';
+    align-items: start;
+    column-gap: var(--ui-space-lg);
+    row-gap: var(--ui-space-sm);
+  }
+  .pos-app .pos-login > .pos-login-head {
+    grid-area: head;
+  }
+  .pos-app .pos-login > .pos-banner {
+    grid-area: note;
+  }
+  .pos-app .pos-login > .pos-picker {
+    grid-area: who;
+    max-height: calc(100dvh - 190px);
+    overflow-y: auto;
+    margin-bottom: 0;
+  }
+  .pos-app .pos-login > .ui-pinpad,
+  .pos-app .pos-login > .pos-timeclock {
+    grid-area: pad;
+  }
+  .pos-app .pos-login > .ui-version-tag {
+    grid-area: version;
+  }
+  /* Four rows of keys, the dots and the button in 768: the pad's own gaps tighten a little. */
+  .pos-app .pos-login > .ui-pinpad {
+    gap: var(--ui-space-sm);
+  }
+  .pos-app .pos-login > .ui-pinpad .ui-pinpad-dots {
+    min-height: 40px;
+  }
+}
+
+/* U-08: with the quantity stepper showing, the row under the work area needed 661 px of the
+   632 it has at 1024 wide, and Finish & pay was off the right edge. While the stepper is
+   there the order's buttons use slightly smaller words and the count a narrower box; no
+   button may become narrower than its longest word, so labels never run into each other. */
+.pos-app .pos-corner:has(.pos-corner-items) .pos-corner-order > .ui-button {
+  min-width: min-content;
+  padding-left: var(--ui-space-xs);
+  padding-right: var(--ui-space-xs);
+  font-size: 17px;
+}
+/* The stepper's two buttons and "86" at the target size (56 px), not wider. */
+.pos-app .pos-corner:has(.pos-corner-items) .pos-corner-items .ui-button,
+.pos-app .pos-corner:has(.pos-corner-items) > .ui-button {
+  flex: none;
+  width: var(--ui-target);
+  min-width: var(--ui-target);
+  padding-left: 0;
+  padding-right: 0;
+}
+.pos-app .pos-corner:has(.pos-corner-items) .pos-corner-order > .pos-corner-main {
+  min-width: 96px;
+}
+.pos-app .pos-corner:has(.pos-corner-items) .pos-corner-qty {
+  min-width: 2ch;
+}
+.pos-app .pos-entry-sp1 > .pos-corner {
+  min-width: 0;
+}
+
+/* U-07: the shortcut hint sat on top of the first word of a two-line label ("Finish &",
+   "Cancel"). A button in these rows that carries a hint starts its words under it. */
+.pos-app .pos-corner .ui-button:has(> .ui-button-kbd),
+.pos-app .pb-corner .ui-button:has(> .ui-button-kbd) {
+  padding-top: 15px;
+}
+
+/* U-03, U-17: at 1024 the band could not hold the screen's title as well: it was cut to
+   "Or…" and, for a manager (Orders and My shifts both showing), pushed Sign out off the
+   edge. Below 1200 px the title is kept for screen readers only (each screen has its own
+   heading just under the band), and the shop's name gives way before a button does. */
+@media (max-width: 1199px) {
+  .pos-app .ui-status-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+.pos-app .ui-status-identity {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.pos-app .ui-status-location,
+.pos-app .ui-status-employee {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pos-app .ui-status-right {
+  flex: none;
+}
+
+/* U-20: "1 change waiting for the hub" was dark orange on the ticket's maroon heading. */
+.pos-app .pos-entry .pos-ticket-head .pos-ticket-pending {
+  color: var(--ui-gold);
+  font-weight: 600;
+}
