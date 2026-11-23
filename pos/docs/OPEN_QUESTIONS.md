@@ -7,7 +7,7 @@
 
 | ID | Topic | Question | Default until answered | Blocks | Status | Answer (date, source) |
 |---|---|---|---|---|---|---|
-| Q-01 | Location & tax | Store address(es), time zone, and the exact sales-tax rate on prepared food? | America/Los_Angeles; tax 0% in fixtures (placeholder) | M2-T11, M2-T17 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §1: Watsonville, CA; sales tax **9.75%** on food and drink; time zone America/Los_Angeles. Still open: tax-exempt items and rounding (ask the accountant). |
+| Q-01 | Location & tax | Store address(es), time zone, and the exact sales-tax rate on prepared food? | America/Los_Angeles; tax 0% in fixtures (placeholder) | M2-T11, M2-T17 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §1: Watsonville, CA; sales tax **9.75%** on food and drink; time zone America/Los_Angeles. Owner, 2026-11-23: "we don't have untaxed items": everything is taxed at 9.75%, as built. Still open: how the accountant wants tax rounded (default: half-up, once per category per order). |
 | Q-02 | Pricing | Half-pizza topping price: half of the whole-pizza price, or full price? Do you sell thirds/quarters? | Half = 50% of whole, rounded half-up; WHOLE/LEFT/RIGHT only | M2-T04 | Answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3.6: halves, thirds and quarters are all sold (one style per pizza; Personal never split). A topping on any section costs **half** the regular add-on price, whatever the section size. Engine: partialToppingPricing FLAT_HALF, sectionStyles all three (ADR-0011). |
 | Q-03 | Pricing | Half-and-half specialty pizzas: charge the higher-priced half, average both, or sum the halves? | Higher half | M2-T07 | Answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3.6: price each section as a whole pizza (its specialty price or the cheese price) plus its own half-price toppings; **the pizza costs the most expensive section**; whole-pizza toppings add full price. Engine: splitPricing MAX_SECTION (ADR-0011). |
 | Q-04 | Pricing | How do "N-topping" prices count toppings? Does double/extra count as 2? Credit for removing a specialty topping? Substitution rules? | Double = 2 toppings; no removal credit; 1-for-1 swap for equal/lower tier | M2-T05, M2-T06 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3.5: no N-topping price tiers at Cassidy's (every topping is a flat per-size add-on); leaving a topping off a specialty does not lower the price (no credit); adding a topping to a specialty costs the regular add-on; if the topping is already on it, ask whether they want extra. Still open: whether extra cheese and the alternative sauces (pesto, creamy, BBQ) cost an add-on (doc says "likely"), and substitution rules. |
@@ -1644,4 +1644,25 @@ could always be changed after closing (audit of 2026-11-19); that is unchanged.
 
 **Owner, 2026-11-23: "No counter closing after hours."** So it stays as built: the counter
 is never refused outside the hours, and the order screen warns.
+
+## Owner's answers, 2026-11-23 (third message): no untaxed items, the 2-mile circle
+
+Asked for the A11's manuals, the bench test, untaxed items, the delivery area, the unpriced
+items and the SelbySoft file, the owner wrote: **"1 download it yourself 2 I will do that when
+I get home 3 we don't have untaxed items, for now use a 2 mile radius we will adjust later,
+and we may be able to do so."**
+
+- **The manuals** could not be downloaded: POSBANK's downloads need a member login and the
+  manual site that has the command manual blocks automated reading. They wait for his driver
+  CD. POSBANK's public product page did give the line width (42 characters).
+- **Q-01, untaxed items:** none. Everything is taxed at 9.75%, as built. The rounding rule is
+  still the default.
+- **Q-69, the delivery area:** the 2-mile circle, to be adjusted later. It is in the shop's
+  menu now (`cassidysMenu`, and the file a new hub loads): 2 miles around 1400 Freedom Blvd,
+  straight-line distance, $7.00 fee, $25.00 minimum, fee taxed. A hub with no delivery area
+  gets it from the menu update (wave 24); a hub with any area of its own is left alone. He
+  changes or redraws it in the back office (Editor, Delivery).
+- **Q-11, SelbySoft's customer file:** "we may be able to do so". Read as: possibly; nothing
+  to build until a file exists. Still open.
+- **The unpriced items (Q-26, Q-29):** not answered; still off the menu.
 

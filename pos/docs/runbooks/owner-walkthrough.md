@@ -64,7 +64,7 @@ the register or on the Echelon terminal.
 
 ## 3. A delivery with a driver (6 minutes)
 
-The dev menu has no delivery area (waits for Q-06), so a delivery cannot be sent on this PC.
+The menu delivers within 2 miles of the shop ($7.00 fee, $25.00 minimum; owner, 2026-11-23). A practice database loaded before that date has no delivery area until the menu update is run.
 This script goes as far as it can.
 
 1. On the start screen, press **Delivery**. Add a pizza, **Next**.
@@ -117,7 +117,7 @@ Not on this PC: hearing the tones over a busy kitchen. Try that at the shop.
    website: it takes orders again.
 
 While you are on **Web orders**: you also see "Delivery orders from the website: off (pickup
-only)." Leave it off: website delivery waits for a delivery area (Q-06).
+only)." Leave it off: website delivery is the owner's switch to turn on (the menu has the 2-mile area since 2026-11-23).
 
 ---
 

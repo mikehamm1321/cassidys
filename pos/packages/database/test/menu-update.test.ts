@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MenuDocumentSchema, type MenuDocument } from '@cassidys/contracts';
-import { systemIdGen } from '@cassidys/domain';
+import { matchDeliveryZones, systemIdGen } from '@cassidys/domain';
 import {
   cassidysMenu,
   ensureTestDatabase,
@@ -599,8 +599,9 @@ describe('planMenuUpdate (pure)', () => {
   });
 
   it('wave 20: no zones and a fee already taxed mean no delivery change', () => {
+    // (Since wave 24 the code's menu has the 2-mile circle; here the hub has it already.)
     const none = planMenuUpdate(withoutSides(cassidysMenu()), cassidysMenu());
-    expect(none.document.delivery).toEqual({ zones: [], feeTaxable: true });
+    expect(none.document.delivery).toEqual(cassidysMenu().delivery);
     expect(none.changes.some((c) => c.startsWith('Delivery'))).toBe(false);
 
     const taxed = ownerEdits(withoutSides(cassidysMenu()));
@@ -610,15 +611,44 @@ describe('planMenuUpdate (pure)', () => {
     expect(plan.changes.some((c) => c.startsWith('Delivery fee'))).toBe(false);
   });
 
-  it('wave 23: the fee becomes taxed on a hub with no zone yet, once', () => {
-    const untaxed = cassidysMenu();
-    untaxed.delivery.feeTaxable = false;
-    const plan = planMenuUpdate(untaxed, cassidysMenu());
-    expect(plan.document.delivery).toEqual({ zones: [], feeTaxable: true });
+  it('waves 23 and 24: a hub with no delivery area gets the taxed fee and the 2-mile circle, once', () => {
+    const bare = cassidysMenu();
+    bare.delivery = { zones: [], feeTaxable: false };
+    const plan = planMenuUpdate(bare, cassidysMenu());
+    expect(plan.document.delivery).toEqual(cassidysMenu().delivery);
     expect(plan.changes).toEqual([
       'Delivery fee: not taxed → taxed (owner, 2026-11-23); every delivery total changes',
+      'Delivery area added: Within 2 miles of the shop (delivery_radius), fee $7.00, minimum order $25.00',
     ]);
     expect(planMenuUpdate(plan.document, cassidysMenu()).changes).toEqual([]);
+    // The circle the hub then checks addresses with: 1.9 miles north is in, 2.1 is out.
+    const at = (latitude: number) =>
+      matchDeliveryZones(plan.document.delivery, {
+        coordinates: { latitude, longitude: -121.763197 },
+        postalCode: '95076',
+        country: 'US',
+      });
+    expect(at(36.925226 + 1.9 / 69.05)).toMatchObject({
+      status: 'MATCH',
+      zoneId: 'delivery_radius',
+    });
+    expect(at(36.925226 + 2.1 / 69.05)).toMatchObject({ status: 'OUTSIDE' });
+  });
+
+  it('wave 24: a hub with any delivery area of its own, even switched off, gets no circle', () => {
+    const own = cassidysMenu();
+    own.delivery.zones = [
+      {
+        id: 'drawn',
+        name: 'Drawn by hand',
+        feeCents: 700,
+        minimumSubtotalCents: 2500,
+        active: false,
+      },
+    ];
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(own), cassidysMenu());
+    expect(plan.document.delivery.zones.map((z) => z.id)).toEqual(['drawn']);
+    expect(plan.changes).toEqual([]);
   });
 
   it('wave 23: the $15.00 placeholder and a shape left at the old $0.00 start become $25.00; any other minimum is kept and named', () => {

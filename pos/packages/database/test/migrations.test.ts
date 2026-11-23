@@ -68,6 +68,7 @@ describe.skipIf(baseUrl === undefined)('pending migrations (hub boot warning)', 
           ) per_session
         `.execute(watcher);
         most = Math.max(most, held.rows[0]?.n ?? 0);
+        await new Promise((r) => setTimeout(r, 15));
       }
     })();
     const report = await resetAndMigrate(db);
@@ -86,7 +87,8 @@ describe.skipIf(baseUrl === undefined)('pending migrations (hub boot warning)', 
     // (well over a thousand here). Table by table, and a migration at a time, it stays low.
     expect(most).toBeGreaterThan(0);
     expect(most).toBeLessThan(400);
-  });
+    // Two full migrations of the schema: seconds alone, longer beside every other package.
+  }, 90_000);
 });
 
 describe.skipIf(baseUrl === undefined)('foundation migration', () => {

@@ -40,13 +40,13 @@ screen shows a warning.
 | Q | The question | Until you answer | If you choose differently |
 |---|---|---|---|
 | Q-74 (5) | Does the business day end at 4:00 am? (Your hours settled the other half: the late nights are Friday and Saturday.) | 4:00 am. | Another hour: the daily close and "last night" move with it. |
-| Q-01 | Is anything on the menu not taxed, and how does the accountant want tax rounded? | Everything taxed at 9.75%, rounded half-up once per order. | Exempt items or another rounding change totals by cents: must be right before real sales. |
-| Q-69, Q-70 | Where do you really deliver? | A 2-mile circle around the shop; outside is refused. | You draw the real area in the back office; fees by distance are possible. |
+| Q-01 | How does the accountant want tax rounded? (You said on 23 November that nothing is untaxed.) | Everything taxed at 9.75%, rounded half-up once per order. | Another rounding changes totals by cents: must be right before real sales. |
+| Q-69, Q-70 | The real delivery area (you said on 23 November: 2 miles for now, adjusted later). | A 2-mile circle around the shop, $7.00 fee, $25.00 minimum; outside is refused. It is in the shop's menu. | You redraw it in the back office when you are ready; fees by distance are possible. |
 | Q-26, Q-29 | Prices for what is still unpriced: pizza sauce as a side, a small salad by itself, beer and wine. | Not on the menu, so they cannot be sold. | Each appears once it has a price. |
 | Q-74 (1, 2, 4) | Small rules: one "$3 off XL" coupon per order or per pizza; lunch special details (16 oz or fountain soda, any sandwich, extra toppings charged); do sandwiches print on the make line; do drivers take cards at the door? | One coupon per order; specials as on your flyer; sandwiches on the appetizers printer; drivers collect cash at the door. | Each is a small change; none moves money you did not already decide. |
 | Q-40 | Do you want a starting float and a counted close for each cash drawer? | No drawer counts; the daily close shows expected cash. | Yes: a count at open and close per drawer (suggested $100 float, a manager approves a difference over $5). |
 | Q-23 | Who reads the payment and security code before the shop goes live? | You, with a second AI review of every such change. | A hired reviewer: costs money, slower, and the stronger check. |
-| Q-11 | Can SelbySoft give you a file of your customers and addresses? | Assumed yes, as a spreadsheet file. Without one the POS starts with no customers; each is typed in on their first order. | With a file, customers are loaded before the first night. |
+| Q-11 | Can SelbySoft give you a file of your customers and addresses? (You said on 23 November: maybe.) | Without one the POS starts with no customers; each is typed in on their first order. | With a file, customers are loaded before the first night. |
 
 ## Blocks online ordering (the website and its texts)
 

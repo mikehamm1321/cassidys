@@ -952,10 +952,27 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
       SAT: { allOrders: '22:50', delivery: '22:00' },
     },
     // Q-06 (owner, 2026-11-23): "Minimum delivery is $25. Fee is taxed." The fee is $7.00
-    // (2026-11-14). Both amounts sit on a delivery shape: the back office starts a new one
-    // with them. The area itself is the owner's to draw (Q-69); no zones means delivery is
-    // refused until he has.
-    delivery: { zones: [], feeTaxable: true },
+    // (2026-11-14). Q-69 (owner, 2026-11-12 and again 2026-11-23: "for now use a 2 mile radius
+    // we will adjust later"): one circle of 2 miles around the shop, 1400 Freedom Blvd,
+    // Watsonville (the address he confirmed), straight-line distance. Its id is the back
+    // office's radius tool's, so he changes or replaces it there.
+    delivery: {
+      zones: [
+        {
+          id: 'delivery_radius',
+          name: 'Within 2 miles of the shop',
+          feeCents: 700,
+          minimumSubtotalCents: 2500,
+          shape: {
+            kind: 'RADIUS_MILES',
+            miles: 2,
+            center: { latitude: 36.925226, longitude: -121.763197 },
+          },
+          active: true,
+        },
+      ],
+      feeTaxable: true,
+    },
 
     policies: {
       // §3.6 (ADR-0011): sections priced as whole pizzas, the dearest wins; section toppings at half.

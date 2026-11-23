@@ -2503,7 +2503,23 @@
     }
   },
   "delivery": {
-    "zones": [],
+    "zones": [
+      {
+        "id": "delivery_radius",
+        "name": "Within 2 miles of the shop",
+        "feeCents": 700,
+        "minimumSubtotalCents": 2500,
+        "shape": {
+          "kind": "RADIUS_MILES",
+          "miles": 2,
+          "center": {
+            "latitude": 36.925226,
+            "longitude": -121.763197
+          }
+        },
+        "active": true
+      }
+    ],
     "feeTaxable": true
   },
   "policies": {

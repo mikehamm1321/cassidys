@@ -454,6 +454,17 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
     );
   }
 
+  // 8d. Wave 24 (owner, 2026-11-23, Q-69: "for now use a 2 mile radius we will adjust later"):
+  // the 2-mile circle, only on a hub with no delivery area at all. Any area the hub has
+  // (switched off included) was made in the back office and is left as it is.
+  if (doc.delivery.zones.length === 0)
+    for (const zone of target.delivery.zones) {
+      doc.delivery.zones.push(structuredClone(zone));
+      changes.push(
+        `Delivery area added: ${zone.name} (${zone.id}), fee ${dollars(zone.feeCents)}, minimum order ${dollars(zone.minimumSubtotalCents)}`,
+      );
+    }
+
   // 9b. Wave 23 (owner, 2026-11-23, Q-27): the opening hours. Set only while the hub has none
   // at all; hours already there, for any day, were typed in the back office and stay (named
   // in the notes when they are not his).

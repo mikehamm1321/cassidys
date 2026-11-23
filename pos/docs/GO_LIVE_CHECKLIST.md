@@ -32,7 +32,7 @@ Without these the POS runs on placeholders that must never reach a customer.
 - [ ] **Q-06** delivery fee, minimum and tax are answered (2026-11-14, 2026-11-23); the
       delivery area is not (Q-69: counter delivery and website delivery both need one on
       the menu); **Q-17** any service fee or surcharge.
-      *waits for the owner to draw the area, and Q-17*
+      *the 2-mile circle is in the shop's menu (owner, 2026-11-23: adjust later); waits for Q-17*
 - [ ] **Q-26, Q-28, Q-29, Q-51** the last menu prices and builds (heart pizza, slice, pan
       specialties, sandwich extras, beer and wine). *waits for these*
 - [ ] **Q-08** the hardware list (terminals, printers with exact models, cash drawers) and
@@ -218,7 +218,7 @@ possible or a later time. Card payment online is not built (M8-T05, waits for Q-
       delivery area. One test delivery: staff attach the customer and a saved address
       (**Add customer**) before **Send to kitchen**; a total above the website's quote shows
       "The website quoted … The total is now …: call the customer before sending."
-      *waits for Q-06 (no delivery area on the menu yet); needs the live site*
+      *the menu has the 2-mile area since 2026-11-23; needs the live site*
 - [ ] The ordering website installed on a phone's home screen once (the browser's add to home
       screen choice); it opens like an app. *ready on this PC; needs the live site*
 - [ ] Hub silent: stop the hub; within about a minute the website says "We cannot reach the

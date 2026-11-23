@@ -49,8 +49,8 @@ pnpm hub:setup printers --file printers.json
   It prints what it loaded; read it. It never changes a menu that is there: on a hub that
   already has a menu, or a draft started in the back office, it refuses and changes nothing,
   and run again with the same file it says so and changes nothing. From then on the menu is
-  changed in the back office. The file has no delivery area: delivery orders are refused until
-  the owner draws one (Editor, Delivery). Load the menu before the printers (their routes name
+  changed in the back office. The file's delivery area is a 2-mile circle around the shop ($7.00 fee, $25.00
+  minimum); the owner redraws it in the back office when he is ready (Editor, Delivery). Load the menu before the printers (their routes name
   its categories) and before the recipes (their names are matched to it).
 - **printers** loads the printers and kitchen stations (there is no settings screen yet):
 

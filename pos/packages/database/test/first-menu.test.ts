@@ -42,7 +42,7 @@ describe('the shop’s menu file (packages/database/seed/cassidys-menu.json)', (
       'Tax: Prepared food 9.75%, Beverage 9.75%',
       'Opening hours: SUN 11:00–22:00, MON 11:00–22:00, TUE 11:00–22:00, WED 11:00–22:00, THU 11:00–22:00, FRI 11:00–23:00, SAT 11:00–23:00',
       'Last orders: SUN 21:50 (delivery 21:00), MON 21:50 (delivery 21:00), TUE 21:50 (delivery 21:00), WED 21:50 (delivery 21:00), THU 21:50 (delivery 21:00), FRI 22:50 (delivery 22:00), SAT 22:50 (delivery 22:00)',
-      'Delivery: no delivery area yet, so delivery orders are refused until one is drawn in the back office (Editor, Delivery). The delivery fee is taxed.',
+      'Delivery: Within 2 miles of the shop (fee $7.00, minimum $25.00). The delivery fee is taxed.',
       'Prices are marked "placeholder": the owner has not confirmed every price yet.',
     ]);
     expect(doc.categories.length).toBeGreaterThan(5);
@@ -74,6 +74,10 @@ describe('the shop’s menu file (packages/database/seed/cassidys-menu.json)', (
     );
     expect(lines).toContain(
       'Delivery: Within 2 miles of the shop (fee $7.00, minimum $25.00); switched off: Old area. The delivery fee is not taxed.',
+    );
+    doc.delivery.zones = [];
+    expect(describeMenu(doc)).toContain(
+      'Delivery: no delivery area yet, so delivery orders are refused until one is drawn in the back office (Editor, Delivery). The delivery fee is not taxed.',
     );
     expect(lines.some((l) => l.startsWith('Last orders'))).toBe(false);
     expect(lines.some((l) => l.includes('placeholder'))).toBe(false);

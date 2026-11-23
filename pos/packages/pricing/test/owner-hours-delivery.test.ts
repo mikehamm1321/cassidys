@@ -102,30 +102,34 @@ describe('the shop’s opening hours (Q-27)', () => {
 });
 
 describe('the delivery minimum and the taxed delivery fee (Q-06)', () => {
-  // The area is still the owner's to draw (Q-69): the 2-mile circle of 2026-11-12, as the
-  // back office makes it, with the $7.00 fee of 2026-11-14 and the $25.00 minimum.
+  // Owner, 2026-11-23: "for now use a 2 mile radius we will adjust later". The shop's menu
+  // has the circle itself: 2 miles around the shop, the $7.00 fee, the $25.00 minimum.
   const delivering = cassidysMenu('loc_hub');
-  delivering.delivery.zones = [
-    {
-      id: 'radius',
-      name: 'Within 2 miles of the shop',
-      feeCents: 700,
-      minimumSubtotalCents: 2500,
-      shape: {
-        kind: 'RADIUS_MILES',
-        miles: 2,
-        center: { latitude: 36.925226, longitude: -121.763197 },
+
+  it('the shop’s menu delivers within 2 miles of the shop: $7.00, $25.00 minimum', () => {
+    expect(delivering.delivery.zones).toEqual([
+      {
+        id: 'delivery_radius',
+        name: 'Within 2 miles of the shop',
+        feeCents: 700,
+        minimumSubtotalCents: 2500,
+        shape: {
+          kind: 'RADIUS_MILES',
+          miles: 2,
+          center: { latitude: 36.925226, longitude: -121.763197 },
+        },
+        active: true,
       },
-      active: true,
-    },
-  ];
+    ]);
+  });
+
   const deliver = (lines: object[], channel: Channel = 'COUNTER') =>
     price(
       CartSchema.parse({ lines }),
       delivering,
       ctx('2026-11-23T18:00:00-08:00', channel, {
         fulfillmentType: 'DELIVERY',
-        deliveryZoneId: 'radius',
+        deliveryZoneId: 'delivery_radius',
       }),
     );
   const pesto = {
@@ -188,7 +192,7 @@ describe('the delivery minimum and the taxed delivery fee (Q-06)', () => {
     if (zone) zone.minimumSubtotalCents = 2495;
     const at = ctx('2026-11-23T18:00:00-08:00', 'COUNTER', {
       fulfillmentType: 'DELIVERY',
-      deliveryZoneId: 'radius',
+      deliveryZoneId: 'delivery_radius',
     });
     expect(price(CartSchema.parse({ lines: [twists(5)] }), exact, at).ok).toBe(true);
     expect(deliver([twists(6)]).ok).toBe(true); // 29.94
