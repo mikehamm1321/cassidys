@@ -36,7 +36,7 @@ def test_every_hosted_build_builds_the_dashboard_and_only_production_migrates_th
     command = json.loads((ROOT / "vercel.json").read_text())["buildCommand"]
     script = ROOT / command.split()[-1]
     text = script.read_text()
-    assert "vite build --outDir ../public" in text
+    assert "npx vite build)" in text  # into dashboard/dist, which the app serves itself
     assert 'if [ "${VERCEL_ENV:-}" = "production" ]; then\n  python3 -m alembic upgrade head' in text
     assert "set -euo pipefail" in text  # a failed migration fails the build: production keeps the old version
     ignored = (ROOT / ".vercelignore").read_text().splitlines()
