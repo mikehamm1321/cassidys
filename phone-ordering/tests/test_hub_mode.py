@@ -127,6 +127,31 @@ def test_closed_shop_is_told_to_the_caller(rt, fake):
     assert "do not take an order" in sess["system_prompt"]
 
 
+NOT_READY = {"now": "2026-11-24T02:33:15.064Z", "timeZone": "America/Los_Angeles", "status": "NOT_READY",
+             "acceptingOrders": False, "retryAfterSeconds": 60,
+             "message": "We can't take phone orders right now. Please call back in a few minutes."}
+
+
+def test_shop_system_down_at_call_start_transfers_to_staff_not_call_back(rt, fake):
+    # Owner, 2026-11-23: with the shop's system silent or paused (NOT_READY, as the relay answers 60 s
+    # after the hub's last heartbeat) the shop may well be open: the caller goes to a person.
+    fake.push(200, NOT_READY)
+    sess = rt.create_session("phone", "")
+    assert sess["action"] == "transfer" and sess["reason"] == "store_offline"
+    assert "greeting" not in sess
+
+
+def test_shop_system_going_down_mid_call_transfers_at_submit(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    fake.push_fixture("quote_ok_simple")
+    fake.push(200, NOT_READY)
+    r = submit(rt, sid, v)
+    assert r["error"] == "store_offline" and r["action"] == "transfer"
+    assert "call back" not in r.get("say", "")
+    assert not posts(fake, "/integrations/ai-orders")
+
+
 def test_hub_mode_needs_hub_settings(tmp_path):
     st = make_settings(tmp_path)
     rt = Runtime(st)

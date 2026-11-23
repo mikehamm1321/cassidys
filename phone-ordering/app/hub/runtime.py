@@ -94,6 +94,11 @@ class HubRuntime:
         except HubError as exc:
             logger.warning("hub not usable at call start: %s", getattr(exc, "code", type(exc).__name__))
             return {"action": "transfer", "reason": "store_offline"}
+        if status.get("status") == "NOT_READY":
+            # The shop's system is silent or paused (not closed for the night): the shop may well be
+            # open, so the caller goes to a person, never "call back" (owner, 2026-11-23).
+            logger.warning("shop system not ready at call start; transferring")
+            return {"action": "transfer", "reason": "store_offline"}
         out = {"system_prompt": prompt, "tools": hub_tool_specs()}
         if not status.get("acceptingOrders", False):
             message = str(status.get("message", "We can't take phone orders right now."))
@@ -459,6 +464,9 @@ class HubRuntime:
 
         # The shop may have closed or paused since the call began.
         status = self.status(fresh=True)
+        if status.get("status") == "NOT_READY":  # silent or paused, not closed: a person takes over
+            raise _tool_error("store_offline", "the shop's system can't take the order; nothing was placed",
+                              action="transfer", say=OFFLINE_SAY)
         if not status.get("acceptingOrders", False):
             message = str(status.get("message", "We can't take phone orders right now."))
             raise _tool_error("store_closed", "the shop is not taking phone orders right now; tell the caller",
