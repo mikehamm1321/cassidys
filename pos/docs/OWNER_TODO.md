@@ -31,8 +31,9 @@ is taxed." All three are built, tested and on the pull request; nothing is merge
 | Q-06 | Minimum delivery $25 | $25.00 of food after discounts, before the fee and tax. A first delivery area drawn in the back office starts at $7.00 and $25.00. |
 | Q-06 | The delivery fee is taxed | Taxed at the food's rate, on every channel. A Medium Pesto Chicken delivered was $36.40 and is now $37.08 (68 cents more tax). |
 
-One thing I decided for you while building the hours (Q-95, under "Can wait"): outside opening
-hours the counter is **not** refused; the order screen shows a warning.
+Q-95, which I had decided for you while building the hours, you confirmed the same day ("No
+counter closing after hours"): outside opening hours the counter is **not** refused; the order
+screen shows a warning.
 
 ## Blocks the pilot (the counter and the kitchen, with real customers)
 
@@ -63,7 +64,6 @@ hours the counter is **not** refused; the order screen shows a warning.
 
 | Q | The question | Until you answer |
 |---|---|---|
-| Q-95 | Outside opening hours, should the counter be refused (or need a manager's PIN)? As the code stood it would have been refused at 10:00 pm sharp. | The counter is never refused; the order screen says "Outside opening hours: Monday 11:00 am to 10:00 pm". The website and the phone agent are refused. |
 | Q-41, Q-42, Q-46 | Phone agent: may its orders ever skip the staff tap; a "Pause phone orders" switch; the largest order it may take. | Every order waits for a tap; no switch; $300 or 30 items. |
 | Q-87 | Phone agent and the menu: extra on one half, a half topping on a Personal, Spanish names for sizes. | Counter accepts both; the agent does not offer them; no Spanish size names. |
 | Q-86 | The watch agent and a support line: who is told, the monthly cap, the rest of the plan. | Step S0 only: the hub collects its own faults; nothing leaves the shop. |

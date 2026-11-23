@@ -1628,7 +1628,7 @@ delivery is $25. Fee is taxed."** Each is built test-first on the pull request.
   development hub on 2026-11-23: it set the hours, the tax and the practice area's minimum,
   and a second run had nothing left to do.
 
-## Q-95 — Outside opening hours the counter is not refused; the screen warns (decided for you; say if you want otherwise)
+## Q-95 — Outside opening hours the counter is not refused; the screen warns (answered 2026-11-23: yes, never refused; built)
 
 **What I found.** As the code stood, opening hours on the menu refused every order outside
 them, the counter included: at 10:00 pm sharp a cashier could not ring up the customer at
@@ -1642,6 +1642,6 @@ hours: Monday 11:00 am to 10:00 pm" so the cashier knows (seen in a browser at 5
 time: `docs/audits/ui-review-2026-11/after-q27-outside-hours.png`). An order already sent
 could always be changed after closing (audit of 2026-11-19); that is unchanged.
 
-**Yours.** If you would rather the counter refuse (or ask for a manager's PIN) outside the
-hours, say so: it is a small change. Default: never blocked, a warning only.
+**Owner, 2026-11-23: "No counter closing after hours."** So it stays as built: the counter
+is never refused outside the hours, and the order screen warns.
 
