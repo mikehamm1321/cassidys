@@ -93,8 +93,31 @@ export async function pendingMigrations(db: Db): Promise<string[]> {
  * `assertDevDatabase` first. Used by `pnpm db:reset` and the test harness.
  */
 export async function resetAndMigrate(db: Db): Promise<MigrationReport> {
+  // Table by table first. One DROP SCHEMA ... CASCADE locks every table, index and sequence
+  // in a single transaction, and the full check resets several databases at once: together
+  // they ran a standard PostgreSQL (64 locks a transaction) out of lock space ("out of
+  // shared memory", 2026-11-23, R-84). A table at a time holds a handful of locks.
+  const tables = await sql<{ tablename: string }>`
+    SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+  `.execute(db);
+  for (const { tablename } of tables.rows)
+    await sql`DROP TABLE IF EXISTS ${sql.id('public', tablename)} CASCADE`.execute(db);
+  // Then what is left (functions, types, sequences): few objects, few locks.
   // IF EXISTS: a run stopped between the two statements must not break every later run.
   await sql`DROP SCHEMA IF EXISTS public CASCADE`.execute(db);
   await sql`CREATE SCHEMA public`.execute(db);
-  return migrateToLatest(db);
+  // A migration at a time, each in its own transaction. `migrateToLatest` runs them all in
+  // one (right for a shop's upgrade: all or nothing), which holds a lock on everything the
+  // whole schema creates, over 1,600 here, until the end.
+  const migrator = createMigrator(db);
+  const applied: string[] = [];
+  for (;;) {
+    const step = report(await migrator.migrateUp());
+    if (step.error !== undefined) {
+      const reason = step.error instanceof Error ? step.error.message : JSON.stringify(step.error);
+      throw new Error(`Migration ${step.failed ?? '?'} failed: ${reason}`, { cause: step.error });
+    }
+    if (step.applied.length === 0) return { applied, failed: undefined, error: undefined };
+    applied.push(...step.applied);
+  }
 }

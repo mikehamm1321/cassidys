@@ -41,6 +41,52 @@ describe.skipIf(baseUrl === undefined)('pending migrations (hub boot warning)', 
     await migrateToLatest(db);
     expect(await pendingMigrations(db)).toEqual([]);
   });
+
+  it('a reset leaves nothing of what was there, and holds few locks while it drops (R-84)', async () => {
+    await migrateToLatest(db);
+    // Something no migration makes: a table (with a row), a function and a type.
+    await sql`create table leftover_table (id int primary key)`.execute(db);
+    await sql`insert into leftover_table values (1)`.execute(db);
+    await sql`create function leftover_fn() returns int language sql as 'select 1'`.execute(db);
+    await sql`create type leftover_type as enum ('a')`.execute(db);
+    // The most locks any one of this database's sessions holds, sampled while the reset runs.
+    const watcher = createDb({
+      connectionString: await ensureTestDatabase(baseUrl ?? '', 'cassidys_test_database_pending'),
+      max: 1,
+      applicationName: 'cassidys-test-watch',
+    });
+    let most = 0;
+    const watching = { on: true };
+    const watch = (async () => {
+      while (watching.on) {
+        const held = await sql<{ n: number }>`
+          select coalesce(max(n), 0)::int as n from (
+            select count(*) as n from pg_locks
+            where database = (select oid from pg_database where datname = current_database())
+              and pid <> pg_backend_pid()
+            group by pid
+          ) per_session
+        `.execute(watcher);
+        most = Math.max(most, held.rows[0]?.n ?? 0);
+      }
+    })();
+    const report = await resetAndMigrate(db);
+    watching.on = false;
+    await watch;
+    await watcher.destroy();
+    expect(report.applied.length).toBeGreaterThan(50);
+    expect(await pendingMigrations(db)).toEqual([]);
+    const left = await sql<{ name: string }>`
+      select tablename as name from pg_tables where schemaname = 'public' and tablename like 'leftover%'
+      union all select proname from pg_proc where proname = 'leftover_fn'
+      union all select typname from pg_type where typname = 'leftover_type'
+    `.execute(db);
+    expect(left.rows).toEqual([]);
+    // Dropping the whole schema at once held a lock on every table, index and sequence
+    // (well over a thousand here). Table by table, and a migration at a time, it stays low.
+    expect(most).toBeGreaterThan(0);
+    expect(most).toBeLessThan(400);
+  });
 });
 
 describe.skipIf(baseUrl === undefined)('foundation migration', () => {
