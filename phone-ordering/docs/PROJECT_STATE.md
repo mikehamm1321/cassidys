@@ -148,10 +148,13 @@ STT Deepgram nova-3 multilingual. TTS ElevenLabs only (`eleven_flash_v2_5`; Cart
 - Fixed 2026-11-23 (system review): a hang-up during the send could leave the hub holding an order
   this system recorded as abandoned (`end_session` raced the submit on two instances); any failure
   after the hub stored the order lost its record; the rate limit ignored failing tool calls.
-- Open from the system review (`docs/research/2026-11-23-real-model-calls.md` §6): owner decision on
-  setting carryout automatically (saves a model request on most calls; scripted calls 26 and 27 pin
-  the explicit step today); a submit can take up to about 45 s of retries while the worker waits
-  25 s; the model's tools still work while a transfer rings; a stuck agent swap can leave silence.
+- Owner decision 2026-11-23: carryout is NOT set automatically; the assistant keeps recording it as
+  its own step (scripted calls 26 and 27 pin this).
+- Done 2026-11-23 from the system review (§6 of the research doc): a submit whose checks before the
+  send took over 4 s sends nothing and hands the caller to a person, so the longest submit (24.2 s)
+  fits inside the worker's 25 s wait; the model's tools do nothing while a transfer rings or once the
+  AI's part of the call is over; the hand-off line has a 12 s limit so a stuck session cannot hold up
+  the transfer. All on fakes: check a transfer on the first staging call.
 - Step P7: staging calls through the relay, with a real model and real speech, before any real
   caller. Then tick POS M7-T09 and answer POS Q-12 in the POS repo.
 - `scenarios/livekit/core.yaml` (LiveKit simulations) was checked against a development hub on

@@ -68,6 +68,7 @@ class HubRuntime:
         self._menu: tuple[str, HubMenu] | None = None
         self._status: tuple[float, dict] | None = None
         self._sent = threading.local()
+        self._clock = time.monotonic
 
     @property
     def create_sent(self) -> dict | None:
@@ -468,6 +469,7 @@ class HubRuntime:
 
     def t_submit_for_review(self, s, order, draft, a, cs) -> dict:
         self.rt._require_editable(draft)
+        began = self._clock()
         lines = self.lines(draft)
         blocking = self._order_findings(draft, lines)
         if blocking:
@@ -522,6 +524,12 @@ class HubRuntime:
             # From here on the hub may hold an order. Whatever happens next is RETURNED, not raised, so
             # the record of it is committed: an order on the hub always has its trace here, and the
             # order is locked so the same call id is never sent again with a different cart.
+            if self._clock() - began > self.rt.settings.hub_submit_preflight_seconds:
+                # The shop's system is answering too slowly for the send to finish while the caller's
+                # line still waits for it. Nothing has been sent: that is certain.
+                raise _tool_error("store_offline", "the shop's system is too slow to take the order now; "
+                                                   "nothing was placed", action="transfer", say=OFFLINE_SAY,
+                                  say_es=OFFLINE_SAY_ES)
             self.create_sent = {"external_id": external_id, "status": "UNKNOWN", "consent": consent}
             try:
                 made = self.client.create(external_id, caller, fulfillment, cart)

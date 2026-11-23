@@ -1226,3 +1226,67 @@ def test_the_deployed_default_switches_thinking_off_between_tools_and_one_settin
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
     cfg = worker.Config.from_env()
     assert _extra_sent(worker.build_llm(cfg)) == {"output_config": {"effort": cfg.llm_effort}}
+
+
+# ---- While the caller is being handed to a person the model's tools do nothing ------------------
+
+def test_a_tool_call_during_a_handoff_does_nothing_and_says_nothing() -> None:
+    _, hand_off = _recorder()
+    backend = FakeBackend([{"ok": True}])
+    handler = worker.make_tool_handler("submit_for_review", backend, "s1", hand_off, worker.BackendFailures(),
+                                       blocked=lambda: True)
+    assert _run_tool(handler) is None and backend.calls == []
+
+
+def test_the_call_is_handing_off_while_a_transfer_rings_and_after_it_is_accepted() -> None:
+    ctx, session = FakeCtx(_participant()), FakeSession()
+    control = worker.CallControl(ctx, _cfg(), session, SlowTransfer(accepted=False))
+    seen: list[bool] = [control.handing_off]
+
+    async def go() -> None:
+        first = asyncio.ensure_future(control.hand_off("requested"))
+        await asyncio.sleep(0.01)
+        seen.append(control.handing_off)
+        await first
+        seen.append(control.handing_off)  # the transfer failed and the caller asked for it: the AI carries on
+    asyncio.run(go())
+    assert seen == [False, True, False]
+    done = worker.CallControl(FakeCtx(_participant()), _cfg(), FakeSession(), FakeTransfer(accepted=True))
+    asyncio.run(done.hand_off("requested"))
+    assert done.handing_off
+
+
+def test_the_calls_tools_are_blocked_by_its_own_handoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    given: list[Any] = []
+    made: list[Any] = []
+    real, real_control = worker.build_tools, worker.CallControl
+
+    def build_tools(*a: Any, **k: Any) -> Any:
+        given.append(k.get("blocked"))
+        return real(*a, **k)
+
+    def control(*a: Any, **k: Any) -> Any:
+        made.append(real_control(*a, **k))
+        return made[-1]
+    monkeypatch.setattr(worker, "build_tools", build_tools)
+    monkeypatch.setattr(worker, "CallControl", control)
+    _call(monkeypatch, _info())
+    assert given[0]() is False
+    made[0].ending = True
+    assert given[0]() is True
+
+
+class HangingSaySession(FakeSession):
+    def say(self, text: str, **kwargs: Any) -> Any:
+        self.said.append(text)
+        return asyncio.get_event_loop().create_future()  # speech that never finishes
+
+
+def test_a_handoff_line_that_never_finishes_does_not_hold_up_the_transfer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HUMAN_TRANSFER_NUMBER", TRANSFER)
+    monkeypatch.setattr(worker, "HANDOFF_SAY_TIMEOUT_SECONDS", 0.05)
+    ctx = FakeCtx(_participant())
+    tc = worker.TransferController(ctx, _cfg(human_transfer_number=TRANSFER), ctx.participant,
+                                   HangingSaySession(), None, None)
+    assert asyncio.run(tc.transfer("agent_swap_failed")) is True
+    assert len(ctx.api.sip.requests) == 1

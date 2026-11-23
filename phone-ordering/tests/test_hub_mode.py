@@ -806,3 +806,26 @@ def test_a_lost_record_of_an_order_that_differs_keeps_the_mismatch_flag(rt, fake
     at_submit(fake, (201, differs))
     r = submit(rt, sid, v)
     assert r["error"] == "order_needs_staff" and seen.get("mismatch") is True
+
+
+# ---------------------------------------------------------------- a submit always answers in time
+def test_a_shop_too_slow_before_the_send_gets_no_order_and_a_person(rt, fake):
+    """The worker waits 25 s for a submit. If the checks before the send already took too long, the
+    send (up to two tries of 10 s) could outlast that wait: nothing is sent and a person takes over."""
+    from app.hub.runtime import OFFLINE_SAY
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    ticks = iter([100.0, 100.0 + rt.settings.hub_submit_preflight_seconds + 0.5])
+    rt.hub._clock = lambda: next(ticks)
+    at_submit(fake, "create_201")
+    r = submit(rt, sid, v)
+    assert r["error"] == "store_offline" and r["action"] == "transfer" and r["say"] == OFFLINE_SAY
+    assert not posts(fake, "/integrations/ai-orders")
+    assert _order_row(sid)[0] == "draft"
+
+
+def test_the_longest_possible_submit_fits_inside_the_workers_wait(rt):
+    from app.voice.backend_client import SLOW_TOOL_TIMEOUT_SECONDS
+    st = rt.settings
+    create_worst = 2 * st.hub_create_timeout_seconds + 0.2  # one retry of the create, and its pause
+    assert st.hub_submit_preflight_seconds + create_worst < SLOW_TOOL_TIMEOUT_SECONDS["submit_for_review"]

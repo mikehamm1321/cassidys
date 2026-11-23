@@ -104,6 +104,7 @@ LINES_ES = {
 # the order is too big for the AI. Every other reason (an order that may be at the shop, the shop's
 # system down, the AI switched off, any code the backend adds later) ends with an apology and a hang-up.
 KEEP_HELPING_REASONS = frozenset({"requested", "large_order", "too_many_lines"})
+HANDOFF_SAY_TIMEOUT_SECONDS = 12.0  # a line that will not finish never holds up the transfer itself
 EVENT_TIMEOUT_SECONDS = 2.0  # a note to the backend never holds up a transfer or an apology
 # The order may already be on its way to the shop: the caller cannot cut it off by talking.
 UNINTERRUPTIBLE_TOOLS = frozenset({"submit_for_review"})
@@ -241,9 +242,11 @@ class TransferController:
             await self._event({"type": "transfer_failed", "reason": "loop_guard"})
             return False
         if self.session is not None:
-            try:
+            async def speak() -> None:
                 await self.session.say(say or HANDOFF_LINE, allow_interruptions=False)
-            except Exception:  # speech problems must not block the handoff
+            try:
+                await asyncio.wait_for(speak(), HANDOFF_SAY_TIMEOUT_SECONDS)
+            except Exception:  # speech problems (or speech that never ends) must not block the handoff
                 logger.warning("handoff speech failed", exc_info=True)
         await self._event({"type": "transfer_started", "reason": reason})
         try:
@@ -355,6 +358,11 @@ class CallControl:
         self._busy = False
         self._graver: str | None = None  # a system reason that arrived while a transfer was ringing
 
+    @property
+    def handing_off(self) -> bool:
+        """A transfer is ringing, or the AI's part of the call is over: the model's tools do nothing."""
+        return self._busy or self.ending
+
     async def hand_off(self, reason: str, say: str | None = None, say_es: str | None = None) -> None:
         if self.ending:
             return
@@ -409,11 +417,17 @@ class CallerTurns:
 
 def make_tool_handler(tool_name: str, backend: BackendClient, session_id: str, hand_off,
                       failures: BackendFailures, turns: CallerTurns | None = None,
-                      before_slow: Callable[[], Any] | None = None):
-    """before_slow: called just before a slow tool (sending the order) starts, to tell the caller."""
+                      before_slow: Callable[[], Any] | None = None,
+                      blocked: Callable[[], bool] | None = None):
+    """before_slow: called just before a slow tool (sending the order) starts, to tell the caller.
+    blocked: True while the caller is being handed to a person; a tool call then does nothing."""
     turns = turns or CallerTurns()
 
     async def handler(raw_arguments: dict[str, object], context: RunContext):
+        if blocked is not None and blocked():
+            # The caller is being transferred (or has gone): no order changes, nothing sent, no reply.
+            logger.info("ignored %s during a handoff", tool_name)
+            return None
         if tool_name in UNINTERRUPTIBLE_TOOLS:
             try:
                 context.disallow_interruptions()
@@ -459,7 +473,8 @@ def make_tool_handler(tool_name: str, backend: BackendClient, session_id: str, h
 def build_tools(specs: list[dict[str, Any]], backend: BackendClient, session_id: str,
                 hand_off, failures: BackendFailures | None = None,
                 turns: CallerTurns | None = None,
-                before_slow: Callable[[], Any] | None = None) -> list[llm.Tool]:
+                before_slow: Callable[[], Any] | None = None,
+                blocked: Callable[[], bool] | None = None) -> list[llm.Tool]:
     """One raw-schema function tool per backend tool spec (verified: function_tool(raw_schema=...))."""
     failures = failures or BackendFailures()
     turns = turns or CallerTurns()
@@ -467,7 +482,7 @@ def build_tools(specs: list[dict[str, Any]], backend: BackendClient, session_id:
     for spec in specs:
         name = spec["name"]
         tools.append(function_tool(
-            make_tool_handler(name, backend, session_id, hand_off, failures, turns, before_slow),
+            make_tool_handler(name, backend, session_id, hand_off, failures, turns, before_slow, blocked),
             raw_schema={
                 "name": name,
                 "description": spec.get("description", ""),
@@ -751,7 +766,8 @@ async def entrypoint(ctx: JobContext) -> None:
         # make the model's next request end on an assistant message, which current models reject.
         session.say(call.language.line(SENDING_LINE), allow_interruptions=False, add_to_chat_ctx=False)
 
-    tools = build_tools(info.tool_specs, backend, session_id, control.hand_off, None, call.turns, sending)
+    tools = build_tools(info.tool_specs, backend, session_id, control.hand_off, None, call.turns, sending,
+                        blocked=lambda: control.handing_off)
     seed = call_chat_ctx(info.call_context, opener)
     extra: dict[str, Any] = {"chat_ctx": seed} if seed is not None else {}
 
@@ -769,7 +785,7 @@ async def entrypoint(ctx: JobContext) -> None:
         # Runs in the ordering agent's on_enter: its activity is the session's, so this speech is
         # scheduled on it (AgentSession.say picks the running activity) and lands in its chat context.
         entered.set()
-        if control.ending:
+        if control.handing_off:  # the caller is already on the way to a person
             return
         try:
             session.input.set_audio_enabled(True)

@@ -183,20 +183,15 @@ turn is not faster. `LLM_THINKING=default` restores thinking.
   even if the caller hung up meanwhile.
 - The rate limit counted only tool calls that succeeded. Now it counts every call.
 
-**Found and left for a decision or a later change:**
+**Decided and done afterwards (owner: "no automatic carryout; otherwise best judgment"):**
 
-- Carryout could be set automatically. The model makes a separate `set_fulfillment` call in nearly
-  every call (15 turns in 15 calls; in 8 it doubled the wait on the first item). Carryout is the only
-  order type and the read-back says it. Scripted calls 26 and 27 require the explicit step today, so
-  this is the owner's call.
-- A submit can spend up to about 45 s in retries (quote, menu, status, create) while the worker waits
-  25 s. The caller hears a true line and is transferred, and the order is recorded; a total budget of
-  about 22 s for a submit would be tidier.
-- While a transfer is ringing the model's tools still work; a stuck agent swap could leave the caller in
-  silence (the hand-off's own line has no time limit). Neither was seen; both are worker changes that
-  need a staging call to check.
-- The harness runs each scenario once per cell. Two thinking-off runs agreed, but a rare failure needs
-  repeats to see.
+- Carryout stays an explicit step the assistant records (not set automatically).
+- A submit can no longer outlast the worker's 25 s wait: if the checks before the send took more than
+  4 s (normally well under one), nothing is sent and the caller is handed to a person; the send itself
+  is at most two tries of 10 s.
+- While a transfer rings, or once the AI's part of the call is over, the model's tools do nothing.
+- The hand-off line has a 12 s limit, so a session that cannot speak never holds up the transfer.
+- `scripts/live_text_call.py --repeat N` runs every scenario N times.
 
 Spend for this review: about $1.90 (three A/B calls each way, two full Sonnet runs). **Total for the
 day: about $6.00** of the $10 budget.

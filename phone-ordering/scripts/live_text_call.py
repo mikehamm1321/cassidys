@@ -178,7 +178,8 @@ async def one_call(rt, sc: dict, model: str, effort: str, client, caller_model: 
            "requests": [{"ttft": r.ttft and round(r.ttft, 2), "seconds": round(r.seconds, 2),
                          "output": r.usage.get("output")} for r in call.log.requests],
            "first_word": [round(x, 2) for x in call.log.first_word], "final": {k: v for k, v in final.items() if k != "canonical"}}
-    (out_dir / f"{model}__{sc['id']}.md").write_text(
+    n = len(list(out_dir.glob(f"{model}__{sc['id']}*.md")))
+    (out_dir / (f"{model}__{sc['id']}" + (f"__run{n + 1}" if n else "") + ".md")).write_text(
         f"# {sc['label']} ({sc['id']}), {model}\n\nhard checks: {hard or 'all passed'}\n"
         f"grader: {verdict}\nfinal: {describe(final)}\nlatency: {row['latency']}\n"
         f"first-word seconds: {[round(x, 2) for x in call.log.first_word]}\n\n```\n{transcript}\n```\n")
@@ -208,6 +209,8 @@ def main() -> int:
     ap.add_argument("--caller-model", default="claude-sonnet-5-5")
     ap.add_argument("--grader-model", default="claude-sonnet-5-5")
     ap.add_argument("--no-grade", action="store_true")
+    ap.add_argument("--repeat", type=int, default=1, help="run every scenario this many times (a rare failure "
+                                                          "only shows up in repeats)")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
     models = args.model or [os.environ.get("LLM_MODEL", "claude-sonnet-5-5")]
@@ -220,7 +223,7 @@ def main() -> int:
     client = anthropic.Anthropic(**lc.anthropic_client_kwargs())
     rows = []
     for model in models:
-        for sc in scenarios:
+        for sc in [s for s in scenarios for _ in range(max(1, args.repeat))]:
             try:
                 row = asyncio.run(one_call(rt, sc, model, args.effort, client, args.caller_model,
                                            None if args.no_grade else args.grader_model, out_dir))

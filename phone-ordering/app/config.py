@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     hub_timeout_seconds: float = 4.0  # a caller is waiting
     # A create through the ordering service waits there for the shop's hub (up to 8 s).
     hub_create_timeout_seconds: float = 10.0
+    # The voice worker waits 25 s for a submit. The checks before the send (a quote, a fresh status)
+    # normally take well under a second; if they took longer than this the send (two tries of
+    # hub_create_timeout_seconds) could outlast that wait, so nothing is sent and a person takes over.
+    hub_submit_preflight_seconds: float = 4.0
     # The playbook and greeting. The hub takes carryout only for AI orders, so the greeting does not
     # offer dine in or delivery. A draft until the owner approves the wording.
     hub_playbook_path: Path = REPO_ROOT / "config" / "order_playbook_hub.md"
