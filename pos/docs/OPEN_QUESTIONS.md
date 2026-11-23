@@ -1555,3 +1555,23 @@ can be finished; for anyone else the cashier is stuck at the customer sheet.
 terminal would send the customer file through its queue ahead of the order, and match it to an
 existing customer by phone when the hub is back. If you say no, a hub outage means paper for
 every customer who is not already on an order.
+
+## Owner's answer, 2026-11-23 (Q-88 to Q-94)
+
+Asked with a recommendation on each, the owner answered: **"For all the questions, do what
+is best."** Read as: the recommended answer on each of Q-88 to Q-94, which for Q-88, Q-89 and
+Q-90 is also the yes the payments gate asks for. Each is built test-first; the three that
+touch payment code get an independent reviewer before they are committed.
+
+- **Q-88:** yes, until the driver has left.
+- **Q-89:** yes, off what the driver owes, with a manager's PIN and a reason.
+- **Q-90:** yes. Built 2026-11-23 (risk R-91).
+- **Q-91:** yes, when the last station bumps; a recall turns it back.
+- **Q-92:** each of the eleven as recommended in `docs/audits/UI_REVIEW_2026-11.md`.
+- **Q-93:** keep "anyone at the terminal, after the question", and record the removal on the hub.
+- **Q-94:** yes: a typed name and phone, sent through the terminal's queue ahead of the order.
+
+Not covered by that answer, because only the owner has the facts or it costs money: opening
+hours (Q-27), the delivery minimum and whether the fee is taxed (Q-06), tax-exempt items
+(Q-01), prices still missing (Q-26, Q-29), the real delivery area (Q-69), hosting and its
+monthly cost (Q-19, Q-58), and the rest of `docs/OWNER_TODO.md`. Their defaults stay.

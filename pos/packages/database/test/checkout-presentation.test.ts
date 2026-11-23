@@ -469,6 +469,62 @@ describe.skipIf(!base)('declined card presentation retry (M6-T03a2b5a)', () => {
     expect(sim.presented()).toBe(2);
   });
 
+  it('the slower copy of one tap says it retried, even when its twin has already presented again (R-91)', async () => {
+    // The order of events that made the test above fail on a busy machine, made on purpose:
+    // the slow copy has passed its first checks, then waits on its read of the card company
+    // while its twin saves the request and presents the card again.
+    const { sim, id } = await declined('pi_slow_twin');
+    const same = context();
+    let reachedRead: () => void = () => undefined;
+    const reached = new Promise<void>((resolve) => {
+      reachedRead = resolve;
+    });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slowGateway = new PaymentCheckoutGateway(db, clock, systemIdGen, () => ({
+      adapterVersion: 'fixture-v1',
+      transport: {
+        ...sim.transport,
+        observeIntent: async (c) => {
+          reachedRead();
+          await gate;
+          return sim.transport.observeIntent(c);
+        },
+      },
+    }));
+    const slow = slowGateway.retryPresentation(location, id, same, 1);
+    try {
+      await reached;
+      const twin = await gatewayFor(sim).retryPresentation(location, id, same, 1);
+      expect(twin.retried).toBe(true);
+      expect(sim.presented()).toBe(2);
+    } finally {
+      // Also when a check above fails: the slow copy must not be left waiting.
+      release();
+    }
+    // Its own request is the one that was saved: the cashier's tap did cause the retry.
+    expect((await slow).retried).toBe(true);
+    expect(await requests(id)).toHaveLength(1);
+    expect(sim.presented()).toBe(2);
+  });
+
+  it('a different request does not claim the retry: not after it, and not while the card is being presented again', async () => {
+    const { sim, id } = await declined('pi_other_request');
+    const first = await gatewayFor(sim).retryPresentation(location, id, context(), 1);
+    expect(first.retried).toBe(true);
+    // Another press (its own key) that still saw the first decline: nothing more is presented.
+    const other = await gatewayFor(sim).retryPresentation(location, id, context(), 1);
+    expect(other.retried).toBe(false);
+    expect(sim.presented()).toBe(2);
+    // Nor does a press while the card is being presented again (no decline to retry yet).
+    const early = await gatewayFor(sim).retryPresentation(location, id, context(), 2);
+    expect(early.retried).toBe(false);
+    expect(sim.presented()).toBe(2);
+    expect(await requests(id)).toHaveLength(1);
+  });
+
   it('maps each refusal of a retry request to what it means for the cashier', () => {
     expect(retryRefusal({ code: '23505' })).toBe('DUPLICATE');
     expect(retryRefusal({ code: 'CP004' })).toBe('NOT_NEXT_GENERATION');

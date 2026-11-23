@@ -255,13 +255,21 @@ export class PaymentCheckoutGateway {
         ...(await this.advance(locationId, id)),
         retried: await this.requestSaved(locationId, id, context),
       };
+    // This call presents nothing: say where things stand, and whether this same request
+    // caused the retry after all. The same press can arrive twice at one moment; its twin
+    // may have saved the request and presented again while this copy was still reading
+    // (R-91: the slower copy answered "not retried" for a retry its own press caused).
+    const nothingPresented = async (step: CheckoutStep) => ({
+      ...step,
+      retried: await this.requestSaved(locationId, id, context),
+    });
     // A background poll may record a newer reading between our read and the insert;
     // gather fresh evidence once more before giving up.
     for (let round = 0; round < 2; round += 1) {
       const proof = await this.declineProof(locationId, id, adapter, seenGeneration);
-      if (proof.kind === 'STEP') return { ...proof.step, retried: false };
+      if (proof.kind === 'STEP') return nothingPresented(proof.step);
       if (proof.reader === null || proof.intent === null)
-        return { ...(await this.advance(locationId, id)), retried: false };
+        return nothingPresented(await this.advance(locationId, id));
       try {
         await this.db
           .insertInto('checkout_presentation_requests')
@@ -279,18 +287,12 @@ export class PaymentCheckoutGateway {
         return { ...(await this.advance(locationId, id)), retried: true };
       } catch (error) {
         switch (retryRefusal(error)) {
+          // Both mean someone's request for this generation is already saved.
           case 'DUPLICATE':
-            return {
-              ...(await this.advance(locationId, id)),
-              retried: await this.requestSaved(locationId, id, context),
-            };
           case 'NOT_NEXT_GENERATION':
-            return {
-              ...(await this.advance(locationId, id)),
-              retried: await this.requestSaved(locationId, id, context),
-            };
+            return nothingPresented(await this.advance(locationId, id));
           case 'UNRESOLVED':
-            return { attemptId: id, state: 'EXCEPTION', retried: false };
+            return nothingPresented({ attemptId: id, state: 'EXCEPTION' });
           case 'CLOSED':
             throw new CheckoutRecoveryError('NOT_DECLINED');
           case 'STALE_EVIDENCE':
