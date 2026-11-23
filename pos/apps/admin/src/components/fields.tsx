@@ -229,29 +229,68 @@ export function AliasesField(props: {
 export class MoneyFieldGroup {
   private readonly fields = new Map<string, MoneyFieldEntry>();
   private readonly listeners = new Set<() => void>();
+  /**
+   * Fields that closed (their row collapsed, their tab was left) while holding text that was
+   * not valid: the model kept the value before it, and nothing on screen says so any more
+   * (R-79). Kept until the next `check()` has told the person once.
+   */
+  private readonly closed = new Map<string, ClosedField>();
+  private closedNotice: string | undefined;
+  private readonly remembersClosed: boolean;
+
+  /**
+   * `remembersClosed`: for a form whose fields can close while the form stays open (the menu
+   * editor). A form whose fields only go away with their row (a removed batch) leaves it off.
+   */
+  constructor(options: { remembersClosed?: boolean } = {}) {
+    this.remembersClosed = options.remembersClosed ?? false;
+  }
 
   /** @internal MoneyField registers itself while mounted. */
   set(id: string, entry: MoneyFieldEntry): void {
     this.fields.set(id, entry);
+    // The same field back at once (a development double mount) never closed.
+    this.closed.delete(id);
   }
   /** @internal */
   delete(id: string): void {
+    const field = this.fields.get(id);
     this.fields.delete(id);
+    if (!this.remembersClosed || !field?.invalid()) return;
+    this.closed.set(id, { label: field.label(), text: field.text() });
   }
 
-  /** True while some field holds text that is not a valid amount. */
+  /** A fresh document was loaded: what closed fields held belongs to the old one. */
+  forgetClosed(): void {
+    this.closed.clear();
+    this.closedNotice = undefined;
+    this.validityChanged();
+  }
+
+  /** True while some field holds text that is not a valid amount, or closed holding it. */
   get hasInvalid(): boolean {
     for (const f of this.fields.values()) if (f.invalid()) return true;
-    return false;
+    return this.closed.size > 0;
   }
 
   /**
    * Before saving: true when every amount is valid. Otherwise every invalid field shows its
    * message, the first one on the page gets the focus, and the save must not go ahead.
+   *
+   * With every field on screen valid, a field that closed while it was not valid holds the
+   * save once: `firstNotice()` names it and what was typed. The next save goes ahead, because
+   * the person now knows the value before it was kept.
    */
   check(): boolean {
     const bad = [...this.fields.values()].filter((f) => f.invalid());
-    if (bad.length === 0) return true;
+    if (bad.length === 0) {
+      this.closedNotice = this.closed.size === 0 ? undefined : closedNotice(this.closed.values());
+      if (this.closedNotice === undefined) return true;
+      this.closed.clear();
+      for (const l of this.listeners) l();
+      this.validityChanged();
+      return false;
+    }
     for (const f of bad) f.reveal();
     const inputs = bad.map((f) => f.input()).filter((i): i is HTMLInputElement => i !== null);
     inputs.sort((a, b) =>
@@ -274,9 +313,13 @@ export class MoneyFieldGroup {
     return bad[0]?.reason();
   }
 
-  /** The banner text of the first invalid field on the page that has its own, if any. */
+  /**
+   * The banner text of the first invalid field on the page that has its own, if any; or,
+   * when the last `check()` was held only by fields that had closed, the text naming them.
+   */
   firstNotice(): string | undefined {
     const bad = [...this.fields.values()].filter((f) => f.invalid());
+    if (bad.length === 0) return this.closedNotice;
     bad.sort((a, b) => {
       const x = a.input();
       const y = b.input();
@@ -326,11 +369,33 @@ export function useInvalidAmounts(group: MoneyFieldGroup): boolean {
   return invalid;
 }
 
+interface ClosedField {
+  label: string;
+  text: string;
+}
+
+/** What to say after a save was held for fields that closed while they were not valid. */
+function closedNotice(fields: Iterable<ClosedField>): string {
+  const list = [...fields].map((f) =>
+    f.text.trim() === '' ? `${f.label} (left empty)` : `"${f.text}" in ${f.label}`,
+  );
+  const one = list.length === 1;
+  return (
+    `${list.join('; ')} ${one ? 'was' : 'were'} not saved. ${one ? 'It was' : 'They were'} ` +
+    `not valid when the field closed, so the ${one ? 'value' : 'values'} from before ` +
+    `${one ? 'is' : 'are'} kept. Open the field to fix ${one ? 'it' : 'them'}, or save again ` +
+    `to go on without ${one ? 'it' : 'them'}.`
+  );
+}
+
 interface MoneyFieldEntry {
   invalid: () => boolean;
   reason: () => string | undefined;
   reveal: () => void;
   input: () => HTMLInputElement | null;
+  /** The field's name and what it holds now, for a field that closes while not valid. */
+  label: () => string;
+  text: () => string;
   /** The banner after a blocked save, when not the amount one (an id field). */
   notice?: string;
 }
@@ -347,7 +412,7 @@ const EMPTY_SLOT = {
  * The group a MoneyField reports to when no form put it in one: the menu editor, whose
  * fields sit deep in sections and whose Save lives in the app header (useMenuEditor checks it).
  */
-export const menuEditorMoneyFields = new MoneyFieldGroup();
+export const menuEditorMoneyFields = new MoneyFieldGroup({ remembersClosed: true });
 const MoneyFieldGroupContext = createContext<MoneyFieldGroup>(menuEditorMoneyFields);
 
 /** Puts every MoneyField inside into `group` (a form of its own, like the settlement entry). */
@@ -364,8 +429,8 @@ export function MoneyFieldScope({
 }
 
 /** A group for one form, kept for the form's lifetime. */
-export function useMoneyFieldGroup(): MoneyFieldGroup {
-  const [group] = useState(() => new MoneyFieldGroup());
+export function useMoneyFieldGroup(options?: { remembersClosed?: boolean }): MoneyFieldGroup {
+  const [group] = useState(() => new MoneyFieldGroup(options));
   return group;
 }
 
@@ -404,6 +469,8 @@ export function MoneyField(props: MoneyFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef(error);
   errorRef.current = error;
+  const shownRef = useRef({ label, text });
+  shownRef.current = { label, text };
   const group = useContext(MoneyFieldGroupContext);
   useEffect(() => {
     group.set(id, {
@@ -413,6 +480,8 @@ export function MoneyField(props: MoneyFieldProps) {
         setTouched(true);
       },
       input: () => inputRef.current,
+      label: () => shownRef.current.label,
+      text: () => shownRef.current.text,
     });
     return () => {
       group.delete(id);
@@ -458,6 +527,10 @@ export function MoneyField(props: MoneyFieldProps) {
             setText(next);
             onTextChange?.(next);
             const result = parseMoney(next, rules);
+            // Before the model hears: a change that replaces this field (a row keyed by what
+            // was typed) must find it as it now is, not as it last rendered.
+            errorRef.current = result.ok ? undefined : result.reason;
+            shownRef.current = { label, text: next };
             if (result.ok) onChange(result.cents);
           }}
         />
@@ -506,6 +579,8 @@ export function PercentField({ label, bps, onChange, hint, compact = false }: Pe
   const inputRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef(error);
   errorRef.current = error;
+  const shownRef = useRef({ label, text });
+  shownRef.current = { label, text };
   const group = useContext(MoneyFieldGroupContext);
   useEffect(() => {
     group.set(id, {
@@ -515,6 +590,8 @@ export function PercentField({ label, bps, onChange, hint, compact = false }: Pe
         setTouched(true);
       },
       input: () => inputRef.current,
+      label: () => shownRef.current.label,
+      text: () => shownRef.current.text,
     });
     return () => {
       group.delete(id);
@@ -552,6 +629,8 @@ export function PercentField({ label, bps, onChange, hint, compact = false }: Pe
             setText(next);
             setTouched(true);
             const result = percentToBps(next);
+            errorRef.current = result.ok ? undefined : result.reason;
+            shownRef.current = { label, text: next };
             if (result.ok) onChange(result.bps);
           }}
         />
@@ -604,6 +683,8 @@ export function IdField(props: {
   const inputRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef(error);
   errorRef.current = error;
+  const shownRef = useRef({ label, text });
+  shownRef.current = { label, text };
   const group = useContext(MoneyFieldGroupContext);
   useEffect(() => {
     group.set(id, {
@@ -611,6 +692,8 @@ export function IdField(props: {
       reason: () => errorRef.current,
       reveal: () => undefined,
       input: () => inputRef.current,
+      label: () => shownRef.current.label,
+      text: () => shownRef.current.text,
       notice: ID_FIELD_BLOCKED,
     });
     return () => {
@@ -649,7 +732,12 @@ export function IdField(props: {
         onChange={(e) => {
           const next = e.target.value;
           setText(next);
-          if (next === value || refuse(next) === undefined) onChange(next);
+          const problem = next === value ? undefined : refuse(next);
+          // An accepted id re-keys its row, which replaces this field in the same step: it
+          // must be found as it now is, not as it last rendered.
+          errorRef.current = problem;
+          shownRef.current = { label, text: next };
+          if (problem === undefined) onChange(next);
         }}
       />
       {hint !== undefined && (

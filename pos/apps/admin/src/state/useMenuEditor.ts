@@ -122,6 +122,8 @@ export function useMenuEditor() {
     });
     setIssues(NO_ISSUES);
     setConflict(undefined);
+    // What a closed field held was typed into the document this load replaces (R-79).
+    menuEditorMoneyFields.forgetClosed();
     // A load (the first, or Reload) starts the steps again: undo never goes past it.
     history.current.clear();
     historyChanged();

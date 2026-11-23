@@ -6,7 +6,9 @@ import { DeliveryAreaSection } from '../src/components/sections/DeliveryAreaSect
 import { NO_ISSUES } from '../src/model/issues';
 import {
   MoneyField,
+  MoneyFieldGroup,
   MoneyFieldScope,
+  PercentField,
   menuEditorMoneyFields,
   useMoneyFieldGroup,
 } from '../src/components/fields';
@@ -327,5 +329,178 @@ describe('pay rates: a MoneyField with a most', () => {
         hourlyCents: 100_000,
       });
     });
+  });
+});
+
+// R-79: an invalid amount, percent or id was checked only while its field was on screen.
+// Close the row (or leave the section) and the field was gone from the guard, so Save went
+// ahead with the last value that parsed and said nothing.
+describe('a field left with something that is not valid is remembered after it closes (R-79)', () => {
+  function Closable({
+    onSave,
+    remembersClosed = true,
+  }: {
+    onSave: (cents: number | undefined, bps: number) => void;
+    remembersClosed?: boolean;
+  }) {
+    const group = useMoneyFieldGroup({ remembersClosed });
+    const [open, setOpen] = useState(true);
+    const [price, setPrice] = useState<number | undefined>(1250);
+    const [rate, setRate] = useState(975);
+    const [message, setMessage] = useState('');
+    return (
+      <form
+        aria-label="Closable form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (group.check()) {
+            setMessage('');
+            onSave(price, rate);
+          } else setMessage(group.firstNotice() ?? 'Fix the highlighted amount');
+        }}
+      >
+        <MoneyFieldScope group={group}>
+          {open && (
+            <>
+              <MoneyField label="Large price" cents={price} onChange={setPrice} />
+              <PercentField label="Tax rate" bps={rate} onChange={setRate} />
+            </>
+          )}
+        </MoneyFieldScope>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen((now) => !now);
+          }}
+        >
+          {open ? 'Close row' : 'Open row'}
+        </button>
+        <button type="submit">Save</button>
+        <p role="status">{message}</p>
+      </form>
+    );
+  }
+  const save = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  };
+
+  it('holds the save once, says which field and what was typed, then lets the next save go', () => {
+    const saved: [number | undefined, number][] = [];
+    render(<Closable onSave={(cents, bps) => saved.push([cents, bps])} />);
+    fireEvent.change(screen.getByLabelText('Large price'), { target: { value: '12.5o' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close row' }));
+    expect(screen.queryByLabelText('Large price')).toBeNull();
+
+    save();
+    expect(saved).toEqual([]);
+    const notice = screen.getByRole('status').textContent;
+    expect(notice).toContain('Large price');
+    expect(notice).toContain('12.5o');
+    expect(notice).toMatch(/was not saved/);
+
+    // Told once: the price is still the last one that was valid, and the owner now knows.
+    save();
+    expect(saved).toEqual([[1250, 975]]);
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+
+  it('remembers a tax rate the same way, and each field left that way', () => {
+    const saved: unknown[] = [];
+    render(<Closable onSave={(cents, bps) => saved.push([cents, bps])} />);
+    fireEvent.change(screen.getByLabelText('Large price'), { target: { value: 'abc' } });
+    fireEvent.change(screen.getByLabelText('Tax rate'), { target: { value: '9.7.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close row' }));
+    save();
+    expect(saved).toEqual([]);
+    const notice = screen.getByRole('status').textContent;
+    expect(notice).toContain('Large price');
+    expect(notice).toContain('Tax rate');
+    expect(notice).toContain('9.7.5');
+  });
+
+  it('remembers nothing for a field that was valid when it closed, or fixed before it closed', () => {
+    const saved: unknown[] = [];
+    render(<Closable onSave={(cents, bps) => saved.push([cents, bps])} />);
+    fireEvent.change(screen.getByLabelText('Large price'), { target: { value: '12.5o' } });
+    fireEvent.change(screen.getByLabelText('Large price'), { target: { value: '13.00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close row' }));
+    save();
+    expect(saved).toEqual([[1300, 975]]);
+  });
+
+  it('says "were" for two, and "left empty" for a field closed with nothing in it', () => {
+    render(<Closable onSave={() => undefined} />);
+    fireEvent.change(screen.getByLabelText('Large price'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Tax rate'), { target: { value: '9.7.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close row' }));
+    save();
+    expect(screen.getByRole('status').textContent).toBe(
+      'Large price (left empty); "9.7.5" in Tax rate were not saved. They were not valid when ' +
+        'the field closed, so the values from before are kept. Open the field to fix them, or ' +
+        'save again to go on without them.',
+    );
+  });
+
+  it('a form whose fields only leave with their row is not held (a removed batch)', () => {
+    const saved: unknown[] = [];
+    render(<Closable remembersClosed={false} onSave={(cents, bps) => saved.push([cents, bps])} />);
+    fireEvent.change(screen.getByLabelText('Large price'), { target: { value: '12.5o' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close row' }));
+    save();
+    expect(saved).toEqual([[1250, 975]]);
+  });
+
+  it('a field replaced in the very step it turns valid did not close holding a mistake', () => {
+    // The menu editor keys an item's row by its id, so the box is a new one once it is fixed.
+    function Rekeyed({ group }: { group: MoneyFieldGroup }) {
+      const [price, setPrice] = useState<number | undefined>(1250);
+      const [rate, setRate] = useState(975);
+      return (
+        <MoneyFieldScope group={group}>
+          <MoneyField key={`p${price}`} label="Large price" cents={price} onChange={setPrice} />
+          <PercentField key={`r${rate}`} label="Tax rate" bps={rate} onChange={setRate} />
+        </MoneyFieldScope>
+      );
+    }
+    const group = new MoneyFieldGroup({ remembersClosed: true });
+    render(<Rekeyed group={group} />);
+    fireEvent.change(screen.getByLabelText('Large price'), { target: { value: '12.5o' } });
+    fireEvent.change(screen.getByLabelText('Tax rate'), { target: { value: '9.7.5' } });
+    expect(group.hasInvalid).toBe(true);
+    fireEvent.change(screen.getByLabelText('Large price'), { target: { value: '13.00' } });
+    fireEvent.change(screen.getByLabelText('Tax rate'), { target: { value: '9.5' } });
+    expect(screen.getByLabelText<HTMLInputElement>('Large price').value).toBe('13.00');
+    expect(group.hasInvalid).toBe(false);
+    expect(group.check()).toBe(true);
+  });
+
+  it('forgets what closed fields held when a fresh document is loaded', () => {
+    const group = new MoneyFieldGroup({ remembersClosed: true });
+    const { unmount } = render(
+      <MoneyFieldScope group={group}>
+        <MoneyField label="Large price" cents={1250} onChange={() => undefined} />
+      </MoneyFieldScope>,
+    );
+    fireEvent.change(screen.getByLabelText('Large price'), { target: { value: '12.5o' } });
+    unmount();
+    expect(group.hasInvalid).toBe(true);
+    group.forgetClosed();
+    expect(group.hasInvalid).toBe(false);
+    expect(group.check()).toBe(true);
+    expect(group.firstNotice()).toBeUndefined();
+  });
+
+  it('a field on screen that is wrong still comes first: it gets the focus as before', () => {
+    const saved: unknown[] = [];
+    render(<Closable onSave={(cents, bps) => saved.push([cents, bps])} />);
+    fireEvent.change(screen.getByLabelText('Large price'), { target: { value: '12.5o' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close row' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open row' }));
+    // Reopened: the field shows the last valid price again; what was typed is gone.
+    expect(screen.getByLabelText<HTMLInputElement>('Large price').value).toBe('12.50');
+    fireEvent.change(screen.getByLabelText('Tax rate'), { target: { value: 'x' } });
+    save();
+    expect(saved).toEqual([]);
+    expect(document.activeElement).toBe(screen.getByLabelText('Tax rate'));
   });
 });
