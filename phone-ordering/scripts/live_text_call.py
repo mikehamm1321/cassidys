@@ -117,7 +117,12 @@ def final_state(rt: Runtime, sid: str) -> dict:
         try:
             got = client._json("GET", f"/integrations/ai-orders/{out['hub_order_id']}")
         except Exception as exc:  # noqa: BLE001 - the relay's order id may not exist on the hub
-            out["hub_read_note"] = f"hub read-back failed for {out['hub_order_id']}: {type(exc).__name__}: {str(exc)[:120]}"
+            # Through the relay the order has the relay's id, which the hub does not know. What is checked
+            # then is the answer the relay gave the backend when it took the order (the backend itself
+            # only says "sent" when that answer is WAITING_FOR_STAFF at the total the caller agreed to).
+            out["hub_read_note"] = (f"not read back from the hub ({type(exc).__name__}); status and total are "
+                                    "the relay's answer to the create")
+            out["hub_status"], out["hub_total_cents"] = d.hub.get("status"), d.hub.get("total_cents")
             return out
         out["hub_status"] = got.get("status")
         out["hub_total_cents"] = (got.get("quote") or {}).get("totalCents", got.get("totalCents"))
@@ -129,10 +134,9 @@ def describe(final: dict) -> str:
     if not final.get("hub_order_id"):
         return f"No order on the shop's system (backend status {final['status']})."
     total = final["hub_total_cents"]
-    if final.get("hub_read_note"):
-        return f"Order sent (hub status/total None: {final['hub_read_note']}); lines: {final['descriptions']}; no_ranch={final['no_ranch']}"
     return (f"Order {final['hub_status']}, total ${total / 100:.2f}" if total is not None else "total unknown") + \
-        f"; lines: {final['descriptions']}; no_ranch={final['no_ranch']}"
+        f"; lines: {final['descriptions']}; no_ranch={final['no_ranch']}" + \
+        (f" [{final['hub_read_note']}]" if final.get("hub_read_note") else "")
 
 
 async def one_call(rt, sc: dict, model: str, effort: str, client, caller_model: str, grader_model: str | None,
