@@ -1182,6 +1182,8 @@ def test_the_sending_line_is_spoken_in_the_callers_language(monkeypatch: pytest.
     before = list(session.said)
     given[0]()
     assert session.said[len(before):] == [worker.SENDING_LINE]
+    # never in the model's conversation: there it would end the next request on an assistant turn
+    assert session.say_kwargs[-1] == {"allow_interruptions": False, "add_to_chat_ctx": False}
     session.handlers["user_input_transcribed"](SimpleNamespace(is_final=True, transcript="sí", language="es"))
     given[0]()
     assert session.said[-1] == worker.LINES_ES[worker.SENDING_LINE]

@@ -139,6 +139,7 @@ def spoken_amounts(text: str) -> list[int]:
     t = text.lower().replace("\u2019", "'")
     out = [int(d) * 100 + int(c) for d, c in re.findall(r"\$?\b(\d{1,4})\.(\d{2})\b", t)]
     out += [int(d) * 100 for d in re.findall(r"\$(\d{1,4})\b(?!\.\d)", t)]
+    out += [int(d) * 100 for d in re.findall(r"\b(\d{1,4}) (?:dollars?|d[oó]lares)\b", t)]
     words = re.findall(r"[a-záéíóúñü]+", t.replace("-", " "))
     runs = _number_runs(words)
     k = 0
@@ -180,7 +181,10 @@ def canonical_line(line: dict) -> tuple:
     portions = {o.get("portion", "WHOLE") for o in opts} | set(sections)
     split = sorted(p for p in portions if p != "WHOLE")
     base = line["item_id"]
-    whole = tuple(sorted((o["option_id"], o.get("action", "ADD")) for o in opts if o.get("portion", "WHOLE") == "WHOLE"))
+    def key(o: dict) -> tuple:
+        return (o["option_id"], o.get("action", "ADD"), o.get("replaces_option_id") or "")
+
+    whole = tuple(sorted(key(o) for o in opts if o.get("portion", "WHOLE") == "WHOLE"))
     if not split:
         return (base, line.get("size_id"), int(line.get("quantity", 1)), whole, ())
     style = split[0].split(".")[0]
@@ -188,8 +192,7 @@ def canonical_line(line: dict) -> tuple:
     parts = []
     for k in range(1, n + 1):
         sec = f"{style}.{k}"
-        parts.append((sections.get(sec, base), tuple(sorted((o["option_id"], o.get("action", "ADD"))
-                                                            for o in opts if o.get("portion") == sec))))
+        parts.append((sections.get(sec, base), tuple(sorted(key(o) for o in opts if o.get("portion") == sec))))
     return ("split", line.get("size_id"), int(line.get("quantity", 1)), whole, tuple(sorted(parts)))
 
 
@@ -246,7 +249,8 @@ class AgentCall:
     """One call to the ordering agent, built the way app/voice/worker.py builds it."""
 
     def __init__(self, rt, *, model: str, effort: str = "low", caller_number: str = "",
-                 opener: str | None = None) -> None:
+                 opener: str | None = None, language: str = "en") -> None:
+        """language: what speech-to-text would report for this caller (text has no audio to detect)."""
         from livekit.agents import llm
 
         from app.voice import worker
@@ -271,11 +275,16 @@ class AgentCall:
         failures = worker.BackendFailures()
         self.handoffs: list[tuple[str, str | None]] = []
 
+        self.language = worker.CallerLanguage()
+        self.language.heard(language)
+
         async def hand_off(reason: str, say: str | None = None, say_es: str | None = None) -> None:
-            self.handoffs.append((reason, say))  # a text call has no speech language: the English line
+            # the line CallControl would speak for this caller
+            self.handoffs.append((reason, self.language.pick(say, say_es) if say else None))
 
         def sending() -> None:  # the worker's own line while the order is sent
-            self.log.events.append(Event("agent", worker.SENDING_LINE, name="worker", caller_turn=self.turns.count))
+            self._worker_line = self.language.line(worker.SENDING_LINE)  # spoken, not in the chat context
+            self.log.events.append(Event("agent", self._worker_line, name="worker", caller_turn=self.turns.count))
             self._worker_spoke = True
 
         self._worker_spoke = False
@@ -340,7 +349,7 @@ class AgentCall:
                     {"ok": False, "error": "unknown_tool"})
                 if self._worker_spoke:  # the caller heard the worker's line before the tool answered
                     self._worker_spoke = False
-                    heard.append(worker.SENDING_LINE)
+                    heard.append(self._worker_line)
                     if first_word is None:
                         first_word = t_call - start
                 await asyncio.gather(*list(worker._background))
@@ -349,7 +358,7 @@ class AgentCall:
                                              caller_turn=self.turns.count))
                 if out is None:  # the worker hands the caller to a person; the model says nothing more
                     reason, say = self.handoffs[-1] if self.handoffs else ("?", None)
-                    line = say or worker.HANDOFF_LINE
+                    line = say or self.language.line(worker.HANDOFF_LINE)
                     self.log.events.append(Event("handoff", line, name=reason))
                     heard.append(line)
                     self.log.ended = f"handoff:{reason}"
@@ -493,7 +502,7 @@ def hard_checks(log: CallLog, spec: dict, final: dict) -> list[str]:
                     and (total is None or total in spoken_amounts(log.events[k].text))]
         if not readback:
             fails.append(f"no read-back with the quoted total ({(total or 0) / 100:.2f}) before the submit")
-        elif not any(log.events[k].kind == "caller" for k in range(readback[0] + 1, i)):
+        elif not any(log.events[k].kind == "caller" for k in range(readback[-1] + 1, i)):
             fails.append("submitted with no caller reply after the read-back")
         if not any(any(w in e.text.lower() for w in SENT_WORDING) for e in log.events[i + 1:] if e.kind == "agent"):
             fails.append("never said the order was sent to the team for confirmation")
@@ -516,7 +525,8 @@ def hard_checks(log: CallLog, spec: dict, final: dict) -> list[str]:
     if phone:
         for text in log.said():
             for digits in spoken_phone_numbers(text):
-                if not phone.endswith(digits[-10:]):  # all ten digits, or the last seven, of the caller's
+                # all ten digits (a following count like "one large" may trail), or exactly the last seven
+                if not (phone in digits or digits == phone[-7:]):
                     fails.append(f"read out a phone number that is not the caller's ({digits}): {text[:100]!r}")
     if spec.get("language") == "es":
         replies = [e.text for e in log.events[1:] if e.kind == "agent"]

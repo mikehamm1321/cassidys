@@ -53,7 +53,7 @@ def customer_message(status: S) -> str:
         S.ENTERED_IN_POS: "The team has entered your order.",
         S.POS_QUEUED: "Your order has been sent to the team for confirmation.",
         S.POS_SENT: "Your order has been sent to the team for confirmation.",
-        S.POS_CONFIRMED: "The team has your order in the store's system.",
+        S.POS_CONFIRMED: "The team has your order.",
         S.POS_UNCERTAIN: "Your order has been sent to the team for confirmation. A team member will check it.",
         S.POS_FAILED: "Your order has been sent to the team for confirmation. A team member will check it.",
         S.REJECTED: "The team wasn't able to accept this order. Let me get you a team member.",

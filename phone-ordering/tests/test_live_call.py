@@ -101,3 +101,30 @@ def test_a_wrong_phone_number_read_back_fails():
     assert lc.spoken_phone_numbers("call 831-555-0152 or eight three one five five five oh one five two") == [
         "8315550152", "8315550152"]
     assert lc.spoken_phone_numbers("Ten wings and two larges") == []
+
+
+def test_the_caller_must_answer_the_last_read_back_not_an_earlier_one():
+    log = _ok_call()
+    # after the yes the agent reads the total again and submits in the same turn
+    log.events.insert(5, Event("agent", "So that's twenty-four oh two with tax, sending it now."))
+    assert any("no caller reply" in f for f in lc.hard_checks(log, _spec(), _final()))
+
+
+def test_a_phone_number_missing_its_first_digit_fails_and_a_trailing_count_does_not():
+    spec = {**_spec(), "caller_id": "8315550142"}
+    log = _ok_call()
+    log.events.insert(2, Event("agent", "I have three one, five five five, zero one four two. Right?"))
+    assert any("not the caller's" in f for f in lc.hard_checks(log, spec, _final()))
+    log.events[2] = Event("agent", "eight three one, five five five, zero one four two, one large pizza")
+    assert lc.hard_checks(log, spec, _final()) == []
+
+
+def test_dollars_written_with_digits_are_amounts():
+    assert lc.spoken_amounts("that is 43 dollars") == [4300]
+
+
+def test_a_substitution_is_part_of_the_line():
+    def line(replaces):
+        return {"item_id": "pizza_bbq", "size_id": "large", "quantity": 1,
+                "options": [{"option_id": "ham", "action": "SUBSTITUTE", "portion": "WHOLE", "replaces_option_id": replaces}]}
+    assert lc.canonical_order([line("bacon")]) != lc.canonical_order([line("red_onion")])

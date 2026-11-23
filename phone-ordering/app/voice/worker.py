@@ -73,14 +73,15 @@ TRANSFER_FAILED_UNSURE_LINE = (
     "I'm sorry, I couldn't reach a team member right now. Please call the shop back in a few "
     "minutes so the team can check your order. Thank you for calling Cassidy's."
 )
-# Spoken by the worker itself the moment the order starts on its way to the shop (up to several
-# seconds through the relay): the caller is never left in silence wondering if the yes was heard.
-SENDING_LINE = "One moment while I send that to the team."
+# Spoken by the worker itself the moment submit_for_review starts (sending can take several seconds
+# through the relay): the caller is never left in silence wondering if the yes was heard. It promises
+# nothing, because the backend has not yet checked or sent anything when it plays.
+SENDING_LINE = "One moment, please."
 # The same lines for a caller whose last clear language is Spanish (UNSURE_LINE's twin is the backend's
 # UNSURE_SAY_ES; tests/test_voice_worker.py keeps them equal).
 LINES_ES = {
     HANDOFF_LINE: "Un momento, le comunico con alguien del equipo.",
-    SENDING_LINE: "Un momento, la envío al equipo.",
+    SENDING_LINE: "Un momento, por favor.",
     FAIL_CLOSED_LINE: ("Lo siento, estoy teniendo problemas en este momento. Por favor, vuelva a llamar en unos "
                        "minutos, o visítenos. Gracias por llamar a Cassidy's."),
     TRANSFER_FAILED_LINE: ("Lo siento, no pude comunicarme con alguien del equipo en este momento. Puedo seguir "
@@ -735,7 +736,9 @@ async def entrypoint(ctx: JobContext) -> None:
     def sending() -> None:
         # Not awaited: it plays while the backend sends the order. TODO(verify on a staging call):
         # speech scheduled from inside a running tool call is played before the tool's reply.
-        session.say(call.language.line(SENDING_LINE), allow_interruptions=False)
+        # Kept out of the chat context: a spoken line recorded there would sit after the tool call and
+        # make the model's next request end on an assistant message, which current models reject.
+        session.say(call.language.line(SENDING_LINE), allow_interruptions=False, add_to_chat_ctx=False)
 
     tools = build_tools(info.tool_specs, backend, session_id, control.hand_off, None, call.turns, sending)
     seed = call_chat_ctx(info.call_context, opener)
