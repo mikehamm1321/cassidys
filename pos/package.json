@@ -34,6 +34,7 @@
     "test:cashier": "pnpm --filter @cassidys/test-e2e cashier",
     "test:reliability": "node scripts/dev/reliability.mjs",
     "hub:monitor": "pnpm --filter @cassidys/service-worker monitor",
+    "hub:diagnose": "pnpm --filter @cassidys/service-worker diagnose",
     "db:seed": "pnpm --filter @cassidys/database db:seed",
     "hub:pair": "pnpm --filter @cassidys/database hub:pair",
     "privacy:sweep": "pnpm --filter @cassidys/database privacy:sweep",

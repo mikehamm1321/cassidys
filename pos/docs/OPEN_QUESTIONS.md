@@ -18,7 +18,7 @@
 | Q-09 | Payments | When the internet is down: cash only, or accept the risk of offline card payments? | Cash only | ADR-0009, M6 | Open | |
 | Q-10 | Tips | On-reader tip prompt at the counter? Delivery tips added later? Tip pooling? Pay tips without deducting card fees? | On-reader tips for card; delivery tip on reader at door or added by driver; no fee deduction | M6-T08 | Open | Interim 2026-11-08 (Q-39): counter card payments carry no tip until this is answered; delivery keeps the driver-tip flow. |
 | Q-11 | Migration | Can SelbySoft export customers, addresses, order history, gift card balances? In what format? | Assume CSV export available | M0-T06, M5-T11 | Open | |
-| Q-12 | AI phone agent | Current agent stack and repo location; how orders reach SP1 today (XML folder path/format); do phone lines run through Twilio (for caller ID)? | Claude + LiveKit + Twilio; XML drop folder | M5-T06, M7 | Open | |
+| Q-12 | AI phone agent | Current agent stack and repo location; how orders reach SP1 today (XML folder path/format); do phone lines run through Twilio (for caller ID)? | Claude + LiveKit + Twilio; XML drop folder | M5-T06, M7 | Answered (partly) | 2026-11-16, read from the agent's own repository `mikehamm1321/cassidys-phone-ordering` (its `docs/PROJECT_STATE.md`): Claude with a LiveKit Cloud voice worker, a Twilio test number, backend on Vercel with Neon. Orders do **not** reach SP1 by XML: staff retype them from the agent's dashboard. The shop's own number has not been routed to the agent. Owner, same day: the agent reaches the hub through the hosted ordering service (ADR-0018). Still open for caller ID (M5-T06c): the shop's lines themselves are not on Twilio. |
 | Q-13 | ProfitPlus | What is ProfitPlus technically (spreadsheet, app, database)? How should sales/usage data flow in and out? | CSV export/import | M9-T06 | Partly answered | 2026-11-09 owner chat: "Yes, use ProfitPlus": ProfitPlus stays the inventory and recipe system; the POS does not build its own (M9-T01–T05 deferred). Still open: a sample of the file ProfitPlus imports, so the export columns can be matched (default: specifications/PROFITPLUS_EXPORT.md). |
 | Q-14 | Business day | What time does the business day end (for late-night orders)? | 04:00 local | M3-T04 | Open | |
 | Q-15 | Order numbers | Do order numbers reset daily? Starting number? | Reset daily at business-day start, start at 1 | M3-T04 | Open | |
@@ -1401,3 +1401,67 @@ the POS yet (Q-81), and a shop may keep a payment on purpose (a deposit).
   cash bank is recorded. 2. Yes: a driver cannot leave until they are clocked in. 3. The
   driver's phone keeps showing everything for each delivery, like a normal delivery ticket;
   nothing is hidden before the run starts.
+## Q-86 — Support agents: a watch agent at the shop and a support line (open; step S0 built 2026-11-16, the rest is plan only)
+
+Added 2026-11-16 at your request. The plan is `docs/specifications/SUPPORT_AGENTS.md`. Nothing
+is built and nothing changes at the shop until you answer. What only you can decide:
+
+1. **Go ahead with the first step?** Today a crash or a freeze on a screen leaves no trace.
+   Step S0 makes every screen report errors and freezes to the hub, keeps a list of problems
+   and shows it in the back office. No AI, no cost. **Recommendation: yes.**
+   **Answered 2026-11-16: "go ahead with S0".** Built the same day; what it does and how to
+   try it is in the plan under "S0 as built", and the steps for a manager are in
+   `docs/runbooks/support-tab.md`. Nothing leaves the shop and nothing in it can act on the shop.
+2. **May a cleaned summary of a problem be sent to an AI model outside the shop to explain
+   it?** It holds no customer names, phones, addresses, notes, card data, PINs or keys, and a
+   test proves that. Without it you get today's alerts, unexplained.
+   **Recommendation: yes, with a monthly spending cap you set.**
+3. **Who is told, and when?** Default: you, on the phone that gets alerts today, at any hour
+   for critical problems and in one morning summary for the rest. Say if a manager should get
+   them too, or if nights should wait until morning.
+4. **A support phone line for staff and for you?** It needs a second phone number and uses
+   the phone-ordering agent's service. **Recommendation: yes, after steps S0 to S3.**
+5. **How a caller proves who they are.** Recommendation: a 4-digit call code shown on the
+   POS to whoever is signed in (for staff at the shop), and for you away from the shop your
+   mobile number plus a spoken passcode that is not your POS PIN. Without proof a caller gets
+   how-to help only.
+6. **May the agents ask for a few small actions**, each confirmed by a tap on a shop screen:
+   a test page, a backup check, restarting the printing service? And one automatic rule: if
+   the hub hangs without stopping, restart it. **Recommendation: yes to both, last, after the
+   first steps have shown how often they would have been used.**
+7. **May a problem report be opened as an issue in the project's GitHub repository**, so the
+   next development session starts from the evidence? It holds the same cleaned summary.
+   **Recommendation: yes.**
+8. **Support calls:** no audio is kept; a short written summary is kept with the problem.
+   Say if you want fuller transcripts, or none.
+9. **Screens switched off at closing (new with S0).** A screen that stops without its page
+   being closed looks the same as a frozen one, so switching a kitchen screen off at the wall
+   at night sends your phone a warning a few minutes later; it clears by itself the next day.
+   **Default now:** staff close the page (or sign out) before switching a screen off; it is on
+   the manager's card. **Recommendation:** once the real opening hours are in (Q-27), the
+   check should only run while the shop is open. Say if the warning should wait until then.
+10. **A name in an error message (new with S0).** The cleaning removes phone numbers, emails,
+    addresses, card numbers and keys from every stored text, but it cannot tell a person's
+    name from an ordinary word when nothing marks it as a name. The review judged it unlikely
+    here and it stays on the hub. It must be settled before step S1 sends anything outside.
+
+## Q-87 — Three things the AI phone work turned up about the menu (open; defaults in effect)
+
+Added 2026-11-16 while fixing what the phone agent is offered and asked. None blocks anything.
+
+1. **The same topping on the whole pizza and again on one half.** The hub accepts "pepperoni
+   on the whole pizza, and pepperoni on the left half" and charges the topping plus a half
+   topping (on a Large: $3.10 + $1.55), which in effect is extra pepperoni on that half.
+   **Default now:** accepted and priced that way at the counter; the phone agent is told to
+   send it as "extra on the left half" instead, which costs the same. Is that the price you
+   want for extra on one half, and should the counter allow the first way at all?
+2. **A topping on half of a Personal pizza.** A Personal cannot be split into two kinds of
+   pizza, but the hub accepts a topping on half of one (a Personal with pepperoni on the left
+   half is $7.67). **Default now:** accepted at the counter; the phone agent no longer offers
+   it. **Recommendation:** refuse it everywhere, the same as splitting a Personal.
+3. **Spanish words for the menu.** The menu has no other names filled in at all, so a caller
+   saying "champiñones" or "piña" is not understood by the hub; the agent has to translate.
+   You can type other names for every item and topping in the menu editor (under an item's
+   description, and the "Other names" column of the toppings table). Sizes (Personal, Small,
+   Medium, Large, Extra Large) have no such field yet, so "grande" cannot be added today:
+   say if you want it and it will be built.

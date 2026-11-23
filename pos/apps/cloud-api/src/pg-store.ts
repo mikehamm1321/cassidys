@@ -1,8 +1,18 @@
 import type pg from 'pg';
-import type { OnlineOrderRequest, OnlineOrderResult, OnlineOrderStatus } from '@cassidys/contracts';
+import type {
+  AiCart,
+  AiRelayResult,
+  AiRelayStatus,
+  OnlineOrderRequest,
+  OnlineOrderResult,
+  OnlineOrderStatus,
+} from '@cassidys/contracts';
 import {
   PhoneLimitReached,
+  type AiFulfillment,
+  type AiRelayStore,
   type OrderingStore,
+  type StoredAiOrder,
   type StoredMenu,
   type StoredOrder,
 } from '@cassidys/ordering';
@@ -38,6 +48,7 @@ export async function migrateOrdering(pool: pg.Pool): Promise<void> {
     -- M8-T07b: whether the hub can text a customer about their order. A database made before
     -- it gains the column; no word from the hub yet means it cannot.
     ALTER TABLE ordering_heartbeat ADD COLUMN IF NOT EXISTS texts boolean NOT NULL DEFAULT false;
+    ALTER TABLE ordering_heartbeat ADD COLUMN IF NOT EXISTS phone_orders boolean;
     CREATE TABLE IF NOT EXISTS ordering_orders (
       id uuid PRIMARY KEY,
       key_hash text NOT NULL UNIQUE,
@@ -63,7 +74,40 @@ export async function migrateOrdering(pool: pg.Pool): Promise<void> {
     ALTER TABLE ordering_orders ADD COLUMN IF NOT EXISTS phone_hash text;
     CREATE INDEX IF NOT EXISTS ordering_orders_open_phone
       ON ordering_orders (phone_hash) WHERE status IN ('RECEIVED','CLAIMED');
-    INSERT INTO ordering_schema (version) VALUES (1), (2), (3) ON CONFLICT DO NOTHING;
+    -- 4 (M7-T13, ADR-0018): AI phone orders on their way to the hub. One row per try under a
+    -- call id; at most one of them open or placed. The caller's name and phone go with the
+    -- row, the keeping time after it closes.
+    CREATE TABLE IF NOT EXISTS ordering_ai_orders (
+      id uuid PRIMARY KEY,
+      key_id text NOT NULL,
+      external_order_id text NOT NULL,
+      attempt integer NOT NULL CHECK (attempt >= 0),
+      request_hash text NOT NULL,
+      status text NOT NULL
+        CHECK (status IN ('RECEIVED','CLAIMED','PLACED','REFUSED','WITHDRAWN')),
+      received_at timestamptz NOT NULL,
+      claimed_at timestamptz,
+      closed_at timestamptz,
+      caller_name text,
+      caller_phone text,
+      fulfillment jsonb NOT NULL,
+      cart jsonb NOT NULL,
+      menu_version_id uuid NOT NULL,
+      quoted_total_cents bigint NOT NULL CHECK (quoted_total_cents >= 0),
+      result jsonb,
+      UNIQUE (key_id, external_order_id, attempt),
+      CHECK ((status IN ('PLACED','REFUSED')) = (result IS NOT NULL)),
+      CHECK (status NOT IN ('PLACED','REFUSED','WITHDRAWN') OR closed_at IS NOT NULL),
+      CHECK (status <> 'RECEIVED' OR closed_at IS NULL)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ordering_ai_orders_active
+      ON ordering_ai_orders (key_id, external_order_id)
+      WHERE status IN ('RECEIVED','CLAIMED','PLACED');
+    CREATE INDEX IF NOT EXISTS ordering_ai_orders_received
+      ON ordering_ai_orders (received_at) WHERE status = 'RECEIVED';
+    CREATE INDEX IF NOT EXISTS ordering_ai_orders_closed
+      ON ordering_ai_orders (closed_at) WHERE closed_at IS NOT NULL;
+    INSERT INTO ordering_schema (version) VALUES (1), (2), (3), (4) ON CONFLICT DO NOTHING;
   `);
 }
 
@@ -183,20 +227,28 @@ export function pgOrderingStore(pool: pg.Pool): OrderingStore {
         accepting: boolean;
         delivery: boolean;
         texts: boolean;
-      }>('SELECT at, accepting, delivery, texts FROM ordering_heartbeat');
+        phone_orders: boolean | null;
+      }>('SELECT at, accepting, delivery, texts, phone_orders FROM ordering_heartbeat');
       const row = found.rows[0];
       return row === undefined
         ? undefined
-        : { at: row.at, accepting: row.accepting, delivery: row.delivery, texts: row.texts };
+        : {
+            at: row.at,
+            accepting: row.accepting,
+            delivery: row.delivery,
+            texts: row.texts,
+            ...(row.phone_orders === null ? {} : { phoneOrders: row.phone_orders }),
+          };
     },
     saveHeartbeat: async (beat) => {
       await pool.query(
-        `INSERT INTO ordering_heartbeat (at, accepting, delivery, texts) VALUES ($1, $2, $3, $4)
+        `INSERT INTO ordering_heartbeat (at, accepting, delivery, texts, phone_orders)
+         VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (only_row) DO UPDATE SET
            at = EXCLUDED.at, accepting = EXCLUDED.accepting, delivery = EXCLUDED.delivery,
-           texts = EXCLUDED.texts
+           texts = EXCLUDED.texts, phone_orders = EXCLUDED.phone_orders
          WHERE EXCLUDED.at >= ordering_heartbeat.at`,
-        [beat.at, beat.accepting, beat.delivery, beat.texts],
+        [beat.at, beat.accepting, beat.delivery, beat.texts, beat.phoneOrders ?? null],
       );
     },
     createOrder: async (order, phoneLimit) => {
@@ -322,5 +374,172 @@ export function pgOrderingStore(pool: pg.Pool): OrderingStore {
       );
       return gone.rowCount ?? 0;
     },
+  };
+}
+
+interface AiOrderRow {
+  id: string;
+  key_id: string;
+  external_order_id: string;
+  attempt: number;
+  request_hash: string;
+  status: AiRelayStatus;
+  received_at: Date;
+  claimed_at: Date | null;
+  closed_at: Date | null;
+  caller_name: string | null;
+  caller_phone: string | null;
+  fulfillment: AiFulfillment;
+  cart: AiCart;
+  menu_version_id: string;
+  quoted_total_cents: string;
+  result: AiRelayResult | null;
+}
+
+const toAiOrder = (row: AiOrderRow): StoredAiOrder => ({
+  id: row.id,
+  keyId: row.key_id,
+  externalOrderId: row.external_order_id,
+  attempt: row.attempt,
+  requestHash: row.request_hash,
+  status: row.status,
+  receivedAt: row.received_at,
+  claimedAt: row.claimed_at,
+  closedAt: row.closed_at,
+  callerName: row.caller_name,
+  callerPhone: row.caller_phone,
+  fulfillment: row.fulfillment,
+  cart: row.cart,
+  menuVersionId: row.menu_version_id,
+  quotedTotalCents: Number(row.quoted_total_cents),
+  result: row.result,
+});
+
+const ACTIVE_AI = `status IN ('RECEIVED','CLAIMED','PLACED')`;
+
+/**
+ * M7-T13: AI phone orders in PostgreSQL. Each transition is one UPDATE guarded by the status
+ * it starts from, so a claim and the agent's timeout arriving together (on one instance or
+ * two) end as exactly one of them: the loser's UPDATE finds no row and reads the winner's.
+ * A partial unique index keeps one open or placed order per (key, call id).
+ */
+export function pgAiRelayStore(pool: pg.Pool): AiRelayStore {
+  const one = async (sql: string, values: unknown[]): Promise<StoredAiOrder | undefined> => {
+    const found = await pool.query<AiOrderRow>(sql, values);
+    return found.rows[0] === undefined ? undefined : toAiOrder(found.rows[0]);
+  };
+  const byId = (id: string) => one('SELECT * FROM ordering_ai_orders WHERE id = $1', [id]);
+  const active = (keyId: string, externalOrderId: string) =>
+    one(
+      `SELECT * FROM ordering_ai_orders
+       WHERE key_id = $1 AND external_order_id = $2 AND ${ACTIVE_AI}`,
+      [keyId, externalOrderId],
+    );
+  return {
+    activeAiOrder: active,
+    nextAiAttempt: async (keyId, externalOrderId) => {
+      const found = await pool.query<{ next: number }>(
+        `SELECT COALESCE(max(attempt) + 1, 0)::integer AS next FROM ordering_ai_orders
+         WHERE key_id = $1 AND external_order_id = $2`,
+        [keyId, externalOrderId],
+      );
+      return found.rows[0]?.next ?? 0;
+    },
+    createAiOrder: async (order) => {
+      // Any unique rule (the id, the try number, one active per call id) makes it a no-op.
+      const made = await one(
+        `INSERT INTO ordering_ai_orders
+           (id, key_id, external_order_id, attempt, request_hash, status, received_at,
+            claimed_at, closed_at, caller_name, caller_phone, fulfillment, cart,
+            menu_version_id, quoted_total_cents, result)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14, $15,
+                 $16::jsonb)
+         ON CONFLICT DO NOTHING
+         RETURNING *`,
+        [
+          order.id,
+          order.keyId,
+          order.externalOrderId,
+          order.attempt,
+          order.requestHash,
+          order.status,
+          order.receivedAt,
+          order.claimedAt,
+          order.closedAt,
+          order.callerName,
+          order.callerPhone,
+          JSON.stringify(order.fulfillment),
+          JSON.stringify(order.cart),
+          order.menuVersionId,
+          order.quotedTotalCents,
+          order.result === null ? null : JSON.stringify(order.result),
+        ],
+      );
+      if (made !== undefined) return { order: made, created: true };
+      return { order: await active(order.keyId, order.externalOrderId), created: false };
+    },
+    aiOrder: byId,
+    receivedAiOrders: async (after, limit) =>
+      (
+        await pool.query<AiOrderRow>(
+          `SELECT * FROM ordering_ai_orders WHERE status = 'RECEIVED' AND received_at > $1
+           ORDER BY received_at, id LIMIT $2`,
+          [after, limit],
+        )
+      ).rows.map(toAiOrder),
+    claimAiOrder: async (id, after, now) =>
+      (await one(
+        `UPDATE ordering_ai_orders SET
+           status = CASE WHEN received_at > $2 THEN 'CLAIMED' ELSE 'WITHDRAWN' END,
+           claimed_at = CASE WHEN received_at > $2 THEN $3::timestamptz ELSE NULL END,
+           closed_at = CASE WHEN received_at > $2 THEN NULL ELSE $3::timestamptz END
+         WHERE id = $1 AND status = 'RECEIVED'
+         RETURNING *`,
+        [id, after, now],
+      )) ?? byId(id),
+    withdrawAiOrder: async (id, now) =>
+      (await one(
+        `UPDATE ordering_ai_orders SET status = 'WITHDRAWN', closed_at = $2
+         WHERE id = $1 AND status = 'RECEIVED'
+         RETURNING *`,
+        [id, now],
+      )) ?? byId(id),
+    settleAiOrder: async (id, result, now) =>
+      (await one(
+        `UPDATE ordering_ai_orders SET
+           status = $2, result = $3::jsonb, closed_at = COALESCE(closed_at, $4)
+         WHERE id = $1 AND status = 'CLAIMED'
+         RETURNING *`,
+        [id, result.outcome, JSON.stringify(result), now],
+      )) ?? byId(id),
+    waitingAiOrders: async (receivedAfter, claimedAfter) => {
+      const found = await pool.query<{ n: string }>(
+        `SELECT count(*) AS n FROM ordering_ai_orders
+         WHERE (status = 'RECEIVED' AND received_at > $1)
+            OR (status = 'CLAIMED' AND closed_at IS NULL
+                AND COALESCE(claimed_at, received_at) > $2)`,
+        [receivedAfter, claimedAfter],
+      );
+      return Number(found.rows[0]?.n ?? 0);
+    },
+    closeOverdueAiOrders: async (receivedBefore, claimedBefore, now) =>
+      (
+        await pool.query(
+          `UPDATE ordering_ai_orders SET
+             status = CASE WHEN status = 'RECEIVED' THEN 'WITHDRAWN' ELSE status END,
+             closed_at = $3
+           WHERE (status = 'RECEIVED' AND received_at <= $1)
+              OR (status = 'CLAIMED' AND closed_at IS NULL
+                  AND COALESCE(claimed_at, received_at) <= $2)`,
+          [receivedBefore, claimedBefore, now],
+        )
+      ).rowCount ?? 0,
+    purgeAiOrdersClosedBefore: async (before) =>
+      (
+        await pool.query(
+          'DELETE FROM ordering_ai_orders WHERE closed_at IS NOT NULL AND closed_at <= $1',
+          [before],
+        )
+      ).rowCount ?? 0,
   };
 }

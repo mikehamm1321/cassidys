@@ -13,6 +13,10 @@
       "types": "./src/error/ErrorBoundary.tsx",
       "default": "./src/error/ErrorBoundary.tsx"
     },
+    "./support-reporter": {
+      "types": "./src/support/index.ts",
+      "default": "./src/support/index.ts"
+    },
     "./version-tag": {
       "types": "./src/version/VersionTag.tsx",
       "default": "./src/version/VersionTag.tsx"

@@ -56,6 +56,51 @@ describe('route access (M10-T02)', () => {
     await app.close();
   });
 
+  // Support S0: screens report with only their device pairing (nobody signed in); the
+  // incident list is for staff who manage devices (managers and the owner).
+  it('guards the support routes as reviewed', async () => {
+    const app = make();
+    await app.ready();
+    const support = app.routeAccess
+      .filter((r) => /^\/v1\/(client-errors|screens\/|support\/)/.test(r.url))
+      .map((r) => `${r.method} ${r.url} ${r.access}`)
+      .sort();
+    expect(support).toEqual(
+      [
+        'POST /v1/client-errors device',
+        'POST /v1/screens/check-in device',
+        'GET /v1/support/incidents DEVICE_REGISTER',
+        'GET /v1/support/incidents/:id DEVICE_REGISTER',
+        'POST /v1/support/incidents/:id/acknowledge DEVICE_REGISTER',
+        'POST /v1/support/incidents/:id/resolve DEVICE_REGISTER',
+      ].sort(),
+    );
+    await app.close();
+  });
+
+  // M7-T13: the phone agent's routes take its key only (scope ai-orders), never a person's
+  // session; the order lookup for the agent's dashboard is one of them.
+  it('guards the AI order routes with the agent key', async () => {
+    const app = make();
+    await app.ready();
+    const ai = app.routeAccess
+      .filter((r) => r.url.startsWith('/v1/integrations/ai-orders'))
+      .map((r) => `${r.method} ${r.url} ${r.access}`)
+      .sort();
+    expect(ai).toEqual(
+      [
+        'GET /v1/integrations/ai-orders/status integration',
+        'POST /v1/integrations/ai-orders/quote integration',
+        'POST /v1/integrations/ai-orders integration',
+        'POST /v1/integrations/ai-orders/:orderId/revise integration',
+        'POST /v1/integrations/ai-orders/:orderId/cancel integration',
+        'GET /v1/integrations/ai-orders/:orderId integration',
+        'POST /v1/integrations/ai-orders/:orderId/transcript integration',
+      ].sort(),
+    );
+    await app.close();
+  });
+
   it('refuses to start with a route that declares neither auth nor public', async () => {
     const app = make();
     // Refused the moment it is registered, before the hub can serve anything.

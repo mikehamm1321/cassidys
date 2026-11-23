@@ -34,6 +34,55 @@ type Entry = Pick<MenuItem | MenuModifier, 'id' | 'name' | 'aliases'>;
 
 const squash = (key: string) => key.replace(/ /g, '');
 
+/** Number words a caller says for the digits in a name ("two liter" = "2 Liter Soda"). */
+const NUMBER_WORDS: Readonly<Record<string, string>> = {
+  one: '1',
+  two: '2',
+  three: '3',
+  four: '4',
+  five: '5',
+  six: '6',
+  seven: '7',
+  eight: '8',
+  nine: '9',
+  ten: '10',
+  eleven: '11',
+  twelve: '12',
+};
+
+/**
+ * The forms one normalized word may stand for: itself with number words as digits and
+ * "litre" as "liter", and the same without a plural ending (trailing s or es), so
+ * "olives" meets "olive" and "tomatoes" meets "tomato". Words of three letters or fewer
+ * keep their s ("gas" stays "gas").
+ */
+function forms(word: string): Set<string> {
+  const w = (NUMBER_WORDS[word] ?? word).replace(/^litre(s?)$/, 'liter$1');
+  const out = new Set([w]);
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) out.add(w.slice(0, -1));
+  if (w.length > 4 && w.endsWith('es')) out.add(w.slice(0, -2));
+  return out;
+}
+const sameWord = (a: Set<string>, b: Set<string>) => [...a].some((f) => b.has(f));
+const words = (key: string) =>
+  key
+    .split(' ')
+    .filter((w) => w !== '')
+    .map(forms);
+
+/** Every spoken word is the candidate's word in the same place (number words, plurals). */
+function looseEqual(spoken: Set<string>[], candidate: string): boolean {
+  const theirs = words(candidate);
+  return (
+    theirs.length === spoken.length && spoken.every((w, i) => sameWord(w, theirs[i] ?? new Set()))
+  );
+}
+/** Every spoken word is one of the candidate's words ("wings" in "Buffalo Wings, 10 pc"). */
+function looseWithin(spoken: Set<string>[], candidate: string): boolean {
+  const theirs = words(candidate);
+  return spoken.every((w) => theirs.some((t) => sameWord(w, t)));
+}
+
 /** Every entry whose name (or alias) equals the key under `same`, without duplicates. */
 function find(
   entries: readonly Entry[],
@@ -50,7 +99,9 @@ function find(
 /**
  * Resolve what a caller said to one menu item or option (M7-T02). Names and aliases
  * compare after normalizeSpokenName; names win over aliases; when nothing matches,
- * joined words are tried ("breadsticks" = "bread sticks"). A phrase that names more
+ * joined words are tried ("breadsticks" = "bread sticks"), then number words one to twelve
+ * for digits, plurals (trailing s or es) and "litre" ("two liters" = "2 Liter Soda"),
+ * word for word and then as some of the entry's words ("wings"). A phrase that names more
  * than one entry in scope is reported as ambiguous with those entries, never resolved
  * to one of them. Inactive entries are skipped.
  */
@@ -85,11 +136,18 @@ export function lookupSpokenName(
     entries = menu.modifiers.filter((m) => m.active);
   }
 
+  // Exact and joined words first; number words, plurals and "litre" only after those,
+  // so whatever matched before still matches the same entry.
+  const spoken = words(key);
   const passes: [(candidate: string) => boolean, 'name' | 'alias'][] = [
     [(c) => c === key, 'name'],
     [(c) => c === key, 'alias'],
     [(c) => squash(c) === squash(key), 'name'],
     [(c) => squash(c) === squash(key), 'alias'],
+    [(c) => looseEqual(spoken, c), 'name'],
+    [(c) => looseEqual(spoken, c), 'alias'],
+    [(c) => looseWithin(spoken, c), 'name'],
+    [(c) => looseWithin(spoken, c), 'alias'],
   ];
   for (const [same, via] of passes) {
     const found = find(entries, same, via);

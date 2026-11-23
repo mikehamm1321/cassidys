@@ -1,5 +1,10 @@
 import type { FastifyPluginCallback } from 'fastify';
 import { ping, type Db } from '@cassidys/database';
+import {
+  EventLoopDelayMonitor,
+  type EventLoopDelay,
+  type EventLoopDelaySource,
+} from '../health/event-loop';
 
 export interface HealthResponse {
   /** `degraded` (HTTP 503) while the database does not answer: the hub cannot save anything. */
@@ -29,6 +34,17 @@ export interface HealthResponse {
   onlineOrdering: boolean;
   /** Whether the shop's internet answers (BLUEPRINT §5.2): cards need it. `off`: not checked. */
   internet: 'up' | 'down' | 'unknown' | 'off';
+  /**
+   * Support S0: how late the hub's own event loop ran, in whole milliseconds, over about the
+   * last minute; null until measured. A number for the monitor (`hub-loop`): it does not
+   * change `status`.
+   */
+  eventLoopDelayMs: EventLoopDelay | null;
+}
+
+export interface HealthRouteOptions {
+  /** Where the event-loop delay comes from; a fake in tests. Default: Node's histogram. */
+  eventLoopDelay?: EventLoopDelaySource;
 }
 
 /**
@@ -50,7 +66,25 @@ async function oldestPendingSeconds(db: Db, now: Date): Promise<number | null> {
   return Math.max(0, Math.floor((now.getTime() - row.available_at.getTime()) / 1000));
 }
 
-export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
+export const healthRoutes: FastifyPluginCallback<HealthRouteOptions> = (app, opts, done) => {
+  // Started with the app and stopped on close, like the internet check (no leaked timer).
+  const loop = opts.eventLoopDelay ?? new EventLoopDelayMonitor();
+  app.addHook('onReady', (ready) => {
+    loop.start();
+    ready();
+  });
+  app.addHook('onClose', (_instance, closed) => {
+    loop.stop();
+    closed();
+  });
+  const eventLoopDelayMs = (): EventLoopDelay | null => {
+    try {
+      return loop.snapshot();
+    } catch (err) {
+      app.log.warn({ err }, 'health: event-loop delay unreadable');
+      return null;
+    }
+  };
   app.get('/health', { config: { public: true } }, async (_request, reply) => {
     const now = app.clock.now();
     let database: HealthResponse['checks'][string] = 'not_configured';
@@ -89,6 +123,7 @@ export const healthRoutes: FastifyPluginCallback = (app, _opts, done) => {
       cardPayments: app.cards !== undefined,
       onlineOrdering: app.onlineIntake !== undefined,
       internet: app.internet.state,
+      eventLoopDelayMs: eventLoopDelayMs(),
     };
     // 503 so a load check, the upgrade script or the monitor sees a problem without reading
     // the body; screens read the body either way.

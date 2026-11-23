@@ -1185,4 +1185,66 @@ export interface Database {
     error_code: string | null;
     updated_at: Timestamp;
   };
+  /** Support S0: one row per distinct screen or monitor problem (2026112301). */
+  support_incidents: {
+    id: string;
+    location_id: string;
+    fingerprint: string;
+    source: 'SCREEN' | 'MONITOR';
+    kind: string;
+    severity: 'warning' | 'critical';
+    status: 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
+    title: string;
+    detail: string;
+    app: 'POS' | 'KDS' | 'ADMIN' | 'DRIVER' | null;
+    app_version: string | null;
+    screen: string | null;
+    stack: string | null;
+    component_stack: string | null;
+    frozen_ms: number | null;
+    first_at: Timestamp;
+    last_at: Timestamp;
+    count: number;
+    acknowledged_at: Timestamp | null;
+    acknowledged_by: string | null;
+    resolved_at: Timestamp | null;
+    resolved_by: string | null;
+    /** The transaction that last reopened it (an xid8, as text). */
+    reopened_xact: string | null;
+  };
+  /** Support S0: an incident's history; append-only (pruned with its resolved incident). */
+  support_incident_events: {
+    id: string;
+    location_id: string;
+    incident_id: string;
+    at: Timestamp;
+    type: 'OPENED' | 'SEEN' | 'ACKNOWLEDGED' | 'RESOLVED' | 'REOPENED';
+    by: string | null;
+    device_id: string | null;
+    count: number | null;
+    note: string | null;
+    seq: Generated<number>;
+  };
+  /** Support S0: which paired devices saw an incident, and the SEEN-event throttle. */
+  support_incident_devices: {
+    incident_id: string;
+    device_id: string;
+    location_id: string;
+    first_at: Timestamp;
+    last_at: Timestamp;
+    count: number;
+    seen_event_at: Timestamp;
+    seen_xact: string | null;
+    last_freeze_at: Timestamp | null;
+    last_freeze_ms: number | null;
+  };
+  /** Support S0: the latest "this screen is running" per paired device. */
+  screen_check_ins: {
+    device_id: string;
+    location_id: string;
+    app: 'POS' | 'KDS' | 'ADMIN' | 'DRIVER';
+    app_version: string;
+    last_at: Timestamp;
+    closed_at: Timestamp | null;
+  };
 }

@@ -310,7 +310,10 @@ export type AiClarificationOption = z.infer<typeof AiClarificationOptionSchema>;
  */
 export const AiStoreStatusSchema = z
   .object({
-    /** OPEN and CLOSED follow the published hours; NOT_READY: no menu or no order database. */
+    /**
+     * OPEN and CLOSED follow the published hours and the last-order times (CLOSED also means
+     * "past last orders for tonight"); NOT_READY: no menu or no order database.
+     */
     status: z.enum(['OPEN', 'CLOSED', 'NOT_READY']),
     acceptingOrders: z.boolean(),
     now: z.iso.datetime({ offset: true }),

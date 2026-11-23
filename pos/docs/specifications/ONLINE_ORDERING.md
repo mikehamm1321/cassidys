@@ -27,9 +27,24 @@ the PostgreSQL store, a runnable service, the storefront, card payment.
 | `POST /v1/quote` | customer | `{ cart, fulfillmentType, deliveryZoneId? }` priced as a WEB order, now, in the shop's zone |
 | `POST /v1/orders` | customer | places a guest order (header `idempotency-key`) |
 | `GET /v1/orders/:id` | customer | the order's status (header `x-order-token`) |
+| `GET /v1/hub/ai-orders?hold=N` | hub | AI phone orders waiting (`RECEIVED`), oldest first, at most 20; with no order, held up to `N` seconds (0 to 25) and answered as soon as one arrives (M7-T13) |
+| `POST /v1/hub/ai-orders/:id/claim` | hub | "I am creating this one": `{ claimed: true }` (again is fine); 409 `AI_ORDER_WITHDRAWN` when the agent stopped waiting (create nothing); 409 `AI_ORDER_SETTLED` once answered |
+| `POST /v1/hub/ai-orders/:id/result` | hub | after a claim, `PLACED` (the hub's AI order answer) or `REFUSED` (code, message, details); the same again is fine, another is 409 `AI_ORDER_SETTLED` |
+| `GET /v1/integrations/ai/menu-schema` | AI agent | the hub's AI menu schema, same ETag and 304 (M7-T13) |
+| `GET /v1/integrations/ai-orders/status` | AI agent | OPEN, CLOSED or NOT_READY, as the hub answers it |
+| `POST /v1/integrations/ai-orders/quote` | AI agent | the hub's AI quote |
+| `POST /v1/integrations/ai-orders` | AI agent | the hub's AI create; waits up to 8 seconds for the hub's answer |
+| `POST /v1/integrations/ai-orders/:id/{revise,cancel,transcript}` | AI agent | 501 `AI_NOT_AVAILABLE_HERE`: not through the service yet |
 
 The hub presents `Authorization: Bearer <hub key>` (32 characters or more, compared in constant
 time). Customers present nothing but, for a status, the secret their order answered with.
+
+The AI phone agent (M7-T13, ADR-0018; details in `AI_ORDERS.md`, "Through the ordering
+service") presents its own key as `X-Api-Key` (`ORDERING_AGENT_KEY`, 32 characters or more,
+never the hub key: the service refuses to start if they are equal). Without that setting the
+agent's routes do not exist (404); the hub's three AI routes always answer (nothing ever
+waits). An address with 10 failed agent-key checks in a minute is refused (429) before any
+key is compared. The hub routes for AI orders take the hub key as the others do.
 
 ## Rules
 
@@ -276,9 +291,22 @@ port 4100 (in memory; build the pages first with
 `pnpm --filter @cassidys/app-ordering build` and they are at http://localhost:4100/); the hub joins it with `ONLINE_ORDERING_URL=http://localhost:4100` and
 the same key in `ONLINE_ORDERING_KEY`.
 
+Settings for the AI phone agent (M7-T13, all optional; read once at start, a wrong value stops
+the service naming the setting, never its value):
+
+| Setting | Default | What |
+|---|---|---|
+| `ORDERING_AGENT_KEY` | unset | the agent's own secret (32+ characters, never the hub key); unset: no agent routes |
+| `AI_ORDER_CREATES_PER_MINUTE` | 20 | creates the agent may make in a minute (as the hub's setting) |
+| `AI_ORDER_QUOTES_PER_MINUTE` | 120 | quotes in a minute (as the hub's setting) |
+| `AI_ORDER_MAX_ITEMS` | 30 | the largest phone order by items (keep equal to the hub's) |
+| `AI_ORDER_MAX_TOTAL_CENTS` | 30000 | ... and by total (keep equal to the hub's) |
+| `AI_ORDER_MAX_WAITING` | 10 | phone orders waiting for the hub at once; beyond it 503 `AI_STORE_OFFLINE` |
+
 ## What the place it runs must provide (Q-58)
 
-- HTTPS only, with a proxy that does not log the `Authorization` or `x-order-token` headers.
+- HTTPS only, with a proxy that does not log the `Authorization`, `x-order-token` or
+  `X-Api-Key` (the AI agent's key) headers.
 - `trustProxy` set to that proxy's own address, so limits see the customer's address.
 - The hub key and (optionally) a separate status secret as secrets of the host, never in the
   repository. Changing the hub key without a separate status secret ends open status links.

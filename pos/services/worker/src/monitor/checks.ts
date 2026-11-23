@@ -12,6 +12,25 @@ export async function hubCheck(
   baseUrl: string,
   options: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
 ): Promise<CheckResult> {
+  return (await askHub(baseUrl, options)).result;
+}
+
+/**
+ * `hub`, and `hub-loop` from the same health answer (one request). A hub that does not answer
+ * gives no `hub-loop` result, so that alert stays as it was (the `hub` alert says why).
+ */
+export async function hubChecks(
+  baseUrl: string,
+  options: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+): Promise<CheckResult[]> {
+  const { result, body } = await askHub(baseUrl, options);
+  return body === undefined ? [result] : [result, hubLoopCheck(body)];
+}
+
+async function askHub(
+  baseUrl: string,
+  options: { timeoutMs?: number; fetchImpl?: typeof fetch },
+): Promise<{ result: CheckResult; body?: unknown }> {
   const fetchImpl = options.fetchImpl ?? fetch;
   try {
     const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/v1/health`, {
@@ -24,19 +43,73 @@ export async function hubCheck(
       throw new Error(`HTTP ${String(res.status)}`);
     if (body.checks?.['database'] !== 'ok')
       return {
-        id: 'hub',
-        severity: 'critical',
-        summary: 'The hub is running but cannot reach its database: terminals cannot save orders.',
+        body,
+        result: {
+          id: 'hub',
+          severity: 'critical',
+          summary:
+            'The hub is running but cannot reach its database: terminals cannot save orders.',
+        },
       };
-    return { id: 'hub', severity: 'ok', summary: 'The hub is answering' };
+    return { body, result: { id: 'hub', severity: 'ok', summary: 'The hub is answering' } };
   } catch {
     return {
-      id: 'hub',
-      severity: 'critical',
-      summary:
-        'The hub does not answer: terminals cannot send orders. Check that the hub PC is on and restart the hub.',
+      result: {
+        id: 'hub',
+        severity: 'critical',
+        summary:
+          'The hub does not answer: terminals cannot send orders. Check that the hub PC is on and restart the hub.',
+      },
     };
   }
+}
+
+/**
+ * Support S0 "hub hanging": how late the hub's own loop ran (p99 over about the last minute,
+ * GET /v1/health `eventLoopDelayMs`). While it is held up the hub answers nobody.
+ */
+export const HUB_LOOP_WARN_MS = 250;
+export const HUB_LOOP_CRITICAL_MS = 1000;
+/** One hold-up this long is worth telling, even when the hub kept up the rest of the minute. */
+export const HUB_LOOP_STALL_MS = 5000;
+
+/** `hub-loop` from a health answer; an older hub without the number is not an alert. */
+export function hubLoopCheck(body: unknown): CheckResult {
+  const delay =
+    typeof body === 'object' && body !== null
+      ? (body as { eventLoopDelayMs?: unknown }).eventLoopDelayMs
+      : undefined;
+  const p99 = numberField(delay, 'p99');
+  const max = numberField(delay, 'max');
+  if (p99 === undefined || max === undefined)
+    return {
+      id: 'hub-loop',
+      severity: 'ok',
+      summary: 'The hub does not report how late it runs (an older version)',
+    };
+  if (p99 < HUB_LOOP_WARN_MS) {
+    // p99 only rises with lasting slowness: a single long freeze shows in `max` alone.
+    if (max >= HUB_LOOP_STALL_MS)
+      return {
+        id: 'hub-loop',
+        severity: 'warning',
+        summary: `The hub stopped answering for ${(max / 1000).toFixed(1)} seconds, then carried on. Orders may have paused at the counter.`,
+      };
+    return { id: 'hub-loop', severity: 'ok', summary: 'The hub is keeping up' };
+  }
+  const critical = p99 >= HUB_LOOP_CRITICAL_MS;
+  const seconds = (Math.max(p99, max) / 1000).toFixed(1);
+  return {
+    id: 'hub-loop',
+    severity: critical ? 'critical' : 'warning',
+    summary: `The hub is running slowly: it was held up for ${seconds} seconds. Orders may feel slow at the counter.${critical ? ' Restart the hub if it does not clear.' : ''}`,
+  };
+}
+
+function numberField(value: unknown, key: string): number | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const n = (value as Record<string, unknown>)[key];
+  return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
 }
 
 export type StatFs = (path: string) => { bsize: number; blocks: number; bavail: number };

@@ -322,7 +322,8 @@ async function main(): Promise<number> {
             `${String(result.aiCallersCleared)} AI callers cleared, ` +
             `${String(result.geocodesDeleted)} stale map lookups and ` +
             `${String(result.retryAnswersDeleted)} expired retry answers deleted, ` +
-            `${String(result.planningNotesCleared)} old shift-plan notes cleared\n`,
+            `${String(result.planningNotesCleared)} old shift-plan notes cleared, ` +
+            `${String(result.supportIncidentsDeleted)} old resolved support incidents deleted\n`,
         );
         return 0;
       }

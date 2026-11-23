@@ -255,6 +255,8 @@ $settings = [ordered]@{
   HUB_URL = "https://localhost$portPart"
   # The folder of pg_dump, pg_restore and psql, for the backups (SYSTEM's PATH lacks it).
   PG_BIN = "$pgBin"
+  # The data folder, where pnpm hub:diagnose finds the logs and writes its bundles.
+  HUB_DATA_DIR = $DataDir
 }
 Step "settings in .env: $($settings.Keys -join ', ') (other lines kept); NODE_EXTRA_CA_CERTS for the hub's programs" {
   foreach ($k in $settings.Keys) { Set-EnvValue $k $settings[$k] }

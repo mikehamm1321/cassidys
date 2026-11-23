@@ -176,6 +176,19 @@ describe.skipIf(!base)('AI phone order limits (R-13)', () => {
     expect(Number(paced.headers['retry-after'])).toBeGreaterThan(0);
   });
 
+  // Merge of 2026-11-23: making the order moved to `createAiOrder`, which both doors use (the
+  // hub's own route and the relay intake). The item limit is answered there before any price.
+  it('holds a new order the hub cannot price to the item limit too', async () => {
+    clock.advance(61_000);
+    const unpriced = await app.inject({
+      method: 'POST',
+      url: '/v1/integrations/ai-orders',
+      headers: { 'x-api-key': sizeKey, 'idempotency-key': 'big-unpriced' },
+      payload: { ...order('big-unpriced', 3), cart: cart(3, 'no_such_item') },
+    });
+    expect([unpriced.statusCode, code(unpriced)]).toEqual([422, 'AI_ORDER_TOO_LARGE']);
+  });
+
   it('paces quotes too', async () => {
     clock.advance(61_000);
     for (let i = 0; i < 5; i++) expect((await quote(paceKey)).statusCode).toBe(200);

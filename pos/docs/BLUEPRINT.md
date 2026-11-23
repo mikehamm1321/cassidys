@@ -795,6 +795,16 @@ behind PaymentProvider. Stripe reader code remains switched off. No card data en
 Q-57 supplies Echelon capabilities/test access; Q-58 gates hosting/spending. Restoring tasks does
 not authorize live payments, the live shop, purchases, destructive imports or pricing policy.
 
+**Support step S0 (2026-11-16, owner's go-ahead, Q-86 item 1).** Outside the milestone
+table: a record of what goes wrong on the shop's screens and on the hub. Every hub screen
+reports crashes, uncaught errors and freezes and checks in every 30 seconds; the hub cleans
+each text and keeps one incident per distinct problem; the monitor gains hub-hang, blocked
+database request and quiet-screen checks and its alerts become incidents; managers and the
+owner see them on a back-office Support tab; `pnpm hub:diagnose` writes a cleaned evidence
+file that stays on the hub. S0 has no AI, sends nothing off the hub and cannot act on the
+shop. Steps S1 to S5 of `docs/specifications/SUPPORT_AGENTS.md` are plan only and each waits
+for the owner (Q-86). Tasks `S0-T01…T09` are in PROGRESS.
+
 | Order | Work block | Prerequisites / completion rule |
 |---|---|---|
 | 1 | Finish active M6: T06c recorded refunds, T07 split checks/tenders, T08 approved tip recording, T11 counted-register policy if approved, T12 remaining staff breakdowns, T13 reconciliation, T15 review | T11 and T12a/b/c are shipped; retain their tests. Q-10/Q-40 and provider/bookkeeper evidence still gate dependent parts. |

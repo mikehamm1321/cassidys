@@ -46,6 +46,7 @@ import { ordersRoutes } from './routes/orders';
 import { printingRoutes } from './routes/printing';
 import { customerRoutes } from './routes/customers';
 import { callerIdRoutes } from './routes/caller-id';
+import { supportRoutes } from './routes/support';
 import { driverShiftRoutes } from './routes/driver-shifts';
 import { dispatchRoutes } from './routes/dispatch';
 import { dispatchPlanRoutes } from './routes/dispatch-plan';
@@ -60,7 +61,8 @@ import {
 import { OnlineIntake, type IntakeTexts, type OrderingClient } from './online/intake';
 import { CustomerMessages, CustomerMessageSender } from './messages';
 import { messageProviderFor } from './messages/provider';
-import { httpOrderingClient, intakeOrders, IntakeLoop } from './online/client';
+import { httpAiRelayClient, httpOrderingClient, intakeOrders, IntakeLoop } from './online/client';
+import { AI_RELAY_LEASE, AiRelayIntake, aiRelayHub, type AiRelayClient } from './online/ai-intake';
 import { businessDayRoutes } from './routes/business-days';
 import { cardRoutes } from './routes/card';
 import { cardRefundRoutes } from './routes/card-refunds';
@@ -135,6 +137,18 @@ export interface AppDeps {
   payments?: { transport?: TransportFactory; recovery?: { enabled?: boolean } };
   /** Online ordering (M8-T02): tests hand in the ordering service and run passes by hand. */
   online?: { client?: OrderingClient; loop?: boolean };
+  /**
+   * AI phone orders through the ordering service (M7-T13): tests hand in the service and its
+   * waits. `loop: false` builds the intake without starting it.
+   */
+  aiRelay?: {
+    client?: AiRelayClient;
+    loop?: boolean;
+    sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+    holdSeconds?: number;
+    minPullMs?: number;
+    standbyMs?: number;
+  };
   /**
    * Order texts (M8-T07b): tests hand in a provider and run the sender by hand. Ignored on a
    * production hub, which has no provider until the owner chooses one.
@@ -558,6 +572,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         config.ONLINE_ORDERING === 'on' &&
         !(await onlineOrderingPaused(db, app.locationId)) &&
         !(await businessDayClosed(db, app.locationId, clock.now())),
+      // Phone orders through the service (M7-T13) do not follow ONLINE_ORDERING: the website
+      // may be closed while the agent takes orders. A manager's pause and a closed day stop both.
+      ...(config.AI_ORDERS_VIA_ORDERING_SERVICE === 'on'
+        ? {
+            phoneOrders: async () =>
+              !(await onlineOrderingPaused(db, app.locationId)) &&
+              !(await businessDayClosed(db, app.locationId, clock.now())),
+          }
+        : {}),
       onError: (err, orderId) => {
         // The error's own text only: never a request, a header or a customer.
         app.log.warn({ err, orderId }, 'online order intake');
@@ -578,6 +601,50 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (onlineLoop !== undefined)
     app.addHook('onClose', async () => {
       await onlineLoop.stop();
+    });
+
+  // M7-T13 (ADR-0018): AI phone orders through the same ordering service, only when switched
+  // on. Its own loop, lease and errors: nothing it does can hold up web orders, ordering,
+  // printing or the kitchen, and nothing they do can hold it up.
+  const aiRelayClient =
+    config.AI_ORDERS_VIA_ORDERING_SERVICE !== 'on'
+      ? undefined
+      : (deps.aiRelay?.client ??
+        (config.ONLINE_ORDERING_URL !== undefined && config.ONLINE_ORDERING_KEY !== undefined
+          ? httpAiRelayClient(config.ONLINE_ORDERING_URL, config.ONLINE_ORDERING_KEY)
+          : undefined));
+  if (config.AI_ORDERS_VIA_ORDERING_SERVICE === 'on' && aiRelayClient === undefined)
+    app.log.warn(
+      'AI_ORDERS_VIA_ORDERING_SERVICE is on but ONLINE_ORDERING_URL and ONLINE_ORDERING_KEY are not set: no phone orders are taken from the ordering service',
+    );
+  const aiRelayIntake =
+    aiRelayClient === undefined || orderService === undefined || deps.db === undefined
+      ? undefined
+      : new AiRelayIntake({
+          client: aiRelayClient,
+          hub: aiRelayHub(app, orderService, deps.db),
+          clock,
+          lease: new HubLease(deps.db, AI_RELAY_LEASE, pumpId, clock),
+          log: {
+            info: (msg) => {
+              app.log.info(msg);
+            },
+            warn: (obj, msg) => {
+              app.log.warn(obj, msg);
+            },
+          },
+          ...(deps.aiRelay?.sleep === undefined ? {} : { sleep: deps.aiRelay.sleep }),
+          ...(deps.aiRelay?.holdSeconds === undefined
+            ? {}
+            : { holdSeconds: deps.aiRelay.holdSeconds }),
+          ...(deps.aiRelay?.minPullMs === undefined ? {} : { minPullMs: deps.aiRelay.minPullMs }),
+          ...(deps.aiRelay?.standbyMs === undefined ? {} : { standbyMs: deps.aiRelay.standbyMs }),
+        });
+  app.decorate('aiRelayIntake', aiRelayIntake);
+  if (aiRelayIntake !== undefined)
+    app.addHook('onClose', async () => {
+      // Aborts the held request at once.
+      await aiRelayIntake.stop();
     });
 
   // BLUEPRINT §5.2 / ADR-0009: is the internet up? (cards, phone alerts, off-site backups).
@@ -653,6 +720,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     void recovery?.start();
     void refundRecovery?.start();
     onlineLoop?.start();
+    if (deps.aiRelay?.loop !== false) aiRelayIntake?.start();
     done();
   });
 
@@ -821,6 +889,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(reportDeliveryRoutes, { prefix: '/v1' });
   void app.register(itemAvailabilityRoutes, { prefix: '/v1' });
   void app.register(auditRoutes, { prefix: '/v1' });
+  void app.register(supportRoutes, { prefix: '/v1' });
   const authService = app.auth;
   void app.register(realtimePlugin, {
     prefix: '/v1',
@@ -849,6 +918,8 @@ declare module 'fastify' {
     orders: OrderService | undefined;
     /** M8-T02: the hub's side of online ordering; undefined when not configured. */
     onlineIntake: OnlineIntake | undefined;
+    /** M7-T13: AI phone orders through the ordering service; undefined when not switched on. */
+    aiRelayIntake: AiRelayIntake | undefined;
     /** M8-T07b: the order-text sender, or undefined when this hub has no provider. */
     customerMessageSender: CustomerMessageSender | undefined;
     auth: AuthService | undefined;

@@ -684,6 +684,42 @@ describe.skipIf(!base)('AI phone order routes (M7-T03b)', () => {
     }
   });
 
+  it('says orders have stopped once the last-order time has passed, as the quote does (M7-T08)', async () => {
+    const ask = () =>
+      app.inject({
+        method: 'GET',
+        url: '/v1/integrations/ai-orders/status',
+        headers: { 'x-api-key': agentKey },
+      });
+    // Wednesday 11:00 in the shop, open until 22:00, but orders stopped at 10:30.
+    const menus = new MenuStore(db, clock, systemIdGen);
+    const stopped = placeholderMenuInput(location);
+    stopped.lastOrder = { WED: { allOrders: '10:30' } };
+    await menus.saveDraft(location, stopped, { updatedBy: null });
+    await menus.publish(location);
+    try {
+      const status = AiStoreStatusSchema.parse((await ask()).json());
+      expect(status).toMatchObject({ status: 'CLOSED', acceptingOrders: false });
+      expect(status.message).toMatch(/^We've stopped taking orders for tonight\./);
+      const quote = await app.inject({
+        method: 'POST',
+        url: '/v1/integrations/ai-orders/quote',
+        headers: { 'x-api-key': agentKey },
+        payload: {
+          fulfillment: { type: 'PICKUP' },
+          cart: { lines: [{ itemId: 'breadsticks', variantId: 'regular', quantity: 1 }] },
+        },
+      });
+      const explained = quote
+        .json<{ clarifications: unknown[] }>()
+        .clarifications.map((c) => AiClarificationSchema.parse(c));
+      expect(explained.find((c) => c.code === 'STORE_CLOSED')?.ask).toBe(status.message);
+    } finally {
+      await menus.saveDraft(location, placeholderMenuInput(location), { updatedBy: null });
+      await menus.publish(location);
+    }
+  });
+
   it('attaches a customer on file only when the phone and the name both fit (M7-T06)', async () => {
     let n = 0;
     const customer = async (name: string, number: string) => {

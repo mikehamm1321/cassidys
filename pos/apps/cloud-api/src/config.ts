@@ -15,6 +15,14 @@ import { fileURLToPath } from 'node:url';
  *   CLAIMED_STALE_HOURS     an order the hub took and never answered is closed after this
  *                           many hours (default 12, 1 to 48), then forgotten a day later
  *   LOG_LEVEL               default info
+ *
+ * The AI phone agent (M7-T13, ADR-0018); without ORDERING_AGENT_KEY its routes do not exist:
+ *   ORDERING_AGENT_KEY            the agent's own secret (32+ characters, never the hub key)
+ *   AI_ORDER_CREATES_PER_MINUTE   orders the agent may place in a minute (default 20, as the hub)
+ *   AI_ORDER_QUOTES_PER_MINUTE    quotes in a minute (default 120, as the hub)
+ *   AI_ORDER_MAX_ITEMS            the largest order by items (default 30, as the hub)
+ *   AI_ORDER_MAX_TOTAL_CENTS      ... and by total, in cents (default 30000, as the hub)
+ *   AI_ORDER_MAX_WAITING          phone orders waiting for the hub at once (default 10)
  */
 export interface CloudConfig {
   hubKey: string;
@@ -29,6 +37,15 @@ export interface CloudConfig {
   /** How often the service closes and forgets old orders by itself (the hub's heartbeat does too). */
   sweepEveryMs: number;
   logLevel: string;
+  /** M7-T13: the agent's key; undefined = no AI routes. */
+  agentKey: string | undefined;
+  ai: {
+    createsPerMinute: number;
+    quotesPerMinute: number;
+    maxItems: number;
+    maxTotalCents: number;
+    maxWaiting: number;
+  };
 }
 
 export const DEFAULT_CLAIMED_STALE_HOURS = 12;
@@ -82,6 +99,22 @@ function isAddressOrNetwork(entry: string): boolean {
   return /^\d{1,3}$/.test(bits) && Number(bits) <= (family === 4 ? 32 : 128);
 }
 
+/** A whole number setting within its range; the message names the setting, never its value. */
+function wholeNumber(
+  env: Record<string, string | undefined>,
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const text = env[name];
+  if (text === undefined) return fallback;
+  const value = Number(text);
+  if (text.trim() === '' || !Number.isInteger(value) || value < min || value > max)
+    throw new ConfigError(`${name} must be a whole number from ${String(min)} to ${String(max)}`);
+  return value;
+}
+
 export function loadConfig(env: Record<string, string | undefined>): CloudConfig {
   const hubKey = env['ORDERING_HUB_KEY'];
   if (hubKey === undefined || hubKey.length < 32)
@@ -99,6 +132,18 @@ export function loadConfig(env: Record<string, string | undefined>): CloudConfig
   const port = Number(env['PORT'] ?? 4100);
   if (!Number.isInteger(port) || port < 1 || port > 65_535)
     throw new ConfigError('PORT must be a port number');
+  const agentKey = env['ORDERING_AGENT_KEY'];
+  if (agentKey !== undefined && agentKey.length < 32)
+    throw new ConfigError('ORDERING_AGENT_KEY must be 32 characters or more');
+  if (agentKey !== undefined && agentKey === hubKey)
+    throw new ConfigError('ORDERING_AGENT_KEY must differ from ORDERING_HUB_KEY');
+  const ai = {
+    createsPerMinute: wholeNumber(env, 'AI_ORDER_CREATES_PER_MINUTE', 20, 1, 1_000),
+    quotesPerMinute: wholeNumber(env, 'AI_ORDER_QUOTES_PER_MINUTE', 120, 1, 10_000),
+    maxItems: wholeNumber(env, 'AI_ORDER_MAX_ITEMS', 30, 1, 200),
+    maxTotalCents: wholeNumber(env, 'AI_ORDER_MAX_TOTAL_CENTS', 30_000, 100, 10_000_000),
+    maxWaiting: wholeNumber(env, 'AI_ORDER_MAX_WAITING', 10, 1, 100),
+  };
   const logLevel = env['LOG_LEVEL'] ?? 'info';
   if (!LEVELS.includes(logLevel))
     throw new ConfigError(`LOG_LEVEL must be one of ${LEVELS.join(', ')}`);
@@ -114,5 +159,7 @@ export function loadConfig(env: Record<string, string | undefined>): CloudConfig
     claimedStaleMs: Math.round(staleHours * 60 * 60_000),
     sweepEveryMs: SWEEP_EVERY_MS,
     logLevel,
+    agentKey,
+    ai,
   };
 }

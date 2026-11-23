@@ -24,6 +24,7 @@ import { LoyaltyTab } from './LoyaltyTab';
 import { StoreSettingsTab } from './StoreSettingsTab';
 import { StaffTab } from './StaffTab';
 import { ActivityTab } from './ActivityTab';
+import { SupportTab } from './SupportTab';
 import { NavIcon } from './NavIcon';
 
 type Tab =
@@ -41,7 +42,8 @@ type Tab =
   | 'loyalty'
   | 'settings'
   | 'staff'
-  | 'activity';
+  | 'activity'
+  | 'support';
 
 /**
  * The side menu's groups, in the order an owner uses them: the numbers first, then the menu,
@@ -53,7 +55,7 @@ const GROUPS: { title: string; ids: Tab[] }[] = [
   { title: 'Menu', ids: ['editor', 'changes', 'versions'] },
   { title: 'Staff', ids: ['schedule', 'time-clock', 'pay-rates', 'staff'] },
   { title: 'Customers', ids: ['customers', 'loyalty', 'ai-calls'] },
-  { title: 'Shop', ids: ['settings', 'activity'] },
+  { title: 'Shop', ids: ['settings', 'activity', 'support'] },
 ];
 
 /**
@@ -93,6 +95,8 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
     ...(can('STAFF_MANAGE') ? [{ id: 'staff' as const, label: 'Staff' }] : []),
     // M6-T10: the audit log, read-only (the hub keeps staff entries for the owner).
     ...(can('CUSTOMER_PRIVACY') ? [{ id: 'activity' as const, label: 'Activity' }] : []),
+    // Support S0: screen crashes and freezes, failing hub checks (staff who manage devices).
+    ...(can('DEVICE_REGISTER') ? [{ id: 'support' as const, label: 'Support' }] : []),
   ];
 }
 
@@ -506,6 +510,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
             // keeps filters that would find nothing off a manager's screen).
             <ActivityTab canSeeStaff={principal.employee.roleId === 'OWNER'} />
           )}
+          {view === 'support' && <SupportTab />}
         </div>
       </main>
     </div>

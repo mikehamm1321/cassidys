@@ -154,6 +154,12 @@ const BaseEnvSchema = z.object({
   ONLINE_ORDERING: z.enum(['on', 'paused']).default('on'),
   ONLINE_ORDERING_POLL_MS: z.coerce.number().int().min(1_000).max(60_000).default(5_000),
   /**
+   * M7-T13 (ADR-0018): `on`: the hub also takes AI phone orders from the ordering service
+   * above (same URL and key), keeping one request open there. `off` (the default): a hub
+   * with no phone agent behind the service does nothing new.
+   */
+  AI_ORDERS_VIA_ORDERING_SERVICE: z.enum(['on', 'off']).default('off'),
+  /**
    * M8-T07b order texts. `none` (the default): the hub queues and sends nothing. `fake`: the
    * development provider that sends nothing anywhere, for trying the flow; refused on a
    * production hub. `twilio` (Q-65): the real provider, with the TWILIO_* settings below;

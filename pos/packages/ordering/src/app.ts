@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z, type ZodType } from 'zod';
 import {
+  AI_RELAY_CREATE_WAIT_MS,
   asCart,
   MenuDocumentSchema,
   MenuIdSchema,
@@ -22,6 +23,13 @@ import { systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
 import { price, isStoreOpen, localParts, pastLastOrder, lastOrderMessage } from '@cassidys/pricing';
 import { orderingLoggerOptions, type OrderingLogOptions } from './logging';
 import { PhoneLimitReached, type OrderingStore, type StoredMenu, type StoredOrder } from './store';
+import {
+  AI_ORPHAN_MARGIN_MS,
+  DEFAULT_AI_RELAY_SETTINGS,
+  installAiRelay,
+  type AiRelaySettings,
+} from './ai/routes';
+import { memoryAiRelayStore, type AiRelayStore } from './ai/store';
 
 /**
  * The hosted ordering service (ADR-0015, M8). It is the only part of the system on the
@@ -95,6 +103,15 @@ export interface OrderingAppOptions {
    * object chooses the level and, for tests, the stream.
    */
   logger?: boolean | OrderingLogOptions;
+  /**
+   * M7-T13 (ADR-0018): the AI phone agent's secret (`X-Api-Key`), at least 32 characters and
+   * never the hub key; never logged. Unset: the agent's routes do not exist (404).
+   */
+  agentKey?: string;
+  /** Where AI phone orders are kept on their way to the hub. Default: in memory. */
+  aiStore?: AiRelayStore;
+  /** The agent's limits and waits; defaults as on the hub (20 creates, 120 quotes a minute). */
+  aiSettings?: Partial<Omit<AiRelaySettings, 'agentKey'>>;
 }
 
 /** What the sweep closes and forgets, and when (the same rules the routes apply). */
@@ -102,6 +119,10 @@ export interface SweepOptions {
   takeWithinMs?: number;
   claimedStaleMs?: number;
   keepClosedMs?: number;
+  /** M7-T13: AI phone orders are closed and forgotten by the same rules, when given. */
+  aiStore?: AiRelayStore;
+  /** How long an AI create waits for the hub (default AI_RELAY_CREATE_WAIT_MS). */
+  aiCreateWaitMs?: number;
 }
 
 export const DEFAULT_TAKE_WITHIN_MS = 5 * 60_000;
@@ -128,7 +149,18 @@ export async function sweepOrders(
   const forgotten = await store.purgeClosedBefore(
     new Date(now - (options.keepClosedMs ?? DEFAULT_KEEP_CLOSED_MS)),
   );
-  return { closed, forgotten };
+  if (options.aiStore === undefined) return { closed, forgotten };
+  // A phone order left RECEIVED past its wait is withdrawn; one claimed and never answered is
+  // closed (it stays CLAIMED); then, like web orders, gone with the caller's name and phone.
+  const aiClosed = await options.aiStore.closeOverdueAiOrders(
+    new Date(now - (options.aiCreateWaitMs ?? AI_RELAY_CREATE_WAIT_MS) - AI_ORPHAN_MARGIN_MS),
+    new Date(now - (options.claimedStaleMs ?? DEFAULT_CLAIMED_STALE_MS)),
+    new Date(now),
+  );
+  const aiForgotten = await options.aiStore.purgeAiOrdersClosedBefore(
+    new Date(now - (options.keepClosedMs ?? DEFAULT_KEEP_CLOSED_MS)),
+  );
+  return { closed: closed + aiClosed, forgotten: forgotten + aiForgotten };
 }
 
 export type StoreReason = 'OK' | 'NO_MENU' | 'HUB_SILENT' | 'PAUSED';
@@ -173,6 +205,12 @@ const HeartbeatSchema = z
     delivery: z.boolean().default(false),
     /** M8-T07b: absent from a hub that predates order texts, which cannot send them. */
     texts: z.boolean().default(false),
+    /**
+     * M7-T13: the hub takes AI phone orders through this service right now. Said only by a hub
+     * with that switched on; it is separate from `accepting`, so a shop whose website is not
+     * open (ONLINE_ORDERING=paused) can still take phone orders. Absent: as `accepting`.
+     */
+    phoneOrders: z.boolean().optional(),
   })
   .strict();
 
@@ -266,6 +304,16 @@ export function trustProxyFor(
 
 export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   if (options.hubKey.length < 32) throw new Error('The hub key must be at least 32 characters');
+  if (options.agentKey !== undefined && options.agentKey.length < 32)
+    throw new Error('The agent key must be at least 32 characters');
+  if (options.agentKey !== undefined && options.agentKey === options.hubKey)
+    throw new Error('The agent key must differ from the hub key');
+  const aiStore = options.aiStore ?? memoryAiRelayStore();
+  const aiSettings: AiRelaySettings = {
+    ...DEFAULT_AI_RELAY_SETTINGS,
+    ...options.aiSettings,
+    agentKey: options.agentKey,
+  };
   const { store, clock } = options;
   const ids = options.ids ?? systemIdGen;
   const silentAfter = options.hubSilentAfterMs ?? 60_000;
@@ -493,6 +541,7 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       accepting: body.accepting,
       delivery: body.delivery,
       texts: body.texts,
+      ...(body.phoneOrders === undefined ? {} : { phoneOrders: body.phoneOrders }),
     });
     // The hub's regular call is also the service's clock tick: what can no longer be
     // answered is closed, and old customer data goes.
@@ -500,6 +549,8 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       takeWithinMs: takeWithin,
       claimedStaleMs: claimedStale,
       keepClosedMs: keepClosed,
+      aiStore,
+      aiCreateWaitMs: aiSettings.createWaitMs,
     });
     // What menu this service holds: a hub that sees another (or none) sends its own again.
     return { receivedAt: clock.nowIso(), menuVersionId: (await store.menu())?.versionId ?? null };
@@ -862,6 +913,22 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       },
     });
   }
+
+  // M7-T13 (ADR-0018): the AI phone agent's routes and the hub's side of a phone order.
+  installAiRelay(app, {
+    aiStore,
+    clock,
+    settings: aiSettings,
+    // Phone orders follow the hub's own word on them, where it gives one (not the website's).
+    state: async () => {
+      const { menu, reason } = await state();
+      if (menu === undefined || reason === 'HUB_SILENT') return { menu, reason };
+      const beat = await store.heartbeat();
+      return { menu, reason: (beat?.phoneOrders ?? beat?.accepting) === true ? 'OK' : 'PAUSED' };
+    },
+    requireHub,
+    addressKey,
+  });
 
   return app;
 }

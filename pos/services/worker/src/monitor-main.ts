@@ -16,11 +16,21 @@
  *   MONITOR_DISK_PATHS     comma-separated folders on the drives to watch; default this folder
  *   MONITOR_STATE_FILE     default ../../logs/monitor-state.json
  *   MONITOR_ALERT_LOG      default ../../logs/alerts.jsonl
+ *   LOCATION_ID            the location's slug (default loc_main), for the Support list
+ * Every alert also goes to the back office's Support list (Support S0, monitor/incidents.ts)
+ * when the database answers; when it does not, that channel fails and the others still go.
+ * Each run then reconciles the list with the monitor state, when the database answered.
  */
 import { join, resolve } from 'node:path';
-import { createDb, databaseChecks, ping } from '@cassidys/database';
+import { createDb, databaseChecks, ping, SupportIncidentStore } from '@cassidys/database';
 import { systemClock, systemIdGen, type CheckResult } from '@cassidys/domain';
-import { backupCheck, diskCheck, drillCheck, hubCheck } from './monitor/checks';
+import { backupCheck, diskCheck, drillCheck, hubChecks } from './monitor/checks';
+import {
+  DEFAULT_LOCATION_SLUG,
+  IncidentNotifier,
+  locationIdOnce,
+  reconcileMonitorIncidents,
+} from './monitor/incidents';
 import { LogNotifier, newNtfyTopicUrl, NtfyNotifier, type Notifier } from './monitor/notify';
 import { runMonitor, sendTestAlert } from './monitor/run';
 
@@ -57,11 +67,25 @@ if (process.argv.includes('--test-alert')) {
 
 const db = createDb({ connectionString: databaseUrl, max: 2, applicationName: 'cassidys-monitor' });
 const database = new URL(databaseUrl).pathname.replace(/^\//, '');
+// Set by this run's database check; the Support list channel does not wait on a dead database.
+let databaseUp = false;
+// Not part of `--test-alert` above: a test is never an incident.
+const store = new SupportIncidentStore(db, systemIdGen);
+const locationId = locationIdOnce(db, env['LOCATION_ID'] ?? DEFAULT_LOCATION_SLUG);
+const runNotifiers: Notifier[] = [
+  ...notifiers,
+  new IncidentNotifier({ store, locationId, databaseUp: () => databaseUp }),
+];
 try {
   const run = await runMonitor({
     now: systemClock.now(),
     stateFile: env['MONITOR_STATE_FILE'] ?? resolve(root, 'logs/monitor-state.json'),
-    notifiers,
+    notifiers: runNotifiers,
+    // The Support list made to agree with the state, when the database answered this run.
+    reconcile: async (state, results) =>
+      databaseUp
+        ? reconcileMonitorIncidents({ store, locationId, state, results, now: systemClock.now() })
+        : { errors: [] },
     ...(heartbeatUrl
       ? {
           heartbeat: async () => {
@@ -71,10 +95,13 @@ try {
         }
       : {}),
     collect: async () => {
-      const results: CheckResult[] = [await hubCheck(env['HUB_URL'] ?? 'http://127.0.0.1:4000')];
+      // `hub` and `hub-loop` (how late the hub runs) from one health answer.
+      const results: CheckResult[] = await hubChecks(env['HUB_URL'] ?? 'http://127.0.0.1:4000');
       try {
         await ping(db);
+        databaseUp = true;
         results.push({ id: 'database', severity: 'ok', summary: 'The database is answering' });
+        // Includes `database-queries` (long-running and blocked requests, Support S0).
         results.push(
           ...(await databaseChecks(db, systemClock, systemIdGen, {
             requireKitchenStation: env['NODE_ENV'] === 'production',
@@ -83,6 +110,7 @@ try {
         );
       } catch {
         // The database checks did not run: their alerts stay as they were.
+        databaseUp = false;
         results.push({
           id: 'database',
           severity: 'critical',
