@@ -9,6 +9,93 @@ Run 2026-11-15 at commit `e84ea54` plus the uncommitted load-test rewrite (worke
 are measured, from `logs/load-report-<seed>.json`. Previous report: 2026-11-09, 147 pickup-only
 orders (`git show e84ea54:docs/audits/LOAD_TEST_REPORT.md`).
 
+## Update, 2026-11-23: run again after the owner's answers, with the 5x peak
+
+**Measured on a cloud development machine, smaller than any PC the shop would use** (Intel
+Xeon 2.1 GHz, 4 threads, 16 GB, Linux; the hub, PostgreSQL, the print service and the load
+generator sharing those 4 threads). Branch `integration/2026-11` at `94090ee` plus the fix
+described below. The release gate still needs these runs on the shop's hub PC.
+
+**Result: both PASS, after one product fault the rush found was fixed.**
+
+| Run | Result | Orders | Wall time |
+|---|---|---|---|
+| Friday rush, seed 20261115, first run | **FAIL, 1 of 40 checks** (below) | 250 of 250 on the hub | 914 s |
+| Friday rush, seed 20261115, after the fix | PASS, 40 of 40 | 250 of 250 | 879 s |
+| 5x peak, 12 terminals, seed 20261109 | PASS | 173 of 173 | 600 s |
+
+### What the first run found (risk R-99, fixed)
+
+Order #71 was two sodas: nothing for the kitchen to make, so by the owner's rule of
+2026-11-22 (Q-78) it was Ready when sent and had no kitchen ticket. A cashier then added
+garlic bread. The kitchen never got a ticket for it; the order was paid, picked up and
+completed. The routing rule "a change to an order with no ticket is not routed" dated from
+when every sent order had a ticket. Fixed in `routeProduction` with a test that failed first
+(`kitchen-front-only-pg.test.ts`); the second run has a ticket at both stations for all 227
+orders with kitchen food.
+
+The check itself was also out of date: it wanted a ticket for every sent order, and 20 orders
+of drinks, salads or sides alone rightly have none. It now reads "every order sent with
+something for the kitchen to make has a ticket at every station" and counts the others.
+
+### Friday rush, second run (250 orders, 3 terminals, 90 shop minutes in 6)
+
+All 40 checks pass. Money, to the cent: sales total 1,103,026 = sum of order totals; tenders
+1,101,831 (cash 522,078, credit 579,753, the same as the 2026-11-15 run of this seed); refunds
+given back 5,289; money taken ahead for tomorrow's two orders 4,094 (they now count on the day
+they are made, Q-79, which is why the sales total is lower than on 2026-11-15); 273 journal
+entries, none unbalanced; three driver shifts settled with no variance; the day closed once.
+Printing: 253 paper tickets, none lost or doubled. Faults: printer off (11 sends refused), one
+dropped print checked by the manager, the hub killed and restarted with two orders held and
+sent again, the internet cut; 9 commands sent twice had one effect each.
+
+| Measure | Samples | p50 | p95 | p99 | Max | Target (p95) | Result |
+|---|---|---|---|---|---|---|---|
+| Menu (GET /v1/menu) | 226 | 7 ms | 10 ms | 22 ms | 133 ms | < 150 ms | pass |
+| Quote (POST /v1/orders/quote) | 228 | 7 ms | 12 ms | 26 ms | 79 ms | < 100 ms | pass |
+| Order create | 230 | 28 ms | 62 ms | 1396 ms | 1632 ms | < 500 ms | pass |
+| Order submit | 248 | 43 ms | 105 ms | 1160 ms | 1389 ms | < 500 ms | pass |
+| Send to kitchen | 241 | 48 ms | 101 ms | 149 ms | 178 ms | < 500 ms | pass |
+| Cross-terminal update (WebSocket) | 241 | 53 ms | 107 ms | 139 ms | 192 ms | < 300 ms | pass |
+| Ticket print dispatch (job to printer) | 245 | 56 ms | 414 ms | 13271 ms | 14497 ms | < 2000 ms | pass |
+| Payment record (POST /v1/tenders) | 214 | 31 ms | 87 ms | 1419 ms | 2155 ms | none set | recorded |
+| Kitchen screen read | 413 | 22 ms | 31 ms | 42 ms | 52 ms | none set | recorded |
+| Open-orders list (GET /v1/orders) | 638 | 24 ms | 41 ms | 56 ms | 1097 ms | none set | recorded |
+
+Read with care. Every p95 is two to five times the 2026-11-15 figure, on a machine with a
+quarter of the threads; every target is still met. The long tails are new and were not traced
+to a cause: create, submit and payment each have a few answers over a second (p99 1.2 to 1.4
+s), and a few tickets took 13 to 14 seconds to reach the printer in both runs of this day
+(p95 414 ms). They may be the machine (four threads shared by everything) or the hub; only a
+run on the hub PC can say. Peak pending outbox 13; hub memory 319 MB at the end.
+
+### 5x peak (750 orders an hour asked, 12 terminals, every terminal at once every 2 minutes)
+
+`pnpm --filter @cassidys/test-e2e load:peak` (`tests/e2e/src/load/peak.ts`): the first phase
+of the 2026-11-09 test, kept as its own runner when `run.ts` became the full rush. Each order
+is priced twice, created for a customer on file (Q-67), submitted and sent to the kitchen;
+a thirteenth terminal times the update another terminal sees. 173 orders in 600 s (1,038 an
+hour): all 173 on the hub, no number used twice, no failed request, 164 kitchen tickets
+expected and 164 printed, none twice (the other 9 orders were drinks, salads or sides only).
+
+| Measure | Samples | p50 | p95 | p99 | Max | 2026-11-09 p50 / p95 / max | Target (p95) | Result |
+|---|---|---|---|---|---|---|---|---|
+| Menu (GET /v1/menu) | 173 | 8 ms | 122 ms | 173 ms | 196 ms | 3 / 35 / 41 ms | < 150 ms | pass |
+| Quote (POST /v1/orders/quote) | 346 | 8 ms | 63 ms | 140 ms | 213 ms | 3 / 15 / 22 ms | < 100 ms | pass |
+| Order create | 173 | 25 ms | 321 ms | 358 ms | 364 ms | 14 / 63 / 69 ms | < 500 ms | pass |
+| Order submit | 173 | 39 ms | 224 ms | 247 ms | 253 ms | 19 / 127 / 155 ms | < 500 ms | pass |
+| Send to kitchen | 173 | 39 ms | 161 ms | 191 ms | 192 ms | 20 / 35 / 43 ms | < 500 ms | pass |
+| Cross-terminal update (WebSocket) | 173 | 43 ms | 180 ms | 210 ms | 210 ms | 23 / 45 / 49 ms | < 300 ms | pass |
+| Ticket print dispatch (job to printer) | 164 | 173 ms | 401 ms | 540 ms | 547 ms | 161 / 278 / 288 ms | < 2000 ms | pass |
+
+The narrowest margin is the menu read in a burst: 122 ms against 150 ms, on 4 threads.
+
+What this run does not say: anything about the hub PC, real printers, six real terminals on
+the shop network, or browsers (the terminals are driven through the API). One run each; the
+rush was not repeated with a second seed this time.
+
+The sections below are the 2026-11-15 report, unchanged except for the 5x line under "Left out".
+
 ## Result: PASS in three runs, 40 checks each
 
 | Run | Seed | Checks failed | Orders on the hub | Wall time of the rush |
@@ -128,7 +215,7 @@ kitchen-screen read near 320 ms (the cause was not traced; p99 is 32 ms).
 ## Left out, and why
 
 - **The hub PC.** Not available to this run; the gate needs it there.
-- **The 5x peak phase (12 terminals)** was not rerun; its last result is the 2026-11-09 report.
+- **The 5x peak phase (12 terminals)** was not rerun on 2026-11-15. It was on 2026-11-23 (above).
 - **The browser apps.** No browser in this run: the POS's on-terminal queue, the kitchen screen and
   the driver page are driven through their API; the runner resends with the same key as the POS
   queue does. A reboot of a terminal with the hub down is not covered (backlog item 3).
