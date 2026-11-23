@@ -1541,3 +1541,17 @@ to the hub, so the activity log does not show who removed it.
 **Default now:** anyone at the terminal may remove it, after the question.
 **Recommendation: keep it, and record the removal on the hub** (who, when, which order), so a
 removed reminder can be traced. Stricter: ask for a manager's PIN to remove one. Say which.
+
+## Q-94 — Finishing a new order while the hub is away (open; risk R-98)
+
+Added 2026-11-23, from walking the hub-failure runbook in a browser. When the hub PC is down,
+a terminal keeps what is rung in and sends it when the hub is back. But every pickup, delivery
+and dine-in order needs a customer (your rule of 2026-11-12, Q-67), and a customer can be
+neither looked up nor saved without the hub. So only an order whose customer was already on it
+can be finished; for anyone else the cashier is stuck at the customer sheet.
+
+**Default now:** such an order waits on the terminal; the runbook says to write it on paper too.
+**Recommendation: yes, let the cashier type a name and a phone number and carry on.** The
+terminal would send the customer file through its queue ahead of the order, and match it to an
+existing customer by phone when the hub is back. If you say no, a hub outage means paper for
+every customer who is not already on an order.

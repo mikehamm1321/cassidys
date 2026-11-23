@@ -195,6 +195,35 @@ An upgrade changes neither the hub's printer routes nor its menu, so on a hub se
 Check: send a test order with a salad; the kitchen ticket has no salad, and the Orders board
 shows "Add at the counter".
 
+**Rehearsed again (2026-11-23)**, by hand on a Linux development machine (PowerShell does not
+run there, so `upgrade.ps1` and `rollback.ps1` themselves did not run; each of their database
+steps did, in their order). The old release was `main` at bd4230f (69 migrations) with one
+full Friday from its own load test: 250 orders, 260 payments, a closed day.
+
+1. Backup with the old release's script, labelled pre-upgrade: 0.7 s, 2.5 MB.
+2. `pnpm db:migrate` from the new release (`integration/2026-11`): six migrations in 2.5 s.
+   Every count and every total was the same after as before.
+3. The two steps above. The printer file: the two routes read "off" afterwards. The menu:
+   the update script changed Salads and Sides from `cold` to `none` and published (it also
+   set the delivery fee to $7.00 and the owner's topping order, which that database did not
+   have yet).
+4. The check above: an order of a large cheese pizza and a salad through the new hub. The
+   three kitchen tickets held the pizza and no salad.
+5. Rollback: the old release's hub on the upgraded database answered healthy and took an
+   order from start to kitchen. The six newer migrations stayed. `pnpm db:migrate` from the
+   old release refused with "corrupted migrations: previously executed migration
+   2026111901_print_queue_indexes is missing", as disaster-recovery.md says it will.
+   **After a rollback to a release from before 2026-11-22, salads print in the kitchen
+   again** (the old release does not know `none`): seen on the rolled-back hub's ticket.
+6. The pre-upgrade backup restored onto the new release: disaster-recovery.md, "Rehearsed and
+   timed".
+
+What this proves: the data survives the upgrade and the rollback, the old code runs on the
+newer database, an older backup restores onto the newer release, and the two steps do what
+this page says. What it does not prove: the PowerShell scripts, stopping and starting the
+Windows tasks, the 90-second health wait, the build step on Windows, or anything about how
+long these take on the hub PC with a real database.
+
 **Rehearsed (2026-11-10)** on a copy of the repository and a scratch database (`-NoServices`):
 release 178227e upgraded to f30a4a0 (backup taken, build, one migration applied, data kept),
 rolled back (data and the newer migration kept), and the older release's hub answered healthy

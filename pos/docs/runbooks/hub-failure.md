@@ -8,7 +8,9 @@ staff see, what to do, and how the terminals catch up.
 ## What staff see
 
 - The **Hub** light in the header turns red (no answer) or amber (answers, but
-  with errors).
+  with errors). The **Internet** and **Printer** lights turn grey ("Unknown",
+  "Printer status unavailable; check the hub connection"): the terminal learns
+  both from the hub, so they say nothing about the internet or the printers.
 - A red banner under the header: **"Store server unreachable. Orders are saved
   on this terminal and sent when it is back."**
 - An amber line with the count: **"N changes on this terminal not yet sent to
@@ -16,15 +18,26 @@ staff see, what to do, and how the terminals catch up.
 - On the ticket, lines the hub has not priced show **—** instead of a price,
   and the totals block says the order is priced when the hub is back. Prices
   only ever come from the hub (ADR-0004); the terminal never guesses.
-- **Send to kitchen** still works: the order is saved on the terminal and the
-  toast says so. Nothing has reached the kitchen yet.
+- **Finish & pay** still works for an order that already has its customer on it
+  (chosen before the hub went away): pick **On hold**, or **Cash** or **Credit**
+  if the money is taken, and **Done**. A warning says **"Saved on this terminal,
+  not yet sent to the kitchen. The hub is not answering. The order goes out the
+  moment it is back."** Nothing has reached the kitchen yet. Cash or Credit taken
+  this way stays on every screen as "Payments taken, not recorded" until the hub
+  has recorded it.
+- **A new customer cannot be looked up or saved while the hub is away**, and a
+  pickup, delivery or dine-in order needs one. The customer sheet says "Cannot
+  reach the hub" and keeps what was typed ("It is saved on this terminal for
+  this employee"; **Retry saved request** when the hub is back). The items stay
+  on the terminal meanwhile. Until the hub answers, write that order on paper as
+  well (walked in a browser on 2026-11-23; risk R-98, the owner's question Q-94).
 - The pizza builder still opens; its price panel says the hub is not answering
-  and **Done** still adds the pizza.
+  and **Next** still adds the pizza.
 
-What keeps working: starting orders, adding and changing lines, sending (into
-the queue), the saved menu. What does not: live prices and totals, cards
-(M6), printing (M4), the open orders board (M3-T14) for other terminals'
-orders.
+What keeps working: starting orders, adding and changing lines, finishing an
+order whose customer is already on it (into the queue), the saved menu. What
+does not: looking up or saving a customer, live prices and totals, printing,
+the open orders board for other terminals' orders.
 
 ## What to do
 
@@ -40,10 +53,14 @@ orders.
    terminals. Within 10 seconds of the hub answering a health probe each
    terminal replays its queue **in order**: start order, each change, submit,
    fire. A toast names each order as it reaches the kitchen
-   ("Order #N sent to the kitchen") and the banner count drops to zero.
-3. **Collect cash later.** Orders taken while the hub was away have no total
-   until the replay; take the customer's name and settle when the ticket shows
-   a price (M6 adds the proper flow).
+   ("Order #N sent to the kitchen") and the banner count drops to zero (seen on
+   2026-11-23: 16 seconds after the hub answered, the light was green, the
+   banner gone and the ticket in the print queue).
+3. **Money while the hub is away.** Lines added while the hub was away have no
+   price until the replay ("—" on the ticket). If you take the money anyway,
+   press **Cash taken** or **Credit taken** on the pay sheet: the terminal keeps
+   a reminder on every screen until the payment is recorded, and **Open the
+   order** on it takes you there once the hub is back.
 4. **If the hub cannot come back quickly** (disk failure), restore it from the
    latest backup on spare hardware (`disaster-recovery.md`, step by step). Terminals keep their
    queues until the hub answers again; a restored hub a few minutes old still

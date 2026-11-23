@@ -118,6 +118,31 @@ and the user in `DATABASE_URL`:
 `& "<PG_BIN>\psql.exe" -h localhost -U <user> -d postgres -c "DROP DATABASE cassidys_before_restore_20261115120000"`
 (the exact name the restore printed after "kept as").
 
+## Rehearsed and timed (2026-11-23, a development machine, not the hub PC)
+
+On a Linux machine with 4 processor threads, against a database holding one full Friday from
+the load test (250 orders, 260 payments, 273 journal entries, 100 customers; 35 MB on disk,
+a 2.5 MB backup file). A shop database after months of trading will be many times larger and
+every figure below grows with it: these say the steps work and in what order of time, not
+how long they will take at the shop.
+
+| Step | Time | What was checked |
+|---|---|---|
+| A backup (`backup.mjs`) | 0.8 s | The file and its checksum were written. |
+| The restore drill into a second database (`pnpm db:restore-drill`) | 3.7 s | PASS: the checksum matches, the migrations are exactly this release's, the shop and menu are there, the core tables read. Target: 15 minutes. |
+| A restore in hub mode (step 5 above), from a backup taken **on an older release**, six migrations behind | 7.7 s | Safety copy taken; restored beside the live database; the six migrations applied; the after-restore step ran; swapped in. Every count and total equal to the moment of the backup. |
+| The hub starting on the restored database | 2.1 s | Healthy. All 10 sign-ins had ended. The next order was #101: numbers moved on by 100, so the three numbers given out after the backup cannot come back. |
+
+Seen in the rehearsal, and worth knowing at the shop:
+
+- **A restore brings back the menu and the printer routes of the backup.** A backup from
+  before the two "After upgrading" steps (hub-install.md) brings salads and sides back onto the
+  kitchen tickets: do those two steps again after such a restore.
+- The three orders taken after the backup were gone, as section 4 says: they are re-entered
+  from their printed tickets.
+- The restore's last lines name PowerShell commands; on this machine the hub was started by
+  hand instead.
+
 ## Not verified yet
 
 The restore command's hub mode has run end to end on a development PC (a small database

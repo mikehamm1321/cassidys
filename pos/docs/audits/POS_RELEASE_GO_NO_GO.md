@@ -8,6 +8,32 @@ it. The live shop stays a no-go until the gates marked NO below are met; several
 the real hub PC, the real printers or an answer from the owner, and no amount of code changes
 that. This is not a certificate: it records what was checked, by whom, and what was not.
 
+## Update, 2026-11-23: everything that needs no shop hardware
+
+One line of code now (`integration/2026-11`, a pull request to `main` that the owner merges).
+The recommendation is unchanged: **go for staging, no-go for the live shop.** What moved, gate
+by gate (the table under "The playbook's hard gates" is the 2026-11-19 text; read it with this):
+
+| # | Gate | Was | Now | Why |
+|---|---|---|---|---|
+| 1 | No open S0, no unmitigated S1 | met in software (2026-11-22) | **met in software again, after a new S1 was found and fixed** | The Friday-rush load test found R-99: food added to an order that was sent with only drinks or salads never reached the kitchen. Fixed, with a test, and the load test passes. |
+| 3 | No duplicate charge, order or print | yes, in software | unchanged; **one item waits on the owner** | R-91: one press of card Retry sent twice can answer "not retried" once (the card is presented once). Card payments are off; the fix is payment code (Q-90). |
+| 4 | Payments tie to the provider, ledger and close | no | no; **two things waiting on the owner are now written as questions** | Money back while the driver holds the cash (Q-89), cash at the counter for a planned delivery (Q-88). A payment taken while the hub is away is now held on the terminal until recorded (R-76). |
+| 5 | The kitchen gets every due ticket | yes, in software | **yes, in software, after R-99** | See gate 1. The bench printer walk matched the runbook after six corrections to the runbook. |
+| 6 | The shop keeps working through an outage | yes, in software | **partly** | Walked in a browser: an order with its customer on it is finished, saved and sent by itself when the hub is back. A new customer cannot be looked up or saved while the hub is away, so a new order cannot be finished (R-98, Q-94). The runbooks said otherwise and are corrected. |
+| 7 | A restored backup passes its checks; recovery timed | partly | **partly, closer** | Timed here: backup 0.8 s, drill 3.7 s, a restore from an older release 7.7 s, on a small database and a development machine (`disaster-recovery.md`). GitHub's check now runs the restore test. Still not on the hub PC; off-site copies not installed (Q-19). |
+| 8 | Regressions run for any change | partly | **yes, with one known flake** | GitHub's check now scans for secrets, audits dependencies, lints the scripts and runs the restore test (R-83); green on 94090ee. R-91's test fails there on some runs (it did on fe2b977). Four other tests that failed only on a busy machine no longer hold a clock (R-84); about thirty stopwatch checks remain in the AI-order tests (R-97). |
+| 9 | Rollback and paper fallback tested | no | **no; rehearsed on a development machine** | Upgrade, the two "After upgrading" steps and rollback were rehearsed by hand on a database with a full Friday of history (`hub-install.md`). The three failure runbooks were walked against a bench printer and a stopped hub and corrected. None of it at the shop, by the people who would do it. |
+
+Gates 2 (prices and tax: the owner and the accountant) did not move.
+
+**Also done:** every screen changed since 2026-11-19 was walked in a browser on a development
+hub (R-92; still to do on a shop terminal), and the load test ran again: the full Friday and
+the 5x peak with 12 terminals both pass on a 4-thread development machine
+(`LOAD_TEST_REPORT.md`), with every target met and long tails that only the hub PC can explain.
+
+**What the owner needs to answer is on one page:** `docs/OWNER_TODO.md`.
+
 ## Update, 2026-11-22: the owner's answers are built
 
 The owner answered Q-78 to Q-85 and each answer is built, reviewed and fixed (see "After the

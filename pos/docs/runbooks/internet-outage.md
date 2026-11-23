@@ -27,14 +27,19 @@ is back.
   charged.
 - **Website orders.** The hub checks in with the website every 5 seconds. When the website has
   not heard from the hub for about a minute, it stops taking orders and tells customers "We
-  cannot reach the shop right now, so we are not taking online orders. Please call." with the
-  shop's phone number. A customer whose order was sent but not yet taken by the shop sees "We
+  cannot reach the shop right now, so we are not taking online orders. Please call" followed
+  by the shop's phone number ("Please call the shop." until a phone number is set for the
+  shop). A customer whose order was sent but not yet taken by the shop sees "We
   cannot reach the shop right now. Still trying." If the shop does not take it within 5 minutes,
   it is dropped and the customer sees "The shop did not pick up this order. Nothing was
   ordered." Nothing reaches the kitchen twice. Expect phone calls instead.
+  One more case, after a long outage: an order the hub had already taken but never answered
+  shows "The shop has not confirmed this order. We cannot tell whether it is being made."
+  with the same request to call. Look for it under **Web orders** when the hub is back.
 - **Alerts to the owner's phone** wait until the internet is back. The outside heartbeat service
   will tell the owner the hub is down: that is the internet, not the hub.
-- **The off-site backup copy** (once installed, Q-19) catches up later; local backups continue.
+- **The off-site backup copy** (once a place for it is chosen: Q-19, cloud services) catches up
+  later; local backups continue.
 
 ## What to do
 
@@ -46,8 +51,9 @@ is back.
 
 ## When the hub itself is down
 
-The terminals cannot take orders without the hub (hub-failure.md). The website treats it the same
-as an internet outage: within about a minute it stops taking orders and asks customers to call.
+Terminals keep what is rung in and send it when the hub is back, but cannot look up or save a
+customer meanwhile (hub-failure.md). The website treats it the same as an internet outage: within
+about a minute it stops taking orders and asks customers to call.
 
 ## Known gaps
 
