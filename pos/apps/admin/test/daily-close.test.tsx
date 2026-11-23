@@ -264,7 +264,7 @@ it('shows unfinished work and prevents close until it is resolved', async () => 
   const button = await screen.findByRole('button', { name: 'Close day' });
   expect(button).toHaveProperty('disabled', true);
   expect(screen.getByText('2 unfinished orders')).toBeTruthy();
-  expect(screen.getByText('1 pending payments')).toBeTruthy();
+  expect(screen.getByText('1 pending payment')).toBeTruthy();
   expect(screen.getByText('3 pending refunds')).toBeTruthy();
   expect(screen.getByText('4 unsettled drivers')).toBeTruthy();
 });

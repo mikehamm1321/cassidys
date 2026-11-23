@@ -24,6 +24,8 @@ export const UNSENT_ORDER_WINDOW_MS = 12 * 60 * 60_000;
 export const PRINT_WAIT_WARN_MS = 30_000;
 export const PRINT_WAIT_CRITICAL_MS = 2 * 60_000;
 const faults = new Set(['PAPER_OUT', 'COVER_OPEN', 'OFFLINE', 'PAUSED', 'ERROR']);
+/** "1 print job" or "4 print jobs": the banner on every terminal reads it out. */
+const jobCount = (n: number) => `${String(n)} print ${n === 1 ? 'job' : 'jobs'}`;
 
 export class PrinterHealthStore {
   constructor(
@@ -161,12 +163,12 @@ export class PrinterHealthStore {
       message = `${failed} failed, ${uncertain} uncertain print jobs; ask a manager to check paper before retrying`;
     } else if (blocked) {
       state = 'down';
-      message = `${blocked} print jobs waiting on disabled printers; ask a manager to check routing`;
+      message = `${jobCount(blocked)} waiting on disabled printers; ask a manager to check routing`;
     } else if (low || retrying) {
       state = 'degraded';
       message = low
         ? `${low.name}: Paper low`
-        : `${retrying} print jobs retrying; check printer and paper`;
+        : `${jobCount(retrying)} retrying; check printer and paper`;
     } else if (!enabled.length || unknown) {
       state = 'unknown';
       message = unknown

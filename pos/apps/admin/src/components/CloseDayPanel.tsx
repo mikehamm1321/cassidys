@@ -200,15 +200,17 @@ export function CloseDayPanel({
         <p>No unfinished work blocks this day.</p>
       ) : (
         <ul>
-          {view.readiness.openOrders > 0 && <li>{view.readiness.openOrders} unfinished orders</li>}
+          {view.readiness.openOrders > 0 && (
+            <li>{countOf(view.readiness.openOrders, 'unfinished order')}</li>
+          )}
           {view.readiness.pendingPayments > 0 && (
-            <li>{view.readiness.pendingPayments} pending payments</li>
+            <li>{countOf(view.readiness.pendingPayments, 'pending payment')}</li>
           )}
           {view.readiness.pendingRefunds > 0 && (
-            <li>{view.readiness.pendingRefunds} pending refunds</li>
+            <li>{countOf(view.readiness.pendingRefunds, 'pending refund')}</li>
           )}
           {view.readiness.unsettledDrivers > 0 && (
-            <li>{view.readiness.unsettledDrivers} unsettled drivers</li>
+            <li>{countOf(view.readiness.unsettledDrivers, 'unsettled driver')}</li>
           )}
           {blocking.length > 0 && (
             <li>
@@ -320,6 +322,9 @@ interface Keeping {
   busy: boolean;
   error?: string | undefined;
 }
+
+/** "1 unsettled driver", "4 unsettled drivers". */
+const countOf = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
 function KeepForm({
   keeping,

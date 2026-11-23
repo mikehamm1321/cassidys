@@ -96,7 +96,7 @@ describe.skipIf(!base)('durable printer health and alerts', () => {
       state: 'down',
       queued: 1,
       attention: 1,
-      message: '1 print jobs waiting on disabled printers; ask a manager to check routing',
+      message: '1 print job waiting on disabled printers; ask a manager to check routing',
     });
     await db.updateTable('printers').set({ enabled: true }).where('id', '=', printer).execute();
     await db
