@@ -78,10 +78,50 @@ HUB_TOOLS: dict[str, type[base._Args]] = {
 }
 
 
+# What the model is shown is narrower than what the backend accepts: the backend still answers a dead
+# tool or a refused choice (with the reason), but the model is not offered it, and the schemas carry
+# no words the model does not need. All of it is re-sent on every turn of every call.
+_HIDDEN_TOOLS = {"submit_to_pos"}  # always disabled
+_HIDDEN_FIELDS = {"set_customer": {"last_name", "address1", "address2", "city", "state", "zip", "confirm_address"}}
+_ONLY_CHOICES = {("set_fulfillment", "order_type"): ["PICKUP"], ("set_fulfillment", "tender"): ["PAY_AT_PICKUP"]}
+_DESCRIPTIONS = {
+    "set_customer": "Set the caller's first name and phone. Changing the phone clears its confirmation. "
+                    "Pass confirm_phone only after reading the number back and hearing yes.",
+    "set_fulfillment": "Carryout (PICKUP) is the only order type. Requested time (ASAP or HH:MM 24h), a note "
+                       "for the whole order, and no_ranch. Payment is at pickup (never card numbers).",
+}
+
+
+def _lean(node):
+    """A JSON schema without titles, null defaults and `anyOf: [X, null]` wrappers (an optional field
+    is simply not required)."""
+    if isinstance(node, list):
+        return [_lean(x) for x in node]
+    if not isinstance(node, dict):
+        return node
+    out = {k: _lean(v) for k, v in node.items() if k != "title" and not (k == "default" and v is None)}
+    options = out.get("anyOf")
+    if isinstance(options, list):
+        real = [o for o in options if o != {"type": "null"}]
+        if len(real) == 1:
+            out.pop("anyOf")
+            out = {**real[0], **out}
+    return out
+
+
 def hub_tool_specs() -> list[dict]:
     specs = []
     for name, model in HUB_TOOLS.items():
-        schema = model.model_json_schema()
-        schema.pop("title", None)
-        specs.append({"name": name, "description": (model.__doc__ or "").strip(), "input_schema": schema})
+        if name in _HIDDEN_TOOLS:
+            continue
+        schema = _lean(model.model_json_schema())
+        schema.pop("description", None)  # the tool's description says it once
+        props = schema.get("properties", {})
+        for field in _HIDDEN_FIELDS.get(name, ()):
+            props.pop(field, None)
+        for (tool, field), choices in _ONLY_CHOICES.items():
+            if tool == name and field in props:
+                props[field]["enum"] = choices
+        specs.append({"name": name, "description": _DESCRIPTIONS.get(name, (model.__doc__ or "").strip()),
+                      "input_schema": schema})
     return specs

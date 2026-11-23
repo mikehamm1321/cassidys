@@ -298,9 +298,10 @@ class HubMenu:
     def build_menu_card(self) -> str:
         """Markdown menu card for the agent's instructions. Shared choices are described once."""
         lines = ["# Menu card (phone menu right now). Ids are for tools only: never say them aloud."]
+        lines.append("Prices here are for your reference only: never say one aloud. A price or total is said "
+                     "only from a tool answer, worded as the tool gives it.")
         if self.status == "placeholder":
-            lines.append("Placeholder menu: every price here is an estimate. Do not promise a price; "
-                         "totals come only from the quote.")
+            lines.append("Placeholder menu: every price here is an estimate. Do not promise a price.")
         lines.append("Sizes are written `Name id price`. An item with no size listed has the one size id "
                      "`regular`.")
 

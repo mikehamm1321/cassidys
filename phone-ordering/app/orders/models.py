@@ -65,6 +65,8 @@ class Confirmations(BaseModel):
     phone_confirmed: bool = False  # caller confirmed the read-back of their number
     address_confirmed: bool = False
     replay_token: str = ""  # hash of the exact replay the caller said yes to
+    caller_turn: int | None = None  # caller utterances so far, as the voice worker counted at this tool call
+    replay_turn: int | None = None  # caller_turn at the latest validate_order that issued replay_token
     consent_utterance: str = ""
 
 

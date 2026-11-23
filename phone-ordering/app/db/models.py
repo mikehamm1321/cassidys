@@ -91,6 +91,17 @@ class AuditLog(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class PlaybookVersion(Base):
+    """A published playbook (how the assistant talks). The highest version is the one in use; rows are
+    never changed or deleted, so any version can be read again or published again as a new one."""
+    __tablename__ = "playbook_versions"
+    version: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    text: Mapped[str] = mapped_column(Text)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    published_by: Mapped[str] = mapped_column(String(64))
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 # ---------------------------------------------------------------------------------------------------
 # Tables an earlier build used (its own menu import, price book, item availability and order outbox).
 # Nothing reads or writes them now. They stay mapped so the models match the migrations in migrations/

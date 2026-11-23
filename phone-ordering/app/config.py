@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     hub_timeout_seconds: float = 4.0  # a caller is waiting
     # A create through the ordering service waits there for the shop's hub (up to 8 s).
     hub_create_timeout_seconds: float = 10.0
+    # The voice worker waits 30 s for a submit. The checks before the send (a quote, a fresh status)
+    # normally take well under a second; if they took longer than this the send (two tries of
+    # hub_create_timeout_seconds) could outlast that wait, so nothing is sent and a person takes over.
+    hub_submit_preflight_seconds: float = 4.0
     # The playbook and greeting. The hub takes carryout only for AI orders, so the greeting does not
     # offer dine in or delivery. A draft until the owner approves the wording.
     hub_playbook_path: Path = REPO_ROOT / "config" / "order_playbook_hub.md"
@@ -76,8 +80,9 @@ class Settings(BaseSettings):
                 return "postgresql+psycopg://" + v[len(prefix):]
         return v
 
-    # Customer details (name, phone, address, call events) are erased after this many days; order
-    # contents and totals stay for reporting. Runs daily via /api/cron/retention.
+    # Customer details (name, phone, address, notes, words of consent, call events) are erased from every
+    # order not changed for this many days, whatever its status; order contents, totals and staff notes
+    # stay for reporting. Runs daily via /api/cron/retention.
     data_retention_days: int = 180
     cron_secret: str = Field(default="", repr=False)
 

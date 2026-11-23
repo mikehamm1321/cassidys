@@ -10,10 +10,13 @@ export function setToken(t: string): void {
 export class ApiError extends Error {
   status: number;
   code: string;
-  constructor(status: number, code: string, message: string) {
+  /** The parsed response body, when there was one (e.g. a 422 with detail.problems). */
+  data: unknown;
+  constructor(status: number, code: string, message: string, data: unknown = null) {
     super(message);
     this.status = status;
     this.code = code;
+    this.data = data;
   }
 }
 
@@ -39,7 +42,7 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
     let msg = d.message ?? (typeof d.detail === "string" ? d.detail : "") ?? "";
     if (!msg && Array.isArray(d.detail)) msg = "Invalid input.";
     if (res.status === 403) msg = "Admin only.";
-    throw new ApiError(res.status, d.error ?? String(res.status), msg || `Error ${res.status}`);
+    throw new ApiError(res.status, d.error ?? String(res.status), msg || `Error ${res.status}`, data);
   }
   return data as T;
 }

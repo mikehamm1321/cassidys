@@ -3,7 +3,7 @@
   "error": {
    "code": "AI_TRANSCRIPTS_OFF",
    "message": "This shop does not keep call transcripts; do not send them",
-   "requestId": "01a1e31c-ba31-7099-b808-34e6469e8573",
+   "requestId": "01a2077e-04a8-73cf-b086-bb0900329081",
    "retryable": false
   }
  },
@@ -22,7 +22,7 @@
    ]
   },
   "method": "POST",
-  "path": "/integrations/ai-orders/a6253882-a0bf-83a6-adee-17e34e002251/transcript"
+  "path": "/integrations/ai-orders/bd922fe2-0a33-82e5-aabe-c1cac61c1586/transcript"
  },
  "status": 403
 }

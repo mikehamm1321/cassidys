@@ -8,7 +8,7 @@
    "response": {
     "acceptingOrders": true,
     "message": "We're open. We take orders until 9:50 PM.",
-    "now": "2026-11-16T02:05:14.703Z",
+    "now": "2026-11-24T02:12:52.208Z",
     "status": "OPEN",
     "timeZone": "America/Los_Angeles"
    },
@@ -17,12 +17,12 @@
   {
    "body": null,
    "headers": {
-    "etag": "\"ai-menu-v1-01a1e215-2fd4-7391-a897-5d3bbc6d7a90-8be9ebf3a0062f4cef96edf9b60ecaea074f482a6fdd0d7306bacd37ef6d1c7b\""
+    "etag": "\"ai-menu-v1-01a2076c-c2ad-71b4-85f4-1c070b49df59-5cdb35ea1009e466fdcbafa2c8c413d4e8aed9c91d8482adf58457fcb15566ef\""
    },
    "method": "GET",
    "path": "/integrations/ai/menu-schema",
    "response": null,
-   "response_ref": "_menu_1a0c4845003b.json",
+   "response_ref": "_menu_6a6165686ce3.json",
    "status": 200
   },
   {
@@ -142,7 +142,7 @@
       "variantName": "Large"
      }
     ],
-    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
     "ok": true,
     "subtotalCents": 2809,
     "suggestions": [],
@@ -332,7 +332,7 @@
       "variantName": "Regular"
      }
     ],
-    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
     "ok": true,
     "subtotalCents": 3308,
     "suggestions": [],
@@ -528,7 +528,7 @@
       "variantName": "Regular"
      }
     ],
-    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
     "ok": true,
     "subtotalCents": 3308,
     "suggestions": [],
@@ -724,7 +724,7 @@
       "variantName": "Regular"
      }
     ],
-    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
     "ok": true,
     "subtotalCents": 3308,
     "suggestions": [],
@@ -758,7 +758,7 @@
    "response": {
     "acceptingOrders": true,
     "message": "We're open. We take orders until 9:50 PM.",
-    "now": "2026-11-16T02:05:16.805Z",
+    "now": "2026-11-24T02:12:54.323Z",
     "status": "OPEN",
     "timeZone": "America/Los_Angeles"
    },
@@ -797,7 +797,7 @@
       }
      ]
     },
-    "externalOrderId": "call-b29c0da064f64ef39c4df8be9d35c435",
+    "externalOrderId": "call-3d9aa05a3377498dbfb4e86f1c98b089",
     "fulfillment": {
      "type": "PICKUP"
     }
@@ -806,9 +806,9 @@
    "method": "POST",
    "path": "/integrations/ai-orders",
    "response": {
-    "externalOrderId": "call-b29c0da064f64ef39c4df8be9d35c435",
-    "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
-    "orderId": "b950edb0-5e74-8446-b609-f48cb1024dc2",
+    "externalOrderId": "call-3d9aa05a3377498dbfb4e86f1c98b089",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "orderId": "0cf36ef3-1ef9-8feb-b905-d866f30defab",
     "quote": {
      "adjustments": [],
      "complimentary": [
@@ -943,7 +943,7 @@
        "variantName": "Regular"
       }
      ],
-     "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+     "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
      "ok": true,
      "subtotalCents": 3308,
      "suggestions": [],

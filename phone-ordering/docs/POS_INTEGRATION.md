@@ -6,6 +6,11 @@ hub adapter in this repo (the POS calls that task **M7-T09**). The POS repo is t
 when this file and the POS disagree, the POS wins, so re-check the files in §13 before
 relying on a detail that matters.
 
+**2026-11-23:** checked against POS `integration/2026-11` (`94090ee`) with a local hub and relay
+(`scripts/dev_stack.sh`): the contract is unchanged except sold-out toppings (Q-80), now handled
+(quote warnings reach the model and the read-back). With the hub stopped, the relay answers
+`NOT_READY` / `AI_STORE_OFFLINE` 60 s after the hub's last heartbeat. See §9 rows 15 and 16.
+
 **Status 2026-11-19:** steps P0 to P6 of §11 are built and tested (`POS_MODE=hub`, code in
 `app/hub/`). Hub mode is the only mode. The relay (§2, POS task M7-T13) is built in the POS
 repository and was run by hand with this backend: a scripted call went agent → ordering
@@ -317,7 +322,7 @@ A create waits on the ordering service for the hub (up to 8 seconds), so it has 
 limit, `HUB_CREATE_TIMEOUT_SECONDS` (default 10); the quick calls keep `HUB_TIMEOUT_SECONDS`.
 With its one retry a submit can take about 20 seconds, so:
 
-- the voice worker waits 25 seconds for `submit_for_review` only
+- the voice worker waits 30 seconds for `submit_for_review` only
   (`app/voice/backend_client.py`, `SLOW_TOOL_TIMEOUT_SECONDS`); every other tool keeps 8;
 - **before hosting:** the backend's host must allow a request that long. Check the function
   time limit on Vercel for the plan in use and set it to 30 seconds or more; a shorter limit
@@ -424,6 +429,8 @@ Each is a POS-repo change or an owner decision. Do not work around them here.
 | 12 | No route for the agent to read an order's status later | The dashboard cannot show "sent to the kitchen" | POS (small: `GET /integrations/ai-orders/:id`) |
 | 13 | The AI menu lists LIGHT and ON_SIDE for every option (crusts, soda flavours); no alias is filled in, so Spanish words find nothing | The agent must translate itself; odd questions such as "Coke goes on the whole pizza" | POS menu data and `buildAiMenu` |
 | 14 | Some hub questions do not help the caller: a personal pizza "can't be split" (does not say a larger size can), a one-choice question for a size, removing a topping that is not on the pizza | The agent may ask a confusing question | POS `clarifyForAgent` |
+| 15 | The relay notices a silent hub only 60 s after its last heartbeat (POS local-first rule; `packages/ordering` `hubSilentAfterMs`, tested in `ai-guard.test.ts`) | Inside those 60 s a call is taken as usual and the submit waits 8 s, then the caller is told nothing was placed and transferred. After them the status is `NOT_READY` and the caller is transferred to staff at call start or at submit (owner's decision 2026-11-23; `app/hub/runtime.py`) | — |
+| 16 | A sold-out topping left off a specialty pizza (Q-80) does not lower the price | The agent tells the caller (quote warnings, read-back) but the total is unchanged | owner (pricing) |
 
 POS question **Q-12** ("current agent stack and repo location") is still marked open in
 the POS repo. The answer is this repo: Claude + LiveKit Cloud + Twilio, backend on Vercel
@@ -478,7 +485,9 @@ When P7 passes, update the POS repo too: tick M7-T09 in `docs/PROGRESS.md`, answ
 - Hard-coding menu ids or prices. The owner edits the menu in the POS admin; the schema's
   ETag changes and the agent must follow.
 - Using the quote budget carelessly: 120 a minute is shared by all concurrent calls.
-- Putting the phone number in a note: it would print on a kitchen ticket.
+- Putting the phone number in a note: it would print on a kitchen ticket. A note with 7 or more
+  digits in a row (spaces, dashes, dots, slashes, parentheses ignored) is refused with
+  `note_has_number` (`app/orders/checks.py`); a first name with a digit with `invalid_name`.
 - Simulated callers creating orders on the shop's hub.
 
 ## 13. Where to look in the POS repo

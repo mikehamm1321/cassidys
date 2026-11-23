@@ -12,7 +12,7 @@ Each scenario plays the role of the LLM: it lists the caller's words and the too
 correct agent would make, then checks the backend's answers. That proves the backend
 enforces the rules no matter what the model does.
 
-Live mode (needs ANTHROPIC_API_KEY, and HUB_BASE_URL and HUB_API_KEY of a development hub): you
+Live mode (needs PHONE_AGENT_ANTHROPIC_KEY or ANTHROPIC_API_KEY, and HUB_BASE_URL and HUB_API_KEY of a development hub): you
 type as the caller, Claude runs the real system prompt and tools against an in-process backend.
 Text only; the phone path is app/voice.
     python -m app.agent.simulator --live
@@ -321,49 +321,33 @@ def load_specs(paths: list[str]) -> list[tuple[str, dict]]:
     return out
 
 
-def live() -> None:  # pragma: no cover - interactive, needs an API key
-    import anthropic
+def live() -> None:  # pragma: no cover - interactive, needs an API key and a development hub
+    """Type the caller's lines; the agent answers exactly as the voice worker builds it
+    (app/agent/live_call.py, the same path as scripts/live_text_call.py)."""
+    import asyncio
 
-    rt = fresh_runtime()
-    session = rt.create_session("simulator", os.environ.get("SIM_CALLER", ""))
-    sid = session["session_id"]
-    client = anthropic.Anthropic()
-    model = os.environ.get("LLM_MODEL", "claude-haiku-5-5")
-    tools = session["tools"]
-    print(f"[live simulator, model={model}] type 'quit' to hang up\nAGENT: {session['greeting']}")
-    messages: list[dict] = [{"role": "user", "content": "(call connected)"},
-                            {"role": "assistant", "content": session["greeting"]}]
-    while True:
-        try:
-            text = input("CALLER: ").strip()
-        except EOFError:
-            break
-        if text.lower() in ("quit", "exit"):
-            break
-        messages.append({"role": "user", "content": text})
+    from app.agent.live_call import AgentCall
+
+    async def talk() -> None:
+        rt = fresh_runtime({"hub_test_orders": os.environ.get("HUB_TEST_ORDERS", "") == "true"})
+        model = os.environ.get("LLM_MODEL", "claude-sonnet-5-5")
+        call = AgentCall(rt, model=model, caller_number=os.environ.get("SIM_CALLER", ""))
+        print(f"[live, model={model}] type 'quit' to hang up\nAGENT: {call.opening}")
         while True:
-            resp = client.messages.create(model=model, max_tokens=1024, system=session["system_prompt"],
-                                          tools=tools, messages=messages)
-            if resp.stop_reason == "refusal":
-                print("AGENT: [refused] — transferring to staff")
+            try:
+                text = (await asyncio.to_thread(input, "CALLER: ")).strip()
+            except EOFError:
                 break
-            messages.append({"role": "assistant", "content": resp.content})
-            for b in resp.content:
-                if b.type == "text" and b.text.strip():
-                    print(f"AGENT: {b.text.strip()}")
-            if resp.stop_reason != "tool_use":
+            if text.lower() in ("quit", "exit"):
                 break
-            results = []
-            for b in resp.content:
-                if b.type == "tool_use":
-                    out = rt.run_tool(sid, b.name, b.input)
-                    print(f"   [tool {b.name}] -> {json.dumps(out)[:200]}")
-                    results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out),
-                                    "is_error": not out.get("ok", True)})
-            messages.append({"role": "user", "content": results})
-    print(rt.end_session(sid))
-    for o in rt.list_orders():
-        print(json.dumps({"status": o["status"], "lines": o["lines"]}, indent=2))
+            print("AGENT:", await call.caller_says(text))
+            if call.log.ended:
+                break
+        await call.aclose()
+        for o in rt.list_orders():
+            print(json.dumps({"status": o["status"], "lines": [x["description"] for x in o["lines"]],
+                              "total": o["quote"]["total"]}, indent=2))
+    asyncio.run(talk())
 
 
 def main(argv: list[str] | None = None) -> int:

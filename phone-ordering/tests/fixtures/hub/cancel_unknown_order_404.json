@@ -3,7 +3,7 @@
   "error": {
    "code": "NOT_FOUND",
    "message": "Order not found",
-   "requestId": "01a1e31c-bab4-7307-86b9-c6e2e8871ca1",
+   "requestId": "01a2077e-054b-7567-8b30-2a979cef0e8b",
    "retryable": false
   }
  },
@@ -13,9 +13,9 @@
    "expectedRevision": 1,
    "reason": "x"
   },
-  "idempotency_key": "fixture-247d1655-can2",
+  "idempotency_key": "fixture-bde45f08-can2",
   "method": "POST",
-  "path": "/integrations/ai-orders/d943454e-2fdf-45f1-a5c6-014675a014f0/cancel"
+  "path": "/integrations/ai-orders/76d16859-c29b-4403-8517-149cadf43e3f/cancel"
  },
  "status": 404
 }

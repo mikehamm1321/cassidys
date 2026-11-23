@@ -52,6 +52,10 @@ Build overage for agent and SIP minutes is "n/a" on the pricing page; whether Bu
 
 ## 4. Deepgram, Cartesia, Anthropic
 
+> 2026-11-23: Cartesia was removed; the voice is ElevenLabs only (`eleven_flash_v2_5`, half the
+> per-character credits of the full models; checked against the account's `/v1/models`). The
+> Cartesia figures below are kept as history; redo the TTS line of the cost formula for ElevenLabs.
+
 **Deepgram streaming STT** (https://deepgram.com/pricing, 2026-10-29), per minute, pay-as-you-go / Growth: Nova-3 monolingual $0.0077 / $0.0065; **Nova-3 multilingual $0.0092 / $0.0078**; Flux English $0.0077 / $0.0065; Flux multilingual $0.0078 / $0.0068. Language: Nova-3 supports Spanish (`es`, `es-419`) and `es` is in its multilingual list; `flux-general-multi` includes Spanish; Deepgram docs recommend Flux for real-time agents (https://developers.deepgram.com/docs/models-languages-overview). Accuracy on 8 kHz phone audio with Spanish/English code-switching: **UNVERIFIED**, test with real calls. LiveKit Inference also resells Deepgram (Nova-3 multilingual $0.0058/min Build/Ship), but this project uses direct keys.
 
 **Cartesia TTS** (https://cartesia.ai/pricing, 2026-10-29): plans Free $0 (20K credits), Pro $5 (100K), Startup $49 (1.25M), Scale $299 (8M). Sonic = 1 credit per character; page estimates roughly 750 to 800 credits per minute of speech. Overage: Pro $65/M credits, Startup $45/M. Sonic 3.6 supports 44 languages including Spanish (`es`). The docs page lists **no specific Spanish voice IDs**; pick from the voice library (play.cartesia.ai/voices) and listen: voice IDs are **UNVERIFIED** and the owner must choose them (`TTS_VOICE_ES`).

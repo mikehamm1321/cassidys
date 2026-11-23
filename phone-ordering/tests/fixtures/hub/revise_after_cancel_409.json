@@ -3,7 +3,7 @@
   "error": {
    "code": "AI_ORDER_CANCELLED",
    "message": "This order was cancelled",
-   "requestId": "01a1e31c-baa9-72af-a225-d4e2dc71209b",
+   "requestId": "01a2077e-0539-773e-9c23-f42669b89b7b",
    "retryable": false
   }
  },
@@ -28,9 +28,9 @@
     "type": "PICKUP"
    }
   },
-  "idempotency_key": "fixture-247d1655-rev4",
+  "idempotency_key": "fixture-bde45f08-rev4",
   "method": "POST",
-  "path": "/integrations/ai-orders/a6253882-a0bf-83a6-adee-17e34e002251/revise"
+  "path": "/integrations/ai-orders/bd922fe2-0a33-82e5-aabe-c1cac61c1586/revise"
  },
  "status": 409
 }

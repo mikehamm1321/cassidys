@@ -20,6 +20,8 @@ TRANSITIONS: dict[tuple[S, S], set[str]] = {
     (S.POS_UNCERTAIN, S.ENTERED_IN_POS): {"staff"},
     (S.POS_UNCERTAIN, S.REJECTED): {"staff"},
     (S.ABANDONED, S.REJECTED): {"staff"},
+    # The record of a sent order was lost and the caller hung up before it was written again.
+    (S.ABANDONED, S.POS_UNCERTAIN): {"system"},
     (S.TRANSFERRED, S.REJECTED): {"staff"},
     # Orders saved by an earlier build in statuses nothing sets now.
     (S.ACCEPTED, S.ENTERED_IN_POS): {"staff"},
@@ -53,7 +55,7 @@ def customer_message(status: S) -> str:
         S.ENTERED_IN_POS: "The team has entered your order.",
         S.POS_QUEUED: "Your order has been sent to the team for confirmation.",
         S.POS_SENT: "Your order has been sent to the team for confirmation.",
-        S.POS_CONFIRMED: "Your order is confirmed in the store's system.",
+        S.POS_CONFIRMED: "The team has your order.",
         S.POS_UNCERTAIN: "Your order has been sent to the team for confirmation. A team member will check it.",
         S.POS_FAILED: "Your order has been sent to the team for confirmation. A team member will check it.",
         S.REJECTED: "The team wasn't able to accept this order. Let me get you a team member.",

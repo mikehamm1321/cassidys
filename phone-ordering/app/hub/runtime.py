@@ -11,12 +11,14 @@ price, and the order itself. Rules (docs/POS_INTEGRATION.md):
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
 from app.config import AIMode
+from app.db import models as m
 from app.hub import cart as hub_cart
 from app.hub.client import HubClient, HubError, HubNotPriceable, HubRateLimited, HubUnavailable
 from app.hub.menu import HubMenu
@@ -26,7 +28,8 @@ from app.hub.tools import hub_tool_specs
 from app.orders.models import OrderDraft
 from app.orders.models import OrderStatus as S
 from app.orders.state import customer_message
-from app.orders.checks import TIME_RE, check_text
+from app.orders.checks import (NAME_HAS_DIGIT, NOTE_HAS_NUMBER, TIME_RE, check_text, has_digit, has_long_number,
+                               one_line, redact_numbers)
 
 if TYPE_CHECKING:
     from app.service import Runtime
@@ -36,7 +39,14 @@ logger = logging.getLogger("cassidys.hub")
 STATUS_SECONDS = 30.0
 UNSURE_SAY = ("I wasn't able to confirm that the shop received your order. "
               "Let me get you a team member to check it with you.")
+SWITCHED_SAY = "I'm sorry, I can't place the order right now. Let me get you a team member."
 OFFLINE_SAY = "I'm having trouble reaching the shop's system, so I can't place the order. Let me get you a team member."
+# Spanish twins, spoken instead when the caller's last clear language is Spanish (the worker chooses).
+UNSURE_SAY_ES = ("No pude confirmar que la pizzería haya recibido su orden. "
+                 "Le comunico con alguien del equipo para que la revise con usted.")
+SWITCHED_SAY_ES = "Lo siento, no puedo enviar su orden en este momento. Le comunico con alguien del equipo."
+OFFLINE_SAY_ES = ("Tengo problemas para comunicarme con el sistema de la pizzería, así que no puedo enviar su "
+                  "orden. Le comunico con alguien del equipo.")
 PICKUP_ONLY = ("only carryout orders can be taken by the automated assistant; "
                "offer carryout or a team member")
 
@@ -57,6 +67,18 @@ class HubRuntime:
         self.client = client
         self._menu: tuple[str, HubMenu] | None = None
         self._status: tuple[float, dict] | None = None
+        self._sent = threading.local()
+        self._clock = time.monotonic
+
+    @property
+    def create_sent(self) -> dict | None:
+        """What this thread's tool call has sent to the hub as a create (it may be stored there), until
+        the call's record of it is committed. Runtime.run_tool reads it when that record is lost."""
+        return getattr(self._sent, "info", None)
+
+    @create_sent.setter
+    def create_sent(self, info: dict | None) -> None:
+        self._sent.info = info
 
     # ------------------------------------------------------------------ hub reads
     def menu(self) -> HubMenu:
@@ -77,11 +99,13 @@ class HubRuntime:
     def system_prompt(self) -> str:
         menu = self.menu()
 
+        version, playbook = self.rt.current_playbook()
+
         def build() -> str:
-            path = self.rt.settings.hub_playbook_path
-            playbook = path.read_text() if path.exists() else ""
-            return "\n\n".join(p for p in (playbook, menu.build_menu_card(), HUB_TOOL_RULES) if p)
-        return self.rt._cached(f"hub-prompt:{menu.version_id}", build)
+            # The published playbook (or the built-in one), the hub's menu, then the rules in code,
+            # which no playbook can remove.
+            return "\n\n".join(p for p in (playbook.strip(), menu.build_menu_card(), HUB_TOOL_RULES) if p)
+        return self.rt._cached(f"hub-prompt:{menu.version_id}:{version}", build)
 
     # ------------------------------------------------------------------ session
     def session_start(self) -> dict:
@@ -91,6 +115,11 @@ class HubRuntime:
             prompt = self.system_prompt()
         except HubError as exc:
             logger.warning("hub not usable at call start: %s", getattr(exc, "code", type(exc).__name__))
+            return {"action": "transfer", "reason": "store_offline"}
+        if status.get("status") == "NOT_READY":
+            # The shop's system is silent or paused (not closed for the night): the shop may well be
+            # open, so the caller goes to a person, never "call back" (owner, 2026-11-23).
+            logger.warning("shop system not ready at call start; transferring")
             return {"action": "transfer", "reason": "store_offline"}
         out = {"system_prompt": prompt, "tools": hub_tool_specs()}
         if not status.get("acceptingOrders", False):
@@ -143,13 +172,13 @@ class HubRuntime:
         # did not take the order in time and it was withdrawn. Nothing was placed: that is certain.
         if code in ("AI_ORDER_NOT_PLACED", "AI_STORE_OFFLINE"):
             return _tool_error("store_offline", "the shop's system did not take the order; nothing was placed",
-                               action="transfer", say=OFFLINE_SAY)
+                               action="transfer", say=OFFLINE_SAY, say_es=OFFLINE_SAY_ES)
         if code == "AI_ORDER_PRICE_CHANGED":
             return _tool_error("replay_mismatch", "the shop's price for this order changed; nothing was placed. "
                                                   "Call validate_order and read the new total back")
         if isinstance(exc, HubUnavailable):
             return _tool_error("store_offline", "the shop's system can't be reached; nothing was placed",
-                               action="transfer", say=OFFLINE_SAY)
+                               action="transfer", say=OFFLINE_SAY, say_es=OFFLINE_SAY_ES)
         if isinstance(exc, HubRateLimited):
             return _tool_error("busy", "the shop's system is busy; wait a moment and try once more, "
                                        "or offer a team member")
@@ -195,7 +224,11 @@ class HubRuntime:
         draft.hub.update(lines=described, free=self._free(quote), total_cents=quote.get("totalCents"),
                          subtotal_cents=quote.get("subtotalCents"), tax_cents=quote.get("taxCents"),
                          menu_version_id=quote.get("menuVersionId", ""))
-        return {"items": described, "free": self._free(quote)}
+        answer = {"items": described, "free": self._free(quote)}
+        left_off = hub_cart.order_warnings(quote)
+        if left_off:  # e.g. a sold-out topping the hub left off: tell the caller now
+            answer["quote_warnings"] = left_off
+        return answer
 
     def _local_limits(self, draft: OrderDraft, lines: list[HubLine], line: HubLine | None) -> None:
         st = self.rt.settings
@@ -208,6 +241,9 @@ class HubRuntime:
             problems = [f.as_dict() for f in check_text(line.instructions, "instructions", 140, line.line_id)]
             if problems:
                 raise _tool_error("invalid_item", "item not added", problems=problems)
+            # The note prints on the kitchen ticket: never a phone or card number (before any quote).
+            if has_long_number(line.instructions):
+                raise _tool_error("note_has_number", NOTE_HAS_NUMBER)
         menu = self.menu()
         pizzas = sum(x.quantity for x in lines if menu.is_pizza(x.item_id))
         if pizzas > st.max_pizzas_per_order:
@@ -252,7 +288,7 @@ class HubRuntime:
 
     def t_add_item(self, s, order, draft, a, cs) -> dict:
         self.rt._require_editable(draft)
-        line = HubLine(**a.model_dump())
+        line = HubLine(**{**a.model_dump(), "instructions": one_line(a.instructions)})
         lines = self.lines(draft) + [line]
         result = self._checked(draft, lines, line, "item not added")
         self._store(draft, lines)
@@ -267,6 +303,8 @@ class HubRuntime:
         if idx is None:
             raise _tool_error("unknown_line", f"no line {a.line_id}")
         changes = {k: v for k, v in a.model_dump(exclude={"line_id"}).items() if v is not None}
+        if "instructions" in changes:
+            changes["instructions"] = one_line(changes["instructions"])
         try:
             lines[idx] = HubLine.model_validate({**lines[idx].model_dump(), **changes})
         except ValidationError as exc:
@@ -322,7 +360,9 @@ class HubRuntime:
                 raise _tool_error("tender_not_accepted", "phone orders are paid at pickup")
             f.tender = a.tender
         if a.order_instructions is not None:
-            text = a.order_instructions.strip()
+            text = one_line(a.order_instructions)
+            if has_long_number(text):  # it prints on the kitchen ticket and is read back
+                raise _tool_error("note_has_number", NOTE_HAS_NUMBER)
             try:
                 hub_cart.check_note(draft.customer.first_name, text)
             except hub_cart.CartError as exc:
@@ -358,6 +398,11 @@ class HubRuntime:
             add("phone_unconfirmed", "read the phone number back and confirm it")
         for fld, val, mx in (("first name", cust.first_name, 40), ("order instructions", draft.order_instructions, 500)):
             out += [f.as_dict() for f in check_text(val, fld, mx)]
+        # Also caught when given; checked again for a draft saved before those checks existed.
+        if has_digit(cust.first_name):
+            add("invalid_name", NAME_HAS_DIGIT)
+        if has_long_number(draft.order_instructions) or any(has_long_number(x.instructions) for x in lines):
+            add("note_has_number", NOTE_HAS_NUMBER)
         try:
             hub_cart.check_note(cust.first_name, draft.order_instructions)
         except hub_cart.CartError as exc:
@@ -402,6 +447,9 @@ class HubRuntime:
         out["ready"] = True
         if draft.status == S.DRAFT:
             summary = self._remember(draft, lines, quote)
+            # The read-back happens after this call, so the caller's yes must come after this count:
+            # every check starts the wait again (a second check after a yes means a second read-back).
+            draft.confirmations.replay_turn = draft.confirmations.caller_turn
             draft.confirmations.replay_token = token
             self.rt._save(s, order, draft, "agent", "agent", "validated", {"token": token})
             out.update(replay_text=text, replay_token=token, price=self._price(quote), free=summary["free"],
@@ -421,6 +469,7 @@ class HubRuntime:
 
     def t_submit_for_review(self, s, order, draft, a, cs) -> dict:
         self.rt._require_editable(draft)
+        began = self._clock()
         lines = self.lines(draft)
         blocking = self._order_findings(draft, lines)
         if blocking:
@@ -434,27 +483,58 @@ class HubRuntime:
         if not draft.confirmations.replay_token or a.replay_token != token or draft.confirmations.replay_token != token:
             raise _tool_error("replay_mismatch", "the order or its total changed, or it was not replayed; "
                                                  "validate and read it back again")
-        consent = a.consent_utterance.strip()
+        # The caller's yes must be a real caller turn: the voice worker counts caller utterances and
+        # sends the count with every tool call. With no utterance since the last check there is nothing
+        # the caller could have agreed to, whatever the model wrote as their words. (Whether the
+        # utterance was a yes is the model's judgement.) Only a test call (the simulator channel) may
+        # count no turns at all; a phone call whose worker sends no count is refused.
+        now, at_replay = draft.confirmations.caller_turn, draft.confirmations.replay_turn
+        uncounted = now is None and at_replay is None and cs.channel == "simulator"
+        if not uncounted and (now is None or at_replay is None or now <= at_replay):
+            raise _tool_error("consent_missing", "the caller has not answered since the read-back; call "
+                                                 "validate_order, read the order back, and wait for their yes")
+        # Kept as the caller said it, except a phone or card number in it ("yes, my number is ...").
+        consent = redact_numbers(a.consent_utterance.strip())
         if len(consent) < 2:
             raise _tool_error("consent_missing", "record the caller's actual words of agreement")
 
         # The shop may have closed or paused since the call began.
         status = self.status(fresh=True)
+        if status.get("status") == "NOT_READY":  # silent or paused, not closed: a person takes over
+            raise _tool_error("store_offline", "the shop's system can't take the order; nothing was placed",
+                              action="transfer", say=OFFLINE_SAY, say_es=OFFLINE_SAY_ES)
         if not status.get("acceptingOrders", False):
             message = str(status.get("message", "We can't take phone orders right now."))
             raise _tool_error("store_closed", "the shop is not taking phone orders right now; tell the caller",
                               say=message)
 
-        test_call = cs.mode in (AIMode.SHADOW.value, AIMode.TEST_ONLY.value) or cs.channel == "simulator"
+        # A test call if the call began in a test mode, or the AI was switched to one since: an admin
+        # who turns on shadow or test-only mid-call must not get a real order from that call.
+        test_modes = (AIMode.SHADOW.value, AIMode.TEST_ONLY.value)
+        live_mode = s.get(m.Setting, "ai_mode")
+        test_call = (cs.mode in test_modes or cs.channel == "simulator"
+                     or (live_mode is not None and live_mode.value in test_modes))
         send = not test_call or self.rt.settings.hub_test_orders
+        if not send and cs.mode not in test_modes and cs.channel != "simulator":
+            # A real caller on a call that began live: nothing will be sent, so never say "sent".
+            raise _tool_error("ai_test_mode", "the AI was switched to a test mode; nothing was placed; "
+                                              "transfer to a team member", action="transfer", say=SWITCHED_SAY, say_es=SWITCHED_SAY_ES)
         external_id = f"call-{cs.id}"
         if send:
+            if self._clock() - began > self.rt.settings.hub_submit_preflight_seconds:
+                # The shop's system is answering too slowly for the send to finish while the caller's
+                # line still waits for it. Nothing has been sent: that is certain.
+                raise _tool_error("store_offline", "the shop's system is too slow to take the order now; "
+                                                   "nothing was placed", action="transfer", say=OFFLINE_SAY,
+                                  say_es=OFFLINE_SAY_ES)
             # From here on the hub may hold an order. Whatever happens next is RETURNED, not raised, so
             # the record of it is committed: an order on the hub always has its trace here, and the
             # order is locked so the same call id is never sent again with a different cart.
+            self.create_sent = {"external_id": external_id, "status": "UNKNOWN", "consent": consent}
             try:
                 made = self.client.create(external_id, caller, fulfillment, cart)
             except HubNotPriceable as exc:  # definite: the hub stored nothing
+                self.create_sent = None
                 raise _tool_error("not_ready", "the shop's system could not price the order as it stands",
                                   blocking=hub_cart.clarifications_for_agent(exc.clarifications, lines)) from exc
             except HubError as exc:
@@ -465,11 +545,15 @@ class HubRuntime:
                 unknown = (isinstance(exc, HubUnavailable) and code != "AI_STORE_OFFLINE") or code in (
                     "IDEMPOTENCY_IN_PROGRESS", "AI_ORDER_UNCONFIRMED")
                 if not unknown:  # a definite refusal: the hub stored nothing
+                    self.create_sent = None
                     raise self._as_tool_error(exc) from exc
                 # No answer to a create: the hub may or may not have the order. Never say "nothing was
                 # placed" and never say "sent": a person checks the POS.
                 return self._needs_staff(s, order, draft, cs, consent, "hub_create_unconfirmed",
                                          external_id=external_id, status="UNKNOWN")
+            self.create_sent = {"external_id": external_id, "order_id": str(made.get("orderId", "")),
+                                "revision": made.get("revision"), "status": str(made.get("status", "")),
+                                "consent": consent}
             try:
                 answered = made.get("quote") or {}
                 agreed = (made.get("status") == "WAITING_FOR_STAFF"
@@ -485,6 +569,7 @@ class HubRuntime:
                 # Stored on the hub, but not what the caller agreed to (a replay of an older request, a
                 # total that moved between the quote and the create) or an answer we could not read.
                 logger.error("hub order needs a person: %s", type(exc).__name__)
+                self.create_sent = {**(self.create_sent or {}), "mismatch": True}
                 return self._needs_staff(s, order, draft, cs, consent, "hub_order_differs",
                                          external_id=external_id, order_id=str(made.get("orderId", "")),
                                          revision=made.get("revision"), status=str(made.get("status", "")),
@@ -518,6 +603,6 @@ class HubRuntime:
                       {"hub_order_id": draft.hub.get("order_id", ""), "external_id": draft.hub.get("external_id", "")},
                       to=S.POS_UNCERTAIN)
         cs.outcome = "needs_staff"
-        return {"ok": False, "error": "order_needs_staff", "action": "transfer", "say": UNSURE_SAY,
+        return {"ok": False, "error": "order_needs_staff", "action": "transfer", "say": UNSURE_SAY, "say_es": UNSURE_SAY_ES,
                 "message": "the shop may already have this order but it could not be confirmed; transfer to a "
                            "team member now and do not take the order again"}

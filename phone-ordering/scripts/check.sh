@@ -4,6 +4,10 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p logs
 fail=0
+# The voice worker's tests import LiveKit; without it they would be skipped, so say so loudly.
+if ! .venv/bin/python -c "import livekit.agents, livekit.plugins.elevenlabs" 2>/dev/null; then
+  echo "FAIL voice worker packages missing: .venv/bin/pip install -r app/voice/requirements-voice.txt"; fail=1
+fi
 if .venv/bin/python -m pytest -q -p no:warnings >logs/pytest.log 2>&1; then
   echo "PASS pytest: $(tail -1 logs/pytest.log)"
 else

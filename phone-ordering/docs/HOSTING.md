@@ -21,8 +21,9 @@ Paste the `owner:` token (admin) or `frontcounter:` token (staff) at the login s
    the relay points at a development hub.
 2. Remove the leftover variables of the removed build: every application variable that
    `.env.example` no longer lists (Neon's `POSTGRES_*`, `PG*` and `*NEON*` variables stay).
-3. Set the function time limit to 30 seconds or more. A submit through the relay can take about 20
-   seconds; a shorter limit cuts it off while the order may already be at the shop.
+3. The function time limit is 60 seconds (`vercel.json`, keyed by the entrypoint file
+   `app/vercel_app.py`). After the first deploy, check the function's Max Duration in the Vercel
+   dashboard shows 60 s: a shorter limit cuts a submit off while the order may already be at the shop.
 4. Deploy (below), then check `/api/health` and make one test call.
 
 ## Redeploy after a change
@@ -48,8 +49,10 @@ Edit `.env.livekit` on the owner's computer (never committed), then:
 cd deploy/voice && lk agent update-secrets --secrets-file ../../.env.livekit --overwrite
 ```
 
-This restarts the worker. Example: switch to ElevenLabs by setting `TTS_PROVIDER=elevenlabs`,
-`ELEVEN_API_KEY` and `ELEVEN_VOICE_ID`.
+This restarts the worker. The voice is ElevenLabs only: `ELEVEN_API_KEY` (Text to Speech access),
+`ELEVEN_VOICE_ID`, optionally `ELEVEN_VOICE_ID_ES` and `ELEVEN_MODEL`. A worker without
+`ELEVEN_API_KEY` hands every call to `HUMAN_TRANSFER_NUMBER`. `TTS_PROVIDER`, `CARTESIA_API_KEY`,
+`TTS_VOICE_EN` and `TTS_VOICE_ES` are no longer read: remove them from `.env.livekit`.
 
 ## Check health
 

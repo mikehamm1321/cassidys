@@ -16,8 +16,8 @@ For the owner/operator. You create every account yourself. Never paste API keys 
 | Twilio | test phone number + SIP trunk | Buy ONE US local number (about $1.15/mo). |
 | LiveKit Cloud | SIP endpoint + agent runtime | Build plan is free for testing. |
 | Deepgram | speech to text | API key. |
-| Cartesia | text to speech | API key; pick an English and a Spanish voice and note the voice IDs. |
-| Anthropic | LLM | API key; model `claude-haiku-5-5`. |
+| ElevenLabs | text to speech (the only voice) | API key with Text to Speech access; pick a voice and note its voice ID (optionally a second one for Spanish). |
+| Anthropic | LLM | API key; model `claude-sonnet-5-5` (owner, 2026-11-23: quality first). |
 
 Put keys in `.env` (never commit it):
 
@@ -27,13 +27,14 @@ LIVEKIT_API_KEY=...
 LIVEKIT_API_SECRET=...
 ANTHROPIC_API_KEY=...
 DEEPGRAM_API_KEY=...
-CARTESIA_API_KEY=...
+ELEVEN_API_KEY=...
 AGENT_API_TOKEN=<random string shared with the backend>
 BACKEND_URL=http://127.0.0.1:8000
-LLM_MODEL=claude-haiku-5-5
+LLM_MODEL=claude-sonnet-5-5
 LLM_FALLBACK_MODEL=
-TTS_VOICE_EN=<cartesia voice id>
-TTS_VOICE_ES=<cartesia voice id>
+ELEVEN_VOICE_ID=<elevenlabs voice id>
+ELEVEN_VOICE_ID_ES=            # optional: a second voice for Spanish
+ELEVEN_MODEL=eleven_flash_v2_5
 HUMAN_TRANSFER_NUMBER=+1XXXXXXXXXX   # a TEST cell phone you control
 VOICE_WORKER_ENABLED=true
 ```

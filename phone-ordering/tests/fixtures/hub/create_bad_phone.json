@@ -13,7 +13,7 @@
    },
    "message": "Invalid body",
    "path": "body",
-   "requestId": "01a1e31c-ba2a-7156-8dd8-5377dfd6bb90",
+   "requestId": "01a2077e-04a1-73e4-ac89-5daaacaa6b6a",
    "retryable": false
   }
  },
@@ -37,12 +37,12 @@
      }
     ]
    },
-   "externalOrderId": "fixture-247d1655-d",
+   "externalOrderId": "fixture-bde45f08-d",
    "fulfillment": {
     "type": "PICKUP"
    }
   },
-  "idempotency_key": "fixture-247d1655-d",
+  "idempotency_key": "fixture-bde45f08-d",
   "method": "POST",
   "path": "/integrations/ai-orders"
  },

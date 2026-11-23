@@ -1,8 +1,8 @@
 {
  "body": {
-  "externalOrderId": "fixture-247d1655-a",
-  "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
-  "orderId": "a6253882-a0bf-83a6-adee-17e34e002251",
+  "externalOrderId": "fixture-bde45f08-a",
+  "menuVersionId": "01a2077d-0b31-75f2-93bc-a0854ebcd05c",
+  "orderId": "bd922fe2-0a33-82e5-aabe-c1cac61c1586",
   "quote": {
    "adjustments": [],
    "complimentary": [
@@ -122,7 +122,7 @@
      "variantName": "Small"
     }
    ],
-   "menuVersionId": "01a1e215-2fd4-7391-a897-5d3bbc6d7a90",
+   "menuVersionId": "01a2077d-0b31-75f2-93bc-a0854ebcd05c",
    "ok": true,
    "subtotalCents": 2678,
    "suggestions": [],
@@ -172,9 +172,9 @@
     "type": "PICKUP"
    }
   },
-  "idempotency_key": "fixture-247d1655-rev1",
+  "idempotency_key": "fixture-bde45f08-rev1",
   "method": "POST",
-  "path": "/integrations/ai-orders/a6253882-a0bf-83a6-adee-17e34e002251/revise"
+  "path": "/integrations/ai-orders/bd922fe2-0a33-82e5-aabe-c1cac61c1586/revise"
  },
  "status": 200
 }

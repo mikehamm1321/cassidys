@@ -6,7 +6,7 @@
 data/private/
 data/*.db
 logs/
-dashboard/
+dashboard/node_modules/
 docs/
 scenarios/
 deploy/

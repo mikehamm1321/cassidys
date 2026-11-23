@@ -44,7 +44,7 @@ def test_auth_boundaries(client):
 
 def test_session_payload_and_secret_hygiene(client):
     s = client.post("/api/sessions", json={"channel": "phone", "caller_number": "+18315550123"}, headers=H(AGENT)).json()
-    assert s["mode"] == "test_only" and len(s["tools"]) == 13 and s["greeting"].startswith("Thank you for choosing Cassidy")
+    assert s["mode"] == "test_only" and len(s["tools"]) == 12 and s["greeting"].startswith("Thank you for choosing Cassidy")
     body = str(s) + str(client.get("/api/health").json()) + str(client.get("/api/staff/health", headers=H(STAFF)).json())
     body += str(client.get("/api/admin/settings", headers=H(ADMIN)).json())
     assert HUB_KEY not in body
@@ -111,7 +111,7 @@ def test_concurrent_callers_and_serialized_tool_calls(client):
     assert len(set(sids)) == 6
     sid = sids[0]
     with ThreadPoolExecutor(max_workers=6) as pool:
-        res = list(pool.map(lambda n: client.post(f"/api/sessions/{sid}/tools/set_customer", json={"first_name": f"Lee{n}"},
+        res = list(pool.map(lambda n: client.post(f"/api/sessions/{sid}/tools/set_customer", json={"first_name": f"Lee{'abcdef'[n]}"},
                                                   headers=H(AGENT)).json(), range(6)))
     assert all(r["ok"] for r in res)
     with db() as s:
@@ -164,5 +164,8 @@ def test_state_machine_roles():
     with pytest.raises(TransitionError):
         check_transition(S.DRAFT, S.PENDING_REVIEW, "agent")  # must pass customer confirmation
     for st in S:
-        if st != S.POS_CONFIRMED:
-            assert "confirmed in" not in customer_message(st).lower()
+        # Nothing the caller can hear says "confirmed" as a fact: only staff sending the order to the
+        # kitchen confirms it, and that happens after the call. "for confirmation" / "confirming it"
+        # / "until they confirm it" describe what the team will do.
+        said = customer_message(st).lower()
+        assert "confirmed" not in said, (st, said)

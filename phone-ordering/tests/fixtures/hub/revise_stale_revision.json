@@ -6,8 +6,8 @@
     "actualRevision": 2,
     "expectedRevision": 1
    },
-   "message": "Order a6253882-a0bf-83a6-adee-17e34e002251 changed on another terminal (you have revision 1, current is 2); reload and reapply",
-   "requestId": "01a1e31c-ba6a-73e0-ae4a-6ea473c4d460",
+   "message": "Order bd922fe2-0a33-82e5-aabe-c1cac61c1586 changed on another terminal (you have revision 1, current is 2); reload and reapply",
+   "requestId": "01a2077e-04e9-77c5-a722-eef836778627",
    "retryable": false
   }
  },
@@ -32,9 +32,9 @@
     "type": "PICKUP"
    }
   },
-  "idempotency_key": "fixture-247d1655-rev2",
+  "idempotency_key": "fixture-bde45f08-rev2",
   "method": "POST",
-  "path": "/integrations/ai-orders/a6253882-a0bf-83a6-adee-17e34e002251/revise"
+  "path": "/integrations/ai-orders/bd922fe2-0a33-82e5-aabe-c1cac61c1586/revise"
  },
  "status": 409
 }

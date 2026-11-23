@@ -63,8 +63,9 @@ def at_submit(fake, *then, quote="quote_ok_simple"):
             fake.push(*item)
 
 
-def submit(rt, sid, v, words="yes please"):
-    return rt.run_tool(sid, "submit_for_review", {"replay_token": v["replay_token"], "consent_utterance": words})
+def submit(rt, sid, v, words="yes please", turn=2):
+    return rt.run_tool(sid, "submit_for_review", {"replay_token": v["replay_token"], "consent_utterance": words},
+                       caller_turn=turn)
 
 
 def stored_status(rt, sid):
@@ -75,15 +76,16 @@ def stored(rt):
     return rt.list_orders(statuses=None, limit=10)[0]
 
 
-def ready_order(rt, fake, sid):
-    """One large pepperoni, carryout, name and confirmed phone. Returns the validate answer."""
+def ready_order(rt, fake, sid, turn=1):
+    """One large pepperoni, carryout, name and confirmed phone. Returns the validate answer.
+    turn: the worker's count of caller utterances at the read-back (None: a caller that counts none)."""
     fake.push_fixture("quote_ok_simple")
     assert rt.run_tool(sid, "add_item", PEPPERONI)["ok"]
     assert rt.run_tool(sid, "set_fulfillment", {"order_type": "PICKUP", "tender": "PAY_AT_PICKUP"})["ok"]
     assert rt.run_tool(sid, "set_customer", {"first_name": "Dana", "phone": "8315550100",
                                               "confirm_phone": "8315550100"})["ok"]
     fake.push_fixture("quote_ok_simple")
-    v = rt.run_tool(sid, "validate_order", {})
+    v = rt.run_tool(sid, "validate_order", {}, caller_turn=turn)
     assert v["ready"], v
     return v
 
@@ -125,6 +127,31 @@ def test_closed_shop_is_told_to_the_caller(rt, fake):
     assert "automated assistant" in sess["greeting"]
     assert "We open today at 11:00 AM." in sess["system_prompt"]
     assert "do not take an order" in sess["system_prompt"]
+
+
+NOT_READY = {"now": "2026-11-24T02:33:15.064Z", "timeZone": "America/Los_Angeles", "status": "NOT_READY",
+             "acceptingOrders": False, "retryAfterSeconds": 60,
+             "message": "We can't take phone orders right now. Please call back in a few minutes."}
+
+
+def test_shop_system_down_at_call_start_transfers_to_staff_not_call_back(rt, fake):
+    # Owner, 2026-11-23: with the shop's system silent or paused (NOT_READY, as the relay answers 60 s
+    # after the hub's last heartbeat) the shop may well be open: the caller goes to a person.
+    fake.push(200, NOT_READY)
+    sess = rt.create_session("phone", "")
+    assert sess["action"] == "transfer" and sess["reason"] == "store_offline"
+    assert "greeting" not in sess
+
+
+def test_shop_system_going_down_mid_call_transfers_at_submit(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    fake.push_fixture("quote_ok_simple")
+    fake.push(200, NOT_READY)
+    r = submit(rt, sid, v)
+    assert r["error"] == "store_offline" and r["action"] == "transfer"
+    assert "call back" not in r.get("say", "")
+    assert not posts(fake, "/integrations/ai-orders")
 
 
 def test_hub_mode_needs_hub_settings(tmp_path):
@@ -409,6 +436,33 @@ def test_test_and_shadow_calls_never_create_a_hub_order_by_default(tmp_path, fak
     assert order["hub"]["status"] == "NOT_SENT_TEST_CALL" and order["shadow"] is False
 
 
+@pytest.mark.parametrize("switched_to", ["test_only", "shadow"])
+def test_switching_to_a_test_mode_mid_call_places_nothing_and_never_says_sent(tmp_path, fake, switched_to):
+    # The call starts live; an admin switches the AI to a test mode before the caller says yes.
+    # No order goes to the shop, so the caller must not hear "sent": a person takes over.
+    rt = make_rt(tmp_path, fake)  # hub_test_orders off
+    rt.set_setting("ai_mode", "ai_first_with_transfer", "owner", "admin")
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    rt.set_setting("ai_mode", switched_to, "owner", "admin")
+    at_submit(fake)
+    r = submit(rt, sid, v)
+    assert r["error"] == "ai_test_mode" and r["action"] == "transfer"
+    assert "sent to the team" not in r.get("say", "") and "can't place" in r["say"]
+    assert not posts(fake, "/integrations/ai-orders")
+    assert stored_status(rt, sid) == "draft"
+
+
+def test_a_live_call_still_creates_the_order_when_the_mode_stays_live(tmp_path, fake):
+    rt = make_rt(tmp_path, fake)  # hub_test_orders off
+    rt.set_setting("ai_mode", "ai_first_with_transfer", "owner", "admin")
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    at_submit(fake, "create_201")
+    assert submit(rt, sid, v)["ok"]
+    assert len(posts(fake, "/integrations/ai-orders")) == 1
+
+
 def test_hang_up_before_yes_sends_nothing(rt, fake):
     sid = start(rt)
     ready_order(rt, fake, sid)
@@ -504,3 +558,277 @@ def test_a_create_is_given_longer_than_the_quick_calls(tmp_path, fake):
     rt = make_rt(tmp_path, fake)
     assert rt.hub.client._create_timeout.read == 10.0
     assert rt.hub.client._http.timeout.read == 4.0
+
+
+# ---------------------------------------------------------------- the caller's yes is a real caller turn
+def ready_order_at(rt, fake, sid, turn):
+    """ready_order, with the worker reporting how many times the caller has spoken so far."""
+    fake.push_fixture("quote_ok_simple")
+    assert rt.run_tool(sid, "add_item", PEPPERONI, caller_turn=turn)["ok"]
+    assert rt.run_tool(sid, "set_fulfillment", {"order_type": "PICKUP", "tender": "PAY_AT_PICKUP"},
+                       caller_turn=turn)["ok"]
+    assert rt.run_tool(sid, "set_customer", {"first_name": "Dana", "phone": "8315550100",
+                                              "confirm_phone": "8315550100"}, caller_turn=turn)["ok"]
+    fake.push_fixture("quote_ok_simple")
+    v = rt.run_tool(sid, "validate_order", {}, caller_turn=turn)
+    assert v["ready"], v
+    return v
+
+
+def submit_at(rt, sid, v, turn):
+    return rt.run_tool(sid, "submit_for_review", {"replay_token": v["replay_token"], "consent_utterance": "yes"},
+                       caller_turn=turn)
+
+
+def test_no_submit_when_the_caller_has_not_spoken_since_the_read_back(rt, fake):
+    sid = start(rt)
+    v = ready_order_at(rt, fake, sid, 4)
+    fake.push_fixture("quote_ok_simple")
+    r = submit_at(rt, sid, v, 4)  # the model went straight from the read-back to the submit
+    assert r["error"] == "consent_missing"
+    assert not posts(fake, "/integrations/ai-orders")
+    # once the caller has answered, the same read-back can be sent
+    at_submit(fake, "create_201")
+    r = submit_at(rt, sid, v, 5)
+    assert r["ok"] and r["status"] == "pending_review"
+    assert len(posts(fake, "/integrations/ai-orders")) == 1
+
+
+def test_a_check_that_was_not_read_out_cannot_borrow_a_later_caller_turn(rt, fake):
+    sid = start(rt)
+    v = ready_order_at(rt, fake, sid, 3)  # checked, but the model asked "anything else?" instead
+    fake.push_fixture("quote_ok_simple")
+    again = rt.run_tool(sid, "validate_order", {}, caller_turn=4)  # caller: "no, that's it"
+    assert again["replay_token"] == v["replay_token"]
+    fake.push_fixture("quote_ok_simple")
+    assert submit_at(rt, sid, again, 4)["error"] == "consent_missing"  # read back and sent in one step
+    assert not posts(fake, "/integrations/ai-orders")
+    at_submit(fake, "create_201")
+    assert submit_at(rt, sid, again, 5)["ok"]
+
+
+def test_a_real_phone_call_must_count_caller_turns(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid, turn=None)  # a worker that sends no count
+    fake.push_fixture("quote_ok_simple")
+    assert submit(rt, sid, v, turn=None)["error"] == "consent_missing"
+    assert not posts(fake, "/integrations/ai-orders")
+
+
+def test_a_scripted_test_call_that_counts_no_turns_can_still_submit(rt, fake):
+    sid = rt.create_session("simulator", "+18315550100")["session_id"]
+    v = ready_order(rt, fake, sid, turn=None)
+    at_submit(fake, "create_201")
+    assert submit(rt, sid, v, turn=None)["ok"]  # a test order (the hub marks it so), not a caller's
+
+
+def test_a_changed_order_needs_a_caller_turn_after_its_own_read_back(rt, fake):
+    sid = start(rt)
+    ready_order_at(rt, fake, sid, 4)
+    assert rt.run_tool(sid, "set_customer", {"first_name": "Dane"}, caller_turn=5)["ok"]  # caller: "it's Dane"
+    fake.push_fixture("quote_ok_simple")
+    v2 = rt.run_tool(sid, "validate_order", {}, caller_turn=5)
+    fake.push_fixture("quote_ok_simple")
+    assert submit_at(rt, sid, v2, 5)["error"] == "consent_missing"  # the new read-back has no yes yet
+    assert not posts(fake, "/integrations/ai-orders")
+
+
+def test_a_worker_that_counts_turns_cannot_submit_a_read_back_made_without_a_count(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid, turn=None)  # validated with no turn count
+    fake.push_fixture("quote_ok_simple")
+    assert submit_at(rt, sid, v, 9)["error"] == "consent_missing"
+    assert not posts(fake, "/integrations/ai-orders")
+
+
+def test_a_submit_without_a_count_cannot_use_a_read_back_made_with_one(rt, fake):
+    sid = start(rt)
+    v = ready_order_at(rt, fake, sid, 4)
+    fake.push_fixture("quote_ok_simple")
+    assert submit(rt, sid, v, turn=None)["error"] == "consent_missing"
+    assert not posts(fake, "/integrations/ai-orders")
+
+
+def test_the_tool_endpoint_reads_the_caller_turn_from_its_header(rt, fake):
+    from fastapi.testclient import TestClient
+
+    from app.api.main import create_app
+    from tests.conftest import AGENT, H
+    seen = []
+    real = rt.run_tool
+    rt.run_tool = lambda sid, name, args, caller_turn=None: seen.append(caller_turn) or real(
+        sid, name, args, caller_turn=caller_turn)
+    sid = start(rt)
+    client = TestClient(create_app(rt.settings, rt))
+    token = H(AGENT)
+    assert client.post(f"/api/sessions/{sid}/tools/get_order_status", json={},
+                       headers={**token, "X-Caller-Turn": "7"}).status_code == 200
+    assert client.post(f"/api/sessions/{sid}/tools/get_order_status", json={}, headers=token).status_code == 200
+    assert client.post(f"/api/sessions/{sid}/tools/get_order_status", json={},
+                       headers={**token, "X-Caller-Turn": "seven"}).status_code == 422
+    assert seen == [7, None]
+
+
+def test_every_line_the_worker_speaks_from_a_transfer_has_a_spanish_twin(rt, fake):
+    from app.hub.runtime import OFFLINE_SAY, OFFLINE_SAY_ES, SWITCHED_SAY, SWITCHED_SAY_ES, UNSURE_SAY, UNSURE_SAY_ES
+    for en, es in ((OFFLINE_SAY, OFFLINE_SAY_ES), (SWITCHED_SAY, SWITCHED_SAY_ES), (UNSURE_SAY, UNSURE_SAY_ES)):
+        assert es.strip() and es != en
+    sid = start(rt)
+    r = rt.run_tool(sid, "request_human", {"reason": "caller asked"})
+    assert r["action"] == "transfer" and r["say_es"].strip() and r["say_es"] != r["say"]
+
+
+def test_a_shop_that_went_offline_before_the_submit_gives_the_spanish_line_too(rt, fake):
+    from app.hub.runtime import OFFLINE_SAY, OFFLINE_SAY_ES
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    fake.push_fixture("quote_ok_simple")
+    fake.push(200, {**fake.fixture("status_open")["body"], "status": "NOT_READY", "acceptingOrders": False})
+    r = submit(rt, sid, v)
+    assert r["error"] == "store_offline" and r["say"] == OFFLINE_SAY and r["say_es"] == OFFLINE_SAY_ES
+
+
+# ---------------------------------------------------------------- a hang-up during the submit
+def _order_row(sid):
+    from sqlalchemy import select
+
+    from app.db import models as m
+    from app.db.session import db
+    with db() as s:
+        o = s.scalar(select(m.Order).where(m.Order.session_id == sid))
+        return o.status, o.draft
+
+
+def test_ending_the_call_keeps_the_order_row_and_its_stored_draft_in_step(rt, fake):
+    sid = start(rt)
+    ready_order(rt, fake, sid)
+    assert rt.end_session(sid)["order_status"] == "abandoned"
+    status, draft = _order_row(sid)
+    assert status == "abandoned" and draft["status"] == "abandoned"
+
+
+def test_a_submit_that_arrives_as_the_call_ends_on_another_server_sends_nothing(rt, fake):
+    """Two server instances: the hang-up is committed by the other one after this one has seen the call
+    as live but before it holds the order. Nothing may go to the shop for an abandoned order."""
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    other = Runtime(rt.settings, hub_transport=httpx.MockTransport(fake))  # same database, own locks
+    real = rt._rate_ok
+
+    def hang_up_now(s, session_id):  # runs after the "is the call live" check, before the order lock
+        ok = real(s, session_id)
+        other.end_session(sid)
+        return ok
+    rt._rate_ok = hang_up_now
+    at_submit(fake, "create_201")
+    r = submit(rt, sid, v)
+    assert r["ok"] is False and r["error"] == "no_session"
+    assert not posts(fake, "/integrations/ai-orders")
+    assert _order_row(sid)[0] == "abandoned"
+
+
+def test_ending_the_call_after_the_order_was_sent_changes_nothing_about_the_order(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    at_submit(fake, "create_201")
+    assert submit(rt, sid, v)["ok"]
+    assert rt.end_session(sid)["order_status"] == "pending_review"
+    status, draft = _order_row(sid)
+    assert status == "pending_review" and draft["hub"]["order_id"]
+
+
+def test_a_failure_after_the_shop_stored_the_order_still_leaves_its_trace(rt, fake):
+    """The hub has the order, then recording it here fails (a dropped database connection, say). The
+    record must not be lost: a person checks the POS, and the caller is never told nothing was placed."""
+    from app.hub.runtime import UNSURE_SAY
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+
+    def broken(*a, **k):
+        raise RuntimeError("database connection dropped")
+    rt._next_pos_order_id = broken
+    at_submit(fake, "create_201")
+    r = submit(rt, sid, v)
+    assert r["ok"] is False and r["error"] == "order_needs_staff" and r["action"] == "transfer"
+    assert r["say"] == UNSURE_SAY and "nothing was placed" not in str(r).lower()
+    assert len(posts(fake, "/integrations/ai-orders")) == 1
+    status, draft = _order_row(sid)
+    assert status == "pos_uncertain" and draft["hub"]["external_id"] == f"call-{sid}"
+    # locked: the model cannot take or send the order again
+    assert rt.run_tool(sid, "add_item", PEPPERONI, caller_turn=3)["error"] == "order_locked"
+
+
+def test_failing_tool_calls_count_toward_the_rate_limit(tmp_path, fake):
+    rt = make_rt(tmp_path, fake, tool_rate_limit_per_minute=5)
+    sid = start(rt)
+    errors = [rt.run_tool(sid, "remove_item", {"line_id": "nope"}, caller_turn=1)["error"] for _ in range(8)]
+    assert errors[-1] == "rate_limited" and errors[0] != "rate_limited"
+
+
+def test_a_hang_up_between_the_lost_record_and_its_recovery_still_marks_the_order_for_a_person(rt, fake):
+    """The record of a sent order is lost, and before it is written again the caller hangs up on another
+    server (the order is abandoned there). Staff must still see that the shop may hold it."""
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    other = Runtime(rt.settings, hub_transport=httpx.MockTransport(fake))
+
+    def broken(*a, **k):
+        raise RuntimeError("database connection dropped")
+    rt._next_pos_order_id = broken
+    real = rt._record_sent_order
+
+    def hang_up_first(session_id, sent):
+        other.end_session(sid)
+        return real(session_id, sent)
+    rt._record_sent_order = hang_up_first
+    at_submit(fake, "create_201")
+    r = submit(rt, sid, v)
+    assert r["error"] == "order_needs_staff" and r["action"] == "transfer"
+    status, draft = _order_row(sid)
+    assert status == "pos_uncertain" and draft["hub"]["external_id"] == f"call-{sid}"
+
+
+def test_a_lost_record_of_an_order_that_differs_keeps_the_mismatch_flag(rt, fake):
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    differs = copy.deepcopy(fake.fixture("create_201")["body"])
+    differs["quote"]["totalCents"] += 100  # stored on the hub, but not what the caller agreed to
+    seen = {}
+    real = rt._record_sent_order
+    rt._record_sent_order = lambda session_id, sent: seen.update(sent) or real(session_id, sent)
+    real_save = rt._save
+
+    def fail_last(s, order, draft, actor, role, action, data=None, to=None):
+        if action == "hub_order_differs":
+            raise RuntimeError("database connection dropped")
+        return real_save(s, order, draft, actor, role, action, data, to=to)
+    rt._save = fail_last
+    at_submit(fake, (201, differs))
+    r = submit(rt, sid, v)
+    assert r["error"] == "order_needs_staff" and seen.get("mismatch") is True
+
+
+# ---------------------------------------------------------------- a submit always answers in time
+def test_a_shop_too_slow_before_the_send_gets_no_order_and_a_person(rt, fake):
+    """The worker waits 30 s for a submit. If the checks before the send already took too long, the
+    send (up to two tries of 10 s) could outlast that wait: nothing is sent and a person takes over."""
+    from app.hub.runtime import OFFLINE_SAY
+    sid = start(rt)
+    v = ready_order(rt, fake, sid)
+    ticks = iter([100.0, 100.0 + rt.settings.hub_submit_preflight_seconds + 0.5])
+    rt.hub._clock = lambda: next(ticks)
+    at_submit(fake, "create_201")
+    r = submit(rt, sid, v)
+    assert r["error"] == "store_offline" and r["action"] == "transfer" and r["say"] == OFFLINE_SAY
+    assert not posts(fake, "/integrations/ai-orders")
+    assert _order_row(sid)[0] == "draft"
+
+
+def test_the_longest_possible_submit_fits_inside_the_workers_wait(rt):
+    from app.voice.backend_client import SLOW_TOOL_TIMEOUT_SECONDS
+    st = rt.settings
+    from app.hub.client import MAX_RETRY_AFTER_SECONDS
+    # one retry of the create and its pause, plus one "busy, retry after" wait that uses up no try
+    create_worst = 2 * st.hub_create_timeout_seconds + 0.2 + MAX_RETRY_AFTER_SECONDS
+    margin = 3.0  # what is not timed: routing, loading the call, saving the answer, the trip back
+    assert st.hub_submit_preflight_seconds + create_worst + margin <= SLOW_TOOL_TIMEOUT_SECONDS["submit_for_review"]

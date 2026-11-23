@@ -16,7 +16,7 @@ the team for confirmation", never that it is confirmed.
 | `app/orders/` | Order draft model and state machine (`customer_message()` is the only status wording) |
 | `app/agent/` | Tool schemas, prompts, scripted-call simulator |
 | `app/api/main.py` | FastAPI: agent, staff and admin endpoints; serves the dashboard |
-| `app/voice/` | LiveKit Agents worker (Deepgram STT, Claude, Cartesia or ElevenLabs TTS) |
+| `app/voice/` | LiveKit Agents worker (Deepgram STT, Claude, ElevenLabs TTS) |
 | `dashboard/` | React + TypeScript staff dashboard |
 | `config/order_playbook_hub.md` | The playbook the AI reads on every call (owner-editable) |
 | `scenarios/hub/` | Scripted calls replayed from recordings of a real hub |
@@ -29,9 +29,9 @@ computes a price. The contract is in `docs/POS_INTEGRATION.md`.
 ## Quick start (Python 3.12+, Node 20+)
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]" -r app/voice/requirements-voice.txt
 cd dashboard && npm install && cd ..
-bash scripts/check.sh      # pytest, scripted hub calls, dashboard build
+bash scripts/check.sh      # pytest (voice worker included), scripted hub calls, dashboard build
 ```
 
 Tests need no hub and no keys: hub answers are replayed from `tests/fixtures/hub/` and
