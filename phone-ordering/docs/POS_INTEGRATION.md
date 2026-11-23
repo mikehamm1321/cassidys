@@ -322,7 +322,7 @@ A create waits on the ordering service for the hub (up to 8 seconds), so it has 
 limit, `HUB_CREATE_TIMEOUT_SECONDS` (default 10); the quick calls keep `HUB_TIMEOUT_SECONDS`.
 With its one retry a submit can take about 20 seconds, so:
 
-- the voice worker waits 25 seconds for `submit_for_review` only
+- the voice worker waits 30 seconds for `submit_for_review` only
   (`app/voice/backend_client.py`, `SLOW_TOOL_TIMEOUT_SECONDS`); every other tool keeps 8;
 - **before hosting:** the backend's host must allow a request that long. Check the function
   time limit on Vercel for the plan in use and set it to 30 seconds or more; a shorter limit

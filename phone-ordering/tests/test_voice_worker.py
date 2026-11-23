@@ -7,6 +7,7 @@ them check first and fails if they are missing.
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1235,7 +1236,13 @@ def test_a_tool_call_during_a_handoff_does_nothing_and_says_nothing() -> None:
     backend = FakeBackend([{"ok": True}])
     handler = worker.make_tool_handler("submit_for_review", backend, "s1", hand_off, worker.BackendFailures(),
                                        blocked=lambda: True)
-    assert _run_tool(handler) is None and backend.calls == []
+    out = _run_tool(handler)
+    assert backend.calls == []
+    # Silent for the caller, but the model's history must say plainly that nothing was done: if the
+    # transfer fails and the AI carries on, it must not believe the order was sent.
+    assert out.reply_required is False
+    answer = json.loads(out.output)
+    assert answer["ok"] is False and answer["error"] == "handoff_in_progress" and "nothing was" in answer["message"]
 
 
 def test_the_call_is_handing_off_while_a_transfer_rings_and_after_it_is_accepted() -> None:

@@ -186,10 +186,12 @@ turn is not faster. `LLM_THINKING=default` restores thinking.
 **Decided and done afterwards (owner: "no automatic carryout; otherwise best judgment"):**
 
 - Carryout stays an explicit step the assistant records (not set automatically).
-- A submit can no longer outlast the worker's 25 s wait: if the checks before the send took more than
+- A submit can no longer outlast the worker's wait (now 30 s): if the checks before the send took more than
   4 s (normally well under one), nothing is sent and the caller is handed to a person; the send itself
   is at most two tries of 10 s.
-- While a transfer rings, or once the AI's part of the call is over, the model's tools do nothing.
+- While a transfer rings, or once the AI's part of the call is over, the model's tools do nothing. The
+  model's history records each such call as "not done", so if the transfer fails and the AI carries on
+  it does not believe an order was sent.
 - The hand-off line has a 12 s limit, so a session that cannot speak never holds up the transfer.
 - `scripts/live_text_call.py --repeat N` runs every scenario N times.
 

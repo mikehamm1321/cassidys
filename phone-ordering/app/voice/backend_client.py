@@ -26,8 +26,9 @@ class BackendError(Exception):
 
 # Sending the order is the one slow tool: through the POS relay the shop's system is given up to
 # 10 s to take the order, and one retry (app/config.py hub_create_timeout_seconds). The default
-# 8 s would give up while the order may still be placed, so this tool waits for the real answer.
-SLOW_TOOL_TIMEOUT_SECONDS: dict[str, float] = {"submit_for_review": 25.0}
+# 8 s would give up while the order may still be placed, so this tool waits for the real answer
+# (the backend's longest submit is about 26 s: tests/test_hub_mode.py keeps it inside this wait).
+SLOW_TOOL_TIMEOUT_SECONDS: dict[str, float] = {"submit_for_review": 30.0}
 CALLER_TURN_HEADER = "X-Caller-Turn"
 
 

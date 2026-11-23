@@ -521,15 +521,15 @@ class HubRuntime:
                                               "transfer to a team member", action="transfer", say=SWITCHED_SAY, say_es=SWITCHED_SAY_ES)
         external_id = f"call-{cs.id}"
         if send:
-            # From here on the hub may hold an order. Whatever happens next is RETURNED, not raised, so
-            # the record of it is committed: an order on the hub always has its trace here, and the
-            # order is locked so the same call id is never sent again with a different cart.
             if self._clock() - began > self.rt.settings.hub_submit_preflight_seconds:
                 # The shop's system is answering too slowly for the send to finish while the caller's
                 # line still waits for it. Nothing has been sent: that is certain.
                 raise _tool_error("store_offline", "the shop's system is too slow to take the order now; "
                                                    "nothing was placed", action="transfer", say=OFFLINE_SAY,
                                   say_es=OFFLINE_SAY_ES)
+            # From here on the hub may hold an order. Whatever happens next is RETURNED, not raised, so
+            # the record of it is committed: an order on the hub always has its trace here, and the
+            # order is locked so the same call id is never sent again with a different cart.
             self.create_sent = {"external_id": external_id, "status": "UNKNOWN", "consent": consent}
             try:
                 made = self.client.create(external_id, caller, fulfillment, cart)

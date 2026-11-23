@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     hub_timeout_seconds: float = 4.0  # a caller is waiting
     # A create through the ordering service waits there for the shop's hub (up to 8 s).
     hub_create_timeout_seconds: float = 10.0
-    # The voice worker waits 25 s for a submit. The checks before the send (a quote, a fresh status)
+    # The voice worker waits 30 s for a submit. The checks before the send (a quote, a fresh status)
     # normally take well under a second; if they took longer than this the send (two tries of
     # hub_create_timeout_seconds) could outlast that wait, so nothing is sent and a person takes over.
     hub_submit_preflight_seconds: float = 4.0

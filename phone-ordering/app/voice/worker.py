@@ -426,8 +426,12 @@ def make_tool_handler(tool_name: str, backend: BackendClient, session_id: str, h
     async def handler(raw_arguments: dict[str, object], context: RunContext):
         if blocked is not None and blocked():
             # The caller is being transferred (or has gone): no order changes, nothing sent, no reply.
+            # No spoken reply, but an honest record for the model: nothing was done.
             logger.info("ignored %s during a handoff", tool_name)
-            return None
+            return llm.ToolResult(to_llm_string({
+                "ok": False, "error": "handoff_in_progress",
+                "message": "nothing was done or sent; the caller is being transferred to a person"}),
+                reply_required=False)
         if tool_name in UNINTERRUPTIBLE_TOOLS:
             try:
                 context.disallow_interruptions()
