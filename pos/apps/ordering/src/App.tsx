@@ -615,7 +615,8 @@ function ItemSheet({
                       <input
                         type="radio"
                         name="size"
-                        checked={v.id === variant.id}
+                        // D-9: none is chosen until the customer taps one.
+                        checked={selection.sizeChosen && v.id === variant.id}
                         // Q-80: a size sold out today cannot be chosen.
                         disabled={!sizeInStock(v)}
                         onChange={() => {

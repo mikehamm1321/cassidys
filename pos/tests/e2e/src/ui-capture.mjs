@@ -695,6 +695,11 @@ async function captureWeb(browser) {
       `web-${label}-03-cart`,
       `Website, ${label}: the cart with one pizza`,
       async () => {
+        // D-9: no size is chosen until the customer taps one.
+        await page
+          .getByRole('radio', { name: /^Large/ })
+          .first()
+          .check({ force: true });
         await page.getByRole('button', { name: /^Add to order/ }).click();
         await page.waitForTimeout(800);
         const cart = page

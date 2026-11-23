@@ -23,6 +23,12 @@ export interface Pick {
 export interface Selection {
   itemId: string;
   variantId: string;
+  /**
+   * False until the customer taps a size on an item that comes in more than one (D-9):
+   * `variantId` is then only the size whose choices are shown, and nothing is priced or
+   * added. An item with one size has nothing to choose.
+   */
+  sizeChosen: boolean;
   quantity: number;
   /** Choices per modifier group, in the order they were made. */
   picks: Record<string, Pick[]>;
@@ -137,7 +143,15 @@ export function initialSelection(menu: Menu, item: MenuItem): Selection {
       .filter((modifierId) => offered.has(modifierId))
       .map((modifierId) => ({ modifierId, portion: 'WHOLE' }));
   }
-  return { itemId: item.id, variantId: variant.id, quantity: 1, picks, removed: [], note: '' };
+  return {
+    itemId: item.id,
+    variantId: variant.id,
+    sizeChosen: item.variants.length <= 1,
+    quantity: 1,
+    picks,
+    removed: [],
+    note: '',
+  };
 }
 
 /** Whether a topping can go on one half: a splittable size, a portionable group and topping. */
@@ -219,14 +233,17 @@ export function withVariant(
           : { ...p, portion: 'WHOLE' as const };
       });
   }
-  return { ...selection, variantId: variant.id, picks };
+  return { ...selection, variantId: variant.id, sizeChosen: true, picks };
 }
 
 /** The required choices still open, by group name, to say what is missing before adding. */
 export function missing(menu: Menu, item: MenuItem, selection: Selection): string[] {
-  return askedGroupsOf(menu, item, selection)
-    .filter((g) => (selection.picks[g.id] ?? []).length < g.minSelect)
-    .map((g) => g.name);
+  return [
+    ...(selection.sizeChosen ? [] : ['A size']),
+    ...askedGroupsOf(menu, item, selection)
+      .filter((g) => (selection.picks[g.id] ?? []).length < g.minSelect)
+      .map((g) => g.name),
+  ];
 }
 
 /**

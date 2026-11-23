@@ -590,6 +590,16 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
   it('never shows the price of the choice before: the button waits for the shop', async () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: /Combination/ }));
+    // D-9: no size is chosen for the customer, so nothing is priced or can be added yet.
+    const waiting = await within(sheet()).findByRole<HTMLButtonElement>('button', {
+      name: 'Choose a size',
+    });
+    expect(waiting.disabled).toBe(true);
+    for (const radio of within(sheet()).getAllByRole<HTMLInputElement>('radio', {
+      name: /Personal|Large/,
+    }))
+      expect(radio.checked).toBe(false);
+    fireEvent.click(within(sheet()).getByRole('radio', { name: /Personal/ }));
     await within(sheet()).findByRole('button', { name: 'Add to order · $10.00' });
     fireEvent.click(within(sheet()).getByRole('radio', { name: /Large/ }));
     expect(within(sheet()).queryByRole('button', { name: /\$10\.00/ })).toBeNull();
@@ -1028,6 +1038,7 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     quoteFails = 'Combination is sold out today';
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: /Combination/ }));
+    fireEvent.click(await within(sheet()).findByRole('radio', { name: /Personal/ }));
     const add = await within(sheet()).findByRole<HTMLButtonElement>('button', {
       name: 'Combination is sold out today',
     });

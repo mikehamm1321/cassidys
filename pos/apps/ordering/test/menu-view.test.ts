@@ -60,9 +60,33 @@ describe('the storefront menu (M8-T03b)', () => {
       crust: [{ modifierId: 'regular_crust', portion: 'WHOLE' }],
       toppings: [],
     });
-    expect(missing(MENU, combo, start)).toEqual([]);
+    // D-9: the size shown first is not chosen for the customer.
+    expect(missing(MENU, combo, start)).toEqual(['A size']);
+    expect(missing(MENU, combo, withVariant(MENU, combo, start, 'personal'))).toEqual([]);
     expect(missing(MENU, soda, initialSelection(MENU, soda))).toEqual(['Flavor']);
     expect(variantOf(combo, 'nope').id).toBe('personal');
+  });
+
+  it('an item with more than one size opens with none chosen, and says so first (D-9)', () => {
+    // The smallest size used to be chosen already: a customer who did not look added a
+    // Personal (interface review 2026-11; owner 2026-11-23).
+    const pizza = MENU.items.find((i) => i.variants.length > 1);
+    if (pizza === undefined) throw new Error('fixture: no item with sizes');
+    const start = initialSelection(MENU, pizza);
+    expect(start.sizeChosen).toBe(false);
+    expect(missing(MENU, pizza, start)[0]).toBe('A size');
+    const second = pizza.variants.slice().sort((a, b) => a.sortOrder - b.sortOrder)[1];
+    const chosen = withVariant(MENU, pizza, start, second?.id ?? '');
+    expect(chosen.sizeChosen).toBe(true);
+    expect(chosen.variantId).toBe(second?.id);
+    expect(missing(MENU, pizza, chosen)).not.toContain('A size');
+    // Choosing the first size counts as a choice too.
+    expect(withVariant(MENU, pizza, start, start.variantId).sizeChosen).toBe(true);
+    // An item that comes in one size has nothing to choose.
+    const single = MENU.items.find((i) => i.variants.length === 1);
+    if (single === undefined) throw new Error('fixture: no one-size item');
+    expect(initialSelection(MENU, single).sizeChosen).toBe(true);
+    expect(missing(MENU, single, initialSelection(MENU, single))).not.toContain('A size');
   });
 
   it('offers what a size has, without what the pizza already comes with', () => {
