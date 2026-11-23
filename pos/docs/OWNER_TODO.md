@@ -5,13 +5,25 @@ in three groups. Each line: the question number (the full text is in `docs/OPEN_
 the question, what the system does until you answer, and what changes if you choose otherwise.
 A short "yes", "no" or a number per line is enough. Nothing here has been bought or deployed.
 
+## Answered on 2026-11-23 ("for all the questions, do what is best") and built
+
+You answered Q-88 to Q-94 with one line. I took it as the recommended answer on each. Six are
+built, tested and on the pull request; nothing is merged or deployed.
+
+| Q | What you agreed to | What is there now |
+|---|---|---|
+| Q-94 | With the hub PC down, a cashier may type a name and phone and finish the order | Built. The customer sheet asks for the two when the hub is away; the hub finds that customer's file or makes one when it is back. Pickup and dine-in only: a delivery still needs the hub to check the address. |
+| Q-88 | Cash at the counter for a delivery already on a driver's plan, until the driver has left | Built. Once the driver has left with it the counter takes Credit only, as before. The driver's phone says "Paid". |
+| Q-90 | Fix the small fault in the card-retry code | Built. The check on GitHub no longer fails on it. |
+| Q-91 | The kitchen's last bump marks the order Ready; a recall turns it back | Built. Every kitchen ticket of the order must be bumped; one left unbumped leaves it for the counter to mark. |
+| Q-92 | The eleven wording and layout changes | Built, each with a picture before and after: `docs/audits/UI_REVIEW_2026-11.md`, "Built from the owner's answer". |
+| Q-93 | Anyone may still remove a payment reminder after the question, and the removal is recorded | Built. The back office's activity log shows who, which terminal, which order and what the reminder said. |
+| Q-89 | A manager may give money back while the driver still holds the cash, off what the driver owes | **Not built yet.** See "Still to build" at the end of this page. |
+
 ## Blocks the pilot (the counter and the kitchen, with real customers)
 
 | Q | The question | Until you answer | If you choose differently |
 |---|---|---|---|
-| Q-94 | When the hub PC is down, may a cashier finish an order by typing a name and phone? | No: only an order whose customer was already on it can be finished; others wait, on paper too. **Recommended: yes.** | Yes: it gets built, and a hub outage stops being a paper night. |
-| Q-88 | May a customer pay cash at the counter for a delivery already on a driver's plan? | Refused; the driver collects. **Recommended: yes, until the driver has left.** | Yes: the counter takes it and the driver's phone says "paid". It is payment code, so it needs this yes. |
-| Q-89 | May a manager give money back while the driver still holds the cash? | Refused: "cash the driver out first". **Recommended: yes, off what the driver owes, with a PIN and a reason.** | Yes: a complaint at the door is settled in the books the same night. Payment code: needs this yes. |
 | Q-27 | What time do you open each day? | No opening times; the website would offer pickup from 4:00 am. | Your hours: scheduled orders, the website and the phone agent all follow them. |
 | Q-74 (5) | Are "weekends" Friday and Saturday (last orders 10:50 pm)? Does the business day end at 4:00 am? | Friday and Saturday; 4:00 am. | Other days or another hour: last-order warnings and the daily close move with it. |
 | Q-06 | What is the real minimum for a delivery, and is the $7.00 fee taxed? (ask the accountant) | $15.00 minimum; fee not taxed. | Another minimum is a setting. Taxing the fee changes every delivery total. |
@@ -21,8 +33,6 @@ A short "yes", "no" or a number per line is enough. Nothing here has been bought
 | Q-74 (1, 2, 4) | Small rules: one "$3 off XL" coupon per order or per pizza; lunch special details (16 oz or fountain soda, any sandwich, extra toppings charged); do sandwiches print on the make line; do drivers take cards at the door? | One coupon per order; specials as on your flyer; sandwiches on the appetizers printer; drivers collect cash at the door. | Each is a small change; none moves money you did not already decide. |
 | Q-40 | Do you want a starting float and a counted close for each cash drawer? | No drawer counts; the daily close shows expected cash. | Yes: a count at open and close per drawer (suggested $100 float, a manager approves a difference over $5). |
 | Q-23 | Who reads the payment and security code before the shop goes live? | You, with a second AI review of every such change. | A hired reviewer: costs money, slower, and the stronger check. |
-| Q-92 | Eleven wording and layout changes, with pictures (`docs/audits/UI_REVIEW_2026-11.md`). The two that matter on a busy night: the printer warning as one line (D-1); "driver shift" where the board says "clocked in" (D-4). | Screens stay as they are. | Each yes is built and shown to you before and after. |
-| Q-93 | Who may remove a "payment taken, not recorded" reminder? | Anyone at that terminal, after a question; the removal is not logged on the hub. **Recommended: log it.** | Stricter: a manager's PIN to remove one. |
 | Q-11 | Can SelbySoft give you a file of your customers and addresses? | Assumed yes, as a spreadsheet file. Without one the POS starts with no customers; each is typed in on their first order. | With a file, customers are loaded before the first night. |
 
 ## Blocks online ordering (the website and its texts)
@@ -41,8 +51,6 @@ A short "yes", "no" or a number per line is enough. Nothing here has been bought
 
 | Q | The question | Until you answer |
 |---|---|---|
-| Q-90 | May one small fault in the card-retry code be fixed? (cards through the POS are off) | Left alone; one test fails on GitHub on some runs. **Recommended: yes**; no money moves. |
-| Q-91 | Should a bump on a kitchen screen mark the order Ready? (you have no kitchen screens yet) | No; the counter marks Ready. **Recommended: yes, when the last station bumps.** |
 | Q-41, Q-42, Q-46 | Phone agent: may its orders ever skip the staff tap; a "Pause phone orders" switch; the largest order it may take. | Every order waits for a tap; no switch; $300 or 30 items. |
 | Q-87 | Phone agent and the menu: extra on one half, a half topping on a Personal, Spanish names for sizes. | Counter accepts both; the agent does not offer them; no Spanish size names. |
 | Q-86 | The watch agent and a support line: who is told, the monthly cap, the rest of the plan. | Step S0 only: the hub collects its own faults; nothing leaves the shop. |
@@ -67,3 +75,13 @@ A short "yes", "no" or a number per line is enough. Nothing here has been bought
 - **The network.** The hub's fixed address, and a spare hub ready with the same address.
 - **SelbySoft.** Whether it can export customers, and in what file.
 - **People.** The first trained shift, a quiet night side by side with SelbySoft, then the pilot.
+
+## Still to build (you agreed; it is in hand)
+
+- **Q-89, money back while the driver still holds the cash.** It is the one piece of refund
+  logic left. It needs a new kind of entry on the driver's cash page ("cash returned", which
+  lowers what the driver hands in) and it reaches every check around driver cash, the
+  settlement, the daily close and the bookkeeper's journal, so it is being built on its own,
+  test-first, and read by a second reviewer before you see it. Until then the POS still
+  answers "cash the driver out first".
+
