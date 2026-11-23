@@ -21,7 +21,8 @@ export type Screen =
   | { kind: 'dispatch' }
   /** The signed-in person's own published shifts; Back returns to where it was opened. */
   | { kind: 'myShifts' }
-  | { kind: 'order'; order: LocalOrder };
+  /** `pay`: opened from the board's Pay button, so the pay sheet opens with it (D-6). */
+  | { kind: 'order'; order: LocalOrder; pay?: true };
 
 /** Where leaving an order goes back to. */
 export type ReturnScreen = Extract<Screen, { kind: 'home' } | { kind: 'board' }>;

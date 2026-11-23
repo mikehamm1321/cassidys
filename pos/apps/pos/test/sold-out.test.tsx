@@ -31,6 +31,11 @@ const row = (name: string) => screen.getByText(name).closest('li') as HTMLElemen
 it('asks once, names the item, then marks it sold out through the hub', async () => {
   fetchMock.mockResolvedValue(ok('pizza_combination', false));
   render(<SoldOutSheet menu={menu} onClose={vi.fn()} />);
+  // D-2 (owner, 2026-11-23): the button says what it does. "Sold out" on every row read as
+  // every item being sold out.
+  expect(screen.getByRole('button', { name: 'Mark Combination sold out' }).textContent).toBe(
+    'Mark sold out',
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Mark Combination sold out' }));
   expect(
     screen.getByText(

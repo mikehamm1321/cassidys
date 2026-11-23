@@ -93,7 +93,7 @@ export function QueueBanner({
     <div className="pos-queue" role={hub === 'down' ? 'alert' : 'status'}>
       {hub === 'down' && (
         <p className="pos-banner pos-banner-error">
-          Store server unreachable. Orders are saved on this terminal and sent when it is back.
+          The hub is not answering. Orders are saved on this terminal and sent when it is back.
         </p>
       )}
       {waiting > 0 && (

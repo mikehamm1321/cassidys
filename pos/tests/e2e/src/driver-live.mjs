@@ -49,7 +49,9 @@ export async function checkDriverShifts({ page, context, headers, report, shot }
       );
     const driver = drivers[0];
     await rosterScreen();
-    await page.getByRole('button', { name: `Clock in ${driver.displayName}`, exact: true }).click();
+    await page
+      .getByRole('button', { name: `Start driver shift: ${driver.displayName}`, exact: true })
+      .click();
     const bank = page.getByLabel('Starting bank (USD)', { exact: true });
     assert.equal(await bank.inputValue(), '');
     assert.ok(
@@ -121,9 +123,9 @@ export async function checkDriverShifts({ page, context, headers, report, shot }
       await manage();
       await page.getByText('Declared starting bank: $20.05', { exact: true }).waitFor();
     }
-    await page.getByRole('button', { name: 'Clock out', exact: true }).click();
+    await page.getByRole('button', { name: 'End driver shift', exact: true }).click();
     const confirmBox = await page
-      .getByRole('button', { name: 'Confirm clock out', exact: true })
+      .getByRole('button', { name: 'Confirm end of shift', exact: true })
       .boundingBox();
     const keepBox = await page
       .getByRole('button', { name: 'Keep shift open', exact: true })
@@ -137,7 +139,7 @@ export async function checkDriverShifts({ page, context, headers, report, shot }
     assert.equal((await getShift(committed.shiftId)).status, 'OPEN');
     const [closed] = await Promise.all([
       commandReply(),
-      page.getByRole('button', { name: 'Confirm clock out', exact: true }).click(),
+      page.getByRole('button', { name: 'Confirm end of shift', exact: true }).click(),
     ]);
     assert.equal(closed.status(), 200);
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
@@ -155,11 +157,14 @@ export async function checkDriverShifts({ page, context, headers, report, shot }
       await driverPage.getByRole('button', { name: 'Sign in', exact: true }).click();
       await driverPage.getByRole('heading', { name: 'Driver shifts', exact: true }).waitFor();
       await driverPage
-        .getByRole('button', { name: `Clock in ${driver.displayName}`, exact: true })
+        .getByRole('button', { name: `Start driver shift: ${driver.displayName}`, exact: true })
         .waitFor();
       assert.equal(
         await driverPage
-          .getByRole('button', { name: `Clock in ${drivers[1].displayName}`, exact: true })
+          .getByRole('button', {
+            name: `Start driver shift: ${drivers[1].displayName}`,
+            exact: true,
+          })
           .count(),
         0,
       );

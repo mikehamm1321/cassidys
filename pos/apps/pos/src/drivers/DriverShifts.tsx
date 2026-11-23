@@ -277,8 +277,8 @@ export function DriverShifts({
         )}
       </header>
       <p>
-        Record the starting bank and delivery availability. Clocking out does not settle cash or
-        record payroll time.
+        Record the starting bank and delivery availability. Ending the driver shift does not settle
+        cash or record payroll time.
       </p>
       {!connected && (
         <p role="status">Live availability is reconnecting. Refresh before assigning deliveries.</p>
@@ -333,11 +333,11 @@ export function DriverShifts({
             </h2>
             <p>
               {driver.shift?.cashSettled
-                ? 'Cash settled — clock out'
+                ? 'Cash settled — end the driver shift'
                 : !driver.eligible
                   ? 'Inactive or no longer a driver — unavailable for dispatch'
                   : !driver.shift
-                    ? 'Not clocked in'
+                    ? 'No driver shift yet'
                     : driver.shift.activeRunId
                       ? 'On a delivery run'
                       : rosterNeeds(driver).length
@@ -358,7 +358,7 @@ export function DriverShifts({
                   });
                 }}
               >
-                {driver.shift ? 'Manage' : 'Clock in'} {driver.name}
+                {driver.shift ? 'Manage' : 'Start driver shift:'} {driver.name}
               </Button>
             )}
           </article>
@@ -367,7 +367,7 @@ export function DriverShifts({
       {selected && (
         <Sheet
           open
-          title={`${selected.shiftId ? 'Driver shift' : 'Clock in'} — ${selected.name}`}
+          title={`${selected.shiftId ? 'Driver shift' : 'Start driver shift'} — ${selected.name}`}
           onClose={close}
           actions={
             <Button variant="secondary" disabled={busy} onClick={close}>
@@ -451,7 +451,7 @@ export function DriverShifts({
                   )}
                 {onRun && (
                   <p>
-                    Return the active delivery run before changing availability or clocking out.
+                    Return the active delivery run before changing availability or ending the shift.
                   </p>
                 )}
                 <p>
@@ -464,8 +464,8 @@ export function DriverShifts({
                   (confirmClose ? (
                     <>
                       <p>
-                        Clock out {selected.name}? This closes delivery availability and keeps the
-                        bank record for later settlement.
+                        End {selected.name}&apos;s driver shift? This closes delivery availability
+                        and keeps the bank record for later settlement.
                       </p>
                       <div className="pos-driver-actions">
                         <Button
@@ -478,7 +478,7 @@ export function DriverShifts({
                             });
                           }}
                         >
-                          Confirm clock out
+                          Confirm end of shift
                         </Button>
                         <Button
                           disabled={busy}
@@ -516,7 +516,7 @@ export function DriverShifts({
                           setConfirmClose(true);
                         }}
                       >
-                        Clock out
+                        End driver shift
                       </Button>
                     </div>
                   ))}

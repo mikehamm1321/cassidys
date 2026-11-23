@@ -13,6 +13,7 @@ import { kitchenText } from '../order/ticketView';
 import type { LocalOrder, TakenPayment } from '../outbox/types';
 import { takenBadge, takenFor } from '../payments/takenPayments';
 import { localFromSnapshot } from '../sync';
+import { payable } from '../order/finish/useFinishPay';
 import { EDITABLE_STATUSES, orderLabel } from '@cassidys/domain';
 import { formatShopTime, rememberShopTimeZone, shopTimeZone } from '../shell/shopTime';
 import { boardDay, businessToday, formatBusinessDate, groupByBusinessDay } from './businessDay';
@@ -144,7 +145,8 @@ export interface OrdersBoardProps {
   pollMs?: number | undefined;
   /** An order the hub still lets staff edit (draft or sent) opens in the order screen. */
   /** `filter`: the tab it was opened from, to come back to. */
-  onOpenOrder: (order: LocalOrder, filter: StatusFilter) => void;
+  /** `how` "pay": straight to the order's pay sheet (D-6: Pay on an order that still owes). */
+  onOpenOrder: (order: LocalOrder, filter: StatusFilter, how?: 'pay') => void;
   onBack: () => void;
   /** PAYMENT_RECORD: a completed order shows Payment (what was recorded, and refunds). */
   canSeePayments?: boolean | undefined;
@@ -572,6 +574,23 @@ export function OrdersBoard({
                   {snapshot.fulfillmentStatus === 'DRAFT' ? 'Open draft' : 'Edit order'}
                 </Button>
               )}
+              {/* D-6: paying at pickup is the most common thing done from here. The order
+                  opens with its pay sheet; the hub still decides what is due. */}
+              {canSeePayments &&
+                snapshot !== undefined &&
+                EDITABLE_STATUSES.includes(snapshot.fulfillmentStatus) &&
+                payable(localFromSnapshot(snapshot)) && (
+                  <Button
+                    size="lg"
+                    variant="primary"
+                    onClick={() => {
+                      setDetail(null);
+                      onOpenOrder(localFromSnapshot(snapshot), statusFilter, 'pay');
+                    }}
+                  >
+                    Pay
+                  </Button>
+                )}
               {snapshot !== undefined &&
                 boardActions(
                   snapshot.fulfillmentStatus,

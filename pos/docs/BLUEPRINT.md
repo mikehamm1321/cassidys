@@ -207,7 +207,7 @@ These outrank feature requests. Violating one is a blocking defect.
 | Failure | Behavior | Owner-visible signal |
 |---|---|---|
 | Internet down | Ordering, printing, KDS and dispatch continue. Standalone terminal use follows confirmed processor policy (Q-09); record Credit only after terminal confirmation. Online ordering auto-pauses. Outbox queues. | Internet-offline banner and outbox backlog; do not infer the standalone terminal's payment result from hub connectivity |
-| Hub down | Terminals keep the open cart and an IndexedDB outbox; new submits queue locally with a "not yet sent to kitchen" warning; recovery procedure in `docs/runbooks/hub-failure.md` | Red banner "Store server unreachable"; queued count |
+| Hub down | Terminals keep the open cart and an IndexedDB outbox; new submits queue locally with a "not yet sent to kitchen" warning; recovery procedure in `docs/runbooks/hub-failure.md` | Red banner "The hub is not answering"; queued count |
 | Hub disk failure | Restore from latest local backup (≤5 min old) or cloud backup onto spare hardware within 15 min (runbook) | Monitoring alert |
 | Printer offline / out of paper | Job stays queued, retried; after 2 failures alert terminal and offer reroute to backup printer | Print Manager shows failed jobs |
 | Hosted provider response lost mid-payment | Resolve the durable attempt using provider status and the original idempotency identity before retrying; never charge again blindly | "Checking payment…" state, then resolved; adapter-specific evidence required |

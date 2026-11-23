@@ -1241,6 +1241,27 @@ describe('pay with Cash or Credit from the ticket (M6-T06)', () => {
     });
   });
 
+  it('opened from the board`s Pay button, the pay sheet is open at once (D-6)', async () => {
+    sentOrder();
+    orders.install();
+    renderEntry({ canRecordPayment: true, payOnOpen: true });
+    expect(await screen.findByRole('dialog', { name: 'Payment · order #5' })).toBeTruthy();
+  });
+
+  it('the Pay button opens nothing for a paid order, or for staff who may not take payments', async () => {
+    sentOrder();
+    orders.snapshot = { ...orders.snapshot, paymentStatus: 'PAID' };
+    orders.install();
+    const paid = renderEntry({ canRecordPayment: true, payOnOpen: true });
+    await screen.findByText(/in the kitchen/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    paid.unmount();
+    orders.snapshot = { ...orders.snapshot, paymentStatus: 'UNPAID' };
+    renderEntry({ payOnOpen: true });
+    await screen.findByText(/in the kitchen/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('a sent order with money owed gets Pay; cash is recorded and the paid order comes back', async () => {
     sentOrder();
     orders.install();

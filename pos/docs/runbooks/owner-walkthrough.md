@@ -74,8 +74,8 @@ This script goes as far as it can.
    reason, such as "Delivery areas need configuration. Ask a manager or choose pickup." That
    is correct here. Press **Change to pickup**, then
    **Discard** the order.
-4. Back on the start screen, press **Driver shifts** (F4). Press **Clock in** beside a driver,
-   type a starting bank, press **Start driver shift**. The driver shows as on shift.
+4. Back on the start screen, press **Driver shifts** (F4). Press **Start driver shift: (name)**
+   beside a driver, type a starting bank, press **Start driver shift**. The driver shows as on shift.
 5. Press **Cash collection and settlement** for that driver. You see what they owe (nothing
    yet) and, apart from it, the credit card orders they do not owe.
 6. At the shop, with a delivery area set: the delivery is sent, **Dispatch** (F3) → pick the

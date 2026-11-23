@@ -191,9 +191,14 @@ describe('Finish & pay: one button (wave 17)', () => {
     expect(summary.getAllByText('$8.49').length).toBeGreaterThan(0);
     expect(summary.getByText('$0.83')).toBeTruthy();
     expect(summary.getByText('$9.32')).toBeTruthy();
-    // Done waits for one of the three choices.
+    // Done waits for one of the three choices, and says so (D-7).
+    expect(within(open).getByText('Choose how it is paid')).toBeTruthy();
     expect(doneButton().hasAttribute('disabled')).toBe(true);
     expect(writes()).toEqual([]);
+    // Once a way is chosen the word goes (each way then says what it still needs).
+    fireEvent.click(within(open).getByRole('button', { name: /^On hold/ }));
+    expect(within(open).queryByText('Choose how it is paid')).toBeNull();
+    expect(doneButton().hasAttribute('disabled')).toBe(false);
   });
 
   it('X, Escape and the backdrop go back to the order exactly as it was, at every step', async () => {

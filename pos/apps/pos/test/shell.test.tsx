@@ -785,7 +785,10 @@ describe('order type', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     hub.on('GET', '/v1/health', DOWN).on('POST', '/v1/orders', DOWN);
     const outbox = await signIn();
-    await textShown(/Store server unreachable/);
+    await textShown(
+      'The hub is not answering. Orders are saved on this terminal and sent when it is back.',
+    );
+    expect(document.body.textContent).not.toMatch(/Store server/);
     const header = screen.getByRole('banner');
     expect(header.querySelector('[data-light="hub"]')?.getAttribute('data-state')).toBe('down');
 
@@ -1188,6 +1191,9 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
     expect(within(specialties).getByRole('button', { name: /Combination/ })).toBeTruthy();
     const ingredients = within(builder).getByRole('region', { name: 'Ingredients' });
     expect(within(ingredients).getByRole('button', { name: /Pepperoni/ })).toBeTruthy();
+    // D-3: two rows of seven touch-sized tiles at a time (the last is More), not three
+    // squeezed rows.
+    expect(within(ingredients).getAllByRole('button').length).toBeLessThanOrEqual(14);
     // The pan version of a size picks size and crust in one tap.
     fireEvent.click(within(builder).getByRole('button', { name: /^Large Pan/ }));
     expect(
@@ -1330,6 +1336,24 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
       within(ingredients())
         .getAllByRole('button')
         .map((b) => b.textContent);
+    // D-3: the ingredients are two rows to a page. Count a name on every page, then turn
+    // back to the first.
+    const onEveryPage = (name: RegExp): number => {
+      let count = within(ingredients()).queryAllByRole('button', { name }).length;
+      let turned = 0;
+      for (;;) {
+        const more = within(ingredients()).queryByRole('button', { name: /^More ingredients/ });
+        if (more === null) break;
+        fireEvent.click(more);
+        turned += 1;
+        count += within(ingredients()).queryAllByRole('button', { name }).length;
+      }
+      for (; turned > 0; turned -= 1)
+        fireEvent.click(
+          within(ingredients()).getByRole('button', { name: /^Back to ingredients/ }),
+        );
+      return count;
+    };
     pickPesto();
     await within(ingredients()).findByText('Forced choice: Bacon, pick one');
     expect(tiles()).toEqual(['BaconRequired', 'No baconRequired']);
@@ -1346,7 +1370,7 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
         .getByRole('button', { name: /^No bacon/ })
         .getAttribute('aria-pressed'),
     ).toBe('false');
-    expect(within(ingredients()).getAllByRole('button', { name: /^Chicken/ }).length).toBe(1);
+    expect(onEveryPage(/^Chicken/)).toBe(1);
     // The half's own recipe shows as on it, its sauce included.
     expect(
       within(ingredients())
@@ -1354,7 +1378,7 @@ describe('pizza builder beside the ticket (SP-1 flow, POS_LAYOUT.md)', () => {
         .getAttribute('aria-pressed'),
     ).toBe('true');
     // The extra-topping Bacon is a tile of its own, told apart from the answer.
-    expect(within(ingredients()).getAllByRole('button', { name: /^Bacon/ }).length).toBe(2);
+    expect(onEveryPage(/^Bacon/)).toBe(2);
     // The other half is asked on its own.
     fireEvent.click(within(builder).getByRole('button', { name: /^Right half/ }));
     pickPesto();

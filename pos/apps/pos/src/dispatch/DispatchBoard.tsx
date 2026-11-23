@@ -679,7 +679,7 @@ export function DispatchBoard({
                   {onRun
                     ? 'On a delivery run'
                     : !d.shift
-                      ? 'Not clocked in'
+                      ? 'No driver shift yet'
                       : needs.length
                         ? needsText(needs)
                         : !isAvailable(d.employeeId)

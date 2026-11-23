@@ -425,8 +425,14 @@
   gap: 2px;
 }
 .pb-sp1 .pb-band .ui-tile-label {
-  overflow-wrap: normal;
-  hyphens: auto;
+  /* The last resort for a word wider than its tile: it breaks rather than losing its last
+     letters (D-3). A long word is first set smaller (longWord.ts, look.css). */
+  overflow-wrap: anywhere;
+}
+/* D-3: the pizza's ingredients are two rows; a tile there is never under the 56 px rule,
+   whatever height the band is given. */
+.pb-sp1 .pb-band-two-rows .ui-tile {
+  min-height: var(--ui-target);
 }
 .pb-sp1 .pb-band .ui-tile-detail {
   font-size: 12px;

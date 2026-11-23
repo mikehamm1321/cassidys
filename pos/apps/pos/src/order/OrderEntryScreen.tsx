@@ -63,6 +63,7 @@ import { FinishOrderSheet } from './finish/FinishOrderSheet';
 import { FinishPaySheet } from './finish/FinishPaySheet';
 import { payable, useFinishPay } from './finish/useFinishPay';
 import { snapshotOrderLabel } from '../board/orderName';
+import { longNameClass } from '../builder/longWord';
 
 /** Editing a line already on the ticket: the builder also offers Remove (wave 17). */
 export interface PizzaEdit {
@@ -111,6 +112,8 @@ export interface OrderEntryScreenProps {
   onCallerReviewed?: (() => void) | undefined;
   /** The hub takes card payments and this cashier may collect them (CARD_COLLECT). */
   canPayByCard?: boolean | undefined;
+  /** Opened from the board's Pay button: the pay sheet opens with the order (D-6). */
+  payOnOpen?: boolean | undefined;
   /**
    * This cashier may record how an order was paid: Cash, or Credit charged on the shop's own
    * card terminal (PAYMENT_RECORD; ADR-0014). Used when the hub itself takes no cards.
@@ -267,6 +270,7 @@ export function OrderEntryScreen({
   callerReview,
   onCallerReviewed,
   canPayByCard = false,
+  payOnOpen = false,
   canRecordPayment = false,
   canRefundPayment = false,
   canSetSoldOut = false,
@@ -1172,6 +1176,16 @@ export function OrderEntryScreen({
     else setSheet({ kind: 'card', revision, ...(cardsOffline ? { offline: true } : {}) });
   };
 
+  // D-6: opened from the board's Pay button. Once, and only for an order that can be paid
+  // by someone who may take the payment: anything else just opens the order.
+  const paidOnOpen = useRef(false);
+  useEffect(() => {
+    if (!payOnOpen || paidOnOpen.current) return;
+    paidOnOpen.current = true;
+    if ((canPayByCard || recordsPayments) && payable(order)) startCard();
+    // On opening only: later changes to the order do not open it again.
+  }, [payOnOpen]);
+
   const askDiscard = () => {
     if (sent) setSheet({ kind: 'cancel' });
     else if (lines.length === 0) void cancel('discarded');
@@ -1342,6 +1356,7 @@ export function OrderEntryScreen({
                       item.id,
                     )}
                     label={item.name}
+                    className={longNameClass(item.name)}
                     detail={
                       item.kind === 'PIZZA'
                         ? `from ${priceRange(item).split(' – ')[0] ?? ''}`

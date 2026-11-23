@@ -645,6 +645,40 @@
   height: clamp(32px, min(100cqh, 32cqw), var(--food-photo));
   aspect-ratio: 1;
 }
+/* D-8: at 1024 wide an items tile is 149 x 60 px. A 16 px name beside a 42 px photo ran to
+   three lines there, so its top and the price under it were cut ("uffalo Wings, 5 pc", half
+   of "$8.99"). On these narrow tiles the photo is a quarter of the tile (36 px), the name is
+   14 px and held to two lines, and the price keeps one line. */
+@media (max-width: 1150px) {
+  .pos-app .pos-items-band .ui-tile-pictured {
+    gap: 0 6px;
+    padding: 3px 6px;
+  }
+  .pos-app .pos-items-band.ui-paged-grid > .ui-tile-pictured .food-photo {
+    height: clamp(32px, min(100cqh, 25cqw), 40px);
+  }
+  .pos-app .pos-items-band .ui-tile-pictured .ui-tile-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 1.12;
+  }
+  .pos-app .pos-items-band .ui-tile-pictured .ui-tile-detail {
+    padding-top: 1px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  /* A name too long for two lines: three smaller ones, still whole. */
+  .pos-app .pos-items-band .ui-tile-pictured.pos-item-long .ui-tile-label {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    font-size: 12px;
+    line-height: 1.08;
+  }
+}
 .pos-app .pb-band-ingredients .ui-tile-pictured .ui-tile-label {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -668,6 +702,42 @@
   .pos-app .pb-band-ingredients.ui-paged-grid > .pb-topping > .ui-tile-pictured .food-photo {
     --food-photo-name: 24px;
   }
+  /* D-3: the pizza's ingredients are two rows now (a 76 px tile at 1024 x 768, where three
+     rows left 48), so a name there keeps a readable size and the photo still has its room. */
+  .pos-app .pb-band-two-rows .ui-tile-pictured .ui-tile-label {
+    font-size: 13px;
+    line-height: 1.08;
+    letter-spacing: 0;
+  }
+  .pos-app .pb-band-two-rows.ui-paged-grid > .ui-tile-pictured .food-photo,
+  .pos-app .pb-band-two-rows.ui-paged-grid > .pb-topping > .ui-tile-pictured .food-photo {
+    --food-photo-name: 30px;
+  }
+  /* D-3: a name with a long word is set smaller on these narrow tiles (about 75 px of
+     words), so "Combination" and "Pepperoncini" stay whole. */
+  .pos-app .pb-band .ui-tile-pictured.pb-word-10 .ui-tile-label {
+    font-size: 12px;
+    letter-spacing: -0.02em;
+  }
+  .pos-app .pb-band .ui-tile-pictured.pb-word-11 .ui-tile-label {
+    font-size: 11px;
+    letter-spacing: -0.03em;
+  }
+  /* D-3: in the one-row bands a one-line name let the photo grow over the price beside it
+     ("$34.29" read "4.29"). On these narrow tiles the photo is 32 px, as over two lines. */
+  .pos-app .pb-band-row .ui-tile-pictured .food-photo {
+    --food-photo: 32px;
+  }
+}
+/* D-3: a chosen tile's name stays readable: dark words on a light strip under the picture,
+   clear of the gold bar at the foot of the tile. */
+.pos-app .pb-band .ui-tile-selected.ui-tile-pictured .ui-tile-label {
+  justify-self: stretch;
+  margin-bottom: 4px;
+  padding: 1px 2px;
+  border-radius: 4px;
+  background: var(--pos-white);
+  color: var(--pos-maroon-edge);
 }
 
 /* One question's answers (cheese, side, dressing): a few big picture tiles that fill the band,

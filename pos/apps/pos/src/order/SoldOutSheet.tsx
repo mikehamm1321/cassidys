@@ -280,7 +280,7 @@ export function SoldOutSheet({
               setConfirming({ ...pending, available: false });
             }}
           >
-            Sold out
+            Mark sold out
           </Button>
         ) : (
           <Button

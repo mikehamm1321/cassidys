@@ -148,7 +148,7 @@ to fill in before the day.
 ### The triggers: go back to SP-1 now when any of these is true
 
 1. **The hub is down and not back in 5 minutes.** The Hub light is red and the red banner
-   "Store server unreachable" is showing (`hub-failure.md`). Spend the five minutes on that
+   "The hub is not answering" is showing (`hub-failure.md`). Spend the five minutes on that
    runbook: check the hub PC's power and cable, restart the hub service or the PC. If it is
    not answering when the five minutes are up, go back.
 2. **Kitchen tickets are not printing, and not back in 5 minutes.** The Printer light is red or

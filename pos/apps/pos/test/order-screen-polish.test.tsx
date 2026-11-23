@@ -285,4 +285,27 @@ describe('the stylesheet sizes the pictures', () => {
       /\.pb-band-ingredients \.ui-tile-pictured \.ui-tile-label \{[^}]*-webkit-line-clamp: 2/,
     );
   });
+
+  it('D-8: on a narrow screen an item’s name is held to two lines and its price to one', () => {
+    const narrow =
+      /D-8:[\s\S]*?@media \(max-width: 1150px\) \{([\s\S]*?)\n\}\n/.exec(look)?.[1] ?? '';
+    expect(narrow).toMatch(
+      /\.pos-items-band \.ui-tile-pictured \.ui-tile-label \{[^}]*-webkit-line-clamp: 2/,
+    );
+    expect(narrow).toMatch(
+      /\.pos-items-band \.ui-tile-pictured \.ui-tile-detail \{[^}]*white-space: nowrap/,
+    );
+    // The photo gives way to the words, and never drops under 32 px.
+    expect(narrow).toMatch(/\.food-photo \{\s*height: clamp\(32px, min\(100cqh, 25cqw\), 40px\)/);
+  });
+
+  it('D-3: the pizza’s two rows of ingredients keep a readable name on a narrow screen', () => {
+    const size =
+      /\.pb-band-two-rows \.ui-tile-pictured \.ui-tile-label \{[^}]*font-size: (\d+)px/.exec(look);
+    expect(Number(size?.[1])).toBeGreaterThanOrEqual(13);
+    // A chosen tile's name: dark words on a light strip.
+    expect(look).toMatch(
+      /\.ui-tile-selected\.ui-tile-pictured \.ui-tile-label \{[^}]*background: var\(--pos-white\)/,
+    );
+  });
 });

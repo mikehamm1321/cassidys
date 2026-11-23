@@ -11,7 +11,7 @@ staff see, what to do, and how the terminals catch up.
   with errors). The **Internet** and **Printer** lights turn grey ("Unknown",
   "Printer status unavailable; check the hub connection"): the terminal learns
   both from the hub, so they say nothing about the internet or the printers.
-- A red banner under the header: **"Store server unreachable. Orders are saved
+- A red banner under the header: **"The hub is not answering. Orders are saved
   on this terminal and sent when it is back."**
 - An amber line with the count: **"N changes on this terminal not yet sent to
   the kitchen."** Each tap that could not reach the hub is one change.

@@ -279,10 +279,10 @@ export async function cashSettlementLive({
     10000 + cashTotal - 3500 - 500,
   );
   await page.getByRole('button', { name: 'Back to driver shifts', exact: true }).click();
-  await page.getByText('Cash settled — clock out', { exact: true }).waitFor();
+  await page.getByText('Cash settled — end the driver shift', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Manage DEV Driver One', exact: true }).click();
-  await page.getByRole('button', { name: 'Clock out', exact: true }).click();
-  await page.getByRole('button', { name: 'Confirm clock out', exact: true }).click();
+  await page.getByRole('button', { name: 'End driver shift', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm end of shift', exact: true }).click();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   assert.equal((await get(`/driver-shifts/${shiftId}`)).status, 'CLOSED');
   assert.deepEqual(errors, []);

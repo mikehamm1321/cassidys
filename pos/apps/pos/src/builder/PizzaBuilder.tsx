@@ -61,6 +61,7 @@ import { ToppingSheet } from './ToppingSheet';
 import { useQuote } from './useQuote';
 import { pictureFor } from '../icons/FoodPictures';
 import './builder.css';
+import { longWordClass } from './longWord';
 
 export interface PizzaBuilderProps {
   menu: MenuDocument;
@@ -414,6 +415,7 @@ export function PizzaBuilder({
                 key={candidate.id}
                 icon={pictureFor(candidate.name, 'specialty', candidate.id)}
                 label={candidate.name}
+                className={longWordClass(candidate.name)}
                 detail={
                   sizeSoldOut(candidate, state.sizeKey)
                     ? 'Sold out in this size'
@@ -513,6 +515,7 @@ export function PizzaBuilder({
                     key={`option:${modifier.id}`}
                     icon={pictureFor(modifier.name, 'option', modifier.id)}
                     label={modifier.name}
+                    className={longWordClass(modifier.name)}
                     detail={
                       !modifier.available
                         ? 'Sold out'
@@ -636,9 +639,11 @@ export function PizzaBuilder({
             <PagedGrid
               label="Ingredients"
               columns={7}
-              rows={3}
+              // D-3: two full rows of touch-sized tiles (56 px and more) and "More", where
+              // three rows of 45 px were squeezed in and the third was cut.
+              rows={2}
               resetKey={pageKey}
-              className="pb-band pb-band-ingredients"
+              className="pb-band pb-band-ingredients pb-band-two-rows"
             >
               {ingredientCells}
             </PagedGrid>

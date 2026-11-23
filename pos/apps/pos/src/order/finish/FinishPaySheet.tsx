@@ -283,6 +283,12 @@ export function FinishPaySheet({
           </>
         ) : (
           <>
+            {/* D-7: a grey Done with no word of why. Said until a way to pay is chosen. */}
+            {method === null && !working && (
+              <span key="why" className="pos-finish-pay-why" role="status">
+                Choose how it is paid
+              </span>
+            )}
             <Button key="back" size="lg" variant="secondary" disabled={working} onClick={onClose}>
               Back to the order
             </Button>

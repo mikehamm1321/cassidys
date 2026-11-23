@@ -212,7 +212,7 @@ Too busy for web orders?
   (**Wrong button**), a payment recorded by mistake (**Not paid yet**), or money given back after
   a cancel (**Money given back**). Your PIN approves a cashier's undo. It moves no money: it makes
   the POS say what happened.
-- **Drivers**: start screen → **Driver shifts** (F4): **Clock in** (driver's name), type the
+- **Drivers**: start screen → **Driver shifts** (F4): **Start driver shift: (driver's name)**, type the
   starting bank, **Start driver shift**; **Cash collection and settlement** for the hand-in and settlement. The screen shows the
   cash the driver owes and, beside it, the **Credit card orders** (not owed).
 - **Back office** (`https://<hub>/admin/`): see the manager guide (docs/runbooks/manager-guide.md).

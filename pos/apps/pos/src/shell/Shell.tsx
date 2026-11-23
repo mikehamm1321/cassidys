@@ -46,6 +46,7 @@ import { useTakenPayments } from './useTakenPayments';
 import { TakenPaymentsBanner } from './TakenPaymentsBanner';
 import { useIdleTimeout } from './useIdleTimeout';
 import { usePrinterHealth } from './usePrinterHealth';
+import { PrinterAlert } from './PrinterAlert';
 import { useReaderHealth } from './useReaderHealth';
 import { useDraftOrdersWatch } from './useAiOrdersWaiting';
 import { ArrivalMarkers, ArrivalSoundSwitch } from './arrivals';
@@ -298,9 +299,9 @@ export function Shell({
    */
   const typeUnchosen = useRef(new Set<string>());
   const showOrder = useCallback(
-    (order: LocalOrder, from?: ReturnScreen) => {
+    (order: LocalOrder, from?: ReturnScreen, how?: 'pay') => {
       if (from !== undefined) returnRef.current = from;
-      setScreen({ kind: 'order', order });
+      setScreen(how === 'pay' ? { kind: 'order', order, pay: true } : { kind: 'order', order });
       void storeRef.current?.saveOpenOrder(order);
       void refreshQueue(); // a change may have been queued rather than delivered
       // R-76: a payment recorded on this screen shows on the reminder at once, not a minute on.
@@ -1148,8 +1149,8 @@ export function Shell({
           canSwitchWebDelivery={session?.permissions.includes('DELIVERY_RUN_MANAGE') === true}
           permissions={session?.permissions}
           takenPayments={takenPayments.taken}
-          onOpenOrder={(order, filter) => {
-            showOrder(order, { kind: 'board', filter });
+          onOpenOrder={(order, filter, how) => {
+            showOrder(order, { kind: 'board', filter }, how);
           }}
           onBack={() => {
             setScreen({ kind: 'home' });
@@ -1181,6 +1182,7 @@ export function Shell({
         <OrderEntryScreen
           key={screen.order.id}
           order={screen.order}
+          payOnOpen={screen.pay === true}
           menu={menu}
           hubAway={hub === 'down'}
           hubAnswered={hub === 'ok' ? probes : undefined}
@@ -1313,9 +1315,16 @@ export function Shell({
         </div>
       )}
       {session && ['down', 'degraded'].includes(printerHealth.state) && (
-        <div className="pos-printer-alert" role="alert">
-          {printerHealth.message}
-        </div>
+        <PrinterAlert
+          message={printerHealth.message}
+          onOpenPrinting={
+            session.permissions.includes('PRINT_MANAGE')
+              ? () => {
+                  setScreen({ kind: 'printing' });
+                }
+              : undefined
+          }
+        />
       )}
       {memoryOnly && (
         <p className="pos-banner pos-banner-warning pos-memory-only" role="status">

@@ -5,6 +5,7 @@ import { formatAddOn } from './format';
 import { addOnCents, modifiersIn, type MenuView } from './menu-view';
 import type { ToppingSelection } from './state';
 import { useLongPress } from './useLongPress';
+import { longWordClass } from './longWord';
 
 export interface ToppingMatrixProps {
   view: MenuView;
@@ -159,6 +160,7 @@ export function ToppingTile({
       <Tile
         icon={pictureFor(modifier.name, 'topping', modifier.id)}
         label={modifier.name}
+        className={longWordClass(modifier.name)}
         detail={detail}
         badge={soldOut ? '86' : shown.badge}
         badgeLabel={soldOut ? 'sold out' : undefined}
