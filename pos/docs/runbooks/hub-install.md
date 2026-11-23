@@ -31,6 +31,7 @@ address:
 pnpm db:migrate
 pnpm hub:setup location --name "Cassidy's Pizza" --timezone America/Los_Angeles --cutoff 04:00
 pnpm hub:setup owner --name "<owner's name>"
+pnpm hub:setup menu --file packages\database\seed\cassidys-menu.json
 pnpm hub:setup printers --file printers.json
 ```
 
@@ -43,6 +44,14 @@ pnpm hub:setup printers --file printers.json
   uses (sign-in is by PIN alone). It refuses if the shop already has an active owner: everyone
   else is added by the owner in the app. With no active owner left, it is also the way back in
   for whoever has the hub's database password.
+- **menu** loads the shop's menu as the hub's first menu and publishes it: the items and
+  prices, the opening hours, the last-order times, the tax and that the delivery fee is taxed.
+  It prints what it loaded; read it. It never changes a menu that is there: on a hub that
+  already has a menu, or a draft started in the back office, it refuses and changes nothing,
+  and run again with the same file it says so and changes nothing. From then on the menu is
+  changed in the back office. The file has no delivery area: delivery orders are refused until
+  the owner draws one (Editor, Delivery). Load the menu before the printers (their routes name
+  its categories) and before the recipes (their names are matched to it).
 - **printers** loads the printers and kitchen stations (there is no settings screen yet):
 
 ```json

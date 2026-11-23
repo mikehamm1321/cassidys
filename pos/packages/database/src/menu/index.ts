@@ -17,3 +17,11 @@ export {
   type SetModifierAvailabilityInput,
   type SetSizeAvailabilityInput,
 } from './availability';
+export {
+  describeMenu,
+  FIRST_MENU_FILE_LOCATION,
+  FirstMenuRefused,
+  loadFirstMenu,
+  type FirstMenuResult,
+  type LoadFirstMenuInput,
+} from './first-menu';
