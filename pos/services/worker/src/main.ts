@@ -3,9 +3,13 @@ import { systemClock, systemIdGen } from '@cassidys/domain';
 import { z } from 'zod';
 import { workerLogger } from './log';
 import { createOutboxRunner } from './runner';
+import { startRefusal } from './start-gate';
 
 /**
  * Durable background job runner for the hub (BLUEPRINT §7, M1-T10 skeleton).
+ *
+ * R-81: it refuses to start while it has no job of its own (./start-gate), and the package
+ * has no script that runs it: started as it was, it took every job on the hub and failed it.
  *
  * Realtime topics (orders, kitchen, dispatch, printers, system) are pumped by
  * the API process itself because the WebSocket hub lives there. This service
@@ -25,6 +29,12 @@ const Env = z.object({
 const log = workerLogger();
 
 async function main(): Promise<void> {
+  const refusal = startRefusal();
+  if (refusal !== undefined) {
+    log.error({}, refusal);
+    process.exitCode = 78;
+    return;
+  }
   const env = Env.safeParse(process.env);
   if (!env.success) {
     // Setting names and zod's reasons only: never a value (the database URL holds a password).
