@@ -122,7 +122,7 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
   }
   explanation.push(`Total ${formatCents(total)}`);
 
-  const complimentary = computeComplimentary(cart, resolved, menu);
+  const complimentary = computeComplimentary(cart, resolved, menu, ctx.fulfillmentType);
   for (const c of complimentary) {
     explanation.push(
       c.declined

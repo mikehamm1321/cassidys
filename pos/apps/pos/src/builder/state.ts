@@ -15,6 +15,7 @@ import {
   offeredInSize,
   recipeOf,
   sectionOwnGroupsFor,
+  sizeSoldOut,
   toppingGroupsFor,
   variantFor,
   wholeGroupsFor,
@@ -66,6 +67,8 @@ export type BuilderAction =
   | { type: 'style'; style: SectionStyle | null }
   | { type: 'scope'; scope: Portion }
   | { type: 'pizza'; itemId: string }
+  /** A tap on a pizza tile: picks that pizza, or takes it off again when it is the one chosen. */
+  | { type: 'tapPizza'; itemId: string }
   | { type: 'tap'; modifierId: string }
   | { type: 'set'; modifierId: string; action: ModifierAction | null; portion?: Portion }
   | { type: 'option'; groupId: string; modifierId: string }
@@ -213,6 +216,8 @@ export function reduce(view: MenuView, state: BuilderState, action: BuilderActio
       return { ...state, scope: action.scope, notices: [] };
     case 'pizza':
       return choosePizza(view, state, action.itemId);
+    case 'tapPizza':
+      return tapPizza(view, state, action.itemId);
     case 'tap':
       return tapTopping(view, state, action.modifierId);
     case 'set':
@@ -481,6 +486,27 @@ function choosePizza(view: MenuView, state: BuilderState, itemId: string): Build
   const parts = new Map(state.parts);
   parts.set(state.scope, { itemId, toppings });
   return { ...state, parts, notices: [] };
+}
+
+/**
+ * A tap on a pizza tile. Any pizza but the one the active scope already is gets picked. The
+ * one it is comes off again (owner, 2026-11-23: "it didn't let me de select the combo on one
+ * half"): the scope goes back to the plain pizza through `choosePizza`, so taking a specialty
+ * off and tapping the Cheese Pizza tile are one transition, on a section and on a whole pizza
+ * alike. The plain pizza's own tile has nothing to take off: it picks the plain pizza, as before.
+ */
+function tapPizza(view: MenuView, state: BuilderState, itemId: string): BuilderState {
+  const plain = view.baseItem;
+  if (itemId !== scopeItemId(view, state) || itemId === plain.id)
+    return choosePizza(view, state, itemId);
+  // Q-80: the plain pizza is sold out in this size, so its own tile cannot be chosen either:
+  // there is nothing to go back to, and a note says why the specialty stayed.
+  if (sizeSoldOut(plain, state.sizeKey))
+    return {
+      ...state,
+      notices: [`${plain.name} is sold out in ${sizeName(view, state.sizeKey)}.`],
+    };
+  return choosePizza(view, state, plain.id);
 }
 
 /**

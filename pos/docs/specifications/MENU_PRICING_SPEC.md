@@ -118,7 +118,7 @@ A half that is a custom build is priced as the build-your-own base for that size
 
 ## 5a. Free ranch (owner rule §5)
 
-Not money, but printed on the ticket and reported by the engine (`quote.complimentary`), from `menu.complimentary` rules: **1 ranch for the whole order when it has any pizza**, plus **2 per order of 10 wings, 1 per 5 wings, 2 per large garlic twists, 1 per small**. An order without pizza gets only the appetizer ranch. The Sides category (wave 20: Ranch 0.75, Chips 1.00, Jalapeños 0.75, BBQ Sauce 0.75, Anchovies 0.75, one size each) is not in any grant: a Ranch side is paid extra ranch and earns no free one. The customer can decline (`cart.declinedComplimentary: ["ranch"]`). Counts to confirm: Q-30. Verified fixtures `CAS-RANCH-001…006`.
+Not money, but printed on the ticket and reported by the engine (`quote.complimentary`), from `menu.complimentary` rules: **1 ranch for the whole order when it has any pizza, except on a delivery** (owner, 2026-11-23: a grant may name the order types it is given on, `fulfillmentTypes`; the pizza grant names pickup, dine-in and catering), plus **2 per order of 10 wings, 1 per 5 wings, 2 per large garlic twists, 1 per small**. An order without pizza gets only the appetizer ranch. The Sides category (wave 20: Ranch 0.75, Chips 1.00, Jalapeños 0.75, BBQ Sauce 0.75, Anchovies 0.75, one size each) is not in any grant: a Ranch side is paid extra ranch and earns no free one. The customer can decline (`cart.declinedComplimentary: ["ranch"]`). Counts to confirm: Q-30. Verified fixtures `CAS-RANCH-001…006`.
 
 ---
 

@@ -1666,3 +1666,71 @@ and we may be able to do so."**
   to build until a file exists. Still open.
 - **The unpriced items (Q-26, Q-29):** not answered; still off the menu.
 
+## The owner's thirteen observations, 2026-11-23 (an order taken on a second computer at home)
+
+He took a delivery order (wings, a Combo Sandwich, an Extra Large Combination) on his father's
+computer, printed it on the A11, and sent thirteen observations with photos. What was built
+from them is in `docs/PROGRESS.md`, "the owner's thirteen observations". What was decided for
+him along the way, each with the default now in effect:
+
+## Q-96 — A delivery sent unpaid: "Driver collects" (default built)
+He wrote: "On hold should only be for carryout or dine in." On hold was the only way to send
+a delivery that is paid at the door, so removing it outright would have left no way to take
+a phone delivery. **Built:** on a pickup or dine-in the choice is still "On hold"; on a
+delivery the same choice (sent unpaid, nothing recorded, the driver's receipt says COLLECT)
+is named "Driver collects". **If he means something else** (every delivery paid before it is
+sent): say so; it is one change on the pay screen, and phone deliveries would then need a
+card number read to the shop's terminal or cash at the counter.
+
+## Q-97 — Free ranch: where else it still shows
+He wrote: "Remove the Free ranch notes, make it such that it only appears on the delivery
+ticket if the order merits it (wings and twists with their respective ranches, no free ranch
+with pizza on a delivery)." **Built:** a pizza earns no free ranch on a delivery (wings and
+garlic twists still do, on every order type; a pizza still earns one on pickup, dine-in and
+catering); the order screen no longer shows the "Free: N × Ranch" row or its "No ranch"
+button; the driver's receipt prints the list only when the order earns some. **Left as they
+are, at the new numbers, until he says:** the Orders board's "Add at the counter" list, the
+kitchen screens ("N × Ranch (free with the order)"), the customer receipt, the order-history
+sheet, the website's cart ("Free: N × Ranch") and the phone agent (which can still record
+"no ranch"; no screen can now put it back). **Default:** left. Also his to say: does a
+catering order that is delivered keep the pizza's ranch (today: yes)?
+
+## Q-98 — Suggestions while typing a customer's name
+The profile form now names a number that is already on file and lists matching customers
+while the phone is typed. He also asked for "a suggestion list for existing customers as it
+is typed out". The hub can search customers by phone only; a search by name is a new query
+on customer data. **Default:** phone only. **If yes:** a name search on the hub (from three
+letters), with the same limits as the phone search.
+
+## Q-99 — The recipe file's counts, and what prints for a sandwich
+Kitchen tickets now print recipe amounts for sandwiches, garlic twists, bread sticks and
+garlic bread, as they did for pizzas. From his recipe file as it stands: Bread, Pickle and
+Chips are "1" and print as `1.00` (a count, not ounces); Dough is left off, as on a pizza;
+the twists' "Ranch sauce" is stored as creamy sauce and prints CREAMY SAUCE; "Garlic Bread
+w/cheese" has no menu item, so its cheese prints with no amount. **Default:** as built. He
+corrects the amounts in the back office (Recipes) or says how counts should print.
+
+## Q-100 — A second tap takes a specialty off, on a whole pizza too
+He asked to be able to deselect a specialty on one half. **Built:** a tap on the chosen
+specialty takes it off on a half, and on a whole pizza as well (the same tile, the same
+rule; it is the only way back to a plain pizza when the specialty is on the second page).
+The cost: a double tap on a whole Combination now leaves a Cheese Pizza (the heading, the
+ticket and the price all show it). **If he prefers:** halves only.
+
+## Q-101 — The size of the shop's screens
+The order screen was built and checked at 1024 by 768 and larger. On his father's computer
+the browser window was shorter, and the sandwich's Extras tiles slid underneath the "Comes
+with" tiles (R-107, fixed: the options now scroll, and the Cancel / Next bar stays in
+sight). On a window under about 700 pixels high the options are still cramped. **Needed from
+him:** the size and scaling of the screens the shop will use; if any is that short, the item
+options need a compact layout of their own.
+
+## Q-102 — Better ingredient photos: which ones
+He wrote: "Improve the photos for the ingredients. They look gross. Find better photos." A
+researcher judged all 45 ingredient pictures (12 to replace) and found openly licensed
+replacements on Wikimedia Commons, each licence read on its own page, for the seven he named
+(pepperoni, salami, sausage, linguica, mushroom, bell pepper, white onion) and for ham; none
+good enough for anchovies, black olives, pesto and mozzarella. Nothing was downloaded. The
+list with links is in the session's notes (`.agent-drafts/photos/PHOTO_CANDIDATES.md` on his
+PC, not in git). **Needed from him:** yes to the first choices, or his own picks, or his own
+photos (the best pictures on the screen are the ones from his website).

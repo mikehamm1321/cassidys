@@ -327,7 +327,11 @@ export function FinishPaySheet({
                         : 'Paid by credit card. Recorded.'}
                   </p>
                 )}
-                {stage.paid === null && <p>Sent unpaid (on hold).</p>}
+                {stage.paid === null && (
+                  <p>
+                    {delivery ? 'Sent unpaid: the driver collects it.' : 'Sent unpaid (on hold).'}
+                  </p>
+                )}
                 {stage.remainingCents > 0 && (
                   <p className="pos-pay-still">
                     {`Still due ${money(stage.remainingCents)}: go back to the order and press Pay for the rest.`}
@@ -404,7 +408,9 @@ export function FinishPaySheet({
                     choose('HOLD');
                   }}
                 >
-                  On hold
+                  {/* The owner, 2026-11-23: On hold is for pickup and dine-in. A delivery sent
+                      unpaid is the same choice under its true name: its driver collects. */}
+                  {delivery ? 'Driver collects' : 'On hold'}
                 </Button>
               </div>
               {delivery && offers.cash && canPay && hubCash === false && (
@@ -445,7 +451,9 @@ export function FinishPaySheet({
               )}
               {method === 'HOLD' && (
                 <p className="pos-pay-hint">
-                  Sent to the kitchen unpaid. Take the payment later from Orders (F9).
+                  {delivery
+                    ? `Sent to the kitchen unpaid. The driver collects ${total === null ? 'the total' : money(total)} at the door.`
+                    : 'Sent to the kitchen unpaid. Take the payment later from Orders (F9).'}
                 </p>
               )}
               {method === 'CARD' && (

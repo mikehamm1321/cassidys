@@ -1,0 +1,42 @@
+{
+  "id": "CM-RANCH-010",
+  "description": "Pickup with a pizza: 1 free ranch, as before (§5)",
+  "status": "placeholder",
+  "tags": ["complimentary:order-type", "complimentary:order", "tax:half-up"],
+  "notes": [
+    "Any pizza: 1 for the whole order; the counter hands it over, so a pickup keeps it (owner, 2026-11-23)",
+    "Subtotal: Extra Large cheese 2669; no fee on a pickup",
+    "Tax 9.75%: 2669 × 0.0975 = 260.2275 → 260; total 2929"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-23T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2669,
+    "feeCents": 0,
+    "taxCents": 260,
+    "totalCents": 2929,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 1,
+        "declined": false
+      }
+    ]
+  }
+}

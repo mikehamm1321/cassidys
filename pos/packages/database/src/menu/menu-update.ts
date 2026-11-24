@@ -1,4 +1,12 @@
-import type { MenuDocument, MenuItem, MenuModifier, MenuModifierGroup } from '@cassidys/contracts';
+import {
+  FulfillmentTypeSchema,
+  type FulfillmentType,
+  type ItemSelector,
+  type MenuDocument,
+  type MenuItem,
+  type MenuModifier,
+  type MenuModifierGroup,
+} from '@cassidys/contracts';
 import type { Clock, IdGen } from '@cassidys/domain';
 import type { Db } from '../db';
 import {
@@ -62,6 +70,14 @@ import {
  * only while the hub has none; a zone's minimum order becomes $25.00 only while nobody chose
  * it (the $15.00 placeholder, or the $0.00 a first shape used to start with; any other is
  * kept and named); the delivery fee becomes taxed, which is an overwrite (`OVERWRITES`).
+ *
+ * Owner, 2026-11-23 (card V-6: "no free ranch with pizza on a delivery"; wings and garlic
+ * twists keep theirs): the order types the target gives a free-item grant on are copied onto
+ * the hub's same grant (same rule, kind and items) while that grant names none. An overwrite
+ * (`OVERWRITES`): given on every order was the code's first rule, and a grant with no list
+ * has no other way to say so. A grant that names order types already is the hub's own and
+ * stays (named in the notes when it differs); its count is the hub's and stays; a rule or a
+ * grant the hub does not have is not added. No price changes with it.
  */
 
 export const OVERWRITES: readonly string[] = [
@@ -70,6 +86,7 @@ export const OVERWRITES: readonly string[] = [
   'which groups each of the six sandwiches asks, and in what order (a group taken off one is put back; groups the owner added stay, after)',
   'the Pizza Sandwich toppings: the poster’s nineteen, then any the owner added',
   'whether the delivery fee is taxed: it is (owner, 2026-11-23), even if it was switched off in the back office',
+  'which orders a pizza’s free ranch is given on: not a delivery (owner, 2026-11-23), wherever the hub’s rule names no order types of its own',
 ];
 
 export const REMOVED_TOPPING_IDS = ['beef', 'green_onion', 'spinach', 'black_beans'] as const;
@@ -583,8 +600,83 @@ export function planMenuUpdate(current: MenuDocument, target: MenuDocument): Men
       );
   }
 
+  // 13. Owner, 2026-11-23: "no free ranch with pizza on a delivery" (wings and garlic twists
+  // keep theirs). Data, not code: the order types the target's grant is given on go onto the
+  // hub's same grant while it names none. See the header for what is kept.
+  const selectorNames = (selector: ItemSelector): string => {
+    const names = [
+      ...selector.categoryIds.map(
+        (id) =>
+          doc.categories.find((c) => c.id === id)?.name ??
+          target.categories.find((c) => c.id === id)?.name ??
+          id,
+      ),
+      ...selector.itemIds.map((id) => itemOf(doc, id)?.name ?? itemOf(target, id)?.name ?? id),
+    ];
+    const sizes = selector.sizeKeys.length === 0 ? '' : ` (${selector.sizeKeys.join(', ')})`;
+    return `${names.length === 0 ? 'any item' : names.join(' or ')}${sizes}`;
+  };
+  for (const wanted of target.complimentary) {
+    const rule = doc.complimentary.find((r) => r.id === wanted.id);
+    if (rule === undefined) continue;
+    for (const grant of wanted.grants) {
+      const types = grant.fulfillmentTypes;
+      if (types === undefined) continue;
+      const what = selectorNames(grant.selector);
+      const excluded = FulfillmentTypeSchema.options.filter((t) => !types.includes(t));
+      const own = rule.grants.find(
+        (g) => g.kind === grant.kind && selectorKey(g.selector) === selectorKey(grant.selector),
+      );
+      if (own === undefined) {
+        notes.push(
+          `Left free ${rule.label} as it is: this menu’s rule gives none with ${what}, so there is nothing to take off ${orderTypeWords(excluded)} orders.`,
+        );
+        continue;
+      }
+      if (own.fulfillmentTypes !== undefined) {
+        if (!sameTypes(own.fulfillmentTypes, types))
+          notes.push(
+            `Kept free ${rule.label} that comes with ${what} on ${orderTypeWords(own.fulfillmentTypes)} orders only (set on this hub), not the owner’s ${orderTypeWords(types)} of 2026-11-23.`,
+          );
+        continue;
+      }
+      own.fulfillmentTypes = [...types];
+      changes.push(
+        `Free ${rule.label} that comes with ${what}: ` +
+          (excluded.length === 0
+            ? `given on ${orderTypeWords(types)} orders`
+            : `no longer given on ${orderTypeWords(excluded)} orders, only on ${orderTypeWords(types)} orders`) +
+          ` (owner, 2026-11-23). What else earns free ${rule.label} is unchanged, and no price changes`,
+      );
+    }
+  }
+
   return { document: validateMenuDocument(doc), changes, notes };
 }
+
+const ORDER_TYPE_WORDS: Readonly<Record<FulfillmentType, string>> = {
+  PICKUP: 'pickup',
+  DELIVERY: 'delivery',
+  DINE_IN: 'dine-in',
+  CATERING: 'catering',
+};
+/** "pickup, dine-in and catering". */
+function orderTypeWords(types: readonly FulfillmentType[]): string {
+  const words = types.map((t) => ORDER_TYPE_WORDS[t]);
+  return words.length <= 1
+    ? (words[0] ?? 'no')
+    : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`;
+}
+/** The same order types, in any order. */
+const sameTypes = (a: readonly FulfillmentType[], b: readonly FulfillmentType[]): boolean =>
+  same([...new Set(a)].sort(), [...new Set(b)].sort());
+/** A selector as one comparable value: what it picks, whatever order it lists it in. */
+const selectorKey = (selector: ItemSelector): string =>
+  JSON.stringify([
+    [...selector.itemIds].sort(),
+    [...selector.categoryIds].sort(),
+    [...selector.sizeKeys].sort(),
+  ]);
 
 /** Wave 22: the categories the owner adds at the counter, and the old code's station for them. */
 export const FRONT_OF_HOUSE_CATEGORY_IDS: readonly string[] = ['salads', SIDES_CATEGORY_ID];
@@ -702,7 +794,7 @@ export async function runMenuUpdate(
     const version = await publishRevision(deps, locationId, saved.revision, {
       notes:
         options.notes ??
-        'Poster toppings in the owner’s order, the sandwich sequence, the sandwich meat add-ons, what a sandwich comes with, the Sides, the $7.00 delivery fee, the lunch specials, salads and sides added at the counter, and the opening hours, the $25.00 delivery minimum and the taxed delivery fee (menu update, waves 17 to 23)',
+        'Poster toppings in the owner’s order, the sandwich sequence, the sandwich meat add-ons, what a sandwich comes with, the Sides, the $7.00 delivery fee, the lunch specials, salads and sides added at the counter, and the opening hours, the $25.00 delivery minimum and the taxed delivery fee (menu update, waves 17 to 23), and no free ranch with a pizza on a delivery (owner, 2026-11-23)',
     });
     return {
       ...result,

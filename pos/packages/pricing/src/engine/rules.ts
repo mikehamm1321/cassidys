@@ -84,9 +84,18 @@ export function describeHours(hours: MenuDocument['hours'], day: DayOfWeek): str
 }
 
 /**
+ * What the delivery fee's line reads on the order screen, the receipt and the driver's
+ * receipt (owner, 2026-11-23: the area's name is not on it). Words for people only: code
+ * tells a delivery fee by `kind: 'DELIVERY'`, never by this text.
+ */
+const DELIVERY_FEE_LABEL = 'Delivery fee';
+const DELIVERY_FEE_LABEL_WAIVED = 'Delivery fee (waived)';
+
+/**
  * Stage 7 of §9.2: delivery fee by zone (with minimum), optionally waived by
  * a FREE_DELIVERY coupon, and the service fee policy (Q-17). Fees are
  * computed on the post-discount net so a waived fee shows what it saved.
+ * The zone's name is in the "needs at least" message, not on the fee's line.
  */
 export function computeFees(
   menu: MenuDocument,
@@ -135,14 +144,14 @@ export function computeFees(
         }
         fees.push({
           kind: 'DELIVERY',
-          label: `Delivery fee, ${zone.name} (waived)`,
+          label: DELIVERY_FEE_LABEL_WAIVED,
           cents: 0,
           taxable: false,
         });
       } else {
         fees.push({
           kind: 'DELIVERY',
-          label: `Delivery fee, ${zone.name}`,
+          label: DELIVERY_FEE_LABEL,
           cents: zone.feeCents,
           taxable: menu.delivery.feeTaxable,
           ...(menu.delivery.feeTaxable && feeTaxCategory !== undefined

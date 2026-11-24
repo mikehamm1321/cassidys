@@ -153,7 +153,7 @@ describe('the delivery minimum and the taxed delivery fee (Q-06)', () => {
     expect(q.fees).toEqual([
       {
         kind: 'DELIVERY',
-        label: 'Delivery fee, Within 2 miles of the shop',
+        label: 'Delivery fee',
         cents: 700,
         taxable: true,
         taxCategoryId: 'prepared_food',
@@ -163,6 +163,9 @@ describe('the delivery minimum and the taxed delivery fee (Q-06)', () => {
       { taxCategoryId: 'prepared_food', rateBps: 975, taxableCents: 3379, taxCents: 329 },
     ]);
     expect(q.totalCents).toBe(3708);
+    // Owner, 2026-11-23: the area's name is not on the fee line (order screen, driver receipt).
+    expect(q.explanation).toContain('Delivery fee $7.00');
+    expect(JSON.stringify([q.fees, q.explanation])).not.toContain('Within 2 miles');
   });
 
   it('the fee is taxed the same on the website and for the phone agent', () => {

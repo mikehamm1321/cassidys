@@ -816,16 +816,20 @@ describe('order entry (M3-T07)', () => {
       type: 'LineAdded',
       line: { lineId: 'l-built', itemId: 'pizza_cheese' },
     });
-    // Free ranch arrives with the pizza and can be declined from the ticket.
-    fireEvent.click(await screen.findByRole('button', { name: 'No ranch' }));
-    await waitFor(() => {
-      expect(lastRevise()?.events[0]).toEqual({
-        type: 'ComplimentaryChanged',
-        ruleId: 'ranch',
-        declined: true,
-      });
-    });
-    expect(await screen.findByRole('button', { name: 'Add back' })).toBeTruthy();
+    // Free ranch arrives with the pizza in the hub's quote, but the ticket no longer lists it
+    // or offers "No ranch" (owner, 2026-11-23): the totals are in, with no free-item row.
+    const ticket = within(screen.getByRole('complementary', { name: 'Ticket' }));
+    await ticket.findByText('Subtotal');
+    expect(ticket.queryByText(/Free:/)).toBeNull();
+    expect(ticket.queryByRole('button', { name: 'No ranch' })).toBeNull();
+    expect(ticket.queryByRole('button', { name: 'Add back' })).toBeNull();
+    expect(ticket.getByText('Total').parentElement?.textContent).toBe('Total$24.02');
+    // Nothing on the screen declines it: the only change sent is the pizza.
+    expect(
+      hub
+        .callsTo('POST', REVISE)
+        .flatMap((call) => (call.body as { events: OrderEditEvent[] }).events.map((e) => e.type)),
+    ).toEqual(['LineAdded']);
   });
 
   it('keeps taking the order when the hub stops answering: the change is queued, shown unpriced, and Send queues too', async () => {

@@ -1,0 +1,60 @@
+{
+  "id": "CM-RANCH-013",
+  "description": "Declined ranch on a delivery with a pizza and wings: 0, flagged declined",
+  "status": "placeholder",
+  "tags": [
+    "complimentary:order-type",
+    "complimentary:declined",
+    "fee:delivery-taxable",
+    "tax:half-up"
+  ],
+  "notes": [
+    "Would earn the wings' 2 (the pizza earns none on a delivery); declined → quantity 0, declined true",
+    "Money is as CM-RANCH-007: subtotal 2189 + 1699 = 3888; fee 700",
+    "Tax 9.75%: 4588 × 0.0975 = 447.3300 → 447; total 5035"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-23T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "delivery_radius"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings_10",
+        "variantId": "regular"
+      }
+    ],
+    "declinedComplimentary": ["ranch"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3888,
+    "feeCents": 700,
+    "taxCents": 447,
+    "totalCents": 5035,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 700
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 0,
+        "declined": true
+      }
+    ]
+  }
+}

@@ -22,6 +22,9 @@ with the engine and compares. Fixtures are the owner-readable spec of how Cassid
 5. **Status** is `placeholder` until the owner has verified the numbers (M2-T17). Only the lead
    flips a fixture to `verified`, with `verifiedBy` and `verifiedOn`.
 6. Rounding is half-up at the cent, once per step, exactly where §9 says.
+7. **Free items:** `expected.complimentary`, when given, is the whole list. A free item the
+   engine gives that the fixture does not name is a mismatch, so `"complimentary": []` says
+   the order earns none (a delivery with only a pizza). Leave the key out to not check them.
 
 ## Placeholder menu quick reference
 

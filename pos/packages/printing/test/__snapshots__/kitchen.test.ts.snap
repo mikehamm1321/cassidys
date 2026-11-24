@@ -20,11 +20,11 @@ exports[`kitchen ticket layouts > actions preserve hub labels 1`] = `
 MAKE LINE
 SENT 18:05
 1x LG CHEESE
-  WHOLE: LIGHT CHEESE
-  WHOLE: XTRA HAM
-  WHOLE: DOUBLE OLIVE
-  WHOLE: ON SIDE RANCH
-  WHOLE: SUB MUSHROOM"
+  LIGHT CHEESE
+  XTRA HAM
+  DOUBLE OLIVE
+  ON SIDE RANCH
+  SUB MUSHROOM"
 `;
 
 exports[`kitchen ticket layouts > complimentary from hub 1`] = `
@@ -107,7 +107,7 @@ exports[`kitchen ticket layouts > removal and allergy 1`] = `
 MAKE LINE
 SENT 18:05
 1x LG CHEESE
-  WHOLE: NO ONION
+  NO ONION
   NOTE: ALLERGY: NUTS"
 `;
 

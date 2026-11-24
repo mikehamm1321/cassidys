@@ -14,7 +14,6 @@ import { Button, PagedGrid, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui
 import { ApiError, describeError } from '../api';
 import { staffToken } from '../api/session';
 import type { LocalOrder, TakenPayment } from '../outbox/types';
-import { isConfirmed } from '../sync/localOrder';
 import type { OrderClient } from '../sync/orderClient';
 import { LineSheet } from './LineSheet';
 import { NoteSheet } from './NoteSheet';
@@ -1485,10 +1484,6 @@ export function OrderEntryScreen({
           removeSpecial(special.key);
         }}
         onRemoveDraft={onCancelBuilder === undefined ? undefined : removeDraft}
-        onToggleComplimentary={(ruleId, declined) => {
-          if (!isConfirmed(order)) return;
-          void apply([{ type: 'ComplimentaryChanged', ruleId, declined }], 'change the free items');
-        }}
         onNote={() => {
           setSheet({ kind: 'note' });
         }}

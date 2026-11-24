@@ -75,7 +75,11 @@ export const ExpectedOkSchema = z.object({
     .optional(),
   explanationIncludes: z.array(z.string()).optional(),
   suggestionComboIds: z.array(z.string()).optional(),
-  /** Free items the order earns (owner rule §5); match by rule id. */
+  /**
+   * Free items the order earns (owner rule §5); match by rule id. When given, it is the whole
+   * list: a free item the engine gives that is not named here is a mismatch, so `[]` says the
+   * order earns none (a delivery with only a pizza; owner, 2026-11-23).
+   */
   complimentary: z
     .array(
       z.object({
@@ -200,4 +204,6 @@ export const REQUIRED_TAGS: readonly string[] = [
   'complimentary:order',
   'complimentary:per-unit',
   'complimentary:declined',
+  // Owner, 2026-11-23: a grant limited to order types (no free ranch with a pizza on a delivery)
+  'complimentary:order-type',
 ];

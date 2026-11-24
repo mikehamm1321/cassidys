@@ -17,7 +17,6 @@ function ticket(lines: TicketLineView[]) {
       busy={false}
       sent={false}
       onLine={noop}
-      onToggleComplimentary={noop}
       onNote={noop}
       onSend={noop}
       onDone={noop}
@@ -139,7 +138,6 @@ describe('a pizza line on the ticket', () => {
         busy={false}
         sent={false}
         onLine={noop}
-        onToggleComplimentary={noop}
         onNote={noop}
         onSend={noop}
         onDone={noop}

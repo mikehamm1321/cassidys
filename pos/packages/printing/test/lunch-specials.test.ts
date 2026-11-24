@@ -105,7 +105,7 @@ describe('the kitchen ticket with a lunch special', () => {
     ).split('\n');
     const at = text.indexOf('LUNCH SPECIAL: PERSONAL PIZZA, SALAD AND SODA');
     expect(text[at + 1]).toBe('1x Single serving salad');
-    expect(text[at + 2]).toBe('  WHOLE: Ranch');
+    expect(text[at + 2]).toBe('  Ranch');
   });
 
   it('a change names the special above the lines it adds or removes', () => {

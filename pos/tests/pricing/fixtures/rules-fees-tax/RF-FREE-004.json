@@ -1,0 +1,154 @@
+{
+  "id": "RF-FREE-004",
+  "description": "A per-unit grant limited to PICKUP and DINE_IN is skipped on a delivery; the unlimited grant still counts",
+  "status": "placeholder",
+  "tags": [
+    "complimentary:order-type",
+    "complimentary:order",
+    "complimentary:per-unit",
+    "fee:delivery"
+  ],
+  "notes": [
+    "Inline menu: large cheese 1599, wings 899, tax 0; zone_a fee 300, no minimum; free item \"Dip\"",
+    "Grants: 1 per order with any pizza (no list); 2 per order of wings, fulfillmentTypes [PICKUP, DINE_IN]",
+    "Delivery: pizza 1 + wings 0 (delivery is not in their list) = 1",
+    "Subtotal 1599 + 2 × 899 = 3397; total 3397 + 300 = 3697"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_free",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Free item order-type test menu (fake prices)",
+      "taxCategories": [
+        {
+          "id": "prepared_food",
+          "name": "Prepared food",
+          "rateBps": 0
+        }
+      ],
+      "categories": [
+        {
+          "id": "pizza",
+          "name": "Pizza",
+          "sortOrder": 1
+        },
+        {
+          "id": "appetizers",
+          "name": "Appetizers",
+          "sortOrder": 2
+        }
+      ],
+      "items": [
+        {
+          "id": "pizza_cheese",
+          "categoryId": "pizza",
+          "name": "Cheese Pizza",
+          "kind": "PIZZA",
+          "taxCategoryId": "prepared_food",
+          "variants": [
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large 14\"",
+              "priceCents": 1599
+            }
+          ]
+        },
+        {
+          "id": "wings",
+          "categoryId": "appetizers",
+          "name": "Wings",
+          "kind": "STANDARD",
+          "taxCategoryId": "prepared_food",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 899
+            }
+          ]
+        }
+      ],
+      "modifierGroups": [],
+      "modifiers": [],
+      "complimentary": [
+        {
+          "id": "dip",
+          "label": "Dip",
+          "grants": [
+            {
+              "kind": "PER_ORDER",
+              "selector": {
+                "categoryIds": ["pizza"]
+              },
+              "quantity": 1
+            },
+            {
+              "kind": "PER_UNIT",
+              "selector": {
+                "itemIds": ["wings"]
+              },
+              "quantity": 2,
+              "fulfillmentTypes": ["PICKUP", "DINE_IN"]
+            }
+          ]
+        }
+      ],
+      "delivery": {
+        "zones": [
+          {
+            "id": "zone_a",
+            "name": "Zone A",
+            "feeCents": 300,
+            "minimumSubtotalCents": 0
+          }
+        ],
+        "feeTaxable": false
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-23T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "regular",
+        "quantity": 2
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3397,
+    "feeCents": 300,
+    "totalCents": 3697,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 300
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "dip",
+        "quantity": 1,
+        "declined": false
+      }
+    ]
+  }
+}

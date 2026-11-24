@@ -1,0 +1,61 @@
+{
+  "id": "CM-RANCH-007",
+  "description": "Delivery with a pizza and 10 wings: 2 free ranch, the wings' (owner, 2026-11-23)",
+  "status": "placeholder",
+  "tags": [
+    "complimentary:order-type",
+    "complimentary:per-unit",
+    "fee:delivery-taxable",
+    "tax:half-up"
+  ],
+  "notes": [
+    "Owner, 2026-11-23: no free ranch with pizza on a delivery; wings and twists keep theirs",
+    "Pizza on a delivery 0 + each order of 10 wings 2 = 2 (picked up it is 3: CM-RANCH-012)",
+    "Subtotal: Large cheese 2189 + 10 wings 1699 = 3888",
+    "Delivery fee 700, taxed with the food: 3888 + 700 = 4588",
+    "Tax 9.75%: 4588 × 0.0975 = 447.3300 → 447; total 3888 + 700 + 447 = 5035"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-23T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "delivery_radius"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings_10",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3888,
+    "feeCents": 700,
+    "taxCents": 447,
+    "totalCents": 5035,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 700
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 2,
+        "declined": false
+      }
+    ]
+  }
+}

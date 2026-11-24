@@ -1,9 +1,10 @@
 import { useId, useState } from 'react';
 import type { AddressSuggestion, CustomerInput } from '@cassidys/contracts';
 import { Button } from '@cassidys/ui';
-import { suggestAddresses } from '../api/customers';
+import { searchCustomers, suggestAddresses } from '../api/customers';
 import { ADDRESS_FIELDS, addressKey, phoneKey, type AddressPrefill } from './customerForm';
 import { StreetField, type Suggest } from './StreetField';
+import { PhoneField, type PhoneLookup } from './PhoneField';
 import { forgetPickedPosition, rememberPickedPosition } from '../maps/pickedPosition';
 
 export interface CustomerEditorProps {
@@ -16,6 +17,12 @@ export interface CustomerEditorProps {
   prefill?: AddressPrefill | undefined;
   /** Street suggestions; defaults to the hub's. */
   suggest?: Suggest | undefined;
+  /** V-3: existing customers by phone while typing; defaults to the hub's phone search. */
+  lookup?: PhoneLookup | undefined;
+  /** The customer being edited (absent for a new one): never its own duplicate. */
+  customerId?: string | undefined;
+  /** Use an existing customer for the order. Without it, no suggestions are shown. */
+  onUseCustomer?: ((customerId: string) => void) | undefined;
 }
 
 const errorStyle = { color: 'var(--ui-danger)', fontWeight: 600 } as const;
@@ -28,6 +35,9 @@ export function CustomerEditor({
   problems = {},
   prefill,
   suggest = suggestAddresses,
+  lookup = searchCustomers,
+  customerId,
+  onUseCustomer,
 }: CustomerEditorProps) {
   const prefix = useId();
   // Once the hub says no lookup service is set up, stop asking for this form.
@@ -46,13 +56,12 @@ export function CustomerEditor({
     text: string,
     change: (text: string) => void,
     maxLength = 200,
-    type = 'text',
   ) => (
     <label className="pos-field">
       <span>{label}</span>
       <input
         className="pos-input"
-        type={type}
+        type="text"
         value={text}
         maxLength={maxLength}
         aria-label={name}
@@ -121,33 +130,28 @@ export function CustomerEditor({
       {value.phones.map((phone, i) => (
         <fieldset className="pos-customer-card" key={phone.id}>
           <legend>Phone {i + 1}</legend>
-          {field(
-            phoneKey(phone.id),
-            `Phone ${String(i + 1)}`,
-            `Phone ${String(i + 1)}`,
-            phone.number,
-            (number) => {
+          {/* V-3: no label box (owner, 2026-11-23). A stored label stays in the draft as it
+              was loaded and is sent back unchanged; a new phone row starts with none. */}
+          <PhoneField
+            label={`Phone ${String(i + 1)}`}
+            name={`Phone ${String(i + 1)}`}
+            value={phone.number}
+            fieldKey={phoneKey(phone.id)}
+            error={problems[phoneKey(phone.id)]}
+            errorId={errorId(phoneKey(phone.id))}
+            enabled={!disabled && onUseCustomer !== undefined}
+            lookup={lookup}
+            excludeId={customerId}
+            onChange={(number) => {
               onChange({
                 ...value,
                 phones: value.phones.map((p) => (p.id === phone.id ? { ...p, number } : p)),
               });
-            },
-            100,
-            'tel',
-          )}
-          {field(
-            `phone-label:${phone.id}`,
-            `Phone ${String(i + 1)} label`,
-            `Phone ${String(i + 1)} label`,
-            phone.label,
-            (label) => {
-              onChange({
-                ...value,
-                phones: value.phones.map((p) => (p.id === phone.id ? { ...p, label } : p)),
-              });
-            },
-            60,
-          )}
+            }}
+            onUse={(id) => {
+              onUseCustomer?.(id);
+            }}
+          />
           <div className="pos-customer-options">
             <label className="pos-customer-choice">
               <input

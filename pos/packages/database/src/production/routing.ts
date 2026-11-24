@@ -2,8 +2,8 @@ import {
   MenuDocumentSchema,
   OrderSnapshotSchema,
   kitchenAmounts,
+  type MenuDocument,
   type OrderSnapshot,
-  type RecipeMenu,
   type RecipeTable,
 } from '@cassidys/contracts';
 import type { IdGen } from '@cassidys/domain';
@@ -19,7 +19,7 @@ import type { Database } from '../schema';
 import type { OrderWrite } from '../orders/store';
 import { PrintJobStore } from './print-jobs';
 import { OutboxQueue } from '../outbox/queue';
-import { loadRecipeTable } from './recipe-portions';
+import { itemKitchenAmounts, loadRecipeTable } from './recipe-portions';
 import { hasKitchenFood, isDriversStation, stationRouting } from './shop-stations';
 import {
   driverSlip,
@@ -45,7 +45,7 @@ const stable = (value: unknown): string => {
 /** The loaded recipe ounces and the menu the order was priced on (Q-67); absent when none. */
 interface RecipeContext {
   table: RecipeTable;
-  menu: RecipeMenu;
+  menu: MenuDocument;
 }
 
 async function recipeContext(
@@ -119,16 +119,19 @@ function kitchenOrder(
         const cartLine = snapshot.cart.lines.find(
           (c, i) => (c.lineId ?? `line-${String(i + 1)}`) === lineId,
         );
-        const amounts =
+        const input =
           recipes === undefined || cartLine === undefined
             ? undefined
-            : kitchenAmounts({
+            : {
                 menu: recipes.menu,
                 table: recipes.table,
                 line: cartLine,
                 sizeKey,
                 kitchenModifiers: kitchen.modifiers,
-              });
+              };
+        // A pizza (contracts), else a sandwich, twists, bread sticks (V-4); never a salad.
+        const amounts =
+          input === undefined ? undefined : (kitchenAmounts(input) ?? itemKitchenAmounts(input));
         return { lineId, quantity, kitchen, ...(amounts === undefined ? {} : { amounts }) };
       }),
     complimentary: snapshot.quote.complimentary

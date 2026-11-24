@@ -185,6 +185,9 @@ Sandwich's nineteen follow the same order. No price changed.
   - 2 Large + 1 XL = 1.
   - 1 Large + 10 wings = 3.
   - 1 Large + two orders of 10 wings = 5.
+- **Owner, 2026-11-23: no free ranch with a pizza on a delivery.** Wings and garlic twists
+  keep theirs on every order type. The order screen no longer shows the free-ranch row; the
+  driver's receipt lists it when the order earns some (OPEN_QUESTIONS Q-97).
 - Customers can decline it ("no ranch").
 - Extra ranch beyond the free amount is sold as a side: Ranch, 0.75 (section 10). The free
   ranch is a count on the ticket; the Ranch side is a separate item the cashier adds.

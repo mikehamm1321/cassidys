@@ -133,6 +133,24 @@ const portions: Record<Portion, string> = {
 };
 const portionOrder = Object.keys(portions);
 
+/**
+ * V-4 (owner, 2026-11-23: "the ticket printout shouldn't say WHOLE for the sandwich"): an item
+ * is split when one of its options sits on a part (a half, a third, a quarter). Only then does
+ * an option print its portion word; WHOLE too, to tell it from the halves.
+ */
+export function isSplit(modifiers: readonly { portion: Portion }[]): boolean {
+  return modifiers.some((m) => m.portion !== 'WHOLE');
+}
+
+/** "Swiss cheese" on an unsplit item; "LEFT: NO ONION", "WHOLE: XTRA CHZ" on a split one. */
+export function optionText(
+  modifier: { portion: Portion; label: string },
+  split: boolean,
+  word: (portion: Portion) => string = (p) => portions[p],
+): string {
+  return split ? `${word(modifier.portion)}: ${modifier.label}` : modifier.label;
+}
+
 /** 1500 to "1.5 oz", 750 to "0.75 oz", 12000 to "12 oz": nearest 0.05 oz, nothing under it. */
 export function ounceText(milli: number): string | undefined {
   const rounded = Math.round(milli / 50) * 50;
@@ -278,10 +296,11 @@ export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions
       amounts !== undefined &&
       (amounts.recipe.length > 0 || amounts.modifiers.some((a) => a !== null));
     if (!hasAmounts) {
+      const split = isSplit(line.kitchen.modifiers) || (amounts?.sections ?? []).length > 0;
       for (const { m } of modifiers)
         appendText(
           doc,
-          `${portions[m.portion]}: ${m.label}`,
+          optionText(m, split),
           { bold: m.action === 'REMOVE', invert: m.action === 'REMOVE' },
           '  ',
         );
@@ -438,12 +457,13 @@ function advanceTicket(order: KitchenOrder, options: KitchenTicketOptions): Tick
       throw new RangeError('Invalid kitchen quantity');
     heading(line.lineId);
     add(`${String(line.quantity)}x ${line.kitchen.name}`, true);
+    const split = isSplit(line.kitchen.modifiers);
     for (const m of [...line.kitchen.modifiers].sort(
       (a, b) => portionOrder.indexOf(a.portion) - portionOrder.indexOf(b.portion),
     ))
       appendText(
         doc,
-        `${portions[m.portion]}: ${m.label}`,
+        optionText(m, split),
         { bold: m.action === 'REMOVE', invert: m.action === 'REMOVE' },
         '  ',
       );

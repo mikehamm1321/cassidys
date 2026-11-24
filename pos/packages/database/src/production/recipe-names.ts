@@ -46,7 +46,40 @@ export const RECIPE_INGREDIENT_MODIFIERS: Readonly<Record<string, string>> = {
 export const RECIPE_CHOICE_INGREDIENTS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   {
     pizza_pesto_chicken: { bacon: 'pc_bacon' },
+    // V-4 (owner, 2026-11-23): a sandwich's file lists American (the cheese the cashier picks)
+    // and Chips (or a side salad). Each prints with the cashier's pick, never on its own.
+    ...Object.fromEntries(
+      [
+        'sandwich_combo',
+        'sandwich_ham',
+        'sandwich_pastrami',
+        'sandwich_salami',
+        'sandwich_turkey',
+      ].map((key) => [key, { american: 'sw_american', chips: 'side_chips' }]),
+    ),
   };
+
+/**
+ * V-4: on an item that is not a pizza, the recipe ingredients a menu modifier stands for when
+ * their keys differ (lower case). "No lettuce" takes the file's Iceberg Lettuce off a sandwich;
+ * an added Ham is the file's Pork Roll (stored as `ham`). Explicit, reviewed by hand: a modifier
+ * not here matches only a recipe row stored under its own id.
+ */
+export const RECIPE_MODIFIER_INGREDIENTS: Readonly<Record<string, readonly string[]>> = {
+  sw_lettuce: ['iceberg lettuce'],
+  sw_tomato: ['tomatoes', 'tomato'],
+  sw_add_ham: ['ham'],
+  sw_add_salami: ['salami'],
+};
+
+/**
+ * V-4, owner 2026-11-23: "only the items and their recipes (excluding salads)". Items that never
+ * print recipe amounts, by item id or by category, even when the file has rows for them.
+ */
+export const NO_RECIPE_AMOUNTS = {
+  itemIds: ['salad'] as readonly string[],
+  categoryIds: ['salads'] as readonly string[],
+};
 
 export interface ResolvedItem {
   /** Menu item id, or `byo`. */
