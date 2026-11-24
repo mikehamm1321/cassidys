@@ -95,7 +95,13 @@ export interface OrderingStore {
   /** The order as it is at `now`: a RECEIVED order past `cutoff` is EXPIRED first. */
   order(id: string, cutoff: Date, now: Date): Promise<StoredOrder | undefined>;
   orderByKey(keyHash: string): Promise<StoredOrder | undefined>;
-  /** How many orders wait for the shop (RECEIVED and not past `cutoff`). */
+  /**
+   * How many orders wait for the shop's answer (the shop-wide cap): RECEIVED and not past
+   * `cutoff`, or CLAIMED by the hub and not answered yet. The hub claims every order within
+   * seconds, so counting only RECEIVED would let the cap never apply (review finding S-2).
+   * An answered (ACCEPTED, REFUSED) or EXPIRED order never counts, so the cap cannot stay
+   * shut; a claimed order past its stale time is closed first, by `closeOverdue`.
+   */
   waiting(cutoff: Date): Promise<number>;
   /**
    * How many orders under this phone hash the shop has not answered yet: RECEIVED and not
@@ -184,7 +190,9 @@ export function memoryOrderingStore(): OrderingStore {
     waiting: (cutoff) =>
       Promise.resolve(
         [...orders.values()].filter(
-          (o) => o.status === 'RECEIVED' && o.receivedAt.getTime() > cutoff.getTime(),
+          (o) =>
+            (o.status === 'CLAIMED' && o.result === null) ||
+            (o.status === 'RECEIVED' && o.receivedAt.getTime() > cutoff.getTime()),
         ).length,
       ),
     waitingForPhone: (phoneHash, cutoff) => Promise.resolve(countForPhone(phoneHash, cutoff)),

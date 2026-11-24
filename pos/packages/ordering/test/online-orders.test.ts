@@ -522,9 +522,13 @@ describe('guest orders on the ordering service (M8-T04a)', () => {
     for (let i = 0; i < 3; i++) expect((await put()).statusCode).toBe(201);
     const fourth = await put();
     expect([fourth.statusCode, code(fourth)]).toEqual([503, 'SHOP_BUSY']);
-    // Once the hub has taken one, there is room again.
+    // N-11 (S-2): taken by the hub is still waiting for the shop's answer: no room yet.
     const [first] = await pending();
     await claim(first?.id ?? '');
+    const fifth = await put();
+    expect([fifth.statusCode, code(fifth)]).toEqual([503, 'SHOP_BUSY']);
+    // Once the shop has answered one, there is room again.
+    await result(first?.id ?? '', { ...accepted, totalCents: total });
     expect((await put()).statusCode).toBe(201);
     await small.close();
   });

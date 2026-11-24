@@ -568,6 +568,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         },
       },
       delivery: () => onlineDeliveryOn(db, app.locationId),
+      maxOpenDrafts: config.ONLINE_ORDERING_MAX_OPEN_DRAFTS,
       ...(orderTexts === undefined ? {} : { texts: orderTexts.texts }),
       // Paused by the shop, or today is closed: the storefront then takes nothing.
       accepting: async () =>
