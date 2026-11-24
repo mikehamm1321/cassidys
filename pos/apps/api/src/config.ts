@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { MAPBOX_PUBLIC_TOKEN_PATTERN } from '@cassidys/contracts';
+import {
+  CUSTOMER_CREDIT_DEFAULT_MAX_GRANT_CENTS,
+  CUSTOMER_CREDIT_HARD_MAX_CENTS,
+  MAPBOX_PUBLIC_TOKEN_PATTERN,
+} from '@cassidys/contracts';
 import { MAPBOX_TOKEN_PATTERN } from './customers/mapbox';
 import {
   TWILIO_ACCOUNT_SID,
@@ -63,6 +67,16 @@ const BaseEnvSchema = z.object({
   AI_ORDER_QUOTES_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(120),
   AI_ORDER_MAX_TOTAL_CENTS: z.coerce.number().int().min(100).max(10_000_000).default(30_000),
   AI_ORDER_MAX_ITEMS: z.coerce.number().int().min(1).max(200).default(30),
+  /**
+   * ADR-0019 (Q-109): the most one customer credit grant may be, in cents ($100.00 by
+   * default). A larger grant is refused before any manager is asked for a PIN.
+   */
+  CUSTOMER_CREDIT_MAX_GRANT_CENTS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(CUSTOMER_CREDIT_HARD_MAX_CENTS)
+    .default(CUSTOMER_CREDIT_DEFAULT_MAX_GRANT_CENTS),
   /** Q-33 development defaults; owner has not confirmed shop preparation policy. */
   PROMISE_PICKUP_MINUTES: z.coerce.number().int().min(0).max(360).default(15),
   PROMISE_DELIVERY_MINUTES: z.coerce.number().int().min(0).max(360).default(30),

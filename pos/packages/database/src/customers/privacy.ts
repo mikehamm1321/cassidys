@@ -13,6 +13,7 @@ import { OutboxQueue } from '../outbox/queue';
 import { eraseDriverSlips } from '../production/driver-slip';
 import { CustomerStore } from './store';
 import { eraseLoyaltyFor, loyaltyExportFor } from './loyalty';
+import { customerCreditsExportFor, eraseCustomerCreditsFor } from './credits';
 import {
   customerMessagesExportFor,
   eraseCustomerMessagesFor,
@@ -433,6 +434,8 @@ export class PrivacyStore {
           loyalty: await loyaltyExportFor(trx, locationId, customerId),
           // Matched as erasure matches them: their numbers, or on their own orders.
           customerMessages: await customerMessagesExportFor(trx, locationId, phones, exclusive),
+          // ADR-0019: every credit entry, with the reasons staff typed.
+          customerCredits: await customerCreditsExportFor(trx, locationId, customerId),
         };
       });
   }
@@ -587,9 +590,12 @@ export class PrivacyStore {
         .where('customer_id', '=', customerId)
         .execute();
     await sql`SELECT set_config('cassidys.privacy_redaction', 'off', true)`.execute(trx);
-    // Safe-retry answers that carry the customer (an order or a customer save).
+    // Safe-retry answers that carry the customer (an order or a customer save), and those
+    // kept under a scope that names them (a credit given or removed: its answer holds only
+    // the entry and the balance, so the scope is what ties it to the customer).
     await sql`
-      DELETE FROM idempotency_keys WHERE response_body::text LIKE ${`%${customerId}%`}`.execute(
+      DELETE FROM idempotency_keys
+      WHERE response_body::text LIKE ${`%${customerId}%`} OR scope LIKE ${`%${customerId}%`}`.execute(
       trx,
     );
     if (phones.length > 0) {
@@ -615,6 +621,8 @@ export class PrivacyStore {
         .execute();
     // M8-T10a: the loyalty consent log and points ledger (they reference the customer).
     await eraseLoyaltyFor(trx, locationId, customerId);
+    // ADR-0019: the credit ledger, every kind (it references the customer).
+    await eraseCustomerCreditsFor(trx, locationId, customerId);
     // M8-T07: order texts to their numbers or on their own orders.
     await eraseCustomerMessagesFor(trx, locationId, phones, exclusive, this.clock.now());
     for (const table of [

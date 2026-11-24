@@ -101,6 +101,25 @@ describe('route access (M10-T02)', () => {
     await app.close();
   });
 
+  // ADR-0019: anyone who sees customers reads credit; anyone who edits customers may ask to
+  // give or remove it (the route itself then needs a manager's PIN every time).
+  it('guards the customer credit routes as reviewed', async () => {
+    const app = make();
+    await app.ready();
+    const credits = app.routeAccess
+      .filter((r) => r.url.startsWith('/v1/customers/:customerId/credits'))
+      .map((r) => `${r.method} ${r.url} ${r.access}`)
+      .sort();
+    expect(credits).toEqual(
+      [
+        'GET /v1/customers/:customerId/credits CUSTOMER_VIEW',
+        'POST /v1/customers/:customerId/credits CUSTOMER_EDIT',
+        'POST /v1/customers/:customerId/credits/remove CUSTOMER_EDIT',
+      ].sort(),
+    );
+    await app.close();
+  });
+
   it('refuses to start with a route that declares neither auth nor public', async () => {
     const app = make();
     // Refused the moment it is registered, before the hub can serve anything.

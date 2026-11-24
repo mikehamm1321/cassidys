@@ -305,8 +305,11 @@ describe('Add credit', () => {
       overrideId: OVERRIDE_ID,
     });
     expect(Number.isInteger((calls[1]?.body as { cents: number }).cents)).toBe(true);
-    expect(calls[1]?.headers['idempotency-key']).toBe(calls[0]?.headers['idempotency-key']);
+    // The approved request is a new request with a key of its own: the hub keeps the answer
+    // to a key (the first key's answer is the 403) and refuses a key sent with another body.
     expect(calls[0]?.headers['idempotency-key']).toMatch(/\S{8,}/);
+    expect(calls[1]?.headers['idempotency-key']).toMatch(/\S{8,}/);
+    expect(calls[1]?.headers['idempotency-key']).not.toBe(calls[0]?.headers['idempotency-key']);
     // The approval: the permission, the hub's challenge, the amount; never the name or reason.
     const asked = hub.callsTo('POST', OVERRIDE)[0]?.body as Record<string, string>;
     expect(asked).toMatchObject({ permission: 'CUSTOMER_CREDIT', challenge: CHALLENGE });
@@ -434,7 +437,7 @@ describe('Add credit', () => {
     ).toBeTruthy();
   });
 
-  it('no answer after the PIN: Try again sends the same request with the same key', async () => {
+  it('no answer after the PIN: Try again sends the approved request again with the same key', async () => {
     grantHub();
     let down = true;
     let current = 1200;
@@ -460,7 +463,12 @@ describe('Add credit', () => {
     });
     const calls = hub.callsTo('POST', CREDITS);
     expect(calls).toHaveLength(3);
-    expect(new Set(calls.map((c) => c.headers['idempotency-key'])).size).toBe(1);
+    // Asked (key 1, answered 403); approved (key 2, no answer); the same approved request
+    // again with key 2, so the hub can never write it twice.
+    const keys = calls.map((c) => c.headers['idempotency-key']);
+    expect(keys[1]).not.toBe(keys[0]);
+    expect(keys[2]).toBe(keys[1]);
+    expect(calls[2]?.body).toEqual(calls[1]?.body);
     expect(calls[2]?.body).toMatchObject({ overrideId: OVERRIDE_ID });
     expect(hub.callsTo('POST', OVERRIDE)).toHaveLength(1);
   });
@@ -505,7 +513,7 @@ describe('Remove credit', () => {
       { cents: 500, reason: 'Given twice' },
       { cents: 500, reason: 'Given twice', overrideId: OVERRIDE_ID },
     ]);
-    expect(calls[1]?.headers['idempotency-key']).toBe(calls[0]?.headers['idempotency-key']);
+    expect(calls[1]?.headers['idempotency-key']).not.toBe(calls[0]?.headers['idempotency-key']);
   });
 
   it('never more than the balance: refused before any PIN; "All of it" fills the balance', async () => {

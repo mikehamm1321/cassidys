@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { maskCardNumbers } from './card-numbers';
 import { LoyaltyExportSchema } from './loyalty';
 import { CustomerMessageExportEntrySchema } from './customer-message';
+import { CustomerCreditEntryKindSchema } from './customer-credit';
 
 const text = (max: number) =>
   z
@@ -117,6 +118,37 @@ export const CustomerErasureSchema = z
   .strict();
 export type CustomerErasure = z.infer<typeof CustomerErasureSchema>;
 
+/**
+ * ADR-0019: one customer credit entry as a data export shows it: every entry, its reason, and
+ * staff as ids (as the loyalty export shows them).
+ */
+export const CustomerCreditExportEntrySchema = z
+  .object({
+    id: z.uuid(),
+    kind: CustomerCreditEntryKindSchema,
+    /** Signed whole cents: GRANT and RETURN add, REMOVE and USE take away. */
+    cents: z.number().int(),
+    orderId: z.uuid().nullable(),
+    orderNumber: z.number().int().nullable(),
+    /** GRANT and REMOVE: the manager's words. */
+    reason: z.string().nullable(),
+    /** GRANT and REMOVE: who was signed in, and the manager whose PIN approved it. */
+    employeeId: z.uuid().nullable(),
+    approvedByEmployeeId: z.uuid().nullable(),
+    at: z.iso.datetime(),
+  })
+  .strict();
+export type CustomerCreditExportEntry = z.infer<typeof CustomerCreditExportEntrySchema>;
+
+/** ADR-0019: the credit part of a customer's data export, newest entry first. */
+export const CustomerCreditsExportSchema = z
+  .object({
+    balanceCents: z.number().int().min(0),
+    entries: z.array(CustomerCreditExportEntrySchema),
+  })
+  .strict();
+export type CustomerCreditsExport = z.infer<typeof CustomerCreditsExportSchema>;
+
 /** M10-T08 export: everything the hub holds about one customer. */
 export const CustomerExportSchema = z
   .object({
@@ -186,6 +218,8 @@ export const CustomerExportSchema = z
     loyalty: LoyaltyExportSchema.optional(),
     /** M8-T07: order texts queued to their numbers (the hub always sends it). */
     customerMessages: z.array(CustomerMessageExportEntrySchema).optional(),
+    /** ADR-0019: the customer's credit balance and every entry (the hub always sends it). */
+    customerCredits: CustomerCreditsExportSchema.optional(),
   })
   .strict();
 export type CustomerExport = z.infer<typeof CustomerExportSchema>;

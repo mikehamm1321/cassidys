@@ -24,7 +24,7 @@ import {
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
-import { seedStaff, type StaffFixture } from './helpers/staff';
+import { PINS, seedStaff, type StaffFixture } from './helpers/staff';
 
 /**
  * M10-T08 privacy (ADR-0013): export a customer's data and erase them. Erasure redacts the
@@ -722,5 +722,83 @@ describe.skipIf(!base)('customer privacy: export and erase (M10-T08)', () => {
     expect(
       await cache.get(addressCacheKey({ ...address, line1: '1 Nobody Lives Here' })),
     ).toBeUndefined();
+  });
+
+  it('ADR-0019: the export carries the credit entries; erasure removes them and the stored answers', async () => {
+    const id = await customer('Credit Person', '+18315550133');
+    const url = `/v1/customers/${id}/credits`;
+    const body = { cents: 1500, reason: 'Burnt pizza for Credit Person' };
+    const ask = await post(url, body);
+    expect(ask.statusCode).toBe(403);
+    const { challenge } = ask.json<{ error: { details: { challenge: string } } }>().error.details;
+    const approval = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/override',
+      headers: staff.cashier.headers,
+      payload: { pin: PINS.manager, permission: 'CUSTOMER_CREDIT', reason: 'Credit', challenge },
+    });
+    const { overrideId } = approval.json<{ overrideId: string }>();
+    const given = await post(url, { ...body, overrideId });
+    expect(given.statusCode).toBe(201);
+    const { entryId } = given.json<{ entryId: string }>();
+    // The stored safe-retry answer holds only the entry and the balance; its scope names the
+    // customer, which is what erasure finds it by.
+    const stored = await sql<{ scope: string; body: string }>`
+      SELECT scope, response_body::text AS body FROM idempotency_keys
+      WHERE response_body::text LIKE ${`%${entryId}%`}`.execute(db);
+    expect(stored.rows).toHaveLength(1);
+    expect(stored.rows[0]?.body).not.toContain(id);
+    expect(stored.rows[0]?.scope).toContain(id);
+
+    const exported = await app.inject({
+      method: 'GET',
+      url: `/v1/customers/${id}/privacy-export`,
+      headers: staff.owner.headers,
+    });
+    const data = exported.json<CustomerExport>();
+    expect(data.customerCredits).toEqual({
+      balanceCents: 1500,
+      entries: [
+        {
+          id: entryId,
+          kind: 'GRANT',
+          cents: 1500,
+          orderId: null,
+          orderNumber: null,
+          reason: 'Burnt pizza for Credit Person',
+          employeeId: staff.cashier.employeeId,
+          approvedByEmployeeId: staff.manager.employeeId,
+          at: clock.nowIso(),
+        },
+      ],
+    });
+    const erased = await post(
+      `/v1/customers/${id}/erase`,
+      { reason: 'CUSTOMER_REQUEST' },
+      staff.owner.headers,
+    );
+    expect(erased.statusCode).toBe(200);
+    expect(
+      await db
+        .selectFrom('customer_credit_entries')
+        .select('id')
+        .where('customer_id', '=', id)
+        .execute(),
+    ).toEqual([]);
+    const left = await sql<{ n: string | number }>`
+      SELECT count(*) AS n FROM idempotency_keys
+      WHERE scope LIKE ${`%${id}%`} OR response_body::text LIKE ${`%${entryId}%`}`.execute(db);
+    expect(Number(left.rows[0]?.n)).toBe(0);
+    const read = await app.inject({ method: 'GET', url, headers: staff.cashier.headers });
+    expect(read.statusCode).toBe(404);
+    // The audit rows stay, without the reason or the name.
+    const audit = await db
+      .selectFrom('audit_logs')
+      .select('details')
+      .where('target_id', '=', id)
+      .where('action', '=', 'CUSTOMER_CREDIT_GRANTED')
+      .execute();
+    expect(audit).toHaveLength(1);
+    expect(JSON.stringify(audit)).not.toMatch(/Burnt|Credit Person/);
   });
 });

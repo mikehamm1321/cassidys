@@ -29,7 +29,12 @@ export interface CreditChangeSheetProps {
 export const GRANT_STARTERS = ['Wrong order', 'Late order', 'Quality problem'] as const;
 export const REMOVE_STARTERS = ['Given by mistake', 'Given twice'] as const;
 
-/** One press of Continue: the exact request, sent again unchanged (same key) until answered. */
+/**
+ * One request to the hub: sent again unchanged, with the same key, until it is answered. The
+ * request that carries the manager's approval is a NEW request with a key of its own: the hub
+ * keeps the answer to a key (the first one's is "a PIN is needed") and refuses a key that
+ * comes back with another body.
+ */
 interface Press {
   key: string;
   cents: number;
@@ -65,8 +70,8 @@ const NO_ANSWER =
  * Add credit to a customer's file, or take some off (ADR-0019; owner, 2026-11-24: "Manager
  * password approves credit, selects dollar amount"). The amount and the reason come first,
  * then the manager's PIN for exactly that amount: the hub asks for it every time, whoever is
- * signed in, and the request is sent again approved with the same idempotency key. The amount
- * is whole cents from the pad's digits, never a float.
+ * signed in, and the approved request then goes with a key of its own. The amount is whole
+ * cents from the pad's digits, never a float.
  */
 export function CreditChangeSheet({
   mode,
@@ -130,7 +135,7 @@ export function CreditChangeSheet({
     } catch (error) {
       if (!mounted.current) return;
       if (overridable(error) === 'CUSTOMER_CREDIT') {
-        // Nothing was written: the manager approves, then the same request goes again.
+        // Nothing was written: the manager approves, then it goes again as a new request.
         setApproval({
           challenge: approvalChallenge(error),
           ...limitDetails(error, maxGrantCents),
@@ -309,8 +314,9 @@ export function CreditChangeSheet({
           challenge={approval.challenge}
           onApproved={(overrideId) => {
             setApproval(null);
-            // The same request, the same key: only the approval is added.
-            void send({ ...press, overrideId });
+            // The approval makes it a new request for the hub: its own key, kept for every
+            // "Try again" of this approved request.
+            void send({ ...press, key: idempotencyKey(), overrideId });
           }}
           onClose={() => {
             // Nothing was written (the hub only asked): the amount can be changed again.
