@@ -118,6 +118,13 @@ const TOUCH_INTERVAL_MS = 10_000;
 
 const plusSeconds = (d: Date, s: number): Date => new Date(d.getTime() + s * 1000);
 const isLocked = (until: Date | null, now: Date): boolean => until !== null && until > now;
+/**
+ * The employees a PIN given without a name is tried against. A locked employee is left out:
+ * their PIN is then a wrong PIN like any other (it spends the terminal's try and is recorded),
+ * so nothing in the answer says it was right.
+ */
+const notLocked = (employees: readonly EmployeeRow[], now: Date): EmployeeRow[] =>
+  employees.filter((e) => !isLocked(e.lockedUntil, now));
 const secondsLeft = (until: Date, now: Date): number =>
   Math.max(1, Math.ceil((until.getTime() - now.getTime()) / 1000));
 const summary = (e: EmployeeRow): EmployeeSummary => ({
@@ -371,23 +378,30 @@ export class AuthService {
   ): Promise<EmployeeRow> {
     const { store, clock, locationId, policy } = this.deps;
     const now = clock.now();
-    const candidates = (await store.listEmployees(locationId, { activeOnly: true })).filter(
-      (e) => request.employeeId === undefined || e.id === request.employeeId,
+    const active = await store.listEmployees(locationId, { activeOnly: true });
+    const named =
+      request.employeeId === undefined
+        ? undefined
+        : active.find((e) => e.id === request.employeeId);
+    // A locked employee's PIN is not looked at (security review S-3, 2026-11-24). The lock
+    // used to be checked after the PIN matched, so "locked" meant "that PIN was right". By
+    // name: refused before anything is tried, the same for every PIN, no try spent.
+    if (named !== undefined && isLocked(named.lockedUntil, now))
+      throw lockedError('EMPLOYEE_LOCKED', named.lockedUntil, now);
+    const matched = await this.tryPin(
+      device.id,
+      request.pin,
+      request.employeeId === undefined ? notLocked(active, now) : named ? [named] : [],
+      now,
+      { source, employeeId: null },
     );
-    const matched = await this.tryPin(device.id, request.pin, candidates, now, {
-      source,
-      employeeId: null,
-    });
     if (matched === undefined) {
-      if (request.employeeId !== undefined && candidates.length === 1)
-        await store.recordEmployeePinFailure(request.employeeId, now, {
+      if (named !== undefined)
+        await store.recordEmployeePinFailure(named.id, now, {
           maxFailures: policy.pinMaxFailures,
           lockoutSeconds: policy.pinLockoutSeconds,
         });
       throw new ApiError(401, 'PIN_INVALID', 'Wrong PIN');
-    }
-    if (isLocked(matched.lockedUntil, now)) {
-      throw lockedError('EMPLOYEE_LOCKED', matched.lockedUntil, now);
     }
     await store.clearEmployeePinFailures(matched.id, now);
     return matched;
@@ -497,16 +511,14 @@ export class AuthService {
   ): Promise<ManagerOverrideResponse> {
     const { store, clock, idGen, locationId, policy } = this.deps;
     const now = clock.now();
-    const employees = await store.listEmployees(locationId, { activeOnly: true });
+    // A locked employee's PIN approves nothing and is answered like a wrong one (S-3).
+    const employees = notLocked(await store.listEmployees(locationId, { activeOnly: true }), now);
     // The approver's PIN is tried against the requesting terminal's budget (M10-T01).
     const approver = await this.tryPin(by.deviceId, request.pin, employees, now, {
       source: 'APPROVAL',
       employeeId: by.employee.id,
     });
     if (approver === undefined) throw new ApiError(401, 'PIN_INVALID', 'Wrong PIN');
-    if (isLocked(approver.lockedUntil, now)) {
-      throw lockedError('EMPLOYEE_LOCKED', approver.lockedUntil, now);
-    }
     const permissions = await this.permissionsFor(approver.roleId);
     if (!permissions.includes(request.permission)) {
       // Who asked and whose PIN it was, for the owner: never in the answer (M10-T01).
