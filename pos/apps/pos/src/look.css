@@ -866,6 +866,31 @@
   height: clamp(72px, 16vh, 150px);
 }
 
+/* R-107 (the owner, on a second computer, 2026-11-23: "there was no way for me to remove
+   it"). On a short screen the extras band shrank to nothing while its tiles kept their
+   height, so they were drawn underneath the "Comes with" tiles: a tap on Pepperoni landed
+   on Lettuce, and the Cancel / Next bar was covered too. The options now scroll instead of
+   overlapping: the band of choices never gives up its rows, and the bar stays in sight at
+   the foot. On a screen tall enough for everything, nothing changes. */
+.pos-app .pos-sp1-options {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pos-app .pos-sp1-options .pb-band-wrap.pb-band-grow {
+  flex: 1 0 auto;
+}
+/* Three rows of about 56 px: the least at which a picture and its name both show. */
+.pos-app .pos-sp1-options .pb-band-wrap.pb-band-grow > .pb-band-ingredients {
+  min-height: 180px;
+}
+.pos-app .pos-sp1-options > .pos-item-corner {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex: 0 0 auto;
+  background: var(--pos-page);
+}
+
 /* ---- UI review, 2026-11 (docs/audits/UI_REVIEW_2026-11.md). Each rule fixes something a
    real browser showed at the terminal's 1024 by 768; `pnpm --filter @cassidys/test-e2e
    capture` checks the three that cut a button off. No colour, component or shortcut is new. */
