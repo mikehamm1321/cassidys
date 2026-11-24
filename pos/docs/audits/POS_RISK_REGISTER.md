@@ -217,3 +217,13 @@ For every change a deliberate bug was planted in the new code to see its test fa
 | Q-92 | Eleven interface decisions | **Built**, each photographed again: `docs/audits/UI_REVIEW_2026-11.md` |
 | R-73, rest (Q-89) | Money back while the driver still holds the cash | **Fixed for refunds.** A refund of cash a driver collected and has not handed in comes off that driver's hand-in: a new driver cash entry (`CASH_RETURNED`, migration `2026112303`), the journal from `DRIVER_CASH`, no drawer. The driver's balance, the settlement, the close and the journal tie to the cent in tests; the database refuses the entry without its refund and the refund without its entry. Refund logic: read by an independent reviewer before commit. **Still as before:** an undo and cancelling after the sale wait for the cash-out (a whole refund does the same meanwhile). **New, small:** a hub rolled back to an earlier release cannot read a shift that holds such an entry (`hub-install.md`). The database's own "a register refund waits for the other drivers on the order" check has no test of its own; the store's refusal in front of it is tested |
 
+## The printer bench test, 2026-11-23
+
+Found while testing the owner's POSBANK A11 Prime from the practice hub on his PC
+(`docs/runbooks/printer-bench-test.md`, "Results, 2026-11-23"). Nothing here was changed in code.
+
+| # | What was seen | Where it stands |
+|---|---|---|
+| R-102 | One sign-in took 15 seconds: `POST /v1/auth/pin` received at 8:09:40 PM, its session written at 8:09:55 PM, and the hub's log has no "request completed" line for it. The screen had given up and said "Cannot reach the hub", although the hub signed the owner in and opened the kitchen day. The hub answered its health checks normally during those seconds | **Open, cause not found.** Not seen again: 0.15 seconds from a second browser, 0.06 seconds for the first sign-in after a hub restart. The wait was before the session was written: in the database call that claims the device's PIN attempt, the PIN hash, or the call after it. Next step: time each step of sign-in in the hub's log, then a test once the cause is known. If it happens on the first sign-in of a morning, staff will read it as "the hub is down" |
+| R-103 | The terminal says "Out of paper" when the A11's cover is open: the printer sends the same status bytes for both | **Open, small.** The wording could say "Out of paper or cover open" |
+| R-104 | A ticket held while a printer is off or out of paper waits out its own pause after the printer is back (the pause grows to 60 seconds at most): 43 seconds were seen after power returned | **Open, small.** The print service already sees the printer turn Ready within 10 seconds and could send held tickets then |

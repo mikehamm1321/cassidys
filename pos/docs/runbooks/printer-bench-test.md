@@ -93,3 +93,70 @@ The printer's two manuals (PDF), the photos, and for each step: worked, or what 
 instead. With the command manual the unknowns in the discovery note can be settled without
 guessing: the drawer's pin and pulse, the cut command, what the printer reports when the paper
 runs out, and its line width.
+
+## Results, 2026-11-23 (the owner's PC at home, the A11 on a network cable)
+
+Done by a session on the owner's PC with the owner at the printer, from
+`docs/runbooks/printer-handoff.md`. Hub at `9e81fef`. The owner looked at every page; no
+photos were taken.
+
+**How it was connected.** Not USB. Windows on this PC has no queue, no driver and no record of
+a USB printer for the A11 (the only queues are "Microsoft Print to PDF" and "OneNote
+(Desktop)"), and plugging in gave no device. The owner connected the printer's Ethernet port
+straight to the PC's network socket with one cable: the PC's socket is fixed at
+`192.168.192.10/24` (left from the home test of 11 November), the printer's self-test page
+says `192.168.192.123`, and it answers on port 9100. So the printers file entry was:
+
+```json
+{
+  "name": "A11 home test",
+  "profile": "escpos",
+  "transport": "TCP",
+  "host": "192.168.192.123",
+  "port": 9100,
+  "columns": 42,
+  "widthDots": 504,
+  "statusCheck": true
+}
+```
+
+No `cut`, `feedLines` or `drawer` setting was needed: the defaults cut cleanly, clear of the
+text. The practice database already had this printer from 11 November (with 512 dots; only
+the `star-graphic` picture mode reads that number).
+
+| Step | Result |
+|---|---|
+| 1. Self-test page | Printed. The owner read the address from it (`192.168.192.123`); the rest of the page was not written down. Asked over the network, the printer says: maker `POSBANK`, model `A11 PRIME`, firmware `V02.04 STB 070622`, code page `PC437` |
+| 2. Windows sees it (USB) | Not applicable: no USB queue on this PC. The Windows helper (`RawPrinter`) built without an error when the print service started, but nothing was printed through it. **USB printing is still untested** |
+| A waiting ticket | A practice ticket queued since 14 November printed as soon as the print service started: readable |
+| 3. Test print | Printed, readable, cut |
+| 4. Kitchen ticket | Order #1, one Extra Large Combination (eight toppings), pickup. Lines the right width at 42, none wrapped or cut off, large text large, cut clean. It printed twice because the practice database still has the station "Home test kitchen" from 11 November beside the new "Make line", both on this printer: practice data, not a fault |
+| 5. Receipt | First press refused: "No receipt printer is set up for this terminal. A manager sets it in Printers." A terminal prints receipts on the printer set as its cash drawer (Print manager, "Set as this terminal's cash drawer"). After that: printed, totals lined up on the right, cut clean |
+| 6. Cover open, then paper out | Both worked the same way. Within about 10 to 20 seconds the terminal showed "A11 home test: Out of paper" and a red Printer light by itself. A ticket sent meanwhile stayed QUEUED (`PRINTER_PAPER_OUT`), was retried, and printed once after the cover was closed (66 seconds after it was sent) or the roll was back (64 seconds). **The A11 gives the same answer for an open cover and an empty roll**, so the terminal says "Out of paper" for both |
+| 7. Printer off | The terminal showed the printer's status as unavailable (state UNKNOWN) within about 10 seconds. Two tickets sent while it was off stayed QUEUED (`PRINTER_UNKNOWN`), the second behind the first. After power returned the printer was Ready at 8:25:02 PM and both went out at 8:25:45 PM, in order, once each. Neither was ever marked sent while the printer was off (the handoff's "known gap" is about USB through Windows and does not happen on the network) |
+| 8. The drawer | Not tested: no drawer was connected, and none was opened |
+| 9. The laptop | Not tested: the practice hub started by `Start-Cassidys-POS.cmd` listens on this PC only (`127.0.0.1`) |
+
+**What the printer answers when asked for its status** (`DLE EOT 1`, `2`, `3`, `4`; one byte
+each): ready `16 12 12 12`; cover open `1E 32 12 72`; no paper with the cover closed
+`1E 32 12 72`. The POS's reading of these (`services/hardware/src/status.ts`) is right for
+ready and for no paper. The cover bit (4 in the second byte) is never set.
+
+**Found, not changed** (also in the risk register, "The printer bench test"):
+
+- **One sign-in took 15 seconds (R-102).** The owner's first sign-in after the hub started was
+  received at 8:09:40 PM and answered after 8:09:55 PM; the screen had given up and said
+  "Cannot reach the hub". The hub did sign him in and opened the kitchen day. Two later
+  sign-ins took 0.15 and 0.06 seconds, the second one straight after a hub restart. Cause not
+  found.
+- **"Out of paper" also means "cover open" on the A11 (R-103).** The wording could say both.
+- **A held ticket waits out its pause after the printer is back (R-104).** The pause between
+  tries grows to a minute at most; after power returned the tickets waited 43 more seconds.
+- **The printer talks to one program at a time.** While a test script held a connection, the
+  print service's own status question got no clean answer and the terminal showed "Unknown"
+  for one 10-second round (twice). Nothing else should talk to a shop printer's port 9100.
+- **The manuals were not found.** No PDF on this PC; the only POSBANK file is
+  `Downloads\Software_Posbank_A11_Prime_Windows_Driver_V1.1.2.zip` (one installer, from
+  posbank.com on 11 November, never run, SHA256
+  `cd5d30d042a9188d3f4c72814df248b77d6c6330349276990d6602efd0e49eb1`). `docs/hardware/` was not
+  made. The drawer's pin and pulse still need the command manual or a drawer on the bench.

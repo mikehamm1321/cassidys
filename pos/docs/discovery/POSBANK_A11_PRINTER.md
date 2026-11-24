@@ -2,6 +2,25 @@
 
 Date: 2026-11-23. Status: PARTIAL. I could not open any POSBANK manual page.
 
+## Confirmed on the printer itself (bench test, 2026-11-23)
+
+The owner's A11 Prime was tested from the practice hub on his PC over a network cable; the
+steps and results are in `docs/runbooks/printer-bench-test.md`, "Results, 2026-11-23". What
+that settles, by asking the printer and by looking at the paper:
+
+| Item | Confirmed |
+|---|---|
+| Command set | Takes the POS's `escpos` profile as it is: text, bold, large text, alignment and the cut all print correctly. It answers Epson's identity question (`GS I`): type bytes `20`, `02`, `63`; firmware `V02.04 STB 070622`; maker `POSBANK`; model `A11 PRIME`; code page `PC437` |
+| Line width | 42 characters of Font A, as the product page says: an eight-topping kitchen ticket and a receipt fit with no wrapped line |
+| Cut and feed | The POS's defaults (partial cut after four lines) cut cleanly, clear of the text. No `cut` or `feedLines` setting needed |
+| Ethernet | Port 9100, raw. This printer is set to the fixed address `192.168.192.123` (its self-test page); its network card's address starts `00-15-94`. It serves one connection at a time |
+| Status (`DLE EOT 1`, `2`, `3`, `4`) | Ready: `16 12 12 12`. Cover open: `1E 32 12 72`. No paper, cover closed: `1E 32 12 72`. So `"statusCheck": true` works on the network, and an open cover and an empty roll cannot be told apart (the cover bit is never set) |
+| Windows on the owner's PC | No queue, no driver, no USB device for it. The driver installer is in his Downloads, never run |
+
+**Still not known:** the drawer's pin and pulse (no drawer was connected), code pages other
+than PC437 and how to select them, logos, and everything about USB through a Windows queue.
+The two manuals are still behind POSBANK's member login; none is on the owner's PC.
+
 ## Confirmed from POSBANK's own product page (read by the lead, 2026-11-23)
 
 Source: https://posbank.com/trans_hardware/a11-pos-printer.php?trans=usa (the A11's page; the
