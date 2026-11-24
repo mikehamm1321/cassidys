@@ -11,6 +11,8 @@ import { formatPhoneForDisplay } from '@cassidys/domain';
 import { ApiError, describeError } from '../api';
 import { getCustomer, saveCustomer, searchCustomers, type CustomerCommand } from '../api/customers';
 import { CustomerEditor } from './CustomerEditor';
+import { PhonePatternInput } from './PhonePatternInput';
+import { phoneLookupQuery } from './phonePattern';
 import { prepareCustomer, type AddressPrefill } from './customerForm';
 import { clearPending, customerPendingKey, readPending, writePending } from './pending';
 import { staffToken } from '../api/session';
@@ -128,9 +130,17 @@ export function CustomerSheet({
         ? structuredClone(value.details)
         : {
             ...empty(),
-            phones: initialPhone
-              ? [{ id: crypto.randomUUID(), label: '', number: initialPhone, primary: true }]
-              : [],
+            // A new profile starts with its phone box (owner, 2026-11-24: "a hard field to
+            // enter"), holding what was typed in the lookup, or the caller's number, so it is
+            // not typed twice. Left empty, the row is dropped when the profile is saved.
+            phones: [
+              {
+                id: crypto.randomUUID(),
+                label: '',
+                number: phone.trim() !== '' ? phone.trim() : (initialPhone ?? ''),
+                primary: true,
+              },
+            ],
           },
     );
     setEditingId(value?.id ?? crypto.randomUUID());
@@ -171,7 +181,7 @@ export function CustomerSheet({
     let cancelled = false;
     setSearching(true);
     const timer = setTimeout(() => {
-      void searchCustomers(phone, controller.signal)
+      void searchCustomers(phoneLookupQuery(phone), controller.signal)
         .then((value) => {
           if (!cancelled) setResults(value);
         })
@@ -427,16 +437,12 @@ export function CustomerSheet({
                   <>
                     <label className="pos-field">
                       <span>Phone lookup</span>
-                      <input
-                        ref={searchRef}
-                        className="pos-input"
-                        type="tel"
-                        autoComplete="off"
+                      <PhonePatternInput
+                        inputRef={searchRef}
+                        className="pos-input pos-customer-phone-input"
                         maxLength={100}
                         value={phone}
-                        onChange={(e) => {
-                          setPhone(e.target.value);
-                        }}
+                        onChange={setPhone}
                       />
                     </label>
                     <p className="pos-muted">

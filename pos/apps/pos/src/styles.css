@@ -1125,6 +1125,10 @@ code {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* N-2: phone boxes in the (831) 555-0142 pattern; even-width digits keep the caret steady. */
+.pos-customer-phone-input {
+  font-variant-numeric: tabular-nums;
+}
 .pos-ticket-customer {
   display: flex;
   flex-direction: column;
