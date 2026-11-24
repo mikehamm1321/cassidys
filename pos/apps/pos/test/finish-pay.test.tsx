@@ -156,7 +156,7 @@ function renderEntry(extra: Partial<React.ComponentProps<typeof OrderEntryScreen
 
 const finishButton = () => screen.getByRole('button', { name: /^Finish & pay/ });
 const sheet = () => screen.findByRole('dialog', { name: 'Finish & pay' });
-const method = (name: 'Cash' | 'Credit' | 'On hold') =>
+const method = (name: 'Cash' | 'Credit' | 'On hold' | 'Driver collects') =>
   within(screen.getByRole('group', { name: 'How it is paid' })).getByRole('button', {
     name: new RegExp(`^${name}`),
   });
@@ -653,7 +653,10 @@ describe('Finish & pay: one button (wave 17)', () => {
     expect(recordCalls()[0]?.body).toMatchObject({ expectedRevision: 3, tender: 'CREDIT' });
   });
 
-  it('a delivery order: Cash is collected by the driver, so only Credit and On hold', async () => {
+  // The owner, 2026-11-23: "On hold should only be for carryout or dine in." A delivery sent
+  // unpaid is not waiting at the counter: its driver collects it. The same choice (sent
+  // unpaid, nothing recorded), under the name that is true for a delivery.
+  it('a delivery order: Cash is collected by the driver, so only Credit and Driver collects; never On hold', async () => {
     snapshot = startingOrder({ fulfillment: { type: 'DELIVERY' } });
     install();
     renderEntry();
@@ -662,7 +665,47 @@ describe('Finish & pay: one button (wave 17)', () => {
     const group = within(screen.getByRole('group', { name: 'How it is paid' }));
     expect(group.queryByRole('button', { name: /^Cash/ })).toBeNull();
     expect(group.getByRole('button', { name: /^Credit/ })).toBeTruthy();
-    expect(group.getByRole('button', { name: /^On hold/ })).toBeTruthy();
+    expect(group.getByRole('button', { name: /^Driver collects/ })).toBeTruthy();
+    expect(group.queryByRole('button', { name: /^On hold/ })).toBeNull();
+  });
+
+  it('a delivery sent with Driver collects: sent and fired, nothing recorded, and the screen says who collects', async () => {
+    snapshot = startingOrder({ fulfillment: { type: 'DELIVERY' } });
+    install();
+    const view = renderEntry();
+    fireEvent.click(finishButton());
+    await sheet();
+    fireEvent.click(method('Driver collects'));
+    expect(
+      screen.getByText('Sent to the kitchen unpaid. The driver collects $9.32 at the door.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Take the payment later from Orders/)).toBeNull();
+    fireEvent.click(doneButton());
+    fireEvent.click(doneButton());
+    await waitFor(() => {
+      expect(view.onSent).toHaveBeenCalledTimes(1);
+    });
+    // A delivery also asks the hub whether the counter may take its cash (a read): no payment.
+    expect(hub.calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual([SUBMIT, FIRE]);
+    expect(recordCalls()).toHaveLength(0);
+    const sent = view.onSent.mock.calls[0]?.[0] as LocalOrder;
+    expect(sent.snapshot?.paymentStatus).toBe('UNPAID');
+  });
+
+  it('pickup and dine-in keep On hold, and are never offered Driver collects', async () => {
+    for (const type of ['PICKUP', 'DINE_IN'] as const) {
+      snapshot = startingOrder({
+        fulfillment: type === 'DINE_IN' ? { type, tableNumber: '4' } : { type },
+      });
+      install();
+      const view = renderEntry();
+      fireEvent.click(finishButton());
+      await sheet();
+      const group = within(screen.getByRole('group', { name: 'How it is paid' }));
+      expect(group.getByRole('button', { name: /^On hold/ })).toBeTruthy();
+      expect(group.queryByRole('button', { name: /^Driver collects/ })).toBeNull();
+      view.unmount();
+    }
   });
 
   it('a delivery on no run: the hub says the counter may take its cash, so Cash is offered (Q-83)', async () => {

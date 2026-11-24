@@ -191,11 +191,15 @@ const revises = () =>
 /** Wave 17: the button that replaced Send to kitchen and Send & pay. */
 const finishAndPay = () => screen.getByRole('button', { name: /^Finish & pay/ });
 const paySheet = () => screen.findByRole('dialog', { name: 'Finish & pay' });
-/** On the Finish & pay sheet: send it unpaid (On hold), then Done. Nothing is sent before. */
+/**
+ * On the Finish & pay sheet: send it unpaid, then Done. Nothing is sent before. The unpaid
+ * choice is "On hold" on a pickup or dine-in and "Driver collects" on a delivery (owner,
+ * 2026-11-23).
+ */
 async function holdAndDone() {
   const sheet = within(await paySheet());
   expect(hub.callsTo('POST', SUBMIT)).toHaveLength(0);
-  fireEvent.click(sheet.getByRole('button', { name: /^On hold/ }));
+  fireEvent.click(sheet.getByRole('button', { name: /^(On hold|Driver collects)/ }));
   fireEvent.click(sheet.getByRole('button', { name: /^Done/ }));
 }
 
