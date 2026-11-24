@@ -92,6 +92,21 @@ export function stepGridShape(count: number): StepGridShape {
   return { columns: 7, rows: 3, dense: true };
 }
 
+/** The last page's dense grid: seven across, at most three rows before it pages. */
+export const REST_GRID_COLUMNS = 7;
+export const REST_GRID_MAX_ROWS = 3;
+
+/**
+ * How many rows the last page's choices (extras, sizes) reserve (N-10, 2026-11-24). Alone on
+ * the page they keep the three rows they always had. Sharing it with a "Comes with" band, they
+ * reserve only the rows their tiles need (nine extras: two), so at the shop's 1024 by 768
+ * every extra and every comes-with tile is in view; past three rows the grid pages as before.
+ */
+export function restGridRows(count: number, sharesPageWithComesWith: boolean): number {
+  if (!sharesPageWithComesWith) return REST_GRID_MAX_ROWS;
+  return Math.min(REST_GRID_MAX_ROWS, Math.max(1, Math.ceil(count / REST_GRID_COLUMNS)));
+}
+
 /**
  * What the item comes with (wave 19: a meat sandwich's lettuce, tomato, mayo and mustard): an
  * optional group whose every choice is a default. Its choices start on and are only ever taken

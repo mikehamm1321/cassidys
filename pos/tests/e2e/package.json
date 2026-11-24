@@ -23,7 +23,8 @@
     "cashier": "node --import tsx src/cashier/run.ts",
     "capture": "node src/ui-capture.mjs",
     "load": "node --import tsx src/load/run.ts",
-    "load:peak": "node --import tsx src/load/peak.ts"
+    "load:peak": "node --import tsx src/load/peak.ts",
+    "options-fit": "node src/options-fit.mjs"
   },
   "devDependencies": {
     "@cassidys/contracts": "workspace:*",

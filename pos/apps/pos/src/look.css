@@ -891,6 +891,103 @@
   background: var(--pos-page);
 }
 
+/* N-10 (2026-11-24): the shop's counter screens are 1024 x 768 (15-inch, full screen). There
+   a sandwich's last page scrolled 162 px with no banner (218 with one): the second row of
+   extras and the whole "Comes with" row were out of sight. Nothing moves; sizes only:
+   - the extras reserve only the rows their tiles need beside a "Comes with" band
+     (`restGridRows`, ItemOptionsPanel), and the two bands share the height there is, the
+     "Comes with" row up to its old 150 px;
+   - each grid keeps a floor (46 px a row, never under 44) so on a screen shorter than the
+     shop's the R-107 scroll takes over rather than tiles being drawn under each other;
+   - on a short screen (up to 900 px tall) the step chips are 44 px and the gaps a little
+     tighter. Names stay 14 px: a semi-condensed cut of the same typeface where tiles are 80 px
+     wide. The picture takes the height the name leaves and never sits on the name. */
+.pos-app .pos-sp1-options .pb-band-wrap.pb-band-grow > .pos-rest-rows-1 {
+  min-height: 46px;
+}
+.pos-app .pos-sp1-options .pb-band-wrap.pb-band-grow > .pos-rest-rows-2 {
+  min-height: calc(2 * 46px + 6px);
+}
+.pos-app .pos-sp1-options .pb-band-wrap.pb-band-grow > .pos-rest-rows-3 {
+  min-height: calc(3 * 50px + 12px);
+}
+/* One question's big tiles: room for the photo, the name and the price. */
+.pos-app .pos-sp1-options .pb-band-wrap.pb-band-grow > .pos-step-grid {
+  min-height: 150px;
+}
+.pos-app .pos-sp1-options:has(> .pos-comes-with) > .pb-band-wrap.pb-band-grow {
+  flex: 2 0 auto;
+}
+.pos-app .pos-sp1-options > .pos-comes-with {
+  flex: 1 0 auto;
+}
+.pos-app .pos-sp1-options .pos-comes-with .pos-comes-with-grid {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 46px;
+  max-height: 150px;
+}
+/* The bar stays at the foot of the panel whatever the bands take. */
+.pos-app .pos-sp1-options > .pos-item-corner {
+  margin-top: auto;
+}
+/* The dense tiles (extras, comes with, a Pizza Sandwich's toppings): the name takes the lines
+   it needs (up to three, whole words), the picture the rest of the tile, beside the price. */
+.pos-app .pos-sp1-options .pos-rest-grid > .ui-tile-pictured:has(.food-photo),
+.pos-app .pos-sp1-options .pos-comes-with-grid > .ui-tile-pictured:has(.food-photo) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.pos-app .pos-sp1-options .pos-rest-grid > .ui-tile-pictured .food-photo,
+.pos-app .pos-sp1-options .pos-comes-with-grid > .ui-tile-pictured .food-photo {
+  height: 100%;
+  min-height: 0;
+  max-height: min(var(--food-photo), 100cqw - var(--food-photo-price));
+}
+.pos-app .pos-sp1-options .pos-rest-grid > .ui-tile-pictured:not(:has(.ui-tile-detail)) .food-photo,
+.pos-app
+  .pos-sp1-options
+  .pos-comes-with-grid
+  > .ui-tile-pictured:not(:has(.ui-tile-detail))
+  .food-photo {
+  max-height: min(var(--food-photo), 100cqw - 8px);
+}
+.pos-app .pos-sp1-options .pos-rest-grid .ui-tile-pictured .ui-tile-label,
+.pos-app .pos-sp1-options .pos-comes-with-grid .ui-tile-pictured .ui-tile-label {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-size: 14px;
+  line-height: 1.05;
+  letter-spacing: 0;
+}
+@media (max-width: 1150px) {
+  .pos-app .pos-sp1-options .pos-rest-grid .ui-tile-pictured .ui-tile-label,
+  .pos-app .pos-sp1-options .pos-comes-with-grid .ui-tile-pictured .ui-tile-label {
+    font-family: 'Bahnschrift SemiCondensed', var(--ui-font-sans);
+  }
+}
+@media (max-height: 900px) {
+  .pos-app .pos-sp1-options {
+    gap: 4px;
+  }
+  .pos-app .pos-sp1-options .pb-title {
+    line-height: 1.15;
+  }
+  .pos-app .pos-sp1-options .pos-step-chips .pos-chip {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .pos-app .pos-sp1-options .pb-band-wrap {
+    padding: 2px 6px 4px;
+  }
+  .pos-app .pos-sp1-options .pos-rest-grid,
+  .pos-app .pos-sp1-options .pos-comes-with-grid {
+    gap: 6px;
+  }
+  .pos-app .pos-sp1-options > .pos-item-corner {
+    padding-top: 4px;
+  }
+}
+
 /* ---- UI review, 2026-11 (docs/audits/UI_REVIEW_2026-11.md). Each rule fixes something a
    real browser showed at the terminal's 1024 by 768; `pnpm --filter @cassidys/test-e2e
    capture` checks the three that cut a button off. No colour, component or shortcut is new. */
@@ -1007,4 +1104,105 @@
 .pos-app .pos-entry .pos-ticket-head .pos-ticket-pending {
   color: var(--ui-gold);
   font-weight: 600;
+}
+
+/* ---- Night of 2026-11-24 (N-10): the safe refinements from the visual benchmark
+   (docs/audits/POS_VISUAL_BENCHMARK_2026-11.md section 4), style only; nothing moves. ---- */
+
+/* B2: a price on a picture tile ("+$3.70" on a topping, "$26.69" on a size) was 12 px straight
+   on the tile. It is 14 px now, on a solid white chip, so it reads over a photo and on a
+   chosen (maroon) tile alike. Dark ink on white: 17.1 to 1. */
+.pos-app .pb-band .ui-tile-pictured .ui-tile-detail {
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: var(--pos-white);
+  box-shadow: 0 0 0 1px rgba(69, 50, 47, 0.25);
+  color: var(--ui-text);
+  font-size: var(--ui-text-xs);
+  line-height: 1.1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pos-app .pb-band .ui-tile-selected.ui-tile-pictured .ui-tile-detail {
+  opacity: 1;
+  color: var(--pos-maroon-edge);
+}
+/* On the 80 px tiles at 1024 wide, the same 14 px in the typeface's semi-condensed cut, so
+   "$26.69" keeps clear of the photo beside it. */
+@media (max-width: 1150px) {
+  .pos-app .pb-band .ui-tile-pictured .ui-tile-detail {
+    padding: 1px;
+    font-family: 'Bahnschrift SemiCondensed', var(--ui-font-sans);
+  }
+}
+/* One question's big tiles keep their price under the name, as before (not over a photo). */
+.pos-app .pb-band.pos-step-grid .ui-tile-pictured .ui-tile-detail {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-text-muted);
+  font-size: 15px;
+}
+.pos-app .pb-band.pos-step-grid .ui-tile-selected.ui-tile-pictured .ui-tile-detail {
+  opacity: 0.8;
+  color: var(--ui-selected-text);
+}
+/* The price chip is wider than the 12 px price was: the photo beside it leaves it room. */
+.pos-app .pb-band-ingredients.ui-paged-grid > .ui-tile-pictured .food-photo,
+.pos-app .pb-band-ingredients.ui-paged-grid > .pb-topping > .ui-tile-pictured .food-photo {
+  --food-photo-price: 50px;
+}
+
+/* B7: a chosen tile also carries a 2 px gold ring inside its maroon edge, beside the fill, the
+   gold bar and the white name strip, so it still reads as chosen on a washed-out screen.
+   "Included" tiles are chosen tiles and get it too; "NO" (white, red badge) and sold out (grey,
+   dashed) have no ring, so the three stay apart. */
+.pos-app .ui-tile-selected {
+  box-shadow:
+    inset 0 0 0 2px var(--ui-gold),
+    inset 0 -4px 0 var(--ui-gold),
+    0 1px 0 var(--pos-maroon-edge),
+    0 3px 7px rgba(86, 18, 25, 0.35);
+}
+
+/* B4: Finish & pay. The chosen way to pay has the chosen-tile look (maroon fill, gold ring and
+   bar), and the Total is 28 px. */
+.pos-app .pos-finish-pay-methods > .ui-button[aria-pressed='true']:not(:disabled) {
+  background: var(--ui-selected);
+  border-color: var(--ui-brand);
+  color: var(--ui-selected-text);
+  box-shadow:
+    inset 0 0 0 2px var(--ui-gold),
+    inset 0 -4px 0 var(--ui-gold),
+    0 1px 0 var(--pos-maroon-edge),
+    0 3px 7px rgba(86, 18, 25, 0.35);
+}
+.pos-app .pos-finish-pay-total {
+  font-size: var(--ui-text-xl);
+  line-height: 1.2;
+}
+/* "Finish & pay" in the order's bar ran onto two lines at 1024 wide ("Finish & / pay"): its
+   32 px side padding left 100 px for 120 px of words. Less padding, one line, the same 22 px
+   (17 px beside the quantity stepper, U-08). */
+.pos-app .pos-corner-order > .pos-corner-main {
+  padding-left: var(--ui-space-sm);
+  padding-right: var(--ui-space-sm);
+}
+.pos-app .pos-corner-order > .pos-corner-main .ui-button-label {
+  white-space: nowrap;
+}
+
+/* B5: the sold-out sheet's "Sold out" was an outlined word, drawn like a button beside the real
+   button. It is a filled tag now: a red pill with white words (5.6 to 1), not an action. */
+.pos-app .pos-soldout-row strong {
+  display: inline-block;
+  margin-left: var(--ui-space-sm);
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ui-danger);
+  color: var(--ui-danger-text);
+  font-size: var(--ui-text-xs);
+  line-height: 1.3;
+  vertical-align: 2px;
 }
