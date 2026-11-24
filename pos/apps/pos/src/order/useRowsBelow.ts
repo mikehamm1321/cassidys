@@ -16,19 +16,37 @@ export function rowsBelow(rowBottoms: readonly number[], viewBottom: number): nu
 export function useRowsBelow<T extends HTMLElement>(rows: string): [RefObject<T | null>, number] {
   const ref = useRef<T>(null);
   const [below, setBelow] = useState(0);
-  const measure = () => {
+  /** True while the draw in progress was caused by this hook's own new count. */
+  const ownRedraw = useRef(false);
+  const count = (): number | undefined => {
     const el = ref.current;
-    if (el === null) return;
+    if (el === null) return undefined;
     const viewBottom = el.getBoundingClientRect().bottom;
-    setBelow(
-      rowsBelow(
-        [...el.querySelectorAll(rows)].map((row) => row.getBoundingClientRect().bottom),
-        viewBottom,
-      ),
+    return rowsBelow(
+      [...el.querySelectorAll(rows)].map((row) => row.getBoundingClientRect().bottom),
+      viewBottom,
     );
   };
+  const measure = () => {
+    const now = count();
+    if (now !== undefined) setBelow(now);
+  };
   // No dependency list on purpose: lines come and go without the ticket itself changing.
-  useLayoutEffect(measure);
+  // The redraw that a new count causes is not measured again. The "more below" line it shows
+  // or hides can itself move a row across the edge; measuring that too made two counts chase
+  // each other until React stopped the screen ("Maximum update depth exceeded": the order
+  // screen crashed on a second computer, 2026-11-23). The next scroll, resize or draw of the
+  // ticket measures afresh.
+  useLayoutEffect(() => {
+    if (ownRedraw.current) {
+      ownRedraw.current = false;
+      return;
+    }
+    const now = count();
+    if (now === undefined || now === below) return;
+    ownRedraw.current = true;
+    setBelow(now);
+  });
   useEffect(() => {
     const el = ref.current;
     el?.addEventListener('scroll', measure, { passive: true });

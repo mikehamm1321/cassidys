@@ -125,6 +125,44 @@ describe('the ticket reads at a glance (D-5)', () => {
     expect(ticket.getByText('7 more below')).toBeTruthy();
   });
 
+  // 2026-11-23, on a second computer at home: the order screen crashed three times
+  // ("Maximum update depth exceeded" in Ticket). At that window size the "more below" line
+  // itself moved the last row across the edge, so the count went 1, 0, 1, 0 without end.
+  it('does not chase its own "more below" line when that line moves a row across the edge', () => {
+    const rect = (top: number, bottom: number) =>
+      ({
+        top,
+        bottom,
+        left: 0,
+        right: 300,
+        width: 300,
+        height: bottom - top,
+        x: 0,
+        y: top,
+      }) as DOMRect;
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains('pos-ticket-body')) return rect(100, 400);
+      const list = this.parentElement;
+      if (list?.classList.contains('pos-ticket-lines')) {
+        const at = [...list.children].indexOf(this);
+        // With the line showing, the rows sit 10 px higher: the last one then fits.
+        const lift = document.querySelector('.pos-ticket-more') === null ? 0 : 10;
+        return rect(100 + at * 61 - lift, 100 + (at + 1) * 61 - lift);
+      }
+      return rect(0, 0);
+    });
+    restore = () => {
+      spy.mockRestore();
+    };
+    // Five rows of 61: the last ends at 405 without the line (one below) and 395 with it (none).
+    const ticket = show(Array.from({ length: 5 }, (_, n) => view(n + 1)));
+    // It settled, with every line still on the ticket, instead of crashing the screen.
+    expect(ticket.getAllByRole('listitem').length).toBeGreaterThanOrEqual(5);
+    expect(ticket.getByText('1 more below')).toBeTruthy();
+  });
+
   it('says nothing when every line is in view', () => {
     restore = measure(400, 60);
     const ticket = show([view(1), view(2), view(3)]);
