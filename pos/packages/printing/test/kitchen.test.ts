@@ -126,7 +126,7 @@ const cases: {
         },
       ],
     },
-    body: ['1x LG CHEESE', '  WHOLE: NO ONION', '  NOTE: ALLERGY: NUTS'],
+    body: ['1x LG CHEESE', '  NO ONION', '  NOTE: ALLERGY: NUTS'],
   },
   {
     name: 'actions preserve hub labels',
@@ -150,11 +150,11 @@ const cases: {
     },
     body: [
       '1x LG CHEESE',
-      '  WHOLE: LIGHT CHEESE',
-      '  WHOLE: XTRA HAM',
-      '  WHOLE: DOUBLE OLIVE',
-      '  WHOLE: ON SIDE RANCH',
-      '  WHOLE: SUB MUSHROOM',
+      '  LIGHT CHEESE',
+      '  XTRA HAM',
+      '  DOUBLE OLIVE',
+      '  ON SIDE RANCH',
+      '  SUB MUSHROOM',
     ],
   },
   {

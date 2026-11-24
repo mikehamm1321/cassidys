@@ -1,6 +1,6 @@
 import type { CounterItem, OrderSnapshot, OrderTenders } from '@cassidys/contracts';
 import { appendText, printable, validateColumns, type TicketDocument } from './document';
-import { groupedBySpecial, specialHeading, specialName } from './kitchen';
+import { groupedBySpecial, isSplit, optionText, specialHeading, specialName } from './kitchen';
 
 export type ReceiptOrder = Pick<
   OrderSnapshot,
@@ -218,8 +218,10 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
   add('-'.repeat(doc.columns));
   // A special (a COMBO adjustment): its name, its lines, then the hub's saving under them.
   specialRows(doc, order.quote, (line) => {
+    // V-4: the portion word only on a split item (a pizza with halves), never "WHOLE: Ranch".
+    const split = isSplit(line.kitchen.modifiers);
     for (const modifier of line.kitchen.modifiers)
-      appendText(doc, `${portionText(modifier.portion)}: ${modifier.label}`, {}, '  ');
+      appendText(doc, optionText(modifier, split, portionText), {}, '  ');
     if (line.kitchen.note) appendText(doc, `NOTE: ${line.kitchen.note}`, {}, '  ');
   });
   for (const free of order.quote.complimentary) {
@@ -416,8 +418,9 @@ export function driverReceipt(
   rule();
   // Wave 21: a special's name above its lines and the hub's saving under them, as on the receipt.
   specialRows(doc, order.quote, (line) => {
+    const split = isSplit(line.kitchen.modifiers);
     for (const modifier of line.kitchen.modifiers)
-      add(`${portionText(modifier.portion)}: ${modifier.label}`, false, '  ');
+      add(optionText(modifier, split, portionText), false, '  ');
     if (line.kitchen.note) add(`NOTE: ${line.kitchen.note}`, false, '  ');
   });
   const counter = options.counter;

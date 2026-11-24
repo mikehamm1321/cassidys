@@ -89,6 +89,31 @@ unchanged. The layout copies the owner's SelbySoft SP-1 tag (2026-11-11).
 - A line with no amounts prints exactly as before. The advance (wall) ticket and the kitchen
   screen do not show amounts in this wave.
 
+## Items that are not pizzas (V-4, owner 2026-11-23)
+
+"The kitchen ticket needs to print the ingredients with their recipe weights … (excluding
+salads)." `itemKitchenAmounts` (`recipe-portions.ts`) builds the same `amounts` for a sandwich,
+garlic twists, bread sticks or garlic bread; `routing.ts` uses it when `kitchenAmounts` (pizzas
+only) has none. The ticket prints them in the pizza's layout: the recipe, then the changes.
+
+- Every row of the item's own recipe for its size, in file order; Dough is left off as on the
+  pizza tag. Never the build-your-own amounts.
+- A removed ingredient leaves the list and its NO line prints bold and inverted. Removals whose
+  menu id is not the row's key are listed in `RECIPE_MODIFIER_INGREDIENTS` (`recipe-names.ts`:
+  Lettuce is the file's Iceberg Lettuce, Tomato is `tomatoes`).
+- A pick-one choice (cheese, chips or salad) is never in the list: it prints its row's amount on
+  the cashier's pick (American, Chips), or a blank amount column (Swiss, side salad, dressing).
+  `RECIPE_CHOICE_INGREDIENTS` names American and Chips for the five meat sandwiches.
+- An add prints its row's amount in this item's recipe, else a blank amount column.
+- None for salads (`NO_RECIPE_AMOUNTS`: item `salad`, category `salads`), or an item in parts.
+  No rows, or anything that cannot be read: the line prints as before.
+- 2x of an item prints the recipe for one, as a pizza does.
+
+**No WHOLE on an item that is not split.** An option prints its portion word (`LEFT:`,
+`WHOLE:` …) only when one of the item's options sits on a part; otherwise just the option
+(`Swiss cheese`, `NO LETTUCE`). Kitchen tickets, the wall ticket, the driver's receipt and the
+customer's receipt alike. Split pizzas print exactly as before.
+
 Sample (42 columns, half Combination, half Italian Delight; no mushroom on the first half, extra
 bacon added on the second):
 
