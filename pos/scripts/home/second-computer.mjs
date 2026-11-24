@@ -266,9 +266,10 @@ export function instructions(address, code) {
     'What this opens up: while it runs, anyone on your home network can open these sign-in',
     'screens. They still need a pairing code and a PIN to do anything. Turn it off when you finish.',
     '',
-    'To turn it off, run Start-Second-Computer.cmd --stop, or',
+    'The four screens keep running after this window is closed.',
+    'To turn them off, double-click Stop-Second-Computer.cmd, or run',
     '  node scripts/home/second-computer.mjs --stop',
-    'This stops only these four screens. The hub (Start-Cassidys-POS.cmd) keeps running.',
+    'That stops only these four screens. The hub (Start-Cassidys-POS.cmd) keeps running.',
   );
   return lines.join('\n');
 }

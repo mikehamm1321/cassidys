@@ -44,7 +44,8 @@ cannot reach it. To try the POS from a second computer or a tablet on the same h
    says so and stops.
 2. Double-click **Start-Second-Computer.cmd** in the project folder (needs Git for Windows,
    which provides `openssl`, to make a certificate; it says exactly what is missing if not).
-3. Read what it prints. You will see four addresses in the form `https://192.168.x.x:5173/`
+3. Read what it prints (the window stays open until you press a key; the four screens keep
+   running after it is closed). You will see four addresses in the form `https://192.168.x.x:5173/`
    (POS), `:5174` (back office), `:5176` (kitchen) and `:5177` (driver), where the numbers are
    this PC's address on the home network, and a link ending `#pair=` and six digits.
 4. On the other computer, type the POS link with the pairing code. The code works once and
@@ -60,7 +61,7 @@ pairing code and a PIN. The hub itself stays reachable from this PC only. The PO
 office tile opens the back office at this PC's network address, so it works from the other
 computer.
 
-To turn it off, run **Start-Second-Computer.cmd --stop** (or
+To turn it off, double-click **Stop-Second-Computer.cmd** (or run
 `node scripts/home/second-computer.mjs --stop`). It stops only the four screens it started;
 the hub keeps running. Logs are in `logs/second-computer-*.log`. The certificate (30 days,
 reused while it lasts and the address is the same) is kept in the git-ignored `.home-cert/`
