@@ -32,7 +32,6 @@ export type OrderEventErrorCode =
   | 'COUPON_ALREADY_APPLIED'
   | 'COUPON_NOT_APPLIED'
   | 'NO_MANUAL_DISCOUNT'
-  | 'NO_CUSTOMER_CREDIT'
   | 'ORDER_CLOSED'
   | 'CUSTOMER_SELECTION_UNRESOLVED'
   | 'REPEAT_NEEDS_EMPTY_DRAFT'
@@ -235,10 +234,6 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
           couponCodes: [...state.cart.couponCodes, event.adjustment.code],
         });
       }
-      // ADR-0019: one credit on an order; putting it on again changes how much.
-      if (event.adjustment.kind === 'CUSTOMER_CREDIT') {
-        return withCart(state, { ...state.cart, customerCredit: event.adjustment.credit });
-      }
       return withCart(state, { ...state.cart, manualDiscount: event.adjustment.discount });
     }
     case 'AdjustmentRemoved': {
@@ -251,13 +246,6 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
           ...state.cart,
           couponCodes: state.cart.couponCodes.filter((c) => c.toUpperCase() !== code),
         });
-      }
-      if (event.adjustment.kind === 'CUSTOMER_CREDIT') {
-        if (state.cart.customerCredit === undefined) {
-          throw new OrderEventError('NO_CUSTOMER_CREDIT', 'There is no customer credit to remove');
-        }
-        const { customerCredit: _taken, ...cart } = state.cart;
-        return withCart(state, cart);
       }
       if (state.cart.manualDiscount === undefined) {
         throw new OrderEventError('NO_MANUAL_DISCOUNT', 'There is no manual discount to remove');

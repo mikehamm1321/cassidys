@@ -79,46 +79,6 @@ describe('order reducer (M3-T01, ADR-0005)', () => {
     );
   });
 
-  it('puts the customer`s credit on, changes how much, and takes it off (ADR-0019)', () => {
-    const s0 = initialOrderState(drafted);
-    const s1 = applyOrderEvent(s0, {
-      type: 'AdjustmentApplied',
-      adjustment: { kind: 'CUSTOMER_CREDIT', credit: { cents: 1200 } },
-    });
-    expect(s1.cart.customerCredit).toEqual({ cents: 1200 });
-    // Put on again: the new amount replaces the old one (there is one credit on an order).
-    const s2 = applyOrderEvent(s1, {
-      type: 'AdjustmentApplied',
-      adjustment: { kind: 'CUSTOMER_CREDIT', credit: { cents: 500 } },
-    });
-    expect(s2.cart.customerCredit).toEqual({ cents: 500 });
-    // It sits beside a coupon and a manual discount, and neither touches it.
-    const s3 = applyOrderEvent(
-      applyOrderEvent(s2, {
-        type: 'AdjustmentApplied',
-        adjustment: { kind: 'COUPON', code: 'SAVE5' },
-      }),
-      {
-        type: 'AdjustmentApplied',
-        adjustment: { kind: 'MANUAL', discount: { kind: 'AMOUNT', cents: 100, reason: 'late' } },
-      },
-    );
-    expect(s3.cart.customerCredit).toEqual({ cents: 500 });
-    const s4 = applyOrderEvent(s3, { type: 'AdjustmentRemoved', adjustment: { kind: 'MANUAL' } });
-    expect(s4.cart.customerCredit).toEqual({ cents: 500 });
-    const s5 = applyOrderEvent(s4, {
-      type: 'AdjustmentRemoved',
-      adjustment: { kind: 'CUSTOMER_CREDIT' },
-    });
-    expect('customerCredit' in s5.cart).toBe(false);
-    expect(s5.cart.couponCodes).toEqual(['SAVE5']);
-    fails(
-      () =>
-        applyOrderEvent(s5, { type: 'AdjustmentRemoved', adjustment: { kind: 'CUSTOMER_CREDIT' } }),
-      'NO_CUSTOMER_CREDIT',
-    );
-  });
-
   it('applies and removes coupons (case-insensitive) and the manual discount', () => {
     const s0 = initialOrderState(drafted);
     const s1 = applyOrderEvent(s0, {

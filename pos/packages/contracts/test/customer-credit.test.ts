@@ -1,79 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AiCartSchema,
-  AdjustmentSchema,
   ALL_PERMISSIONS,
   AUDIT_ACTION_LABELS,
-  CartSchema,
   CUSTOMER_CREDIT_HARD_MAX_CENTS,
-  CUSTOMER_CREDIT_ORDER_MAX_CENTS,
   CustomerCreditEntrySchema,
   CustomerCreditsSchema,
   GrantCustomerCreditRequestSchema,
-  OrderEventBodySchema,
   RemoveCustomerCreditRequestSchema,
-  StorefrontCartSchema,
 } from '../src/index';
 
 /**
- * ADR-0019 customer credits: the shapes. The owner, 2026-11-24: "for credits on customer
- * files, I want the system to track and apply them with manager codes".
+ * ADR-0019 customer credits: the ledger's shapes. The owner, 2026-11-24: "for credits on
+ * customer files, I want the system to track and apply them with manager codes". On an order
+ * a credit is a payment (a recorded tender), so a cart never carries it.
  */
-const line = { lineId: 'l-1', itemId: 'pizza_cheese', variantId: 'large', quantity: 1 };
-
-describe('credit on a cart', () => {
-  it('a staff cart may carry it, in whole cents from 1 up', () => {
-    const cart = CartSchema.parse({ lines: [line], customerCredit: { cents: 1200 } });
-    expect(cart.customerCredit).toEqual({ cents: 1200 });
-    expect(CartSchema.parse({ lines: [line] }).customerCredit).toBeUndefined();
-    for (const cents of [0, -5, 12.5, CUSTOMER_CREDIT_ORDER_MAX_CENTS + 1])
-      expect(CartSchema.safeParse({ lines: [line], customerCredit: { cents } }).success).toBe(
-        false,
-      );
-  });
-
-  it('a phone-agent cart and a website cart can never carry it', () => {
-    const ai = { lines: [{ ...line, modifiers: [] }], declinedComplimentary: [] };
-    expect(AiCartSchema.safeParse(ai).success).toBe(true);
-    expect(AiCartSchema.safeParse({ ...ai, customerCredit: { cents: 500 } }).success).toBe(false);
-    const web = { lines: [{ ...line, modifiers: [] }], couponCodes: [], declinedComplimentary: [] };
-    expect(StorefrontCartSchema.safeParse(web).success).toBe(true);
-    expect(StorefrontCartSchema.safeParse({ ...web, customerCredit: { cents: 500 } }).success).toBe(
-      false,
-    );
-  });
-
-  it('is put on, changed and taken off by order events, and is its own kind of adjustment', () => {
-    expect(
-      OrderEventBodySchema.safeParse({
-        type: 'AdjustmentApplied',
-        adjustment: { kind: 'CUSTOMER_CREDIT', credit: { cents: 800 } },
-      }).success,
-    ).toBe(true);
-    expect(
-      OrderEventBodySchema.safeParse({
-        type: 'AdjustmentApplied',
-        adjustment: { kind: 'CUSTOMER_CREDIT', credit: { cents: 0 } },
-      }).success,
-    ).toBe(false);
-    expect(
-      OrderEventBodySchema.safeParse({
-        type: 'AdjustmentRemoved',
-        adjustment: { kind: 'CUSTOMER_CREDIT' },
-      }).success,
-    ).toBe(true);
-    expect(
-      AdjustmentSchema.parse({
-        id: 'customer-credit',
-        kind: 'CUSTOMER_CREDIT',
-        label: 'Customer credit',
-        cents: -800,
-        lineIds: ['l-1'],
-      }).requiresManager,
-    ).toBe(false);
-  });
-});
-
 describe('giving and removing credit', () => {
   it('a grant needs whole cents within the hard limit and a reason; nothing unknown', () => {
     const ok = { cents: 1200, reason: '  burnt pizza, order 1042  ' };

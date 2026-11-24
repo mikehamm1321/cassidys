@@ -7,19 +7,21 @@ import { z } from 'zod';
  *
  * A credit is dollars kept on a customer's file, in whole cents. It is a ledger, like loyalty
  * points: every grant, removal, use and return is its own entry and the balance is their sum,
- * never below zero. A manager's PIN approves each grant and each removal, and each time credit
- * is put on an order (see `Cart.customerCredit`). On an order it is an adjustment of kind
- * `CUSTOMER_CREDIT`: it comes off like a discount and is never a payment (no tender, no change
- * given, nothing in the cash drawer).
+ * never below zero. A manager's PIN approves each grant, each removal, and each time credit
+ * pays for an order.
+ *
+ * On an order it is a PAYMENT (the owner, 2026-11-24: "Full payment"): a third recorded
+ * tender beside Cash and Credit (`RecordedTenderSchema`, CUSTOMER_CREDIT). The price and the
+ * tax are those of the full order; the credit pays part or all of the total. No change is
+ * given and nothing goes in the cash drawer.
  *
  * The rules in full: docs/specifications/CUSTOMER_CREDITS.md.
  */
 
 /**
  * GRANT: a manager gives credit, with a reason. REMOVE: a manager takes credit back off the
- * file, with a reason (a mistake, a credit given twice). USE: an order that has been sent
- * takes credit. RETURN: that order gives some or all of it back (it was cancelled, or changed
- * so that it uses less).
+ * file, with a reason (a mistake, a credit given twice). USE: a recorded payment by credit on
+ * an order. RETURN: that payment taken back (undone, or the order was cancelled).
  */
 export const CUSTOMER_CREDIT_ENTRY_KINDS = ['GRANT', 'REMOVE', 'USE', 'RETURN'] as const;
 export const CustomerCreditEntryKindSchema = z.enum(CUSTOMER_CREDIT_ENTRY_KINDS);
@@ -27,9 +29,11 @@ export type CustomerCreditEntryKind = z.infer<typeof CustomerCreditEntryKindSche
 
 /** The most one grant or removal can ever be: a guard against a typo, not the shop's limit. */
 export const CUSTOMER_CREDIT_HARD_MAX_CENTS = 100_000;
-/** The most credit one order can be asked to take: a guard against a typo. */
-export const CUSTOMER_CREDIT_ORDER_MAX_CENTS = 1_000_000;
-/** The shop's own limit for one grant unless the hub is told otherwise ($100.00). */
+/**
+ * The usual limit for one grant unless the hub is told otherwise ($100.00). The owner,
+ * 2026-11-24: "limit $100 or custom with manager code approval": a grant above it is not
+ * refused; the manager's PIN approves it knowing it is above the limit.
+ */
 export const CUSTOMER_CREDIT_DEFAULT_MAX_GRANT_CENTS = 10_000;
 export const CUSTOMER_CREDIT_REASON_MAX = 200;
 /** How many entries a customer's credit page lists, newest first. */
@@ -42,7 +46,7 @@ export const CustomerCreditEntrySchema = z.object({
   kind: CustomerCreditEntryKindSchema,
   /** Signed whole cents: a GRANT or a RETURN adds, a REMOVE or a USE takes away. Never 0. */
   cents: z.number().int(),
-  /** USE and RETURN: the order. GRANT: the order it makes good, when one was named. */
+  /** USE and RETURN: the order paid. GRANT: the order it makes good, when one was named. */
   orderId: z.uuid().nullable(),
   /** That order's number as staff know it ("#1042"), when there is an order. */
   orderNumber: z.number().int().nullable(),
@@ -59,11 +63,11 @@ export type CustomerCreditEntry = z.infer<typeof CustomerCreditEntrySchema>;
 /** GET /v1/customers/:customerId/credits (CUSTOMER_VIEW). */
 export const CustomerCreditsSchema = z.object({
   customerId: z.uuid(),
-  /** What is on the file now: the sum of every entry. Credit on a draft is not taken yet. */
+  /** What is on the file now: the sum of every entry. */
   balanceCents: z.number().int().min(0),
   /** Newest first, at most CUSTOMER_CREDIT_ENTRIES_LIMIT. */
   entries: z.array(CustomerCreditEntrySchema).max(CUSTOMER_CREDIT_ENTRIES_LIMIT),
-  /** The most one grant may be on this hub (CUSTOMER_CREDIT_MAX_GRANT_CENTS). */
+  /** The usual limit for one grant on this hub (CUSTOMER_CREDIT_MAX_GRANT_CENTS). */
   maxGrantCents: z.number().int().min(1).max(CUSTOMER_CREDIT_HARD_MAX_CENTS),
 });
 export type CustomerCredits = z.infer<typeof CustomerCreditsSchema>;
@@ -76,7 +80,8 @@ const overrideId = z.uuid().optional();
 /**
  * POST /v1/customers/:customerId/credits (Idempotency-Key). Always needs a manager's PIN:
  * without `overrideId` the hub answers 403 PERMISSION_DENIED with the challenge to approve,
- * whoever is signed in.
+ * whoever is signed in, and says whether the amount is above the usual limit
+ * (details `overLimit`, `maxGrantCents`).
  */
 export const GrantCustomerCreditRequestSchema = z
   .object({
@@ -102,20 +107,18 @@ export type CustomerCreditChange = z.infer<typeof CustomerCreditChangeSchema>;
 
 /**
  * Hub error codes of this feature (HTTP status in brackets), so every screen names them alike.
- * - CUSTOMER_CREDIT_OVER_LIMIT (422): one grant above the hub's limit; details { maxGrantCents }.
  * - CUSTOMER_CREDIT_SHORT (409): the file does not hold that much; details { balanceCents }.
- * - CUSTOMER_CREDIT_NEEDS_CUSTOMER (422): credit on an order with no customer from the file.
- * - CUSTOMER_CREDIT_IN_USE (409): the order's customer cannot change while it carries credit.
- * - CUSTOMER_CREDIT_STAFF_ONLY (422): credit on an order that did not come from staff.
+ * - CUSTOMER_CREDIT_NEEDS_CUSTOMER (422): paying by credit an order with no customer from the
+ *   file.
+ * - CUSTOMER_CREDIT_IN_USE (409): the order's customer cannot change while a payment by
+ *   credit stands on it.
  */
 export const CUSTOMER_CREDIT_ERROR_CODES = [
-  'CUSTOMER_CREDIT_OVER_LIMIT',
   'CUSTOMER_CREDIT_SHORT',
   'CUSTOMER_CREDIT_NEEDS_CUSTOMER',
   'CUSTOMER_CREDIT_IN_USE',
-  'CUSTOMER_CREDIT_STAFF_ONLY',
 ] as const;
 export type CustomerCreditErrorCode = (typeof CUSTOMER_CREDIT_ERROR_CODES)[number];
 
-/** The label of the adjustment on tickets, receipts and reports. */
+/** What a payment by credit is called on screens, receipts and reports. */
 export const CUSTOMER_CREDIT_LABEL = 'Customer credit';

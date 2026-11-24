@@ -72,8 +72,7 @@ export type PricedLine = z.infer<typeof PricedLineSchema>;
 
 export const AdjustmentSchema = z.object({
   id: z.string(),
-  /** CUSTOMER_CREDIT (ADR-0019): credit from the customer's file, taken last. */
-  kind: z.enum(['COUPON', 'AUTOMATIC_DEAL', 'COMBO', 'MANUAL', 'PRICE_RULE', 'CUSTOMER_CREDIT']),
+  kind: z.enum(['COUPON', 'AUTOMATIC_DEAL', 'COMBO', 'MANUAL', 'PRICE_RULE']),
   code: z.string().optional(),
   label: z.string(),
   /** Negative for discounts. */

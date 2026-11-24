@@ -1174,7 +1174,8 @@ export interface Database {
     /** Signed whole cents (bigint in the database: read through `Number`). */
     cents: number;
     order_id: string | null;
-    order_revision: number | null;
+    /** USE: the payment row. RETURN: the payment row that takes it back. */
+    payment_id: string | null;
     reason: string | null;
     employee_id: string | null;
     approved_by_employee_id: string | null;
