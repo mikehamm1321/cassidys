@@ -15,7 +15,7 @@ import {
   type Cents,
 } from '@cassidys/domain';
 import { applyDiscountToLines } from './discounts';
-import { similarNames, type ErrorCollector } from './errors';
+import type { ErrorCollector } from './errors';
 import type { MenuIndex } from './menu-index';
 import { inDailyWindow, localParts } from './time';
 import type { ResolvedLine } from './validate';
@@ -141,13 +141,10 @@ export function applyCoupons(
     const path = `couponCodes.${i}`;
     const coupon = index.couponsByCode.get(code);
     if (coupon === undefined || coupon.automatic) {
-      errors.add('COUPON_UNKNOWN', `"${raw}" is not a coupon we recognise`, {
-        path,
-        suggestions: similarNames(
-          code,
-          [...index.couponsByCode.keys()].filter((c) => !index.couponsByCode.get(c)?.automatic),
-        ),
-      });
+      // No "did you mean" for a code, on any channel (security review S-1, 2026-11-24): the
+      // website's quote is open to anyone, and a blank or one letter was answered with real
+      // codes, the counter-only ones among them. A code is a secret a customer is given.
+      errors.add('COUPON_UNKNOWN', `"${raw}" is not a coupon we recognise`, { path });
       return;
     }
     const state = windowState(coupon);
