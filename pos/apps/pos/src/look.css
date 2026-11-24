@@ -1065,6 +1065,20 @@
 .pos-app .pos-entry-sp1 > .pos-corner {
   min-width: 0;
 }
+/* R-119 (owner, 2026-11-24: "Yes, fix it"): a sent order with a payment has five or six
+   buttons after "86" (Cancel order, Discounts, Lunch specials, Pay, Payment, Done), and at
+   1024 wide Payment and Done ran past the right edge (Done ended at 1110 px). With five or
+   more, the buttons do as U-08's do: the same order, slightly smaller words, and no button
+   narrower than its longest word. A row of four (an order not yet sent) is unchanged. */
+.pos-app .pos-corner-order:has(> .ui-button:nth-child(5)) > .ui-button {
+  min-width: min-content;
+  padding-left: var(--ui-space-xs);
+  padding-right: var(--ui-space-xs);
+  font-size: 17px;
+}
+.pos-app .pos-corner-order:has(> .ui-button:nth-child(5)) > .pos-corner-main {
+  min-width: 96px;
+}
 
 /* U-07: the shortcut hint sat on top of the first word of a two-line label ("Finish &",
    "Cancel"). A button in these rows that carries a hint starts its words under it. */
