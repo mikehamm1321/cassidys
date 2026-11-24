@@ -66,7 +66,7 @@ function planned(firstReady = true, version = 3): PlannedRun {
     version,
     locked: false,
     waitMinutes: firstReady ? 0 : 4,
-    reason: 'same direction, 0.8 km apart',
+    reason: 'same direction, 0.5 miles apart',
     stops: [
       { order: order(firstId, 12, false), ready: firstReady },
       { order: order(secondId, 13, true), ready: true },
