@@ -186,7 +186,6 @@ describe('the ticket header stays one row', () => {
         busy={false}
         sent={sent}
         onLine={noop}
-        onToggleComplimentary={noop}
         onNote={noop}
         onSend={noop}
         onDone={noop}

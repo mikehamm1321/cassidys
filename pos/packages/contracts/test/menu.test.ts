@@ -286,6 +286,52 @@ describe('MenuDocumentSchema', () => {
     expect(issuesOf(ok)).toEqual([]);
   });
 
+  // Owner, 2026-11-23: a pizza earns no free ranch on a delivery. The limit is data on the
+  // grant, and optional, so every menu saved before it stays valid and means what it meant.
+  it('a free-item grant may be limited to order types; without the list it is every type', () => {
+    const grants = (extra: Record<string, unknown> = {}) => {
+      const doc = tinyMenu();
+      doc.complimentary = [
+        {
+          id: 'ranch',
+          label: 'Ranch',
+          grants: [
+            { kind: 'PER_ORDER', selector: { categoryIds: ['pizza'] }, quantity: 1, ...extra },
+          ],
+        },
+      ] as MenuDocumentInput['complimentary'];
+      return doc;
+    };
+    const parsed = (extra?: Record<string, unknown>) =>
+      MenuDocumentSchema.parse(grants(extra)).complimentary[0]?.grants[0];
+
+    // A menu saved before the field: valid, and nothing is added to it (same shape, same checksum).
+    const old = parsed();
+    expect(old).toEqual({
+      kind: 'PER_ORDER',
+      selector: { itemIds: [], categoryIds: ['pizza'], sizeKeys: [] },
+      quantity: 1,
+    });
+    expect(old !== undefined && 'fulfillmentTypes' in old).toBe(false);
+
+    // The order types are the ones a quote's context and an order use.
+    expect(
+      parsed({ fulfillmentTypes: ['PICKUP', 'DINE_IN', 'CATERING'] })?.fulfillmentTypes,
+    ).toEqual(['PICKUP', 'DINE_IN', 'CATERING']);
+    expect(parsed({ fulfillmentTypes: ['DELIVERY'] })?.fulfillmentTypes).toEqual(['DELIVERY']);
+
+    // Not an order type, and a list that would give it to nobody, are refused with the place.
+    expect(issuesOf(grants({ fulfillmentTypes: ['TAKEOUT'] }))[0]).toMatch(
+      /^complimentary\.0\.grants\.0\.fulfillmentTypes\.0: /,
+    );
+    expect(issuesOf(grants({ fulfillmentTypes: [] }))).toEqual([
+      'complimentary.0.grants.0.fulfillmentTypes: list at least one order type, or leave the list out for every order type',
+    ]);
+    expect(issuesOf(grants({ fulfillmentTypes: 'PICKUP' }))[0]).toMatch(
+      /^complimentary\.0\.grants\.0\.fulfillmentTypes: /,
+    );
+  });
+
   it('enforces id, time and money formats', () => {
     const doc = tinyMenu();
     doc.categories[0]!.id = 'Pizza!';

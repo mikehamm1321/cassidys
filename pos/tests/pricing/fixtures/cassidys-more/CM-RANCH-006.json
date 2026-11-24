@@ -1,0 +1,50 @@
+{
+  "id": "CM-RANCH-006",
+  "description": "Delivery with only a pizza: no free ranch (owner, 2026-11-23)",
+  "status": "placeholder",
+  "tags": [
+    "complimentary:order-type",
+    "complimentary:order",
+    "fee:delivery-taxable",
+    "tax:half-up"
+  ],
+  "notes": [
+    "Owner, 2026-11-23: no free ranch with pizza on a delivery; wings and twists keep theirs",
+    "The pizza's one ranch is given on pickup, dine-in and catering only; nothing else here earns any → none",
+    "Subtotal: Extra Large cheese 2669 (over the 2500 delivery minimum)",
+    "Delivery fee 700, taxed with the food: 2669 + 700 = 3369",
+    "Tax 9.75%: 3369 × 0.0975 = 328.4775 → 328; total 2669 + 700 + 328 = 3697"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-23T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "delivery_radius"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2669,
+    "feeCents": 700,
+    "taxCents": 328,
+    "totalCents": 3697,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 700
+      }
+    ],
+    "complimentary": []
+  }
+}

@@ -498,6 +498,16 @@ export const ComplimentaryGrantSchema = z.object({
   kind: z.enum(['PER_ORDER', 'PER_UNIT']),
   selector: ItemSelectorSchema,
   quantity: z.number().int().min(1),
+  /**
+   * The order types this grant is given on (owner, 2026-11-23: a pizza earns no free ranch
+   * on a delivery; wings and twists earn theirs on every order). Absent means every order
+   * type. Optional, never defaulted, so menus saved before it keep their exact shape. A list
+   * that names no type would give the grant to nobody and is refused: leave the list out.
+   */
+  fulfillmentTypes: z
+    .array(FulfillmentTypeSchema)
+    .min(1, 'list at least one order type, or leave the list out for every order type')
+    .optional(),
 });
 export const ComplimentaryRuleSchema = z.object({
   id: MenuIdSchema,

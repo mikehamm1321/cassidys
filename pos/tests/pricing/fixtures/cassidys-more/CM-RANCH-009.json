@@ -1,0 +1,61 @@
+{
+  "id": "CM-RANCH-009",
+  "description": "Delivery with a pizza and large twists: 2 free ranch (3 when picked up, CM-RANCH-003)",
+  "status": "placeholder",
+  "tags": [
+    "complimentary:order-type",
+    "complimentary:per-unit",
+    "fee:delivery-taxable",
+    "tax:half-up"
+  ],
+  "notes": [
+    "Owner, 2026-11-23: no free ranch with pizza on a delivery; wings and twists keep theirs",
+    "Pizza on a delivery 0 + each large garlic twist 2 = 2",
+    "Subtotal: Medium cheese 1679 + large twists 899 = 2578 (over the 2500 delivery minimum)",
+    "Delivery fee 700, taxed with the food: 2578 + 700 = 3278",
+    "Tax 9.75%: 3278 × 0.0975 = 319.6050 → 320; total 2578 + 700 + 320 = 3598"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-23T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "delivery_radius"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      },
+      {
+        "lineId": "t",
+        "itemId": "garlic_twists",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2578,
+    "feeCents": 700,
+    "taxCents": 320,
+    "totalCents": 3598,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 700
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 2,
+        "declined": false
+      }
+    ]
+  }
+}

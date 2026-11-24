@@ -2392,7 +2392,8 @@
           "selector": {
             "categoryIds": ["pizza", "specialty_pizza"]
           },
-          "quantity": 1
+          "quantity": 1,
+          "fulfillmentTypes": ["PICKUP", "DINE_IN", "CATERING"]
         },
         {
           "kind": "PER_UNIT",

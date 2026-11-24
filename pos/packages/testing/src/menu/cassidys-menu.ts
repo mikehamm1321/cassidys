@@ -899,6 +899,9 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
     ],
 
     // §5 free ranch (Q-30 to confirm the counts; extra ranch unpriced).
+    // Owner, 2026-11-23: "no free ranch with pizza on a delivery". The pizza's one is given on
+    // every order type but delivery (the counter hands it over); wings and garlic twists have
+    // no list, so they earn theirs on every order, deliveries too.
     complimentary: [
       {
         id: 'ranch',
@@ -908,6 +911,7 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
             kind: 'PER_ORDER',
             selector: { categoryIds: ['pizza', 'specialty_pizza'] },
             quantity: 1,
+            fulfillmentTypes: ['PICKUP', 'DINE_IN', 'CATERING'],
           },
           { kind: 'PER_UNIT', selector: { itemIds: ['wings_10'] }, quantity: 2 },
           { kind: 'PER_UNIT', selector: { itemIds: ['wings_5'] }, quantity: 1 },

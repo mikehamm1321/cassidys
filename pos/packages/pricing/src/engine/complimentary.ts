@@ -1,15 +1,30 @@
-import type { Cart, ComplimentaryLine, ItemSelector, MenuDocument } from '@cassidys/contracts';
+import type {
+  Cart,
+  ComplimentaryLine,
+  FulfillmentType,
+  ItemSelector,
+  MenuDocument,
+} from '@cassidys/contracts';
 import type { ResolvedLine } from './validate';
+
+type Grant = MenuDocument['complimentary'][number]['grants'][number];
 
 /**
  * Free items that come with the order (owner rule: free ranch). Not money, so
  * it runs after pricing and never changes totals; the ticket prints the count
  * and the explanation says why. A declined rule reports quantity 0.
+ *
+ * A grant limited to order types (owner, 2026-11-23: no free ranch with a pizza on a
+ * delivery) is skipped on any other type, so it adds no count and no reason; a rule left
+ * with nothing earned is not listed at all. The type is the quote's (`ctx.fulfillmentType`,
+ * the order's own type on the hub), so an order changed from pickup to delivery, or back,
+ * has the right count on its next quote.
  */
 export function computeComplimentary(
   cart: Cart,
   resolved: readonly ResolvedLine[],
   menu: MenuDocument,
+  fulfillmentType: FulfillmentType,
 ): ComplimentaryLine[] {
   const out: ComplimentaryLine[] = [];
   for (const rule of menu.complimentary) {
@@ -17,6 +32,7 @@ export function computeComplimentary(
     let quantity = 0;
     const reasons: string[] = [];
     for (const grant of rule.grants) {
+      if (!givenOn(grant, fulfillmentType)) continue;
       const matching = resolved.filter((r) => selectorMatches(grant.selector, r));
       if (matching.length === 0) continue;
       if (grant.kind === 'PER_ORDER') {
@@ -43,6 +59,11 @@ export function computeComplimentary(
     });
   }
   return out;
+}
+
+/** No list means every order type (every menu saved before the list existed). */
+function givenOn(grant: Grant, fulfillmentType: FulfillmentType): boolean {
+  return grant.fulfillmentTypes === undefined || grant.fulfillmentTypes.includes(fulfillmentType);
 }
 
 function selectorMatches(sel: ItemSelector, r: ResolvedLine): boolean {

@@ -140,6 +140,13 @@ export function diffExpectation(fixture: Fixture, result: QuoteResult): string[]
     if (want.declined !== undefined && got.declined !== want.declined)
       problems.push(`complimentary ${want.ruleId} declined ${got.declined} ≠ ${want.declined}`);
   }
+  // A fixture that lists free items lists all of them: `[]` says the order earns none.
+  if (exp.complimentary !== undefined) {
+    const listed = new Set(exp.complimentary.map((c) => c.ruleId));
+    for (const got of result.complimentary)
+      if (!listed.has(got.ruleId))
+        problems.push(`complimentary ${got.ruleId} not expected (quantity ${got.quantity})`);
+  }
   for (const want of exp.adjustments ?? []) {
     const got = result.adjustments.find(
       (a) =>

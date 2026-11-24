@@ -37,7 +37,6 @@ export interface TicketProps {
   specials?: TicketSpecial[] | undefined;
   /** The bin on a special: the whole special off, in one change. */
   onRemoveSpecial?: ((special: TicketSpecial) => void) | undefined;
-  onToggleComplimentary: (ruleId: string, declined: boolean) => void;
   onNote: () => void;
   onCustomer?: (() => void) | undefined;
   onHistory?: (() => void) | undefined;
@@ -97,10 +96,10 @@ const STATUS_WORD: Readonly<Record<string, string>> = {
 };
 
 /**
- * The always-visible right panel: lines, discounts, totals, free items, the
- * note, and the actions. Prices come from the hub's snapshot; while a change
- * waits in the terminal outbox the line shows without one and the totals
- * step aside (the terminal never prices, ADR-0004).
+ * The always-visible right panel: lines, discounts, totals, the note, and the
+ * actions. Free items are not listed here (owner, 2026-11-23). Prices come from
+ * the hub's snapshot; while a change waits in the terminal outbox the line shows
+ * without one and the totals step aside (the terminal never prices, ADR-0004).
  */
 type TicketAddress = NonNullable<NonNullable<OrderSnapshot['customer']>['address']>;
 
@@ -122,7 +121,6 @@ export function Ticket({
   onRemoveDraft,
   specials = [],
   onRemoveSpecial,
-  onToggleComplimentary,
   onNote,
   onCustomer,
   onHistory,
@@ -431,25 +429,9 @@ export function Ticket({
                 <dd>{money(a.cents)}</dd>
               </div>
             ))}
-          {quote.complimentary.map((c) => (
-            <div key={c.ruleId} className="pos-ticket-row">
-              <dt>
-                {c.declined
-                  ? `No ${c.label.toLowerCase()}`
-                  : `Free: ${String(c.quantity)} × ${c.label}`}
-              </dt>
-              <dd>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    onToggleComplimentary(c.ruleId, !c.declined);
-                  }}
-                >
-                  {c.declined ? 'Add back' : `No ${c.label.toLowerCase()}`}
-                </Button>
-              </dd>
-            </div>
-          ))}
+          {/* Owner, 2026-11-23: no free-item rows here ("Free: 3 × Ranch", "No ranch"). What
+              the order earns is the hub's quote, read by the driver's receipt and the counter
+              list; an order that declined before stays declined on the hub. */}
           <div className="pos-ticket-row">
             <dt>Subtotal</dt>
             <dd>{money(quote.subtotalCents - quote.discountCents)}</dd>

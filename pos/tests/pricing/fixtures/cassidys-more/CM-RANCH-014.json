@@ -1,0 +1,75 @@
+{
+  "id": "CM-RANCH-014",
+  "description": "The delivery of 2026-11-23 (10 wings, a Combo Sandwich, an Extra Large Combination): 2 free ranch, not 3",
+  "status": "placeholder",
+  "tags": [
+    "complimentary:order-type",
+    "complimentary:per-unit",
+    "fee:delivery-taxable",
+    "tax:half-up"
+  ],
+  "notes": [
+    "Owner, 2026-11-23: no free ranch with pizza on a delivery; wings and twists keep theirs",
+    "Pizza on a delivery 0 + the order of 10 wings 2 = 2; a sandwich earns none (before the change it was 3)",
+    "Subtotal: 10 wings 1699 + Combo Sandwich 989 + Extra Large Combination 4149 = 6837 (the owner's ticket: $68.37)",
+    "Delivery fee 700, taxed with the food (owner, 2026-11-23): 6837 + 700 = 7537",
+    "Tax 9.75%: 7537 × 0.0975 = 734.8575 → 735; total 6837 + 700 + 735 = 8272",
+    "The owner's ticket that night read tax $6.67 and total $82.04: 6837 × 0.0975 = 666.6075 → 667, the fee not yet taxed on that hub"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-23T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "delivery_radius"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings_10",
+        "variantId": "regular"
+      },
+      {
+        "lineId": "s",
+        "itemId": "sandwich_combo",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "side_chips"
+          },
+          {
+            "modifierId": "sw_american"
+          }
+        ]
+      },
+      {
+        "lineId": "c",
+        "itemId": "pizza_combination",
+        "variantId": "xlarge"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 6837,
+    "feeCents": 700,
+    "taxCents": 735,
+    "totalCents": 8272,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 700
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 2,
+        "declined": false
+      }
+    ]
+  }
+}

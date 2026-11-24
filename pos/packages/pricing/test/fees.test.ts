@@ -64,8 +64,10 @@ const SODA = { itemId: 'soda_2l', variantId: 'regular' };
 describe('fees and tax (M2-T11)', () => {
   it('adds the zone delivery fee, untaxed by default, and totals correctly', () => {
     const r = ok(quote([PIZZA, SODA], delivery('zone_a')));
+    // The line reads "Delivery fee" and nothing else (owner, 2026-11-23): the area's name is
+    // not on the order screen or the driver's receipt. The kind, cents and tax are as before.
     expect(r.fees).toEqual([
-      { kind: 'DELIVERY', label: 'Delivery fee, Zone A', cents: 300, taxable: false },
+      { kind: 'DELIVERY', label: 'Delivery fee', cents: 300, taxable: false },
     ]);
     expect(r.feeCents).toBe(300);
     expect(r.taxes).toEqual([
@@ -73,12 +75,15 @@ describe('fees and tax (M2-T11)', () => {
       { taxCategoryId: 'food', rateBps: 825, taxableCents: 1599, taxCents: 132 }, // 131.92
     ]);
     expect(r.totalCents).toBe(1599 + 349 + 300 + 132);
-    expect(r.explanation).toContain('Delivery fee, Zone A $3.00');
+    expect(r.explanation).toContain('Delivery fee $3.00');
+    expect(r.explanation.join(' | ')).not.toContain('Zone A');
   });
 
   it('taxes the delivery fee when the policy says so (Q-06)', () => {
     const r = ok(quote([PIZZA], delivery('zone_a'), menu({ feeTaxable: true })));
-    expect(r.fees[0]).toMatchObject({ taxable: true, taxCategoryId: 'food' });
+    expect(r.fees).toEqual([
+      { kind: 'DELIVERY', label: 'Delivery fee', cents: 300, taxable: true, taxCategoryId: 'food' },
+    ]);
     // 8.25% of (1599 + 300) = 156.67 → 157
     expect(r.taxCents).toBe(157);
   });
@@ -100,6 +105,20 @@ describe('fees and tax (M2-T11)', () => {
     ).toBe(300);
   });
 
+  it('the fee line is the same words in every zone; only the amount is the zone’s', () => {
+    const a = ok(quote([{ ...PIZZA, quantity: 2 }], delivery('zone_a')));
+    const b = ok(quote([{ ...PIZZA, quantity: 2 }], delivery('zone_b')));
+    expect(a.fees).toEqual([
+      { kind: 'DELIVERY', label: 'Delivery fee', cents: 300, taxable: false },
+    ]);
+    expect(b.fees).toEqual([
+      { kind: 'DELIVERY', label: 'Delivery fee', cents: 500, taxable: false },
+    ]);
+    // 8.25% of 3198 = 263.835 → 264, the fee untaxed.
+    expect(a.totalCents).toBe(3198 + 300 + 264);
+    expect(b.totalCents).toBe(3198 + 500 + 264);
+  });
+
   it('needs a known, active zone for delivery', () => {
     expect(errs(quote([PIZZA], delivery()))).toEqual([
       'OUT_OF_ZONE: Delivery needs a delivery zone (address lookup picks it)',
@@ -112,7 +131,7 @@ describe('fees and tax (M2-T11)', () => {
   it('FREE_DELIVERY waives the fee and says what it saved', () => {
     const r = ok(quote([PIZZA], delivery('zone_a'), menu(), ['FREEDELIV']));
     expect(r.fees).toEqual([
-      { kind: 'DELIVERY', label: 'Delivery fee, Zone A (waived)', cents: 0, taxable: false },
+      { kind: 'DELIVERY', label: 'Delivery fee (waived)', cents: 0, taxable: false },
     ]);
     expect(r.adjustments[0]).toMatchObject({
       code: 'FREEDELIV',
@@ -121,6 +140,7 @@ describe('fees and tax (M2-T11)', () => {
     });
     expect(r.totalCents).toBe(1599 + 132);
     expect(r.explanation).toContain('Free delivery (saved $3.00)');
+    expect(r.explanation).toContain('Delivery fee (waived) $0.00');
   });
 
   it('a waived fee is not taxed where the fee is taxed (Cassidy’s since 2026-11-23, Q-06)', () => {
@@ -130,7 +150,7 @@ describe('fees and tax (M2-T11)', () => {
     expect(ok(quote([PIZZA], delivery('zone_a'), taxed)).taxCents).toBe(157);
     const r = ok(quote([PIZZA], delivery('zone_a'), taxed, ['FREEDELIV']));
     expect(r.fees).toEqual([
-      { kind: 'DELIVERY', label: 'Delivery fee, Zone A (waived)', cents: 0, taxable: false },
+      { kind: 'DELIVERY', label: 'Delivery fee (waived)', cents: 0, taxable: false },
     ]);
     expect(r.taxes).toEqual([
       { taxCategoryId: 'food', rateBps: 825, taxableCents: 1599, taxCents: 132 },

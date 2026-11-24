@@ -100,8 +100,25 @@ function before(locationId = 'loc_cassidys'): MenuDocument {
     else if (item.id.startsWith('sandwich_'))
       item.modifierGroupIds = ['sandwich_side', 'sandwich_cheese', 'sandwich_extras', 'dressing'];
   }
-  return MenuDocumentSchema.parse(m);
+  return ranchOnEveryOrder(MenuDocumentSchema.parse(m));
 }
+
+/**
+ * The menu as a hub has it before the owner's free-ranch rule of 2026-11-23: every free-item
+ * grant is given on every order type (no grant names order types).
+ */
+function ranchOnEveryOrder(m: MenuDocument): MenuDocument {
+  const d = structuredClone(m);
+  for (const rule of d.complimentary)
+    for (const grant of rule.grants) delete grant.fulfillmentTypes;
+  return MenuDocumentSchema.parse(d);
+}
+/** What the update says when it takes the pizza's free ranch off deliveries. */
+const RANCH_CHANGE =
+  'Free Ranch that comes with Build Your Own Pizza or Specialty Pizzas: no longer given on delivery orders, only on pickup, dine-in and catering orders (owner, 2026-11-23). What else earns free Ranch is unchanged, and no price changes';
+/** How the update's list of overwrites names it. */
+const RANCH_OVERWRITE =
+  'which orders a pizza’s free ranch is given on: not a delivery (owner, 2026-11-23), wherever the hub’s rule names no order types of its own';
 
 /** The menu as it was before wave 20: no Sides category. */
 function withoutSides(m: MenuDocument): MenuDocument {
@@ -765,6 +782,7 @@ describe('planMenuUpdate (pure)', () => {
   it('wave 20: a fee other than the placeholder is not an overwrite; wave 23: "taxed" is', () => {
     expect(OVERWRITES.filter((o) => /delivery|fee|minimum|hours/i.test(o))).toEqual([
       'whether the delivery fee is taxed: it is (owner, 2026-11-23), even if it was switched off in the back office',
+      RANCH_OVERWRITE,
     ]);
     expect(DELIVERY_FEE_CENTS).toBe(700);
   });
@@ -911,6 +929,120 @@ describe('wave 22: salads and sides leave the kitchen tickets (Q-78)', () => {
   });
 });
 
+describe('free ranch with a pizza is not given on a delivery (owner, 2026-11-23)', () => {
+  const grantsOf = (d: MenuDocument) => d.complimentary.find((r) => r.id === 'ranch')?.grants ?? [];
+
+  it('limits the pizza’s grant once, says so in plain words, and then has nothing to do', () => {
+    const hub = ranchOnEveryOrder(cassidysMenu());
+    expect(grantsOf(hub).every((g) => g.fulfillmentTypes === undefined)).toBe(true);
+    const plan = planMenuUpdate(hub, cassidysMenu());
+    expect(plan.changes).toEqual([RANCH_CHANGE]);
+    expect(plan.notes).toEqual([]);
+    expect(plan.document).toEqual(cassidysMenu());
+    expect(grantsOf(plan.document).map((g) => g.fulfillmentTypes)).toEqual([
+      ['PICKUP', 'DINE_IN', 'CATERING'],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    const again = planMenuUpdate(plan.document, cassidysMenu());
+    expect(again.changes).toEqual([]);
+    expect(again.notes).toEqual([]);
+    expect(again.document).toEqual(plan.document);
+  });
+
+  it('changes no price and nothing but that one grant', () => {
+    const hub = ranchOnEveryOrder(ownerEdits(cassidysMenu()));
+    const { document: next, changes } = planMenuUpdate(hub, cassidysMenu());
+    expect(changes).toContain(RANCH_CHANGE);
+    expect(RANCH_CHANGE).toMatch(/no price changes$/);
+    // Every price, tax rate, coupon and policy is the one the hub had.
+    expect(next.items).toEqual(hub.items);
+    expect(next.modifiers).toEqual(hub.modifiers);
+    expect(next.combos).toEqual(hub.combos);
+    expect(next.coupons).toEqual(hub.coupons);
+    expect(next.taxCategories).toEqual(hub.taxCategories);
+    expect(next.policies).toEqual(hub.policies);
+    // The rule itself: the same grants, counts and items; one list added.
+    expect(
+      grantsOf(next).map((g) => ({ kind: g.kind, selector: g.selector, quantity: g.quantity })),
+    ).toEqual(grantsOf(hub));
+    // Alone on an up-to-date hub it is the only change, and the delivery fees stay.
+    const alone = planMenuUpdate(ranchOnEveryOrder(cassidysMenu()), cassidysMenu());
+    expect(alone.changes).toEqual([RANCH_CHANGE]);
+    expect(alone.document.delivery).toEqual(cassidysMenu().delivery);
+  });
+
+  it('keeps the hub’s own count on the grant it limits', () => {
+    const hub = ranchOnEveryOrder(cassidysMenu());
+    const pizza = grantsOf(hub)[0];
+    if (pizza === undefined) throw new Error('no pizza grant');
+    pizza.quantity = 2;
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(hub), cassidysMenu());
+    expect(grantsOf(plan.document)[0]).toMatchObject({
+      kind: 'PER_ORDER',
+      quantity: 2,
+      fulfillmentTypes: ['PICKUP', 'DINE_IN', 'CATERING'],
+    });
+    expect(plan.changes).toEqual([RANCH_CHANGE]);
+  });
+
+  it('a grant that already names its order types is the hub’s own and stays; a different list is named', () => {
+    const hub = cassidysMenu();
+    const pizza = grantsOf(hub)[0];
+    if (pizza === undefined) throw new Error('no pizza grant');
+    pizza.fulfillmentTypes = ['DINE_IN'];
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(hub), cassidysMenu());
+    expect(grantsOf(plan.document)[0]?.fulfillmentTypes).toEqual(['DINE_IN']);
+    expect(plan.changes).toEqual([]);
+    expect(plan.notes).toEqual([
+      'Kept free Ranch that comes with Build Your Own Pizza or Specialty Pizzas on dine-in orders only (set on this hub), not the owner’s pickup, dine-in and catering of 2026-11-23.',
+    ]);
+    // The same types in another order are the same list: nothing to change or to say.
+    pizza.fulfillmentTypes = ['CATERING', 'PICKUP', 'DINE_IN'];
+    const same = planMenuUpdate(MenuDocumentSchema.parse(hub), cassidysMenu());
+    expect(same.changes).toEqual([]);
+    expect(same.notes).toEqual([]);
+    expect(grantsOf(same.document)[0]?.fulfillmentTypes).toEqual(['CATERING', 'PICKUP', 'DINE_IN']);
+  });
+
+  it('never limits the wings’ or the twists’ grants, whatever the hub did to the pizza’s', () => {
+    for (const hub of [ranchOnEveryOrder(cassidysMenu()), cassidysMenu()]) {
+      const plan = planMenuUpdate(hub, cassidysMenu());
+      expect(
+        grantsOf(plan.document)
+          .slice(1)
+          .map((g) => g.fulfillmentTypes),
+      ).toEqual([undefined, undefined, undefined, undefined]);
+    }
+  });
+
+  it('a hub with no free-ranch rule gets none; one whose rule has no pizza grant is left alone and named', () => {
+    const none = ranchOnEveryOrder(cassidysMenu());
+    none.complimentary = [];
+    const without = planMenuUpdate(MenuDocumentSchema.parse(none), cassidysMenu());
+    expect(without.document.complimentary).toEqual([]);
+    expect(without.changes).toEqual([]);
+    expect(without.notes).toEqual([]);
+
+    const wingsOnly = ranchOnEveryOrder(cassidysMenu());
+    const rule = wingsOnly.complimentary[0];
+    if (rule === undefined) throw new Error('no rule');
+    rule.grants = rule.grants.filter((g) => g.kind === 'PER_UNIT');
+    const plan = planMenuUpdate(MenuDocumentSchema.parse(wingsOnly), cassidysMenu());
+    expect(plan.changes).toEqual([]);
+    expect(grantsOf(plan.document)).toEqual(rule.grants);
+    expect(plan.notes).toEqual([
+      'Left free Ranch as it is: this menu’s rule gives none with Build Your Own Pizza or Specialty Pizzas, so there is nothing to take off delivery orders.',
+    ]);
+  });
+
+  it('is listed among what the update overwrites', () => {
+    expect(OVERWRITES.at(-1)).toBe(RANCH_OVERWRITE);
+  });
+});
+
 const baseUrl = testDatabaseBaseUrl();
 if (baseUrl === undefined) {
   console.warn('[database] TEST_DATABASE_URL not set: skipping menu update tests');
@@ -977,6 +1109,15 @@ describe.skipIf(baseUrl === undefined)('runMenuUpdate against the hub tables', (
     });
     expect(live?.document.categories.some((c) => c.id === 'sides')).toBe(true);
     expect(live?.document.items.filter((i) => i.categoryId === 'sides')).toHaveLength(5);
+    // Owner, 2026-11-23: the pizza's free ranch is off deliveries on the published menu.
+    expect(dry.changes).toContain(RANCH_CHANGE);
+    expect(old.complimentary[0]?.grants[0]?.fulfillmentTypes).toBeUndefined();
+    expect(live?.document.complimentary).toEqual(cassidysMenu(locationId).complimentary);
+    expect(live?.document.complimentary[0]?.grants[0]?.fulfillmentTypes).toEqual([
+      'PICKUP',
+      'DINE_IN',
+      'CATERING',
+    ]);
     expect(live?.document.coupons).toEqual(old.coupons);
     expect(live?.document.hours).toEqual(old.hours);
     expect(live?.document.modifiers.some((m) => m.id === 'beef')).toBe(false);

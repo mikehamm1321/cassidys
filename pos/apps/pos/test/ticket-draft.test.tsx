@@ -25,7 +25,6 @@ function ticket(lines: TicketLineView[], draft: TicketLineView) {
       busy={false}
       sent={false}
       onLine={noop}
-      onToggleComplimentary={noop}
       onNote={noop}
       onSend={noop}
       onDone={noop}
