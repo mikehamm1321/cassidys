@@ -1,17 +1,34 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Numpad, Sheet } from '@cassidys/ui';
-import { getOrderTenders, type RecordedTenderResult } from '../api';
-import { money } from './menuView';
-import { SplitChooser, type PayLine } from './SplitChooser';
 import {
+  getOrderTenders,
+  type RecordedCustomerCreditResult,
+  type RecordedTenderResult,
+} from '../api';
+import { money } from './menuView';
+import { OverrideSheet } from './OverrideSheet';
+import { SplitChooser, type PayLine } from './SplitChooser';
+import { useFileCredit } from './useFileCredit';
+import {
+  approvedCreditPress,
+  CREDIT_APPROVAL_SPENT,
   deniedText,
+  isCreditPress,
+  newCreditPress,
   newTenderPress,
-  refusalText,
+  paymentRefusalText,
   useTenderPress,
-  type TenderPress,
+  withChallenge,
+  type AnyPress,
+  type CreditPress,
 } from './finish/tenderPress';
 
 export type { PayLine } from './SplitChooser';
+
+/** ADR-0019: a payment by customer credit as this sheet shows it, beside Cash and Credit. */
+export type CustomerCreditPaid = RecordedCustomerCreditResult & { tender: 'CUSTOMER_CREDIT' };
+/** What the hub recorded for one press on this sheet. */
+export type PaySheetResult = RecordedTenderResult | CustomerCreditPaid;
 
 export interface PaySheetProps {
   orderId: string;
@@ -36,8 +53,14 @@ export interface PaySheetProps {
    * recorded and no amount is passed: the sheet may not know what is due.
    */
   onTaken?: ((method: 'CASH' | 'CREDIT') => void) | undefined;
+  /**
+   * ADR-0019: the order's customer from the file. Given only while the hub is here; the sheet
+   * reads the file's credit when it opens and offers "Customer credit" while there is some.
+   * `name` is shown to the cashier and the manager, never recorded with the approval.
+   */
+  customer?: { customerId: string; name: string } | undefined;
   /** The hub recorded a payment (the whole balance or one part); the caller reloads the order. */
-  onPaid: (result: RecordedTenderResult) => void;
+  onPaid: (result: PaySheetResult) => void;
   onClose: () => void;
 }
 
@@ -50,8 +73,11 @@ export function cashSuggestions(dueCents: number): number[] {
   return out.slice(0, 4);
 }
 
-/** One press: its key and the whole record, so asking again can only send the same thing. */
-type Press = TenderPress;
+/**
+ * One press: its key and the whole record, so asking again can only send the same thing. A
+ * press of customer credit is one request too: the approved one has a key of its own.
+ */
+type Press = AnyPress;
 
 /**
  * What the order still owes and the revision that belongs to: both always from the hub
@@ -86,8 +112,8 @@ const NOTHING_DUE =
 const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
 
 /** What the order still owes after a recorded payment; an answer saved before split checks has none. */
-const leftAfter = (saved: RecordedTenderResult): number =>
-  (saved as Partial<RecordedTenderResult>).remainingCents ?? 0;
+const leftAfter = (saved: PaySheetResult): number =>
+  (saved as Partial<PaySheetResult>).remainingCents ?? 0;
 
 /**
  * M6-T06 (ADR-0014): the cashier says how the order was paid. Cash: tap what the customer
@@ -117,6 +143,7 @@ export function PaySheet({
   lines,
   blocked,
   onTaken,
+  customer,
   onPaid,
   onClose,
 }: PaySheetProps) {
@@ -125,15 +152,36 @@ export function PaySheet({
   const [asked, setAsked] = useState(1);
   const [chosen, setPlan] = useState<Plan | null>(null);
   /** The cash part recorded just before this one: its change stays on screen. */
-  const [last, setLast] = useState<RecordedTenderResult | null>(null);
+  const [last, setLast] = useState<PaySheetResult | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [press, setPress] = useState<Press | null>(null);
   /** One request at a time, whatever was tapped or typed twice (shared with Finish & pay). */
   const tenders = useTenderPress();
   const busy = tenders.busy;
   const [problem, setProblem] = useState<{ text: string; retry: boolean } | null>(null);
-  const [result, setResult] = useState<RecordedTenderResult | null>(null);
+  const [result, setResult] = useState<PaySheetResult | null>(null);
   const [other, setOther] = useState<string | null>(null);
+  /**
+   * ADR-0019: the credit on the customer's file, read with the balance (and again whenever
+   * the balance is asked again). Not read with changes still queued: nothing can be recorded.
+   */
+  const file = useFileCredit(blocked === undefined ? customer?.customerId : undefined, asked);
+  /** The credit amount pad: null while closed; "" is the default amount. Digits of cents. */
+  const [creditDigits, setCreditDigits] = useState<string | null>(null);
+  /** The hub asked for a manager's PIN for the credit press on screen. */
+  const [approval, setApproval] = useState<{
+    challenge: string | undefined;
+    note?: string | undefined;
+  } | null>(null);
+  const creditOpenerId = useId();
+  const creditHintId = useId();
+  /** Focus goes back to "Customer credit" when its pad is left with Back. */
+  const [refocusCredit, setRefocusCredit] = useState(false);
+  useEffect(() => {
+    if (!refocusCredit) return;
+    setRefocusCredit(false);
+    document.getElementById(creditOpenerId)?.focus();
+  }, [refocusCredit, creditOpenerId]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -193,6 +241,7 @@ export function PaySheet({
     setResult(null);
     setPress(null);
     setOther(null);
+    setCreditDigits(null);
     setProblem(null);
   };
   // Install before the recorded state is painted: a fast Enter must work as soon as
@@ -217,7 +266,75 @@ export function PaySheet({
   const amount = plan === null ? due : (plan.shares[plan.next] ?? due);
   const suggestions = useMemo(() => cashSuggestions(amount), [amount]);
 
+  /**
+   * ADR-0019: a payment by the customer's credit. The first request has no approval: the hub
+   * answers that a manager's PIN is needed (nothing written), the PIN sheet opens, and the
+   * approved request goes as a NEW request with its own key. A lost reply is asked again only
+   * with the same request and the same key.
+   */
+  const sendCredit = async (pressed: CreditPress, again = false) => {
+    if (tenders.sending()) return;
+    setPress(pressed);
+    setProblem(null);
+    const outcome = await tenders.recordCredit(pressed);
+    if (outcome.kind === 'busy' || !mounted.current) return;
+    if (outcome.kind === 'recorded') {
+      const saved = outcome.saved;
+      if (again) readBalance();
+      else {
+        setBalance((before) => ({
+          state: 'known',
+          dueCents: saved.remainingCents,
+          revision: saved.orderRevision,
+          partPaid: true,
+          counterCash: before.state === 'known' ? before.counterCash : undefined,
+        }));
+        // What is left on the file, by the hub's own answer: never worked out here.
+        file.use(saved.balanceCents);
+      }
+      const shown: CustomerCreditPaid = { ...saved, tender: 'CUSTOMER_CREDIT' };
+      setPlan((current) => (current === null ? null : { ...current, next: current.next + 1 }));
+      setLast(null);
+      setCreditDigits(null);
+      setResult(shown);
+      onPaid(shown);
+    } else if (outcome.kind === 'approval') {
+      // Nothing was written. The press stays (everything else stays locked) until the PIN.
+      setPress(withChallenge(pressed, outcome.challenge));
+      setApproval({ challenge: outcome.challenge });
+    } else if (
+      outcome.kind === 'refused' &&
+      outcome.error.code === 'TENDER_APPROVAL_SPENT' &&
+      pressed.credit.overrideId !== undefined
+    ) {
+      // The approval ran out before it was used: nothing written. The PIN again, and then
+      // once more a new request with a key of its own.
+      setApproval({ challenge: pressed.challenge, note: CREDIT_APPROVAL_SPENT });
+    } else if (outcome.kind === 'refused' || (outcome.kind === 'denied' && !again)) {
+      setPress(null);
+      setChoosing(false);
+      setOther(null);
+      setCreditDigits(null);
+      setProblem({
+        text:
+          outcome.kind === 'refused'
+            ? paymentRefusalText(outcome.error, customer?.name)
+            : deniedText(outcome.error),
+        retry: false,
+      });
+      readBalance();
+    } else
+      setProblem({
+        text: outcome.kind === 'denied' ? `${deniedText(outcome.error)} ${HUB_AWAY}` : HUB_AWAY,
+        retry: true,
+      });
+  };
+
   const send = async (pressed: Press, again = false) => {
+    if (isCreditPress(pressed)) {
+      await sendCredit(pressed, again);
+      return;
+    }
     if (tenders.sending()) return;
     setPress(pressed);
     setProblem(null);
@@ -247,7 +364,7 @@ export function PaySheet({
       setPress(null);
       setChoosing(false);
       setOther(null);
-      setProblem({ text: refusalText(outcome.error), retry: false });
+      setProblem({ text: paymentRefusalText(outcome.error), retry: false });
       readBalance();
     }
     // Signed out or not allowed, on a first press: this request recorded nothing, so the
@@ -283,13 +400,64 @@ export function PaySheet({
       }),
     );
   };
+  /**
+   * ADR-0019: "Customer credit" beside Cash and Credit, only while the hub has said what is
+   * due, the order's customer's file holds credit by the hub's own read, and nothing waits in
+   * this terminal's queue. Never noted for later: it needs the balance and the approval.
+   */
+  const fileCents = file.credit.state === 'known' ? file.credit.balanceCents : 0;
+  const creditOffered =
+    customer !== undefined &&
+    blocked === undefined &&
+    balance.state === 'known' &&
+    due > 0 &&
+    result === null &&
+    fileCents > 0;
+  /** Never more than the file holds, never more than is due. */
+  const creditMost = Math.min(fileCents, due);
+  /** The smaller of the file and what this press is for (the next share of a split, or all). */
+  const creditDefault = Math.min(fileCents, amount);
+  const creditCents =
+    creditDigits === null || creditDigits === '' ? creditDefault : Number(creditDigits);
+  const creditReady =
+    Number.isSafeInteger(creditCents) && creditCents >= 1 && creditCents <= creditMost;
+  const useCredit = () => {
+    // `creditOffered` holds only while the hub's balance is known.
+    if (locked || !creditOffered || !creditReady) return;
+    void sendCredit(
+      newCreditPress({
+        orderId,
+        expectedRevision: balance.revision,
+        amountCents: creditCents,
+        // Always the balance the hub gave: the hub takes the credit only while it is its own.
+        dueCents: balance.dueCents,
+      }),
+    );
+  };
+  const who = customer?.name ?? 'The customer';
+  const orderWords = displayNumber === null ? 'this order' : `order #${String(displayNumber)}`;
+  const creditHint =
+    creditCents > fileCents
+      ? `${who} has ${money(fileCents)} credit on file: no more than that can be used.`
+      : creditCents > due
+        ? `No more than what is due, ${money(due)}.`
+        : creditCents < 1
+          ? 'Type the amount of credit to use.'
+          : `A manager's PIN approves ${money(creditCents)} of ${who}'s credit.${
+              creditCents < due
+                ? ` The rest, ${money(due - creditCents)}, is paid by Cash or Credit.`
+                : ''
+            }`;
   const title = displayNumber === null ? 'Payment' : `Payment · order #${String(displayNumber)}`;
   const otherCents = other === null || other === '' ? 0 : Number(other);
   const offering = balance.state === 'known' && due > 0 && result === null;
   /** The hub's answer decides; without one, a delivery's cash is the driver's (as before). */
   const hubSays = balance.state === 'known' ? balance.counterCash : undefined;
   const cashOffered = hubSays ?? !delivery;
-  const sentBody = press?.body;
+  const sentBody = press === null || isCreditPress(press) ? undefined : press.body;
+  // The customer-credit pad is on screen (the same test as the body's branch below).
+  const creditPadOpen =
+    result === null && offering && !choosing && creditDigits !== null && creditOffered;
 
   return (
     <Sheet
@@ -353,6 +521,19 @@ export function PaySheet({
             >
               Close
             </Button>
+            {creditPadOpen && (
+              <Button
+                key="use-credit"
+                size="lg"
+                variant="primary"
+                disabled={!creditReady || locked}
+                loading={busy && press !== null && isCreditPress(press)}
+                aria-describedby={creditHintId}
+                onClick={useCredit}
+              >
+                {`Use ${money(creditCents)}`}
+              </Button>
+            )}
             {balance.state === 'unknown' && (
               <Button key="ask" size="lg" onClick={readBalance}>
                 Ask again
@@ -442,6 +623,17 @@ export function PaySheet({
                     : 'Part paid in cash. Recorded.'}
               </p>
             </>
+          ) : result.tender === 'CUSTOMER_CREDIT' ? (
+            <>
+              <p className="pos-pay-change">
+                {remaining === 0
+                  ? 'Paid with customer credit. Recorded.'
+                  : remaining === null
+                    ? 'Customer credit payment recorded.'
+                    : 'Part paid with customer credit. Recorded.'}
+              </p>
+              <p>{`Credit left on ${customer === undefined ? "the customer's" : `${customer.name}'s`} file: ${money(result.balanceCents)}.`}</p>
+            </>
           ) : (
             <p className="pos-pay-change">
               {remaining === 0
@@ -487,6 +679,40 @@ export function PaySheet({
             setChoosing(false);
           }}
         />
+      ) : creditDigits !== null && creditOffered ? (
+        <div className="pos-pay-other" role="group" aria-label="Customer credit to use">
+          <p className="pos-pay-hint">{`${who} · ${money(fileCents)} on file`}</p>
+          <Numpad
+            value={creditDigits}
+            onChange={setCreditDigits}
+            maxLength={7}
+            label="Credit amount keys"
+            display={money(creditCents)}
+            displayLabel="Customer credit to use"
+            disabled={locked}
+            keyboardAnywhere
+          />
+          {/* Always there, so the buttons under it do not move. */}
+          <p
+            id={creditHintId}
+            className={creditReady ? 'pos-pay-hint' : 'pos-pay-hint pos-error'}
+            role={creditReady ? undefined : 'alert'}
+          >
+            {creditHint}
+          </p>
+          {/* "Use $X" is in the sheet's bar below, always in view: under the pad it was
+              below the fold at 1024x768. */}
+          <Button
+            variant="secondary"
+            disabled={locked}
+            onClick={() => {
+              setCreditDigits(null);
+              setRefocusCredit(true);
+            }}
+          >
+            Back
+          </Button>
+        </div>
       ) : other !== null ? (
         <div className="pos-pay-other">
           <Numpad
@@ -589,6 +815,29 @@ export function PaySheet({
               </p>
             )}
           </div>
+          {creditOffered && (
+            <div className="pos-pay-group" role="group" aria-label="Customer credit">
+              <h3>Customer credit</h3>
+              <div className="pos-pay-buttons pos-pay-credit">
+                <Button
+                  id={creditOpenerId}
+                  size="lg"
+                  variant="secondary"
+                  disabled={locked}
+                  aria-describedby={`${creditOpenerId}-file`}
+                  onClick={() => {
+                    setProblem(null);
+                    setCreditDigits('');
+                  }}
+                >
+                  Customer credit
+                </Button>
+              </div>
+              <p id={`${creditOpenerId}-file`} className="pos-pay-hint">
+                {`${money(fileCents)} on file`}
+              </p>
+            </div>
+          )}
           <div className="pos-pay-group" role="group" aria-label="Split the check">
             <div className="pos-pay-buttons pos-pay-credit">
               <Button
@@ -603,6 +852,26 @@ export function PaySheet({
             </div>
           </div>
         </>
+      )}
+      {approval !== null && press !== null && isCreditPress(press) && (
+        <OverrideSheet
+          permission="CUSTOMER_CREDIT"
+          // Recorded with the approval: the amount and the order, never the customer's name.
+          what={`${money(press.credit.amountCents)} customer credit on ${orderWords}`}
+          shown={`${money(press.credit.amountCents)} of ${customer === undefined ? "the customer's" : `${customer.name}'s`} credit on ${orderWords}`}
+          note={approval.note}
+          challenge={approval.challenge}
+          onApproved={(overrideId) => {
+            setApproval(null);
+            // A new request for the hub: its own key, kept for every "Try again" of it.
+            void sendCredit(approvedCreditPress(press, overrideId));
+          }}
+          onClose={() => {
+            // Nothing was written (the hub only asked): the amount can be changed again.
+            setApproval(null);
+            setPress(null);
+          }}
+        />
       )}
     </Sheet>
   );

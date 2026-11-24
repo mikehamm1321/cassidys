@@ -787,7 +787,8 @@ export interface Database {
     shift_id: string | null;
     command_id: string;
     journal_id: string;
-    tender_type: 'CASH' | 'CARD_PRESENT' | 'CARD_EXTERNAL';
+    /** CUSTOMER_CREDIT (ADR-0019): paid from the credit on the customer's file. */
+    tender_type: 'CASH' | 'CARD_PRESENT' | 'CARD_EXTERNAL' | 'CUSTOMER_CREDIT';
     state: 'CAPTURED';
     amount_cents: number;
     tendered_cents: number | null;
@@ -1161,6 +1162,26 @@ export interface Database {
     refund_cents: number | null;
     order_total_cents: number | null;
     clamped_points: Generated<number>;
+    request_key: string | null;
+    created_at: Timestamp;
+    seq: Generated<number>;
+  };
+  /** ADR-0019: the customer credit ledger (GRANT, REMOVE, USE, RETURN); append-only. */
+  customer_credit_entries: {
+    id: string;
+    location_id: string;
+    customer_id: string;
+    kind: 'GRANT' | 'REMOVE' | 'USE' | 'RETURN';
+    /** Signed whole cents (bigint in the database: read through `Number`). */
+    cents: number;
+    order_id: string | null;
+    /** USE: the payment row. RETURN: the payment row that takes it back. */
+    payment_id: string | null;
+    reason: string | null;
+    employee_id: string | null;
+    approved_by_employee_id: string | null;
+    override_id: string | null;
+    device_id: string | null;
     request_key: string | null;
     created_at: Timestamp;
     seq: Generated<number>;

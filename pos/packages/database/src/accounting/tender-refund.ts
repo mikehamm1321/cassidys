@@ -27,7 +27,8 @@ export class TenderRefundError extends Error {
       | 'CONFLICT'
       | 'NOT_REFUNDABLE'
       | 'AMOUNT_EXCEEDED'
-      | 'DRIVER_NOT_SETTLED',
+      | 'DRIVER_NOT_SETTLED'
+      | 'CUSTOMER_CREDIT',
   ) {
     super(
       {
@@ -38,6 +39,9 @@ export class TenderRefundError extends Error {
         NOT_REFUNDABLE: 'Only a completed recorded payment can be refunded here',
         AMOUNT_EXCEEDED: 'The refund exceeds what remains on this payment',
         DRIVER_NOT_SETTLED: DRIVER_NOT_SETTLED_MESSAGE,
+        // ADR-0019: a payment by customer credit is never refunded (nothing was handed over).
+        CUSTOMER_CREDIT:
+          'Customer credit is put back by undoing the payment or cancelling the order',
       }[kind],
     );
   }
@@ -108,12 +112,14 @@ export class TenderRefundStore {
         throw new TenderRefundError('NOT_REFUNDABLE');
       // The disabled reader's historical partial captures have their own refund lifecycle.
       // Do not combine that lifecycle with staff-recorded returns before a reviewed mixed flow.
+      // ADR-0019: a payment by customer credit beside the refunded one is fine: the Cash or
+      // Credit part goes back as before, and the credit stays where it is.
       const others = await trx
         .selectFrom('payments')
         .select(['tender_type', 'shift_id'])
         .where('order_id', '=', order.id)
         .execute();
-      if (others.some((p) => !['CASH', 'CARD_EXTERNAL'].includes(p.tender_type)))
+      if (others.some((p) => !['CASH', 'CARD_EXTERNAL', 'CUSTOMER_CREDIT'].includes(p.tender_type)))
         throw new TenderRefundError('NOT_REFUNDABLE');
       const payment = await trx
         .selectFrom('payments')
@@ -123,6 +129,8 @@ export class TenderRefundStore {
         .where('location_id', '=', locationId)
         .executeTakeFirst();
       if (!payment) throw new TenderRefundError('NOT_FOUND');
+      // The payment by credit itself is never refunded: it is undone, or its order cancelled.
+      if (payment.tender_type === 'CUSTOMER_CREDIT') throw new TenderRefundError('CUSTOMER_CREDIT');
       // Q-89: cash a driver collected and still holds (not cashed out) is given back out of
       // the driver's hand: it comes off what that driver hands in, and no drawer opens.
       // Lock order: the order, the shop, then the driver's shift (as the cash store does).

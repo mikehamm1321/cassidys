@@ -102,6 +102,7 @@ import { shiftPlanRoutes } from './routes/shift-plan';
 import { settlementRoutes } from './routes/settlements';
 import { aiTranscriptRoutes } from './routes/ai-transcripts';
 import { loyaltyRoutes } from './routes/loyalty';
+import { customerCreditRoutes } from './routes/customer-credits';
 import { staffingSuggestionRoutes } from './routes/staffing-suggestions';
 import { storeSettingsRoutes } from './routes/store-settings';
 import { tipsReportRoutes } from './routes/tips-report';
@@ -941,6 +942,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(settlementRoutes, { prefix: '/v1' });
   void app.register(aiTranscriptRoutes, { prefix: '/v1' });
   void app.register(loyaltyRoutes, { prefix: '/v1' });
+  void app.register(customerCreditRoutes, { prefix: '/v1' });
   void app.register(staffingSuggestionRoutes, { prefix: '/v1' });
   void app.register(storeSettingsRoutes, { prefix: '/v1', messageProvider });
   void app.register(tipsReportRoutes, { prefix: '/v1' });

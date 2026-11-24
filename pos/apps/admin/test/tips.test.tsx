@@ -46,6 +46,7 @@ const preview: DailyClosePreview = {
       online: zero,
       otherCard: { ...zero, tipCents: 1200 },
       testCard: zero,
+      customerCredit: zero,
       shopNetCents: 0,
       shopRefundedCents: 0,
       counterCashCents: 0,

@@ -138,6 +138,86 @@ describe('daily close totals (M6-T12a)', () => {
       dailyCloseTotals([sale({ grossCents: Number.MAX_SAFE_INTEGER }), sale()], [], []),
     ).toThrow();
   });
+  /**
+   * ADR-0019, hand-worked. Six orders on one day:
+   *  A $20.00 whole by credit; B $30.00 = $10.00 credit + $20.00 cash;
+   *  C $40.00 = $15.00 credit + $25.00 Credit; D $25.00 by credit, undone (wrong button);
+   *  E $15.00 by credit, cancelled, credit put back (undo, money returned);
+   *  F $50.00 = $20.00 credit + $30.00 cash, $10.00 of the cash refunded.
+   */
+  it('counts payments by customer credit on their own line, outside the takings', () => {
+    const credit = (amountCents: number, returnedCents = 0) =>
+      receipt({ tender: 'customerCredit', amountCents, returnedCents });
+    const r = dailyCloseTotals(
+      [],
+      [
+        credit(2000), // A
+        credit(1000), // B
+        receipt({ amountCents: 2000 }),
+        credit(1500), // C
+        receipt({ tender: 'credit', amountCents: 2500 }),
+        credit(2500), // D
+        credit(-2500),
+        credit(1500), // E
+        credit(-1500, 1500),
+        credit(2000), // F
+        receipt({ amountCents: 3000 }),
+        receipt({ amountCents: -1000, returnedCents: 1000 }),
+      ],
+      [{ source: 'COUNTER_CASH_RECORDED', deltaCents: 4000 }],
+    );
+    // Credit spent: 2000 + 1000 + 1500 + 2500 − 2500 (wrong button) + 1500 + 2000 = 8000;
+    // put back on a file as money given back: 1500 (E); net 6500.
+    expect(r.tenders.customerCredit).toEqual({
+      receivedCents: 8000,
+      refundedCents: 1500,
+      netCents: 6500,
+      tipCents: 0,
+    });
+    // Cash 2000 + 3000 − 1000 = 4000 (1000 handed back); Credit 2500.
+    expect(r.tenders.cash).toEqual({
+      receivedCents: 5000,
+      refundedCents: 1000,
+      netCents: 4000,
+      tipCents: 0,
+    });
+    expect(r.tenders.credit).toEqual({
+      receivedCents: 2500,
+      refundedCents: 0,
+      netCents: 2500,
+      tipCents: 0,
+    });
+    for (const line of [r.tenders.online, r.tenders.otherCard, r.tenders.testCard])
+      expect(line).toEqual({ receivedCents: 0, refundedCents: 0, netCents: 0, tipCents: 0 });
+    // The takings: cash + Credit + online + other cards = 4000 + 2500 = 6500; no credit in it.
+    expect(r.tenders.shopNetCents).toBe(6500);
+    // Money handed back: the cash refund only, never the credit put back.
+    expect(r.tenders.shopRefundedCents).toBe(1000);
+    expect(r.tenders.counterCashCents).toBe(4000);
+    expect(r.tenders.driverCashCents).toBe(0);
+    // What the day's orders were paid = cash + Credit + online + other card + customer credit:
+    // A 2000 + B 3000 + C 4000 + D 0 + E 0 + F 4000 = 13000.
+    const t = r.tenders;
+    expect(
+      t.cash.netCents +
+        t.credit.netCents +
+        t.online.netCents +
+        t.otherCard.netCents +
+        t.customerCredit.netCents,
+    ).toBe(13_000);
+    expect(t.shopNetCents + t.customerCredit.netCents).toBe(13_000);
+    expect(r.register.movementCents).toBe(4000);
+  });
+
+  it('an empty day has a zero customer credit line', () => {
+    expect(dailyCloseTotals([], [], []).tenders.customerCredit).toEqual({
+      receivedCents: 0,
+      refundedCents: 0,
+      netCents: 0,
+      tipCents: 0,
+    });
+  });
+
   it('reports later cancellations and repricing as signed changes without rewriting original sales', () => {
     const r = dailyCloseTotals(
       [],

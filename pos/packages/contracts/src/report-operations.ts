@@ -150,10 +150,17 @@ export const OperationsUndoneSchema = z
 
 /**
  * How a payment was made, as the daily close groups it. ONLINE has no source yet (no
- * hosted online tender exists, Q-57); CARD_READER is the hub's own card reader. Payments
- * on test cards are not money and are left out.
+ * hosted online tender exists, Q-57); CUSTOMER_CREDIT is credit on a customer's file spent on
+ * an order (ADR-0019: no money came in, never a card); CARD_READER is the hub's own card
+ * reader. Payments on test cards are not money and are left out.
  */
-export const OperationsTenderSchema = z.enum(['CASH', 'CREDIT', 'ONLINE', 'CARD_READER']);
+export const OperationsTenderSchema = z.enum([
+  'CASH',
+  'CREDIT',
+  'ONLINE',
+  'CUSTOMER_CREDIT',
+  'CARD_READER',
+]);
 export type OperationsTender = z.infer<typeof OperationsTenderSchema>;
 
 /**
@@ -179,7 +186,10 @@ export const OperationsRefundsSchema = z
  *   these days are taken into account, tips apart (for one day: the close's net for that
  *   tender less its tips);
  * - shareBps: cents against the sum of every tender's cents (zero when that is not positive).
- * CASH and CREDIT are always listed; ONLINE and CARD_READER only when they have money.
+ * CASH and CREDIT are always listed; ONLINE, CUSTOMER_CREDIT and CARD_READER only when they
+ * have money or a payment, in that order. CUSTOMER_CREDIT counts in `cents` (how the orders
+ * were paid) though it is not the shop's takings: for one day, `cents` + `tipCents` is the
+ * close's shopNetCents plus its customerCredit net.
  */
 export const OperationsTendersSchema = z
   .object({

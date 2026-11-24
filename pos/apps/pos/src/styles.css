@@ -304,6 +304,11 @@ code {
   margin: var(--ui-space-xs) 0 0;
   color: var(--ui-text-muted);
 }
+/* ADR-0019: the customer credit amount above what can be used, said in the danger colour. */
+.pos-pay-hint.pos-error {
+  color: var(--ui-danger);
+  font-weight: 700;
+}
 .pos-payrec-help {
   min-height: 3lh;
 }
@@ -1106,6 +1111,49 @@ code {
 }
 .pos-customer-flags {
   color: var(--ui-warning);
+  font-weight: 700;
+}
+/* ADR-0019: the Credit section of a customer's file and its Add / Remove credit sheet. */
+.pos-credit-balance {
+  font-size: var(--ui-text-lg);
+}
+.pos-credit-history {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pos-credit-entry {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pos-credit-error,
+.pos-credit-hint.pos-error {
+  color: var(--ui-danger);
+  font-weight: 700;
+}
+.pos-credit-over {
+  margin: 0;
+  font-weight: 700;
+}
+.pos-credit-change {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.pos-credit-reason {
+  display: grid;
+  gap: 8px;
+}
+.pos-credit-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pos-ticket-customer .pos-ticket-credit {
   font-weight: 700;
 }
 /* V-3: the profile form's phone box names a number already on file and lists matches. */

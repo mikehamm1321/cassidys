@@ -52,6 +52,11 @@ export const PermissionSchema = z.enum([
   'DAY_CLOSE',
   /** Add or change a line once the kitchen has the order (owner, 2026-11-14, Q-73). */
   'ORDER_EDIT_SENT',
+  /**
+   * Give credit to a customer's file, take it back, or put it on an order (ADR-0019; owner,
+   * 2026-11-24). The hub asks for a holder's PIN every time, whoever is signed in.
+   */
+  'CUSTOMER_CREDIT',
 ]);
 export type Permission = z.infer<typeof PermissionSchema>;
 export const ALL_PERMISSIONS: readonly Permission[] = PermissionSchema.options;

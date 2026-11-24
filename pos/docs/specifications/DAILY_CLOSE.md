@@ -44,6 +44,30 @@ The screen is a **preview**, not a finished Z report. Current-day numbers may ch
 staff work. Its hub response includes the exact window/as-of time. A final close will save
 the report and the staff identity in one transaction and return that saved result on retries.
 
+## Customer credit (ADR-0019, 2026-11-24)
+
+**For the owner:** the "Customer credit" line is credit your customers spent today (credit a
+manager put on their file, for a burnt pizza for example). No money came in for it, so it is
+not in "Net shop payments", not in "Money returned", and not in the counter or driver cash.
+
+- One more row in **Payments recorded**, after Online, with the same columns. Received: credit
+  spent on orders today, less payments by credit undone with "wrong button" or "not paid".
+  Returned: credit put back on a customer's file as money given back (the hub does this by
+  itself when an order paid by credit is cancelled). Net: Received less Returned.
+- Dated like every recorded payment: by the business day its record was written (the
+  journal's business date), not the order's day.
+- The day adds up: what the day's orders were paid = Cash + Credit + Online + other card
+  payments + Customer credit (each one's Net). Net shop payments is the first four only.
+- Not money taken ahead: credit spent on an order for a later day is not counted there.
+- A cancelled order still holding a payment by credit (the automatic return did not happen)
+  holds up the close, as cash held on a cancelled order does. Undo the payment on the order's
+  Payment sheet; the credit goes back on the file.
+- Saved closes: the hub's check of a saved close (migration `2026112403`) accepts the report
+  with this line and the one without it, so a close saved before 2026-11-24 stays valid and
+  the previous release could still close a day. A saved close without the line reads it as zero.
+- The operations report shows it as its own tender, "Customer credit", after Online; the card
+  settlement (Credit against the Echelon batch) never counts it.
+
 ## T12b/T12c follow-up
 
 T12b uses **whole-payment counter corrections**: the hub gets the amount from the original

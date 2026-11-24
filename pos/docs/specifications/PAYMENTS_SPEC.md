@@ -217,6 +217,83 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
 - **Not built yet:** a starting float and a counted close (only if the owner asks, Q-40),
   card tips on recorded payments (Q-10), a printed settlement.
 
+### Paying with customer credit (ADR-0019; built 2026-11-24)
+
+The owner, 2026-11-24: credit on a customer's file is a **way to pay**, beside Cash and
+Credit. The rules in full are in [CUSTOMER_CREDITS.md](CUSTOMER_CREDITS.md) section 5; this is
+what the hub writes and how it is taken back. The pay screens, the receipts ("Customer
+credit") and the day's books (its own line in the daily close, outside the shop's takings; its
+own row in the operations report; its own account in the journal export) are in
+CUSTOMER_CREDITS.md sections 6 and 7.
+
+- **The request.** `POST /v1/tenders/customer-credit` (permission `PAYMENT_RECORD`, one
+  idempotency key per press) `{ orderId, expectedRevision, amountCents, dueCents, overrideId? }`.
+  `dueCents` is always sent; the amount is that balance or a part of it. Answer:
+  `{ paymentId, orderId, orderRevision, amountCents, remainingCents, balanceCents }`
+  (`balanceCents`: what is left on the file). It is its own request, not a third value of
+  `tender`: the Cash-or-Credit choice is also what a refund and a correction name.
+- **A manager's PIN every time.** Whoever is signed in, a manager and the owner included.
+  Without `overrideId` the hub answers 403 `PERMISSION_DENIED` with
+  `{ permission: 'CUSTOMER_CREDIT', overridable: true, challenge }`; the challenge is the hash
+  of `{ permission: 'CUSTOMER_CREDIT', change: { action: 'PAY', orderId, expectedRevision,
+  amountCents, dueCents } }`. The approval (POST /v1/auth/override, 90 seconds, once) is spent
+  in the same transaction as the payment: this shop, this permission, the session that asked,
+  exactly that change. Any other approval is `TENDER_APPROVAL_SPENT` (403), nothing written.
+- **The checks come before the PIN.** The request's shape; the order and what is due (the
+  refusals of a recorded payment: `TENDER_CONFLICT`, `TENDER_AMOUNT_MISMATCH`,
+  `TENDER_ORDER_UNAVAILABLE`, `TENDER_CARD_PAYMENT_OPEN`, `TENDER_KEY_REUSED`); the order's
+  customer (422 `CUSTOMER_CREDIT_NEEDS_CUSTOMER`; 409 `CUSTOMER_CREDIT_IN_USE` when the order
+  has already used another customer's credit); the balance (409 `CUSTOMER_CREDIT_SHORT` with
+  `{ balanceCents }`). Only then is a PIN asked for. Without an approval these are checked
+  read-only; with one they are checked again under the payment's locks (the order, the shop,
+  then the customer's row, so two terminals cannot both spend the same credit).
+  `TENDER_DRIVER_COLLECTS` does not apply: a delivery out with its driver can be paid by
+  credit at the counter, and the driver then collects that much less.
+- **What one payment writes, in one transaction:** the approval, spent (and its
+  `MANAGER_OVERRIDE_USED` audit row); a two-line journal (`CUSTOMER_CREDIT_REDEEMED` plus,
+  `ORDER_CLEARING` minus; source `CUSTOMER_CREDIT_RECORDED`); the payment row
+  (`tender_type = 'CUSTOMER_CREDIT'`: no shift, nothing handed over, no change, no tip, no
+  provider); the credit ledger's `USE` entry for that payment row, minus the amount; the order
+  event `OrderCustomerCreditRecorded` and the new revision (PAID when the payments reach the
+  total, else PARTIALLY_PAID; never COMPED); the money command `RECORD_TENDER` (its request
+  names `tender: 'CUSTOMER_CREDIT'`, never the approval); the outbox event `tender.recorded`;
+  and an audit row `CUSTOMER_CREDIT_USED` (the amount, the order, the customer, the ledger
+  entry, who approved and with which approval: ids and cents, no name and no reason text).
+  The cash drawer does not open. The kitchen is not told. The customer receipt prints by
+  itself when nothing remains due, as for any payment.
+- **Checked by the database** (migration `2026112402`). The recorded-payment trigger now
+  checks this kind too, by name (its account, source and event are never "otherwise card"),
+  and refuses a payment row by credit without exactly one `USE` entry for that row, that
+  order, the order's own customer and the same amount. The credit ledger's own rules refuse
+  the entry without its payment and a balance below zero.
+- **Undo.** `POST /v1/tenders/undo`, its rules unchanged (PAYMENT_RECORD and REFUND, or a
+  manager's PIN; not on a completed order; any of the three reasons): the reversal row of the
+  same kind, the `TENDER_REVERSED` journal on `CUSTOMER_CREDIT_REDEEMED`, the event, the audit
+  row, and the ledger's `RETURN` entry for the reversal row, on the file the credit came from.
+  The database refuses the reversal without that entry. No drawer opens. The answer's
+  `tender` is `CUSTOMER_CREDIT`. Once the customer has been erased the entry that says whose
+  credit it was is gone, and the payment can no longer be undone.
+- **Cancel.** Right after a cancel is saved (before the sale or after it) the hub takes back
+  every payment by credit still standing on the order, through that same undo, as money given
+  back, in the name of the person who cancelled. No further PIN and no REFUND: nothing is
+  handed over a counter, and the cancel itself was authorized. Each payment is its own
+  transaction. If one cannot be put back the cancel still stands, the payment stays on the
+  order's Payment sheet, and the day's close waits for it like any money held on a cancelled
+  order. A cancel after the sale is not refused because of a payment by credit. Cash and
+  Credit on the same order are untouched: a person hands those back and records it. A
+  delivery cancelled from its failed run (the dispatch board's "cancel" for a failed stop)
+  returns its credit the same way; a draft cancelled by the website or the phone agent holds
+  no payment and needs nothing. While a payment by credit stands on an order, the order's
+  customer cannot be changed or taken off (409 `CUSTOMER_CREDIT_IN_USE`).
+- **Refund and correction.** A refund of the Cash or Credit part of an order also paid by
+  credit works as before and returns no credit. A refund of the payment by credit itself is
+  refused (409 `TENDER_REFUND_CUSTOMER_CREDIT`: "Customer credit is put back by undoing the
+  payment or cancelling the order"). A correction is never for a payment by credit.
+- **The list.** `GET /v1/orders/:id/tenders` shows it as `CUSTOMER_CREDIT` (never Credit or
+  a card on the reader), with its undo reasons; `canRefund` is always false for it.
+- **Upgrades:** once a payment by credit has been recorded, the previous release cannot read
+  that order's payment event. Fix forward; do not roll the hub back past this release.
+
 ## Source of truth and states
 
 Fulfillment and payment remain independent. Failed delivery cancellation does not

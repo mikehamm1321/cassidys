@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PricedLine } from '@cassidys/contracts';
 import {
   dailyJournal,
+  DEFAULT_JOURNAL_ACCOUNTS,
   JournalUnbalancedError,
   type JournalQuote,
   type MoneyPosting,
@@ -272,6 +273,64 @@ describe('daily sales journal (M9-T10)', () => {
       ['CARD_CLEARING_TEST', '', 1000, 0],
       ['SALES', 'food', 0, 1000],
     ]);
+  });
+
+  // ADR-0019: credit on a customer's file spent on an order, as the ledger posts it.
+  function creditPaid(amount: number, source: MoneyPosting['source'] = 'CUSTOMER_CREDIT_RECORDED') {
+    return [
+      {
+        account: 'CUSTOMER_CREDIT_REDEEMED',
+        cents: amount,
+        source,
+        transactionId: `t${String(++tx)}`,
+      } satisfies MoneyPosting,
+    ];
+  }
+  it('posts credit a customer spent to its own account, apart from money and from overpayments', () => {
+    // A: pizza 20.00 + tax 1.60 = 21.60, whole by credit. B: 10.00 + 0.80 = 10.80, 5.00 by
+    // credit and 5.80 cash. D: 10.80 by credit, undone the same day: still owed.
+    const qa2 = quote([line(2000)], 160),
+      qx = quote([line(1000)], 80);
+    const entry = dailyJournal(
+      '2026-11-09',
+      [
+        change('A', none, sold(qa2, 2160)),
+        change('B', none, sold(qx, 1080)),
+        change('D', none, sold(qx, 0)),
+      ],
+      [
+        ...creditPaid(2160),
+        ...creditPaid(500),
+        ...cashPaid(580),
+        ...creditPaid(1080),
+        ...creditPaid(-1080, 'TENDER_REVERSED'),
+      ],
+    );
+    expect(
+      entry?.lines.map((l) => [l.account, l.taxCategoryId ?? '', l.debitCents, l.creditCents]),
+    ).toEqual([
+      ['CASH', '', 580, 0],
+      ['CUSTOMER_CREDIT_REDEEMED', '', 2160 + 500, 0],
+      ['UNPAID_ORDERS', '', 1080, 0],
+      ['SALES', 'food', 0, 4000],
+      ['SALES_TAX', '', 0, 320],
+    ]);
+    // Debits 580 + 2660 + 1080 = 4320 = credits 4000 + 320. Nothing is "Customer credits".
+    const total = (k: 'debitCents' | 'creditCents') =>
+      entry?.lines.reduce((s, l) => s + l[k], 0) ?? 0;
+    expect([total('debitCents'), total('creditCents')]).toEqual([4320, 4320]);
+    expect(entry?.lines.find((l) => l.account === 'CUSTOMER_CREDIT_REDEEMED')?.memo).toBe(
+      'Customer credit spent on orders, not money received (3 customer credit payments, 1 undone payment)',
+    );
+    expect(DEFAULT_JOURNAL_ACCOUNTS.CUSTOMER_CREDIT_REDEEMED).toBe('Customer credit redeemed');
+    expect(DEFAULT_JOURNAL_ACCOUNTS.CUSTOMER_CREDITS).toBe('Customer credits (refund or review)');
+    // Credit spent on an order since cancelled, put back the same day, leaves nothing.
+    expect(
+      rows(
+        [change('E', none, cancelled(0))],
+        [...creditPaid(1500), ...creditPaid(-1500, 'TENDER_REVERSED')],
+      ),
+    ).toBeNull();
   });
 
   it('has no entry for a day with no change, and refuses prices that do not add up', () => {

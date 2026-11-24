@@ -1792,3 +1792,44 @@ the board and the driver's receipt, a monthly counter of paid lookups. **Default
 A Sonnet helper compared our screens with seven current pizza and restaurant systems
 (`docs/audits/POS_VISUAL_BENCHMARK_2026-11.md`), style only: the layout is his and was not
 touched. **Changed (small, each seen at 1024 by 768):** a price on a picture tile is larger and sits on a white chip; a chosen tile has a gold ring as well as its fill; on Finish & pay the chosen way to pay is marked like a chosen tile and the Total is larger; "Finish & pay" fits on one line; "Sold out" is a tag, not drawn like a button; the kitchen screen's "more tickets below" strip no longer covers Start and Bump (seen with a stand-in strip, not with four real tickets). Before and after pictures: `docs/audits/ui-night-2026-11-24/`. **Proposed, not done (his taste):** a tint on the half of a tile that carries a half-and-half topping; larger photos on tiles; one band colour instead of three; softer one-line banners when several stack; flatter tiles; "Cancel item" in a red outline.
+
+## Customer credits (the owner's note of 2026-11-24)
+
+He wrote: "for credits on customer files, I want the system to track and apply them with
+manager codes, for example a burnt pizza they get a credit on their account. Manager password
+approves credit, selects dollar amount, then to apply manager code to apply." The rules are in
+`docs/specifications/CUSTOMER_CREDITS.md` and ADR-0019. Five decisions were put to him the same
+day with a default each; he answered: **"Full payment, limit $100 or custom with manager code
+approval, everything else you decided is fine. Approved."**
+
+## Q-108 — A credit on an order: off before tax like a discount, or a way to pay after tax
+**Answered by the owner, 2026-11-24: "Full payment."** A credit is a way to pay, beside Cash
+and Credit: the order's price and tax are those of the full order, and the credit pays part or
+all of the total. A $12.00 credit on a $21.89 pizza: tax on $21.89, total $24.02, $12.00 paid
+by credit, $12.02 still to pay. (The default offered was the other way, like a discount; the
+first design was changed the same hour.) It shows as its own line beside Cash and Credit at
+the end of the day. His accountant may still want to say how redeemed credit is booked; the
+journal gives it its own account.
+
+## Q-109 — The most one credit may be
+**Answered by the owner, 2026-11-24: "limit $100 or custom with manager code approval."**
+The usual limit for one grant is $100.00 (`CUSTOMER_CREDIT_MAX_GRANT_CENTS`). A higher amount
+is not refused: the screen says it is above the usual limit and the manager's PIN approves
+that exact amount knowingly; the record says it was over the limit. A guard against a slip of
+the finger stays at $1,000.00 for one grant (my reading of "custom": any amount a manager
+approves, short of an obvious typo; he says if the guard should be higher).
+
+## Q-110 — Cancels and refunds of an order that used credit
+**Confirmed by the owner, 2026-11-24** ("everything else you decided is fine"). Cancelling the
+order puts its credit back on the file. A refund of what the customer paid by cash or card
+returns no credit.
+
+## Q-111 — Do credits run out
+**Confirmed by the owner, 2026-11-24:** never. A credit stays on the file until it is used or
+a manager removes it.
+
+## Q-112 — A manager's PIN even from a manager who is already signed in
+**Confirmed by the owner, 2026-11-24:** yes, every time: giving credit, removing it, and
+paying with it each ask for a manager's or the owner's PIN, even at a terminal where a manager
+is signed in. The amount and the reason are entered first and the PIN after, so the manager
+approves an amount they can see.

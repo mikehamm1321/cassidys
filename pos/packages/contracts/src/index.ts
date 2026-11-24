@@ -42,6 +42,7 @@ export * from './shift-plan';
 export * from './settlement';
 export * from './ai-transcript';
 export * from './loyalty';
+export * from './customer-credit';
 export * from './staffing-suggestion';
 export * from './store-settings';
 export * from './customer-message';

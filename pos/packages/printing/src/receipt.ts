@@ -1,4 +1,9 @@
-import type { CounterItem, OrderSnapshot, OrderTenders } from '@cassidys/contracts';
+import type {
+  CounterItem,
+  OrderPaymentKind,
+  OrderSnapshot,
+  OrderTenders,
+} from '@cassidys/contracts';
 import { appendText, printable, validateColumns, type TicketDocument } from './document';
 import { groupedBySpecial, isSplit, optionText, specialHeading, specialName } from './kitchen';
 
@@ -9,7 +14,7 @@ export type ReceiptOrder = Pick<
 
 /** One recorded payment still standing (not undone). No card data exists or is printed. */
 export interface ReceiptPayment {
-  tender: 'CASH' | 'CREDIT';
+  tender: 'CASH' | 'CREDIT' | 'CUSTOMER_CREDIT';
   amountCents: number;
   /** Cash only, when the hub recorded what was handed over and the change it answered. */
   tenderedCents?: number;
@@ -26,6 +31,26 @@ export interface ReceiptPayments {
 }
 
 /**
+ * How each kind the hub can list prints. Driver cash is cash; a card on the hub's own reader is
+ * a credit card payment; a payment from the customer's credit on file (ADR-0019) is its own
+ * kind and is never shown as a card. A new kind will not compile until it is placed here.
+ */
+const RECEIPT_TENDER: Record<OrderPaymentKind, ReceiptPayment['tender']> = {
+  CASH: 'CASH',
+  DRIVER_CASH: 'CASH',
+  CREDIT: 'CREDIT',
+  CARD_READER: 'CREDIT',
+  CUSTOMER_CREDIT: 'CUSTOMER_CREDIT',
+};
+/** The words for a kind: the customer's receipt capitalised, the driver's lines lower case. */
+const TENDER_WORDS: Record<ReceiptPayment['tender'], string> = {
+  CASH: 'cash',
+  CREDIT: 'credit',
+  CUSTOMER_CREDIT: 'customer credit',
+};
+const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+
+/**
  * The receipt's payments block from the hub's payment list for the order (the same answer
  * `GET /orders/:id/tenders` gives the pay sheet). Undone payments are left out; paid is each
  * standing payment less what was refunded on it, as the payment record sheet shows it; the
@@ -36,8 +61,7 @@ export function receiptPayments(tenders: OrderTenders): ReceiptPayments {
   let paid = 0n;
   for (const p of tenders.payments) {
     if (p.undone) continue;
-    // Driver cash is cash; a card on the hub's own reader is a credit card payment.
-    const tender = p.tender === 'CASH' || p.tender === 'DRIVER_CASH' ? 'CASH' : 'CREDIT';
+    const tender = RECEIPT_TENDER[p.tender];
     const payment: ReceiptPayment = {
       tender,
       amountCents: p.amountCents,
@@ -253,7 +277,7 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
         (hasTendered && payment.tender !== 'CASH')
       )
         throw new RangeError('Only cash shows tendered and change, both together');
-      amount(payment.tender === 'CASH' ? 'Cash' : 'Credit', payment.amountCents);
+      amount(capital(TENDER_WORDS[payment.tender]), payment.amountCents);
       if (payment.tenderedCents !== undefined && payment.changeCents !== undefined) {
         amount('Tendered', payment.tenderedCents, false, false, '  ');
         amount('Change', payment.changeCents, false, false, '  ');
@@ -262,12 +286,7 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
         if (refund.amountCents < 1) throw new RangeError('Invalid receipt cents');
         // Validate the unsigned hub value before rendering its subtraction sign.
         money(refund.amountCents);
-        amount(
-          `Refund ${payment.tender === 'CASH' ? 'cash' : 'credit'}`,
-          -refund.amountCents,
-          false,
-          true,
-        );
+        amount(`Refund ${TENDER_WORDS[payment.tender]}`, -refund.amountCents, false, true);
       }
     }
     amount('Paid', paidCents, true);
@@ -503,7 +522,7 @@ export function driverReceipt(
     const { payments, dueCents } = options.payments;
     for (const payment of payments) {
       if (payment.amountCents < 1) throw new RangeError('Invalid receipt cents');
-      const how = payment.tender === 'CASH' ? 'cash' : 'credit';
+      const how = TENDER_WORDS[payment.tender];
       amountRow(doc, `Paid ${how}`, payment.amountCents);
       for (const refund of payment.refunds) {
         if (refund.amountCents < 1) throw new RangeError('Invalid receipt cents');
@@ -514,8 +533,11 @@ export function driverReceipt(
     if (dueCents > 0) big(`COLLECT ${money(dueCents)}`, true);
     else {
       const tenders = new Set(payments.map((p) => p.tender));
-      // Sorted: "CASH AND CREDIT" when both.
-      if (tenders.size > 0) big(`PAID: ${[...tenders].sort().join(' AND ')}`);
+      // Sorted (CASH, CREDIT, CUSTOMER CREDIT): "A", "A AND B", "A, B AND C".
+      const words = [...tenders].sort().map((t) => TENDER_WORDS[t].toUpperCase());
+      const last = words.pop();
+      if (last !== undefined)
+        big(`PAID: ${words.length > 0 ? `${words.join(', ')} AND ` : ''}${last}`);
       add('NOTHING TO COLLECT', true);
     }
   }

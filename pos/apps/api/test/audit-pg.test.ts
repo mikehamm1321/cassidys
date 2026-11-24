@@ -221,7 +221,10 @@ describe.skipIf(!base)('audit log search (M6-T10)', () => {
       orderId: staff.owner.employeeId,
     });
     expect(one.withheld.sort()).toEqual(['checksum', 'list[0].apiKey', 'nested.pin', 'tokenHash']);
-    expect(JSON.stringify(one)).not.toContain('1234');
+    // The secret values are gone from what the row says. Searched in the details and the
+    // list of withheld names only: the row's ids and times are random and may hold any four
+    // digits by chance (R-116).
+    expect(JSON.stringify([one.details, one.withheld])).not.toContain('1234');
   });
 
   it('filters by action (exact or prefix), by who did it and by target', async () => {

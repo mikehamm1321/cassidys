@@ -67,10 +67,13 @@ export * from './register/drawer';
 export * from './reports/daily-close';
 export * from './reports/business-day';
 export * from './accounting/tender-refund';
+/** ADR-0019: why an order cannot be paid with customer credit (TenderStore.recordCustomerCredit). */
+export { CreditPaymentError } from './customers/credit-payments';
 export * from './staff/shift-plan';
 export * from './reports/settlements';
 export * from './integrations/ai-transcripts';
 export * from './customers/loyalty';
+export * from './customers/credits';
 export * from './reports/staffing-history';
 export * from './store-settings';
 export * from './messages/index';

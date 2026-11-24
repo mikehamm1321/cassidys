@@ -11,6 +11,7 @@ import { formatPhoneForDisplay } from '@cassidys/domain';
 import { ApiError, describeError } from '../api';
 import { getCustomer, saveCustomer, searchCustomers, type CustomerCommand } from '../api/customers';
 import { CustomerEditor } from './CustomerEditor';
+import { CustomerCredits } from './CustomerCredits';
 import { PhonePatternInput } from './PhonePatternInput';
 import { phoneLookupQuery } from './phonePattern';
 import { prepareCustomer, type AddressPrefill } from './customerForm';
@@ -28,6 +29,8 @@ export interface CustomerSheetProps {
   onClose: () => void;
   /** Wave 11: city and state for a new address, from the shop's own address when it has one. */
   shopArea?: AddressPrefill | undefined;
+  /** Credit was given or taken off in the profile (ADR-0019): the order screen reads it again. */
+  onCreditChanged?: (() => void) | undefined;
 }
 const empty = (): CustomerInput => ({ name: '', notes: '', phones: [], addresses: [], flags: [] });
 function defaultId(entries: { id: string; primary: boolean }[]) {
@@ -46,6 +49,7 @@ export function CustomerSheet({
   onSelect,
   onClose,
   shopArea,
+  onCreditChanged,
 }: CustomerSheetProps) {
   const storageKey = customerPendingKey(employeeId, deviceId);
   const [recovery] = useState(() => {
@@ -571,6 +575,13 @@ export function CustomerSheet({
                         <strong>Private notes:</strong> {profile.details.notes}
                       </p>
                     )}
+                    <CustomerCredits
+                      key={profile.id}
+                      customerId={profile.id}
+                      customerName={profile.details.name}
+                      canEdit={canEdit}
+                      onChanged={onCreditChanged}
+                    />
                     <div className="pos-customer-options">
                       {canEdit && (
                         <Button

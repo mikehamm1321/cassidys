@@ -5,6 +5,7 @@ import {
   CHANNEL_ROW_NAMES,
   OTHER_REASON_LABEL,
   OperationsReportSchema,
+  OperationsTenderSchema,
   RECORDED_REFUND_REASON_LABELS,
   UNDO_REASON_LABELS,
   UNRECORDED_ROW_NAME,
@@ -390,7 +391,8 @@ export class OperationsReportStore {
     employeeTotals.averageCents =
       employeeTotals.orders === 0 ? 0 : roundHalfUp(employeeTotals.netCents, employeeTotals.orders);
 
-    const order: OperationsTender[] = ['CASH', 'CREDIT', 'ONLINE', 'CARD_READER'];
+    // The contract's own order: Cash, Credit, Online, Customer credit (ADR-0019), Card reader.
+    const order: readonly OperationsTender[] = OperationsTenderSchema.options;
     const tenderRows = order
       .map((t) => ({ tender: t, ...(tenders.get(t) ?? { count: 0, cents: 0 }) }))
       .filter(
@@ -471,6 +473,8 @@ function tenderOf(kind: string, environment: string | null): OperationsTender | 
   if (environment === 'TEST') return null;
   if (kind === 'CASH') return 'CASH';
   if (kind === 'CARD_EXTERNAL') return 'CREDIT';
+  // ADR-0019: credit on a customer's file; its own row, never a card.
+  if (kind === 'CUSTOMER_CREDIT') return 'CUSTOMER_CREDIT';
   return 'CARD_READER';
 }
 

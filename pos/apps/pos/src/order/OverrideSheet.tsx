@@ -8,6 +8,14 @@ export interface OverrideSheetProps {
   permission: Permission;
   /** What is being approved, in the cashier's words; recorded as the reason. */
   what: string;
+  /**
+   * What the manager reads on the sheet, when it should say more than the recorded `what`
+   * ("$12.00 credit for Dana R."): a customer's name is shown here and never recorded, since
+   * the approval's record outlives the customer's erasure (ADR-0019). Absent: `what` is shown.
+   */
+  shown?: string | undefined;
+  /** Said above the PIN pad when a first approval could not be used (it ran out). */
+  note?: string | undefined;
   onApproved: (overrideId: string) => void;
   /** The change the hub asked approval for (M6-T10d); the approval is good only for it. */
   challenge?: string | undefined;
@@ -22,6 +30,7 @@ const PERMISSION_LABEL: Partial<Record<Permission, string>> = {
   REFUND: 'refund',
   NO_SALE: 'open the register',
   MENU_PUBLISH: 'mark this sold out or back in stock',
+  CUSTOMER_CREDIT: 'approve customer credit',
 };
 
 /**
@@ -34,6 +43,8 @@ const PERMISSION_LABEL: Partial<Record<Permission, string>> = {
 export function OverrideSheet({
   permission,
   what,
+  shown,
+  note,
   challenge,
   onApproved,
   onClose,
@@ -61,9 +72,21 @@ export function OverrideSheet({
 
   return (
     <Sheet open onClose={onClose} title="Manager approval needed" side="right">
-      <p className="pos-override-what">
-        A manager's PIN is needed to {label}: <strong>{what}</strong>.
-      </p>
+      {note !== undefined && (
+        <p className="pos-banner pos-banner-warning" role="alert">
+          {note}
+        </p>
+      )}
+      {shown === undefined ? (
+        <p className="pos-override-what">
+          A manager's PIN is needed to {label}: <strong>{what}</strong>.
+        </p>
+      ) : (
+        <p className="pos-override-what">
+          A manager's PIN is needed to {label}: <strong>{shown}</strong>
+          {shown.endsWith('.') ? '' : '.'}
+        </p>
+      )}
       <PinPad
         label="Manager PIN"
         submitLabel="Approve"

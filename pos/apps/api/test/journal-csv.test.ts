@@ -36,6 +36,35 @@ describe('sales journal CSV (M9-T10)', () => {
     ]);
   });
 
+  it('names credit a customer spent apart from customer credits owed back (ADR-0019)', () => {
+    const csv = toCsv(
+      journalCsvRows({
+        days: [
+          {
+            entry: {
+              date: '2026-11-10',
+              number: 'POS-20261110',
+              lines: [
+                {
+                  account: 'CUSTOMER_CREDIT_REDEEMED',
+                  debitCents: 2000,
+                  creditCents: 0,
+                  memo: 'Customer credit spent on orders, not money received (1 customer credit payment)',
+                },
+                { account: 'CUSTOMER_CREDITS', debitCents: 0, creditCents: 2000, memo: 'x' },
+              ],
+            },
+          },
+        ],
+        taxCategoryNames: new Map(),
+      }),
+    );
+    expect(csv.split('\r\n').slice(1, 3)).toEqual([
+      'POS-20261110,11/10/2026,Customer credit redeemed,20.00,,"2026-11-10: Customer credit spent on orders, not money received (1 customer credit payment)"',
+      'POS-20261110,11/10/2026,Customer credits (refund or review),,20.00,2026-11-10: x',
+    ]);
+  });
+
   it('keeps account names free of colons and double quotes', () => {
     expect(accountSafe('  Food:  Hot "deli" ')).toBe("Food - Hot 'deli'");
   });

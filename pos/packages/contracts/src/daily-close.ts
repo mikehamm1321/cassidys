@@ -34,6 +34,21 @@ export const DailyCloseTotalsSchema = z
         otherCard: tender,
         /** Excluded from shopNetCents and shopRefundedCents. */
         testCard: tender,
+        /**
+         * ADR-0019: orders paid with the credit on a customer's file, by the payment's journal
+         * date like every recorded payment. No money came in: excluded from shopNetCents and
+         * shopRefundedCents, and from counter and driver cash. refundedCents is credit put back
+         * on a customer's file as money given back (the return after a cancel); a wrong-button
+         * undo lowers receivedCents instead, as for Cash and Credit.
+         * A close saved before this line existed has no such key: it reads as zero (a fresh
+         * object each parse), so a saved close stays readable.
+         */
+        customerCredit: tender.default(() => ({
+          receivedCents: 0,
+          refundedCents: 0,
+          netCents: 0,
+          tipCents: 0,
+        })),
         shopNetCents: money,
         shopRefundedCents: money,
         counterCashCents: money,

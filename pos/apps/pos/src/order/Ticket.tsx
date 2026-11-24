@@ -39,6 +39,11 @@ export interface TicketProps {
   onRemoveSpecial?: ((special: TicketSpecial) => void) | undefined;
   onNote: () => void;
   onCustomer?: (() => void) | undefined;
+  /**
+   * ADR-0019: "Credit on file: $12.00" under the order's customer while the order does not
+   * use it, so it is not forgotten. Text only, one line.
+   */
+  creditNote?: string | undefined;
   onHistory?: (() => void) | undefined;
   onDelivery?: (() => void) | undefined;
   /** A pickup order becomes delivery in one tap (orders start as pickup, POS_LAYOUT.md). */
@@ -123,6 +128,7 @@ export function Ticket({
   onRemoveSpecial,
   onNote,
   onCustomer,
+  creditNote,
   onHistory,
   onDelivery,
   onChangeToDelivery,
@@ -348,6 +354,9 @@ export function Ticket({
                       .map((f) => (f === 'VIP' ? 'VIP' : 'No delivery'))
                       .join(' · ')}
                   </strong>
+                )}
+                {creditNote !== undefined && (
+                  <span className="pos-ticket-customer-line pos-ticket-credit">{creditNote}</span>
                 )}
               </>
             )}

@@ -14,14 +14,19 @@
   outline: none;
 }
 
+/* 104 px: four choices (Cash, Credit, Customer credit, On hold) stay on one row at 1024x768;
+   on two rows they pushed the amount pad's bottom keys off the sheet (ADR-0019). */
 .pos-finish-pay-methods {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
   gap: var(--ui-space-sm);
 }
 
 .pos-finish-pay-methods > .ui-button {
   min-height: 72px;
+  /* The label starts under the key tag (F1, F5...), which otherwise covered the end of a long
+     word such as "Customer" at four to a row. */
+  padding: 20px var(--ui-space-sm) var(--ui-space-sm);
 }
 
 .pos-finish-pay-summary {

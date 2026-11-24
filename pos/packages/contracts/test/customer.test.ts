@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CustomerInputSchema } from '../src/customer';
+import { CustomerCreditsExportSchema, CustomerInputSchema } from '../src/customer';
 
 const input = () => ({
   name: 'Synthetic Customer',
@@ -79,5 +79,35 @@ describe('customer input contract', () => {
         addresses: [{ ...input().addresses[0], line1: ' ' }],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('customer export: credits (ADR-0019)', () => {
+  const entry = {
+    id: '44444444-4444-4444-8444-444444444444',
+    kind: 'GRANT',
+    cents: 1250,
+    orderId: null,
+    orderNumber: null,
+    reason: 'Burnt pizza',
+    employeeId: '55555555-5555-4555-8555-555555555555',
+    approvedByEmployeeId: '66666666-6666-4666-8666-666666666666',
+    at: '2026-11-24T20:00:00.000Z',
+  };
+  it('carries the balance and every entry with its reason, staff as ids', () => {
+    const value = { balanceCents: 1250, entries: [entry, { ...entry, kind: 'REMOVE', cents: -1 }] };
+    expect(CustomerCreditsExportSchema.parse(value)).toEqual(value);
+  });
+  it('refuses fractions, a negative balance, an unknown kind and extra fields', () => {
+    const bad = [
+      { balanceCents: 12.5, entries: [] },
+      { balanceCents: -1, entries: [] },
+      { balanceCents: 0, entries: [{ ...entry, cents: 0.5 }] },
+      { balanceCents: 0, entries: [{ ...entry, kind: 'GIFT' }] },
+      { balanceCents: 0, entries: [{ ...entry, customerName: 'Dana' }] },
+      { balanceCents: 0, entries: [], extra: true },
+    ];
+    for (const value of bad)
+      expect(CustomerCreditsExportSchema.safeParse(value).success).toBe(false);
   });
 });

@@ -110,7 +110,9 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
   if (
     event.type === 'OrderCashCaptured' ||
     event.type === 'OrderCardCaptured' ||
-    event.type === 'OrderExternalCardRecorded'
+    event.type === 'OrderExternalCardRecorded' ||
+    // ADR-0019: credit off the customer's file pays like any capture (PAID, never COMPED).
+    event.type === 'OrderCustomerCreditRecorded'
   ) {
     if (
       ['DRAFT', 'CANCELLED', 'COMPLETED'].includes(state.fulfillmentStatus) ||

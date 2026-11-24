@@ -126,6 +126,9 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   AI_TRANSCRIPT_SETTINGS_CHANGED: 'Call transcript setting changed',
   LOYALTY_SETTINGS_CHANGED: 'Loyalty settings changed',
   LOYALTY_ADJUSTED: 'Loyalty points adjusted',
+  CUSTOMER_CREDIT_GRANTED: 'Customer credit given',
+  CUSTOMER_CREDIT_REMOVED: 'Customer credit taken off the file',
+  CUSTOMER_CREDIT_USED: 'Customer credit used to pay',
   // Orders
   ORDER_CANCELLED_AFTER_SALE: 'Order cancelled after it left or was finished',
   // Payments and the register

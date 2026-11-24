@@ -2,6 +2,7 @@ import { pictureFor } from '../icons/FoodPictures';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   CartLine,
+  CustomerCredits,
   Fulfillment,
   MenuDocument,
   MenuItem,
@@ -12,6 +13,7 @@ import type {
 import { comboWindowAt, OrderEventError } from '@cassidys/domain';
 import { Button, PagedGrid, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
 import { ApiError, describeError } from '../api';
+import { getCustomerCredits } from '../api/customer-credits';
 import { staffToken } from '../api/session';
 import type { LocalOrder, TakenPayment } from '../outbox/types';
 import type { OrderClient } from '../sync/orderClient';
@@ -42,7 +44,7 @@ import { CustomerSheet } from '../customers/CustomerSheet';
 import { TypedCustomerSheet } from '../customers/TypedCustomerSheet';
 import type { CallerReviewRequest } from '../customers/CallerInbox';
 import { OrderHistorySheet } from '../customers/OrderHistorySheet';
-import { menuView, priceRange } from './menuView';
+import { menuView, money, priceRange } from './menuView';
 import { newLineId } from './lineId';
 import { draftLineView, ticketLines, ticketSpecials } from './ticketView';
 import { LunchSheet } from './lunch/LunchSheet';
@@ -337,6 +339,56 @@ export function OrderEntryScreen({
   // Every "show the hub's order again" goes through one helper: a failed one marks the ticket.
   const orderRefresh = useOrderRefresh({ client, order, onOrderChanged, hubAnswered, hubMoved });
   const refresh = orderRefresh.refresh;
+  /**
+   * ADR-0019: the order's customer's credit, read once when the customer is attached and again
+   * after credit is given or taken off in their file; never on every render. It feeds the
+   * ticket's short note. Nothing when the hub does not answer.
+   */
+  const creditCustomerId =
+    customerAccess !== undefined && order.typedCustomer === undefined
+      ? order.snapshot?.customer?.customerId
+      : undefined;
+  const [credits, setCredits] = useState<CustomerCredits | undefined>(undefined);
+  const [creditsAsked, setCreditsAsked] = useState(0);
+  useEffect(() => {
+    if (creditCustomerId === undefined) {
+      setCredits(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    let cancelled = false;
+    getCustomerCredits(creditCustomerId, controller.signal).then(
+      (read) => {
+        if (!cancelled) setCredits(read);
+      },
+      () => {
+        if (!cancelled) setCredits(undefined);
+      },
+    );
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [creditCustomerId, creditsAsked]);
+  const readCredits = useCallback(() => {
+    setCreditsAsked((n) => n + 1);
+  }, []);
+  /** "Credit on file: $12.00" under the customer, so it is not forgotten. */
+  const creditNote =
+    credits !== undefined &&
+    credits.customerId === creditCustomerId &&
+    credits.balanceCents > 0 &&
+    !hubAway
+      ? `Credit on file: ${money(credits.balanceCents)}`
+      : undefined;
+  /**
+   * ADR-0019: the customer whose credit the pay sheets may offer: one from the file, with
+   * the hub here (a payment by credit is never queued or noted for later).
+   */
+  const payCustomer =
+    creditCustomerId !== undefined && !hubAway && order.snapshot?.customer
+      ? { customerId: creditCustomerId, name: order.snapshot.customer.name }
+      : undefined;
   const [quantity, setQuantity] = useState(1);
   const reviewedCall = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -1042,6 +1094,7 @@ export function OrderEntryScreen({
     onPaymentTaken: (taken) => {
       onPaymentTaken?.({ orderId: order.id, ...taken, items: itemNames });
     },
+    onCreditUsed: readCredits,
   });
   const finish = finishPay.finish;
   const payStage = finishPay.stage;
@@ -1098,6 +1151,8 @@ export function OrderEntryScreen({
     setBusy(true);
     try {
       await client.discard(order, reason, overrideId);
+      // ADR-0019: the hub put back any customer credit that paid for this order.
+      readCredits();
       // Cancelled with money taken: offer the card refund before leaving the order.
       if (sent && canPayByCard && refundable(order)) {
         setBusy(false);
@@ -1494,6 +1549,7 @@ export function OrderEntryScreen({
               }
             : undefined
         }
+        creditNote={creditNote}
         onSend={() => {
           requestFinish();
         }}
@@ -1801,8 +1857,12 @@ export function OrderEntryScreen({
             // The hub's own card reader, behind its switch (ADR-0014 turns it off).
             card: canPayByCard && !cardsOffline && order.queued === 0,
           }}
+          // ADR-0019: customer credit, for whoever may record a payment, with the hub here.
+          customer={recordsPayments ? payCustomer : undefined}
           stage={payStage}
           onDone={finishPay.done}
+          onApproved={finishPay.approved}
+          onApprovalClosed={finishPay.approvalClosed}
           onRecordAgain={finishPay.recordAgain}
           onSendToKitchen={finishPay.sendToKitchen}
           // Once: the second Enter of a double press finds nothing left to do.
@@ -1846,6 +1906,7 @@ export function OrderEntryScreen({
           onSelect={(selection) =>
             apply([{ type: 'CustomerSelected', selection }], 'select a customer')
           }
+          onCreditChanged={readCredits}
         />
       )}
       {!sp1 && sheet?.kind === 'options' && (
@@ -2019,8 +2080,11 @@ export function OrderEntryScreen({
                   });
                 }
           }
-          onPaid={() => {
+          customer={payCustomer}
+          onPaid={(paid) => {
             void refresh(order);
+            // The ticket's "Credit on file" never shows what was just spent.
+            if (paid.tender === 'CUSTOMER_CREDIT') readCredits();
           }}
           onClose={() => {
             setSheet(null);
@@ -2040,6 +2104,8 @@ export function OrderEntryScreen({
           displayNumber={order.snapshot?.displayNumber ?? null}
           canRefund={canRefundPayment}
           onChanged={() => {
+            // An undo of a payment by credit puts it back on the file: the note says so.
+            readCredits();
             if (sheet.afterCancel !== true) void refresh(order);
           }}
           onClose={() => {

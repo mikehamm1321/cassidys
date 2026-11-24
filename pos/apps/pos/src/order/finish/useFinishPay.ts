@@ -15,6 +15,7 @@
  * | card       | closed        | sent; the card sheet Done opened is up (`paid` once it paid) |
  * | balance    | working       | sent; asking the hub what is due before making the press     |
  * | recording  | working       | the press (key + body) is on its way to the hub              |
+ * | approving  | approving     | customer credit: the hub asked for a manager's PIN (ADR-0019)|
  * | unrecorded | unrecorded    | sent, payment not recorded; `standing` says what Record does |
  * | parked     | closed        | an unrecorded sheet closed with its press kept; Pay reopens  |
  * | result     | result        | sent (and paid, unless `paid` is null): something to read    |
@@ -52,6 +53,10 @@
  * | recording (same key)  | REFUSED             | unrecorded refused                      |
  * | recording (same key)  | DENIED              | unrecorded refused; unknown if this was a resend |
  * | recording (same key)  | UNANSWERED          | unrecorded unknown (same press kept)    |
+ * | recording (same key)  | CREDIT_RECORDED     | result (paid by customer credit), or idle |
+ * | recording (credit)    | APPROVAL_NEEDED     | approving (nothing written; or the approval ran out) |
+ * | approving             | APPROVED            | recording (a NEW press: new key, the approval) |
+ * | approving             | APPROVAL_CLOSED     | unrecorded refused (Record opens the pay sheet) |
  * | unrecorded fresh      | RECORD_AGAIN        | balance                                 |
  * | unrecorded unknown    | RECORD_AGAIN        | recording (resend: same key, same body) |
  * | unrecorded refused    | TO_PAY_SHEET        | idle (the pay sheet opens)              |
@@ -81,6 +86,7 @@ import {
   describeError,
   fireOrder,
   getOrderTenders,
+  type RecordedCustomerCreditResult,
   type RecordedTenderResult,
 } from '../../api';
 import { staffToken } from '../../api/session';
@@ -93,17 +99,26 @@ import { CUSTOMER_REFUSALS, nextFinishStep, type FinishStep } from './finishStep
 import { resultGoesOn, type FinishChoice, type FinishStage, type Kitchen } from './FinishPaySheet';
 import { snapshotOrderLabel } from '../../board/orderName';
 import {
+  approvedCreditPress,
+  CREDIT_APPROVAL_SPENT,
   deniedText,
+  isCreditPress,
+  newCreditPress,
   newTenderPress,
-  refusalText,
+  paymentRefusalText,
   useTenderPress,
-  type TenderPress,
+  withChallenge,
+  type AnyPress,
+  type CreditPress,
 } from './tenderPress';
 
 export type CashOrCredit = Extract<FinishChoice, { method: 'CASH' | 'CREDIT' }>;
+/** A choice recorded as a payment after the send: Cash, Credit, or customer credit (ADR-0019). */
+export type PaidChoice = Extract<FinishChoice, { method: 'CASH' | 'CREDIT' | 'CUSTOMER_CREDIT' }>;
 export type ChoosingStage = Extract<FinishStage, { kind: 'choosing' }>;
 export type ResultStage = Extract<FinishStage, { kind: 'result' }>;
 export type UnrecordedStage = Extract<FinishStage, { kind: 'unrecorded' }>;
+export type ApprovingStage = Extract<FinishStage, { kind: 'approving' }>;
 export type Confirmed = ChoosingStage['confirmed'];
 
 /** The Finish order step in progress (before the Finish & pay sheet): how far it has gone. */
@@ -118,7 +133,7 @@ export interface FinishAsking {
 
 /** An order Done has sent, whose Cash or Credit is still to be recorded. */
 export interface Payment {
-  choice: CashOrCredit;
+  choice: PaidChoice;
   /** The hub's total the cashier last confirmed on the sheet: the payment is for exactly that. */
   shownTotal: number | null;
   /** What the send did in the kitchen (fired, scheduled, or not fired). */
@@ -130,7 +145,7 @@ export type Standing =
   /** No press yet (or the hub did not say what is due): Record payment asks what is due. */
   | { kind: 'fresh' }
   /** This press was sent and got no answer: it may be recorded. Only it may go again. */
-  | { kind: 'unknown'; press: TenderPress }
+  | { kind: 'unknown'; press: AnyPress }
   /** The hub said no (or the balance did not match): nothing recorded; the pay sheet. */
   | { kind: 'refused' };
 
@@ -144,9 +159,20 @@ export type Flow =
   | {
       phase: 'recording';
       payment: Payment;
-      press: TenderPress;
+      press: AnyPress;
       /** This press got no answer before: a sign-in that ends now leaves it unknown. */
       resend: boolean;
+      sentOrder: LocalOrder;
+    }
+  /**
+   * ADR-0019: the hub asked for a manager's PIN for this payment by customer credit; nothing
+   * is written. The approved request will be a new press with a key of its own.
+   */
+  | {
+      phase: 'approving';
+      payment: Payment;
+      press: CreditPress;
+      stage: ApprovingStage;
       sentOrder: LocalOrder;
     }
   | {
@@ -193,8 +219,12 @@ export type FinishPayEvent =
   | { type: 'PAYMENT_DUE'; payment: Payment; sentOrder: LocalOrder }
   | { type: 'BALANCE_UNKNOWN' }
   | { type: 'BALANCE_MISMATCH'; dueCents: number }
-  | { type: 'PRESS_MADE'; press: TenderPress }
+  | { type: 'PRESS_MADE'; press: AnyPress }
   | { type: 'RECORDED'; key: string; saved: RecordedTenderResult }
+  | { type: 'CREDIT_RECORDED'; key: string; saved: RecordedCustomerCreditResult }
+  | { type: 'APPROVAL_NEEDED'; key: string; challenge: string | undefined; note?: string }
+  | { type: 'APPROVED'; press: CreditPress }
+  | { type: 'APPROVAL_CLOSED' }
   | { type: 'REFUSED'; key: string; error: ApiError }
   | { type: 'DENIED'; key: string; error: ApiError }
   | { type: 'UNANSWERED'; key: string }
@@ -292,6 +322,7 @@ export function stageOf(flow: Flow): FinishStage | null {
     case 'choosing':
     case 'unrecorded':
     case 'result':
+    case 'approving':
       return flow.stage;
     case 'sending':
     case 'balance':
@@ -308,7 +339,12 @@ export function stageOf(flow: Flow): FinishStage | null {
  */
 export function closeRefreshes(flow: Flow): boolean {
   const stage = stageOf(flow);
-  return stage !== null && stage.kind !== 'choosing' && stage.kind !== 'working';
+  return (
+    stage !== null &&
+    stage.kind !== 'choosing' &&
+    stage.kind !== 'working' &&
+    stage.kind !== 'approving'
+  );
 }
 
 /** The order as the send (or the FIRE retry) left it, while the flow has one. */
@@ -523,10 +559,71 @@ export function finishPayReducer(state: FinishPayState, event: FinishPayEvent): 
       );
     }
 
+    case 'CREDIT_RECORDED': {
+      if (flow.phase !== 'recording' || flow.press.key !== event.key) return state;
+      return afterResult(
+        state,
+        {
+          kind: 'result',
+          paid: 'CUSTOMER_CREDIT',
+          changeCents: 0,
+          remainingCents: event.saved.remainingCents,
+          kitchen: flow.payment.kitchen,
+        },
+        flow.sentOrder,
+      );
+    }
+
+    case 'APPROVAL_NEEDED': {
+      if (flow.phase !== 'recording' || flow.press.key !== event.key || !isCreditPress(flow.press))
+        return state;
+      const press = withChallenge(flow.press, event.challenge);
+      return withFlow(state, {
+        phase: 'approving',
+        payment: flow.payment,
+        press,
+        stage: {
+          kind: 'approving',
+          amountCents: press.credit.amountCents,
+          challenge: event.challenge,
+          ...(event.note === undefined ? {} : { note: event.note }),
+        },
+        sentOrder: flow.sentOrder,
+      });
+    }
+
+    case 'APPROVED':
+      if (flow.phase !== 'approving') return state;
+      return withFlow(state, {
+        phase: 'recording',
+        payment: flow.payment,
+        press: event.press,
+        resend: false,
+        sentOrder: flow.sentOrder,
+      });
+
+    case 'APPROVAL_CLOSED': {
+      if (flow.phase !== 'approving') return state;
+      const kitchen = flow.payment.kitchen;
+      // Nothing was written: the order is paid from the pay sheet (Record payment).
+      return withFlow(state, {
+        phase: 'unrecorded',
+        payment: flow.payment,
+        standing: { kind: 'refused' },
+        stage: unrecorded(
+          kitchen,
+          `${sentWords(kitchen)}. The customer credit is not used: no manager approved it. Press Record payment to pay the order.`,
+          true,
+        ),
+        sentOrder: flow.sentOrder,
+      });
+    }
+
     case 'REFUSED': {
       if (flow.phase !== 'recording' || flow.press.key !== event.key) return state;
       const kitchen = flow.payment.kitchen;
       const closed = event.error.code === 'TENDER_ORDER_UNAVAILABLE';
+      const text = paymentRefusalText(event.error, flow.sentOrder.snapshot?.customer?.name);
       return withFlow(state, {
         phase: 'unrecorded',
         payment: flow.payment,
@@ -534,7 +631,7 @@ export function finishPayReducer(state: FinishPayState, event: FinishPayEvent): 
         // Already paid or closed: nothing to record, so no Record payment either.
         stage: unrecorded(
           kitchen,
-          `${sentWords(kitchen)}. The payment is not recorded: ${refusalText(event.error)}${closed ? '' : ' Press Record payment to see what is due.'}`,
+          `${sentWords(kitchen)}. The payment is not recorded: ${text}${closed ? '' : ' Press Record payment to see what is due.'}`,
           !closed,
         ),
         sentOrder: flow.sentOrder,
@@ -676,6 +773,7 @@ export function finishPayReducer(state: FinishPayState, event: FinishPayEvent): 
           });
         case 'balance':
         case 'recording':
+        case 'approving':
           return withFlow(state, {
             ...flow,
             payment: { ...flow.payment, kitchen: fired },
@@ -722,6 +820,8 @@ export interface FinishPayOptions {
    */
   onPaymentTaken?:
     ((taken: { method: 'CASH' | 'CREDIT'; amountCents: number | null }) => void) | undefined;
+  /** ADR-0019: a payment by customer credit was recorded: the ticket's credit note is read again. */
+  onCreditUsed?: (() => void) | undefined;
 }
 
 export interface FinishPay {
@@ -740,6 +840,10 @@ export interface FinishPay {
   deliveryReviewed: () => void;
   /** Done on the sheet. */
   done: (choice: FinishChoice) => void;
+  /** ADR-0019: the manager approved the payment by customer credit on the PIN sheet. */
+  approved: (overrideId: string) => void;
+  /** ADR-0019: the PIN sheet was closed without an approval. */
+  approvalClosed: () => void;
   recordAgain: () => void;
   sendToKitchen: () => void;
   next: () => void;
@@ -774,6 +878,7 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
     openCard,
     openPay,
     onPaymentTaken,
+    onCreditUsed,
   } = options;
   const toast = useToast();
   const tenders = useTenderPress();
@@ -871,6 +976,56 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
    * again (same key, same record), so it can never be recorded twice; the order is never
    * sent again from here.
    */
+  /**
+   * ADR-0019: one request of a payment by customer credit. Its first answer is that a
+   * manager's PIN is needed (nothing written): the PIN sheet opens and the approved request
+   * goes as a new press with a key of its own. A lost reply leaves only that same press.
+   */
+  const recordCredit = async (press: CreditPress) => {
+    const outcome = await tenders.recordCredit(press);
+    if (outcome.kind === 'busy' || !mounted.current) return;
+    const now = live.current.flow;
+    if (now.phase !== 'recording' || now.press.key !== press.key) return;
+    const sentOrder = now.sentOrder;
+    const key = press.key;
+    switch (outcome.kind) {
+      case 'recorded':
+        onCreditUsed?.();
+        // Part of it by credit: the order stays here, sent, with Pay for the rest.
+        if (outcome.saved.remainingCents > 0) void refresh(sentOrder);
+        if (dispatch({ type: 'CREDIT_RECORDED', key, saved: outcome.saved }).flow.phase === 'idle')
+          onSent(sentOrder, false);
+        return;
+      case 'approval':
+        dispatch({ type: 'APPROVAL_NEEDED', key, challenge: outcome.challenge });
+        return;
+      case 'refused':
+        // The approval ran out before it was used: nothing written; the PIN once more.
+        if (outcome.error.code === 'TENDER_APPROVAL_SPENT' && press.credit.overrideId !== undefined)
+          dispatch({
+            type: 'APPROVAL_NEEDED',
+            key,
+            challenge: press.challenge,
+            note: CREDIT_APPROVAL_SPENT,
+          });
+        else dispatch({ type: 'REFUSED', key, error: outcome.error });
+        return;
+      case 'denied':
+        dispatch({ type: 'DENIED', key, error: outcome.error });
+        return;
+      default:
+        dispatch({ type: 'UNANSWERED', key });
+    }
+  };
+
+  /** ADR-0019: the manager's approval: a NEW request with a key of its own (THE KEY RULE). */
+  const approveCredit = (overrideId: string) => {
+    const flow = live.current.flow;
+    if (flow.phase !== 'approving' || tenders.sending()) return;
+    dispatch({ type: 'APPROVED', press: approvedCreditPress(flow.press, overrideId) });
+    void recordAfterSend();
+  };
+
   const recordAfterSend = async () => {
     let flow = live.current.flow;
     if (
@@ -906,28 +1061,42 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
         dispatch({ type: 'BALANCE_MISMATCH', dueCents: due });
         return;
       }
-      const press = newTenderPress(
-        choice.method === 'CASH'
-          ? {
+      const press: AnyPress =
+        choice.method === 'CUSTOMER_CREDIT'
+          ? // ADR-0019: the first request, without an approval; dueCents always sent.
+            newCreditPress({
               orderId: order.id,
               expectedRevision: revision,
-              tender: 'CASH',
-              amountCents: due,
-              tenderedCents: choice.tenderedCents,
-              dueCents: due,
-            }
-          : {
-              orderId: order.id,
-              expectedRevision: revision,
-              tender: 'CREDIT',
               amountCents: choice.amountCents,
               dueCents: due,
-            },
-      );
+            })
+          : newTenderPress(
+              choice.method === 'CASH'
+                ? {
+                    orderId: order.id,
+                    expectedRevision: revision,
+                    tender: 'CASH',
+                    amountCents: due,
+                    tenderedCents: choice.tenderedCents,
+                    dueCents: due,
+                  }
+                : {
+                    orderId: order.id,
+                    expectedRevision: revision,
+                    tender: 'CREDIT',
+                    amountCents: choice.amountCents,
+                    dueCents: due,
+                  },
+            );
       flow = dispatch({ type: 'PRESS_MADE', press }).flow;
     }
     if (flow.phase !== 'recording') return;
-    const press = flow.press;
+    const sentPress = flow.press;
+    if (isCreditPress(sentPress)) {
+      await recordCredit(sentPress);
+      return;
+    }
+    const press = sentPress;
     const outcome = await tenders.record(press);
     if (outcome.kind === 'busy' || !mounted.current) return;
     const now = live.current.flow;
@@ -1049,17 +1218,21 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
     if (result.queued || !payable(result.order) || revision === undefined) {
       // The hub does not have the order yet (or nothing is owed): as the pay sheet does,
       // nothing is recorded; the payment is recorded from Orders once the hub has it.
+      // ADR-0019: customer credit is never queued and never noted for later.
+      const credit = choice.method === 'CUSTOMER_CREDIT';
       toast.show({
         kind: 'warning',
-        title: 'Payment not recorded yet',
+        title: credit ? 'Customer credit not used' : 'Payment not recorded yet',
         message: result.queued
-          ? 'Take the payment. Record it from Orders (F9) once the order has reached the hub.'
+          ? credit
+            ? 'The order has not reached the hub, so the credit cannot be used now. Take the payment by Cash or Credit, or use the credit from Orders (F9) once the order is there.'
+            : 'Take the payment. Record it from Orders (F9) once the order has reached the hub.'
           : nothingDue
             ? 'Nothing is left to pay on this order.'
             : 'Open the order from Orders (F9) to record the payment.',
       });
       // R-76: the toast goes; the terminal keeps saying so until a person removes it.
-      if (result.queued) noteTaken(choice);
+      if (result.queued && choice.method !== 'CUSTOMER_CREDIT') noteTaken(choice);
       if (kitchen.state === 'notFired' && !result.queued) showResult(result.order, unpaid);
       else leaveSent(result.order, result.queued);
       return;
@@ -1111,7 +1284,7 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
   const closeFinishPay = () => {
     const flow = live.current.flow;
     const stage = stageOf(flow);
-    if (stage === null || stage.kind === 'working') return;
+    if (stage === null || stage.kind === 'working' || stage.kind === 'approving') return;
     if (stage.kind === 'result' && stage.firing === true) return;
     if (resultGoesOn(stage)) {
       leaveSent(sentOrderOf(flow) ?? order, false);
@@ -1226,6 +1399,10 @@ export function useFinishPay(options: FinishPayOptions): FinishPay {
     },
     done: (choice) => {
       void finishAndPay(choice);
+    },
+    approved: approveCredit,
+    approvalClosed: () => {
+      dispatch({ type: 'APPROVAL_CLOSED' });
     },
     recordAgain,
     sendToKitchen: () => {

@@ -31,6 +31,9 @@ const LEDGER_ACCOUNT: Readonly<Record<string, MoneyPosting['account'] | 'ORDER'>
   PROCESSOR_CLEARING: 'CARD_CLEARING',
   REGISTER_CASH: 'CASH',
   EXTERNAL_CARD: 'CARD_TERMINAL',
+  // ADR-0019: credit a customer spent, its own account (never the card terminal, and never
+  // CUSTOMER_CREDITS, which is money taken beyond what an order owes).
+  CUSTOMER_CREDIT_REDEEMED: 'CUSTOMER_CREDIT_REDEEMED',
   TIPS_HELD: 'TIPS_PAYABLE',
   DRIVER_TIPS_PAYABLE: 'TIPS_PAYABLE',
   CASH_VARIANCE: 'CASH_OVER_SHORT',
