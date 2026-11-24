@@ -217,13 +217,14 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
 - **Not built yet:** a starting float and a counted close (only if the owner asks, Q-40),
   card tips on recorded payments (Q-10), a printed settlement.
 
-### Paying with customer credit (ADR-0019; hub built 2026-11-24)
+### Paying with customer credit (ADR-0019; built 2026-11-24)
 
 The owner, 2026-11-24: credit on a customer's file is a **way to pay**, beside Cash and
 Credit. The rules in full are in [CUSTOMER_CREDITS.md](CUSTOMER_CREDITS.md) section 5; this is
-what the hub writes and how it is taken back. The pay screens, the receipts and the day's
-reports are separate work: until they land, a payment by credit still prints and totals as a
-card there.
+what the hub writes and how it is taken back. The pay screens, the receipts ("Customer
+credit") and the day's books (its own line in the daily close, outside the shop's takings; its
+own row in the operations report; its own account in the journal export) are in
+CUSTOMER_CREDITS.md sections 6 and 7.
 
 - **The request.** `POST /v1/tenders/customer-credit` (permission `PAYMENT_RECORD`, one
   idempotency key per press) `{ orderId, expectedRevision, amountCents, dueCents, overrideId? }`.

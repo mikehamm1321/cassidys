@@ -232,6 +232,38 @@ describe('operations report on the Reports view (wave 10)', () => {
     ).toEqual(['Cash$44.00 59.5%', 'Credit$30.00 40.5%']);
   });
 
+  it('names payments by customer credit "Customer credit", after Online, never a card (ADR-0019)', async () => {
+    withHub()
+      .on('GET', '/v1/reports/operations', (call) => {
+        const q = new URL(call.url, 'http://hub').searchParams;
+        const r = ops(q.get('from') ?? '', q.get('to') ?? '');
+        return {
+          status: 200,
+          body: {
+            ...r,
+            tenders: {
+              rows: [
+                { tender: 'CASH', count: 2, cents: 4000, shareBps: 3077 },
+                { tender: 'CREDIT', count: 1, cents: 2500, shareBps: 1923 },
+                { tender: 'CUSTOMER_CREDIT', count: 6, cents: 6500, shareBps: 5000 },
+              ],
+              cents: 13_000,
+              tipCents: 0,
+            },
+          } satisfies OperationsReport,
+        };
+      })
+      .install();
+    renderApp();
+    await openReports();
+    const paid = await screen.findByRole('list', { name: 'Payments by tender' });
+    expect(
+      within(paid)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Cash$40.00 30.8%', 'Credit$25.00 19.2%', 'Customer credit$65.00 50.0%']);
+  });
+
   it('offers sales by employee and how customers paid as CSV (w53)', async () => {
     withHub().install();
     renderApp();

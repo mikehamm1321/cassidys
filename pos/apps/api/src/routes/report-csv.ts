@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type {
   CustomersReport,
   OperationsReport,
+  OperationsTender,
   ServiceReport,
   TrendReport,
 } from '@cassidys/contracts';
@@ -52,10 +53,12 @@ const TYPE: Record<string, string> = {
   DINE_IN: 'Dine-in',
   CATERING: 'Catering',
 };
-const TENDER: Record<string, string> = {
+/** Every tender has words: a new one fails the type check until it is named here. */
+const TENDER: Record<OperationsTender, string> = {
   CASH: 'Cash',
   CREDIT: 'Credit',
   ONLINE: 'Online',
+  CUSTOMER_CREDIT: 'Customer credit',
   CARD_READER: 'Card reader',
 };
 const hourText = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
@@ -163,7 +166,7 @@ export function operationsCsvRows(
       return [
         ['Paid by', 'Payments', 'Amount', 'Share %'],
         ...r.tenders.rows.map((t) => [
-          TENDER[t.tender] ?? t.tender,
+          TENDER[t.tender],
           t.count,
           csvDollars(t.cents),
           csvPercent(t.shareBps),

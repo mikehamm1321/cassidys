@@ -10,6 +10,7 @@ const TENDER_NAMES: Record<OperationsTender, string> = {
   CASH: 'Cash',
   CREDIT: 'Credit',
   ONLINE: 'Online',
+  CUSTOMER_CREDIT: 'Customer credit',
   CARD_READER: 'Card reader',
 };
 

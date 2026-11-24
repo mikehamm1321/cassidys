@@ -185,6 +185,8 @@ function Preview({ report: r }: { report: DailyClosePreview }) {
     { label: 'Cash', amounts: t.cash },
     { label: 'Credit', amounts: t.credit },
     { label: 'Online', amounts: t.online },
+    // ADR-0019: credit customers spent; no money came in, so it is not in the shop payments.
+    { label: 'Customer credit', amounts: t.customerCredit },
   ];
   return (
     <>

@@ -140,6 +140,8 @@ export class DailyCloseStore {
       if (environment === 'TEST') return 'testCard';
       if (kind === 'CASH') return 'cash';
       if (kind === 'CARD_EXTERNAL') return 'credit';
+      // ADR-0019: credit on a customer's file. Its own line, never a card and never takings.
+      if (kind === 'CUSTOMER_CREDIT') return 'customerCredit';
       // No hosted online tender exists yet (Q-57). CARD_PRESENT is always a reader,
       // including legacy/unscoped captures; order.channel WEB is not payment provenance.
       return 'otherCard';
@@ -149,6 +151,8 @@ export class DailyCloseStore {
       amountCents: p.amount_cents,
       tipCents: p.tip_cents,
       driver: p.shift_id !== null,
+      // For customer credit: the credit put back on the file (its own line's "returned"),
+      // which the domain keeps out of the shop's money handed back.
       returnedCents: p.amount_cents < 0 && p.undoReason === 'MONEY_RETURNED' ? -p.amount_cents : 0,
     }));
     // Transfers reclassify the whole receipt on the day staff corrected it. Never
@@ -255,7 +259,7 @@ export class DailyCloseStore {
   /**
    * Q-79: an order for a later business day is that day's sale, so money can come in on one
    * day for a sale on another. "Taken ahead": order money recorded today (payments, undos,
-   * refunds; no tips, no test cards) on orders that are not today's or an earlier day's sale
+   * refunds; no tips, no test cards, no customer credit: ADR-0019) on orders that are not today's or an earlier day's sale
    * (business date later, or none yet). "Paid earlier": the same money recorded on earlier
    * days for orders whose business date is today. Each order counts once, by its net.
    * Outside the saved report (its shape is fixed by the close's database check); stable once
@@ -275,6 +279,8 @@ export class DailyCloseStore {
                CASE WHEN p.tender_type = 'CASH' THEN p.amount_cents ELSE 0 END AS cash
           FROM payments p
           WHERE p.location_id = ${locationId} AND p.provider_environment IS DISTINCT FROM 'TEST'
+            -- ADR-0019: credit on a customer's file is not money; none was taken ahead.
+            AND p.tender_type <> 'CUSTOMER_CREDIT'
         UNION ALL
         SELECT r.order_id, r.journal_id, -r.amount_cents,
                CASE WHEN r.tender = 'CASH' THEN -r.amount_cents ELSE 0 END

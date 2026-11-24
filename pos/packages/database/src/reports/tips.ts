@@ -147,6 +147,8 @@ export class TipsReportStore {
           t.tenders.online,
           t.tenders.otherCard,
           t.tenders.testCard,
+          // ADR-0019: a payment by credit carries no tip; summed so no line is ever left out.
+          t.tenders.customerCredit,
         ].reduce((s, x) => s + x.tipCents, 0),
         cardTipsPaidCents: t.register.cardTipsPaidCents,
       },

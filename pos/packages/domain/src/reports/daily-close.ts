@@ -16,11 +16,18 @@ export interface CloseSale {
   totalCents: number;
 }
 export interface CloseReceipt {
-  tender: 'cash' | 'credit' | 'online' | 'otherCard' | 'testCard';
+  /**
+   * customerCredit (ADR-0019): credit on a customer's file spent on an order. Its own line,
+   * never in the shop's takings, money handed back, or counter or driver cash.
+   */
+  tender: 'cash' | 'credit' | 'online' | 'otherCard' | 'testCard' | 'customerCredit';
   /** Signed payment/reversal amount; tips are separate from the order balance. */
   amountCents: number;
   tipCents: number;
-  /** Money actually returned, positive; zero for a wrong-button undo. */
+  /**
+   * Money actually returned, positive; zero for a wrong-button undo. For customerCredit: the
+   * credit put back on the customer's file as money given back (counted on its own line only).
+   */
   returnedCents: number;
   driver: boolean;
 }
@@ -64,7 +71,9 @@ export function dailyCloseTotals(
     online: tenderTotals('online'),
     otherCard: tenderTotals('otherCard'),
     testCard: tenderTotals('testCard'),
+    customerCredit: tenderTotals('customerCredit'),
   };
+  // The shop's takings: money that came in. Never test cards, never customer credit.
   const shop = [tenders.cash, tenders.credit, tenders.online, tenders.otherCard];
   const byType = new Map<string, number>();
   for (const order of sold) byType.set(order.type, (byType.get(order.type) ?? 0) + 1);

@@ -135,6 +135,7 @@ sales/tax general ledger.
 | PROCESSOR_CLEARING | Confirmed captured card base plus tip awaiting settlement |
 | REGISTER_CASH | Cash taken at the counter and recorded by staff (M6-T06); one account per location until drawers have sessions (Q-40) |
 | EXTERNAL_CARD | Cards charged on the shop's own card terminal and recorded by staff (M6-T06, ADR-0014); owed by the shop's processor |
+| CUSTOMER_CREDIT_REDEEMED | Credit on a customer's file spent on an order (ADR-0019): debited when a payment by credit is recorded (source CUSTOMER_CREDIT_RECORDED), credited when it is undone (TENDER_REVERSED). Not money received: credit the shop gave and a customer spent. In the journal export as "Customer credit redeemed", for the accountant to book as he sees fit; never the card or cash account, never "Customer credits (refund or review)" |
 | TIPS_HELD | Captured delivery tips not yet attributed to successful delivery |
 | DRIVER_TIPS_PAYABLE | Earned captured tips still owed to a driver |
 | CASH_VARIANCE | Explicit manager-accepted shortage/overage at settlement |

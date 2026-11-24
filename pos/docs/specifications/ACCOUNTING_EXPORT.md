@@ -54,6 +54,7 @@ date (a scheduled order) counts as a sale on the day it is sent.
 | Cash on hand | Debit | Cash payments taken, less card tips paid out of the drawer and cash count shortages |
 | Card payments clearing (Stripe) | Debit | Card charges, tips included: what Stripe pays out, before its fees |
 | Card payments clearing (Stripe TEST - not real money) | Debit | Sandbox card charges, which are never real money |
+| Customer credit redeemed | Debit | Credit the shop gave a customer (on the customer's file, ADR-0019) that the customer spent on an order, less what was put back (a payment undone, an order cancelled). Not money received: the bookkeeper books it as he sees fit (for example as a discount or a promotion expense) |
 | Unpaid orders | Debit | What sent orders still owe |
 | Discounts given | Debit | Coupons, deals and manual discounts |
 | Refunds given | Debit | Card refunds on orders that still count (not cancelled), on the day Stripe confirms them (M6-T09). Sales tax is not reduced (Q-21) |
@@ -64,6 +65,10 @@ date (a scheduled order) counts as a sale on the day it is sent.
 | Card tips payable | Credit | Card tips owed to staff, less tips paid out |
 | Customer credits (refund or review) | Credit | Money taken beyond what an order owes: paid on an order since cancelled, or paid twice |
 | Opening balance equity | Credit | The cash drawer's first opening count |
+
+"Customer credit redeemed" and "Customer credits (refund or review)" are different things:
+the first is credit a customer spent (no money came in), the second is money taken beyond what
+an order owes.
 
 What an order owes and any money paid beyond it never net against each other: they go to
 separate accounts. Moves between the shop's own cash (a bank handed to a driver, a

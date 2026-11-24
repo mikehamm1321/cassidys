@@ -47,6 +47,7 @@ const preview = (date = '2026-11-09'): DailyClosePreview => ({
       online: zero,
       otherCard: zero,
       testCard: { ...zero, receivedCents: 2000, netCents: 2000 },
+      customerCredit: zero,
       shopNetCents: 15000,
       shopRefundedCents: 500,
       counterCashCents: 4000,
@@ -209,6 +210,35 @@ it('shows hub-chosen business date, separate tenders, test receipts and recorded
   expect(within(page).getByText(/day is not locked/)).toBeTruthy();
   expect(within(page).queryByRole('button', { name: 'Close day' })).toBeNull();
   expect(within(page).queryByRole('button', { name: 'Review recorded payments' })).toBeNull();
+});
+it('shows a Customer credit row beside Cash, Credit and Online, outside the shop payments (ADR-0019)', async () => {
+  const withCredit = review();
+  withCredit.report.totals.tenders.customerCredit = {
+    receivedCents: 8000,
+    refundedCents: 1500,
+    netCents: 6500,
+    tipCents: 0,
+  };
+  hub().on('GET', reviewUrl, { status: 200, body: withCredit }).install();
+  renderApp();
+  fireEvent.click(await navItem('Daily close'));
+  const page = await screen.findByRole('region', { name: 'Daily close preview' });
+  const table = await within(page).findByRole('table', { name: 'Payments recorded' });
+  expect(
+    within(table)
+      .getAllByRole('row')
+      .map((r) => r.textContent),
+  ).toEqual([
+    'TenderReceivedReturnedNet',
+    'Cash$55.00$5.00$50.00',
+    'Credit$100.00$0.00$100.00',
+    'Online$0.00$0.00$0.00',
+    'Customer credit$80.00$15.00$65.00',
+  ]);
+  // The shop's payments stay the money that came in: $150.00, not $215.00.
+  const paymentTotals = within(page).getByLabelText('Payment totals');
+  expect(within(paymentTotals).getByText('$150.00')).toBeTruthy();
+  expect(within(paymentTotals).queryByText('$215.00')).toBeNull();
 });
 it('offers correction lookup only with both manager payment permissions', async () => {
   const server = hub()

@@ -2283,9 +2283,11 @@ describe.skipIf(!base)('the customer credit tender migration rolls back and appl
         ).rows[0]?.def ?? '';
       expect(await arms()).toContain('CUSTOMER_CREDIT');
       expect(await when()).toContain('CUSTOMER_CREDIT');
-      const down = await createMigrator(db).migrateDown();
+      // Down to the ledger's migration: every later one (2026112403 too) comes off first.
+      const down = await createMigrator(db).migrateTo('2026112401_customer_credits');
       expect(down.error).toBeUndefined();
       expect(down.results?.map((r) => r.migrationName)).toEqual([
+        '2026112403_daily_close_customer_credit',
         '2026112402_customer_credit_tender',
       ]);
       expect(await arms()).not.toContain('CUSTOMER_CREDIT');
@@ -2299,7 +2301,10 @@ describe.skipIf(!base)('the customer credit tender migration rolls back and appl
         ).rows[0]?.n,
       ).toBe('0');
       const again = await migrateToLatest(db);
-      expect(again.applied).toEqual(['2026112402_customer_credit_tender']);
+      expect(again.applied).toEqual([
+        '2026112402_customer_credit_tender',
+        '2026112403_daily_close_customer_credit',
+      ]);
       expect(await arms()).toContain('CUSTOMER_CREDIT');
       expect(await when()).toContain('CUSTOMER_CREDIT');
     } finally {

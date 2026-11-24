@@ -500,10 +500,18 @@ describe.skipIf(!base)('operations report (wave 10)', () => {
     expect((row('CREDIT')?.cents ?? 0) + t.credit.tipCents).toBe(t.credit.netCents);
     expect(t.online.netCents).toBe(0);
     expect(t.otherCard.netCents).toBe(0);
+    // ADR-0019: customer credit has its own row and its own close line (none on this day; the
+    // same checks on a day with credit: daily-close-customer-credit.test.ts).
+    expect((row('CUSTOMER_CREDIT')?.cents ?? 0) + t.customerCredit.tipCents).toBe(
+      t.customerCredit.netCents,
+    );
+    expect(r.tenders.cents + r.tenders.tipCents).toBe(t.shopNetCents + t.customerCredit.netCents);
+    expect(t.customerCredit.netCents).toBe(0);
     expect(r.tenders.cents + r.tenders.tipCents).toBe(t.shopNetCents);
     expect(r.refunds.cents).toBe(
       t.cash.refundedCents +
-        t.credit.refundedCents -
+        t.credit.refundedCents +
+        t.customerCredit.refundedCents -
         r.undone.byReason
           .filter((u) => u.reason === 'MONEY_RETURNED')
           .reduce((s, u) => s + u.cents, 0),

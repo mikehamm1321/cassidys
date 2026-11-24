@@ -27,6 +27,11 @@ export type JournalAccount =
   | 'CARD_CLEARING'
   | 'CARD_CLEARING_TEST'
   | 'CARD_TERMINAL'
+  /**
+   * ADR-0019: credit the shop gave a customer and the customer spent on an order. Not money
+   * received; not CUSTOMER_CREDITS (money taken beyond what an order owes).
+   */
+  | 'CUSTOMER_CREDIT_REDEEMED'
   | 'UNPAID_ORDERS'
   | 'DISCOUNTS'
   | 'REFUNDS'
@@ -45,6 +50,7 @@ export const DEFAULT_JOURNAL_ACCOUNTS: Readonly<Record<JournalAccount, string>> 
   CARD_CLEARING: 'Card payments clearing (Stripe)',
   CARD_CLEARING_TEST: 'Card payments clearing (Stripe TEST - not real money)',
   CARD_TERMINAL: 'Card payments (shop card terminal)',
+  CUSTOMER_CREDIT_REDEEMED: 'Customer credit redeemed',
   UNPAID_ORDERS: 'Unpaid orders',
   DISCOUNTS: 'Discounts given',
   REFUNDS: 'Refunds given',
@@ -99,7 +105,9 @@ export type MoneySource =
   | 'EXTERNAL_CARD_RECORDED'
   | 'TENDER_REVERSED'
   | 'TENDER_CORRECTED'
-  | 'TENDER_REFUNDED';
+  | 'TENDER_REFUNDED'
+  /** ADR-0019: an order paid with the credit on its customer's file. */
+  | 'CUSTOMER_CREDIT_RECORDED';
 
 /** One internal-ledger posting of the day, mapped (positive = debit). Order amounts are not here. */
 export interface MoneyPosting {
@@ -253,6 +261,7 @@ const ORDER: readonly JournalAccount[] = [
   'CARD_CLEARING',
   'CARD_CLEARING_TEST',
   'CARD_TERMINAL',
+  'CUSTOMER_CREDIT_REDEEMED',
   'UNPAID_ORDERS',
   'DISCOUNTS',
   'REFUNDS',
@@ -282,6 +291,7 @@ const SOURCE_WORDS: Readonly<Record<MoneySource, string>> = {
   TENDER_REVERSED: 'undone payment',
   TENDER_CORRECTED: 'tender correction',
   TENDER_REFUNDED: 'recorded refund',
+  CUSTOMER_CREDIT_RECORDED: 'customer credit payment',
 };
 
 function plural(n: number, word: string): string {
@@ -308,6 +318,8 @@ function memoFor(
       return `${net > 0 ? 'More owed' : 'Less owed'} on sent orders (${what})`;
     case 'CUSTOMER_CREDITS':
       return `Paid on cancelled or overpaid orders, refund or review (${what})`;
+    case 'CUSTOMER_CREDIT_REDEEMED':
+      return `Customer credit spent on orders, not money received (${what})`;
     case 'TIPS_PAYABLE':
       return `Card tips owed to staff (${what})`;
     default:
